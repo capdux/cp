@@ -246,7 +246,8 @@ pub struct AgentToolGovernor {
                 }
             }
         }
-        return [calls, cost];
+        let out: [2]u64 = [calls, cost];
+        return out;
     }
 
     fn isDuplicateInWindow(tool_id: u32, args_hash: u64, eff_now_ms: u64): bool {

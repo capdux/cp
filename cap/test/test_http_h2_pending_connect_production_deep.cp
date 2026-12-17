@@ -9,7 +9,7 @@ import {
     H2PendingConnectTable,
 } from "cap:http";
 
-test("h2_pending_connect: case-insensitive singleflight coalescing & FIFO waiter drain") {
+test("h2_pending_connect: case-insensitive singleflight coalescing & FIFO waiter drain", () => {
     let tbl = H2PendingConnectTable.init();
 
     const j1 = tbl.joinOrStart("api.example.com", 443, 0, 101)?;
@@ -34,9 +34,9 @@ test("h2_pending_connect: case-insensitive singleflight coalescing & FIFO waiter
         return err.DrainFifoMismatch;
     }
     if (tbl.activeCount() != 0) return err.ExpectedEmptyAfterDrain;
-}
+});
 
-test("h2_pending_connect: strict port & TLS ssl_config_id isolation") {
+test("h2_pending_connect: strict port & TLS ssl_config_id isolation", () => {
     let tbl = H2PendingConnectTable.init();
 
     // 同域名不同端口必须隔离
@@ -58,9 +58,9 @@ test("h2_pending_connect: strict port & TLS ssl_config_id isolation") {
     if (c_custom_tls2.kind != H2ConnectJoinKind.CoalescedWaiter || c_custom_tls2.connect_id != c_custom_tls.connect_id) {
         return err.CustomTlsCoalesceFailed;
     }
-}
+});
 
-test("h2_pending_connect: waiter cancellation preserves FIFO order & reclaims empty slot") {
+test("h2_pending_connect: waiter cancellation preserves FIFO order & reclaims empty slot", () => {
     let tbl = H2PendingConnectTable.init();
 
     const j1 = tbl.joinOrStart("s1.example.com", 443, 0, 10)?;
@@ -80,9 +80,9 @@ test("h2_pending_connect: waiter cancellation preserves FIFO order & reclaims em
     if (tbl.activeCount() != 1) return err.Expected1Active;
     if (!tbl.cancelWaiter(50)) return err.CancelLastFailed;
     if (tbl.activeCount() != 0) return err.EmptySlotNotReclaimed;
-}
+});
 
-test("h2_pending_connect: O(1) swap-remove unregistration keeps remaining entries intact") {
+test("h2_pending_connect: O(1) swap-remove unregistration keeps remaining entries intact", () => {
     let tbl = H2PendingConnectTable.init();
 
     const a = tbl.joinOrStart("a.example.com", 443, 0, 1)?;
@@ -105,9 +105,9 @@ test("h2_pending_connect: O(1) swap-remove unregistration keeps remaining entrie
         return err.DrainCFailed;
     }
     if (tbl.activeCount() != 0) return err.Expected0AfterAllDrained;
-}
+});
 
-test("h2_pending_connect: malformed host, port=0, duplicate waiter & missing connect_id") {
+test("h2_pending_connect: malformed host, port=0, duplicate waiter & missing connect_id", () => {
     let tbl = H2PendingConnectTable.init();
 
     // 1. 非法主机名（空、含空格、含路径斜杠、含 '@'）
@@ -144,9 +144,9 @@ test("h2_pending_connect: malformed host, port=0, duplicate waiter & missing con
         caught_missing = true;
     };
     if (!caught_missing) return err.ExpectedPendingConnectNotFound;
-}
+});
 
-test("h2_pending_connect: waiter & connect capacity limits and BufferTooSmall protection") {
+test("h2_pending_connect: waiter & connect capacity limits and BufferTooSmall protection", () => {
     let tbl = H2PendingConnectTable.init();
 
     // 1. 填满单个连接的 H2_PENDING_MAX_WAITERS (32)
@@ -173,19 +173,19 @@ test("h2_pending_connect: waiter & connect capacity limits and BufferTooSmall pr
     if (tbl.activeCount() != 1) return err.SmallBufShouldNotDropEntry;
 
     // 3. 填满 H2_PENDING_MAX_CONNECTS (32) 个不同端口的在途连接
-    let p: u16 = 1000;
+    let port_idx: u16 = 1000;
     while (tbl.activeCount() < H2_PENDING_MAX_CONNECTS) {
-        * = tbl.joinOrStart("pool.example.com", p, 0, (p as u64) + 10000)?;
-        p += 1;
+        * = tbl.joinOrStart("pool.example.com", port_idx, 0, (port_idx as u64) + 10000)?;
+        port_idx += 1;
     }
     let caught_connects = false;
     * = tbl.joinOrStart("pool.example.com", 9999, 0, 88888) catch {
         caught_connects = true;
     };
     if (!caught_connects) return err.ExpectedTooManyPendingConnects;
-}
+});
 
-test("h2_pending_connect: full lifecycle round-trip after drain allows fresh handshake") {
+test("h2_pending_connect: full lifecycle round-trip after drain allows fresh handshake", () => {
     let tbl = H2PendingConnectTable.init();
     const r1 = tbl.joinOrStart("reopen.example.com", 443, 1, 10)?;
     let out: [2]u64 = [0; 2];
@@ -196,4 +196,4 @@ test("h2_pending_connect: full lifecycle round-trip after drain allows fresh han
     if (r2.kind != H2ConnectJoinKind.InitiatedNew || r2.connect_id <= r1.connect_id) {
         return err.FreshReconnectFailed;
     }
-}
+});

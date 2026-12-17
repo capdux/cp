@@ -69,15 +69,15 @@ fn writeSlice(out: []u8, pos: *usize, s: []const u8): bool {
 
 /// 标准 HTTP 方法位掩码常量
 export struct HttpMethodBit {
-    const GET: u16 = 1 << 0;
-    const HEAD: u16 = 1 << 1;
-    const POST: u16 = 1 << 2;
-    const PUT: u16 = 1 << 3;
-    const DELETE: u16 = 1 << 4;
-    const CONNECT: u16 = 1 << 5;
-    const OPTIONS: u16 = 1 << 6;
-    const TRACE: u16 = 1 << 7;
-    const PATCH: u16 = 1 << 8;
+    pub const GET: u16 = 1 << 0;
+    pub const HEAD: u16 = 1 << 1;
+    pub const POST: u16 = 1 << 2;
+    pub const PUT: u16 = 1 << 3;
+    pub const DELETE: u16 = 1 << 4;
+    pub const CONNECT: u16 = 1 << 5;
+    pub const OPTIONS: u16 = 1 << 6;
+    pub const TRACE: u16 = 1 << 7;
+    pub const PATCH: u16 = 1 << 8;
 }
 
 fn methodToBit(method: []const u8): u16 {

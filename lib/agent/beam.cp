@@ -111,7 +111,7 @@ fn insertCandidateSorted(cands: *[]BeamCandidate, count: *usize, cap: usize, can
     if (cap == 0) {
         return;
     }
-    if (count.* == cap && !candidateBetter(cand, cands.*[cap - 1])) {
+    if (count.* == cap && !candidateBetter(cand, cands[cap - 1])) {
         return;
     }
 
@@ -122,11 +122,11 @@ fn insertCandidateSorted(cands: *[]BeamCandidate, count: *usize, cap: usize, can
         count.* += 1;
     }
 
-    while (pos > 0 && candidateBetter(cand, cands.*[pos - 1])) {
-        cands.*[pos] = cands.*[pos - 1];
+    while (pos > 0 && candidateBetter(cand, cands[pos - 1])) {
+        cands[pos] = cands[pos - 1];
         pos -= 1;
     }
-    cands.*[pos] = cand;
+    cands[pos] = cand;
 }
 
 /// Zero-allocation double-buffered Beam Search decoder with GNMT length penalty,
@@ -160,17 +160,17 @@ pub struct BeamSearch {
         }
         const tok_need = cfg.beam_width * cfg.max_len;
         if (
-            tokens_a.*.len < tok_need ||
-            tokens_b.*.len < tok_need ||
-            hyps_a.*.len < cfg.beam_width ||
-            hyps_b.*.len < cfg.beam_width ||
-            finished_tokens.*.len < tok_need ||
-            finished_hyps.*.len < cfg.beam_width
+            tokens_a.len < tok_need ||
+            tokens_b.len < tok_need ||
+            hyps_a.len < cfg.beam_width ||
+            hyps_b.len < cfg.beam_width ||
+            finished_tokens.len < tok_need ||
+            finished_hyps.len < cfg.beam_width
         ) {
             return null;
         }
 
-        hyps_a.*[0] = BeamHyp {
+        hyps_a[0] = BeamHyp {
             score_sum: 0.0,
             norm_score: 0.0,
             len: 0,
@@ -179,12 +179,12 @@ pub struct BeamSearch {
 
         return BeamSearch {
             cfg: cfg,
-            tokens_a: tokens_a.*,
-            tokens_b: tokens_b.*,
-            hyps_a: hyps_a.*,
-            hyps_b: hyps_b.*,
-            finished_tokens: finished_tokens.*,
-            finished_hyps: finished_hyps.*,
+            tokens_a: tokens_a,
+            tokens_b: tokens_b,
+            hyps_a: hyps_a,
+            hyps_b: hyps_b,
+            finished_tokens: finished_tokens,
+            finished_hyps: finished_hyps,
             use_b: false,
             active_count: 1,
             finished_count: 0,
@@ -266,12 +266,12 @@ pub struct BeamSearch {
         if (_.active_count == 0 || _.step_index >= _.cfg.max_len) {
             return true;
         }
-        if (vocab_size == 0 || beam_log_probs.len != _.active_count * vocab_size || cand_scratch.*.len == 0) {
+        if (vocab_size == 0 || beam_log_probs.len != _.active_count * vocab_size || cand_scratch.len == 0) {
             return true;
         }
 
         const want_cap = _.cfg.beam_width * 2;
-        const cand_cap = if (cand_scratch.*.len < want_cap) cand_scratch.*.len else want_cap;
+        const cand_cap = if (cand_scratch.len < want_cap) cand_scratch.len else want_cap;
         let cand_count: usize = 0;
 
         const stride = _.cfg.max_len;
@@ -310,7 +310,7 @@ pub struct BeamSearch {
         let next_active: usize = 0;
         let c: usize = 0;
         while (c < cand_count) {
-            const cand = cand_scratch.*[c];
+            const cand = cand_scratch[c];
             const parent_toks = _.activeBeamTokens(cand.parent_beam);
             if (cand.token == _.cfg.eos_token) {
                 _.archiveFinished(parent_toks, cand);
@@ -344,6 +344,9 @@ pub struct BeamSearch {
                     };
                 }
                 next_active += 1;
+                if (next_active >= _.cfg.beam_width) {
+                    break;
+                }
             }
             c += 1;
         }
@@ -372,13 +375,13 @@ pub struct BeamSearch {
                 i += 1;
             }
             const hyp = _.finished_hyps[best];
-            if (out_tokens.*.len < hyp.len) {
+            if (out_tokens.len < hyp.len) {
                 return null;
             }
             const src_off = best * stride;
             let k: usize = 0;
             while (k < hyp.len) {
-                out_tokens.*[k] = _.finished_tokens[src_off + k];
+                out_tokens[k] = _.finished_tokens[src_off + k];
                 k += 1;
             }
             return hyp;
@@ -400,13 +403,13 @@ pub struct BeamSearch {
         }
 
         const hyp = if (_.use_b) _.hyps_b[best] else _.hyps_a[best];
-        if (out_tokens.*.len < hyp.len) {
+        if (out_tokens.len < hyp.len) {
             return null;
         }
         const toks = _.activeBeamTokens(best);
         let k: usize = 0;
         while (k < hyp.len) {
-            out_tokens.*[k] = toks[k];
+            out_tokens[k] = toks[k];
             k += 1;
         }
         return hyp;

@@ -548,7 +548,6 @@ export struct SignatureInputIter {
             const seg_start = _.pos;
             let in_quote = false;
             let escaped = false;
-            let paren_depth: usize = 0;
 
             while (_.pos < _.src.len) {
                 if (in_quote) {
@@ -566,18 +565,12 @@ export struct SignatureInputIter {
                     }
                     _.pos += 1;
                 } else {
-                    _.pos = siginSimdFindAny4(_.src, _.pos, '"', '(', ')', ',');
+                    _.pos = siginSimdFindAny2(_.src, _.pos, '"', ',');
                     if (_.pos >= _.src.len) break;
                     const c = _.src[_.pos];
                     if (c == '"') {
                         in_quote = true;
-                    } else if (c == '(') {
-                        paren_depth += 1;
-                    } else if (c == ')') {
-                        if (paren_depth > 0) {
-                            paren_depth -= 1;
-                        }
-                    } else if (c == ',' && paren_depth == 0) {
+                    } else if (c == ',') {
                         break;
                     }
                     _.pos += 1;
@@ -588,7 +581,7 @@ export struct SignatureInputIter {
             if (_.pos < _.src.len && _.src[_.pos] == ',') {
                 _.pos += 1;
             }
-            if (seg.len == 0 || in_quote || paren_depth != 0) {
+            if (seg.len == 0 || in_quote) {
                 continue;
             }
 

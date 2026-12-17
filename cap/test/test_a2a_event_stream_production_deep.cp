@@ -229,8 +229,8 @@ fn testEmptyRingClearAndZeroCapacityGuards()! {
     expect_eq(zres.gap_detected, true);
 }
 
-test("a2a event_stream: monotonic event_id publish and task_id filtered replay", testMonotonicPublishAndTaskFilterReplay);
-test("a2a event_stream: Last-Event-ID exact reconnect resume and caught-up state", testLastEventIdExactResume);
-test("a2a event_stream: ring wrap-around overwrite gap_detected alert and boundary alignment", testRingOverwriteGapDetection);
-test("a2a event_stream: output buffer truncation safety and multi-batch cursor pagination", testOutputBufferTruncationAndPagination);
-test("a2a event_stream: empty ring, clear monotonic continuity and zero-capacity guard", testEmptyRingClearAndZeroCapacityGuards);
+test("a2a event_stream: monotonic event_id publish and task_id filtered replay", () => { testMonotonicPublishAndTaskFilterReplay()?; });
+test("a2a event_stream: Last-Event-ID exact reconnect resume and caught-up state", () => { testLastEventIdExactResume()?; });
+test("a2a event_stream: ring wrap-around overwrite gap_detected alert and boundary alignment", () => { testRingOverwriteGapDetection()?; });
+test("a2a event_stream: output buffer truncation safety and multi-batch cursor pagination", () => { testOutputBufferTruncationAndPagination()?; });
+test("a2a event_stream: empty ring, clear monotonic continuity and zero-capacity guard", () => { testEmptyRingClearAndZeroCapacityGuards()?; });

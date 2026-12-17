@@ -60,7 +60,7 @@ export fn parseProxyScheme(s: []const u8): ProxyScheme? {
     return null;
 }
 
-export fn defaultProxyPort(scheme: ProxyScheme): u16 {
+pub fn defaultProxyPort(scheme: ProxyScheme): u16 {
     if (scheme == ProxyScheme.http) return 80;
     if (scheme == ProxyScheme.https) return 443;
     return 1080;

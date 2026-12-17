@@ -97,13 +97,13 @@ test("4. PgWireWriter big-endian integers, C-strings, NULL marker & length backp
     let w = PgWireWriter.init(alloc);
 
     // Build a PasswordMessage ('p') frame with length backpatching
-    const p = w.beginMessage('p') catch unreachable;
+    const pos = w.beginMessage('p') catch unreachable;
     w.writeCString("secret_pw") catch unreachable;
     w.writeI16(-2) catch unreachable;
     w.writeI32(-1) catch unreachable;
     w.writeU64(0x0102030405060708) catch unreachable;
     w.writeNull() catch unreachable;
-    w.endMessage(p) catch unreachable;
+    w.endMessage(pos) catch unreachable;
 
     const raw = w.bytes();
     expect_eq(raw[0], u8('p'));

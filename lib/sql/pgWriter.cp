@@ -124,6 +124,12 @@ pub struct PgWireWriter {
         return 2;
     }
 
+    /// 写入 2 字节大端有符号整数
+    fn writeI16(*_, value: i16): usize! {
+        const bits: u16 = @bitCast(value);
+        return _.writeU16(bits);
+    }
+
     /// 写入 2 字节大端参数计数（对齐 Bun `short()`，超出 `u16` 上限 65535 返回 `TooManyParameters`）
     fn writeShort(*_, value: usize): usize! {
         if (value > 65535) {

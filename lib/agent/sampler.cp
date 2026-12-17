@@ -34,18 +34,18 @@ fn siftDownDesc(indices: *[]usize, logits: []const f64, start: usize, end: usize
     while (root * 2 + 1 < end) {
         const left = root * 2 + 1;
         let swap_idx = root;
-        if (ranksAfter(logits, indices.*[left], indices.*[swap_idx])) {
+        if (ranksAfter(logits, indices[left], indices[swap_idx])) {
             swap_idx = left;
         }
-        if (left + 1 < end && ranksAfter(logits, indices.*[left + 1], indices.*[swap_idx])) {
+        if (left + 1 < end && ranksAfter(logits, indices[left + 1], indices[swap_idx])) {
             swap_idx = left + 1;
         }
         if (swap_idx == root) {
             return;
         }
-        const tmp = indices.*[root];
-        indices.*[root] = indices.*[swap_idx];
-        indices.*[swap_idx] = tmp;
+        const tmp = indices[root];
+        indices[root] = indices[swap_idx];
+        indices[swap_idx] = tmp;
         root = swap_idx;
     }
 }
@@ -63,9 +63,9 @@ fn sortIndicesDesc(indices: *[]usize, logits: []const f64, len: usize) {
     let end: usize = len;
     while (end > 1) {
         end -= 1;
-        const tmp = indices.*[end];
-        indices.*[end] = indices.*[0];
-        indices.*[0] = tmp;
+        const tmp = indices[end];
+        indices[end] = indices[0];
+        indices[0] = tmp;
         siftDownDesc(indices, logits, 0, end);
     }
 }
@@ -134,14 +134,14 @@ pub fn applyRepetitionPenalties(
     ) {
         return false;
     }
-    if (recent_tokens.len == 0 || logits_inout.*.len == 0) {
+    if (recent_tokens.len == 0 || logits_inout.len == 0) {
         return true;
     }
 
     let i: usize = 0;
     while (i < recent_tokens.len) {
         const tid = recent_tokens[i];
-        if (tid < logits_inout.*.len) {
+        if (tid < logits_inout.len) {
             let seen_before: bool = false;
             let p: usize = 0;
             while (p < i) {
@@ -160,7 +160,7 @@ pub fn applyRepetitionPenalties(
                     }
                     j += 1;
                 }
-                let v = logits_inout.*[tid];
+                let v = logits_inout[tid];
                 if (!isNaN(v)) {
                     if (repeat_penalty != 1.0) {
                         if (v > 0.0) {
@@ -170,7 +170,7 @@ pub fn applyRepetitionPenalties(
                         }
                     }
                     v = v - freq_penalty * (cnt as f64) - presence_penalty;
-                    logits_inout.*[tid] = v;
+                    logits_inout[tid] = v;
                 }
             }
         }
@@ -221,7 +221,7 @@ pub fn sampleToken(
     if (vocab == 0) {
         return null;
     }
-    if (work_logits.*.len < vocab || work_indices.*.len < vocab || work_probs.*.len < vocab) {
+    if (work_logits.len < vocab || work_indices.len < vocab || work_probs.len < vocab) {
         return null;
     }
     if (
@@ -237,11 +237,11 @@ pub fn sampleToken(
     // 1. Copy logits to scratch workspace and apply penalties
     let i: usize = 0;
     while (i < vocab) {
-        work_logits.*[i] = logits[i];
+        work_logits[i] = logits[i];
         i += 1;
     }
-    let wl_slice: []f64 = work_logits.*[0..vocab];
-    if (!applyRepetitionPenalties(&wl_slice, recent_tokens, cfg.repeat_penalty, cfg.frequency_penalty, cfg.presence_penalty)) {
+    let wl_slice: []f64 = work_logits[0..vocab];
+    if (!applyRepetitionPenalties(wl_slice, recent_tokens, cfg.repeat_penalty, cfg.frequency_penalty, cfg.presence_penalty)) {
         return null;
     }
 
@@ -249,8 +249,8 @@ pub fn sampleToken(
     let valid_count: usize = 0;
     let v_idx: usize = 0;
     while (v_idx < vocab) {
-        if (!isNaN(work_logits.*[v_idx])) {
-            work_indices.*[valid_count] = v_idx;
+        if (!isNaN(work_logits[v_idx])) {
+            work_indices[valid_count] = v_idx;
             valid_count += 1;
         }
         v_idx += 1;
@@ -261,17 +261,17 @@ pub fn sampleToken(
 
     // 3. Greedy path when temperature == 0.0
     if (cfg.temperature == 0.0) {
-        const best_id = greedyArgmax(work_logits.*[0..vocab]) ?? return null;
+        const best_id = greedyArgmax(work_logits[0..vocab]) ?? return null;
         return SampledToken {
             token_id: best_id,
             prob: 1.0,
-            logit: work_logits.*[best_id],
+            logit: work_logits[best_id],
             candidates_considered: 1,
         };
     }
 
     // 4. Sort valid candidate indices descending by penalized logit
-    sortIndicesDesc(work_indices, work_logits.*[0..vocab], valid_count);
+    sortIndicesDesc(work_indices, work_logits[0..vocab], valid_count);
 
     // 5. Top-K truncation
     let count: usize = valid_count;
@@ -280,28 +280,28 @@ pub fn sampleToken(
     }
 
     // 6. Numerically stable temperature-scaled softmax over top-K candidates
-    const max_logit = work_logits.*[work_indices.*[0]];
+    const max_logit = work_logits[work_indices[0]];
     let sum_exp: f64 = 0.0;
     let k: usize = 0;
     while (k < count) {
-        const scaled = (work_logits.*[work_indices.*[k]] - max_logit) / cfg.temperature;
+        const scaled = (work_logits[work_indices[k]] - max_logit) / cfg.temperature;
         const e = std.math.exp(scaled);
-        work_probs.*[k] = e;
+        work_probs[k] = e;
         sum_exp += e;
         k += 1;
     }
     if (sum_exp <= 0.0 || isNaN(sum_exp)) {
-        const fallback_id = work_indices.*[0];
+        const fallback_id = work_indices[0];
         return SampledToken {
             token_id: fallback_id,
             prob: 1.0,
-            logit: work_logits.*[fallback_id],
+            logit: work_logits[fallback_id],
             candidates_considered: 1,
         };
     }
     let n1: usize = 0;
     while (n1 < count) {
-        work_probs.*[n1] /= sum_exp;
+        work_probs[n1] /= sum_exp;
         n1 += 1;
     }
 
@@ -310,7 +310,7 @@ pub fn sampleToken(
         let cum: f64 = 0.0;
         let keep: usize = 0;
         while (keep < count) {
-            cum += work_probs.*[keep];
+            cum += work_probs[keep];
             keep += 1;
             if (cum >= cfg.top_p) {
                 break;
@@ -321,9 +321,9 @@ pub fn sampleToken(
 
     // 8. Min-P truncation relative to peak probability (always retain at least 1 token)
     if (cfg.min_p > 0.0 && count > 1) {
-        const thresh = cfg.min_p * work_probs.*[0];
+        const thresh = cfg.min_p * work_probs[0];
         let keep: usize = 1;
-        while (keep < count && work_probs.*[keep] >= thresh) {
+        while (keep < count && work_probs[keep] >= thresh) {
             keep += 1;
         }
         count = keep;
@@ -333,12 +333,12 @@ pub fn sampleToken(
     let trunc_sum: f64 = 0.0;
     let r: usize = 0;
     while (r < count) {
-        trunc_sum += work_probs.*[r];
+        trunc_sum += work_probs[r];
         r += 1;
     }
     let r2: usize = 0;
     while (r2 < count) {
-        work_probs.*[r2] /= trunc_sum;
+        work_probs[r2] /= trunc_sum;
         r2 += 1;
     }
 
@@ -348,7 +348,7 @@ pub fn sampleToken(
     let chosen_pos: usize = count - 1;
     let s: usize = 0;
     while (s < count) {
-        acc += work_probs.*[s];
+        acc += work_probs[s];
         if (u < acc) {
             chosen_pos = s;
             break;
@@ -356,11 +356,11 @@ pub fn sampleToken(
         s += 1;
     }
 
-    const chosen_id = work_indices.*[chosen_pos];
+    const chosen_id = work_indices[chosen_pos];
     return SampledToken {
         token_id: chosen_id,
-        prob: work_probs.*[chosen_pos],
-        logit: work_logits.*[chosen_id],
+        prob: work_probs[chosen_pos],
+        logit: work_logits[chosen_id],
         candidates_considered: count,
     };
 }

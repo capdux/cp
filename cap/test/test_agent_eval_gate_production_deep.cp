@@ -246,9 +246,9 @@ fn testZeroToolsAndCostSaturation()! {
     expect_eq(r.tool_error_rate == 0.0, true);
 }
 
-test("agent eval_gate: all-passing benchmark & exact unsorted P50/P95/max latency", testPassingSuiteAndExactP95);
-test("agent eval_gate: individual SLA violation verdicts", testIndividualSlaViolations);
-test("agent eval_gate: baseline regression detection vs within-tolerance pass", testBaselineRegressionDetection);
-test("agent eval_gate: zero-alloc Markdown CI summary & buffer overflow protection", testMarkdownSummaryAndBufferBounds);
-test("agent eval_gate: empty input, undersized scratch & invalid/NaN threshold guards", testInvalidInputsAndNaNGuards);
-test("agent eval_gate: zero tool calls & saturating cost overflow protection", testZeroToolsAndCostSaturation);
+test("agent eval_gate: all-passing benchmark & exact unsorted P50/P95/max latency", () => { testPassingSuiteAndExactP95()?; });
+test("agent eval_gate: individual SLA violation verdicts", () => { testIndividualSlaViolations()?; });
+test("agent eval_gate: baseline regression detection vs within-tolerance pass", () => { testBaselineRegressionDetection()?; });
+test("agent eval_gate: zero-alloc Markdown CI summary & buffer overflow protection", () => { testMarkdownSummaryAndBufferBounds()?; });
+test("agent eval_gate: empty input, undersized scratch & invalid/NaN threshold guards", () => { testInvalidInputsAndNaNGuards()?; });
+test("agent eval_gate: zero tool calls & saturating cost overflow protection", () => { testZeroToolsAndCostSaturation()?; });

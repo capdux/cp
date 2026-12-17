@@ -106,7 +106,7 @@ pub struct AllowInfo {
     pub static fn fromMask(mask: u8): AllowInfo {
         let info: AllowInfo = undefined;
         info.len = 0;
-        const methods = [
+        const methods: [7]RouterMethod = [
             RouterMethod.GET,
             RouterMethod.POST,
             RouterMethod.PUT,
@@ -141,7 +141,7 @@ pub struct AllowInfo {
     }
 }
 
-pub union RouteResult {
+pub const RouteResult = union(enum) {
     matched: RouteMatch,
     method_not_allowed: AllowInfo,
     not_found: void,
@@ -159,7 +159,7 @@ pub union RouteResult {
     pub fn isNotFound(): bool {
         return _ == .not_found;
     }
-}
+};
 
 type StrSlice = []const u8;
 
@@ -513,7 +513,7 @@ pub struct HttpRouter {
         if (allow_mask != 0) {
             return RouteResult{ .method_not_allowed = AllowInfo.fromMask(allow_mask) };
         }
-        return RouteResult{ .not_found = {} };
+        return RouteResult.not_found;
     }
 }
 

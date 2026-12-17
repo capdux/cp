@@ -11,35 +11,35 @@ test("1. AcceptEncodingIter parses codings, x-gzip alias, q_permille, and skips 
     const hdr = "zstd, br;q=0.9, x-gzip; q = 0.85 , deflate;q=0.5, identity;q=0, *;q=0.1, bad coding, gzip;q=1.5, br;foo=1";
     let it = AcceptEncodingIter.init(hdr);
 
-    const i1 = it.next() ?? unreachable;
-    expect_eq(std.mem.eql(u8, i1.coding, "zstd"), true);
-    expect_eq(i1.kind == EncodingKind.zstd, true);
-    expect_eq(i1.q_permille, u16(1000));
+    const item1 = it.next() ?? unreachable;
+    expect_eq(std.mem.eql(u8, item1.coding, "zstd"), true);
+    expect_eq(item1.kind == EncodingKind.zstd, true);
+    expect_eq(item1.q_permille, u16(1000));
 
-    const i2 = it.next() ?? unreachable;
-    expect_eq(std.mem.eql(u8, i2.coding, "br"), true);
-    expect_eq(i2.kind == EncodingKind.br, true);
-    expect_eq(i2.q_permille, u16(900));
+    const item2 = it.next() ?? unreachable;
+    expect_eq(std.mem.eql(u8, item2.coding, "br"), true);
+    expect_eq(item2.kind == EncodingKind.br, true);
+    expect_eq(item2.q_permille, u16(900));
 
-    const i3 = it.next() ?? unreachable;
-    expect_eq(std.mem.eql(u8, i3.coding, "x-gzip"), true);
-    expect_eq(i3.kind == EncodingKind.gzip, true);
-    expect_eq(i3.q_permille, u16(850));
+    const item3 = it.next() ?? unreachable;
+    expect_eq(std.mem.eql(u8, item3.coding, "x-gzip"), true);
+    expect_eq(item3.kind == EncodingKind.gzip, true);
+    expect_eq(item3.q_permille, u16(850));
 
-    const i4 = it.next() ?? unreachable;
-    expect_eq(std.mem.eql(u8, i4.coding, "deflate"), true);
-    expect_eq(i4.kind == EncodingKind.deflate, true);
-    expect_eq(i4.q_permille, u16(500));
+    const item4 = it.next() ?? unreachable;
+    expect_eq(std.mem.eql(u8, item4.coding, "deflate"), true);
+    expect_eq(item4.kind == EncodingKind.deflate, true);
+    expect_eq(item4.q_permille, u16(500));
 
-    const i5 = it.next() ?? unreachable;
-    expect_eq(std.mem.eql(u8, i5.coding, "identity"), true);
-    expect_eq(i5.kind == EncodingKind.identity, true);
-    expect_eq(i5.q_permille, u16(0));
+    const item5 = it.next() ?? unreachable;
+    expect_eq(std.mem.eql(u8, item5.coding, "identity"), true);
+    expect_eq(item5.kind == EncodingKind.identity, true);
+    expect_eq(item5.q_permille, u16(0));
 
-    const i6 = it.next() ?? unreachable;
-    expect_eq(std.mem.eql(u8, i6.coding, "*"), true);
-    expect_eq(i6.kind == EncodingKind.wildcard, true);
-    expect_eq(i6.q_permille, u16(100));
+    const item6 = it.next() ?? unreachable;
+    expect_eq(std.mem.eql(u8, item6.coding, "*"), true);
+    expect_eq(item6.kind == EncodingKind.wildcard, true);
+    expect_eq(item6.q_permille, u16(100));
 
     expect_eq(it.next() == null, true);
 });

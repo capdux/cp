@@ -340,7 +340,7 @@ export fn parseCorpPolicy(header: []const u8): CorpPolicy? {
 }
 
 /// 判断给定 COOP + COEP 组合是否满足 WHATWG Cross-Origin Isolation 跨域隔离条件
-export fn isCrossOriginIsolated(coop: CoopPolicy, coep: CoepPolicy): bool {
+pub fn isCrossOriginIsolated(coop: CoopPolicy, coep: CoepPolicy): bool {
     if (coop != CoopPolicy.same_origin) {
         return false;
     }

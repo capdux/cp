@@ -38,7 +38,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("sql pg_auth_challenge: AuthenticationOk & CleartextPassword round-trip") {
+test("sql pg_auth_challenge: AuthenticationOk & CleartextPassword round-trip", () => {
     let wire: [32]u8 = [0; 32];
 
     const n_ok = encodePgAuthOk(wire[0..]) catch { expect(false); return; };
@@ -53,9 +53,9 @@ test("sql pg_auth_challenge: AuthenticationOk & CleartextPassword round-trip") {
     const v_ct = decodePgAuthChallenge(wire[0..n_ct]) catch { expect(false); return; };
     expect(v_ct.kind == PgAuthChallengeKind.ClearTextPassword);
     expect(v_ct.raw_code == PG_AUTH_CODE_CLEARTEXT);
-}
+});
 
-test("sql pg_auth_challenge: AuthenticationMD5Password 4-byte salt round-trip") {
+test("sql pg_auth_challenge: AuthenticationMD5Password 4-byte salt round-trip", () => {
     let wire: [32]u8 = [0; 32];
     const salt: [4]u8 = [0xde, 0xad, 0xbe, 0xef];
     const n = encodePgAuthMd5(salt, wire[0..]) catch { expect(false); return; };
@@ -68,9 +68,9 @@ test("sql pg_auth_challenge: AuthenticationMD5Password 4-byte salt round-trip") 
     expect(v.md5_salt[1] == 0xad);
     expect(v.md5_salt[2] == 0xbe);
     expect(v.md5_salt[3] == 0xef);
-}
+});
 
-test("sql pg_auth_challenge: AuthenticationSASL mechanism list encode & iterator") {
+test("sql pg_auth_challenge: AuthenticationSASL mechanism list encode & iterator", () => {
     const mechs: [2]([]const u8) = ["SCRAM-SHA-256", "SCRAM-SHA-256-PLUS"];
     let wire: [128]u8 = [0; 128];
     const n = encodePgAuthSasl(mechs[0..], wire[0..]) catch { expect(false); return; };
@@ -87,9 +87,9 @@ test("sql pg_auth_challenge: AuthenticationSASL mechanism list encode & iterator
     if (m0 := it.next()) { expect(strEq(m0, "SCRAM-SHA-256")); } else { expect(false); }
     if (m1 := it.next()) { expect(strEq(m1, "SCRAM-SHA-256-PLUS")); } else { expect(false); }
     expect(it.next() == null);
-}
+});
 
-test("sql pg_auth_challenge: AuthenticationSASLContinue SCRAM-SHA-256 challenge round-trip") {
+test("sql pg_auth_challenge: AuthenticationSASLContinue SCRAM-SHA-256 challenge round-trip", () => {
     let wire: [128]u8 = [0; 128];
     const msg = "r=fyko+d2lbbFgONRv9qkxdawL3rfcNHYJY1ZVvWVs7j,s=QSXCR+Q6sek8bf92,i=4096";
     const n = encodePgAuthSaslContinue(msg, wire[0..]) catch { expect(false); return; };
@@ -110,9 +110,9 @@ test("sql pg_auth_challenge: AuthenticationSASLContinue SCRAM-SHA-256 challenge 
     expect(reordered.iterations == 10000);
     expect(strEq(reordered.nonce, "nonce123"));
     expect(strEq(reordered.salt_b64, "c2FsdA=="));
-}
+});
 
-test("sql pg_auth_challenge: AuthenticationSASLFinal verifier & RFC 5802 error") {
+test("sql pg_auth_challenge: AuthenticationSASLFinal verifier & RFC 5802 error", () => {
     let wire: [128]u8 = [0; 128];
 
     const n1 = encodePgAuthSaslFinal("v=rmF9pqV8S7suAoZWja4dJRkFsKQ=", wire[0..]) catch { expect(false); return; };
@@ -130,9 +130,9 @@ test("sql pg_auth_challenge: AuthenticationSASLFinal verifier & RFC 5802 error")
     } else {
         expect(false);
     }
-}
+});
 
-test("sql pg_auth_challenge: malformed frame, SCRAM & length invariant guards") {
+test("sql pg_auth_challenge: malformed frame, SCRAM & length invariant guards", () => {
     // 1. Wrong tag ('E' instead of 'R')
     const bad_tag: [9]u8 = ['E', 0, 0, 0, 8, 0, 0, 0, 0];
     let e1 = false;
@@ -185,9 +185,9 @@ test("sql pg_auth_challenge: malformed frame, SCRAM & length invariant guards") 
     let b1 = false;
     * = encodePgAuthOk(tiny[0..]) catch { b1 = true; };
     expect(b1);
-}
+});
 
-test("sql pg_auth_challenge: unknown auth code & GSSContinue payload passthrough") {
+test("sql pg_auth_challenge: unknown auth code & GSSContinue payload passthrough", () => {
     // Unknown auth code 99
     const unk: [9]u8 = ['R', 0, 0, 0, 8, 0, 0, 0, 99];
     const vu = decodePgAuthChallenge(unk[0..]) catch { expect(false); return; };
@@ -200,4 +200,4 @@ test("sql pg_auth_challenge: unknown auth code & GSSContinue payload passthrough
     expect(vg.kind == PgAuthChallengeKind.GSSContinue);
     expect(vg.data.len == 3);
     expect(vg.data[0] == 0xaa && vg.data[2] == 0xcc);
-}
+});

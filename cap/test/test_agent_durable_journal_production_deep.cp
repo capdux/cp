@@ -237,10 +237,10 @@ fn testOversizedResultAndJournalFullGuards()! {
 // Suite Registration
 // ============================================================================
 
-test("agent durable_journal: live 3-step execution, result persistence & double-complete guard", testLiveExecutionAndPersistence);
-test("agent durable_journal: crash replay hits cache for 3 steps & seamlessly enters execute_live on step 4", testCrashReplayAndSeamlessLiveHandoff);
-test("agent durable_journal: unfinished pending step resumes in-place on crash recovery", testPendingStepResumesInPlaceOnCrash);
-test("agent durable_journal: changed step kind during replay triggers divergence_detected", testDivergenceOnChangedKind);
-test("agent durable_journal: changed input_hash during replay triggers divergence_detected", testDivergenceOnChangedInputHash);
-test("agent durable_journal: failed step replays deterministically with cached_outcome == failed", testFailedStepReplaysDeterministically);
-test("agent durable_journal: oversized result rejection, OOB get_step & 128-step journal_full guards", testOversizedResultAndJournalFullGuards);
+test("agent durable_journal: live 3-step execution, result persistence & double-complete guard", () => { testLiveExecutionAndPersistence()?; });
+test("agent durable_journal: crash replay hits cache for 3 steps & seamlessly enters execute_live on step 4", () => { testCrashReplayAndSeamlessLiveHandoff()?; });
+test("agent durable_journal: unfinished pending step resumes in-place on crash recovery", () => { testPendingStepResumesInPlaceOnCrash()?; });
+test("agent durable_journal: changed step kind during replay triggers divergence_detected", () => { testDivergenceOnChangedKind()?; });
+test("agent durable_journal: changed input_hash during replay triggers divergence_detected", () => { testDivergenceOnChangedInputHash()?; });
+test("agent durable_journal: failed step replays deterministically with cached_outcome == failed", () => { testFailedStepReplaysDeterministically()?; });
+test("agent durable_journal: oversized result rejection, OOB get_step & 128-step journal_full guards", () => { testOversizedResultAndJournalFullGuards()?; });

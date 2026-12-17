@@ -347,9 +347,9 @@ fn testInitGuardsClockSkewAndExplicitFinish()! {
     expect_eq(out_err.steps[0].kind == TurnStepKind.Stopped, true);
 }
 
-test("agent turn_runner: multi-turn tool convergence, audit trace & reset", testMultiTurnConvergenceAndReset);
-test("agent turn_runner: token & micro-USD cost budget guards + overflow saturation", testTokenAndCostBudgetGuards);
-test("agent turn_runner: consecutive tool errors circuit breaker & max tool calls", testConsecutiveErrorsAndToolCap);
-test("agent turn_runner: max turns limit & stopped-state idempotency", testMaxTurnsAndStoppedIdempotency);
-test("agent turn_runner: step buffer full boundary protection", testStepBufferFullGuards);
-test("agent turn_runner: invalid init guards, clock skew & explicit finish", testInitGuardsClockSkewAndExplicitFinish);
+test("agent turn_runner: multi-turn tool convergence, audit trace & reset", () => { testMultiTurnConvergenceAndReset()?; });
+test("agent turn_runner: token & micro-USD cost budget guards + overflow saturation", () => { testTokenAndCostBudgetGuards()?; });
+test("agent turn_runner: consecutive tool errors circuit breaker & max tool calls", () => { testConsecutiveErrorsAndToolCap()?; });
+test("agent turn_runner: max turns limit & stopped-state idempotency", () => { testMaxTurnsAndStoppedIdempotency()?; });
+test("agent turn_runner: step buffer full boundary protection", () => { testStepBufferFullGuards()?; });
+test("agent turn_runner: invalid init guards, clock skew & explicit finish", () => { testInitGuardsClockSkewAndExplicitFinish()?; });

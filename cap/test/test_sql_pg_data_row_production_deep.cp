@@ -30,7 +30,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("sql pg_data_row: zero-column DataRow frame round-trip") {
+test("sql pg_data_row: zero-column DataRow frame round-trip", () => {
     const empty: [0]PgDataRowColumn = [];
     expect(estimatePgDataRowFrameLen(empty[0..]) == 7);
 
@@ -42,9 +42,9 @@ test("sql pg_data_row: zero-column DataRow frame round-trip") {
 
     const view = decodePgDataRowFrame(wire[0..n]) catch { expect(false); return; };
     expect(view.column_count == 0);
-}
+});
 
-test("sql pg_data_row: NULL vs empty string vs binary NUL bytes round-trip") {
+test("sql pg_data_row: NULL vs empty string vs binary NUL bytes round-trip", () => {
     expect(PG_DATA_ROW_NULL_LEN == 0xffff_ffff);
     const bin_val: [4]u8 = [0x00, 0xde, 0xad, 0x00];
     const cols: [4]PgDataRowColumn = [
@@ -65,9 +65,9 @@ test("sql pg_data_row: NULL vs empty string vs binary NUL bytes round-trip") {
     expect(row.columns[1].is_null);
     expect(!row.columns[2].is_null && row.columns[2].bytes.len == 0);
     expect(!row.columns[3].is_null && strEq(row.columns[3].bytes, bin_val[0..]));
-}
+});
 
-test("sql pg_data_row: PgDataRowIter streaming, columnAt & validateComplete") {
+test("sql pg_data_row: PgDataRowIter streaming, columnAt & validateComplete", () => {
     const cols: [3]PgDataRowColumn = [
         PgDataRowColumn.bytesCol("100"),
         PgDataRowColumn.nullCol(),
@@ -105,9 +105,9 @@ test("sql pg_data_row: PgDataRowIter streaming, columnAt & validateComplete") {
 
     const end = it.next() catch { expect(false); return; };
     expect(end == null);
-}
+});
 
-test("sql pg_data_row: wide table (> 64 cols) streams via PgDataRowIter while view enforces cap") {
+test("sql pg_data_row: wide table (> 64 cols) streams via PgDataRowIter while view enforces cap", () => {
     expect(PG_DATA_ROW_MAX_COLS == 64);
     let cols: [70]PgDataRowColumn = [PgDataRowColumn.nullCol(); 70];
     cols[0] = PgDataRowColumn.bytesCol("first");
@@ -129,9 +129,9 @@ test("sql pg_data_row: wide table (> 64 cols) streams via PgDataRowIter while vi
     expect(strEq(first.bytes, "first"));
     expect(strEq(last.bytes, "last"));
     it.validateComplete() catch { expect(false); return; };
-}
+});
 
-test("sql pg_data_row: malformed frame, negative column length & trailing bytes guards") {
+test("sql pg_data_row: malformed frame, negative column length & trailing bytes guards", () => {
     // 1. Wrong tag ('T' instead of 'D')
     const bad_tag: [7]u8 = ['T', 0, 0, 0, 6, 0, 0];
     let e1 = false;
@@ -174,9 +174,9 @@ test("sql pg_data_row: malformed frame, negative column length & trailing bytes 
     let e7 = false;
     * = encodePgDataRowFrame(cols[0..], tiny[0..]) catch { e7 = true; };
     expect(e7);
-}
+});
 
-test("sql pg_data_row: raw payload encode matches framed payload bytes") {
+test("sql pg_data_row: raw payload encode matches framed payload bytes", () => {
     const cols: [2]PgDataRowColumn = [
         PgDataRowColumn.bytesCol("pg"),
         PgDataRowColumn.nullCol(),
@@ -188,9 +188,9 @@ test("sql pg_data_row: raw payload encode matches framed payload bytes") {
     const pn_len = encodePgDataRowPayload(cols[0..], pay[0..]) catch { expect(false); return; };
     expect(fn_len == 5 + pn_len);
     expect(strEq(frame[5..fn_len], pay[0..pn_len]));
-}
+});
 
-test("sql pg_data_row: exact 64-column boundary succeeds in both view & iter") {
+test("sql pg_data_row: exact 64-column boundary succeeds in both view & iter", () => {
     let cols: [PG_DATA_ROW_MAX_COLS]PgDataRowColumn = [PgDataRowColumn.emptyCol(); PG_DATA_ROW_MAX_COLS];
     cols[0] = PgDataRowColumn.bytesCol("start");
     cols[63] = PgDataRowColumn.bytesCol("end");
@@ -201,4 +201,4 @@ test("sql pg_data_row: exact 64-column boundary succeeds in both view & iter") {
     expect(view.column_count == 64);
     expect(strEq(view.columns[0].bytes, "start"));
     expect(strEq(view.columns[63].bytes, "end"));
-}
+});

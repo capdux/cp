@@ -313,10 +313,10 @@ fn testRuleGuardsAuditOnlyAndStatsAccuracy()! {
     expect_eq(policy.add_rule("overflow-33", CapabilityKind.mcp_tool, "t", RiskTier.low, PolicyAction.allow, 0, 1) == null, true);
 }
 
-test("agent sandbox_policy: default-deny closed posture & priority ordering", testDefaultDenyAndPriorityOrdering);
-test("agent sandbox_policy: explicit deny unconditionally overrides allow", testExplicitDenyOverridesAllow);
-test("agent sandbox_policy: path traversal, NUL byte & root-escape hard block", testPathTraversalNulAndRootEscape);
-test("agent sandbox_policy: network subdomain wildcard & command prefix matching", testNetworkWildcardAndCommandPrefix);
-test("agent sandbox_policy: human approval gate transition", testHumanApprovalGateTransition);
-test("agent sandbox_policy: session quota exhaustion & reset", testSessionQuotaExhaustionAndReset);
-test("agent sandbox_policy: rule guards, audit_only & SandboxAuditStats accuracy", testRuleGuardsAuditOnlyAndStatsAccuracy);
+test("agent sandbox_policy: default-deny closed posture & priority ordering", () => { testDefaultDenyAndPriorityOrdering()?; });
+test("agent sandbox_policy: explicit deny unconditionally overrides allow", () => { testExplicitDenyOverridesAllow()?; });
+test("agent sandbox_policy: path traversal, NUL byte & root-escape hard block", () => { testPathTraversalNulAndRootEscape()?; });
+test("agent sandbox_policy: network subdomain wildcard & command prefix matching", () => { testNetworkWildcardAndCommandPrefix()?; });
+test("agent sandbox_policy: human approval gate transition", () => { testHumanApprovalGateTransition()?; });
+test("agent sandbox_policy: session quota exhaustion & reset", () => { testSessionQuotaExhaustionAndReset()?; });
+test("agent sandbox_policy: rule guards, audit_only & SandboxAuditStats accuracy", () => { testRuleGuardsAuditOnlyAndStatsAccuracy()?; });

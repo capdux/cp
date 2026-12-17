@@ -78,3 +78,8 @@
 
 - **思路**：两路无冲突子智能体分别清零 `lib/{css,mem,meta,thumbhash}` 与 `lib/{mysql,autolink}` 的 8 处 Zig 0.17 / 代码生成 / 边界缺陷。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 -- cap test -m <25 files>` 全量 **25/25 PASS**（19.65s），已提交推送。
+
+## 2026-12-18 (Batch 16) — A2A/Agent (58/58) + PG/HTTP/WS (85/85) = 143 深度套件 100% 全绿
+
+- **思路**：两路无文件冲突子智能体在 `agy.slice` 内存隔离域中全量清扫并加固 A2A/Agent 与 PG/HTTP/WS 核心标准库深度回归矩阵，累计修复 33 个标准库真实缺陷与 63 个测试文件。
+- **验证**：A2A + Agent **58/58 PASS** + PG + SQL_PG + HTTP + WS **85/85 PASS** = **143/143 PASS**，已提交推送。

@@ -46,7 +46,7 @@ test("1. Valid complex multi-type JSON payload with nested containers, escapes, 
 
     let hint_buf: [128]u8 = std.mem.zeroes([128]u8);
     let hint_s: []u8 = hint_buf[0..];
-    const hlen = formatValidationHint(rep, &hint_s) ?? unreachable;
+    const hlen = formatValidationHint(rep, hint_s) ?? unreachable;
     expect_eq(strEq(hint_s[0..hlen], "Tool arguments valid"), true);
 });
 
@@ -64,13 +64,13 @@ test("2. Missing required field reports MissingRequiredField and formats LLM rep
 
     let hint_buf: [128]u8 = std.mem.zeroes([128]u8);
     let hint_s: []u8 = hint_buf[0..];
-    const n = formatValidationHint(rep, &hint_s) ?? unreachable;
+    const n = formatValidationHint(rep, hint_s) ?? unreachable;
     expect_eq(strEq(hint_s[0..n], "Tool argument validation failed: missing required field 'path'"), true);
 
     // Undersized hint buffer returns null
     let tiny: [10]u8 = std.mem.zeroes([10]u8);
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(formatValidationHint(rep, &tiny_s) == null, true);
+    expect_eq(formatValidationHint(rep, tiny_s) == null, true);
 });
 
 test("3. TypeMismatch (Integer vs float/string), NumberOutOfRange, LengthOutOfRange, and EnumMismatch", () => {

@@ -239,7 +239,7 @@ pub struct ToolCallAssembler {
         // 1. Append `call_id` delta fragment.
         if (delta.call_id_delta.len > 0) {
             let id_slice: []u8 = _.slots[slot_idx].call_id_buf[0..];
-            if (!appendBounded(*id_slice, *_.slots[slot_idx].call_id_len, delta.call_id_delta)) {
+            if (!appendBounded(id_slice, *_.slots[slot_idx].call_id_len, delta.call_id_delta)) {
                 _.slots[slot_idx].args_state = ToolCallArgsState.overflow;
                 return ToolCallFeedStatus.overflow;
             }
@@ -248,7 +248,7 @@ pub struct ToolCallAssembler {
         // 2. Append `tool_name` delta fragment.
         if (delta.name_delta.len > 0) {
             let name_slice: []u8 = _.slots[slot_idx].name_buf[0..];
-            if (!appendBounded(*name_slice, *_.slots[slot_idx].name_len, delta.name_delta)) {
+            if (!appendBounded(name_slice, *_.slots[slot_idx].name_len, delta.name_delta)) {
                 _.slots[slot_idx].args_state = ToolCallArgsState.overflow;
                 return ToolCallFeedStatus.overflow;
             }

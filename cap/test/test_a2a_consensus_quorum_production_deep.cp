@@ -247,11 +247,11 @@ fn testCapA2aNamespaceAccess()! {
 // Test Entrypoints
 // ============================================================================
 
-test("consensus_quorum: simple_majority & supermajority_two_thirds early-stop", testSimpleAndSupermajorityEarlyStop);
-test("consensus_quorum: mathematically unreachable_early_stop", testUnreachableEarlyStop);
-test("consensus_quorum: weighted_threshold_bps + confidence weighting & tie", testWeightedThresholdConfidenceAndTie);
-test("consensus_quorum: ranked_borda & irreversible-lead early-stop", testRankedBordaAndEarlyStop);
-test("consensus_quorum: duplicate policies (reject vs revote) & reset()", testDuplicatePoliciesAndReset);
-test("consensus_quorum: aggregateNumericEstimates (median, MAD & outlier trimming)", testNumericEstimateOutlierTrimming);
-test("consensus_quorum: boundary guards (threshold, weight, conf, full, all-abstain)", testBoundaryGuards);
-test("consensus_quorum: cap.a2a namespace & NaN estimate filtering", testCapA2aNamespaceAccess);
+test("consensus_quorum: simple_majority & supermajority_two_thirds early-stop", () => { testSimpleAndSupermajorityEarlyStop()?; });
+test("consensus_quorum: mathematically unreachable_early_stop", () => { testUnreachableEarlyStop()?; });
+test("consensus_quorum: weighted_threshold_bps + confidence weighting & tie", () => { testWeightedThresholdConfidenceAndTie()?; });
+test("consensus_quorum: ranked_borda & irreversible-lead early-stop", () => { testRankedBordaAndEarlyStop()?; });
+test("consensus_quorum: duplicate policies (reject vs revote) & reset()", () => { testDuplicatePoliciesAndReset()?; });
+test("consensus_quorum: aggregateNumericEstimates (median, MAD & outlier trimming)", () => { testNumericEstimateOutlierTrimming()?; });
+test("consensus_quorum: boundary guards (threshold, weight, conf, full, all-abstain)", () => { testBoundaryGuards()?; });
+test("consensus_quorum: cap.a2a namespace & NaN estimate filtering", () => { testCapA2aNamespaceAccess()?; });

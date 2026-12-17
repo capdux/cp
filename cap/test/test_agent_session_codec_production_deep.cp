@@ -241,9 +241,9 @@ fn testUndersizedBufferEncodeGuard()! {
     expect_eq(written, needed);
 }
 
-test("agent.session_codec: full-field roundtrip with signed timestamp & UTF-8", testFullFieldRoundtrip);
-test("agent.session_codec: empty optional summaries & minimal 68B snapshot", testEmptyOptionalSummaries);
-test("agent.session_codec: single-bit tamper CRC32 mismatch interception", testSingleBitTamperChecksumMismatch);
-test("agent.session_codec: invalid magic, unsupported version & invalid flags", testHeaderErrorClassification);
-test("agent.session_codec: truncated input & trailing garbage bytes rejection", testTruncatedAndTrailingBytes);
-test("agent.session_codec: undersized vs exact-fit output buffer guard", testUndersizedBufferEncodeGuard);
+test("agent.session_codec: full-field roundtrip with signed timestamp & UTF-8", () => { testFullFieldRoundtrip()?; });
+test("agent.session_codec: empty optional summaries & minimal 68B snapshot", () => { testEmptyOptionalSummaries()?; });
+test("agent.session_codec: single-bit tamper CRC32 mismatch interception", () => { testSingleBitTamperChecksumMismatch()?; });
+test("agent.session_codec: invalid magic, unsupported version & invalid flags", () => { testHeaderErrorClassification()?; });
+test("agent.session_codec: truncated input & trailing garbage bytes rejection", () => { testTruncatedAndTrailingBytes()?; });
+test("agent.session_codec: undersized vs exact-fit output buffer guard", () => { testUndersizedBufferEncodeGuard()?; });

@@ -3,7 +3,7 @@
 import { test, expect_eq } from "cap:test";
 import { HostHeader } from "cap:http";
 
-test("http_host_header: domain, IPv4 and bracketed IPv6 parsing with ports") {
+test("http_host_header: domain, IPv4 and bracketed IPv6 parsing with ports", () => {
     const h1 = HostHeader.parse("example.com:443").?;
     expect_eq(std.mem.eql(u8, h1.host, "example.com"), true);
     expect_eq(std.mem.eql(u8, h1.unbracketedHost(), "example.com"), true);
@@ -26,9 +26,9 @@ test("http_host_header: domain, IPv4 and bracketed IPv6 parsing with ports") {
     expect_eq(std.mem.eql(u8, h4.unbracketedHost(), "2001:db8::1"), true);
     expect_eq(h4.port == null, true);
     expect_eq(h4.is_ipv6, true);
-}
+});
 
-test("http_host_header: effectivePort and isLoopback detection") {
+test("http_host_header: effectivePort and isLoopback detection", () => {
     const plain = HostHeader.parse("LOCALHOST").?;
     expect_eq(plain.effectivePort(false), 80);
     expect_eq(plain.effectivePort(true), 443);
@@ -44,9 +44,9 @@ test("http_host_header: effectivePort and isLoopback detection") {
 
     const ext = HostHeader.parse("api.example.com").?;
     expect_eq(ext.isLoopback(), false);
-}
+});
 
-test("http_host_header: formatCanonical lowercases host and elides default ports") {
+test("http_host_header: formatCanonical lowercases host and elides default ports", () => {
     let buf: [64]u8 = [0; 64];
 
     const h_tls = HostHeader.parse("API.Example.COM:443").?;
@@ -59,9 +59,9 @@ test("http_host_header: formatCanonical lowercases host and elides default ports
 
     const h_v6 = HostHeader.parse("[2001:DB8::A]:8443").?;
     expect_eq(std.mem.eql(u8, h_v6.formatCanonical(true, buf[0..]).?, "[2001:db8::a]:8443"), true);
-}
+});
 
-test("http_host_header: RFC 9110 §7.2 malformed host header rejection") {
+test("http_host_header: RFC 9110 §7.2 malformed host header rejection", () => {
     // 空串、首尾/内部空白、userinfo @、路径/查询/锚点
     expect_eq(HostHeader.parse("") == null, true);
     expect_eq(HostHeader.parse(" example.com") == null, true);
@@ -83,10 +83,10 @@ test("http_host_header: RFC 9110 §7.2 malformed host header rejection") {
     expect_eq(HostHeader.parse("[::1") == null, true);
     expect_eq(HostHeader.parse("[::1]extra") == null, true);
     expect_eq(HostHeader.parse("[]") == null, true);
-}
+});
 
-test("http_host_header: small output buffer overflow guard") {
+test("http_host_header: small output buffer overflow guard", () => {
     const h = HostHeader.parse("example.com:8080").?;
     let tiny: [5]u8 = [0; 5];
     expect_eq(h.formatCanonical(false, tiny[0..]) == null, true);
-}
+});

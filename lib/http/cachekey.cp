@@ -285,6 +285,9 @@ export fn buildCacheKey(
     strip_tracking: bool,
     out: []u8,
 ): ([]const u8)? {
+    if (hasLineBreak(method) || hasLineBreak(scheme) || hasLineBreak(host)) {
+        return null;
+    }
     const m = trimAscii(method);
     const s = trimAscii(scheme);
     let h = trimAscii(host);
@@ -406,6 +409,9 @@ export fn appendVaryDimension(
         return false;
     }
 
+    if (hasLineBreak(header_name) || hasLineBreak(header_val)) {
+        return false;
+    }
     const name = trimAscii(header_name);
     if (name.len == 0 || hasCtrlOrSpace(name)) {
         return false;

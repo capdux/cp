@@ -571,12 +571,12 @@ pub fn validateToolArgs(
 }
 
 fn appendStr(buf: *[]u8, off: usize, s: string): usize? {
-    if (off + s.len > buf.*.len) {
+    if (off + s.len > buf.len) {
         return null;
     }
     let i: usize = 0;
     while (i < s.len) {
-        buf.*[off + i] = s[i];
+        buf[off + i] = s[i];
         i += 1;
     }
     return off + s.len;

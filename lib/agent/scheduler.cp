@@ -19,7 +19,8 @@ fn blocksNeeded(tokens: u32, tokens_per_block: u32): u32 {
 fn effectivePriority(req: InferRequest, now_ms: i64, aging_ms: i64): i64 {
     let bonus: i64 = 0;
     if (aging_ms > 0 && now_ms > req.arrival_ms) {
-        bonus = (now_ms - req.arrival_ms) / aging_ms;
+        const elapsed: u64 = (now_ms - req.arrival_ms) as u64;
+        bonus = (elapsed / (aging_ms as u64)) as i64;
     }
     return (req.priority as i64) + bonus;
 }
@@ -95,7 +96,7 @@ pub struct BatchScheduler {
             return null;
         }
         return BatchScheduler {
-            requests: requests.*,
+            requests: requests,
             count: 0,
             limits: limits,
             kv_blocks_used: 0,
@@ -258,7 +259,7 @@ pub struct BatchScheduler {
         // Phase 1: Prioritize active Decode requests in descending effective priority.
         while (
             scheduled_reqs < _.limits.max_batch_reqs &&
-            decode_count < decode_out.*.len &&
+            decode_count < decode_out.len &&
             scheduled_tokens < _.limits.max_batch_tokens
         ) {
             let found: bool = false;
@@ -268,7 +269,7 @@ pub struct BatchScheduler {
             let i: usize = 0;
             while (i < _.count) {
                 const req = _.requests[i];
-                if (req.state == ReqState.Decode && !idInSlice(decode_out.*[0..decode_count], decode_count, req.id)) {
+                if (req.state == ReqState.Decode && !idInSlice(decode_out[0..decode_count], decode_count, req.id)) {
                     const eff = effectivePriority(req, now_ms, _.limits.aging_ms_per_priority);
                     if (
                         !found ||
@@ -318,7 +319,7 @@ pub struct BatchScheduler {
 
             _.requests[best_idx].kv_blocks_held += extra;
             _.kv_blocks_used += extra;
-            decode_out.*[decode_count] = _.requests[best_idx].id;
+            decode_out[decode_count] = _.requests[best_idx].id;
             decode_count += 1;
             scheduled_reqs += 1;
             scheduled_tokens += 1;
@@ -327,7 +328,7 @@ pub struct BatchScheduler {
         // Phase 2: Admit waiting Queued / Preempted requests into Prefill with prefix-cache affinity + aging.
         while (
             scheduled_reqs < _.limits.max_batch_reqs &&
-            prefill_count < prefill_out.*.len &&
+            prefill_count < prefill_out.len &&
             scheduled_tokens < _.limits.max_batch_tokens
         ) {
             const rem_tokens = _.limits.max_batch_tokens - scheduled_tokens;
@@ -375,7 +376,7 @@ pub struct BatchScheduler {
             _.requests[best_idx].state = ReqState.Prefill;
             _.requests[best_idx].kv_blocks_held = best_blks;
             _.kv_blocks_used += best_blks;
-            prefill_out.*[prefill_count] = _.requests[best_idx].id;
+            prefill_out[prefill_count] = _.requests[best_idx].id;
             prefill_count += 1;
             scheduled_reqs += 1;
             scheduled_tokens += best_toks;

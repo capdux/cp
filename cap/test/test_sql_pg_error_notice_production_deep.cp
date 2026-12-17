@@ -1,7 +1,7 @@
 // cap/test/test_sql_pg_error_notice_production_deep.cp
 // Deep production tests for cap:sql PostgreSQL v3 ErrorResponse & NoticeResponse Codec (pg_error_notice.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     PG_ERROR_RESPONSE_TAG,
     PG_NOTICE_RESPONSE_TAG,
@@ -71,8 +71,8 @@ test("pg_error_notice: full 18-field ErrorResponse encode/decode roundtrip", () 
     expect_eq(view.line, "663");
     expect_eq(view.routine, "_bt_check_unique");
     expect_true(view.isConstraintViolation());
-    expect_false(view.isFatal());
-    expect_false(view.isRetryableSqlState());
+    expect_eq(view.isFatal(), false);
+    expect_eq(view.isRetryableSqlState(), false);
 });
 
 test("pg_error_notice: NoticeResponse roundtrip and strict tag separation", () => {
@@ -92,7 +92,7 @@ test("pg_error_notice: NoticeResponse roundtrip and strict tag separation", () =
         expect_true(false);
         return;
     };
-    expect_false(notice.is_error);
+    expect_eq(notice.is_error, false);
     expect_eq(notice.field_count, 3);
     expect_eq(notice.effectiveSeverity(), "NOTICE");
     expect_eq(notice.sqlstate, "00000");
@@ -108,7 +108,7 @@ test("pg_error_notice: NoticeResponse roundtrip and strict tag separation", () =
         expect_true(false);
         return;
     };
-    expect_false(unified.is_error);
+    expect_eq(unified.is_error, false);
     expect_eq(unified.field_count, 3);
 });
 
@@ -123,8 +123,8 @@ test("pg_error_notice: SQLSTATE classification (FATAL, PANIC, serialization, dea
     const ser_wire = encodePgErrorResponse(buf[0..], ser_fields[0..]) catch { expect_true(false); return; };
     const ser = decodePgErrorResponse(ser_wire) catch { expect_true(false); return; };
     expect_true(ser.isRetryableSqlState());
-    expect_false(ser.isFatal());
-    expect_false(ser.isConstraintViolation());
+    expect_eq(ser.isFatal(), false);
+    expect_eq(ser.isConstraintViolation(), false);
 
     // 40P01 deadlock_detected -> retryable
     const dl_fields: [2]PgDiagnosticField = [
@@ -165,7 +165,7 @@ test("pg_error_notice: streaming iterator and unknown future field passthrough",
 
     let it = decodePgErrorNoticeIter(wire) catch { expect_true(false); return; };
     expect_true(it.isError());
-    expect_false(it.isNotice());
+    expect_eq(it.isNotice(), false);
 
     const f0 = it.next() catch { expect_true(false); return; };
     const f1 = it.next() catch { expect_true(false); return; };

@@ -45,7 +45,7 @@ pub const HttpFetchCacheMode = enum(u3) {
     @"force-cache",
     @"only-if-cached",
 
-    pub fn parse(s: []const u8): OptFetchCacheMode {
+    pub static fn parse(s: []const u8): OptFetchCacheMode {
         return std.StaticStringMap(HttpFetchCacheMode).initComptime(.{
             .{ "default", .default },
             .{ "no-store", .@"no-store" },
@@ -63,7 +63,7 @@ pub const HttpFetchRedirect = enum(u2) {
     manual,
     @"error",
 
-    pub fn parse(s: []const u8): OptFetchRedirect {
+    pub static fn parse(s: []const u8): OptFetchRedirect {
         return std.StaticStringMap(HttpFetchRedirect).initComptime(.{
             .{ "follow", .follow },
             .{ "manual", .manual },
@@ -79,7 +79,7 @@ pub const HttpFetchRequestMode = enum(u2) {
     cors,
     navigate,
 
-    pub fn parse(s: []const u8): OptFetchRequestMode {
+    pub static fn parse(s: []const u8): OptFetchRequestMode {
         return std.StaticStringMap(HttpFetchRequestMode).initComptime(.{
             .{ "same-origin", .@"same-origin" },
             .{ "no-cors", .@"no-cors" },
@@ -148,7 +148,7 @@ pub const HttpTypesMethod = enum(u8) {
         };
     }
 
-    pub fn find(str: []const u8): OptMethod {
+    pub static fn find(str: []const u8): OptMethod {
         return Map.get(str);
     }
 
@@ -239,7 +239,7 @@ pub fn parseETag(tag_str: []const u8): HttpParsedETag {
     let is_weak = false;
     if (str.len >= 2 and std.mem.eql(u8, str[0..2], "W/")) {
         is_weak = true;
-        str = std.mem.trimLeft(u8, str[2..], " \t");
+        str = std.mem.trimStart(u8, str[2..], " \t");
     }
     if (str.len >= 2 and str[0] == '"' and str[str.len - 1] == '"') {
         str = str[1 .. str.len - 1];

@@ -157,8 +157,8 @@ fn testZeroBudgetEmptyRequestsAndInvalidGuards()! {
     expect_eq(allocateContextBudget(2000, 500, reqs[0..], small_allocs) == null, true);
 }
 
-test("agent context_budget: abundant budget satisfies all sections with exact slack", testAbundantBudgetFullSatisfaction);
-test("agent context_budget: tight budget priority floors and tier-by-tier fill", testTightBudgetPriorityFloorsAndTierFill);
-test("agent context_budget: intra-tier weighted water-filling with overflow redistribution", testSamePriorityWeightedWaterFilling);
-test("agent context_budget: floor overflow prioritizes higher tiers and flags min_floors_met=false", testFloorsExceedBudgetDegradesGracefully);
-test("agent context_budget: zero budget, empty requests and invalid parameter guards", testZeroBudgetEmptyRequestsAndInvalidGuards);
+test("agent context_budget: abundant budget satisfies all sections with exact slack", () => { testAbundantBudgetFullSatisfaction()?; });
+test("agent context_budget: tight budget priority floors and tier-by-tier fill", () => { testTightBudgetPriorityFloorsAndTierFill()?; });
+test("agent context_budget: intra-tier weighted water-filling with overflow redistribution", () => { testSamePriorityWeightedWaterFilling()?; });
+test("agent context_budget: floor overflow prioritizes higher tiers and flags min_floors_met=false", () => { testFloorsExceedBudgetDegradesGracefully()?; });
+test("agent context_budget: zero budget, empty requests and invalid parameter guards", () => { testZeroBudgetEmptyRequestsAndInvalidGuards()?; });

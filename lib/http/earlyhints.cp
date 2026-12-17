@@ -203,7 +203,7 @@ fn parseSingleLink(seg: []const u8): EarlyHintLink? {
     }
 
     const uri = trimAscii(seg[1..close_angle]);
-    if (uri.len == 0 || hasLineBreak(uri)) {
+    if (uri.len == 0 || hasLineBreak(uri) || ehFindEither3(uri, 0, '<', ' ', '\t') < uri.len) {
         return null;
     }
 

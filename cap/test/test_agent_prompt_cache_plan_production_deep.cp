@@ -185,8 +185,8 @@ fn testCrossTurnPrefixMatchAndInvalidGuards()! {
     expect_eq(empty_res.breakpoint_count, 0);
 }
 
-test("agent prompt_cache_plan: multi-segment semantic breakpoints and max_breakpoints cap", testMultiSegmentBreakpointsAndMaxCap);
-test("agent prompt_cache_plan: min_cacheable_tokens threshold filtering", testMinCacheableTokensThresholdFilter);
-test("agent prompt_cache_plan: single-turn no-reuse economics guard prevents net loss", testSingleTurnNoReuseEconomicsGuard);
-test("agent prompt_cache_plan: volatile_flag truncates stable prefix at first unstable block", testVolatileBlockTruncatesStablePrefix);
-test("agent prompt_cache_plan: cross-turn prefix match stops at first divergence and invalid guards", testCrossTurnPrefixMatchAndInvalidGuards);
+test("agent prompt_cache_plan: multi-segment semantic breakpoints and max_breakpoints cap", () => { testMultiSegmentBreakpointsAndMaxCap()?; });
+test("agent prompt_cache_plan: min_cacheable_tokens threshold filtering", () => { testMinCacheableTokensThresholdFilter()?; });
+test("agent prompt_cache_plan: single-turn no-reuse economics guard prevents net loss", () => { testSingleTurnNoReuseEconomicsGuard()?; });
+test("agent prompt_cache_plan: volatile_flag truncates stable prefix at first unstable block", () => { testVolatileBlockTruncatesStablePrefix()?; });
+test("agent prompt_cache_plan: cross-turn prefix match stops at first divergence and invalid guards", () => { testCrossTurnPrefixMatchAndInvalidGuards()?; });

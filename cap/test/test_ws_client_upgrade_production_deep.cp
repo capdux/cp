@@ -32,40 +32,40 @@ fn containsSlice(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("ws_client_upgrade: ws/wss URL parsing, IPv6, default/explicit ports & canonical round-trip") {
+test("ws_client_upgrade: ws/wss URL parsing, IPv6, default/explicit ports & canonical round-trip", () => {
     let buf: [128]u8 = [0; 128];
 
     // 1. wss 默认端口 443 + path + query
-    const u1 = WsClientUrl.parse("WSS://echo.example.com/chat?room=42")?;
-    if (!u1.isTls() || u1.scheme != WsUrlScheme.Wss || u1.port != 443 || !u1.isDefaultPort()) {
+    const url1 = WsClientUrl.parse("WSS://echo.example.com/chat?room=42")?;
+    if (!url1.isTls() || url1.scheme != WsUrlScheme.Wss || url1.port != 443 || !url1.isDefaultPort()) {
         return err.WssDefaultPortMismatch;
     }
-    if (!bytesEq(u1.host, "echo.example.com") || !bytesEq(u1.resource_path, "/chat?room=42")) {
+    if (!bytesEq(url1.host, "echo.example.com") || !bytesEq(url1.resource_path, "/chat?room=42")) {
         return err.WssHostPathMismatch;
     }
-    const h1 = u1.formatHostHeader(buf[0..])?;
+    const h1 = url1.formatHostHeader(buf[0..])?;
     if (!bytesEq(buf[0..h1], "echo.example.com")) return err.HostHeaderDefaultPortOmitFailed;
-    const c1 = u1.formatCanonicalUrl(buf[0..])?;
+    const c1 = url1.formatCanonicalUrl(buf[0..])?;
     if (!bytesEq(buf[0..c1], "wss://echo.example.com/chat?room=42")) return err.CanonicalUrl1Failed;
 
     // 2. IPv6 字面量 + 非默认端口 8443 + 缺省根路径
-    const u2 = WsClientUrl.parse("ws://[::1]:8443")?;
-    if (u2.isTls() || !u2.is_ipv6 || !bytesEq(u2.host, "::1") || u2.port != 8443 || !bytesEq(u2.resource_path, "/")) {
+    const url2 = WsClientUrl.parse("ws://[::1]:8443")?;
+    if (url2.isTls() || !url2.is_ipv6 || !bytesEq(url2.host, "::1") || url2.port != 8443 || !bytesEq(url2.resource_path, "/")) {
         return err.Ipv6ParseFailed;
     }
-    const h2 = u2.formatHostHeader(buf[0..])?;
+    const h2 = url2.formatHostHeader(buf[0..])?;
     if (!bytesEq(buf[0..h2], "[::1]:8443")) return err.Ipv6HostHeaderFailed;
-    const c2 = u2.formatCanonicalUrl(buf[0..])?;
+    const c2 = url2.formatCanonicalUrl(buf[0..])?;
     if (!bytesEq(buf[0..c2], "ws://[::1]:8443/")) return err.CanonicalUrl2Failed;
 
     // 3. 规范 URL 再次 parse 形成无损 round-trip
     const u2_rt = WsClientUrl.parse(buf[0..c2])?;
-    if (!bytesEq(u2_rt.host, u2.host) || u2_rt.port != u2.port || u2_rt.is_ipv6 != u2.is_ipv6) {
+    if (!bytesEq(u2_rt.host, url2.host) || u2_rt.port != url2.port || u2_rt.is_ipv6 != url2.is_ipv6) {
         return err.UrlRoundTripMismatch;
     }
-}
+});
 
-test("ws_client_upgrade: RFC 6455 opening handshake request build & 101 verification round-trip") {
+test("ws_client_upgrade: RFC 6455 opening handshake request build & 101 verification round-trip", () => {
     const url = WsClientUrl.parse("wss://realtime.example.com:9443/v1/ws")?;
     let cfg = WsClientUpgradeConfig{
         origin: "https://app.example.com",
@@ -105,9 +105,9 @@ test("ws_client_upgrade: RFC 6455 opening handshake request build & 101 verifica
     if (machine.phase != WsUpgradePhase.Upgraded) return err.ExpectedUpgradedPhase;
     if (!bytesEq(machine.negotiatedProtocol(), "superchat")) return err.NegotiatedProtocolMismatch;
     if (!machine.has_permessage_deflate) return err.ExpectedDeflateNegotiated;
-}
+});
 
-test("ws_client_upgrade: reject wrong status code, forged Sec-WebSocket-Accept & unrequested protocol") {
+test("ws_client_upgrade: reject wrong status code, forged Sec-WebSocket-Accept & unrequested protocol", () => {
     const url = WsClientUrl.parse("ws://localhost:8080/ws")?;
     let cfg = WsClientUpgradeConfig{};
     cfg.addProtocol("v1")?;
@@ -150,9 +150,9 @@ test("ws_client_upgrade: reject wrong status code, forged Sec-WebSocket-Accept &
         caught_proto = true;
     };
     if (!caught_proto || m3.phase != WsUpgradePhase.Failed) return err.ExpectedRejectBadProtocol;
-}
+});
 
-test("ws_client_upgrade: RFC 6455 URL fragment, scheme, host & port malformed input defense") {
+test("ws_client_upgrade: RFC 6455 URL fragment, scheme, host & port malformed input defense", () => {
     const bad_urls: [8]([]const u8) = [
         "http://example.com/ws",
         "wss://example.com/ws#frag",
@@ -172,9 +172,9 @@ test("ws_client_upgrade: RFC 6455 URL fragment, scheme, host & port malformed in
         if (!caught) return err.ExpectedMalformedUrlReject;
         i += 1;
     }
-}
+});
 
-test("ws_client_upgrade: CRLF header injection & reserved handshake header override defense") {
+test("ws_client_upgrade: CRLF header injection & reserved handshake header override defense", () => {
     let cfg = WsClientUpgradeConfig{};
 
     // 1. CRLF 注入拦截
@@ -195,17 +195,17 @@ test("ws_client_upgrade: CRLF header injection & reserved handshake header overr
         if (!caught) return err.ExpectedReservedHeaderReject;
         i += 1;
     }
-}
+});
 
-test("ws_client_upgrade: state transition violation & capacity overflow guards") {
+test("ws_client_upgrade: state transition violation & capacity overflow guards", () => {
     const url = WsClientUrl.parse("ws://127.0.0.1:9000/s")?;
     let cfg = WsClientUpgradeConfig{};
 
     // 1. 超过 WS_CLIENT_MAX_PROTOCOLS 拒绝
-    let p: usize = 0;
-    while (p < WS_CLIENT_MAX_PROTOCOLS) {
+    let proto_idx: usize = 0;
+    while (proto_idx < WS_CLIENT_MAX_PROTOCOLS) {
         cfg.addProtocol("p1")?;
-        p += 1;
+        proto_idx += 1;
     }
     let caught_proto_cap = false;
     cfg.addProtocol("overflow") catch {
@@ -228,9 +228,9 @@ test("ws_client_upgrade: state transition violation & capacity overflow guards")
         caught_small = true;
     };
     if (!caught_small) return err.ExpectedBufferTooSmall;
-}
+});
 
-test("ws_client_upgrade: query-only resource path normalized with leading slash") {
+test("ws_client_upgrade: query-only resource path normalized with leading slash", () => {
     const url = WsClientUrl.parse("ws://example.com?token=abc")?;
     let buf: [256]u8 = [0; 256];
     const canon_len = url.formatCanonicalUrl(buf[0..])?;
@@ -241,4 +241,4 @@ test("ws_client_upgrade: query-only resource path normalized with leading slash"
     if (!containsSlice(buf[0..req_len], "GET /?token=abc HTTP/1.1\r\n")) {
         return err.QueryOnlyRequestTargetFailed;
     }
-}
+});

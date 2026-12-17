@@ -56,11 +56,12 @@ test("sql pg_wire_reader: readZ, readLengthPrefixedOrNull and eatBytes", fn() {
     expect_eq(r.readZ() catch unreachable, "");
 
     const c1 = r.readLengthPrefixedOrNull() catch unreachable;
-    expect_eq(c1 ?? "", "alice");
+    expect_eq(c1 != null, true);
+    expect_eq(c1.?, "alice");
 
     const c2 = r.readLengthPrefixedOrNull() catch unreachable;
     expect_eq(c2 != null, true);
-    expect_eq((c2 ?? "x").len, @as(usize, 0));
+    expect_eq(c2.?.len, @as(usize, 0));
 
     const c3 = r.readLengthPrefixedOrNull() catch unreachable;
     expect_eq(c3 == null, true);
@@ -71,11 +72,11 @@ test("sql pg_wire_reader: multi-frame pipeline decode (Parse + Bind + Sync) roun
     let buf: [128]u8 = [0; 128];
     let w = PgWireWriter.init(buf[0..]);
 
-    const p = w.beginTaggedFrame('P') catch unreachable;
+    const pos = w.beginTaggedFrame('P') catch unreachable;
     * = w.writeCString("s1") catch unreachable;
     * = w.writeCString("SELECT $1") catch unreachable;
     * = w.writeShort(0) catch unreachable;
-    * = w.finishLength(p) catch unreachable;
+    * = w.finishLength(pos) catch unreachable;
 
     const b = w.beginTaggedFrame('B') catch unreachable;
     * = w.writeCString("") catch unreachable;

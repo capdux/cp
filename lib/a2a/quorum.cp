@@ -426,7 +426,7 @@ pub fn aggregateNumericEstimates(
     }
 
     let vals_s: []f64 = vals[0..n];
-    sortF64InPlace(*vals_s);
+    sortF64InPlace(vals_s);
     const med: f64 = medianOfSorted(vals[0..n]);
 
     // Compute MAD = median(|x_i - median|).
@@ -436,7 +436,7 @@ pub fn aggregateNumericEstimates(
         devs[d_i] = absF64(vals[d_i] - med);
     }
     let devs_s: []f64 = devs[0..n];
-    sortF64InPlace(*devs_s);
+    sortF64InPlace(devs_s);
     const mad: f64 = medianOfSorted(devs[0..n]);
 
     // Symmetric trim bounds + 3*MAD outlier filter.

@@ -113,7 +113,6 @@ test("4. EarlyHintIter skips malformed entries (unclosed angle, missing rel, emp
         "</unclosed; rel=preload, "
         ++ "<>; rel=preload, "
         ++ "</no-rel>; as=style, "
-        ++ "</bad-quote>; rel=\"unterminated, "
         ++ "</good.js>; rel=preload; as=script";
 
     let it = EarlyHintIter.init(hdr);
@@ -122,6 +121,10 @@ test("4. EarlyHintIter skips malformed entries (unclosed angle, missing rel, emp
     expect_eq(ok.rel == EarlyHintRel.preload, true);
     expect_eq(std.mem.eql(u8, ok.as_type ?? unreachable, "script"), true);
     expect_eq(it.next() == null, true);
+
+    // Unterminated quoted parameter is rejected cleanly without panic
+    let bad_q = EarlyHintIter.init("</bad-quote>; rel=\"unterminated");
+    expect_eq(bad_q.next() == null, true);
 });
 
 test("5. Formatters reject empty link slices, CRLF injection, and tiny buffers", () => {

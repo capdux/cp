@@ -237,9 +237,9 @@ fn testLargeScaleRoutingAndClearReuse()! {
     expect_eq(router.toolCount(), 1);
 }
 
-test("agent.tool_router: 8-lane SIMD semantic Top-K & min_score filtering", testSimdSemanticTopKAndMinScore);
-test("agent.tool_router: pinned tools guaranteed inclusion first", testPinnedToolsGuaranteedFirst);
-test("agent.tool_router: 64-bit tag mask filtering & dynamic setEnabled toggling", testTagFilteringAndDynamicEnable);
-test("agent.tool_router: dual budget enforcement (max_tools + max_schema_tokens)", testDualBudgetEnforcement);
-test("agent.tool_router: dimension, zero-vector, duplicate & capacity guards", testBoundaryAndMalformedGuards);
-test("agent.tool_router: 64-tool MCP scale routing, tie-break & clear reuse", testLargeScaleRoutingAndClearReuse);
+test("agent.tool_router: 8-lane SIMD semantic Top-K & min_score filtering", () => { testSimdSemanticTopKAndMinScore()?; });
+test("agent.tool_router: pinned tools guaranteed inclusion first", () => { testPinnedToolsGuaranteedFirst()?; });
+test("agent.tool_router: 64-bit tag mask filtering & dynamic setEnabled toggling", () => { testTagFilteringAndDynamicEnable()?; });
+test("agent.tool_router: dual budget enforcement (max_tools + max_schema_tokens)", () => { testDualBudgetEnforcement()?; });
+test("agent.tool_router: dimension, zero-vector, duplicate & capacity guards", () => { testBoundaryAndMalformedGuards()?; });
+test("agent.tool_router: 64-tool MCP scale routing, tie-break & clear reuse", () => { testLargeScaleRoutingAndClearReuse()?; });

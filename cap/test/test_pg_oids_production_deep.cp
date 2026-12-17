@@ -6,7 +6,7 @@ import {
     PgTypeCategory,
 } from "cap:pg";
 
-test("pg_oids: bidirectional scalar <-> array OID round-trip across all 15 array pairs") {
+test("pg_oids: bidirectional scalar <-> array OID round-trip across all 15 array pairs", () => {
     const pairs_scalar: [15]PgOid = [
         .BOOL,
         .BYTEA,
@@ -61,9 +61,9 @@ test("pg_oids: bidirectional scalar <-> array OID round-trip across all 15 array
         expect_eq(PgOid.fromU32(ar.toU32()).? == ar, true);
         i += 1;
     }
-}
+});
 
-test("pg_oids: type categorization across all PgTypeCategory variants") {
+test("pg_oids: type categorization across all PgTypeCategory variants", () => {
     expect_eq(PgOid.BOOL.category() == .boolean, true);
     expect_eq(PgOid.INT2.category() == .integer, true);
     expect_eq(PgOid.INT4.category() == .integer, true);
@@ -94,9 +94,9 @@ test("pg_oids: type categorization across all PgTypeCategory variants") {
     expect_eq(PgOid.UUID.category() == .uuid, true);
     expect_eq(PgOid.UUID_ARRAY.category() == .array, true);
     expect_eq(std.mem.eql(u8, PgTypeCategory.datetime.asStr(), "datetime"), true);
-}
+});
 
-test("pg_oids: canonical PostgreSQL typeName formatting") {
+test("pg_oids: canonical PostgreSQL typeName formatting", () => {
     expect_eq(std.mem.eql(u8, PgOid.BOOL.typeName(), "bool"), true);
     expect_eq(std.mem.eql(u8, PgOid.INT4.typeName(), "int4"), true);
     expect_eq(std.mem.eql(u8, PgOid.INT4_ARRAY.typeName(), "int4[]"), true);
@@ -106,9 +106,9 @@ test("pg_oids: canonical PostgreSQL typeName formatting") {
     expect_eq(std.mem.eql(u8, PgOid.JSONB.typeName(), "jsonb"), true);
     expect_eq(std.mem.eql(u8, PgOid.JSONB_ARRAY.typeName(), "jsonb[]"), true);
     expect_eq(std.mem.eql(u8, PgOid.NUMERIC_ARRAY.typeName(), "numeric[]"), true);
-}
+});
 
-test("pg_oids: prefersBinary wire encoding preference") {
+test("pg_oids: prefersBinary wire encoding preference", () => {
     // 固定长度或原生二进制类型优先二进制编码
     expect_eq(PgOid.BOOL.prefersBinary(), true);
     expect_eq(PgOid.BYTEA.prefersBinary(), true);
@@ -131,9 +131,9 @@ test("pg_oids: prefersBinary wire encoding preference") {
     expect_eq(PgOid.INET.prefersBinary(), false);
     expect_eq(PgOid.INTERVAL.prefersBinary(), false);
     expect_eq(PgOid.TEXT_ARRAY.prefersBinary(), false);
-}
+});
 
-test("pg_oids: unknown OID guards and boundary values") {
+test("pg_oids: unknown OID guards and boundary values", () => {
     expect_eq(PgOid.fromU32(0) == null, true);
     expect_eq(PgOid.fromU32(1) == null, true);
     expect_eq(PgOid.fromU32(999999) == null, true);
@@ -146,4 +146,4 @@ test("pg_oids: unknown OID guards and boundary values") {
     expect_eq(PgOid.fromU32(2950).? == .UUID, true);
     expect_eq(PgOid.fromU32(3802).? == .JSONB, true);
     expect_eq(PgOid.fromU32(3807).? == .JSONB_ARRAY, true);
-}
+});

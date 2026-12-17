@@ -112,3 +112,7 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 15)
 - `lib/css/{animation.cp,borderradius.cp}`、`lib/mem/fallbackAlloc.cp`、`lib/meta/pointerTraits.cp`、`lib/thumbhash/thumbhash.cp`、`lib/mysql/{handshake.cp,packet.cp}`、`lib/autolink/autolink.cp`：修复 Zig 0.17 `Type.Pointer` 字段变更、定长数组字面量返回、双取址 `*buf`、`&[]` 默认空切片及 GFM 括号 URL 自动链接边界缺陷，25 个 `toBeTrue` 深度标准库套件全量 **25/25 PASS**（19.65s）。
+
+### 修改 (Changed — 2026-12-18 Batch 16)
+- `lib/a2a/quorum.cp`、`lib/agent/{abEval,beam,budget,cachePlan,dag,eval,governor,modelRouter,react,sampler,scheduler,speculative,sse,toolCall,toolSchema}.cp` 与 38 个 `test_{a2a,agent}_*_production_deep.cp`：修复 Beam Search 候选截断 Bug、13 处 `*[]T` 双重借用、Zig 0.17 有符号除法与定长数组返回，A2A + Agent 深度套件 **58/58 PASS**（原 23/58）。
+- `lib/http/{allow,cache/evaluator,cachekey,cookiejar,digest,earlyhints,permissions,proxyurl,retryafter,router,security,siginput,streamBuf,types,via}.cp`、`lib/pg/sqlstate.cp`、`lib/sql/pgWriter.cp` 与 25 个 `test_{pg,sql_pg,http,ws}_*_production_deep.cp`：修复 CRLF 校验顺序、RFC 8941/9421 列表拆分、SIMD 向量比较、Zig 0.17 `ArrayListUnmanaged`/`trimStart`/`@divTrunc` 与 `writeI16`，PG + HTTP + WS 深度套件 **85/85 PASS**（原 48/85）。

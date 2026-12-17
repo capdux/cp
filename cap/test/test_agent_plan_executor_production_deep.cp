@@ -280,9 +280,9 @@ fn testDefensiveGuards()! {
 // Test Runner Registration
 // ============================================================================
 
-test("agent/plan_executor: hierarchical tree execution & automatic parent roll-up", testHierarchicalExecutionAndRollup);
-test("agent/plan_executor: automatic transient failure retry", testAutomaticTransientRetry);
-test("agent/plan_executor: permanent failure cascade & independent branch isolation", testPermanentFailureCascadeAndIsolation);
-test("agent/plan_executor: dynamic replanning (replanAppendStep + rebindDependency)", testDynamicReplanRecovery);
-test("agent/plan_executor: deterministic ascending step_id selection", testDeterministicAscendingStepSelection);
-test("agent/plan_executor: invalid init, duplicates, cycle rebind & full buffer guards", testDefensiveGuards);
+test("agent/plan_executor: hierarchical tree execution & automatic parent roll-up", () => { testHierarchicalExecutionAndRollup()?; });
+test("agent/plan_executor: automatic transient failure retry", () => { testAutomaticTransientRetry()?; });
+test("agent/plan_executor: permanent failure cascade & independent branch isolation", () => { testPermanentFailureCascadeAndIsolation()?; });
+test("agent/plan_executor: dynamic replanning (replanAppendStep + rebindDependency)", () => { testDynamicReplanRecovery()?; });
+test("agent/plan_executor: deterministic ascending step_id selection", () => { testDeterministicAscendingStepSelection()?; });
+test("agent/plan_executor: invalid init, duplicates, cycle rebind & full buffer guards", () => { testDefensiveGuards()?; });

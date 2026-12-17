@@ -21,7 +21,7 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("http async_http: happy-path task lifecycle state transitions") {
+test("http async_http: happy-path task lifecycle state transitions", () => {
     let task = AsyncHttpTask.init(1, "https://api.example.com/v1/chat", AsyncHttpOptions.defaults())?;
     expect(task.isHttps());
     expect(task.state == .pending);
@@ -39,9 +39,9 @@ test("http async_http: happy-path task lifecycle state transitions") {
     expect(task.state.isTerminal() && !task.state.isActive());
     expect(task.status_code == 200);
     expect(eqBytes(task.state.asLabel(), "success"));
-}
+});
 
-test("http async_http: failure and bounded retry exhaustion") {
+test("http async_http: failure and bounded retry exhaustion", () => {
     let opts = AsyncHttpOptions.defaults();
     opts.max_retries = 2;
     let task = AsyncHttpTask.init(42, "http://127.0.0.1:8080/health", opts)?;
@@ -68,9 +68,9 @@ test("http async_http: failure and bounded retry exhaustion") {
     let exhausted: usize = 0;
     * = task.resetForRetry() catch { exhausted += 1; AsyncHttpState.fail; };
     expect(exhausted == 1);
-}
+});
 
-test("http async_http: invalid state transition guards") {
+test("http async_http: invalid state transition guards", () => {
     let task = AsyncHttpTask.init(7, "https://cp.dev", AsyncHttpOptions.defaults())?;
     let blocked: usize = 0;
 
@@ -88,9 +88,9 @@ test("http async_http: invalid state transition guards") {
     * = task.resetForRetry() catch { blocked += 1; AsyncHttpState.success; };
 
     expect(blocked == 6);
-}
+});
 
-test("http async_http: options helpers and conflicting transport guard") {
+test("http async_http: options helpers and conflicting transport guard", () => {
     let opts = AsyncHttpOptions.defaults();
     expect(opts.shouldKeepAlive());
     expect(opts.shouldDecompress());
@@ -110,9 +110,9 @@ test("http async_http: options helpers and conflicting transport guard") {
     * = opts.validate() catch { conflict_err += 1; false; };
     * = AsyncHttpTask.init(9, "http://localhost/", opts) catch { conflict_err += 1; AsyncHttpTask.init(9, "http://localhost/", AsyncHttpOptions.defaults())?; };
     expect(conflict_err == 2);
-}
+});
 
-test("http async_http: concurrency limiter quota, peak tracking and underflow guard") {
+test("http async_http: concurrency limiter quota, peak tracking and underflow guard", () => {
     const def_lim = AsyncHttpConcurrencyLimiter.initDefault();
     expect(def_lim.max_simultaneous == ASYNC_HTTP_DEFAULT_MAX_SIMULTANEOUS);
     expect(def_lim.remainingHeadroom() == 256);
@@ -140,9 +140,9 @@ test("http async_http: concurrency limiter quota, peak tracking and underflow gu
     let underflow_err: usize = 0;
     * = lim.release() catch { underflow_err += 1; 0; };
     expect(underflow_err == 1);
-}
+});
 
-test("http async_http: BUN_CONFIG_MAX_HTTP_REQUESTS env parser and URL guards") {
+test("http async_http: BUN_CONFIG_MAX_HTTP_REQUESTS env parser and URL guards", () => {
     expect((AsyncHttpConcurrencyLimiter.parseMaxRequestsEnv("256")?) == 256);
     expect((AsyncHttpConcurrencyLimiter.parseMaxRequestsEnv("  1024\n")?) == 1024);
     expect((AsyncHttpConcurrencyLimiter.parseMaxRequestsEnv("65536")?) == 65536);
@@ -163,4 +163,4 @@ test("http async_http: BUN_CONFIG_MAX_HTTP_REQUESTS env parser and URL guards") 
     * = AsyncHttpTask.init(4, "https://", def_opts) catch { rejected += 1; AsyncHttpTask.init(1, "http://ok", def_opts)?; };
 
     expect(rejected == 10);
-}
+});

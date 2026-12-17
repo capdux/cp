@@ -69,20 +69,20 @@ test("3. FetchRedirect & FetchRequestMode bidirectional parse/serialize", () => 
 });
 
 test("4. UrlPath zero-copy splitting (path/query/fragment/extname/basename)", () => {
-    const u1 = UrlPath.parse("/api/v1/archive.tar.gz?download=1&raw=true#section");
-    expect_eq(std.mem.eql(u8, u1.path, "/api/v1/archive.tar.gz"), true);
-    expect_eq(std.mem.eql(u8, u1.query.?, "download=1&raw=true"), true);
-    expect_eq(std.mem.eql(u8, u1.fragment.?, "section"), true);
-    expect_eq(std.mem.eql(u8, u1.basename, "archive.tar.gz"), true);
-    expect_eq(std.mem.eql(u8, u1.extname, ".gz"), true);
-    expect_eq(u1.isNormalized(), true);
+    const url1 = UrlPath.parse("/api/v1/archive.tar.gz?download=1&raw=true#section");
+    expect_eq(std.mem.eql(u8, url1.path, "/api/v1/archive.tar.gz"), true);
+    expect_eq(std.mem.eql(u8, url1.query.?, "download=1&raw=true"), true);
+    expect_eq(std.mem.eql(u8, url1.fragment.?, "section"), true);
+    expect_eq(std.mem.eql(u8, url1.basename, "archive.tar.gz"), true);
+    expect_eq(std.mem.eql(u8, url1.extname, ".gz"), true);
+    expect_eq(url1.isNormalized(), true);
 
     // Dotfile has empty extname
-    const u2 = UrlPath.parse("/project/.env");
-    expect_eq(std.mem.eql(u8, u2.basename, ".env"), true);
-    expect_eq(std.mem.eql(u8, u2.extname, ""), true);
-    expect_eq(u2.query == null, true);
-    expect_eq(u2.fragment == null, true);
+    const url2 = UrlPath.parse("/project/.env");
+    expect_eq(std.mem.eql(u8, url2.basename, ".env"), true);
+    expect_eq(std.mem.eql(u8, url2.extname, ""), true);
+    expect_eq(url2.query == null, true);
+    expect_eq(url2.fragment == null, true);
 });
 
 test("5. UrlPath normalization detection (.. / // / .) & edge cases", () => {

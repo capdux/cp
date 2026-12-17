@@ -276,7 +276,7 @@ fn testValidateToolPairIntegrityAndOrphans()! {
 
     let flags: [5]bool = [false; 5];
     let flags_s: []bool = flags[0..];
-    const orphan_cnt = markOrphanToolMessages(bad[0..], *flags_s);
+    const orphan_cnt = markOrphanToolMessages(bad[0..], flags_s);
     expect_eq(orphan_cnt, 3);
     expect_eq(flags[0], true);
     expect_eq(flags[1], true);
@@ -317,11 +317,11 @@ fn testCapacityCapAndNamespaceAccess()! {
 // Test Entrypoints
 // ============================================================================
 
-test("context_compactor: within-budget fast path & empty slice boundary", testWithinBudgetAndEmptySlice);
-test("context_compactor: atomic tool-pair integrity (never split group_id)", testAtomicToolPairIntegrityOnCompaction);
-test("context_compactor: two-stage recency + importance scoring (keep/summarize_drop/drop)", testRecencyImportanceScoringAndDropThreshold);
-test("context_compactor: recent turns protection aligned with atomic groups", testRecentTurnsProtection);
-test("context_compactor: pinned exceeds budget guard (pinned_exceeds_budget)", testPinnedExceedsBudgetGuard);
-test("context_compactor: tight budget best-effort guard (budget_tight_best_effort)", testBudgetTightBestEffortGuard);
-test("context_compactor: validateToolPairIntegrity & markOrphanToolMessages", testValidateToolPairIntegrityAndOrphans);
-test("context_compactor: 128-message capacity cap & cap.agent namespace access", testCapacityCapAndNamespaceAccess);
+test("context_compactor: within-budget fast path & empty slice boundary", () => { testWithinBudgetAndEmptySlice()?; });
+test("context_compactor: atomic tool-pair integrity (never split group_id)", () => { testAtomicToolPairIntegrityOnCompaction()?; });
+test("context_compactor: two-stage recency + importance scoring (keep/summarize_drop/drop)", () => { testRecencyImportanceScoringAndDropThreshold()?; });
+test("context_compactor: recent turns protection aligned with atomic groups", () => { testRecentTurnsProtection()?; });
+test("context_compactor: pinned exceeds budget guard (pinned_exceeds_budget)", () => { testPinnedExceedsBudgetGuard()?; });
+test("context_compactor: tight budget best-effort guard (budget_tight_best_effort)", () => { testBudgetTightBestEffortGuard()?; });
+test("context_compactor: validateToolPairIntegrity & markOrphanToolMessages", () => { testValidateToolPairIntegrityAndOrphans()?; });
+test("context_compactor: 128-message capacity cap & cap.agent namespace access", () => { testCapacityCapAndNamespaceAccess()?; });

@@ -222,9 +222,9 @@ fn testDefensiveGuards()! {
 // Test Runner Registration
 // ============================================================================
 
-test("agent/thought_tree: branching & Best-First frontier selection with tie-breaking", testBestFirstSelectionAndTieBreaking);
-test("agent/thought_tree: multi-level O(N) subtree pruning & sibling isolation", testMultiLevelSubtreePruning);
-test("agent/thought_tree: parent-chain reward backpropagation", testRewardBackpropagation);
-test("agent/thought_tree: root-to-target forward path extraction", testExtractPathToRoot);
-test("agent/thought_tree: max-depth & fixed pool exhaustion guards", testDepthAndCapacityLimits);
-test("agent/thought_tree: empty pool, duplicate root, NaN/Inf & invalid ID guards", testDefensiveGuards);
+test("agent/thought_tree: branching & Best-First frontier selection with tie-breaking", () => { testBestFirstSelectionAndTieBreaking()?; });
+test("agent/thought_tree: multi-level O(N) subtree pruning & sibling isolation", () => { testMultiLevelSubtreePruning()?; });
+test("agent/thought_tree: parent-chain reward backpropagation", () => { testRewardBackpropagation()?; });
+test("agent/thought_tree: root-to-target forward path extraction", () => { testExtractPathToRoot()?; });
+test("agent/thought_tree: max-depth & fixed pool exhaustion guards", () => { testDepthAndCapacityLimits()?; });
+test("agent/thought_tree: empty pool, duplicate root, NaN/Inf & invalid ID guards", () => { testDefensiveGuards()?; });

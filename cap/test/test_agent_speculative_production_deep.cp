@@ -52,7 +52,7 @@ test("1. Identical draft and target distributions accept 100% of K tokens and em
     let res_s: []f64 = residual[0..];
 
     const res = verifySpeculativeStep(
-        draft_tokens[0..], draft_probs[0..], target_probs[0..], 3, 12345, &em_s, &res_s,
+        draft_tokens[0..], draft_probs[0..], target_probs[0..], 3, 12345, em_s, res_s,
     ) ?? unreachable;
 
     expect_eq(res.all_accepted, true);
@@ -87,7 +87,7 @@ test("2. Monte Carlo 5000-trial proof: rejection sampling output matches target 
         // Sample draft token x ~ q using independent seed stream
         draft_tok[0] = drawFromQ(q_row[0..], (t as u64) * 2 + 17);
         const res = verifySpeculativeStep(
-            draft_tok[0..], q_row[0..], p_rows[0..], 4, (t as u64) * 2 + 999991, &em_s, &res_s,
+            draft_tok[0..], q_row[0..], p_rows[0..], 4, (t as u64) * 2 + 999991, em_s, res_s,
         ) ?? unreachable;
         * = res;
         counts[em_s[0]] += 1;
@@ -114,7 +114,7 @@ test("3. verifySpeculativeGreedy truncates at first mismatch and emits bonus on 
 
     // Mismatch at index 1 (drafted [1, 0, 0] vs target [1, 2, 0])
     const draft_miss: [3]usize = [1, 0, 0];
-    const r_miss = verifySpeculativeGreedy(draft_miss[0..], target_probs[0..], 3, &em_s) ?? unreachable;
+    const r_miss = verifySpeculativeGreedy(draft_miss[0..], target_probs[0..], 3, em_s) ?? unreachable;
     expect_eq(r_miss.all_accepted, false);
     expect_eq(r_miss.accepted_count, 1);
     expect_eq(r_miss.emitted_count, 2);
@@ -125,7 +125,7 @@ test("3. verifySpeculativeGreedy truncates at first mismatch and emits bonus on 
 
     // Full match -> emits all 3 + bonus 1
     const draft_ok: [3]usize = [1, 2, 0];
-    const r_ok = verifySpeculativeGreedy(draft_ok[0..], target_probs[0..], 3, &em_s) ?? unreachable;
+    const r_ok = verifySpeculativeGreedy(draft_ok[0..], target_probs[0..], 3, em_s) ?? unreachable;
     expect_eq(r_ok.all_accepted, true);
     expect_eq(r_ok.accepted_count, 3);
     expect_eq(r_ok.emitted_count, 4);
@@ -167,29 +167,29 @@ test("5. Defensive guards for K=0, V=0, length mismatch, undersized buffers, OOB
     let res_s: []f64 = res[0..];
 
     // K == 0 or vocab_size == 0 -> null
-    expect_eq(verifySpeculativeStep(empty_u[0..], empty_f[0..], empty_f[0..], 3, 1, &em_s, &res_s) == null, true);
+    expect_eq(verifySpeculativeStep(empty_u[0..], empty_f[0..], empty_f[0..], 3, 1, em_s, res_s) == null, true);
     const d1: [1]usize = [0];
     const q1: [2]f64 = [0.5, 0.5];
     const p1: [4]f64 = [0.5, 0.5, 0.5, 0.5];
-    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], p1[0..], 0, 1, &em_s, &res_s) == null, true);
+    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], p1[0..], 0, 1, em_s, res_s) == null, true);
 
     // OOB draft token -> null
     const d_oob: [1]usize = [9];
-    expect_eq(verifySpeculativeStep(d_oob[0..], q1[0..], p1[0..], 2, 1, &em_s, &res_s) == null, true);
-    expect_eq(verifySpeculativeGreedy(d_oob[0..], p1[0..], 2, &em_s) == null, true);
+    expect_eq(verifySpeculativeStep(d_oob[0..], q1[0..], p1[0..], 2, 1, em_s, res_s) == null, true);
+    expect_eq(verifySpeculativeGreedy(d_oob[0..], p1[0..], 2, em_s) == null, true);
 
     // Undersized emitted_out or residual_scratch -> null
     let tiny_em: [1]usize = [0];
     let tiny_em_s: []usize = tiny_em[0..];
     let tiny_res: [1]f64 = [0.0];
     let tiny_res_s: []f64 = tiny_res[0..];
-    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], p1[0..], 2, 1, &tiny_em_s, &res_s) == null, true);
-    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], p1[0..], 2, 1, &em_s, &tiny_res_s) == null, true);
+    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], p1[0..], 2, 1, tiny_em_s, res_s) == null, true);
+    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], p1[0..], 2, 1, em_s, tiny_res_s) == null, true);
 
     // NaN probability -> null
     const nan_p: [4]f64 = [std.math.nan(f64), 0.5, 0.5, 0.5];
-    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], nan_p[0..], 2, 1, &em_s, &res_s) == null, true);
-    expect_eq(verifySpeculativeGreedy(d1[0..], nan_p[0..], 2, &em_s) == null, true);
+    expect_eq(verifySpeculativeStep(d1[0..], q1[0..], nan_p[0..], 2, 1, em_s, res_s) == null, true);
+    expect_eq(verifySpeculativeGreedy(d1[0..], nan_p[0..], 2, em_s) == null, true);
 
     // Invalid AdaptiveDraftController init -> null
     expect_eq(AdaptiveDraftController.init(0, 4, 2, 0.3) == null, true);

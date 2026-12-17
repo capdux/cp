@@ -262,9 +262,9 @@ fn testEmptyCatalogAndClearReuse()! {
     expect_eq(cat.count(), 1);
 }
 
-test("agent.model_catalog: registration, lookup & invalid spec guards", testRegistrationAndGuards);
-test("agent.model_catalog: prompt-cache & 50% batch discount exact micro-USD accounting", testPromptCacheAndBatchDiscountPricing);
-test("agent.model_catalog: capability, context, max_output & batch cheapest selection", testSelectCheapestCapableAndBatchFlip);
-test("agent.model_catalog: equal-cost deterministic tie-break by larger context_window", testEqualCostTieBreakByContextWindow);
-test("agent.model_catalog: extreme token u128->u64 saturation overflow defense", testExtremeTokenSaturationDefense);
-test("agent.model_catalog: empty catalog, zero-capacity & clear reuse guards", testEmptyCatalogAndClearReuse);
+test("agent.model_catalog: registration, lookup & invalid spec guards", () => { testRegistrationAndGuards()?; });
+test("agent.model_catalog: prompt-cache & 50% batch discount exact micro-USD accounting", () => { testPromptCacheAndBatchDiscountPricing()?; });
+test("agent.model_catalog: capability, context, max_output & batch cheapest selection", () => { testSelectCheapestCapableAndBatchFlip()?; });
+test("agent.model_catalog: equal-cost deterministic tie-break by larger context_window", () => { testEqualCostTieBreakByContextWindow()?; });
+test("agent.model_catalog: extreme token u128->u64 saturation overflow defense", () => { testExtremeTokenSaturationDefense()?; });
+test("agent.model_catalog: empty catalog, zero-capacity & clear reuse guards", () => { testEmptyCatalogAndClearReuse()?; });

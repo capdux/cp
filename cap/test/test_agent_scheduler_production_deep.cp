@@ -21,7 +21,7 @@ test("1. Mixed Prefill+Decode continuous batching obeys token/KV limits and rele
         tokens_per_kv_block: 16,
         aging_ms_per_priority: 0,
     };
-    let sched = BatchScheduler.init(&slots_s, limits) ?? unreachable;
+    let sched = BatchScheduler.init(slots_s, limits) ?? unreachable;
     expect_eq(sched.freeKvBlocks(), 6);
 
     // Enqueue 3 requests: req1 (32 tok = 2 blk, max_new=2), req2 (32 tok = 2 blk, max_new=2), req3 (16 tok = 1 blk, max_new=1)
@@ -35,7 +35,7 @@ test("1. Mixed Prefill+Decode continuous batching obeys token/KV limits and rele
     let dc_s: []u64 = dc[0..];
 
     // Step 1: req1 (32 tok) + req3 (16 tok) = 48 tok fits max_batch_tokens (req2 32 tok exceeds remaining 16 tok)
-    const s1 = sched.stepSchedule(110, 0, &pf_s, &dc_s);
+    const s1 = sched.stepSchedule(110, 0, pf_s, dc_s);
     expect_eq(s1.decode_count, 0);
     expect_eq(s1.prefill_count, 2);
     expect_eq(pf_s[0], 1);
@@ -52,7 +52,7 @@ test("1. Mixed Prefill+Decode continuous batching obeys token/KV limits and rele
     expect_eq(sched.freeKvBlocks(), 4);
 
     // Step 2: Mixed batch! req1 Decode (1 tok, grows from 33->34 tokens needing 3rd block!) + req2 Prefill (32 tok, 2 blks)
-    const s2 = sched.stepSchedule(120, 0, &pf_s, &dc_s);
+    const s2 = sched.stepSchedule(120, 0, pf_s, dc_s);
     expect_eq(s2.decode_count, 1);
     expect_eq(dc_s[0], 1);
     expect_eq(s2.prefill_count, 1);
@@ -76,7 +76,7 @@ test("2. Prefix-cache affinity boosts matching prefix_hash requests into Prefill
         tokens_per_kv_block: 16,
         aging_ms_per_priority: 0,
     };
-    let sched = BatchScheduler.init(&slots_s, limits) ?? unreachable;
+    let sched = BatchScheduler.init(slots_s, limits) ?? unreachable;
 
     // Req 10 arrived earlier with slightly higher priority (15) but cold prefix
     // Req 20 arrived later with priority 10 but matches hot active_prefix_hash (+10 affinity -> effective 20 > 15)
@@ -88,7 +88,7 @@ test("2. Prefix-cache affinity boosts matching prefix_hash requests into Prefill
     let pf_s: []u64 = pf[0..];
     let dc_s: []u64 = dc[0..];
 
-    const step = sched.stepSchedule(110, 0xCAFE, &pf_s, &dc_s);
+    const step = sched.stepSchedule(110, 0xCAFE, pf_s, dc_s);
     expect_eq(step.prefill_count, 1);
     expect_eq(pf_s[0], 20);
 });
@@ -104,7 +104,7 @@ test("3. High-priority arrival preempts low-priority Decode, reclaims KV blocks,
         tokens_per_kv_block: 16,
         aging_ms_per_priority: 0,
     };
-    let sched = BatchScheduler.init(&slots_s, limits) ?? unreachable;
+    let sched = BatchScheduler.init(slots_s, limits) ?? unreachable;
 
     // Low-priority request holds all 4 blocks (64 tokens = 4 blocks)
     expect_eq(sched.enqueue(1, 0x1, 64, 5, 1, 100), true);
@@ -114,14 +114,14 @@ test("3. High-priority arrival preempts low-priority Decode, reclaims KV blocks,
     let pf_s: []u64 = pf[0..];
     let dc_s: []u64 = dc[0..];
 
-    const s1 = sched.stepSchedule(100, 0, &pf_s, &dc_s);
+    const s1 = sched.stepSchedule(100, 0, pf_s, dc_s);
     expect_eq(s1.prefill_count, 1);
     expect_eq(s1.kv_blocks_used, 4);
     expect_eq(sched.advanceDecode(1, 1), true); // Now in Decode holding 4 blocks
 
     // High-priority request arrives needing 2 blocks (32 tokens) while 0 blocks are free
     expect_eq(sched.enqueue(2, 0x2, 32, 1, 100, 110), true);
-    const s2 = sched.stepSchedule(110, 0, &pf_s, &dc_s);
+    const s2 = sched.stepSchedule(110, 0, pf_s, dc_s);
     expect_eq(s2.preempted_count, 1);
     expect_eq(s2.prefill_count, 1);
     expect_eq(pf_s[0], 2);
@@ -135,7 +135,7 @@ test("3. High-priority arrival preempts low-priority Decode, reclaims KV blocks,
 
     // Preempted request 1 can re-enter Prefill once enough KV blocks exist (needs 65 tok -> 5 blks > 4, so won't fit;
     // test with a 3-block preempted request or cancel verify -> here req1 needs 5 blocks so stays Preempted safely without OOM)
-    const s3 = sched.stepSchedule(120, 0, &pf_s, &dc_s);
+    const s3 = sched.stepSchedule(120, 0, pf_s, dc_s);
     expect_eq(s3.prefill_count, 0);
     expect_eq(sched.freeKvBlocks(), 4);
 });
@@ -150,7 +150,7 @@ test("4. Anti-starvation priority aging promotes long-waiting low-priority reque
         tokens_per_kv_block: 16,
         aging_ms_per_priority: 100, // +1 priority per 100ms waited
     };
-    let sched = BatchScheduler.init(&slots_s, limits) ?? unreachable;
+    let sched = BatchScheduler.init(slots_s, limits) ?? unreachable;
 
     // Req 1: low base priority 5, arrived at t=0. At t=5000 -> effective priority 5 + 50 = 55!
     // Req 2: high base priority 30, arrived at t=4900. At t=5000 -> effective priority 30 + 1 = 31.
@@ -162,7 +162,7 @@ test("4. Anti-starvation priority aging promotes long-waiting low-priority reque
     let pf_s: []u64 = pf[0..];
     let dc_s: []u64 = dc[0..];
 
-    const step = sched.stepSchedule(5000, 0, &pf_s, &dc_s);
+    const step = sched.stepSchedule(5000, 0, pf_s, dc_s);
     expect_eq(step.prefill_count, 1);
     expect_eq(pf_s[0], 1); // Aged low-priority request wins!
 });
@@ -172,17 +172,17 @@ test("5. Defensive guards for zero limits, empty pool, duplicate ID, zero prompt
     let slots_s: []InferRequest = slots[0..];
 
     // Zero limits rejected
-    expect_eq(BatchScheduler.init(&slots_s, BatchLimits {
+    expect_eq(BatchScheduler.init(slots_s, BatchLimits {
         max_batch_reqs: 0, max_batch_tokens: 64, total_kv_blocks: 4, tokens_per_kv_block: 16, aging_ms_per_priority: 0,
     }) == null, true);
-    expect_eq(BatchScheduler.init(&slots_s, BatchLimits {
+    expect_eq(BatchScheduler.init(slots_s, BatchLimits {
         max_batch_reqs: 2, max_batch_tokens: 64, total_kv_blocks: 0, tokens_per_kv_block: 16, aging_ms_per_priority: 0,
     }) == null, true);
-    expect_eq(BatchScheduler.init(&slots_s, BatchLimits {
+    expect_eq(BatchScheduler.init(slots_s, BatchLimits {
         max_batch_reqs: 2, max_batch_tokens: 64, total_kv_blocks: 4, tokens_per_kv_block: 0, aging_ms_per_priority: 0,
     }) == null, true);
 
-    let sched = BatchScheduler.init(&slots_s, BatchLimits {
+    let sched = BatchScheduler.init(slots_s, BatchLimits {
         max_batch_reqs: 2, max_batch_tokens: 64, total_kv_blocks: 4, tokens_per_kv_block: 16, aging_ms_per_priority: 0,
     }) ?? unreachable;
 
@@ -202,7 +202,7 @@ test("5. Defensive guards for zero limits, empty pool, duplicate ID, zero prompt
     let dc: [2]u64 = std.mem.zeroes([2]u64);
     let pf_s: []u64 = pf[0..];
     let dc_s: []u64 = dc[0..];
-    const step = sched.stepSchedule(10, 0, &pf_s, &dc_s);
+    const step = sched.stepSchedule(10, 0, pf_s, dc_s);
     expect_eq(step.kv_blocks_used, 3); // req1(2) + req2(1)
     expect_eq(sched.cancel(1), true);
     expect_eq(sched.cancel(1), false); // double cancel rejected

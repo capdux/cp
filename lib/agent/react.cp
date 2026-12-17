@@ -29,26 +29,26 @@ fn fnv1a64(data: []const u8): u64 {
 }
 
 fn writeU16LE(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = (v & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 8) & 0xFF) as u8;
+    buf[off] = (v & 0xFF) as u8;
+    buf[off + 1] = ((v >> 8) & 0xFF) as u8;
 }
 
 fn writeU32LE(buf: *[]u8, off: usize, v: u32) {
-    buf.*[off] = (v & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 3] = ((v >> 24) & 0xFF) as u8;
+    buf[off] = (v & 0xFF) as u8;
+    buf[off + 1] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 3] = ((v >> 24) & 0xFF) as u8;
 }
 
 fn writeU64LE(buf: *[]u8, off: usize, v: u64) {
-    buf.*[off] = (v & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 3] = ((v >> 24) & 0xFF) as u8;
-    buf.*[off + 4] = ((v >> 32) & 0xFF) as u8;
-    buf.*[off + 5] = ((v >> 40) & 0xFF) as u8;
-    buf.*[off + 6] = ((v >> 48) & 0xFF) as u8;
-    buf.*[off + 7] = ((v >> 56) & 0xFF) as u8;
+    buf[off] = (v & 0xFF) as u8;
+    buf[off + 1] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 3] = ((v >> 24) & 0xFF) as u8;
+    buf[off + 4] = ((v >> 32) & 0xFF) as u8;
+    buf[off + 5] = ((v >> 40) & 0xFF) as u8;
+    buf[off + 6] = ((v >> 48) & 0xFF) as u8;
+    buf[off + 7] = ((v >> 56) & 0xFF) as u8;
 }
 
 fn readU16LE(data: []const u8, off: usize): u16 {
@@ -181,7 +181,7 @@ pub struct ReactSession {
             step_count: 0,
             max_steps: max_steps,
             total_tokens: 0,
-            trace_ring: trace_buf.*,
+            trace_ring: trace_buf,
             trace_write: 0,
             trace_count: 0,
         };
@@ -335,15 +335,15 @@ pub fn saveCheckpoint(sess: ReactSession, out_buf: *[]u8): usize? {
         return null;
     }
     const total_len = CHECKPOINT_HEADER_LEN + count * CHECKPOINT_ENTRY_LEN + CHECKPOINT_FOOTER_LEN;
-    if (out_buf.*.len < total_len) {
+    if (out_buf.len < total_len) {
         return null;
     }
 
     // Header (36 bytes)
     writeU32LE(out_buf, 0, CHECKPOINT_MAGIC);
     writeU16LE(out_buf, 4, CHECKPOINT_VERSION);
-    out_buf.*[6] = phaseToU8(sess.cur_phase);
-    out_buf.*[7] = 0;
+    out_buf[6] = phaseToU8(sess.cur_phase);
+    out_buf[7] = 0;
     writeU64LE(out_buf, 8, sess.session_id);
     writeU32LE(out_buf, 16, sess.step_count);
     writeU32LE(out_buf, 20, sess.max_steps);
@@ -356,8 +356,8 @@ pub fn saveCheckpoint(sess: ReactSession, out_buf: *[]u8): usize? {
         const entry = sess.traceAt(i) ?? return null;
         const off = CHECKPOINT_HEADER_LEN + i * CHECKPOINT_ENTRY_LEN;
         writeU32LE(out_buf, off, entry.step_index);
-        out_buf.*[off + 4] = kindToU8(entry.kind);
-        out_buf.*[off + 5] = if (entry.ok) 1 else 0;
+        out_buf[off + 4] = kindToU8(entry.kind);
+        out_buf[off + 5] = if (entry.ok) 1 else 0;
         writeU64LE(out_buf, off + 6, entry.tool_hash);
         writeU32LE(out_buf, off + 14, entry.tokens_used);
         writeU32LE(out_buf, off + 18, entry.duration_ms);
@@ -367,7 +367,7 @@ pub fn saveCheckpoint(sess: ReactSession, out_buf: *[]u8): usize? {
 
     // Footer: FNV-1a 64-bit checksum over header + entries
     const payload_len = CHECKPOINT_HEADER_LEN + count * CHECKPOINT_ENTRY_LEN;
-    const checksum = fnv1a64(out_buf.*[0..payload_len]);
+    const checksum = fnv1a64(out_buf[0..payload_len]);
     writeU64LE(out_buf, payload_len, checksum);
     return total_len;
 }
@@ -404,7 +404,7 @@ pub fn loadCheckpoint(data: []const u8, trace_buf: *[]TraceEntry): ReactSession?
     if (data.len != expected_len) {
         return null;
     }
-    if (trace_buf.*.len < trace_count) {
+    if (trace_buf.len < trace_count) {
         return null;
     }
 
@@ -428,7 +428,7 @@ pub fn loadCheckpoint(data: []const u8, trace_buf: *[]TraceEntry): ReactSession?
         const duration_ms = readU32LE(data, off + 18);
         const ts_bits = readU64LE(data, off + 22);
 
-        trace_buf.*[i] = TraceEntry {
+        trace_buf[i] = TraceEntry {
             step_index: step_index,
             kind: kind,
             tool_hash: tool_hash,
@@ -440,14 +440,14 @@ pub fn loadCheckpoint(data: []const u8, trace_buf: *[]TraceEntry): ReactSession?
         i += 1;
     }
 
-    const write_pos = if (trace_buf.*.len == 0) 0 else (trace_count % trace_buf.*.len);
+    const write_pos = if (trace_buf.len == 0) 0 else (trace_count % trace_buf.len);
     return ReactSession {
         session_id: session_id,
         cur_phase: phase,
         step_count: step_count,
         max_steps: max_steps,
         total_tokens: total_tokens,
-        trace_ring: trace_buf.*,
+        trace_ring: trace_buf,
         trace_write: write_pos,
         trace_count: trace_count,
     };

@@ -16,7 +16,7 @@ test("1. Diamond Fan-Out/Fan-In parallel batch claiming and strict join barrier"
     let tasks_s: []DagTask = tasks_arr[0..];
     let edges_s: []DagEdge = edges_arr[0..];
 
-    let dag = AgentDag.init(&tasks_s, &edges_s);
+    let dag = AgentDag.init(tasks_s, edges_s);
 
     const plan = dag.addTask(100, 0, false) ?? unreachable;
     const search = dag.addTask(20, 0, false) ?? unreachable;
@@ -37,7 +37,7 @@ test("1. Diamond Fan-Out/Fan-In parallel batch claiming and strict join barrier"
     let queue_arr: [8]u32 = std.mem.zeroes([8]u32);
     let indeg_s: []u16 = indeg_arr[0..];
     let queue_s: []u32 = queue_arr[0..];
-    expect_eq(dag.validateAcyclic(&indeg_s, &queue_s), true);
+    expect_eq(dag.validateAcyclic(indeg_s, queue_s), true);
 
     const s0 = dag.summary();
     expect_eq(s0.ready, 1);
@@ -53,7 +53,7 @@ test("1. Diamond Fan-Out/Fan-In parallel batch claiming and strict join barrier"
     // Parallel Fan-Out batch claim: must return [analyze(80), lint(50), search(20)]
     let batch_arr: [4]u32 = std.mem.zeroes([4]u32);
     let batch_s: []u32 = batch_arr[0..];
-    const claimed = dag.claimReadyBatch(&batch_s);
+    const claimed = dag.claimReadyBatch(batch_s);
     expect_eq(claimed, 3);
     expect_eq(batch_s[0], analyze);
     expect_eq(batch_s[1], lint);
@@ -93,7 +93,7 @@ test("2. Deterministic priority ordering with negative priorities and lowest-id 
     let tasks_s: []DagTask = tasks_arr[0..];
     let edges_s: []DagEdge = edges_arr[0..];
 
-    let dag = AgentDag.init(&tasks_s, &edges_s);
+    let dag = AgentDag.init(tasks_s, edges_s);
 
     const t0 = dag.addTask(-10, 0, false) ?? unreachable; // id 0, prio -10
     const t1 = dag.addTask(50, 0, false) ?? unreachable;  // id 1, prio 50
@@ -106,19 +106,19 @@ test("2. Deterministic priority ordering with negative priorities and lowest-id 
     let queue_arr: [8]u32 = std.mem.zeroes([8]u32);
     let indeg_s: []u16 = indeg_arr[0..];
     let queue_s: []u32 = queue_arr[0..];
-    expect_eq(dag.validateAcyclic(&indeg_s, &queue_s), true);
+    expect_eq(dag.validateAcyclic(indeg_s, queue_s), true);
 
     // Claim in two batches of 3 to verify determinism across batch boundaries
     let b1_arr: [3]u32 = std.mem.zeroes([3]u32);
     let b1_s: []u32 = b1_arr[0..];
-    expect_eq(dag.claimReadyBatch(&b1_s), 3);
+    expect_eq(dag.claimReadyBatch(b1_s), 3);
     expect_eq(b1_s[0], t3); // 100
     expect_eq(b1_s[1], t1); // 50, id 1
     expect_eq(b1_s[2], t2); // 50, id 2
 
     let b2_arr: [4]u32 = std.mem.zeroes([4]u32);
     let b2_s: []u32 = b2_arr[0..];
-    expect_eq(dag.claimReadyBatch(&b2_s), 3);
+    expect_eq(dag.claimReadyBatch(b2_s), 3);
     expect_eq(b2_s[0], t5); // 50, id 5
     expect_eq(b2_s[1], t4); // 0
     expect_eq(b2_s[2], t0); // -10
@@ -130,7 +130,7 @@ test("3. Transient failure retries back to Ready and succeeds within max_retries
     let tasks_s: []DagTask = tasks_arr[0..];
     let edges_s: []DagEdge = edges_arr[0..];
 
-    let dag = AgentDag.init(&tasks_s, &edges_s);
+    let dag = AgentDag.init(tasks_s, edges_s);
     const flaky = dag.addTask(10, 2, false) ?? unreachable; // up to 2 retries (3 total attempts)
     const next_task = dag.addTask(5, 0, false) ?? unreachable;
     expect_eq(dag.addDependency(flaky, next_task), true);
@@ -139,7 +139,7 @@ test("3. Transient failure retries back to Ready and succeeds within max_retries
     let queue_arr: [4]u32 = std.mem.zeroes([4]u32);
     let indeg_s: []u16 = indeg_arr[0..];
     let queue_s: []u32 = queue_arr[0..];
-    expect_eq(dag.validateAcyclic(&indeg_s, &queue_s), true);
+    expect_eq(dag.validateAcyclic(indeg_s, queue_s), true);
 
     // Attempt 1 -> fail -> Ready
     expect_eq((dag.claimNextReady() ?? unreachable), flaky);
@@ -169,7 +169,7 @@ test("4. Failure cascade Skipped when !allow_failure vs downstream continuation 
     let tasks_s: []DagTask = tasks_arr[0..];
     let edges_s: []DagEdge = edges_arr[0..];
 
-    let dag = AgentDag.init(&tasks_s, &edges_s);
+    let dag = AgentDag.init(tasks_s, edges_s);
 
     // Critical chain: crit -> mid1 -> leaf, crit -> mid2 -> leaf
     const crit = dag.addTask(100, 1, false) ?? unreachable;
@@ -194,7 +194,7 @@ test("4. Failure cascade Skipped when !allow_failure vs downstream continuation 
     let queue_arr: [8]u32 = std.mem.zeroes([8]u32);
     let indeg_s: []u16 = indeg_arr[0..];
     let queue_s: []u32 = queue_arr[0..];
-    expect_eq(dag.validateAcyclic(&indeg_s, &queue_s), true);
+    expect_eq(dag.validateAcyclic(indeg_s, queue_s), true);
 
     // 1. Fail crit twice (max_retries = 1): second failure exhausts retries and cascades Skipped
     expect_eq((dag.claimNextReady() ?? unreachable), crit);
@@ -232,7 +232,7 @@ test("5. Cycle detection rejects 2-node, 3-node, and downstream cycles and check
     let edges_s: []DagEdge = edges_arr[0..];
 
     // root -> a -> b -> c -> a (cycle attached to valid root)
-    let dag = AgentDag.init(&tasks_s, &edges_s);
+    let dag = AgentDag.init(tasks_s, edges_s);
     const root = dag.addTask(10, 0, false) ?? unreachable;
     const a = dag.addTask(10, 0, false) ?? unreachable;
     const b = dag.addTask(10, 0, false) ?? unreachable;
@@ -248,14 +248,14 @@ test("5. Cycle detection rejects 2-node, 3-node, and downstream cycles and check
     let tiny_queue: [2]u32 = std.mem.zeroes([2]u32);
     let tiny_indeg_s: []u16 = tiny_indeg[0..];
     let tiny_queue_s: []u32 = tiny_queue[0..];
-    expect_eq(dag.validateAcyclic(&tiny_indeg_s, &tiny_queue_s), false);
+    expect_eq(dag.validateAcyclic(tiny_indeg_s, tiny_queue_s), false);
 
     // Full scratch buffer detects cycle and refuses to promote root
     let indeg_arr: [4]u16 = std.mem.zeroes([4]u16);
     let queue_arr: [4]u32 = std.mem.zeroes([4]u32);
     let indeg_s: []u16 = indeg_arr[0..];
     let queue_s: []u32 = queue_arr[0..];
-    expect_eq(dag.validateAcyclic(&indeg_s, &queue_s), false);
+    expect_eq(dag.validateAcyclic(indeg_s, queue_s), false);
     expect_eq((dag.taskState(root) ?? unreachable) == TaskState.Pending, true);
     expect_eq(dag.claimNextReady() == null, true);
 });
@@ -266,7 +266,7 @@ test("6. Capacity limits, duplicate/self-loop guards, illegal transitions, and c
     let tasks_s: []DagTask = tasks_arr[0..];
     let edges_s: []DagEdge = edges_arr[0..];
 
-    let dag = AgentDag.init(&tasks_s, &edges_s);
+    let dag = AgentDag.init(tasks_s, edges_s);
     const t0 = dag.addTask(10, 0, false) ?? unreachable;
     const t1 = dag.addTask(5, 0, false) ?? unreachable;
     const t2 = dag.addTask(1, 0, false) ?? unreachable;
@@ -292,7 +292,7 @@ test("6. Capacity limits, duplicate/self-loop guards, illegal transitions, and c
     let queue_arr: [3]u32 = std.mem.zeroes([3]u32);
     let indeg_s: []u16 = indeg_arr[0..];
     let queue_s: []u32 = queue_arr[0..];
-    expect_eq(dag.validateAcyclic(&indeg_s, &queue_s), true);
+    expect_eq(dag.validateAcyclic(indeg_s, queue_s), true);
 
     // Illegal transitions on Ready / Pending / out-of-bounds
     expect_eq(dag.completeTask(t0), false); // Ready, not Running

@@ -252,13 +252,13 @@ pub struct LoopGuard {
         if (
             max_consecutive_repeats < 2 ||
             max_ping_pong_cycles < 2 ||
-            ring_buf.*.len < max_consecutive_repeats ||
-            ring_buf.*.len < max_ping_pong_cycles * 2
+            ring_buf.len < max_consecutive_repeats ||
+            ring_buf.len < max_ping_pong_cycles * 2
         ) {
             return null;
         }
         return LoopGuard {
-            ring: ring_buf.*,
+            ring: ring_buf,
             write_pos: 0,
             count: 0,
             max_consecutive_repeats: max_consecutive_repeats,

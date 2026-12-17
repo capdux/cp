@@ -4,6 +4,21 @@
 // Absorbed from Bun: src/http/ThreadSafeStreamBuffer.cp & src/io/PipeWriter.cp
 // ============================================================================
 
+/// Zig 0.17 兼容的轻量原子互斥锁（零外部依赖）
+struct StreamMutex {
+    state: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+
+    fn lock(*_) {
+        while (_.state.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) {
+            std.atomic.spinLoopHint();
+        }
+    }
+
+    fn unlock(*_) {
+        _.state.store(0, .release);
+    }
+}
+
 /// 默认缓冲区收缩阈值（4 KiB，对齐单页大小，消费完毕后若容量超过此值则收缩释放）
 pub const DEFAULT_STREAM_SHRINK_THRESHOLD: usize = 4096;
 
@@ -34,7 +49,7 @@ pub struct StreamDrainCallback {
 /// 高性能游标式字节流缓冲区（零拷贝读切片 + 自动压缩 + 阈值收缩 + 可选背压上限）
 pub struct StreamBuffer {
     allocator: std.mem.Allocator,
-    list: std.ArrayListUnmanaged(u8) = .{},
+    list: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
     cursor: usize = 0,
     shrink_threshold: usize = DEFAULT_STREAM_SHRINK_THRESHOLD,
     max_bytes: usize = 0,
@@ -63,7 +78,7 @@ pub struct StreamBuffer {
     /// 显式释放底层内存（幂等，可安全重复调用）
     fn deinit(*_) {
         _.list.deinit(_.allocator);
-        _.list = .{};
+        _.list = std.ArrayListUnmanaged(u8).empty;
         _.cursor = 0;
     }
 
@@ -200,7 +215,7 @@ pub struct StreamBuffer {
     /// 若底层容量超过 `shrink_threshold` 且缓冲区为空，则收缩释放多余内存
     fn maybeShrink(*_) {
         if (_.size() == 0 && _.list.capacity > _.shrink_threshold) {
-            _.list.shrinkAndFree(_.allocator, _.shrink_threshold);
+            _.list.shrinkAndFree(_.allocator, 0);
         }
     }
 
@@ -220,7 +235,7 @@ pub struct StreamBuffer {
 ///   操作完成后务必调用 `release()` 释放互斥锁。
 pub struct ThreadSafeStreamBuffer {
     buffer: StreamBuffer,
-    mutex: std.Thread.Mutex = .{},
+    mutex: StreamMutex = .{},
     drain_callback: StreamDrainCallback? = null,
     high_water_mark: usize = 0,
     drain_count: u64 = 0,

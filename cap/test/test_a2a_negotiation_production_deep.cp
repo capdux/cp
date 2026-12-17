@@ -379,8 +379,8 @@ fn testEmptyInputsTruncationSafetyAndReliabilityClamping()! {
     expect_eq(perfect_score, 10000);
 }
 
-test("a2a negotiation: exact classification and priority of all 7 hard-constraint rejections", testHardConstraintRejectClassification);
-test("a2a negotiation: modality and feature bitmask intersection and sanitization", testModalityAndFeatureBitmaskIntersection);
-test("a2a negotiation: multi-peer composite SLA scoring, Top-K ranking and tie-breaking", testMultiPeerTopKScoringAndRanking);
-test("a2a negotiation: offline/version filtering, unbounded SLA and large u64 cost safety", testOfflineVersionFilteringAndUnboundedSla);
-test("a2a negotiation: empty inputs, zero-length output truncation safety and reliability clamping", testEmptyInputsTruncationSafetyAndReliabilityClamping);
+test("a2a negotiation: exact classification and priority of all 7 hard-constraint rejections", () => { testHardConstraintRejectClassification()?; });
+test("a2a negotiation: modality and feature bitmask intersection and sanitization", () => { testModalityAndFeatureBitmaskIntersection()?; });
+test("a2a negotiation: multi-peer composite SLA scoring, Top-K ranking and tie-breaking", () => { testMultiPeerTopKScoringAndRanking()?; });
+test("a2a negotiation: offline/version filtering, unbounded SLA and large u64 cost safety", () => { testOfflineVersionFilteringAndUnboundedSla()?; });
+test("a2a negotiation: empty inputs, zero-length output truncation safety and reliability clamping", () => { testEmptyInputsTruncationSafetyAndReliabilityClamping()?; });

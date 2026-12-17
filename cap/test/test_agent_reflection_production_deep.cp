@@ -193,8 +193,8 @@ fn testInvalidConfigFullSlotAndBoundsGuards()! {
     expect_eq(ctrl.stats().attempts, 2);
 }
 
-test("agent reflection: progressive improvement to AcceptBest and post-accept idempotence", testProgressiveImprovementToAcceptBest);
-test("agent reflection: plateau early-stopping triggers AbortNoProgress", testPlateauEarlyStoppingAbortNoProgress);
-test("agent reflection: repeated identical failure escalates to human", testRepeatedFailureEscalatesHuman);
-test("agent reflection: lesson hash deduplication, bestAttempt backtracking and reset reuse", testLessonDeduplicationBacktrackingAndReset);
-test("agent reflection: invalid config, empty/full slot guards and score clamping", testInvalidConfigFullSlotAndBoundsGuards);
+test("agent reflection: progressive improvement to AcceptBest and post-accept idempotence", () => { testProgressiveImprovementToAcceptBest()?; });
+test("agent reflection: plateau early-stopping triggers AbortNoProgress", () => { testPlateauEarlyStoppingAbortNoProgress()?; });
+test("agent reflection: repeated identical failure escalates to human", () => { testRepeatedFailureEscalatesHuman()?; });
+test("agent reflection: lesson hash deduplication, bestAttempt backtracking and reset reuse", () => { testLessonDeduplicationBacktrackingAndReset()?; });
+test("agent reflection: invalid config, empty/full slot guards and score clamping", () => { testInvalidConfigFullSlotAndBoundsGuards()?; });

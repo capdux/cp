@@ -84,10 +84,9 @@ pub fn planPromptCacheBreakpoints(
 
     // 2. Evaluate net token-equivalent savings:
     //    net = (T * read_discount_pct * expected_future_turns) / 100 - (T * write_overhead_pct) / 100
-    const t_i64: i64 = i64(stable_tokens);
-    const write_extra: i64 = (t_i64 * i64(cfg.write_overhead_pct)) / 100;
-    const read_savings: i64 = (t_i64 * i64(cfg.read_discount_pct) * i64(cfg.expected_future_turns)) / 100;
-    const net_savings: i64 = read_savings - write_extra;
+    const write_extra_u: u64 = (stable_tokens * u64(cfg.write_overhead_pct)) / 100;
+    const read_savings_u: u64 = (stable_tokens * u64(cfg.read_discount_pct) * u64(cfg.expected_future_turns)) / 100;
+    const net_savings: i64 = i64(read_savings_u) - i64(write_extra_u);
 
     if (net_savings <= 0) {
         return CachePlanResult{

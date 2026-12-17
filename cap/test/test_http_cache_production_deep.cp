@@ -1,7 +1,7 @@
 // Source: cp/cap/test/test_http_cache_production_deep.cp
 // Comprehensive Production-Grade Verification Suite for cap:http_cache & cap.http_cache
 
-const std = @import("std");
+import std from "std";
 import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import {
@@ -17,7 +17,7 @@ fn strEql(a: []const u8, b: []const u8): bool {
     return std.mem.eql(u8, a, b);
 }
 
-test("1. CacheControl.parse & toHeader Full Directive Round-Trip") {
+test("1. CacheControl.parse & toHeader Full Directive Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     const raw = "PUBLIC, max-age=\"3600\", s-maxage=7200, stale-while-revalidate=60, min-fresh=15, max-stale=120, must-revalidate, immutable, no-cache=\"Set-Cookie\", custom-ext=\"v1,v2\"";
@@ -84,13 +84,13 @@ test("1. CacheControl.parse & toHeader Full Directive Round-Trip") {
         };
         expect_eq(rejected, true);
     }
-}
+});
 
-test("2. EntityTag Strong/Weak Comparison, If-None-Match (304) & If-Match (412)") {
-    const strong_a = EntityTag.parse("\"v1-abc\"") catch unreachable;
-    const strong_a2 = EntityTag.parse("  \"v1-abc\"  ") catch unreachable;
-    const weak_a = EntityTag.parse("W/\"v1-abc\"") catch unreachable;
-    const strong_b = EntityTag.parse("\"v2-xyz\"") catch unreachable;
+test("2. EntityTag Strong/Weak Comparison, If-None-Match (304) & If-Match (412)", () => {
+    const strong_a: EntityTag = EntityTag.parse("\"v1-abc\"") catch unreachable;
+    const strong_a2: EntityTag = EntityTag.parse("  \"v1-abc\"  ") catch unreachable;
+    const weak_a: EntityTag = EntityTag.parse("W/\"v1-abc\"") catch unreachable;
+    const strong_b: EntityTag = EntityTag.parse("\"v2-xyz\"") catch unreachable;
 
     expect_eq(strong_a.weak, false);
     expect_eq(weak_a.weak, true);
@@ -140,9 +140,9 @@ test("2. EntityTag Strong/Weak Comparison, If-None-Match (304) & If-Match (412)"
     // If-Modified-Since helper check
     expect_eq(HttpCacheEvaluator.isModifiedSince(1700000000, 1700000000), false);
     expect_eq(HttpCacheEvaluator.isModifiedSince(1700000010, 1700000000), true);
-}
+});
 
-test("3. HttpCacheEvaluator.evaluateResponse Freshness, s-maxage, private, no-store & min-fresh") {
+test("3. HttpCacheEvaluator.evaluateResponse Freshness, s-maxage, private, no-store & min-fresh", () => {
     const empty_req = CacheControl{};
     const shared_resp = CacheControl.parse("public, max-age=60, s-maxage=300") catch unreachable;
 
@@ -181,9 +181,9 @@ test("3. HttpCacheEvaluator.evaluateResponse Freshness, s-maxage, private, no-st
     expect_eq(HttpCacheEvaluator.evaluateResponse(empty_req, CacheControl{}, true, 120, 100) == .Stale, true);
     expect_eq(HttpCacheEvaluator.evaluateResponse(empty_req, CacheControl{}, true, 0, -5) == .Stale, true);
     expect_eq(HttpCacheEvaluator.evaluateResponse(empty_req, CacheControl{}, true, 0, null) == .Stale, true);
-}
+});
 
-test("4. HttpCacheEvaluator.buildVaryKey Case-Insensitive Determinism & Zero-Leak") {
+test("4. HttpCacheEvaluator.buildVaryKey Case-Insensitive Determinism & Zero-Leak", () => {
     const alloc = std.testing.allocator;
 
     const req1: []const CacheHeader = [
@@ -218,18 +218,18 @@ test("4. HttpCacheEvaluator.buildVaryKey Case-Insensitive Determinism & Zero-Lea
     expect_eq(star1 == null, true);
     const star2 = HttpCacheEvaluator.buildVaryKey(alloc, "GET", "/v1/items", "Accept-Encoding, *", req1) catch unreachable;
     expect_eq(star2 == null, true);
-}
+});
 
-test("5. import cap from \"cap\"; cap.http_cache Dynamic Lazy Mounting") {
+test("5. import cap from \"cap\"; cap.http Dynamic Lazy Mounting", () => {
     const alloc = std.testing.allocator;
 
-    const cc = cap.http_cache.CacheControl.parse("public, s-maxage=120, max-age=60") catch unreachable;
-    const etag = cap.http_cache.EntityTag.parse("\"dyn-1\"") catch unreachable;
-    expect_eq(cap.http_cache.EntityTag.matchesIfNoneMatch("W/\"dyn-1\"", etag) catch unreachable, true);
-    expect_eq(cap.http_cache.EntityTag.matchesIfMatch("W/\"dyn-1\"", etag) catch unreachable, false);
+    const cc = cap.http.CachePolicyControl.parse("public, s-maxage=120, max-age=60") catch unreachable;
+    const etag: EntityTag = cap.http.EntityTag.parse("\"dyn-1\"") catch unreachable;
+    expect_eq(cap.http.EntityTag.matchesIfNoneMatch("W/\"dyn-1\"", etag) catch unreachable, true);
+    expect_eq(cap.http.EntityTag.matchesIfMatch("W/\"dyn-1\"", etag) catch unreachable, false);
 
-    const status = cap.http_cache.HttpCacheEvaluator.evaluateResponse(
-        cap.http_cache.CacheControl{},
+    const status = cap.http.HttpCacheEvaluator.evaluateResponse(
+        cap.http.CachePolicyControl{},
         cc,
         true,
         90,
@@ -237,10 +237,10 @@ test("5. import cap from \"cap\"; cap.http_cache Dynamic Lazy Mounting") {
     );
     expect_eq(status == .Fresh, true);
 
-    const hdrs: []const cap.http_cache.CacheHeader = [
-        cap.http_cache.CacheHeader{ name: "Accept", value: "application/json" },
+    const hdrs: []const cap.http.CacheHeader = [
+        cap.http.CacheHeader{ name: "Accept", value: "application/json" },
     ];
-    const k = (cap.http_cache.HttpCacheEvaluator.buildVaryKey(alloc, "GET", "/health", "Accept", hdrs) catch unreachable).?;
+    const k = (cap.http.HttpCacheEvaluator.buildVaryKey(alloc, "GET", "/health", "Accept", hdrs) catch unreachable).?;
     defer alloc.free(k);
     expect_eq(k.len > 0, true);
-}
+});

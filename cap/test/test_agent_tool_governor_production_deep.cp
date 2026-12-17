@@ -360,11 +360,11 @@ fn testGlobalStatsAccountingInvariant()! {
 // Suite Registration
 // ============================================================================
 
-test("agent.tool_governor: concurrency semaphore enforcement & release recovery", testConcurrencySemaphoreAndRelease);
-test("agent.tool_governor: short-window duplicate argument suppression & expiry", testDuplicateArgumentDedupeWindow);
-test("agent.tool_governor: sliding-window rate limit & window slide recovery", testSlidingWindowRateLimitAndRecovery);
-test("agent.tool_governor: window cost cap & actual-cost reconciliation on release", testWindowCostCapAndActualCostReconciliation);
-test("agent.tool_governor: circuit breaker closed -> open -> half_open -> closed lifecycle", testCircuitBreakerFullLifecycle);
-test("agent.tool_governor: double-release, invalid lease & clock-rollback guards", testDoubleReleaseInvalidLeaseAndClockRollback);
-test("agent.tool_governor: invalid policies, full 32-tool table & 64-entry dedupe ring", testInvalidPoliciesAndCapacityGuards);
-test("agent.tool_governor: full ToolGovernorStats accounting invariant", testGlobalStatsAccountingInvariant);
+test("agent.tool_governor: concurrency semaphore enforcement & release recovery", () => { testConcurrencySemaphoreAndRelease()?; });
+test("agent.tool_governor: short-window duplicate argument suppression & expiry", () => { testDuplicateArgumentDedupeWindow()?; });
+test("agent.tool_governor: sliding-window rate limit & window slide recovery", () => { testSlidingWindowRateLimitAndRecovery()?; });
+test("agent.tool_governor: window cost cap & actual-cost reconciliation on release", () => { testWindowCostCapAndActualCostReconciliation()?; });
+test("agent.tool_governor: circuit breaker closed -> open -> half_open -> closed lifecycle", () => { testCircuitBreakerFullLifecycle()?; });
+test("agent.tool_governor: double-release, invalid lease & clock-rollback guards", () => { testDoubleReleaseInvalidLeaseAndClockRollback()?; });
+test("agent.tool_governor: invalid policies, full 32-tool table & 64-entry dedupe ring", () => { testInvalidPoliciesAndCapacityGuards()?; });
+test("agent.tool_governor: full ToolGovernorStats accounting invariant", () => { testGlobalStatsAccountingInvariant()?; });

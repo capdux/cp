@@ -97,7 +97,7 @@ test("2. AgentBudget enforces token, step, and wall-time hard limits independent
 test("3. LoopGuard detects consecutive repeats (A-A-A) and alternating ping-pong deadlocks (A-B-A-B)", () => {
     let ring: [8]CallSignature = std.mem.zeroes([8]CallSignature);
     let ring_s: []CallSignature = ring[0..];
-    let guard = LoopGuard.init(&ring_s, 3, 2) ?? unreachable;
+    let guard = LoopGuard.init(ring_s, 3, 2) ?? unreachable;
 
     const sig_a = CallSignature.fromBytes("search", "{\"q\":\"cp\"}");
     const sig_b = CallSignature.fromBytes("read", "{\"f\":\"a.cp\"}");
@@ -184,9 +184,9 @@ test("6. Defensive guards: invalid configs, short ring buffers, and zero thresho
 
     let small_ring: [2]CallSignature = std.mem.zeroes([2]CallSignature);
     let small_s: []CallSignature = small_ring[0..];
-    expect_eq(LoopGuard.init(&small_s, 3, 2) == null, true);
-    expect_eq(LoopGuard.init(&small_s, 1, 2) == null, true);
-    expect_eq(LoopGuard.init(&small_s, 2, 1) == null, true);
+    expect_eq(LoopGuard.init(small_s, 3, 2) == null, true);
+    expect_eq(LoopGuard.init(small_s, 1, 2) == null, true);
+    expect_eq(LoopGuard.init(small_s, 2, 1) == null, true);
 
     expect_eq(ToolCircuitBreaker.init(0, 1, 1000) == null, true);
     expect_eq(ToolCircuitBreaker.init(1, 0, 1000) == null, true);

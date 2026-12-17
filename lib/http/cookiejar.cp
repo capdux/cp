@@ -268,14 +268,13 @@ fn appendTo(out: []u8, pos: *usize, s: []const u8): bool {
 }
 
 fn appendI64To(out: []u8, pos: *usize, v_in: i64): bool {
-    let v = v_in;
-    if (v < 0) {
+    if (v_in < 0) {
         if (pos.* >= out.len) return false;
         out[pos.*] = '-';
         pos.* += 1;
-        v = 0 - v;
     }
-    if (v == 0) {
+    let uv: u64 = if (v_in < 0) @intCast(0 - v_in) else @intCast(v_in);
+    if (uv == 0) {
         if (pos.* >= out.len) return false;
         out[pos.*] = '0';
         pos.* += 1;
@@ -283,8 +282,8 @@ fn appendI64To(out: []u8, pos: *usize, v_in: i64): bool {
     }
     let buf: [24]u8 = [0; 24];
     let n: usize = 0;
-    while (v > 0) : (v /= 10) {
-        buf[n] = @intCast('0' + @as(u8, @intCast(v % 10)));
+    while (uv > 0) : (uv /= 10) {
+        buf[n] = @intCast('0' + @as(u8, @intCast(uv % 10)));
         n += 1;
     }
     if (pos.* + n > out.len) return false;

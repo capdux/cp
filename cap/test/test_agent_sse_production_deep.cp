@@ -36,7 +36,7 @@ test("1. OpenAI SSE multi-event stream with [DONE] fed 1 byte at a time", () => 
     let ev_s: []u8 = ev_b[0..];
     let id_s: []u8 = id_b[0..];
 
-    let parser = SseStreamParser.init(&line_s, &data_s, &ev_s, &id_s);
+    let parser = SseStreamParser.init(line_s, data_s, ev_s, id_s);
     const stream: string =
         "data: {\"delta\":{\"content\":\"Hel\"}}\n\n" ++
         "data: {\"delta\":{\"content\":\"lo!\"}}\n\n" ++
@@ -60,11 +60,11 @@ test("1. OpenAI SSE multi-event stream with [DONE] fed 1 byte at a time", () => 
             expect_eq(strEq(ev.event_type, "message"), true);
             if (event_count == 1) {
                 expect_eq(ev.is_done, false);
-                const n = extractJsonStringField(ev.data, "content", &out_s) ?? unreachable;
+                const n = extractJsonStringField(ev.data, "content", out_s) ?? unreachable;
                 expect_eq(strEq(out_s[0..n], "Hel"), true);
             } else if (event_count == 2) {
                 expect_eq(ev.is_done, false);
-                const n = extractJsonStringField(ev.data, "content", &out_s) ?? unreachable;
+                const n = extractJsonStringField(ev.data, "content", out_s) ?? unreachable;
                 expect_eq(strEq(out_s[0..n], "lo!"), true);
             } else if (event_count == 3) {
                 expect_eq(ev.is_done, true);
@@ -89,7 +89,7 @@ test("2. Anthropic event type, multi-line data concatenation, id persistence, an
     let ev_s: []u8 = ev_b[0..];
     let id_s: []u8 = id_b[0..];
 
-    let parser = SseStreamParser.init(&line_s, &data_s, &ev_s, &id_s);
+    let parser = SseStreamParser.init(line_s, data_s, ev_s, id_s);
     const payload: string =
         ":keepalive ping\n" ++
         "\n" ++
@@ -135,7 +135,7 @@ test("3. UTF-8 BOM stripping and mixed CRLF/LF/CR split across chunk boundaries"
     let ev_s: []u8 = ev_b[0..];
     let id_s: []u8 = id_b[0..];
 
-    let parser = SseStreamParser.init(&line_s, &data_s, &ev_s, &id_s);
+    let parser = SseStreamParser.init(line_s, data_s, ev_s, id_s);
     let ev = SseEvent { event_type: "", data: "", id: "", is_done: false };
 
     // Feed UTF-8 BOM split across two chunks: [0xEF, 0xBB] then [0xBF, "data: first\r"] then ["\n\r\ndata: second\r\r"]
@@ -171,23 +171,23 @@ test("4. extractJsonStringField decodes escapes, ignores value substrings, and r
 
     // OpenAI delta with escapes: \n, \t, \", \\, \u0041 ('A')
     const json1: string = "{\"note\":\"fake \\\"content\\\":\\\"bad\\\"\",\"delta\":{\"content\":\"Hi\\n\\t\\\"CP\\\"\\\\\\u0041\"}}";
-    const n1 = extractJsonStringField(json1, "content", &out_s) ?? unreachable;
+    const n1 = extractJsonStringField(json1, "content", out_s) ?? unreachable;
     expect_eq(strEq(out_s[0..n1], "Hi\n\t\"CP\"\\A"), true);
 
     // Anthropic text delta
     const json2: string = "{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"hello world\"}}";
-    const n2 = extractJsonStringField(json2, "text", &out_s) ?? unreachable;
+    const n2 = extractJsonStringField(json2, "text", out_s) ?? unreachable;
     expect_eq(strEq(out_s[0..n2], "hello world"), true);
 
     // Null value or missing key -> null
     const json_null: string = "{\"delta\":{\"content\":null}}";
-    expect_eq(extractJsonStringField(json_null, "content", &out_s) == null, true);
-    expect_eq(extractJsonStringField(json2, "missing", &out_s) == null, true);
+    expect_eq(extractJsonStringField(json_null, "content", out_s) == null, true);
+    expect_eq(extractJsonStringField(json2, "missing", out_s) == null, true);
 
     // Undersized output buffer -> null
     let tiny: [3]u8 = std.mem.zeroes([3]u8);
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(extractJsonStringField(json2, "text", &tiny_s) == null, true);
+    expect_eq(extractJsonStringField(json2, "text", tiny_s) == null, true);
 });
 
 test("5. StreamTelemetry accurately computes TTFT, TPS, inter-token average, and empty-stream sentinel", () => {
@@ -227,7 +227,7 @@ test("6. SseStreamParser gracefully signals overflow without crashing and recove
     let ev_s: []u8 = ev_b[0..];
     let id_s: []u8 = id_b[0..];
 
-    let parser = SseStreamParser.init(&line_s, &data_s, &ev_s, &id_s);
+    let parser = SseStreamParser.init(line_s, data_s, ev_s, id_s);
     let ev = SseEvent { event_type: "", data: "", id: "", is_done: false };
 
     // 1. line_buf overflow (> 16 bytes on a single line)

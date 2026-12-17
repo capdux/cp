@@ -1,7 +1,7 @@
 // cap/test/test_sql_pg_control_production_deep.cp
 // Deep production tests for cap:sql PostgreSQL v3 Backend Control Frame Codec (pg_control.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     PG_READY_FOR_QUERY_TAG,
     PG_BACKEND_KEY_DATA_TAG,
@@ -30,8 +30,8 @@ test("pg_control: ReadyForQuery all 3 transaction status states roundtrip", () =
     expect_eq(w_idle[5], 'I');
     const s_idle = decodePgReadyForQuery(w_idle) catch { expect_true(false); return; };
     expect_true(s_idle.isIdle());
-    expect_false(s_idle.inTransaction());
-    expect_false(s_idle.isFailed());
+    expect_eq(s_idle.inTransaction(), false);
+    expect_eq(s_idle.isFailed(), false);
 
     const w_tx = encodePgReadyForQuery(buf[0..], PgTxStatus.in_transaction) catch { expect_true(false); return; };
     const s_tx = decodePgReadyForQuery(w_tx) catch { expect_true(false); return; };

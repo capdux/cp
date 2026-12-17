@@ -73,14 +73,14 @@ pub struct SseStreamParser {
         id_buf: *[]u8,
     ): SseStreamParser {
         return SseStreamParser {
-            line_buf: line_buf.*,
+            line_buf: line_buf,
             line_len: 0,
-            data_buf: data_buf.*,
+            data_buf: data_buf,
             data_len: 0,
             has_data: false,
-            event_buf: event_buf.*,
+            event_buf: event_buf,
             event_len: 0,
-            id_buf: id_buf.*,
+            id_buf: id_buf,
             id_len: 0,
             last_was_cr: false,
             bom_state: 0,
@@ -478,19 +478,19 @@ pub fn extractJsonStringField(json_slice: string, field_name: string, out_buf: *
                     p += 5;
 
                     if (cp < 0x80) {
-                        if (out_len + 1 > out_buf.*.len) return null;
-                        out_buf.*[out_len] = cp as u8;
+                        if (out_len + 1 > out_buf.len) return null;
+                        out_buf[out_len] = cp as u8;
                         out_len += 1;
                     } else if (cp < 0x800) {
-                        if (out_len + 2 > out_buf.*.len) return null;
-                        out_buf.*[out_len] = (0xC0 | (cp >> 6)) as u8;
-                        out_buf.*[out_len + 1] = (0x80 | (cp & 0x3F)) as u8;
+                        if (out_len + 2 > out_buf.len) return null;
+                        out_buf[out_len] = (0xC0 | (cp >> 6)) as u8;
+                        out_buf[out_len + 1] = (0x80 | (cp & 0x3F)) as u8;
                         out_len += 2;
                     } else {
-                        if (out_len + 3 > out_buf.*.len) return null;
-                        out_buf.*[out_len] = (0xE0 | (cp >> 12)) as u8;
-                        out_buf.*[out_len + 1] = (0x80 | ((cp >> 6) & 0x3F)) as u8;
-                        out_buf.*[out_len + 2] = (0x80 | (cp & 0x3F)) as u8;
+                        if (out_len + 3 > out_buf.len) return null;
+                        out_buf[out_len] = (0xE0 | (cp >> 12)) as u8;
+                        out_buf[out_len + 1] = (0x80 | ((cp >> 6) & 0x3F)) as u8;
+                        out_buf[out_len + 2] = (0x80 | (cp & 0x3F)) as u8;
                         out_len += 3;
                     }
                     continue;
@@ -516,17 +516,17 @@ pub fn extractJsonStringField(json_slice: string, field_name: string, out_buf: *
                 } else {
                     return null;
                 }
-                if (out_len >= out_buf.*.len) {
+                if (out_len >= out_buf.len) {
                     return null;
                 }
-                out_buf.*[out_len] = decoded;
+                out_buf[out_len] = decoded;
                 out_len += 1;
                 p += 1;
             } else {
-                if (out_len >= out_buf.*.len) {
+                if (out_len >= out_buf.len) {
                     return null;
                 }
-                out_buf.*[out_len] = c;
+                out_buf[out_len] = c;
                 out_len += 1;
                 p += 1;
             }

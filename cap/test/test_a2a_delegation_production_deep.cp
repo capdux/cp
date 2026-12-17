@@ -236,9 +236,9 @@ fn testClockBoundariesAndSaturation()! {
     expect_eq(mgr.renewLease(601, tok601, 0, 2000), false);
 }
 
-test("a2a delegation: normal delegate, deadline-capped renew, complete & slot reuse", testNormalDelegationRenewCompleteAndReuse);
-test("a2a delegation: lease timeout failover & stale fencing token write rejection", testFailoverAndStaleFenceRejection);
-test("a2a delegation: hard deadline escalation & no-backup / backup timeout", testDeadlineEscalationAndTimeout);
-test("a2a delegation: explicit fail, cancel & post-cancel fence invalidation", testFailAndCancelLifecycle);
-test("a2a delegation: duplicate task_id, full slots & invalid init/arg guards", testDuplicateFullAndInvalidGuards);
-test("a2a delegation: clock boundaries, backwards skew & i64 saturation", testClockBoundariesAndSaturation);
+test("a2a delegation: normal delegate, deadline-capped renew, complete & slot reuse", () => { testNormalDelegationRenewCompleteAndReuse()?; });
+test("a2a delegation: lease timeout failover & stale fencing token write rejection", () => { testFailoverAndStaleFenceRejection()?; });
+test("a2a delegation: hard deadline escalation & no-backup / backup timeout", () => { testDeadlineEscalationAndTimeout()?; });
+test("a2a delegation: explicit fail, cancel & post-cancel fence invalidation", () => { testFailAndCancelLifecycle()?; });
+test("a2a delegation: duplicate task_id, full slots & invalid init/arg guards", () => { testDuplicateFullAndInvalidGuards()?; });
+test("a2a delegation: clock boundaries, backwards skew & i64 saturation", () => { testClockBoundariesAndSaturation()?; });

@@ -16,7 +16,7 @@ test("1. Full ReAct multi-step lifecycle Idle -> Thinking -> AwaitingTool -> Obs
     let trace_arr: [16]TraceEntry = std.mem.zeroes([16]TraceEntry);
     let trace_s: []TraceEntry = trace_arr[0..];
 
-    let sess = ReactSession.init(1001, 5, &trace_s);
+    let sess = ReactSession.init(1001, 5, trace_s);
     expect_eq(sess.phase() == ReactPhase.Idle, true);
     expect_eq(sess.stepCount(), 0);
     expect_eq(sess.isTerminal(), false);
@@ -75,7 +75,7 @@ test("1. Full ReAct multi-step lifecycle Idle -> Thinking -> AwaitingTool -> Obs
 test("2. Illegal phase transitions are rejected and terminal phases are immutable", () => {
     let trace_arr: [8]TraceEntry = std.mem.zeroes([8]TraceEntry);
     let trace_s: []TraceEntry = trace_arr[0..];
-    let sess = ReactSession.init(2002, 4, &trace_s);
+    let sess = ReactSession.init(2002, 4, trace_s);
 
     // Idle rejects thought, tool call, tool result, and finish
     expect_eq(sess.recordThought(10, 5, 100), false);
@@ -108,7 +108,7 @@ test("2. Illegal phase transitions are rejected and terminal phases are immutabl
 test("3. max_steps hard limit transitions session to Halted on overflow", () => {
     let trace_arr: [8]TraceEntry = std.mem.zeroes([8]TraceEntry);
     let trace_s: []TraceEntry = trace_arr[0..];
-    let sess = ReactSession.init(3003, 2, &trace_s);
+    let sess = ReactSession.init(3003, 2, trace_s);
 
     expect_eq(sess.startTurn(100), true);
 
@@ -135,7 +135,7 @@ test("3. max_steps hard limit transitions session to Halted on overflow", () => 
 test("4. Fixed ring buffer overflow retains the latest traces in chronological order", () => {
     let trace_arr: [3]TraceEntry = std.mem.zeroes([3]TraceEntry);
     let trace_s: []TraceEntry = trace_arr[0..];
-    let sess = ReactSession.init(4004, 10, &trace_s);
+    let sess = ReactSession.init(4004, 10, trace_s);
 
     expect_eq(sess.startTurn(0), true);
     // Push 6 thoughts with distinct token counts 10..60
@@ -158,7 +158,7 @@ test("5. saveCheckpoint and loadCheckpoint losslessly resume an AwaitingTool ses
     // Use ring capacity 3 and wrap around before checkpointing to test chronological serialization
     let trace_arr: [3]TraceEntry = std.mem.zeroes([3]TraceEntry);
     let trace_s: []TraceEntry = trace_arr[0..];
-    let sess = ReactSession.init(0xDEADBEEF12345678, 6, &trace_s);
+    let sess = ReactSession.init(0xDEADBEEF12345678, 6, trace_s);
 
     expect_eq(sess.startTurn(-500), true);
     expect_eq(sess.recordThought(100, 15, -400), true);
@@ -172,7 +172,7 @@ test("5. saveCheckpoint and loadCheckpoint losslessly resume an AwaitingTool ses
 
     let ckpt_buf: [512]u8 = std.mem.zeroes([512]u8);
     let ckpt_s: []u8 = ckpt_buf[0..];
-    const written = saveCheckpoint(sess, &ckpt_s) ?? unreachable;
+    const written = saveCheckpoint(sess, ckpt_s) ?? unreachable;
     expect_eq(written, 44 + 3 * 30);
 
     // Verify magic bytes LE
@@ -185,7 +185,7 @@ test("5. saveCheckpoint and loadCheckpoint losslessly resume an AwaitingTool ses
     // Restore into a fresh session buffer and continue to Completed
     let restored_arr: [8]TraceEntry = std.mem.zeroes([8]TraceEntry);
     let restored_s: []TraceEntry = restored_arr[0..];
-    let resumed = loadCheckpoint(ckpt_s[0..written], &restored_s) ?? unreachable;
+    let resumed = loadCheckpoint(ckpt_s[0..written], restored_s) ?? unreachable;
 
     expect_eq(resumed.session_id, 0xDEADBEEF12345678);
     expect_eq(resumed.phase() == ReactPhase.AwaitingTool, true);
@@ -217,7 +217,7 @@ test("5. saveCheckpoint and loadCheckpoint losslessly resume an AwaitingTool ses
 test("6. Checkpoint rejects any 1-byte tamper, truncation, empty input, and undersized buffers", () => {
     let trace_arr: [4]TraceEntry = std.mem.zeroes([4]TraceEntry);
     let trace_s: []TraceEntry = trace_arr[0..];
-    let sess = ReactSession.init(777, 4, &trace_s);
+    let sess = ReactSession.init(777, 4, trace_s);
     expect_eq(sess.startTurn(10), true);
     expect_eq(sess.recordThought(50, 5, 15), true);
     expect_eq(sess.requestToolCall(0xCAFE, 20), true);
@@ -225,40 +225,40 @@ test("6. Checkpoint rejects any 1-byte tamper, truncation, empty input, and unde
     // Undersized output buffer rejected
     let small_out: [32]u8 = std.mem.zeroes([32]u8);
     let small_out_s: []u8 = small_out[0..];
-    expect_eq(saveCheckpoint(sess, &small_out_s) == null, true);
+    expect_eq(saveCheckpoint(sess, small_out_s) == null, true);
 
     let ckpt_buf: [256]u8 = std.mem.zeroes([256]u8);
     let ckpt_s: []u8 = ckpt_buf[0..];
-    const written = saveCheckpoint(sess, &ckpt_s) ?? unreachable;
+    const written = saveCheckpoint(sess, ckpt_s) ?? unreachable;
 
     let restored_arr: [4]TraceEntry = std.mem.zeroes([4]TraceEntry);
     let restored_s: []TraceEntry = restored_arr[0..];
 
     // Empty & truncated inputs rejected
     const empty_u8: [0]u8 = [];
-    expect_eq(loadCheckpoint(empty_u8[0..], &restored_s) == null, true);
-    expect_eq(loadCheckpoint(ckpt_s[0..(written - 1)], &restored_s) == null, true);
+    expect_eq(loadCheckpoint(empty_u8[0..], restored_s) == null, true);
+    expect_eq(loadCheckpoint(ckpt_s[0..(written - 1)], restored_s) == null, true);
 
     // Undersized restore trace_buf rejected (needs 2 entries, given 1)
     let tiny_trace: [1]TraceEntry = std.mem.zeroes([1]TraceEntry);
     let tiny_trace_s: []TraceEntry = tiny_trace[0..];
-    expect_eq(loadCheckpoint(ckpt_s[0..written], &tiny_trace_s) == null, true);
+    expect_eq(loadCheckpoint(ckpt_s[0..written], tiny_trace_s) == null, true);
 
     // Tamper 1 byte in header (session_id) -> checksum mismatch
     ckpt_s[10] ^= 0x01;
-    expect_eq(loadCheckpoint(ckpt_s[0..written], &restored_s) == null, true);
+    expect_eq(loadCheckpoint(ckpt_s[0..written], restored_s) == null, true);
     ckpt_s[10] ^= 0x01;
 
     // Tamper 1 byte in trace payload -> checksum mismatch
     ckpt_s[42] ^= 0x80;
-    expect_eq(loadCheckpoint(ckpt_s[0..written], &restored_s) == null, true);
+    expect_eq(loadCheckpoint(ckpt_s[0..written], restored_s) == null, true);
     ckpt_s[42] ^= 0x80;
 
     // Tamper 1 byte in checksum footer -> checksum mismatch
     ckpt_s[written - 1] ^= 0x01;
-    expect_eq(loadCheckpoint(ckpt_s[0..written], &restored_s) == null, true);
+    expect_eq(loadCheckpoint(ckpt_s[0..written], restored_s) == null, true);
     ckpt_s[written - 1] ^= 0x01;
 
     // Restoring untampered buffer succeeds
-    expect_eq(loadCheckpoint(ckpt_s[0..written], &restored_s) != null, true);
+    expect_eq(loadCheckpoint(ckpt_s[0..written], restored_s) != null, true);
 });

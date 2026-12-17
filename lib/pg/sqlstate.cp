@@ -49,7 +49,7 @@ export struct SqlStateCode {
     bytes: [5]u8;
 
     /// 严格解析 5 字符 SQLSTATE 码（仅允许大写字母 A-Z 与数字 0-9）
-    fn parse(code: []const u8): SqlStateCode? {
+    static fn parse(code: []const u8): SqlStateCode? {
         if (code.len != 5) {
             return null;
         }

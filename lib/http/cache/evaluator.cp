@@ -566,7 +566,7 @@ pub static class HttpCacheEvaluator {
         alloc: std.mem.Allocator,
         method: []const u8,
         url: []const u8,
-        vary_header: []const u8?,
+        vary_header: ([]const u8)?,
         req_headers: []const CacheHeader,
     ): ([]u8)? ! HttpCacheError {
         let vary_names: std.ArrayListUnmanaged([]u8) = .empty;

@@ -221,7 +221,7 @@ fn testParserStatsAndSsePipeline()! {
     let data_s: []u8 = data_b[0..];
     let ev_s: []u8 = ev_b[0..];
     let id_s: []u8 = id_b[0..];
-    let sse = SseStreamParser.init(*line_s, *data_s, *ev_s, *id_s);
+    let sse = SseStreamParser.init(line_s, data_s, ev_s, id_s);
 
     let delta_parser = LlmDeltaParser.init(LlmProviderWire.Anthropic);
     let scratch: [256]u8 = [0; 256];
@@ -348,9 +348,9 @@ fn testSmallBufferBoundaryDefense()! {
     expect_eq(st.text_deltas, 2);
 }
 
-test("agent.llm_stream: OpenAI SSE full lifecycle (reasoning, text, tools, usage, DONE)", testOpenAiFullStream);
-test("agent.llm_stream: Anthropic SSE full lifecycle (message_start, thinking, text, tool_use, input_json, stop)", testAnthropicFullStream);
-test("agent.llm_stream: JSON string escape decoding (quotes, newlines, tabs, slashes, unicode)", testJsonEscapeDecoding);
-test("agent.llm_stream: LlmDeltaParser stats accumulation, reset & SseStreamParser end-to-end pipeline", testParserStatsAndSsePipeline);
-test("agent.llm_stream: malformed JSON, invalid escapes & bracket mismatch defense", testMalformedJsonDefense);
-test("agent.llm_stream: small & zero-length caller buffer truncation defense", testSmallBufferBoundaryDefense);
+test("agent.llm_stream: OpenAI SSE full lifecycle (reasoning, text, tools, usage, DONE)", () => { testOpenAiFullStream()?; });
+test("agent.llm_stream: Anthropic SSE full lifecycle (message_start, thinking, text, tool_use, input_json, stop)", () => { testAnthropicFullStream()?; });
+test("agent.llm_stream: JSON string escape decoding (quotes, newlines, tabs, slashes, unicode)", () => { testJsonEscapeDecoding()?; });
+test("agent.llm_stream: LlmDeltaParser stats accumulation, reset & SseStreamParser end-to-end pipeline", () => { testParserStatsAndSsePipeline()?; });
+test("agent.llm_stream: malformed JSON, invalid escapes & bracket mismatch defense", () => { testMalformedJsonDefense()?; });
+test("agent.llm_stream: small & zero-length caller buffer truncation defense", () => { testSmallBufferBoundaryDefense()?; });

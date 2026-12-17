@@ -194,8 +194,8 @@ fn testMultiAgentBatchSweepSummaryAndGuards()! {
     expect_eq(mon.registerAgent(5, 10000), 3);
 }
 
-test("agent liveness: heartbeat lease renewal and backward clock-skew defense", testHeartbeatRenewalAndClockSkewDefense);
-test("agent liveness: two-stage timeout progression Healthy -> Suspect -> Unreachable and recovery", testTwoStageTimeoutProgressionAndRecovery);
-test("agent liveness: restart storm triggers Quarantined and auto-releases on expiry", testRestartStormQuarantineAndExpiryRelease);
-test("agent liveness: sliding restart window expiration resets counter", testRestartWindowExpiryResetsCounter);
-test("agent liveness: multi-agent batch sweep truncation, summary, stop/unregister and guards", testMultiAgentBatchSweepSummaryAndGuards);
+test("agent liveness: heartbeat lease renewal and backward clock-skew defense", () => { testHeartbeatRenewalAndClockSkewDefense()?; });
+test("agent liveness: two-stage timeout progression Healthy -> Suspect -> Unreachable and recovery", () => { testTwoStageTimeoutProgressionAndRecovery()?; });
+test("agent liveness: restart storm triggers Quarantined and auto-releases on expiry", () => { testRestartStormQuarantineAndExpiryRelease()?; });
+test("agent liveness: sliding restart window expiration resets counter", () => { testRestartWindowExpiryResetsCounter()?; });
+test("agent liveness: multi-agent batch sweep truncation, summary, stop/unregister and guards", () => { testMultiAgentBatchSweepSummaryAndGuards()?; });

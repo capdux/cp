@@ -329,9 +329,9 @@ fn testEmptyAndDiffTruncationGuards()! {
     expect_eq(tiny_diffs[0].kind == ReplayDiffKind.MissingStep, true);
 }
 
-test("agent.replay: cassette recording, StrictOrder playback & reset", testStrictOrderRecordingAndReplay);
-test("agent.replay: StrictOrder drift interception (arg_mismatches vs misses)", testStrictOrderDriftInterception);
-test("agent.replay: KeyedLoose out-of-order & repeated playback", testKeyedLooseOutOfOrderReplay);
-test("agent.replay: step-by-step trajectory diff & fidelity score", testTrajectoryDiffAndFidelity);
-test("agent.replay: cassette capacity full guard, frameAt bounds & clear reuse", testCassetteCapacityAndClear);
-test("agent.replay: empty edge cases & diff output truncation defense", testEmptyAndDiffTruncationGuards);
+test("agent.replay: cassette recording, StrictOrder playback & reset", () => { testStrictOrderRecordingAndReplay()?; });
+test("agent.replay: StrictOrder drift interception (arg_mismatches vs misses)", () => { testStrictOrderDriftInterception()?; });
+test("agent.replay: KeyedLoose out-of-order & repeated playback", () => { testKeyedLooseOutOfOrderReplay()?; });
+test("agent.replay: step-by-step trajectory diff & fidelity score", () => { testTrajectoryDiffAndFidelity()?; });
+test("agent.replay: cassette capacity full guard, frameAt bounds & clear reuse", () => { testCassetteCapacityAndClear()?; });
+test("agent.replay: empty edge cases & diff output truncation defense", () => { testEmptyAndDiffTruncationGuards()?; });

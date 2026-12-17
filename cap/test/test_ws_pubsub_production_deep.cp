@@ -32,7 +32,7 @@ test("ws pubsub: idempotent subscribe, subscriberCount, and isSubscribed", fn()!
     expect(!broker.isSubscribed(1, "chat"));
 
     expect(broker.subscribe(1, "chat")?);
-    expect(!broker.subscribe(1, "chat")?); // idempotent duplicate
+    expect(!(broker.subscribe(1, "chat")?)); // idempotent duplicate
     expect(broker.subscribe(2, "chat")?);
     expect(broker.subscribe(1, "alerts")?);
 
@@ -145,8 +145,8 @@ test("ws pubsub: boundary guards for EmptyTopic, InvalidClientId, SubscriberTabl
     let broker = WsPubSubBroker.init(WsPubSubConfig{});
     let errs: usize = 0;
 
-    if (_ := broker.subscribe(1, "")) {} else { errs += 1; }
-    if (_ := broker.subscribe(0, "valid")) {} else { errs += 1; }
+    * = broker.subscribe(1, "") catch { errs += 1; };
+    * = broker.subscribe(0, "valid") catch { errs += 1; };
 
     // Fill all 64 subscribers on one topic
     let cid: u64 = 1;
@@ -157,7 +157,7 @@ test("ws pubsub: boundary guards for EmptyTopic, InvalidClientId, SubscriberTabl
     expect_eq(broker.subscriberCount("crowded"), 64);
 
     // 65th subscriber must fail with SubscriberTableFull
-    if (_ := broker.subscribe(65, "crowded")) {} else { errs += 1; }
+    * = broker.subscribe(65, "crowded") catch { errs += 1; };
     expect_eq(errs, 3);
 
     // Unknown topic publish returns topic_found=false, delivered_count=0

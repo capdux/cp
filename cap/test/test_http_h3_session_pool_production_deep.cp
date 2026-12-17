@@ -115,8 +115,8 @@ test("http h3 session_pool: InvalidHost, InvalidHttpId, and PoolFull guards", fn
     let pool = H3SessionPool.init();
     let errs: usize = 0;
 
-    if (_ := pool.connect("", 443, true, 1, 4)) {} else { errs += 1; }
-    if (_ := pool.connect("ok.test", 443, true, 0, 4)) {} else { errs += 1; }
+    * = pool.connect("", 443, true, 1, 4) catch { errs += 1; };
+    * = pool.connect("ok.test", 443, true, 0, 4) catch { errs += 1; };
 
     // Fill all 32 session slots (each with max_streams=1 so every connect opens a new session)
     let i: u32 = 1;
@@ -127,6 +127,6 @@ test("http h3 session_pool: InvalidHost, InvalidHttpId, and PoolFull guards", fn
     expect_eq(pool.count(), 32);
 
     // 33rd session must fail with PoolFull
-    if (_ := pool.connect("pool.test", 443, true, 33, 1)) {} else { errs += 1; }
+    * = pool.connect("pool.test", 443, true, 33, 1) catch { errs += 1; };
     expect_eq(errs, 3);
 });

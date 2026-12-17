@@ -130,7 +130,8 @@ pub struct AbComparisonReport {
 /// Returns `[0.0, 0.0]` when `total == 0`.
 pub fn computeWilsonInterval95(passes: u64, total: u64): [2]f64 {
     if (total == 0) {
-        return [0.0, 0.0];
+        let zero_ci: [2]f64 = [0.0, 0.0];
+        return zero_ci;
     }
     const clamped_passes: u64 = if (passes > total) total else passes;
     const n: f64 = total as f64;
@@ -148,7 +149,8 @@ pub fn computeWilsonInterval95(passes: u64, total: u64): [2]f64 {
 
     const lo: f64 = clamp01(center - margin);
     const hi: f64 = clamp01(center + margin);
-    return [lo, hi];
+    let out_ci: [2]f64 = [lo, hi];
+    return out_ci;
 }
 
 // ============================================================================

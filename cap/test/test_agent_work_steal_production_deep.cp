@@ -163,8 +163,8 @@ fn testInvalidWorkerIndexAndInitGuards()! {
     expect_eq(zq.stealFromHead() == null, true);
 }
 
-test("agent work_steal: local LIFO cache locality and standalone deque wrap-around", testLocalLifoAndStandaloneDequeWrapAround);
-test("agent work_steal: idle core steals FIFO from busiest peer head", testIdleCoreStealsFifoFromBusiestVictim);
-test("agent work_steal: skewed multi-core submissions balanced automatically", testMultiCoreSkewedLoadBalancing);
-test("agent work_steal: full queue rejection, empty pool null and failed_steals stats", testFullQueueRejectionAndEmptyPoolStats);
-test("agent work_steal: invalid worker index, >16 workers and undersized buffer guards", testInvalidWorkerIndexAndInitGuards);
+test("agent work_steal: local LIFO cache locality and standalone deque wrap-around", () => { testLocalLifoAndStandaloneDequeWrapAround()?; });
+test("agent work_steal: idle core steals FIFO from busiest peer head", () => { testIdleCoreStealsFifoFromBusiestVictim()?; });
+test("agent work_steal: skewed multi-core submissions balanced automatically", () => { testMultiCoreSkewedLoadBalancing()?; });
+test("agent work_steal: full queue rejection, empty pool null and failed_steals stats", () => { testFullQueueRejectionAndEmptyPoolStats()?; });
+test("agent work_steal: invalid worker index, >16 workers and undersized buffer guards", () => { testInvalidWorkerIndexAndInitGuards()?; });

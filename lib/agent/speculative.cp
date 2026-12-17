@@ -101,7 +101,7 @@ pub fn verifySpeculativeStep(
     if (draft_probs.len != k * vocab_size || target_probs.len != (k + 1) * vocab_size) {
         return null;
     }
-    if (emitted_out.*.len < k + 1 || residual_scratch.*.len < vocab_size) {
+    if (emitted_out.len < k + 1 || residual_scratch.len < vocab_size) {
         return null;
     }
 
@@ -128,7 +128,7 @@ pub fn verifySpeculativeStep(
         }
 
         if (accept) {
-            emitted_out.*[i] = tok;
+            emitted_out[i] = tok;
             i += 1;
             continue;
         }
@@ -143,20 +143,20 @@ pub fn verifySpeculativeStep(
                 return null;
             }
             const diff: f64 = if (pv > qv) (pv - qv) else 0.0;
-            residual_scratch.*[v] = diff;
+            residual_scratch[v] = diff;
             res_sum += diff;
             v += 1;
         }
 
         let correction: usize = 0;
         if (res_sum > 0.0) {
-            correction = sampleNormalized(residual_scratch.*[0..vocab_size], res_sum, &rng_state);
+            correction = sampleNormalized(residual_scratch[0..vocab_size], res_sum, &rng_state);
         } else {
             const tsum = validateAndSumRow(target_probs, row_off, vocab_size) ?? return null;
             correction = sampleNormalized(target_probs[row_off..(row_off + vocab_size)], tsum, &rng_state);
         }
 
-        emitted_out.*[i] = correction;
+        emitted_out[i] = correction;
         return SpecVerifyResult {
             accepted_count: i,
             emitted_count: i + 1,
@@ -170,7 +170,7 @@ pub fn verifySpeculativeStep(
     const bonus_off = k * vocab_size;
     const bonus_sum = validateAndSumRow(target_probs, bonus_off, vocab_size) ?? return null;
     const bonus_tok = sampleNormalized(target_probs[bonus_off..(bonus_off + vocab_size)], bonus_sum, &rng_state);
-    emitted_out.*[k] = bonus_tok;
+    emitted_out[k] = bonus_tok;
 
     return SpecVerifyResult {
         accepted_count: k,
@@ -194,7 +194,7 @@ pub fn verifySpeculativeGreedy(
     if (k == 0 || vocab_size == 0) {
         return null;
     }
-    if (target_probs.len != (k + 1) * vocab_size || emitted_out.*.len < k + 1) {
+    if (target_probs.len != (k + 1) * vocab_size || emitted_out.len < k + 1) {
         return null;
     }
 
@@ -204,7 +204,7 @@ pub fn verifySpeculativeGreedy(
             return null;
         }
         const best = argmaxRow(target_probs, i * vocab_size, vocab_size) ?? return null;
-        emitted_out.*[i] = best;
+        emitted_out[i] = best;
         if (draft_tokens[i] != best) {
             return SpecVerifyResult {
                 accepted_count: i,
@@ -218,7 +218,7 @@ pub fn verifySpeculativeGreedy(
     }
 
     const bonus = argmaxRow(target_probs, k * vocab_size, vocab_size) ?? return null;
-    emitted_out.*[k] = bonus;
+    emitted_out[k] = bonus;
     return SpecVerifyResult {
         accepted_count: k,
         emitted_count: k + 1,

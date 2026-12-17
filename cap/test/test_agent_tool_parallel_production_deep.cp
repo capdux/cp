@@ -172,8 +172,8 @@ fn testEmptyBatchZeroEstimatesAndInvalidGuards()! {
     expect_eq(planToolWaves(zero_ms_calls[0..], 2, small_out) == null, true);
 }
 
-test("agent tool_parallel: multi-way SharedRead full concurrency in single wave", testMultiReadFullConcurrency);
-test("agent tool_parallel: same-file Read-Write-Read 3-wave ordering with independent interleaving", testReadWriteReadHazardOrderingAndInterleaving);
-test("agent tool_parallel: GlobalBarrier strict pre/post wave isolation", testGlobalBarrierStrictIsolation);
-test("agent tool_parallel: max_parallelism concurrency cap wave slicing", testMaxParallelismCapSlicing);
-test("agent tool_parallel: empty batch, zero-ms speedup accounting and invalid guards", testEmptyBatchZeroEstimatesAndInvalidGuards);
+test("agent tool_parallel: multi-way SharedRead full concurrency in single wave", () => { testMultiReadFullConcurrency()?; });
+test("agent tool_parallel: same-file Read-Write-Read 3-wave ordering with independent interleaving", () => { testReadWriteReadHazardOrderingAndInterleaving()?; });
+test("agent tool_parallel: GlobalBarrier strict pre/post wave isolation", () => { testGlobalBarrierStrictIsolation()?; });
+test("agent tool_parallel: max_parallelism concurrency cap wave slicing", () => { testMaxParallelismCapSlicing()?; });
+test("agent tool_parallel: empty batch, zero-ms speedup accounting and invalid guards", () => { testEmptyBatchZeroEstimatesAndInvalidGuards()?; });

@@ -59,8 +59,8 @@ pub struct AgentDag {
     /// Initializes an empty `AgentDag` backed by caller-provided task and edge buffers.
     static fn init(tasks_buf: *[]DagTask, edges_buf: *[]DagEdge): AgentDag {
         return AgentDag {
-            tasks: tasks_buf.*,
-            edges: edges_buf.*,
+            tasks: tasks_buf,
+            edges: edges_buf,
             task_count: 0,
             edge_count: 0,
             validated: false,
@@ -125,7 +125,7 @@ pub struct AgentDag {
     /// On success, promotes all `Pending` root tasks (`in_degree == 0`) to `Ready` and returns `true`.
     /// Returns `false` if a cycle is detected or scratch buffers are smaller than `task_count`.
     fn validateAcyclic(*_, indeg_s: *[]u16, queue_s: *[]u32): bool {
-        if (indeg_s.*.len < _.task_count || queue_s.*.len < _.task_count) {
+        if (indeg_s.len < _.task_count || queue_s.len < _.task_count) {
             return false;
         }
         if (_.task_count == 0) {
@@ -135,14 +135,14 @@ pub struct AgentDag {
 
         let i: usize = 0;
         while (i < _.task_count) {
-            indeg_s.*[i] = 0;
+            indeg_s[i] = 0;
             i += 1;
         }
 
         let e: usize = 0;
         while (e < _.edge_count) {
             const dst = _.edges[e].to as usize;
-            indeg_s.*[dst] += 1;
+            indeg_s[dst] += 1;
             e += 1;
         }
 
@@ -150,8 +150,8 @@ pub struct AgentDag {
         let tail: usize = 0;
         let n: usize = 0;
         while (n < _.task_count) {
-            if (indeg_s.*[n] == 0) {
-                queue_s.*[tail] = n as u32;
+            if (indeg_s[n] == 0) {
+                queue_s[tail] = n as u32;
                 tail += 1;
             }
             n += 1;
@@ -159,7 +159,7 @@ pub struct AgentDag {
 
         let visited: usize = 0;
         while (head < tail) {
-            const u = queue_s.*[head];
+            const u = queue_s[head];
             head += 1;
             visited += 1;
 
@@ -167,9 +167,9 @@ pub struct AgentDag {
             while (k < _.edge_count) {
                 if (_.edges[k].from == u) {
                     const v = _.edges[k].to as usize;
-                    indeg_s.*[v] -= 1;
-                    if (indeg_s.*[v] == 0) {
-                        queue_s.*[tail] = v as u32;
+                    indeg_s[v] -= 1;
+                    if (indeg_s[v] == 0) {
+                        queue_s[tail] = v as u32;
                         tail += 1;
                     }
                 }
@@ -224,13 +224,13 @@ pub struct AgentDag {
         return _.tasks[best_idx].id;
     }
 
-    /// Claims up to `out_ids.*.len` parallel Fan-Out `Ready` tasks in deterministic priority/id order.
-    /// Returns the number of claimed tasks written into `out_ids.*`.
+    /// Claims up to `out_ids.len` parallel Fan-Out `Ready` tasks in deterministic priority/id order.
+    /// Returns the number of claimed tasks written into `out_ids`.
     fn claimReadyBatch(*_, out_ids: *[]u32): usize {
         let count: usize = 0;
-        while (count < out_ids.*.len) {
+        while (count < out_ids.len) {
             if (id := _.claimNextReady()) {
-                out_ids.*[count] = id;
+                out_ids[count] = id;
                 count += 1;
             } else {
                 break;

@@ -76,12 +76,12 @@ fn parseMonth3(m: []const u8): u32? {
 /// Howard Hinnant days-from-civil algorithm -> days since 1970-01-01.
 fn daysFromCivil(year_in: i64, month_in: u32, day: u32): i64 {
     const y = if (month_in <= 2) year_in - 1 else year_in;
-    const era = if (y >= 0) y / 400 else (y - 399) / 400;
+    const era = if (y >= 0) @divTrunc(y, 400) else @divTrunc(y - 399, 400);
     const yoe = y - era * 400;
     const m: i64 = @as(i64, month_in);
     const mp = if (m > 2) m - 3 else m + 9;
-    const doy = (153 * mp + 2) / 5 + @as(i64, day) - 1;
-    const doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const doy = @divTrunc(153 * mp + 2, 5) + @as(i64, day) - 1;
+    const doe = yoe * 365 + @divTrunc(yoe, 4) - @divTrunc(yoe, 100) + doy;
     return era * 146097 + doe - 719468;
 }
 

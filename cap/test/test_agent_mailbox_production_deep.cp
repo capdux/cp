@@ -162,8 +162,8 @@ fn testEmptyClearZeroCapacityAndStats()! {
     expect_eq(st.dequeued_total, 1);
 }
 
-test("agent mailbox: 4-tier priority descending and intra-tier FIFO dequeue", testFourTierPriorityAndFifoOrdering);
-test("agent mailbox: RejectNew rejects messages when full", testRejectNewBackpressureWhenFull);
-test("agent mailbox: DropLowestOldest evicts lowest oldest while protecting System priority", testDropLowestOldestAndSystemProtection);
-test("agent mailbox: CoalesceByKey in-place overwrite on full mailbox and priority preservation", testCoalesceByKeyInPlaceOverwrite);
-test("agent mailbox: empty mailbox, clear, zero-capacity guard and stats accounting", testEmptyClearZeroCapacityAndStats);
+test("agent mailbox: 4-tier priority descending and intra-tier FIFO dequeue", () => { testFourTierPriorityAndFifoOrdering()?; });
+test("agent mailbox: RejectNew rejects messages when full", () => { testRejectNewBackpressureWhenFull()?; });
+test("agent mailbox: DropLowestOldest evicts lowest oldest while protecting System priority", () => { testDropLowestOldestAndSystemProtection()?; });
+test("agent mailbox: CoalesceByKey in-place overwrite on full mailbox and priority preservation", () => { testCoalesceByKeyInPlaceOverwrite()?; });
+test("agent mailbox: empty mailbox, clear, zero-capacity guard and stats accounting", () => { testEmptyClearZeroCapacityAndStats()?; });

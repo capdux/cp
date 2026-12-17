@@ -42,18 +42,18 @@ fn siftDownU64(arr: *[]u64, start: usize, end: usize) {
     while (root * 2 + 1 < end) {
         const left = root * 2 + 1;
         let swap_idx = root;
-        if (arr.*[swap_idx] < arr.*[left]) {
+        if (arr[swap_idx] < arr[left]) {
             swap_idx = left;
         }
-        if (left + 1 < end && arr.*[swap_idx] < arr.*[left + 1]) {
+        if (left + 1 < end && arr[swap_idx] < arr[left + 1]) {
             swap_idx = left + 1;
         }
         if (swap_idx == root) {
             return;
         }
-        const tmp = arr.*[root];
-        arr.*[root] = arr.*[swap_idx];
-        arr.*[swap_idx] = tmp;
+        const tmp = arr[root];
+        arr[root] = arr[swap_idx];
+        arr[swap_idx] = tmp;
         root = swap_idx;
     }
 }
@@ -70,9 +70,9 @@ fn heapSortU64(arr: *[]u64, len: usize) {
     let end: usize = len;
     while (end > 1) {
         end -= 1;
-        const tmp = arr.*[end];
-        arr.*[end] = arr.*[0];
-        arr.*[0] = tmp;
+        const tmp = arr[end];
+        arr[end] = arr[0];
+        arr[0] = tmp;
         siftDownU64(arr, 0, end);
     }
 }
@@ -82,18 +82,18 @@ fn siftDownF64(arr: *[]f64, start: usize, end: usize) {
     while (root * 2 + 1 < end) {
         const left = root * 2 + 1;
         let swap_idx = root;
-        if (arr.*[swap_idx] < arr.*[left]) {
+        if (arr[swap_idx] < arr[left]) {
             swap_idx = left;
         }
-        if (left + 1 < end && arr.*[swap_idx] < arr.*[left + 1]) {
+        if (left + 1 < end && arr[swap_idx] < arr[left + 1]) {
             swap_idx = left + 1;
         }
         if (swap_idx == root) {
             return;
         }
-        const tmp = arr.*[root];
-        arr.*[root] = arr.*[swap_idx];
-        arr.*[swap_idx] = tmp;
+        const tmp = arr[root];
+        arr[root] = arr[swap_idx];
+        arr[swap_idx] = tmp;
         root = swap_idx;
     }
 }
@@ -110,9 +110,9 @@ fn heapSortF64(arr: *[]f64, len: usize) {
     let end: usize = len;
     while (end > 1) {
         end -= 1;
-        const tmp = arr.*[end];
-        arr.*[end] = arr.*[0];
-        arr.*[0] = tmp;
+        const tmp = arr[end];
+        arr[end] = arr[0];
+        arr[0] = tmp;
         siftDownF64(arr, 0, end);
     }
 }
@@ -129,7 +129,7 @@ fn tokenizeHashes(text: string, out_hashes: *[]u64): usize? {
         if (i >= n) {
             break;
         }
-        if (count >= out_hashes.*.len) {
+        if (count >= out_hashes.len) {
             return null;
         }
         let h: u64 = FNV1A_OFFSET_BASIS;
@@ -137,7 +137,7 @@ fn tokenizeHashes(text: string, out_hashes: *[]u64): usize? {
             h = (h ^ (toLowerAscii(text[i]) as u64)) *% FNV1A_PRIME;
             i += 1;
         }
-        out_hashes.*[count] = h;
+        out_hashes[count] = h;
         count += 1;
     }
 
@@ -257,8 +257,8 @@ pub fn tokenOverlapF1(
     let i: usize = 0;
     let j: usize = 0;
     while (i < pred_len && j < gold_len) {
-        const a = pred_hashes_s.*[i];
-        const b = gold_hashes_s.*[j];
+        const a = pred_hashes_s[i];
+        const b = gold_hashes_s[j];
         if (a == b) {
             common += 1;
             i += 1;
@@ -301,7 +301,7 @@ pub struct TrajectoryScore {
 /// - `exact_order_match`: exact length and element-wise order equality
 /// - `order_lcs_ratio`: `LCS(actual, expected) / max(actual.len, expected.len)`
 /// - `set_precision`, `set_recall`, `set_f1`: unordered unique-set precision/recall/F1
-/// Requires `dp_prev_s.*.len >= expected_tools.len + 1` and `dp_curr_s.*.len >= expected_tools.len + 1`
+/// Requires `dp_prev_s.len >= expected_tools.len + 1` and `dp_curr_s.len >= expected_tools.len + 1`
 /// when both slices are non-empty; returns `null` if scratch buffers are insufficient.
 pub fn scoreToolTrajectory(
     actual_tools: []const u64,
@@ -331,7 +331,7 @@ pub fn scoreToolTrajectory(
         };
     }
 
-    if (dp_prev_s.*.len < n + 1 || dp_curr_s.*.len < n + 1) {
+    if (dp_prev_s.len < n + 1 || dp_curr_s.len < n + 1) {
         return null;
     }
 
@@ -351,33 +351,33 @@ pub fn scoreToolTrajectory(
     // 2. Two-row LCS DP
     let j0: usize = 0;
     while (j0 <= n) {
-        dp_prev_s.*[j0] = 0;
+        dp_prev_s[j0] = 0;
         j0 += 1;
     }
 
     let i: usize = 0;
     while (i < m) {
-        dp_curr_s.*[0] = 0;
+        dp_curr_s[0] = 0;
         let j: usize = 0;
         while (j < n) {
             if (actual_tools[i] == expected_tools[j]) {
-                dp_curr_s.*[j + 1] = dp_prev_s.*[j] + 1;
+                dp_curr_s[j + 1] = dp_prev_s[j] + 1;
             } else {
-                const up = dp_prev_s.*[j + 1];
-                const left = dp_curr_s.*[j];
-                dp_curr_s.*[j + 1] = if (up >= left) up else left;
+                const up = dp_prev_s[j + 1];
+                const left = dp_curr_s[j];
+                dp_curr_s[j + 1] = if (up >= left) up else left;
             }
             j += 1;
         }
         let k: usize = 0;
         while (k <= n) {
-            dp_prev_s.*[k] = dp_curr_s.*[k];
+            dp_prev_s[k] = dp_curr_s[k];
             k += 1;
         }
         i += 1;
     }
 
-    const lcs_len = dp_prev_s.*[n];
+    const lcs_len = dp_prev_s[n];
     const max_len = if (m >= n) m else n;
     const order_lcs_ratio = (lcs_len as f64) / (max_len as f64);
 
@@ -492,7 +492,7 @@ pub fn summarizeEvalRun(
     if (costs_micro_usd.len != 0 && costs_micro_usd.len != n) {
         return null;
     }
-    if (lat_scratch.*.len < n) {
+    if (lat_scratch.len < n) {
         return null;
     }
     if (isNaN(pass_threshold)) {
@@ -511,7 +511,7 @@ pub fn summarizeEvalRun(
             return null;
         }
         score_sum += sc;
-        lat_scratch.*[i] = lat;
+        lat_scratch[i] = lat;
 
         if (passed.len == n) {
             if (passed[i] != 0) {
@@ -531,7 +531,7 @@ pub fn summarizeEvalRun(
 
     heapSortF64(lat_scratch, n);
 
-    const sorted_view: []const f64 = lat_scratch.*[0..n];
+    const sorted_view: []const f64 = lat_scratch[0..n];
     return EvalSummary {
         total_cases: n,
         passed_cases: passed_cases,

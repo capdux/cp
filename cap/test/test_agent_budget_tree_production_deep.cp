@@ -271,11 +271,11 @@ fn testCapacitySaturationAndStats()! {
 // Test Entrypoints
 // ============================================================================
 
-test("budget_tree: 3-level delegation & iterative spend bubbling (self vs subtree)", testThreeLevelBubbling);
-test("budget_tree: hard_reserved delegation & closeNodeAndReleaseUnused reclamation", testHardReservedAndReclamation);
-test("budget_tree: triple-dimension breach detection & atomic non-pollution", testTripleDimensionBreachAndAtomicity);
-test("budget_tree: ancestor breach in shared_pool mode locks descendants", testAncestorBreachLocksDescendants);
-test("budget_tree: iterative cascading stop-loss (cancelSubtree) & sibling isolation", testCascadingCancelSubtree);
-test("budget_tree: illegal delegation & invalid node guards", testIllegalDelegationAndInvalidGuards);
-test("budget_tree: unlimited (0) dimension semantics", testUnlimitedDimensions);
-test("budget_tree: 64-node capacity saturation, stats() & cap.agent namespace", testCapacitySaturationAndStats);
+test("budget_tree: 3-level delegation & iterative spend bubbling (self vs subtree)", () => { testThreeLevelBubbling()?; });
+test("budget_tree: hard_reserved delegation & closeNodeAndReleaseUnused reclamation", () => { testHardReservedAndReclamation()?; });
+test("budget_tree: triple-dimension breach detection & atomic non-pollution", () => { testTripleDimensionBreachAndAtomicity()?; });
+test("budget_tree: ancestor breach in shared_pool mode locks descendants", () => { testAncestorBreachLocksDescendants()?; });
+test("budget_tree: iterative cascading stop-loss (cancelSubtree) & sibling isolation", () => { testCascadingCancelSubtree()?; });
+test("budget_tree: illegal delegation & invalid node guards", () => { testIllegalDelegationAndInvalidGuards()?; });
+test("budget_tree: unlimited (0) dimension semantics", () => { testUnlimitedDimensions()?; });
+test("budget_tree: 64-node capacity saturation, stats() & cap.agent namespace", () => { testCapacitySaturationAndStats()?; });

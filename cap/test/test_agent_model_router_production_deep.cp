@@ -16,7 +16,7 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
 test("1. PriorityOrder, LowestCost, and LowestLatency select deterministically", () => {
     let pool: [4]ModelEndpoint = std.mem.zeroes([4]ModelEndpoint);
     let pool_s: []ModelEndpoint = pool[0..];
-    let router = ModelRouter.init(&pool_s);
+    let router = ModelRouter.init(pool_s);
 
     const flagship = router.addEndpoint(10, "flagship", 100, 5000000, 0, 0) ?? unreachable;
     const cheap = router.addEndpoint(20, "cheap-mini", 50, 150000, 0, 0) ?? unreachable;
@@ -36,7 +36,7 @@ test("1. PriorityOrder, LowestCost, and LowestLatency select deterministically",
 test("2. RPM and TPM dual rate limits failover to backup and auto-reset across 60s window", () => {
     let pool: [4]ModelEndpoint = std.mem.zeroes([4]ModelEndpoint);
     let pool_s: []ModelEndpoint = pool[0..];
-    let router = ModelRouter.init(&pool_s);
+    let router = ModelRouter.init(pool_s);
 
     // Primary: rpm=2, tpm=5000; Backup: rpm=10, tpm=50000
     const primary = router.addEndpoint(1, "primary", 100, 3000000, 2, 5000) ?? unreachable;
@@ -71,40 +71,40 @@ test("2. RPM and TPM dual rate limits failover to backup and auto-reset across 6
 test("3. 429 retry_after_ms and 5xx exponential backoff cooldown trigger failover and recovery", () => {
     let pool: [2]ModelEndpoint = std.mem.zeroes([2]ModelEndpoint);
     let pool_s: []ModelEndpoint = pool[0..];
-    let router = ModelRouter.init(&pool_s);
+    let router = ModelRouter.init(pool_s);
 
-    const p = router.addEndpoint(1, "primary", 100, 1000, 0, 0) ?? unreachable;
+    const primary = router.addEndpoint(1, "primary", 100, 1000, 0, 0) ?? unreachable;
     const b = router.addEndpoint(2, "backup", 50, 2000, 0, 0) ?? unreachable;
 
     // 429 with explicit Retry-After: 5000ms at t=1000 -> cooldown until 6000
-    const until1 = router.recordRateLimitOrFailure(p, 1000, 5000) ?? -1;
+    const until1 = router.recordRateLimitOrFailure(primary, 1000, 5000) ?? -1;
     expect_eq(until1, 6000);
     expect_eq(router.availableCount(100, 5999), 1);
     expect_eq(router.selectEndpoint(ModelRoutePolicy.PriorityOrder, 100, 5999) ?? 99, b);
 
     // At t=6000 cooldown expires -> primary automatically selected again
     expect_eq(router.availableCount(100, 6000), 2);
-    expect_eq(router.selectEndpoint(ModelRoutePolicy.PriorityOrder, 100, 6000) ?? 99, p);
+    expect_eq(router.selectEndpoint(ModelRoutePolicy.PriorityOrder, 100, 6000) ?? 99, primary);
 
     // Success resets consecutive_errors back to 0
-    expect_eq(router.recordSuccess(p, 150.0, 0), true);
-    expect_eq((router.endpointAt(p) ?? unreachable).consecutive_errors, 0);
+    expect_eq(router.recordSuccess(primary, 150.0, 0), true);
+    expect_eq((router.endpointAt(primary) ?? unreachable).consecutive_errors, 0);
 
     // 5xx exponential backoff (retry_after_ms == 0): 1s, 2s, 4s, 8s, 16s, 32s, capped at 60s
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 11000);
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 12000);
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 14000);
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 18000);
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 26000);
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 42000);
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 70000); // capped at +60000
-    expect_eq(router.recordRateLimitOrFailure(p, 10000, 0) ?? -1, 70000); // still capped at +60000
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 11000);
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 12000);
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 14000);
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 18000);
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 26000);
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 42000);
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 70000); // capped at +60000
+    expect_eq(router.recordRateLimitOrFailure(primary, 10000, 0) ?? -1, 70000); // still capped at +60000
 });
 
 test("4. Dynamic EWMA latency updates shift LowestLatency routing decisions", () => {
     let pool: [2]ModelEndpoint = std.mem.zeroes([2]ModelEndpoint);
     let pool_s: []ModelEndpoint = pool[0..];
-    let router = ModelRouter.init(&pool_s);
+    let router = ModelRouter.init(pool_s);
 
     const a = router.addEndpoint(1, "model-a", 10, 1000, 0, 0) ?? unreachable;
     const b = router.addEndpoint(2, "model-b", 10, 1000, 0, 0) ?? unreachable;
@@ -124,7 +124,7 @@ test("4. Dynamic EWMA latency updates shift LowestLatency routing decisions", ()
 test("5. Defensive guards for empty pool, duplicate ID, disabled slot, OOB, negative and NaN latency", () => {
     let pool: [2]ModelEndpoint = std.mem.zeroes([2]ModelEndpoint);
     let pool_s: []ModelEndpoint = pool[0..];
-    let router = ModelRouter.init(&pool_s);
+    let router = ModelRouter.init(pool_s);
 
     // Empty pool
     expect_eq(router.availableCount(100, 1000), 0);

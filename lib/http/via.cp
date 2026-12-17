@@ -253,7 +253,7 @@ export fn parseMaxForwards(header: []const u8): u32? {
 }
 
 /// 递减 Max-Forwards 计数；当值为 0 时返回 null 表示必须停止转发并直接响应
-export fn decrementMaxForwards(val: u32): u32? {
+pub fn decrementMaxForwards(val: u32): u32? {
     if (val == 0) {
         return null;
     }

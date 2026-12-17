@@ -1,7 +1,7 @@
 // cap/test/test_sql_pg_extended_production_deep.cp
 // Deep production tests for cap:sql PostgreSQL v3 Extended Query Protocol Codec (pg_extended.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     PG_PARSE_TAG,
     PG_DESCRIBE_TAG,
@@ -53,7 +53,7 @@ test("pg_extended: Parse named & unnamed roundtrip with parameter OIDs", () => {
         expect_true(false);
         return;
     };
-    expect_false(decoded.isUnnamed());
+    expect_eq(decoded.isUnnamed(), false);
     expect_eq(decoded.name, "stmt_find_user");
     expect_eq(decoded.query, "SELECT id, name FROM users WHERE id = $1 AND email = $2 AND active = $3");
     expect_eq(decoded.paramCount(), 3);
@@ -96,7 +96,7 @@ test("pg_extended: Describe portal and prepared statement roundtrip", () => {
 
     const stmt_ref = PgTargetRef.statement("ps_orders");
     expect_eq(stmt_ref.tag(), PG_TARGET_STATEMENT);
-    expect_false(stmt_ref.isUnnamed());
+    expect_eq(stmt_ref.isUnnamed(), false);
 
     const wire_stmt = encodePgDescribe(buf[0..], stmt_ref) catch {
         expect_true(false);
@@ -110,7 +110,7 @@ test("pg_extended: Describe portal and prepared statement roundtrip", () => {
         return;
     };
     expect_true(dec_stmt.kind.isStatement());
-    expect_false(dec_stmt.kind.isPortal());
+    expect_eq(dec_stmt.kind.isPortal(), false);
     expect_eq(dec_stmt.name, "ps_orders");
 
     // Unnamed portal
@@ -161,8 +161,8 @@ test("pg_extended: Execute unlimited and bounded max_rows roundtrip", () => {
         expect_true(false);
         return;
     };
-    expect_false(dec_paged.isUnnamedPortal());
-    expect_false(dec_paged.isUnlimited());
+    expect_eq(dec_paged.isUnnamedPortal(), false);
+    expect_eq(dec_paged.isUnlimited(), false);
     expect_eq(dec_paged.portal, "cursor_page_1");
     expect_eq(dec_paged.max_rows, 250);
 });

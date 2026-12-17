@@ -88,8 +88,7 @@ fn asciiEqlIgnoreCase(a: []const u8, b: []const u8): bool {
         const mb = (vb >= v_A) & (vb <= v_Z);
         const la = @select(u8, ma, va +% v_case, va);
         const lb = @select(u8, mb, vb +% v_case, vb);
-        const neq: u16 = @bitCast(la != lb);
-        if (neq != 0) return false;
+        if (@reduce(.Or, la ^ lb) != 0) return false;
     }
     while (i < n) : (i += 1) {
         if (toLowerAscii(a[i]) != toLowerAscii(b[i])) {
@@ -290,7 +289,6 @@ export struct PermissionsPolicyIter {
             const seg_start = _.pos;
             let in_quote = false;
             let escaped = false;
-            let paren_depth: usize = 0;
 
             while (_.pos < _.src.len) {
                 const c = _.src[_.pos];
@@ -305,11 +303,7 @@ export struct PermissionsPolicyIter {
                 } else {
                     if (c == '"') {
                         in_quote = true;
-                    } else if (c == '(') {
-                        paren_depth += 1;
-                    } else if (c == ')' && paren_depth > 0) {
-                        paren_depth -= 1;
-                    } else if (c == ',' && paren_depth == 0) {
+                    } else if (c == ',') {
                         break;
                     }
                 }

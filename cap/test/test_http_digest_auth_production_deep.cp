@@ -7,7 +7,7 @@ import {
     formatDigestHeader,
 } from "cap:http";
 
-test("http_digest_auth: DigestChallenge parses full RFC 7616 WWW-Authenticate header") {
+test("http_digest_auth: DigestChallenge parses full RFC 7616 WWW-Authenticate header", () => {
     const hdr =
         "Digest realm=\"http-auth@example.org\", " ++
         "qop=\"auth, auth-int\", " ++
@@ -25,9 +25,9 @@ test("http_digest_auth: DigestChallenge parses full RFC 7616 WWW-Authenticate he
     expect_eq(std.mem.eql(u8, ch.opaque_val.?, "FQhe/qaU925kfnzjCev0ciny7QMkPqMAFRtzCUYo5tdS"), true);
     expect_eq(ch.stale, true);
     expect_eq(ch.userhash, true);
-}
+});
 
-test("http_digest_auth: DigestCredentials parses full Authorization header") {
+test("http_digest_auth: DigestCredentials parses full Authorization header", () => {
     const hdr =
         "digest username=\"Mufasa\", " ++
         "realm=\"http-auth@example.org\", " ++
@@ -50,9 +50,9 @@ test("http_digest_auth: DigestCredentials parses full Authorization header") {
     expect_eq(std.mem.eql(u8, cr.cnonce.?, "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ"), true);
     expect_eq(std.mem.eql(u8, cr.qop.?, "auth"), true);
     expect_eq(std.mem.eql(u8, cr.opaque_val.?, "FQhe/qaU925kfnzj"), true);
-}
+});
 
-test("http_digest_auth: formatDigestHeader -> DigestCredentials.parse exact round-trip") {
+test("http_digest_auth: formatDigestHeader -> DigestCredentials.parse exact round-trip", () => {
     const orig = DigestCredentials{
         username: "alice",
         realm: "api.cap.dev",
@@ -80,9 +80,9 @@ test("http_digest_auth: formatDigestHeader -> DigestCredentials.parse exact roun
     expect_eq(std.mem.eql(u8, parsed.nc.?, "00000002"), true);
     expect_eq(std.mem.eql(u8, parsed.qop.?, "auth"), true);
     expect_eq(std.mem.eql(u8, parsed.opaque_val.?, "opq42"), true);
-}
+});
 
-test("http_digest_auth: rejects wrong scheme, missing required fields and unclosed quotes") {
+test("http_digest_auth: rejects wrong scheme, missing required fields and unclosed quotes", () => {
     // 非 Digest 方案
     expect_eq(DigestChallenge.parse("Basic realm=\"x\"") == null, true);
     expect_eq(DigestCredentials.parse("Bearer token123") == null, true);
@@ -95,9 +95,9 @@ test("http_digest_auth: rejects wrong scheme, missing required fields and unclos
     // 未闭合引号与缺失 '='
     expect_eq(DigestChallenge.parse("Digest realm=\"unclosed, nonce=\"abc\"") == null, true);
     expect_eq(DigestChallenge.parse("Digest realm=\"ok\", badparam, nonce=\"abc\"") == null, true);
-}
+});
 
-test("http_digest_auth: formatDigestHeader missing required field and small buffer guards") {
+test("http_digest_auth: formatDigestHeader missing required field and small buffer guards", () => {
     let buf: [256]u8 = [0; 256];
     expect_eq(formatDigestHeader(DigestCredentials{ username: "a" }, buf[0..]) == null, true);
 
@@ -110,4 +110,4 @@ test("http_digest_auth: formatDigestHeader missing required field and small buff
     };
     let tiny: [16]u8 = [0; 16];
     expect_eq(formatDigestHeader(valid, tiny[0..]) == null, true);
-}
+});

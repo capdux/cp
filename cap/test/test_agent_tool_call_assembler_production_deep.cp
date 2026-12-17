@@ -334,11 +334,11 @@ fn testMultiTurnResetReuse()! {
 // Test Entrypoints
 // ============================================================================
 
-test("tool_call_assembler: OpenAI incremental single tool-call assembly & real-time completion", testOpenAiIncrementalSingleToolCall);
-test("tool_call_assembler: parallel interleaved & sparse out-of-order tool_index tracking", testParallelInterleavedSparseToolCalls);
-test("tool_call_assembler: complex nesting & cross-chunk escaped quotes/braces in strings", testCrossChunkEscapesAndNestedJson);
-test("tool_call_assembler: stream truncation detection & post-finalize lock", testStreamTruncationAndFinalizeLock);
-test("tool_call_assembler: malformed JSON guards (bad root, mismatch, trailing, control, depth)", testMalformedJsonGuards);
-test("tool_call_assembler: buffer overflow guards & 16-slot capacity saturation", testBufferOverflowAndSlotCapacityGuards);
-test("tool_call_assembler: Anthropic-style deltas & JSON array args via cap.agent namespace", testAnthropicStyleAndArrayArgsViaNamespace);
-test("tool_call_assembler: multi-turn reset() reuse after malformed/finalized stream", testMultiTurnResetReuse);
+test("tool_call_assembler: OpenAI incremental single tool-call assembly & real-time completion", () => { testOpenAiIncrementalSingleToolCall()?; });
+test("tool_call_assembler: parallel interleaved & sparse out-of-order tool_index tracking", () => { testParallelInterleavedSparseToolCalls()?; });
+test("tool_call_assembler: complex nesting & cross-chunk escaped quotes/braces in strings", () => { testCrossChunkEscapesAndNestedJson()?; });
+test("tool_call_assembler: stream truncation detection & post-finalize lock", () => { testStreamTruncationAndFinalizeLock()?; });
+test("tool_call_assembler: malformed JSON guards (bad root, mismatch, trailing, control, depth)", () => { testMalformedJsonGuards()?; });
+test("tool_call_assembler: buffer overflow guards & 16-slot capacity saturation", () => { testBufferOverflowAndSlotCapacityGuards()?; });
+test("tool_call_assembler: Anthropic-style deltas & JSON array args via cap.agent namespace", () => { testAnthropicStyleAndArrayArgsViaNamespace()?; });
+test("tool_call_assembler: multi-turn reset() reuse after malformed/finalized stream", () => { testMultiTurnResetReuse()?; });

@@ -14,17 +14,17 @@ import {
     parseH3DnsTtlSeconds,
 } from "cap:http";
 
-test("h3_pending_connect: register, case-insensitive inflight dedup, wakeup edge & socket attach") {
+test("h3_pending_connect: register, case-insensitive inflight dedup, wakeup edge & socket attach", fn()! {
     let q = H3PendingConnectQueue.init();
     if (q.dnsTtlSeconds() != H3_DNS_DEFAULT_TTL_SECS) return err.UnexpectedDefaultTtl;
 
-    const r1 = q.register(101, "quic.example.com", 443, 2)?;
+    const r1 = q.register(101, "quic.example.com", 443, 2) catch unreachable;
     if (r1.deduped_inflight) return err.FirstShouldNotDedup;
 
-    const r2 = q.register(102, "QUIC.Example.COM", 443, 1)?;
+    const r2 = q.register(102, "QUIC.Example.COM", 443, 1) catch unreachable;
     if (!r2.deduped_inflight) return err.SecondShouldDedup;
 
-    const r3 = q.register(103, "quic.example.com", 8443, 3)?;
+    const r3 = q.register(103, "quic.example.com", 8443, 3) catch unreachable;
     if (r3.deduped_inflight) return err.DifferentPortShouldNotDedup;
 
     if (q.activeCount() != 3 || q.readyCount() != 0) return err.UnexpectedCounts;
@@ -38,13 +38,13 @@ test("h3_pending_connect: register, case-insensitive inflight dedup, wakeup edge
     }
 
     // 首条 DNS 回调需唤醒事件循环，后续已非空不再重复唤醒
-    const wake1 = q.onDnsResolvedThreadsafe(r1.connect_id, true, 7001)?;
-    const wake2 = q.onDnsResolvedThreadsafe(r2.connect_id, true, 7002)?;
+    const wake1 = q.onDnsResolvedThreadsafe(r1.connect_id, true, 7001) catch unreachable;
+    const wake2 = q.onDnsResolvedThreadsafe(r2.connect_id, true, 7002) catch unreachable;
     if (!wake1 || wake2) return err.UnexpectedWakeupEdge;
     if (q.readyCount() != 2) return err.ExpectedTwoReady;
 
     let outcomes: [4]H3DrainOutcome = [H3DrainOutcome{}; 4];
-    const n = q.drainResolved(outcomes[0..])?;
+    const n = q.drainResolved(outcomes[0..]) catch unreachable;
     if (n != 2) return err.ExpectedTwoDrained;
     if (outcomes[0].action != H3DnsDrainAction.AttachedSocket ||
         outcomes[0].session_id != 101 ||
@@ -68,22 +68,22 @@ test("h3_pending_connect: register, case-insensitive inflight dedup, wakeup edge
         return err.StatsMismatch;
     }
     * = r3;
-}
+});
 
-test("h3_pending_connect: session closed vs zero pending streams abort semantics") {
+test("h3_pending_connect: session closed vs zero pending streams abort semantics", fn()! {
     let q = H3PendingConnectQueue.init();
-    const r_closed = q.register(201, "api.bun.sh", 443, 2)?;
-    const r_empty = q.register(202, "cdn.bun.sh", 443, 1)?;
+    const r_closed = q.register(201, "api.bun.sh", 443, 2) catch unreachable;
+    const r_empty = q.register(202, "cdn.bun.sh", 443, 1) catch unreachable;
 
     if (!q.markSessionClosed(201)) return err.FailedMarkClosed;
     if (q.markSessionClosed(9999)) return err.UnknownSessionShouldReturnFalse;
     if (!q.updatePendingStreams(202, 0)) return err.FailedUpdatePending;
 
-    * = q.onDnsResolvedThreadsafe(r_closed.connect_id, true, 8001)?;
-    * = q.onDnsResolvedThreadsafe(r_empty.connect_id, true, 8002)?;
+    * = q.onDnsResolvedThreadsafe(r_closed.connect_id, true, 8001) catch unreachable;
+    * = q.onDnsResolvedThreadsafe(r_empty.connect_id, true, 8002) catch unreachable;
 
     let out: [4]H3DrainOutcome = [H3DrainOutcome{}; 4];
-    const n = q.drainResolved(out[0..])?;
+    const n = q.drainResolved(out[0..]) catch unreachable;
     if (n != 2) return err.ExpectedTwoOutcomes;
 
     // 已关闭会话：只取消 pending connect，不重复触发 failSession
@@ -106,19 +106,19 @@ test("h3_pending_connect: session closed vs zero pending streams abort semantics
     if (st.cancelled_closed_count != 1 || st.aborted_empty_count != 1 || st.active_count != 0) {
         return err.CancelAbortStatsMismatch;
     }
-}
+});
 
-test("h3_pending_connect: DNS resolution failure & null socket trigger cache eviction") {
+test("h3_pending_connect: DNS resolution failure & null socket trigger cache eviction", fn()! {
     let q = H3PendingConnectQueue.init();
-    const r_err = q.register(301, "nxdomain.invalid", 443, 1)?;
-    const r_null_sock = q.register(302, "zero-sock.invalid", 443, 2)?;
+    const r_err = q.register(301, "nxdomain.invalid", 443, 1) catch unreachable;
+    const r_null_sock = q.register(302, "zero-sock.invalid", 443, 2) catch unreachable;
 
-    * = q.onDnsResolvedThreadsafe(r_err.connect_id, false, 0)?;
+    * = q.onDnsResolvedThreadsafe(r_err.connect_id, false, 0) catch unreachable;
     // resolved_ok=true 但 quic_socket_id==0 同样视为解析失败
-    * = q.onDnsResolvedThreadsafe(r_null_sock.connect_id, true, 0)?;
+    * = q.onDnsResolvedThreadsafe(r_null_sock.connect_id, true, 0) catch unreachable;
 
     let out: [4]H3DrainOutcome = [H3DrainOutcome{}; 4];
-    const n = q.drainResolved(out[0..])?;
+    const n = q.drainResolved(out[0..]) catch unreachable;
     if (n != 2) return err.ExpectedTwoFailed;
 
     let i: usize = 0;
@@ -136,20 +136,20 @@ test("h3_pending_connect: DNS resolution failure & null socket trigger cache evi
     if (q.stats().dns_failed_count != 2 || q.activeCount() != 0) {
         return err.DnsFailStatsMismatch;
     }
-}
+});
 
-test("h3_pending_connect: cancelBeforeResolve, double-resolve guard & BufferTooSmall safety") {
+test("h3_pending_connect: cancelBeforeResolve, double-resolve guard & BufferTooSmall safety", fn()! {
     let q = H3PendingConnectQueue.init();
-    const r1 = q.register(401, "one.example.com", 443, 1)?;
-    const r2 = q.register(402, "two.example.com", 443, 1)?;
-    const r3 = q.register(403, "three.example.com", 443, 1)?;
+    const r1 = q.register(401, "one.example.com", 443, 1) catch unreachable;
+    const r2 = q.register(402, "two.example.com", 443, 1) catch unreachable;
+    const r3 = q.register(403, "three.example.com", 443, 1) catch unreachable;
 
     // 解析前主动取消 r2，槽位立即释放
-    const cancelled = q.cancelBeforeResolve(r2.connect_id)?;
+    const cancelled = q.cancelBeforeResolve(r2.connect_id) catch unreachable;
     if (!cancelled || q.activeCount() != 2) return err.CancelBeforeResolveFailed;
 
-    * = q.onDnsResolvedThreadsafe(r1.connect_id, true, 9101)?;
-    * = q.onDnsResolvedThreadsafe(r3.connect_id, true, 9103)?;
+    * = q.onDnsResolvedThreadsafe(r1.connect_id, true, 9101) catch unreachable;
+    * = q.onDnsResolvedThreadsafe(r3.connect_id, true, 9103) catch unreachable;
 
     // 重复回调拦截
     let dup_blocked = false;
@@ -179,23 +179,23 @@ test("h3_pending_connect: cancelBeforeResolve, double-resolve guard & BufferTooS
     }
 
     let ok_buf: [2]H3DrainOutcome = [H3DrainOutcome{}; 2];
-    const n = q.drainResolved(ok_buf[0..])?;
+    const n = q.drainResolved(ok_buf[0..]) catch unreachable;
     if (n != 2 || q.activeCount() != 0 || q.readyCount() != 0) {
         return err.DrainAfterResizeFailed;
     }
-}
+});
 
-test("h3_pending_connect: DNS TTL parser & initWithTtl boundaries") {
-    const def_ttl = parseH3DnsTtlSeconds("")?;
+test("h3_pending_connect: DNS TTL parser & initWithTtl boundaries", fn()! {
+    const def_ttl = parseH3DnsTtlSeconds("") catch unreachable;
     if (def_ttl != H3_DNS_DEFAULT_TTL_SECS) return err.ExpectedDefault30;
 
-    const aws_ttl = parseH3DnsTtlSeconds("5")?;
+    const aws_ttl = parseH3DnsTtlSeconds("5") catch unreachable;
     if (aws_ttl != 5) return err.Expected5;
 
-    const max_ttl = parseH3DnsTtlSeconds("86400")?;
+    const max_ttl = parseH3DnsTtlSeconds("86400") catch unreachable;
     if (max_ttl != H3_DNS_MAX_TTL_SECS) return err.ExpectedMax86400;
 
-    const q5 = H3PendingConnectQueue.initWithTtl(aws_ttl)?;
+    const q5 = H3PendingConnectQueue.initWithTtl(aws_ttl) catch unreachable;
     if (q5.dnsTtlSeconds() != 5) return err.ExpectedQueueTtl5;
 
     let zero_rejected = false;
@@ -218,9 +218,9 @@ test("h3_pending_connect: DNS TTL parser & initWithTtl boundaries") {
         0;
     };
     if (!alpha_rejected) return err.NonDigitTtlMustFail;
-}
+});
 
-test("h3_pending_connect: input validation & fixed-capacity saturation + reuse") {
+test("h3_pending_connect: input validation & fixed-capacity saturation + reuse", fn()! {
     let q = H3PendingConnectQueue.init();
 
     // 非法 session_id / port / host
@@ -245,7 +245,7 @@ test("h3_pending_connect: input validation & fixed-capacity saturation + reuse")
     let ids: [H3_DNS_PENDING_MAX_CONNECTS]u64 = [0; H3_DNS_PENDING_MAX_CONNECTS];
     let i: usize = 0;
     while (i < H3_DNS_PENDING_MAX_CONNECTS) {
-        const res = q.register((i as u64) + 1000, "pool.example.com", 443, 1)?;
+        const res = q.register((i as u64) + 1000, "pool.example.com", 443, 1) catch unreachable;
         ids[i] = res.connect_id;
         i += 1;
     }
@@ -262,15 +262,15 @@ test("h3_pending_connect: input validation & fixed-capacity saturation + reuse")
     // 全部回调并排空后，槽位可完整复用
     i = 0;
     while (i < H3_DNS_PENDING_MAX_CONNECTS) {
-        * = q.onDnsResolvedThreadsafe(ids[i], true, 5000 + (i as u64))?;
+        * = q.onDnsResolvedThreadsafe(ids[i], true, 5000 + (i as u64)) catch unreachable;
         i += 1;
     }
     let out: [H3_DNS_PENDING_MAX_CONNECTS]H3DrainOutcome = [H3DrainOutcome{}; H3_DNS_PENDING_MAX_CONNECTS];
-    const drained = q.drainResolved(out[0..])?;
+    const drained = q.drainResolved(out[0..]) catch unreachable;
     if (drained != H3_DNS_PENDING_MAX_CONNECTS || q.activeCount() != 0) {
         return err.FullDrainMismatch;
     }
 
-    const reused = q.register(2000, "reused.example.com", 443, 1)?;
+    const reused = q.register(2000, "reused.example.com", 443, 1) catch unreachable;
     if (reused.connect_id == 0 || q.activeCount() != 1) return err.ReuseFailed;
-}
+});

@@ -314,10 +314,10 @@ fn testWelfordAccuracyAndDefensiveGuards()! {
 // Suite Registration
 // ============================================================================
 
-test("agent ab_evaluator: low samples returns inconclusive_low_samples & reset clears state", testLowSamplesAndReset);
-test("agent ab_evaluator: significant lift within guardrails returns ship_candidate_b", testShipCandidateB);
-test("agent ab_evaluator: significant score drop returns keep_baseline_a", testKeepBaselineAOnScoreDrop);
-test("agent ab_evaluator: latency or cost regression rejects shipping candidate B", testRejectCostOrLatencyRegression);
-test("agent ab_evaluator: noisy tie and zero-variance tie return statistically_tied", testStatisticallyTied);
-test("agent ab_evaluator: Wilson 95% CI exact boundaries at 0%, 50%, 100%, and 0/0", testWilsonInterval95Boundaries);
-test("agent ab_evaluator: Welford variance, Welch t-stat precision & NaN/Inf/invalid config guards", testWelfordAccuracyAndDefensiveGuards);
+test("agent ab_evaluator: low samples returns inconclusive_low_samples & reset clears state", () => { testLowSamplesAndReset()?; });
+test("agent ab_evaluator: significant lift within guardrails returns ship_candidate_b", () => { testShipCandidateB()?; });
+test("agent ab_evaluator: significant score drop returns keep_baseline_a", () => { testKeepBaselineAOnScoreDrop()?; });
+test("agent ab_evaluator: latency or cost regression rejects shipping candidate B", () => { testRejectCostOrLatencyRegression()?; });
+test("agent ab_evaluator: noisy tie and zero-variance tie return statistically_tied", () => { testStatisticallyTied()?; });
+test("agent ab_evaluator: Wilson 95% CI exact boundaries at 0%, 50%, 100%, and 0/0", () => { testWilsonInterval95Boundaries()?; });
+test("agent ab_evaluator: Welford variance, Welch t-stat precision & NaN/Inf/invalid config guards", () => { testWelfordAccuracyAndDefensiveGuards()?; });

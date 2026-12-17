@@ -126,7 +126,7 @@ pub struct ModelRouter {
     /// Initializes an empty `ModelRouter` backed by caller-provided `endpoints`.
     static fn init(endpoints: *[]ModelEndpoint): ModelRouter {
         return ModelRouter {
-            endpoints: endpoints.*,
+            endpoints: endpoints,
             count: 0,
         };
     }

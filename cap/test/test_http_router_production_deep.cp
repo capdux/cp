@@ -1,6 +1,6 @@
 // Source: cp/cap/test/test_http_router_production_deep.cp
 
-const std = @import("std");
+import std from "std";
 import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import {
@@ -9,16 +9,16 @@ import {
     RouterError
 } from "cap:http";
 
-test("static, multi-param, catch-all and priority Static > Param > CatchAll") {
-    let router = try HttpRouter.init(std.testing.allocator);
+test("static, multi-param, catch-all and priority Static > Param > CatchAll", fn()! {
+    let router = HttpRouter.init(std.testing.allocator) catch unreachable;
     defer router.deinit();
 
-    try router.get("/", 10);
-    try router.get("/users/me", 20);
-    try router.get("/users/:id/posts/:pid", 30);
-    try router.get("/users/:id", 25);
-    try router.get("/static/*filepath", 40);
-    try router.get("/*rest", 50);
+    router.get("/", 10) catch unreachable;
+    router.get("/users/me", 20) catch unreachable;
+    router.get("/users/:id/posts/:pid", 30) catch unreachable;
+    router.get("/users/:id", 25) catch unreachable;
+    router.get("/static/*filepath", 40) catch unreachable;
+    router.get("/*rest", 50) catch unreachable;
 
     // Root route
     if (m := router.match(.GET, "/").matchInfo()) {
@@ -62,15 +62,15 @@ test("static, multi-param, catch-all and priority Static > Param > CatchAll") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("405 MethodNotAllowed Allow header generation and 404 NotFound") {
-    let router = try HttpRouter.init(std.testing.allocator);
+test("405 MethodNotAllowed Allow header generation and 404 NotFound", fn()! {
+    let router = HttpRouter.init(std.testing.allocator) catch unreachable;
     defer router.deinit();
 
-    try router.get("/items/:id", 101);
-    try router.post("/items/:id", 102);
-    try router.delete("/items/:id", 103);
+    router.get("/items/:id", 101) catch unreachable;
+    router.post("/items/:id", 102) catch unreachable;
+    router.delete("/items/:id", 103) catch unreachable;
 
     // Matching method
     if (m := router.match(.POST, "/items/77").matchInfo()) {
@@ -90,13 +90,13 @@ test("405 MethodNotAllowed Allow header generation and 404 NotFound") {
     // 404 Not Found
     const res404 = router.match(.GET, "/nonexistent/path");
     expect_eq(res404.isNotFound(), true);
-}
+});
 
-test("route conflict detection and non-terminal catch-all rejection") {
-    let router = try HttpRouter.init(std.testing.allocator);
+test("route conflict detection and non-terminal catch-all rejection", fn()! {
+    let router = HttpRouter.init(std.testing.allocator) catch unreachable;
     defer router.deinit();
 
-    try router.get("/orders/:a", 1);
+    router.get("/orders/:a", 1) catch unreachable;
 
     // Duplicate method on same path -> RouteConflict
     let dup_err = false;
@@ -124,15 +124,15 @@ test("route conflict detection and non-terminal catch-all rejection") {
         }
     };
     expect_eq(wild_err, true);
-}
+});
 
-test("group prefix concatenation, slash normalization and scale test") {
-    let router = try HttpRouter.init(std.testing.allocator);
+test("group prefix concatenation, slash normalization and scale test", fn()! {
+    let router = HttpRouter.init(std.testing.allocator) catch unreachable;
     defer router.deinit();
 
-    const api = try router.group("//api///v1/");
-    const users = try api.group("/users/");
-    try users.get("/:id//profile/", 500);
+    const api = router.group("//api///v1/") catch unreachable;
+    const users = api.group("/users/") catch unreachable;
+    users.get("/:id//profile/", 500) catch unreachable;
 
     // Query string & extra slashes should normalize cleanly
     if (m := router.match(.GET, "/api//v1/users/999/profile/?tab=info").matchInfo()) {
@@ -154,7 +154,7 @@ test("group prefix concatenation, slash normalization and scale test") {
     while (i < 100) {
         buf[8] = @as(u8, @intCast('0' + (i / 10)));
         buf[9] = @as(u8, @intCast('0' + (i % 10)));
-        try router.get(buf[0..10], 1000 + i);
+        router.get(buf[0..10], 1000 + i) catch unreachable;
         i += 1;
     }
 
@@ -163,17 +163,17 @@ test("group prefix concatenation, slash normalization and scale test") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cap.http_router dynamic mount and std.testing.allocator zero-leak") {
-    let router = try cap.http_router.HttpRouter.init(std.testing.allocator);
+test("cap.http_router dynamic mount and std.testing.allocator zero-leak", fn()! {
+    let router = cap.http.HttpRouter.init(std.testing.allocator) catch unreachable;
     defer router.deinit();
 
-    const m_opt = cap.http_router.HttpMethod.fromString("PATCH");
+    const m_opt = cap.http.RouterMethod.fromString("PATCH");
     expect_eq(m_opt != null, true);
 
     if (method := m_opt) {
-        try router.addRoute(method, "/cap/mount/:name", 888);
+        router.addRoute(method, "/cap/mount/:name", 888) catch unreachable;
     }
 
     if (m := router.match(.PATCH, "/cap/mount/radix").matchInfo()) {
@@ -182,4 +182,4 @@ test("cap.http_router dynamic mount and std.testing.allocator zero-leak") {
     } else {
         expect_eq(true, false);
     }
-}
+});
