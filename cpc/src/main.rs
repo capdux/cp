@@ -618,6 +618,22 @@ fn compile_file(
 }
 
 fn main() {
+    const CPC_STACK_SIZE: usize = 64 * 1024 * 1024;
+    let handle = std::thread::Builder::new()
+        .name("cpc-main".to_string())
+        .stack_size(CPC_STACK_SIZE)
+        .spawn(run_main);
+    match handle {
+        Ok(h) => {
+            if let Err(payload) = h.join() {
+                std::panic::resume_unwind(payload);
+            }
+        }
+        Err(_) => run_main(),
+    }
+}
+
+fn run_main() {
     std::panic::set_hook(Box::new(|_| {}));
     let cli = Cli::parse();
 
