@@ -48,3 +48,8 @@
 
 - **思路**：补齐多租户生产运行不可或缺的多模型容灾熔断/费用配额路由（`@cap/llm-router`）与 LLM 工具调用参数 JSON Schema Draft 2020-12 自愈校验（`@cap/json-schema`）。
 - **验证**：`cap test -m cap/test/testCapLlmRouter.cp cap/test/testCapJsonSchema.cp` **10/10 PASS**（1.70s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 10) — 平台 7 包全栈 E2E 与 `@cap/tiktoken-lite`
+
+- **思路**：完成多租户智能体平台 7 包零泄漏 E2E 联调，并补齐 CJK/代码校准的纯 CP Token 估算器与按优先级裁剪的 `PromptBudgetPacker`。
+- **验证**：`cap test -m cap/test/testCapAgentPlatformE2E.cp cap/test/testCapTiktokenLite.cp` **8/8 PASS**（1.85s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。

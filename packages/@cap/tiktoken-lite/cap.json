@@ -1,0 +1,7 @@
+{
+  "name": "@cap/tiktoken-lite",
+  "ver": "1.0.0",
+  "description": "Pure-CP multi-language LLM token estimator (cl100k_base / o200k_base / Claude / DeepSeek) and priority-based PromptBudgetPacker with UTF-8-safe truncation",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

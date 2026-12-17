@@ -35083,6 +35083,18 @@
         "@cap/json-schema"
       ],
       "summary": "Pure-CP JSON Schema Draft 2020-12 validator with compact JSONPath LLM tool-call argument repair diagnostics"
+    },
+    {
+      "npm": "js-tiktoken",
+      "cap": "@cap/tiktoken-lite",
+      "kind": "package",
+      "aliases": [
+        "tiktoken",
+        "tiktoken-lite",
+        "gpt-tokenizer",
+        "@cap/tiktoken-lite"
+      ],
+      "summary": "Pure-CP multi-language LLM token estimator (cl100k/o200k/Claude/DeepSeek, CJK & code calibrated) and priority-based UTF-8-safe PromptBudgetPacker"
     }
   ],
   "cap:task": {

@@ -73,3 +73,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 9)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/llm-router` 与 `@cap/json-schema` 并刷新索引（2,598 条映射，2,241 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 10)
+- `cap/test/testCapAgentPlatformE2E.cp`：新增多租户智能体平台 7 包联合 E2E 集成测试（`@cap/oauth-vault` + `@cap/llm-router` + `@cap/json-schema` + `@cap/agent-memory` + `@cap/agent-sse` + `@cap/deep-research` + `@cap/browser-use`，单 `DebugAllocator` 0 泄漏，3/3 PASS）。
+- `packages/@cap/tiktoken-lite/{cap.json,src/index.cp}`、`cap/test/testCapTiktokenLite.cp`：新增纯 CP 多语言（英文/CJK/代码/JSON 校准）O(N) Token 估算器与优先级 `PromptBudgetPacker`（`KeepFullOrDrop`/`TailTrim`/`HeadTrim`/`MiddleOut` + UTF-8 边界安全裁剪，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 10)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/tiktoken-lite` 并刷新索引（2,599 条映射，2,242 可安装包）。

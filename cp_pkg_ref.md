@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2241** 个（本地 `packages/` 实装：**2241** 个，含 `registry.json` 总映射 **2598** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2242** 个（本地 `packages/` 实装：**2242** 个，含 `registry.json` 总映射 **2599** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -30,7 +30,7 @@ cap from -rs ./my-rs-project
 ## 二、功能域目录
 
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **25** 个包
-2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **78** 个包
+2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **79** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **316** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **645** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
@@ -76,7 +76,7 @@ cap from -rs ./my-rs-project
 
 ## 2. AI, LLM, MCP & Agent
 
-> AI / LLM / MCP / Token / 向量与智能体（共 78 个包）
+> AI / LLM / MCP / Token / 向量与智能体（共 79 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -89,6 +89,7 @@ cap from -rs ./my-rs-project
 | `@cap/minify-html` | crates.io:minify-html | `html-minifier`, `html-minifier-terser`, `minify-html` | minify-html native Rust C-ABI bindings (HTML + inline JS/CSS minifier) & cap:task plugin | `version`, `minify`, `minifyHtmlVinyl`, `minifyHtmlPlugin` |
 | `@cap/onnx` | c++:onnxruntime | `onnx`, `onnxruntime` | ONNX Runtime (v1.32.0) high-performance ML inference engine for CP via official prebuilt… | `cp_ort_version`, `cp_ort_create_env`, `cp_ort_release_env`, `cp_ort_create_session_options`, `cp_ort_set_intra_op_threads` |
 | `@cap/rnnoise` | c:rnnoise | `rnnoise` | Xiph RNNoise recurrent neural network speech denoising and VAD for CP voice AI agents | `rnnoise_get_size`, `rnnoise_get_frame_size`, `rnnoise_create`, `rnnoise_destroy`, `rnnoise_process_frame` |
+| `@cap/tiktoken-lite` | cp-native | - | Pure-CP multi-language LLM token estimator (cl100k_base / o200k_base / Claude / DeepSeek)… | `std`, `MESSAGE_OVERHEAD_TOKENS`, `REPLY_PRIMING_TOKENS`, `DEFAULT_SEPARATOR`, `ModelEncoding` |
 | `@cap/usearch` | c++:usearch | `usearch` | USearch (v2.26.6) high-performance HNSW vector search engine for CP AI Agents | `UsearchInitOptions`, `usearch_version`, `usearch_init`, `usearch_free`, `usearch_reserve` |
 | `@web/mcp` | cp-native | - | Official Model Context Protocol (MCP) Streamable HTTP JSON-RPC 2.0 server plugin for cap… | `McpConfig`, `McpToolEntry`, `mcpBytesEql`, `mcpWriteByte`, `mcpWriteRaw` |
 | `agentkeepalive` | npm:agentkeepalive | - | HTTP/HTTPS keep-alive connection pool agent with freeSocketTimeout, socketActiveTTL, TLS… | `SchedulingPolicy`, `nowMs`, `parseHumanDurationMs`, `AgentOptions`, `NormalizedAgentOptions` |
