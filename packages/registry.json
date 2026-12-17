@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-17",
+  "updated_at": "2026-12-18",
   "entries": [
     {
       "source_registry": "npm",
@@ -34923,6 +34923,29 @@
       "agent_doc": "packages/@cap/edge-tts/README_AGENT.md",
       "readme": "packages/@cap/edge-tts/README.md",
       "readme_zh": "packages/@cap/edge-tts/README.zh-CN.md"
+    },
+    {
+      "npm": "aider-repomap",
+      "cap": "@cap/repomap",
+      "kind": "package",
+      "aliases": [
+        "repomap",
+        "repo-map",
+        "@cap/repomap"
+      ],
+      "summary": "Pure-CP multi-language zero-copy symbol & outline RepoMap indexer with cross-file reference ranking and strict token-budget formatting"
+    },
+    {
+      "npm": "@langchain/langgraph",
+      "cap": "cap:harness",
+      "kind": "stdlib",
+      "aliases": [
+        "langgraph",
+        "harness",
+        "cap:harness"
+      ],
+      "doc": "doc/lib/harness.md",
+      "summary": "Pure-CP L1 agent orchestration stdlib: Plan-Execute-Critique-Verify StateGraph, Zstd 0B-hibernation checkpoints, Fan-Out/Handoff, Loop/Budget guards, and DeepResearch/CodingLoop/BrowserUse presets"
     }
   ],
   "cap:task": {

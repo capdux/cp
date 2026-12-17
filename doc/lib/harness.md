@@ -10,3 +10,9 @@
 3. **Sub-Agent Fan-Out / Join 与 Handoff**：`JoinPolicy`（`All` / `Any` / `Quorum`）、`FanOutBatch`、`HandoffDirective`。
 4. **Loop & Budget 熔断护栏**：`HarnessBudget`、`BudgetGuard`（步数/Token/耗时/连续错误风暴限制）、`LoopGuard`（64 槽环形缓冲区检测重复 `(tool, args_hash)` 与 A-B-A-B 乒乓死循环）。
 5. **内置三套预设**：`initDeepResearch`（Plan → FanOut → Synthesize → Critique → Verify）、`initCodingLoop`（Read → Plan → Patch → Test/LSP → Verify）、`initBrowserUse`（Observe → Plan → Act → Verify）。
+
+## Phase 2：可执行 `HarnessRunner` 与 Zstd 0B 休眠检查点（`lib/harness/runner.cp`）
+
+- **`HarnessRunner`**：聚合 `HarnessGraph`、`BudgetGuard`、`LoopGuard` 与 `cap:agent` 的 `ZstdWarmPool`（默认 Zstd Level 3 + 可选共享只读字典），提供 `runUntilPause(handler, ctx, alloc)`、`hibernateToCheckpoint(alloc, key)`、`wakeFromCheckpoint(alloc, key)` 与 `resumeApproval(approved)`。
+- **`ToolRegistryBridge`**：零 `anyopaque` 桥接器，将 `cap:agent` 的 `ToolRegistry.dispatch` 直接适配为 `StepHandlerFn`。
+- **实测结果**（[cap/test/testCapHarnessE2E.cp](file:///data/dev/cp/cap/test/testCapHarnessE2E.cp)，5/5 PASS，零泄漏 `DebugAllocator`）：HITL 暂停时 Zstd 检查点 `1,451 B → 435 B`（**29% / 3.34x**）。

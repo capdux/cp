@@ -1,0 +1,7 @@
+{
+  "name": "@cap/repomap",
+  "ver": "1.0.0",
+  "description": "Pure-CP multi-language symbol & outline RepoMap indexer with query ranking and token-budgeted LLM map formatting (inspired by Aider RepoMap)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

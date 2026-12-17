@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2228** 个（本地 `packages/` 实装：**2228** 个，含 `registry.json` 总映射 **2584** 条，其中内置 `cap:*` 标准库映射 234 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2229** 个（本地 `packages/` 实装：**2229** 个，含 `registry.json` 总映射 **2586** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -40,7 +40,7 @@ cap from -rs ./my-rs-project
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **177** 个包
 10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **134** 个包
 11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **95** 个包
-12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **135** 个包
+12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **136** 个包
 
 ## 1. Browser & Automation
 
@@ -2214,7 +2214,7 @@ cap from -rs ./my-rs-project
 
 ## 12. Text, Math & General Utilities
 
-> 文本处理 / 数学计算 / 通用工具（共 135 个包）
+> 文本处理 / 数学计算 / 通用工具（共 136 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -2223,6 +2223,7 @@ cap from -rs ./my-rs-project
 | `@cap/icu-locale-data` | crates.io:icu_locale_data | `icu-locale-data`, `icu_locale_data` | ICU4X icu_locale_data native Rust C-ABI bindings (compiled CLDR likely-subtags, aliases &… | `version`, `hasBakedProvider` |
 | `@cap/icu-segmenter-data` | crates.io:icu_segmenter_data | `icu-segmenter-data`, `icu_segmenter_data` | ICU4X icu_segmenter_data native Rust C-ABI bindings (compiled UAX #29/#14 & LSTM/dictiona… | `version`, `hasBakedProvider` |
 | `@cap/mdx` | crates.io:mdxjs | `@mdx-js/mdx`, `mdx`, `mdxjs` | mdxjs-rs native Rust C-ABI bindings (MDX to JSX/JS compiler) & cap:task plugin | `MdxOutput`, `deinit`, `version`, `compile`, `mdxVinyl` |
+| `@cap/repomap` | cp-native | - | Pure-CP multi-language symbol & outline RepoMap indexer with query ranking and token-budg… | `std`, `SourceLang`, `toLowerAscii`, `eqlIgnoreCase`, `i` |
 | `@cap/rolldown` | crates.io:rolldown | `rolldown`, `rollup` | Rolldown native Rust ES/CJS bundler C-ABI bindings for CP (zero Node.js required) | `version`, `bundle`, `bundleEntry` |
 | `@cap/rspack` | crates.io:rspack | `@rspack/core`, `rspack` | Rspack native Rust bundler C-ABI bindings & cap:task integration for CP (zero Node.js req… | `version`, `build`, `bundleEntry` |
 | `@cap/swc` | crates.io:swc | `@swc/core`, `swc` | SWC (Speedy Web Compiler) native Rust C-ABI bindings & cap:task plugins | `SwcOutput`, `deinit`, `version`, `transform`, `minify` |

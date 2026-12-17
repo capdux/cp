@@ -1900,3 +1900,18 @@ pub fn initBrowserUse(
     const _s4 = g.addStepWithDep("Verify", "browser_verifier", 1, s3, false)?;
     return g;
 }
+
+// ============================================================================
+// 6. Phase 2 — Executable HarnessRunner & ToolRegistry Bridge Re-exports
+// ============================================================================
+
+export {
+    RunnerError,
+    StepExecOutcome,
+    StepHandlerFn,
+    RunStopReason,
+    runStopReasonName,
+    CheckpointBytes,
+    ToolRegistryBridge,
+    HarnessRunner,
+} from "./runner.cp";

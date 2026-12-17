@@ -15,3 +15,11 @@
 - `lib/agent/compressedStore.cp`：`ZstdWarmPool` 接入 `compression_level(1..=6)` 与共享只读字典（`initWithDict` / `setSharedDict`），1,000 并发 Agent 温态内存池从 686 KB 降至 501 KB，64 会话共享字典压缩率达 28.4x（省 96.6%）。
 - `cap/src/main.zig`：`cap test` / `cap fuzz` 支持多位置文件/目录参数与去重，已原子部署至 `/root/.cap/bin/cap`。
 - `packages/registry.json`、`doc/lib/agent.md`、`cp_lib_ref.md`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册并刷新 `cap:mdns`、`cap:harness`、`cap:agent`（Dual-Mode Phase 1）及 `@cap/{telegram,proxyline,acp,web-push,edge-tts}` 文档与索引。
+
+### 新增 (Added — 2026-12-18 Batch 2)
+- `lib/harness/runner.cp`、`cap/test/testCapHarnessE2E.cp`：`cap:harness` Phase 2 可执行 `HarnessRunner`（集成 `BudgetGuard` / `LoopGuard` / `ZstdWarmPool` 自动 0B 休眠检查点与 `ToolRegistryBridge`，5/5 PASS，Zstd 检查点 3.34x，零泄漏 RAII）。
+- `packages/@cap/repomap/{cap.json,src/index.cp}`、`cap/test/testCapRepomap.cp`：新增纯 CP 多语言零拷贝符号索引与 Token 预算裁剪渲染包 `@cap/repomap`（支持 CP/Zig/Rust/TS/JS/Python/Go/C/C++、跨文件引用计数、查询相关性排序与严格 `max_chars` 截断，6/6 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 2)
+- `lib/harness/index.cp`、`doc/lib/harness.md`：重导出并文档化 Phase 2 `HarnessRunner` 与 `ToolRegistryBridge`。
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/repomap` 与 `cap:harness` 并刷新全量索引（2,586 条映射，2,229 可安装包）。

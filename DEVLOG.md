@@ -8,3 +8,8 @@
 - **关键结果**：
   - `testCapHarness.cp` (6/6) + `testCapZstdLevelDict.cp` (3/3) + `testAgentRuntimeE2E.cp` (6/6) + `testPackZstdRustRefSuite.cp` (6/6) = **21/21 PASS**（3.96s）。
   - 1,000 并发 Agent 温态池从 686 KB 降至 501 KB（513 B/Agent）；64 会话共享字典从 112.6 KB 压至 3.78 KB（省 96.6%）。
+
+## 2026-12-18 (Batch 2) — `cap:harness` Phase 2 执行器与 `@cap/repomap` 多语言符号索引
+
+- **思路**：在 `cap:harness` Phase 1 状态机基础上落地可执行 `HarnessRunner` 与 `ZstdWarmPool` 0B 休眠闭环，同时补齐面向 CapCode / CapClaw 编程工作流的零依赖 `@cap/repomap` 符号索引与 Token 预算裁剪渲染。
+- **验证**：`cap test -m cap/test/testCapHarness.cp cap/test/testCapHarnessE2E.cp cap/test/testCapRepomap.cp` 联合跑测 **17/17 PASS**（2.58s），`DebugAllocator` 零泄漏校验通过，已提交推送。
