@@ -376,11 +376,11 @@ fn testFingerprintsIsolationAndStatsAccounting()! {
 // Suite Registration
 // ============================================================================
 
-test("obs.cardinality_guard: existing fast-path, __overflow__ rollup & label length guard", testRollupOverflowAndExistingFastPath);
-test("obs.cardinality_guard: drop vs warn_only overflow policies", testDropAndWarnOnlyPolicies);
-test("obs.cardinality_guard: 64-bucket HyperLogLog (@clz) true-cardinality estimation", testHyperLogLogTrueCardinalityUnderExplosion);
-test("obs.cardinality_guard: TTL cold-series eviction & tombstone reuse", testTtlEvictionAndTombstoneReuse);
-test("obs.cardinality_guard: per-metric window reset isolation", testResetMetricWindowIsolation);
-test("obs.cardinality_guard: global series table exhaustion (1024) & recovery", testGlobalSeriesTableExhaustionAndRecovery);
-test("obs.cardinality_guard: invalid quota, duplicate ID, full metric table & unknown metric guards", testBoundaryGuardsRegistrationAndUnknownMetric);
-test("obs.cardinality_guard: FNV-1a fingerprints, cross-metric isolation & stats invariant", testFingerprintsIsolationAndStatsAccounting);
+test("obs.cardinality_guard: existing fast-path, __overflow__ rollup & label length guard", () => { try testRollupOverflowAndExistingFastPath(); });
+test("obs.cardinality_guard: drop vs warn_only overflow policies", () => { try testDropAndWarnOnlyPolicies(); });
+test("obs.cardinality_guard: 64-bucket HyperLogLog (@clz) true-cardinality estimation", () => { try testHyperLogLogTrueCardinalityUnderExplosion(); });
+test("obs.cardinality_guard: TTL cold-series eviction & tombstone reuse", () => { try testTtlEvictionAndTombstoneReuse(); });
+test("obs.cardinality_guard: per-metric window reset isolation", () => { try testResetMetricWindowIsolation(); });
+test("obs.cardinality_guard: global series table exhaustion (1024) & recovery", () => { try testGlobalSeriesTableExhaustionAndRecovery(); });
+test("obs.cardinality_guard: invalid quota, duplicate ID, full metric table & unknown metric guards", () => { try testBoundaryGuardsRegistrationAndUnknownMetric(); });
+test("obs.cardinality_guard: FNV-1a fingerprints, cross-metric isolation & stats invariant", () => { try testFingerprintsIsolationAndStatsAccounting(); });

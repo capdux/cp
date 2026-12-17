@@ -492,20 +492,69 @@ impl Codegen {
                             || matches!(&*bin.right, Expr::Lit(Lit::Bool(_)))
                     }
                 };
+                let is_vec_name = |name: &str| -> bool {
+                    name.starts_with("@Vector(")
+                        || matches!(
+                            name,
+                            "u8x16"
+                                | "u8x32"
+                                | "u8x64"
+                                | "i16x8"
+                                | "i16x16"
+                                | "i32x4"
+                                | "i32x8"
+                                | "u32x4"
+                                | "u32x8"
+                                | "f32x4"
+                                | "f32x8"
+                                | "f32x16"
+                                | "f64x2"
+                                | "f64x4"
+                        )
+                };
                 let is_vec_ty = |t_opt: &Option<Type>| -> bool {
                     if let Some(Type::Ref(id)) = t_opt {
-                        if id.sym.starts_with("@Vector(") {
+                        if is_vec_name(&id.sym) {
                             return true;
                         }
                         if let Some(ta) = self.type_aliases.get(&id.sym) {
                             if let Type::Ref(tid) = &ta.target_ty {
-                                return tid.sym.starts_with("@Vector(");
+                                return is_vec_name(&tid.sym);
                             }
                         }
                     }
                     false
                 };
-                let is_vec_cmp = is_vec_ty(&l_ty) || is_vec_ty(&r_ty);
+                let is_vec_expr = |e: &Expr, emitted: &str| -> bool {
+                    if let Expr::Builtin(call) = e {
+                        if matches!(
+                            call.name.as_str(),
+                            "@splat" | "@shuffle" | "@select" | "@Vector"
+                        ) {
+                            return true;
+                        }
+                        if call.name == "@as" && !call.args.is_empty() {
+                            if let Expr::Builtin(inner) = &call.args[0] {
+                                if inner.name == "@Vector" {
+                                    return true;
+                                }
+                            }
+                            if let Expr::TypeVal {
+                                ty: Type::Ref(id), ..
+                            } = &call.args[0]
+                            {
+                                if is_vec_name(&id.sym) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    emitted.contains("@Vector(") || emitted.starts_with("@splat(")
+                };
+                let is_vec_cmp = is_vec_ty(&l_ty)
+                    || is_vec_ty(&r_ty)
+                    || is_vec_expr(&bin.left, &l)
+                    || is_vec_expr(&bin.right, &r);
                 let (l, r) = if matches!(bin.op, BinaryOp::Eq | BinaryOp::NotEq)
                     && is_enum_cmp
                     && self.is_self_ptr_receiver()

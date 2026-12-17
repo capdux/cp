@@ -252,8 +252,8 @@ fn testEmptySourceAndTruncationSafety()! {
     expect_eq(syms[1].end_line, 4);
 }
 
-test("text code_outline: multi-language symbol extraction and exact line ranges", testMultiLanguageSymbolsAndExactLineRanges);
-test("text code_outline: comment, string literal and Rust lifetime immunity", testCommentStringAndLifetimeImmunity);
-test("text code_outline: nested struct methods brace_depth and local const filtering", testNestedStructMethodsAndBraceDepth);
-test("text code_outline: findSymbolByName and formatRepoMapLine formatting", testFindSymbolByNameAndFormatRepoMapLine);
-test("text code_outline: empty source, zero-length buffer and truncation safety", testEmptySourceAndTruncationSafety);
+test("text code_outline: multi-language symbol extraction and exact line ranges", () => { try testMultiLanguageSymbolsAndExactLineRanges(); });
+test("text code_outline: comment, string literal and Rust lifetime immunity", () => { try testCommentStringAndLifetimeImmunity(); });
+test("text code_outline: nested struct methods brace_depth and local const filtering", () => { try testNestedStructMethodsAndBraceDepth(); });
+test("text code_outline: findSymbolByName and formatRepoMapLine formatting", () => { try testFindSymbolByNameAndFormatRepoMapLine(); });
+test("text code_outline: empty source, zero-length buffer and truncation safety", () => { try testEmptySourceAndTruncationSafety(); });

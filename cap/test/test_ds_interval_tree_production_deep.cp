@@ -38,7 +38,7 @@ test("interval_tree: buildFromSlice balanced tree, queryPoint & queryOverlap", f
     // Stabbing point 18 -> hits [10,20] (1), [15,30] (2), [18,18] (6)
     let hits: [8]IntervalSpan = [IntervalSpan{}; 8];
     let hits_s: []IntervalSpan = hits[0..];
-    const q1 = tree.queryPoint(18, *hits_s);
+    const q1 = tree.queryPoint(18, hits_s);
     expect_eq(q1.written, 3 as usize);
     expect_eq(q1.total_matched, 3 as usize);
     expect_true(!q1.truncated);
@@ -47,13 +47,13 @@ test("interval_tree: buildFromSlice balanced tree, queryPoint & queryOverlap", f
     expect_true(hasPayload(hits[0..q1.written], 6));
 
     // Overlap [21, 26] -> hits [15,30] (2), [25,40] (4)
-    const q2 = tree.queryOverlap(21, 26, *hits_s);
+    const q2 = tree.queryOverlap(21, 26, hits_s);
     expect_eq(q2.written, 2 as usize);
     expect_true(hasPayload(hits[0..q2.written], 2));
     expect_true(hasPayload(hits[0..q2.written], 4));
 
     // Disjoint query [41, 49] -> 0 hits
-    const q3 = tree.queryOverlap(41, 49, *hits_s);
+    const q3 = tree.queryOverlap(41, 49, hits_s);
     expect_eq(q3.written, 0 as usize);
     expect_eq(q3.total_matched, 0 as usize);
 });
@@ -74,7 +74,7 @@ test("interval_tree: queryContained & O(log N) hasAnyOverlap fast check", fn() {
     let hits: [8]IntervalSpan = [IntervalSpan{}; 8];
     let hits_s: []IntervalSpan = hits[0..];
     // Contained inside [10, 30] -> ONLY [10,20] (2) and [15,25] (3); excludes [0,100] and [20,35]
-    const qc = tree.queryContained(10, 30, *hits_s);
+    const qc = tree.queryContained(10, 30, hits_s);
     expect_eq(qc.written, 2 as usize);
     expect_true(hasPayload(hits[0..qc.written], 2));
     expect_true(hasPayload(hits[0..qc.written], 3));
@@ -99,7 +99,7 @@ test("interval_tree: incremental insert + rebuildBalanced with negative i64 coor
 
     let hits_before: [8]IntervalSpan = [IntervalSpan{}; 8];
     let hb_s: []IntervalSpan = hits_before[0..];
-    const qb = tree.queryPoint(-55, *hb_s);
+    const qb = tree.queryPoint(-55, hb_s);
     expect_eq(qb.total_matched, 2 as usize);
     expect_true(hasPayload(hits_before[0..qb.written], 10));
     expect_true(hasPayload(hits_before[0..qb.written], 20));
@@ -109,7 +109,7 @@ test("interval_tree: incremental insert + rebuildBalanced with negative i64 coor
     expect_true(tree.stats().balanced);
     let hits_after: [8]IntervalSpan = [IntervalSpan{}; 8];
     let ha_s: []IntervalSpan = hits_after[0..];
-    const qa = tree.queryPoint(-55, *ha_s);
+    const qa = tree.queryPoint(-55, ha_s);
     expect_eq(qa.total_matched, 2 as usize);
     expect_true(hasPayload(hits_after[0..qa.written], 10));
     expect_true(hasPayload(hits_after[0..qa.written], 20));
@@ -129,7 +129,7 @@ test("interval_tree: coalesceIntervals overlapping vs adjacent merging", fn() {
     let s1: []IntervalSpan = arr1[0..];
 
     // merge_adjacent = false -> [1,5], [6,15], [20,30]
-    const n_no_adj = coalesceIntervals(*s1, 5, false) ?? 0;
+    const n_no_adj = coalesceIntervals(s1, 5, false) ?? 0;
     expect_eq(n_no_adj, 3 as usize);
     expect_eq(arr1[0].start, 1 as i64);
     expect_eq(arr1[0].end, 5 as i64);
@@ -139,7 +139,7 @@ test("interval_tree: coalesceIntervals overlapping vs adjacent merging", fn() {
     expect_eq(arr1[2].end, 30 as i64);
 
     // merge_adjacent = true -> [1,15], [20,30]
-    const n_adj = coalesceIntervals(*s1, n_no_adj, true) ?? 0;
+    const n_adj = coalesceIntervals(s1, n_no_adj, true) ?? 0;
     expect_eq(n_adj, 2 as usize);
     expect_eq(arr1[0].start, 1 as i64);
     expect_eq(arr1[0].end, 15 as i64);
@@ -161,7 +161,7 @@ test("interval_tree: findGaps & findGapsInWindow complement hole extraction", fn
     let gaps: [8]IntervalSpan = [IntervalSpan{}; 8];
     let gaps_s: []IntervalSpan = gaps[0..];
     // Window [0, 100] -> gaps: [0, 9], [31, 49], [61, 100]
-    const g1 = tree.findGapsInWindow(0, 100, *gaps_s);
+    const g1 = tree.findGapsInWindow(0, 100, gaps_s);
     expect_eq(g1.written, 3 as usize);
     expect_eq(g1.total_matched, 3 as usize);
     expect_true(!g1.truncated);
@@ -173,12 +173,12 @@ test("interval_tree: findGaps & findGapsInWindow complement hole extraction", fn
     expect_eq(gaps[2].end, 100 as i64);
 
     // Fully covered window [12, 28] -> 0 gaps
-    const g2 = findGaps(busy[0..], 12, 28, *gaps_s);
+    const g2 = findGaps(busy[0..], 12, 28, gaps_s);
     expect_eq(g2.written, 0 as usize);
     expect_eq(g2.total_matched, 0 as usize);
 
     // Completely uncovered window [70, 80] -> single gap [70, 80]
-    const g3 = findGaps(busy[0..], 70, 80, *gaps_s);
+    const g3 = findGaps(busy[0..], 70, 80, gaps_s);
     expect_eq(g3.written, 1 as usize);
     expect_eq(gaps[0].start, 70 as i64);
     expect_eq(gaps[0].end, 80 as i64);
@@ -199,7 +199,7 @@ test("interval_tree: output buffer truncation accounting", fn() {
     // Small buffer of 2 cannot hold all 4 matches -> written=2, total_matched=4, truncated=true
     let tiny: [2]IntervalSpan = [IntervalSpan{}; 2];
     let tiny_s: []IntervalSpan = tiny[0..];
-    const q = tree.queryPoint(6, *tiny_s);
+    const q = tree.queryPoint(6, tiny_s);
     expect_eq(q.written, 2 as usize);
     expect_eq(q.total_matched, 4 as usize);
     expect_true(q.truncated);
@@ -215,9 +215,9 @@ test("interval_tree: strict boundary guards (reversed, empty tree, full 256 cap)
 
     // Empty tree & reversed query ranges
     expect_true(!empty_tree.hasAnyOverlap(0, 10));
-    expect_eq(empty_tree.queryOverlap(0, 10, *hits_s).total_matched, 0 as usize);
-    expect_eq(empty_tree.queryOverlap(20, 10, *hits_s).total_matched, 0 as usize);
-    expect_eq(empty_tree.queryContained(20, 10, *hits_s).total_matched, 0 as usize);
+    expect_eq(empty_tree.queryOverlap(0, 10, hits_s).total_matched, 0 as usize);
+    expect_eq(empty_tree.queryOverlap(20, 10, hits_s).total_matched, 0 as usize);
+    expect_eq(empty_tree.queryContained(20, 10, hits_s).total_matched, 0 as usize);
 
     // Reject reversed interval on insert, buildFromSlice, and coalesceIntervals
     expect_true(!empty_tree.insert(10, 5, 1));
@@ -226,8 +226,8 @@ test("interval_tree: strict boundary guards (reversed, empty tree, full 256 cap)
 
     let mut_bad: [1]IntervalSpan = bad_arr;
     let mb_s: []IntervalSpan = mut_bad[0..];
-    expect_true(coalesceIntervals(*mb_s, 1, true) == null);
-    expect_true(coalesceIntervals(*mb_s, 2, true) == null); // count > len
+    expect_true(coalesceIntervals(mb_s, 1, true) == null);
+    expect_true(coalesceIntervals(mb_s, 2, true) == null); // count > len
 
     // Fill to AUG_ITREE_MAX_NODES (256) and verify 257th rejected
     let i: usize = 0;

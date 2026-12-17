@@ -295,8 +295,8 @@ fn testBufferTooSmallEmptyPatchAndEmptyFileInsert()! {
     expect_eq(std.mem.eql(u8, copy[0..r_create.written_bytes], "pub fn ok() {}\n// done\n"), true);
 }
 
-test("text unified_diff: single-hunk add/remove/replace and no-newline handling", testSingleHunkPatchAndNoNewline);
-test("text unified_diff: multi-hunk sequential application with cumulative line offsets", testMultiHunkSequentialWithLineOffsets);
-test("text unified_diff: abbreviated hunk header parsing and zero-copy DiffOp", testAbbreviatedHunkHeaderAndDiffOpParsing);
-test("text unified_diff: ContextMismatch, LineOutOfRange, InvalidHunk and atomic zero-corruption", testMismatchOutOfRangeAndAtomicNoCorruption);
-test("text unified_diff: BufferTooSmall, empty patch passthrough and empty-file creation", testBufferTooSmallEmptyPatchAndEmptyFileInsert);
+test("text unified_diff: single-hunk add/remove/replace and no-newline handling", () => { try testSingleHunkPatchAndNoNewline(); });
+test("text unified_diff: multi-hunk sequential application with cumulative line offsets", () => { try testMultiHunkSequentialWithLineOffsets(); });
+test("text unified_diff: abbreviated hunk header parsing and zero-copy DiffOp", () => { try testAbbreviatedHunkHeaderAndDiffOpParsing(); });
+test("text unified_diff: ContextMismatch, LineOutOfRange, InvalidHunk and atomic zero-corruption", () => { try testMismatchOutOfRangeAndAtomicNoCorruption(); });
+test("text unified_diff: BufferTooSmall, empty patch passthrough and empty-file creation", () => { try testBufferTooSmallEmptyPatchAndEmptyFileInsert(); });

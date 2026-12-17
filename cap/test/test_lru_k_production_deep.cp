@@ -103,30 +103,19 @@ test("lru_k: remove and clear reset queues and stats", () => {
     expect_eq(cache.peek(30) == null, true);
 });
 
+fn expectInitErr(cap_val: usize, hist_val: usize, k_val: usize, expected: LruKError) !void {
+    let mut_c = LruKCache(u32, u32).init(std.testing.allocator, cap_val, hist_val, k_val) catch |e| {
+        expect_eq(e == expected, true);
+        return;
+    };
+    mut_c.deinit();
+    return error.TestUnexpectedResult;
+}
+
 test("lru_k: invalid capacity and invalid k parameter interception", () => {
-    if (c := LruKCache(u32, u32).init(std.testing.allocator, 0, 4, 2)) {
-        let mut_c = c;
-        mut_c.deinit();
-        return error.TestUnexpectedResult;
-    } else (err) {
-        expect_eq(err == LruKError.InvalidCapacity, true);
-    }
-
-    if (c := LruKCache(u32, u32).init(std.testing.allocator, 4, 0, 2)) {
-        let mut_c = c;
-        mut_c.deinit();
-        return error.TestUnexpectedResult;
-    } else (err) {
-        expect_eq(err == LruKError.InvalidCapacity, true);
-    }
-
-    if (c := LruKCache(u32, u32).init(std.testing.allocator, 4, 4, 0)) {
-        let mut_c = c;
-        mut_c.deinit();
-        return error.TestUnexpectedResult;
-    } else (err) {
-        expect_eq(err == LruKError.InvalidK, true);
-    }
+    try expectInitErr(0, 4, 2, LruKError.InvalidCapacity);
+    try expectInitErr(4, 0, 2, LruKError.InvalidCapacity);
+    try expectInitErr(4, 4, 0, LruKError.InvalidK);
 });
 
 test("lru_k: cap.lru_k dynamic mounting and k=1 direct caching", () => {

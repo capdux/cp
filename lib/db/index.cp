@@ -65,7 +65,7 @@ export {
 } from "./sstable.cp";
 
 // --- kv ---
-pub const _kv_wal = @import("./kvWal.cp");
+import _kv_wal from "./kvWal.cp";
 pub const KV_WAL_MAGIC = _kv_wal.WAL_MAGIC;
 pub const KV_WAL_HEADER_SIZE = _kv_wal.WAL_HEADER_SIZE;
 pub const KvWalRecord = _kv_wal.WalRecord;
@@ -151,7 +151,7 @@ export {
 } from "./searchEng.cp";
 
 // --- roaring_bitmap ---
-pub const roaring = @import("./roaring.cp");
+import roaring from "./roaring.cp";
 
 pub const ARRAY_MAX_SIZE = roaring.ARRAY_MAX_SIZE;
 pub const BITSET_WORDS = roaring.BITSET_WORDS;
@@ -163,7 +163,7 @@ pub const RoaringBucket = roaring.Bucket;
 pub const RoaringBitmap = roaring.RoaringBitmap;
 
 // --- bloom_cuckoo ---
-pub const bc = @import("./bloomCuckoo.cp");
+import bc from "./bloomCuckoo.cp";
 pub const MAX_KICKS = bc.MAX_KICKS;
 pub const FilterError = bc.FilterError;
 pub const BloomFilter = bc.BloomFilter;

@@ -136,9 +136,15 @@ fn skipStringLiteral(src: string, pos: *usize, line: *u32, quote: u8) {
 }
 
 fn readQuotedRange(src: string, pos: *usize, line: *u32): [2]usize {
-    if (pos.* >= src.len) return [0, 0];
+    if (pos.* >= src.len) {
+        const empty: [2]usize = [0, 0];
+        return empty;
+    }
     const q = src[pos.*];
-    if (q != '"' && q != '\'') return [0, 0];
+    if (q != '"' && q != '\'') {
+        const empty: [2]usize = [0, 0];
+        return empty;
+    }
     const start = pos.* + 1;
     pos.* += 1;
     while (pos.* < src.len && src[pos.*] != '\n') {
@@ -149,12 +155,14 @@ fn readQuotedRange(src: string, pos: *usize, line: *u32): [2]usize {
         if (src[pos.*] == q) {
             const end = pos.*;
             pos.* += 1;
-            return [start, end];
+            const res: [2]usize = [start, end];
+            return res;
         }
         pos.* += 1;
     }
     * = line.*;
-    return [start, pos.*];
+    const res: [2]usize = [start, pos.*];
+    return res;
 }
 
 fn extractImportName(src: string, pos: *usize, line: *u32): [2]usize {
@@ -202,9 +210,11 @@ fn extractImportName(src: string, pos: *usize, line: *u32): [2]usize {
     pos.* = scan;
     * = line.*;
     if (quoted_e > quoted_s) {
-        return [quoted_s, quoted_e];
+        const res: [2]usize = [quoted_s, quoted_e];
+        return res;
     }
-    return [first_ident_s, first_ident_e];
+    const res: [2]usize = [first_ident_s, first_ident_e];
+    return res;
 }
 
 /// Performs a single-pass, zero-heap-allocation scan over `src` to extract source symbols

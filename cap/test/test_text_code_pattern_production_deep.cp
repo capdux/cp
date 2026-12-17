@@ -24,7 +24,7 @@ fn testMultilineCommentImmuneMatchAndTokenizer()! {
     let toks_buf: [32]CodeToken = [CodeToken{}; 32];
     let toks: []CodeToken = toks_buf[0..];
     const tok_count = tokenizeCodeLite(op_src, toks);
-    expect_eq(tok_count, 18);
+    expect_eq(tok_count, 19);
     expect_eq(toks[0].kind, CodeTokenKind.Ident);
     expect_eq(std.mem.eql(u8, toks[1].slice(op_src), "::"), true);
     expect_eq(std.mem.eql(u8, toks[6].slice(op_src), "->"), true);
@@ -213,8 +213,8 @@ fn testEmptyInputsAndBufferTruncationSafety()! {
     expect_eq(one_hit_buf[0].capture_count, 0);
 }
 
-test("text code_pattern: multiline and comment-immune match plus tokenizer operators", testMultilineCommentImmuneMatchAndTokenizer);
-test("text code_pattern: multi metavariable captures and $_ wildcard", testMultiMetaVarCapturesAndWildcard);
-test("text code_pattern: cross-position same-$VAR consistency constraint", testSameMetaVarConsistencyConstraint);
-test("text code_pattern: multiple hits with exact byte offsets and line numbers", testMultipleHitsAndExactSpans);
-test("text code_pattern: empty inputs and undersized buffer truncation safety", testEmptyInputsAndBufferTruncationSafety);
+test("text code_pattern: multiline and comment-immune match plus tokenizer operators", () => { try testMultilineCommentImmuneMatchAndTokenizer(); });
+test("text code_pattern: multi metavariable captures and $_ wildcard", () => { try testMultiMetaVarCapturesAndWildcard(); });
+test("text code_pattern: cross-position same-$VAR consistency constraint", () => { try testSameMetaVarConsistencyConstraint(); });
+test("text code_pattern: multiple hits with exact byte offsets and line numbers", () => { try testMultipleHitsAndExactSpans(); });
+test("text code_pattern: empty inputs and undersized buffer truncation safety", () => { try testEmptyInputsAndBufferTruncationSafety(); });

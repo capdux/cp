@@ -222,9 +222,9 @@ fn testServiceOverrideAndDualFormat()! {
     expect_eq(ObsLogFieldKind.Str == ObsLogFieldKind.Str, true);
 }
 
-test("obs structured_log: level filtering short-circuit, per-level counters & reset", testLevelFilteringAndStats);
-test("obs structured_log: JSONL full types, trace correlation & RFC 8259 escaping", testJsonLinesTypesAndEscaping);
-test("obs structured_log: Logfmt smart quoting & trace correlation", testLogfmtSmartQuoting);
-test("obs structured_log: max 16 fields capacity & empty-key guards", testMaxFieldsAndEmptyKeyGuard);
-test("obs structured_log: buffer overflow protection & overflow counter", testBufferOverflowProtection);
-test("obs structured_log: service override & dual-format formatRecord", testServiceOverrideAndDualFormat);
+test("obs structured_log: level filtering short-circuit, per-level counters & reset", () => { try testLevelFilteringAndStats(); });
+test("obs structured_log: JSONL full types, trace correlation & RFC 8259 escaping", () => { try testJsonLinesTypesAndEscaping(); });
+test("obs structured_log: Logfmt smart quoting & trace correlation", () => { try testLogfmtSmartQuoting(); });
+test("obs structured_log: max 16 fields capacity & empty-key guards", () => { try testMaxFieldsAndEmptyKeyGuard(); });
+test("obs structured_log: buffer overflow protection & overflow counter", () => { try testBufferOverflowProtection(); });
+test("obs structured_log: service override & dual-format formatRecord", () => { try testServiceOverrideAndDualFormat(); });

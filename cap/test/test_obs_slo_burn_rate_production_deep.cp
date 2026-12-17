@@ -193,10 +193,10 @@ fn testInvalidConfigGuards()! {
 // Suite Registration
 // ============================================================================
 
-test("obs slo_burn_rate: healthy traffic returns ok with 0 burn rate & reset clears ring", testHealthyTrafficAndReset);
-test("obs slo_burn_rate: severe outage (1h+5m >= 14.4x) triggers page_critical_burn", testSevereOutageTriggersCriticalPage);
-test("obs slo_burn_rate: dual-window clears page_critical_burn immediately after 5 clean minutes", testDualWindowFastRecovery);
-test("obs slo_burn_rate: sustained 8x triggers page_high_burn & 2x triggers ticket_slow_burn", testHighBurnAndSlowBurnTiers);
-test("obs slo_burn_rate: min_samples_short_win suppresses cold-start low-traffic false alerts", testColdStartLowSampleGuard);
-test("obs slo_burn_rate: >360m time jump zeroes expired buckets & rejects stale events", testTimeJumpRingResetAndStaleRejection);
-test("obs slo_burn_rate: rejects invalid target_availability and non-monotonic burn thresholds", testInvalidConfigGuards);
+test("obs slo_burn_rate: healthy traffic returns ok with 0 burn rate & reset clears ring", () => { try testHealthyTrafficAndReset(); });
+test("obs slo_burn_rate: severe outage (1h+5m >= 14.4x) triggers page_critical_burn", () => { try testSevereOutageTriggersCriticalPage(); });
+test("obs slo_burn_rate: dual-window clears page_critical_burn immediately after 5 clean minutes", () => { try testDualWindowFastRecovery(); });
+test("obs slo_burn_rate: sustained 8x triggers page_high_burn & 2x triggers ticket_slow_burn", () => { try testHighBurnAndSlowBurnTiers(); });
+test("obs slo_burn_rate: min_samples_short_win suppresses cold-start low-traffic false alerts", () => { try testColdStartLowSampleGuard(); });
+test("obs slo_burn_rate: >360m time jump zeroes expired buckets & rejects stale events", () => { try testTimeJumpRingResetAndStaleRejection(); });
+test("obs slo_burn_rate: rejects invalid target_availability and non-monotonic burn thresholds", () => { try testInvalidConfigGuards(); });

@@ -62,10 +62,10 @@ pub struct BloomFilter {
     num_bits: usize,
     num_hashes: u32,
 
-    pub fn initWithRate(alloc: std.mem.Allocator, expected_items: usize, fp_rate: f64): FilterError!BloomFilter {
+    pub static fn initWithRate(alloc: std.mem.Allocator, expected_items: usize, fp_rate: f64): FilterError!BloomFilter {
         const params = try computeOptimalParams(expected_items, fp_rate);
         const num_words: usize = (params.bits + 63) / 64;
-        const words = alloc.alloc(u64, num_words) catch return FilterError.InvalidCapacity;
+        let words = alloc.alloc(u64, num_words) catch return FilterError.InvalidCapacity;
         @memset(words, 0);
         return BloomFilter{
             .words = words,
@@ -138,9 +138,9 @@ pub struct CountingBloomFilter {
     num_bits: usize,
     num_hashes: u32,
 
-    pub fn initWithRate(alloc: std.mem.Allocator, expected_items: usize, fp_rate: f64): FilterError!CountingBloomFilter {
+    pub static fn initWithRate(alloc: std.mem.Allocator, expected_items: usize, fp_rate: f64): FilterError!CountingBloomFilter {
         const params = try computeOptimalParams(expected_items, fp_rate);
-        const counters = alloc.alloc(u8, params.bits) catch return FilterError.InvalidCapacity;
+        let counters = alloc.alloc(u8, params.bits) catch return FilterError.InvalidCapacity;
         @memset(counters, 0);
         return CountingBloomFilter{
             .counters = counters,
@@ -289,21 +289,21 @@ pub struct CuckooFilter {
 
     pub fn insert(*_, item: []const u8): FilterError!void {
         const fp = cuckooFingerprint(item);
-        const i1 = cuckooIndexHash(item, _.num_buckets);
-        const i2 = cuckooAltIndex(i1, fp, _.num_buckets);
+        const idx1 = cuckooIndexHash(item, _.num_buckets);
+        const idx2 = cuckooAltIndex(idx1, fp, _.num_buckets);
 
-        if (_.insertIntoBucket(i1, fp)) {
+        if (_.insertIntoBucket(idx1, fp)) {
             _.item_count = _.item_count + 1;
             return;
         }
-        if (_.insertIntoBucket(i2, fp)) {
+        if (_.insertIntoBucket(idx2, fp)) {
             _.item_count = _.item_count + 1;
             return;
         }
 
-        let cur_idx: usize = i1;
+        let cur_idx: usize = idx1;
         if ((_.nextRand() & 1) == 1) {
-            cur_idx = i2;
+            cur_idx = idx2;
         }
         let cur_fp: u16 = fp;
 
@@ -327,12 +327,12 @@ pub struct CuckooFilter {
 
     pub fn contains(item: []const u8): bool {
         const fp = cuckooFingerprint(item);
-        const i1 = cuckooIndexHash(item, _.num_buckets);
-        const i2 = cuckooAltIndex(i1, fp, _.num_buckets);
+        const idx1 = cuckooIndexHash(item, _.num_buckets);
+        const idx2 = cuckooAltIndex(idx1, fp, _.num_buckets);
 
         let s: usize = 0;
         while (s < 4) {
-            if (_.buckets[i1].slots[s] == fp || _.buckets[i2].slots[s] == fp) {
+            if (_.buckets[idx1].slots[s] == fp || _.buckets[idx2].slots[s] == fp) {
                 return true;
             }
             s = s + 1;
@@ -342,18 +342,18 @@ pub struct CuckooFilter {
 
     pub fn remove(*_, item: []const u8): bool {
         const fp = cuckooFingerprint(item);
-        const i1 = cuckooIndexHash(item, _.num_buckets);
-        const i2 = cuckooAltIndex(i1, fp, _.num_buckets);
+        const idx1 = cuckooIndexHash(item, _.num_buckets);
+        const idx2 = cuckooAltIndex(idx1, fp, _.num_buckets);
 
         let s: usize = 0;
         while (s < 4) {
-            if (_.buckets[i1].slots[s] == fp) {
-                _.buckets[i1].slots[s] = 0;
+            if (_.buckets[idx1].slots[s] == fp) {
+                _.buckets[idx1].slots[s] = 0;
                 _.item_count = _.item_count - 1;
                 return true;
             }
-            if (_.buckets[i2].slots[s] == fp) {
-                _.buckets[i2].slots[s] = 0;
+            if (_.buckets[idx2].slots[s] == fp) {
+                _.buckets[idx2].slots[s] = 0;
                 _.item_count = _.item_count - 1;
                 return true;
             }

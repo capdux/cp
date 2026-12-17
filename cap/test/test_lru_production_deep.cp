@@ -6,7 +6,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { LruCache, LruStats, LruError } from "cap:db";
 
-test("1. basic put/get/peek eviction order: get refreshes LRU while peek does not") {
+test("1. basic put/get/peek eviction order: get refreshes LRU while peek does not", () => {
     const alloc = std.testing.allocator;
     let cache = LruCache<i32>.init(alloc, 3, 0)?;
     defer cache.deinit();
@@ -44,9 +44,9 @@ test("1. basic put/get/peek eviction order: get refreshes LRU while peek does no
     expect_eq(st1.hits, 1);
     expect_eq(st1.misses, 0);
     expect_eq(st1.evictions, 1);
-}
+});
 
-test("2. max_weight byte-weight limit multi-eviction and EntryTooLarge/InvalidWeight guards") {
+test("2. max_weight byte-weight limit multi-eviction and EntryTooLarge/InvalidWeight guards", () => {
     const alloc = std.testing.allocator;
     let cache = LruCache<i32>.init(alloc, 10, 100)?;
     defer cache.deinit();
@@ -87,9 +87,9 @@ test("2. max_weight byte-weight limit multi-eviction and EntryTooLarge/InvalidWe
     expect_eq(st.evictions, 2);
     expect_eq(st.current_weight, 100);
     expect_eq(st.max_weight, 100);
-}
+});
 
-test("3. deterministic now_ms TTL lazy expiration, purgeExpired and expirations stats") {
+test("3. deterministic now_ms TTL lazy expiration, purgeExpired and expirations stats", () => {
     const alloc = std.testing.allocator;
     let cache = LruCache<i32>.init(alloc, 8, 500)?;
     defer cache.deinit();
@@ -122,9 +122,9 @@ test("3. deterministic now_ms TTL lazy expiration, purgeExpired and expirations 
     expect_eq(st.expirations, 2);
     expect_eq(st.hits, 2);
     expect_eq(st.misses, 1);
-}
+});
 
-test("4. overwrite update, removeEntry, resize shrink eviction, InvalidCapacity and hitRate") {
+test("4. overwrite update, removeEntry, resize shrink eviction, InvalidCapacity and hitRate", () => {
     const alloc = std.testing.allocator;
 
     // InvalidCapacity guard
@@ -173,11 +173,11 @@ test("4. overwrite update, removeEntry, resize shrink eviction, InvalidCapacity 
     cache.clear();
     expect_eq(cache.isEmpty(), true);
     expect_eq(cache.currentWeight(), 0);
-}
+});
 
-test("5. cap.lru dynamic mounting and std.testing.allocator zero-leak verification") {
+test("5. cap.lru dynamic mounting and std.testing.allocator zero-leak verification", () => {
     const alloc = std.testing.allocator;
-    let cache = cap.db.LruCache<i64>.init(alloc, 2, 0)?;
+    let cache = cap.db.LruCache(i64).init(alloc, 2, 0)?;
     defer cache.deinit();
 
     cache.put("x", 10)?;
@@ -196,4 +196,4 @@ test("5. cap.lru dynamic mounting and std.testing.allocator zero-leak verificati
     cache.resize(1, 0)?;
     expect_eq(cache.len(), 1);
     expect_eq(cache.get("w", 50).?, 40);
-}
+});

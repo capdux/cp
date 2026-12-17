@@ -162,7 +162,7 @@ pub fn findGaps(
     }
 
     let clip_s: []IntervalSpan = clipped[0..clip_cnt];
-    const merged_cnt: usize = coalesceIntervals(*clip_s, clip_cnt, true) ?? 0;
+    const merged_cnt: usize = coalesceIntervals(clip_s, clip_cnt, true) ?? 0;
 
     let cursor: i64 = window_start;
     let m: usize = 0;
@@ -323,7 +323,7 @@ pub struct AugmentedIntervalTree {
             sorted[i] = _.nodes[i].span;
         }
         let sorted_s: []IntervalSpan = sorted[0.._.count];
-        sortSpansAsc(*sorted_s, _.count);
+        sortSpansAsc(sorted_s, _.count);
 
         _.min_start = sorted[0].start;
         _.max_end = sorted[0].end;

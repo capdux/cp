@@ -235,9 +235,9 @@ fn testNanInfAndInvalidConfigGuards()! {
 // Test Runner Registration
 // ============================================================================
 
-test("obs/anomaly_detector: warmup silence & Welford mean/stddev accuracy", testWarmupAndWelfordAccuracy);
-test("obs/anomaly_detector: single-point glitch debounce & outlier-resistant baseline", testSingleGlitchDebounceAndBaselineProtection);
-test("obs/anomaly_detector: consecutive breaches -> AlertFired -> cooldown -> re-alert", testAlertEscalationCooldownAndReAlert);
-test("obs/anomaly_detector: constant zero-variance series protection", testConstantZeroVarianceProtection);
-test("obs/anomaly_detector: two-sided downward drop detection & clean reset", testDownwardDropAndReset);
-test("obs/anomaly_detector: NaN/Inf sample & invalid config defensive guards", testNanInfAndInvalidConfigGuards);
+test("obs/anomaly_detector: warmup silence & Welford mean/stddev accuracy", () => { try testWarmupAndWelfordAccuracy(); });
+test("obs/anomaly_detector: single-point glitch debounce & outlier-resistant baseline", () => { try testSingleGlitchDebounceAndBaselineProtection(); });
+test("obs/anomaly_detector: consecutive breaches -> AlertFired -> cooldown -> re-alert", () => { try testAlertEscalationCooldownAndReAlert(); });
+test("obs/anomaly_detector: constant zero-variance series protection", () => { try testConstantZeroVarianceProtection(); });
+test("obs/anomaly_detector: two-sided downward drop detection & clean reset", () => { try testDownwardDropAndReset(); });
+test("obs/anomaly_detector: NaN/Inf sample & invalid config defensive guards", () => { try testNanInfAndInvalidConfigGuards(); });

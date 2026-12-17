@@ -128,3 +128,10 @@
 ### 修改 (Changed — 2026-12-18 Batch 19)
 - `lib/css/`（16 文件：`border,borderimage,container,counter,effects,geometry,gradient,index,liststyle,media,sizing,supports,svg,tailwind,transform,units`）与 26 个 `test_css_*_production_deep.cp`：修复值传递 `_.*`、`@intFromFloat`、`@divTrunc`/`@rem`、`liststyle` 导出遮蔽、`media.cp` 无效媒体类型与 `transform.cp` 单位错误分类，CSS 深度套件 **59/59 PASS**（原 27/59）。
 - `lib/dns/{caa,srv}.cp`、`lib/net/{quic,retry,streamMux}.cp`、`lib/pack/{tar_,zip_,zstdDecode}.cp` 与 20 个 `test_{dns,net,grpc,quic,pack,lz4,tar,zstd}_*_production_deep.cp`：修复 `zstdDecode.cp` 多帧拼接解压缓冲重试、`net/retry.cp` IEEE-754 精度容差、`dns/caa.cp` SIMD 向量比较、`quic`/`zip_` 值类型 `struct`，DNS/Net/gRPC/QUIC/Pack 深度套件 **31/31 PASS**（原 8/31）。
+
+### 新增 (Added — 2026-12-18 Batch 20)
+- `cap/test/testCpcVectorAndParentShadow.cp`：新增 `cpc` 3 项共性代码生成修复永久回归测试（4/4 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 20)
+- `cpc/src/codegen/{actor.rs,expr/control.rs,expr/ops.rs,types/infer_cp.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：CPS 尾声捕获 `|p|` 改 `|__cp_parent|` 消除变量遮蔽、`@Vector` `!=` 走原生向量比较、`cp_cast_int` 支持浮点操作数 `@intFromFloat`。
+- `lib/ds/{augInterval,ringhash,trie_radix_}.cp`、`lib/text/codeOutline.cp`、`lib/db/{index,bloomCuckoo,roaring}.cp` 与 15 个 `test_{obs,text,ds,bloom,ring,lru,trie}_*_production_deep.cp`：修复 `lib/db` 原始 `@import("./*.cp")`、`bloomCuckoo`/`roaring` Zig 0.17 适配与 4 个 DS/Text 缺陷，Obs/Text/DS 深度套件 **27/27 PASS**（原 12/27）。

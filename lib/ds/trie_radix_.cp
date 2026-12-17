@@ -10,6 +10,12 @@ export struct PrefixMatch<V> {
     value: V,
 }
 
+export struct RadixNode<V> {
+    edge: []u8,
+    value: V?,
+    children: std.ArrayList(*RadixNode<V>),
+}
+
 fn commonPrefixLen(a: []const u8, b: []const u8) -> usize {
     const limit = if (a.len < b.len) a.len else b.len;
     let i: usize = 0;
@@ -23,30 +29,24 @@ fn commonPrefixLen(a: []const u8, b: []const u8) -> usize {
 }
 
 export struct RadixTree<V> {
-    struct Node {
-        edge: []u8,
-        value: V?,
-        children: std.ArrayList(*Node),
-    }
-
     alloc: std.mem.Allocator,
-    root: *Node,
+    root: *RadixNode<V>,
     count: usize,
 
-    static fn createNode(alloc: std.mem.Allocator, edge: []const u8) -> !*Node {
+    static fn createNode(alloc: std.mem.Allocator, edge: []const u8) -> !*RadixNode<V> {
         const copied_edge = try alloc.dupe(u8, edge);
         errdefer alloc.free(copied_edge);
-        const init_val = Node{
+        const init_val = RadixNode<V>{
             .edge = copied_edge,
             .value = null,
             .children = .empty,
         };
-        let node = try alloc.create(Node);
+        let node = try alloc.create(RadixNode(V));
         node.* = init_val;
         return node;
     }
 
-    static fn destroySubtree(alloc: std.mem.Allocator, node: *Node) {
+    static fn destroySubtree(alloc: std.mem.Allocator, node: *RadixNode<V>) {
         for (child of node.children.items) {
             destroySubtree(alloc, child);
         }
@@ -57,7 +57,7 @@ export struct RadixTree<V> {
         alloc.destroy(node);
     }
 
-    static fn findChildIndex(node: *Node, first_byte: u8) -> usize? {
+    static fn findChildIndex(node: *RadixNode<V>, first_byte: u8) -> usize? {
         let i: usize = 0;
         while (i < node.children.items.len) {
             const child = node.children.items[i];
@@ -71,7 +71,7 @@ export struct RadixTree<V> {
 
     static fn collectKeys(
         alloc: std.mem.Allocator,
-        node: *Node,
+        node: *RadixNode<V>,
         buf: *std.ArrayList(u8),
         out: *std.ArrayList(StrSlice),
     ) -> !void {
@@ -106,7 +106,7 @@ export struct RadixTree<V> {
     }
 
     pub fn insert(*_, key: []const u8, val: V) -> !V? {
-        let curr: *Node = _.root;
+        let curr: *RadixNode<V> = _.root;
         let rem: []const u8 = key;
 
         while (true) {
@@ -178,7 +178,7 @@ export struct RadixTree<V> {
     }
 
     pub fn get(key: []const u8) -> V? {
-        let curr: *Node = _.root;
+        let curr: *RadixNode<V> = _.root;
         let rem: []const u8 = key;
 
         while (true) {
@@ -202,7 +202,7 @@ export struct RadixTree<V> {
     }
 
     pub fn longestPrefixMatch(query: []const u8) -> PrefixMatch<V>? {
-        let curr: *Node = _.root;
+        let curr: *RadixNode<V> = _.root;
         let matched_len: usize = 0;
         let best: PrefixMatch<V>? = null;
 
@@ -240,7 +240,7 @@ export struct RadixTree<V> {
         return best;
     }
 
-    fn removeAt(*_, node: *Node, rem: []const u8) -> V? {
+    fn removeAt(*_, node: *RadixNode<V>, rem: []const u8) -> V? {
         if (rem.len == 0) {
             const old = node.value;
             if (old == null) {
@@ -304,7 +304,7 @@ export struct RadixTree<V> {
     }
 
     pub fn keysWithPrefix(alloc: std.mem.Allocator, prefix: []const u8) -> ![]StrSlice {
-        let curr: *Node = _.root;
+        let curr: *RadixNode<V> = _.root;
         let buf = std.ArrayList(u8).empty;
         errdefer buf.deinit(alloc);
 

@@ -639,7 +639,7 @@ impl Codegen {
                         if !matches!(b.body.last(), Some(Stmt::Return(_))) {
                             writeln!(
                                 lambda_output,
-                                "    if (ctx._parent) |p| {{ schedule(ctx._parent_fn.?, p); }}\n    return;"
+                                "    if (ctx._parent) |__cp_parent| {{ schedule(ctx._parent_fn.?, __cp_parent); }}\n    return;"
                             )
                             .unwrap();
                         }
@@ -670,12 +670,12 @@ impl Codegen {
                             let ec = lambda_gen.generate_expr(e);
                             if is_assign_expr {
                                 lambda_gen.write_to_case(&format!(
-                                    "{}; const __ret_val = {{}}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
+                                    "{}; const __ret_val = {{}}; if (ctx._parent) |__cp_parent| {{ const base: *BaseContext = @ptrCast(@alignCast(__cp_parent)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, __cp_parent); }} return;",
                                     ec
                                 ));
                             } else {
                                 lambda_gen.write_to_case(&format!(
-                                    "const __ret_val = {}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
+                                    "const __ret_val = {}; if (ctx._parent) |__cp_parent| {{ const base: *BaseContext = @ptrCast(@alignCast(__cp_parent)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, __cp_parent); }} return;",
                                     ec
                                 ));
                             }

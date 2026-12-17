@@ -287,9 +287,9 @@ fn testBoundaryAndInvalidInputGuards()! {
     expect_eq(cms_a.mergeFrom(cms_seed), false); // seed mismatch
 }
 
-test("ds heavy_hitter: Space-Saving Zipf skewed stream & error bound invariants", testSpaceSavingZipfAndErrorBounds);
-test("ds heavy_hitter: Space-Saving tie-breaking, lookup, guaranteed lower bound & reset", testSpaceSavingTieBreakLookupAndReset);
-test("ds heavy_hitter: Conservative-Update CMS accuracy on skewed stream", testConservativeCmsAccuracy);
-test("ds heavy_hitter: Conservative-Update CMS distributed shard mergeFrom", testConservativeCmsShardMerge);
-test("ds heavy_hitter: Conservative-Update CMS sliding-window decayHalf & reset", testConservativeCmsDecayAndReset);
-test("ds heavy_hitter: boundary & invalid input guards", testBoundaryAndInvalidInputGuards);
+test("ds heavy_hitter: Space-Saving Zipf skewed stream & error bound invariants", () => { try testSpaceSavingZipfAndErrorBounds(); });
+test("ds heavy_hitter: Space-Saving tie-breaking, lookup, guaranteed lower bound & reset", () => { try testSpaceSavingTieBreakLookupAndReset(); });
+test("ds heavy_hitter: Conservative-Update CMS accuracy on skewed stream", () => { try testConservativeCmsAccuracy(); });
+test("ds heavy_hitter: Conservative-Update CMS distributed shard mergeFrom", () => { try testConservativeCmsShardMerge(); });
+test("ds heavy_hitter: Conservative-Update CMS sliding-window decayHalf & reset", () => { try testConservativeCmsDecayAndReset(); });
+test("ds heavy_hitter: boundary & invalid input guards", () => { try testBoundaryAndInvalidInputGuards(); });

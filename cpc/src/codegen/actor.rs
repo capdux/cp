@@ -1526,7 +1526,7 @@ impl Codegen {
             } else {
                 writeln!(
                     case_str,
-                    "{}    if (ctx._parent) |p| {{ schedule(ctx._parent_fn.?, p); }} return;",
+                    "{}    if (ctx._parent) |__cp_parent| {{ schedule(ctx._parent_fn.?, __cp_parent); }} return;",
                     indent
                 )
                 .unwrap();

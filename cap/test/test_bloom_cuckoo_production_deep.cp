@@ -5,7 +5,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { BloomFilter, CountingBloomFilter, CuckooFilter, FilterError } from "cap:db";
 
-test "BloomFilter optimal bit/hash params, 5000 keys zero FN and FP < 2%" {
+test("BloomFilter optimal bit/hash params, 5000 keys zero FN and FP < 2%", () => {
     const alloc = std.testing.allocator;
     let bf = try BloomFilter.initWithRate(alloc, 5000, 0.01);
     defer bf.deinit(alloc);
@@ -40,9 +40,9 @@ test "BloomFilter optimal bit/hash params, 5000 keys zero FN and FP < 2%" {
         i = i + 1;
     }
     expect_eq(fp < 100, true);
-}
+});
 
-test "CountingBloomFilter insert/remove without deleting other keys and saturation" {
+test("CountingBloomFilter insert/remove without deleting other keys and saturation", () => {
     const alloc = std.testing.allocator;
     let cbf = try CountingBloomFilter.initWithRate(alloc, 1024, 0.01);
     defer cbf.deinit(alloc);
@@ -71,9 +71,9 @@ test "CountingBloomFilter insert/remove without deleting other keys and saturati
     cbf.clear();
     expect_eq(cbf.contains("alpha"), false);
     expect_eq(cbf.contains("hot-key"), false);
-}
+});
 
-test "CuckooFilter insert, contains, remove, and FilterFull on overload" {
+test("CuckooFilter insert, contains, remove, and FilterFull on overload", () => {
     const alloc = std.testing.allocator;
     let cf = try CuckooFilter.init(alloc, 32);
     defer cf.deinit(alloc);
@@ -109,9 +109,9 @@ test "CuckooFilter insert, contains, remove, and FilterFull on overload" {
         i = i + 1;
     }
     expect_eq(saw_full, true);
-}
+});
 
-test "BloomFilter merge union, incompatible error, and clear" {
+test("BloomFilter merge union, incompatible error, and clear", () => {
     const alloc = std.testing.allocator;
     let a = try BloomFilter.initWithRate(alloc, 1000, 0.01);
     defer a.deinit(alloc);
@@ -137,14 +137,14 @@ test "BloomFilter merge union, incompatible error, and clear" {
     a.clear();
     expect_eq(a.contains("left-only"), false);
     expect_eq(a.contains("right-only"), false);
-}
+});
 
-test "cap.bloom_cuckoo dynamic mount and error validation" {
+test("cap.bloom_cuckoo dynamic mount and error validation", () => {
     const alloc = std.testing.allocator;
     const mod = cap.db;
 
     let invalid_cap = false;
-    if (f := mod.BloomFilter.initWithRate(alloc, 0, 0.01)) {
+    if (f := (mod.BloomFilter.initWithRate(alloc, 0, 0.01) catch null)) {
         f.deinit(alloc);
     } else {
         invalid_cap = true;
@@ -152,7 +152,7 @@ test "cap.bloom_cuckoo dynamic mount and error validation" {
     expect_eq(invalid_cap, true);
 
     let invalid_fp = false;
-    if (f := mod.BloomFilter.initWithRate(alloc, 100, 1.5)) {
+    if (f := (mod.BloomFilter.initWithRate(alloc, 100, 1.5) catch null)) {
         f.deinit(alloc);
     } else {
         invalid_fp = true;
@@ -163,4 +163,4 @@ test "cap.bloom_cuckoo dynamic mount and error validation" {
     defer cf.deinit(alloc);
     try cf.insert("dyn-mounted");
     expect_eq(cf.contains("dyn-mounted"), true);
-}
+});

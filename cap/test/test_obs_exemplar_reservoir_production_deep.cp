@@ -1,4 +1,5 @@
 // Production Deep Test Suite for cap:obs Exemplar Reservoir (lib/obs/exemplar_reservoir.cp)
+const std = @import("std");
 import { test, expect_eq, expect_true } from "cap:test";
 import {
     EXEMPLAR_MAX_RESERVOIR_SLOTS,
@@ -48,7 +49,7 @@ test("exemplar_reservoir: AlignedHistogramBucket binary-search alignment & P99 t
     expect_eq(res.stats().occupied_exemplars, 2 as usize);
     let out: [8]ExemplarRecord = [ExemplarRecord{}; 8];
     let out_s: []ExemplarRecord = out[0..];
-    const n = res.collectAndReset(*out_s);
+    const n = res.collectAndReset(out_s);
     expect_eq(n, 2 as usize);
     // Bucket 0 kept the latest fast trace (i = 99 -> trace_id_lo = 199)
     expect_eq(out[0].bucket_idx, 0 as u16);
@@ -81,8 +82,8 @@ test("exemplar_reservoir: SimpleFixedSize deterministic SplitMix64 Algorithm R s
     let out2: [4]ExemplarRecord = [ExemplarRecord{}; 4];
     let out1_s: []ExemplarRecord = out1[0..];
     let out2_s: []ExemplarRecord = out2[0..];
-    const n1 = r1.collectAndReset(*out1_s);
-    const n2 = r2.collectAndReset(*out2_s);
+    const n1 = r1.collectAndReset(out1_s);
+    const n2 = r2.collectAndReset(out2_s);
     expect_eq(n1, 4 as usize);
     expect_eq(n2, 4 as usize);
 
@@ -144,14 +145,14 @@ test("exemplar_reservoir: time-window evictOlderThan & collectAndReset scrape cy
     // Collect remaining exemplar & verify reservoir resets while histogram counts stay
     let out: [4]ExemplarRecord = [ExemplarRecord{}; 4];
     let out_s: []ExemplarRecord = out[0..];
-    const n = res.collectAndReset(*out_s);
+    const n = res.collectAndReset(out_s);
     expect_eq(n, 1 as usize);
     expect_eq(out[0].trace_id_lo, 30 as u64);
     expect_eq(res.stats().occupied_exemplars, 0 as usize);
     expect_eq(res.stats().total_observations, 3 as u64);
 
     // Second collect yields 0
-    expect_eq(res.collectAndReset(*out_s), 0 as usize);
+    expect_eq(res.collectAndReset(out_s), 0 as usize);
 });
 
 // ============================================================================
@@ -171,7 +172,7 @@ test("exemplar_reservoir: OpenMetrics 1.0 text formatting & buffer overflow guar
 
     let buf: [128]u8 = [0; 128];
     let buf_s: []u8 = buf[0..];
-    if (written := formatExemplarOpenMetrics(ex, *buf_s)) {
+    if (written := formatExemplarOpenMetrics(ex, buf_s)) {
         const expected = "# {trace_id=\"0123456789abcdeffedcba9876543210\",span_id=\"0011223344556677\"} 0.425 1700000001.250";
         expect_true(bytesEq(buf[0..written], expected));
     } else {
@@ -181,11 +182,11 @@ test("exemplar_reservoir: OpenMetrics 1.0 text formatting & buffer overflow guar
     // Undersized buffer returns null safely
     let tiny: [32]u8 = [0; 32];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatExemplarOpenMetrics(ex, *tiny_s) == null);
+    expect_true(formatExemplarOpenMetrics(ex, tiny_s) == null);
 
     // Unoccupied exemplar returns null
     const empty_ex = ExemplarRecord{};
-    expect_true(formatExemplarOpenMetrics(empty_ex, *buf_s) == null);
+    expect_true(formatExemplarOpenMetrics(empty_ex, buf_s) == null);
 });
 
 // ============================================================================
@@ -212,7 +213,7 @@ test("exemplar_reservoir: per-bucket summary & small collect buffer guard", fn()
     // Small output buffer (len=1) safely writes 1 without overflow and resets reservoir
     let small_out: [1]ExemplarRecord = [ExemplarRecord{}; 1];
     let small_s: []ExemplarRecord = small_out[0..];
-    expect_eq(res.collectAndReset(*small_s), 1 as usize);
+    expect_eq(res.collectAndReset(small_s), 1 as usize);
     expect_eq(res.stats().occupied_exemplars, 0 as usize);
 });
 
@@ -223,7 +224,7 @@ test("exemplar_reservoir: strict boundary guards (bounds, NaN/Inf, invalid reser
     const empty_b: [0]f64 = [];
     const non_mono: [3]f64 = [0.1, 0.5, 0.5]; // duplicate bound -> not strictly increasing
     const dec_b: [2]f64 = [1.0, 0.5];
-    const nan_b: [2]f64 = [0.1, 0.0 / 0.0];
+    const nan_b: [2]f64 = [0.1, std.math.nan(f64)];
 
     expect_true(AlignedHistogramExemplarReservoir.initAligned(empty_b[0..], true) == null);
     expect_true(AlignedHistogramExemplarReservoir.initAligned(non_mono[0..], true) == null);
@@ -235,9 +236,9 @@ test("exemplar_reservoir: strict boundary guards (bounds, NaN/Inf, invalid reser
     expect_true(AlignedHistogramExemplarReservoir.initSimpleFixed(good_b[0..], EXEMPLAR_MAX_RESERVOIR_SLOTS + 1, 1, true) == null);
 
     let res = AlignedHistogramExemplarReservoir.initAligned(good_b[0..], true) ?? return;
-    expect_true(!res.observe(0.0 / 0.0, 100, 1, 1, 1, EXEMPLAR_FLAG_SAMPLED));
-    expect_true(!res.observe(1.0 / 0.0, 101, 1, 1, 1, EXEMPLAR_FLAG_SAMPLED));
-    expect_true(!res.observe(-1.0 / 0.0, 102, 1, 1, 1, EXEMPLAR_FLAG_SAMPLED));
+    expect_true(!res.observe(std.math.nan(f64), 100, 1, 1, 1, EXEMPLAR_FLAG_SAMPLED));
+    expect_true(!res.observe(std.math.inf(f64), 101, 1, 1, 1, EXEMPLAR_FLAG_SAMPLED));
+    expect_true(!res.observe(-std.math.inf(f64), 102, 1, 1, 1, EXEMPLAR_FLAG_SAMPLED));
     expect_eq(res.stats().rejected_invalid, 3 as u64);
     expect_eq(res.stats().total_observations, 0 as u64);
 });

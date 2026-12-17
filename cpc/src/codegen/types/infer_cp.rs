@@ -1412,6 +1412,21 @@ impl Codegen {
                 }
                 None
             }
+            Expr::Builtin(call) => {
+                if call.name == "@as" && !call.args.is_empty() {
+                    match &call.args[0] {
+                        Expr::TypeVal { ty, .. } => return Some(ty.clone()),
+                        Expr::Builtin(inner) if inner.name == "@Vector" => {
+                            return Some(Type::Ref(Ident {
+                                span: call.span,
+                                sym: "@Vector(...)".to_string(),
+                            }));
+                        }
+                        _ => {}
+                    }
+                }
+                None
+            }
             _ => None,
         }
     }

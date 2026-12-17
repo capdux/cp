@@ -13,7 +13,7 @@ fn containsKey(keys: []StrSlice, target: []const u8) -> bool {
     return false;
 }
 
-test "radix tree split insert overwrite and exact get" {
+test("radix tree split insert overwrite and exact get", () => {
     const alloc = std.testing.allocator;
     let tree = try RadixTree<i32>.init(alloc);
     defer tree.deinit();
@@ -44,9 +44,9 @@ test "radix tree split insert overwrite and exact get" {
     expect_eq(tree.get("rubicundus").?, 7);
     expect_eq(tree.get("roma") == null, true);
     expect_eq(tree.get("unknown") == null, true);
-}
+});
 
-test "radix tree longestPrefixMatch routing scenario" {
+test("radix tree longestPrefixMatch routing scenario", () => {
     const alloc = std.testing.allocator;
     let tree = try RadixTree<u32>.init(alloc);
     defer tree.deinit();
@@ -79,9 +79,9 @@ test "radix tree longestPrefixMatch routing scenario" {
 
     const m5 = tree.longestPrefixMatch("other");
     expect_eq(m5 == null, true);
-}
+});
 
-test "radix tree keysWithPrefix returns all matching keys" {
+test("radix tree keysWithPrefix returns all matching keys", () => {
     const alloc = std.testing.allocator;
     let tree = try RadixTree<u32>.init(alloc);
     defer tree.deinit();
@@ -117,9 +117,9 @@ test "radix tree keysWithPrefix returns all matching keys" {
     const empty_keys = try tree.keysWithPrefix(alloc, "none.");
     defer alloc.free(empty_keys);
     expect_eq(empty_keys.len, 0);
-}
+});
 
-test "radix tree remove merges single child compressed edge" {
+test("radix tree remove merges single child compressed edge", () => {
     const alloc = std.testing.allocator;
     let tree = try RadixTree<i32>.init(alloc);
     defer tree.deinit();
@@ -150,9 +150,9 @@ test "radix tree remove merges single child compressed edge" {
     expect_eq(tree.get("teammate").?, 50);
     expect_eq(tree.get("test").?, 10);
     expect_eq(tree.remove("nonexistent") == null, true);
-}
+});
 
-test "cap.trie_radix dynamic mount and zero leak verification" {
+test("cap.trie_radix dynamic mount and zero leak verification", () => {
     const alloc = std.testing.allocator;
     let tree = try RadixTree<u64>.init(alloc);
     defer tree.deinit();
@@ -175,4 +175,4 @@ test "cap.trie_radix dynamic mount and zero leak verification" {
     expect_eq(tree.remove("").?, 999);
     expect_eq(tree.len(), 1);
     expect_eq(tree.get("alphabet").?, 222);
-}
+});

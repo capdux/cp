@@ -140,7 +140,7 @@ pub struct ConsistentRing {
         let read_idx: usize = 0;
         while (read_idx < _.vnodes.items.len) : (read_idx += 1) {
             const v = _.vnodes.items[read_idx];
-            if (v.node_id.ptr != removed.id.ptr) {
+            if (!std.mem.eql(u8, v.node_id, removed.id)) {
                 _.vnodes.items[write_idx] = v;
                 write_idx += 1;
             }
@@ -197,7 +197,7 @@ pub struct ConsistentRing {
             let seen = false;
             let k: usize = 0;
             while (k < found) : (k += 1) {
-                if (res[k].ptr == candidate.ptr) {
+                if (std.mem.eql(u8, res[k], candidate)) {
                     seen = true;
                     break;
                 }

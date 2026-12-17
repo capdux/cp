@@ -47,7 +47,7 @@ fn formatKey(buf: []u8, prefix: string, num: usize): []const u8 {
     return buf[0..pos];
 }
 
-test("cap:ringhash - ConsistentRing uniform distribution, weights & low migration on add/remove") {
+test("cap:ringhash - ConsistentRing uniform distribution, weights & low migration on add/remove", () => {
     const alloc = std.heap.page_allocator;
     let ring = ConsistentRing.init(alloc, 150) catch unreachable;
     defer ring.deinit();
@@ -129,9 +129,9 @@ test("cap:ringhash - ConsistentRing uniform distribution, weights & low migratio
         }
     }
     expect_eq(heavy_hits > light_hits * 2, true);
-}
+});
 
-test("cap:ringhash - getReplicas strict physical node deduplication") {
+test("cap:ringhash - getReplicas strict physical node deduplication", () => {
     const alloc = std.heap.page_allocator;
     let ring = ConsistentRing.init(alloc, 64) catch unreachable;
     defer ring.deinit();
@@ -159,9 +159,9 @@ test("cap:ringhash - getReplicas strict physical node deduplication") {
     const zero_reps = ring.getReplicas(alloc, "obj:0", 0) catch unreachable;
     defer alloc.free(zero_reps);
     expect_eq(zero_reps.len, 0);
-}
+});
 
-test("cap:ringhash - jumpConsistentHash zero-migration monotonicity & uniform buckets") {
+test("cap:ringhash - jumpConsistentHash zero-migration monotonicity & uniform buckets", () => {
     let buckets: [10]usize = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let moved_to_new: usize = 0;
 
@@ -191,9 +191,9 @@ test("cap:ringhash - jumpConsistentHash zero-migration monotonicity & uniform bu
     // Monotonic migration fraction ~1/11 (~909 keys, within [750, 1100]).
     expect_eq(moved_to_new >= 750, true);
     expect_eq(moved_to_new <= 1100, true);
-}
+});
 
-test("cap:ringhash - RendezvousHasher HRW determinism, weight skew & error interception") {
+test("cap:ringhash - RendezvousHasher HRW determinism, weight skew & error interception", () => {
     const alloc = std.heap.page_allocator;
     let hrw = RendezvousHasher.init(alloc);
     defer hrw.deinit();
@@ -280,9 +280,9 @@ test("cap:ringhash - RendezvousHasher HRW determinism, weight skew & error inter
         }
     }
     expect_eq(p_hits > 1400, true);
-}
+});
 
-test("cap:ringhash - dynamic cap.ringhash mounting & std.testing.allocator zero-leak") {
+test("cap:ringhash - dynamic cap.ringhash mounting & std.testing.allocator zero-leak", () => {
     const t_alloc = std.testing.allocator;
 
     let ring = cap.ds.ConsistentRing.init(t_alloc, 32) catch unreachable;
@@ -309,4 +309,4 @@ test("cap:ringhash - dynamic cap.ringhash mounting & std.testing.allocator zero-
 
     const j = cap.ds.jumpConsistentHash(0xdeadbeefcafebabe, 8) catch unreachable;
     expect_eq(j < 8, true);
-}
+});

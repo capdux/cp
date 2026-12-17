@@ -112,7 +112,7 @@ pub const BitsetContainer = struct {
     card: u32,
 
     pub static fn init(alloc: std.mem.Allocator): !BitsetContainer {
-        const words = try alloc.create([BITSET_WORDS]u64);
+        let words = try alloc.create([BITSET_WORDS]u64);
         let i: usize = 0;
         while (i < BITSET_WORDS) {
             words[i] = 0;
@@ -126,7 +126,7 @@ pub const BitsetContainer = struct {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !BitsetContainer {
-        const words = try alloc.create([BITSET_WORDS]u64);
+        let words = try alloc.create([BITSET_WORDS]u64);
         let i: usize = 0;
         while (i < BITSET_WORDS) {
             words[i] = _.words[i];

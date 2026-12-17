@@ -98,3 +98,8 @@
 
 - **思路**：两路并行子智能体全量清扫 CSS（面向 CapSurf）与 DNS/Net/gRPC/QUIC/Pack（面向 Capdux/CapClaw/CapSurf）共 90 个深度回归套件，修复 24 个标准库真实缺陷（含 `zstdDecode.cp` 多帧拼接解压与 `net/retry.cp` 浮点精度门禁），并提炼 3 个共性 `cpc` 缺陷转入 Batch 20 根治。
 - **验证**：CSS **59/59 PASS** + DNS/Net/gRPC/QUIC/Pack **31/31 PASS** = **90/90 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 20) — `cpc` 3 项共性缺陷根治 & Obs/Text/DS (27/27) 全绿
+
+- **思路**：从编译器源头根治 CPS `|p|` 遮蔽、SIMD `@Vector !=` 标量化与 `cp_cast_int` 浮点崩溃三项高频缺陷；同步清扫 Obs/Text/DS 27 个深度套件并顺手修复 `lib/db/{index,bloomCuckoo,roaring}.cp`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcVectorAndParentShadow.cp` **4/4 PASS**，Obs/Text/DS 深度矩阵 **27/27 PASS**，已提交推送。
