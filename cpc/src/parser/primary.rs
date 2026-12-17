@@ -1377,31 +1377,31 @@ impl<'a> Parser<'a> {
             }
             Token::Fn => {
                 let params = self.parse_params()?;
-                let mut _return_type = None;
+                let mut return_type = None;
                 if self.peek() == Some(&Token::Bang) {
                     self.bump()?;
                     if self.is_error_type_rhs_start() {
                         let err = self.parse_error_type_rhs()?;
-                        _return_type = Some(Type::ResultType {
+                        return_type = Some(Type::ResultType {
                             ok: Box::new(Type::Void),
                             err,
                         });
                     } else {
-                        _return_type = Some(Type::ErrorUnion(Box::new(Type::Void)));
+                        return_type = Some(Type::ErrorUnion(Box::new(Type::Void)));
                     }
                 } else if self.peek() == Some(&Token::Colon) || self.peek() == Some(&Token::Arrow) {
                     self.bump()?;
-                    _return_type = Some(self.parse_type()?);
+                    return_type = Some(self.parse_type()?);
                 } else if self.peek().map(Self::is_type_start).unwrap_or(false)
                     && self.peek() != Some(&Token::LBrace)
                     && self.peek() != Some(&Token::Semicolon)
                 {
-                    _return_type = Some(self.parse_type()?);
+                    return_type = Some(self.parse_type()?);
                 }
 
                 if self.peek() != Some(&Token::LBrace) {
                     let end_idx = self.peek_span().start;
-                    if let Some(ret_ty) = _return_type {
+                    if let Some(ret_ty) = return_type {
                         let param_types: Vec<Type> = params.into_iter().map(|p| p.ty).collect();
                         return Ok(Expr::TypeVal {
                             span: Span {
@@ -1433,6 +1433,7 @@ impl<'a> Parser<'a> {
                     },
                     is_async: false,
                     params: pat_params,
+                    return_type,
                     body: Box::new(body),
                 })))
             }
@@ -1449,6 +1450,13 @@ impl<'a> Parser<'a> {
 
                 // Try parsing as arrow function parameters
                 if let Ok(params) = self.parse_arrow_params() {
+                    let mut return_type = None;
+                    if self.peek() == Some(&Token::Colon) {
+                        self.bump()?;
+                        if let Ok(rt) = self.parse_type() {
+                            return_type = Some(rt);
+                        }
+                    }
                     if self.peek() == Some(&Token::FatArrow) {
                         self.bump()?;
                         let body = if self.peek() == Some(&Token::LBrace) {
@@ -1463,6 +1471,7 @@ impl<'a> Parser<'a> {
                             },
                             is_async: false,
                             params,
+                            return_type,
                             body: Box::new(body),
                         })));
                     }
@@ -1481,23 +1490,23 @@ impl<'a> Parser<'a> {
                 if self.peek() == Some(&Token::Fn) {
                     self.bump()?;
                     let params = self.parse_params()?;
-                    let mut _return_type = None;
+                    let mut return_type = None;
                     if self.peek() == Some(&Token::Bang) {
                         self.bump()?;
                         if self.is_error_type_rhs_start() {
                             let err = self.parse_error_type_rhs()?;
-                            _return_type = Some(Type::ResultType {
+                            return_type = Some(Type::ResultType {
                                 ok: Box::new(Type::Void),
                                 err,
                             });
                         } else {
-                            _return_type = Some(Type::ErrorUnion(Box::new(Type::Void)));
+                            return_type = Some(Type::ErrorUnion(Box::new(Type::Void)));
                         }
                     } else if self.peek() == Some(&Token::Colon)
                         || self.peek() == Some(&Token::Arrow)
                     {
                         self.bump()?;
-                        _return_type = Some(self.parse_type()?);
+                        return_type = Some(self.parse_type()?);
                     }
                     let body = ArrowBody::Block(self.parse_block_stmt()?);
                     let pat_params = params
@@ -1511,11 +1520,17 @@ impl<'a> Parser<'a> {
                         },
                         is_async: true,
                         params: pat_params,
+                        return_type,
                         body: Box::new(body),
                     })))
                 } else if self.peek() == Some(&Token::LParen) {
                     self.bump()?;
                     let params = self.parse_arrow_params()?;
+                    let mut return_type = None;
+                    if self.peek() == Some(&Token::Colon) {
+                        self.bump()?;
+                        return_type = Some(self.parse_type()?);
+                    }
                     self.expect(Token::FatArrow)?;
                     let body = if self.peek() == Some(&Token::LBrace) {
                         ArrowBody::Block(self.parse_block_stmt()?)
@@ -1529,6 +1544,7 @@ impl<'a> Parser<'a> {
                         },
                         is_async: true,
                         params,
+                        return_type,
                         body: Box::new(body),
                     })))
                 } else {
@@ -1546,6 +1562,7 @@ impl<'a> Parser<'a> {
                         },
                         is_async: true,
                         params: vec![Pattern::Ident(ident)],
+                        return_type: None,
                         body: Box::new(body),
                     })))
                 }

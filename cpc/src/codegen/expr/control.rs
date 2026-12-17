@@ -520,6 +520,7 @@ impl Codegen {
                 lambda_gen.is_state_machine = true;
                 lambda_gen.current_fn_is_async = true;
                 lambda_gen.current_zig_fn_name = lambda_name.clone();
+                lambda_gen.current_fn_ret_ty = arrow.return_type.clone();
                 let ctx_name = format!("{}_Context", lambda_name);
                 writeln!(lambda_output, "const {} = struct {{ pc: u32 = 0, _self: PID = undefined, _parent: ?*anyopaque = null, _parent_fn: ?*const fn(*anyopaque) anyerror!void = null, arena: ?*std.heap.ArenaAllocator = null, received_msg: ?Message = null, received_sender: ?PID = null, await_result: ?Message = null,", ctx_name).unwrap();
 

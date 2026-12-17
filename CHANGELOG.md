@@ -191,3 +191,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 30a)
 - `lib/text/diff3.cp`、`lib/diff/{linediff,patch}.cp`、`lib/git/url.cp`、`lib/db/searchEng.cp`、`lib/unicode/{lut,utf,props,width}.cp` 与 14 个 `test_{diff*,git*,grapheme_cluster,graph*,search,unicode*}_production_deep.cp`：修复 Myers Diff `k == -d` 边界 `@intCast(-1)` 运行时崩溃（`diff3.cp`/`linediff.cp`）、`searchEng.cp` 静态调用与浮点转型、`unicode/{utf,props,width,lut}.cp` Zig 0.17 错误联合与数组类型对齐，Diff/Git/Graph/Unicode/Tar/Zip/Color/FFT/i18n/Search 深度矩阵 **27/27 PASS**（原 13/27）。
+
+### 新增 (Added — 2026-12-18 Batch 30b)
+- `cap/test/testCpcErrOptTryAndFallibleLambda.cp`：新增 `cpc` 错误联合内嵌可选 `(T?) ! E` 的 `?` 运算符保形解包与可失败 Lambda（`fn()!` / `() : !void =>`）返回类型上下文永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 30b)
+- `cpc/src/{ast.rs,parser/primary.rs,parser/expr.rs,sema/type_infer.rs,codegen/runtime_emit.rs,codegen/expr/error_flow.rs,codegen/expr/control.rs,codegen/types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `cp_is_result_ok`/`cp_unwrap_result_ok` 使 `?` 对 `E!?T` 仅传播错误并保留 `?T` 不双重解包；为 `ArrowExpr` 增加 `return_type` 字段并在代码生成时注入 `lambda_gen.current_fn_ret_ty`。

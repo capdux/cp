@@ -910,6 +910,7 @@ impl<'a> Parser<'a> {
                         },
                         is_async: false,
                         params,
+                        return_type: None,
                         body: Box::new(body),
                     }));
                 }

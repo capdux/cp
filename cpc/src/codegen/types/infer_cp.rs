@@ -1024,23 +1024,9 @@ impl Codegen {
             }
             Expr::Question(inner) => {
                 if let Some(inner_ty) = self.infer_cp_type_with_mock(inner, mock_types) {
-                    let fn_bubbles_null = self.try_catch_target.is_none()
-                        && match &self.current_fn_ret_ty {
-                            Some(Type::ResultType { ok: fn_ok, .. }) => {
-                                matches!(&**fn_ok, Type::Optional(_))
-                            }
-                            Some(Type::Optional(_)) => true,
-                            _ => false,
-                        };
                     return match inner_ty {
-                        Type::ResultType { ok, .. } => match *ok {
-                            Type::Optional(opt_in) if fn_bubbles_null => Some(*opt_in),
-                            other => Some(other),
-                        },
-                        Type::ErrorUnion(err_in) => match *err_in {
-                            Type::Optional(opt_in) if fn_bubbles_null => Some(*opt_in),
-                            other => Some(other),
-                        },
+                        Type::ResultType { ok, .. } => Some(*ok),
+                        Type::ErrorUnion(err_in) => Some(*err_in),
                         Type::Optional(opt_in) => Some(*opt_in),
                         other => Some(other),
                     };

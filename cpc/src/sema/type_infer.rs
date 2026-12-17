@@ -839,10 +839,7 @@ impl Analyzer {
             Expr::Question(inner) => {
                 let inner_ty = self.infer_type(inner)?;
                 match inner_ty {
-                    Type::ResultType { ok, .. } => match *ok {
-                        Type::Optional(t) => Ok(*t),
-                        other => Ok(other),
-                    },
+                    Type::ResultType { ok, .. } => Ok(*ok),
                     Type::ErrorUnion(t) | Type::Optional(t) => Ok(*t),
                     _ => Ok(inner_ty),
                 }

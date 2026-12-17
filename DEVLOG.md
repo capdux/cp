@@ -158,3 +158,8 @@
 
 - **思路**：清扫 Diff/Git/Graph/Unicode/Tar/Zip/Color/FFT/i18n/Search 共 27 个深度套件（原 13/27 → **27/27 PASS**），捕获并根治 `lib/text/diff3.cp` 与 `lib/diff/linediff.cp` 中 Myers Diff `k == -d` 边界 `@intCast(-1)` 崩溃，以及 `lib/unicode/*` 与 `lib/db/searchEng.cp` 的 Zig 0.17 类型迁移问题。
 - **验证**：27 个深度套件联合跑测 **27/27 PASS**（20.9s），已提交推送。
+
+## 2026-12-18 (Batch 30b) — `cpc` `(T?) ! E` `?`-运算符保形解包 & 可失败 Lambda 返回类型上下文修复
+
+- **思路**：分离 `cp_unwrap_result_ok` 与 `cp_unwrap_ok_val` 语义，使后缀 `?` 在错误联合内嵌可选类型 `E!?T` 上只解包错误并保留 `?T`；同时在 `ArrowExpr` AST/Parser/Codegen 全链路补齐 `return_type` 与 `current_fn_ret_ty` 传播，使非可失败函数内的 `fn()!` / `() : !void =>` 可直接使用 `?`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcErrOptTryAndFallibleLambda.cp` **3/3 PASS** + `test_oauth2_production_deep.cp` **5/5 PASS**，已提交推送。

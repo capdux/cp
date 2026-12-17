@@ -125,7 +125,10 @@ impl Codegen {
                 self.lambda_counter += 1;
 
                 match inner_ty {
-                    Some(Type::ResultType { ok, err: src_err }) => {
+                    Some(Type::ResultType {
+                        ok: _,
+                        err: src_err,
+                    }) => {
                         if self.is_lib_mode && self.try_catch_target.is_none() {
                             return format!("try {}", exp);
                         }
@@ -163,36 +166,8 @@ impl Codegen {
                             panic!("CP Compile Error: Operator '?' cannot be used on '!Error' expression inside a function that does not return '!Error'");
                         };
 
-                        let ok_handling = if matches!(*ok, Type::Optional(_))
-                            && self.try_catch_target.is_none()
-                        {
-                            match &self.current_fn_ret_ty {
-                                Some(Type::ResultType { ok: fn_ok, .. })
-                                    if matches!(&**fn_ok, Type::Optional(_)) =>
-                                {
-                                    if is_fn_native {
-                                        format!(
-                                            "const __v_{id} = cp_unwrap_ok_val(__r_{id}); if (__v_{id} == null) return null; break :blk_q_{id} __v_{id}.?;"
-                                        )
-                                    } else {
-                                        format!(
-                                            "const __v_{id} = cp_unwrap_ok_val(__r_{id}); if (__v_{id} == null) return .{{ .ok = null }}; break :blk_q_{id} __v_{id}.?;"
-                                        )
-                                    }
-                                }
-                                Some(Type::Optional(_)) => {
-                                    format!(
-                                        "const __v_{id} = cp_unwrap_ok_val(__r_{id}); if (__v_{id} == null) return null; break :blk_q_{id} __v_{id}.?;"
-                                    )
-                                }
-                                _ => format!("break :blk_q_{id} cp_unwrap_ok_val(__r_{id});"),
-                            }
-                        } else {
-                            format!("break :blk_q_{id} cp_unwrap_ok_val(__r_{id});")
-                        };
-
                         format!(
-                            "(blk_q_{id}: {{ const __r_{id} = {exp}; if (cp_has_ok_val(__r_{id})) {{ {ok_handling} }} {err_stmt} }})"
+                            "(blk_q_{id}: {{ const __r_{id} = {exp}; if (cp_is_result_ok(__r_{id})) {{ break :blk_q_{id} cp_unwrap_result_ok(__r_{id}); }} {err_stmt} }})"
                         )
                     }
                     Some(Type::Optional(_)) => {

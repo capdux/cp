@@ -628,6 +628,8 @@ pub struct ArrowExpr {
     pub span: Span,
     pub is_async: bool,
     pub params: Vec<Pattern>,
+    #[serde(default)]
+    pub return_type: Option<Type>,
     pub body: Box<ArrowBody>,
 }
 
