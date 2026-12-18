@@ -50,7 +50,7 @@ pub fn ConcurrentMap(comptime K: type, comptime V: type): type {
             }
         }
 
-        inline fn getStripeIndex(key: K): usize {
+        static inline fn getStripeIndex(key: K): usize {
             const hash_val = if (comptime is_string)
                 Wyhash.hash(0x12345678, key)
             else

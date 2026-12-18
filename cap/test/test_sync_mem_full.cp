@@ -56,7 +56,6 @@ fn testSyncPrimitivesAndLocks(): !void {
     expect_eq(atom_val.raw, 77 as u32);
 
     let mu: Mutex = .{};
-    defer mu.deinit();
     expect_eq(mu.tryLock(), true);
     mu.unlock();
     mu.lock();
@@ -176,9 +175,9 @@ fn testConcurrentMapAndArcSlice(): !void {
     let arc2 = arc.clone();
     expect_eq(arc.refCount(), 2 as usize);
     expect_eq(arc2.get(0).?, 'c' as u8);
-    arc2.~init();
+    arc2.deinit();
     expect_eq(arc.refCount(), 1 as usize);
-    arc.~init();
+    arc.deinit();
 
     // 3. Wyhash & WyhashStateless
     const h_full = Wyhash.hash(0, "cap_sync_wyhash_vector");
@@ -288,7 +287,7 @@ fn main() {
         expect_eq(tensor.get_size(), 256 as usize);
         tensor.retain();
         expect_eq(tensor.get_ref_count(), 2 as usize);
-        tensor.~init();
+        tensor.release();
         expect_eq(tensor.get_ref_count(), 1 as usize);
     });
 }

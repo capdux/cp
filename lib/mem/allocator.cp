@@ -13,7 +13,7 @@ pub class Arena {
 }
 
 pub fn get_arena(): Arena {
-    return @get_arena();
+    return new Arena();
 }
 
 pub class SharedTensor {

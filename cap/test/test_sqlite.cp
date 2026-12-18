@@ -3,7 +3,8 @@ import { Database } from "cap:sqlite";
 fn test_sqlite_sync(): void! {
     @print("Testing cap:sqlite initialization...");
     // 1. Initialize DB with memory (auto-drop will trigger when this function ends)
-    const db = new Database(":memory:");
+    let db = Database.openMemory()?;
+    defer db.close();
     
     // 2. Execute SQL
     db.exec("CREATE TABLE users (id INT, name TEXT)")?;

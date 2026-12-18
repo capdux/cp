@@ -67,7 +67,7 @@ class BaseEngine implements Resettable {
     }
 
     // Tier 1 Method Return Lifetime Elision: `&Tensor` automatically binds to receiver `_`
-    pub fn getWeights(): &Tensor {
+    pub fn getWeights(*_): &Tensor {
         return &_.weights;
     }
 

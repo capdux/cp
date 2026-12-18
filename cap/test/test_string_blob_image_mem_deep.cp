@@ -262,7 +262,7 @@ fn testBlobAndFileDeep(): !void {
 fn testImageDeep(): !void {
     // 1. ImageFormat.detect & probeDimensions across PNG/JPEG/GIF/WebP/BMP/ICO/SVG
     let raw_ptr: [*]u8 = @alloc(16);
-    let rgba = raw_ptr[0..16];
+    let rgba = unsafe { raw_ptr[0..16] };
     rgba[0] = 200; rgba[1] = 100; rgba[2] = 50;  rgba[3] = 255; // Red-ish
     rgba[4] = 40;  rgba[5] = 200; rgba[6] = 60;  rgba[7] = 255; // Green-ish
     rgba[8] = 30;  rgba[9] = 80;  rgba[10] = 220; rgba[11] = 255; // Blue-ish
@@ -376,7 +376,7 @@ fn testImageDeep(): !void {
 }
 
 fn BmpEncodeHelper(rgba: []const u8, w: usize, h: usize): []u8 {
-    let img = Image.init(w, h, @constCast(rgba));
+    let img = Image.init(w, h, unsafe { @constCast(rgba) });
     return img.toBmp();
 }
 

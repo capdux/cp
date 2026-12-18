@@ -191,14 +191,15 @@ pub fn main()! {
     let full_sd_len = sd1.len + sd2.len + sd3.len + sd4.len + sd_end.len;
     let sd_text: [*]u8 = @alloc(full_sd_len);
     let s_pos: usize = 0;
-    @memcpy(sd_text[s_pos .. s_pos + sd1.len], sd1); s_pos += sd1.len;
-    @memcpy(sd_text[s_pos .. s_pos + sd2.len], sd2); s_pos += sd2.len;
-    @memcpy(sd_text[s_pos .. s_pos + sd3.len], sd3); s_pos += sd3.len;
-    @memcpy(sd_text[s_pos .. s_pos + sd4.len], sd4); s_pos += sd4.len;
-    @memcpy(sd_text[s_pos .. s_pos + sd_end.len], sd_end); s_pos += sd_end.len;
+    let sd_slice: []u8 = unsafe { sd_text[0..full_sd_len] };
+    @memcpy(sd_slice[s_pos .. s_pos + sd1.len], sd1); s_pos += sd1.len;
+    @memcpy(sd_slice[s_pos .. s_pos + sd2.len], sd2); s_pos += sd2.len;
+    @memcpy(sd_slice[s_pos .. s_pos + sd3.len], sd3); s_pos += sd3.len;
+    @memcpy(sd_slice[s_pos .. s_pos + sd4.len], sd4); s_pos += sd4.len;
+    @memcpy(sd_slice[s_pos .. s_pos + sd_end.len], sd_end); s_pos += sd_end.len;
 
     let expected_stream = "Industrial GzipStream pipeline: Slice 1. Slice 2 of high throughput streaming. Slice 3 concluding the stream.";
-    if (sd_text[0..full_sd_len] != expected_stream) {
+    if (sd_slice != expected_stream) {
         @print("FAIL: GzipStream & GunzipStream roundtrip mismatch!\n");
         return;
     }

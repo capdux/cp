@@ -16,7 +16,7 @@ class SharedResource {
         _.cleaned = false;
     }
 
-    pub fn cleanup(*) {
+    pub fn cleanup(*_) {
         this.cleaned = true;
     }
 }

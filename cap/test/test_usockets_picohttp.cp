@@ -34,10 +34,10 @@ fn phr_parse_req(
 // 3. 通过 @c { ... } 批量导入 C 函数，使用 unsafe 裸指针与后缀可选指针 (*T!?)
 @c {
     fn us_create_loop(
-        hint: *auto!?,
-        wakeup_cb: *auto!?,
-        pre_cb: *auto!?,
-        post_cb: *auto!?,
+        hint: *anyopaque!?,
+        wakeup_cb: *anyopaque!?,
+        pre_cb: *anyopaque!?,
+        post_cb: *anyopaque!?,
         ext_size: u32,
     ): *us_loop_t!?;
 

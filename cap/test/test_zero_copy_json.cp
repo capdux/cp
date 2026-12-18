@@ -30,8 +30,8 @@ fn test_zero_copy_string_borrow(): !void {
     if (s := v_str.asString()) {
         expect_eq(s.len, 21);
         // Verify that the slice points directly into raw_input (zero-copy borrow!)
-        const input_ptr = @intFromPtr(raw_input.ptr);
-        const slice_ptr = @intFromPtr(s.ptr);
+        const input_ptr = unsafe { @intFromPtr(raw_input.ptr) };
+        const slice_ptr = unsafe { @intFromPtr(s.ptr) };
         expect_eq(slice_ptr >= input_ptr, true);
         expect_eq(slice_ptr < input_ptr + raw_input.len, true);
     }

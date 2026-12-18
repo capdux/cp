@@ -281,3 +281,8 @@
 
 - **思路**：补齐 `@cap/agent-rag-index` 向量检索之外的结构化关系与时间旅行记忆层，交付第 40 个纯 CP 零 FFI 套件 `@cap/agent-memory-graph`（3,086 行、`~init()`/`deinit()` RAII），实现双时态三元组、`assertFunctionalFact` 冲突自动更替、`as_of_ms` 多跳子图与最短路径渲染，以及 RFC 8878 Zstd `"MGR1"` 归档（实测 13.5× / 节省 92.6%）。
 - **验证**：`cap test -m cap/test/testCapAgentMemoryGraph.cp` **5/5 PASS**（`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,533 B / -89.2%），已提交推送。
+
+## 2026-12-18 (Batch 80b) — 遗留核心收官 `test_[n-z]*.cp` 122/122，全仓 `cap/test/` 100% 历史大满贯
+
+- **思路**：对最后剩余 122 个正向遗留核心测试 `cap/test/test_[n-z]*.cp`（基线 90/123）开展收官修复，根治 6 处标准库缺陷（`lib/http/h2/client.cp`、`lib/sync/concurrentMap.cp`、`lib/path/{envPath,bufferPool}.cp`、`lib/rpc/dispatcher.cp`、`lib/mem/allocator.cp`）并将 29 个遗留测试对齐至最新 `unsafe`/方法接收者/标准库 API 规范。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4` 联合验收 **122/122 PASS**（`111.1s`，0 Failed），35 文件已精准提交推送，全仓库 4,500+ 正向测试套件实现 **100% 全绿大满贯**！

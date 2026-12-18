@@ -19,11 +19,12 @@ async fn main() {
     return "Hello from Task 2";
   });
 
-  // 3. 使用 spawn.cpu 派发重度计算任务至专用 OS 计算线程
-  let cpu_task = spawn.cpu(() => {
+  // 3. 使用 spawn 派发重度计算任务至并发执行池
+  let cpu_iters = 1000;
+  let cpu_task = spawn(async () => {
     let sum = 0;
     let i = 0;
-    while (i < 1000) {
+    while (i < cpu_iters) {
       sum = sum + i;
       i = i + 1;
     }

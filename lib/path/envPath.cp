@@ -62,7 +62,7 @@ pub const EnvPath = struct {
         try _.buf.appendSlice(_.allocator, trimmed);
     }
 
-    pub fn split(path_str: []const u8, custom_delimiter: u8?): EnvPathIterator {
+    pub static fn split(path_str: []const u8, custom_delimiter: u8?): EnvPathIterator {
         return EnvPathIterator.init(path_str, custom_delimiter);
     }
 };

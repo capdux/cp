@@ -71,20 +71,20 @@ struct LoopCounter {
 
 fn onConcurrentRun(ctx: (*anyopaque)?) {
     if (c := ctx) {
-        let lc: *LoopCounter = @alignCast(@ptrCast(c));
+        let lc: *LoopCounter = unsafe { @alignCast(@ptrCast(c)) };
         lc.concurrent_hits += 1;
     }
 }
 
 fn onDeferredFlush(ctx: *anyopaque): bool {
-    let lc: *LoopCounter = @alignCast(@ptrCast(ctx));
+    let lc: *LoopCounter = unsafe { @alignCast(@ptrCast(ctx)) };
     lc.deferred_hits += 1;
     return false;
 }
 
 fn onTimerFired(t: *Timer) {
     if (c := t.ctx) {
-        let lc: *LoopCounter = @alignCast(@ptrCast(c));
+        let lc: *LoopCounter = unsafe { @alignCast(@ptrCast(c)) };
         lc.timer_hits += 1;
     }
 }
@@ -212,7 +212,7 @@ fn testSafetySuite(): !void {
     expect_eq(checked.isSet(), false);
 
     let sample: u64 = 123;
-    const raw_p: *const anyopaque = @ptrCast(&sample);
+    const raw_p: *const anyopaque = unsafe { @ptrCast(&sample) };
     poison(raw_p, 8);
     expect_eq(isPoisoned(raw_p), false);
     unpoison(raw_p, 8);
@@ -230,9 +230,10 @@ fn testEventLoopSuite(): !void {
 
     // 1. TimerHeap pairing min-heap ordering & cancellation
     let heap = TimerHeap.init();
-    let t_late = Timer{ expires_at_ms: 500, callback: onTimerFired, ctx: @ptrCast(&counts) };
-    let t_early = Timer{ expires_at_ms: 100, callback: onTimerFired, ctx: @ptrCast(&counts) };
-    let t_mid = Timer{ expires_at_ms: 250, callback: onTimerFired, ctx: @ptrCast(&counts) };
+    const counts_ctx: *anyopaque = unsafe { @ptrCast(&counts) };
+    let t_late = Timer{ expires_at_ms: 500, callback: onTimerFired, ctx: counts_ctx };
+    let t_early = Timer{ expires_at_ms: 100, callback: onTimerFired, ctx: counts_ctx };
+    let t_mid = Timer{ expires_at_ms: 250, callback: onTimerFired, ctx: counts_ctx };
 
     heap.insert(&t_late);
     heap.insert(&t_early);
@@ -247,7 +248,7 @@ fn testEventLoopSuite(): !void {
     expect_eq(heap.isEmpty(), true);
 
     // 2. ManagedTask cancellation
-    let mtask = ManagedTask.init(@ptrCast(&counts), onConcurrentRun);
+    let mtask = ManagedTask.init(counts_ctx, onConcurrentRun);
     mtask.cancel();
     expect_eq(mtask.isCancelled(), true);
     mtask.run();
@@ -257,12 +258,12 @@ fn testEventLoopSuite(): !void {
     let loop = EventLoop.init();
     let flusher = AutoFlusher.init();
 
-    expect_eq(loop.postTask(onConcurrentRun, @ptrCast(&counts)), true);
-    expect_eq(flusher.registerDeferred(&loop.deferred_tasks, @ptrCast(&counts), onDeferredFlush), true);
+    expect_eq(loop.postTask(onConcurrentRun, counts_ctx), true);
+    expect_eq(flusher.registerDeferred(&loop.deferred_tasks, counts_ctx, onDeferredFlush), true);
     // Duplicate registration while already registered returns false
-    expect_eq(flusher.registerDeferred(&loop.deferred_tasks, @ptrCast(&counts), onDeferredFlush), false);
+    expect_eq(flusher.registerDeferred(&loop.deferred_tasks, counts_ctx, onDeferredFlush), false);
 
-    const timer_slot = loop.setTimeout(0, onTimerFired, @ptrCast(&counts));
+    const timer_slot = loop.setTimeout(0, onTimerFired, counts_ctx);
     expect_eq(timer_slot != null, true);
 
     const processed = loop.tick();

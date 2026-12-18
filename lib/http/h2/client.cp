@@ -303,7 +303,7 @@ pub struct H2ClientSession {
         return pos + n;
     }
 
-    fn last_sid_clamp(sid: u32): u32 {
+    static fn last_sid_clamp(sid: u32): u32 {
         return sid & 0x7FFFFFFF;
     }
 

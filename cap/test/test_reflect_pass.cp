@@ -4,7 +4,7 @@
 import { expect_eq } from "cap:test";
 import { print } from "cap:io";
 
-@target(class)
+@target("class")
 meta Controller(prefix: string);
 
 @target(method)
@@ -15,7 +15,7 @@ meta Column(name: string);
 
 meta JsonIgnore;
 
-@target(class) @once
+@target("class") @once
 meta Singleton;
 
 // 1. Definition of marked class with annotations
@@ -71,19 +71,20 @@ fn main() {
     expect_eq(f0.meta.has("JsonIgnore"), true);
     expect_eq(f0.meta["Column"], "pwd_hash");
 
-    // Test 4: Methods reflection & multiple annotation array collection
-    expect_eq(info.methods.len, 2);
-    let m0 = info.methods[0];
+    // Test 4: Methods reflection & multiple annotation array collection (includes synthesized init)
+    expect_eq(info.methods.len, 3);
+    expect_eq(info.methods[0].name, "init");
+    let m0 = info.methods[1];
     expect_eq(m0.name, "list");
     expect_eq(m0.returnTypeName, "string");
     expect_eq(m0.isAsync, false);
     expect_eq(m0.isStatic, false);
     expect_eq(m0.meta.has("Get"), true);
     // Multiple @Get annotations aggregated into array: ["/list", "/all"]
-    expect_eq(m0.meta["Get"][0], "/list");
-    expect_eq(m0.meta["Get"][1], "/all");
+    expect_eq(m0.meta["Get"].?.array[0], "/list");
+    expect_eq(m0.meta["Get"].?.array[1], "/all");
 
-    let m1 = info.methods[1];
+    let m1 = info.methods[2];
     expect_eq(m1.name, "index");
     expect_eq(m1.returnTypeName, "string");
     expect_eq(m1.meta["Get"], "/index");

@@ -9,7 +9,7 @@ class BankAccount {
         this.balance = initial_balance;
     }
 
-    pub fn deposit(**_, amount: i32): i32 {
+    pub fn deposit(*_, amount: i32): i32 {
         this.balance += amount;
         return this.get_balance();
     }

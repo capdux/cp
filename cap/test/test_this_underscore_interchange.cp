@@ -37,7 +37,7 @@ class InterchangeTest {
     }
 
     // 6. Mutable borrow receiver using `mut _`, mutating via `this.`
-    fn setViaMutUnderscore(val: i32) {
+    fn setViaMutUnderscore(*_, val: i32) {
         this.count = val;
     }
 
@@ -52,7 +52,7 @@ class InterchangeTest {
     }
 
     // 7b. Mutable borrow receiver using `*this`, mutating via `this.`
-    fn setViaStarThis(**_, val: i32) {
+    fn setViaStarThis(*_, val: i32) {
         this.count = val;
     }
 
@@ -85,7 +85,7 @@ class ChildInterchange extends InterchangeTest {
         return _.count * _.multiplier;
     }
 
-    fn consumeViaThis(move move ): i32 {
+    fn consumeViaThis(move _): i32 {
         return _.count * _.multiplier;
     }
 }

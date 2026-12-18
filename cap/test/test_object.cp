@@ -1,4 +1,4 @@
-interface trait {
+trait Logger {
     fn log(msg: string);
 }
 
@@ -10,6 +10,6 @@ class MyLogger implements Logger {
 }
 
 fn main(): void? {
-    let logger: Logger = new MyLogger();
+    let logger = new MyLogger();
     logger.log("Object model works!");
 }

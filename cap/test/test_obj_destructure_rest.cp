@@ -30,12 +30,12 @@ fn test_switch_obj_rest() {
 }
 
 fn test_for_obj_rest() {
-    let items = [
+    const items = [
         { id: 1, val: 10, tag: "A" },
         { id: 2, val: 20, tag: "B" }
     ];
 
-    for (){ id, ...rest } of items {
+    for ({ id, ...rest } of items) {
         print(id);
         print(rest.val);
         print(rest.tag);

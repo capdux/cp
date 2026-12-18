@@ -13,7 +13,7 @@ let pool_buffers: [POOL_SIZE]PathBuffer = undefined;
 let pool_in_use: [POOL_SIZE]bool = [false; POOL_SIZE];
 
 pub const PathBufferPool = struct {
-    pub fn get(): *PathBuffer {
+    pub static fn get(): *PathBuffer {
         let i: usize = 0;
         while (i < POOL_SIZE) {
             if (!pool_in_use[i]) {
@@ -26,7 +26,7 @@ pub const PathBufferPool = struct {
         return &pool_buffers[0];
     }
 
-    pub fn put(buf: *const PathBuffer) {
+    pub static fn put(buf: *const PathBuffer) {
         let ptr_val = usize(@intFromPtr(buf));
         let base_val = usize(@intFromPtr(&pool_buffers[0]));
         if (ptr_val >= base_val and ptr_val < base_val + POOL_SIZE * MAX_PATH_BYTES) {

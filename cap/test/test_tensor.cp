@@ -1,22 +1,21 @@
 // con/test_tensor.cp
-import { print } from "std/io";
+import { print } from "cap:io";
+import { SharedTensor } from "cap:mem";
+import { expect_eq } from "cap:test";
 
-fn main(): void? {
+fn main() {
     @print("--- Tensor and Arena Test ---");
 
-    // Test Tensor Initialization (mapping to @tensor_init)
-    let shape = [2, 3];
-    let t = @tensor_init(shape);
-
-    __zig__ {
-        std.debug.print("Tensor initialized. Shape: {d}x{d}, Data ptr: {*}\n", .{ctx.t.shape[0], ctx.t.shape[1], ctx.t.data.ptr});
-    }
+    // Test Tensor Initialization via cap:mem SharedTensor
+    let t = new SharedTensor(2 * 3 * 4);
+    expect_eq(t.get_size(), 24 as usize);
+    expect_eq(t.get_ref_count(), 1 as usize);
+    t.release();
 
     // Test Agent-Local Allocation
-    let buffer = @alloc(null, 100);
+    let buffer: [*]u8 = @alloc(100);
+    let slice = unsafe { buffer[0..100] };
+    slice[0] = 42;
+    expect_eq(slice[0], 42 as u8);
     @print("Allocated buffer size: 100");
-
-    __zig__ {
-        std.debug.print("Buffer pointer: {*}\n", .{ctx.buffer.ptr});
-    }
 }

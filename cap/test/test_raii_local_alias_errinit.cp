@@ -16,7 +16,7 @@ pub struct AliasGuard<T> {
 
 pub fn AliasFactory(): type {
     return struct {
-        pub fn run(): i32 {
+        pub static fn run(): i32 {
             const G = AliasGuard(i32);
             const g = G{ x: 42 };
             return g.x;

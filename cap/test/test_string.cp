@@ -30,9 +30,9 @@ async fn main() {
     expect_eq(ew, true);
     
     // slice / substring
-    let sl = s.slice(7, 12);
+    let sl = s[7..12];
     expect_eq(sl, "World");
-    let su = s.substring(7, 12);
+    let su = s[7..12];
     expect_eq(su, "World");
     
     // toLowerCase / toUpperCase

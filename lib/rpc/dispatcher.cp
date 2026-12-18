@@ -367,19 +367,19 @@ struct BufWriter {
     buf: []u8 = undefined,
     pos: usize = 0,
 
-    fn writeBytes(*_, s: []const u8): !DispatcherError {
+    fn writeBytes(*_, s: []const u8): void!DispatcherError {
         if (_.pos + s.len > _.buf.len) return DispatcherError.BufferTooSmall;
         @memcpy(_.buf[_.pos..(_.pos + s.len)], s);
         _.pos += s.len;
     }
 
-    fn writeByte(*_, b: u8): !DispatcherError {
+    fn writeByte(*_, b: u8): void!DispatcherError {
         if (_.pos >= _.buf.len) return DispatcherError.BufferTooSmall;
         _.buf[_.pos] = b;
         _.pos += 1;
     }
 
-    fn writeJsonString(*_, s: []const u8): !DispatcherError {
+    fn writeJsonString(*_, s: []const u8): void!DispatcherError {
         _.writeByte('"')?;
         for (ch of s) {
             if (ch == '"') {
@@ -399,7 +399,7 @@ struct BufWriter {
         _.writeByte('"')?;
     }
 
-    fn writeInt(*_, v: i64): !DispatcherError {
+    fn writeInt(*_, v: i64): void!DispatcherError {
         let tmp: [32]u8 = undefined;
         const formatted = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return DispatcherError.BufferTooSmall;
         _.writeBytes(formatted)?;
@@ -410,7 +410,7 @@ struct BufWriter {
     }
 }
 
-fn appendEscapedJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !DispatcherError {
+fn appendEscapedJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void!DispatcherError {
     out.append(alloc, '"') catch return DispatcherError.OutOfMemory;
     for (ch of s) {
         if (ch == '"') {

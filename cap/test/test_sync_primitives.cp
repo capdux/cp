@@ -18,7 +18,6 @@ fn test_futex(): !void {
 
 fn test_mutex(): !void {
     let mu: Mutex = .{};
-    defer mu.deinit();
 
     expect_eq(mu.tryLock(), true);
     mu.unlock();

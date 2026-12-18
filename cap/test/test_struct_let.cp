@@ -1,7 +1,7 @@
 import { print } from "cap:io";
 
 const S = struct {
-    pub fn testFn(): i32 {
+    pub static fn testFn(): i32 {
         let x: i32 = 1;
         x = x + 1;
         return x;

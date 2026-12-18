@@ -34,13 +34,13 @@ pub union(enum) Addr {
         }
     }
 
-    pub fn copyWithExtra(buf: *[inet.LEN + 2]u8): usize {
+    pub static fn copyWithExtra(buf: *[inet.LEN + 2]u8): usize {
         buf[0] = 9;
         buf[5] = 42;
         return inet.LEN + 2;
     }
 
-    pub fn sumConst(buf: *const [inet.LEN]u8): u32 {
+    pub static fn sumConst(buf: *const [inet.LEN]u8): u32 {
         return (buf[0] as u32) + (buf[1] as u32) + (buf[2] as u32) + (buf[3] as u32);
     }
 }

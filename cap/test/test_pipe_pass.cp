@@ -45,7 +45,7 @@ class Counter {
     fn init() {
         _.count = 0;
     }
-    fn get_seed(*): i32 {
+    fn get_seed(*_): i32 {
         _.count = _.count + 1;
         return 7;
     }
