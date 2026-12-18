@@ -594,3 +594,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 84a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-rag-index` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.5% 压缩，`@cap=2228`）。
+
+### 新增 (Added — 2026-12-18 Batch 85a)
+- `packages/@cap/agent-telemetry-hub/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentTelemetryHub.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户分布式 Trace/Span 树、原地堆排序精确 P50/P95/P99 分位数、SLA 告警规则引擎与 OTLP JSON 导出包 `@cap/agent-telemetry-hub`（1,809 行：有界环形 Span 缓冲与前序调用树重建、全局/租户级 SLA 告警、OTLP/JSON 导出、RFC 8878 Zstd `"TEL1"` 100 Span 归档实测节省 82.24% / 5.54x、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

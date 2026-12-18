@@ -633,3 +633,8 @@
 
 - **思路**：将 `@cap/agent-rag-index` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `RagIndexHub`、`ContextRouterHub`、`TieredMemoryPool` 与 `AuditTrailHub`，验证全局只读+租户私有库 RRF 混合召回 → 自适应上下文裁剪 → Prefix/语义缓存命中 → 双隔离脱敏审计 → `"RAG1"`/`"CTX1"`/`"AUD1"` 三态休眠跨实例无损恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentRagContextE2E.cp` **3/3 PASS**（2,580ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 85a) — `@cap/agent-telemetry-hub` 多租户 OTLP Trace/SLA 告警引擎交付
+
+- **思路**：补齐多租户 Agent 平台全链路可观测性，交付 `@cap/agent-telemetry-hub`（1,809 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现有界环形分布式 Trace/Span 树、纯 CP 原地堆排序精确 P50/P95/P99 分位数、全局/租户多维 SLA 告警规则引擎、OTLP/JSON 导出与 RFC 8878 Zstd `"TEL1"` 归档（100 Span 实测节省 82.24%）。
+- **验证**：`cap test -m cap/test/testCapAgentTelemetryHub.cp` **5/5 PASS**（1,075ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
