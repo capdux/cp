@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-feature-flags",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent feature flags, deterministic FNV-1a64 progressive rollout & multivariate A/B/n experimentation, hierarchical targeting & prerequisite DAG cycle guard, millisecond global/tenant emergency kill-switch, exposure analytics, and RFC 8878 Zstd (FFL1) cold archive engine",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -216,3 +216,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证脏 JSON 自动修复 + Schema 校验 + Guardrail + MCP 路由 + 飞行录制计费、Strict 语义违例生成单轮自愈提示词重试通过审计、以及 `"SCG1"`/`"MCP1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 34 包 / 125,326 行。
 - **验证**：`cap test -m cap/test/testCapAgentSchemaGuardE2E.cp` **3/3 PASS**（1,406ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 127a) — `@cap/agent-feature-flags` 多租户灰度开关、A/B 实验与紧急熔断引擎交付（第 35 包）
+
+- **思路**：补齐 Capdux/CapClaw/CapCode 生产渐进式灰度与应急回滚防线，交付 `@cap/agent-feature-flags`（3,206 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 FNV-1a64 确定性粘性分桶、8 层严格评估优先级、前置依赖链防环、全局/租户级毫秒熔断 Kill-Switch，以及 RFC 8878 Zstd `"FFL1"` 归档（实测 6.98× / 节省 85.67%）。
+- **验证**：`cap test -m cap/test/testCapAgentFeatureFlags.cp` **5/5 PASS**（1,445ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,411 B / -88.9%），已提交推送。
