@@ -540,3 +540,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 76a)
 - `packages/@cap/agent-prompt-registry/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentPromptRegistry.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户版本化提示词模板库、安全变量插值与确定性 A/B 灰度发布包 `@cap/agent-prompt-registry`（1,748 行：全局只读公共池 + 租户不可变 SHA-256 版本链与多级标签回滚、`{{var}}`/`{{var|default}}` 安全插值与高危边界符防注入转义、FNV-1a 确定性 A/B 灰度分流与实验指标、RFC 8878 Zstd `"PRM1"` 归档实测 **3.13x**、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 77a)
+- `packages/@cap/agent-skill-sandbox/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSkillSandbox.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户技能插件最小权限能力沙箱包 `@cap/agent-skill-sandbox`（1,530 行：全局只读技能目录支持 1,000+ 租户零拷贝共享、权限位掩码交集与精确/通配域名白名单校验、Kahn 确定性拓扑依赖 DAG 与环检测、RFC 8878 Zstd `"SKL1"` 归档实测 **6.34x** 节省 84.2%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 77a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-prompt-registry` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.3% 压缩）。

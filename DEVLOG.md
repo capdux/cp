@@ -568,3 +568,8 @@
 
 - **思路**：补齐多租户 Agent 运行时提示词工程底座，交付 `@cap/agent-prompt-registry`（1,748 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现全局只读基座共享池、租户不可变 SHA-256 版本链与多级回滚、带边界符防注入转义的安全变量插值、FNV-1a 确定性 A/B 灰度分流与实验统计，以及 RFC 8878 Zstd `"PRM1"` 归档（实测 **3.13x**）。
 - **验证**：`cap test -m cap/test/testCapAgentPromptRegistry.cp` **5/5 PASS**（1,070ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 77a) — `@cap/agent-skill-sandbox` 技能插件能力沙箱交付 & `cp_lib_ref.md` 刷新
+
+- **思路**：补齐 CapClaw/OpenClaw 多租户技能扩展安全防线，交付 `@cap/agent-skill-sandbox`（1,530 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成全局只读技能目录、最小权限交集与通配域名白名单校验、Kahn 确定性拓扑依赖与环检测、RFC 8878 Zstd `"SKL1"` 归档（实测 **6.34x**，节省 84.2%），并同步将 `@cap/agent-prompt-registry` 索引至 `cp_lib_ref.md`/`cp_agent_lib_ref.md`。
+- **验证**：`cap test -m cap/test/testCapAgentSkillSandbox.cp` **5/5 PASS**（1,238ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
