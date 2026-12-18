@@ -871,6 +871,10 @@ impl Codegen {
                                 if has_custom_to_string {
                                     return format!("{}.toString()", obj);
                                 }
+                                let obj_ty = self.infer_zig_type(None, Some(&mem.obj));
+                                if obj_ty.starts_with('*') && !obj_ty.starts_with("[*") {
+                                    return format!("@tagName({}.*)", obj);
+                                }
                                 return format!("@tagName({})", obj);
                             }
                         }
@@ -1499,6 +1503,10 @@ impl Codegen {
                                         || ed.extra_zig.iter().any(|z| z.contains("fn toString("));
                                 if has_custom_to_string {
                                     return format!("{}.toString()", arg_code);
+                                }
+                                let arg_ty = self.infer_zig_type(None, Some(&call.args[0]));
+                                if arg_ty.starts_with('*') && !arg_ty.starts_with("[*") {
+                                    return format!("@tagName({}.*)", arg_code);
                                 }
                                 return format!("@tagName({})", arg_code);
                             }

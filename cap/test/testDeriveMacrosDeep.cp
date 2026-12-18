@@ -8,19 +8,11 @@ pub enum Mode {
     Stretch,
 }
 
-@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Default]
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default, ToString, Json]
 pub enum Dim {
     Auto,
     Length(f32),
     Percent(f32),
-
-    pub fn toString(): string {
-        return @tagName(_.*);
-    }
-
-    pub fn fmt_debug(): string {
-        return @tagName(_.*);
-    }
 }
 
 @[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default, ToString]
@@ -79,6 +71,9 @@ fn main()! {
     try assertTrue(d1.hash() == d2.hash(), "Dim.hash deterministic");
     try assertTrue(d1.hash() != d3.hash(), "Dim.hash payload distinct");
     try assertTrue(std.mem.eql(u8, d1.toString(), "Length"), "Dim.toString");
+    try assertTrue(std.mem.eql(u8, d1.fmt_debug(), "Length"), "Dim.fmt_debug");
+    try assertTrue(std.mem.eql(u8, d1.toJson(), "\"Length\""), "Dim.toJson");
+    try assertTrue(std.mem.eql(u8, d0.toString(), "Auto"), "Dim.default toString");
 
     // 3. Value struct with f32, bool, optional, nested struct, unit enum, tagged enum, static const
     const b0 = LayoutBox.default();

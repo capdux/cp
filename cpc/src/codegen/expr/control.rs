@@ -578,13 +578,22 @@ impl Codegen {
                 };
                 if !is_struct_or_class && !is_call_callee {
                     if is_enum && member.prop.sym == "name" {
+                        if obj_ty.starts_with('*') && !obj_ty.starts_with("[*") {
+                            return format!("@tagName({}.*)", obj);
+                        }
                         return format!("@tagName({})", obj);
                     }
                     if is_enum && member.prop.sym == "value" {
+                        if obj_ty.starts_with('*') && !obj_ty.starts_with("[*") {
+                            return format!("@intFromEnum({}.*)", obj);
+                        }
                         return format!("@intFromEnum({})", obj);
                     }
                     if member.prop.sym == "name" {
-                        return format!("(if (@typeInfo(@TypeOf({0})) == .@\"enum\" or @typeInfo(@TypeOf({0})) == .@\"union\") @tagName({0}) else {0}.name)", obj);
+                        return format!(
+                            "(if (comptime @typeInfo(@TypeOf({0})) == .@\"enum\" or @typeInfo(@TypeOf({0})) == .@\"union\") @tagName({0}) else if (comptime @typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size == .one and (@typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"union\")) @tagName({0}.*) else {0}.name)",
+                            obj
+                        );
                     }
                     if member.prop.sym == "value" {
                         return format!("(if (@typeInfo(@TypeOf({0})) == .@\"enum\") @intFromEnum({0}) else {0}.value)", obj);

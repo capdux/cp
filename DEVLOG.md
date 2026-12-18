@@ -703,3 +703,8 @@
 
 - **思路**：将 `@cap/agent-guardrail-kit` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `GuardrailHub`、`PiiMaskSession`、`PromptRegistry`、`TelemetryHub`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证可逆 PII 脱敏上行/还原 + API Key 单向保护 + 注入/Canary 拦截告警审计 + `"GRD1"`/`"AUD1"` 休眠恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentGuardrailPipelineE2E.cp` **3/3 PASS**（1,235ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 96a) — `cpc` `@[ToString]`/`@[Debug]`/`@[Json]` 派生宏带 payload tagged enum `@tagName(self.*)` 修复
+
+- **思路**：带 payload 的 tagged enum 在返回 `string` 的派生方法中使用 `*const EnumName` 接收者，此前 `@tagName(self)` 未解引用导致 Zig 0.17 报错；在 `expr/builtin.rs` 新增 `@tagName` 指针识别与 comptime 安全解引用，并同步加固 `expr/control.rs`（`.name`/`.value`）、`expr/call.rs`（`.toString()`/`string()`）与 `runtime_emit.rs`（`cp_string_from` 对 `.@"union"` 支持）。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcDeriveTaggedEnum.cp` + `testDeriveMacrosDeep.cp` + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。

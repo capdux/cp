@@ -700,6 +700,21 @@ impl Codegen {
                     }
                     format!("{}({})", call.name, args_code.join(", "))
                 }
+                "@tagName" if call.args.len() == 1 => {
+                    let arg = self.generate_expr(&call.args[0]);
+                    if let Some(local_ty) = self.locals.get(&arg) {
+                        if local_ty.starts_with('*') && !local_ty.starts_with("[*") {
+                            return format!("@tagName({}.*)", arg);
+                        }
+                        if local_ty != "anytype" {
+                            return format!("@tagName({})", arg);
+                        }
+                    }
+                    format!(
+                        "@tagName(if (comptime @typeInfo(@TypeOf({0})) == .pointer) {0}.* else {0})",
+                        arg
+                    )
+                }
                 _ => {
                     let first_arg_is_type = matches!(
                         call.name.as_str(),

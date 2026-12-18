@@ -654,3 +654,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 95a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-guardrail-kit` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.7% 压缩，`@cap=2233`）。
+
+### 新增 (Added — 2026-12-18 Batch 96a)
+- `cap/test/testCpcDeriveTaggedEnum.cp`：新增纯 enum、数值/字符串/结构体 payload tagged enum、指针参数与嵌套 struct/class 的 `@[ToString]` / `@[Debug]` / `@[Json]` 派生宏永久回归测试。
+
+### 修改 (Changed — 2026-12-18 Batch 96a)
+- `cpc/src/codegen/{expr/builtin.rs,expr/control.rs,expr/call.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）与 `cap/test/testDeriveMacrosDeep.cp`：在 `builtin.rs` 为 `@tagName` 自动识别指针参数发射 `@tagName(self.*)`（comptime 安全防双重解引用），同步完善 `.name`/`.value`/`.toString()`/`cp_string_from` 对 tagged union 与指针的支持，并恢复 `testDeriveMacrosDeep.cp` 使用真实 `@[ToString, Debug, Json]` 派生全绿通过。
