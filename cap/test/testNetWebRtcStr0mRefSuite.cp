@@ -52,7 +52,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
 // 1. STUN IPv4 & IPv6 XOR-MAPPED-ADDRESS + 4 str0m decode_xor Error Guards
 // ============================================================================
 
-test("str0m STUN: IPv4 & IPv6 XOR-MAPPED-ADDRESS roundtrip + malformed family/length guards") {
+test("str0m STUN: IPv4 & IPv6 XOR-MAPPED-ADDRESS roundtrip + malformed family/length guards", () => {
     const tx_id: [12]u8 = [0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x10, 0x32, 0x54, 0x76];
     let wire: [128]u8 = [0; 128];
 
@@ -118,13 +118,13 @@ test("str0m STUN: IPv4 & IPv6 XOR-MAPPED-ADDRESS roundtrip + malformed family/le
     ok = false;
     * = parseStunPacket(bad_fam[0..]) catch |e| { if (e == WebRtcIceError.InvalidAttribute) ok = true; };
     expect_true(ok);
-}
+});
 
 // ============================================================================
 // 2. STUN MESSAGE-INTEGRITY (HMAC-SHA1), FINGERPRINT Tamper & 487 Role Conflict
 // ============================================================================
 
-test("str0m STUN: MESSAGE-INTEGRITY HMAC-SHA1, FINGERPRINT tamper, ERROR-CODE & 487 Role Conflict") {
+test("str0m STUN: MESSAGE-INTEGRITY HMAC-SHA1, FINGERPRINT tamper, ERROR-CODE & 487 Role Conflict", () => {
     const tx_id: [12]u8 = [0xAA, 0xBB, 0xCC, 0xDD, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
     const key = "0zV/Yu3y8aDzbHgqWhnVQhqP";
     let wire: [160]u8 = [0; 160];
@@ -187,13 +187,13 @@ test("str0m STUN: MESSAGE-INTEGRITY HMAC-SHA1, FINGERPRINT tamper, ERROR-CODE & 
     expect_true(pe.has_error_code);
     expect_eq(pe.error_code, 487);
     expect_true(bytesEq(pe.errorReasonSlice(wire[0..ne]), "Role Conflict"));
-}
+});
 
 // ============================================================================
 // 3. str0m ICE Candidates: srflx/relay, tcptype, ssltcp, IPv6, mDNS `.local`, ufrag & generation
 // ============================================================================
 
-test("str0m ICE candidates: srflx, relay, tcptype active/passive/so, ssltcp, IPv6 & mDNS .local") {
+test("str0m ICE candidates: srflx, relay, tcptype active/passive/so, ssltcp, IPv6 & mDNS .local", () => {
     // srflx with raddr/rport/ufrag
     const s1 = "a=candidate:1 1 udp 1845494015 198.51.100.100 11100 typ srflx raddr 203.0.113.100 rport 10100 ufrag abc\r\n";
     const c1 = parseIceCandidateAttr(s1) catch unreachable;
@@ -259,13 +259,13 @@ test("str0m ICE candidates: srflx, relay, tcptype active/passive/so, ssltcp, IPv
         if (e == WebRtcIceError.InvalidCandidate) bad = true;
     };
     expect_true(bad);
-}
+});
 
 // ============================================================================
 // 4. Real Chrome, Firefox, FFmpeg WHIP & Safari DataChannel SDP Parsing
 // ============================================================================
 
-test("str0m SDP: real Chrome & Firefox offers (BUNDLE, mid, setup, extmap, rtcp-fb, ssrc, fmtp)") {
+test("str0m SDP: real Chrome & Firefox offers (BUNDLE, mid, setup, extmap, rtcp-fb, ssrc, fmtp)", () => {
     const chrome_sdp = "v=0\r\n"
         ++ "o=- 5058682828002148772 3 IN IP4 127.0.0.1\r\n"
         ++ "s=-\r\n"
@@ -347,13 +347,13 @@ test("str0m SDP: real Chrome & Firefox offers (BUNDLE, mid, setup, extmap, rtcp-
     expect_eq(sw.codec_count, 3);
     expect_eq(sw.rtcp_fb_count, 1);
     expect_true(bytesEq(fbs[0].paramSlice(whip_sdp), "nack"));
-}
+});
 
 // ============================================================================
 // 5. str0m SDP Edge Cases: Safari DataChannel, Missing a=setup, Empty BUNDLE, fmtp WS & PT > 127
 // ============================================================================
 
-test("str0m SDP edge guards: Safari DataChannel, Firefox missing setup, empty BUNDLE, fmtp WS & PT>127") {
+test("str0m SDP edge guards: Safari DataChannel, Firefox missing setup, empty BUNDLE, fmtp WS & PT>127", () => {
     let codecs: [8]SdpCodecSpec = [SdpCodecSpec{}; 8];
     let extmaps: [4]SdpExtmapEntry = [SdpExtmapEntry{}; 4];
     let fbs: [4]SdpRtcpFbEntry = [SdpRtcpFbEntry{}; 4];
@@ -393,4 +393,4 @@ test("str0m SDP edge guards: Safari DataChannel, Firefox missing setup, empty BU
         if (e == WebRtcIceError.InvalidSdp) got_bad_pt = true;
     };
     expect_true(got_bad_pt);
-}
+});

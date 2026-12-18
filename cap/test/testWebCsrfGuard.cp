@@ -24,14 +24,14 @@ import {
     CsrfGuard,
 } from "cap:web";
 
-test("CsrfGuard: stateless HMAC-SHA256 mint/verify, cross-session replay, tamper & TTL expiry") {
+test("CsrfGuard: stateless HMAC-SHA256 mint/verify, cross-session replay, tamper & TTL expiry", () => {
     // Use a >64-byte secret to exercise SHA-256 key-hashing branch in RFC 2104 HMAC
     const long_secret = "super-long-production-csrf-hmac-secret-key-exceeding-sixty-four-bytes-0123456789";
     const nonce = "0123456789abcdef";
 
     let tok_buf: [80]u8 = [0; 80];
     let tok_s: []u8 = tok_buf[0..];
-    const n = mintCsrfToken(long_secret, "session-alice", 1_000, nonce, *tok_s) ?? 0;
+    const n = mintCsrfToken(long_secret, "session-alice", 1_000, nonce, tok_s) ?? 0;
     expect_eq(n, CSRF_TOKEN_LEN);
 
     const tok = tok_buf[0..n];
@@ -57,13 +57,13 @@ test("CsrfGuard: stateless HMAC-SHA256 mint/verify, cross-session replay, tamper
     expect_eq(verifyCsrfToken(long_secret, "session-alice", tok_buf[0..n], 1_100, 600), CsrfTokenStatus.invalid);
 
     // Invalid mint arguments rejected cleanly
-    expect_true(mintCsrfToken("", "s", 1000, nonce, *tok_s) == null);
-    expect_true(mintCsrfToken(long_secret, "", 1000, nonce, *tok_s) == null);
-    expect_true(mintCsrfToken(long_secret, "s", 0, nonce, *tok_s) == null);
-    expect_true(mintCsrfToken(long_secret, "s", 1000, "short-nonce", *tok_s) == null);
-}
+    expect_true(mintCsrfToken("", "s", 1000, nonce, tok_s) == null);
+    expect_true(mintCsrfToken(long_secret, "", 1000, nonce, tok_s) == null);
+    expect_true(mintCsrfToken(long_secret, "s", 0, nonce, tok_s) == null);
+    expect_true(mintCsrfToken(long_secret, "s", 1000, "short-nonce", tok_s) == null);
+});
 
-test("CsrfGuard: safe idempotent methods auto-allowed") {
+test("CsrfGuard: safe idempotent methods auto-allowed", () => {
     let guard = CsrfGuard.init(CSRF_DEFAULT_TTL_S, false, true);
 
     const r_get = guard.evaluateCsrfRequest(CsrfRequest{ method: "GET" }, "sec", 1_000);
@@ -75,13 +75,13 @@ test("CsrfGuard: safe idempotent methods auto-allowed") {
     expect_eq(r_get.http_status, @as(u16, 200));
     expect_eq(r_head.verdict, CsrfVerdict.allowed_safe_method);
     expect_eq(r_opt.verdict, CsrfVerdict.allowed_safe_method);
-}
+});
 
-test("CsrfGuard: Sec-Fetch-Site cross-site & same-site policy enforcement") {
+test("CsrfGuard: Sec-Fetch-Site cross-site & same-site policy enforcement", () => {
     const secret = "csrf-secret-key";
     let tok_buf: [80]u8 = [0; 80];
     let tok_s: []u8 = tok_buf[0..];
-    const n = mintCsrfToken(secret, "s1", 1_000, "fedcba9876543210", *tok_s) ?? 0;
+    const n = mintCsrfToken(secret, "s1", 1_000, "fedcba9876543210", tok_s) ?? 0;
     const tok = tok_buf[0..n];
 
     let strict_g = CsrfGuard.init(3600, false, false);
@@ -115,13 +115,13 @@ test("CsrfGuard: Sec-Fetch-Site cross-site & same-site policy enforcement") {
 
     let relaxed_g = CsrfGuard.init(3600, true, false);
     expect_eq(relaxed_g.evaluateCsrfRequest(req_same_site, secret, 1_100).verdict, CsrfVerdict.allowed_verified);
-}
+});
 
-test("CsrfGuard: Origin/Host matching, trusted allowlist & null/malformed Origin guard") {
+test("CsrfGuard: Origin/Host matching, trusted allowlist & null/malformed Origin guard", () => {
     const secret = "csrf-secret-key";
     let tok_buf: [80]u8 = [0; 80];
     let tok_s: []u8 = tok_buf[0..];
-    const n = mintCsrfToken(secret, "s2", 1_000, "1111222233334444", *tok_s) ?? 0;
+    const n = mintCsrfToken(secret, "s2", 1_000, "1111222233334444", tok_s) ?? 0;
     const tok = tok_buf[0..n];
 
     let guard = CsrfGuard.init(3600, false, true);
@@ -185,13 +185,13 @@ test("CsrfGuard: Origin/Host matching, trusted allowlist & null/malformed Origin
         1_050,
     );
     expect_eq(r_allow.verdict, CsrfVerdict.allowed_verified);
-}
+});
 
-test("CsrfGuard: double-submit cookie equality & missing/invalid/expired token verdicts") {
+test("CsrfGuard: double-submit cookie equality & missing/invalid/expired token verdicts", () => {
     const secret = "csrf-secret-key";
     let tok_buf: [80]u8 = [0; 80];
     let tok_s: []u8 = tok_buf[0..];
-    const n = mintCsrfToken(secret, "s3", 1_000, "aaaabbbbccccdddd", *tok_s) ?? 0;
+    const n = mintCsrfToken(secret, "s3", 1_000, "aaaabbbbccccdddd", tok_s) ?? 0;
     const tok = tok_buf[0..n];
 
     let guard = CsrfGuard.init(300, false, false);
@@ -256,13 +256,13 @@ test("CsrfGuard: double-submit cookie equality & missing/invalid/expired token v
         ).verdict,
         CsrfVerdict.denied_expired_token,
     );
-}
+});
 
-test("CsrfGuard: global telemetry stats, reset & cap.web facade parity") {
+test("CsrfGuard: global telemetry stats, reset & cap.web facade parity", () => {
     const secret = "csrf-facade-secret";
     let tok_buf: [80]u8 = [0; 80];
     let tok_s: []u8 = tok_buf[0..];
-    const n = cap.web.mintCsrfToken(secret, "s4", 2_000, "0011223344556677", *tok_s) ?? 0;
+    const n = cap.web.mintCsrfToken(secret, "s4", 2_000, "0011223344556677", tok_s) ?? 0;
     const tok = tok_buf[0..n];
 
     let guard = cap.web.CsrfGuard.init(600, false, false);
@@ -314,4 +314,4 @@ test("CsrfGuard: global telemetry stats, reset & cap.web facade parity") {
     expect_true(!csrfConstantTimeEq("abc", "abd"));
     expect_eq(CSRF_NONCE_LEN, @as(usize, 16));
     expect_eq(CSRF_MAX_TRUSTED_ORIGINS, @as(usize, 16));
-}
+});

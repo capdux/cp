@@ -24,7 +24,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("CspPolicy: multi-directive parsing & W3C first-directive-wins duplicate rule") {
+test("CspPolicy: multi-directive parsing & W3C first-directive-wins duplicate rule", () => {
     const hdr = "default-src 'none'; script-src 'self'; script-src *; img-src https: data:; upgrade-insecure-requests";
     const pol = CspPolicy.parseHeader(hdr) ?? return expect_true(false);
 
@@ -43,9 +43,9 @@ test("CspPolicy: multi-directive parsing & W3C first-directive-wins duplicate ru
         pol.checkResourceUrl(CspDirectiveKind.img_src, "https://app.example.com", "data:image/png;base64,AAA"),
         CspEvalVerdict.allowed,
     );
-}
+});
 
-test("CspPolicy: W3C fallback chain (fetch directives vs non-fallback base-uri/form-action/frame-ancestors)") {
+test("CspPolicy: W3C fallback chain (fetch directives vs non-fallback base-uri/form-action/frame-ancestors)", () => {
     const pol = CspPolicy.parseHeader("default-src 'none'") ?? return expect_true(false);
 
     // Fetch directives fall back to default-src ('none') -> blocked_by_none
@@ -66,9 +66,9 @@ test("CspPolicy: W3C fallback chain (fetch directives vs non-fallback base-uri/f
         pol.checkResourceUrl(CspDirectiveKind.form_action, "https://app.test", "https://submit.other.test/post"),
         CspEvalVerdict.allowed,
     );
-}
+});
 
-test("CspPolicy: resource URL matching ('self', scheme, wildcard, exact host & strict subdomain)") {
+test("CspPolicy: resource URL matching ('self', scheme, wildcard, exact host & strict subdomain)", () => {
     const hdr = "default-src 'none'; script-src 'self' https://api.example.com:8443 *.cdn.example.com; img-src *";
     const pol = CspPolicy.parseHeader(hdr) ?? return expect_true(false);
     const origin = "https://app.example.com";
@@ -91,9 +91,9 @@ test("CspPolicy: resource URL matching ('self', scheme, wildcard, exact host & s
     // Wildcard '*' allows network schemes (https) but NOT data:
     expect_eq(pol.checkResourceUrl(CspDirectiveKind.img_src, origin, "https://any.host/pic.png"), CspEvalVerdict.allowed);
     expect_eq(pol.checkResourceUrl(CspDirectiveKind.img_src, origin, "data:image/svg+xml,foo"), CspEvalVerdict.blocked_no_match);
-}
+});
 
-test("CspPolicy: CSP3 inline script nonce/hash/'strict-dynamic' suppresses 'unsafe-inline'") {
+test("CspPolicy: CSP3 inline script nonce/hash/'strict-dynamic' suppresses 'unsafe-inline'", () => {
     // 1. 'unsafe-inline' alone allows inline scripts
     const p_legacy = CspPolicy.parseHeader("script-src 'unsafe-inline'") ?? return expect_true(false);
     expect_eq(p_legacy.checkInlineScript("", ""), CspEvalVerdict.allowed);
@@ -116,9 +116,9 @@ test("CspPolicy: CSP3 inline script nonce/hash/'strict-dynamic' suppresses 'unsa
     // 5. 'none' blocks inline scripts with blocked_by_none
     const p_none = CspPolicy.parseHeader("default-src 'none'") ?? return expect_true(false);
     expect_eq(p_none.checkInlineScript("TokEn123", ""), CspEvalVerdict.blocked_by_none);
-}
+});
 
-test("CspPolicy: CRLF & control-character header injection rejection") {
+test("CspPolicy: CRLF & control-character header injection rejection", () => {
     expect_true(CspPolicy.parseHeader("default-src 'self'\r\nX-Injected: 1") == null);
     expect_true(CspPolicy.parseHeader("default-src 'self'\nSet-Cookie: a=b") == null);
 
@@ -131,9 +131,9 @@ test("CspPolicy: CRLF & control-character header injection rejection") {
         CspEvalVerdict.invalid_input,
     );
     expect_eq(pol.checkInlineScript("bad\nnonce", ""), CspEvalVerdict.invalid_input);
-}
+});
 
-test("CspPolicy: builder API, formatHeader round-trip, small-buffer guard & cap.web facade parity") {
+test("CspPolicy: builder API, formatHeader round-trip, small-buffer guard & cap.web facade parity", () => {
     let pol = cap.web.CspPolicy.init();
     expect_true(pol.addSource(cap.web.CspDirectiveKind.default_src, "'self'"));
     expect_true(pol.addSource(cap.web.CspDirectiveKind.script_src, "'nonce-abc'"));
@@ -143,7 +143,7 @@ test("CspPolicy: builder API, formatHeader round-trip, small-buffer guard & cap.
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const n = pol.formatHeader(*buf_s) ?? 0;
+    const n = pol.formatHeader(buf_s) ?? 0;
     expect_true(n > 0);
     const expected = "default-src 'self'; script-src 'nonce-abc' 'strict-dynamic'; frame-ancestors 'none'; upgrade-insecure-requests";
     expect_true(bytesEq(buf[0..n], expected));
@@ -160,5 +160,5 @@ test("CspPolicy: builder API, formatHeader round-trip, small-buffer guard & cap.
     // Small buffer returns null cleanly
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(pol.formatHeader(*tiny_s) == null);
-}
+    expect_true(pol.formatHeader(tiny_s) == null);
+});

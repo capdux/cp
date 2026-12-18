@@ -14,7 +14,7 @@ import {
     CssNestingLoc,
     hasNestingSelectorAmp,
     isValidAtNestSelector,
-    resolveNestedSelector,
+    resolveNestingRuleSelector as resolveNestedSelector,
     CssNestingRule,
 } from "cap:css";
 

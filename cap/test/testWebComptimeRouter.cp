@@ -108,16 +108,16 @@ fn main() {
     }
 
     // Test 2: O(1) dispatchStatic fast-path (GET, POST, DELETE, HEAD->GET fallback, miss & 405 mask)
-    let ctx = Context{};
-    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.GET, "/health", *ctx)) {
-        if (resp.status != 200 || !strEql(resp.body, "{\"status\":\"ok\"}") || !strEql(ctx.matchedPath(), "/health")) {
+    let req_ctx = Context{};
+    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.GET, "/health", *req_ctx)) {
+        if (resp.status != 200 || !strEql(resp.body, "{\"status\":\"ok\"}") || !strEql(req_ctx.matchedPath(), "/health")) {
             @panic("Test 2a failed: GET /health");
         }
     } else {
         @panic("Test 2a failed: GET /health returned null");
     }
 
-    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.POST, "/api/users", *ctx)) {
+    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.POST, "/api/users", *req_ctx)) {
         if (resp.status != 201 || !strEql(resp.body, "{\"created\":true}")) {
             @panic("Test 2b failed: POST /api/users");
         }
@@ -125,7 +125,7 @@ fn main() {
         @panic("Test 2b failed: POST /api/users returned null");
     }
 
-    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.DELETE, "/api/users", *ctx)) {
+    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.DELETE, "/api/users", *req_ctx)) {
         if (resp.status != 200 || !strEql(resp.body, "{\"deleted\":true}")) {
             @panic("Test 2c failed: DELETE /api/users");
         }
@@ -134,7 +134,7 @@ fn main() {
     }
 
     // HEAD -> GET automatic fallback (status 200, empty body)
-    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.HEAD, "/health", *ctx)) {
+    if (resp := COMPTIME_TABLE.dispatchStatic(AppMethod.HEAD, "/health", *req_ctx)) {
         if (resp.status != 200 || resp.body.len != 0) {
             @panic("Test 2d failed: HEAD -> GET fallback");
         }
@@ -143,7 +143,7 @@ fn main() {
     }
 
     // Fast-reject miss (length not in bitmask)
-    if (COMPTIME_TABLE.dispatchStatic(AppMethod.GET, "/not-existing", *ctx) != null) {
+    if (COMPTIME_TABLE.dispatchStatic(AppMethod.GET, "/not-existing", *req_ctx) != null) {
         @panic("Test 2e failed: expected null for unknown route");
     }
 
@@ -245,7 +245,7 @@ fn main() {
     let mut_resp = Response{};
     let hdr_buf: [256]u8 = [0; 256];
     const t0: u64 = monotonicNowNs();
-    if (resp := COMPTIME_TABLE.dispatchStaticWithTrace(AppMethod.GET, "/metrics", *ctx, *live_tr)) {
+    if (resp := COMPTIME_TABLE.dispatchStaticWithTrace(AppMethod.GET, "/metrics", *req_ctx, *live_tr)) {
         mut_resp = resp;
         if (!live_tr.attachServerTiming(*mut_resp, hdr_buf[0..])) {
             @panic("Test 5a failed: attachServerTiming returned false");

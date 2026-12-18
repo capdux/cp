@@ -8,7 +8,11 @@ import { WsServer, WsServerConfig, computeWebSocketAccept, simdMaskXorInPlace } 
     sin_zero: [8]u8,
 }
 
+extern fn socket(domain: i32, sock_type: i32, protocol: i32): i32;
 extern fn connect(fd: i32, addr: *const WsClientSockAddrIn, addrlen: u32): i32;
+extern fn read(fd: i32, buf: *u8, count: usize): isize;
+extern fn write(fd: i32, buf: [*]const u8, count: usize): isize;
+extern fn close(fd: i32): i32;
 
 fn htons16(v: u16): u16 {
     return ((v & 0x00FF) << 8) | ((v >> 8) & 0x00FF);

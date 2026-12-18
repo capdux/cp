@@ -17,7 +17,7 @@ import {
     OutlierDetector,
 } from "cap:net";
 
-test("OutlierDetector: consecutive 5xx ejection & escalating backoff capped at max_ejection_time_ms") {
+test("OutlierDetector: consecutive 5xx ejection & escalating backoff capped at max_ejection_time_ms", () => {
     let cfg = OutlierConfig.defaults();
     cfg.consecutive_5xx = 3;
     cfg.base_ejection_time_ms = 10_000;
@@ -72,9 +72,9 @@ test("OutlierDetector: consecutive 5xx ejection & escalating backoff capped at m
     } else {
         expect_true(false);
     }
-}
+});
 
-test("OutlierDetector: consecutive local-origin errors & success resetting failure streaks") {
+test("OutlierDetector: consecutive local-origin errors & success resetting failure streaks", () => {
     let cfg = OutlierConfig.defaults();
     cfg.consecutive_5xx = 3;
     cfg.consecutive_local_origin = 2;
@@ -101,9 +101,9 @@ test("OutlierDetector: consecutive local-origin errors & success resetting failu
     } else {
         expect_true(false);
     }
-}
+});
 
-test("OutlierDetector: max_ejection_percent caps ejections and prevents cluster blackout") {
+test("OutlierDetector: max_ejection_percent caps ejections and prevents cluster blackout", () => {
     let cfg = OutlierConfig.defaults();
     cfg.consecutive_5xx = 2;
     cfg.max_ejection_percent = 50; // 4 hosts -> max 2 ejected
@@ -132,9 +132,9 @@ test("OutlierDetector: max_ejection_percent caps ejections and prevents cluster 
     expect_eq(st.currently_ejected, @as(usize, 2));
     expect_eq(st.total_ejections, @as(u64, 2));
     expect_eq(st.capped_ejections, @as(u64, 1));
-}
+});
 
-test("OutlierDetector: periodic statistical success-rate anomaly detection & window reset") {
+test("OutlierDetector: periodic statistical success-rate anomaly detection & window reset", () => {
     let cfg = OutlierConfig.defaults();
     cfg.consecutive_5xx = 10; // high so consecutive rule does not trigger
     cfg.min_hosts_for_success_rate = 5;
@@ -189,9 +189,9 @@ test("OutlierDetector: periodic statistical success-rate anomaly detection & win
     } else {
         expect_true(false);
     }
-}
+});
 
-test("OutlierDetector: automatic reinstatement & healthy-interval ejection_count decay") {
+test("OutlierDetector: automatic reinstatement & healthy-interval ejection_count decay", () => {
     let cfg = OutlierConfig.defaults();
     cfg.consecutive_5xx = 2;
     cfg.base_ejection_time_ms = 10_000;
@@ -222,9 +222,9 @@ test("OutlierDetector: automatic reinstatement & healthy-interval ejection_count
     } else {
         expect_true(false);
     }
-}
+});
 
-test("OutlierDetector: registration/removal guards, unknown host & cap.net facade parity") {
+test("OutlierDetector: registration/removal guards, unknown host & cap.net facade parity", () => {
     let det = cap.net.OutlierDetector.init(cap.net.OutlierConfig.defaults());
 
     // Empty and oversized host IDs rejected
@@ -246,4 +246,4 @@ test("OutlierDetector: registration/removal guards, unknown host & cap.net facad
     expect_true(det.removeHost("svc-1"));
     expect_true(!det.removeHost("svc-1"));
     expect_eq(det.stats().total_hosts, @as(usize, 0));
-}
+});

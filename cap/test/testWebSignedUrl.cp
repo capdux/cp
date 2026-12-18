@@ -40,13 +40,13 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("SignedUrl: stateless signUrl & verifySignedUrl round-trip with/without query & kid") {
+test("SignedUrl: stateless signUrl & verifySignedUrl round-trip with/without query & kid", () => {
     const secret = "prod-presign-secret-key-at-least-32-bytes";
     let buf: [512]u8 = [0; 512];
     let buf_s: []u8 = buf[0..];
 
     // 1. With existing query + kid
-    const n1 = signUrl(secret, "GET", "/assets/model.bin", "v=2&region=ap", 1_700_003_600, "k1", *buf_s) ?? 0;
+    const n1 = signUrl(secret, "GET", "/assets/model.bin", "v=2&region=ap", 1_700_003_600, "k1", buf_s) ?? 0;
     expect_true(n1 > 0);
     expect_true(containsSubstr(buf[0..n1], "/assets/model.bin?v=2&region=ap&exp=1700003600&kid=k1&sig="));
 
@@ -58,7 +58,7 @@ test("SignedUrl: stateless signUrl & verifySignedUrl round-trip with/without que
 
     // 2. Without existing query and without kid (long >64B secret exercises SHA-256 key hashing path)
     const long_secret = "very-long-secret-key-exceeding-64-bytes-hmac-block-size-0123456789abcdef-extra";
-    const n2 = signUrl(long_secret, "PUT", "/uploads/chunk-9", "", 1_700_009_999, "", *buf_s) ?? 0;
+    const n2 = signUrl(long_secret, "PUT", "/uploads/chunk-9", "", 1_700_009_999, "", buf_s) ?? 0;
     expect_true(n2 > 0);
     expect_true(containsSubstr(buf[0..n2], "/uploads/chunk-9?exp=1700009999&sig="));
     expect_true(!containsSubstr(buf[0..n2], "&kid="));
@@ -75,15 +75,15 @@ test("SignedUrl: stateless signUrl & verifySignedUrl round-trip with/without que
     expect_true(bytesEq(formatSignedUrlStatus(SignedUrlStatus.valid), "valid"));
     expect_true(bytesEq(formatSignedUrlStatus(SignedUrlStatus.method_mismatch), "method_mismatch"));
     expect_eq(SIGNED_URL_SIG_LEN, @as(usize, 43));
-}
+});
 
-test("SignedUrl: expiry window & clock_skew_s tolerance boundary") {
+test("SignedUrl: expiry window & clock_skew_s tolerance boundary", () => {
     const secret = "expiry-boundary-secret-key";
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
 
     const exp_s: i64 = 1_700_001_000;
-    const n = signUrl(secret, "GET", "/dl/a.zip", "", exp_s, "k1", *buf_s) ?? 0;
+    const n = signUrl(secret, "GET", "/dl/a.zip", "", exp_s, "k1", buf_s) ?? 0;
     expect_true(n > 0);
 
     // Exact expiry time -> valid
@@ -98,14 +98,14 @@ test("SignedUrl: expiry window & clock_skew_s tolerance boundary") {
     expect_eq(verifySignedUrl(secret, "GET", buf[0..n], exp_s + 30, 30).status, SignedUrlStatus.valid);
     // 31 seconds past expiry with 30s skew -> expired
     expect_eq(verifySignedUrl(secret, "GET", buf[0..n], exp_s + 31, 30).status, SignedUrlStatus.expired);
-}
+});
 
-test("SignedUrl: exact method_mismatch vs tampered path/query/sig invalid_signature") {
+test("SignedUrl: exact method_mismatch vs tampered path/query/sig invalid_signature", () => {
     const secret = "tamper-detection-secret-key";
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
 
-    const n = signUrl(secret, "GET", "/api/export", "fmt=csv", 1_700_005_000, "v1", *buf_s) ?? 0;
+    const n = signUrl(secret, "GET", "/api/export", "fmt=csv", 1_700_005_000, "v1", buf_s) ?? 0;
     expect_true(n > 0);
 
     // 1. Replaying GET-signed URL as POST or DELETE -> exact method_mismatch
@@ -140,9 +140,9 @@ test("SignedUrl: exact method_mismatch vs tampered path/query/sig invalid_signat
     tampered_q[18] = 'x';
     const r_tq = verifySignedUrl(secret, "GET", tampered_q[0..n], 1_700_000_000, 0);
     expect_eq(r_tq.status, SignedUrlStatus.invalid_signature);
-}
+});
 
-test("SignedUrl: missing params, malformed URLs, CRLF/pollution & tiny buffer guards") {
+test("SignedUrl: missing params, malformed URLs, CRLF/pollution & tiny buffer guards", () => {
     const secret = "hygiene-guard-secret";
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
@@ -161,25 +161,25 @@ test("SignedUrl: missing params, malformed URLs, CRLF/pollution & tiny buffer gu
     expect_eq(verifySignedUrl(secret, "GET", "/a?exp=notanumber&sig=abc", 100, 0).status, SignedUrlStatus.malformed_url);
 
     // signUrl hygiene guards: empty path, CRLF, pre-existing reserved param, non-positive exp, tiny buffer
-    expect_true(signUrl(secret, "GET", "", "", 200, "k1", *buf_s) == null);
-    expect_true(signUrl(secret, "GET", "/a\nb", "", 200, "k1", *buf_s) == null);
-    expect_true(signUrl(secret, "GET", "/a", "sig=forged", 200, "k1", *buf_s) == null);
-    expect_true(signUrl(secret, "GET", "/a", "exp=999", 200, "k1", *buf_s) == null);
-    expect_true(signUrl(secret, "GET", "/a", "", 0, "k1", *buf_s) == null);
+    expect_true(signUrl(secret, "GET", "", "", 200, "k1", buf_s) == null);
+    expect_true(signUrl(secret, "GET", "/a\nb", "", 200, "k1", buf_s) == null);
+    expect_true(signUrl(secret, "GET", "/a", "sig=forged", 200, "k1", buf_s) == null);
+    expect_true(signUrl(secret, "GET", "/a", "exp=999", 200, "k1", buf_s) == null);
+    expect_true(signUrl(secret, "GET", "/a", "", 0, "k1", buf_s) == null);
 
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(signUrl(secret, "GET", "/files/report.pdf", "", 200, "k1", *tiny_s) == null);
-}
+    expect_true(signUrl(secret, "GET", "/files/report.pdf", "", 200, "k1", tiny_s) == null);
+});
 
-test("SignedUrlKeyring: zero-downtime multi-key rotation, revocation & 8-key capacity") {
+test("SignedUrlKeyring: zero-downtime multi-key rotation, revocation & 8-key capacity", () => {
     let kr = SignedUrlKeyring.init();
     expect_true(kr.addKey("k1", "secret-v1-alpha-0000000000000001", true));
     expect_eq(kr.keyCount(), @as(usize, 1));
 
     let url1_buf: [256]u8 = [0; 256];
     let url1_s: []u8 = url1_buf[0..];
-    const n1 = kr.signWithPrimary("GET", "/media/img1.png", "w=800", 1_700_010_000, *url1_s) ?? 0;
+    const n1 = kr.signWithPrimary("GET", "/media/img1.png", "w=800", 1_700_010_000, url1_s) ?? 0;
     expect_true(n1 > 0);
     expect_true(containsSubstr(url1_buf[0..n1], "kid=k1"));
 
@@ -189,7 +189,7 @@ test("SignedUrlKeyring: zero-downtime multi-key rotation, revocation & 8-key cap
 
     let url2_buf: [256]u8 = [0; 256];
     let url2_s: []u8 = url2_buf[0..];
-    const n2 = kr.signWithPrimary("GET", "/media/img2.png", "", 1_700_010_000, *url2_s) ?? 0;
+    const n2 = kr.signWithPrimary("GET", "/media/img2.png", "", 1_700_010_000, url2_s) ?? 0;
     expect_true(n2 > 0);
     expect_true(containsSubstr(url2_buf[0..n2], "kid=k2"));
 
@@ -219,15 +219,15 @@ test("SignedUrlKeyring: zero-downtime multi-key rotation, revocation & 8-key cap
     expect_true(kr.addKey("k9", "s9", false));
     expect_eq(kr.keyCount(), SIGNED_URL_MAX_KEYS);
     expect_true(!kr.addKey("k10", "s10", false));
-}
+});
 
-test("SignedUrlKeyring: telemetry stats, resetStats & cap.web facade parity") {
+test("SignedUrlKeyring: telemetry stats, resetStats & cap.web facade parity", () => {
     let kr = cap.web.SignedUrlKeyring.init();
     expect_true(kr.addKey("main", "facade-secret-key-1234567890", true));
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const n = kr.signWithKey("main", "GET", "/v1/blob", "id=42", 2000, *buf_s) ?? 0;
+    const n = kr.signWithKey("main", "GET", "/v1/blob", "id=42", 2000, buf_s) ?? 0;
     expect_true(n > 0);
 
     // 1 valid, 1 expired, 1 method_mismatch, 1 malformed
@@ -252,4 +252,4 @@ test("SignedUrlKeyring: telemetry stats, resetStats & cap.web facade parity") {
     expect_eq(st2.key_count, @as(usize, 1)); // keys preserved
     expect_eq(st2.verified_total, @as(u64, 0));
     expect_eq(st2.signed_total, @as(u64, 0));
-}
+});

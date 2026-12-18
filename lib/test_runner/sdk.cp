@@ -298,3 +298,44 @@ pub fn expectEqual(actual: auto, expected: auto) {
 pub fn assertEq(actual: auto, expected: auto) {
     expectEq(actual, expected);
 }
+
+pub fn expectError(actual: auto, expected: auto) {
+    zig {
+        if (@typeInfo(@TypeOf(actual)) == .error_union) {
+            if (actual) |val| {
+                std.debug.print("\n    ❌ Assertion Failed (expectError):\n    Expected error: {any}\n    Got value:      {any}\n", .{ expected, val });
+                if (@hasDecl(__cp_rt, "__cap_test_failed")) {
+                    __cp_rt.__cap_test_failed += 1;
+                }
+            } else |err| {
+                if (err != expected) {
+                    std.debug.print("\n    ❌ Assertion Failed (expectError):\n    Expected error: {any}\n    Got error:      {any}\n", .{ expected, err });
+                    if (@hasDecl(__cp_rt, "__cap_test_failed")) {
+                        __cp_rt.__cap_test_failed += 1;
+                    }
+                }
+            }
+        } else if (@typeInfo(@TypeOf(expected)) == .error_union) {
+            if (expected) |val| {
+                std.debug.print("\n    ❌ Assertion Failed (expectError):\n    Expected error: {any}\n    Got value:      {any}\n", .{ actual, val });
+                if (@hasDecl(__cp_rt, "__cap_test_failed")) {
+                    __cp_rt.__cap_test_failed += 1;
+                }
+            } else |err| {
+                if (err != actual) {
+                    std.debug.print("\n    ❌ Assertion Failed (expectError):\n    Expected error: {any}\n    Got error:      {any}\n", .{ actual, err });
+                    if (@hasDecl(__cp_rt, "__cap_test_failed")) {
+                        __cp_rt.__cap_test_failed += 1;
+                    }
+                }
+            }
+        } else {
+            if (!__cp_rt.cp_eq(actual, expected)) {
+                std.debug.print("\n    ❌ Assertion Failed (expectError):\n    Expected: {any}\n    Got:      {any}\n", .{ expected, actual });
+                if (@hasDecl(__cp_rt, "__cap_test_failed")) {
+                    __cp_rt.__cap_test_failed += 1;
+                }
+            }
+        }
+    }
+}

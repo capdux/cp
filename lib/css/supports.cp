@@ -195,7 +195,8 @@ fn parseInParens(tree: *SupportsTree, s: []const u8, pos: *usize): u16? {
     if (s[pos.*] == '(') {
         const open_p = pos.*;
         const close_p = findMatchingParen(s, open_p) ?? return null;
-        const inner = trimAscii(s[open_p + 1 .. close_p]);
+        const raw_inner = s[open_p + 1 .. close_p];
+        const inner = trimAscii(raw_inner);
         pos.* = close_p + 1;
         if (inner.len == 0) return null;
 
@@ -209,9 +210,9 @@ fn parseInParens(tree: *SupportsTree, s: []const u8, pos: *usize): u16? {
         }
 
         // Try declaration `prop: value`
-        if (colon := findTopLevelColon(inner)) {
-            const prop = trimAscii(inner[0..colon]);
-            const raw_val = inner[colon + 1 ..];
+        if (raw_colon := findTopLevelColon(raw_inner)) {
+            const prop = trimAscii(raw_inner[0..raw_colon]);
+            const raw_val = raw_inner[raw_colon + 1 ..];
             const val = trimAscii(raw_val);
             const is_custom = (prop.len > 2 && prop[0] == '-' && prop[1] == '-');
             if (isValidPropIdent(prop) && (val.len > 0 || is_custom)) {

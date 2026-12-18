@@ -27,10 +27,10 @@ import {
     QuicPacer,
 } from "cap:net";
 
-test("QuicAckSet: out-of-order coalescing, bridging & O(log R) binary search") {
+test("QuicAckSet: out-of-order coalescing, bridging & O(log R) binary search", () => {
     let buf: [16]QuicAckRange = [QuicAckRange{}; 16];
     let buf_s: []QuicAckRange = buf[0..];
-    let acks = cap.net.QuicAckSet.init(*buf_s) catch {
+    let acks = cap.net.QuicAckSet.init(buf_s) catch {
         expect_true(false);
         return;
     };
@@ -72,9 +72,9 @@ test("QuicAckSet: out-of-order coalescing, bridging & O(log R) binary search") {
     expect_eq(active[0].last_pn, @as(u64, 22));
     expect_eq(active[1].first_pn, @as(u64, 5));
     expect_eq(active[1].last_pn, @as(u64, 12));
-}
+});
 
-test("QuicRttState: RFC 9002 smoothing, ack_delay clamping & exponential PTO backoff") {
+test("QuicRttState: RFC 9002 smoothing, ack_delay clamping & exponential PTO backoff", () => {
     let rtt = QuicRttState.init();
     expect_eq(rtt.smoothed_rtt_us, QUIC_INITIAL_RTT_US);
 
@@ -101,12 +101,12 @@ test("QuicRttState: RFC 9002 smoothing, ack_delay clamping & exponential PTO bac
     const pto2 = rtt.ptoDurationUs(25_000, 2);
     expect_eq(pto1, pto0 * 2);
     expect_eq(pto2, pto0 * 4);
-}
+});
 
-test("QuicLossDetector: packet-threshold & 9/8 time-threshold loss detection + PTO") {
+test("QuicLossDetector: packet-threshold & 9/8 time-threshold loss detection + PTO", () => {
     let sent_buf: [32]QuicSentPacket = [QuicSentPacket{}; 32];
     let sent_s: []QuicSentPacket = sent_buf[0..];
-    let det = QuicLossDetector.init(*sent_s, 25_000) catch {
+    let det = QuicLossDetector.init(sent_s, 25_000) catch {
         expect_true(false);
         return;
     };
@@ -135,7 +135,7 @@ test("QuicLossDetector: packet-threshold & 9/8 time-threshold loss detection + P
     expect_eq(det.bytes_in_flight, @as(u64, 0));
 
     // Separate test strictly verifying future `loss_time_us` -> timeout triggers loss!
-    let det2 = QuicLossDetector.init(*sent_s, 25_000) catch {
+    let det2 = QuicLossDetector.init(sent_s, 25_000) catch {
         expect_true(false);
         return;
     };
@@ -160,9 +160,9 @@ test("QuicLossDetector: packet-threshold & 9/8 time-threshold loss detection + P
     expect_true(pto_deadline > 200_000);
     * = det2.onLossDetectionTimeout(pto_deadline);
     expect_eq(det2.pto_count, @as(u32, 1));
-}
+});
 
-test("CubicState: slow start, 0.7x decrease, per-RTT recovery guard & concave/convex growth") {
+test("CubicState: slow start, 0.7x decrease, per-RTT recovery guard & concave/convex growth", () => {
     let cubic = CubicState.init(1200, 12_000);
 
     // Slow start grows cwnd linearly per acked byte (exponential per RTT)
@@ -189,9 +189,9 @@ test("CubicState: slow start, 0.7x decrease, per-RTT recovery guard & concave/co
     }
     expect_true(cubic.cwnd_bytes > 48_000);
     expect_true(cubic.pacingRateBps(40_000) > 1_000_000);
-}
+});
 
-test("BbrController: Startup -> Drain -> ProbeBW (8-phase) -> ProbeRTT -> ProbeBW & QuicPacer") {
+test("BbrController: Startup -> Drain -> ProbeBW (8-phase) -> ProbeRTT -> ProbeBW & QuicPacer", () => {
     let bbr = BbrController.init(1200, 0);
     expect_true(bbr.mode() == BbrMode.startup);
 
@@ -231,12 +231,12 @@ test("BbrController: Startup -> Drain -> ProbeBW (8-phase) -> ProbeRTT -> ProbeB
     expect_true(!pacer.canSendNow(1200, 0));
     const next_t = pacer.nextSendTimeUs(1200, 0);
     expect_eq(next_t, @as(u64, 1200)); // 1200 B at 1 B/us = 1200 us
-}
+});
 
-test("QuicLoss: 500-packet high-throughput external-slice end-to-end loop") {
+test("QuicLoss: 500-packet high-throughput external-slice end-to-end loop", () => {
     let sent_buf: [128]QuicSentPacket = [QuicSentPacket{}; 128]; // Smaller than 500 -> tests auto-compaction!
     let sent_s: []QuicSentPacket = sent_buf[0..];
-    let det = QuicLossDetector.init(*sent_s, 25_000) catch {
+    let det = QuicLossDetector.init(sent_s, 25_000) catch {
         expect_true(false);
         return;
     };
@@ -244,7 +244,7 @@ test("QuicLoss: 500-packet high-throughput external-slice end-to-end loop") {
 
     let ack_buf: [64]QuicAckRange = [QuicAckRange{}; 64];
     let ack_s: []QuicAckRange = ack_buf[0..];
-    let acks = QuicAckSet.init(*ack_s) catch {
+    let acks = QuicAckSet.init(ack_s) catch {
         expect_true(false);
         return;
     };
@@ -286,9 +286,9 @@ test("QuicLoss: 500-packet high-throughput external-slice end-to-end loop") {
     expect_true(total_lost >= 9);
     expect_eq(det.bytes_in_flight, @as(u64, 0));
     expect_true(cubic.cwnd_bytes >= 2400);
-}
+});
 
-test("QuicLossError: buffer & table capacity guards + cap.net facade parity") {
+test("QuicLossError: buffer & table capacity guards + cap.net facade parity", () => {
     expect_eq(QUIC_PACKET_THRESHOLD, @as(u64, 3));
     expect_eq(QUIC_INITIAL_RTT_US, @as(u64, 333_000));
     expect_eq(QUIC_GRANULARITY_US, @as(u64, 1_000));
@@ -297,14 +297,14 @@ test("QuicLossError: buffer & table capacity guards + cap.net facade parity") {
     let empty_acks: [0]QuicAckRange = [];
     let empty_acks_s: []QuicAckRange = empty_acks[0..];
     let got_buf_small: bool = false;
-    * = QuicAckSet.init(*empty_acks_s) catch |e| {
+    * = QuicAckSet.init(empty_acks_s) catch |e| {
         got_buf_small = (e == QuicLossError.BufferTooSmall);
     };
     expect_true(got_buf_small);
 
     let tiny_acks: [1]QuicAckRange = [QuicAckRange{}; 1];
     let tiny_acks_s: []QuicAckRange = tiny_acks[0..];
-    let acks = QuicAckSet.init(*tiny_acks_s) catch {
+    let acks = QuicAckSet.init(tiny_acks_s) catch {
         expect_true(false);
         return;
     };
@@ -317,7 +317,7 @@ test("QuicLossError: buffer & table capacity guards + cap.net facade parity") {
 
     let tiny_sent: [1]QuicSentPacket = [QuicSentPacket{}; 1];
     let tiny_sent_s: []QuicSentPacket = tiny_sent[0..];
-    let det = cap.net.QuicLossDetector.init(*tiny_sent_s, 25_000) catch {
+    let det = cap.net.QuicLossDetector.init(tiny_sent_s, 25_000) catch {
         expect_true(false);
         return;
     };
@@ -327,4 +327,4 @@ test("QuicLossError: buffer & table capacity guards + cap.net facade parity") {
         got_sent_full = (e == QuicLossError.TableFull);
     };
     expect_true(got_sent_full);
-}
+});

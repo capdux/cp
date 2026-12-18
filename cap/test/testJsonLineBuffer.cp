@@ -18,7 +18,7 @@ test("JsonLineBuffer basic multi-line LF and CRLF consumption", () => {
     expect(buf.unusedCapacity()).toBe(128);
 
     const n = buf.append("{\"id\":1}\n{\"id\":2}\r\n{\"id\":3}")?;
-    expect(n).toBe(28);
+    expect(n).toBe(27);
     expect(buf.isEmpty()).toBe(false);
     expect(buf.hasCompleteLine()).toBe(true);
 

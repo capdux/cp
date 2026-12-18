@@ -64,7 +64,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("STUN RFC 8489: Binding Request/Response/Error roundtrip, XOR-MAPPED-ADDRESS & FINGERPRINT tamper guard") {
+test("STUN RFC 8489: Binding Request/Response/Error roundtrip, XOR-MAPPED-ADDRESS & FINGERPRINT tamper guard", () => {
     // IEEE 802.3 CRC32 standard check value: CRC32("123456789") == 0xCBF43926
     expect_eq(computeStunCrc32("123456789"), @as(u32, 0xCBF43926));
     expect_eq(STUN_MAGIC_COOKIE, @as(u32, 0x2112A442));
@@ -151,9 +151,9 @@ test("STUN RFC 8489: Binding Request/Response/Error roundtrip, XOR-MAPPED-ADDRES
     expect_true(err_pkt.has_error_code);
     expect_eq(err_pkt.error_code, @as(u16, 487));
     expect_true(err_pkt.fingerprint_valid);
-}
+});
 
-test("ICE RFC 8445: candidate priority & pair priority exact formula verification") {
+test("ICE RFC 8445: candidate priority & pair priority exact formula verification", () => {
     // RFC 8445 §5.1.2.1: (2^24)*type_pref + (2^8)*local_pref + (256 - component_id)
     // Host (126), local_pref=65535, component=1 => (126 << 24) + (65535 << 8) + 255 = 2130706431
     const host_p = computeIceCandidatePriority(IceCandidateKind.host, 65535, 1);
@@ -181,9 +181,9 @@ test("ICE RFC 8445: candidate priority & pair priority exact formula verificatio
     expect_eq(p_dg, (@as(u64, 1000) << 32) + @as(u64, 4000));
     expect_eq(p_gd - p_dg, @as(u64, 1));
     expect_eq(p_eq, (@as(u64, 1500) << 32) + @as(u64, 3000));
-}
+});
 
-test("ICE RFC 8445: candidate parsing, pair sorting & IceCheckList connectivity nomination") {
+test("ICE RFC 8445: candidate parsing, pair sorting & IceCheckList connectivity nomination", () => {
     const l0 = parseIceCandidateAttr("candidate:842163049 1 udp 2122260223 192.168.1.10 54321 typ host") catch {
         expect_true(false);
         return;
@@ -257,9 +257,9 @@ test("ICE RFC 8445: candidate parsing, pair sorting & IceCheckList connectivity 
     expect_eq(cl.succeededCount(), @as(usize, 2));
     // Best nominated pair must be idx1 (higher pair_priority than idx2)
     expect_eq(cl.bestNominatedPair() ?? 999, @as(usize, 1));
-}
+});
 
-test("ICE external-slice scaling: 8x8=64 pairs O(N log N) heapsort & component filtering") {
+test("ICE external-slice scaling: 8x8=64 pairs O(N log N) heapsort & component filtering", () => {
     let locals: [8]WebRtcIceCandidate = [WebRtcIceCandidate{}; 8];
     let remotes: [8]WebRtcIceCandidate = [WebRtcIceCandidate{}; 8];
     let i: usize = 0;
@@ -309,9 +309,9 @@ test("ICE external-slice scaling: 8x8=64 pairs O(N log N) heapsort & component f
     out_pairs[12].rtt_us = 8_000;
 
     expect_eq(selectBestNominatedPair(out_pairs[0..n]) ?? 999, @as(usize, 12));
-}
+});
 
-test("WebRTC SDP RFC 8866: parse Opus/PCMU/H264/VP8/AV1, fmtp, DTLS SHA-256, ICE creds, BUNDLE & rtcp-mux") {
+test("WebRTC SDP RFC 8866: parse Opus/PCMU/H264/VP8/AV1, fmtp, DTLS SHA-256, ICE creds, BUNDLE & rtcp-mux", () => {
     const offer_sdp =
         "v=0\r\n" ++
         "o=- 4611731400430051336 2 IN IP4 127.0.0.1\r\n" ++
@@ -372,9 +372,9 @@ test("WebRTC SDP RFC 8866: parse Opus/PCMU/H264/VP8/AV1, fmtp, DTLS SHA-256, ICE
     // Codec 4: AV1/90000
     expect_eq(codecs[4].payload_type, @as(u8, 45));
     expect_true(sliceEq(codecs[4].nameSlice(offer_sdp), "AV1"));
-}
+});
 
-test("WebRTC SDP Offer/Answer: negotiateCommonCodecs preserves Offer preference order") {
+test("WebRTC SDP Offer/Answer: negotiateCommonCodecs preserves Offer preference order", () => {
     const offer_sdp =
         "v=0\n" ++
         "m=audio 9 UDP/TLS/RTP/SAVPF 111 8 0\n" ++
@@ -408,9 +408,9 @@ test("WebRTC SDP Offer/Answer: negotiateCommonCodecs preserves Offer preference 
     expect_eq(tiny_count, @as(usize, 2));
     expect_eq(tiny_matched[0], @as(usize, 0));
     expect_eq(tiny_matched[1], @as(usize, 4));
-}
+});
 
-test("WHEP RFC 9725: formatWhepOfferRequest with/without Bearer token & CRLF injection guard") {
+test("WHEP RFC 9725: formatWhepOfferRequest with/without Bearer token & CRLF injection guard", () => {
     const sdp_body = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n";
     let out: [512]u8 = [0; 512];
 
@@ -447,9 +447,9 @@ test("WHEP RFC 9725: formatWhepOfferRequest with/without Bearer token & CRLF inj
         if (e == WebRtcIceError.BufferTooSmall) too_small = true;
     };
     expect_true(too_small);
-}
+});
 
-test("Boundary & malformed input guards + cap.net facade parity") {
+test("Boundary & malformed input guards + cap.net facade parity", () => {
     // 1. PacketTooShort (< 20 bytes)
     let short_buf: [12]u8 = [0; 12];
     let got_short: bool = false;
@@ -514,4 +514,4 @@ test("Boundary & malformed input guards + cap.net facade parity") {
     // 7. cap.net facade constant parity
     expect_eq(cap.net.STUN_HEADER_LEN, STUN_HEADER_LEN);
     expect_eq(cap.net.STUN_MAGIC_COOKIE, STUN_MAGIC_COOKIE);
-}
+});

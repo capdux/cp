@@ -103,7 +103,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("SCTP CRC32C RFC 4960 Appendix B official vector 0xE3069283 & packet checksum verification") {
+test("SCTP CRC32C RFC 4960 Appendix B official vector 0xE3069283 & packet checksum verification", () => {
     // Official RFC 4960 Appendix B / iSCSI Castagnoli CRC32C test vector
     const check_val: u32 = computeSctpCrc32c("123456789");
     expect_eq(check_val, 0xE3069283);
@@ -147,9 +147,9 @@ test("SCTP CRC32C RFC 4960 Appendix B official vector 0xE3069283 & packet checks
     // Single-bit flip in payload must fail CRC32C verification
     pkt[pkt_len - 1] ^= 0x01;
     expect_true(!(verifySctpPacketCrc32c(pkt[0..pkt_len]) catch unreachable));
-}
+});
 
-test("SCTP 4-way handshake, stateless cookie tamper rejection, heartbeat & 3-way shutdown") {
+test("SCTP 4-way handshake, stateless cookie tamper rejection, heartbeat & 3-way shutdown", () => {
     let client = SctpAssociation.init(SctpAssociationConfig{
         local_port: 5000,
         remote_port: 5000,
@@ -249,9 +249,9 @@ test("SCTP 4-way handshake, stateless cookie tamper rejection, heartbeat & 3-way
     expect_eq(client.state, SctpAssociationState.closed);
     expect_true(server.onShutdownComplete(p_sdc[0..n_sdc]) catch unreachable);
     expect_eq(server.state, SctpAssociationState.closed);
-}
+});
 
-test("RFC 8832 WebRTC DCEP OPEN/ACK across all 6 channel types & association DCEP handshake") {
+test("RFC 8832 WebRTC DCEP OPEN/ACK across all 6 channel types & association DCEP handshake", () => {
     const ch_types: [6]DcepChannelType = [
         DcepChannelType.reliable,
         DcepChannelType.reliable_unordered,
@@ -342,9 +342,9 @@ test("RFC 8832 WebRTC DCEP OPEN/ACK across all 6 channel types & association DCE
     const ack_data = decodeSctpDataChunk(((it2.next() catch unreachable) orelse unreachable).raw) catch unreachable;
     expect_eq(ack_data.ppid, SCTP_PPID_DCEP);
     expect_true(decodeDcepAck(ack_data.user_data) catch unreachable);
-}
+});
 
-test("SctpRecvTracker out-of-order multi-block GapAckBlocks, duplicates, multi-word shift & 32-bit TSN wrap") {
+test("SctpRecvTracker out-of-order multi-block GapAckBlocks, duplicates, multi-word shift & 32-bit TSN wrap", () => {
     // Verify RFC 1982 wrap-around arithmetic around 0xFFFFFFFF -> 0x00000000
     expect_true(tsnLt(0xFFFFFFFE, 0xFFFFFFFF));
     expect_true(tsnLt(0xFFFFFFFF, 0x00000000));
@@ -410,9 +410,9 @@ test("SctpRecvTracker out-of-order multi-block GapAckBlocks, duplicates, multi-w
     expect_eq(rem_gaps, 1);
     expect_eq(dec_gaps[0].start, 66);
     expect_eq(dec_gaps[0].end, 66);
-}
+});
 
-test("SctpFragmentReassembler single-fragment & 4-fragment (>4KB) multi-TSN reassembly across wrap") {
+test("SctpFragmentReassembler single-fragment & 4-fragment (>4KB) multi-TSN reassembly across wrap", () => {
     let storage: [5120]u8 = [0; 5120];
     let reasm = SctpFragmentReassembler.init(storage[0..]) catch unreachable;
 
@@ -509,9 +509,9 @@ test("SctpFragmentReassembler single-fragment & 4-fragment (>4KB) multi-TSN reas
     expect_eq(full[2200], 0x33);
     expect_eq(full[3300], 0x44);
     expect_eq(full[4399], 0x44);
-}
+});
 
-test("RFC 3758 PR-SCTP FORWARD_TSN codec, tracker skip+cascade advance & reassembler abort") {
+test("RFC 3758 PR-SCTP FORWARD_TSN codec, tracker skip+cascade advance & reassembler abort", () => {
     let entries: [2]ForwardTsnStreamEntry = [
         ForwardTsnStreamEntry{ stream_id: 2, stream_seq: 11 },
         ForwardTsnStreamEntry{ stream_id: 4, stream_seq: 3 },
@@ -575,9 +575,9 @@ test("RFC 3758 PR-SCTP FORWARD_TSN codec, tracker skip+cascade advance & reassem
     }) catch unreachable;
     expect_eq(ok_after, SctpReassembleOutcome.complete);
     expect_true(bytesEq(reasm.message(), "fresh-message"));
-}
+});
 
-test("Multi-chunk 4-byte padded packet bundling, ABORT & INIT TLV parameter iteration") {
+test("Multi-chunk 4-byte padded packet bundling, ABORT & INIT TLV parameter iteration", () => {
     expect_eq(sctpPad4(1), 4);
     expect_eq(sctpPad4(4), 4);
     expect_eq(sctpPad4(5), 8);
@@ -648,9 +648,9 @@ test("Multi-chunk 4-byte padded packet bundling, ABORT & INIT TLV parameter iter
     expect_true((tlv_it.next() catch unreachable) == null);
     expect_eq(p1.param_type, SCTP_PARAM_STATE_COOKIE);
     expect_eq(p2.param_type, SCTP_PARAM_FORWARD_TSN_SUPPORTED);
-}
+});
 
-test("SCTP/DCEP malformed & boundary guard matrix + cap.net namespace parity") {
+test("SCTP/DCEP malformed & boundary guard matrix + cap.net namespace parity", () => {
     // 1. PacketTooShort (< 12 bytes)
     let short_pkt: [8]u8 = [0; 8];
     let got_short: bool = false;
@@ -706,4 +706,4 @@ test("SCTP/DCEP malformed & boundary guard matrix + cap.net namespace parity") {
     expect_eq(cap.net.SCTP_PPID_DCEP, 50);
     expect_eq(cap.net.SCTP_PPID_STRING_EMPTY, 56);
     expect_eq(cap.net.SCTP_CHUNK_FORWARD_TSN, 192);
-}
+});

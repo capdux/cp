@@ -126,19 +126,19 @@ pub struct CssFallbackDeclList {
 /// 检测 CSS 值是否使用了现代色域/函数，返回所需浏览器特性位掩码
 pub fn detectRequiredColorFeatures(value: []const u8): u16 {
     let mask: u16 = 0;
-    if (containsAsciiIgnoreCase(value, "oklab(") || containsAsciiIgnoreCase(value, "oklch(")) {
+    if (containsCssFuncIgnoreCase(value, "oklab(") || containsCssFuncIgnoreCase(value, "oklch(")) {
         mask |= CSS_COMPAT_OKLAB_COLORS;
     }
-    if (containsAsciiIgnoreCase(value, "lab(") || containsAsciiIgnoreCase(value, "lch(")) {
+    if (containsCssFuncIgnoreCase(value, "lab(") || containsCssFuncIgnoreCase(value, "lch(")) {
         mask |= CSS_COMPAT_LAB_COLORS;
     }
     if (containsAsciiIgnoreCase(value, "display-p3")) {
         mask |= CSS_COMPAT_P3_COLORS;
     }
-    if (containsAsciiIgnoreCase(value, "color-mix(")) {
+    if (containsCssFuncIgnoreCase(value, "color-mix(")) {
         mask |= CSS_COMPAT_COLOR_MIX;
     }
-    if (containsAsciiIgnoreCase(value, "light-dark(")) {
+    if (containsCssFuncIgnoreCase(value, "light-dark(")) {
         mask |= CSS_COMPAT_LIGHT_DARK;
     }
     return mask;
@@ -268,6 +268,30 @@ fn eqlAsciiIgnoreCase(a: []const u8, b: []const u8): bool {
         if (toLowerAscii(a[i]) != toLowerAscii(b[i])) return false;
     }
     return true;
+}
+
+fn isCssIdentByte(c: u8): bool {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+}
+
+fn containsCssFuncIgnoreCase(haystack: []const u8, needle: []const u8): bool {
+    if (needle.len == 0) return true;
+    if (needle.len > haystack.len) return false;
+    let i: usize = 0;
+    while (i + needle.len <= haystack.len) {
+        if (i == 0 || !isCssIdentByte(haystack[i - 1])) {
+            let matched = true;
+            for (j of 0..needle.len) {
+                if (toLowerAscii(haystack[i + j]) != toLowerAscii(needle[j])) {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched) return true;
+        }
+        i += 1;
+    }
+    return false;
 }
 
 fn containsAsciiIgnoreCase(haystack: []const u8, needle: []const u8): bool {

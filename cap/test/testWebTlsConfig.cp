@@ -24,7 +24,11 @@ const O_WRONLY_CREAT_TRUNC: i32 = 577; // O_WRONLY (1) | O_CREAT (64) | O_TRUNC 
 
 extern fn open(pathname: [*]const u8, flags: i32, mode: u32): i32;
 extern fn unlink(pathname: [*]const u8): i32;
+extern fn socket(domain: i32, sock_type: i32, protocol: i32): i32;
 extern fn connect(fd: i32, addr: *const TlsTestSockAddrIn, addrlen: u32): i32;
+extern fn read(fd: i32, buf: *u8, count: usize): isize;
+extern fn write(fd: i32, buf: [*]const u8, count: usize): isize;
+extern fn close(fd: i32): i32;
 
 fn htonsTls(v: u16): u16 {
     return ((v & 0x00FF) << 8) | ((v >> 8) & 0x00FF);

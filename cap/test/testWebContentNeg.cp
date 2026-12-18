@@ -34,7 +34,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ContentNeg: RFC 9110 §12.4.2 integer q-value parsing & invalid rejection") {
+test("ContentNeg: RFC 9110 §12.4.2 integer q-value parsing & invalid rejection", () => {
     expect_eq(parseQValue("1") orelse 9999, 1000 as u16);
     expect_eq(parseQValue("1.000") orelse 9999, 1000 as u16);
     expect_eq(parseQValue("1.") orelse 9999, 1000 as u16);
@@ -51,9 +51,9 @@ test("ContentNeg: RFC 9110 §12.4.2 integer q-value parsing & invalid rejection"
     expect_true(parseQValue("0.1234") == null);
     expect_true(parseQValue("-0.5") == null);
     expect_true(parseQValue("abc") == null);
-}
+});
 
-test("ContentNeg: Accept media-type specificity, q-value, params & q=0 exclusion") {
+test("ContentNeg: Accept media-type specificity, q-value, params & q=0 exclusion", () => {
     const offered_basic: [2][]const u8 = ["application/json", "text/html"];
 
     // Higher q-value wins
@@ -91,9 +91,9 @@ test("ContentNeg: Accept media-type specificity, q-value, params & q=0 exclusion
     // Unmatched media types -> 406 not_acceptable
     const r6 = negotiateMediaType("image/png", offered_basic[0..]);
     expect_eq(r6.status, NegotiationMatchKind.not_acceptable);
-}
+});
 
-test("ContentNeg: Accept-Encoding zstd/br/gzip/identity, server order & 406 exclusion") {
+test("ContentNeg: Accept-Encoding zstd/br/gzip/identity, server order & 406 exclusion", () => {
     const offered_all: [4]ContentEncoding = [
         ContentEncoding.zstd,
         ContentEncoding.br,
@@ -136,9 +136,9 @@ test("ContentNeg: Accept-Encoding zstd/br/gzip/identity, server order & 406 excl
     const offered_no_id: [1]ContentEncoding = [ContentEncoding.br];
     const r6 = negotiateEncoding("", offered_no_id[0..]);
     expect_eq(r6.status, NegotiationMatchKind.not_acceptable);
-}
+});
 
-test("ContentNeg: Accept-Language BCP 47 exact match, prefix fallback & q=0 exclusion") {
+test("ContentNeg: Accept-Language BCP 47 exact match, prefix fallback & q=0 exclusion", () => {
     // Prefix fallback: zh-Hans-CN matches zh-Hans (len 7) over zh (len 2)
     const offered_zh: [3][]const u8 = ["en", "zh", "zh-Hans"];
     const r1 = negotiateLanguage("zh-Hans-CN, en-US;q=0.8", offered_zh[0..]);
@@ -164,14 +164,14 @@ test("ContentNeg: Accept-Language BCP 47 exact match, prefix fallback & q=0 excl
     // All languages rejected -> 406 not_acceptable
     const r4 = negotiateLanguage("ja, ko;q=0.8", offered_ex[0..]);
     expect_eq(r4.status, NegotiationMatchKind.not_acceptable);
-}
+});
 
-test("ContentNeg: zero-alloc Vary header dedup, '*' collapse & buffer guards") {
+test("ContentNeg: zero-alloc Vary header dedup, '*' collapse & buffer guards", () => {
     let buf: [128]u8 = [0; 128];
     let buf_s: []u8 = buf[0..];
 
     const add: [3][]const u8 = ["Accept-Encoding", "Accept-Language", "ACCEPT"];
-    const n1 = formatVaryHeader("Accept, accept-encoding", add[0..], *buf_s) orelse {
+    const n1 = formatVaryHeader("Accept, accept-encoding", add[0..], buf_s) orelse {
         expect_true(false);
         return;
     };
@@ -179,7 +179,7 @@ test("ContentNeg: zero-alloc Vary header dedup, '*' collapse & buffer guards") {
 
     // RFC 9110 §12.5.5: presence of '*' collapses entire Vary header to "*"
     const add_star: [2][]const u8 = ["Origin", "*"];
-    const n2 = formatVaryHeader("Accept-Encoding", add_star[0..], *buf_s) orelse {
+    const n2 = formatVaryHeader("Accept-Encoding", add_star[0..], buf_s) orelse {
         expect_true(false);
         return;
     };
@@ -188,14 +188,14 @@ test("ContentNeg: zero-alloc Vary header dedup, '*' collapse & buffer guards") {
     // Too-small buffer returns null
     let tiny: [5]u8 = [0; 5];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatVaryHeader("Accept-Encoding", add[0..], *tiny_s) == null);
+    expect_true(formatVaryHeader("Accept-Encoding", add[0..], tiny_s) == null);
 
     // CRLF injection in Vary header returns null
     const bad_add: [1][]const u8 = ["Accept\r\nX-Evil: 1"];
-    expect_true(formatVaryHeader("", bad_add[0..], *buf_s) == null);
-}
+    expect_true(formatVaryHeader("", bad_add[0..], buf_s) == null);
+});
 
-test("ContentNeg: malformed headers, CRLF injection guards & cap.web facade parity") {
+test("ContentNeg: malformed headers, CRLF injection guards & cap.web facade parity", () => {
     const offered_m: [1][]const u8 = ["application/json"];
     // Invalid wildcard `*/json`
     expect_eq(negotiateMediaType("*/json", offered_m[0..]).status, NegotiationMatchKind.invalid_header);
@@ -219,4 +219,4 @@ test("ContentNeg: malformed headers, CRLF injection guards & cap.web facade pari
     expect_eq(cap.web.NEG_MAX_ITEMS, NEG_MAX_ITEMS);
     expect_eq(cap.web.NEG_VARY_MAX_HEADERS, NEG_VARY_MAX_HEADERS);
     expect_eq(cap.web.parseQValue("0.5") orelse 0, 500 as u16);
-}
+});

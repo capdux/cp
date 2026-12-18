@@ -19,7 +19,7 @@ import {
     ZoneLocalityRouter,
 } from "cap:net";
 
-test("ZoneRouter: healthy local zone achieves 100% locality affinity with weighted selection") {
+test("ZoneRouter: healthy local zone achieves 100% locality affinity with weighted selection", () => {
     let lb = ZoneLocalityRouter.initDefault();
     expect_eq(lb.addEndpoint(1, 0, 300, true), ZoneRouterOpStatus.ok);
     expect_eq(lb.addEndpoint(2, 0, 100, true), ZoneRouterOpStatus.ok);
@@ -41,9 +41,9 @@ test("ZoneRouter: healthy local zone achieves 100% locality affinity with weight
     // 3:1 weight ratio -> ep1 (~150) significantly exceeds ep2 (~50)
     expect_true(hits_ep1 > 110 && hits_ep2 > 20);
     expect_eq(lb.stats().remote_spillovers, 0 as u64);
-}
+});
 
-test("ZoneRouter: degraded local zone smoothly spills proportional traffic to healthy remote AZs") {
+test("ZoneRouter: degraded local zone smoothly spills proportional traffic to healthy remote AZs", () => {
     // panic_threshold_bps = 5000 (50%); AZ 0 has 1/4 healthy (2500 bps) -> retain 50% locally, spill 50% remotely!
     let lb = ZoneLocalityRouter.init(ZoneRouterConfig{
         panic_threshold_bps: 5000,
@@ -81,9 +81,9 @@ test("ZoneRouter: degraded local zone smoothly spills proportional traffic to he
     expect_true(remote_n >= 420 && remote_n <= 580);
     expect_eq(lb.stats().local_hits, local_n as u64);
     expect_eq(lb.stats().remote_spillovers, remote_n as u64);
-}
+});
 
-test("ZoneRouter: zero-healthy local spills 100% remotely; sole healthy zone retains 100% locally") {
+test("ZoneRouter: zero-healthy local spills 100% remotely; sole healthy zone retains 100% locally", () => {
     let lb = ZoneLocalityRouter.initDefault();
     * = lb.addEndpoint(1, 0, 100, false);
     * = lb.addEndpoint(2, 0, 100, false);
@@ -112,9 +112,9 @@ test("ZoneRouter: zero-healthy local spills 100% remotely; sole healthy zone ret
     expect_eq(d2.mode, ZonePickMode.local_hit);
     expect_eq(d2.endpoint_id, 1 as u64);
     expect_eq(d2.local_retain_bps, 10000 as u16);
-}
+});
 
-test("ZoneRouter: global total panic fail-open vs fail-closed") {
+test("ZoneRouter: global total panic fail-open vs fail-closed", () => {
     // Fail-open enabled
     let lb_open = ZoneLocalityRouter.init(ZoneRouterConfig{
         panic_threshold_bps: 5000,
@@ -138,9 +138,9 @@ test("ZoneRouter: global total panic fail-open vs fail-closed") {
     expect_eq(d_closed.mode, ZonePickMode.no_endpoint);
     expect_eq(d_closed.endpoint_id, 0 as u64);
     expect_eq(lb_closed.stats().rejected_no_endpoint, 1 as u64);
-}
+});
 
-test("ZoneRouter: zoneSummary, active_conns tracking & dynamic health/weight mutation") {
+test("ZoneRouter: zoneSummary, active_conns tracking & dynamic health/weight mutation", () => {
     let lb = ZoneLocalityRouter.initDefault();
     * = lb.addEndpoint(1, 2, 100, true);
     * = lb.addEndpoint(2, 2, 300, true);
@@ -162,9 +162,9 @@ test("ZoneRouter: zoneSummary, active_conns tracking & dynamic health/weight mut
     // Increase ep 1 weight to 300 -> healthy_weight = 300 / 600 = 5000 bps
     expect_eq(lb.setWeight(1, 300), ZoneRouterOpStatus.ok);
     expect_eq(lb.zoneSummary(2).health_bps, 5000 as u16);
-}
+});
 
-test("ZoneRouter: 64-endpoint capacity, invalid args & removeEndpoint guards") {
+test("ZoneRouter: 64-endpoint capacity, invalid args & removeEndpoint guards", () => {
     expect_true(ZoneLocalityRouter.init(ZoneRouterConfig{ panic_threshold_bps: 0 }) == null);
     expect_true(ZoneLocalityRouter.init(ZoneRouterConfig{ panic_threshold_bps: 10001 }) == null);
 
@@ -190,9 +190,9 @@ test("ZoneRouter: 64-endpoint capacity, invalid args & removeEndpoint guards") {
     expect_eq(lb.removeEndpoint(1), ZoneRouterOpStatus.ok);
     expect_eq(lb.removeEndpoint(1), ZoneRouterOpStatus.not_found);
     expect_eq(lb.addEndpoint(999, 0, 10, true), ZoneRouterOpStatus.ok);
-}
+});
 
-test("ZoneRouter: cap.net namespace facade parity") {
+test("ZoneRouter: cap.net namespace facade parity", () => {
     let lb = cap.net.ZoneLocalityRouter.initDefault();
     expect_eq(lb.addEndpoint(101, 0, 50, true), cap.net.ZoneRouterOpStatus.ok);
     expect_eq(lb.addEndpoint(202, 1, 50, true), cap.net.ZoneRouterOpStatus.ok);
@@ -205,4 +205,4 @@ test("ZoneRouter: cap.net namespace facade parity") {
     const d2 = lb.pickEndpoint(0, 777);
     expect_eq(d2.mode, cap.net.ZonePickMode.remote_spillover);
     expect_eq(d2.endpoint_id, 202 as u64);
-}
+});

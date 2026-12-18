@@ -31,7 +31,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("HSTS: parseHstsHeader (quoted & case-insensitive), format round-trip & isPreloadEligible") {
+test("HSTS: parseHstsHeader (quoted & case-insensitive), format round-trip & isPreloadEligible", () => {
     const p1 = parseHstsHeader("MAX-AGE=\"31536000\"; IncludeSubDomains; PRELOAD") catch {
         expect_true(false);
         return;
@@ -44,7 +44,7 @@ test("HSTS: parseHstsHeader (quoted & case-insensitive), format round-trip & isP
     // Format back to canonical string
     let buf: [128]u8 = [0; 128];
     let buf_s: []u8 = buf[0..];
-    const n = formatHstsHeader(p1, *buf_s) catch 0;
+    const n = formatHstsHeader(p1, buf_s) catch 0;
     expect_true(strEq(buf[0..n], "max-age=31536000; includeSubDomains; preload"));
 
     // Not preload-eligible if max-age < 31536000 or missing includeSubDomains
@@ -53,9 +53,9 @@ test("HSTS: parseHstsHeader (quoted & case-insensitive), format round-trip & isP
         return;
     };
     expect_true(!p_short.isPreloadEligible());
-}
+});
 
-test("HSTS: rejects duplicate directives, missing/invalid max-age, empty & CRLF") {
+test("HSTS: rejects duplicate directives, missing/invalid max-age, empty & CRLF", () => {
     // 1. Empty header
     let got_empty: bool = false;
     * = parseHstsHeader("   ") catch |e| { got_empty = (e == HstsError.EmptyHeader); };
@@ -84,9 +84,9 @@ test("HSTS: rejects duplicate directives, missing/invalid max-age, empty & CRLF"
     let got_crlf: bool = false;
     * = parseHstsHeader("max-age=3600\r\nX-Extra: 1") catch |e| { got_crlf = (e == HstsError.CrlfRejected); };
     expect_true(got_crlf);
-}
+});
 
-test("HSTS: RFC 6797 §8.1.1 rejects IPv4/IPv6 literals & normalizes DNS/FQDN") {
+test("HSTS: RFC 6797 §8.1.1 rejects IPv4/IPv6 literals & normalizes DNS/FQDN", () => {
     expect_true(isHstsEligibleHost("example.com"));
     expect_true(isHstsEligibleHost("API.Example.COM."));
     expect_true(!isHstsEligibleHost("127.0.0.1"));
@@ -108,9 +108,9 @@ test("HSTS: RFC 6797 §8.1.1 rejects IPv4/IPv6 literals & normalizes DNS/FQDN") 
         got_ip_v6 = (e == HstsError.IpLiteralDisallowed);
     };
     expect_true(got_ip_v6);
-}
+});
 
-test("HSTS: includeSubDomains multi-level superdomain upgrade matching") {
+test("HSTS: includeSubDomains multi-level superdomain upgrade matching", () => {
     let store = HstsStore.init();
     const applied = store.applyHeader("Example.COM.", "max-age=3600; includeSubDomains", 1000) catch false;
     expect_true(applied);
@@ -132,9 +132,9 @@ test("HSTS: includeSubDomains multi-level superdomain upgrade matching") {
     const r_no_sub = store.shouldUpgrade("sub.exactonly.org", 2000);
     expect_true(!r_no_sub.must_upgrade);
     expect_true(store.shouldUpgrade("exactonly.org", 2000).must_upgrade);
-}
+});
 
-test("HSTS: max-age=0 dynamic revocation vs immutable preload domain") {
+test("HSTS: max-age=0 dynamic revocation vs immutable preload domain", () => {
     let store = HstsStore.init();
     * = store.applyHeader("dyn.example.com", "max-age=3600", 1000) catch false;
     expect_true(store.shouldUpgrade("dyn.example.com", 1500).must_upgrade);
@@ -153,9 +153,9 @@ test("HSTS: max-age=0 dynamic revocation vs immutable preload domain") {
     expect_true(r_pre.must_upgrade);
     expect_true(r_pre.matched_via_subdomain);
     expect_true(r_pre.is_preload);
-}
+});
 
-test("HSTS: TTL expiration, evictExpired reclamation & stats telemetry") {
+test("HSTS: TTL expiration, evictExpired reclamation & stats telemetry", () => {
     let store = HstsStore.init();
     store.addPreload("pinned.org", true) catch { expect_true(false); };
     * = store.applyHeader("short.example", "max-age=100", 1000) catch false; // expires at 1100
@@ -173,14 +173,14 @@ test("HSTS: TTL expiration, evictExpired reclamation & stats telemetry") {
     expect_eq(st.preload_count, @as(usize, 1));
     expect_eq(st.expired_evictions, @as(u64, 1));
     expect_eq(st.upgrades_enforced, @as(u64, 2));
-}
+});
 
-test("HSTS: BufferTooSmall & cap.web facade parity") {
+test("HSTS: BufferTooSmall & cap.web facade parity", () => {
     const pol = HstsPolicy{ max_age_sec: 31536000, include_subdomains: true, preload: true };
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
     let got_small: bool = false;
-    * = formatHstsHeader(pol, *tiny_s) catch |e| {
+    * = formatHstsHeader(pol, tiny_s) catch |e| {
         got_small = (e == HstsError.BufferTooSmall);
     };
     expect_true(got_small);
@@ -191,4 +191,4 @@ test("HSTS: BufferTooSmall & cap.web facade parity") {
     expect_eq(cap.web.HSTS_PRELOAD_MIN_MAX_AGE, @as(u64, 31_536_000));
     expect_eq(HSTS_MAX_DOMAINS, @as(usize, 64));
     expect_eq(HSTS_HOST_MAX_LEN, @as(usize, 128));
-}
+});

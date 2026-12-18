@@ -160,7 +160,7 @@ test("corsGuard: formatCorsResponseHeaders wire-ready CRLF header synthesis", ()
     const pf = guard.evaluatePreflight("https://api.example.com", "POST", "Authorization");
     let buf: [512]u8 = [0; 512];
     let buf_s: []u8 = buf[0..];
-    const n = formatCorsResponseHeaders(pf, *buf_s) ?? unreachable;
+    const n = formatCorsResponseHeaders(pf, buf_s) ?? unreachable;
     const wire: []const u8 = buf[0..n];
 
     expect_eq(containsSubstr(wire, "Access-Control-Allow-Origin: https://api.example.com\r\n"), true);
@@ -172,7 +172,7 @@ test("corsGuard: formatCorsResponseHeaders wire-ready CRLF header synthesis", ()
 
     // Actual request header synthesis
     const act = guard.evaluateActualRequest("https://api.example.com", "GET");
-    const n2 = formatCorsResponseHeaders(act, *buf_s) ?? unreachable;
+    const n2 = formatCorsResponseHeaders(act, buf_s) ?? unreachable;
     const wire2: []const u8 = buf[0..n2];
     expect_eq(containsSubstr(wire2, "Access-Control-Expose-Headers: X-Trace-Id\r\n"), true);
     expect_eq(containsSubstr(wire2, "Vary: Origin\r\n"), true);
@@ -207,7 +207,7 @@ test("corsGuard: undersized formatCorsResponseHeaders buffer returns null safely
 
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(formatCorsResponseHeaders(decision, *tiny_s) == null, true);
+    expect_eq(formatCorsResponseHeaders(decision, tiny_s) == null, true);
 });
 
 test("corsGuard: full rule-table capacity guards (32 origins & 32 headers)", () => {

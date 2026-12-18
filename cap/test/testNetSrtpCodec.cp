@@ -95,7 +95,7 @@ fn buildRtpPacket(seq: u16, ssrc: u32, with_csrc_ext: bool, payload: []const u8,
     return pos + payload.len;
 }
 
-test("SRTP RFC 3711 Appendix B.3: official KDF test vector byte-for-byte verification") {
+test("SRTP RFC 3711 Appendix B.3: official KDF test vector byte-for-byte verification", () => {
     const master = makeTestMaster();
     const keys = deriveSrtpSessionKeys(master);
 
@@ -121,9 +121,9 @@ test("SRTP RFC 3711 Appendix B.3: official KDF test vector byte-for-byte verific
     expect_true(!bytesEq(keys.srtcp_enc_key[0..], keys.enc_key[0..]));
     expect_true(!bytesEq(keys.srtcp_auth_key[0..], keys.auth_key[0..]));
     expect_true(!bytesEq(keys.srtcp_salt_key[0..], keys.salt_key[0..]));
-}
+});
 
-test("SRTP protect/unprotect roundtrip across all 3 profiles (incl. CSRC + RTP extension)") {
+test("SRTP protect/unprotect roundtrip across all 3 profiles (incl. CSRC + RTP extension)", () => {
     const master = makeTestMaster();
     const payload = "Hello WebRTC SRTP encrypted Opus audio frame!";
 
@@ -179,9 +179,9 @@ test("SRTP protect/unprotect roundtrip across all 3 profiles (incl. CSRC + RTP e
         return;
     };
     expect_true(bytesEq(dec_buf[0..dec_null_len], rtp_buf[0..rtp_len]));
-}
+});
 
-test("SRTP tamper detection: single-byte flip in header/ciphertext/tag triggers AuthTagMismatch") {
+test("SRTP tamper detection: single-byte flip in header/ciphertext/tag triggers AuthTagMismatch", () => {
     const master = makeTestMaster();
     let tx = SrtpContext.init(master, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(master, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -223,9 +223,9 @@ test("SRTP tamper detection: single-byte flip in header/ciphertext/tag triggers 
     // 4. Original unmodified packet MUST STILL succeed (failed auth never polluted replay window!)
     const ok_len = rx.unprotectRtp(srtp_buf[0..srtp_len], dec_buf[0..]) catch { expect_true(false); return; };
     expect_eq(ok_len, rtp_len);
-}
+});
 
-test("SRTP 64-bit anti-replay window: out-of-order acceptance, ReplayDetected & PacketTooOld") {
+test("SRTP 64-bit anti-replay window: out-of-order acceptance, ReplayDetected & PacketTooOld", () => {
     let win = SrtpReplayWindow{};
     win.check(100) catch { expect_true(false); };
     win.accept(100);
@@ -265,9 +265,9 @@ test("SRTP 64-bit anti-replay window: out-of-order acceptance, ReplayDetected & 
         if (e == SrtpError.ReplayDetected) got_replay = true;
     };
     expect_true(got_replay);
-}
+});
 
-test("SRTP 16-bit sequence rollover (65534 -> 65535 -> 0 -> 1): automatic ROC increment & late recovery") {
+test("SRTP 16-bit sequence rollover (65534 -> 65535 -> 0 -> 1): automatic ROC increment & late recovery", () => {
     // Direct index estimation checks
     expect_eq(estimateSrtpPacketIndex(0, 65535, 0), @as(u64, 65536));
     expect_eq(estimateSrtpPacketIndex(1, 0, 65534), @as(u64, 65534));
@@ -302,9 +302,9 @@ test("SRTP 16-bit sequence rollover (65534 -> 65535 -> 0 -> 1): automatic ROC in
     const d_late = rx.unprotectRtp(srtp_late[0..len_late_srtp], dec_buf[0..]) catch { expect_true(false); return; };
     expect_eq(d_late, len_late_rtp);
     expect_true(bytesEq(dec_buf[12..d_late], "late-65533"));
-}
+});
 
-test("SRTCP RFC 3711 §3.4: protect/unprotect roundtrip, E-flag & independent replay protection") {
+test("SRTCP RFC 3711 §3.4: protect/unprotect roundtrip, E-flag & independent replay protection", () => {
     const master = makeTestMaster();
     let tx = SrtpContext.init(master, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(master, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -344,9 +344,9 @@ test("SRTCP RFC 3711 §3.4: protect/unprotect roundtrip, E-flag & independent re
         if (e == SrtpError.ReplayDetected) got_rep = true;
     };
     expect_true(got_rep);
-}
+});
 
-test("RFC 5764 DTLS-SRTP EKM split, boundary guards & cap.net facade parity") {
+test("RFC 5764 DTLS-SRTP EKM split, boundary guards & cap.net facade parity", () => {
     let ekm: [60]u8 = [0; 60];
     let i: usize = 0;
     while (i < 60) : (i += 1) {
@@ -393,4 +393,4 @@ test("RFC 5764 DTLS-SRTP EKM split, boundary guards & cap.net facade parity") {
     expect_eq(cap.net.SRTP_AUTH_KEY_LEN, SRTP_AUTH_KEY_LEN);
     expect_eq(cap.net.SRTP_REPLAY_WINDOW_SIZE, SRTP_REPLAY_WINDOW_SIZE);
     expect_eq(cap.net.SRTP_DTLS_EKM_LEN, SRTP_DTLS_EKM_LEN);
-}
+});

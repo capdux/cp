@@ -585,3 +585,12 @@
 
 ### 新增 (Added — 2026-12-18 Batch 83a)
 - `packages/@cap/agent-rag-index/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentRagIndex.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户混合检索 RAG 引擎 `@cap/agent-rag-index`（1,941 行：UTF-8 安全滑动分块 + Okapi BM25 词法索引、Int8 对称量化向量 4x 内存压缩节省 75.00% 且余弦误差 `< 0.02`、RRF 混合融合重排、多租户隔离与锁定全局共享只读库、RFC 8878 Zstd `"RAG1"` 归档实测 **6.37x** 节省 84.29%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 70b — Web/CSS/JS/Net 驼峰核心单元测试 63/63 全绿)
+- `lib/test_runner/sdk.cp`、`lib/test.cp`（新增并导出 `expectError`）、`lib/css/{fallback,supports}.cp`（修复 `lch(` 误匹配 `oklch(` 与自定义属性空白裁切）、`lib/js/{tsMetadata,useDirective}.cp`（修复 TS `m_none` 归约与 `"use client" + x;` 词法边界）与 24 个 `test{Css*,Web*,Js*,Net*}.cp`：Web / CSS / JS / Net 核心引擎驼峰套件 **63/63 PASS**（首跑 32/63 = 50.8%，74.9s）。
+
+### 新增 (Added — 2026-12-18 Batch 84a)
+- `cap/test/testCapAgentRagContextE2E.cp`：新增多租户混合 RAG + 上下文缓存优化 + 三态休眠全栈 E2E 验收测试（串联 `@cap/agent-rag-index` + `@cap/agent-context-router` + `@cap/agent-memory-sync` + `@cap/agent-audit-trail`，3/3 场景 2,580ms PASS，`"RAG1"` 3.73x / `"CTX1"` 4.03x / `"AUD1"` 3.40x / 端到端 `"AMS1"` 3.21x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 84a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-rag-index` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.5% 压缩，`@cap=2228`）。

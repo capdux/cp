@@ -78,11 +78,32 @@ fn skipLeadingTrivia(s: []const u8, start: usize): usize {
 }
 
 fn isDirectiveTerminator(s: []const u8, idx: usize): bool {
-    if (idx >= s.len) return true;
-    const c = s[idx];
-    if (c == ';' || c == '\n' || c == '\r' || c == ' ' || c == '\t') return true;
-    if (c == '/' && idx + 1 < s.len && (s[idx + 1] == '/' || s[idx + 1] == '*')) return true;
-    return false;
+    let i = idx;
+    while (i < s.len) {
+        const c = s[i];
+        if (c == ' ' || c == '\t') {
+            i += 1;
+            continue;
+        }
+        if (c == ';' || c == '\n' || c == '\r') return true;
+        if (c == '/' && i + 1 < s.len && s[i + 1] == '/') return true;
+        if (c == '/' && i + 1 < s.len && s[i + 1] == '*') {
+            i += 2;
+            let closed = false;
+            while (i + 1 < s.len) {
+                if (s[i] == '*' && s[i + 1] == '/') {
+                    i += 2;
+                    closed = true;
+                    break;
+                }
+                i += 1;
+            }
+            if (!closed) return false;
+            continue;
+        }
+        return false;
+    }
+    return true;
 }
 
 /// JS/TS/RSC module top-level directive (absorbed from Bun `js_ast.UseDirective`).

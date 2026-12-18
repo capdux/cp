@@ -42,6 +42,7 @@ export {
     expect_false,
     expectEq,
     expectEqual,
+    expectError,
     assert,
     assertEq,
 } from "./test_runner/sdk";

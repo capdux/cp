@@ -623,3 +623,13 @@
 
 - **思路**：面向零外部向量库依赖的多租户知识库与代码库检索，交付 `@cap/agent-rag-index`（1,941 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），融合 UTF-8 安全分块 + Okapi BM25 + Int8 对称量化向量（4x 内存压缩，余弦误差 `< 0.02`）+ RRF 混合融合 + 锁定全局共享只读知识库，以及 RFC 8878 Zstd `"RAG1"` 归档（24 份文档+64维向量实测 **6.37x**，节省 84.29%）。
 - **验证**：`cap test -m cap/test/testCapAgentRagIndex.cp` **5/5 PASS**（921ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 70b) — Web / CSS / JS / Net 驼峰核心单元测试 (63/63) 全绿
+
+- **思路**：对全仓库 63 个 `testCss*` / `testWeb*` / `testJs*` / `testNet*` 套件执行真机全量验证（首跑 32/63 = 50.8%），修复 6 个标准库文件（`cap:test` 补齐导出 `expectError`、`lib/css/fallback.cp` 标识符左边界、`lib/css/supports.cp` 保留原始自定义属性空白、`lib/js/tsMetadata.cp` `m_none` 归约、`lib/js/useDirective.cp` 词法终止符）与 24 个测试套件，零断言弱化。
+- **验证**：63 个核心套件联合真机跑测 **63/63 PASS**（74.9s），已提交推送。
+
+## 2026-12-18 (Batch 84a) — 多租户 RAG + 上下文缓存 + 三态休眠全栈 E2E (`testCapAgentRagContextE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-rag-index` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `RagIndexHub`、`ContextRouterHub`、`TieredMemoryPool` 与 `AuditTrailHub`，验证全局只读+租户私有库 RRF 混合召回 → 自适应上下文裁剪 → Prefix/语义缓存命中 → 双隔离脱敏审计 → `"RAG1"`/`"CTX1"`/`"AUD1"` 三态休眠跨实例无损恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentRagContextE2E.cp` **3/3 PASS**（2,580ms，**0 bytes leaked**），已提交推送。

@@ -68,10 +68,10 @@ test("hedgedReq: due hedge launches backup, backup wins & cancels slow primary w
     // At t=1030 (< 1050): no hedge due yet
     let launches: [4]HedgeLaunchEvent = [HedgeLaunchEvent{}; 4];
     let launches_s: []HedgeLaunchEvent = launches[0..];
-    expect_eq(sched.pollDueHedges(1030, *launches_s), 0);
+    expect_eq(sched.pollDueHedges(1030, launches_s), 0);
 
     // At t=1050: backup node 102 (attempt 1) is launched
-    const n1 = sched.pollDueHedges(1050, *launches_s);
+    const n1 = sched.pollDueHedges(1050, launches_s);
     expect_eq(n1, 1);
     expect_eq(launches[0].request_id, 1);
     expect_eq(launches[0].attempt_idx, 1);
@@ -116,7 +116,7 @@ test("hedgedReq: primary wins before hedge (no cancel) and after hedge (cancels 
     expect_true(sched.startRequest(11, nodes[0..], 500, 1000));
     let launches: [2]HedgeLaunchEvent = [HedgeLaunchEvent{}; 2];
     let launches_s: []HedgeLaunchEvent = launches[0..];
-    expect_eq(sched.pollDueHedges(1050, *launches_s), 1);
+    expect_eq(sched.pollDueHedges(1050, launches_s), 1);
 
     const c2 = sched.completeAttempt(11, 0, true, 1060);
     expect_eq(c2.kind, HedgeCompletionKind.winner_primary);
@@ -144,7 +144,7 @@ test("hedgedReq: amplification budget suppresses overload hedges and refills wit
     // At t=1020: req 1 consumes the 1 available token; req 2 is suppressed!
     let launches: [4]HedgeLaunchEvent = [HedgeLaunchEvent{}; 4];
     let launches_s: []HedgeLaunchEvent = launches[0..];
-    const launched = sched.pollDueHedges(1020, *launches_s);
+    const launched = sched.pollDueHedges(1020, launches_s);
     expect_eq(launched, 1);
     expect_eq(sched.stats().total_hedges_suppressed, 1);
 
@@ -160,7 +160,7 @@ test("hedgedReq: amplification budget suppresses overload hedges and refills wit
 
     // Next slow request can launch a hedge again!
     expect_true(sched.startRequest(99, nodes[0..], 500, 3000));
-    expect_eq(sched.pollDueHedges(3050, *launches_s), 1);
+    expect_eq(sched.pollDueHedges(3050, launches_s), 1);
 });
 
 // ============================================================================
@@ -181,7 +181,7 @@ test("hedgedReq: primary failure promotes backup immediately & reports all_attem
 
     let launches: [2]HedgeLaunchEvent = [HedgeLaunchEvent{}; 2];
     let launches_s: []HedgeLaunchEvent = launches[0..];
-    expect_eq(sched.pollDueHedges(1005, *launches_s), 1);
+    expect_eq(sched.pollDueHedges(1005, launches_s), 1);
     expect_eq(launches[0].node_id, 302);
 
     // Backup also fails -> all_attempts_failed
@@ -203,7 +203,7 @@ test("hedgedReq: reapTimedOut cleans expired in-flight requests and frees slots"
 
     let timed_out: [4]u64 = [0; 4];
     let out_s: []u64 = timed_out[0..];
-    const n = sched.reapTimedOut(1200, *out_s);
+    const n = sched.reapTimedOut(1200, out_s);
     expect_eq(n, 1);
     expect_eq(timed_out[0], 1);
     expect_eq(sched.stats().total_timed_out, 1);

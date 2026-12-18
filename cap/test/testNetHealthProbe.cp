@@ -19,7 +19,7 @@ import {
     ActiveHealthProber,
 } from "cap:net";
 
-test("HealthProbe: consecutive pass promotion & consecutive fail demotion") {
+test("HealthProbe: consecutive pass promotion & consecutive fail demotion", () => {
     let cfg = HealthProbeConfig.defaults();
     cfg.healthy_threshold = 2;
     cfg.unhealthy_threshold = 3;
@@ -46,9 +46,9 @@ test("HealthProbe: consecutive pass promotion & consecutive fail demotion") {
     const f3 = prober.recordProbeResult("10.0.0.1:8080", ProbeOutcome.fail_connect, 9000) ?? ProbeEndpointState.draining;
     expect_true(f3 == ProbeEndpointState.unhealthy);
     expect_true(!prober.isRoutable("10.0.0.1:8080", 9000));
-}
+});
 
-test("HealthProbe: linear slow-start weight ramp inside slow_start_window_ms") {
+test("HealthProbe: linear slow-start weight ramp inside slow_start_window_ms", () => {
     let cfg = HealthProbeConfig.defaults();
     cfg.healthy_threshold = 1;
     cfg.slow_start_window_ms = 20000;
@@ -73,9 +73,9 @@ test("HealthProbe: linear slow-start weight ramp inside slow_start_window_ms") {
     // Passing probe after slow-start window promotes warming -> healthy
     const promoted = prober.recordProbeResult("10.0.1.1:8080", ProbeOutcome.pass, 30000) ?? ProbeEndpointState.unknown;
     expect_true(promoted == ProbeEndpointState.healthy);
-}
+});
 
-test("HealthProbe: collectDueProbes scheduling & accelerated unhealthy_interval_ms") {
+test("HealthProbe: collectDueProbes scheduling & accelerated unhealthy_interval_ms", () => {
     let cfg = HealthProbeConfig.defaults();
     cfg.interval_ms = 5000;
     cfg.unhealthy_interval_ms = 1000;
@@ -90,7 +90,7 @@ test("HealthProbe: collectDueProbes scheduling & accelerated unhealthy_interval_
     // Both due immediately at t=1000
     let due: [4]usize = [0; 4];
     let due_s: []usize = due[0..];
-    expect_eq(prober.collectDueProbes(1000, *due_s), @as(usize, 2));
+    expect_eq(prober.collectDueProbes(1000, due_s), @as(usize, 2));
 
     // svc-a passes -> next_probe_ms = 1000 + 5000 = 6000
     // svc-b fails  -> next_probe_ms = 1000 + 1000 = 2000
@@ -98,16 +98,16 @@ test("HealthProbe: collectDueProbes scheduling & accelerated unhealthy_interval_
     * = prober.recordProbeResult("svc-b:80", ProbeOutcome.fail_timeout, 1000);
 
     // At t=2000 only unhealthy svc-b is due for accelerated re-probe
-    const n2 = prober.collectDueProbes(2000, *due_s);
+    const n2 = prober.collectDueProbes(2000, due_s);
     expect_eq(n2, @as(usize, 1));
     expect_eq(due[0], idx_b);
 
     // At t=6000 both are due again
-    expect_eq(prober.collectDueProbes(6000, *due_s), @as(usize, 2));
+    expect_eq(prober.collectDueProbes(6000, due_s), @as(usize, 2));
     * = idx_a;
-}
+});
 
-test("HealthProbe: Envoy Panic Mode fail-open protection below panic_threshold_pct") {
+test("HealthProbe: Envoy Panic Mode fail-open protection below panic_threshold_pct", () => {
     let cfg = HealthProbeConfig.defaults();
     cfg.healthy_threshold = 1;
     cfg.unhealthy_threshold = 1;
@@ -140,9 +140,9 @@ test("HealthProbe: Envoy Panic Mode fail-open protection below panic_threshold_p
     expect_true(prober.isRoutable("n1:80", 2000));
     expect_true(prober.isRoutable("n2:80", 2000));
     expect_true(prober.isRoutable("n3:80", 2000));
-}
+});
 
-test("HealthProbe: draining endpoint isolated from probing and Panic Mode routing") {
+test("HealthProbe: draining endpoint isolated from probing and Panic Mode routing", () => {
     let cfg = HealthProbeConfig.defaults();
     cfg.healthy_threshold = 1;
     cfg.unhealthy_threshold = 1;
@@ -168,10 +168,10 @@ test("HealthProbe: draining endpoint isolated from probing and Panic Mode routin
 
     let due: [4]usize = [0; 4];
     let due_s: []usize = due[0..];
-    expect_eq(prober.collectDueProbes(5000, *due_s), @as(usize, 2)); // only live-1 & live-2
-}
+    expect_eq(prober.collectDueProbes(5000, due_s), @as(usize, 2)); // only live-1 & live-2
+});
 
-test("HealthProbe: degraded_header half-weight & recovery via consecutive pass") {
+test("HealthProbe: degraded_header half-weight & recovery via consecutive pass", () => {
     let cfg = HealthProbeConfig.defaults();
     cfg.healthy_threshold = 2;
     cfg.slow_start_window_ms = 0;
@@ -197,9 +197,9 @@ test("HealthProbe: degraded_header half-weight & recovery via consecutive pass")
     } else {
         expect_true(false);
     }
-}
+});
 
-test("HealthProbe: duplicate/empty/remove guards & cap.net facade parity") {
+test("HealthProbe: duplicate/empty/remove guards & cap.net facade parity", () => {
     let prober = ActiveHealthProber.init(HealthProbeConfig.defaults());
     expect_true(prober.registerEndpoint("", 100, 0) == null);
     expect_true(prober.registerEndpoint("ep-1", 100, 0) != null);
@@ -212,4 +212,4 @@ test("HealthProbe: duplicate/empty/remove guards & cap.net facade parity") {
     expect_eq(cap.net.HEALTH_PROBE_ID_MAX_LEN, @as(usize, 48));
     expect_eq(HEALTH_PROBE_MAX_ENDPOINTS, @as(usize, 64));
     expect_eq(HEALTH_PROBE_ID_MAX_LEN, @as(usize, 48));
-}
+});

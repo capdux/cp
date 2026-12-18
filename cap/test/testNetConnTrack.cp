@@ -26,7 +26,7 @@ import {
     ConnTrackTable,
 } from "cap:net";
 
-test("connTrack: full TCP lifecycle, symmetric hash & bidirectional packet/byte accounting") {
+test("connTrack: full TCP lifecycle, symmetric hash & bidirectional packet/byte accounting", () => {
     let ct = ConnTrackTable.init(ConnTrackConfig.defaults()) ?? return;
     const c2s = ConnTrackTuple.fromIpv4(CONNTRACK_PROTO_TCP, [192, 168, 1, 10], 54321, [10, 0, 0, 5], 443);
     const s2c = c2s.reverse();
@@ -73,9 +73,9 @@ test("connTrack: full TCP lifecycle, symmetric hash & bidirectional packet/byte 
     } else {
         expect_true(false);
     }
-}
+});
 
-test("connTrack: IPv6 UDP unreplied -> assured promotion and TCP RST close") {
+test("connTrack: IPv6 UDP unreplied -> assured promotion and TCP RST close", () => {
     let ct = ConnTrackTable.init(ConnTrackConfig.defaults()) ?? return;
 
     const v6_a: [16]u8 = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
@@ -98,9 +98,9 @@ test("connTrack: IPv6 UDP unreplied -> assured promotion and TCP RST close") {
     const rst_out = ct.observePacket(tcp_t.reverse(), CT_TCP_RST, 40, 210);
     expect_true(rst_out.state == ConnTrackState.closed);
     expect_eq(ct.stats().half_open_flows, @as(usize, 0));
-}
+});
 
-test("connTrack: half-open quota protection blocks excess SYN flows until handshakes complete") {
+test("connTrack: half-open quota protection blocks excess SYN flows until handshakes complete", () => {
     let cfg = ConnTrackConfig.defaults();
     cfg.max_half_open = 4;
     let ct = ConnTrackTable.init(cfg) ?? return;
@@ -127,9 +127,9 @@ test("connTrack: half-open quota protection blocks excess SYN flows until handsh
 
     expect_true(ct.observePacket(t5, CT_TCP_SYN, 60, 1030).action == ConnTrackAction.created);
     expect_eq(ct.stats().half_open_flows, @as(usize, 4));
-}
+});
 
-test("connTrack: per-state idle timeout sweeping via reapExpired") {
+test("connTrack: per-state idle timeout sweeping via reapExpired", () => {
     let cfg = ConnTrackConfig.defaults();
     cfg.syn_timeout_ms = 1000;
     cfg.udp_unreplied_timeout_ms = 2000;
@@ -171,9 +171,9 @@ test("connTrack: per-state idle timeout sweeping via reapExpired") {
     expect_eq(ct.reapExpired(6000), @as(usize, 1));
     expect_eq(ct.stats().active_flows, @as(usize, 1));
     expect_true(ct.lookup(f_est) != null);
-}
+});
 
-test("connTrack: full 128-slot table prioritizes closed then time_wait reclamation before drop") {
+test("connTrack: full 128-slot table prioritizes closed then time_wait reclamation before drop", () => {
     let ct = ConnTrackTable.init(ConnTrackConfig.defaults()) ?? return;
 
     // Fill all 128 slots with established TCP flows (ACK mid-stream)
@@ -214,9 +214,9 @@ test("connTrack: full 128-slot table prioritizes closed then time_wait reclamati
     expect_true(oc.action == ConnTrackAction.rejected_table_full);
     expect_eq(ct.stats().total_reclaimed_closed_tw, @as(u64, 2));
     expect_eq(ct.stats().total_table_full_dropped, @as(u64, 1));
-}
+});
 
-test("connTrack: invalid config, unsupported protocol rejection & removeFlow") {
+test("connTrack: invalid config, unsupported protocol rejection & removeFlow", () => {
     let bad = ConnTrackConfig.defaults();
     bad.max_half_open = 0;
     expect_true(ConnTrackTable.init(bad) == null);
@@ -234,11 +234,13 @@ test("connTrack: invalid config, unsupported protocol rejection & removeFlow") {
     expect_eq(ct.removeFlow(out.flow_id), false);
     expect_eq(ct.stats().active_flows, @as(usize, 0));
     expect_eq(ct.stats().half_open_flows, @as(usize, 0));
-}
+});
 
-test("connTrack: stats snapshot, reset, and cap.net facade parity") {
+test("connTrack: stats snapshot, reset, and cap.net facade parity", () => {
     let ct = cap.net.ConnTrackTable.init(cap.net.ConnTrackConfig.defaults()) ?? return;
-    const t = cap.net.ConnTrackTuple.fromIpv4(cap.net.CONNTRACK_PROTO_UDP, [172, 16, 0, 1], 5000, [172, 16, 0, 2], 5001);
+    const src_v4: [4]u8 = [172, 16, 0, 1];
+    const dst_v4: [4]u8 = [172, 16, 0, 2];
+    const t = cap.net.ConnTrackTuple.fromIpv4(cap.net.CONNTRACK_PROTO_UDP, src_v4, 5000, dst_v4, 5001);
     * = ct.observePacket(t, 0, 100, 1000);
     * = ct.observePacket(t.reverse(), 0, 200, 1010);
 
@@ -253,4 +255,4 @@ test("connTrack: stats snapshot, reset, and cap.net facade parity") {
     expect_eq(st2.active_flows, @as(usize, 0));
     expect_eq(st2.total_created, @as(u64, 0));
     expect_eq(st2.total_hits, @as(u64, 0));
-}
+});

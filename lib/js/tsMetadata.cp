@@ -98,7 +98,8 @@ pub struct TsDecoratorMetadata {
     fn mergeUnion(*_, left: TsDecoratorMetadata) {
         if (left.kind == TsMetadataKind.m_none) return;
         if (_.kind != left.kind) {
-            if (_.kind == TsMetadataKind.m_never ||
+            if (_.kind == TsMetadataKind.m_none ||
+                _.kind == TsMetadataKind.m_never ||
                 _.kind == TsMetadataKind.m_undefined ||
                 _.kind == TsMetadataKind.m_null)
             {
@@ -147,7 +148,8 @@ pub struct TsDecoratorMetadata {
     fn mergeIntersection(*_, left: TsDecoratorMetadata) {
         if (left.kind != TsMetadataKind.m_none) {
             if (_.kind != left.kind) {
-                if (_.kind == TsMetadataKind.m_unknown ||
+                if (_.kind == TsMetadataKind.m_none ||
+                    _.kind == TsMetadataKind.m_unknown ||
                     _.kind == TsMetadataKind.m_undefined ||
                     _.kind == TsMetadataKind.m_null)
                 {
