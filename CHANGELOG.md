@@ -675,3 +675,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 100a)
 - `packages/@cap/agent-session-replay/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSessionReplay.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 AI Agent 确定性飞行记录器、时间旅行回放与双轨迹差异诊断引擎 `@cap/agent-session-replay`（3,022 行生产源码 + 658 行单元测试：全 9 类事件链式哈希录制与租户隔离、`ReplayCursor` 前进/后退/随机跳转与状态累计重建、`DeterministicStub` 零网络工具确定性回放（`Strict` 参数漂移拦截 / `RelaxedByName` 降级）与 `forkFromStep` 分叉重放、`diffTrajectories` 首次分叉定位 + DP LCS 工具序列差异 + `renderDiffMarkdown` 报告、RFC 8878 Zstd `"SRP1"` 归档实测节省 **84.0%** [`6.22x`，`11,684 B -> 1,879 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 101a)
+- `cap/test/testCapAgentReplayEvalE2E.cp`（980 行）：新增 6 包串联飞行记录回放与评测回归门禁全栈 E2E 验收测试（串联 `@cap/agent-session-replay` + `@cap/agent-eval-suite` + `@cap/agent-guardrail-kit` + `@cap/agent-prompt-registry` + `@cap/agent-telemetry-hub` + `@cap/agent-memory-sync`，3/3 场景 1,690ms PASS，涵盖 Prompt 基线/候选双轨迹 diff + Canary 拦截 + `Pass@2` `BLOCK_RELEASE` 自动回滚、`ReplayCursor` 时间旅行 + `forkFromStep` + `DeterministicStub` 零网络回放 + OTLP 导出、以及 `"SRP1"`/`"EVL1"`/`"AMS1"` 休眠冷恢复与链式校验，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 101a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-session-replay` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,868 B / 276 行，-87.9%，`@cap=2235`），同步升级中英文架构总览至 23 个纯 CP 零 FFI 套件与 15 套全栈 E2E（总计 66,746 行）。

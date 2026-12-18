@@ -728,3 +728,8 @@
 
 - **思路**：补齐多租户 Agent 生产排障与离线回归闭环，交付 `@cap/agent-session-replay`（3,022 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现多租户 9 类事件链式哈希飞行录制、`ReplayCursor` 时间旅行游标与状态快照重建、`DeterministicStub` 零网络工具回放与 `forkFromStep` 分叉重放、`diffTrajectories` 首次分叉定位与 DP LCS 工具序列差异 Markdown 报告，以及 RFC 8878 Zstd `"SRP1"` 归档（实测 6.22x / 节省 84.0%）。
 - **验证**：`cap test -m cap/test/testCapAgentSessionReplay.cp` **5/5 PASS**（1,032ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 101a) — 飞行回放与评测回归门禁全栈 E2E (`testCapAgentReplayEvalE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-session-replay` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 6 大套件实弹验证 Prompt 版本对比轨迹 diff + Canary 拦截 + `Pass@2` `BLOCK_RELEASE` 自动回滚、`ReplayCursor` 时间旅行 + `forkFromStep` + `DeterministicStub` 零网络工具回放、以及 `"SRP1"`/`"EVL1"`/`"AMS1"` 休眠冷恢复与链式校验，并同步升级中英文全景架构文档至 23 包 / 15 套 E2E（66,746 行）。
+- **验证**：`cap test -m cap/test/testCapAgentReplayEvalE2E.cp` **3/3 PASS**（1,690ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,868 B（-87.9%），已提交推送。
