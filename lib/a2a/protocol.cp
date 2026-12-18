@@ -201,7 +201,7 @@ pub struct Part {
     }
 }
 
-pub struct Message {
+pub struct A2aMessage {
     role: MessageRole,
     parts: []const Part,
     message_id: []const u8 = "",
@@ -226,7 +226,7 @@ pub struct TaskStatusUpdateEvent {
     task_id: []const u8,
     context_id: []const u8 = "",
     state: TaskState,
-    message: Message? = null,
+    message: A2aMessage? = null,
     final: bool = false,
 }
 
@@ -530,7 +530,7 @@ pub fn encodePartJson(out: *std.ArrayList(u8), alloc: std.mem.Allocator, part: P
     try out.append(alloc, '}');
 }
 
-pub fn encodeMessageJson(out: *std.ArrayList(u8), alloc: std.mem.Allocator, msg: Message): !void {
+pub fn encodeMessageJson(out: *std.ArrayList(u8), alloc: std.mem.Allocator, msg: A2aMessage): !void {
     try out.appendSlice(alloc, "{\"role\":");
     try appendJsonString(out, alloc, msg.role.toString());
     if (msg.message_id.len > 0) {
@@ -780,7 +780,7 @@ pub fn parseSseTaskEvent(alloc: std.mem.Allocator, raw_sse: []const u8): !Parsed
 
     let it = std.mem.splitScalar(u8, raw_sse, '\n');
     while (line_raw := it.next()) {
-        const line = std.mem.trimRight(u8, line_raw, "\r");
+        const line = std.mem.trimEnd(u8, line_raw, "\r");
         if (std.mem.startsWith(u8, line, "event:")) {
             event_name = std.mem.trim(u8, line[6..], " \t");
         } else if (std.mem.startsWith(u8, line, "data:")) {

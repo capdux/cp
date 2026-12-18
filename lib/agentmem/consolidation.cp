@@ -298,10 +298,11 @@ pub fn computeRetentionScore(meta: MemoryEpisodeMeta, now_ms: u64, half_life_ms:
     }
     const age_ms: u64 = if (now_ms > meta.last_access_ms) now_ms - meta.last_access_ms else 0;
     const decay: f32 = halfLifeDecayFactor(age_ms, half_life_ms);
-    const freq_boost: f64 = 1.0 + 0.25 * std.math.log(f64, std.math.e, 1.0 + (meta.access_count as f64));
+    const ln_ac: f64 = std.math.log(f64, std.math.e, 1.0 + (meta.access_count as f64));
+    const freq_norm: f32 = (ln_ac / (ln_ac + 2.0)) as f32;
     const imp: f32 = clampUnitStrength(meta.importance_f32);
-    const base: f32 = 0.4 + 0.6 * imp;
-    const raw: f32 = decay * (freq_boost as f32) * base;
+    const base: f32 = 0.25 + 0.50 * imp + 0.25 * freq_norm;
+    const raw: f32 = decay * base;
     return clampUnitStrength(raw);
 }
 

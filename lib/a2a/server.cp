@@ -1,6 +1,6 @@
 // Source: cp/lib/a2a/server.cp (A2A JSON-RPC task router, lifecycle state machine, capacity guards)
 const std = @import("std");
-const proto = @import("./protocol.cp");
+import * as proto from "./protocol.cp";
 
 pub struct A2aServerConfig {
     max_tasks: usize = 1024,
@@ -55,7 +55,7 @@ struct OwnedMessage {
     message_id: []u8,
     parts: std.ArrayList(OwnedPart),
 
-    static fn fromMessage(alloc: std.mem.Allocator, msg: proto.Message): !OwnedMessage {
+    static fn fromMessage(alloc: std.mem.Allocator, msg: proto.A2aMessage): !OwnedMessage {
         const mid = try alloc.dupe(u8, msg.message_id);
         errdefer alloc.free(mid);
         let parts = std.ArrayList(OwnedPart).empty;
@@ -210,7 +210,7 @@ pub struct A2aServer {
         *_,
         task_id: []const u8,
         context_id: []const u8,
-        msg: proto.Message,
+        msg: proto.A2aMessage,
     ): !proto.TaskState {
         if (task_id.len == 0) {
             return proto.A2aError.InvalidParams;
@@ -260,7 +260,7 @@ pub struct A2aServer {
         *_,
         task_id: []const u8,
         next_state: proto.TaskState,
-        agent_msg: proto.Message?,
+        agent_msg: proto.A2aMessage?,
     ): !void {
         const idx = _.findTaskIndex(task_id) orelse return proto.A2aError.TaskNotFound;
         let task = &_.tasks.items[idx];
@@ -400,17 +400,19 @@ pub struct A2aServer {
             const text = text_opt orelse "";
 
             let parts: [1]proto.Part = .{proto.Part.textPart(text)};
-            const msg = proto.Message{
+            const msg = proto.A2aMessage{
                 .role = .User,
                 .parts = &parts,
             };
 
             * = _.sendTask(task_id, ctx_id, msg) catch |e| {
-                return switch (e) {
-                    error.InvalidStateTransition => try _.encodeRpcError(id_raw, proto.A2A_ERR_INVALID_STATE_TRANSITION, "Task is in terminal state"),
-                    error.CapacityExceeded => try _.encodeRpcError(id_raw, proto.JSONRPC_INTERNAL_ERROR, "Capacity exceeded"),
-                    else => try _.encodeRpcError(id_raw, proto.JSONRPC_INVALID_PARAMS, "Invalid params"),
-                };
+                if (e == error.InvalidStateTransition) {
+                    return try _.encodeRpcError(id_raw, proto.A2A_ERR_INVALID_STATE_TRANSITION, "Task is in terminal state");
+                }
+                if (e == error.CapacityExceeded) {
+                    return try _.encodeRpcError(id_raw, proto.JSONRPC_INTERNAL_ERROR, "Capacity exceeded");
+                }
+                return try _.encodeRpcError(id_raw, proto.JSONRPC_INVALID_PARAMS, "Invalid params");
             };
             const task = _.getTask(task_id) orelse return try _.encodeRpcError(id_raw, proto.JSONRPC_INTERNAL_ERROR, "Task lookup failed");
             return try _.encodeTaskResult(id_raw, task, null);
@@ -440,11 +442,13 @@ pub struct A2aServer {
             defer _.alloc.free(task_id);
 
             * = _.cancelTask(task_id) catch |e| {
-                return switch (e) {
-                    error.TaskNotFound => try _.encodeRpcError(id_raw, proto.A2A_ERR_TASK_NOT_FOUND, "Task not found"),
-                    error.TaskNotCancelable => try _.encodeRpcError(id_raw, proto.A2A_ERR_TASK_NOT_CANCELABLE, "Task is not cancelable"),
-                    else => try _.encodeRpcError(id_raw, proto.JSONRPC_INTERNAL_ERROR, "Cancel failed"),
-                };
+                if (e == error.TaskNotFound) {
+                    return try _.encodeRpcError(id_raw, proto.A2A_ERR_TASK_NOT_FOUND, "Task not found");
+                }
+                if (e == error.TaskNotCancelable) {
+                    return try _.encodeRpcError(id_raw, proto.A2A_ERR_TASK_NOT_CANCELABLE, "Task is not cancelable");
+                }
+                return try _.encodeRpcError(id_raw, proto.JSONRPC_INTERNAL_ERROR, "Cancel failed");
             };
             const task = _.getTask(task_id) orelse return try _.encodeRpcError(id_raw, proto.JSONRPC_INTERNAL_ERROR, "Task lookup failed");
             return try _.encodeTaskResult(id_raw, task, null);

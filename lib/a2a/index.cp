@@ -20,7 +20,7 @@ export {
     MessageRole,
     PartKind,
     Part,
-    Message,
+    A2aMessage,
     Artifact,
     SseEventKind,
     TaskStatusUpdateEvent,

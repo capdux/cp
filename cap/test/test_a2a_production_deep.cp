@@ -9,7 +9,7 @@ import {
     TaskState,
     MessageRole,
     Part,
-    Message,
+    A2aMessage,
     Artifact,
     SseTaskEvent,
     A2aServer,
@@ -19,7 +19,7 @@ import {
     parseSseTaskEvent,
 } from "cap:a2a";
 
-test("a2a AgentCard JSON encoding with escaping and summary parsing") {
+test("a2a AgentCard JSON encoding with escaping and summary parsing", () => {
     const alloc = std.testing.allocator;
     const tags: [2][]const u8 = [ "code", "security" ];
     const skills: [2]AgentSkill = [
@@ -56,9 +56,9 @@ test("a2a AgentCard JSON encoding with escaping and summary parsing") {
     expect_eq(summary.streaming, true);
     expect_eq(summary.push_notifications, true);
     expect_eq(summary.skill_count, @as(usize, 2));
-}
+});
 
-test("a2a A2aServer full task lifecycle tasks/send -> InputRequired -> follow-up -> Completed") {
+test("a2a A2aServer full task lifecycle tasks/send -> InputRequired -> follow-up -> Completed", () => {
     const alloc = std.testing.allocator;
     const card = AgentCard{ .name = "Planner", .url = "https://planner.local/a2a" };
     let srv = A2aServer.init(alloc, card, .{});
@@ -70,7 +70,7 @@ test("a2a A2aServer full task lifecycle tasks/send -> InputRequired -> follow-up
     expect_eq(std.mem.indexOf(u8, resp1, "\"state\":\"working\"") != null, true);
 
     let ask_parts: [1]Part = [Part.textPart("Which region?")];
-    try srv.transitionTask("task-101", .InputRequired, Message{
+    try srv.transitionTask("task-101", .InputRequired, cap.a2a.A2aMessage{
         .role = .Agent,
         .parts = &ask_parts,
     });
@@ -84,7 +84,7 @@ test("a2a A2aServer full task lifecycle tasks/send -> InputRequired -> follow-up
     expect_eq(std.mem.indexOf(u8, resp2, "\"state\":\"working\"") != null, true);
 
     let done_parts: [1]Part = [Part.textPart("Deployed to us-west-2")];
-    try srv.transitionTask("task-101", .Completed, Message{
+    try srv.transitionTask("task-101", .Completed, cap.a2a.A2aMessage{
         .role = .Agent,
         .parts = &done_parts,
     });
@@ -95,16 +95,16 @@ test("a2a A2aServer full task lifecycle tasks/send -> InputRequired -> follow-up
     expect_eq(std.mem.indexOf(u8, resp_get, "\"state\":\"completed\"") != null, true);
     expect_eq(std.mem.indexOf(u8, resp_get, "us-west-2") != null, true);
     expect_eq(std.mem.indexOf(u8, resp_get, "Deploy service") == null, true);
-}
+});
 
-test("a2a illegal state transitions, terminal cancel rejection, and unknown task handling") {
+test("a2a illegal state transitions, terminal cancel rejection, and unknown task handling", () => {
     const alloc = std.testing.allocator;
     const card = AgentCard{ .name = "Worker", .url = "https://worker.local/a2a" };
     let srv = A2aServer.init(alloc, card, .{});
     defer srv.deinit();
 
     let p: [1]Part = [Part.textPart("run job")];
-    const st = try srv.sendTask("task-term", "ctx-1", Message{ .role = .User, .parts = &p });
+    const st = try srv.sendTask("task-term", "ctx-1", cap.a2a.A2aMessage{ .role = .User, .parts = &p });
     expect_eq(st == .Working, true);
     try srv.transitionTask("task-term", .Completed, null);
 
@@ -123,9 +123,9 @@ test("a2a illegal state transitions, terminal cancel rejection, and unknown task
     const unknown_resp = try srv.handleJsonRpc("{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tasks/get\",\"params\":{\"id\":\"missing-task\"}}");
     defer alloc.free(unknown_resp);
     expect_eq(std.mem.indexOf(u8, unknown_resp, "-32001") != null, true);
-}
+});
 
-test("a2a SSE TaskStatusUpdateEvent and TaskArtifactUpdateEvent round-trip") {
+test("a2a SSE TaskStatusUpdateEvent and TaskArtifactUpdateEvent round-trip", () => {
     const alloc = std.testing.allocator;
 
     let status_parts: [1]Part = [Part.textPart("Step 1 \"done\"\nok")];
@@ -135,7 +135,7 @@ test("a2a SSE TaskStatusUpdateEvent and TaskArtifactUpdateEvent round-trip") {
             .task_id = "sse-t1",
             .context_id = "sse-ctx",
             .state = .Working,
-            .message = Message{ .role = .Agent, .parts = &status_parts },
+            .message = cap.a2a.A2aMessage{ .role = .Agent, .parts = &status_parts },
             .final = false,
         },
     };
@@ -176,9 +176,9 @@ test("a2a SSE TaskStatusUpdateEvent and TaskArtifactUpdateEvent round-trip") {
     expect_eq(parsed_art.index, @as(usize, 3));
     expect_eq(parsed_art.append, true);
     expect_eq(parsed_art.last_chunk, false);
-}
+});
 
-test("a2a cap.a2a dynamic namespace mount and zero-leak allocator verification") {
+test("a2a cap.a2a dynamic namespace mount and zero-leak allocator verification", () => {
     const alloc = std.testing.allocator;
     const card = cap.a2a.AgentCard{
         .name = "DynamicAgent",
@@ -188,9 +188,9 @@ test("a2a cap.a2a dynamic namespace mount and zero-leak allocator verification")
     defer srv.deinit();
 
     let p: [1]cap.a2a.Part = [cap.a2a.Part.textPart("ping")];
-    const st1 = try srv.sendTask("t-1", "", cap.a2a.Message{ .role = .User, .parts = &p });
+    const st1 = try srv.sendTask("t-1", "", cap.a2a.A2aMessage{ .role = .User, .parts = &p });
     expect_eq(st1 == .Working, true);
     const canceled = try srv.cancelTask("t-1");
     expect_eq(canceled == .Canceled, true);
     expect_eq(srv.taskCount(), @as(usize, 1));
-}
+});

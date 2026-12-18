@@ -483,3 +483,8 @@
 
 - **思路**：在 `ops.rs` 中对 `BinaryOp::Shl`/`Shr` 的单参数 `@intCast(inner)` RHS 直接透传 `inner` 给已自带 `Log2Int` 截断的 `cp_shl`/`cp_shr`，彻底消除 Zig `unable to infer result type of @intCast`；在 `actor.rs` 新增递归 `is_c_abi_type`，校验 `export fn` 的全部形参与返回类型，对普通无整数 backing type 枚举/非 extern 结构体自动回退 `pub fn`，同时严格保留纯 C 标量与整数枚举的 `pub export fn`。
 - **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcShiftIntCastAndExportEnumFn.cp` (2/2) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。
+
+## 2026-12-18 (Batch 62b) — A2A / Agent / AgentMem 核心标准库深度矩阵 (71/71) 全绿
+
+- **思路**：全量清扫全部 71 个 A2A + Agent + AgentMem 核心深度套件，首跑即达 **67/71 PASS（94.37%）**；修复 `lib/agentmem/consolidation.cp` `computeRetentionScore` 在高重要性近期访问下超 1.0 饱和截断的数学 bug、`lib/a2a/{protocol,server,index}.cp` Zig 0.17 `trimEnd` + `A2aMessage` 重命名防遮蔽与模块化导入，以及 3 个测试文件对齐。
+- **验证**：71 个深度套件联合跑测 **71/71 PASS**（50.8s），已提交推送。

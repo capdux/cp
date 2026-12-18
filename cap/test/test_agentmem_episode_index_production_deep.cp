@@ -72,7 +72,7 @@ fn testTriModalHybridScoringBreakdown()! {
 
     let hits: [4]EpisodeHybridHit = [EpisodeHybridHit{}; 4];
     let hits_s: []EpisodeHybridHit = hits[0..];
-    const n = idx.queryHybrid(q[0..], filter, weights, 10_000, *hits_s);
+    const n = idx.queryHybrid(q[0..], filter, weights, 10_000, hits_s);
     expect_eq(n, 3);
 
     // Strict descending order: ep 1 > ep 2 > ep 3
@@ -128,7 +128,7 @@ fn testEntityBitsetTriFiltering()! {
 
     let hits: [8]EpisodeHybridHit = [EpisodeHybridHit{}; 8];
     let hits_s: []EpisodeHybridHit = hits[0..];
-    const n = idx.queryHybrid(v[0..], filter, EpisodeHybridWeights.defaults(), 100, *hits_s);
+    const n = idx.queryHybrid(v[0..], filter, EpisodeHybridWeights.defaults(), 100, hits_s);
     expect_eq(n, 2);
     expect_eq(hits[0].episode_id, 1);
     expect_eq(hits[1].episode_id, 2);
@@ -162,7 +162,7 @@ fn testTemporalWindowAndSessionIsolation()! {
         excluded_entities: 0,
         target_entities: 0,
     };
-    const n1 = idx.queryHybrid(v[0..], f_win, EpisodeHybridWeights.defaults(), 3000, *hits_s);
+    const n1 = idx.queryHybrid(v[0..], f_win, EpisodeHybridWeights.defaults(), 3000, hits_s);
     expect_eq(n1, 2);
     expect_eq(hits[0].episode_id, 20);
     expect_eq(hits[1].episode_id, 10);
@@ -177,7 +177,7 @@ fn testTemporalWindowAndSessionIsolation()! {
         excluded_entities: 0,
         target_entities: 0,
     };
-    expect_eq(idx.queryHybrid(v[0..], f_bad, EpisodeHybridWeights.defaults(), 5000, *hits_s), 0);
+    expect_eq(idx.queryHybrid(v[0..], f_bad, EpisodeHybridWeights.defaults(), 5000, hits_s), 0);
 }
 
 // ============================================================================
@@ -207,7 +207,7 @@ fn testTopKTruncationAndTieBreaking()! {
 
     let top3: [3]EpisodeHybridHit = [EpisodeHybridHit{}; 3];
     let top3_s: []EpisodeHybridHit = top3[0..];
-    const n = idx.queryHybrid(v[0..], EpisodeQueryFilter.all(), w_pure_vec, 5000, *top3_s);
+    const n = idx.queryHybrid(v[0..], EpisodeQueryFilter.all(), w_pure_vec, 5000, top3_s);
     expect_eq(n, 3);
     // Tie-break: timestamp desc, then episode_id asc -> 60 (t=3000), 10 (t=2000), 20 (t=2000)
     expect_eq(top3[0].episode_id, 60);
@@ -233,7 +233,7 @@ fn testSessionTimelineReplay()! {
 
     let ids: [8]u64 = [0; 8];
     let ids_s: []u64 = ids[0..];
-    const count = idx.scanSessionTimeline(7, 1000, 3000, *ids_s);
+    const count = idx.scanSessionTimeline(7, 1000, 3000, ids_s);
     expect_eq(count, 4);
     expect_eq(ids[0], 100);
     expect_eq(ids[1], 201);
@@ -241,8 +241,8 @@ fn testSessionTimelineReplay()! {
     expect_eq(ids[3], 300);
 
     // Invalid range & session 0 guards
-    expect_eq(idx.scanSessionTimeline(7, 5000, 1000, *ids_s), 0);
-    expect_eq(idx.scanSessionTimeline(0, 0, 5000, *ids_s), 0);
+    expect_eq(idx.scanSessionTimeline(7, 5000, 1000, ids_s), 0);
+    expect_eq(idx.scanSessionTimeline(0, 0, 5000, ids_s), 0);
 }
 
 // ============================================================================
@@ -311,7 +311,7 @@ fn testBoundaryGuardsInvalidInputs()! {
     const q_ok: [4]f32 = [1.0, 0.0, 0.0, 0.0];
 
     // Empty index returns 0
-    expect_eq(idx.queryHybrid(q_ok[0..], EpisodeQueryFilter.all(), EpisodeHybridWeights.defaults(), 100, *hits_s), 0);
+    expect_eq(idx.queryHybrid(q_ok[0..], EpisodeQueryFilter.all(), EpisodeHybridWeights.defaults(), 100, hits_s), 0);
 
     // Zero vector, NaN vector, wrong dim, episode_id == 0 rejected
     const zero_v: [4]f32 = [0.0, 0.0, 0.0, 0.0];
@@ -328,8 +328,8 @@ fn testBoundaryGuardsInvalidInputs()! {
     expect_eq(idx.insertEpisode(1, 200, 1, 0, 0.5, false, q_ok[0..]), false);
 
     // Zero query vector, wrong dim query, and invalid weights return 0 safely
-    expect_eq(idx.queryHybrid(zero_v[0..], EpisodeQueryFilter.all(), EpisodeHybridWeights.defaults(), 100, *hits_s), 0);
-    expect_eq(idx.queryHybrid(short_v[0..], EpisodeQueryFilter.all(), EpisodeHybridWeights.defaults(), 100, *hits_s), 0);
+    expect_eq(idx.queryHybrid(zero_v[0..], EpisodeQueryFilter.all(), EpisodeHybridWeights.defaults(), 100, hits_s), 0);
+    expect_eq(idx.queryHybrid(short_v[0..], EpisodeQueryFilter.all(), EpisodeHybridWeights.defaults(), 100, hits_s), 0);
 
     const bad_w = EpisodeHybridWeights{
         vector_weight: -0.5,
@@ -338,7 +338,7 @@ fn testBoundaryGuardsInvalidInputs()! {
         importance_weight: 0.1,
         recency_half_life_ms: 1000,
     };
-    expect_eq(idx.queryHybrid(q_ok[0..], EpisodeQueryFilter.all(), bad_w, 100, *hits_s), 0);
+    expect_eq(idx.queryHybrid(q_ok[0..], EpisodeQueryFilter.all(), bad_w, 100, hits_s), 0);
 
     const zero_hl = EpisodeHybridWeights{
         vector_weight: 0.5,
@@ -347,7 +347,7 @@ fn testBoundaryGuardsInvalidInputs()! {
         importance_weight: 0.1,
         recency_half_life_ms: 0,
     };
-    expect_eq(idx.queryHybrid(q_ok[0..], EpisodeQueryFilter.all(), zero_hl, 100, *hits_s), 0);
+    expect_eq(idx.queryHybrid(q_ok[0..], EpisodeQueryFilter.all(), zero_hl, 100, hits_s), 0);
 
     expect_eq(EP_INDEX_MAX_SLOTS, 128);
     expect_eq(EP_INDEX_MAX_DIM, 32);

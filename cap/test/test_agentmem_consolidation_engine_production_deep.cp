@@ -1,4 +1,5 @@
 // Production Deep Test Suite for cap:agentmem Consolidation Engine (lib/agentmem/consolidation_engine.cp)
+const std = @import("std");
 import { test, expect_eq, expect_true } from "cap:test";
 import {
     MEM_CONSOL_MAX_EPISODIC,
@@ -197,7 +198,7 @@ test("consolidation_engine: strict boundary guards (dim, zero/NaN vec, importanc
 
     let eng = AgentMemoryConsolidator.init(4) ?? return;
     const zero_v: [4]f32 = [0.0, 0.0, 0.0, 0.0];
-    const nan_v: [4]f32 = [0.0 / 0.0, 1.0, 0.0, 0.0];
+    const nan_v: [4]f32 = [std.math.nan(f32), 1.0, 0.0, 0.0];
     const bad_dim: [3]f32 = [1.0, 0.0, 0.0];
     const good_v: [4]f32 = [1.0, 0.0, 0.0, 0.0];
 

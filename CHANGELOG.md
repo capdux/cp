@@ -477,3 +477,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 63a)
 - `cpc/src/codegen/{expr/ops.rs,actor.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`ops.rs` 在移位运算 RHS 剥离单参数 `@intCast(inner)` 交由 `cp_shl`/`cp_shr` 内部统一推导移位宽度；`actor.rs` 新增 `is_c_abi_type` 检查全部形参与返回类型，对普通无整数 backing type 枚举、payload 枚举及非 extern 结构体自动回退 `pub fn`，避免触发 Zig `x86_64_sysv` C ABI 报错。
+
+### 修改 (Changed — 2026-12-18 Batch 62b)
+- `lib/agentmem/consolidation.cp`、`lib/a2a/{protocol,server,index}.cp` 与 `cap/test/test_{a2a,agentmem_consolidation_engine,agentmem_episode_index}_production_deep.cp`：修复 `computeRetentionScore` 饱和截断数学 bug、`lib/a2a` `std.mem.trimEnd` 迁移与 `A2aMessage` 避开运行时 `Message` 符号冲突、模块化导入与 3 个测试对齐，A2A / Agent / AgentMem 核心标准库深度矩阵 **71/71 PASS**（首跑 67/71 = 94.4%，50.8s）。
