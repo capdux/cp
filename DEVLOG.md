@@ -678,3 +678,8 @@
 
 - **思路**：将 `@cap/agent-webhook-sink` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `TelemetryHub`、`WebhookSinkHub`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证 SLA `Critical` 告警通配扇出 + HMAC-SHA256 验签 + 云元数据/IPv6 SSRF 拦截审计 + 指数退避/熔断/死信重放及三包休眠跨实例无损恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentAlertWebhookE2E.cp` **3/3 PASS**（1,259ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 92a) — `@cap/agent-secrets-broker` 零信任密钥信封与短期能力令牌包交付
+
+- **思路**：补齐多租户 Agent 零信任凭证治理底座，交付 `@cap/agent-secrets-broker`（1,810 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），采用 HKDF-SHA256 按租户域分离派生密钥 + ChaCha20-Poly1305 AEAD 信封加密与 `secureZero` 销毁，支持宽限期零停机双版本轮换、防注入 HMAC-SHA256 短期能力令牌与 O(1) 租户级吊销，以及 `"SEC1"` 零明文归档。
+- **验证**：`cap test -m cap/test/testCapAgentSecretsBroker.cp` **5/5 PASS**（882ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
