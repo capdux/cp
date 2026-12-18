@@ -276,3 +276,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证长程工作流预授权 + 2-of-2 审批信号唤醒 + 重启 `ReplayedHit` 零重跑扣费、第 3 步失败严格 LIFO Saga 补偿释放预授权与审计留痕、以及挂起态 `"STM1"`/`"BLG1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复唤醒，并同步升级 CI 门禁与中英文全景架构文档至 39 包 / 34 套 E2E / 151,053 行。
 - **验证**：`cap test -m cap/test/testCapAgentDurableSagaE2E.cp` **3/3 PASS**（1,683ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 137a) — `@cap/agent-memory-graph` 时序知识图谱与情景记忆引擎交付（第 40 包收官里程碑）
+
+- **思路**：补齐 `@cap/agent-rag-index` 向量检索之外的结构化关系与时间旅行记忆层，交付第 40 个纯 CP 零 FFI 套件 `@cap/agent-memory-graph`（3,086 行、`~init()`/`deinit()` RAII），实现双时态三元组、`assertFunctionalFact` 冲突自动更替、`as_of_ms` 多跳子图与最短路径渲染，以及 RFC 8878 Zstd `"MGR1"` 归档（实测 13.5× / 节省 92.6%）。
+- **验证**：`cap test -m cap/test/testCapAgentMemoryGraph.cp` **5/5 PASS**（`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,533 B / -89.2%），已提交推送。

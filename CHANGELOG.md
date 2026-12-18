@@ -237,3 +237,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 136a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-state-machine` 纳入 39 包 CI 完整性门禁与中英文全景架构文档（总计 **39 个纯 CP 零 FFI 套件 / 34 套 E2E / 151,053 行**，正式突破 15 万行），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 新增 (Added — 2026-12-18 Batch 137a — 第 40 包收官里程碑：多租户时序知识图谱记忆引擎 `@cap/agent-memory-graph`)
+- `packages/@cap/agent-memory-graph/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentMemoryGraph.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,533 B / -89.2%]）：新增第 40 个 100% 纯 CP 零 FFI 多租户时序知识图谱与情景记忆引擎 `@cap/agent-memory-graph`（3,086 行生产源码：实体与双时态有向三元组、`assertFunctionalFact` 冲突自动更替与 `as_of_ms` 时间旅行谱系、防环多跳 BFS 与最短路径 + 紧凑 LLM 上下文渲染、RFC 8878 Zstd `"MGR1"` 归档实测 **13.5× / 节省 92.6%** [`11,918 B -> 847 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

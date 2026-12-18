@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-memory-graph",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent bi-temporal knowledge graph & episodic memory engine with functional fact conflict supersession, time-travel multi-hop BFS subgraph retrieval, shortest path reasoning, compact LLM context rendering, Markdown operations reports, and RFC 8878 Zstd (MGR1) cold archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
