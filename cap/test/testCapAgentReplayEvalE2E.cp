@@ -3,16 +3,16 @@
 // Exercises 6 pure-CP, zero-FFI packages in a unified Agent flight-recording, debugging,
 // safety guardrail, evaluation & cold-hibernation pipeline under `std.heap.DebugAllocator(.{})`
 // with strict 0-bytes-leaked verification:
-//   1. @cap/agent-session-replay  — Deterministic FlightRecorder, ReplayCursor time-travel,
+//   1. @agent/replay  — Deterministic FlightRecorder, ReplayCursor time-travel,
 //                                   forkFromStep branching, DeterministicStub zero-network tool
 //                                   replay, DP LCS TrajectoryDiffReport & Markdown diagnostics,
 //                                   and RFC 8878 Zstd ("SRP1") tamper-evident flight archive
-//   2. @cap/agent-eval-suite      — Multi-tenant benchmark suites, unbiased Pass@k estimator,
+//   2. @agent/eval      — Multi-tenant benchmark suites, unbiased Pass@k estimator,
 //                                   trajectory assertions, BlockRelease regression gate & "EVL1"
-//   3. @cap/agent-guardrail-kit   — Input injection/jailbreak scoring, output canary/DLP guard
-//   4. @cap/agent-prompt-registry — Versioned prompt templates, variable interpolation & rollback
-//   5. @cap/agent-telemetry-hub   — Distributed replay/tool spans, SLA percentiles & OTLP/JSON
-//   6. @cap/agent-memory-sync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   3. @agent/guardrail   — Input injection/jailbreak scoring, output canary/DLP guard
+//   4. @agent/promptRegistry — Versioned prompt templates, variable interpolation & rollback
+//   5. @agent/telemetry   — Distributed replay/tool spans, SLA percentiles & OTLP/JSON
+//   6. @agent/memorySync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. PromptRegistry (v1 Baseline vs v2 Candidate) + GuardrailHub + FlightRecorder ->
@@ -44,7 +44,7 @@ import {
     inspectArchiveHeader as inspectSrpArchiveHeader,
     diffTrajectories,
     renderDiffMarkdown,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 import {
     EVL_MAGIC,
@@ -61,7 +61,7 @@ import {
     probToBps,
     inspectArchiveHeader as inspectEvlArchiveHeader,
     EvalSuiteHub,
-} from "@cap/agent-eval-suite";
+} from "@agent/eval";
 
 import {
     GuardDecision,
@@ -69,14 +69,14 @@ import {
     GuardrailConfig,
     TenantGuardPolicy,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     PromptVar,
     RenderOptions,
     PromptRegistry,
     renderTemplate,
-} from "@cap/agent-prompt-registry";
+} from "@agent/promptRegistry";
 
 import {
     SpanKind,
@@ -84,7 +84,7 @@ import {
     SpanInput,
     SlaQuery,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AMS_MAGIC,
@@ -95,7 +95,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

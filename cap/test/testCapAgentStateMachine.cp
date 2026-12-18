@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-state-machine
+// Comprehensive end-to-end test suite for @agent/saga
 // Covers 5 durable execution scenarios with `std.heap.DebugAllocator(.{})` 0-byte leak verification:
 //   1. Multi-tenant workflow creation, idempotency deduplication, deterministic step execution,
 //      zero-rerun `ReplayedHit` after restart, input-determinism mismatch guard, and cross-tenant isolation
@@ -35,7 +35,7 @@ import {
     AwaitTimerInput,
     AgentStateMachine,
     inspectArchiveHeader,
-} from "@cap/agent-state-machine";
+} from "@agent/saga";
 
 test("1. Multi-tenant idempotent workflows, deterministic step replay (ReplayedHit) & tenant isolation", () => {
     let gpa = std.heap.DebugAllocator(.{}).init;

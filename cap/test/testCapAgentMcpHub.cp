@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-mcp-hub
+// End-to-end test suite for @agent/mcp
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Shared read-only tool schema pool & zero-copy isolation across 1,000 tenants
 //   2. 3-tier risk gate (`ReadOnly`/`Mutating`/`Destructive`), allowlist/denylist,
@@ -24,7 +24,7 @@ import {
     encodeJsonRpcError,
     parseToolCallRequest,
     inspectSnapshotHeader,
-} from "@cap/agent-mcp-hub";
+} from "@agent/mcp";
 
 fn seedPublicCatalog(hub: *McpHub): void! {
     * = hub.registerSharedServer(McpServerSpec {
@@ -95,7 +95,7 @@ fn seedPublicCatalog(hub: *McpHub): void! {
     })?;
 }
 
-test("1. @cap/agent-mcp-hub — Shared read-only schema pool & zero-copy isolation across 1,000 tenants", () => {
+test("1. @agent/mcp — Shared read-only schema pool & zero-copy isolation across 1,000 tenants", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -175,7 +175,7 @@ test("1. @cap/agent-mcp-hub — Shared read-only schema pool & zero-copy isolati
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("2. @cap/agent-mcp-hub — 3-tier risk gate, allowlist/denylist & HITL escalation", () => {
+test("2. @agent/mcp — 3-tier risk gate, allowlist/denylist & HITL escalation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -267,7 +267,7 @@ test("2. @cap/agent-mcp-hub — 3-tier risk gate, allowlist/denylist & HITL esca
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("3. @cap/agent-mcp-hub — Per-minute rate limiting & automatic window reset", () => {
+test("3. @agent/mcp — Per-minute rate limiting & automatic window reset", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -322,7 +322,7 @@ test("3. @cap/agent-mcp-hub — Per-minute rate limiting & automatic window rese
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("4. @cap/agent-mcp-hub — Standard MCP JSON-RPC 2.0 tools/list & tools/call codec", () => {
+test("4. @agent/mcp — Standard MCP JSON-RPC 2.0 tools/list & tools/call codec", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -406,7 +406,7 @@ test("4. @cap/agent-mcp-hub — Standard MCP JSON-RPC 2.0 tools/list & tools/cal
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("5. @cap/agent-mcp-hub — RFC 8878 Zstd (MCP1) tenant snapshot & cross-instance restore", () => {
+test("5. @agent/mcp — RFC 8878 Zstd (MCP1) tenant snapshot & cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

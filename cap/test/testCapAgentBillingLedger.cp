@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-billing-ledger
+// Comprehensive end-to-end test suite for @agent/billing
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. PricingCatalog & exact 64-bit integer micro-USD cost calculation (Prompt Cache 90%
 //      discount savings, reasoning tokens, tool per-call/per-KB fees, tenant bps discount/markup)
@@ -37,13 +37,13 @@ import {
     exportInvoiceJson,
     inspectArchiveHeader,
     formatMicroUsd,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 // ============================================================================
 // Scenario 1: PricingCatalog & Exact Integer Micro-USD Cost Metering
 // ============================================================================
 
-test("1. @cap/agent-billing-ledger — PricingCatalog, Prompt Cache 90% savings, reasoning tokens & tenant bps", () => {
+test("1. @agent/billing — PricingCatalog, Prompt Cache 90% savings, reasoning tokens & tenant bps", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -159,7 +159,7 @@ test("1. @cap/agent-billing-ledger — PricingCatalog, Prompt Cache 90% savings,
 // Scenario 2: Top-Up, Idempotency Deduplication, Hold Anti-Overselling & Settle
 // ============================================================================
 
-test("2. @cap/agent-billing-ledger — TopUp, idempotency dedup, Hold anti-overselling & Settle refund/capture", () => {
+test("2. @agent/billing — TopUp, idempotency dedup, Hold anti-overselling & Settle refund/capture", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -288,7 +288,7 @@ test("2. @cap/agent-billing-ledger — TopUp, idempotency dedup, Hold anti-overs
 // Scenario 3: Refunds, Overdraft Credit Limit, Alerts & Chain Integrity
 // ============================================================================
 
-test("3. @cap/agent-billing-ledger — Refunds, overdraft credit limit, alerts & FNV-1a64 chain verification", () => {
+test("3. @agent/billing — Refunds, overdraft credit limit, alerts & FNV-1a64 chain verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -388,7 +388,7 @@ test("3. @cap/agent-billing-ledger — Refunds, overdraft credit limit, alerts &
 // Scenario 4: BillingStatement Aggregation, Markdown & JSON Invoice Export
 // ============================================================================
 
-test("4. @cap/agent-billing-ledger — BillingStatement by-model/by-agent, renderInvoiceMarkdown & exportInvoiceJson", () => {
+test("4. @agent/billing — BillingStatement by-model/by-agent, renderInvoiceMarkdown & exportInvoiceJson", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -519,7 +519,7 @@ test("4. @cap/agent-billing-ledger — BillingStatement by-model/by-agent, rende
 // Scenario 5: RFC 8878 Zstd ("BLG1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-billing-ledger — BLG1 Zstd archive compression, tamper detection & lossless cross-instance restore", () => {
+test("5. @agent/billing — BLG1 Zstd archive compression, tamper detection & lossless cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

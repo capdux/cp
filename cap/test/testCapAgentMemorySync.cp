@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-memory-sync
+// End-to-end test suite for @agent/memorySync
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Core 3-tier lifecycle (`Hot -> Warm -> Hot`) lossless read/write & transparent promotion
 //   2. Strict multi-tenant isolation, per-tenant Zstd policies & `deleteTenant` cleanup
@@ -20,7 +20,7 @@ import {
     TieredMemoryPool,
     inspectColdFrameHeader,
     decodeColdFramePayload,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn buildRealisticAgentContext(alloc: std.mem.Allocator, tenant_idx: usize, turns: usize): []u8! {
     let buf: std.ArrayListUnmanaged(u8) = .empty;
@@ -53,7 +53,7 @@ fn buildRealisticAgentContext(alloc: std.mem.Allocator, tenant_idx: usize, turns
     return buf.toOwnedSlice(alloc) catch return error.OutOfMemory;
 }
 
-test("1. @cap/agent-memory-sync — Hot -> Warm -> Hot lossless lifecycle & transparent promotion", () => {
+test("1. @agent/memorySync — Hot -> Warm -> Hot lossless lifecycle & transparent promotion", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -126,7 +126,7 @@ test("1. @cap/agent-memory-sync — Hot -> Warm -> Hot lossless lifecycle & tran
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("2. @cap/agent-memory-sync — Strict multi-tenant isolation, per-tenant policy & deleteTenant", () => {
+test("2. @agent/memorySync — Strict multi-tenant isolation, per-tenant policy & deleteTenant", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -205,7 +205,7 @@ test("2. @cap/agent-memory-sync — Strict multi-tenant isolation, per-tenant po
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("3. @cap/agent-memory-sync — Watermark pressure Hot -> Warm -> Cold & Pinned protection", () => {
+test("3. @agent/memorySync — Watermark pressure Hot -> Warm -> Cold & Pinned protection", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -260,7 +260,7 @@ test("3. @cap/agent-memory-sync — Watermark pressure Hot -> Warm -> Cold & Pin
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("4. @cap/agent-memory-sync — AMS1 Cold frame corruption detection & cross-instance hydration", () => {
+test("4. @agent/memorySync — AMS1 Cold frame corruption detection & cross-instance hydration", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -361,7 +361,7 @@ test("4. @cap/agent-memory-sync — AMS1 Cold frame corruption detection & cross
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("5. @cap/agent-memory-sync — 1,000 multi-tenant sessions stress benchmark & RAM savings", () => {
+test("5. @agent/memorySync — 1,000 multi-tenant sessions stress benchmark & RAM savings", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

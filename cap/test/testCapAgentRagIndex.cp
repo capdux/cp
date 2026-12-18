@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-rag-index
+// End-to-end test suite for @agent/rag
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Zero-FFI UTF-8-safe document chunking + Okapi BM25 lexical ranking & CRUD updates
 //   2. Int8 symmetric vector quantization (4x / 75% memory reduction) & cosine precision (< 0.02 error)
@@ -26,13 +26,13 @@ import {
     cosineSimilarityQuantized,
     cosineSimilarityQueryF32,
     inspectArchiveHeader,
-} from "@cap/agent-rag-index";
+} from "@agent/rag";
 
 // ============================================================================
 // Scenario 1: Document Chunking & Okapi BM25 Lexical Ranking + CRUD
 // ============================================================================
 
-test("1. @cap/agent-rag-index — chunkDocument & Okapi BM25 lexical ranking + CRUD", () => {
+test("1. @agent/rag — chunkDocument & Okapi BM25 lexical ranking + CRUD", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -131,7 +131,7 @@ test("1. @cap/agent-rag-index — chunkDocument & Okapi BM25 lexical ranking + C
 // Scenario 2: Int8 Symmetric Vector Quantization (4x Compression & <0.02 Error)
 // ============================================================================
 
-test("2. @cap/agent-rag-index — Int8 vector quantization 4x memory compression & cosine precision", () => {
+test("2. @agent/rag — Int8 vector quantization 4x memory compression & cosine precision", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -230,7 +230,7 @@ test("2. @cap/agent-rag-index — Int8 vector quantization 4x memory compression
 // Scenario 3: Reciprocal Rank Fusion (RRF) Hybrid Search & Namespace Filter
 // ============================================================================
 
-test("3. @cap/agent-rag-index — RRF hybrid search fusion & namespace filtering", () => {
+test("3. @agent/rag — RRF hybrid search fusion & namespace filtering", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -316,7 +316,7 @@ test("3. @cap/agent-rag-index — RRF hybrid search fusion & namespace filtering
 // Scenario 4: Multi-Tenant Strict Isolation & Global Read-Only Shared Pool
 // ============================================================================
 
-test("4. @cap/agent-rag-index — strict multi-tenant isolation & read-only global shared pool", () => {
+test("4. @agent/rag — strict multi-tenant isolation & read-only global shared pool", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -420,7 +420,7 @@ test("4. @cap/agent-rag-index — strict multi-tenant isolation & read-only glob
 // Scenario 5: RFC 8878 Zstd ("RAG1") Archive, Tamper Rejection & Lossless Restore
 // ============================================================================
 
-test("5. @cap/agent-rag-index — RFC 8878 Zstd (RAG1) archive, tamper guard & lossless cross-instance restore", () => {
+test("5. @agent/rag — RFC 8878 Zstd (RAG1) archive, tamper guard & lossless cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

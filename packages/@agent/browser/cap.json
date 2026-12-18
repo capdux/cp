@@ -1,0 +1,7 @@
+{
+  "name": "@agent/browser",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX tree extreme compression & hidden prompt directive stripping, zero-trust URL/SSRF & sensitive-field policy engine, multi-tenant session/tab/history state machine with element ref lookup and loop detection, and RFC 8878 Zstd (BRK1) cold archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,12 +1,12 @@
 // CapCode Cloud Multi-Tenant Coding Agent End-to-End Integration Suite (Batch 66a)
 // Verifies full-stack cooperation across all 5 pure-CP, zero-FFI @cap/* core packages:
-//   1. @cap/code-workspace     — TenantPathJail, multi-tenant code sandbox, Unified Diff / SEARCH-REPLACE atomic rollback,
+//   1. @agent/codeWorkspace     — TenantPathJail, multi-tenant code sandbox, Unified Diff / SEARCH-REPLACE atomic rollback,
 //                                zero-FFI RepoMap skeleton & Zstd "CWK1" hibernation
-//   2. @cap/code-session       — Multi-tenant SessionStore tree & forkSession, DiagnosticCache content-hash invalidation,
+//   2. @agent/codeSession       — Multi-tenant SessionStore tree & forkSession, DiagnosticCache content-hash invalidation,
 //                                ModelRouter 3-strike circuit breaker failover & Zstd "CSN1" hibernation
-//   3. @cap/oauth-vault        — Per-tenant HKDF + ChaCha20-Poly1305 BYO API key vault with cross-tenant isolation
-//   4. @cap/agent-egress-relay — "CRLY" ChaCha20-Poly1305 AEAD tunnel framing & BYO-Edge routing
-//   5. @cap/usage-ledger       — 128-bit micro-USD token metering, per-tenant budget circuit breaker & Zstd snapshot
+//   3. @agent/oauthVault        — Per-tenant HKDF + ChaCha20-Poly1305 BYO API key vault with cross-tenant isolation
+//   4. @agent/egressRelay — "CRLY" ChaCha20-Poly1305 AEAD tunnel framing & BYO-Edge routing
+//   5. @agent/usageLedger       — 128-bit micro-USD token metering, per-tenant budget circuit breaker & Zstd snapshot
 // Every scenario runs under a single std.heap.DebugAllocator(.{}) and asserts 0 bytes leaked (deinit() == .ok).
 
 const std = @import("std");
@@ -18,7 +18,7 @@ import {
     TenantQuota,
     RepoMapOptions,
     CodeWorkspaceHub,
-} from "@cap/code-workspace";
+} from "@agent/codeWorkspace";
 
 import {
     HIBERNATE_MAGIC,
@@ -31,13 +31,13 @@ import {
     ModelSpec,
     RouteRequest,
     ModelRouter,
-} from "@cap/code-session";
+} from "@agent/codeSession";
 
 import {
     OAuthVaultError,
     OAuthTokenSet,
     TenantTokenVault,
-} from "@cap/oauth-vault";
+} from "@agent/oauthVault";
 
 import {
     FRAME_OVERHEAD,
@@ -46,14 +46,14 @@ import {
     EgressRelayHub,
     encodeEncryptedFrame,
     decodeEncryptedFrame,
-} from "@cap/agent-egress-relay";
+} from "@agent/egressRelay";
 
 import {
     MICRO_USD_PER_USD,
     UsageLedgerError,
     ModelPrice,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
 fn makeSecret32(seed: u8): [32]u8 {
     let out: [32]u8 = undefined;

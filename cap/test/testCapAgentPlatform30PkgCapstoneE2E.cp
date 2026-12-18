@@ -4,10 +4,10 @@
 // under a single `std.heap.DebugAllocator(.{})` per scenario with strict 0-bytes-leaked
 // verification:
 //   - Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E
-//     (@cap/agent-channel-router -> @cap/agent-guardrail-kit -> @cap/agent-tenant-quota ->
-//      @cap/agent-billing-ledger -> @cap/agent-rate-shield -> @cap/agent-tool-cache ->
-//      @cap/agent-approval-gate -> @cap/agent-artifact-vault -> @cap/agent-audit-trail ->
-//      @cap/agent-memory-sync)
+//     (@agent/channel -> @agent/guardrail -> @agent/quota ->
+//      @agent/billing -> @agent/rateShield -> @agent/toolCache ->
+//      @agent/approval -> @agent/artifactVault -> @agent/audit ->
+//      @agent/memorySync)
 //   - Scenario 2: 50-Tenant 10-Magic RFC 8878 Zstd Cold Archive Benchmark & Lossless Restore
 //     ("AMS1", "RSH1", "BLG1", "CHR1", "CRN1", "APG1", "HNB1", "TLC1", "AVT1", "AUD1")
 //   - Scenario 3: Zero-Trust Security Red-Team Regression
@@ -33,7 +33,7 @@ import {
     OutboundMessageInput,
     ChannelRouterHub,
     inspectArchiveHeader as inspectChrArchiveHeader,
-} from "@cap/agent-channel-router";
+} from "@agent/channel";
 
 import {
     GuardDecision,
@@ -41,13 +41,13 @@ import {
     GuardrailConfig,
     TenantGuardPolicy,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     TenantTier,
     LeaseAcquireOptions,
     TenantQuotaHub,
-} from "@cap/agent-tenant-quota";
+} from "@agent/quota";
 
 import {
     BLG_MAGIC,
@@ -57,7 +57,7 @@ import {
     TokenUsageInput,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     RSH_MAGIC,
@@ -67,7 +67,7 @@ import {
     RateLimitHeaders,
     RateShieldHub,
     inspectArchiveHeader as inspectRshArchiveHeader,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 import {
     TLC_MAGIC,
@@ -80,7 +80,7 @@ import {
     InFlightCompleteInput,
     ToolCacheEngine,
     inspectArchiveHeader as inspectTlcArchiveHeader,
-} from "@cap/agent-tool-cache";
+} from "@agent/toolCache";
 
 import {
     APG_MAGIC,
@@ -94,7 +94,7 @@ import {
     ConsumeGrantInput,
     ApprovalGateHub,
     inspectArchiveHeader as inspectApgArchiveHeader,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 import {
     AVT_MAGIC,
@@ -107,7 +107,7 @@ import {
     VerifyTokenInput,
     ArtifactVault,
     inspectArchiveHeader as inspectAvtArchiveHeader,
-} from "@cap/agent-artifact-vault";
+} from "@agent/artifactVault";
 
 import {
     AUD_MAGIC,
@@ -116,7 +116,7 @@ import {
     AuditEventInput,
     AuditTrailHub,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -124,14 +124,14 @@ import {
     EntryPriority,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 import {
     CRN_MAGIC,
     CronJobConfig,
     CronSchedulerHub,
     inspectArchiveHeader as inspectCrnArchiveHeader,
-} from "@cap/agent-cron-scheduler";
+} from "@agent/cron";
 
 import {
     HNB_MAGIC,
@@ -142,7 +142,7 @@ import {
     BlackboardPutInput,
     HandoffBusHub,
     inspectArchiveHeader as inspectHnbArchiveHeader,
-} from "@cap/agent-handoff-bus";
+} from "@agent/handoff";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;
@@ -172,7 +172,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         const now_ms: i64 = 1_776_000_000_000;
         const now_u64: u64 = 1_776_000_000_000;
 
-        // 1. @cap/agent-channel-router: Register channel, Pairing issue + redeem, Inbound route
+        // 1. @agent/channel: Register channel, Pairing issue + redeem, Inbound route
         let router = ChannelRouterHub.init(alloc);
         defer router.deinit();
 
@@ -216,7 +216,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         expect(inbound.action == .DeliverToAgent);
         expect(inbound.agent_session_id.len > 0);
 
-        // 2. @cap/agent-guardrail-kit: Input inspection + reversible PII masking
+        // 2. @agent/guardrail: Input inspection + reversible PII masking
         let guard = GuardrailHub.init(alloc, GuardrailConfig {})?;
         defer guard.deinit();
 
@@ -239,7 +239,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         expect(!containsSubstr(masked.masked_text, "alice.chen@acme-corp.io"));
         expect(pii.tokenCount() >= 1);
 
-        // 3. @cap/agent-tenant-quota: Register Pro tenant & acquire concurrent run lease
+        // 3. @agent/quota: Register Pro tenant & acquire concurrent run lease
         let quota = TenantQuotaHub.init(alloc);
         defer quota.deinit();
 
@@ -250,7 +250,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         })?;
         expect_eq(run_lease.active_runs_after, 1);
 
-        // 4. @cap/agent-billing-ledger: Pre-authorization Hold in micro-USD
+        // 4. @agent/billing: Pre-authorization Hold in micro-USD
         let billing = BillingLedgerHub.init(alloc);
         defer billing.deinit();
         billing.registerDefaultPresets()?;
@@ -275,7 +275,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         )?;
         expect_eq(hold_rcpt.held_after_micro_usd, 500_000);
 
-        // 5. @cap/agent-rate-shield: Anti-429 key pool routing with automatic failover
+        // 5. @agent/rateShield: Anti-429 key pool routing with automatic failover
         let shield = RateShieldHub.init(alloc);
         defer shield.deinit();
 
@@ -337,7 +337,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         )?;
         expect(rec2.cooldown_applied_ms == 0);
 
-        // 6. @cap/agent-tool-cache: Singleflight coalescing + cache hit verification
+        // 6. @agent/toolCache: Singleflight coalescing + cache hit verification
         let cache = ToolCacheEngine.init(alloc);
         defer cache.deinit();
 
@@ -388,7 +388,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         expect(lookup_res.outcome == .FreshHit);
         expect(containsSubstr(lookup_res.payload, "125000"));
 
-        // 7. @cap/agent-approval-gate: 2-of-2 quorum approval & single-use grant consumption
+        // 7. @agent/approval: 2-of-2 quorum approval & single-use grant consumption
         let gate = ApprovalGateHub.init(alloc);
         defer gate.deinit();
 
@@ -471,7 +471,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         defer grant_rcpt.deinit();
         expect_eq(grant_rcpt.approvals_count, 2);
 
-        // 8. @cap/agent-artifact-vault: CAS archive + dedup + HMAC pre-signed download
+        // 8. @agent/artifactVault: CAS archive + dedup + HMAC pre-signed download
         let vault = ArtifactVault.init(alloc)?;
         defer vault.deinit();
         vault.rotateSigningSecret("capdux-prod-hmac-secret-2026")?;
@@ -539,7 +539,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         })?;
         expect(enq);
 
-        // 9. @cap/agent-audit-trail: Tamper-evident SHA-256 chain + secret auto-redaction
+        // 9. @agent/audit: Tamper-evident SHA-256 chain + secret auto-redaction
         let audit = AuditTrailHub.init(alloc);
         defer audit.deinit();
 
@@ -561,7 +561,7 @@ test("Scenario 1: 10-Package Full-Stack Enterprise Agent Pipeline E2E (0 bytes l
         expect(chain_rep.ok);
         expect_eq(chain_rep.total_events, 2);
 
-        // 10. @cap/agent-memory-sync + exact micro-USD settlement + lease release
+        // 10. @agent/memorySync + exact micro-USD settlement + lease release
         let mem_pool = TieredMemoryPool.init(alloc);
         defer mem_pool.deinit();
 
@@ -1066,16 +1066,16 @@ test("Scenario 2: 50-Tenant 10-Magic RFC 8878 Zstd Cold Archive Benchmark & Loss
             aud_comp,
         ];
         const names: [10][]const u8 = [
-            "AMS1 (@cap/agent-memory-sync)",
-            "RSH1 (@cap/agent-rate-shield)",
-            "BLG1 (@cap/agent-billing-ledger)",
-            "CHR1 (@cap/agent-channel-router)",
-            "CRN1 (@cap/agent-cron-scheduler)",
-            "APG1 (@cap/agent-approval-gate)",
-            "HNB1 (@cap/agent-handoff-bus)",
-            "TLC1 (@cap/agent-tool-cache)",
-            "AVT1 (@cap/agent-artifact-vault)",
-            "AUD1 (@cap/agent-audit-trail)",
+            "AMS1 (@agent/memorySync)",
+            "RSH1 (@agent/rateShield)",
+            "BLG1 (@agent/billing)",
+            "CHR1 (@agent/channel)",
+            "CRN1 (@agent/cron)",
+            "APG1 (@agent/approval)",
+            "HNB1 (@agent/handoff)",
+            "TLC1 (@agent/toolCache)",
+            "AVT1 (@agent/artifactVault)",
+            "AUD1 (@agent/audit)",
         ];
 
         let total_raw: u64 = 0;

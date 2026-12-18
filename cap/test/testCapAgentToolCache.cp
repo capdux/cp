@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-tool-cache
+// Comprehensive end-to-end test suite for @agent/toolCache
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. `TenantPrivate` strict tenant isolation, `GlobalReadOnly` cross-tenant shared
 //      hits, whitespace-insensitive canonical args hashing, per-tool policy (`setToolPolicy`),
@@ -38,13 +38,13 @@ import {
     computePayloadHash,
     buildCanonicalCacheKey,
     inspectArchiveHeader,
-} from "@cap/agent-tool-cache";
+} from "@agent/toolCache";
 
 // ============================================================================
 // Scenario 1: Dual-Scope Isolation, Canonical Args, Tool Policy & Telemetry
 // ============================================================================
 
-test("1. @cap/agent-tool-cache — TenantPrivate isolation, GlobalReadOnly sharing, setToolPolicy & telemetry", () => {
+test("1. @agent/toolCache — TenantPrivate isolation, GlobalReadOnly sharing, setToolPolicy & telemetry", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -169,7 +169,7 @@ test("1. @cap/agent-tool-cache — TenantPrivate isolation, GlobalReadOnly shari
 // Scenario 2: Hard Byte-Budget LRU Eviction & EntryTooLarge Rejection
 // ============================================================================
 
-test("2. @cap/agent-tool-cache — hard byte-budget LRU eviction (tenant & global) and EntryTooLarge", () => {
+test("2. @agent/toolCache — hard byte-budget LRU eviction (tenant & global) and EntryTooLarge", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -301,7 +301,7 @@ test("2. @cap/agent-tool-cache — hard byte-budget LRU eviction (tenant & globa
 // Scenario 3: TTL, SWR StaleHit, Negative Cache & Tag Bulk Invalidation
 // ============================================================================
 
-test("3. @cap/agent-tool-cache — TTL expiry, SWR StaleHit, NegativeHit & invalidateTag", () => {
+test("3. @agent/toolCache — TTL expiry, SWR StaleHit, NegativeHit & invalidateTag", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -444,7 +444,7 @@ test("3. @cap/agent-tool-cache — TTL expiry, SWR StaleHit, NegativeHit & inval
 // Scenario 4: Singleflight Request Coalescing (Leader + 4 Waiters + Fail Retry)
 // ============================================================================
 
-test("4. @cap/agent-tool-cache — Singleflight coalescing (1 Leader + 4 Waiters, complete & fail retry)", () => {
+test("4. @agent/toolCache — Singleflight coalescing (1 Leader + 4 Waiters, complete & fail retry)", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -540,7 +540,7 @@ test("4. @cap/agent-tool-cache — Singleflight coalescing (1 Leader + 4 Waiters
         let done = cache.completeInFlight(alloc, InFlightCompleteInput {
             cache_key: t_leader.cache_key,
             leader_caller_id: "agent-01",
-            payload: "{\"items\":[{\"path\":\"packages/@cap/agent-tool-cache/src/index.cp\"}]}",
+            payload: "{\"items\":[{\"path\":\"packages/@agent/toolCache/src/index.cp\"}]}",
             tags: &.{ "repo:cp" },
             origin_latency_ms: 400,
             now_ms: 50_400,
@@ -612,7 +612,7 @@ test("4. @cap/agent-tool-cache — Singleflight coalescing (1 Leader + 4 Waiters
 // Scenario 5: RFC 8878 Zstd ("TLC1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-tool-cache — TLC1 Zstd archive, single-bit tamper detection & lossless cold restore", () => {
+test("5. @agent/toolCache — TLC1 Zstd archive, single-bit tamper detection & lossless cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -645,7 +645,7 @@ test("5. @cap/agent-tool-cache — TLC1 Zstd archive, single-bit tamper detectio
             defer alloc.free(args);
             const payload = std.fmt.allocPrint(
                 alloc,
-                "{{\"status\":\"ok\",\"query_id\":{d},\"matches\":[\"packages/@cap/agent-tool-cache/src/index.cp\",\"packages/@cap/agent-handoff-bus/src/index.cp\",\"packages/@cap/agent-approval-gate/src/index.cp\"],\"summary\":\"Deterministic multi-tenant AI Agent tool cache warm-start entry for Capdux/CapClaw/CapCode.\"}}",
+                "{{\"status\":\"ok\",\"query_id\":{d},\"matches\":[\"packages/@agent/toolCache/src/index.cp\",\"packages/@agent/handoff/src/index.cp\",\"packages/@agent/approval/src/index.cp\"],\"summary\":\"Deterministic multi-tenant AI Agent tool cache warm-start entry for Capdux/CapClaw/CapCode.\"}}",
                 .{ idx },
             )?;
             defer alloc.free(payload);
@@ -680,7 +680,7 @@ test("5. @cap/agent-tool-cache — TLC1 Zstd archive, single-bit tamper detectio
         // Render Markdown operational report
         const md = src.renderMarkdownReport(alloc, 101_000)?;
         defer alloc.free(md);
-        expect(std.mem.indexOf(u8, md, "@cap/agent-tool-cache Report") != null);
+        expect(std.mem.indexOf(u8, md, "@agent/toolCache Report") != null);
         expect(std.mem.indexOf(u8, md, "tenant-capdux") != null);
 
         // Export full "TLC1" Zstd archive

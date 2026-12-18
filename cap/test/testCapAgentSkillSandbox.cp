@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-skill-sandbox
+// End-to-end test suite for @agent/skillSandbox
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Global read-only skill catalog & zero-copy sharing across 1,000 tenants + install/upgrade/uninstall isolation
 //   2. Least-privilege capability sandbox (`SkillPerm` bitmasks, `effective_perms`, `CapabilityDenied`,
@@ -29,7 +29,7 @@ import {
     computePayloadSha256Hex,
     isDomainAllowed,
     inspectStateHeader,
-} from "@cap/agent-skill-sandbox";
+} from "@agent/skillSandbox";
 
 fn seedCatalog(sb: *SkillSandbox): void! {
     const sha_core = computePayloadSha256Hex("skill:core-io:1.0.0");
@@ -100,7 +100,7 @@ fn seedCatalog(sb: *SkillSandbox): void! {
     })?;
 }
 
-test("1. @cap/agent-skill-sandbox — Global read-only catalog, zero-copy sharing across 1,000 tenants & lifecycle", () => {
+test("1. @agent/skillSandbox — Global read-only catalog, zero-copy sharing across 1,000 tenants & lifecycle", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -182,7 +182,7 @@ test("1. @cap/agent-skill-sandbox — Global read-only catalog, zero-copy sharin
     expect(gpa.deinit() == .ok);
 });
 
-test("2. @cap/agent-skill-sandbox — Least-privilege capability sandbox & egress domain whitelisting", () => {
+test("2. @agent/skillSandbox — Least-privilege capability sandbox & egress domain whitelisting", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -258,7 +258,7 @@ test("2. @cap/agent-skill-sandbox — Least-privilege capability sandbox & egres
     expect(gpa.deinit() == .ok);
 });
 
-test("3. @cap/agent-skill-sandbox — Deterministic dependency DAG topological resolution", () => {
+test("3. @agent/skillSandbox — Deterministic dependency DAG topological resolution", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -318,7 +318,7 @@ test("3. @cap/agent-skill-sandbox — Deterministic dependency DAG topological r
     expect(gpa.deinit() == .ok);
 });
 
-test("4. @cap/agent-skill-sandbox — MissingDependency & CycleDetected (self-loop, 2-node, 3-node)", () => {
+test("4. @agent/skillSandbox — MissingDependency & CycleDetected (self-loop, 2-node, 3-node)", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -378,7 +378,7 @@ test("4. @cap/agent-skill-sandbox — MissingDependency & CycleDetected (self-lo
     expect(gpa.deinit() == .ok);
 });
 
-test("5. @cap/agent-skill-sandbox — RFC 8878 Zstd (SKL1) archive, tamper guard & cross-instance lossless restore", () => {
+test("5. @agent/skillSandbox — RFC 8878 Zstd (SKL1) archive, tamper guard & cross-instance lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

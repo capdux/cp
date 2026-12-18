@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/oauth-vault — Multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256)
+// End-to-end test suite for @agent/oauthVault — Multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256)
 // + Device Code Flow (RFC 8628) + ChaCha20-Poly1305 encrypted token vault.
 
 const std = @import("std");
@@ -31,7 +31,7 @@ import {
     parseTokenResponseJson,
     deriveTenantKey,
     TenantTokenVault,
-} from "@cap/oauth-vault";
+} from "@agent/oauthVault";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;
@@ -75,7 +75,7 @@ fn expectParseError(
     return false;
 }
 
-test("1. @cap/oauth-vault — RFC 7636 S256 test vector, generatePkceS256, buildAuthorizeUrl & constant-time state", () => {
+test("1. @agent/oauthVault — RFC 7636 S256 test vector, generatePkceS256, buildAuthorizeUrl & constant-time state", () => {
     const alloc = std.heap.page_allocator;
 
     // 1a. Exact RFC 7636 Appendix B test vector
@@ -155,7 +155,7 @@ test("1. @cap/oauth-vault — RFC 7636 S256 test vector, generatePkceS256, build
     expect(verifyStateConstantTime("", "")).toBe(false);
 });
 
-test("2. @cap/oauth-vault — Token exchange, refresh, Device Code RFC 8628 forms & parseTokenResponseJson", () => {
+test("2. @agent/oauthVault — Token exchange, refresh, Device Code RFC 8628 forms & parseTokenResponseJson", () => {
     const alloc = std.heap.page_allocator;
     const rfc_verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 
@@ -239,7 +239,7 @@ test("2. @cap/oauth-vault — Token exchange, refresh, Device Code RFC 8628 form
     )).toBe(true);
 });
 
-test("3. @cap/oauth-vault — TenantTokenVault seal/unseal, cross-tenant AAD/key isolation & tamper detection", () => {
+test("3. @agent/oauthVault — TenantTokenVault seal/unseal, cross-tenant AAD/key isolation & tamper detection", () => {
     const alloc = std.heap.page_allocator;
     const master_a = "0123456789abcdef0123456789abcdef";
     const master_b = "fedcba9876543210fedcba9876543210";
@@ -315,7 +315,7 @@ test("3. @cap/oauth-vault — TenantTokenVault seal/unseal, cross-tenant AAD/key
     expect(expectUnsealError(&vault, alloc, "tenant_alpha", "openai", "v2:00:11", OAuthVaultError.InvalidSealedBlob)).toBe(true);
 });
 
-test("4. @cap/oauth-vault — Provider presets (OpenAI, Anthropic, GoogleGemini, GitHubCopilot)", () => {
+test("4. @agent/oauthVault — Provider presets (OpenAI, Anthropic, GoogleGemini, GitHubCopilot)", () => {
     const alloc = std.heap.page_allocator;
 
     const openai_cfg = OAuthProviderPreset.OpenAI.config();
@@ -363,7 +363,7 @@ test("4. @cap/oauth-vault — Provider presets (OpenAI, Anthropic, GoogleGemini,
     expect(decoded.needsRefresh(1700000000, 300)).toBe(false);
 });
 
-test("5. @cap/oauth-vault — Zero-leak std.heap.DebugAllocator RAII (~init & deinit) verification", () => {
+test("5. @agent/oauthVault — Zero-leak std.heap.DebugAllocator RAII (~init & deinit) verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

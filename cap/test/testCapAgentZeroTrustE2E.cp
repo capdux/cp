@@ -2,15 +2,15 @@
 //
 // Exercises 5 pure-CP, zero-FFI packages in a unified zero-trust security workflow
 // under `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-secrets-broker — HKDF-SHA256 per-tenant DEK + ChaCha20-Poly1305 envelope vault,
+//   1. @agent/secrets — HKDF-SHA256 per-tenant DEK + ChaCha20-Poly1305 envelope vault,
 //                                  dual-version zero-downtime rotation, short-lived least-privilege
 //                                  HMAC-SHA256 capability tokens, O(1) tenant revocation & "SEC1" archive
-//   2. @cap/agent-egress-relay   — BYO-Edge node routing & "CRLY" ChaCha20-Poly1305 AEAD tunnel framing
-//   3. @cap/agent-webhook-sink   — Outbound SSRF-safe webhook fan-out, HMAC-SHA256 signing/verification
+//   2. @agent/egressRelay   — BYO-Edge node routing & "CRLY" ChaCha20-Poly1305 AEAD tunnel framing
+//   3. @agent/webhook   — Outbound SSRF-safe webhook fan-out, HMAC-SHA256 signing/verification
 //                                  & "WHK1" Zstd archive
-//   4. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction
+//   4. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction
 //                                  & "AUD1" Zstd archive
-//   5. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   5. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Short-Lived Scoped Token Unseal -> BYO-Edge "CRLY" Tunnel + Webhook Signing + Redacted Audit
@@ -30,7 +30,7 @@ import {
     IssueTokenRequest,
     SecretsBroker,
     inspectArchiveHeader as inspectSecArchiveHeader,
-} from "@cap/agent-secrets-broker";
+} from "@agent/secrets";
 
 import {
     FRAME_MAGIC,
@@ -40,7 +40,7 @@ import {
     EgressRelayHub,
     encodeEncryptedFrame,
     decodeEncryptedFrame,
-} from "@cap/agent-egress-relay";
+} from "@agent/egressRelay";
 
 import {
     WHK_MAGIC,
@@ -50,7 +50,7 @@ import {
     signWebhookPayload,
     verifyWebhookSignature,
     inspectArchiveHeader as inspectWhkArchiveHeader,
-} from "@cap/agent-webhook-sink";
+} from "@agent/webhook";
 
 import {
     AUD_MAGIC,
@@ -62,7 +62,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -73,7 +73,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

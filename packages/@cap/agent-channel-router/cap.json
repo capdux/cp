@@ -1,7 +1,0 @@
-{
-  "name": "@cap/agent-channel-router",
-  "ver": "0.1.0",
-  "description": "Pure-CP, zero-FFI multi-tenant AI Agent omnichannel IM/Web gateway router & session binding engine with sliding-window dedup, pairing/allowlist access control, slash commands, UTF-8 & Markdown code-fence aware chunking, outbound retry/DLQ queue, and RFC 8878 Zstd (CHR1) state archive",
-  "main": "src/index.cp",
-  "license": "MIT"
-}

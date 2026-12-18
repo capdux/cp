@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-rbac-policy
+// Comprehensive end-to-end test suite for @agent/rbac
 // Covers 5 enterprise zero-trust scenarios with `std.heap.DebugAllocator(.{})` 0-byte leak verification:
 //   1. Multi-tenant hierarchical RBAC (`Owner > Admin > Dev > Viewer`), wildcard matching,
 //      cyclic inheritance detection (`CyclicRoleInheritance`), and strict cross-tenant isolation
@@ -38,7 +38,7 @@ import {
     isPermissionSubsetOf,
     evaluateCondition,
     inspectArchiveHeader,
-} from "@cap/agent-rbac-policy";
+} from "@agent/rbac";
 
 fn seedEnterpriseHierarchy(engine: *RbacPolicyEngine, tenant_id: []const u8, now_ms: i64): void! {
     // Viewer (base read-only role)

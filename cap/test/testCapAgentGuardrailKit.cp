@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-guardrail-kit
+// End-to-end test suite for @agent/guardrail
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Input guardrail risk scoring & Allow/Flag/Block decisions across built-in & custom rules
 //   2. Reversible PII masking & output unmasking (Luhn-validated cards, emails, phones, IPv4, one-way API keys)
@@ -23,13 +23,13 @@ import {
     GuardrailHub,
     luhnValid,
     inspectArchiveHeader,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 // ============================================================================
 // Scenario 1: Input Guardrail Risk Scoring & Allow / Flag / Block Decisions
 // ============================================================================
 
-test("1. @cap/agent-guardrail-kit — prompt injection risk scoring & Allow/Flag/Block decisions", () => {
+test("1. @agent/guardrail — prompt injection risk scoring & Allow/Flag/Block decisions", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -98,7 +98,7 @@ test("1. @cap/agent-guardrail-kit — prompt injection risk scoring & Allow/Flag
 // Scenario 2: Reversible PII Masking & Unmasking (Luhn + One-Way API Key)
 // ============================================================================
 
-test("2. @cap/agent-guardrail-kit — reversible PII masking/unmasking with Luhn check & one-way API keys", () => {
+test("2. @agent/guardrail — reversible PII masking/unmasking with Luhn check & one-way API keys", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -175,7 +175,7 @@ test("2. @cap/agent-guardrail-kit — reversible PII masking/unmasking with Luhn
 // Scenario 3: Output Side DLP & System Prompt Canary Protection
 // ============================================================================
 
-test("3. @cap/agent-guardrail-kit — output DLP secret redaction & system prompt canary blocking", () => {
+test("3. @agent/guardrail — output DLP secret redaction & system prompt canary blocking", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -242,7 +242,7 @@ test("3. @cap/agent-guardrail-kit — output DLP secret redaction & system promp
 // Scenario 4: Multi-Tenant Policy & Telemetry Strict Isolation
 // ============================================================================
 
-test("4. @cap/agent-guardrail-kit — strict multi-tenant policy & telemetry isolation", () => {
+test("4. @agent/guardrail — strict multi-tenant policy & telemetry isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -315,7 +315,7 @@ test("4. @cap/agent-guardrail-kit — strict multi-tenant policy & telemetry iso
 // Scenario 5: RFC 8878 Zstd ("GRD1") Cross-Instance Lossless Archive & Guards
 // ============================================================================
 
-test("5. @cap/agent-guardrail-kit — RFC 8878 Zstd (GRD1) lossless restore, tamper & cross-tenant rejection", () => {
+test("5. @agent/guardrail — RFC 8878 Zstd (GRD1) lossless restore, tamper & cross-tenant rejection", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

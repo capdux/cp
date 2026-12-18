@@ -1,15 +1,15 @@
 // CapClaw Multi-Tenant Skills Sandbox + Prompt Registry + Audit Trail + Tiered Memory E2E Test (Batch 78a)
 // Exercises 4 pure-CP, zero-FFI packages in a unified workflow under
 // `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-skill-sandbox   — Shared read-only skill catalog, least-privilege capability &
+//   1. @agent/skillSandbox   — Shared read-only skill catalog, least-privilege capability &
 //                                   egress domain whitelist sandbox, deterministic Kahn DAG
 //                                   dependency resolver, and RFC 8878 Zstd ("SKL1") state archive
-//   2. @cap/agent-prompt-registry — Global read-only prompt pool, immutable version chain,
+//   2. @agent/promptRegistry — Global read-only prompt pool, immutable version chain,
 //                                   deterministic FNV-1a A/B canary routing, delimiter-escaping
 //                                   interpolation, and RFC 8878 Zstd ("PRM1") tenant archive
-//   3. @cap/agent-audit-trail     — Tamper-evident SHA-256 hash chain, automatic secret redaction,
+//   3. @agent/audit     — Tamper-evident SHA-256 hash chain, automatic secret redaction,
 //                                   and RFC 8878 Zstd ("AUD1") compliance archive
-//   4. @cap/agent-memory-sync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   4. @agent/memorySync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Skill DAG Topology + Least-Privilege & Domain Whitelist Sandbox + Prompt A/B Safe Interpolation
@@ -33,7 +33,7 @@ import {
     SkillSandbox,
     computePayloadSha256Hex,
     inspectStateHeader,
-} from "@cap/agent-skill-sandbox";
+} from "@agent/skillSandbox";
 
 import {
     PRM_MAGIC,
@@ -45,7 +45,7 @@ import {
     PromptRegistry,
     renderTemplate,
     inspectArchiveHeader as inspectPromptArchiveHeader,
-} from "@cap/agent-prompt-registry";
+} from "@agent/promptRegistry";
 
 import {
     AUD_MAGIC,
@@ -57,7 +57,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAuditArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -66,7 +66,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

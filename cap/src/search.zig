@@ -324,6 +324,7 @@ fn lookupLocalDescription(allocator: std.mem.Allocator, io: std.Io, cap_root: []
         std.fmt.allocPrint(allocator, "{s}/packages/{s}/cap.json", .{ cap_root, cp_target }) catch return "",
         std.fmt.allocPrint(allocator, "{s}/packages/@cap/{s}/cap.json", .{ cap_root, cp_target }) catch return "",
         std.fmt.allocPrint(allocator, "{s}/packages/@web/{s}/cap.json", .{ cap_root, cp_target }) catch return "",
+        std.fmt.allocPrint(allocator, "{s}/packages/@agent/{s}/cap.json", .{ cap_root, cp_target }) catch return "",
     };
 
     for (candidates) |path| {
@@ -730,7 +731,7 @@ fn printInfoUsage(io: std.Io, out: std.Io.File) void {
         \\Usage: cap info <pkg> [--api]
         \\
         \\Display package metadata, install/import instructions, and exported API signatures.
-        \\  - Looks up local packages/<pkg>/ (including @cap/<name>, @web/<name>) and registry.json.
+        \\  - Looks up local packages/<pkg>/ (including @cap/<name>, @web/<name>, @agent/<name>) and registry.json.
         \\  - By default shows metadata + first 40 lines of API signatures (src/index.d.cp or src/index.cp).
         \\  - Pass --api to print the complete exported API signature list.
         \\

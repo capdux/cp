@@ -1,0 +1,7 @@
+{
+  "name": "@agent/oauthVault",
+  "ver": "1.0.0",
+  "description": "Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + ChaCha20-Poly1305 encrypted token vault for user-owned LLM subscriptions (OpenAI/ChatGPT, Anthropic, Google Gemini, GitHub Copilot)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

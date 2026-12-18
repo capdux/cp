@@ -2,19 +2,19 @@
 //
 // Exercises 7 pure-CP, zero-FFI packages in a unified tool-acceleration & cost-shield pipeline
 // under a single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-tool-cache     — Dual-scope deterministic tool cache (TenantPrivate / GlobalReadOnly),
+//   1. @agent/toolCache     — Dual-scope deterministic tool cache (TenantPrivate / GlobalReadOnly),
 //                                  Singleflight in-flight coalescing (1 Leader + 4 CoalescedWaiters),
 //                                  hard byte-budget LRU eviction, TTL + SWR StaleHit, short-TTL
 //                                  NegativeHit 404-storm shield, tag invalidation & "TLC1" Zstd archive
-//   2. @cap/agent-mcp-hub        — Multi-tenant MCP server/tool registry, JSON schema lookup,
+//   2. @agent/mcp        — Multi-tenant MCP server/tool registry, JSON schema lookup,
 //                                  risk-policy authorization & "MCP1" Zstd tenant snapshot
-//   3. @cap/agent-context-router — SHA-256 PrefixCachePlanner multi-turn prompt prefix reuse
-//   4. @cap/agent-billing-ledger — 64-bit micro-USD double-entry ledger, real upstream tool metering
+//   3. @agent/contextRouter — SHA-256 PrefixCachePlanner multi-turn prompt prefix reuse
+//   4. @agent/billing — 64-bit micro-USD double-entry ledger, real upstream tool metering
 //                                  vs zero-cost cache hits & "BLG1" Zstd archive
-//   5. @cap/agent-telemetry-hub  — Distributed ToolExec & CacheLookup Spans, SLA & OTLP/JSON export
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction &
+//   5. @agent/telemetry  — Distributed ToolExec & CacheLookup Spans, SLA & OTLP/JSON export
+//   6. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction &
 //                                  "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Multi-Tenant MCP Schema & Auth -> ContextRouter Prefix Reuse -> ToolCacheEngine Singleflight
@@ -46,7 +46,7 @@ import {
     InFlightCompleteInput,
     ToolCacheEngine,
     inspectArchiveHeader as inspectTlcArchiveHeader,
-} from "@cap/agent-tool-cache";
+} from "@agent/toolCache";
 
 import {
     MCP_MAGIC,
@@ -59,13 +59,13 @@ import {
     TenantRiskPolicy,
     McpHub,
     inspectSnapshotHeader as inspectMcpSnapshotHeader,
-} from "@cap/agent-mcp-hub";
+} from "@agent/mcp";
 
 import {
     MessageRole,
     ChatMessage,
     PrefixCachePlanner,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     BLG_MAGIC,
@@ -78,7 +78,7 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     SpanKind,
@@ -86,7 +86,7 @@ import {
     SpanInput,
     SlaQuery,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -97,7 +97,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -108,7 +108,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;
@@ -734,7 +734,7 @@ test("Scenario 3: TLC1 + MCP1 + BLG1 + AUD1 Zstd Archives via AMS1 Cold Frames -
                 const args_s = std.fmt.bufPrint(&abuf, "{{\"repo\":\"cp\",\"symbol\":\"ToolCacheEngine_{d:0>2}\"}}", .{ei}) catch unreachable;
                 const pay_s = std.fmt.bufPrint(
                     &pbuf,
-                    "{{\"symbol\":\"ToolCacheEngine_{d:0>2}\",\"file\":\"packages/@cap/agent-tool-cache/src/index.cp\",\"matches\":12,\"cached\":true}}",
+                    "{{\"symbol\":\"ToolCacheEngine_{d:0>2}\",\"file\":\"packages/@agent/toolCache/src/index.cp\",\"matches\":12,\"cached\":true}}",
                     .{ei},
                 ) catch unreachable;
                 let rec = cache_a.put(alloc, CachePutInput {

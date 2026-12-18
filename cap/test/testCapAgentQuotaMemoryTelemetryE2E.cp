@@ -1,12 +1,12 @@
 // Multi-Tenant Quota Governance + Tiered Memory Compression + Telemetry & Audit E2E Test (Batch 88a)
 // Exercises 4 pure-CP, zero-FFI packages in a unified resource governance & observability workflow
 // under `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-tenant-quota  — 5D multi-tenant quota gate, cluster Enterprise > Pro > Free guard,
+//   1. @agent/quota  — 5D multi-tenant quota gate, cluster Enterprise > Pro > Free guard,
 //                                 zombie-lease TTL reclamation & "QTA1" Zstd archive
-//   2. @cap/agent-memory-sync   — Hot -> Warm Zstd compression backpressure & RAM savings telemetry
-//   3. @cap/agent-telemetry-hub — Distributed Trace/Span recording, exact P50/P95/P99 SLA,
+//   2. @agent/memorySync   — Hot -> Warm Zstd compression backpressure & RAM savings telemetry
+//   3. @agent/telemetry — Distributed Trace/Span recording, exact P50/P95/P99 SLA,
 //                                 alert evaluation & "TEL1" Zstd archive
-//   4. @cap/agent-audit-trail   — Tamper-evident SHA-256 hash chain, auto-redaction & "AUD1" archive
+//   4. @agent/audit   — Tamper-evident SHA-256 hash chain, auto-redaction & "AUD1" archive
 //
 // Scenarios:
 //   1. Memory Quota Full -> TieredMemoryPool Hot->Warm Zstd Compression -> Re-Admission + Telemetry Spans
@@ -27,14 +27,14 @@ import {
     LeaseAcquireOptions,
     TenantQuotaHub,
     inspectArchiveHeader as inspectQtaArchiveHeader,
-} from "@cap/agent-tenant-quota";
+} from "@agent/quota";
 
 import {
     MemoryTier,
     EntryPriority,
     PoolConfig,
     TieredMemoryPool,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 import {
     TEL_MAGIC,
@@ -47,7 +47,7 @@ import {
     AlertRule,
     TelemetryHub,
     inspectArchiveHeader as inspectTelArchiveHeader,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -58,7 +58,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

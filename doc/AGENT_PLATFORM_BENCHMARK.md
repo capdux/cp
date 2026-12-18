@@ -48,16 +48,16 @@ Each of the 50 active tenants (`tenant-000` .. `tenant-049`) is populated with l
 
 | # | Magic | Package | Raw Bytes (50 Tenants) | Cold Frame Bytes (50 Tenants) | Ratio | Per-Tenant Raw | Per-Tenant Cold |
 | :-: | :---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | `AMS1` | `@cap/agent-memory-sync` | 18,082 B | 27,682 B | 0.65x | 361.6 B | 553.6 B |
-| 2 | `RSH1` | `@cap/agent-rate-shield` | 9,696 B | 769 B | **12.60x** | 193.9 B | 15.4 B |
-| 3 | `BLG1` | `@cap/agent-billing-ledger` | 26,525 B | 2,450 B | **10.82x** | 530.5 B | 49.0 B |
-| 4 | `CHR1` | `@cap/agent-channel-router` | 12,302 B | 2,863 B | **4.29x** | 246.0 B | 57.3 B |
-| 5 | `CRN1` | `@cap/agent-cron-scheduler` | 25,343 B | 1,052 B | **24.09x** | 506.9 B | 21.0 B |
-| 6 | `APG1` | `@cap/agent-approval-gate` | 26,702 B | 2,414 B | **11.06x** | 534.0 B | 48.3 B |
-| 7 | `HNB1` | `@cap/agent-handoff-bus` | 72,075 B | 4,051 B | **17.79x** | 1,441.5 B | 81.0 B |
-| 8 | `TLC1` | `@cap/agent-tool-cache` | 24,023 B | 2,433 B | **9.87x** | 480.5 B | 48.7 B |
-| 9 | `AVT1` | `@cap/agent-artifact-vault` | 22,749 B | 5,118 B | **4.44x** | 455.0 B | 102.4 B |
-| 10 | `AUD1` | `@cap/agent-audit-trail` | 28,600 B | 22,200 B | 1.28x | 572.0 B | 444.0 B |
+| 1 | `AMS1` | `@agent/memorySync` | 18,082 B | 27,682 B | 0.65x | 361.6 B | 553.6 B |
+| 2 | `RSH1` | `@agent/rateShield` | 9,696 B | 769 B | **12.60x** | 193.9 B | 15.4 B |
+| 3 | `BLG1` | `@agent/billing` | 26,525 B | 2,450 B | **10.82x** | 530.5 B | 49.0 B |
+| 4 | `CHR1` | `@agent/channel` | 12,302 B | 2,863 B | **4.29x** | 246.0 B | 57.3 B |
+| 5 | `CRN1` | `@agent/cron` | 25,343 B | 1,052 B | **24.09x** | 506.9 B | 21.0 B |
+| 6 | `APG1` | `@agent/approval` | 26,702 B | 2,414 B | **11.06x** | 534.0 B | 48.3 B |
+| 7 | `HNB1` | `@agent/handoff` | 72,075 B | 4,051 B | **17.79x** | 1,441.5 B | 81.0 B |
+| 8 | `TLC1` | `@agent/toolCache` | 24,023 B | 2,433 B | **9.87x** | 480.5 B | 48.7 B |
+| 9 | `AVT1` | `@agent/artifactVault` | 22,749 B | 5,118 B | **4.44x** | 455.0 B | 102.4 B |
+| 10 | `AUD1` | `@agent/audit` | 28,600 B | 22,200 B | 1.28x | 572.0 B | 444.0 B |
 | — | **TOTAL** | **10 Stateful Engines** | **266,097 B** | **71,032 B** | **3.74x** | **5,321 B** | **1,420 B** |
 
 ### 3.2 Engineering Observations on Per-Frame Characteristics
@@ -103,16 +103,16 @@ Using the measured **1,420 B / tenant** full-stack 10-magic cold footprint (whic
 
 ### 5.1 Scenario 1 — 10-Package Unified Enterprise Pipeline (`7,223 us`, 0 bytes leaked)
 End-to-end execution of a single enterprise FinOps Agent workflow across 10 pure-CP packages:
-1. `@cap/agent-channel-router`: Telegram channel registration, pairing code issuance & redemption, inbound routing.
-2. `@cap/agent-guardrail-kit`: Prompt inspection + reversible PII masking (email & API key redacted).
-3. `@cap/agent-tenant-quota`: Pro tier registration + concurrent run lease acquisition & release.
-4. `@cap/agent-billing-ledger`: 64-bit micro-USD pre-authorization hold (`$0.50`) + exact post-run settlement + ledger hash-chain verification.
-5. `@cap/agent-rate-shield`: Upstream HTTP 429 cooldown trigger on primary key + automatic failover to healthy backup key.
-6. `@cap/agent-tool-cache`: Singleflight leader/waiter coalescing (`CoalescedWaiter`) + `FreshHit` verification.
-7. `@cap/agent-approval-gate`: 2-of-2 dual-control policy evaluation, CFO + Security sign-offs, single-use execution grant consumption.
-8. `@cap/agent-artifact-vault`: SHA-256 CAS deduplication, Auto Zstd storage, HMAC-SHA256 pre-signed download verification, outbound reply enqueue.
-9. `@cap/agent-audit-trail`: Secret auto-redaction + SHA-256 hash-chain integrity verification.
-10. `@cap/agent-memory-sync`: Hot-to-Cold `"AMS1"` eviction, export, and lossless hydration into a brand-new pool.
+1. `@agent/channel`: Telegram channel registration, pairing code issuance & redemption, inbound routing.
+2. `@agent/guardrail`: Prompt inspection + reversible PII masking (email & API key redacted).
+3. `@agent/quota`: Pro tier registration + concurrent run lease acquisition & release.
+4. `@agent/billing`: 64-bit micro-USD pre-authorization hold (`$0.50`) + exact post-run settlement + ledger hash-chain verification.
+5. `@agent/rateShield`: Upstream HTTP 429 cooldown trigger on primary key + automatic failover to healthy backup key.
+6. `@agent/toolCache`: Singleflight leader/waiter coalescing (`CoalescedWaiter`) + `FreshHit` verification.
+7. `@agent/approval`: 2-of-2 dual-control policy evaluation, CFO + Security sign-offs, single-use execution grant consumption.
+8. `@agent/artifactVault`: SHA-256 CAS deduplication, Auto Zstd storage, HMAC-SHA256 pre-signed download verification, outbound reply enqueue.
+9. `@agent/audit`: Secret auto-redaction + SHA-256 hash-chain integrity verification.
+10. `@agent/memorySync`: Hot-to-Cold `"AMS1"` eviction, export, and lossless hydration into a brand-new pool.
 
 ### 5.2 Scenario 3 — Zero-Trust Security Regression (`3,963 us`, 0 bytes leaked)
 Verified all 6 zero-trust enforcement boundaries in a single deterministic run:

@@ -1,0 +1,7 @@
+{
+  "name": "@agent/modelRouter",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent LLM model router with capability/context filtering, CheapestQualified/LowestLatency/QualityFirst/BalancedPareto strategies, strict data-residency compliance, dynamic EMA latency & circuit-breaker fallback chains, and RFC 8878 Zstd (MRT1) cold archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

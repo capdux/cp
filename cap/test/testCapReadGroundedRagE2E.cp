@@ -4,17 +4,17 @@
 // knowledge-base RAG ingestion, incremental re-indexing, citation anti-hallucination,
 // metering, audit & cold-hibernation pipeline under a single `std.heap.DebugAllocator(.{})`
 // with strict 0-bytes-leaked verification:
-//   1. @cap/agent-doc-chunker    — Markdown heading breadcrumbs, atomic fenced code/tables,
+//   1. @agent/docChunker    — Markdown heading breadcrumbs, atomic fenced code/tables,
 //                                  Code symbol/line chunking, `diffDocumentChunks` 80% dedup,
 //                                  `verifyCitationQuoteWithHeading` & "DCK1" Zstd archive
-//   2. @cap/agent-rag-index      — Okapi BM25 + Int8 quantized vector search (4x / 75% savings),
+//   2. @agent/rag      — Okapi BM25 + Int8 quantized vector search (4x / 75% savings),
 //                                  RRF hybrid fusion & "RAG1" Zstd archive
-//   3. @cap/agent-context-router — PrefixCachePlanner multi-turn prefix reuse & semantic cache
-//   4. @cap/agent-artifact-vault — SHA-256 CAS + Auto Zstd source document storage & "AVT1" archive
-//   5. @cap/agent-billing-ledger — 64-bit micro-USD double-entry metering (full vs incremental
+//   3. @agent/contextRouter — PrefixCachePlanner multi-turn prefix reuse & semantic cache
+//   4. @agent/artifactVault — SHA-256 CAS + Auto Zstd source document storage & "AVT1" archive
+//   5. @agent/billing — 64-bit micro-USD double-entry metering (full vs incremental
 //                                  embedding 80% cost savings proof) & ledger hash chain
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 knowledge audit chain & "AUD1" archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   6. @agent/audit    — Tamper-evident SHA-256 knowledge audit chain & "AUD1" archive
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //                                  with cross-tenant isolation & single-bit tamper verification
 //
 // Scenarios:
@@ -50,7 +50,7 @@ import {
     isValidUtf8Slice,
     computeFnv1a64,
     digestToHex,
-} from "@cap/agent-doc-chunker";
+} from "@agent/docChunker";
 
 import {
     RAG_MAGIC,
@@ -61,7 +61,7 @@ import {
     HybridSearchOptions,
     RagIndexHub,
     inspectArchiveHeader as inspectRagArchiveHeader,
-} from "@cap/agent-rag-index";
+} from "@agent/rag";
 
 import {
     MessageRole,
@@ -73,7 +73,7 @@ import {
     HubConfig as CtxHubConfig,
     ContextRouterHub,
     estimateTokens,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     AVT_MAGIC,
@@ -83,7 +83,7 @@ import {
     PutArtifactInput,
     ArtifactVault,
     inspectArchiveHeader as inspectAvtArchiveHeader,
-} from "@cap/agent-artifact-vault";
+} from "@agent/artifactVault";
 
 import {
     MICRO_USD_PER_USD,
@@ -92,7 +92,7 @@ import {
     TokenUsageInput,
     TenantAccountConfig,
     BillingLedgerHub,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     AUD_MAGIC,
@@ -103,7 +103,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -114,7 +114,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 // Deterministic 32-dim semantic embedding helper keyed by topic bucket so
 // vector cosine similarity aligns cleanly with lexical BM25 semantics.

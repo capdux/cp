@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-doc-chunker
+// Comprehensive end-to-end test suite for @agent/docChunker
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Markdown heading breadcrumb inheritance (`Guide > Auth > OAuth`), atomic fenced code blocks
 //      & Markdown tables never split mid-fence/mid-row, and CJK/Emoji UTF-8 boundary safety
@@ -33,13 +33,13 @@ import {
     detectDocFormat,
     computeFnv1a64,
     digestToHex,
-} from "@cap/agent-doc-chunker";
+} from "@agent/docChunker";
 
 // ============================================================================
 // Scenario 1: Markdown Heading Breadcrumbs, Atomic Code/Tables & CJK UTF-8 Safety
 // ============================================================================
 
-test("1. @cap/agent-doc-chunker — Markdown breadcrumbs, atomic code/table & CJK UTF-8 safety", () => {
+test("1. @agent/docChunker — Markdown breadcrumbs, atomic code/table & CJK UTF-8 safety", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -146,7 +146,7 @@ test("1. @cap/agent-doc-chunker — Markdown breadcrumbs, atomic code/table & CJ
 // Scenario 2: Code Symbol/Line Chunking, Prose Overlap & JsonLines Boundaries
 // ============================================================================
 
-test("2. @cap/agent-doc-chunker — Code symbols/lines, Prose overlap & JsonLines boundaries", () => {
+test("2. @agent/docChunker — Code symbols/lines, Prose overlap & JsonLines boundaries", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -272,7 +272,7 @@ test("2. @cap/agent-doc-chunker — Code symbols/lines, Prose overlap & JsonLine
 // Scenario 3: Content-Hash Incremental Diff & Re-Indexing Embedding Savings
 // ============================================================================
 
-test("3. @cap/agent-doc-chunker — diffDocumentChunks incremental re-indexing & embedding savings", () => {
+test("3. @agent/docChunker — diffDocumentChunks incremental re-indexing & embedding savings", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -352,7 +352,7 @@ test("3. @cap/agent-doc-chunker — diffDocumentChunks incremental re-indexing &
 // Scenario 4: Verifiable Anti-Hallucination Citation Anchors & Tenant Isolation
 // ============================================================================
 
-test("4. @cap/agent-doc-chunker — verifyCitationQuote anti-hallucination & multi-tenant isolation", () => {
+test("4. @agent/docChunker — verifyCitationQuote anti-hallucination & multi-tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -467,7 +467,7 @@ test("4. @cap/agent-doc-chunker — verifyCitationQuote anti-hallucination & mul
 // Scenario 5: RFC 8878 Zstd ("DCK1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-doc-chunker — DCK1 Zstd archive, single-bit tamper detection & lossless restore", () => {
+test("5. @agent/docChunker — DCK1 Zstd archive, single-bit tamper detection & lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

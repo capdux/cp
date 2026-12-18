@@ -14,7 +14,7 @@ The CP AI Agent platform decouples **execution runtime**, **multi-tenant control
    - **Mode A (`LocalSqlite`)**: `LocalSqliteSessionStore` + `ZstdWarmPool` for CLI, laptop, and single-node standalone deployments.
    - **Mode B (`CapduxActorCallback`)**: Zero-`anyopaque` `ExternalStoreHooks` (`userdata: usize`) bridging directly into Capdux Actor KV/hibernation (`_.kv.put` / `{sleep, state}` / 3-node `ha_repl`) for **0 B idle host RAM**.
    - **Mode C (`InMemoryZstdWarm`)**: Pure user-space RFC 8878 Zstd warm pool (`ZstdWarmPool`) with zero disk I/O.
-2. **Unified Facade (`@cap/agent-sdk`)**: Pre-wires 8 foundational engines (`channel-router`, `guardrail-kit`, `tenant-quota`, `billing-ledger`, `rate-shield`, `tool-cache`, `audit-trail`, `memory-sync`) behind `AgentPlatformRuntime` with single-call `provisionTenant`, `executeAgentTurn`, `hibernateTenant` (`SDK1`), and `restoreTenant`.
+2. **Unified Facade (`@agent/sdk`)**: Pre-wires 8 foundational engines (`channel-router`, `guardrail-kit`, `tenant-quota`, `billing-ledger`, `rate-shield`, `tool-cache`, `audit-trail`, `memory-sync`) behind `AgentPlatformRuntime` with single-call `provisionTenant`, `executeAgentTurn`, `hibernateTenant` (`SDK1`), and `restoreTenant`.
 3. **40 Composable Domain Engines (`packages/@cap/*`)**: Independent, self-contained packages with self-verifying Zstd cold frames (4-byte magic + dual FNV-1a64 checksums) that downstream projects adopt incrementally.
 
 ```mermaid
@@ -27,7 +27,7 @@ flowchart TB
     end
 
     subgraph Facade["Unified Facade & Runtime"]
-        SDK["@cap/agent-sdk (SDK1 Bundle)"]
+        SDK["@agent/sdk (SDK1 Bundle)"]
         RT["cap:agent AgentRuntime (Mode A / Mode B / Mode C)"]
         Hooks["ExternalStoreHooks (putFn / getFn / delFn)"]
     end
@@ -59,25 +59,25 @@ All **40** canonical packages verified by `scripts/verify_ecosystem_integrity.py
 
 | Package | Cold Magic | Primary Responsibility in Capdux |
 | --- | :---: | --- |
-| `@cap/agent-sdk` | `SDK1` | Unified 8-engine facade (`AgentPlatformRuntime`), one-step tenant provisioning, and `SDK1` tenant hibernation/restore |
-| `@cap/agent-memory-sync` | `AMS1` | Hot/Warm/Cold tiered `TieredMemoryPool`, priority-aware LRU, idle-TTL Zstd demotion, and cross-tenant isolated hydration |
-| `@cap/agent-tenant-quota` | `QTA1` | 5-dimensional hard quotas (TTL concurrency leases, RPM, memory, storage, UTC daily cost) & overload admission (`Enterprise > Pro > Free`) |
-| `@cap/agent-billing-ledger` | `BLG1` | 64-bit micro-USD integer double-entry ledger, hold/settle pre-authorization, prompt-cache savings, and SHA-256 ledger chain |
-| `@cap/agent-rbac-policy` | `RBP1` | Enterprise RBAC + ABAC + time-bounded least-privilege agent delegation, cyclic role guard, explicit-deny precedence, and `DecisionTrace` |
-| `@cap/agent-secrets-broker` | `SEC1` | HKDF-SHA256 per-tenant DEK derivation, ChaCha20-Poly1305 envelope encryption, dual-version rotation, and short-lived HMAC capability tokens |
-| `@cap/agent-audit-trail` | `AUD1` | Tamper-evident SHA-256 hash-chained compliance log, automatic secret redaction, multi-dimensional query, and NDJSON export |
-| `@cap/agent-telemetry-hub` | `TEL1` | Distributed Trace/Span trees, bounded ring buffers, exact P50/P95/P99 latency percentiles, SLA alert rules, and OTLP JSON export |
-| `@cap/agent-feature-flags` | `FFL1` | Deterministic FNV-1a64 progressive rollout, A/B/n experimentation, prerequisite DAG cycle guard, and millisecond global/tenant kill-switches |
-| `@cap/agent-event-bus` | `EVB1` | Wildcard topic event bus, independent consumer-group cursors, idempotency dedup, tenant backpressure, safe log compaction, and DLQ replay |
+| `@agent/sdk` | `SDK1` | Unified 8-engine facade (`AgentPlatformRuntime`), one-step tenant provisioning, and `SDK1` tenant hibernation/restore |
+| `@agent/memorySync` | `AMS1` | Hot/Warm/Cold tiered `TieredMemoryPool`, priority-aware LRU, idle-TTL Zstd demotion, and cross-tenant isolated hydration |
+| `@agent/quota` | `QTA1` | 5-dimensional hard quotas (TTL concurrency leases, RPM, memory, storage, UTC daily cost) & overload admission (`Enterprise > Pro > Free`) |
+| `@agent/billing` | `BLG1` | 64-bit micro-USD integer double-entry ledger, hold/settle pre-authorization, prompt-cache savings, and SHA-256 ledger chain |
+| `@agent/rbac` | `RBP1` | Enterprise RBAC + ABAC + time-bounded least-privilege agent delegation, cyclic role guard, explicit-deny precedence, and `DecisionTrace` |
+| `@agent/secrets` | `SEC1` | HKDF-SHA256 per-tenant DEK derivation, ChaCha20-Poly1305 envelope encryption, dual-version rotation, and short-lived HMAC capability tokens |
+| `@agent/audit` | `AUD1` | Tamper-evident SHA-256 hash-chained compliance log, automatic secret redaction, multi-dimensional query, and NDJSON export |
+| `@agent/telemetry` | `TEL1` | Distributed Trace/Span trees, bounded ring buffers, exact P50/P95/P99 latency percentiles, SLA alert rules, and OTLP JSON export |
+| `@agent/flags` | `FFL1` | Deterministic FNV-1a64 progressive rollout, A/B/n experimentation, prerequisite DAG cycle guard, and millisecond global/tenant kill-switches |
+| `@agent/eventBus` | `EVB1` | Wildcard topic event bus, independent consumer-group cursors, idempotency dedup, tenant backpressure, safe log compaction, and DLQ replay |
 
 **4 Companion Multi-Tenant Foundation Packages**:
 
 | Package | Cold Magic | Primary Responsibility |
 | --- | :---: | --- |
-| `@cap/oauth-vault` | — | Multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + ChaCha20-Poly1305 encrypted LLM subscription token vault |
-| `@cap/usage-ledger` | Zstd | 128-bit micro-USD usage metering, sliding-window/monthly rollups, and RFC 4180 CSV/JSON invoice export |
-| `@cap/agent-mcp-hub` | `MCP1` | Multi-tenant MCP tool catalog, shared read-only schema pool, 3-tier risk & HITL authorization gate, and JSON-RPC 2.0 codec |
-| `@cap/agent-skill-sandbox` | `SKL1` | Skill plugin manifest catalog, least-privilege capability sandbox, and deterministic dependency DAG resolver with cycle detection |
+| `@agent/oauthVault` | — | Multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + ChaCha20-Poly1305 encrypted LLM subscription token vault |
+| `@agent/usageLedger` | Zstd | 128-bit micro-USD usage metering, sliding-window/monthly rollups, and RFC 4180 CSV/JSON invoice export |
+| `@agent/mcp` | `MCP1` | Multi-tenant MCP tool catalog, shared read-only schema pool, 3-tier risk & HITL authorization gate, and JSON-RPC 2.0 codec |
+| `@agent/skillSandbox` | `SKL1` | Skill plugin manifest catalog, least-privilege capability sandbox, and deterministic dependency DAG resolver with cycle detection |
 
 ### 2.2 CapClaw — Omnichannel & Proactive Agents (9 Packages)
 
@@ -85,15 +85,15 @@ All **40** canonical packages verified by `scripts/verify_ecosystem_integrity.py
 
 | Package | Cold Magic | Primary Responsibility in CapClaw |
 | --- | :---: | --- |
-| `@cap/agent-channel-router` | `CHR1` | Telegram/Discord/WebChat routing, sliding-window dedup, pairing/allowlist access control, UTF-8 & Markdown fence chunking, outbound retry/DLQ |
-| `@cap/agent-cron-scheduler` | `CRN1` | Proactive heartbeats, 5-field POSIX Cron, deterministic FNV-1a64 anti-thundering-herd jitter, misfire policies, leases, and retry/DLQ breaker |
-| `@cap/agent-egress-relay` | Zstd | BYO-Edge LLM egress relay, ChaCha20-Poly1305 AEAD binary tunnel framing, EWMA health scoring, and 3-strike failover (`EdgeNode -> ByoProxy -> Direct`) |
-| `@cap/agent-rate-shield` | `RSH1` | Anti-429 upstream LLM key pool, RPM/TPM pre-reserve/reconcile, `Retry-After` calibration, AIMD concurrency, and retry-storm budget |
-| `@cap/agent-guardrail-kit` | `GRD1` | Prompt-injection boundary scoring, reversible PII masking/unmasking vault (Luhn cards, email, phone, IPv4, API keys), output DLP & canary guard |
-| `@cap/agent-webhook-sink` | `WHK1` | Outbound webhook delivery with SSRF private/cloud-metadata firewall, HMAC-SHA256 replay-resistant signing, wildcard fan-out, and DLQ replay |
-| `@cap/agent-memory-graph` | `MGR1` | Bi-temporal knowledge graph & episodic memory, functional fact supersession, time-travel multi-hop BFS retrieval, and compact LLM rendering |
+| `@agent/channel` | `CHR1` | Telegram/Discord/WebChat routing, sliding-window dedup, pairing/allowlist access control, UTF-8 & Markdown fence chunking, outbound retry/DLQ |
+| `@agent/cron` | `CRN1` | Proactive heartbeats, 5-field POSIX Cron, deterministic FNV-1a64 anti-thundering-herd jitter, misfire policies, leases, and retry/DLQ breaker |
+| `@agent/egressRelay` | Zstd | BYO-Edge LLM egress relay, ChaCha20-Poly1305 AEAD binary tunnel framing, EWMA health scoring, and 3-strike failover (`EdgeNode -> ByoProxy -> Direct`) |
+| `@agent/rateShield` | `RSH1` | Anti-429 upstream LLM key pool, RPM/TPM pre-reserve/reconcile, `Retry-After` calibration, AIMD concurrency, and retry-storm budget |
+| `@agent/guardrail` | `GRD1` | Prompt-injection boundary scoring, reversible PII masking/unmasking vault (Luhn cards, email, phone, IPv4, API keys), output DLP & canary guard |
+| `@agent/webhook` | `WHK1` | Outbound webhook delivery with SSRF private/cloud-metadata firewall, HMAC-SHA256 replay-resistant signing, wildcard fan-out, and DLQ replay |
+| `@agent/memoryGraph` | `MGR1` | Bi-temporal knowledge graph & episodic memory, functional fact supersession, time-travel multi-hop BFS retrieval, and compact LLM rendering |
 
-**2 Companion Gateway & Scheduler Packages**: `@cap/agent-gateway` (sticky actor routing, constant-time HMAC-SHA256/Slack webhook verification, Zstd offline DLQ) and `@cap/agent-scheduler` (16-byte bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, missed-window coalescing).
+**2 Companion Gateway & Scheduler Packages**: `@agent/gateway` (sticky actor routing, constant-time HMAC-SHA256/Slack webhook verification, Zstd offline DLQ) and `@agent/scheduler` (16-byte bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, missed-window coalescing).
 
 ### 2.3 CapCode — Coding Agent Swarm & Durable Execution (11 Packages)
 
@@ -101,28 +101,28 @@ All **40** canonical packages verified by `scripts/verify_ecosystem_integrity.py
 
 | Package | Cold Magic | Primary Responsibility in CapCode |
 | --- | :---: | --- |
-| `@cap/code-workspace` | `CWK1` | Strict path sandbox jail, atomic Unified Diff & SEARCH/REPLACE patch engine, and multi-language RepoMap symbol skeleton builder |
-| `@cap/code-session` | `CSN1` | Branching & rewind session tree, token-budgeted linear history, content-hashed LSP diagnostic cache, and 3-strike multi-provider router |
-| `@cap/agent-handoff-bus` | `HNB1` | Cycle-safe swarm capability handoff router, optimistic-CAS shared blackboard, and weighted consensus voting engine |
-| `@cap/agent-approval-gate` | `APG1` | Wildcard HITL policy router, multi-approver Quorum sign-offs (anti-self-approval), single-use execution grants, and IM approval cards |
-| `@cap/agent-state-machine` | `STM1` | Deterministic step replay log, strict LIFO Saga compensating transactions, external signal/timer suspension, and Markdown workflow diagnostics |
-| `@cap/agent-session-replay` | `SRP1` | Deterministic flight recorder, time-travel replay cursor, offline tool stub injector, fork-replay branching, and structured trajectory diff |
-| `@cap/agent-schema-guard` | `SCG1` | LLM structured-output JSON extraction & auto-repair, recursive JSON Schema validator with JSONPath diagnostics, and self-healing retry prompts |
-| `@cap/agent-model-router` | `MRT1` | Capability/context filtering, `CheapestQualified`/`LowestLatency`/`QualityFirst`/`BalancedPareto` policies, data-residency compliance, EMA fallback |
-| `@cap/agent-tool-cache` | `TLC1` | Deterministic tool-call cache, hard byte-budget LRU, TTL/SWR/negative caching, tag invalidation, and Singleflight request coalescing |
+| `@agent/codeWorkspace` | `CWK1` | Strict path sandbox jail, atomic Unified Diff & SEARCH/REPLACE patch engine, and multi-language RepoMap symbol skeleton builder |
+| `@agent/codeSession` | `CSN1` | Branching & rewind session tree, token-budgeted linear history, content-hashed LSP diagnostic cache, and 3-strike multi-provider router |
+| `@agent/handoff` | `HNB1` | Cycle-safe swarm capability handoff router, optimistic-CAS shared blackboard, and weighted consensus voting engine |
+| `@agent/approval` | `APG1` | Wildcard HITL policy router, multi-approver Quorum sign-offs (anti-self-approval), single-use execution grants, and IM approval cards |
+| `@agent/saga` | `STM1` | Deterministic step replay log, strict LIFO Saga compensating transactions, external signal/timer suspension, and Markdown workflow diagnostics |
+| `@agent/replay` | `SRP1` | Deterministic flight recorder, time-travel replay cursor, offline tool stub injector, fork-replay branching, and structured trajectory diff |
+| `@agent/schemaGuard` | `SCG1` | LLM structured-output JSON extraction & auto-repair, recursive JSON Schema validator with JSONPath diagnostics, and self-healing retry prompts |
+| `@agent/modelRouter` | `MRT1` | Capability/context filtering, `CheapestQualified`/`LowestLatency`/`QualityFirst`/`BalancedPareto` policies, data-residency compliance, EMA fallback |
+| `@agent/toolCache` | `TLC1` | Deterministic tool-call cache, hard byte-budget LRU, TTL/SWR/negative caching, tag invalidation, and Singleflight request coalescing |
 
-**2 Companion Orchestration & Prompt Packages**: `@cap/harness-orchestrator` (`HRN1`: DAG planning, parallel Fan-Out, Critique & Verify loop, hard step/token/cost breakers) and `@cap/agent-prompt-registry` (`PRM1`: versioned prompt registry, shared read-only pool, injection-safe interpolation, FNV-1a A/B canary routing).
+**2 Companion Orchestration & Prompt Packages**: `@agent/harness` (`HRN1`: DAG planning, parallel Fan-Out, Critique & Verify loop, hard step/token/cost breakers) and `@agent/promptRegistry` (`PRM1`: versioned prompt registry, shared read-only pool, injection-safe interpolation, FNV-1a A/B canary routing).
 
 ### 2.4 CapSurf / CapRead — Perception, Ingestion, RAG & Eval (6 Packages)
 
 | Package | Cold Magic | Primary Responsibility in CapSurf / CapRead |
 | --- | :---: | --- |
-| `@cap/agent-browser-kit` | `BRK1` | DOM/AX tree extreme compression, hidden directive stripping, zero-trust URL/SSRF & sensitive-field policy, element ref lookup, and loop guard |
-| `@cap/agent-doc-chunker` | `DCK1` | Structured document chunking, content-hash incremental deduplication, and verifiable anti-hallucination citation anchors |
-| `@cap/agent-rag-index` | `RAG1` | Hybrid search (Okapi BM25 + Int8 symmetric vector quantization 4x RAM reduction + RRF fusion) with shared read-only knowledge base |
-| `@cap/agent-context-router` | `CTX1` | Prompt prefix cache planner, exact + 3-gram Jaccard semantic response cache (TTL/LRU), and adaptive token-budget context compactor |
-| `@cap/agent-artifact-vault` | `AVT1` | SHA-256 CAS deduplication, auto Zstd storage, hard tenant quotas, TTL/refcount GC, multipart upload, byte-range reads, HMAC-SHA256 pre-signed URLs |
-| `@cap/agent-eval-suite` | `EVL1` | Offline/online evaluation benchmark, unbiased Pass@k estimator, tool-call trajectory assertions, release regression gate, and Markdown scorecard |
+| `@agent/browser` | `BRK1` | DOM/AX tree extreme compression, hidden directive stripping, zero-trust URL/SSRF & sensitive-field policy, element ref lookup, and loop guard |
+| `@agent/docChunker` | `DCK1` | Structured document chunking, content-hash incremental deduplication, and verifiable anti-hallucination citation anchors |
+| `@agent/rag` | `RAG1` | Hybrid search (Okapi BM25 + Int8 symmetric vector quantization 4x RAM reduction + RRF fusion) with shared read-only knowledge base |
+| `@agent/contextRouter` | `CTX1` | Prompt prefix cache planner, exact + 3-gram Jaccard semantic response cache (TTL/LRU), and adaptive token-budget context compactor |
+| `@agent/artifactVault` | `AVT1` | SHA-256 CAS deduplication, auto Zstd storage, hard tenant quotas, TTL/refcount GC, multipart upload, byte-range reads, HMAC-SHA256 pre-signed URLs |
+| `@agent/eval` | `EVL1` | Offline/online evaluation benchmark, unbiased Pass@k estimator, tool-call trajectory assertions, release regression gate, and Markdown scorecard |
 
 ---
 
@@ -176,7 +176,7 @@ pub fn attachCapduxRuntime(actor_ctx_addr: usize): AgentRuntime! {
 }
 ```
 
-### 3.2 Full-Stack Tenant Hibernation via `@cap/agent-sdk` (`SDK1`)
+### 3.2 Full-Stack Tenant Hibernation via `@agent/sdk` (`SDK1`)
 
 For multi-engine tenants running under `AgentPlatformRuntime`, pack all 8 engines into a single self-verifying `"SDK1"` Zstd bundle before hibernating the BEAM process, then tear down the heap cleanly:
 
@@ -195,7 +195,7 @@ defer summary.deinit();
 
 ### 3.3 Recommended 3-Phase Migration Path
 
-1. **Phase 1 — Drop-in Core (`@cap/agent-sdk`)**: Replace ad-hoc middleware with `AgentPlatformRuntime` (`provisionTenant` + `executeAgentTurn`) and enable `DebugAllocator` leak checks in integration tests.
+1. **Phase 1 — Drop-in Core (`@agent/sdk`)**: Replace ad-hoc middleware with `AgentPlatformRuntime` (`provisionTenant` + `executeAgentTurn`) and enable `DebugAllocator` leak checks in integration tests.
 2. **Phase 2 — Domain Expansion**: Attach project-specific packages from Section 2 (e.g., `code-workspace` + `code-session` + `approval-gate` for CapCode; `browser-kit` + `doc-chunker` + `rag-index` for CapSurf/CapRead).
 3. **Phase 3 — 0B Hibernation Spillover**: Wire `ExternalStoreHooks` (`Mode B`) and `TieredMemoryPool.exportAllColdFrames` / `hibernateTenant` into Capdux Actor sleep hooks to move idle tenants off heap.
 

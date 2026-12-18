@@ -716,7 +716,7 @@ fn resolve_external_in_root(
         }
     }
     if !is_scoped {
-        for scope in &["@cap", "@web"] {
+        for scope in &["@cap", "@web", "@agent"] {
             let scope_dir = root.join(scope);
             if !scope_dir.is_dir() {
                 continue;

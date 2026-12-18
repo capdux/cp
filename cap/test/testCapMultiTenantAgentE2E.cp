@@ -1,10 +1,10 @@
 // Multi-Tenant Agent Platform End-to-End Integration Suite (Batch 60a)
 // Verifies seamless cooperation across all 5 pure-CP, zero-FFI @cap/* core packages:
-//   1. @cap/agent-gateway      — Webhook/Slack HMAC auth, rate limiting, idempotency, sticky routing, UTF-8 chunking & Zstd DLQ
-//   2. @cap/oauth-vault        — Per-tenant HKDF + ChaCha20-Poly1305 credential vault with strict cross-tenant isolation
-//   3. @cap/agent-egress-relay — "CRLY" ChaCha20-Poly1305 tunnel framing, BYO-Edge failover, 3-strike circuit breaker & Zstd audit
-//   4. @cap/agent-scheduler    — Multi-tenant Cron/Interval/OneShot heartbeat scheduling, missed-window coalescing & Zstd hibernation
-//   5. @cap/usage-ledger       — 128-bit micro-USD token metering, per-tenant budget circuit breaker & Zstd snapshot
+//   1. @agent/gateway      — Webhook/Slack HMAC auth, rate limiting, idempotency, sticky routing, UTF-8 chunking & Zstd DLQ
+//   2. @agent/oauthVault        — Per-tenant HKDF + ChaCha20-Poly1305 credential vault with strict cross-tenant isolation
+//   3. @agent/egressRelay — "CRLY" ChaCha20-Poly1305 tunnel framing, BYO-Edge failover, 3-strike circuit breaker & Zstd audit
+//   4. @agent/scheduler    — Multi-tenant Cron/Interval/OneShot heartbeat scheduling, missed-window coalescing & Zstd hibernation
+//   5. @agent/usageLedger       — 128-bit micro-USD token metering, per-tenant budget circuit breaker & Zstd snapshot
 // Every scenario runs under std.heap.DebugAllocator(.{}) and asserts zero memory leaks (deinit() == .ok).
 
 const std = @import("std");
@@ -26,13 +26,13 @@ import {
     verifyWebhookHmacSha256,
     computeSlackSignatureV0,
     verifySlackSignature,
-} from "@cap/agent-gateway";
+} from "@agent/gateway";
 
 import {
     OAuthVaultError,
     OAuthTokenSet,
     TenantTokenVault,
-} from "@cap/oauth-vault";
+} from "@agent/oauthVault";
 
 import {
     FRAME_OVERHEAD,
@@ -43,20 +43,20 @@ import {
     EgressRelayHub,
     encodeEncryptedFrame,
     decodeEncryptedFrame,
-} from "@cap/agent-egress-relay";
+} from "@agent/egressRelay";
 
 import {
     AgentScheduler,
     utcToEpoch,
     freeDueTriggers,
-} from "@cap/agent-scheduler";
+} from "@agent/scheduler";
 
 import {
     MICRO_USD_PER_USD,
     UsageLedgerError,
     ModelPrice,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
 fn makeSecret32(seed: u8): [32]u8 {
     let out: [32]u8 = undefined;

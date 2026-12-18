@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-artifact-vault
+// Comprehensive end-to-end test suite for @agent/artifactVault
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. SHA-256 content-addressed deduplication (ref-counted shared Blob across objects &
 //      tenants), auto RFC 8878 Zstd compression (compressible vs incompressible payloads),
@@ -40,13 +40,13 @@ import {
     constantTimeEql,
     hasPermission,
     inspectArchiveHeader,
-} from "@cap/agent-artifact-vault";
+} from "@agent/artifactVault";
 
 // ============================================================================
 // Scenario 1: SHA-256 CAS Dedup, Auto Zstd Compression & Tenant Isolation
 // ============================================================================
 
-test("1. @cap/agent-artifact-vault — SHA-256 CAS dedup, auto Zstd compression & tenant isolation", () => {
+test("1. @agent/artifactVault — SHA-256 CAS dedup, auto Zstd compression & tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -174,7 +174,7 @@ test("1. @cap/agent-artifact-vault — SHA-256 CAS dedup, auto Zstd compression 
 // Scenario 2: Hard Tenant Quotas, Immutability, TTL Sweep & Refcount GC
 // ============================================================================
 
-test("2. @cap/agent-artifact-vault — Hard tenant quotas, immutable WORM, TTL sweep & refcount GC", () => {
+test("2. @agent/artifactVault — Hard tenant quotas, immutable WORM, TTL sweep & refcount GC", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -294,7 +294,7 @@ test("2. @cap/agent-artifact-vault — Hard tenant quotas, immutable WORM, TTL s
 // Scenario 3: Multipart Streaming Upload & Byte-Range Reads
 // ============================================================================
 
-test("3. @cap/agent-artifact-vault — Multipart out-of-order/overwrite upload & byte-range reads", () => {
+test("3. @agent/artifactVault — Multipart out-of-order/overwrite upload & byte-range reads", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -431,7 +431,7 @@ test("3. @cap/agent-artifact-vault — Multipart out-of-order/overwrite upload &
 // Scenario 4: HMAC-SHA256 Pre-Signed Time-Limited Access Tokens
 // ============================================================================
 
-test("4. @cap/agent-artifact-vault — HMAC-SHA256 pre-signed tokens, anti-tamper & tenant/perm guards", () => {
+test("4. @agent/artifactVault — HMAC-SHA256 pre-signed tokens, anti-tamper & tenant/perm guards", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -558,7 +558,7 @@ test("4. @cap/agent-artifact-vault — HMAC-SHA256 pre-signed tokens, anti-tampe
 // Scenario 5: RFC 8878 Zstd ("AVT1") Cold Archive, Tamper Detection & Restore
 // ============================================================================
 
-test("5. @cap/agent-artifact-vault — AVT1 Zstd cold archive, single-bit tamper detection & lossless restore", () => {
+test("5. @agent/artifactVault — AVT1 Zstd cold archive, single-bit tamper detection & lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

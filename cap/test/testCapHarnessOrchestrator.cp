@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/harness-orchestrator
+// End-to-end test suite for @agent/harness
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-stage DAG topology, MissingDependency/SelfDependency/CycleDetected validation &
 //      priority-ordered parallel Fan-Out dispatch + failTask retry recovery
@@ -24,9 +24,9 @@ import {
     TaskNodeSpec,
     HarnessOrchestrator,
     inspectCheckpointHeader,
-} from "@cap/harness-orchestrator";
+} from "@agent/harness";
 
-test("1. @cap/harness-orchestrator — DAG topology, cycle detection, parallel Fan-Out & retry", () => {
+test("1. @agent/harness — DAG topology, cycle detection, parallel Fan-Out & retry", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -267,7 +267,7 @@ test("1. @cap/harness-orchestrator — DAG topology, cycle detection, parallel F
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("2. @cap/harness-orchestrator — Critique Revise loop, max_revisions HITL & Reject cascade", () => {
+test("2. @agent/harness — Critique Revise loop, max_revisions HITL & Reject cascade", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -407,7 +407,7 @@ test("2. @cap/harness-orchestrator — Critique Revise loop, max_revisions HITL 
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("3. @cap/harness-orchestrator — Strict multi-tenant isolation, cancelRun & deleteTenant", () => {
+test("3. @agent/harness — Strict multi-tenant isolation, cancelRun & deleteTenant", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -464,7 +464,7 @@ test("3. @cap/harness-orchestrator — Strict multi-tenant isolation, cancelRun 
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("4. @cap/harness-orchestrator — Hard Token/Cost budget breaker & seamless budget expansion", () => {
+test("4. @agent/harness — Hard Token/Cost budget breaker & seamless budget expansion", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -573,7 +573,7 @@ test("4. @cap/harness-orchestrator — Hard Token/Cost budget breaker & seamless
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("5. @cap/harness-orchestrator — Zstd HRN1 checkpoint, tamper rejection & cross-instance resume", () => {
+test("5. @agent/harness — Zstd HRN1 checkpoint, tamper rejection & cross-instance resume", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

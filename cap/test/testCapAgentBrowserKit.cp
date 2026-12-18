@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-browser-kit
+// Comprehensive end-to-end test suite for @agent/browser
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. DOM / Accessibility tree extreme compression (numbered interactive element mapping,
 //      hidden/aria-hidden/display:none subtree & hidden prompt directive stripping,
@@ -40,13 +40,13 @@ import {
     containsPromptDirective,
     compactAccessibilityTree,
     inspectArchiveHeader,
-} from "@cap/agent-browser-kit";
+} from "@agent/browser";
 
 // ============================================================================
 // Scenario 1: DOM/AX Tree Extreme Compression & Hidden Prompt Directive Stripping
 // ============================================================================
 
-test("1. @cap/agent-browser-kit — DOM/AX extreme compression & hidden prompt directive stripping", () => {
+test("1. @agent/browser — DOM/AX extreme compression & hidden prompt directive stripping", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -208,7 +208,7 @@ test("1. @cap/agent-browser-kit — DOM/AX extreme compression & hidden prompt d
 // Scenario 2: Zero-Trust URL SSRF/Scheme Guard & Sensitive Field Protection
 // ============================================================================
 
-test("2. @cap/agent-browser-kit — URL SSRF/scheme blocking, domain wildcards & sensitive field guard", () => {
+test("2. @agent/browser — URL SSRF/scheme blocking, domain wildcards & sensitive field guard", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -336,7 +336,7 @@ test("2. @cap/agent-browser-kit — URL SSRF/scheme blocking, domain wildcards &
 // Scenario 3: Multi-Tenant Session Isolation, Multi-Tab, History & Loop Guard
 // ============================================================================
 
-test("3. @cap/agent-browser-kit — multi-tenant isolation, tabs, history, resolveElementRef & loop guard", () => {
+test("3. @agent/browser — multi-tenant isolation, tabs, history, resolveElementRef & loop guard", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -499,7 +499,7 @@ test("3. @cap/agent-browser-kit — multi-tenant isolation, tabs, history, resol
 // Scenario 4: Action Step Budget Limit & Structured Action Plan Batch Validation
 // ============================================================================
 
-test("4. @cap/agent-browser-kit — action budget limit & structured action plan batch validation", () => {
+test("4. @agent/browser — action budget limit & structured action plan batch validation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -612,7 +612,7 @@ test("4. @cap/agent-browser-kit — action budget limit & structured action plan
 // Scenario 5: "BRK1" Zstd Cold Archive, Single-Bit Tamper Detection & Restore
 // ============================================================================
 
-test("5. @cap/agent-browser-kit — BRK1 Zstd archive, single-bit tamper detection & lossless cold restore", () => {
+test("5. @agent/browser — BRK1 Zstd archive, single-bit tamper detection & lossless cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -740,7 +740,7 @@ test("5. @cap/agent-browser-kit — BRK1 Zstd archive, single-bit tamper detecti
 
         let md = hub_restored.renderMarkdownReport(alloc)?;
         defer alloc.free(md);
-        expect(std.mem.indexOf(u8, md, "@cap/agent-browser-kit Operational Report") != null);
+        expect(std.mem.indexOf(u8, md, "@agent/browser Operational Report") != null);
         expect(std.mem.indexOf(u8, md, "Tenants: 2") != null);
     }
 

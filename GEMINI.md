@@ -976,10 +976,14 @@ git status --porcelain cpc_dev/src
 
 凡新增、深度合并 **或通过下游工单同步更新** 任何 **内置标准库（`lib/<mod>/`）** 与 **可安装生态包（`packages/<pkg>/`）**，在向用户汇报或工单结单前，**必须逐项执行以下 12 步标准流程（含更新 `doc/lib/<mod>.md` / 三语 README / `.d.cp` / 四轨参考手册 / `CHANGELOG.md` / `DEVLOG.md` / `SESSION.md` / R2 发布，并完成 `git commit` 与 `git push origin main`）**；任何受外部条件（如缺少 Token、远端配额耗尽）阻断的步骤，**必须在汇报中显式标红说明，严禁静默跳过**。
 
-### Step 1：名称冲突与深度合并评估（先查后建）
+### Step 1：名称冲突、作用域分区与深度合并评估（先查后建）
 - 新增前必须先核查 `lib/`、`packages/` 与 `packages/registry.json` 是否存在同名或语义重叠模块：
   - 属于通用核心能力且 `lib/<mod>/` 已存在主领域目录（如 `lib/url`、`lib/gfx`、`lib/doc`、`lib/image`）-> **深度合并进既有标准库**（新增子文件 + `index.cp` 统一导出），保证既有公开 API 100% 向后兼容；
-  - 属于独立领域/协议/引擎生态包 -> 沉淀至 `packages/<bare-name>/`（禁止与已有目录或 `lib/` 撞名）。
+  - **作用域分区铁律（`@cap/*` / `@web/*` / `@agent/*` / 裸包）**：
+    - `@cap/*`：仅限官方含原生 C/C++/Rust `cdylib`/`.a` 绑定的桥接包或特殊平台原生工具包；
+    - `@web/*`：官方纯 CP Web 框架插件生态；
+    - **`@agent/*`**：官方纯 CP 零 FFI 多租户 AI Agent 平台套件独立作用域（与 `cap:agent` 单智能体认知/流式内核职责清晰分离）；**包名严格禁止 `agent-` 前缀与中划线 `-`，统一采用简洁单词或小驼峰 `lowerCamelCase`**（如 `@agent/sdk`、`@agent/billing`、`@agent/memoryGraph`、`@agent/rateShield`）；
+    - `packages/<bare-name>/`：其他独立领域/协议/引擎生态包（禁止与已有目录或 `lib/` 撞名）。
 
 ### Step 2：`cap.json` 清单与四键规范一致性校验
 - 根目录裸包 `packages/<bare-name>/cap.json` 的 `"name"` 必须与目录名及 `packages/registry.json` 的 `"cp_target"` 保持一致（`@cap/<bare-name>` 写在 `registry.json` 的 `aliases` 中）；

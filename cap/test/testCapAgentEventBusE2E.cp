@@ -2,16 +2,16 @@
 //
 // Exercises 7 pure-CP, zero-FFI packages in a unified event-driven multi-tenant Agent platform pipeline
 // under a single `std.heap.DebugAllocator(.{})` per test with strict 0-bytes-leaked verification:
-//   1. @cap/agent-event-bus      — AMQP/NATS wildcard topic routing (`*`/`#`), independent consumer-group
+//   1. @agent/eventBus      — AMQP/NATS wildcard topic routing (`*`/`#`), independent consumer-group
 //                                  cursors, sliding-window idempotency dedup, per-tenant backpressure
 //                                  (`TenantQueueFull`), `compactAcknowledged` log reclamation, DLQ
 //                                  (`nackToDlq` / `replayDeadLetter`), `seekGroupOffset` replay & "EVB1" Zstd archive
-//   2. @cap/agent-cron-scheduler — 5-field POSIX Cron scheduling, anti-thundering-herd jitter & "CRN1" Zstd archive
-//   3. @cap/agent-billing-ledger — 64-bit integer micro-USD double-entry prepaid ledger & "BLG1" Zstd archive
-//   4. @cap/agent-webhook-sink   — Outbound SSRF URL firewall & HMAC-SHA256 replay-resistant signing
-//   5. @cap/agent-telemetry-hub  — Multi-tenant Trace/Span recording & OTLP/JSON export
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   2. @agent/cron — 5-field POSIX Cron scheduling, anti-thundering-herd jitter & "CRN1" Zstd archive
+//   3. @agent/billing — 64-bit integer micro-USD double-entry prepaid ledger & "BLG1" Zstd archive
+//   4. @agent/webhook   — Outbound SSRF URL firewall & HMAC-SHA256 replay-resistant signing
+//   5. @agent/telemetry  — Multi-tenant Trace/Span recording & OTLP/JSON export
+//   6. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction & "AUD1" Zstd archive
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. CronSchedulerHub Fire -> EventBusHub (`cron.job.fired` + `billing.usage.settled`) -> 3 Independent
@@ -38,7 +38,7 @@ import {
     GroupSubscribeInput,
     EventBusHub,
     inspectArchiveHeader as inspectEvbArchiveHeader,
-} from "@cap/agent-event-bus";
+} from "@agent/eventBus";
 
 import {
     CRN_MAGIC,
@@ -49,7 +49,7 @@ import {
     CronSchedulerHub,
     dateTimeToEpochSec,
     inspectArchiveHeader as inspectCrnArchiveHeader,
-} from "@cap/agent-cron-scheduler";
+} from "@agent/cron";
 
 import {
     BLG_MAGIC,
@@ -61,7 +61,7 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     WebhookError,
@@ -71,14 +71,14 @@ import {
     WebhookSinkHub,
     validateWebhookUrl,
     verifyWebhookSignature,
-} from "@cap/agent-webhook-sink";
+} from "@agent/webhook";
 
 import {
     SpanKind,
     SpanStatus,
     SpanInput,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -89,7 +89,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -100,7 +100,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

@@ -1,0 +1,7 @@
+{
+  "name": "@agent/codeWorkspace",
+  "ver": "0.1.0",
+  "description": "Pure-CP multi-tenant coding agent workspace, strict path sandbox jail, atomic Unified Diff & SEARCH/REPLACE patch engine, multi-language RepoMap symbol skeleton builder, and Zstd (CWK1) checkpoint snapshot/restore for CapCode on Capdux",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

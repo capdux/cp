@@ -5,20 +5,20 @@
 // Pass@k regression evaluation, millisecond kill-switch fallback, SSRF-hardened HMAC-SHA256
 // webhook incident alerting, SHA-256 tamper-evident audit trail & tiered cold-hibernation
 // pipeline under a single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-feature-flags   — Deterministic FNV-1a64 + SplitMix64 sticky bucketing,
+//   1. @agent/flags   — Deterministic FNV-1a64 + SplitMix64 sticky bucketing,
 //                                   monotonic 1% -> 50% canary expansion, targeting rules,
 //                                   millisecond `emergencyKillFlag` / `restoreFlag` & "FFL1" archive
-//   2. @cap/agent-prompt-registry — Versioned prompt templates (v1 prod vs v2 canary),
+//   2. @agent/promptRegistry — Versioned prompt templates (v1 prod vs v2 canary),
 //                                   tag promotion/rollback, variable rendering & "PRM1" archive
-//   3. @cap/agent-eval-suite      — Multi-tenant benchmark suites, unbiased Pass@k estimator,
+//   3. @agent/eval      — Multi-tenant benchmark suites, unbiased Pass@k estimator,
 //                                   regression gate (`BlockRelease`) & "EVL1" archive
-//   4. @cap/agent-telemetry-hub   — Per-variant LlmCall spans, exact P50/P95/P99 latency &
+//   4. @agent/telemetry   — Per-variant LlmCall spans, exact P50/P95/P99 latency &
 //                                   error-rate SLA computation, Critical alert evaluation
-//   5. @cap/agent-webhook-sink    — Outbound SSRF URL firewall, HMAC-SHA256 replay-resistant
+//   5. @agent/webhook    — Outbound SSRF URL firewall, HMAC-SHA256 replay-resistant
 //                                   signing/verification & incident alert fan-out
-//   6. @cap/agent-audit-trail     — Tamper-evident SHA-256 governance hash chain, automatic
+//   6. @agent/audit     — Tamper-evident SHA-256 governance hash chain, automatic
 //                                   credential redaction & "AUD1" archive
-//   7. @cap/agent-memory-sync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Progressive Canary Rollout (1% -> 50%) with deterministic sticky bucketing across
@@ -53,7 +53,7 @@ import {
     FlagDefinitionInput,
     FeatureFlagEngine,
     inspectArchiveHeader as inspectFflArchiveHeader,
-} from "@cap/agent-feature-flags";
+} from "@agent/flags";
 
 import {
     PRM_MAGIC,
@@ -63,7 +63,7 @@ import {
     PromptRegistry,
     renderTemplate,
     inspectArchiveHeader as inspectPrmArchiveHeader,
-} from "@cap/agent-prompt-registry";
+} from "@agent/promptRegistry";
 
 import {
     EVL_MAGIC,
@@ -80,7 +80,7 @@ import {
     probToBps,
     inspectArchiveHeader as inspectEvlArchiveHeader,
     EvalSuiteHub,
-} from "@cap/agent-eval-suite";
+} from "@agent/eval";
 
 import {
     SpanKind,
@@ -91,7 +91,7 @@ import {
     SlaQuery,
     AlertRule,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     WebhookError,
@@ -101,7 +101,7 @@ import {
     WebhookSinkHub,
     validateWebhookUrl,
     verifyWebhookSignature,
-} from "@cap/agent-webhook-sink";
+} from "@agent/webhook";
 
 import {
     AUD_MAGIC,
@@ -112,7 +112,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -123,7 +123,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

@@ -211,15 +211,30 @@ def main():
         reg = json.load(f)
 
     # Discover all bare packages (`packages/<name>`), scoped npm packages (`packages/@org/<name>`),
-    # and native `@cap/*` packages (`packages/@cap/<name>`), excluding `@web/*`.
+    # native `@cap/*` packages (`packages/@cap/<name>`), and `@agent/*` platform packages,
+    # excluding `@web/*` and compatibility symlinks.
     pkg_sources = {}
+    agent_pkgs = []
     for entry in sorted(os.listdir(PKG_ROOT)):
         full = os.path.join(PKG_ROOT, entry)
-        if not os.path.isdir(full) or entry == "@web":
+        if not os.path.isdir(full) or os.path.islink(full) or entry == "@web":
+            continue
+        if entry == "@agent":
+            for sub in sorted(os.listdir(full)):
+                sub_path = os.path.join(full, sub)
+                if os.path.islink(sub_path):
+                    continue
+                cj = os.path.join(sub_path, "cap.json")
+                if not os.path.isfile(cj):
+                    continue
+                agent_pkgs.append(f"@agent/{sub}")
             continue
         if entry.startswith("@"):
             for sub in sorted(os.listdir(full)):
-                cj = os.path.join(full, sub, "cap.json")
+                sub_path = os.path.join(full, sub)
+                if os.path.islink(sub_path):
+                    continue
+                cj = os.path.join(sub_path, "cap.json")
                 if not os.path.isfile(cj):
                     continue
                 with open(cj, "r", encoding="utf-8") as f:
@@ -248,10 +263,10 @@ def main():
     lines.append("# CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)")
     lines.append("")
     lines.append(f"> **更新日期**：{date.today().isoformat()} | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`")
-    lines.append(f"> **覆盖规模**：内置标准库 **{len(stdlib_rows)} 通道**（`cap:*`）+ 官方 Web 插件 **{len(web_rows)} 包**（`@web/*`）+ 官方纯 CP/原生包 **{len(pkg_sources)} 包**（`@cap/*`）+ 上游映射 **{len(reg['entries'])} 条**（npm {npm_cnt} / crates.io {cr_cnt}）。")
+    lines.append(f"> **覆盖规模**：内置标准库 **{len(stdlib_rows)} 通道**（`cap:*`）+ 官方 Web 插件 **{len(web_rows)} 包**（`@web/*`）+ 官方多租户 AI Agent 平台套件 **{len(agent_pkgs)} 包**（`@agent/*`）+ 官方纯 CP/原生包 **{len(pkg_sources)} 包**（`@cap/*`）+ 上游映射 **{len(reg['entries'])} 条**（npm {npm_cnt} / crates.io {cr_cnt}）。")
     lines.append("> **AGY 查库铁律（极省 Token）**：")
-    lines.append("> 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `import ... from \"@cap/<name>\"`，**严禁重复造轮子**；")
-    lines.append("> 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@cap/*` 直接读 **`packages/@cap/<name>/src/index.d.cp`**（极短类型声明）；")
+    lines.append("> 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `@agent/<name>`（AI Agent 平台）或 `@cap/<name>`，**严禁重复造轮子**；")
+    lines.append("> 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@agent/*` / `@cap/*` 直接读 **`packages/@agent/<name>/src/index.cp`** 或 **`packages/@cap/<name>/src/index.d.cp`**；")
     lines.append("> 3. **按 npm / crates.io 原库名查映射**：`rg -n \"<orig>\" packages/@cap/registry.json`（改名包下方已标 `←原名`）；")
     lines.append("> 4. **日常禁止读取 370KB 的 `cp_lib_ref.md` 或万行 `cp_ref.md`**；仅新增库时追加 `cp_lib_ref.md` 并跑 `python3 scripts/gen_agent_lib_ref.py` 刷新本文件。")
     lines.append("")
@@ -275,7 +290,12 @@ def main():
     web_names = [f"`{pkg}`" for pkg, _ in web_rows]
     lines.append(f"共 **{len(web_rows)} 个**（位于 `packages/@web/*`，`cap add @web/<name>`）：" + " · ".join(web_names))
     lines.append("")
-    lines.append("## 四、 生态包分类索引（裸包名 + 原生 C/C++ `@cap/*`，共 " + str(len(pkg_sources)) + " 包）")
+    lines.append("## 四、 官方多租户 AI Agent 平台套件 (`@agent/*`)")
+    lines.append("")
+    agent_names = [f"`{pkg}`" for pkg in agent_pkgs]
+    lines.append(f"共 **{len(agent_pkgs)} 个**（纯 CP 零 FFI，位于 `packages/@agent/*`，`import {{ ... }} from \"@agent/<name>\"`，精确导出查 `cap brief @agent/<name>`）：" + " · ".join(agent_names))
+    lines.append("")
+    lines.append("## 五、 生态包分类索引（裸包名 + 原生 C/C++ `@cap/*`，共 " + str(len(pkg_sources)) + " 包）")
     lines.append("")
     lines.append("> 导入方式：纯 CP 生态包使用原裸包名 `import { ... } from \"<name>\";`（精确导出查 `cap brief <name>` 或 `packages/<name>/src/index.d.cp`；原生 C/C++ 包使用 `@cap/<name>`；映射注册表见 `packages/registry.json`）。")
     lines.append("")
@@ -299,7 +319,7 @@ def main():
     print(f"Generated {OUT_PATH}")
     print(f"  cp_lib_ref.md       : {src_size:,} bytes")
     print(f"  cp_agent_lib_ref.md : {out_size:,} bytes ({len(lines)} lines, -{ratio:.1f}% size reduction!)")
-    print(f"  stdlib={len(stdlib_rows)}, @web={len(web_rows)}, @cap={len(pkg_sources)}, mappings={len(reg['entries'])}")
+    print(f"  stdlib={len(stdlib_rows)}, @web={len(web_rows)}, @agent={len(agent_pkgs)}, @cap={len(pkg_sources)}, mappings={len(reg['entries'])}")
 
 
 if __name__ == "__main__":

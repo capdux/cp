@@ -79,9 +79,11 @@ fn findPackageDirInBase(
         "packages",
         "packages/@cap",
         "packages/@web",
+        "packages/@agent",
         "cap_modules",
         "cap_modules/@cap",
         "cap_modules/@web",
+        "cap_modules/@agent",
     };
     const roots_scoped = [_][]const u8{
         "packages",
@@ -150,7 +152,7 @@ pub fn handleBrief(
             \\Usage: cap brief <pkg>
             \\  AI-First package summary: prints README_AGENT.md (or first 40 lines of README.md)
             \\  followed by src/index.d.cp exact type signatures.
-            \\  Searches packages/, packages/@cap/, packages/@web/, cap_modules/ with _/- fallback.
+            \\  Searches packages/, packages/@cap/, packages/@web/, packages/@agent/, cap_modules/ with _/- fallback.
             \\
             \\AI Agent Anti-Reinvent Guide (查库防造轮子指引):
             \\  - Built-in stdlib (cap:*): read `cp_agent_lib_ref.md` or run `cap brief cap:<mod>`
@@ -194,7 +196,7 @@ pub fn handleBrief(
     }
 
     if (found_path == null) {
-        std.debug.print("Error: package '{s}' not found in packages/, packages/@cap/, packages/@web/, or cap_modules/ (including _/- variants).\n", .{raw_pkg});
+        std.debug.print("Error: package '{s}' not found in packages/, packages/@cap/, packages/@web/, packages/@agent/, or cap_modules/ (including _/- variants).\n", .{raw_pkg});
         std.process.exit(1);
     }
 

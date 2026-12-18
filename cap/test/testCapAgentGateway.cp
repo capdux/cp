@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-gateway
+// End-to-end test suite for @agent/gateway
 // Covers:
 //   1. Channel UTF-8-safe chunking across Slack/Discord/Telegram/WebChat limits (CJK + emoji boundaries)
 //   2. Constant-time HMAC-SHA256 & Slack v0= webhook signature verification + replay-window rejection
@@ -28,7 +28,7 @@ import {
     verifyWebhookHmacSha256,
     computeSlackSignatureV0,
     verifySlackSignature,
-} from "@cap/agent-gateway";
+} from "@agent/gateway";
 
 fn buildRepeatedPattern(alloc: std.mem.Allocator, unit: []const u8, reps: usize): []u8! {
     let buf: std.ArrayListUnmanaged(u8) = .empty;
@@ -52,7 +52,7 @@ fn concatChunks(alloc: std.mem.Allocator, chunks: [][]u8): []u8! {
     return out.toOwnedSlice(alloc) catch return GatewayError.OutOfMemory;
 }
 
-test("1. @cap/agent-gateway — Channel UTF-8-safe chunking across Slack/Discord/Telegram/WebChat (CJK & emoji boundaries)", () => {
+test("1. @agent/gateway — Channel UTF-8-safe chunking across Slack/Discord/Telegram/WebChat (CJK & emoji boundaries)", () => {
     const alloc = std.heap.page_allocator;
 
     expect_eq(ChannelKind.Slack.maxMessageBytes(), SLACK_MAX_BYTES);
@@ -118,7 +118,7 @@ test("1. @cap/agent-gateway — Channel UTF-8-safe chunking across Slack/Discord
     expect(std.mem.eql(u8, wc_chunks[0], big_text)).toBe(true);
 });
 
-test("2. @cap/agent-gateway — Constant-time HMAC-SHA256 & Slack v0= signature verification + replay window", () => {
+test("2. @agent/gateway — Constant-time HMAC-SHA256 & Slack v0= signature verification + replay window", () => {
     const secret = "whsec_capdux_prod_9f8e7d6c5b4a";
     const payload = "{\"event\":\"message\",\"tenant\":\"acme\",\"text\":\"deploy\"}";
 
@@ -184,7 +184,7 @@ test("2. @cap/agent-gateway — Constant-time HMAC-SHA256 & Slack v0= signature 
     expect(sig_rejected).toBe(true);
 });
 
-test("3. @cap/agent-gateway — Multi-tenant sticky routing, idempotency dedup, token-bucket rate limit & max_sessions", () => {
+test("3. @agent/gateway — Multi-tenant sticky routing, idempotency dedup, token-bucket rate limit & max_sessions", () => {
     const alloc = std.heap.page_allocator;
     let router = GatewayRouter.init(alloc);
     defer router.deinit();
@@ -330,7 +330,7 @@ test("3. @cap/agent-gateway — Multi-tenant sticky routing, idempotency dedup, 
     expect_eq(ma.active_sessions, 2 as usize);
 });
 
-test("4. @cap/agent-gateway — Zstd-compressed offline DeadLetterQueue round-trip & compression ratio", () => {
+test("4. @agent/gateway — Zstd-compressed offline DeadLetterQueue round-trip & compression ratio", () => {
     const alloc = std.heap.page_allocator;
     let dlq = DeadLetterQueue.init(alloc);
     defer dlq.deinit();
@@ -422,7 +422,7 @@ test("4. @cap/agent-gateway — Zstd-compressed offline DeadLetterQueue round-tr
     expect_eq(dlq.totalCompressedBytes(), 0 as usize);
 });
 
-test("5. @cap/agent-gateway — Zero-leak std.heap.DebugAllocator(.{}) RAII (~init() / deinit()) verification", () => {
+test("5. @agent/gateway — Zero-leak std.heap.DebugAllocator(.{}) RAII (~init() / deinit()) verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

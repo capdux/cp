@@ -1,0 +1,7 @@
+{
+  "name": "@agent/scheduler",
+  "ver": "0.1.0",
+  "description": "Pure-CP multi-tenant Agent Cron, Heartbeat & Delayed-Job Scheduler with 16-byte bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, deterministic FNV-1a anti-thundering-herd jitter, missed-window coalescing, and Zstd-compressed hibernation checkpoints",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

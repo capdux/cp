@@ -1,15 +1,15 @@
 // Multi-Tenant Hybrid RAG + Context Cache Optimization + Tiered Hibernation E2E Test (Batch 84a)
 // Exercises 4 pure-CP, zero-FFI packages in a single unified workflow under
 // `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-rag-index      — Multi-tenant hybrid RAG (Okapi BM25 + Int8 4x vector quantization
+//   1. @agent/rag      — Multi-tenant hybrid RAG (Okapi BM25 + Int8 4x vector quantization
 //                                  + RRF fusion), locked global read-only knowledge base, and
 //                                  RFC 8878 Zstd ("RAG1") lossless tenant archive/restore
-//   2. @cap/agent-context-router — Adaptive token-budget context compactor, SHA-256 prompt prefix
+//   2. @agent/contextRouter — Adaptive token-budget context compactor, SHA-256 prompt prefix
 //                                  cache planner, multi-tenant exact + 3-gram Jaccard semantic cache,
 //                                  and RFC 8878 Zstd ("CTX1") archive
-//   3. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, automatic secret redaction,
+//   3. @agent/audit    — Tamper-evident SHA-256 hash chain, automatic secret redaction,
 //                                  and RFC 8878 Zstd ("AUD1") compliance archive
-//   4. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   4. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Global Read-Only KB + Tenant Private KB RRF Hybrid Recall -> Context Compaction -> Prefix Plan -> Semantic Cache Hit
@@ -30,7 +30,7 @@ import {
     RagIndexHub,
     chunkDocument,
     inspectArchiveHeader as inspectRagArchiveHeader,
-} from "@cap/agent-rag-index";
+} from "@agent/rag";
 
 import {
     CTX_MAGIC,
@@ -45,7 +45,7 @@ import {
     ContextRouterHub,
     compactContextToBudget,
     inspectArchiveHeader as inspectCtxArchiveHeader,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     AUD_MAGIC,
@@ -55,7 +55,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAuditArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -66,7 +66,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

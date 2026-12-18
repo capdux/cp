@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-secrets-broker
+// End-to-end test suite for @agent/secrets
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. HKDF-SHA256 + ChaCha20-Poly1305 per-tenant envelope isolation & wrong-master-key rejection
 //   2. Zero-downtime dual-version secret rotation, grace-window expiry & secure zeroize pruning
@@ -21,13 +21,13 @@ import {
     IssueTokenRequest,
     SecretsBroker,
     inspectArchiveHeader,
-} from "@cap/agent-secrets-broker";
+} from "@agent/secrets";
 
 // ============================================================================
 // Scenario 1: HKDF-SHA256 + ChaCha20-Poly1305 Tenant Isolation & Wrong Key Rejection
 // ============================================================================
 
-test("1. @cap/agent-secrets-broker — HKDF+ChaCha20-Poly1305 tenant isolation & wrong master key rejection", () => {
+test("1. @agent/secrets — HKDF+ChaCha20-Poly1305 tenant isolation & wrong master key rejection", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -107,7 +107,7 @@ test("1. @cap/agent-secrets-broker — HKDF+ChaCha20-Poly1305 tenant isolation &
 // Scenario 2: Zero-Downtime Dual-Version Rotation, Grace Window & Pruning
 // ============================================================================
 
-test("2. @cap/agent-secrets-broker — zero-downtime dual-version rotation, grace window expiry & pruning", () => {
+test("2. @agent/secrets — zero-downtime dual-version rotation, grace window expiry & pruning", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -208,7 +208,7 @@ test("2. @cap/agent-secrets-broker — zero-downtime dual-version rotation, grac
 // Scenario 3: Short-Lived Least-Privilege Capability Tokens & Instant Revocation
 // ============================================================================
 
-test("3. @cap/agent-secrets-broker — scoped capability tokens, scope enforcement, expiry & revocation", () => {
+test("3. @agent/secrets — scoped capability tokens, scope enforcement, expiry & revocation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -333,7 +333,7 @@ test("3. @cap/agent-secrets-broker — scoped capability tokens, scope enforceme
 // Scenario 4: Archive Zero-Plaintext Leakage Assertion & Tamper Detection
 // ============================================================================
 
-test("4. @cap/agent-secrets-broker — zero plaintext leakage in SEC1 archive & tamper detection", () => {
+test("4. @agent/secrets — zero plaintext leakage in SEC1 archive & tamper detection", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -401,7 +401,7 @@ test("4. @cap/agent-secrets-broker — zero plaintext leakage in SEC1 archive & 
 // Scenario 5: RFC 8878 Zstd ("SEC1") Cross-Instance Lossless Restore
 // ============================================================================
 
-test("5. @cap/agent-secrets-broker — RFC 8878 Zstd SEC1 cross-instance lossless restore & decryption", () => {
+test("5. @agent/secrets — RFC 8878 Zstd SEC1 cross-instance lossless restore & decryption", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

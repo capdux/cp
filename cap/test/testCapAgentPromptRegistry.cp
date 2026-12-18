@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-prompt-registry
+// End-to-end test suite for @agent/promptRegistry
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Global read-only prompt pool & zero-copy inheritance across 1,000 tenants + tenant override isolation
 //   2. Immutable tenant version chain with automatic SHA-256 hashing, tag promotion & multi-step rollbackTag
@@ -22,7 +22,7 @@ import {
     computeTemplateSha256Hex,
     computeExperimentBucket,
     inspectArchiveHeader,
-} from "@cap/agent-prompt-registry";
+} from "@agent/promptRegistry";
 
 fn seedGlobalPool(reg: *PromptRegistry): void! {
     * = reg.registerGlobalPrompt(
@@ -41,7 +41,7 @@ fn seedGlobalPool(reg: *PromptRegistry): void! {
     )?;
 }
 
-test("1. @cap/agent-prompt-registry — Global read-only pool & zero-copy isolation across 1,000 tenants", () => {
+test("1. @agent/promptRegistry — Global read-only pool & zero-copy isolation across 1,000 tenants", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -107,7 +107,7 @@ test("1. @cap/agent-prompt-registry — Global read-only pool & zero-copy isolat
     expect(gpa.deinit() == .ok);
 });
 
-test("2. @cap/agent-prompt-registry — Immutable version chain, SHA-256 hashing & multi-step rollbackTag", () => {
+test("2. @agent/promptRegistry — Immutable version chain, SHA-256 hashing & multi-step rollbackTag", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -166,7 +166,7 @@ test("2. @cap/agent-prompt-registry — Immutable version chain, SHA-256 hashing
     expect(gpa.deinit() == .ok);
 });
 
-test("3. @cap/agent-prompt-registry — Safe interpolation, default fallback, MissingVariable & delimiter escaping", () => {
+test("3. @agent/promptRegistry — Safe interpolation, default fallback, MissingVariable & delimiter escaping", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -215,7 +215,7 @@ test("3. @cap/agent-prompt-registry — Safe interpolation, default fallback, Mi
     expect(gpa.deinit() == .ok);
 });
 
-test("4. @cap/agent-prompt-registry — Deterministic FNV-1a A/B canary routing & experiment telemetry", () => {
+test("4. @agent/promptRegistry — Deterministic FNV-1a A/B canary routing & experiment telemetry", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -287,7 +287,7 @@ test("4. @cap/agent-prompt-registry — Deterministic FNV-1a A/B canary routing 
     expect(gpa.deinit() == .ok);
 });
 
-test("5. @cap/agent-prompt-registry — RFC 8878 Zstd (PRM1) archive compression, tamper rejection & cross-instance restore", () => {
+test("5. @agent/promptRegistry — RFC 8878 Zstd (PRM1) archive compression, tamper rejection & cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

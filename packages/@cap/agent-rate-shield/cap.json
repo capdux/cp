@@ -1,7 +1,0 @@
-{
-  "name": "@cap/agent-rate-shield",
-  "ver": "0.1.0",
-  "description": "Pure-CP, zero-FFI multi-tenant LLM upstream rate-limit shield and multi-key anti-429 router with dual-dimension RPM/TPM token-bucket + pre-reserve/reconcile accounting, BYOK/shared weighted failover pool, Retry-After & x-ratelimit-* header calibration, AIMD concurrency & 3-state circuit breaker, retry-storm budget, and RFC 8878 Zstd (RSH1) state archive",
-  "main": "src/index.cp",
-  "license": "MIT"
-}

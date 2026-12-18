@@ -14,7 +14,7 @@ CP AI Agent 平台通过确定性 `~init()` / `deinit()` RAII 内存回收，将
    - **Mode A（`LocalSqlite`）**：`LocalSqliteSessionStore` + `ZstdWarmPool`，适用于 CLI、桌面端与单机独立部署。
    - **Mode B（`CapduxActorCallback`）**：零 `anyopaque` 的 `ExternalStoreHooks`（`userdata: usize` 回调桥），直接挂接 Capdux Actor KV/休眠通道（`_.kv.put` / `{sleep, state}` / 三节点 `ha_repl`），实现**休眠期 0 B 常驻堆内存**。
    - **Mode C（`InMemoryZstdWarm`）**：纯用户态 RFC 8878 Zstd 温内存池（`ZstdWarmPool`），零磁盘 I/O。
-2. **统一门面 SDK（`@cap/agent-sdk`）**：将 8 大核心引擎（`channel-router`、`guardrail-kit`、`tenant-quota`、`billing-ledger`、`rate-shield`、`tool-cache`、`audit-trail`、`memory-sync`）预装配于 `AgentPlatformRuntime` 之下，一键提供 `provisionTenant`、`executeAgentTurn`、`hibernateTenant`（`SDK1`）与 `restoreTenant`。
+2. **统一门面 SDK（`@agent/sdk`）**：将 8 大核心引擎（`channel-router`、`guardrail-kit`、`tenant-quota`、`billing-ledger`、`rate-shield`、`tool-cache`、`audit-trail`、`memory-sync`）预装配于 `AgentPlatformRuntime` 之下，一键提供 `provisionTenant`、`executeAgentTurn`、`hibernateTenant`（`SDK1`）与 `restoreTenant`。
 3. **40 个可组合垂直引擎（`packages/@cap/*`）**：每个包均为独立纯 CP 模块，内置自校验 Zstd 冷归档帧（4 字节魔数 + 双 FNV-1a64 校验和），支持四大下游项目按需增量接入。
 
 ```mermaid
@@ -27,7 +27,7 @@ flowchart TB
     end
 
     subgraph Facade["统一门面与双模运行时"]
-        SDK["@cap/agent-sdk (SDK1 聚合帧)"]
+        SDK["@agent/sdk (SDK1 聚合帧)"]
         RT["cap:agent AgentRuntime (Mode A / B / C)"]
         Hooks["ExternalStoreHooks (putFn / getFn / delFn)"]
     end
@@ -59,25 +59,25 @@ flowchart TB
 
 | 标准包 | 冷帧魔数 | 在 Capdux 中的核心职责 |
 | --- | :---: | --- |
-| `@cap/agent-sdk` | `SDK1` | 8 引擎统一门面（`AgentPlatformRuntime`）、一键租户初始化与 `SDK1` 聚合休眠/唤醒 |
-| `@cap/agent-memory-sync` | `AMS1` | Hot/Warm/Cold 三级 `TieredMemoryPool`、优先级 LRU、空闲 TTL Zstd 降冷与跨租户隔离唤醒 |
-| `@cap/agent-tenant-quota` | `QTA1` | 5 维硬配额（带 TTL 回收的并发租约、RPM、内存、存储、UTC 日成本）与过载分级准入（`Enterprise > Pro > Free`） |
-| `@cap/agent-billing-ledger` | `BLG1` | 64 位微美元整数复式记账、预授权 Hold/Settle、Prompt Cache 节流统计与 SHA-256 账本防篡改链 |
-| `@cap/agent-rbac-policy` | `RBP1` | 企业级 RBAC + ABAC + Agent 限时最小权限委托、循环继承检测、显式拒绝优先与可解释 `DecisionTrace` |
-| `@cap/agent-secrets-broker` | `SEC1` | HKDF-SHA256 按租户派生 DEK、ChaCha20-Poly1305 信封加密、双版本零停机轮换与短期 HMAC 能力令牌 |
-| `@cap/agent-audit-trail` | `AUD1` | SHA-256 防篡改合规审计哈希链、敏感凭据自动脱敏、多维检索与 NDJSON 导出 |
-| `@cap/agent-telemetry-hub` | `TEL1` | 分布式 Trace/Span 树、有界环形缓冲区、精确 P50/P95/P99 分位、SLA 告警规则与 OTLP JSON 导出 |
-| `@cap/agent-feature-flags` | `FFL1` | 确定性 FNV-1a64 渐进灰度、A/B/n 实验、前置依赖 DAG 环检测与毫秒级全局/租户熔断开关 |
-| `@cap/agent-event-bus` | `EVB1` | 通配符主题事件总线、独立消费者组游标、幂等去重、租户背压、安全日志压缩与 DLQ 重放 |
+| `@agent/sdk` | `SDK1` | 8 引擎统一门面（`AgentPlatformRuntime`）、一键租户初始化与 `SDK1` 聚合休眠/唤醒 |
+| `@agent/memorySync` | `AMS1` | Hot/Warm/Cold 三级 `TieredMemoryPool`、优先级 LRU、空闲 TTL Zstd 降冷与跨租户隔离唤醒 |
+| `@agent/quota` | `QTA1` | 5 维硬配额（带 TTL 回收的并发租约、RPM、内存、存储、UTC 日成本）与过载分级准入（`Enterprise > Pro > Free`） |
+| `@agent/billing` | `BLG1` | 64 位微美元整数复式记账、预授权 Hold/Settle、Prompt Cache 节流统计与 SHA-256 账本防篡改链 |
+| `@agent/rbac` | `RBP1` | 企业级 RBAC + ABAC + Agent 限时最小权限委托、循环继承检测、显式拒绝优先与可解释 `DecisionTrace` |
+| `@agent/secrets` | `SEC1` | HKDF-SHA256 按租户派生 DEK、ChaCha20-Poly1305 信封加密、双版本零停机轮换与短期 HMAC 能力令牌 |
+| `@agent/audit` | `AUD1` | SHA-256 防篡改合规审计哈希链、敏感凭据自动脱敏、多维检索与 NDJSON 导出 |
+| `@agent/telemetry` | `TEL1` | 分布式 Trace/Span 树、有界环形缓冲区、精确 P50/P95/P99 分位、SLA 告警规则与 OTLP JSON 导出 |
+| `@agent/flags` | `FFL1` | 确定性 FNV-1a64 渐进灰度、A/B/n 实验、前置依赖 DAG 环检测与毫秒级全局/租户熔断开关 |
+| `@agent/eventBus` | `EVB1` | 通配符主题事件总线、独立消费者组游标、幂等去重、租户背压、安全日志压缩与 DLQ 重放 |
 
 **4 个配套多租户底座包**：
 
 | 标准包 | 冷帧魔数 | 核心职责 |
 | --- | :---: | --- |
-| `@cap/oauth-vault` | — | 多租户 OAuth 2.0 + PKCE（RFC 7636 S256）+ Device Code Flow（RFC 8628）+ ChaCha20-Poly1305 订阅令牌金库 |
-| `@cap/usage-ledger` | Zstd | 128 位微美元用量计量、滑动窗口与月度配额汇总、RFC 4180 CSV/JSON 账单导出 |
-| `@cap/agent-mcp-hub` | `MCP1` | 多租户 MCP 工具目录、共享只读 Schema 池、3 级风险与 HITL 授权门禁、JSON-RPC 2.0 编解码 |
-| `@cap/agent-skill-sandbox` | `SKL1` | 技能插件清单目录、最小权限能力沙箱与确定性依赖 DAG 环检测解析器 |
+| `@agent/oauthVault` | — | 多租户 OAuth 2.0 + PKCE（RFC 7636 S256）+ Device Code Flow（RFC 8628）+ ChaCha20-Poly1305 订阅令牌金库 |
+| `@agent/usageLedger` | Zstd | 128 位微美元用量计量、滑动窗口与月度配额汇总、RFC 4180 CSV/JSON 账单导出 |
+| `@agent/mcp` | `MCP1` | 多租户 MCP 工具目录、共享只读 Schema 池、3 级风险与 HITL 授权门禁、JSON-RPC 2.0 编解码 |
+| `@agent/skillSandbox` | `SKL1` | 技能插件清单目录、最小权限能力沙箱与确定性依赖 DAG 环检测解析器 |
 
 ### 2.2 CapClaw — 全渠道与主动式智能体层（9 个包）
 
@@ -85,15 +85,15 @@ flowchart TB
 
 | 标准包 | 冷帧魔数 | 在 CapClaw 中的核心职责 |
 | --- | :---: | --- |
-| `@cap/agent-channel-router` | `CHR1` | Telegram/Discord/WebChat 统一路由、滑动窗口去重、Pairing/Allowlist 准入、UTF-8 与 Markdown 代码块分块、出站重试/DLQ |
-| `@cap/agent-cron-scheduler` | `CRN1` | 主动心跳、5 字段 POSIX Cron、确定性 FNV-1a64 防惊群抖动、错窗策略、租约并发控制与重试/DLQ 熔断 |
-| `@cap/agent-egress-relay` | Zstd | BYO-Edge LLM 出口中继、ChaCha20-Poly1305 AEAD 二进制隧道帧、EWMA 健康评分与 3-strike 自动故障转移（`EdgeNode -> ByoProxy -> Direct`） |
-| `@cap/agent-rate-shield` | `RSH1` | 抗 429 多 Key 路由池、RPM/TPM 预留对账、`Retry-After` 校准、AIMD 并发控制与重试风暴预算 |
-| `@cap/agent-guardrail-kit` | `GRD1` | 异常指令边界评分、可逆 PII 脱敏/还原令牌库（Luhn 银行卡、邮箱、手机号、IPv4、API Key）、输出 DLP 与 Canary 防泄露 |
-| `@cap/agent-webhook-sink` | `WHK1` | 出站 Webhook 投递、SSRF 内网/云元数据防火墙、HMAC-SHA256 防重放签名、通配符扇出与 DLQ 重放 |
-| `@cap/agent-memory-graph` | `MGR1` | 双时态知识图谱与情景记忆、事实冲突替代、时间旅行多跳 BFS 子图检索与紧凑 LLM 上下文渲染 |
+| `@agent/channel` | `CHR1` | Telegram/Discord/WebChat 统一路由、滑动窗口去重、Pairing/Allowlist 准入、UTF-8 与 Markdown 代码块分块、出站重试/DLQ |
+| `@agent/cron` | `CRN1` | 主动心跳、5 字段 POSIX Cron、确定性 FNV-1a64 防惊群抖动、错窗策略、租约并发控制与重试/DLQ 熔断 |
+| `@agent/egressRelay` | Zstd | BYO-Edge LLM 出口中继、ChaCha20-Poly1305 AEAD 二进制隧道帧、EWMA 健康评分与 3-strike 自动故障转移（`EdgeNode -> ByoProxy -> Direct`） |
+| `@agent/rateShield` | `RSH1` | 抗 429 多 Key 路由池、RPM/TPM 预留对账、`Retry-After` 校准、AIMD 并发控制与重试风暴预算 |
+| `@agent/guardrail` | `GRD1` | 异常指令边界评分、可逆 PII 脱敏/还原令牌库（Luhn 银行卡、邮箱、手机号、IPv4、API Key）、输出 DLP 与 Canary 防泄露 |
+| `@agent/webhook` | `WHK1` | 出站 Webhook 投递、SSRF 内网/云元数据防火墙、HMAC-SHA256 防重放签名、通配符扇出与 DLQ 重放 |
+| `@agent/memoryGraph` | `MGR1` | 双时态知识图谱与情景记忆、事实冲突替代、时间旅行多跳 BFS 子图检索与紧凑 LLM 上下文渲染 |
 
-**2 个配套网关与调度包**：`@cap/agent-gateway`（粘性 Actor 路由、常量时间 HMAC-SHA256/Slack Webhook 验签与 Zstd 离线死信队列）与 `@cap/agent-scheduler`（16 字节位掩码 5 字段 Cron 评估、闰年 UTC 日历算术与错窗合并）。
+**2 个配套网关与调度包**：`@agent/gateway`（粘性 Actor 路由、常量时间 HMAC-SHA256/Slack Webhook 验签与 Zstd 离线死信队列）与 `@agent/scheduler`（16 字节位掩码 5 字段 Cron 评估、闰年 UTC 日历算术与错窗合并）。
 
 ### 2.3 CapCode — 编程蜂群与持久化执行层（11 个包）
 
@@ -101,28 +101,28 @@ flowchart TB
 
 | 标准包 | 冷帧魔数 | 在 CapCode 中的核心职责 |
 | --- | :---: | --- |
-| `@cap/code-workspace` | `CWK1` | 严格路径沙箱囚笼、原子 Unified Diff 与 SEARCH/REPLACE 补丁引擎、多语言 RepoMap 符号骨架构建 |
-| `@cap/code-session` | `CSN1` | 支持分支与回滚的会话树、Token 预算线性历史、内容哈希 LSP 诊断缓存与多模型 3-strike 故障转移 |
-| `@cap/agent-handoff-bus` | `HNB1` | 防环蜂群能力交接总线、乐观 CAS 共享黑板与加权共识投票引擎 |
-| `@cap/agent-approval-gate` | `APG1` | 通配符 HITL 审批策略路由、多人 Quorum 会签（防自批）、一次性执行凭证核销与 IM Markdown 审批卡片 |
-| `@cap/agent-state-machine` | `STM1` | 确定性步骤重放持久化执行引擎、严格 LIFO Saga 补偿事务、外部信号/定时器挂起唤醒与 Markdown 诊断 |
-| `@cap/agent-session-replay` | `SRP1` | 确定性飞行记录仪、时间旅行回放游标、离线工具桩注入、Fork 分支回放与结构化轨迹 Diff |
-| `@cap/agent-schema-guard` | `SCG1` | LLM 结构化输出 JSON 提取与自动修复、递归 JSON Schema 校验、JSONPath 精准诊断与自愈重试提示 |
-| `@cap/agent-model-router` | `MRT1` | 能力/上下文过滤、`CheapestQualified`/`LowestLatency`/`QualityFirst`/`BalancedPareto` 路由、数据驻留合规与 EMA 降级链 |
-| `@cap/agent-tool-cache` | `TLC1` | 确定性工具调用缓存、硬字节预算 LRU、TTL/SWR/负缓存、标签失效与 Singleflight 并发请求合并 |
+| `@agent/codeWorkspace` | `CWK1` | 严格路径沙箱囚笼、原子 Unified Diff 与 SEARCH/REPLACE 补丁引擎、多语言 RepoMap 符号骨架构建 |
+| `@agent/codeSession` | `CSN1` | 支持分支与回滚的会话树、Token 预算线性历史、内容哈希 LSP 诊断缓存与多模型 3-strike 故障转移 |
+| `@agent/handoff` | `HNB1` | 防环蜂群能力交接总线、乐观 CAS 共享黑板与加权共识投票引擎 |
+| `@agent/approval` | `APG1` | 通配符 HITL 审批策略路由、多人 Quorum 会签（防自批）、一次性执行凭证核销与 IM Markdown 审批卡片 |
+| `@agent/saga` | `STM1` | 确定性步骤重放持久化执行引擎、严格 LIFO Saga 补偿事务、外部信号/定时器挂起唤醒与 Markdown 诊断 |
+| `@agent/replay` | `SRP1` | 确定性飞行记录仪、时间旅行回放游标、离线工具桩注入、Fork 分支回放与结构化轨迹 Diff |
+| `@agent/schemaGuard` | `SCG1` | LLM 结构化输出 JSON 提取与自动修复、递归 JSON Schema 校验、JSONPath 精准诊断与自愈重试提示 |
+| `@agent/modelRouter` | `MRT1` | 能力/上下文过滤、`CheapestQualified`/`LowestLatency`/`QualityFirst`/`BalancedPareto` 路由、数据驻留合规与 EMA 降级链 |
+| `@agent/toolCache` | `TLC1` | 确定性工具调用缓存、硬字节预算 LRU、TTL/SWR/负缓存、标签失效与 Singleflight 并发请求合并 |
 
-**2 个配套编排与提示词治理包**：`@cap/harness-orchestrator`（`HRN1`：长程 DAG 规划、并行 Fan-Out、Critique & Verify 循环、硬步数/Token/成本熔断）与 `@cap/agent-prompt-registry`（`PRM1`：版本化 Prompt 注册表、共享只读池、防注入变量插值与 FNV-1a A/B 灰度路由）。
+**2 个配套编排与提示词治理包**：`@agent/harness`（`HRN1`：长程 DAG 规划、并行 Fan-Out、Critique & Verify 循环、硬步数/Token/成本熔断）与 `@agent/promptRegistry`（`PRM1`：版本化 Prompt 注册表、共享只读池、防注入变量插值与 FNV-1a A/B 灰度路由）。
 
 ### 2.4 CapSurf / CapRead — 感知、文档摄取、RAG 与评测层（6 个包）
 
 | 标准包 | 冷帧魔数 | 在 CapSurf / CapRead 中的核心职责 |
 | --- | :---: | --- |
-| `@cap/agent-browser-kit` | `BRK1` | DOM/AX 树极限压缩、隐藏指令剥离、零信任 URL/SSRF 与敏感字段策略、元素 Ref 查找与死循环检测 |
-| `@cap/agent-doc-chunker` | `DCK1` | 结构化文档分块、内容哈希增量去重与可验证防幻觉引用锚点 |
-| `@cap/agent-rag-index` | `RAG1` | 混合检索（Okapi BM25 + Int8 对称向量量化 4x 内存压缩 + RRF 融合）与共享只读知识库 |
-| `@cap/agent-context-router` | `CTX1` | Prompt 前缀缓存规划、精确 + 3-gram Jaccard 语义响应缓存（TTL/LRU）与自适应 Token 预算压缩器 |
-| `@cap/agent-artifact-vault` | `AVT1` | SHA-256 CAS 去重存储、自动 Zstd 压缩、硬租户配额、TTL/引用计数 GC、分片上传、Range 读取与 HMAC-SHA256 预签名令牌 |
-| `@cap/agent-eval-suite` | `EVL1` | 离线/在线评测基准、无偏 Pass@k 估计、工具轨迹断言、发布回归门禁与 Markdown 记分卡导出 |
+| `@agent/browser` | `BRK1` | DOM/AX 树极限压缩、隐藏指令剥离、零信任 URL/SSRF 与敏感字段策略、元素 Ref 查找与死循环检测 |
+| `@agent/docChunker` | `DCK1` | 结构化文档分块、内容哈希增量去重与可验证防幻觉引用锚点 |
+| `@agent/rag` | `RAG1` | 混合检索（Okapi BM25 + Int8 对称向量量化 4x 内存压缩 + RRF 融合）与共享只读知识库 |
+| `@agent/contextRouter` | `CTX1` | Prompt 前缀缓存规划、精确 + 3-gram Jaccard 语义响应缓存（TTL/LRU）与自适应 Token 预算压缩器 |
+| `@agent/artifactVault` | `AVT1` | SHA-256 CAS 去重存储、自动 Zstd 压缩、硬租户配额、TTL/引用计数 GC、分片上传、Range 读取与 HMAC-SHA256 预签名令牌 |
+| `@agent/eval` | `EVL1` | 离线/在线评测基准、无偏 Pass@k 估计、工具轨迹断言、发布回归门禁与 Markdown 记分卡导出 |
 
 ---
 
@@ -176,7 +176,7 @@ pub fn attachCapduxRuntime(actor_ctx_addr: usize): AgentRuntime! {
 }
 ```
 
-### 3.2 `@cap/agent-sdk` 全栈租户 `SDK1` 休眠与跨实例唤醒
+### 3.2 `@agent/sdk` 全栈租户 `SDK1` 休眠与跨实例唤醒
 
 对于使用 `AgentPlatformRuntime` 的多引擎租户，在 BEAM 进程休眠前将 8 大引擎打包为单一自校验 `"SDK1"` Zstd 归档帧并释放堆对象，唤醒时在任意新节点无损恢复：
 
@@ -195,7 +195,7 @@ defer summary.deinit();
 
 ### 3.3 推荐三阶段迁移路径
 
-1. **第一阶段 — 统一门面落地（`@cap/agent-sdk`）**：以 `AgentPlatformRuntime`（`provisionTenant` + `executeAgentTurn`）替代分散中间件，并在集成测试中强制开启 `DebugAllocator` 泄漏审计。
+1. **第一阶段 — 统一门面落地（`@agent/sdk`）**：以 `AgentPlatformRuntime`（`provisionTenant` + `executeAgentTurn`）替代分散中间件，并在集成测试中强制开启 `DebugAllocator` 泄漏审计。
 2. **第二阶段 — 垂直能力挂接**：按第 2 节矩阵按需引入专属引擎（例如 CapCode 引入 `code-workspace` + `code-session` + `approval-gate`；CapSurf/CapRead 引入 `browser-kit` + `doc-chunker` + `rag-index`）。
 3. **第三阶段 — 0B 休眠外置落盘**：接入 `ExternalStoreHooks`（`Mode B`）与 `TieredMemoryPool.exportAllColdFrames` / `hibernateTenant`，将空闲租户完整迁出常驻堆内存。
 

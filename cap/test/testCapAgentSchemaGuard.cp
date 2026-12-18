@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-schema-guard
+// Comprehensive end-to-end test suite for @agent/schemaGuard
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. LLM dirty output extraction & auto-repair: Markdown code fences, leading/trailing chatter,
 //      trailing commas, single-quoted strings, unescaped newlines, comments, Python literals,
@@ -37,13 +37,13 @@ import {
     inspectArchiveHeader,
     computeFnv1a64,
     countUtf8Codepoints,
-} from "@cap/agent-schema-guard";
+} from "@agent/schemaGuard";
 
 // ============================================================================
 // Scenario 1: Dirty LLM JSON Extraction & Auto-Repair
 // ============================================================================
 
-test("1. @cap/agent-schema-guard — LLM dirty output extraction & auto-repair", () => {
+test("1. @agent/schemaGuard — LLM dirty output extraction & auto-repair", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -136,7 +136,7 @@ test("1. @cap/agent-schema-guard — LLM dirty output extraction & auto-repair",
 // Scenario 2: Recursive JSON Schema Validation
 // ============================================================================
 
-test("2. @cap/agent-schema-guard — recursive JSON Schema constraints", () => {
+test("2. @agent/schemaGuard — recursive JSON Schema constraints", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -232,7 +232,7 @@ test("2. @cap/agent-schema-guard — recursive JSON Schema constraints", () => {
 // Scenario 3: Exact JSONPath Diagnostics & Self-Healing Repair Prompt
 // ============================================================================
 
-test("3. @cap/agent-schema-guard — JSONPath error paths & renderRepairPrompt", () => {
+test("3. @agent/schemaGuard — JSONPath error paths & renderRepairPrompt", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -282,7 +282,7 @@ test("3. @cap/agent-schema-guard — JSONPath error paths & renderRepairPrompt",
 // Scenario 4: Multi-Tenant Versioned Registry, Strict vs AutoRepair & Telemetry
 // ============================================================================
 
-test("4. @cap/agent-schema-guard — SchemaGuardHub multi-tenant isolation & Strict vs AutoRepair", () => {
+test("4. @agent/schemaGuard — SchemaGuardHub multi-tenant isolation & Strict vs AutoRepair", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -374,7 +374,7 @@ test("4. @cap/agent-schema-guard — SchemaGuardHub multi-tenant isolation & Str
 // Scenario 5: RFC 8878 Zstd ("SCG1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-schema-guard — SCG1 Zstd archive, single-bit tamper detection & lossless restore", () => {
+test("5. @agent/schemaGuard — SCG1 Zstd archive, single-bit tamper detection & lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

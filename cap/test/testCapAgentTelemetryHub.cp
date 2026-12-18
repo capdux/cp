@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-telemetry-hub
+// End-to-end test suite for @agent/telemetry
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-tenant Trace/Span tree recording, pre-order reconstruction & bounded ring buffer
 //   2. Exact P50/P95/P99 latency percentiles, SpanKind & time-window SLA statistics
@@ -24,13 +24,13 @@ import {
     TelemetryHubConfig,
     TelemetryHub,
     inspectArchiveHeader,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 // ============================================================================
 // Scenario 1: Trace/Span Call-Tree Reconstruction & Bounded Ring Buffer
 // ============================================================================
 
-test("1. @cap/agent-telemetry-hub — Trace/Span tree reconstruction & bounded ring buffer", () => {
+test("1. @agent/telemetry — Trace/Span tree reconstruction & bounded ring buffer", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -167,7 +167,7 @@ test("1. @cap/agent-telemetry-hub — Trace/Span tree reconstruction & bounded r
 // Scenario 2: Exact P50/P95/P99 Percentiles & Windowed SLA Statistics
 // ============================================================================
 
-test("2. @cap/agent-telemetry-hub — Exact P50/P95/P99 & windowed SLA statistics", () => {
+test("2. @agent/telemetry — Exact P50/P95/P99 & windowed SLA statistics", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -271,7 +271,7 @@ test("2. @cap/agent-telemetry-hub — Exact P50/P95/P99 & windowed SLA statistic
 // Scenario 3: Multi-Dimensional SLA Alert Rule Engine (Triggering & Silencing)
 // ============================================================================
 
-test("3. @cap/agent-telemetry-hub — SLA alert rules triggering & silencing", () => {
+test("3. @agent/telemetry — SLA alert rules triggering & silencing", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -404,7 +404,7 @@ test("3. @cap/agent-telemetry-hub — SLA alert rules triggering & silencing", (
 // Scenario 4: Strict Multi-Tenant Isolation & OTLP JSON Trace Export
 // ============================================================================
 
-test("4. @cap/agent-telemetry-hub — Multi-tenant isolation & OTLP JSON export", () => {
+test("4. @agent/telemetry — Multi-tenant isolation & OTLP JSON export", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -474,7 +474,7 @@ test("4. @cap/agent-telemetry-hub — Multi-tenant isolation & OTLP JSON export"
 
         expect(std.mem.indexOf(u8, otlp, "\"resourceSpans\"") != null);
         expect(std.mem.indexOf(u8, otlp, "\"tenant-alpha\"") != null);
-        expect(std.mem.indexOf(u8, otlp, "\"@cap/agent-telemetry-hub\"") != null);
+        expect(std.mem.indexOf(u8, otlp, "\"@agent/telemetry\"") != null);
         expect(std.mem.indexOf(u8, otlp, "\"alpha-root\"") != null);
         expect(std.mem.indexOf(u8, otlp, "\"alpha-llm\"") != null);
         expect(std.mem.indexOf(u8, otlp, "\"startTimeUnixNano\":\"1000000000\"") != null);
@@ -499,7 +499,7 @@ test("4. @cap/agent-telemetry-hub — Multi-tenant isolation & OTLP JSON export"
 // Scenario 5: RFC 8878 Zstd ("TEL1") 100-Span Archive & Cross-Instance Restore
 // ============================================================================
 
-test("5. @cap/agent-telemetry-hub — RFC 8878 Zstd TEL1 100-span archive & restore", () => {
+test("5. @agent/telemetry — RFC 8878 Zstd TEL1 100-span archive & restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

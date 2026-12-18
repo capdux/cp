@@ -3,14 +3,14 @@
 //
 // Exercises 4 pure-CP, zero-FFI packages in a unified security & alerting workflow
 // under `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-telemetry-hub — Multi-tenant Trace/Span SLA quantiles (P50/P95/P99),
+//   1. @agent/telemetry — Multi-tenant Trace/Span SLA quantiles (P50/P95/P99),
 //                                 Critical error-rate alert rules & "TEL1" Zstd archive
-//   2. @cap/agent-webhook-sink  — Outbound SSRF URL firewall, HMAC-SHA256 replay-resistant signing,
+//   2. @agent/webhook  — Outbound SSRF URL firewall, HMAC-SHA256 replay-resistant signing,
 //                                 wildcard event fan-out, exponential backoff, circuit breaker,
 //                                 dead-letter replay & "WHK1" Zstd archive
-//   3. @cap/agent-audit-trail   — Tamper-evident SHA-256 hash chain, secret auto-redaction
+//   3. @agent/audit   — Tamper-evident SHA-256 hash chain, secret auto-redaction
 //                                 & "AUD1" Zstd archive
-//   4. @cap/agent-memory-sync   — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   4. @agent/memorySync   — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. SLA Critical Alert Fan-Out -> HMAC-SHA256 Constant-Time Verification + SSRF Boundary Audit
@@ -32,7 +32,7 @@ import {
     validateWebhookUrl,
     verifyWebhookSignature,
     inspectArchiveHeader as inspectWhkArchiveHeader,
-} from "@cap/agent-webhook-sink";
+} from "@agent/webhook";
 
 import {
     TEL_MAGIC,
@@ -46,7 +46,7 @@ import {
     AlertRule,
     TelemetryHub,
     inspectArchiveHeader as inspectTelArchiveHeader,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -58,7 +58,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -69,7 +69,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

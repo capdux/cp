@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-tenant-quota
+// End-to-end test suite for @agent/quota
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. 5-dimensional hard quota admission & rejection (concurrency, sliding RPM, memory,
 //      storage, daily cost) + real-time utilization snapshot (bps)
@@ -24,13 +24,13 @@ import {
     LeaseAcquireOptions,
     TenantQuotaHub,
     inspectArchiveHeader,
-} from "@cap/agent-tenant-quota";
+} from "@agent/quota";
 
 // ============================================================================
 // Scenario 1: 5-Dimensional Hard Quotas & Basis-Point Utilization Snapshots
 // ============================================================================
 
-test("1. @cap/agent-tenant-quota — 5D hard quota admission, rejection & utilization snapshots", () => {
+test("1. @agent/quota — 5D hard quota admission, rejection & utilization snapshots", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -148,7 +148,7 @@ test("1. @cap/agent-tenant-quota — 5D hard quota admission, rejection & utiliz
 // Scenario 2: Lease Release, Heartbeat Renewal & Zombie-Slot TTL Reclamation
 // ============================================================================
 
-test("2. @cap/agent-tenant-quota — Lease release, renewal & expired zombie-slot reclamation", () => {
+test("2. @agent/quota — Lease release, renewal & expired zombie-slot reclamation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -217,7 +217,7 @@ test("2. @cap/agent-tenant-quota — Lease release, renewal & expired zombie-slo
 // Scenario 3: UTC Midnight Daily Budget Rollover & Tenant Suspend/Resume
 // ============================================================================
 
-test("3. @cap/agent-tenant-quota — UTC daily budget auto-reset & suspend/resume gate", () => {
+test("3. @agent/quota — UTC daily budget auto-reset & suspend/resume gate", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -279,7 +279,7 @@ test("3. @cap/agent-tenant-quota — UTC daily budget auto-reset & suspend/resum
 // Scenario 4: Cluster Overload Priority Guard (Enterprise > Pro > Free)
 // ============================================================================
 
-test("4. @cap/agent-tenant-quota — Cluster overload guard protects Enterprise > Pro > Free", () => {
+test("4. @agent/quota — Cluster overload guard protects Enterprise > Pro > Free", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -378,7 +378,7 @@ test("4. @cap/agent-tenant-quota — Cluster overload guard protects Enterprise 
 // Scenario 5: RFC 8878 Zstd ("QTA1") 50-Tenant Archive & Cross-Instance Restore
 // ============================================================================
 
-test("5. @cap/agent-tenant-quota — RFC 8878 Zstd (QTA1) 50-tenant archive & cross-instance restore", () => {
+test("5. @agent/quota — RFC 8878 Zstd (QTA1) 50-tenant archive & cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

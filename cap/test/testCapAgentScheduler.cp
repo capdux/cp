@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-scheduler
+// End-to-end test suite for @agent/scheduler
 // Covers:
 //   1. 5-field cron parsing (`*/15 9-17 * * 1-5`, leap year `2024-02-29`, invalid expression rejection) & `nextFireAfter` accuracy
 //   2. Multi-tenant deterministic jitter distribution (non-zero spread across tenants & zero jitter when `jitter_max_sec == 0`)
@@ -22,9 +22,9 @@ import {
     epochToUtc,
     computeJitterSec,
     freeDueTriggers,
-} from "@cap/agent-scheduler";
+} from "@agent/scheduler";
 
-test("1. @cap/agent-scheduler — 5-field cron parsing, leap-year 2024-02-29 & nextFireAfter accuracy", () => {
+test("1. @agent/scheduler — 5-field cron parsing, leap-year 2024-02-29 & nextFireAfter accuracy", () => {
     // Leap-year & UTC civil calendar round-trip
     expect(isLeapYear(2024)).toBe(true);
     expect(isLeapYear(2023)).toBe(false);
@@ -95,7 +95,7 @@ test("1. @cap/agent-scheduler — 5-field cron parsing, leap-year 2024-02-29 & n
     expect(no_fire).toBe(true);
 });
 
-test("2. @cap/agent-scheduler — Multi-tenant deterministic FNV-1a jitter distribution", () => {
+test("2. @agent/scheduler — Multi-tenant deterministic FNV-1a jitter distribution", () => {
     // Zero jitter_max_sec always produces 0
     expect_eq(computeJitterSec("tenant-001", "heartbeat", 0, 0), 0 as i64);
     expect_eq(computeJitterSec("tenant-999", "heartbeat", 42, 0), 0 as i64);
@@ -131,7 +131,7 @@ test("2. @cap/agent-scheduler — Multi-tenant deterministic FNV-1a jitter distr
     expect(max_j > min_j).toBe(true);
 });
 
-test("3. @cap/agent-scheduler — Cron, Interval, OneShot, pause/resume, coalesce_missed & cancelTenantJobs", () => {
+test("3. @agent/scheduler — Cron, Interval, OneShot, pause/resume, coalesce_missed & cancelTenantJobs", () => {
     const alloc = std.heap.page_allocator;
     let sched = AgentScheduler.init(alloc);
     defer sched.deinit();
@@ -241,7 +241,7 @@ test("3. @cap/agent-scheduler — Cron, Interval, OneShot, pause/resume, coalesc
     expect_eq(sched.jobCount(), 1 as usize);
 });
 
-test("4. @cap/agent-scheduler — Zstd hibernation exportCheckpoint / importCheckpoint round-trip & compression ratio", () => {
+test("4. @agent/scheduler — Zstd hibernation exportCheckpoint / importCheckpoint round-trip & compression ratio", () => {
     const alloc = std.heap.page_allocator;
     let sched = AgentScheduler.init(alloc);
     defer sched.deinit();
@@ -311,7 +311,7 @@ test("4. @cap/agent-scheduler — Zstd hibernation exportCheckpoint / importChec
     expect_eq(rest_j1.next_run_sec, orig_j1.next_run_sec);
 });
 
-test("5. @cap/agent-scheduler — Zero-leak std.heap.DebugAllocator(.{}) RAII (~init() / deinit()) verification", () => {
+test("5. @agent/scheduler — Zero-leak std.heap.DebugAllocator(.{}) RAII (~init() / deinit()) verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-cron-scheduler
+// Comprehensive end-to-end test suite for @agent/cron
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. 5-field POSIX Cron parsing & exact calendar advancement (leap year Feb 29,
 //      year rollover, timezone offsets, @daily/@hourly/@weekly/@monthly macros,
@@ -36,13 +36,13 @@ import {
     epochSecToDateTime,
     computeDeterministicJitterMs,
     inspectArchiveHeader,
-} from "@cap/agent-cron-scheduler";
+} from "@agent/cron";
 
 // ============================================================================
 // Scenario 1: 5-Field POSIX Cron Parsing & Exact Calendar Advancement
 // ============================================================================
 
-test("1. @cap/agent-cron-scheduler — 5-field POSIX Cron parsing, leap year Feb 29, year rollover, TZ offset & macros", () => {
+test("1. @agent/cron — 5-field POSIX Cron parsing, leap year Feb 29, year rollover, TZ offset & macros", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -150,7 +150,7 @@ test("1. @cap/agent-cron-scheduler — 5-field POSIX Cron parsing, leap year Feb
 // Scenario 2: 100-Tenant `0 9 * * *` Anti-Thundering-Herd Jitter & Isolation
 // ============================================================================
 
-test("2. @cap/agent-cron-scheduler — 100-tenant 0 9 * * * deterministic jitter spread & tenant isolation", () => {
+test("2. @agent/cron — 100-tenant 0 9 * * * deterministic jitter spread & tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -271,7 +271,7 @@ test("2. @cap/agent-cron-scheduler — 100-tenant 0 9 * * * deterministic jitter
 // Scenario 3: Misfire Policies (Skip / CoalesceOne / FireAll) & OneShot
 // ============================================================================
 
-test("3. @cap/agent-cron-scheduler — Misfire policies (Skip/CoalesceOne/FireAll), OneShot & lifecycle", () => {
+test("3. @agent/cron — Misfire policies (Skip/CoalesceOne/FireAll), OneShot & lifecycle", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -413,7 +413,7 @@ test("3. @cap/agent-cron-scheduler — Misfire policies (Skip/CoalesceOne/FireAl
 // Scenario 4: Lease Re-entrancy, Concurrency Cap, Timeout Reclaim & DLQ Replay
 // ============================================================================
 
-test("4. @cap/agent-cron-scheduler — Lease guard, concurrency cap, reclaimExpiredLeases, retry/DLQ & replayDeadLetter", () => {
+test("4. @agent/cron — Lease guard, concurrency cap, reclaimExpiredLeases, retry/DLQ & replayDeadLetter", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -548,7 +548,7 @@ test("4. @cap/agent-cron-scheduler — Lease guard, concurrency cap, reclaimExpi
 // Scenario 5: RFC 8878 Zstd ("CRN1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-cron-scheduler — CRN1 Zstd archive, single-bit tamper detection & lossless restore", () => {
+test("5. @agent/cron — CRN1 Zstd archive, single-bit tamper detection & lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

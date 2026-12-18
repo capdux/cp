@@ -3,22 +3,22 @@
 // Exercises 7 pure-CP, zero-FFI packages in a unified proactive AI Agent scheduling &
 // omnichannel delivery pipeline under a single `std.heap.DebugAllocator(.{})` with
 // strict 0-bytes-leaked verification:
-//   1. @cap/agent-cron-scheduler — 5-field POSIX Cron (`0 9 * * *`), deterministic
+//   1. @agent/cron — 5-field POSIX Cron (`0 9 * * *`), deterministic
 //                                  anti-thundering-herd jitter, exclusive run leases,
 //                                  CoalesceOne misfire compensation, lease timeout reclaim,
 //                                  CircuitOpen DLQ replay & RFC 8878 Zstd ("CRN1") archive
-//   2. @cap/agent-channel-router — Multi-tenant Telegram/Discord channel registry, UTF-8 +
+//   2. @agent/channel — Multi-tenant Telegram/Discord channel registry, UTF-8 +
 //                                  Markdown ``` fence-aware chunked outbound delivery,
 //                                  pollDueDeliveries/ackDelivery & "CHR1" Zstd archive
-//   3. @cap/agent-billing-ledger — 64-bit integer micro-USD double-entry ledger, holdEstimate /
+//   3. @agent/billing — 64-bit integer micro-USD double-entry ledger, holdEstimate /
 //                                  settleHold anti-overselling & "BLG1" Zstd archive
-//   4. @cap/agent-rate-shield    — Dual-dimension RPM/TPM pre-reserve, BYOK/shared routing &
+//   4. @agent/rateShield    — Dual-dimension RPM/TPM pre-reserve, BYOK/shared routing &
 //                                  post-call token reconcile
-//   5. @cap/agent-telemetry-hub  — Distributed Trace/Span recording, exact P50/P95/P99 SLA &
+//   5. @agent/telemetry  — Distributed Trace/Span recording, exact P50/P95/P99 SLA &
 //                                  OTLP/JSON export
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 audit hash chain, secret auto-redaction
+//   6. @agent/audit    — Tamper-evident SHA-256 audit hash chain, secret auto-redaction
 //                                  & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Multi-Tenant `0 9 * * *` Morning Briefing Registration (Deterministic Anti-Thundering-Herd
@@ -51,7 +51,7 @@ import {
     computeDeterministicJitterMs,
     dateTimeToEpochSec,
     inspectArchiveHeader as inspectCrnArchiveHeader,
-} from "@cap/agent-cron-scheduler";
+} from "@agent/cron";
 
 import {
     CHR_MAGIC,
@@ -63,7 +63,7 @@ import {
     OutboundMessageInput,
     ChannelRouterHub,
     inspectArchiveHeader as inspectChrArchiveHeader,
-} from "@cap/agent-channel-router";
+} from "@agent/channel";
 
 import {
     BLG_MAGIC,
@@ -75,7 +75,7 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     PROVIDER_ANTHROPIC,
@@ -85,7 +85,7 @@ import {
     TenantLimitConfig,
     AcquireRequest,
     RateShieldHub,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 import {
     SpanKind,
@@ -93,7 +93,7 @@ import {
     SpanInput,
     SlaQuery,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -105,7 +105,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -116,7 +116,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

@@ -48,16 +48,16 @@
 
 | 序号 | 魔数 | 所属标准包 | 50 租户原始字节 (`raw_bytes`) | 50 租户冷帧字节 (`compressed_bytes`) | 实测压缩比 (`ratio`) | 单租户原始均值 | 单租户冷态均值 |
 | :-: | :---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | `AMS1` | `@cap/agent-memory-sync` | 18,082 B | 27,682 B | 0.65x | 361.6 B | 553.6 B |
-| 2 | `RSH1` | `@cap/agent-rate-shield` | 9,696 B | 769 B | **12.60x** | 193.9 B | 15.4 B |
-| 3 | `BLG1` | `@cap/agent-billing-ledger` | 26,525 B | 2,450 B | **10.82x** | 530.5 B | 49.0 B |
-| 4 | `CHR1` | `@cap/agent-channel-router` | 12,302 B | 2,863 B | **4.29x** | 246.0 B | 57.3 B |
-| 5 | `CRN1` | `@cap/agent-cron-scheduler` | 25,343 B | 1,052 B | **24.09x** | 506.9 B | 21.0 B |
-| 6 | `APG1` | `@cap/agent-approval-gate` | 26,702 B | 2,414 B | **11.06x** | 534.0 B | 48.3 B |
-| 7 | `HNB1` | `@cap/agent-handoff-bus` | 72,075 B | 4,051 B | **17.79x** | 1,441.5 B | 81.0 B |
-| 8 | `TLC1` | `@cap/agent-tool-cache` | 24,023 B | 2,433 B | **9.87x** | 480.5 B | 48.7 B |
-| 9 | `AVT1` | `@cap/agent-artifact-vault` | 22,749 B | 5,118 B | **4.44x** | 455.0 B | 102.4 B |
-| 10 | `AUD1` | `@cap/agent-audit-trail` | 28,600 B | 22,200 B | 1.28x | 572.0 B | 444.0 B |
+| 1 | `AMS1` | `@agent/memorySync` | 18,082 B | 27,682 B | 0.65x | 361.6 B | 553.6 B |
+| 2 | `RSH1` | `@agent/rateShield` | 9,696 B | 769 B | **12.60x** | 193.9 B | 15.4 B |
+| 3 | `BLG1` | `@agent/billing` | 26,525 B | 2,450 B | **10.82x** | 530.5 B | 49.0 B |
+| 4 | `CHR1` | `@agent/channel` | 12,302 B | 2,863 B | **4.29x** | 246.0 B | 57.3 B |
+| 5 | `CRN1` | `@agent/cron` | 25,343 B | 1,052 B | **24.09x** | 506.9 B | 21.0 B |
+| 6 | `APG1` | `@agent/approval` | 26,702 B | 2,414 B | **11.06x** | 534.0 B | 48.3 B |
+| 7 | `HNB1` | `@agent/handoff` | 72,075 B | 4,051 B | **17.79x** | 1,441.5 B | 81.0 B |
+| 8 | `TLC1` | `@agent/toolCache` | 24,023 B | 2,433 B | **9.87x** | 480.5 B | 48.7 B |
+| 9 | `AVT1` | `@agent/artifactVault` | 22,749 B | 5,118 B | **4.44x** | 455.0 B | 102.4 B |
+| 10 | `AUD1` | `@agent/audit` | 28,600 B | 22,200 B | 1.28x | 572.0 B | 444.0 B |
 | — | **合计** | **10 个核心有状态引擎** | **266,097 B** | **71,032 B** | **3.74x** | **5,321 B** | **1,420 B** |
 
 ### 3.2 各引擎压缩特征工程分析
@@ -103,16 +103,16 @@
 
 ### 5.1 Scenario 1 — 10 包跨层统一业务流闭环（`7,223 us`，0 bytes leaked）
 在单一 `DebugAllocator` 下完整跑通一次企业级 FinOps Agent 请求：
-1. `@cap/agent-channel-router`：Telegram 渠道注册、Pairing 码签发与核销、入站路由。
-2. `@cap/agent-guardrail-kit`：输入安全检查 + 可逆 PII 脱敏（邮箱与 API Key 脱敏）。
-3. `@cap/agent-tenant-quota`：Pro 套餐注册、并发执行租约申请与释放。
-4. `@cap/agent-billing-ledger`：64 位微美元预授权冻结（`$0.50`）、执行后精确结算与账本哈希链校验。
-5. `@cap/agent-rate-shield`：主 Key 遭遇上游 HTTP 429 触发冷却，自动故障转移至健康备 Key。
-6. `@cap/agent-tool-cache`：Singleflight 并发合并（`CoalescedWaiter`）与 `FreshHit` 命中校验。
-7. `@cap/agent-approval-gate`：2-of-2 双人审批策略评估、CFO 与安全官双签、一次性执行凭证核销。
-8. `@cap/agent-artifact-vault`：SHA-256 CAS 内容寻址去重、Auto Zstd 存储、HMAC-SHA256 预签名验签下载、渠道出站回推。
-9. `@cap/agent-audit-trail`：敏感密钥自动脱敏与 SHA-256 审计哈希链完整校验。
-10. `@cap/agent-memory-sync`：Hot -> Cold `"AMS1"` 驱逐导出与新池无损唤醒。
+1. `@agent/channel`：Telegram 渠道注册、Pairing 码签发与核销、入站路由。
+2. `@agent/guardrail`：输入安全检查 + 可逆 PII 脱敏（邮箱与 API Key 脱敏）。
+3. `@agent/quota`：Pro 套餐注册、并发执行租约申请与释放。
+4. `@agent/billing`：64 位微美元预授权冻结（`$0.50`）、执行后精确结算与账本哈希链校验。
+5. `@agent/rateShield`：主 Key 遭遇上游 HTTP 429 触发冷却，自动故障转移至健康备 Key。
+6. `@agent/toolCache`：Singleflight 并发合并（`CoalescedWaiter`）与 `FreshHit` 命中校验。
+7. `@agent/approval`：2-of-2 双人审批策略评估、CFO 与安全官双签、一次性执行凭证核销。
+8. `@agent/artifactVault`：SHA-256 CAS 内容寻址去重、Auto Zstd 存储、HMAC-SHA256 预签名验签下载、渠道出站回推。
+9. `@agent/audit`：敏感密钥自动脱敏与 SHA-256 审计哈希链完整校验。
+10. `@agent/memorySync`：Hot -> Cold `"AMS1"` 驱逐导出与新池无损唤醒。
 
 ### 5.2 Scenario 3 — 全链路零信任安全边界回归（`3,963 us`，0 bytes leaked）
 在单一确定性测试中集中验证 6 大零信任安全防线：

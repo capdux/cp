@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-model-router
+// Comprehensive end-to-end test suite for @agent/modelRouter
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Four routing strategies (`CheapestQualified`, `LowestLatency`, `QualityFirst`,
 //      `BalancedPareto`), capability bitmask & context/output window filtering, and cached-token pricing
@@ -45,7 +45,7 @@ import {
     formatCapabilityMask,
     formatResidencyMask,
     inspectArchiveHeader,
-} from "@cap/agent-model-router";
+} from "@agent/modelRouter";
 
 fn seedMultiRegionCatalog(router: *ModelRouter): void! {
     // 1. Flagship high-quality US reasoning + vision model (expensive, moderate latency)
@@ -171,7 +171,7 @@ fn seedMultiRegionCatalog(router: *ModelRouter): void! {
 // Scenario 1: Four Routing Strategies, Capability Bitmasks & Context Window
 // ============================================================================
 
-test("1. @cap/agent-model-router — 4 routing strategies, capability/context filtering & Pareto scoring", () => {
+test("1. @agent/modelRouter — 4 routing strategies, capability/context filtering & Pareto scoring", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -309,7 +309,7 @@ test("1. @cap/agent-model-router — 4 routing strategies, capability/context fi
 // Scenario 2: Strict Data Residency Compliance, Budgets & Tenant Allow/Blocklists
 // ============================================================================
 
-test("2. @cap/agent-model-router — strict EU/Local data residency boundary, budgets & tenant allow/blocklists", () => {
+test("2. @agent/modelRouter — strict EU/Local data residency boundary, budgets & tenant allow/blocklists", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -438,7 +438,7 @@ test("2. @cap/agent-model-router — strict EU/Local data residency boundary, bu
 // Scenario 3: Dynamic Health Feedback, EMA Latency, Circuit Breaker & Failover
 // ============================================================================
 
-test("3. @cap/agent-model-router — EMA latency feedback, 3-strike circuit breaker, auto-failover & recovery", () => {
+test("3. @agent/modelRouter — EMA latency feedback, 3-strike circuit breaker, auto-failover & recovery", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -576,7 +576,7 @@ test("3. @cap/agent-model-router — EMA latency feedback, 3-strike circuit brea
 // Scenario 4: Metrics, Live Catalog Governance & Markdown Operations Report
 // ============================================================================
 
-test("4. @cap/agent-model-router — metrics rollup, live pricing/enablement & Markdown operations report", () => {
+test("4. @agent/modelRouter — metrics rollup, live pricing/enablement & Markdown operations report", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -654,7 +654,7 @@ test("4. @cap/agent-model-router — metrics rollup, live pricing/enablement & M
 // Scenario 5: RFC 8878 Zstd ("MRT1") Cold Archive, Tamper Detection & Restore
 // ============================================================================
 
-test("5. @cap/agent-model-router — MRT1 Zstd archive, single-bit tamper detection, single-tenant isolation & lossless restore", () => {
+test("5. @agent/modelRouter — MRT1 Zstd archive, single-bit tamper detection, single-tenant isolation & lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

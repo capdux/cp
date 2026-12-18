@@ -1,7 +1,0 @@
-{
-  "name": "@cap/agent-schema-guard",
-  "ver": "0.1.0",
-  "description": "Pure-CP, zero-FFI multi-tenant LLM structured-output JSON extraction & auto-repair, recursive JSON Schema validator with JSONPath diagnostics, self-healing retry prompt generator, versioned schema registry, and RFC 8878 Zstd (SCG1) cold archive engine",
-  "main": "src/index.cp",
-  "license": "MIT"
-}

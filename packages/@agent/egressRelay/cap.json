@@ -1,0 +1,7 @@
+{
+  "name": "@agent/egressRelay",
+  "ver": "0.1.0",
+  "description": "Pure-CP multi-tenant BYO-Edge LLM Egress Relay & Anti-Ban Control Plane with ChaCha20-Poly1305 AEAD binary tunnel framing, strict tenant isolation, EWMA latency & health scoring, 3-strike circuit breaker, automatic failover (EdgeNode -> ByoProxy -> DirectFallback), and Zstd-compressed relay audit logs",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

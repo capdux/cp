@@ -1,7 +1,0 @@
-{
-  "name": "@cap/agent-cron-scheduler",
-  "ver": "0.1.0",
-  "description": "Pure-CP, zero-FFI multi-tenant AI Agent proactive heartbeat, 5-field POSIX Cron wakeup & anti-thundering-herd scheduler with deterministic FNV-1a64 jitter, misfire policies, lease/concurrency control, exponential backoff retry/DLQ circuit breaker, and RFC 8878 Zstd (CRN1) state archive",
-  "main": "src/index.cp",
-  "license": "MIT"
-}

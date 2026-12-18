@@ -1,0 +1,7 @@
+{
+  "name": "@agent/approval",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent human-in-the-loop approval gate, wildcard policy router, multi-approver Quorum workflow, one-time execution grant verifier, IM Markdown approval card renderer, and RFC 8878 Zstd (APG1) hibernation archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

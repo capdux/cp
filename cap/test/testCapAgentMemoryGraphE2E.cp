@@ -4,20 +4,20 @@
 // ============================================================================
 // Exercises 7 pure-CP, zero-FFI @cap/* packages under a single
 // `std.heap.DebugAllocator(.{})` per scenario with strict 0-bytes-leaked check:
-//   1. @cap/agent-memory-graph   — Multi-tenant bi-temporal knowledge graph,
+//   1. @agent/memoryGraph   — Multi-tenant bi-temporal knowledge graph,
 //                                  assertFunctionalFact supersession, BFS
 //                                  neighborhood, shortest path, LLM context
 //                                  rendering & RFC 8878 Zstd ("MGR1") archive
-//   2. @cap/agent-rag-index      — Hybrid Okapi BM25 + Int8 quantized vector
+//   2. @agent/rag      — Hybrid Okapi BM25 + Int8 quantized vector
 //                                  RRF retrieval & ("RAG1") Zstd archive
-//   3. @cap/agent-doc-chunker    — Structure-aware Markdown chunking, citation
+//   3. @agent/docChunker    — Structure-aware Markdown chunking, citation
 //                                  verification & ("DCK1") Zstd archive
-//   4. @cap/agent-context-router — Adaptive token-budget compaction, SHA-256
+//   4. @agent/contextRouter — Adaptive token-budget compaction, SHA-256
 //                                  prefix cache planner & exact/semantic cache
-//   5. @cap/agent-session-replay — Deterministic FlightRecorder trajectory log
-//   6. @cap/agent-audit-trail    — SHA-256 tamper-evident hash chain, secret
+//   5. @agent/replay — Deterministic FlightRecorder trajectory log
+//   6. @agent/audit    — SHA-256 tamper-evident hash chain, secret
 //                                  redaction & ("AUD1") Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression &
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression &
 //                                  ("AMS1") cold frame hydration
 //
 // Scenarios:
@@ -51,7 +51,7 @@ import {
     MemoryGraphHub,
     inspectArchiveHeader as inspectMgrArchiveHeader,
     renderSubgraphContext,
-} from "@cap/agent-memory-graph";
+} from "@agent/memoryGraph";
 
 import {
     RAG_MAGIC,
@@ -61,7 +61,7 @@ import {
     RagHit,
     RagIndexHub,
     inspectArchiveHeader as inspectRagArchiveHeader,
-} from "@cap/agent-rag-index";
+} from "@agent/rag";
 
 import {
     DCK_MAGIC,
@@ -70,7 +70,7 @@ import {
     ChunkConfig as DocChunkConfig,
     DocChunkerHub,
     inspectArchiveHeader as inspectDckArchiveHeader,
-} from "@cap/agent-doc-chunker";
+} from "@agent/docChunker";
 
 import {
     MessageRole,
@@ -80,12 +80,12 @@ import {
     CachePutInput,
     ContextRouterHub,
     compactContextToBudget,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     FlightRecorder,
     GuardrailAction,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 import {
     AUD_MAGIC,
@@ -95,7 +95,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -106,7 +106,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

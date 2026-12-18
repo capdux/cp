@@ -2,23 +2,23 @@
 //
 // Exercises 7 pure-CP, zero-FFI packages in a unified omnichannel AI Agent gateway pipeline
 // under a single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-channel-router — Multi-tenant Telegram/Discord channel registry, DM Pairing
+//   1. @agent/channel — Multi-tenant Telegram/Discord channel registry, DM Pairing
 //                                  code issue/redeem, allowlist/denylist isolation, sticky
 //                                  session routing, `/reset` rotation, sliding-window dedup,
 //                                  UTF-8 + Markdown ``` code-fence smart chunking, chunked
 //                                  outbound queue, exponential backoff retry, DLQ replay &
 //                                  RFC 8878 Zstd ("CHR1") tamper-evident archive
-//   2. @cap/agent-guardrail-kit  — Prompt-injection blocking, reversible PiiMaskSession
+//   2. @agent/guardrail  — Prompt-injection blocking, reversible PiiMaskSession
 //                                  (one-way API key protection + secureZero) & output DLP
-//   3. @cap/agent-billing-ledger — 64-bit integer micro-USD double-entry ledger, holdEstimate /
+//   3. @agent/billing — 64-bit integer micro-USD double-entry ledger, holdEstimate /
 //                                  settleHold anti-overselling & "BLG1" Zstd archive
-//   4. @cap/agent-rate-shield    — Dual-dimension RPM/TPM pre-reserve, BYOK/shared routing &
+//   4. @agent/rateShield    — Dual-dimension RPM/TPM pre-reserve, BYOK/shared routing &
 //                                  post-call token reconcile
-//   5. @cap/agent-session-replay — Deterministic FlightRecorder, FNV-1a64 chain verification &
+//   5. @agent/replay — Deterministic FlightRecorder, FNV-1a64 chain verification &
 //                                  "SRP1" Zstd flight archive
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 audit hash chain, secret auto-redaction
+//   6. @agent/audit    — Tamper-evident SHA-256 audit hash chain, secret auto-redaction
 //                                  & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Multi-Tenant Telegram/Discord Inbound -> Pairing Issue/Redeem & Cross-Tenant Isolation ->
@@ -55,7 +55,7 @@ import {
     parseSlashCommand,
     chunkMessageForChannel,
     inspectArchiveHeader as inspectChrArchiveHeader,
-} from "@cap/agent-channel-router";
+} from "@agent/channel";
 
 import {
     GuardDecision,
@@ -64,7 +64,7 @@ import {
     TenantGuardPolicy,
     PiiMaskSession,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     BLG_MAGIC,
@@ -77,7 +77,7 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     PROVIDER_ANTHROPIC,
@@ -87,7 +87,7 @@ import {
     TenantLimitConfig,
     AcquireRequest,
     RateShieldHub,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 import {
     SRP_MAGIC,
@@ -96,7 +96,7 @@ import {
     GuardrailAction,
     FlightRecorder,
     inspectArchiveHeader as inspectSrpArchiveHeader,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 import {
     AUD_MAGIC,
@@ -108,7 +108,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -119,7 +119,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

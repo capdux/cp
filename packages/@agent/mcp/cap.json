@@ -1,0 +1,7 @@
+{
+  "name": "@agent/mcp",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant MCP tool catalog, shared read-only schema pool, 3-tier risk & HITL authorization gate, JSON-RPC 2.0 codec, and RFC 8878 Zstd (MCP1) tenant snapshot/restore hub for Capdux",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

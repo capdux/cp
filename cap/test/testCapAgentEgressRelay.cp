@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-egress-relay
+// End-to-end test suite for @agent/egressRelay
 // Covers:
 //   1. ChaCha20-Poly1305 AEAD tunnel frame encode/decode round-trip + tamper detection (header AAD & ciphertext -> AuthFailed)
 //   2. Strict multi-tenant isolation + region preference + EWMA latency ranking
@@ -21,7 +21,7 @@ import {
     EgressRelayHub,
     encodeEncryptedFrame,
     decodeEncryptedFrame,
-} from "@cap/agent-egress-relay";
+} from "@agent/egressRelay";
 
 fn makeSecret(seed: u8): [32]u8 {
     let out: [32]u8 = undefined;
@@ -43,7 +43,7 @@ fn makeNonce(seed: u8): [12]u8 {
     return out;
 }
 
-test("1. @cap/agent-egress-relay — ChaCha20-Poly1305 AEAD tunnel framing & AAD/ciphertext tamper rejection", () => {
+test("1. @agent/egressRelay — ChaCha20-Poly1305 AEAD tunnel framing & AAD/ciphertext tamper rejection", () => {
     const alloc = std.heap.page_allocator;
     const key = makeSecret(0x5A);
     const wrong_key = makeSecret(0xA5);
@@ -117,7 +117,7 @@ test("1. @cap/agent-egress-relay — ChaCha20-Poly1305 AEAD tunnel framing & AAD
     expect(bad_magic_err).toBe(true);
 });
 
-test("2. @cap/agent-egress-relay — Strict multi-tenant isolation, region preference & EWMA latency ranking", () => {
+test("2. @agent/egressRelay — Strict multi-tenant isolation, region preference & EWMA latency ranking", () => {
     const alloc = std.heap.page_allocator;
     let hub = EgressRelayHub.init(alloc);
     defer hub.deinit();
@@ -177,7 +177,7 @@ test("2. @cap/agent-egress-relay — Strict multi-tenant isolation, region prefe
     expect_eq(hub.tenantNodeCount("tenant-b"), 1 as usize);
 });
 
-test("3. @cap/agent-egress-relay — Capacity saturation, 3-strike circuit breaker + cooldown, stale eviction & failover chain", () => {
+test("3. @agent/egressRelay — Capacity saturation, 3-strike circuit breaker + cooldown, stale eviction & failover chain", () => {
     const alloc = std.heap.page_allocator;
     let hub = EgressRelayHub.initWithConfig(alloc, RelayConfig {
         heartbeat_stale_ms: 10_000,
@@ -257,7 +257,7 @@ test("3. @cap/agent-egress-relay — Capacity saturation, 3-strike circuit break
     expect_eq(hub.nodeCount(), 0 as usize);
 });
 
-test("4. @cap/agent-egress-relay — Zstd-compressed audit log export/import round-trip & compression ratio", () => {
+test("4. @agent/egressRelay — Zstd-compressed audit log export/import round-trip & compression ratio", () => {
     const alloc = std.heap.page_allocator;
     let hub = EgressRelayHub.init(alloc);
     defer hub.deinit();
@@ -322,7 +322,7 @@ test("4. @cap/agent-egress-relay — Zstd-compressed audit log export/import rou
     expect_eq(orig_last.timestamp_ms, rest_last.timestamp_ms);
 });
 
-test("5. @cap/agent-egress-relay — Zero-leak std.heap.DebugAllocator(.{}) RAII (~init() / deinit()) verification", () => {
+test("5. @agent/egressRelay — Zero-leak std.heap.DebugAllocator(.{}) RAII (~init() / deinit()) verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-handoff-bus
+// Comprehensive end-to-end test suite for @agent/handoff
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-tenant Agent capability directory registration, load/weight-aware
 //      capability routing, status transitions, and strict cross-tenant isolation
@@ -37,13 +37,13 @@ import {
     HandoffBusHub,
     computePayloadHash,
     inspectArchiveHeader,
-} from "@cap/agent-handoff-bus";
+} from "@agent/handoff";
 
 // ============================================================================
 // Scenario 1: Capability Directory, Best-Candidate Routing & Tenant Isolation
 // ============================================================================
 
-test("1. @cap/agent-handoff-bus — capability directory, load/weight routing & tenant isolation", () => {
+test("1. @agent/handoff — capability directory, load/weight routing & tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -165,7 +165,7 @@ test("1. @cap/agent-handoff-bus — capability directory, load/weight routing & 
 // Scenario 2: Cycle Detection, Max Hops, Lease Lifecycle & Timeout Reclamation
 // ============================================================================
 
-test("2. @cap/agent-handoff-bus — cycle detection, max hops, escalate/complete & lease reclaim", () => {
+test("2. @agent/handoff — cycle detection, max hops, escalate/complete & lease reclaim", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -268,7 +268,7 @@ test("2. @cap/agent-handoff-bus — cycle detection, max hops, escalate/complete
 // Scenario 3: Optimistic-CAS Shared Blackboard, TTL Sweep & Change History
 // ============================================================================
 
-test("3. @cap/agent-handoff-bus — optimistic-CAS blackboard, TTL sweep & history log", () => {
+test("3. @agent/handoff — optimistic-CAS blackboard, TTL sweep & history log", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -367,7 +367,7 @@ test("3. @cap/agent-handoff-bus — optimistic-CAS blackboard, TTL sweep & histo
 // Scenario 4: Weighted Consensus Voting (Majority / SuperMajority / Unanimous)
 // ============================================================================
 
-test("4. @cap/agent-handoff-bus — weighted consensus voting, anti-duplicate & deadlock", () => {
+test("4. @agent/handoff — weighted consensus voting, anti-duplicate & deadlock", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -521,7 +521,7 @@ test("4. @cap/agent-handoff-bus — weighted consensus voting, anti-duplicate & 
 // Scenario 5: RFC 8878 Zstd ("HNB1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-handoff-bus — HNB1 Zstd archive, tamper detection & lossless cold restore", () => {
+test("5. @agent/handoff — HNB1 Zstd archive, tamper detection & lossless cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

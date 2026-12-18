@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-rate-shield
+// End-to-end test suite for @agent/rateShield
 // Covers 5 comprehensive scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Dual-dimension RPM/TPM rate limiting + pre-reserve & exact reconcile (refund + overage debt)
 //   2. Multi-key weighted routing + 429/503/529 auto-cooldown failover + BYOK tenant isolation
@@ -35,13 +35,13 @@ import {
     parseRateLimitHeaders,
     computeBackoffMs,
     inspectArchiveHeader,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 // ============================================================================
 // Scenario 1: Dual-Dimension RPM/TPM + Pre-Reserve & Exact Reconcile
 // ============================================================================
 
-test("1. @cap/agent-rate-shield — RPM/TPM dual-dimension limiter & exact reconcile refund/debt", () => {
+test("1. @agent/rateShield — RPM/TPM dual-dimension limiter & exact reconcile refund/debt", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -157,7 +157,7 @@ test("1. @cap/agent-rate-shield — RPM/TPM dual-dimension limiter & exact recon
 // Scenario 2: Multi-Key Weighted Routing, 429 Failover & BYOK Isolation
 // ============================================================================
 
-test("2. @cap/agent-rate-shield — Multi-key weighted routing, 429 cooldown failover & BYOK isolation", () => {
+test("2. @agent/rateShield — Multi-key weighted routing, 429 cooldown failover & BYOK isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -282,7 +282,7 @@ test("2. @cap/agent-rate-shield — Multi-key weighted routing, 429 cooldown fai
 // Scenario 3: Rate-Limit Header Parsing & Local Watermark Calibration
 // ============================================================================
 
-test("3. @cap/agent-rate-shield — Retry-After & compound duration header parser + bucket calibration", () => {
+test("3. @agent/rateShield — Retry-After & compound duration header parser + bucket calibration", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -374,7 +374,7 @@ test("3. @cap/agent-rate-shield — Retry-After & compound duration header parse
 // Scenario 4: AIMD Concurrency, 3-State Circuit Breaker & Retry Budget Storm Guard
 // ============================================================================
 
-test("4. @cap/agent-rate-shield — AIMD contraction/recovery, 3-state circuit breaker & retry budget", () => {
+test("4. @agent/rateShield — AIMD contraction/recovery, 3-state circuit breaker & retry budget", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -523,7 +523,7 @@ test("4. @cap/agent-rate-shield — AIMD contraction/recovery, 3-state circuit b
 // Scenario 5: RFC 8878 Zstd ("RSH1") Full-State Archive, Tamper Check & Restore
 // ============================================================================
 
-test("5. @cap/agent-rate-shield — RFC 8878 Zstd (RSH1) archive compression, tamper rejection & lossless restore", () => {
+test("5. @agent/rateShield — RFC 8878 Zstd (RSH1) archive compression, tamper rejection & lossless restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

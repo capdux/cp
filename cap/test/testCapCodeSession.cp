@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/code-session
+// End-to-end test suite for @agent/codeSession
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-tenant session tree, arbitrary node forkSession & rewindTo isolation + token/cost accounting
 //   2. Token-budgeted linear history extraction (`buildLinearHistory`): System prompt preservation + recent turns
@@ -26,9 +26,9 @@ import {
     ModelSpec,
     RouteRequest,
     ModelRouter,
-} from "@cap/code-session";
+} from "@agent/codeSession";
 
-test("1. @cap/code-session — Multi-tenant session tree, forkSession & rewindTo isolation", () => {
+test("1. @agent/codeSession — Multi-tenant session tree, forkSession & rewindTo isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -154,7 +154,7 @@ test("1. @cap/code-session — Multi-tenant session tree, forkSession & rewindTo
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("2. @cap/code-session — Token-budgeted buildLinearHistory preserves System + newest turns", () => {
+test("2. @agent/codeSession — Token-budgeted buildLinearHistory preserves System + newest turns", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -221,7 +221,7 @@ test("2. @cap/code-session — Token-budgeted buildLinearHistory preserves Syste
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("3. @cap/code-session — Multi-tenant DiagnosticCache hash invalidation & severity-sorted prompt summary", () => {
+test("3. @agent/codeSession — Multi-tenant DiagnosticCache hash invalidation & severity-sorted prompt summary", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -335,7 +335,7 @@ test("3. @cap/code-session — Multi-tenant DiagnosticCache hash invalidation & 
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("4. @cap/code-session — ModelRouter capability/cost routing & 3-strike circuit breaker failover", () => {
+test("4. @agent/codeSession — ModelRouter capability/cost routing & 3-strike circuit breaker failover", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -482,7 +482,7 @@ test("4. @cap/code-session — ModelRouter capability/cost routing & 3-strike ci
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("5. @cap/code-session — Zstd CSN1 hibernation, cross-instance thaw & continued branching", () => {
+test("5. @agent/codeSession — Zstd CSN1 hibernation, cross-instance thaw & continued branching", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -504,7 +504,7 @@ test("5. @cap/code-session — Zstd CSN1 hibernation, cross-instance thaw & cont
         while (turn < 10) {
             const uid = store1.appendMessage("tenant-hib", "sess-capcode", MessageInput {
                 role: .User,
-                content: "Inspect packages/@cap/code-workspace/src/index.cp and verify TenantPathJail canonicalization & Unified Diff rollback invariants.",
+                content: "Inspect packages/@agent/codeWorkspace/src/index.cp and verify TenantPathJail canonicalization & Unified Diff rollback invariants.",
                 input_tokens: 42,
                 timestamp_ms: 50_010 + (turn as i64) * 100,
             })?;

@@ -5,19 +5,19 @@
 // feature-flag strategy governance, dual-dimension rate-shielding, micro-USD prepaid
 // billing, OTLP/JSON telemetry, SHA-256 compliance audit trail & Zstd tiered cold-hibernation
 // pipeline under a single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-model-router  — Multi-region DataResidency (EU/US/CN/APAC/Local), capability
+//   1. @agent/modelRouter  — Multi-region DataResidency (EU/US/CN/APAC/Local), capability
 //                                 bitmask filtering (`CAP_TOOL_CALL | CAP_JSON_SCHEMA`), Pareto
 //                                 vs CheapestQualified ranking, ordered fallback chain, EMA
 //                                 latency tracking, 3-state circuit breaker & "MRT1" Zstd archive
-//   2. @cap/agent-feature-flags — Deterministic sticky strategy rollout (`BalancedPareto` vs
+//   2. @agent/flags — Deterministic sticky strategy rollout (`BalancedPareto` vs
 //                                 `CheapestQualified`) with tenant targeting rules
-//   3. @cap/agent-rate-shield   — Dual-dimension RPM/TPM pre-reserve, BYOK/shared key routing,
+//   3. @agent/rateShield   — Dual-dimension RPM/TPM pre-reserve, BYOK/shared key routing,
 //                                 post-call reconcile & "RSH1" Zstd archive
-//   4. @cap/agent-billing-ledger— 64-bit integer micro-USD prepaid ledger, `holdEstimate` /
+//   4. @agent/billing— 64-bit integer micro-USD prepaid ledger, `holdEstimate` /
 //                                 `settleHold` anti-overselling & "BLG1" Zstd archive
-//   5. @cap/agent-telemetry-hub — LlmCall span recording & OTLP/JSON (`resourceSpans`) export
-//   6. @cap/agent-audit-trail   — Tamper-evident SHA-256 compliance hash chain & "AUD1" archive
-//   7. @cap/agent-memory-sync   — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   5. @agent/telemetry — LlmCall span recording & OTLP/JSON (`resourceSpans`) export
+//   6. @agent/audit   — Tamper-evident SHA-256 compliance hash chain & "AUD1" archive
+//   7. @agent/memorySync   — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. FeatureFlagEngine strategy rollout (`BalancedPareto` vs `CheapestQualified`) ->
@@ -60,7 +60,7 @@ import {
     OutcomeInput,
     ModelRouter,
     inspectArchiveHeader as inspectMrtArchiveHeader,
-} from "@cap/agent-model-router";
+} from "@agent/modelRouter";
 
 import {
     BPS_SCALE as FFL_BPS_SCALE,
@@ -72,7 +72,7 @@ import {
     TargetingRuleInput,
     FlagDefinitionInput,
     FeatureFlagEngine,
-} from "@cap/agent-feature-flags";
+} from "@agent/flags";
 
 import {
     RSH_MAGIC,
@@ -85,7 +85,7 @@ import {
     AcquireRequest,
     RateShieldHub,
     inspectArchiveHeader as inspectRshArchiveHeader,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 import {
     BLG_MAGIC,
@@ -99,14 +99,14 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     SpanKind,
     SpanStatus,
     SpanInput,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -117,7 +117,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -128,7 +128,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

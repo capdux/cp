@@ -1,10 +1,10 @@
 // Full-Stack Multi-Tenant E2E Integration & Acceptance Test Suite (Batch 72a)
 // Unifies all three Capdux Agent pillars + billing ledger under a single
 // `std.heap.DebugAllocator(.{})` per scenario with strict 0-byte leak verification:
-//   - @cap/harness-orchestrator (DAG Fan-Out, Critique/Verify, HITL, Budget Breaker, "HRN1" Zstd)
-//   - @cap/code-workspace       (Tenant Path Jail, Atomic Unified Diff Patch, "CWK1" Zstd)
-//   - @cap/agent-memory-sync    (Hot/Warm/Cold Tiered Memory Pool, "AMS1" Zstd Cold Archive)
-//   - @cap/usage-ledger         (Deterministic 128-bit micro-USD Multi-Tenant Cost Ledger)
+//   - @agent/harness (DAG Fan-Out, Critique/Verify, HITL, Budget Breaker, "HRN1" Zstd)
+//   - @agent/codeWorkspace       (Tenant Path Jail, Atomic Unified Diff Patch, "CWK1" Zstd)
+//   - @agent/memorySync    (Hot/Warm/Cold Tiered Memory Pool, "AMS1" Zstd Cold Archive)
+//   - @agent/usageLedger         (Deterministic 128-bit micro-USD Multi-Tenant Cost Ledger)
 //
 // Scenarios:
 //   1. Multi-Tenant DAG Fan-Out Autonomous Coding + Critique Revise Loop + Cost Ledger Rollup
@@ -25,12 +25,12 @@ import {
     TaskNodeSpec,
     HarnessOrchestrator,
     inspectCheckpointHeader,
-} from "@cap/harness-orchestrator";
+} from "@agent/harness";
 
 import {
     SNAPSHOT_MAGIC,
     CodeWorkspaceHub,
-} from "@cap/code-workspace";
+} from "@agent/codeWorkspace";
 
 import {
     AMS_MAGIC,
@@ -40,12 +40,12 @@ import {
     PoolConfig,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 import {
     ModelPrice,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
 fn recordStepCost(
     ledger: *UsageLedger,

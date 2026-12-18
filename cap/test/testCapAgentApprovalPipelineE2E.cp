@@ -2,18 +2,18 @@
 //
 // Exercises 7 pure-CP, zero-FFI packages in a unified high-risk AI Agent approval & execution
 // pipeline under a single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-approval-gate  — Wildcard policy router (AutoAllow/AutoDeny/RequireApproval),
+//   1. @agent/approval  — Wildcard policy router (AutoAllow/AutoDeny/RequireApproval),
 //                                  2-of-3 Quorum voting, anti-self-approval, role authorization,
 //                                  anti-duplicate vote, single-veto rejection, expiry sweep,
 //                                  one-time execution grant verification & "APG1" Zstd archive
-//   2. @cap/agent-channel-router — Multi-tenant Slack & Telegram channel registration, chunked
+//   2. @agent/channel — Multi-tenant Slack & Telegram channel registration, chunked
 //                                  Markdown approval card outbound delivery & "CHR1" Zstd archive
-//   3. @cap/agent-guardrail-kit  — Pre-approval LLM prompt-injection & high-risk guardrail scan
-//   4. @cap/code-workspace       — TenantPathJail traversal defense & atomic SEARCH/REPLACE patch
-//   5. @cap/agent-session-replay — Deterministic FlightRecorder trajectory & "SRP1" Zstd archive
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction &
+//   3. @agent/guardrail  — Pre-approval LLM prompt-injection & high-risk guardrail scan
+//   4. @agent/codeWorkspace       — TenantPathJail traversal defense & atomic SEARCH/REPLACE patch
+//   5. @agent/replay — Deterministic FlightRecorder trajectory & "SRP1" Zstd archive
+//   6. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction &
 //                                  "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. CapCode High-Risk Patch/Release -> GuardrailHub Scan -> ApprovalGateHub RequireApproval
@@ -48,7 +48,7 @@ import {
     ApprovalGateHub,
     computePayloadHash,
     inspectArchiveHeader as inspectApgArchiveHeader,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 import {
     CHR_MAGIC,
@@ -61,20 +61,20 @@ import {
     OutboundMessageInput,
     ChannelRouterHub,
     inspectArchiveHeader as inspectChrArchiveHeader,
-} from "@cap/agent-channel-router";
+} from "@agent/channel";
 
 import {
     GuardDecision,
     GuardrailConfig,
     TenantGuardPolicy,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     WorkspaceError,
     TenantQuota,
     CodeWorkspaceHub,
-} from "@cap/code-workspace";
+} from "@agent/codeWorkspace";
 
 import {
     SRP_MAGIC,
@@ -83,7 +83,7 @@ import {
     GuardrailAction,
     FlightRecorder,
     inspectArchiveHeader as inspectSrpArchiveHeader,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 import {
     AUD_MAGIC,
@@ -94,7 +94,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -105,7 +105,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

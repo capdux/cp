@@ -4,17 +4,17 @@
 // least-privilege agent delegation, secrets brokering, MCP tool governance, safety guardrail,
 // HITL Quorum escalation, tamper-evident audit & tiered cold-hibernation pipeline under a
 // single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-rbac-policy    — Hierarchical RBAC (`Owner > Admin > Dev > Viewer`), ABAC
+//   1. @agent/rbac    — Hierarchical RBAC (`Owner > Admin > Dev > Viewer`), ABAC
 //                                  `ExplicitDeny` precedence, least-privilege time-bounded agent
 //                                  delegation, escalation prevention, cascading revocation & "RBP1"
-//   2. @cap/agent-approval-gate  — 2-of-2 Quorum HITL escalation for high-risk actions, anti-self-
+//   2. @agent/approval  — 2-of-2 Quorum HITL escalation for high-risk actions, anti-self-
 //                                  approval, one-time payload-bound grants & "APG1" Zstd archive
-//   3. @cap/agent-secrets-broker — HKDF-SHA256 + ChaCha20-Poly1305 envelope vault & least-privilege
+//   3. @agent/secrets — HKDF-SHA256 + ChaCha20-Poly1305 envelope vault & least-privilege
 //                                  scoped HMAC-SHA256 capability tokens
-//   4. @cap/agent-mcp-hub        — Multi-tenant MCP server/tool registry, risk policy auth & "MCP1"
-//   5. @cap/agent-guardrail-kit  — Input injection scoring & output DLP/canary verification
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 audit hash chain, redaction & "AUD1"
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   4. @agent/mcp        — Multi-tenant MCP server/tool registry, risk policy auth & "MCP1"
+//   5. @agent/guardrail  — Input injection scoring & output DLP/canary verification
+//   6. @agent/audit    — Tamper-evident SHA-256 audit hash chain, redaction & "AUD1"
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Human `Dev` issues strict-subset 5-min delegated grant (`workspace:read`, `tool:run_tests`)
@@ -53,7 +53,7 @@ import {
     DelegatedActionRequest,
     RbacPolicyEngine,
     inspectArchiveHeader as inspectRbpArchiveHeader,
-} from "@cap/agent-rbac-policy";
+} from "@agent/rbac";
 
 import {
     APG_MAGIC,
@@ -69,7 +69,7 @@ import {
     ApprovalGateHub,
     computePayloadHash,
     inspectArchiveHeader as inspectApgArchiveHeader,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 import {
     SCOPE_SECRET_READ,
@@ -78,7 +78,7 @@ import {
     SecretsBrokerConfig,
     IssueTokenRequest,
     SecretsBroker,
-} from "@cap/agent-secrets-broker";
+} from "@agent/secrets";
 
 import {
     MCP_MAGIC,
@@ -91,7 +91,7 @@ import {
     TenantRiskPolicy,
     McpHub,
     inspectSnapshotHeader as inspectMcpSnapshotHeader,
-} from "@cap/agent-mcp-hub";
+} from "@agent/mcp";
 
 import {
     GuardDecision,
@@ -99,7 +99,7 @@ import {
     GuardrailConfig,
     TenantGuardPolicy,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     AUD_MAGIC,
@@ -112,7 +112,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -123,7 +123,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

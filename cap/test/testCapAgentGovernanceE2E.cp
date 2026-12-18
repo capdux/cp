@@ -1,13 +1,13 @@
 // Enterprise Multi-Tenant Agent Security Governance E2E Integration Test (Batch 75a)
 // Exercises 5 pure-CP, zero-FFI packages in a single unified workflow under
 // `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-mcp-hub       — Shared read-only tool schema pool, 3-tier risk & HITL gate,
+//   1. @agent/mcp       — Shared read-only tool schema pool, 3-tier risk & HITL gate,
 //                                 JSON-RPC 2.0 codec, and RFC 8878 Zstd ("MCP1") snapshot
-//   2. @cap/agent-audit-trail   — Tamper-evident SHA-256 hash chain, automatic secret redaction,
+//   2. @agent/audit   — Tamper-evident SHA-256 hash chain, automatic secret redaction,
 //                                 and RFC 8878 Zstd ("AUD1") compliance archive
-//   3. @cap/harness-orchestrator— Multi-tenant DAG planning, fan-out, Critique & Verify loop
-//   4. @cap/usage-ledger        — Integer micro-USD multi-tenant billing & monthly budget guard
-//   5. @cap/agent-memory-sync   — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   3. @agent/harness— Multi-tenant DAG planning, fan-out, Critique & Verify loop
+//   4. @agent/usageLedger        — Integer micro-USD multi-tenant billing & monthly budget guard
+//   5. @agent/memorySync   — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. MCP Risk Gate + JSON-RPC 2.0 Tenant Isolation + Auto-Redacted SHA-256 Audit Chain
@@ -30,7 +30,7 @@ import {
     encodeJsonRpcError,
     parseToolCallRequest,
     inspectSnapshotHeader,
-} from "@cap/agent-mcp-hub";
+} from "@agent/mcp";
 
 import {
     AUD_MAGIC,
@@ -42,7 +42,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     RunStatus,
@@ -52,13 +52,13 @@ import {
     UsageDelta,
     TaskNodeSpec,
     HarnessOrchestrator,
-} from "@cap/harness-orchestrator";
+} from "@agent/harness";
 
 import {
     UsageLedgerError,
     ModelPrice,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
 import {
     AMS_MAGIC,
@@ -69,7 +69,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

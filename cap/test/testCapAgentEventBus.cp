@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-event-bus
+// Comprehensive end-to-end test suite for @agent/eventBus
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. AMQP/NATS wildcard topic matching (exact, `*` single-segment, `#` multi-segment,
 //      edge combinations & invalid topic/pattern rejection) + strict cross-tenant isolation
@@ -30,13 +30,13 @@ import {
     matchTopicPattern,
     computeFnv1a64,
     inspectArchiveHeader,
-} from "@cap/agent-event-bus";
+} from "@agent/eventBus";
 
 // ============================================================================
 // Scenario 1: AMQP/NATS Wildcard Topic Matching & Cross-Tenant Strict Isolation
 // ============================================================================
 
-test("1. @cap/agent-event-bus — AMQP/NATS wildcard matching, invalid topic rejection & cross-tenant isolation", () => {
+test("1. @agent/eventBus — AMQP/NATS wildcard matching, invalid topic rejection & cross-tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -134,7 +134,7 @@ test("1. @cap/agent-event-bus — AMQP/NATS wildcard matching, invalid topic rej
 // Scenario 2: Independent Consumer Groups, Idempotency Dedup & Seek Replay
 // ============================================================================
 
-test("2. @cap/agent-event-bus — independent consumer groups, idempotency dedup & seekGroupOffset replay", () => {
+test("2. @agent/eventBus — independent consumer groups, idempotency dedup & seekGroupOffset replay", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -246,7 +246,7 @@ test("2. @cap/agent-event-bus — independent consumer groups, idempotency dedup
 // Scenario 3: Backpressure Guards (TenantQueueFull) & Safe Log Compaction
 // ============================================================================
 
-test("3. @cap/agent-event-bus — backpressure TenantQueueFull, compactAcknowledged & memory reclamation", () => {
+test("3. @agent/eventBus — backpressure TenantQueueFull, compactAcknowledged & memory reclamation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -341,7 +341,7 @@ test("3. @cap/agent-event-bus — backpressure TenantQueueFull, compactAcknowled
 // Scenario 4: Dead-Letter Queue (nackToDlq / replayDeadLetter) & Markdown Report
 // ============================================================================
 
-test("4. @cap/agent-event-bus — nackToDlq, listDeadLetters, replayDeadLetter & Markdown report", () => {
+test("4. @agent/eventBus — nackToDlq, listDeadLetters, replayDeadLetter & Markdown report", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -432,7 +432,7 @@ test("4. @cap/agent-event-bus — nackToDlq, listDeadLetters, replayDeadLetter &
 // Scenario 5: RFC 8878 Zstd ("EVB1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-event-bus — EVB1 Zstd archive, single-bit tamper detection & lossless cold restore", () => {
+test("5. @agent/eventBus — EVB1 Zstd archive, single-bit tamper detection & lossless cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

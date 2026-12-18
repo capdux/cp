@@ -2,19 +2,19 @@
 //
 // Exercises 7 pure-CP, zero-FFI packages in a unified commercial SaaS billing pipeline
 // under a single `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-billing-ledger — 64-bit integer micro-USD double-entry prepaid ledger,
+//   1. @agent/billing — 64-bit integer micro-USD double-entry prepaid ledger,
 //                                  Prompt Cache 90% discount PricingCatalog, holdEstimate /
 //                                  settleHold anti-overselling, LowBalance/OverdraftActive/
 //                                  CreditExhausted alerts, partial refunds, FNV-1a64 chain
 //                                  verification, Markdown/JSON invoicing & "BLG1" Zstd archive
-//   2. @cap/agent-context-router — SHA-256 PrefixCachePlanner & multi-turn prefix cache reuse
-//   3. @cap/agent-rate-shield    — Dual-dimension RPM/TPM pre-reserve, BYOK/shared routing,
+//   2. @agent/contextRouter — SHA-256 PrefixCachePlanner & multi-turn prefix cache reuse
+//   3. @agent/rateShield    — Dual-dimension RPM/TPM pre-reserve, BYOK/shared routing,
 //                                  post-call reconcile & "RSH1" Zstd archive
-//   4. @cap/agent-tenant-quota   — 5D multi-tenant admission gate, cost metering & "QTA1" archive
-//   5. @cap/agent-webhook-sink   — SSRF-hardened outbound webhook & HMAC-SHA256 replay-proof sign
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 financial audit chain, secret
+//   4. @agent/quota   — 5D multi-tenant admission gate, cost metering & "QTA1" archive
+//   5. @agent/webhook   — SSRF-hardened outbound webhook & HMAC-SHA256 replay-proof sign
+//   6. @agent/audit    — Tamper-evident SHA-256 financial audit chain, secret
 //                                  auto-redaction & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Multi-Tenant Top-Up & Idempotency -> TenantQuotaHub Admission -> ContextRouter Prefix-Cache
@@ -43,13 +43,13 @@ import {
     renderInvoiceMarkdown,
     exportInvoiceJson,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     MessageRole,
     ChatMessage,
     PrefixCachePlanner,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     RSH_MAGIC,
@@ -61,7 +61,7 @@ import {
     AcquireRequest,
     RateShieldHub,
     inspectArchiveHeader as inspectRshArchiveHeader,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 import {
     QTA_MAGIC,
@@ -70,14 +70,14 @@ import {
     LeaseAcquireOptions,
     TenantQuotaHub,
     inspectArchiveHeader as inspectQtaArchiveHeader,
-} from "@cap/agent-tenant-quota";
+} from "@agent/quota";
 
 import {
     WebhookError,
     EndpointConfig,
     WebhookSinkHub,
     verifyWebhookSignature,
-} from "@cap/agent-webhook-sink";
+} from "@agent/webhook";
 
 import {
     AUD_MAGIC,
@@ -89,7 +89,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -100,7 +100,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

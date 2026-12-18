@@ -1,13 +1,13 @@
 // Enterprise Multi-Tenant Agent Prompt Release Gate, Auto-Rollback & Audit E2E Test (Batch 80a)
 // Exercises 4 pure-CP, zero-FFI packages in a single unified release-gate pipeline under
 // `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-eval-suite      — Multi-tenant benchmark suites, unbiased Codex/HumanEval Pass@k,
+//   1. @agent/eval      — Multi-tenant benchmark suites, unbiased Codex/HumanEval Pass@k,
 //                                   trajectory assertions, regression gate, Markdown scorecard, "EVL1"
-//   2. @cap/agent-prompt-registry — Immutable prompt version chain, tag promotion & stack rollback,
+//   2. @agent/promptRegistry — Immutable prompt version chain, tag promotion & stack rollback,
 //                                   deterministic A/B canary routing, and "PRM1" archive
-//   3. @cap/agent-audit-trail     — Tamper-evident SHA-256 hash chain, automatic secret redaction,
+//   3. @agent/audit     — Tamper-evident SHA-256 hash chain, automatic secret redaction,
 //                                   and "AUD1" compliance archive
-//   4. @cap/agent-memory-sync     — Hot -> Warm -> Cold tiered Zstd compression & "AMS1" cold hydration
+//   4. @agent/memorySync     — Hot -> Warm -> Cold tiered Zstd compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Canary Prompt Online Eval + BlockRelease Auto-Rollback + SHA-256 Audit Chain
@@ -33,7 +33,7 @@ import {
     inspectArchiveHeader as inspectEvalArchiveHeader,
     exportMarkdownScorecard,
     EvalSuiteHub,
-} from "@cap/agent-eval-suite";
+} from "@agent/eval";
 
 import {
     PRM_MAGIC,
@@ -44,7 +44,7 @@ import {
     renderTemplate,
     inspectArchiveHeader as inspectPromptArchiveHeader,
     PromptRegistry,
-} from "@cap/agent-prompt-registry";
+} from "@agent/promptRegistry";
 
 import {
     AUD_MAGIC,
@@ -54,7 +54,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAuditArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -63,7 +63,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-feature-flags
+// Comprehensive end-to-end test suite for @agent/flags
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. 1,000-tenant deterministic FNV-1a64 + SplitMix64 sticky bucketing (50/30/20 split)
 //      and monotonic progressive rollout expansion (1% -> 10% -> 50% -> 100%) without drift
@@ -38,13 +38,13 @@ import {
     computeBucketBps,
     computeFnv1a64,
     inspectArchiveHeader,
-} from "@cap/agent-feature-flags";
+} from "@agent/flags";
 
 // ============================================================================
 // Scenario 1: 1,000-Tenant Deterministic FNV-1a64 Bucketing & Monotonic Rollout
 // ============================================================================
 
-test("1. @cap/agent-feature-flags — 1000-tenant 50/30/20 sticky bucketing & monotonic rollout", () => {
+test("1. @agent/flags — 1000-tenant 50/30/20 sticky bucketing & monotonic rollout", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -185,7 +185,7 @@ test("1. @cap/agent-feature-flags — 1000-tenant 50/30/20 sticky bucketing & mo
 // Scenario 2: Hierarchical Targeting Rules & Strict Precedence Chain
 // ============================================================================
 
-test("2. @cap/agent-feature-flags — targeting rules & strict evaluation precedence", () => {
+test("2. @agent/flags — targeting rules & strict evaluation precedence", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -368,7 +368,7 @@ test("2. @cap/agent-feature-flags — targeting rules & strict evaluation preced
 // Scenario 3: Prerequisite Flag Chains & Cycle Guard (`CyclicPrerequisite`)
 // ============================================================================
 
-test("3. @cap/agent-feature-flags — prerequisite chains & cyclic dependency guard", () => {
+test("3. @agent/flags — prerequisite chains & cyclic dependency guard", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -475,7 +475,7 @@ test("3. @cap/agent-feature-flags — prerequisite chains & cyclic dependency gu
 // Scenario 4: Emergency Kill-Switch, Restore, Telemetry & Markdown Report
 // ============================================================================
 
-test("4. @cap/agent-feature-flags — emergency kill-switch, restore & Markdown ops report", () => {
+test("4. @agent/flags — emergency kill-switch, restore & Markdown ops report", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -577,7 +577,7 @@ test("4. @cap/agent-feature-flags — emergency kill-switch, restore & Markdown 
 // Scenario 5: RFC 8878 Zstd ("FFL1") Archive, Tamper Check & Lossless Restore
 // ============================================================================
 
-test("5. @cap/agent-feature-flags — FFL1 Zstd archive, single-bit tamper & cold restore", () => {
+test("5. @agent/flags — FFL1 Zstd archive, single-bit tamper & cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

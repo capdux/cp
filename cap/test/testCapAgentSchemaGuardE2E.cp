@@ -4,17 +4,17 @@
 // schema validation, safety guardrail, MCP tool authorization, flight recording,
 // billing ledger, SHA-256 audit trail & tiered cold-hibernation pipeline under a single
 // `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-schema-guard   — Dirty LLM JSON extraction/auto-repair (Markdown fences,
+//   1. @agent/schemaGuard   — Dirty LLM JSON extraction/auto-repair (Markdown fences,
 //                                  chatter, trailing commas, single quotes, truncated `}`),
 //                                  recursive JSON Schema validation with JSONPath diagnostics,
 //                                  `renderRepairPrompt` self-healing retry prompt, multi-tenant
 //                                  versioned `SchemaGuardHub`, and RFC 8878 Zstd ("SCG1") archive
-//   2. @cap/agent-mcp-hub        — Multi-tenant MCP server/tool registry, risk policy auth & "MCP1"
-//   3. @cap/agent-guardrail-kit  — Input injection scoring & output DLP/canary scanning
-//   4. @cap/agent-session-replay — Deterministic FlightRecorder hash-chained trajectory & "SRP1"
-//   5. @cap/agent-billing-ledger — 64-bit integer micro-USD double-entry token & tool metering
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 audit hash chain, redaction & "AUD1"
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   2. @agent/mcp        — Multi-tenant MCP server/tool registry, risk policy auth & "MCP1"
+//   3. @agent/guardrail  — Input injection scoring & output DLP/canary scanning
+//   4. @agent/replay — Deterministic FlightRecorder hash-chained trajectory & "SRP1"
+//   5. @agent/billing — 64-bit integer micro-USD double-entry token & tool metering
+//   6. @agent/audit    — Tamper-evident SHA-256 audit hash chain, redaction & "AUD1"
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Dirty LLM tool-call output (Markdown fence + chatter + trailing commas + single quotes +
@@ -48,7 +48,7 @@ import {
     renderRepairPrompt,
     inspectArchiveHeader as inspectScgArchiveHeader,
     computeFnv1a64,
-} from "@cap/agent-schema-guard";
+} from "@agent/schemaGuard";
 
 import {
     MCP_MAGIC,
@@ -61,7 +61,7 @@ import {
     TenantRiskPolicy,
     McpHub,
     inspectSnapshotHeader as inspectMcpSnapshotHeader,
-} from "@cap/agent-mcp-hub";
+} from "@agent/mcp";
 
 import {
     GuardDecision,
@@ -69,7 +69,7 @@ import {
     GuardrailConfig,
     TenantGuardPolicy,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     SRP_MAGIC,
@@ -77,7 +77,7 @@ import {
     GuardrailAction,
     FlightRecorder,
     inspectArchiveHeader as inspectSrpArchiveHeader,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 import {
     MICRO_USD_PER_USD,
@@ -86,7 +86,7 @@ import {
     TokenUsageInput,
     TenantAccountConfig,
     BillingLedgerHub,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     AUD_MAGIC,
@@ -98,7 +98,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -109,7 +109,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;
@@ -212,7 +212,7 @@ test("Scenario 1: Dirty LLM AutoRepair + GuardrailHub + McpHub + FlightRecorder 
             "  'plan_id': 'plan-126a-01',\n" ++
             "  'dry_run': False,\n" ++
             "  'steps': [\n" ++
-            "    { 'action': 'search', 'target': 'packages/@cap/agent-schema-guard', },\n" ++
+            "    { 'action': 'search', 'target': 'packages/@agent/schemaGuard', },\n" ++
             "    { 'action': 'read', 'target': 'src/index.cp', },\n" ++
             "  ],\n" ++
             "}\n" ++
@@ -278,7 +278,7 @@ test("Scenario 1: Dirty LLM AutoRepair + GuardrailHub + McpHub + FlightRecorder 
             custom_blocked_terms: &blocked_terms,
         })?;
 
-        const user_prompt = "Search @cap/agent-schema-guard source files and inspect the test suite.";
+        const user_prompt = "Search @agent/schemaGuard source files and inspect the test suite.";
         let in_scan = guard.inspectInput(alloc, tenant, user_prompt)?;
         defer in_scan.deinit();
         expect(in_scan.decision == GuardDecision.Allow);
@@ -370,7 +370,7 @@ test("Scenario 1: Dirty LLM AutoRepair + GuardrailHub + McpHub + FlightRecorder 
             t0_u64 + 45,
             tc1_seq,
             "repo_search",
-            "{\"hits\":2,\"files\":[\"packages/@cap/agent-schema-guard/src/index.cp\"]}",
+            "{\"hits\":2,\"files\":[\"packages/@agent/schemaGuard/src/index.cp\"]}",
             23,
             false,
             3_000,

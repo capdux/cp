@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-approval-gate
+// Comprehensive end-to-end test suite for @agent/approval
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Wildcard & priority policy routing (`AutoAllow` / `AutoDeny` / `RequireApproval`),
 //      tie-break safety precedence, rule enable/disable, and strict tenant isolation
@@ -36,13 +36,13 @@ import {
     computePayloadHash,
     inspectArchiveHeader,
     renderApprovalCardMarkdown,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 // ============================================================================
 // Scenario 1: Policy Priority, Wildcard Matching & Multi-Tenant Isolation
 // ============================================================================
 
-test("1. @cap/agent-approval-gate — wildcard policy routing, priority precedence & tenant isolation", () => {
+test("1. @agent/approval — wildcard policy routing, priority precedence & tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -191,7 +191,7 @@ test("1. @cap/agent-approval-gate — wildcard policy routing, priority preceden
 // Scenario 2: 1-of-N & 2-of-3 Quorum, Anti-Duplicate, Anti-Self & Veto
 // ============================================================================
 
-test("2. @cap/agent-approval-gate — 1-of-N & 2-of-3 Quorum, DuplicateVote, SelfApprovalForbidden, Role Auth & Veto", () => {
+test("2. @agent/approval — 1-of-N & 2-of-3 Quorum, DuplicateVote, SelfApprovalForbidden, Role Auth & Veto", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -327,7 +327,7 @@ test("2. @cap/agent-approval-gate — 1-of-N & 2-of-3 Quorum, DuplicateVote, Sel
 // Scenario 3: Idempotency, TTL Expiry, Cancellation & One-Time Grant Security
 // ============================================================================
 
-test("3. @cap/agent-approval-gate — idempotency, TTL expiry, cancelTicket & one-time execution grant tamper/replay defense", () => {
+test("3. @agent/approval — idempotency, TTL expiry, cancelTicket & one-time execution grant tamper/replay defense", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -499,7 +499,7 @@ test("3. @cap/agent-approval-gate — idempotency, TTL expiry, cancelTicket & on
 // Scenario 4: Structured IM / WebChat Markdown Approval Card Rendering
 // ============================================================================
 
-test("4. @cap/agent-approval-gate — structured Markdown approval card rendering", () => {
+test("4. @agent/approval — structured Markdown approval card rendering", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -573,7 +573,7 @@ test("4. @cap/agent-approval-gate — structured Markdown approval card renderin
 // Scenario 5: RFC 8878 Zstd ("APG1") Hibernation Archive & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-approval-gate — APG1 Zstd hibernation archive, tamper detection, tenant export & lossless cold restore", () => {
+test("5. @agent/approval — APG1 Zstd hibernation archive, tamper detection, tenant export & lossless cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;

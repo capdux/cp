@@ -21,23 +21,23 @@
   "name": "my-cp-agent",
   "version": "0.1.0",
   "dependencies": {
-    "@cap/agent-sdk": "0.1.0",
-    "@cap/agent-cron-scheduler": "0.1.0",
-    "@cap/agent-channel-router": "0.1.0",
-    "@cap/agent-handoff-bus": "0.1.0",
-    "@cap/agent-approval-gate": "0.1.0",
-    "@cap/code-workspace": "0.1.0",
-    "@cap/agent-browser-kit": "0.1.0",
-    "@cap/agent-doc-chunker": "0.1.0",
-    "@cap/agent-memory-graph": "0.1.0",
-    "@cap/agent-state-machine": "0.1.0"
+    "@agent/sdk": "0.1.0",
+    "@agent/cron": "0.1.0",
+    "@agent/channel": "0.1.0",
+    "@agent/handoff": "0.1.0",
+    "@agent/approval": "0.1.0",
+    "@agent/codeWorkspace": "0.1.0",
+    "@agent/browser": "0.1.0",
+    "@agent/docChunker": "0.1.0",
+    "@agent/memoryGraph": "0.1.0",
+    "@agent/saga": "0.1.0"
   }
 }
 ```
 
 ---
 
-## 1. 5 分钟本地独立多租户 Agent（`@cap/agent-sdk`）
+## 1. 5 分钟本地独立多租户 Agent（`@agent/sdk`）
 
 `AgentPlatformRuntime` 是顶层统一门面，单次导入即可一键编排 8 大核心引擎（`channel-router`、`guardrail-kit`、`tenant-quota`、`billing-ledger`、`rate-shield`、`tool-cache`、`audit-trail`、`memory-sync`）。一次 `executeAgentTurn` 调用透明完成 PII 可逆脱敏/还原、配额准入、Singleflight 工具缓存（二次命中零费用）、精确微美元结算与 SHA-256 防篡改审计。
 
@@ -48,7 +48,7 @@ import {
     TenantProvisionInput,
     AgentTurnInput,
     AgentPlatformRuntime,
-} from "@cap/agent-sdk";
+} from "@agent/sdk";
 
 pub fn runQuickstartAgent(alloc: std.mem.Allocator): void! {
     let rt = AgentPlatformRuntime.init(alloc)?;
@@ -129,7 +129,7 @@ import {
     SDK_MAGIC,
     AgentPlatformRuntime,
     inspectBundleHeader,
-} from "@cap/agent-sdk";
+} from "@agent/sdk";
 
 pub fn hibernateAndWakeTenant(
     alloc: std.mem.Allocator,
@@ -163,14 +163,14 @@ pub fn hibernateAndWakeTenant(
 
 ---
 
-## 3. CapClaw 全渠道主动晨报 Bot（`@cap/agent-cron-scheduler` + `@cap/agent-channel-router`）
+## 3. CapClaw 全渠道主动晨报 Bot（`@agent/cron` + `@agent/channel`）
 
-当万级租户同时订阅 `0 9 * * *` 主动晨报时，`@cap/agent-cron-scheduler` 通过 FNV-1a64 + SplitMix64 确定性防惊群抖动将唤醒均匀打散，配合排他执行租约与 `CoalesceOne` 离线补发；`@cap/agent-channel-router` 自动按 Telegram（4096B）/ Discord（2000B）上限执行 UTF-8 中文与 Markdown ```` ``` ```` 代码围栏感知智能分块推送：
+当万级租户同时订阅 `0 9 * * *` 主动晨报时，`@agent/cron` 通过 FNV-1a64 + SplitMix64 确定性防惊群抖动将唤醒均匀打散，配合排他执行租约与 `CoalesceOne` 离线补发；`@agent/channel` 自动按 Telegram（4096B）/ Discord（2000B）上限执行 UTF-8 中文与 Markdown ```` ``` ```` 代码围栏感知智能分块推送：
 
 ```cp
 const std = @import("std");
-import { CronJobConfig, CronSchedulerHub } from "@cap/agent-cron-scheduler";
-import { ChannelEndpointConfig, OutboundMessageInput, ChannelRouterHub } from "@cap/agent-channel-router";
+import { CronJobConfig, CronSchedulerHub } from "@agent/cron";
+import { ChannelEndpointConfig, OutboundMessageInput, ChannelRouterHub } from "@agent/channel";
 
 pub fn runProactiveMorningBriefing(alloc: std.mem.Allocator, now_ms: i64): void! {
     let cron = CronSchedulerHub.init(alloc);
@@ -230,7 +230,7 @@ pub fn runProactiveMorningBriefing(alloc: std.mem.Allocator, now_ms: i64): void!
 
 ---
 
-## 4. CapCode 多智能体编程蜂群（`@cap/agent-handoff-bus` + `@cap/agent-approval-gate` + `@cap/code-workspace`）
+## 4. CapCode 多智能体编程蜂群（`@agent/handoff` + `@agent/approval` + `@agent/codeWorkspace`）
 
 串联 `Planner -> Coder -> Reviewer` 编程蜂群：使用防环能力交接总线与乐观锁 CAS 共享黑板协作产出补丁，经 **2-of-3 Quorum 人工审批门禁**签发一次性载荷绑定授权令牌（`apg_grant_*`），最终在 `TenantPathJail` 路径沙箱内原子应用 `SEARCH/REPLACE` 补丁：
 
@@ -241,14 +241,14 @@ import {
     BlackboardPutInput,
     HandoffRequestInput,
     HandoffBusHub,
-} from "@cap/agent-handoff-bus";
+} from "@agent/handoff";
 import {
     PolicyRuleInput,
     ApprovalRequestInput,
     ConsumeGrantInput,
     ApprovalGateHub,
-} from "@cap/agent-approval-gate";
-import { TenantQuota, CodeWorkspaceHub } from "@cap/code-workspace";
+} from "@agent/approval";
+import { TenantQuota, CodeWorkspaceHub } from "@agent/codeWorkspace";
 
 pub fn runCodingSwarmWithQuorumGate(alloc: std.mem.Allocator, now_ms: i64): void! {
     const tenant = "tenant-capcode";
@@ -324,7 +324,7 @@ pub fn runCodingSwarmWithQuorumGate(alloc: std.mem.Allocator, now_ms: i64): void
 
 ---
 
-## 5. CapSurf 浏览器智能体（`@cap/agent-browser-kit`）
+## 5. CapSurf 浏览器智能体（`@agent/browser`）
 
 使用 `BrowserSessionHub` 构建零信任浏览器智能体：开启通配符域名白名单与抗 SSRF / 高危协议拦截（拦截 `169.254.169.254`、`[::ffff:169.254.169.254]`、`file://`），通过 `ingestDomSnapshot` 将冗余 SPA DOM 极速压降 **≥85%**（`reduction_bps >= 8_500`）并自动剔除 `display:none` / `aria-hidden` 隐藏提示词注入，最后按编号索引安全执行 `resolveElementRef` 与 `executeAction`：
 
@@ -340,7 +340,7 @@ import {
     TenantPolicyConfig,
     ActionRequest,
     BrowserSessionHub,
-} from "@cap/agent-browser-kit";
+} from "@agent/browser";
 
 pub fn runCapSurfBrowserAgent(alloc: std.mem.Allocator, now_ms: i64): void! {
     const tenant = "tenant-capsurf";
@@ -442,7 +442,7 @@ pub fn runCapSurfBrowserAgent(alloc: std.mem.Allocator, now_ms: i64): void! {
 
 ---
 
-## 6. CapRead 可验证知识库 + 时序记忆图谱（`@cap/agent-doc-chunker` + `@cap/agent-memory-graph`）
+## 6. CapRead 可验证知识库 + 时序记忆图谱（`@agent/docChunker` + `@agent/memoryGraph`）
 
 结合结构感知 Markdown 增量切分（5 节改 1 节时复用 4 块、**节省 80% 嵌入算力**）与密码学防幻觉引文校验（`verifyCitationQuote`），以及双时态知识图谱（`assertFunctionalFact` 自动冲突更替 + `as_of_ms` 时间旅行多跳检索）：
 
@@ -453,7 +453,7 @@ import {
     ChunkConfig,
     CitationFailureReason,
     DocChunkerHub,
-} from "@cap/agent-doc-chunker";
+} from "@agent/docChunker";
 import {
     NO_EXPIRY_MS,
     EdgeStatus,
@@ -464,7 +464,7 @@ import {
     ContextRenderOptions,
     MemoryGraphHub,
     renderSubgraphContext,
-} from "@cap/agent-memory-graph";
+} from "@agent/memoryGraph";
 
 pub fn runCapReadKnowledgeAndTemporalGraph(alloc: std.mem.Allocator): void! {
     const tenant = "tenant-capread";
@@ -581,7 +581,7 @@ pub fn runCapReadKnowledgeAndTemporalGraph(alloc: std.mem.Allocator): void! {
 
 ---
 
-## 7. Durable Saga 长程工作流（`@cap/agent-state-machine`）
+## 7. Durable Saga 长程工作流（`@agent/saga`）
 
 使用 `AgentStateMachine` 编排跨小时/跨天的可恢复长程智能体工作流：幂等 `startWorkflow`、确定性步骤记忆化 `beginStep`（节点重启重放直接命中 `StepBeginOutcome.ReplayedHit` 零重跑）、`awaitSignal` / `deliverSignal` 零常驻休眠唤醒，以及 `registerCompensation` + `beginSagaRollback` 严格逆序 **LIFO** Saga 补偿回滚：
 
@@ -599,7 +599,7 @@ import {
     AwaitSignalInput,
     DeliverSignalInput,
     AgentStateMachine,
-} from "@cap/agent-state-machine";
+} from "@agent/saga";
 
 pub fn runDurableSagaWorkflow(alloc: std.mem.Allocator, now_ms: i64): void! {
     const tenant = "tenant-saga";

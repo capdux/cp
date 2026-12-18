@@ -1,0 +1,7 @@
+{
+  "name": "@agent/docChunker",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant structured document chunking, content-hash incremental deduplication, verifiable anti-hallucination citation anchors, and RFC 8878 Zstd (DCK1) cold archive engine for CapRead / CapCode / CapClaw RAG ingestion",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -4,23 +4,23 @@
 // execution, zero-trust policy, HITL approval, artifact delivery, metering, audit &
 // cold-hibernation pipeline under a single `std.heap.DebugAllocator(.{})` with strict
 // 0-bytes-leaked verification:
-//   1. @cap/agent-browser-kit    — DOM/AX tree extreme compression (>=85% reduction,
+//   1. @agent/browser    — DOM/AX tree extreme compression (>=85% reduction,
 //                                  hidden display:none / aria-hidden directive stripping),
 //                                  SSRF/scheme guard, sensitive field protection,
 //                                  multi-tab & navigation history, resolveElementRef,
 //                                  ActionLoopDetected & ActionBudgetExceeded guards,
 //                                  and "BRK1" dual FNV-1a64 Zstd cold archive
-//   2. @cap/agent-guardrail-kit  — Secondary LLM prompt-safety verification on compacted
+//   2. @agent/guardrail  — Secondary LLM prompt-safety verification on compacted
 //                                  AX tree & override-directive blocking
-//   3. @cap/agent-approval-gate  — HITL 2-of-2 Quorum sign-off & one-time payload-bound
+//   3. @agent/approval  — HITL 2-of-2 Quorum sign-off & one-time payload-bound
 //                                  execution grant for sensitive form fills + "APG1" archive
-//   4. @cap/agent-artifact-vault — SHA-256 CAS + Auto Zstd storage for scraped reports,
+//   4. @agent/artifactVault — SHA-256 CAS + Auto Zstd storage for scraped reports,
 //                                  HMAC-SHA256 pre-signed access tokens & "AVT1" archive
-//   5. @cap/agent-billing-ledger — 64-bit micro-USD double-entry metering for browser steps
+//   5. @agent/billing — 64-bit micro-USD double-entry metering for browser steps
 //                                  and artifact storage + tamper-evident ledger chain
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction
+//   6. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction
 //                                  & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold
 //                                  hydration with cross-tenant isolation & single-bit tamper check
 //
 // Scenarios:
@@ -55,14 +55,14 @@ import {
     PolicyVerdict,
     BrowserSessionHub,
     inspectArchiveHeader as inspectBrkArchiveHeader,
-} from "@cap/agent-browser-kit";
+} from "@agent/browser";
 
 import {
     GuardDecision,
     GuardrailConfig,
     TenantGuardPolicy,
     GuardrailHub,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     APG_MAGIC,
@@ -78,7 +78,7 @@ import {
     ApprovalGateHub,
     computePayloadHash,
     inspectArchiveHeader as inspectApgArchiveHeader,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 import {
     AVT_MAGIC,
@@ -93,7 +93,7 @@ import {
     ArtifactVault,
     computeSha256Hex,
     inspectArchiveHeader as inspectAvtArchiveHeader,
-} from "@cap/agent-artifact-vault";
+} from "@agent/artifactVault";
 
 import {
     MICRO_USD_PER_USD,
@@ -102,7 +102,7 @@ import {
     TokenUsageInput,
     TenantAccountConfig,
     BillingLedgerHub,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     AUD_MAGIC,
@@ -114,7 +114,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -125,7 +125,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

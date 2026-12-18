@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-context-router
+// End-to-end test suite for @agent/contextRouter
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Prompt Prefix Cache fingerprint stability, multi-turn reuse hit-rate estimation,
 //      and prefix drift/bust detection (SystemPromptChanged, ToolSchemasChanged, HistoryDiverged)
@@ -33,13 +33,13 @@ import {
     roleName,
     bustReasonName,
     hitKindName,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 // ============================================================================
 // Scenario 1: Prompt Prefix Cache Fingerprint Stability & Prefix Bust Detection
 // ============================================================================
 
-test("1. @cap/agent-context-router — PrefixCachePlanner multi-turn reuse & prefix bust detection", () => {
+test("1. @agent/contextRouter — PrefixCachePlanner multi-turn reuse & prefix bust detection", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -145,7 +145,7 @@ test("1. @cap/agent-context-router — PrefixCachePlanner multi-turn reuse & pre
 // Scenario 2: Exact + 3-Gram Jaccard Semantic Cache, TTL Expiration & LRU Eviction
 // ============================================================================
 
-test("2. @cap/agent-context-router — Exact + 3-gram Jaccard semantic cache, TTL & LRU eviction", () => {
+test("2. @agent/contextRouter — Exact + 3-gram Jaccard semantic cache, TTL & LRU eviction", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -303,7 +303,7 @@ test("2. @cap/agent-context-router — Exact + 3-gram Jaccard semantic cache, TT
 // Scenario 3: Strict Multi-Tenant & Per-Model Isolation (Zero Leakage)
 // ============================================================================
 
-test("3. @cap/agent-context-router — Strict multi-tenant & per-model isolation", () => {
+test("3. @agent/contextRouter — Strict multi-tenant & per-model isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -369,7 +369,7 @@ test("3. @cap/agent-context-router — Strict multi-tenant & per-model isolation
 // Scenario 4: Adaptive Token-Budget Context Compaction & Tool Output Truncation
 // ============================================================================
 
-test("4. @cap/agent-context-router — Adaptive token-budget compaction & tool head+tail truncation", () => {
+test("4. @agent/contextRouter — Adaptive token-budget compaction & tool head+tail truncation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -457,7 +457,7 @@ test("4. @cap/agent-context-router — Adaptive token-budget compaction & tool h
 // Scenario 5: RFC 8878 Zstd ("CTX1") Archive, Tamper/Tenant Guard & Cross-Instance Restore
 // ============================================================================
 
-test("5. @cap/agent-context-router — RFC 8878 Zstd (CTX1) archive, tamper/tenant guard & restore", () => {
+test("5. @agent/contextRouter — RFC 8878 Zstd (CTX1) archive, tamper/tenant guard & restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

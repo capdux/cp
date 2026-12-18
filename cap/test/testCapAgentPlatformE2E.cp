@@ -1,5 +1,5 @@
 // Comprehensive End-to-End Integration Test for the 7 Pure-CP Multi-Tenant Agent Platform Packages:
-//   1. @cap/oauth-vault   — Multi-tenant ChaCha20-Poly1305 encrypted OAuth token vault + PKCE
+//   1. @agent/oauthVault   — Multi-tenant ChaCha20-Poly1305 encrypted OAuth token vault + PKCE
 //   2. @cap/llm-router    — Priority failover router (429/5xx) + TenantQuotaGuard micro-USD spend
 //   3. @cap/json-schema   — Draft 2020-12 tool-call argument validator + LLM self-healing diagnostics
 //   4. @cap/agent-memory  — Hybrid BM25 + dense vector RRF memory store + Zstd 0B-hibernation snapshot
@@ -16,7 +16,7 @@ import {
     OAuthProviderPreset,
     TenantTokenVault,
     generatePkceS256,
-} from "@cap/oauth-vault";
+} from "@agent/oauthVault";
 
 import {
     CircuitState,
@@ -111,7 +111,7 @@ test("1. Agent Platform E2E — Multi-Tenant Auth + Failover Routing + Schema To
     const session_id = "sess_e2e_001";
 
     // -------------------------------------------------------------------------
-    // Stage 1A: @cap/oauth-vault — Seal & unseal tenant OAuth credentials + cross-tenant isolation
+    // Stage 1A: @agent/oauthVault — Seal & unseal tenant OAuth credentials + cross-tenant isolation
     // -------------------------------------------------------------------------
     let vault = TenantTokenVault.init(alloc, "e2e-platform-master-secret-32bytes!")?;
     defer vault.deinit();
@@ -499,7 +499,7 @@ test("3. Agent Platform E2E — Full-Platform Single std.heap.DebugAllocator Zer
     const alloc = gpa.allocator();
 
     {
-        // 1. @cap/oauth-vault (PKCE + TenantTokenVault + seal/unseal)
+        // 1. @agent/oauthVault (PKCE + TenantTokenVault + seal/unseal)
         let pkce = generatePkceS256(alloc)?;
         expect_eq(pkce.challenge().len, 43 as usize);
         let vault = TenantTokenVault.init(alloc, "single-gpa-master-key-32-bytes!!")?;

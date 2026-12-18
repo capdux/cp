@@ -3,22 +3,22 @@
 // Exercises 7 pure-CP, zero-FFI packages in a unified multi-agent coding swarm
 // collaboration pipeline under a single `std.heap.DebugAllocator(.{})` per scenario
 // with strict 0-bytes-leaked verification:
-//   1. @cap/agent-handoff-bus    — Multi-tenant capability directory & load-aware router,
+//   1. @agent/handoff    — Multi-tenant capability directory & load-aware router,
 //                                  cycle-safe handoff bus (`HandoffCycleDetected` /
 //                                  `MaxHopsExceeded`), lease timeout reclamation,
 //                                  optimistic-CAS shared blackboard (`VersionConflict`),
 //                                  weighted `SuperMajority`/`Unanimous` consensus voting,
 //                                  deadlock early-stop & RFC 8878 Zstd ("HNB1") archive
-//   2. @cap/harness-orchestrator — Multi-tenant DAG orchestration (`plan -> code_patch ->
+//   2. @agent/harness — Multi-tenant DAG orchestration (`plan -> code_patch ->
 //                                  security_review`), Critique/Verify & "HRN1" Zstd archive
-//   3. @cap/agent-approval-gate  — Wildcard policy routing, M-of-N approval & one-time
+//   3. @agent/approval  — Wildcard policy routing, M-of-N approval & one-time
 //                                  execution grant verification (`apg_grant_*`) & "APG1" archive
-//   4. @cap/code-workspace       — Tenant PathJail traversal defense & atomic SEARCH/REPLACE
+//   4. @agent/codeWorkspace       — Tenant PathJail traversal defense & atomic SEARCH/REPLACE
 //                                  patch application
-//   5. @cap/agent-session-replay — Deterministic FlightRecorder trajectory & hash-chain verify
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 audit hash chain, secret redaction
+//   5. @agent/replay — Deterministic FlightRecorder trajectory & hash-chain verify
+//   6. @agent/audit    — Tamper-evident SHA-256 audit hash chain, secret redaction
 //                                  & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Multi-Agent Coding Swarm (`Planner -> Coder -> Reviewer -> SecurityAuditor`):
@@ -60,7 +60,7 @@ import {
     HandoffBusHub,
     computePayloadHash as computeHnbPayloadHash,
     inspectArchiveHeader as inspectHnbArchiveHeader,
-} from "@cap/agent-handoff-bus";
+} from "@agent/handoff";
 
 import {
     HRN_MAGIC,
@@ -74,7 +74,7 @@ import {
     TaskNodeSpec,
     HarnessOrchestrator,
     inspectCheckpointHeader as inspectHrnCheckpointHeader,
-} from "@cap/harness-orchestrator";
+} from "@agent/harness";
 
 import {
     APG_MAGIC,
@@ -90,17 +90,17 @@ import {
     ApprovalGateHub,
     computePayloadHash as computeApgPayloadHash,
     inspectArchiveHeader as inspectApgArchiveHeader,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 import {
     WorkspaceError,
     TenantQuota,
     CodeWorkspaceHub,
-} from "@cap/code-workspace";
+} from "@agent/codeWorkspace";
 
 import {
     FlightRecorder,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 import {
     AUD_MAGIC,
@@ -111,7 +111,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -122,7 +122,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

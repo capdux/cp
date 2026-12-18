@@ -1,0 +1,7 @@
+{
+  "name": "@agent/rag",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant hybrid RAG index engine with Okapi BM25 lexical ranking, Int8 symmetric vector quantization (4x memory compression), Reciprocal Rank Fusion (RRF), shared read-only knowledge base, and RFC 8878 Zstd (RAG1) lossless archive/restore",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

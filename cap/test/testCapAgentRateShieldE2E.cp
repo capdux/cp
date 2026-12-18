@@ -2,15 +2,15 @@
 //
 // Exercises 6 pure-CP, zero-FFI packages in a unified LLM upstream traffic-governance pipeline
 // under `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-rate-shield  — Dual-dimension fixed-point RPM/TPM limiter, BYOK/shared multi-key
+//   1. @agent/rateShield  — Dual-dimension fixed-point RPM/TPM limiter, BYOK/shared multi-key
 //                                failover router, Retry-After & x-ratelimit-* header calibration,
 //                                AIMD concurrency control, 3-state circuit breaker, retry-storm
 //                                budget & RFC 8878 Zstd ("RSH1") full-state archive
-//   2. @cap/agent-tenant-quota — 5D multi-tenant admission gate & "QTA1" Zstd archive
-//   3. @cap/agent-egress-relay — BYO-Edge node routing & "CRLY" ChaCha20-Poly1305 AEAD tunnel
-//   4. @cap/agent-telemetry-hub— Distributed LlmCall spans, SLA latency percentiles & OTLP/JSON export
-//   5. @cap/agent-audit-trail  — Tamper-evident SHA-256 hash chain, secret auto-redaction & "AUD1" archive
-//   6. @cap/agent-memory-sync  — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   2. @agent/quota — 5D multi-tenant admission gate & "QTA1" Zstd archive
+//   3. @agent/egressRelay — BYO-Edge node routing & "CRLY" ChaCha20-Poly1305 AEAD tunnel
+//   4. @agent/telemetry— Distributed LlmCall spans, SLA latency percentiles & OTLP/JSON export
+//   5. @agent/audit  — Tamper-evident SHA-256 hash chain, secret auto-redaction & "AUD1" archive
+//   6. @agent/memorySync  — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. TenantQuotaHub Admission -> BYOK/Shared Multi-Key Routing & TPM Pre-Reserve -> EgressRelay
@@ -43,7 +43,7 @@ import {
     RateShieldHub,
     parseRateLimitHeaders,
     inspectArchiveHeader as inspectRshArchiveHeader,
-} from "@cap/agent-rate-shield";
+} from "@agent/rateShield";
 
 import {
     QTA_MAGIC,
@@ -53,7 +53,7 @@ import {
     LeaseAcquireOptions,
     TenantQuotaHub,
     inspectArchiveHeader as inspectQtaArchiveHeader,
-} from "@cap/agent-tenant-quota";
+} from "@agent/quota";
 
 import {
     FRAME_MAGIC,
@@ -63,7 +63,7 @@ import {
     EgressRelayHub,
     encodeEncryptedFrame,
     decodeEncryptedFrame,
-} from "@cap/agent-egress-relay";
+} from "@agent/egressRelay";
 
 import {
     SpanKind,
@@ -71,7 +71,7 @@ import {
     SpanInput,
     SlaQuery,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -83,7 +83,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -94,7 +94,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

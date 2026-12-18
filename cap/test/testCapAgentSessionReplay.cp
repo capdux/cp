@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-session-replay
+// Comprehensive end-to-end test suite for @agent/replay
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-tenant flight recording, all EventKinds, hash-chain integrity & strict tenant isolation
 //   2. Time-travel ReplayCursor (stepForward/stepBackward/seekTo/rewind) & cumulative state snapshots
@@ -30,13 +30,13 @@ import {
     renderDiffMarkdown,
     inspectArchiveHeader,
     fnv1a64,
-} from "@cap/agent-session-replay";
+} from "@agent/replay";
 
 // ============================================================================
 // Scenario 1: Multi-Tenant Event Recording, EventKind Stats & Tenant Isolation
 // ============================================================================
 
-test("1. @cap/agent-session-replay — Multi-tenant recording, EventKind stats & tenant isolation", () => {
+test("1. @agent/replay — Multi-tenant recording, EventKind stats & tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -207,7 +207,7 @@ test("1. @cap/agent-session-replay — Multi-tenant recording, EventKind stats &
 // Scenario 2: Time-Travel ReplayCursor & Cumulative State Reconstruction
 // ============================================================================
 
-test("2. @cap/agent-session-replay — Time-travel cursor (forward/backward/seekTo/rewind) & state snapshots", () => {
+test("2. @agent/replay — Time-travel cursor (forward/backward/seekTo/rewind) & state snapshots", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -329,7 +329,7 @@ test("2. @cap/agent-session-replay — Time-travel cursor (forward/backward/seek
 // Scenario 3: DeterministicStub Offline Tool Replay & Fork-Replay Branching
 // ============================================================================
 
-test("3. @cap/agent-session-replay — DeterministicStub offline tool replay & forkFromStep branching", () => {
+test("3. @agent/replay — DeterministicStub offline tool replay & forkFromStep branching", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -422,7 +422,7 @@ test("3. @cap/agent-session-replay — DeterministicStub offline tool replay & f
 // Scenario 4: Trajectory Diff Engine & Markdown Diagnostic Report
 // ============================================================================
 
-test("4. @cap/agent-session-replay — Trajectory diff (first divergence, LCS tools, metrics, guardrails) & Markdown", () => {
+test("4. @agent/replay — Trajectory diff (first divergence, LCS tools, metrics, guardrails) & Markdown", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -498,7 +498,7 @@ test("4. @cap/agent-session-replay — Trajectory diff (first divergence, LCS to
 // Scenario 5: RFC 8878 Zstd ("SRP1") Flight Archive, Tamper Detection & Restore
 // ============================================================================
 
-test("5. @cap/agent-session-replay — RFC 8878 Zstd (SRP1) archive, tamper check & lossless cross-instance restore", () => {
+test("5. @agent/replay — RFC 8878 Zstd (SRP1) archive, tamper check & lossless cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

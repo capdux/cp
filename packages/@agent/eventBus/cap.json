@@ -1,0 +1,7 @@
+{
+  "name": "@agent/eventBus",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent wildcard topic event bus, independent consumer-group cursors, idempotency deduplication, tenant backpressure & safe log compaction, dead-letter queue replay, and RFC 8878 Zstd (EVB1) cold archive engine",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

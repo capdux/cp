@@ -54,6 +54,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB_DIR = ROOT / "lib"
 DOC_LIB_DIR = ROOT / "doc" / "lib"
 PKG_CAP_DIR = ROOT / "packages" / "@cap"
+PKG_AGENT_DIR = ROOT / "packages" / "@agent"
 REGISTRY_PATH = ROOT / "packages" / "registry.json"
 LIB_REF_PATH = ROOT / "cp_lib_ref.md"
 AGENT_LIB_REF_PATH = ROOT / "cp_agent_lib_ref.md"
@@ -86,47 +87,90 @@ _MD_LINK_OR_CODE_RE = re.compile(
 
 # Canonical 40 pure-CP zero-FFI multi-tenant Agent platform, CapCode, CapSurf & CapRead core packages
 AGENT_PLATFORM_40_PACKAGES: tuple[str, ...] = (
-    "@cap/agent-gateway",
-    "@cap/agent-scheduler",
-    "@cap/agent-egress-relay",
-    "@cap/code-workspace",
-    "@cap/code-session",
-    "@cap/agent-memory-sync",
-    "@cap/harness-orchestrator",
-    "@cap/agent-audit-trail",
-    "@cap/agent-mcp-hub",
-    "@cap/agent-prompt-registry",
-    "@cap/agent-skill-sandbox",
-    "@cap/agent-eval-suite",
-    "@cap/agent-context-router",
-    "@cap/agent-rag-index",
-    "@cap/agent-telemetry-hub",
-    "@cap/agent-tenant-quota",
-    "@cap/agent-webhook-sink",
-    "@cap/agent-secrets-broker",
-    "@cap/agent-guardrail-kit",
-    "@cap/agent-rate-shield",
-    "@cap/agent-session-replay",
-    "@cap/agent-billing-ledger",
-    "@cap/agent-channel-router",
-    "@cap/agent-cron-scheduler",
-    "@cap/agent-approval-gate",
-    "@cap/agent-handoff-bus",
-    "@cap/agent-tool-cache",
-    "@cap/agent-artifact-vault",
-    "@cap/agent-browser-kit",
-    "@cap/agent-doc-chunker",
-    "@cap/agent-schema-guard",
-    "@cap/agent-feature-flags",
-    "@cap/agent-event-bus",
-    "@cap/agent-model-router",
-    "@cap/agent-rbac-policy",
-    "@cap/agent-state-machine",
-    "@cap/agent-memory-graph",
-    "@cap/agent-sdk",
-    "@cap/oauth-vault",
-    "@cap/usage-ledger",
+    "@agent/gateway",
+    "@agent/scheduler",
+    "@agent/egressRelay",
+    "@agent/codeWorkspace",
+    "@agent/codeSession",
+    "@agent/memorySync",
+    "@agent/harness",
+    "@agent/audit",
+    "@agent/mcp",
+    "@agent/promptRegistry",
+    "@agent/skillSandbox",
+    "@agent/eval",
+    "@agent/contextRouter",
+    "@agent/rag",
+    "@agent/telemetry",
+    "@agent/quota",
+    "@agent/webhook",
+    "@agent/secrets",
+    "@agent/guardrail",
+    "@agent/rateShield",
+    "@agent/replay",
+    "@agent/billing",
+    "@agent/channel",
+    "@agent/cron",
+    "@agent/approval",
+    "@agent/handoff",
+    "@agent/toolCache",
+    "@agent/artifactVault",
+    "@agent/browser",
+    "@agent/docChunker",
+    "@agent/schemaGuard",
+    "@agent/flags",
+    "@agent/eventBus",
+    "@agent/modelRouter",
+    "@agent/rbac",
+    "@agent/saga",
+    "@agent/memoryGraph",
+    "@agent/sdk",
+    "@agent/oauthVault",
+    "@agent/usageLedger",
 )
+
+AGENT_PLATFORM_40_TEST_MAP: dict[str, str] = {
+    "@agent/gateway": "testcapagentgateway.cp",
+    "@agent/scheduler": "testcapagentscheduler.cp",
+    "@agent/egressRelay": "testcapagentegressrelay.cp",
+    "@agent/codeWorkspace": "testcapcodeworkspace.cp",
+    "@agent/codeSession": "testcapcodesession.cp",
+    "@agent/memorySync": "testcapagentmemorysync.cp",
+    "@agent/harness": "testcapharnessorchestrator.cp",
+    "@agent/audit": "testcapagentaudittrail.cp",
+    "@agent/mcp": "testcapagentmcphub.cp",
+    "@agent/promptRegistry": "testcapagentpromptregistry.cp",
+    "@agent/skillSandbox": "testcapagentskillsandbox.cp",
+    "@agent/eval": "testcapagentevalsuite.cp",
+    "@agent/contextRouter": "testcapagentcontextrouter.cp",
+    "@agent/rag": "testcapagentragindex.cp",
+    "@agent/telemetry": "testcapagenttelemetryhub.cp",
+    "@agent/quota": "testcapagenttenantquota.cp",
+    "@agent/webhook": "testcapagentwebhooksink.cp",
+    "@agent/secrets": "testcapagentsecretsbroker.cp",
+    "@agent/guardrail": "testcapagentguardrailkit.cp",
+    "@agent/rateShield": "testcapagentrateshield.cp",
+    "@agent/replay": "testcapagentsessionreplay.cp",
+    "@agent/billing": "testcapagentbillingledger.cp",
+    "@agent/channel": "testcapagentchannelrouter.cp",
+    "@agent/cron": "testcapagentcronscheduler.cp",
+    "@agent/approval": "testcapagentapprovalgate.cp",
+    "@agent/handoff": "testcapagenthandoffbus.cp",
+    "@agent/toolCache": "testcapagenttoolcache.cp",
+    "@agent/artifactVault": "testcapagentartifactvault.cp",
+    "@agent/browser": "testcapagentbrowserkit.cp",
+    "@agent/docChunker": "testcapagentdocchunker.cp",
+    "@agent/schemaGuard": "testcapagentschemaguard.cp",
+    "@agent/flags": "testcapagentfeatureflags.cp",
+    "@agent/eventBus": "testcapagenteventbus.cp",
+    "@agent/modelRouter": "testcapagentmodelrouter.cp",
+    "@agent/rbac": "testcapagentrbacpolicy.cp",
+    "@agent/saga": "testcapagentstatemachine.cp",
+    "@agent/memoryGraph": "testcapagentmemorygraph.cp",
+    "@agent/sdk": "testcapagentsdk.cp",
+    "@agent/oauthVault": "testcapoauthvault.cp",
+    "@agent/usageLedger": "testcapusageledger.cp",
+}
 
 
 def _load_registry_with_dup_key_check(path: Path) -> tuple[dict[str, Any] | None, list[str], str | None]:
@@ -153,7 +197,9 @@ def _load_registry_with_dup_key_check(path: Path) -> tuple[dict[str, Any] | None
 
 
 def _extract_registered_cap_packages(reg: dict[str, Any]) -> set[str]:
-    registered: set[str] = {k for k in reg.keys() if isinstance(k, str) and k.startswith("@cap/")}
+    registered: set[str] = {
+        k for k in reg.keys() if isinstance(k, str) and (k.startswith("@cap/") or k.startswith("@agent/"))
+    }
     entries = reg.get("entries", [])
     if isinstance(entries, list):
         for entry in entries:
@@ -161,12 +207,14 @@ def _extract_registered_cap_packages(reg: dict[str, Any]) -> set[str]:
                 continue
             for field in ("cp_target", "cap", "name"):
                 val = entry.get(field)
-                if isinstance(val, str) and val.startswith("@cap/"):
+                if isinstance(val, str) and (val.startswith("@cap/") or val.startswith("@agent/")):
                     registered.add(val)
     return registered
 
 
 def _pkg_to_test_stem_lower(pkg: str) -> str:
+    if pkg in AGENT_PLATFORM_40_TEST_MAP:
+        return AGENT_PLATFORM_40_TEST_MAP[pkg]
     short = pkg.split("/", 1)[1] if "/" in pkg else pkg
     pascal = "".join(part.capitalize() for part in short.split("-"))
     return f"testcap{pascal.lower()}.cp"
@@ -321,10 +369,16 @@ def check_3_registry_health(
     physical_cap = sorted(
         f"@cap/{p.name}"
         for p in PKG_CAP_DIR.iterdir()
-        if p.is_dir() and not p.name.startswith(".")
+        if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")
     ) if PKG_CAP_DIR.is_dir() else []
 
-    unregistered_cap = sorted(set(physical_cap) - registered_cap)
+    physical_agent = sorted(
+        f"@agent/{p.name}"
+        for p in PKG_AGENT_DIR.iterdir()
+        if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")
+    ) if PKG_AGENT_DIR.is_dir() else []
+
+    unregistered_cap = sorted((set(physical_cap) | set(physical_agent)) - registered_cap)
 
     ok = (
         parse_error is None
@@ -340,6 +394,7 @@ def check_3_registry_health(
         "duplicate_json_keys": dup_json_keys,
         "duplicate_entries": duplicate_entries,
         "physical_cap_packages": len(physical_cap),
+        "physical_agent_packages": len(physical_agent),
         "registered_cap_packages": len(registered_cap),
         "unregistered_cap_packages": unregistered_cap,
     }
@@ -422,6 +477,8 @@ def check_5_agent_lib_ref() -> dict[str, Any]:
             issues.append("cp_agent_lib_ref.md missing cap:* stdlib index")
         if "@cap/" not in text:
             issues.append("cp_agent_lib_ref.md missing @cap/* package index")
+        if "@agent/" not in text:
+            issues.append("cp_agent_lib_ref.md missing @agent/* package index")
         if LIB_REF_PATH.is_file():
             mtime_in_sync = AGENT_LIB_REF_PATH.stat().st_mtime >= (LIB_REF_PATH.stat().st_mtime - 2.0)
 
@@ -632,7 +689,9 @@ def _print_human_report(report: dict[str, Any]) -> None:
                 f"entries={chk.get('entries_count', 0)}, "
                 f"dup_keys={len(chk['duplicate_json_keys'])}, "
                 f"dup_entries={len(chk['duplicate_entries'])}, "
-                f"@cap={chk['physical_cap_packages'] - len(chk['unregistered_cap_packages'])}/{chk['physical_cap_packages']}"
+                f"@cap={chk['physical_cap_packages']}, "
+                f"@agent={chk.get('physical_agent_packages', 0)}, "
+                f"unregistered={len(chk['unregistered_cap_packages'])}"
             )
         elif cid == "cpc_dual_track_sync":
             detail = (

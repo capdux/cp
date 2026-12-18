@@ -1,13 +1,13 @@
 // Multi-Tenant LLM Cost & Context Optimization Full-Pipeline E2E Test (Batch 82a)
 // Exercises 4 pure-CP, zero-FFI packages in a single unified workflow under
 // `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-context-router — Adaptive token-budget context compactor, SHA-256
+//   1. @agent/contextRouter — Adaptive token-budget context compactor, SHA-256
 //                                  prompt prefix cache planner, multi-tenant exact +
 //                                  3-gram Jaccard semantic cache, and RFC 8878 Zstd ("CTX1") archive
-//   2. @cap/usage-ledger         — Integer micro-USD multi-tenant billing & monthly budget cap
-//   3. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, automatic secret redaction,
+//   2. @agent/usageLedger         — Integer micro-USD multi-tenant billing & monthly budget cap
+//   3. @agent/audit    — Tamper-evident SHA-256 hash chain, automatic secret redaction,
 //                                  and RFC 8878 Zstd ("AUD1") compliance archive
-//   4. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   4. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Adaptive Context Compaction + Prefix Cache Alignment + Exact/Semantic Cache Cost-Saving Loop
@@ -31,13 +31,13 @@ import {
     ContextRouterHub,
     compactContextToBudget,
     inspectArchiveHeader as inspectCtxArchiveHeader,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     UsageLedgerError,
     ModelPrice,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
 import {
     AUD_MAGIC,
@@ -47,7 +47,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAuditArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -58,7 +58,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

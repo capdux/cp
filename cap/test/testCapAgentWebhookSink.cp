@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-webhook-sink
+// End-to-end test suite for @agent/webhook
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Strict outbound SSRF firewall (private IPv4, cloud metadata, IPv6, localhost/.local,
 //      obfuscated numeric IPs, embedded credentials & insecure scheme blocking)
@@ -27,13 +27,13 @@ import {
     verifyWebhookSignature,
     matchEventPattern,
     inspectArchiveHeader,
-} from "@cap/agent-webhook-sink";
+} from "@agent/webhook";
 
 // ============================================================================
 // Scenario 1: Strict Outbound SSRF Firewall (IPv4 / Cloud Metadata / IPv6)
 // ============================================================================
 
-test("1. @cap/agent-webhook-sink — strict SSRF firewall blocks private, cloud metadata & IPv6 targets", () => {
+test("1. @agent/webhook — strict SSRF firewall blocks private, cloud metadata & IPv6 targets", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
     * = alloc;
@@ -117,7 +117,7 @@ test("1. @cap/agent-webhook-sink — strict SSRF firewall blocks private, cloud 
 // Scenario 2: HMAC-SHA256 Replay-Resistant Signing & Constant-Time Verification
 // ============================================================================
 
-test("2. @cap/agent-webhook-sink — HMAC-SHA256 signing, constant-time verification & replay window", () => {
+test("2. @agent/webhook — HMAC-SHA256 signing, constant-time verification & replay window", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -191,7 +191,7 @@ test("2. @cap/agent-webhook-sink — HMAC-SHA256 signing, constant-time verifica
 // Scenario 3: Wildcard Fan-Out, Exponential Backoff Retry & Dead-Letter Flow
 // ============================================================================
 
-test("3. @cap/agent-webhook-sink — wildcard event fan-out, exponential backoff & dead-letter queue", () => {
+test("3. @agent/webhook — wildcard event fan-out, exponential backoff & dead-letter queue", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -317,7 +317,7 @@ test("3. @cap/agent-webhook-sink — wildcard event fan-out, exponential backoff
 // Scenario 4: Circuit Breaker Trip/Recovery & Multi-Tenant Isolation
 // ============================================================================
 
-test("4. @cap/agent-webhook-sink — circuit breaker trip/recovery & strict multi-tenant isolation", () => {
+test("4. @agent/webhook — circuit breaker trip/recovery & strict multi-tenant isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -400,7 +400,7 @@ test("4. @cap/agent-webhook-sink — circuit breaker trip/recovery & strict mult
 // Scenario 5: RFC 8878 Zstd ("WHK1") Archive, Tamper Rejection & DLQ Replay
 // ============================================================================
 
-test("5. @cap/agent-webhook-sink — Zstd WHK1 archive, tamper rejection, restore & dead-letter replay", () => {
+test("5. @agent/webhook — Zstd WHK1 archive, tamper rejection, restore & dead-letter replay", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

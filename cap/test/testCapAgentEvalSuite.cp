@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-eval-suite
+// End-to-end test suite for @agent/eval
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-assertion rule engine & tool-call trajectory matching (`ExactMatch`, `ContainsSubstring`,
 //      `NotContains`, `ToolSequenceMatch`, `MaxLatencyMs`, `MaxTokens`, weighted bps scoring)
@@ -31,7 +31,7 @@ import {
     inspectArchiveHeader,
     exportMarkdownScorecard,
     verdictName,
-} from "@cap/agent-eval-suite";
+} from "@agent/eval";
 
 fn approxEq(a: f64, b: f64, eps: f64): bool {
     const diff = if (a > b) a - b else b - a;
@@ -140,7 +140,7 @@ fn seedGlobalBenchmark(hub: *EvalSuiteHub): void! {
     })?;
 }
 
-test("1. @cap/agent-eval-suite — Multi-assertion rules, tool sequence matching & weighted bps scoring", () => {
+test("1. @agent/eval — Multi-assertion rules, tool sequence matching & weighted bps scoring", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -245,7 +245,7 @@ test("1. @cap/agent-eval-suite — Multi-assertion rules, tool sequence matching
     expect(gpa.deinit() == .ok);
 });
 
-test("2. @cap/agent-eval-suite — Exact unbiased Pass@k estimator & multi-trial P50/P95 aggregation", () => {
+test("2. @agent/eval — Exact unbiased Pass@k estimator & multi-trial P50/P95 aggregation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -346,7 +346,7 @@ test("2. @cap/agent-eval-suite — Exact unbiased Pass@k estimator & multi-trial
     expect(gpa.deinit() == .ok);
 });
 
-test("3. @cap/agent-eval-suite — Multi-tenant isolation & global read-only benchmark sharing", () => {
+test("3. @agent/eval — Multi-tenant isolation & global read-only benchmark sharing", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -441,7 +441,7 @@ test("3. @cap/agent-eval-suite — Multi-tenant isolation & global read-only ben
     expect(gpa.deinit() == .ok);
 });
 
-test("4. @cap/agent-eval-suite — Release regression gate (Pass / Warn / BlockRelease) & regressed_cases", () => {
+test("4. @agent/eval — Release regression gate (Pass / Warn / BlockRelease) & regressed_cases", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -619,7 +619,7 @@ test("4. @cap/agent-eval-suite — Release regression gate (Pass / Warn / BlockR
     expect(gpa.deinit() == .ok);
 });
 
-test("5. @cap/agent-eval-suite — Markdown scorecard export & RFC 8878 Zstd (EVL1) lossless archive/restore", () => {
+test("5. @agent/eval — Markdown scorecard export & RFC 8878 Zstd (EVL1) lossless archive/restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

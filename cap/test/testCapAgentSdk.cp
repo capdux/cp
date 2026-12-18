@@ -1,4 +1,4 @@
-// @cap/agent-sdk — Unified Multi-Tenant AI Agent Platform Facade SDK Test Suite (Batch 117a)
+// @agent/sdk — Unified Multi-Tenant AI Agent Platform Facade SDK Test Suite (Batch 117a)
 //
 // Exercises all 4 production acceptance scenarios under `std.heap.DebugAllocator(.{})`
 // with strict 0-bytes-leaked verification:
@@ -26,7 +26,7 @@ import {
     AgentTurnInput,
     AgentPlatformRuntime,
     inspectBundleHeader,
-} from "@cap/agent-sdk";
+} from "@agent/sdk";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

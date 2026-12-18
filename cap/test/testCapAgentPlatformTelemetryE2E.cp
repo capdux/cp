@@ -1,13 +1,13 @@
 // Multi-Tenant AI Agent Platform Full-Stack Telemetry & Alerting E2E Test (Batch 86a)
 // Exercises 6 pure-CP, zero-FFI packages in a unified observability & billing workflow
 // under `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-gateway        — Multi-tenant ingress rate limiting & sticky session routing
-//   2. @cap/agent-rag-index      — Locked global KB + tenant private KB RRF hybrid retrieval
-//   3. @cap/agent-context-router — Multi-tenant exact + semantic response cache
-//   4. @cap/usage-ledger         — Overflow-safe 128-bit micro-USD metering & tenant billing rollup
-//   5. @cap/agent-telemetry-hub  — Distributed Trace/Span call trees, exact P50/P95/P99 SLA,
+//   1. @agent/gateway        — Multi-tenant ingress rate limiting & sticky session routing
+//   2. @agent/rag      — Locked global KB + tenant private KB RRF hybrid retrieval
+//   3. @agent/contextRouter — Multi-tenant exact + semantic response cache
+//   4. @agent/usageLedger         — Overflow-safe 128-bit micro-USD metering & tenant billing rollup
+//   5. @agent/telemetry  — Distributed Trace/Span call trees, exact P50/P95/P99 SLA,
 //                                  multi-dimensional alert rules, OTLP/JSON export, and "TEL1" Zstd archive
-//   6. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   6. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Gateway -> RAG -> ContextRouter -> LLM Distributed Parent-Child Trace Tree + OTLP JSON Export
@@ -21,24 +21,24 @@ import {
     ChannelKind,
     InboundEnvelope,
     GatewayRouter,
-} from "@cap/agent-gateway";
+} from "@agent/gateway";
 
 import {
     DocumentChunk,
     HybridSearchOptions,
     RagIndexHub,
-} from "@cap/agent-rag-index";
+} from "@agent/rag";
 
 import {
     CacheHitKind,
     CachePutInput,
     ContextRouterHub,
-} from "@cap/agent-context-router";
+} from "@agent/contextRouter";
 
 import {
     ModelPrice,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
 import {
     TEL_MAGIC,
@@ -53,7 +53,7 @@ import {
     AlertRule,
     TelemetryHub,
     inspectArchiveHeader as inspectTelArchiveHeader,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AMS_MAGIC,
@@ -64,7 +64,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

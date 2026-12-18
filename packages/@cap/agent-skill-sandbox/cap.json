@@ -1,7 +1,0 @@
-{
-  "name": "@cap/agent-skill-sandbox",
-  "ver": "0.1.0",
-  "description": "Pure-CP, zero-FFI multi-tenant skill plugin manifest catalog, least-privilege capability sandbox, deterministic dependency DAG resolver with cycle detection, and RFC 8878 Zstd (SKL1) tenant state archive/restore",
-  "main": "src/index.cp",
-  "license": "MIT"
-}

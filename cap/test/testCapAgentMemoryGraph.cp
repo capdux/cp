@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-memory-graph
+// Comprehensive end-to-end test suite for @agent/memoryGraph
 // Covers 5 bi-temporal knowledge graph & episodic memory scenarios with
 // `std.heap.DebugAllocator(.{})` 0-byte leak verification:
 //   1. Multi-tenant entity & relation CRUD, strict cross-tenant isolation, attribute/search queries,
@@ -32,7 +32,7 @@ import {
     isEdgeValidAt,
     inspectArchiveHeader,
     renderSubgraphContext,
-} from "@cap/agent-memory-graph";
+} from "@agent/memoryGraph";
 
 test("1. Multi-tenant entity/relation CRUD, strict cross-tenant isolation & validity filtering", () => {
     let gpa = std.heap.DebugAllocator(.{}).init;

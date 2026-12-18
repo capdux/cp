@@ -35027,7 +35027,7 @@
     },
     {
       "npm": "oauth4webapi",
-      "cap": "@cap/oauth-vault",
+      "cap": "@agent/oauthVault",
       "kind": "package",
       "aliases": [
         "oauth-vault",
@@ -35145,7 +35145,7 @@
     },
     {
       "npm": "llm-usage-ledger",
-      "cap": "@cap/usage-ledger",
+      "cap": "@agent/usageLedger",
       "kind": "package",
       "aliases": [
         "usage-ledger",
@@ -35157,7 +35157,7 @@
     },
     {
       "npm": "agent-channel-gateway",
-      "cap": "@cap/agent-gateway",
+      "cap": "@agent/gateway",
       "kind": "package",
       "aliases": [
         "agent-gateway",
@@ -35169,7 +35169,7 @@
     },
     {
       "npm": "agent-cron-scheduler",
-      "cap": "@cap/agent-scheduler",
+      "cap": "@agent/scheduler",
       "kind": "package",
       "aliases": [
         "agent-scheduler",
@@ -35181,7 +35181,7 @@
     },
     {
       "npm": "agent-egress-relay",
-      "cap": "@cap/agent-egress-relay",
+      "cap": "@agent/egressRelay",
       "kind": "package",
       "aliases": [
         "agent-egress-relay",
@@ -46049,284 +46049,404 @@
     "main": "src/index.cp",
     "license": "MIT"
   },
-  "@cap/code-workspace": {
+  "@agent/codeWorkspace": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant coding agent workspace, strict path sandbox jail, atomic Unified Diff & SEARCH/REPLACE patch engine, multi-language RepoMap symbol skeleton builder, and Zstd (CWK1) checkpoint snapshot/restore for CapCode on Capdux",
-    "path": "packages/@cap/code-workspace",
+    "path": "packages/@agent/codeWorkspace",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/code-workspace"
+    ]
   },
-  "@cap/code-session": {
+  "@agent/codeSession": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant coding agent session tree with branching & rewind, token-budgeted linear history, content-hashed LSP diagnostic cache, multi-provider model router with 3-strike circuit breaker, and Zstd (CSN1) session hibernation for CapCode on Capdux",
-    "path": "packages/@cap/code-session",
+    "path": "packages/@agent/codeSession",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/code-session"
+    ]
   },
-  "@cap/agent-memory-sync": {
+  "@agent/memorySync": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI cross-platform (Linux/macOS/Windows) multi-tenant Hot/Warm/Cold tiered agent memory compressor and archive manager powered by RFC 8878 Zstd (AMS1) for ultra-low-RAM Capdux hosting",
-    "path": "packages/@cap/agent-memory-sync",
+    "path": "packages/@agent/memorySync",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-memory-sync"
+    ]
   },
-  "@cap/harness-orchestrator": {
+  "@agent/harness": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant long-horizon Agent Harness orchestration engine with DAG planning, parallel Fan-Out, Critique & Verify loop, HITL escalation, hard step/token/cost budget breakers, and RFC 8878 Zstd (HRN1) checkpoint/resume",
-    "path": "packages/@cap/harness-orchestrator",
+    "path": "packages/@agent/harness",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/harness-orchestrator"
+    ]
   },
-  "@cap/agent-audit-trail": {
+  "@agent/audit": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant tamper-evident SHA-256 hash-chain audit trail for AI agents with automatic secret redaction, multi-dimensional query/NDJSON export, and RFC 8878 Zstd (AUD1) self-verifying compliance cold archiving",
-    "path": "packages/@cap/agent-audit-trail",
+    "path": "packages/@agent/audit",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-audit-trail"
+    ]
   },
-  "@cap/agent-mcp-hub": {
+  "@agent/mcp": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant MCP tool catalog, shared read-only schema pool, 3-tier risk & HITL authorization gate, JSON-RPC 2.0 codec, and RFC 8878 Zstd (MCP1) tenant snapshot/restore hub for Capdux",
-    "path": "packages/@cap/agent-mcp-hub",
+    "path": "packages/@agent/mcp",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-mcp-hub"
+    ]
   },
-  "@cap/agent-prompt-registry": {
+  "@agent/promptRegistry": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant versioned prompt template registry with shared read-only pool, injection-safe variable interpolation, deterministic FNV-1a A/B canary routing, and RFC 8878 Zstd (PRM1) archive/restore",
-    "path": "packages/@cap/agent-prompt-registry",
+    "path": "packages/@agent/promptRegistry",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-prompt-registry"
+    ]
   },
-  "@cap/agent-skill-sandbox": {
+  "@agent/skillSandbox": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant skill plugin manifest catalog, least-privilege capability sandbox, deterministic dependency DAG resolver with cycle detection, and RFC 8878 Zstd (SKL1) tenant state archive/restore",
-    "path": "packages/@cap/agent-skill-sandbox",
+    "path": "packages/@agent/skillSandbox",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-skill-sandbox"
+    ]
   },
-  "@cap/agent-eval-suite": {
+  "@agent/eval": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI agent offline/online evaluation benchmark suite with unbiased Pass@k estimator, tool-call trajectory assertions, release regression gate, Markdown scorecard export, and RFC 8878 Zstd (EVL1) lossless archive/restore",
-    "path": "packages/@cap/agent-eval-suite",
+    "path": "packages/@agent/eval",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-eval-suite"
+    ]
   },
-  "@cap/agent-context-router": {
+  "@agent/contextRouter": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant LLM prompt prefix cache planner, exact + 3-gram Jaccard semantic response cache with TTL/LRU eviction, adaptive token-budget context compactor, and RFC 8878 Zstd (CTX1) lossless archive/restore",
-    "path": "packages/@cap/agent-context-router",
+    "path": "packages/@agent/contextRouter",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-context-router"
+    ]
   },
-  "@cap/agent-rag-index": {
+  "@agent/rag": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant hybrid RAG index engine with Okapi BM25 lexical ranking, Int8 symmetric vector quantization (4x memory compression), Reciprocal Rank Fusion (RRF), shared read-only knowledge base, and RFC 8878 Zstd (RAG1) lossless archive/restore",
-    "path": "packages/@cap/agent-rag-index",
+    "path": "packages/@agent/rag",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-rag-index"
+    ]
   },
-  "@cap/agent-telemetry-hub": {
+  "@agent/telemetry": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI agent telemetry hub with distributed Trace/Span trees, bounded ring buffers, exact P50/P95/P99 latency percentiles, SLA alert rule engine, OTLP JSON export, and RFC 8878 Zstd (TEL1) lossless archive/restore",
-    "path": "packages/@cap/agent-telemetry-hub",
+    "path": "packages/@agent/telemetry",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-telemetry-hub"
+    ]
   },
-  "@cap/agent-tenant-quota": {
+  "@agent/quota": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant resource governance gate with 5-dimensional hard quotas (concurrency leases with TTL reclaim, sliding-window RPM, memory, storage, UTC daily cost), tiered cluster overload admission control (Enterprise > Pro > Free), and RFC 8878 Zstd (QTA1) lossless state archive/restore",
-    "path": "packages/@cap/agent-tenant-quota",
+    "path": "packages/@agent/quota",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-tenant-quota"
+    ]
   },
-  "@cap/agent-webhook-sink": {
+  "@agent/webhook": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant outbound webhook delivery engine with strict SSRF private/cloud-metadata firewall, HMAC-SHA256 replay-resistant signing & constant-time verification, wildcard event fan-out, exponential backoff retry, circuit breaker, and RFC 8878 Zstd (WHK1) dead-letter archive/replay",
-    "path": "packages/@cap/agent-webhook-sink",
+    "path": "packages/@agent/webhook",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-webhook-sink"
+    ]
   },
-  "@cap/agent-secrets-broker": {
+  "@agent/secrets": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant secrets envelope broker with HKDF-SHA256 per-tenant DEK derivation, ChaCha20-Poly1305 AEAD encryption, zero-downtime dual-version secret rotation with grace windows, short-lived least-privilege HMAC-SHA256 capability tokens, and RFC 8878 Zstd (SEC1) ciphertext-only vault archive/restore",
-    "path": "packages/@cap/agent-secrets-broker",
+    "path": "packages/@agent/secrets",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-secrets-broker"
+    ]
   },
-  "@cap/agent-guardrail-kit": {
+  "@agent/guardrail": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant LLM input/output safety guardrail with prompt-injection risk scoring, reversible PII masking/unmasking token vault (Luhn-validated cards, emails, phones, IPv4, one-way API keys), output DLP & system-prompt canary defense, and RFC 8878 Zstd (GRD1) tenant policy/telemetry archive",
-    "path": "packages/@cap/agent-guardrail-kit",
+    "path": "packages/@agent/guardrail",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-guardrail-kit"
+    ]
   },
-  "@cap/agent-rate-shield": {
+  "@agent/rateShield": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant LLM upstream rate-limit shield and multi-key anti-429 router with dual-dimension RPM/TPM token-bucket + pre-reserve/reconcile accounting, BYOK/shared weighted failover pool, Retry-After & x-ratelimit-* header calibration, AIMD concurrency & 3-state circuit breaker, retry-storm budget, and RFC 8878 Zstd (RSH1) state archive",
-    "path": "packages/@cap/agent-rate-shield",
+    "path": "packages/@agent/rateShield",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-rate-shield"
+    ]
   },
-  "@cap/agent-session-replay": {
+  "@agent/replay": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent deterministic flight recorder, time-travel replay cursor, offline tool stub injector, fork-replay branching, structured trajectory diff & Markdown diagnostics, and RFC 8878 Zstd (SRP1) tamper-evident flight archive",
-    "path": "packages/@cap/agent-session-replay",
+    "path": "packages/@agent/replay",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-session-replay"
+    ]
   },
-  "@cap/agent-billing-ledger": {
+  "@agent/billing": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent micro-USD integer double-entry billing ledger, token/tool metering, Prompt Cache savings & tenant bps pricing catalog, hold/settle pre-authorization, Markdown/JSON invoicing, and RFC 8878 Zstd (BLG1) tamper-evident ledger archive",
-    "path": "packages/@cap/agent-billing-ledger",
+    "path": "packages/@agent/billing",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-billing-ledger"
+    ]
   },
-  "@cap/agent-channel-router": {
+  "@agent/channel": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent omnichannel IM/Web gateway router & session binding engine with sliding-window dedup, pairing/allowlist access control, slash commands, UTF-8 & Markdown code-fence aware chunking, outbound retry/DLQ queue, and RFC 8878 Zstd (CHR1) state archive",
-    "path": "packages/@cap/agent-channel-router",
+    "path": "packages/@agent/channel",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-channel-router"
+    ]
   },
-  "@cap/agent-cron-scheduler": {
+  "@agent/cron": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent proactive heartbeat, 5-field POSIX Cron wakeup & anti-thundering-herd scheduler with deterministic FNV-1a64 jitter, misfire policies, lease/concurrency control, exponential backoff retry/DLQ circuit breaker, and RFC 8878 Zstd (CRN1) state archive",
-    "path": "packages/@cap/agent-cron-scheduler",
+    "path": "packages/@agent/cron",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-cron-scheduler"
+    ]
   },
-  "@cap/agent-approval-gate": {
+  "@agent/approval": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent human-in-the-loop approval gate, wildcard policy router, multi-approver Quorum workflow, one-time execution grant verifier, IM Markdown approval card renderer, and RFC 8878 Zstd (APG1) hibernation archive",
-    "path": "packages/@cap/agent-approval-gate",
+    "path": "packages/@agent/approval",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-approval-gate"
+    ]
   },
-  "@cap/agent-handoff-bus": {
+  "@agent/handoff": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent swarm handoff bus, cycle-safe capability router, optimistic-CAS shared blackboard, weighted consensus voting engine, and RFC 8878 Zstd (HNB1) hibernation archive",
-    "path": "packages/@cap/agent-handoff-bus",
+    "path": "packages/@agent/handoff",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-handoff-bus"
+    ]
   },
-  "@cap/agent-tool-cache": {
+  "@agent/toolCache": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent deterministic tool-call cache, hard byte-budget LRU eviction, TTL/SWR/negative caching, tag invalidation, Singleflight request coalescing, and RFC 8878 Zstd (TLC1) warm-start archive",
-    "path": "packages/@cap/agent-tool-cache",
+    "path": "packages/@agent/toolCache",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-tool-cache"
+    ]
   },
-  "@cap/agent-artifact-vault": {
+  "@agent/artifactVault": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent content-addressed artifact vault with SHA-256 deduplication, auto RFC 8878 Zstd compression, hard tenant quotas, TTL & refcount GC, multipart streaming upload, byte-range reads, HMAC-SHA256 pre-signed tokens, and RFC 8878 Zstd (AVT1) cold archive",
-    "path": "packages/@cap/agent-artifact-vault",
+    "path": "packages/@agent/artifactVault",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-artifact-vault"
+    ]
   },
-  "@cap/agent-sdk": {
+  "@agent/sdk": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent Platform unified facade SDK & starter kit orchestrating channel routing, PII/injection guardrails, tenant quotas, micro-USD double-entry billing, anti-429 rate shielding, Singleflight tool caching, tamper-evident SHA-256 audit trails, and unified SDK1 Zstd tenant hibernation/restore",
-    "path": "packages/@cap/agent-sdk",
+    "path": "packages/@agent/sdk",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-sdk"
+    ]
   },
-  "@cap/agent-browser-kit": {
+  "@agent/browser": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX tree extreme compression & hidden prompt directive stripping, zero-trust URL/SSRF & sensitive-field policy engine, multi-tenant session/tab/history state machine with element ref lookup and loop detection, and RFC 8878 Zstd (BRK1) cold archive",
-    "path": "packages/@cap/agent-browser-kit",
+    "path": "packages/@agent/browser",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-browser-kit"
+    ]
   },
-  "@cap/agent-doc-chunker": {
+  "@agent/docChunker": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant structured document chunking, content-hash incremental deduplication, verifiable anti-hallucination citation anchors, and RFC 8878 Zstd (DCK1) cold archive engine for CapRead / CapCode / CapClaw RAG ingestion",
-    "path": "packages/@cap/agent-doc-chunker",
+    "path": "packages/@agent/docChunker",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-doc-chunker"
+    ]
   },
-  "@cap/agent-schema-guard": {
+  "@agent/schemaGuard": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant LLM structured-output JSON extraction & auto-repair, recursive JSON Schema validator with JSONPath diagnostics, self-healing retry prompt generator, versioned schema registry, and RFC 8878 Zstd (SCG1) cold archive engine",
-    "path": "packages/@cap/agent-schema-guard",
+    "path": "packages/@agent/schemaGuard",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-schema-guard"
+    ]
   },
-  "@cap/agent-feature-flags": {
+  "@agent/flags": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent feature flags, deterministic FNV-1a64 progressive rollout & multivariate A/B/n experimentation, hierarchical targeting & prerequisite DAG cycle guard, millisecond global/tenant emergency kill-switch, exposure analytics, and RFC 8878 Zstd (FFL1) cold archive engine",
-    "path": "packages/@cap/agent-feature-flags",
+    "path": "packages/@agent/flags",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-feature-flags"
+    ]
   },
-  "@cap/agent-event-bus": {
+  "@agent/eventBus": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent wildcard topic event bus, independent consumer-group cursors, idempotency deduplication, tenant backpressure & safe log compaction, dead-letter queue replay, and RFC 8878 Zstd (EVB1) cold archive engine",
-    "path": "packages/@cap/agent-event-bus",
+    "path": "packages/@agent/eventBus",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-event-bus"
+    ]
   },
-  "@cap/agent-gateway": {
+  "@agent/gateway": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, per-tenant token-bucket rate limiting, sticky actor session routing, and Zstd-compressed offline dead-letter queue",
-    "path": "packages/@cap/agent-gateway",
+    "path": "packages/@agent/gateway",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-gateway"
+    ]
   },
-  "@cap/agent-scheduler": {
+  "@agent/scheduler": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant Agent Cron, Heartbeat & Delayed-Job Scheduler with 16-byte bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, deterministic FNV-1a anti-thundering-herd jitter, missed-window coalescing, and Zstd-compressed hibernation checkpoints",
-    "path": "packages/@cap/agent-scheduler",
+    "path": "packages/@agent/scheduler",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-scheduler"
+    ]
   },
-  "@cap/agent-egress-relay": {
+  "@agent/egressRelay": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant BYO-Edge LLM Egress Relay & Anti-Ban Control Plane with ChaCha20-Poly1305 AEAD binary tunnel framing, strict tenant isolation, EWMA latency & health scoring, 3-strike circuit breaker, automatic failover (EdgeNode -> ByoProxy -> DirectFallback), and Zstd-compressed relay audit logs",
-    "path": "packages/@cap/agent-egress-relay",
+    "path": "packages/@agent/egressRelay",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-egress-relay"
+    ]
   },
-  "@cap/oauth-vault": {
+  "@agent/oauthVault": {
     "version": "1.0.0",
     "description": "Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + ChaCha20-Poly1305 encrypted token vault for user-owned LLM subscriptions (OpenAI/ChatGPT, Anthropic, Google Gemini, GitHub Copilot)",
-    "path": "packages/@cap/oauth-vault",
+    "path": "packages/@agent/oauthVault",
     "main": "src/index.cp",
-    "license": "Apache-2.0"
+    "license": "Apache-2.0",
+    "aliases": [
+      "@cap/oauth-vault"
+    ]
   },
-  "@cap/usage-ledger": {
+  "@agent/usageLedger": {
     "version": "1.0.0",
     "description": "Pure-CP multi-tenant LLM usage metering and billing ledger with 128-bit micro-USD pricing, sliding-window and monthly quota rollups, RFC 4180 CSV/JSON invoice export, and Zstd 0B-hibernation snapshot persistence",
-    "path": "packages/@cap/usage-ledger",
+    "path": "packages/@agent/usageLedger",
     "main": "src/index.cp",
-    "license": "Apache-2.0"
+    "license": "Apache-2.0",
+    "aliases": [
+      "@cap/usage-ledger"
+    ]
   },
-  "@cap/agent-model-router": {
+  "@agent/modelRouter": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent LLM model router with capability/context filtering, CheapestQualified/LowestLatency/QualityFirst/BalancedPareto strategies, strict data-residency compliance, dynamic EMA latency & circuit-breaker fallback chains, and RFC 8878 Zstd (MRT1) cold archive",
-    "path": "packages/@cap/agent-model-router",
+    "path": "packages/@agent/modelRouter",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-model-router"
+    ]
   },
-  "@cap/agent-rbac-policy": {
+  "@agent/rbac": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant enterprise RBAC + ABAC + Agent least-privilege time-bounded delegation authorization engine with wildcard permission subsumption, cyclic role inheritance detection, explicit-deny precedence, explainable DecisionTrace, and RFC 8878 Zstd (RBP1) cold archive",
-    "path": "packages/@cap/agent-rbac-policy",
+    "path": "packages/@agent/rbac",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-rbac-policy"
+    ]
   },
-  "@cap/agent-state-machine": {
+  "@agent/saga": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent durable execution engine with deterministic step replay log, strict LIFO Saga compensating transactions, external signal & timer suspension/wakeup, Markdown workflow diagnostics, and RFC 8878 Zstd (STM1) cold archive",
-    "path": "packages/@cap/agent-state-machine",
+    "path": "packages/@agent/saga",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-state-machine"
+    ]
   },
-  "@cap/agent-memory-graph": {
+  "@agent/memoryGraph": {
     "version": "0.1.0",
     "description": "Pure-CP, zero-FFI multi-tenant AI Agent bi-temporal knowledge graph & episodic memory engine with functional fact conflict supersession, time-travel multi-hop BFS subgraph retrieval, shortest path reasoning, compact LLM context rendering, Markdown operations reports, and RFC 8878 Zstd (MGR1) cold archive",
-    "path": "packages/@cap/agent-memory-graph",
+    "path": "packages/@agent/memoryGraph",
     "main": "src/index.cp",
-    "license": "MIT"
+    "license": "MIT",
+    "aliases": [
+      "@cap/agent-memory-graph"
+    ]
   }
 }

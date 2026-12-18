@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/code-workspace
+// End-to-end test suite for @agent/codeWorkspace
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Strict TenantPathJail boundary validation (traversal, null byte, absolute, Windows drive,
 //      sensitive file blacklist & custom deny patterns) + multi-tenant isolation & quota enforcement
@@ -19,9 +19,9 @@ import {
     TenantQuota,
     RepoMapOptions,
     CodeWorkspaceHub,
-} from "@cap/code-workspace";
+} from "@agent/codeWorkspace";
 
-test("1. @cap/code-workspace — TenantPathJail boundary defense, sensitive blacklist, tenant isolation & quotas", () => {
+test("1. @agent/codeWorkspace — TenantPathJail boundary defense, sensitive blacklist, tenant isolation & quotas", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -137,7 +137,7 @@ test("1. @cap/code-workspace — TenantPathJail boundary defense, sensitive blac
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("2. @cap/code-workspace — Multi-hunk Unified Diff & atomic rollback on context mismatch / quota", () => {
+test("2. @agent/codeWorkspace — Multi-hunk Unified Diff & atomic rollback on context mismatch / quota", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -229,7 +229,7 @@ test("2. @cap/code-workspace — Multi-hunk Unified Diff & atomic rollback on co
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("3. @cap/code-workspace — Exact SEARCH/REPLACE & multi-block atomic rollback", () => {
+test("3. @agent/codeWorkspace — Exact SEARCH/REPLACE & multi-block atomic rollback", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -305,7 +305,7 @@ test("3. @cap/code-workspace — Exact SEARCH/REPLACE & multi-block atomic rollb
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("4. @cap/code-workspace — Multi-language RepoMap skeleton extraction, ranking & budget trimming", () => {
+test("4. @agent/codeWorkspace — Multi-language RepoMap skeleton extraction, ranking & budget trimming", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -399,7 +399,7 @@ test("4. @cap/code-workspace — Multi-language RepoMap skeleton extraction, ran
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("5. @cap/code-workspace — Zstd CWK1 snapshot/restore across hubs, compression ratio & zero-leak RAII", () => {
+test("5. @agent/codeWorkspace — Zstd CWK1 snapshot/restore across hubs, compression ratio & zero-leak RAII", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

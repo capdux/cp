@@ -2,19 +2,19 @@
 //
 // Exercises 7 pure-CP, zero-FFI packages in a unified durable long-running Agent Saga pipeline
 // under a single `std.heap.DebugAllocator(.{})` per test with strict 0-bytes-leaked verification:
-//   1. @cap/agent-state-machine  — Durable step memoization (`ReplayedHit`), strict LIFO Saga
+//   1. @agent/saga  — Durable step memoization (`ReplayedHit`), strict LIFO Saga
 //                                  compensations, external signal/timer suspension & wakeup,
 //                                  Markdown diagnostics & "STM1" Zstd cold archive
-//   2. @cap/agent-billing-ledger — 64-bit integer micro-USD prepaid ledger, pre-authorization
+//   2. @agent/billing — 64-bit integer micro-USD prepaid ledger, pre-authorization
 //                                  `holdEstimate` / `settleHold` / `releaseHold` & "BLG1" Zstd archive
-//   3. @cap/agent-approval-gate  — Multi-tenant 2-of-2 quorum approval policy, anti-self-approval,
+//   3. @agent/approval  — Multi-tenant 2-of-2 quorum approval policy, anti-self-approval,
 //                                  one-time execution grant & "APG1" Zstd archive
-//   4. @cap/agent-event-bus      — AMQP/NATS wildcard topic pub/sub (`workflow.#`, `saga.#`),
+//   4. @agent/eventBus      — AMQP/NATS wildcard topic pub/sub (`workflow.#`, `saga.#`),
 //                                  independent consumer groups & idempotency deduplication
-//   5. @cap/agent-cron-scheduler — 5-field POSIX Cron release-window trigger & lease completion
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction &
+//   5. @agent/cron — 5-field POSIX Cron release-window trigger & lease completion
+//   6. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction &
 //                                  "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Long-Running PR Release & Billing Workflow:
@@ -54,7 +54,7 @@ import {
     AwaitTimerInput,
     AgentStateMachine,
     inspectArchiveHeader as inspectStmArchiveHeader,
-} from "@cap/agent-state-machine";
+} from "@agent/saga";
 
 import {
     BLG_MAGIC,
@@ -66,7 +66,7 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     APG_MAGIC,
@@ -81,7 +81,7 @@ import {
     ApprovalGateHub,
     computePayloadHash,
     inspectArchiveHeader as inspectApgArchiveHeader,
-} from "@cap/agent-approval-gate";
+} from "@agent/approval";
 
 import {
     EventPriority,
@@ -89,13 +89,13 @@ import {
     PublishInput,
     GroupSubscribeInput,
     EventBusHub,
-} from "@cap/agent-event-bus";
+} from "@agent/eventBus";
 
 import {
     CronJobConfig,
     CronSchedulerHub,
     dateTimeToEpochSec,
-} from "@cap/agent-cron-scheduler";
+} from "@agent/cron";
 
 import {
     AUD_MAGIC,
@@ -107,7 +107,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -118,7 +118,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

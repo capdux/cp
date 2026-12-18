@@ -21,23 +21,23 @@ All **40** `@cap/*` agent platform packages are 100% pure CP and registered in `
   "name": "my-cp-agent",
   "version": "0.1.0",
   "dependencies": {
-    "@cap/agent-sdk": "0.1.0",
-    "@cap/agent-cron-scheduler": "0.1.0",
-    "@cap/agent-channel-router": "0.1.0",
-    "@cap/agent-handoff-bus": "0.1.0",
-    "@cap/agent-approval-gate": "0.1.0",
-    "@cap/code-workspace": "0.1.0",
-    "@cap/agent-browser-kit": "0.1.0",
-    "@cap/agent-doc-chunker": "0.1.0",
-    "@cap/agent-memory-graph": "0.1.0",
-    "@cap/agent-state-machine": "0.1.0"
+    "@agent/sdk": "0.1.0",
+    "@agent/cron": "0.1.0",
+    "@agent/channel": "0.1.0",
+    "@agent/handoff": "0.1.0",
+    "@agent/approval": "0.1.0",
+    "@agent/codeWorkspace": "0.1.0",
+    "@agent/browser": "0.1.0",
+    "@agent/docChunker": "0.1.0",
+    "@agent/memoryGraph": "0.1.0",
+    "@agent/saga": "0.1.0"
   }
 }
 ```
 
 ---
 
-## 1. Local Standalone Multi-Tenant Agent in 5 Minutes (`@cap/agent-sdk`)
+## 1. Local Standalone Multi-Tenant Agent in 5 Minutes (`@agent/sdk`)
 
 `AgentPlatformRuntime` is the unified top-level facade orchestrating 8 core engines (`channel-router`, `guardrail-kit`, `tenant-quota`, `billing-ledger`, `rate-shield`, `tool-cache`, `audit-trail`, `memory-sync`). A single `executeAgentTurn` call runs PII masking/unmasking, quota admission, Singleflight tool caching (zero-cost on cache hit), exact micro-USD billing, and SHA-256 audit chaining.
 
@@ -48,7 +48,7 @@ import {
     TenantProvisionInput,
     AgentTurnInput,
     AgentPlatformRuntime,
-} from "@cap/agent-sdk";
+} from "@agent/sdk";
 
 pub fn runQuickstartAgent(alloc: std.mem.Allocator): void! {
     let rt = AgentPlatformRuntime.init(alloc)?;
@@ -129,7 +129,7 @@ import {
     SDK_MAGIC,
     AgentPlatformRuntime,
     inspectBundleHeader,
-} from "@cap/agent-sdk";
+} from "@agent/sdk";
 
 pub fn hibernateAndWakeTenant(
     alloc: std.mem.Allocator,
@@ -163,14 +163,14 @@ pub fn hibernateAndWakeTenant(
 
 ---
 
-## 3. CapClaw Omnichannel Proactive Morning-Briefing Bot (`@cap/agent-cron-scheduler` + `@cap/agent-channel-router`)
+## 3. CapClaw Omnichannel Proactive Morning-Briefing Bot (`@agent/cron` + `@agent/channel`)
 
-When thousands of tenants schedule a `0 9 * * *` morning briefing, naive cron triggers a thundering herd. `@cap/agent-cron-scheduler` applies deterministic FNV-1a64 + SplitMix64 jitter, exclusive run leases, and `CoalesceOne` misfire catch-up, while `@cap/agent-channel-router` delivers UTF-8 & Markdown ```` ``` ```` code-fence-aware chunks to Telegram (4096B) and Discord (2000B).
+When thousands of tenants schedule a `0 9 * * *` morning briefing, naive cron triggers a thundering herd. `@agent/cron` applies deterministic FNV-1a64 + SplitMix64 jitter, exclusive run leases, and `CoalesceOne` misfire catch-up, while `@agent/channel` delivers UTF-8 & Markdown ```` ``` ```` code-fence-aware chunks to Telegram (4096B) and Discord (2000B).
 
 ```cp
 const std = @import("std");
-import { CronJobConfig, CronSchedulerHub } from "@cap/agent-cron-scheduler";
-import { ChannelEndpointConfig, OutboundMessageInput, ChannelRouterHub } from "@cap/agent-channel-router";
+import { CronJobConfig, CronSchedulerHub } from "@agent/cron";
+import { ChannelEndpointConfig, OutboundMessageInput, ChannelRouterHub } from "@agent/channel";
 
 pub fn runProactiveMorningBriefing(alloc: std.mem.Allocator, now_ms: i64): void! {
     let cron = CronSchedulerHub.init(alloc);
@@ -230,7 +230,7 @@ pub fn runProactiveMorningBriefing(alloc: std.mem.Allocator, now_ms: i64): void!
 
 ---
 
-## 4. CapCode Multi-Agent Coding Swarm (`@cap/agent-handoff-bus` + `@cap/agent-approval-gate` + `@cap/code-workspace`)
+## 4. CapCode Multi-Agent Coding Swarm (`@agent/handoff` + `@agent/approval` + `@agent/codeWorkspace`)
 
 Coordinate a `Planner -> Coder -> Reviewer` swarm with cycle-safe capability handoffs, optimistic-CAS shared blackboards, **2-of-3 Quorum human approval** (`apg_grant_*` payload-bound execution tokens), and `TenantPathJail`-protected atomic `SEARCH/REPLACE` patching.
 
@@ -241,14 +241,14 @@ import {
     BlackboardPutInput,
     HandoffRequestInput,
     HandoffBusHub,
-} from "@cap/agent-handoff-bus";
+} from "@agent/handoff";
 import {
     PolicyRuleInput,
     ApprovalRequestInput,
     ConsumeGrantInput,
     ApprovalGateHub,
-} from "@cap/agent-approval-gate";
-import { TenantQuota, CodeWorkspaceHub } from "@cap/code-workspace";
+} from "@agent/approval";
+import { TenantQuota, CodeWorkspaceHub } from "@agent/codeWorkspace";
 
 pub fn runCodingSwarmWithQuorumGate(alloc: std.mem.Allocator, now_ms: i64): void! {
     const tenant = "tenant-capcode";
@@ -324,7 +324,7 @@ pub fn runCodingSwarmWithQuorumGate(alloc: std.mem.Allocator, now_ms: i64): void
 
 ---
 
-## 5. CapSurf Browser-Use Agent (`@cap/agent-browser-kit`)
+## 5. CapSurf Browser-Use Agent (`@agent/browser`)
 
 Run a zero-trust Browser-Use agent with `BrowserSessionHub`: enforce wildcard domain allowlists and anti-SSRF / dangerous-scheme blocks (`169.254.169.254`, `[::ffff:169.254.169.254]`, `file://`), compress bloated SPA DOM snapshots by **≥85%** (`reduction_bps >= 8_500`) while stripping hidden `display:none` / `aria-hidden` prompt injections, and execute numbered element actions via `resolveElementRef` + `executeAction`.
 
@@ -340,7 +340,7 @@ import {
     TenantPolicyConfig,
     ActionRequest,
     BrowserSessionHub,
-} from "@cap/agent-browser-kit";
+} from "@agent/browser";
 
 pub fn runCapSurfBrowserAgent(alloc: std.mem.Allocator, now_ms: i64): void! {
     const tenant = "tenant-capsurf";
@@ -442,7 +442,7 @@ pub fn runCapSurfBrowserAgent(alloc: std.mem.Allocator, now_ms: i64): void! {
 
 ---
 
-## 6. CapRead Verifiable Knowledge Base + Temporal Memory Graph (`@cap/agent-doc-chunker` + `@cap/agent-memory-graph`)
+## 6. CapRead Verifiable Knowledge Base + Temporal Memory Graph (`@agent/docChunker` + `@agent/memoryGraph`)
 
 Combine incremental Markdown chunking (**80% embedding compute saved** when 1 of 5 sections changes) and cryptographic anti-hallucination citation verification (`verifyCitationQuote`) with a bi-temporal knowledge graph (`assertFunctionalFact` automatic conflict supersession + `as_of_ms` time-travel multi-hop BFS).
 
@@ -453,7 +453,7 @@ import {
     ChunkConfig,
     CitationFailureReason,
     DocChunkerHub,
-} from "@cap/agent-doc-chunker";
+} from "@agent/docChunker";
 import {
     NO_EXPIRY_MS,
     EdgeStatus,
@@ -464,7 +464,7 @@ import {
     ContextRenderOptions,
     MemoryGraphHub,
     renderSubgraphContext,
-} from "@cap/agent-memory-graph";
+} from "@agent/memoryGraph";
 
 pub fn runCapReadKnowledgeAndTemporalGraph(alloc: std.mem.Allocator): void! {
     const tenant = "tenant-capread";
@@ -581,7 +581,7 @@ pub fn runCapReadKnowledgeAndTemporalGraph(alloc: std.mem.Allocator): void! {
 
 ---
 
-## 7. Durable Saga Long-Running Workflow (`@cap/agent-state-machine`)
+## 7. Durable Saga Long-Running Workflow (`@agent/saga`)
 
 Build crash-proof, hours-or-days-long agent workflows with `AgentStateMachine`: idempotent `startWorkflow`, memoized `beginStep` (returning `StepBeginOutcome.ReplayedHit` on node restart with **zero re-execution**), `awaitSignal` / `deliverSignal` zero-RAM suspension & wakeup, and strict reverse **LIFO** Saga rollbacks via `registerCompensation` + `beginSagaRollback`.
 
@@ -599,7 +599,7 @@ import {
     AwaitSignalInput,
     DeliverSignalInput,
     AgentStateMachine,
-} from "@cap/agent-state-machine";
+} from "@agent/saga";
 
 pub fn runDurableSagaWorkflow(alloc: std.mem.Allocator, now_ms: i64): void! {
     const tenant = "tenant-saga";

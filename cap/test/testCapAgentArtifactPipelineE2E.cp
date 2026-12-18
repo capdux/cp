@@ -3,22 +3,22 @@
 // Exercises 7 pure-CP, zero-FFI packages in a unified artifact production, delivery,
 // governance & cold-archive pipeline under a single `std.heap.DebugAllocator(.{})`
 // with strict 0-bytes-leaked verification:
-//   1. @cap/agent-artifact-vault — SHA-256 CAS cross-object dedup, Auto RFC 8878 Zstd
+//   1. @agent/artifactVault — SHA-256 CAS cross-object dedup, Auto RFC 8878 Zstd
 //                                  compression, out-of-order multipart upload, byte-range
 //                                  reads, HMAC-SHA256 pre-signed access tokens, WORM
 //                                  immutability, hard tenant quotas, TTL sweep & Blob GC,
 //                                  and "AVT1" dual FNV-1a64 Zstd cold archive
-//   2. @cap/code-workspace       — TenantPathJail workspace, atomic SEARCH/REPLACE patching
+//   2. @agent/codeWorkspace       — TenantPathJail workspace, atomic SEARCH/REPLACE patching
 //                                  & "CWK1" Zstd checkpoint snapshot
-//   3. @cap/agent-channel-router — Multi-tenant Telegram & Slack channel registration,
+//   3. @agent/channel — Multi-tenant Telegram & Slack channel registration,
 //                                  chunked outbound delivery & ACK lifecycle
-//   4. @cap/agent-secrets-broker — HKDF-SHA256 per-tenant DEK + ChaCha20-Poly1305 envelope
+//   4. @agent/secrets — HKDF-SHA256 per-tenant DEK + ChaCha20-Poly1305 envelope
 //                                  vault, least-privilege scoped tokens & secret rotation
-//   5. @cap/agent-billing-ledger — 64-bit micro-USD double-entry ledger, per-call/per-KB
+//   5. @agent/billing — 64-bit micro-USD double-entry ledger, per-call/per-KB
 //                                  artifact & tool metering & "BLG1" Zstd archive
-//   6. @cap/agent-audit-trail    — Tamper-evident SHA-256 hash chain, secret auto-redaction
+//   6. @agent/audit    — Tamper-evident SHA-256 hash chain, secret auto-redaction
 //                                  & "AUD1" Zstd archive
-//   7. @cap/agent-memory-sync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold
+//   7. @agent/memorySync    — Hot -> Warm -> Cold tiered compression & "AMS1" cold
 //                                  hydration with single-bit tamper detection
 //
 // Scenarios:
@@ -53,14 +53,14 @@ import {
     ArtifactVault,
     computeSha256Hex,
     inspectArchiveHeader as inspectAvtArchiveHeader,
-} from "@cap/agent-artifact-vault";
+} from "@agent/artifactVault";
 
 import {
     SNAPSHOT_MAGIC,
     TenantQuota,
     SnapshotArtifact,
     CodeWorkspaceHub,
-} from "@cap/code-workspace";
+} from "@agent/codeWorkspace";
 
 import {
     ChannelKind,
@@ -68,14 +68,14 @@ import {
     ChannelEndpointConfig,
     OutboundMessageInput,
     ChannelRouterHub,
-} from "@cap/agent-channel-router";
+} from "@agent/channel";
 
 import {
     SCOPE_SECRET_READ,
     SecretsBrokerConfig,
     IssueTokenRequest,
     SecretsBroker,
-} from "@cap/agent-secrets-broker";
+} from "@agent/secrets";
 
 import {
     BLG_MAGIC,
@@ -86,7 +86,7 @@ import {
     TenantAccountConfig,
     BillingLedgerHub,
     inspectArchiveHeader as inspectBlgArchiveHeader,
-} from "@cap/agent-billing-ledger";
+} from "@agent/billing";
 
 import {
     AUD_MAGIC,
@@ -97,7 +97,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -108,7 +108,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;

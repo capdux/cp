@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/usage-ledger
+// End-to-end test suite for @agent/usageLedger
 // Covers:
 //   1. Exact 128-bit micro-USD pricing (including cached input discount & 64-bit-intermediate overflow safety)
 //      and strict multi-tenant isolation
@@ -19,9 +19,9 @@ import {
     ModelRollup,
     computeUsageCostMicroUsd,
     UsageLedger,
-} from "@cap/usage-ledger";
+} from "@agent/usageLedger";
 
-test("1. @cap/usage-ledger — Exact 128-bit micro-USD pricing (cached discount & overflow safety) and multi-tenant isolation", () => {
+test("1. @agent/usageLedger — Exact 128-bit micro-USD pricing (cached discount & overflow safety) and multi-tenant isolation", () => {
     const alloc = std.heap.page_allocator;
     expect_eq(USAGE_LEDGER_SCHEMA_VERSION, 1 as u32);
     expect_eq(MICRO_USD_PER_USD, 1_000_000 as u64);
@@ -106,7 +106,7 @@ test("1. @cap/usage-ledger — Exact 128-bit micro-USD pricing (cached discount 
     expect_eq(beta_rollup.total_cost_micro_usd, 450000 as u64);
 });
 
-test("2. @cap/usage-ledger — Time-window rollupTenant, rollupByModel & checkMonthlyLimit", () => {
+test("2. @agent/usageLedger — Time-window rollupTenant, rollupByModel & checkMonthlyLimit", () => {
     const alloc = std.heap.page_allocator;
     let ledger = UsageLedger.init(alloc);
     defer ledger.deinit();
@@ -187,7 +187,7 @@ test("2. @cap/usage-ledger — Time-window rollupTenant, rollupByModel & checkMo
     expect_eq(win_rem, 1510 as u64);
 });
 
-test("3. @cap/usage-ledger — RFC 4180 CSV & structured JSON invoice export formatting", () => {
+test("3. @agent/usageLedger — RFC 4180 CSV & structured JSON invoice export formatting", () => {
     const alloc = std.heap.page_allocator;
     let ledger = UsageLedger.init(alloc);
     defer ledger.deinit();
@@ -227,7 +227,7 @@ test("3. @cap/usage-ledger — RFC 4180 CSV & structured JSON invoice export for
     expect(std.mem.indexOf(u8, json, "agent_old") == null).toBe(true);
 });
 
-test("4. @cap/usage-ledger — Lossless Zstd 0B-hibernation snapshot round-trip & compression ratio", () => {
+test("4. @agent/usageLedger — Lossless Zstd 0B-hibernation snapshot round-trip & compression ratio", () => {
     const alloc = std.heap.page_allocator;
     let ledger = UsageLedger.init(alloc);
     defer ledger.deinit();
@@ -303,7 +303,7 @@ test("4. @cap/usage-ledger — Lossless Zstd 0B-hibernation snapshot round-trip 
     expect_eq(next_id, 61 as u64);
 });
 
-test("5. @cap/usage-ledger — Zero-leak std.heap.DebugAllocator RAII (~init() / deinit()) verification", () => {
+test("5. @agent/usageLedger — Zero-leak std.heap.DebugAllocator RAII (~init() / deinit()) verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

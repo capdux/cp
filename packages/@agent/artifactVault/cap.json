@@ -1,0 +1,7 @@
+{
+  "name": "@agent/artifactVault",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent content-addressed artifact vault with SHA-256 deduplication, auto RFC 8878 Zstd compression, hard tenant quotas, TTL & refcount GC, multipart streaming upload, byte-range reads, HMAC-SHA256 pre-signed tokens, and RFC 8878 Zstd (AVT1) cold archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

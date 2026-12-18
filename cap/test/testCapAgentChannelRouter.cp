@@ -1,4 +1,4 @@
-// Comprehensive end-to-end test suite for @cap/agent-channel-router
+// Comprehensive end-to-end test suite for @agent/channel
 // Covers 5 production scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-tenant channel registration, DM Pairing code issue/redeem/expiry, allowlist/denylist
 //      access control & strict cross-tenant isolation
@@ -34,13 +34,13 @@ import {
     parseSlashCommand,
     chunkMessageForChannel,
     inspectArchiveHeader,
-} from "@cap/agent-channel-router";
+} from "@agent/channel";
 
 // ============================================================================
 // Scenario 1: Multi-Tenant Channel Registration, Pairing, Allowlist & Isolation
 // ============================================================================
 
-test("1. @cap/agent-channel-router — Multi-tenant channels, Pairing codes, allowlist/denylist & isolation", () => {
+test("1. @agent/channel — Multi-tenant channels, Pairing codes, allowlist/denylist & isolation", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -176,7 +176,7 @@ test("1. @cap/agent-channel-router — Multi-tenant channels, Pairing codes, all
 // Scenario 2: Sticky Session Routing, Slash Commands, Rotation & Sliding Dedup
 // ============================================================================
 
-test("2. @cap/agent-channel-router — Sticky sessions, /reset rotation, slash commands & dedup window", () => {
+test("2. @agent/channel — Sticky sessions, /reset rotation, slash commands & dedup window", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -322,7 +322,7 @@ test("2. @cap/agent-channel-router — Sticky sessions, /reset rotation, slash c
 // Scenario 3: UTF-8 Chinese + Markdown Code-Fence Aware Smart Chunking
 // ============================================================================
 
-test("3. @cap/agent-channel-router — UTF-8 Chinese & Markdown ``` code-fence aware chunking", () => {
+test("3. @agent/channel — UTF-8 Chinese & Markdown ``` code-fence aware chunking", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -408,7 +408,7 @@ test("3. @cap/agent-channel-router — UTF-8 Chinese & Markdown ``` code-fence a
 // Scenario 4: Outbound Queue, Exponential Backoff Retry, DLQ & Manual Replay
 // ============================================================================
 
-test("4. @cap/agent-channel-router — Outbound retry backoff, DLQ transition & replayDeadLetter", () => {
+test("4. @agent/channel — Outbound retry backoff, DLQ transition & replayDeadLetter", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -536,7 +536,7 @@ test("4. @cap/agent-channel-router — Outbound retry backoff, DLQ transition & 
 // Scenario 5: RFC 8878 Zstd ("CHR1") Archive, Tamper Detection & Cold Restore
 // ============================================================================
 
-test("5. @cap/agent-channel-router — CHR1 Zstd archive, single-bit tamper & lossless cold restore", () => {
+test("5. @agent/channel — CHR1 Zstd archive, single-bit tamper & lossless cold restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 

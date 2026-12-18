@@ -1,4 +1,4 @@
-// End-to-end test suite for @cap/agent-audit-trail
+// End-to-end test suite for @agent/audit
 // Covers 5 deep scenarios with `std.heap.DebugAllocator(.{})` zero-leak verification:
 //   1. Multi-tenant independent SHA-256 hash chains: ingestion, genesis linkage,
 //      cross-tenant isolation, head hash progression, and full chain verification
@@ -29,9 +29,9 @@ import {
     hashEql,
     hashToHex,
     inspectArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
-test("1. @cap/agent-audit-trail — Multi-tenant SHA-256 hash chains & full chain verification", () => {
+test("1. @agent/audit — Multi-tenant SHA-256 hash chains & full chain verification", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -148,7 +148,7 @@ test("1. @cap/agent-audit-trail — Multi-tenant SHA-256 hash chains & full chai
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("2. @cap/agent-audit-trail — Single-byte tamper injection & sequence break detection", () => {
+test("2. @agent/audit — Single-byte tamper injection & sequence break detection", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -220,7 +220,7 @@ test("2. @cap/agent-audit-trail — Single-byte tamper injection & sequence brea
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("3. @cap/agent-audit-trail — Automatic secret redaction pipeline (LLM/GitHub/AWS/Bearer)", () => {
+test("3. @agent/audit — Automatic secret redaction pipeline (LLM/GitHub/AWS/Bearer)", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -296,7 +296,7 @@ test("3. @cap/agent-audit-trail — Automatic secret redaction pipeline (LLM/Git
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("4. @cap/agent-audit-trail — Multi-dimensional query filtering & NDJSON export", () => {
+test("4. @agent/audit — Multi-dimensional query filtering & NDJSON export", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -396,7 +396,7 @@ test("4. @cap/agent-audit-trail — Multi-dimensional query filtering & NDJSON e
     expect(gpa.deinit() == .ok).toBe(true);
 });
 
-test("5. @cap/agent-audit-trail — Zstd (AUD1) 100-event cold archive, ratio & cross-instance restore", () => {
+test("5. @agent/audit — Zstd (AUD1) 100-event cold archive, ratio & cross-instance restore", () => {
     let gpa: std.heap.DebugAllocator(.{}) = .{};
     const alloc = gpa.allocator();
 
@@ -428,7 +428,7 @@ test("5. @cap/agent-audit-trail — Zstd (AUD1) 100-event cold archive, ratio & 
             const summary = if ((i % 5) == 0)
                 "Dispatched LLM egress request to api.anthropic.com with Authorization: Bearer sk-ant-api03-11223344556677889900aabbccdd and workspace checkpoint synced"
             else if ((i % 3) == 0)
-                "Applied deterministic SEARCH/REPLACE code patch to packages/@cap/agent-audit-trail/src/index.cp and verified zero AST diagnostics"
+                "Applied deterministic SEARCH/REPLACE code patch to packages/@agent/audit/src/index.cp and verified zero AST diagnostics"
             else
                 "Executed sandboxed tool invocation under strict multi-tenant budget & capability policy; exit_code=0, duration_ms=14";
 

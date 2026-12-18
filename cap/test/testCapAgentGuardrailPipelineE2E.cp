@@ -2,13 +2,13 @@
 //
 // Exercises 5 pure-CP, zero-FFI packages in a unified LLM safety & compliance pipeline
 // under `std.heap.DebugAllocator(.{})` with strict 0-bytes-leaked verification:
-//   1. @cap/agent-guardrail-kit   — Multi-tenant input injection/jailbreak scoring, reversible PII
+//   1. @agent/guardrail   — Multi-tenant input injection/jailbreak scoring, reversible PII
 //                                   token vault (with one-way API key protection & secureZero),
 //                                   output DLP / system_prompt_canary guard & "GRD1" Zstd archive
-//   2. @cap/agent-prompt-registry — Versioned tenant prompt templates & variable interpolation
-//   3. @cap/agent-telemetry-hub   — GatewayIngress spans, SLA error-rate computation & Critical alerts
-//   4. @cap/agent-audit-trail     — Tamper-evident SHA-256 hash chain, secret auto-redaction & "AUD1" archive
-//   5. @cap/agent-memory-sync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
+//   2. @agent/promptRegistry — Versioned tenant prompt templates & variable interpolation
+//   3. @agent/telemetry   — GatewayIngress spans, SLA error-rate computation & Critical alerts
+//   4. @agent/audit     — Tamper-evident SHA-256 hash chain, secret auto-redaction & "AUD1" archive
+//   5. @agent/memorySync     — Hot -> Warm -> Cold tiered compression & "AMS1" cold hydration
 //
 // Scenarios:
 //   1. Reversible PII Masking Upstream LLM + One-Way API Key Protection + Accurate Downstream Unmasking
@@ -31,14 +31,14 @@ import {
     GuardrailHub,
     luhnValid,
     inspectArchiveHeader as inspectGrdArchiveHeader,
-} from "@cap/agent-guardrail-kit";
+} from "@agent/guardrail";
 
 import {
     PromptVar,
     RenderOptions,
     PromptRegistry,
     renderTemplate,
-} from "@cap/agent-prompt-registry";
+} from "@agent/promptRegistry";
 
 import {
     SpanKind,
@@ -49,7 +49,7 @@ import {
     SlaQuery,
     AlertRule,
     TelemetryHub,
-} from "@cap/agent-telemetry-hub";
+} from "@agent/telemetry";
 
 import {
     AUD_MAGIC,
@@ -61,7 +61,7 @@ import {
     AuditTrailHub,
     hashEql,
     inspectArchiveHeader as inspectAudArchiveHeader,
-} from "@cap/agent-audit-trail";
+} from "@agent/audit";
 
 import {
     AMS_MAGIC,
@@ -72,7 +72,7 @@ import {
     ColdFrameBatch,
     TieredMemoryPool,
     inspectColdFrameHeader,
-} from "@cap/agent-memory-sync";
+} from "@agent/memorySync";
 
 fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     if (needle.len == 0) return true;
