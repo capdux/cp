@@ -563,3 +563,8 @@
 
 - **思路**：将 `@cap/agent-mcp-hub` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `McpHub`、`AuditTrailHub`、`HarnessOrchestrator`、`TieredMemoryPool` 与 `UsageLedger`，验证三级风险门禁 + 自动脱敏 SHA-256 审计链 + 预算/HITL 联动 + `"MCP1"`/`"AUD1"`/`"AMS1"` 跨实例休眠唤醒验签闭环。
 - **验证**：`cap test -m cap/test/testCapAgentGovernanceE2E.cp` **3/3 PASS**（1,116ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 76a) — `@cap/agent-prompt-registry` 多租户提示词版本库与 A/B 灰度引擎交付
+
+- **思路**：补齐多租户 Agent 运行时提示词工程底座，交付 `@cap/agent-prompt-registry`（1,748 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现全局只读基座共享池、租户不可变 SHA-256 版本链与多级回滚、带边界符防注入转义的安全变量插值、FNV-1a 确定性 A/B 灰度分流与实验统计，以及 RFC 8878 Zstd `"PRM1"` 归档（实测 **3.13x**）。
+- **验证**：`cap test -m cap/test/testCapAgentPromptRegistry.cp` **5/5 PASS**（1,070ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

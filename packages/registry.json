@@ -46090,5 +46090,12 @@
     "path": "packages/@cap/agent-mcp-hub",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-prompt-registry": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant versioned prompt template registry with shared read-only pool, injection-safe variable interpolation, deterministic FNV-1a A/B canary routing, and RFC 8878 Zstd (PRM1) archive/restore",
+    "path": "packages/@cap/agent-prompt-registry",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

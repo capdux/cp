@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-prompt-registry",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant versioned prompt template registry with shared read-only pool, injection-safe variable interpolation, deterministic FNV-1a A/B canary routing, and RFC 8878 Zstd (PRM1) archive/restore",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
