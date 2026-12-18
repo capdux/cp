@@ -114,3 +114,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 111a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-handoff-bus` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,999 B / 276 行，-88.3%，`@cap=2240`），同步升级中英文架构总览至 **28 个纯 CP 零 FFI 套件 / 20 套全栈 E2E（总计 93,792 行）**。
+
+### 新增 (Added — 2026-12-18 Batch 112a)
+- `packages/@cap/agent-tool-cache/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentToolCache.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户确定性工具调用缓存、Singleflight 请求合并与 SWR 引擎 `@cap/agent-tool-cache`（3,408 行生产源码 + 758 行单元测试：`TenantPrivate` 隔离与 `GlobalReadOnly` 只读共享、空白无关 JSON 参数规范化哈希、单租户与全局硬字节预算 LRU 驱逐、TTL/SWR `StaleHit`/负缓存 `NegativeHit`/标签批量失效 `invalidateTag`、Singleflight `Leader`/`CoalescedWaiter` 请求合并、RFC 8878 Zstd `"TLC1"` 归档实测 **5.55× / 节省 81.98%** [`6,736 B -> 1,214 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

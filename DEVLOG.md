@@ -131,3 +131,8 @@
 
 - **思路**：补齐 `@cap/agent-handoff-bus` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 4 角色编程蜂群交接路由、CAS 黑板冲突重试、加权 `SuperMajority` 共识与 HITL 执行授权、防环/最大跳数/死锁早停审计，以及 `"HNB1"`/`"HRN1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文架构总览至 28 包 / 20 套 E2E（93,792 行）。
 - **验证**：`cap test -m cap/test/testCapSwarmCollaborationE2E.cp` **3/3 PASS**（1,536ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,999 B（-88.3%），已提交推送。
+
+## 2026-12-18 (Batch 112a) — `@cap/agent-tool-cache` 确定性工具缓存与 Singleflight 合并引擎交付
+
+- **思路**：降低 Capdux/CapClaw/CapCode 万级并发 Agent 重复调用外部搜索/文档/MCP 工具的延迟与费用，交付 `@cap/agent-tool-cache`（3,408 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 `TenantPrivate`/`GlobalReadOnly` 双作用域、硬字节预算 LRU、TTL/SWR/负缓存/标签失效、Singleflight 请求合并及 RFC 8878 Zstd `"TLC1"` 归档（实测 5.55× / 节省 81.98%）。
+- **验证**：`cap test -m cap/test/testCapAgentToolCache.cp` **5/5 PASS**（1,143ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

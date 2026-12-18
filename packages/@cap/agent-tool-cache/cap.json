@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-tool-cache",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent deterministic tool-call cache, hard byte-budget LRU eviction, TTL/SWR/negative caching, tag invalidation, Singleflight request coalescing, and RFC 8878 Zstd (TLC1) warm-start archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
