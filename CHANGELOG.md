@@ -177,3 +177,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 124a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-doc-chunker` 纳入 33 包 CI 完整性门禁与中英文全景架构文档（总计 **33 个纯 CP 零 FFI 套件 / 120,023 行**，正式突破 12 万行），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 新增 (Added — 2026-12-18 Batch 125a — LLM 结构化输出自动修复与 Schema 强校验引擎 `@cap/agent-schema-guard`)
+- `packages/@cap/agent-schema-guard/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSchemaGuard.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,385 B / -88.8%]）：新增 100% 纯 CP 零 FFI 多租户 LLM 结构化输出 JSON 自动修复与 Schema 校验引擎 `@cap/agent-schema-guard`（3,842 行生产源码 + 506 行单元测试：去围栏/废话/尾逗号/单引号/未引号键/注释/流式截断补齐 `}`/`]`、递归 JSON Schema 强校验、JSONPath 精准报错与 `renderRepairPrompt` 单轮自愈重试提示词、多租户版本化 Schema 注册表、RFC 8878 Zstd `"SCG1"` 归档实测 **10.78× / 节省 90.73%** [`6,004 B -> 557 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

@@ -206,3 +206,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证 CapRead Markdown/Code 存证分块、BM25+Int8 RRF 检索与前缀缓存复用、防幻觉引用核验、增量更新精确节省 80.00% 嵌入费用、以及 `"DCK1"`/`"RAG1"`/`"AVT1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 33 包 / 120,023 行。
 - **验证**：`cap test -m cap/test/testCapReadGroundedRagE2E.cp` **3/3 PASS**（1,503ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 125a) — `@cap/agent-schema-guard` LLM 结构化输出自动修复与 Schema 强校验引擎交付
+
+- **思路**：根治 LLM 输出结构化 JSON 常见的围栏/废话/尾逗号/单引号/流式截断与字段漂移痛点，交付 `@cap/agent-schema-guard`（3,842 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现确定性 JSON 提取修复、递归 JSON Schema 强校验、JSONPath 精准报错与 `renderRepairPrompt` 单轮自愈提示词，以及 RFC 8878 Zstd `"SCG1"` 归档（实测 10.78× / 节省 90.73%）。
+- **验证**：`cap test -m cap/test/testCapAgentSchemaGuard.cp` **5/5 PASS**（986ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,385 B / -88.8%），已提交推送。
