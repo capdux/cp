@@ -498,3 +498,8 @@
 
 - **思路**：面向云端多租户编程智能体 CapCode 底座，交付 `@cap/code-workspace`（1,784 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成 `TenantPathJail` 路径穿越与敏感文件防线、`CodeWorkspaceHub` 租户配额隔离、Unified Diff / `SEARCH-REPLACE` 原子回滚补丁引擎、零 FFI 多语言 RepoMap 符号提取与预算裁剪，以及基于 `cap:pack` Zstd 的 `"CWK1"` 检查点快照（实测 **6.56x**）。
 - **验证**：`cap test -m cap/test/testCapCodeWorkspace.cp` **5/5 PASS**（1001ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 65a) — `@cap/code-session` 纯 CP 多租户会话树/LSP 诊断缓存/多模型路由器交付
+
+- **思路**：补齐 CapCode 云端多租户编程智能体最后一块核心底座，交付 `@cap/code-session`（1,745 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现多租户树状会话 `fork`/`rewind` 与预算上下文裁剪、按内容 hash 自动失效的 LSP 诊断缓存与优先级摘要、多模型 Provider 统一路由与 3-strike 熔断降级，以及 Zstd `"CSN1"` 会话休眠唤醒（实测 **5.43x**）。
+- **验证**：`cap test -m cap/test/testCapCodeSession.cp` **5/5 PASS**（1,090ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

@@ -486,3 +486,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 64a)
 - `packages/@cap/code-workspace/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapCodeWorkspace.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户编程智能体工作区、精准补丁与 RepoMap 引擎 `@cap/code-workspace`（1,784 行：严格租户路径沙箱与敏感文件拦截、多租户内存 VFS 与配额、多 hunk Unified Diff / SEARCH-REPLACE 原子回滚补丁、零 FFI 多语言 RepoMap 骨架与预算裁剪、Zstd `"CWK1"` 检查点快照实测 **6.56x** 压缩率、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 65a)
+- `packages/@cap/code-session/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapCodeSession.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户编程智能体会话树、LSP 诊断缓存与多模型 Provider 路由器 `@cap/code-session`（1,745 行：多租户树状会话 `fork`/`rewind`/Token 预算裁剪、按 `tenant+file+hash` 失效的 LSP 诊断缓存与优先级摘要、OpenAI/Anthropic/DeepSeek/Ollama 统一路由与 3-strike 熔断降级、Zstd `"CSN1"` 休眠快照实测 **5.43x** 压缩率、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

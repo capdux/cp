@@ -46055,5 +46055,12 @@
     "path": "packages/@cap/code-workspace",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/code-session": {
+    "version": "0.1.0",
+    "description": "Pure-CP multi-tenant coding agent session tree with branching & rewind, token-budgeted linear history, content-hashed LSP diagnostic cache, multi-provider model router with 3-strike circuit breaker, and Zstd (CSN1) session hibernation for CapCode on Capdux",
+    "path": "packages/@cap/code-session",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }
