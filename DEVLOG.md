@@ -698,3 +698,8 @@
 
 - **思路**：补齐多租户 Agent 企业级 B2B 内容安全与 PII 隐私防线，交付 `@cap/agent-guardrail-kit`（1,771 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），内置 26 条零 FFI 注入/越狱检测规则、支持 Luhn 校验与 API Key 单向脱敏的可逆 `PiiMaskSession`（`secureZero` 清零）、输出侧 System Prompt Canary 防泄露与 DLP 净化，以及 RFC 8878 Zstd `"GRD1"` 策略与统计归档（实测节省 62.76%）。
 - **验证**：`cap test -m cap/test/testCapAgentGuardrailKit.cp` **5/5 PASS**（912ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 95a) — 多租户安全护栏全栈 E2E (`testCapAgentGuardrailPipelineE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-guardrail-kit` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `GuardrailHub`、`PiiMaskSession`、`PromptRegistry`、`TelemetryHub`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证可逆 PII 脱敏上行/还原 + API Key 单向保护 + 注入/Canary 拦截告警审计 + `"GRD1"`/`"AUD1"` 休眠恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentGuardrailPipelineE2E.cp` **3/3 PASS**（1,235ms，**0 bytes leaked**），已提交推送。

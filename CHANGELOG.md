@@ -648,3 +648,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 94a)
 - `packages/@cap/agent-guardrail-kit/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentGuardrailKit.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 LLM 输入/输出安全护栏包 `@cap/agent-guardrail-kit`（1,771 行：26 条零 FFI 注入/越狱检测规则与风险评分、可逆 PII 脱敏/输出还原令牌库 + Luhn 卡号校验 + API Key 单向脱敏与 `secureZero` 清零、输出侧 System Prompt Canary 防泄露与 DLP 净化、RFC 8878 Zstd `"GRD1"` 归档实测节省 62.76%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 95a)
+- `cap/test/testCapAgentGuardrailPipelineE2E.cp`：新增多租户 LLM 输入/输出安全护栏全栈 E2E 验收测试（串联 `@cap/agent-guardrail-kit` + `@cap/agent-prompt-registry` + `@cap/agent-telemetry-hub` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,235ms PASS，可逆 PII 脱敏上行/还原 + 单向 API Key 保护 + Canary/注入拦截告警审计 + `"GRD1"`/`"AUD1"` 休眠恢复，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 95a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-guardrail-kit` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.7% 压缩，`@cap=2233`）。
