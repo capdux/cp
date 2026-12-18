@@ -96,3 +96,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 108a)
 - `packages/@cap/agent-approval-gate/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentApprovalGate.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户人工审批门禁、策略路由与多人 Quorum 签批工作流引擎 `@cap/agent-approval-gate`（3,345 行生产源码 + 721 行单元测试：通配符/优先级 `AutoAllow`/`AutoDeny`/`RequireApproval` 策略裁决、1-of-N 与 2-of-3 Quorum 多人签批 + 防自批/防刷票/角色鉴权/一票否决、幂等提交 + TTL 过期扫描 + 一次性防篡改执行令牌核销、IM/WebChat Markdown 审批卡片渲染、RFC 8878 Zstd `"APG1"` 归档实测 **8.39× / 节省 88.1%** [`11,243 B -> 1,340 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 109a)
+- `cap/test/testCapAgentApprovalPipelineE2E.cp`（1,060 行）：新增 7 包串联人工审批门禁全栈 E2E 验收测试（串联 `@cap/agent-approval-gate` + `@cap/agent-channel-router` + `@cap/agent-guardrail-kit` + `@cap/code-workspace` + `@cap/agent-session-replay` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,422ms PASS，涵盖 2-of-3 Quorum 审批卡片推送与防自批/防刷票/防重放核销 + PathJail 补丁 + 飞行录制、`AutoDeny`/一票否决/过期扫描/SHA-256 审计链，以及 1/2 票等待期 `"APG1"`/`"CHR1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复续签，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 109a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-approval-gate` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,975 B / 276 行，-88.2%），同步升级中英文架构总览至 **27 个纯 CP 零 FFI 套件 / 19 套全栈 E2E（总计 87,542 行）**。

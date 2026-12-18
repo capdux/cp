@@ -111,3 +111,8 @@
 
 - **思路**：同时服务 CapCode 高危 Shell/补丁操作与 CapClaw 高危外部工具调用，交付 `@cap/agent-approval-gate`（3,345 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现通配符/优先级策略路由、多人 Quorum 签批（防自批/防刷票/角色鉴权/一票否决）、一次性负载防篡改执行令牌核销、Markdown 审批卡片渲染，以及支持审批等待期 0B 休眠的 RFC 8878 Zstd `"APG1"` 归档（实测 8.39× / 节省 88.1%）。
 - **验证**：`cap test -m cap/test/testCapAgentApprovalGate.cp` **5/5 PASS**（2,063ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 109a) — 人工审批门禁 7 包全栈 E2E (`testCapAgentApprovalPipelineE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-approval-gate` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 CapCode 高危补丁 2-of-3 Quorum 审批卡片推送、防自批/防刷票/防重放核销与 PathJail 补丁应用、`AutoDeny`/一票否决/TTL 过期审计，以及 1/2 票等待期 `"APG1"`/`"CHR1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复终票签批全链路，并同步升级中英文架构总览至 27 包 / 19 套 E2E（87,542 行）。
+- **验证**：`cap test -m cap/test/testCapAgentApprovalPipelineE2E.cp` **3/3 PASS**（1,422ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,975 B（-88.2%），已提交推送。
