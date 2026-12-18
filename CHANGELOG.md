@@ -219,3 +219,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 133a — 第 38 包：企业级零信任 RBAC/ABAC 与最小权限委托引擎 `@cap/agent-rbac-policy`)
 - `packages/@cap/agent-rbac-policy/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentRbacPolicy.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,482 B / -89.1%]）：新增 100% 纯 CP 零 FFI 多租户企业级 RBAC + ABAC + Agent 最小权限限时委托授权引擎 `@cap/agent-rbac-policy`（3,926 行生产源码 + 789 行单元测试：层级角色继承与写时 `CyclicRoleInheritance` 防环、13 算子 ABAC 条件与 `ExplicitDeny` 压倒 `Allow`、严格子集委托防提权 `PrivilegeEscalationDenied` + 深度/TTL 钳制 + 级联吊销、RFC 8878 Zstd `"RBP1"` 归档实测 **5.12× / 节省 80.47%** [`3,000 B -> 586 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 134a — 零信任 RBAC/ABAC 7 包全栈 E2E 与 38 包 14.5 万行里程碑)
+- `cap/test/testCapAgentZeroTrustRbacE2E.cp`（1,272 行）：新增 7 包串联企业级零信任 RBAC/ABAC 与最小权限委托全栈 E2E 验收测试（串联 `@cap/agent-rbac-policy` + `@cap/agent-approval-gate` + `@cap/agent-secrets-broker` + `@cap/agent-mcp-hub` + `@cap/agent-guardrail-kit` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，**3/3 PASS**，`1,462ms`，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 134a)
+- `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-rbac-policy` 纳入 38 包 CI 完整性门禁与中英文全景架构文档（总计 **38 个纯 CP 零 FFI 套件 / 33 套 E2E / 145,469 行**），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。

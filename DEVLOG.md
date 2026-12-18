@@ -256,3 +256,8 @@
 
 - **思路**：补齐 Capdux/CapClaw/CapCode 企业多成员组织的零信任权限治理底座，交付 `@cap/agent-rbac-policy`（3,926 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现层级角色继承防环、13 算子 ABAC 条件与 `ExplicitDeny` 优先裁决、严格子集委托防提权与级联吊销，以及 RFC 8878 Zstd `"RBP1"` 归档（实测 5.12× / 节省 80.47%）。
 - **验证**：`cap test -m cap/test/testCapAgentRbacPolicy.cp` **5/5 PASS**（924ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,482 B / -89.1%），已提交推送。
+
+## 2026-12-18 (Batch 134a) — 零信任 RBAC/ABAC 7 包全栈 E2E (`testCapAgentZeroTrustRbacE2E.cp`) 与 38 包 14.5 万行里程碑
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证人类 `Dev` 严格子集限时委托 + `SecretsBroker` + `McpHub` + `GuardrailHub`、提权拦截/ABAC `ExplicitDeny` 压倒角色 `Allow`/级联吊销子委托与 2-of-2 Quorum 审批、以及 `"RBP1"`/`"APG1"`/`"MCP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 38 包 / 33 套 E2E / 145,469 行。
+- **验证**：`cap test -m cap/test/testCapAgentZeroTrustRbacE2E.cp` **3/3 PASS**（1,462ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
