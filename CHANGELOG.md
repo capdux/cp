@@ -75,3 +75,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 74b — `testPkg[A-D]*` 302 套生态包集成测试 302/302 全绿收官)
 - `lib/col/cpVec.cp`（新增）、`lib/col/index.cp`、89 个生态包源码（345 文件）与 40 个 `cap/test/testPkg[A-D]*.cp`（共 387 文件）：将 `cap/test/testPkg[A-D]*.cp` 从首跑 `195/302 (64.57%)` 全面修复至 **302/302 PASS (100%)**（联合复验 `384.7s`，零断言弱化）；根治 `copy-anything`/`chromium-bidi` UAF、`aligned`/`boxcar`/`cranelift-bforest` 悬空栈指针、`actix-router` 16MB 栈溢出、`bitmaps` 迭代器重复产出、`destr`/`detect-indent`/`byte-unit`/`sha.js` 逻辑缺陷；完成 `cap-primitives`/`cap-std` Zig 0.17 `std.Io`+`Statx` 迁移，并引入 `lib/col/cpVec.cp`（`CpVec<T>`）打通 9 个 `Vec` 遗留生态包。
+
+### 新增 (Added — 2026-12-18 Batch 104a)
+- `packages/@cap/agent-channel-router/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentChannelRouter.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户全渠道 IM/Web 网关路由与会话绑定引擎 `@cap/agent-channel-router`（3,392 行生产源码 + 706 行单元测试：7 大渠道统一归一化与滑动窗口去重、DM `Pairing` 配对码/白名单准入与跨租户隔离、确定性会话粘性路由与斜杠命令解析、UTF-8 & Markdown ``` 代码块感知智能分块、出站指数退避重试队列与 DLQ 重放、RFC 8878 Zstd `"CHR1"` 归档实测 **5.33x / 节省 81.25%** [`7,015 B -> 1,315 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

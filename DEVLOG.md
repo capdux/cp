@@ -86,3 +86,8 @@
 
 - **思路**：对 `cap/test/testPkg[A-D]*.cp`（302 文件，基线 195/302 = 64.57%）开展 Zig 0.17 深度适配与内存安全根治，修复 89 个生态包（345 文件）与 40 个测试文件，新增 `lib/col/cpVec.cp`（`CpVec<T>`）彻底化解 9 个遗留包的类型位置 `Vec<T>` 冲突，修复多处 UAF、悬空栈指针与 16MB 栈溢出真实缺陷。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[A-D]*.cp` 联合验收 **302/302 PASS**（`384.7s`，0 Failed），387 文件已精准提交推送。
+
+## 2026-12-18 (Batch 104a) — `@cap/agent-channel-router` 多租户全渠道 IM/Web 网关路由与会话绑定引擎交付
+
+- **思路**：直击 CapClaw（OpenClaw 多租户 CP 迁移版）与 Capdux 全渠道接入层核心需求，交付 `@cap/agent-channel-router`（3,392 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 7 大渠道统一归一化与入站去重、DM Pairing 配对码/白名单准入、确定性会话粘性路由与斜杠命令解析、UTF-8 & Markdown 代码块围栏感知的渠道智能分块、出站退避重试队列与死信箱（DLQ）重放，以及 RFC 8878 Zstd `"CHR1"` 归档（实测 5.33x / 节省 81.25%）。
+- **验证**：`cap test -m cap/test/testCapAgentChannelRouter.cp` **5/5 PASS**（1,233ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
