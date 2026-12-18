@@ -46048,5 +46048,12 @@
     "path": "packages/@cap/edge-tts",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/code-workspace": {
+    "version": "0.1.0",
+    "description": "Pure-CP multi-tenant coding agent workspace, strict path sandbox jail, atomic Unified Diff & SEARCH/REPLACE patch engine, multi-language RepoMap symbol skeleton builder, and Zstd (CWK1) checkpoint snapshot/restore for CapCode on Capdux",
+    "path": "packages/@cap/code-workspace",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

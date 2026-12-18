@@ -488,3 +488,13 @@
 
 - **思路**：全量清扫全部 71 个 A2A + Agent + AgentMem 核心深度套件，首跑即达 **67/71 PASS（94.37%）**；修复 `lib/agentmem/consolidation.cp` `computeRetentionScore` 在高重要性近期访问下超 1.0 饱和截断的数学 bug、`lib/a2a/{protocol,server,index}.cp` Zig 0.17 `trimEnd` + `A2aMessage` 重命名防遮蔽与模块化导入，以及 3 个测试文件对齐。
 - **验证**：71 个深度套件联合跑测 **71/71 PASS**（50.8s），已提交推送。
+
+## 2026-12-18 (Batch 63b) — A 域剩余 33 套件收尾全绿（A 域 140/140 达标）
+
+- **思路**：清扫 A 域剩余 33 个深度套件，首跑即达 **32/33 PASS（96.97%）**，仅 `lib/binfmt/avro.cp` 3 处 `&OCF_MAGIC` 改为 `OCF_MAGIC[0..]` 即全绿。
+- **验证**：33 个深度套件联合跑测 **33/33 PASS**（23.6s），A 域 140/140 全绿，已提交推送。
+
+## 2026-12-18 (Batch 64a) — `@cap/code-workspace` 纯 CP 多租户编程智能体沙箱与 RepoMap 引擎交付
+
+- **思路**：面向云端多租户编程智能体 CapCode 底座，交付 `@cap/code-workspace`（1,784 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成 `TenantPathJail` 路径穿越与敏感文件防线、`CodeWorkspaceHub` 租户配额隔离、Unified Diff / `SEARCH-REPLACE` 原子回滚补丁引擎、零 FFI 多语言 RepoMap 符号提取与预算裁剪，以及基于 `cap:pack` Zstd 的 `"CWK1"` 检查点快照（实测 **6.56x**）。
+- **验证**：`cap test -m cap/test/testCapCodeWorkspace.cp` **5/5 PASS**（1001ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

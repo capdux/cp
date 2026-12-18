@@ -1273,7 +1273,7 @@ pub fn writeContainer(
     errdefer out.deinit(allocator);
 
     // 1. Magic "Obj\x01"
-    appendSlice(&out, allocator, &OCF_MAGIC)?;
+    appendSlice(&out, allocator, OCF_MAGIC[0..])?;
 
     // 2. Metadata map<bytes>: avro.schema & avro.codec = "null"
     writeZigZagI64(&out, allocator, 2)?;
@@ -1311,7 +1311,7 @@ pub fn writeContainer(
 }
 
 pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroError!AvroContainer {
-    if (ocf_bytes.len < 4 || !std.mem.eql(u8, ocf_bytes[0..4], &OCF_MAGIC)) {
+    if (ocf_bytes.len < 4 || !std.mem.eql(u8, ocf_bytes[0..4], OCF_MAGIC[0..])) {
         return AvroError.InvalidContainerHeader;
     }
 
@@ -1476,7 +1476,7 @@ fn readSliceNoAlloc(data: []const u8, pos: *usize): AvroError![]const u8 {
 /// Verifies magic, metadata map (supporting negative block counts with byte sizes), `avro.schema`,
 /// `avro.codec`, 16-byte header Sync Marker, and every data block's bounds and 16-lane SIMD Sync Marker.
 pub fn validateAvroOcf(ocf_bytes: []const u8): AvroError!AvroOcfSummary {
-    if (ocf_bytes.len < 4 || !std.mem.eql(u8, ocf_bytes[0..4], &OCF_MAGIC)) {
+    if (ocf_bytes.len < 4 || !std.mem.eql(u8, ocf_bytes[0..4], OCF_MAGIC[0..])) {
         return AvroError.InvalidContainerHeader;
     }
 

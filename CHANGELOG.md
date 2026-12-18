@@ -480,3 +480,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 62b)
 - `lib/agentmem/consolidation.cp`、`lib/a2a/{protocol,server,index}.cp` 与 `cap/test/test_{a2a,agentmem_consolidation_engine,agentmem_episode_index}_production_deep.cp`：修复 `computeRetentionScore` 饱和截断数学 bug、`lib/a2a` `std.mem.trimEnd` 迁移与 `A2aMessage` 避开运行时 `Message` 符号冲突、模块化导入与 3 个测试对齐，A2A / Agent / AgentMem 核心标准库深度矩阵 **71/71 PASS**（首跑 67/71 = 94.4%，50.8s）。
+
+### 修改 (Changed — 2026-12-18 Batch 63b)
+- `lib/binfmt/avro.cp`：将 3 处 `&OCF_MAGIC` 修正为 `OCF_MAGIC[0..]`，A 域剩余全部 33 套件 **33/33 PASS**（首跑 32/33 = 97.0%，23.6s），达成整个 A 域 140/140 全绿。
+
+### 新增 (Added — 2026-12-18 Batch 64a)
+- `packages/@cap/code-workspace/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapCodeWorkspace.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户编程智能体工作区、精准补丁与 RepoMap 引擎 `@cap/code-workspace`（1,784 行：严格租户路径沙箱与敏感文件拦截、多租户内存 VFS 与配额、多 hunk Unified Diff / SEARCH-REPLACE 原子回滚补丁、零 FFI 多语言 RepoMap 骨架与预算裁剪、Zstd `"CWK1"` 检查点快照实测 **6.56x** 压缩率、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
