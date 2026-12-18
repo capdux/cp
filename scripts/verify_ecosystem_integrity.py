@@ -274,6 +274,7 @@ def check_2_agent_platform_40(
         pdir = ROOT / "packages" / pkg
         cap_json_path = pdir / "cap.json"
         index_cp_path = pdir / "src" / "index.cp"
+        index_d_cp_path = pdir / "src" / "index.d.cp"
         readme_path = pdir / "README.md"
         readme_zh_path = pdir / "README_zh.md"
 
@@ -291,6 +292,9 @@ def check_2_agent_platform_40(
 
         if not index_cp_path.is_file() or index_cp_path.stat().st_size == 0:
             pkg_issues.append("missing or empty src/index.cp")
+
+        if not index_d_cp_path.is_file() or index_d_cp_path.stat().st_size == 0:
+            pkg_issues.append("missing or empty src/index.d.cp")
 
         if not readme_path.is_file() or readme_path.stat().st_size == 0:
             pkg_issues.append("missing or empty README.md")
