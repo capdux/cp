@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-handoff-bus",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent swarm handoff bus, cycle-safe capability router, optimistic-CAS shared blackboard, weighted consensus voting engine, and RFC 8878 Zstd (HNB1) hibernation archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

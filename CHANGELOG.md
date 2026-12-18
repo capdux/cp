@@ -105,3 +105,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 75b — `testPkg[E-H]*` 240 套生态包集成测试 240/240 全绿收官)
 - `lib/pkg/fileMaterialize.cp`、`lib/markdown/html2md/converter.cp`、294 个生态包源码文件与 45 个 `cap/test/testPkg[E-H]*.cp`（共 341 文件）：将 `cap/test/testPkg[E-H]*.cp` 从首跑 `130/240 (54.2%)` 全面拉升至 **240/240 PASS (100%)**（联合复验 `196.0s`，零断言弱化）；根治 `find-my-way`/`globwalk`/`google-gax`/`gix-path` UAF 与悬空切片、`html2canvas`/`html-to-text`/`fuzzy-matcher`/`extsprintf`/`fax`/`gix-actor` 运行时缺陷，修复 2 处标准库真实 Bug，并完成 15+ 个 Rust 迁移包至 `CpVec` 与 Zig 0.17 `std.Io`/`@typeInfo`/`union(enum)` 深度适配（`testPkg[A-H]*` 累计 **542/542 全绿**）。
+
+### 新增 (Added — 2026-12-18 Batch 110a)
+- `packages/@cap/agent-handoff-bus/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentHandoffBus.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户多智能体蜂群交接总线、乐观并发黑板与加权共识投票引擎 `@cap/agent-handoff-bus`（4,261 行生产源码 + 686 行单元测试：能力目录负载均衡路由与 `Draining` 摘流、环路检测 `HandoffCycleDetected` / 最大跳数拦截 `MaxHopsExceeded` / 租约超时回收、CAS 乐观锁共享黑板与变更历史、加权 `Majority`/`SuperMajority`/`Unanimous` 共识投票与早停死锁判定、RFC 8878 Zstd `"HNB1"` 归档实测 **5.10× / 节省 80.4%** [`7,710 B -> 1,509 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

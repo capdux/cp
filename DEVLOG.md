@@ -121,3 +121,8 @@
 
 - **思路**：对 `cap/test/testPkg[E-H]*.cp`（240 文件，基线 130/240 = 54.2%）开展批量错误聚类修复，复用 `CpVec<T>` 迁移 15+ 个 Rust 迁移包，完成 Zig 0.17 `ArrayListUnmanaged = .empty` / `union(enum)` / `@typeInfo` / `std.Io` 适配，根治 4 处 UAF/悬空切片、6 处真实逻辑 Bug 及 2 处标准库 Bug（`lib/pkg/fileMaterialize.cp` 错误集收窄、`lib/markdown/html2md/converter.cp` 嵌套列表多余空行）。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[E-H]*.cp` 联合验收 **240/240 PASS**（`196.0s`，0 Failed），341 文件已精准提交推送（`testPkg[A-H]*` 累计 **542/542 全绿**）。
+
+## 2026-12-18 (Batch 110a) — `@cap/agent-handoff-bus` 多智能体蜂群交接总线与乐观并发黑板交付
+
+- **思路**：补齐 Capdux 多智能体团队协同（Planner/Coder/Reviewer/SecurityAuditor）的通信与共识底座，交付 `@cap/agent-handoff-bus`（4,261 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现能力目录择优交接路由与防环/最大跳数拦截、CAS 乐观并发共享黑板与变更历史、加权多策略共识投票与死锁早停，以及 RFC 8878 Zstd `"HNB1"` 归档（实测 5.10× / 节省 80.4%）。
+- **验证**：`cap test -m cap/test/testCapAgentHandoffBus.cp` **5/5 PASS**（1,276ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
