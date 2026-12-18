@@ -553,3 +553,8 @@
 
 - **思路**：补齐多租户 Agent 平台企业级合规防线，交付 `@cap/agent-audit-trail`（1,680 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成按租户独立 SHA-256 哈希链与 `TamperDetected` 验签、自动脱敏 `sk-`/`Bearer`/`ghp_`/`AKIA` 凭证防止二次泄露、多维查询与 NDJSON 导出，以及基于 `cap:pack` Zstd 的 `"AUD1"` 归档跨实例验签恢复（100 事件实测 **4.65x**，节省 78.5%）。
 - **验证**：`cap test -m cap/test/testCapAgentAuditTrail.cp` **5/5 PASS**（1,055ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 74a) — `@cap/agent-mcp-hub` 多租户 MCP 工具中心交付 & `cp_lib_ref.md` 刷新
+
+- **思路**：补齐多租户 Agent 平台统一工具治理层，交付 `@cap/agent-mcp-hub`（2,235 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），全局共享只读 MCP Schema 池供 1,000+ 租户零拷贝引用，内置三级风险/HITL/限流门禁、标准 JSON-RPC 2.0 `tools/list`/`tools/call` 编解码与 Zstd `"MCP1"` 快照（实测 **14.59x**，节省 93.15%），并同步将 `@cap/agent-audit-trail` 索引至 `cp_lib_ref.md`/`cp_agent_lib_ref.md`。
+- **验证**：`cap test -m cap/test/testCapAgentMcpHub.cp` **5/5 PASS**（1,130ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

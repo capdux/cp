@@ -525,3 +525,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 73a)
 - `packages/@cap/agent-audit-trail/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentAuditTrail.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 企业级多租户不可篡改 SHA-256 哈希链审计日志与自动凭证脱敏包 `@cap/agent-audit-trail`（1,680 行：按租户独立 SHA-256 哈希链与全链篡改检测、自动 `sk-`/`Bearer`/`ghp_`/`AKIA` 凭证脱敏管线、多维过滤查询与 NDJSON 导出、RFC 8878 Zstd `"AUD1"` 100 事件归档实测 **4.65x** 压缩比、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 74a)
+- `packages/@cap/agent-mcp-hub/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentMcpHub.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 MCP 工具注册中心、三级风险门禁与 JSON-RPC 2.0 路由池 `@cap/agent-mcp-hub`（2,235 行：全局共享只读 Schema 池支持 1,000+ 租户零拷贝引用、`ReadOnly`/`Mutating`/`Destructive` 三级风险与 HITL/限流门禁、标准 MCP `tools/list` & `tools/call` 编解码、RFC 8878 Zstd `"MCP1"` 快照实测 **14.59x** 压缩比节省 93.15% 空间、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 74a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-audit-trail` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.2% 压缩）。
