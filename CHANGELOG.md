@@ -615,3 +615,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 88a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-tenant-quota` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.5% 压缩，`@cap=2230`）。
+
+### 新增 (Added — 2026-12-18 Batch 89a)
+- `cap/test/testCpcDiscardForLoopAndSelfValueReturn.cp`：新增 `cpc` 匿名丢弃循环 `for (_ of 0..N)`/`for (_ of slice)` 与值语义 `struct` 方法 `return _;` 自动解引用 `self.*` 永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 89a)
+- `cpc/src/codegen/stmt.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：范围循环遇到 `_` 绑定自动分配唯一隐藏索引 `__cp_unused_idx_N` 且不遮蔽方法接收者 `_`，切片/迭代器循环发射 `|_|` 并跳过 `_ = &_`；新增 `try_emit_self_value_return` 使值语义 `struct` 方法在返回 `Self`/`Self?`/`Self!E` 时对 `return _;` 自动发射 `self.*`（不影响指针返回与引用类）。

@@ -658,3 +658,8 @@
 
 - **思路**：将 `@cap/agent-tenant-quota` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `TenantQuotaHub`、`TieredMemoryPool`、`TelemetryHub` 与 `AuditTrailHub`，实弹验证内存满载拦截 → Zstd 压缩释放 95.67% RAM → 重新准入、集群过载分级泄流 + 僵尸租约回收 + SHA-256 脱敏审计及 `"QTA1"`/`"TEL1"`/`"AUD1"` 跨实例无损恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentQuotaMemoryTelemetryE2E.cp` **3/3 PASS**（1,397ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 89a) — `cpc` `for (_ of ...)` 匿名循环变量 & 值语义 `struct` `return _;` 自动解引用修复
+
+- **思路**：在 `cpc/src/codegen/stmt.rs` 中对 `for (_ of 0..N)` / `for (_ of slice)` 自动映射唯一隐藏索引 `__cp_unused_idx_N` 或 `|_|`，彻底消除 Zig 0.17 `'_' used as an identifier` 报错与方法内 `_` 接收者遮蔽；新增 `try_emit_self_value_return`，当值语义 `struct` 方法的 Zig 侧 `self` 为指针且返回类型为值类型（含 `Optional`/`ErrorUnion`/`ResultType` 包装）时，自动将 `return _;` 发射为 `self.*`。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcDiscardForLoopAndSelfValueReturn.cp` (2/2) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。

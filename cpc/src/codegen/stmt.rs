@@ -2273,6 +2273,7 @@ impl Codegen {
                         let end_code = self.generate_expr(end);
                         let bound_id = match &f.pat {
                             Pattern::Ident(id) => id.sym.clone(),
+                            Pattern::Wildcard => "_".to_string(),
                             _ => "i".to_string(),
                         };
                         let range_end = if *inclusive {
@@ -2299,6 +2300,7 @@ impl Codegen {
                         let coll_code = self.generate_expr(&f.expr);
                         let bound_id = match &f.pat {
                             Pattern::Ident(id) => id.sym.clone(),
+                            Pattern::Wildcard => "_".to_string(),
                             _ => "item".to_string(),
                         };
                         self.write_to_case(&format!(
@@ -2341,27 +2343,60 @@ impl Codegen {
                     let old_range_renames = self.local_renames.clone();
                     let loop_cp_ty = self.infer_range_loop_type(start, end);
                     let loop_zig_ty = self.map_type(&loop_cp_ty);
-                    if let Pattern::Ident(id) = &f.pat {
-                        let zig_id = self.bind_local_zig_name(&id.sym);
-                        self.var_scope_depth
-                            .insert(id.sym.clone(), self.current_scope_depth);
-                        self.locals.insert(id.sym.clone(), loop_zig_ty.clone());
-                        self.block_locals.insert(id.sym.clone());
-                        self.var_cp_types.insert(id.sym.clone(), loop_cp_ty);
-                        self.write_to_case("{");
-                        self.indent();
-                        self.write_to_case(&format!(
-                            "var {}: {} = {};",
-                            zig_id, loop_zig_ty, start_code
-                        ));
-                        self.write_to_case(&format!("_ = &{};", zig_id));
-                        self.write_to_case(&format!("const __end_{} = {};", tmp_id, end_code));
-                        self.write_to_case(&format!(
-                            "{}while ({} {} __end_{}) : ({} += 1) {{",
-                            lbl_prefix, zig_id, op, tmp_id, zig_id
-                        ));
-                    } else {
-                        panic!("CP Compile Error: Range loop only supports identifier pattern");
+                    match &f.pat {
+                        Pattern::Wildcard => {
+                            let zig_id = format!("__cp_unused_idx_{}", tmp_id);
+                            self.write_to_case("{");
+                            self.indent();
+                            self.write_to_case(&format!(
+                                "var {}: {} = {};",
+                                zig_id, loop_zig_ty, start_code
+                            ));
+                            self.write_to_case(&format!("_ = &{};", zig_id));
+                            self.write_to_case(&format!("const __end_{} = {};", tmp_id, end_code));
+                            self.write_to_case(&format!(
+                                "{}while ({} {} __end_{}) : ({} += 1) {{",
+                                lbl_prefix, zig_id, op, tmp_id, zig_id
+                            ));
+                        }
+                        Pattern::Ident(id) if id.sym == "_" => {
+                            let zig_id = format!("__cp_unused_idx_{}", tmp_id);
+                            self.write_to_case("{");
+                            self.indent();
+                            self.write_to_case(&format!(
+                                "var {}: {} = {};",
+                                zig_id, loop_zig_ty, start_code
+                            ));
+                            self.write_to_case(&format!("_ = &{};", zig_id));
+                            self.write_to_case(&format!("const __end_{} = {};", tmp_id, end_code));
+                            self.write_to_case(&format!(
+                                "{}while ({} {} __end_{}) : ({} += 1) {{",
+                                lbl_prefix, zig_id, op, tmp_id, zig_id
+                            ));
+                        }
+                        Pattern::Ident(id) => {
+                            let zig_id = self.bind_local_zig_name(&id.sym);
+                            self.var_scope_depth
+                                .insert(id.sym.clone(), self.current_scope_depth);
+                            self.locals.insert(id.sym.clone(), loop_zig_ty.clone());
+                            self.block_locals.insert(id.sym.clone());
+                            self.var_cp_types.insert(id.sym.clone(), loop_cp_ty);
+                            self.write_to_case("{");
+                            self.indent();
+                            self.write_to_case(&format!(
+                                "var {}: {} = {};",
+                                zig_id, loop_zig_ty, start_code
+                            ));
+                            self.write_to_case(&format!("_ = &{};", zig_id));
+                            self.write_to_case(&format!("const __end_{} = {};", tmp_id, end_code));
+                            self.write_to_case(&format!(
+                                "{}while ({} {} __end_{}) : ({} += 1) {{",
+                                lbl_prefix, zig_id, op, tmp_id, zig_id
+                            ));
+                        }
+                        _ => {
+                            panic!("CP Compile Error: Range loop only supports identifier pattern");
+                        }
                     }
 
                     self.indent();
@@ -2458,26 +2493,53 @@ impl Codegen {
                         None => Type::Any,
                     };
 
-                    if let Pattern::Ident(id) = &f.pat {
+                    if matches!(&f.pat, Pattern::Wildcard)
+                        || matches!(&f.pat, Pattern::Ident(id) if id.sym == "_")
+                    {
+                        self.write_to_case(&format!(
+                            "{}while ({}.next()) |_| {{",
+                            lbl_prefix, iter_var
+                        ));
+                        self.indent();
+                        self.current_scope_depth += 1;
+                        if let Stmt::Block(b) = &*f.body {
+                            for s in &b.body {
+                                self.generate_stmt(s);
+                            }
+                        } else {
+                            self.generate_stmt(&f.body);
+                        }
+                        self.locals = old_loop_locals;
+                        self.block_locals = old_loop_block_locals;
+                        self.local_renames = old_loop_renames;
+                        if !self.is_state_machine {
+                            self.var_cp_types = old_loop_cp_types;
+                            self.var_scope_depth = old_loop_scope_depth;
+                            self.const_vars = old_loop_const_vars;
+                        }
+                        self.mut_borrow_loop_vars = old_mut_loop_vars;
+                        self.loop_borrowed_containers = old_loop_borrowed_containers;
+                        self.current_scope_depth -= 1;
+                        self.dedent();
+                        self.write_to_case("}");
+                        let uninit_body = self.uninitialized_vars.clone();
+                        self.uninitialized_vars = old_uninit;
+                        self.uninitialized_vars.extend(uninit_body);
+                        return;
+                    } else if let Pattern::Ident(id) = &f.pat {
                         self.var_scope_depth
                             .insert(id.sym.clone(), self.current_scope_depth);
                         self.locals.insert(id.sym.clone(), "anytype".to_string());
                         self.block_locals.insert(id.sym.clone());
                         self.var_cp_types.insert(id.sym.clone(), item_ty);
-                        let esc_id = if id.sym == "_" {
-                            "_".to_string()
-                        } else {
-                            self.bind_local_zig_name(&id.sym)
-                        };
+                        let esc_id = self.bind_local_zig_name(&id.sym);
                         self.write_to_case(&format!(
                             "{}while ({}.next()) |{}| {{",
                             lbl_prefix, iter_var, esc_id
                         ));
                         self.indent();
                         self.current_scope_depth += 1;
-                        if esc_id != "_" {
-                            self.write_to_case(&format!("_ = &{};", esc_id));
-                        }
+                        self.write_to_case(&format!("_ = &{};", esc_id));
                         if let Stmt::Block(b) = &*f.body {
                             for s in &b.body {
                                 self.generate_stmt(s);
@@ -2516,6 +2578,9 @@ impl Codegen {
                                     elems.iter().position(|p| matches!(p, Pattern::Rest(_)));
                                 for (idx, p) in elems.iter().enumerate() {
                                     if let Pattern::Ident(id) = p {
+                                        if id.sym == "_" {
+                                            continue;
+                                        }
                                         self.var_scope_depth
                                             .insert(id.sym.clone(), self.current_scope_depth);
                                         self.locals.insert(id.sym.clone(), "anytype".to_string());
@@ -2614,7 +2679,16 @@ impl Codegen {
 
                 let inline_prefix = if f.is_comptime { "inline " } else { "" };
 
-                if let Pattern::Ident(id) = &f.pat {
+                if matches!(&f.pat, Pattern::Wildcard)
+                    || matches!(&f.pat, Pattern::Ident(id) if id.sym == "_")
+                {
+                    self.write_to_case(&format!(
+                        "{}{}for ({}) |_| {{",
+                        lbl_prefix, inline_prefix, for_target
+                    ));
+                    self.indent();
+                    self.current_scope_depth += 1;
+                } else if let Pattern::Ident(id) = &f.pat {
                     self.var_scope_depth
                         .insert(id.sym.clone(), self.current_scope_depth);
                     self.locals.insert(id.sym.clone(), "anytype".to_string());
@@ -2631,20 +2705,14 @@ impl Codegen {
                             self.var_cp_types.insert(id.sym.clone(), *inner);
                         }
                     }
-                    let esc_id = if id.sym == "_" {
-                        "_".to_string()
-                    } else {
-                        self.bind_local_zig_name(&id.sym)
-                    };
+                    let esc_id = self.bind_local_zig_name(&id.sym);
                     self.write_to_case(&format!(
                         "{}{}for ({}) |{}{}| {{",
                         lbl_prefix, inline_prefix, for_target, ptr_star, esc_id
                     ));
                     self.indent();
                     self.current_scope_depth += 1;
-                    if esc_id != "_" {
-                        self.write_to_case(&format!("_ = &{};", esc_id));
-                    }
+                    self.write_to_case(&format!("_ = &{};", esc_id));
                     if f.mode == IterMode::Move {
                         self.drop_flag_vars.insert(id.sym.clone());
                         self.write_to_case(&format!(
@@ -2672,6 +2740,9 @@ impl Codegen {
                             for (idx, p) in elems.iter().enumerate() {
                                 match p {
                                     Pattern::Ident(id) => {
+                                        if id.sym == "_" {
+                                            continue;
+                                        }
                                         self.var_scope_depth
                                             .insert(id.sym.clone(), self.current_scope_depth);
                                         self.locals.insert(id.sym.clone(), "anytype".to_string());
@@ -3057,7 +3128,11 @@ impl Codegen {
                                         self.expected_box_trait = Some(tr_id.sym.clone());
                                     }
                                 }
-                                let e = if let Some(ptr_code) =
+                                let e = if let Some(self_val) =
+                                    self.try_emit_self_value_return(arg, &fn_ok)
+                                {
+                                    self_val
+                                } else if let Some(ptr_code) =
                                     self.try_emit_mut_capture_as_ptr(arg, &fn_ok)
                                 {
                                     ptr_code
@@ -3093,7 +3168,9 @@ impl Codegen {
                         other => other.clone(),
                     };
                     let e_raw = if let Some(ref ret_ty) = self.current_fn_ret_ty.clone() {
-                        if let Some(ptr_code) = ret_target
+                        if let Some(self_val) = self.try_emit_self_value_return(arg, ret_ty) {
+                            self_val
+                        } else if let Some(ptr_code) = ret_target
                             .as_ref()
                             .and_then(|rt| self.try_emit_mut_capture_as_ptr(arg, rt))
                         {
@@ -3839,5 +3916,61 @@ impl Codegen {
                 .and_then(|t| self.unwrap_range_int_type(&t))
         };
         start_ty.unwrap_or(Type::I32)
+    }
+
+    pub(crate) fn try_emit_self_value_return(&self, arg: &Expr, ret_ty: &Type) -> Option<String> {
+        let is_self_ident = matches!(
+            arg,
+            Expr::Ident(id) if id.sym == "_" || id.sym == "this" || id.sym == "self"
+        );
+        if !is_self_ident {
+            return None;
+        }
+        if self.current_receiver_mode == ReceiverMode::Static {
+            return None;
+        }
+        let c_name = self.current_class_name.as_ref()?;
+        if self.ref_classes.contains(c_name) {
+            return None;
+        }
+        let is_value_type = self.value_classes.contains(c_name)
+            || self.enum_defs.contains_key(c_name)
+            || c_name == "@This()";
+        if !is_value_type {
+            return None;
+        }
+        let self_zig_ty = self.locals.get("self")?;
+        if !self_zig_ty.starts_with('*') {
+            return None;
+        }
+        let mut core_ty = ret_ty;
+        loop {
+            match core_ty {
+                Type::Optional(inner) | Type::ErrorUnion(inner) => core_ty = inner,
+                Type::ResultType { ok, .. } => core_ty = ok,
+                _ => break,
+            }
+        }
+        let is_self_value_ty = match core_ty {
+            Type::Ref(id) => {
+                let base = id.sym.split('<').next().unwrap_or(&id.sym);
+                id.sym == "Self"
+                    || id.sym == "@This()"
+                    || id.sym == *c_name
+                    || base == c_name.as_str()
+            }
+            _ => false,
+        };
+        if !is_self_value_ty {
+            return None;
+        }
+        if self.map_type(core_ty).starts_with('*') {
+            return None;
+        }
+        if self.is_state_machine {
+            Some("ctx.self.*".to_string())
+        } else {
+            Some("self.*".to_string())
+        }
     }
 }
