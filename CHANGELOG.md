@@ -660,3 +660,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 96a)
 - `cpc/src/codegen/{expr/builtin.rs,expr/control.rs,expr/call.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）与 `cap/test/testDeriveMacrosDeep.cp`：在 `builtin.rs` 为 `@tagName` 自动识别指针参数发射 `@tagName(self.*)`（comptime 安全防双重解引用），同步完善 `.name`/`.value`/`.toString()`/`cp_string_from` 对 tagged union 与指针的支持，并恢复 `testDeriveMacrosDeep.cp` 使用真实 `@[ToString, Debug, Json]` 派生全绿通过。
+
+### 新增 (Added — 2026-12-18 Batch 97a)
+- `doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`（各 335 行）：新增 CP 多租户 AI Agent 平台中英文权威架构总览文档，完整覆盖全部 21 个 100% 纯 CP 零 FFI `@cap/*` 套件（35,385 行生产源码 + 11,020 行单元测试 + 11,579 行 E2E = 57,984 行）、Mermaid 六层全栈架构图、RFC 8878 Zstd 休眠压缩率对比表、13 套零泄漏全栈 E2E 验收矩阵、单机万级多租户极限低内存算账与本地/Capdux 双态接入范例。

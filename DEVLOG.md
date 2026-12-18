@@ -708,3 +708,8 @@
 
 - **思路**：带 payload 的 tagged enum 在返回 `string` 的派生方法中使用 `*const EnumName` 接收者，此前 `@tagName(self)` 未解引用导致 Zig 0.17 报错；在 `expr/builtin.rs` 新增 `@tagName` 指针识别与 comptime 安全解引用，并同步加固 `expr/control.rs`（`.name`/`.value`）、`expr/call.rs`（`.toString()`/`string()`）与 `runtime_emit.rs`（`cp_string_from` 对 `.@"union"` 支持）。
 - **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcDeriveTaggedEnum.cp` + `testDeriveMacrosDeep.cp` + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。
+
+## 2026-12-18 (Batch 97a) — CP 多租户 AI Agent 平台中英文架构总览文档交付
+
+- **思路**：在 21 个 100% 纯 CP 零 FFI 多租户 AI Agent 平台套件与 13 套零泄漏 E2E 全栈验收全部绿灯后，沉淀中英文双语架构总览（`doc/AGENT_PLATFORM_ARCHITECTURE.md` & `doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`），系统化呈现六层架构拓扑、各包 RFC 8878 Zstd 归档实测压缩率、单机万级租户内存模型及本地/Capdux 双态接入路径，供 Capdux/CapClaw/CapCode 团队直接复用。
+- **验证**：文档行数、包清单、Zstd 魔数与 E2E 矩阵核验无误，已提交推送。

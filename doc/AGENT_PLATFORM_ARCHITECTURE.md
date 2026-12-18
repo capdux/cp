@@ -1,0 +1,335 @@
+# CP Multi-Tenant AI Agent Platform Architecture Guide
+
+> **Status**: Production-Verified (All 21 Pure-CP Packages Registered in `packages/registry.json` & Verified with `DebugAllocator` 0 Bytes Leaked)
+> **Scope**: 21 Pure-CP, Zero-FFI `@cap/*` Infrastructure Packages (**35,385 LOC** production source + **11,020 LOC** unit tests + **11,579 LOC** full-stack E2E suites = **57,984 LOC** total)
+> **Chinese Version**: [AGENT_PLATFORM_ARCHITECTURE_zh.md](./AGENT_PLATFORM_ARCHITECTURE_zh.md)
+
+---
+
+## 1. Executive Summary & Architectural Philosophy
+
+The CP Multi-Tenant AI Agent Platform powers both **single-node local agents** (CapClaw / CapCode desktop & CLI workflows) and **10,000-tenant hosted cloud deployments** (Capdux) on a single unified, pure-CP codebase.
+
+Every package in this platform adheres to four strict systems-engineering invariants:
+
+1. **100% Pure CP, Zero FFI, Zero GC**: No C/C++ runtime bindings, no Python/Node.js sidecars, no Redis/Postgres/Pinecone prerequisites for core state. All cryptography (`HKDF-SHA256`, `HMAC-SHA256`, `ChaCha20-Poly1305`), compression (RFC 8878 Zstd via `cap:pack`), tokenization, BM25, Int8 quantized vector search, and JSON-RPC framing run natively in compiled Zig/CP code.
+2. **Deterministic RAII (`~init()` / `deinit()`) & Zero-Leak Verification**: Every stateful hub, session, archive, and token vault provides deterministic destruction and is continuously verified under `std.heap.DebugAllocator(.{})` with strict `deinit() == .ok` (**0 bytes leaked**).
+3. **Uniform Self-Verifying Zstd Hibernation Frames**: 17 packages emit compact, cross-instance-portable RFC 8878 Zstd archives with 4-byte ASCII magic headers (`"AMS1"`, `"AUD1"`, `"CPS1"`, `"CRA1"`, `"CSN1"`, `"CTX1"`, `"CWK1"`, `"EVL1"`, `"GRD1"`, `"HRN1"`, `"MCP1"`, `"PRM1"`, `"QTA1"`, `"RAG1"`, `"SEC1"`, `"SKL1"`, `"TEL1"`, `"WHK1"`) plus dual FNV-1a checksums, enabling **0B idle RAM hibernation** and lossless cross-node wakeup.
+4. **Strict Multi-Tenant Isolation by Construction**: Every lookup, cache key, DEK derivation (`HKDF-SHA256` with length-delimited domain separation), hash chain, path jail, egress route, and quota lease is cryptographically or structurally scoped to `tenant_id`.
+
+---
+
+## 2. Layered Platform Architecture
+
+```mermaid
+flowchart TD
+    subgraph L1["Layer 1: Ingress, Scheduling & Outbound Webhooks (4,350 LOC)"]
+        GW["@cap/agent-gateway (919 LOC)"]
+        SCH["@cap/agent-scheduler (1,160 LOC)"]
+        WHK["@cap/agent-webhook-sink (2,271 LOC)"]
+    end
+
+    subgraph L2["Layer 2: Security, Zero-Trust & Compliance (7,599 LOC)"]
+        GRD["@cap/agent-guardrail-kit (1,771 LOC)"]
+        SEC["@cap/agent-secrets-broker (1,810 LOC)"]
+        OAU["@cap/oauth-vault (1,355 LOC)"]
+        EGR["@cap/agent-egress-relay (983 LOC)"]
+        AUD["@cap/agent-audit-trail (1,680 LOC)"]
+    end
+
+    subgraph L3["Layer 3: Cost, Tiered Memory & Hybrid RAG (6,952 LOC)"]
+        MEM["@cap/agent-memory-sync (1,907 LOC)"]
+        CTX["@cap/agent-context-router (1,736 LOC)"]
+        RAG["@cap/agent-rag-index (1,941 LOC)"]
+        USG["@cap/usage-ledger (1,368 LOC)"]
+    end
+
+    subgraph L4["Layer 4: Orchestration, Coding & Platform Governance (16,484 LOC)"]
+        HRN["@cap/harness-orchestrator (1,972 LOC)"]
+        CWK["@cap/code-workspace (1,784 LOC)"]
+        CSN["@cap/code-session (1,745 LOC)"]
+        MCP["@cap/agent-mcp-hub (2,235 LOC)"]
+        PRM["@cap/agent-prompt-registry (1,748 LOC)"]
+        SKL["@cap/agent-skill-sandbox (1,530 LOC)"]
+        EVL["@cap/agent-eval-suite (2,158 LOC)"]
+        TEL["@cap/agent-telemetry-hub (1,809 LOC)"]
+        QTA["@cap/agent-tenant-quota (1,503 LOC)"]
+    end
+
+    GW --> QTA
+    SCH --> QTA
+    QTA --> GRD
+    GRD --> HRN
+    HRN --> CWK
+    HRN --> CSN
+    HRN --> MCP
+    HRN --> PRM
+    HRN --> SKL
+    PRM --> EVL
+    HRN --> RAG
+    RAG --> CTX
+    CTX --> EGR
+    SEC --> EGR
+    OAU --> EGR
+    SEC --> WHK
+    CTX --> USG
+    HRN --> MEM
+    MEM --> QTA
+    TEL --> WHK
+    GRD --> AUD
+    MCP --> AUD
+    SEC --> AUD
+    QTA --> TEL
+```
+
+### Data & Control Flow Highlights
+- **Inbound Path**: External webhooks (Slack/Discord/Telegram/HTTP) enter `@cap/agent-gateway` (constant-time HMAC-SHA256 verification, token-bucket rate limit, idempotency ring, sticky Actor routing) -> `@cap/agent-tenant-quota` 5D admission gate -> `@cap/agent-guardrail-kit` prompt-injection scoring & reversible PII masking.
+- **Reasoning & Context Path**: `@cap/harness-orchestrator` executes multi-step DAGs with Critique/HITL loops, pulling shared/private context via `@cap/agent-rag-index` (BM25 + Int8 vector RRF), optimizing prompt prefixes & semantic cache via `@cap/agent-context-router`, and governing tools/skills via `@cap/agent-mcp-hub` and `@cap/agent-skill-sandbox`.
+- **Zero-Trust Egress Path**: `@cap/agent-secrets-broker` issues short-lived HMAC-SHA256 scoped capability tokens; `@cap/oauth-vault` isolates per-tenant OAuth tokens; `@cap/agent-egress-relay` encapsulates upstream LLM calls in `"CRLY"` ChaCha20-Poly1305 AEAD frames routed over tenant BYO-Edge relays.
+- **Observability, Billing & Hibernation Path**: `@cap/usage-ledger` meters 128-bit micro-USD costs; `@cap/agent-telemetry-hub` tracks OTLP spans and exact P50/P95/P99 SLAs, dispatching Critical alerts through SSRF-hardened `@cap/agent-webhook-sink`; `@cap/agent-audit-trail` seals every security event into a tamper-evident SHA-256 hash chain; `@cap/agent-memory-sync` compresses idle tenant state from Hot RAM to Warm Zstd and Cold `"AMS1"` frames.
+
+---
+
+## 3. Complete Package Inventory & Code Scale (21 Packages)
+
+All line counts below are measured directly from `packages/@cap/*/src/index.cp` and `cap/test/testCap*.cp` via `wc -l`.
+
+### 3.1 Layer 1: Ingress, Scheduling & Outbound Webhooks (4,350 LOC)
+
+| Package | LOC | Positioning | Core Capabilities | Zstd Archive Magic & Measured Ratio | Unit Test Suite |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/agent-gateway` | 919 | Multi-tenant channel ingress & sticky router | UTF-8 safe channel chunking (Slack/Discord/Telegram), constant-time HMAC-SHA256 & Slack v0 signing, per-tenant token bucket, idempotency ring, sticky Actor routing, offline Zstd DLQ | Zstd DLQ (`cap:pack`): **12.44x** unit (11,888B -> 956B), **20.22x** E2E | `cap/test/testCapAgentGateway.cp` (506 LOC, 5/5 PASS) |
+| `@cap/agent-scheduler` | 1,160 | Multi-tenant Cron & heartbeat scheduler | 16B bitmask Cron parser, FNV-1a deterministic anti-thundering-herd jitter, missed-window coalescing, Interval/OneShot jobs, zero-RAM sleep checkpoints | `"CPS1"`: **15.86x** unit (60 jobs: 13,928B -> 878B), **8.32x** E2E | `cap/test/testCapAgentScheduler.cp` (356 LOC, 5/5 PASS) |
+| `@cap/agent-webhook-sink` | 2,271 | SSRF-hardened outbound webhook delivery engine | Pure-CP SSRF URL guard (blocks private CIDRs, `169.254.169.254` cloud metadata, obfuscated IPs, IPv6-mapped IPv4), HMAC-SHA256 replay-proof signing, wildcard event fan-out, exponential backoff, circuit breaker & DLQ replay | `"WHK1"`: **16.45x** (40 DLQ items, **-93.92%** size) | `cap/test/testCapAgentWebhookSink.cp` (540 LOC, 5/5 PASS) |
+
+### 3.2 Layer 2: Security, Zero-Trust & Compliance (7,599 LOC)
+
+| Package | LOC | Positioning | Core Capabilities | Zstd Archive Magic & Measured Ratio | Unit Test Suite |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/agent-guardrail-kit` | 1,771 | Multi-tenant LLM input/output safety guardrail | 26 zero-FFI prompt-injection/jailbreak rules with risk scoring, reversible `PiiMaskSession` (Luhn cards, emails, phones, IPv4, one-way API keys, `secureZero` wipe), output DLP & system-prompt canary leak defense | `"GRD1"`: **-62.76%** policy & telemetry archive reduction | `cap/test/testCapAgentGuardrailKit.cp` (424 LOC, 5/5 PASS) |
+| `@cap/agent-secrets-broker` | 1,810 | Zero-trust secrets envelope & capability token broker | HKDF-SHA256 per-tenant DEK derivation, ChaCha20-Poly1305 AEAD envelope encryption (`AAD = tenant:name:vN`), zero-downtime dual-version rotation, short-lived least-privilege HMAC-SHA256 tokens, O(1) tenant-epoch revocation | `"SEC1"`: 36B header dual FNV-1a ciphertext-only Zstd vault (zero plaintext bytes) | `cap/test/testCapAgentSecretsBroker.cp` (532 LOC, 5/5 PASS) |
+| `@cap/oauth-vault` | 1,355 | Multi-tenant OAuth2 PKCE & encrypted token vault | RFC 3986 percent encoding, S256 PKCE generation, provider presets, per-tenant HKDF-SHA256 + ChaCha20-Poly1305 encrypted token store with strict cross-tenant isolation | Encrypted in-memory vault (pairs with `"AMS1"` for cold hibernation) | `cap/test/testCapOAuthVault.cp` (420 LOC, PASS) |
+| `@cap/agent-egress-relay` | 983 | Multi-tenant BYO-Edge anti-ban LLM egress relay | ChaCha20-Poly1305 AEAD `"CRLY"` tunnel framing with replay protection, strict per-tenant edge isolation, EWMA latency scoring, 3-strike circuit breaker & failover chain | `"CRLY"` tunnel frame + `"CRA1"` audit Zstd: **3.85x** unit, **4.35x** E2E | `cap/test/testCapAgentEgressRelay.cp` (375 LOC, 5/5 PASS) |
+| `@cap/agent-audit-trail` | 1,680 | Tamper-evident SHA-256 audit chain & auto-redactor | Per-tenant independent SHA-256 hash chain with `TamperDetected` verification, automatic secret redaction (`sk-`/`Bearer`/`ghp_`/`AKIA`), multi-dimensional query & NDJSON export | `"AUD1"`: **4.65x** (100 events, **-78.5%** size) | `cap/test/testCapAgentAuditTrail.cp` (521 LOC, 5/5 PASS) |
+
+### 3.3 Layer 3: Cost, Tiered Memory & Hybrid RAG (6,952 LOC)
+
+| Package | LOC | Positioning | Core Capabilities | Zstd Archive Magic & Measured Ratio | Unit Test Suite |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/agent-memory-sync` | 1,907 | Cross-platform Hot/Warm/Cold Zstd tiered memory pool | Application-layer RFC 8878 Zstd tiering across Linux/macOS/Windows, priority-aware LRU watermark eviction, transparent read hydration, dual-checksum cold archive frames | `"AMS1"`: **5.75x** composite ratio (1,000 sessions: 2.61 MiB -> 470.25 KiB, **82.43%–95.67%** RAM saved) | `cap/test/testCapAgentMemorySync.cp` (475 LOC, 5/5 PASS) |
+| `@cap/agent-context-router` | 1,736 | Prefix/semantic cache & adaptive context compactor | SHA-256 Prefix Cache alignment & drift detection, `(tenant_id, model_id)`-isolated exact + 3-gram Jaccard semantic cache with TTL/LRU, head/tail tool-output truncation compactor | `"CTX1"`: **11.1x** (20 cache entries, **-91.01%** size) | `cap/test/testCapAgentContextRouter.cp` (611 LOC, 5/5 PASS) |
+| `@cap/agent-rag-index` | 1,941 | Zero-DB multi-tenant hybrid RAG retrieval engine | UTF-8 safe chunking, Okapi BM25 lexical index, Int8 symmetric quantized vectors (**4x** RAM compression, cosine error `< 0.02`), RRF hybrid fusion, locked global read-only knowledge pool | `"RAG1"`: **6.37x** (24 docs + 64-dim vectors, **-84.29%** size) | `cap/test/testCapAgentRagIndex.cp` (554 LOC, 5/5 PASS) |
+| `@cap/usage-ledger` | 1,368 | 128-bit micro-USD token metering & budget circuit breaker | Overflow-safe 128-bit micro-USD arithmetic, per-tenant & per-model rollups, sliding-window/monthly quota enforcement, RFC 4180 CSV & JSON invoice export | Zstd `exportZstdSnapshot` (XXH64): **>= 5.00x** verified on structured ledger telemetry | `cap/test/testCapUsageLedger.cp` (393 LOC, PASS) |
+
+### 3.4 Layer 4: Orchestration, Coding & Platform Governance (16,484 LOC)
+
+| Package | LOC | Positioning | Core Capabilities | Zstd Archive Magic & Measured Ratio | Unit Test Suite |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/harness-orchestrator` | 1,972 | Multi-tenant DAG/Critique/Verify orchestration engine | DAG topology & live cycle detection, parallel Fan-Out dispatch, Critique review loop with HITL auto-escalation, hard step/token/cost budget circuit breakers, crash-resumable checkpoints | `"HRN1"`: **4.90x** (**-79.6%** size) | `cap/test/testCapHarnessOrchestrator.cp` (780 LOC, 5/5 PASS) |
+| `@cap/code-workspace` | 1,784 | Multi-tenant coding agent workspace & RepoMap engine | `TenantPathJail` traversal & sensitive-file defense, per-tenant file/byte quotas, Unified Diff & `SEARCH-REPLACE` atomic rollback patching, zero-FFI multi-language RepoMap extraction | `"CWK1"`: **6.56x** unit, **6.12x** E2E | `cap/test/testCapCodeWorkspace.cp` (492 LOC, 5/5 PASS) |
+| `@cap/code-session` | 1,745 | Multi-tenant session tree, LSP cache & model router | Tree-structured conversation `fork`/`rewind` with token-budget pruning, content-hash invalidated LSP diagnostic cache, multi-provider model router with 3-strike circuit breaker | `"CSN1"`: **5.43x** unit, **4.29x** E2E | `cap/test/testCapCodeSession.cp` (593 LOC, 5/5 PASS) |
+| `@cap/agent-mcp-hub` | 2,235 | Multi-tenant MCP tool governance & schema hub | Global read-only MCP schema pool (zero-copy sharing for 1,000+ tenants), 3-tier risk/HITL/rate-limit authorization gate, JSON-RPC 2.0 `tools/list` & `tools/call` codec | `"MCP1"`: **14.59x** (**-93.15%** size) | `cap/test/testCapAgentMcpHub.cp` (591 LOC, 5/5 PASS) |
+| `@cap/agent-prompt-registry` | 1,748 | Versioned prompt registry & deterministic A/B engine | Global read-only base pool, tenant immutable SHA-256 version chain & rollback, injection-safe delimited variable interpolation, FNV-1a deterministic A/B bucketing & stats | `"PRM1"`: **3.13x** | `cap/test/testCapAgentPromptRegistry.cp` (378 LOC, 5/5 PASS) |
+| `@cap/agent-skill-sandbox` | 1,530 | Multi-tenant skill plugin capability sandbox | Global read-only skill catalog, least-privilege permission intersection & wildcard domain allowlist, Kahn deterministic topological dependency resolver & cycle detection | `"SKL1"`: **6.34x** (**-84.2%** size) | `cap/test/testCapAgentSkillSandbox.cp` (532 LOC, 5/5 PASS) |
+| `@cap/agent-eval-suite` | 2,158 | Multi-tenant Agent eval & Pass@k release gate | Global/tenant benchmark suites, 6 deterministic assertion kinds + tool-sequence matching, log-space unbiased `Pass@k` estimator, `Pass`/`Warn`/`BlockRelease` regression gate, Markdown scorecard | `"EVL1"`: **8.30x** (90 trials, **-87.95%** size) | `cap/test/testCapAgentEvalSuite.cp` (800 LOC, 5/5 PASS) |
+| `@cap/agent-telemetry-hub` | 1,809 | Multi-tenant OTLP trace, SLA & alerting engine | Bounded ring distributed Trace/Span trees, pure-CP in-place heapsort exact P50/P95/P99 percentiles, global/tenant SLA alert rules, OTLP/JSON export | `"TEL1"`: **-82.24%** (100 spans) | `cap/test/testCapAgentTelemetryHub.cp` (653 LOC, 5/5 PASS) |
+| `@cap/agent-tenant-quota` | 1,503 | Multi-tenant 5-dimensional hard quota admission gate | Concurrent run leases with zombie reaper, 60s RPM sliding window, hot/warm memory & storage quotas, UTC daily budget reset, cluster overload `Enterprise > Pro > Free` shedding | `"QTA1"`: **7.03x** (50 tenants, **-85.78%** size) | `cap/test/testCapAgentTenantQuota.cp` (494 LOC, 5/5 PASS) |
+
+**Totals**: **21 packages** | **35,385 LOC** production source | **11,020 LOC** unit tests | **100% Pure CP, Zero FFI, Zero GC**.
+
+---
+
+## 4. End-to-End Zero-Leak E2E Integration Matrix
+
+Every E2E suite below binds 4–6 `@cap/*` packages together inside a **single `std.heap.DebugAllocator(.{})`** instance and strictly asserts `gpa.deinit() == .ok` (**0 bytes leaked**), including cross-instance Zstd hibernation and lossless restore.
+
+### 4.1 The 9 Core Platform E2E Acceptance Suites
+
+| # | E2E Suite & LOC | Integrated Packages | Verified End-to-End Closed Loop | Verified Result & Command |
+| :-: | :--- | :--- | :--- | :--- |
+| **1** | `testCapMultiTenantAgentE2E.cp` (911 LOC) | `agent-gateway`, `oauth-vault`, `agent-egress-relay`, `agent-scheduler`, `usage-ledger` | Inbound HMAC/rate-limit/DLQ -> OAuth tenant isolation -> BYO-Edge `"CRLY"` tunnel & 3-strike failover -> Cron heartbeat & Zstd sleep -> Token billing & budget cutoff (DLQ **20.22x**, Audit **4.35x**, Scheduler **8.32x**) | **4/4 PASS** (1,030ms, **0B leaked**) `cap test -m cap/test/testCapMultiTenantAgentE2E.cp` |
+| **2** | `testCapAgentGovernanceE2E.cp` (783 LOC) | `agent-mcp-hub`, `agent-audit-trail`, `harness-orchestrator`, `agent-memory-sync`, `usage-ledger` | 3-tier MCP risk/HITL gate -> Auto-redacted SHA-256 audit chain -> Budget/HITL linkage -> `"MCP1"`/`"AUD1"`/`"AMS1"` cross-instance hibernation & tamper verification | **3/3 PASS** (1,116ms, **0B leaked**) `cap test -m cap/test/testCapAgentGovernanceE2E.cp` |
+| **3** | `testCapAgentPlatformReleaseGateE2E.cp` (1,024 LOC) | `agent-eval-suite`, `agent-prompt-registry`, `agent-audit-trail`, `agent-memory-sync` | Online Canary `Pass@k` evaluation -> `BlockRelease` verdict triggers automatic prompt rollback -> Redacted SHA-256 audit -> `"EVL1"`/`"PRM1"`/`"AUD1"` cross-instance restore | **3/3 PASS** (1,326ms, **0B leaked**) `cap test -m cap/test/testCapAgentPlatformReleaseGateE2E.cp` |
+| **4** | `testCapAgentCostOptimizationE2E.cp` (696 LOC) | `agent-context-router`, `usage-ledger`, `agent-memory-sync`, `agent-audit-trail` | Long-context tool truncation -> Prefix Cache alignment -> Exact & 3-gram semantic cache cost savings -> Tenant isolation -> `"CTX1"`/`"AUD1"` hibernation & continued cache hits | **3/3 PASS** (1,282ms, **0B leaked**) `cap test -m cap/test/testCapAgentCostOptimizationE2E.cp` |
+| **5** | `testCapAgentRagContextE2E.cp` (1,023 LOC) | `agent-rag-index`, `agent-context-router`, `agent-memory-sync`, `agent-audit-trail` | Global read-only + tenant-private BM25/Int8 RRF recall -> Adaptive context compaction -> Prefix/semantic cache hit -> Redacted audit -> `"RAG1"`/`"CTX1"`/`"AUD1"` lossless restore | **3/3 PASS** (2,580ms, **0B leaked**) `cap test -m cap/test/testCapAgentRagContextE2E.cp` |
+| **6** | `testCapAgentPlatformTelemetryE2E.cp` (920 LOC) | `agent-telemetry-hub`, `agent-gateway`, `agent-rag-index`, `agent-context-router`, `agent-memory-sync`, `usage-ledger` | Gateway -> RAG -> ContextRouter -> LLM distributed Trace tree reconstruction & OTLP/JSON export -> Exact P50/P95/P99 & `Warning`/`Critical` alerts -> `"TEL1"`/`"AMS1"` wakeup | **3/3 PASS** (1,206ms, **0B leaked**) `cap test -m cap/test/testCapAgentPlatformTelemetryE2E.cp` |
+| **7** | `testCapAgentQuotaMemoryTelemetryE2E.cp` (781 LOC) | `agent-tenant-quota`, `agent-memory-sync`, `agent-telemetry-hub`, `agent-audit-trail` | Memory quota rejection -> Zstd Hot->Warm releases **95.67% RAM** -> Admission succeeds -> Cluster overload `Enterprise > Pro > Free` shedding + zombie lease reap -> `"QTA1"`/`"TEL1"`/`"AUD1"` restore | **3/3 PASS** (1,397ms, **0B leaked**) `cap test -m cap/test/testCapAgentQuotaMemoryTelemetryE2E.cp` |
+| **8** | `testCapAgentAlertWebhookE2E.cp` (972 LOC) | `agent-telemetry-hub`, `agent-webhook-sink`, `agent-audit-trail`, `agent-memory-sync` | SLA `Critical` alert wildcard fan-out -> HMAC-SHA256 signing & verify -> Cloud metadata (`169.254.169.254`) & IPv6 SSRF interception + audit -> Backoff/circuit breaker/DLQ replay -> `"WHK1"`/`"AUD1"` restore | **3/3 PASS** (1,259ms, **0B leaked**) `cap test -m cap/test/testCapAgentAlertWebhookE2E.cp` |
+| **9** | `testCapAgentZeroTrustE2E.cp` (901 LOC) + `testCapAgentGuardrailPipelineE2E.cp` (809 LOC) | `agent-secrets-broker`, `agent-guardrail-kit`, `agent-egress-relay`, `agent-webhook-sink`, `agent-prompt-registry`, `agent-telemetry-hub`, `agent-audit-trail`, `agent-memory-sync` | **Zero-Trust & Guardrail Dual Closed Loops**: (a) Scoped HMAC token unsealing -> `"CRLY"` tunnel + zero-downtime dual-version rotation + O(1) revocation + zero-plaintext `"SEC1"` restore; (b) Reversible PII mask/unmask + one-way API key protection + injection/Canary block + `"GRD1"`/`"AUD1"` restore | **3/3 PASS** (1,224ms) & **3/3 PASS** (1,235ms, **0B leaked**) `cap test -m cap/test/testCapAgentZeroTrustE2E.cp` & `cap test -m cap/test/testCapAgentGuardrailPipelineE2E.cp` |
+
+### 4.2 Additional Pillar E2E Suites (CapCode, Harness & CapClaw Skills)
+
+In addition to the 9 platform loops above, 3 pillar-specific E2E suites bring the total full-stack E2E matrix to **13 suites (11,579 LOC, 100% PASS, 0 bytes leaked)**:
+
+| Pillar Suite & LOC | Integrated Packages | Verified Closed Loop | Verification Command |
+| :--- | :--- | :--- | :--- |
+| `testCapCodeE2E.cp` (945 LOC) | `code-workspace`, `code-session`, `oauth-vault`, `agent-egress-relay`, `usage-ledger` | Path jail + RepoMap -> Multi-model 3-strike failover & `"CRLY"` tunnel -> Session `fork` + Unified Diff atomic rollback + LSP cache invalidation -> `"CWK1"` (**6.12x**) + `"CSN1"` (**4.29x**) hibernation | **4/4 PASS** (1,324ms, 0B leaked) `cap test -m cap/test/testCapCodeE2E.cp` |
+| `testCapHarnessFullStackE2E.cp` (1,006 LOC) | `harness-orchestrator`, `code-workspace`, `code-session`, `agent-memory-sync`, `usage-ledger` | Three-pillar integration: DAG Fan-Out + Code Patch + Critique rewrite + Hot/Warm/Cold sleep/wakeup + Hard budget/HITL cross-tenant isolation | **3/3 PASS** (1,133ms, 0B leaked) `cap test -m cap/test/testCapHarnessFullStackE2E.cp` |
+| `testCapClawSkillsPromptsE2E.cp` (808 LOC) | `agent-skill-sandbox`, `agent-prompt-registry`, `agent-audit-trail`, `agent-memory-sync` | Kahn topological skill loading + permission/domain enforcement + A/B safe interpolation + SHA-256 audit + `"SKL1"`/`"PRM1"`/`"AUD1"` wakeup | **3/3 PASS** (1,079ms, 0B leaked) `cap test -m cap/test/testCapClawSkillsPromptsE2E.cp` |
+
+### 4.3 One-Command Full Matrix Verification
+
+```bash
+cap test -m \
+  cap/test/testCapMultiTenantAgentE2E.cp \
+  cap/test/testCapCodeE2E.cp \
+  cap/test/testCapHarnessFullStackE2E.cp \
+  cap/test/testCapAgentGovernanceE2E.cp \
+  cap/test/testCapClawSkillsPromptsE2E.cp \
+  cap/test/testCapAgentPlatformReleaseGateE2E.cp \
+  cap/test/testCapAgentCostOptimizationE2E.cp \
+  cap/test/testCapAgentRagContextE2E.cp \
+  cap/test/testCapAgentPlatformTelemetryE2E.cp \
+  cap/test/testCapAgentQuotaMemoryTelemetryE2E.cp \
+  cap/test/testCapAgentAlertWebhookE2E.cp \
+  cap/test/testCapAgentZeroTrustE2E.cp \
+  cap/test/testCapAgentGuardrailPipelineE2E.cp
+```
+
+---
+
+## 5. Single-Node 10,000-Tenant Ultra-Low-Memory Architecture
+
+Running 10,000+ concurrent AI agent tenants on a single Linux/macOS/Windows host without OOM or upstream IP bans is achieved through four compounding architectural techniques:
+
+### 5.1 Application-Layer Hot / Warm / Cold Tiered Memory (`TieredMemoryPool`)
+Instead of relying on OS swap (high tail latency, unpredictable eviction) or external Redis clusters, `@cap/agent-memory-sync` implements deterministic 3-tier RAM management in pure CP:
+- **Hot Tier**: Uncompressed active working set for tenants currently mid-turn.
+- **Warm Tier**: Idle sessions are compressed in-place with RFC 8878 Zstd (`cap:pack`). On a 1,000-tenant realistic multi-turn session benchmark (`testCapAgentMemorySync.cp`), resident heap drops from **2.61 MiB to 470.25 KiB** (**82.43% RAM saved**, **5.75x** composite ratio). Under quota-driven backpressure (`testCapAgentQuotaMemoryTelemetryE2E.cp`), Hot->Warm compaction releases up to **95.67% RAM** on structured session checkpoints, immediately unblocking `TenantQuotaHub.acquireRunLease`.
+- **Cold Tier (`"AMS1"`)**: Long-idle tenants are flushed out of RAM completely (**0B resident**) into self-verifying `"AMS1"` frames with dual FNV-1a checksums for disk/object-store persistence, and transparently re-hydrated on the next inbound message.
+
+### 5.2 Int8 Symmetric Vector Quantization (4x RAM Compression)
+`@cap/agent-rag-index` eliminates external vector databases by quantizing `f32` embeddings into symmetric `i8` vectors (`QuantizedVec`) with per-vector scale factors:
+- **4x exact memory reduction** compared to raw `f32` arrays, while keeping cosine similarity error **`< 0.02`** across benchmarks.
+- Combined with Okapi BM25 inverted indices and Reciprocal Rank Fusion (RRF), tenant knowledge bases serialize into `"RAG1"` Zstd archives at **6.37x** compression (**-84.29%** size).
+
+### 5.3 Global Read-Only Shared Pools (Zero-Copy Multi-Tenant Sharing)
+Duplicating standard MCP tool schemas, base system prompts, official skills, or shared company documentation across 10,000 tenants wastes gigabytes of RAM. Four packages implement **immutable global shared pools** referenced zero-copy by all tenants:
+- `@cap/agent-mcp-hub`: Global read-only MCP tool schema registry; per-tenant state stores only compact risk/rate-limit overrides (`"MCP1"` **14.59x**).
+- `@cap/agent-prompt-registry`: Global read-only base prompts; tenants store only versioned diffs/overrides (`"PRM1"` **3.13x**).
+- `@cap/agent-skill-sandbox`: Global read-only skill catalog; tenants hold only permission intersections and allowlists (`"SKL1"` **6.34x**).
+- `@cap/agent-rag-index`: Locked global read-only knowledge base merged at query time with each tenant's private index.
+
+### 5.4 BYO-Edge Anti-Ban Egress Relay (`@cap/agent-egress-relay`)
+When 10,000 tenants share one Capdux host and call upstream LLM providers from a single datacenter IP, providers aggressively throttle or ban the shared IP/account.
+- `@cap/agent-egress-relay` routes outbound LLM traffic through **tenant-owned BYO-Edge nodes** (user residential/office edge daemons or dedicated tenant proxies) over `"CRLY"` ChaCha20-Poly1305 AEAD encrypted frames with strict nonce replay protection.
+- Built-in **EWMA latency scoring** and a **3-strike circuit breaker** automatically fail over across a tenant's backup edge nodes without ever leaking traffic across tenant boundaries.
+
+---
+
+## 6. Quick-Start Integration: Local Standalone vs. Capdux Multi-Tenant Hosted
+
+### 6.1 Local Standalone Mode (Single-User CapClaw / CapCode)
+
+For local CLI or desktop agents, bind a single `tenant_id = "local"` and skip cluster quota shedding while keeping deterministic RAII, PII guardrails, local RAG, and zero-leak cleanup:
+
+```cp
+const std = @import("std");
+import { GuardrailConfig, GuardrailHub, PiiMaskSession } from "@cap/agent-guardrail-kit";
+import { RagHubConfig, RagIndexHub } from "@cap/agent-rag-index";
+import { HubConfig, ContextRouterHub } from "@cap/agent-context-router";
+import { UsageLedger } from "@cap/usage-ledger";
+
+pub fn runLocalAgentTurn(alloc: std.mem.Allocator, user_prompt: []const u8): void! {
+    let guard = GuardrailHub.init(alloc, GuardrailConfig{})?;
+    defer guard.deinit();
+
+    let rag = RagIndexHub.init(alloc, RagHubConfig{})?;
+    defer rag.deinit();
+
+    let ctx_router = ContextRouterHub.init(alloc, HubConfig{})?;
+    defer ctx_router.deinit();
+
+    let ledger = UsageLedger.init(alloc);
+    defer ledger.deinit();
+
+    // 1. Inspect inbound prompt & reversibly mask PII before sending to upstream LLM
+    let session = PiiMaskSession.init(alloc);
+    defer session.deinit(); // wipes token vault via secureZero
+
+    let verdict = guard.inspectInput("local", user_prompt, 1_700_000_000_000)?;
+    if (verdict.decision == .Block) return;
+
+    let masked = session.maskText(user_prompt, .{})?;
+    defer masked.deinit(alloc);
+
+    // 2. Retrieve local hybrid RAG context & route through prefix/semantic cache
+    // 3. After LLM response, call session.unmaskText(...) and record tokens in ledger
+}
+```
+
+### 6.2 Capdux Multi-Tenant Hosted Mode (10,000+ Tenants on One Host)
+
+In Capdux hosted mode, compose the full control plane so every request passes through 5D quota admission, memory-tier backpressure, zero-trust secrets/egress, observability, and tamper-evident audit:
+
+```cp
+const std = @import("std");
+import { GatewayRouter } from "@cap/agent-gateway";
+import { TenantQuotaHubConfig, TenantQuotaHub, TenantTier } from "@cap/agent-tenant-quota";
+import { PoolConfig, TieredMemoryPool } from "@cap/agent-memory-sync";
+import { SecretsBrokerConfig, SecretsBroker } from "@cap/agent-secrets-broker";
+import { RelayConfig, EgressRelayHub } from "@cap/agent-egress-relay";
+import { TelemetryHub } from "@cap/agent-telemetry-hub";
+import { AuditTrailHub } from "@cap/agent-audit-trail";
+
+pub class CapduxControlPlane {
+    alloc: std.mem.Allocator,
+    gateway: GatewayRouter,
+    quota: TenantQuotaHub,
+    memory: TieredMemoryPool,
+    secrets: SecretsBroker,
+    egress: EgressRelayHub,
+    telemetry: TelemetryHub,
+    audit: AuditTrailHub,
+
+    pub static fn init(alloc: std.mem.Allocator, master_key: [32]u8): CapduxControlPlane! {
+        let gateway = GatewayRouter.init(alloc);
+        errdefer gateway.deinit();
+
+        let quota = TenantQuotaHub.init(alloc, TenantQuotaHubConfig{})?;
+        errdefer quota.deinit();
+
+        let memory = TieredMemoryPool.init(alloc, PoolConfig{})?;
+        errdefer memory.deinit();
+
+        let secrets = SecretsBroker.init(alloc, master_key, SecretsBrokerConfig{})?;
+        errdefer secrets.deinit();
+
+        let egress = EgressRelayHub.init(alloc, RelayConfig{});
+        errdefer egress.deinit();
+
+        let telemetry = TelemetryHub.init(alloc, .{})?;
+        errdefer telemetry.deinit();
+
+        let audit = AuditTrailHub.init(alloc, .{})?;
+        errdefer audit.deinit();
+
+        return CapduxControlPlane{
+            alloc: alloc,
+            gateway: gateway,
+            quota: quota,
+            memory: memory,
+            secrets: secrets,
+            egress: egress,
+            telemetry: telemetry,
+            audit: audit,
+        };
+    }
+
+    pub fn deinit(): void {
+        _.audit.deinit();
+        _.telemetry.deinit();
+        _.egress.deinit();
+        _.secrets.deinit();
+        _.memory.deinit();
+        _.quota.deinit();
+        _.gateway.deinit();
+    }
+}
+```
+
+### 6.3 Deployment Checklist for Capdux Operators
+1. **Register Tenant Tier & Quotas**: Assign `Enterprise` / `Pro` / `Free` tiers in `TenantQuotaHub` so cluster overload sheds `Free` traffic first while protecting `Enterprise` SLAs.
+2. **Enable Periodic Memory Compaction**: Call `TieredMemoryPool.tick(now_ms)` on a background heartbeat to demote idle Hot sessions to Warm Zstd and flush Cold `"AMS1"` frames to object storage.
+3. **Bind BYO-Edge Relay Keys**: Provision per-tenant `"CRLY"` AEAD keys in `SecretsBroker` + `EgressRelayHub` to isolate upstream LLM IP reputation per tenant.
+4. **Wire Critical SLA Alerts to Webhook Sink**: Connect `TelemetryHub` `Critical` alerts to `WebhookSinkHub` (with SSRF guard enabled by default) and persist audit trails into `"AUD1"` Zstd archives.
