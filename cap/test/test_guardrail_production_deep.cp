@@ -22,7 +22,7 @@ import {
     GuardrailPolicy,
 } from "cap:ml";
 
-test("cap:guardrail - PiiScanner precision with Luhn validation & secret patterns") {
+test("cap:guardrail - PiiScanner precision with Luhn validation & secret patterns", () => {
     const alloc = std.heap.page_allocator;
 
     // Valid Luhn 16-digit card: 4532015112830366
@@ -53,9 +53,9 @@ test("cap:guardrail - PiiScanner precision with Luhn validation & secret pattern
     const clean_findings = PiiScanner.scan(alloc, clean) catch unreachable;
     defer PiiScanner.freeFindings(alloc, clean_findings);
     expect_eq(clean_findings.len, 0 as usize);
-}
+});
 
-test("cap:guardrail - redact and redactTyped preserve non-sensitive context") {
+test("cap:guardrail - redact and redactTyped preserve non-sensitive context", () => {
     const alloc = std.heap.page_allocator;
     const text = "User bob@example.com used key ghp_1234567890abcdefghij from 10.0.0.5.";
 
@@ -71,9 +71,9 @@ test("cap:guardrail - redact and redactTyped preserve non-sensitive context") {
         typed.text,
         "User [REDACTED:EMAIL] used key [REDACTED:API_KEY] from [REDACTED:IPV4].",
     );
-}
+});
 
-test("cap:guardrail - GuardrailPolicy.inspectInput Allow, Redact, and Block") {
+test("cap:guardrail - GuardrailPolicy.inspectInput Allow, Redact, and Block", () => {
     const alloc = std.heap.page_allocator;
     let policy = GuardrailPolicy.init(alloc);
     defer policy.deinit();
@@ -121,9 +121,9 @@ test("cap:guardrail - GuardrailPolicy.inspectInput Allow, Redact, and Block") {
     expect_eq(v_len.action, GuardrailAction.Block);
     expect_eq(v_len.blocked, true);
     expect_eq(v_len.reasons[0], "length_limit_exceeded");
-}
+});
 
-test("cap:guardrail - GuardrailPolicy.inspectOutput secret redaction and budget guard") {
+test("cap:guardrail - GuardrailPolicy.inspectOutput secret redaction and budget guard", () => {
     const alloc = std.heap.page_allocator;
     let policy = GuardrailPolicy.init(alloc);
     defer policy.deinit();
@@ -152,9 +152,9 @@ test("cap:guardrail - GuardrailPolicy.inspectOutput secret redaction and budget 
     expect_eq(out_big.action, GuardrailAction.Block);
     expect_eq(out_big.blocked, true);
     expect_eq(out_big.reasons[0], "length_limit_exceeded");
-}
+});
 
-test("cap.guardrail - dynamic lazy namespace mounting via import cap") {
+test("cap.guardrail - dynamic lazy namespace mounting via import cap", () => {
     const alloc = std.heap.page_allocator;
 
     expect_eq(cap.ml.PiiScanner.isValidLuhn("4532015112830366"), true);
@@ -170,4 +170,4 @@ test("cap.guardrail - dynamic lazy namespace mounting via import cap") {
     defer verdict.deinit(alloc);
     expect_eq(verdict.action, cap.ml.GuardrailAction.Allow);
     expect_eq(verdict.blocked, false);
-}
+});

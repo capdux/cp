@@ -44,7 +44,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("gre: minimal 4-byte v0 GRE round-trip") {
+test("gre: minimal 4-byte v0 GRE round-trip", () => {
     expect_eq(GRE_IP_PROTO, 47);
     expect_eq(GRE_MIN_HEADER_SIZE, 4);
 
@@ -73,9 +73,9 @@ test("gre: minimal 4-byte v0 GRE round-trip") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("gre: full 16-byte v0 GRE (Checksum + Key + Seq) + odd-length RFC 1071 checksum") {
+test("gre: full 16-byte v0 GRE (Checksum + Key + Seq) + odd-length RFC 1071 checksum", () => {
     let buf: [128]u8 = [0; 128];
     const inner: []const u8 = "ODD-LEN-PAYLOAD-123"; // 19 bytes (odd)
     if (n := encodeGre(GRE_PROTO_TEB, true, 0x11223344, 0x00000099, inner, buf[0..128])) {
@@ -101,9 +101,9 @@ test("gre: full 16-byte v0 GRE (Checksum + Key + Seq) + odd-length RFC 1071 chec
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("gre: tampered payload or header fails verifyGreChecksum") {
+test("gre: tampered payload or header fails verifyGreChecksum", () => {
     let buf: [128]u8 = [0; 128];
     const inner: []const u8 = "sensitive-tunnel-frame";
     if (n := encodeGre(GRE_PROTO_IPV6, true, 0xAABBCCDD, 7, inner, buf[0..128])) {
@@ -121,9 +121,9 @@ test("gre: tampered payload or header fails verifyGreChecksum") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("gre: RFC 2637 v1 PPTP Enhanced GRE (payload_len + call_id + seq + ack)") {
+test("gre: RFC 2637 v1 PPTP Enhanced GRE (payload_len + call_id + seq + ack)", () => {
     // flags_ver = K (0x2000) | S (0x1000) | A (0x0080) | ver 1 (0x0001) = 0x3081
     // proto = PPP (0x880B)
     // payload_len = 5, call_id = 0x1234
@@ -171,9 +171,9 @@ test("gre: RFC 2637 v1 PPTP Enhanced GRE (payload_len + call_id + seq + ack)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("gre: strict error guards (version > 1, truncated fields, invalid v1 flags)") {
+test("gre: strict error guards (version > 1, truncated fields, invalid v1 flags)", () => {
     // 1. Too short (< 4B)
     expect_eq(parseGre("\x00\x00\x08") == null, true);
     expect_eq(verifyGreChecksum("\x00\x00"), false);
@@ -196,9 +196,9 @@ test("gre: strict error guards (version > 1, truncated fields, invalid v1 flags)
     // 6. v1 PPTP payload_len exceeds actual remaining bytes
     let v1_trunc_pay: [10]u8 = [0x20, 0x01, 0x88, 0x0B, 0x00, 0x10, 0x00, 0x01, 0xAA, 0xBB];
     expect_eq(parseGre(v1_trunc_pay[0..10]) == null, true);
-}
+});
 
-test("gre: encodeGre buffer-too-small guard & partial optional combinations") {
+test("gre: encodeGre buffer-too-small guard & partial optional combinations", () => {
     // Buffer too small (needs 4 + 4 + 4 = 12B, given 11B)
     let small: [11]u8 = [0; 11];
     expect_eq(encodeGre(GRE_PROTO_MPLS_UC, false, 0x01020304, null, "ABCD", small[0..11]) == null, true);
@@ -220,4 +220,4 @@ test("gre: encodeGre buffer-too-small guard & partial optional combinations") {
     } else {
         expect_eq(true, false);
     }
-}
+});

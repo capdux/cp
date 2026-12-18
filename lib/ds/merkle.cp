@@ -5,12 +5,12 @@ const std = @import("std");
 const LEAF_PREFIX: [1]u8 = [0x00];
 const INTERNAL_PREFIX: [1]u8 = [0x01];
 
-export struct ProofStep {
+pub struct ProofStep {
     hash: [32]u8,
     is_left: bool,
 }
 
-export struct MerkleProof {
+pub struct MerkleProof {
     leaf_index: usize,
     leaf_count: usize,
     steps: []ProofStep,
@@ -23,18 +23,18 @@ export struct MerkleProof {
     }
 }
 
-export fn hashLeaf(data: []const u8): [32]u8 {
+pub fn hashLeaf(data: []const u8): [32]u8 {
     let hasher = std.crypto.hash.sha2.Sha256.init(.{});
-    hasher.update(&LEAF_PREFIX);
+    hasher.update(LEAF_PREFIX[0..]);
     hasher.update(data);
     let out: [32]u8 = undefined;
     hasher.final(&out);
     return out;
 }
 
-export fn hashInternal(left: [32]u8, right: [32]u8): [32]u8 {
+pub fn hashInternal(left: [32]u8, right: [32]u8): [32]u8 {
     let hasher = std.crypto.hash.sha2.Sha256.init(.{});
-    hasher.update(&INTERNAL_PREFIX);
+    hasher.update(INTERNAL_PREFIX[0..]);
     hasher.update(&left);
     hasher.update(&right);
     let out: [32]u8 = undefined;
@@ -42,7 +42,7 @@ export fn hashInternal(left: [32]u8, right: [32]u8): [32]u8 {
     return out;
 }
 
-export struct MerkleTree {
+pub struct MerkleTree {
     alloc: std.mem.Allocator,
     levels: [][][32]u8,
     count: usize,
@@ -160,7 +160,7 @@ export struct MerkleTree {
     }
 }
 
-export fn verifyProof(root_hash: [32]u8, leaf_data: []const u8, proof: MerkleProof): bool {
+pub fn verifyProof(root_hash: [32]u8, leaf_data: []const u8, proof: MerkleProof): bool {
     if (proof.leaf_count == 0 or proof.leaf_index >= proof.leaf_count) {
         return false;
     }

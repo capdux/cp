@@ -31,7 +31,7 @@ import {
     H2ConnectionWindow,
 } from "cap:http";
 
-test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & preface") {
+test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & preface", () => {
     const alloc = std.testing.allocator;
     try validatePreface(H2_PREFACE);
     try std.testing.expectError(H2Error.InvalidPreface, validatePreface("PRI * HTTP/1.1\r\n\r\nSM\r\n\r\n"));
@@ -45,18 +45,18 @@ test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & pre
     });
     defer alloc.free(settings_wire);
     const s_hdr = try H2FrameHeader.parse(settings_wire[0..H2_HEADER_LEN]);
-    try expect_eq(s_hdr.length, @as(u32, 12));
-    try expect_eq(s_hdr.kind().?, H2FrameType.settings);
+    expect_eq(s_hdr.length, @as(u32, 12));
+    expect_eq(s_hdr.kind().?, H2FrameType.settings);
     const s_dec = try decodeFrame(alloc, s_hdr, settings_wire[H2_HEADER_LEN..]);
     defer freeDecodedFrame(alloc, s_dec);
     switch (s_dec) {
         .settings => |sf| {
-            try expect_eq(sf.ack, false);
-            try expect_eq(sf.settings.len, @as(usize, 2));
-            try expect_eq(sf.settings[0].id, @as(u16, 0x3));
-            try expect_eq(sf.settings[0].value, @as(u32, 100));
-            try expect_eq(sf.settings[1].id, @as(u16, 0x4));
-            try expect_eq(sf.settings[1].value, @as(u32, 65535));
+            expect_eq(sf.ack, false);
+            expect_eq(sf.settings.len, @as(usize, 2));
+            expect_eq(sf.settings[0].id, @as(u16, 0x3));
+            expect_eq(sf.settings[0].value, @as(u32, 100));
+            expect_eq(sf.settings[1].id, @as(u16, 0x4));
+            expect_eq(sf.settings[1].value, @as(u32, 65535));
         },
         else => return error.TestUnexpectedResult,
     }
@@ -70,7 +70,7 @@ test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & pre
     const expected_ping: [8]u8 = [ 1, 2, 3, 4, 5, 6, 7, 8 ];
     switch (p_dec) {
         .ping => |pf| {
-            try expect_eq(pf.ack, true);
+            expect_eq(pf.ack, true);
             try std.testing.expectEqualSlices(u8, &pf.opaque_data, &expected_ping);
         },
         else => return error.TestUnexpectedResult,
@@ -84,8 +84,8 @@ test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & pre
     const w_dec = try decodeFrame(alloc, w_hdr, wu_wire[H2_HEADER_LEN..]);
     switch (w_dec) {
         .window_update => |wf| {
-            try expect_eq(wf.stream_id, @as(u32, 7));
-            try expect_eq(wf.increment, @as(u32, 32768));
+            expect_eq(wf.stream_id, @as(u32, 7));
+            expect_eq(wf.increment, @as(u32, 32768));
         },
         else => return error.TestUnexpectedResult,
     }
@@ -102,8 +102,8 @@ test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & pre
     const g_dec = try decodeFrame(alloc, g_hdr, ga_wire[H2_HEADER_LEN..]);
     switch (g_dec) {
         .goaway => |gf| {
-            try expect_eq(gf.last_stream_id, @as(u32, 15));
-            try expect_eq(gf.error_code, @as(u32, 0));
+            expect_eq(gf.last_stream_id, @as(u32, 15));
+            expect_eq(gf.error_code, @as(u32, 0));
             try std.testing.expectEqualStrings("graceful", gf.debug_data);
         },
         else => return error.TestUnexpectedResult,
@@ -117,14 +117,14 @@ test("http2_frame: SETTINGS/PING/WINDOW_UPDATE/GOAWAY/RST_STREAM roundtrip & pre
     const r_dec = try decodeFrame(alloc, r_hdr, rst_wire[H2_HEADER_LEN..]);
     switch (r_dec) {
         .rst_stream => |rf| {
-            try expect_eq(rf.stream_id, @as(u32, 9));
-            try expect_eq(rf.error_code, @as(u32, 0x8));
+            expect_eq(rf.stream_id, @as(u32, 9));
+            expect_eq(rf.error_code, @as(u32, 0x8));
         },
         else => return error.TestUnexpectedResult,
     }
-}
+});
 
-test("http2_frame: DATA (PADDED) + HEADERS (PRIORITY) & 1..7B incremental stream decoding") {
+test("http2_frame: DATA (PADDED) + HEADERS (PRIORITY) & 1..7B incremental stream decoding", () => {
     const alloc = std.testing.allocator;
 
     const h_wire = try encodeFrame(alloc, H2Frame{
@@ -175,13 +175,13 @@ test("http2_frame: DATA (PADDED) + HEADERS (PRIORITY) & 1..7B incremental stream
             if (decoded_count == 0) {
                 switch (f.frame) {
                     .headers => |hf| {
-                        try expect_eq(hf.stream_id, @as(u32, 3));
-                        try expect_eq(hf.end_stream, false);
-                        try expect_eq(hf.end_headers, true);
-                        try expect_eq(hf.pad_len, @as(u8, 2));
-                        try expect_eq(hf.priority.?.exclusive, true);
-                        try expect_eq(hf.priority.?.stream_dependency, @as(u32, 1));
-                        try expect_eq(hf.priority.?.weight, @as(u8, 64));
+                        expect_eq(hf.stream_id, @as(u32, 3));
+                        expect_eq(hf.end_stream, false);
+                        expect_eq(hf.end_headers, true);
+                        expect_eq(hf.pad_len, @as(u8, 2));
+                        expect_eq(hf.priority.?.exclusive, true);
+                        expect_eq(hf.priority.?.stream_dependency, @as(u32, 1));
+                        expect_eq(hf.priority.?.weight, @as(u8, 64));
                         try std.testing.expectEqualSlices(u8, "\x82\x84\x86", hf.header_block);
                     },
                     else => return error.TestUnexpectedResult,
@@ -189,9 +189,9 @@ test("http2_frame: DATA (PADDED) + HEADERS (PRIORITY) & 1..7B incremental stream
             } else if (decoded_count == 1) {
                 switch (f.frame) {
                     .data => |df| {
-                        try expect_eq(df.stream_id, @as(u32, 3));
-                        try expect_eq(df.end_stream, true);
-                        try expect_eq(df.pad_len, @as(u8, 4));
+                        expect_eq(df.stream_id, @as(u32, 3));
+                        expect_eq(df.end_stream, true);
+                        expect_eq(df.pad_len, @as(u8, 4));
                         try std.testing.expectEqualStrings("hello-h2", df.payload);
                     },
                     else => return error.TestUnexpectedResult,
@@ -200,11 +200,11 @@ test("http2_frame: DATA (PADDED) + HEADERS (PRIORITY) & 1..7B incremental stream
             decoded_count += 1;
         }
     }
-    try expect_eq(decoded_count, @as(usize, 2));
-    try expect_eq(decoder.bufferedLen(), @as(usize, 0));
-}
+    expect_eq(decoded_count, @as(usize, 2));
+    expect_eq(decoder.bufferedLen(), @as(usize, 0));
+});
 
-test("http2_frame: FrameTooLarge, invalid control frame lengths, and stream id guards") {
+test("http2_frame: FrameTooLarge, invalid control frame lengths, and stream id guards", () => {
     const alloc = std.testing.allocator;
 
     // 1. FrameTooLarge in H2StreamDecoder
@@ -235,50 +235,51 @@ test("http2_frame: FrameTooLarge, invalid control frame lengths, and stream id g
     try std.testing.expectError(H2Error.InvalidStreamId, decodeFrame(alloc, bad_rst_sid, &zero_inc));
     const bad_rst_len = H2FrameHeader{ .length = 2, .frame_type = 3, .flags = 0, .stream_id = 1 };
     try std.testing.expectError(H2Error.InvalidFrameLength, decodeFrame(alloc, bad_rst_len, "ab"));
-}
+});
 
-test("http2_frame: H2ConnectionWindow stream state machine & flow control overflow") {
+test("http2_frame: H2ConnectionWindow stream state machine & flow control overflow", () => {
     const alloc = std.testing.allocator;
     let win = try H2ConnectionWindow.init(alloc, H2_DEFAULT_INITIAL_WINDOW_SIZE);
     defer win.deinit();
 
-    try expect_eq(win.getStreamState(1), H2StreamState.idle);
+    expect_eq(win.getStreamState(1), H2StreamState.idle);
     try win.transitionOnSendHeaders(1, false);
-    try expect_eq(win.getStreamState(1), H2StreamState.open);
+    expect_eq(win.getStreamState(1), H2StreamState.open);
 
     try win.consumeSendWindow(1, 10000);
-    try expect_eq(win.getSendWindow(0), H2_DEFAULT_INITIAL_WINDOW_SIZE - 10000);
-    try expect_eq(win.getSendWindow(1), H2_DEFAULT_INITIAL_WINDOW_SIZE - 10000);
+    expect_eq(win.getSendWindow(0), H2_DEFAULT_INITIAL_WINDOW_SIZE - 10000);
+    expect_eq(win.getSendWindow(1), H2_DEFAULT_INITIAL_WINDOW_SIZE - 10000);
 
     try win.applyWindowUpdate(1, 5000);
-    try expect_eq(win.getSendWindow(1), H2_DEFAULT_INITIAL_WINDOW_SIZE - 5000);
+    expect_eq(win.getSendWindow(1), H2_DEFAULT_INITIAL_WINDOW_SIZE - 5000);
 
     // Overflow check (> 2^31 - 1)
     try std.testing.expectError(H2Error.FlowControlError, win.applyWindowUpdate(1, @as(u32, @intCast(H2_MAX_WINDOW_SIZE))));
 
     // HalfClosedLocal -> Closed
     try win.transitionOnSendEndStream(1);
-    try expect_eq(win.getStreamState(1), H2StreamState.half_closed_local);
+    expect_eq(win.getStreamState(1), H2StreamState.half_closed_local);
     try win.transitionOnRecvEndStream(1);
-    try expect_eq(win.getStreamState(1), H2StreamState.closed);
+    expect_eq(win.getStreamState(1), H2StreamState.closed);
     try std.testing.expectError(H2Error.InvalidStreamState, win.consumeSendWindow(1, 1));
-}
+});
 
-test("http2_frame: cap.http2_frame dynamic mount & zero leak verification") {
+test("http2_frame: cap.http2_frame dynamic mount & zero leak verification", () => {
     const alloc = std.testing.allocator;
-    try cap.http2_frame.validatePreface(cap.http2_frame.H2_PREFACE);
+    try cap.http.validatePreface(cap.http.H2_PREFACE);
 
-    const wire = try cap.http2_frame.encodeFrame(alloc, cap.http2_frame.H2Frame{
-        .ping = cap.http2_frame.H2PingFrame{ .ack = false, .opaque_data = [ 9, 8, 7, 6, 5, 4, 3, 2 ] },
+    const ping_data: [8]u8 = [ 9, 8, 7, 6, 5, 4, 3, 2 ];
+    const wire = try cap.http.encodeFrame(alloc, cap.http.H2Frame{
+        .ping = cap.http.H2PingFrame{ .ack = false, .opaque_data = ping_data },
     });
     defer alloc.free(wire);
 
-    let decoder = try cap.http2_frame.H2StreamDecoder.init(alloc, cap.http2_frame.H2_DEFAULT_MAX_FRAME_SIZE);
+    let decoder = try cap.http.H2StreamDecoder.init(alloc, cap.http.H2_DEFAULT_MAX_FRAME_SIZE);
     defer decoder.deinit();
     try decoder.feed(wire);
     const maybe_frame = try decoder.nextFrame();
     try std.testing.expect(maybe_frame != null);
     let f = maybe_frame.?;
     defer f.deinit(alloc);
-    try expect_eq(f.header.length, @as(u32, 8));
-}
+    expect_eq(f.header.length, @as(u32, 8));
+});

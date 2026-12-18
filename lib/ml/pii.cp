@@ -295,6 +295,7 @@ fn matchCreditCard(text: string, pos: usize): usize? {
     if (pos > 0) {
         const prev = text[pos - 1];
         if (isAsciiAlnum(prev) || prev == '.' || prev == '_') return null;
+        if (prev == '-' && pos >= 2 && isAsciiDigit(text[pos - 2])) return null;
     }
 
     let i: usize = pos;
@@ -323,7 +324,8 @@ fn matchCreditCard(text: string, pos: usize): usize? {
     if (digit_count < 13 || digit_count > 19) return null;
     if (i < text.len) {
         const next = text[i];
-        if (isAsciiAlnum(next) || next == '.' || next == '_') return null;
+        if (isAsciiAlnum(next) || next == '_') return null;
+        if (next == '.' && i + 1 < text.len && isAsciiAlnum(text[i + 1])) return null;
     }
 
     if (!validateLuhn(text[pos..i])) return null;
@@ -336,6 +338,7 @@ fn matchIpv4(text: string, pos: usize): usize? {
     if (pos > 0) {
         const prev = text[pos - 1];
         if (isAsciiAlnum(prev) || prev == '.' || prev == '_') return null;
+        if (prev == '-' && pos >= 2 && isAsciiDigit(text[pos - 2])) return null;
     }
 
     let i: usize = pos;
@@ -362,7 +365,8 @@ fn matchIpv4(text: string, pos: usize): usize? {
 
     if (i < text.len) {
         const next = text[i];
-        if (isAsciiAlnum(next) || next == '.' || next == '_') return null;
+        if (isAsciiAlnum(next) || next == '_') return null;
+        if (next == '.' && i + 1 < text.len && isAsciiAlnum(text[i + 1])) return null;
     }
     return i;
 }
@@ -374,6 +378,7 @@ fn matchPhone(text: string, pos: usize): usize? {
     if (pos > 0) {
         const prev = text[pos - 1];
         if (isAsciiAlnum(prev) || prev == '.' || prev == '_') return null;
+        if (prev == '-' && pos >= 2 && isAsciiDigit(text[pos - 2])) return null;
     }
 
     let i: usize = pos;

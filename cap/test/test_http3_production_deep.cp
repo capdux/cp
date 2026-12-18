@@ -287,37 +287,37 @@ fn runTestDynamicCapMount(): !void {
     expect_eq(std.mem.eql(u8, decoded_hdrs[1].value, "cap-h3"), true);
 }
 
-test("1. HTTP/3 frames (SETTINGS/GOAWAY/MAX_PUSH_ID/CANCEL_PUSH/DATA/HEADERS) & GREASE unknown frame") {
+test("1. HTTP/3 frames (SETTINGS/GOAWAY/MAX_PUSH_ID/CANCEL_PUSH/DATA/HEADERS) & GREASE unknown frame", () => {
     runTestFramesAndGrease() catch |e| {
         std.debug.print("frames test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("2. RFC 9204 QPACK static table exact match, name ref & literal headers round-trip") {
+test("2. RFC 9204 QPACK static table exact match, name ref & literal headers round-trip", () => {
     runTestQpackStaticAndLiterals() catch |e| {
         std.debug.print("qpack test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("3. HTTP/2 reserved settings (0x02/0x03) & duplicate setting interception") {
+test("3. HTTP/2 reserved settings (0x02/0x03) & duplicate setting interception", () => {
     runTestSettingsGuards() catch |e| {
         std.debug.print("settings guard test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("4. FrameTooLarge, UnexpectedEof truncation & QpackDecompressionFailed guards") {
+test("4. FrameTooLarge, UnexpectedEof truncation & QpackDecompressionFailed guards", () => {
     runTestFrameAndQpackErrorGuards() catch |e| {
         std.debug.print("error guard test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("5. cap.http3 dynamic lazy-mount & std.testing.allocator zero-leak") {
+test("5. cap.http3 dynamic lazy-mount & std.testing.allocator zero-leak", () => {
     runTestDynamicCapMount() catch |e| {
         std.debug.print("cap.http3 test failed: {}\n", .{e});
         unreachable;
     };
-}
+});

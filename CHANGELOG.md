@@ -495,3 +495,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 67a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 5 个纯 CP 零 FFI 多租户 Agent / CapCode 核心包（`@cap/agent-gateway`、`@cap/agent-scheduler`、`@cap/agent-egress-relay`、`@cap/code-workspace`、`@cap/code-session`）完整高密度 API 契约，并通过 `scripts/gen_agent_lib_ref.py` 刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.0% 压缩，`stdlib=213, @web=34, @cap=2219`）。
+
+### 修改 (Changed — 2026-12-18 Batch 64b)
+- `lib/ml/{pii,policy}.cp`、`lib/http/h2/frameTypes.cp`、`lib/web/http3.cp`、`lib/ds/merkle.cp`、`lib/sqlite.cp` 与 7 个 `test_{gre,guardrail,hjson,http2,http2_frame,http3,iscsi}_production_deep.cp`：修复 `pii.cp` IPv4 句末标点漏检与卡号后段误报电话号、`policy.cp`/`http3.cp` 值语义 `struct`、`frameTypes.cp` `static fn`、`merkle.cp`/`sqlite.cp` 全大写常量取址与 7 个测试对齐，**E–M 全段深度矩阵 385/385 终极真机验收 100% PASS**（首跑 376/385 = 97.7%，293.6s）。

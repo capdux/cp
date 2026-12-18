@@ -84,7 +84,7 @@ fn freeReasonsList(alloc: std.mem.Allocator, reasons: *std.ArrayList(string)) {
 }
 
 /// Configurable multi-stage AI Agent safety guardrail policy.
-pub class GuardrailPolicy {
+pub struct GuardrailPolicy {
     alloc: std.mem.Allocator;
     max_chars: usize = 0;
     redact_pii: bool = true;
@@ -94,7 +94,14 @@ pub class GuardrailPolicy {
 
     /// Initializes a policy with PII redaction enabled and no character limit.
     pub static fn init(alloc: std.mem.Allocator): GuardrailPolicy {
-        return new GuardrailPolicy(alloc, 0, true, "", .empty, .empty);
+        return GuardrailPolicy {
+            alloc: alloc,
+            max_chars: 0,
+            redact_pii: true,
+            mask_token: "",
+            blocked_phrases: .empty,
+            injection_signatures: .empty,
+        };
     }
 
     /// Releases all owned rule strings and internal lists.

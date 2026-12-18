@@ -46,19 +46,19 @@ pub enum H3FrameType: u64 {
 }
 
 /// RFC 9114 §7.2.4 HTTP/3 SETTINGS key-value parameter.
-pub class H3Setting {
+pub struct H3Setting {
     pub id: u64,
     pub value: u64,
 }
 
 /// RFC 9114 §7.2.5 PUSH_PROMISE frame payload.
-pub class H3PushPromiseFrame {
+pub struct H3PushPromiseFrame {
     pub push_id: u64,
     pub header_block: []const u8,
 }
 
 /// Unknown or GREASE HTTP/3 frame payload preserved for forward compatibility.
-pub class H3UnknownFrame {
+pub struct H3UnknownFrame {
     pub frame_type: u64,
     pub payload: []const u8,
 }
@@ -76,12 +76,12 @@ pub enum H3Frame {
 }
 
 /// HTTP/3 header name-value pair for RFC 9204 QPACK codec.
-pub class H3Header {
+pub struct H3Header {
     pub name: []const u8,
     pub value: []const u8,
 }
 
-class VarintResult {
+struct VarintResult {
     value: u64,
     len: usize,
 }
@@ -126,7 +126,7 @@ fn h3DecodeVarint(bytes: []const u8): VarintResult ! Http3Error {
     if (bytes.len == 0) return Http3Error.UnexpectedEof;
     const first = bytes[0];
     const prefix = first >> 6;
-    const byte_len: usize = @as(usize, 1) << @intCast(prefix);
+    const byte_len: usize = @as(usize, 1) << @as(u6, @intCast(prefix));
     if (bytes.len < byte_len) return Http3Error.UnexpectedEof;
 
     let val: u64 = @as(u64, first & 0x3F);
@@ -469,7 +469,7 @@ pub const QPACK_STATIC_TABLE: [99]H3Header = .{
     H3Header { name: "x-frame-options", value: "sameorigin" },
 };
 
-class PrefixIntResult {
+struct PrefixIntResult {
     value: u64,
     len: usize,
 }
@@ -489,9 +489,9 @@ fn writePrefixInt(list: *std.ArrayList(u8), alloc: std.mem.Allocator, prefix_bit
     list.append(alloc, @as(u8, @intCast(rem))) catch return Http3Error.OutOfMemory;
 }
 
-fn decodePrefixInt(bytes: []const u8, prefix_bits: u3): PrefixIntResult ! Http3Error {
+fn decodePrefixInt(bytes: []const u8, prefix_bits: u4): PrefixIntResult ! Http3Error {
     if (bytes.len == 0) return Http3Error.QpackDecompressionFailed;
-    const max_prefix: u64 = (@as(u64, 1) << prefix_bits) - 1;
+    const max_prefix: u64 = (@as(u64, 1) << @as(u6, prefix_bits)) - 1;
     let val: u64 = @as(u64, bytes[0]) & max_prefix;
     if (val < max_prefix) {
         return PrefixIntResult { value: val, len: 1 };

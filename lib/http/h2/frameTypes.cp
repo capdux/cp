@@ -42,7 +42,7 @@ pub enum H2FrameType : u8 {
     window_update = 8,
     continuation = 9,
 
-    pub fn fromU8(raw: u8): H2FrameType? {
+    pub static fn fromU8(raw: u8): H2FrameType? {
         return switch (raw) {
             0 => .data,
             1 => .headers,

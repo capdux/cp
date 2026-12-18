@@ -25,7 +25,7 @@ import {
     findIscsiKv,
 } from "cap:net";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8): !void {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
@@ -55,14 +55,14 @@ test("1. Castagnoli CRC32C standard test vector and protocol constants", () => {
 
 test("2. Login Request BHS + NUL-delimited Key=Value parameter iteration", () => {
     const kv_str = "InitiatorName=iqn.2026-01.org.cp:client\x00TargetName=iqn.2026-01.org.cp:disk0\x00AuthMethod=None\x00";
-    // kv_str.len = 40 + 37 + 16 = 93 bytes -> padded to 96 bytes
+    // kv_str.len = 40 + 36 + 16 = 92 bytes (already 4-byte aligned)
     let buf: [160]u8 = [0; 160];
     buf[0] = (0x40 as u8) | OP_LOGIN_REQ;  // Immediate=1, Opcode=0x03
     buf[1] = 0x81;                         // T=1, C=0, CSG=0, NSG=1
     buf[2] = 0x00;                 // version_max
     buf[3] = 0x00;                 // version_min
     buf[4] = 0;                    // AHS words = 0
-    // DataSegmentLength = 93 (0x00005D)
+    // DataSegmentLength = 92 (0x00005C)
     buf[5] = 0;
     buf[6] = 0;
     buf[7] = kv_str.len as u8;
@@ -92,8 +92,8 @@ test("2. Login Request BHS + NUL-delimited Key=Value parameter iteration", () =>
     expect_eq(pdu.bhs.opcode, OP_LOGIN_REQ);
     expect_eq(pdu.bhs.initiator_task_tag, 0x42 as u32);
     expect_eq(pdu.bhs.data_segment_len, kv_str.len as u32);
-    expect_eq(pdu.bhs.paddedDataLen(), 96);
-    expect_eq(pdu.consumed, 48 + 96);
+    expect_eq(pdu.bhs.paddedDataLen(), 92);
+    expect_eq(pdu.consumed, 48 + 92);
 
     const login = parseIscsiLoginReq(pdu) ?? unreachable;
     expect_eq(login.transit, true);
@@ -106,9 +106,9 @@ test("2. Login Request BHS + NUL-delimited Key=Value parameter iteration", () =>
     expect_eq(login.exp_stat_sn, 1 as u32);
     expect_eq(parseIscsiScsiCmd(pdu) == null, true);
 
-    expectBytesEq(findIscsiKv(pdu.data_segment, "InitiatorName") ?? unreachable, "iqn.2026-01.org.cp:client");
-    expectBytesEq(findIscsiKv(pdu.data_segment, "TargetName") ?? unreachable, "iqn.2026-01.org.cp:disk0");
-    expectBytesEq(findIscsiKv(pdu.data_segment, "AuthMethod") ?? unreachable, "None");
+    try expectBytesEq(findIscsiKv(pdu.data_segment, "InitiatorName") ?? unreachable, "iqn.2026-01.org.cp:client");
+    try expectBytesEq(findIscsiKv(pdu.data_segment, "TargetName") ?? unreachable, "iqn.2026-01.org.cp:disk0");
+    try expectBytesEq(findIscsiKv(pdu.data_segment, "AuthMethod") ?? unreachable, "None");
     expect_eq(findIscsiKv(pdu.data_segment, "MissingKey") == null, true);
 });
 
@@ -137,7 +137,7 @@ test("3. SCSI Command BHS + 16B CDB + 4B-aligned Data Segment parsing", () => {
 
     const pdu = parseIscsiPdu(buf[0..56], false, false) ?? unreachable;
     expect_eq(pdu.consumed, 56);
-    expectBytesEq(pdu.data_segment, "abcde");
+    try expectBytesEq(pdu.data_segment, "abcde");
 
     const cmd = parseIscsiScsiCmd(pdu) ?? unreachable;
     expect_eq(cmd.read_flag, true);
@@ -178,7 +178,7 @@ test("4. HeaderDigest & DataDigest dual Castagnoli CRC32C verification with AHS"
 
     const pdu = parseIscsiPdu(buf[0..], true, true) ?? unreachable;
     expect_eq(pdu.ahs.len, 4);
-    expectBytesEq(pdu.data_segment, "123456");
+    try expectBytesEq(pdu.data_segment, "123456");
     expect_eq(pdu.consumed, 68);
 
     // Flip 1 bit in HeaderDigest -> rejected

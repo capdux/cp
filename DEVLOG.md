@@ -513,3 +513,8 @@
 
 - **思路**：严格遵循三轨解耦规范（零读写 `cp_ref.md`/`cp_agent_ref.md`），将新交付的 5 个多租户 Agent / CapCode 包（`@cap/agent-gateway`、`@cap/agent-scheduler`、`@cap/agent-egress-relay`、`@cap/code-workspace`、`@cap/code-session`）真实导出 API 补齐至 `cp_lib_ref.md` 并运行 `scripts/gen_agent_lib_ref.py` 自动刷新 `cp_agent_lib_ref.md`。
 - **验证**：5/5 包同时命中 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`（276 行，-87.0% 压缩），已提交推送。
+
+## 2026-12-18 (Batch 64b) — E–M 全段深度测试矩阵 (385/385) 终极真机验收 100% PASS
+
+- **思路**：对 `cap/test/test_[efghijklm]*_production_deep.cp` 全部 385 个套件执行真机终极复验，首跑即达 **376/385 PASS（97.66%）**；精准修复最后 9 个失败涉及的 6 个标准库（`lib/ml/pii.cp` 边界误判、`lib/ml/policy.cp`、`lib/http/h2/frameTypes.cp`、`lib/web/http3.cp`、`lib/ds/merkle.cp`、`lib/sqlite.cp`）与 7 个测试套件，零断言弱化。
+- **验证**：385 个深度套件联合真机跑测 **385/385 PASS**（293.6s，Exit Code 0），已提交推送。

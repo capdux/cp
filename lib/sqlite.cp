@@ -323,7 +323,7 @@ pub struct Statement {
     /// Zero-copy text bind (`SQLITE_STATIC`). Caller must keep `val` alive until step/reset.
     pub fn bindText(*_, idx: i32, val: []const u8): void! {
         if (s := _.stmt_ptr) {
-            const p: [*]const u8 = if (val.len > 0) val.ptr else &EMPTY_CSTR;
+            const p: [*]const u8 = if (val.len > 0) val.ptr else EMPTY_CSTR[0..].ptr;
             if (sqlite3_bind_text(s, idx, p, @intCast(val.len), SQLITE_STATIC) != SQLITE_OK) {
                 return SqliteError.BindFailed;
             }
@@ -335,7 +335,7 @@ pub struct Statement {
     /// Copying text bind (`SQLITE_TRANSIENT`). Safe when `val` is temporary.
     pub fn bindTextCopy(*_, idx: i32, val: []const u8): void! {
         if (s := _.stmt_ptr) {
-            const p: [*]const u8 = if (val.len > 0) val.ptr else &EMPTY_CSTR;
+            const p: [*]const u8 = if (val.len > 0) val.ptr else EMPTY_CSTR[0..].ptr;
             if (sqlite3_bind_text(s, idx, p, @intCast(val.len), SQLITE_TRANSIENT) != SQLITE_OK) {
                 return SqliteError.BindFailed;
             }
@@ -702,7 +702,7 @@ pub struct Database {
     pub fn prepare(sql: []const u8): Statement! {
         if (d := _.ptr) {
             let raw_stmt: *!? = null;
-            const p: [*]const u8 = if (sql.len > 0) sql.ptr else &EMPTY_CSTR;
+            const p: [*]const u8 = if (sql.len > 0) sql.ptr else EMPTY_CSTR[0..].ptr;
             if (sqlite3_prepare_v2(d, p, @intCast(sql.len), &raw_stmt, null) != SQLITE_OK) {
                 return SqliteError.PrepareFailed;
             }
@@ -752,7 +752,7 @@ pub struct Database {
                 // 2. Cache miss -> prepare new statement
                 c.misses += 1;
                 let raw_stmt: *!? = null;
-                const p: [*]const u8 = if (sql.len > 0) sql.ptr else &EMPTY_CSTR;
+                const p: [*]const u8 = if (sql.len > 0) sql.ptr else EMPTY_CSTR[0..].ptr;
                 if (sqlite3_prepare_v2(d, p, @intCast(sql.len), &raw_stmt, null) != SQLITE_OK) {
                     return SqliteError.PrepareFailed;
                 }

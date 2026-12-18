@@ -42,7 +42,7 @@ import {
     decodeDataPayload,
 } from "cap:web";
 
-test("cap:http2 - SETTINGS (incl ACK), PING, GOAWAY, RST_STREAM, WINDOW_UPDATE & PADDED DATA roundtrip") {
+test("cap:http2 - SETTINGS (incl ACK), PING, GOAWAY, RST_STREAM, WINDOW_UPDATE & PADDED DATA roundtrip", () => {
     const alloc = std.testing.allocator;
 
     let decoder = FrameStreamDecoder.init(alloc, DEFAULT_MAX_FRAME_SIZE);
@@ -150,9 +150,9 @@ test("cap:http2 - SETTINGS (incl ACK), PING, GOAWAY, RST_STREAM, WINDOW_UPDATE &
 
     // No more frames
     expect_eq((decoder.nextFrame() catch unreachable) == null, true);
-}
+});
 
-test("cap:http2 - FrameStreamDecoder arbitrary 1..7-byte chunking & CONNECTION_PREFACE") {
+test("cap:http2 - FrameStreamDecoder arbitrary 1..7-byte chunking & CONNECTION_PREFACE", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(CONNECTION_PREFACE.len, 24);
@@ -212,9 +212,9 @@ test("cap:http2 - FrameStreamDecoder arbitrary 1..7-byte chunking & CONNECTION_P
 
     expect_eq(decoded_count, 3);
     expect_eq(decoder.bufferedLen(), 0);
-}
+});
 
-test("cap:http2 - FlowWindow consume/replenish, FlowControlError, 0/2^31 overflow & Http2Stream") {
+test("cap:http2 - FlowWindow consume/replenish, FlowControlError, 0/2^31 overflow & Http2Stream", () => {
     let win = FlowWindow.init(DEFAULT_INITIAL_WINDOW_SIZE);
     expect_eq(win.available(), 65535);
 
@@ -266,9 +266,9 @@ test("cap:http2 - FlowWindow consume/replenish, FlowControlError, 0/2^31 overflo
     expect_eq(st.state == StreamState.HalfClosedRemote, true);
     st.sendHeaders(true) catch unreachable;
     expect_eq(st.state == StreamState.Closed, true);
-}
+});
 
-test("cap:http2 - FrameSizeError, InvalidSettingsLength, ProtocolError & InvalidWindowIncrement guards") {
+test("cap:http2 - FrameSizeError, InvalidSettingsLength, ProtocolError & InvalidWindowIncrement guards", () => {
     const alloc = std.testing.allocator;
 
     // 1. FrameSizeError when payload length exceeds decoder max_frame_size (16384)
@@ -333,9 +333,9 @@ test("cap:http2 - FrameSizeError, InvalidSettingsLength, ProtocolError & Invalid
         hit_wu_err = true;
     };
     expect_eq(hit_wu_err, true);
-}
+});
 
-test("cap.http2 - dynamic mounting via import cap from \"cap\" with std.testing.allocator") {
+test("cap.http2 - dynamic mounting via import cap from \"cap\" with std.testing.allocator", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(cap.web.CONNECTION_PREFACE.len, 24);
@@ -361,4 +361,4 @@ test("cap.http2 - dynamic mounting via import cap from \"cap\" with std.testing.
     let win = cap.web.FlowWindow.init(cap.web.DEFAULT_INITIAL_WINDOW_SIZE);
     win.consume(1024) catch unreachable;
     expect_eq(win.available(), 64511);
-}
+});

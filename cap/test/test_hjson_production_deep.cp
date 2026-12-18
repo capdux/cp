@@ -18,7 +18,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("1. hjsonToJson: optional commas, unquoted keys, quoteless values & all 3 comment styles") {
+test("1. hjsonToJson: optional commas, unquoted keys, quoteless values & all 3 comment styles", () => {
     let buf: [512]u8 = [0; 512];
 
     const src =
@@ -42,9 +42,9 @@ test("1. hjsonToJson: optional commas, unquoted keys, quoteless values & all 3 c
     const json = hjsonToJson(src, buf[0..]).?;
     const expected = "{\"name\":\"Hello, Hjson World!\",\"port\":8080,\"ratio\":-3.14e2,\"enabled\":true,\"extra\":null,\"tags\":[\"alpha\",\"beta\",42]}";
     expect_eq(strEq(json, expected), true);
-}
+});
 
-test("2. hjsonToJson: single/double quoted strings, trailing commas & UTF-8 BOM") {
+test("2. hjsonToJson: single/double quoted strings, trailing commas & UTF-8 BOM", () => {
     let buf: [512]u8 = [0; 512];
 
     const src =
@@ -60,9 +60,9 @@ test("2. hjsonToJson: single/double quoted strings, trailing commas & UTF-8 BOM"
     const json = hjsonToJson(src, buf[0..]).?;
     const expected = "{\"single key\":\"value with \\\"quotes\\\" and 'apos'\",\"double key\":\"line1\\nline2\",\"arr\":[1,2,3],\"emptyObj\":{},\"emptyArr\":[]}";
     expect_eq(strEq(json, expected), true);
-}
+});
 
-test("3. hjsonToJson: triple-quoted '''...''' multiline strings with indentation stripping") {
+test("3. hjsonToJson: triple-quoted '''...''' multiline strings with indentation stripping", () => {
     let buf: [512]u8 = [0; 512];
 
     const src =
@@ -79,9 +79,9 @@ test("3. hjsonToJson: triple-quoted '''...''' multiline strings with indentation
     const json = hjsonToJson(src, buf[0..]).?;
     const expected = "{\"desc\":\"First line\\n  Indented second line\\nThird \\\"quoted\\\" line\"}";
     expect_eq(strEq(json, expected), true);
-}
+});
 
-test("4. stripHjsonComments: preserves # // /* inside single, double and triple-quoted strings") {
+test("4. stripHjsonComments: preserves # // /* inside single, double and triple-quoted strings", () => {
     let buf: [512]u8 = [0; 512];
 
     const src =
@@ -106,9 +106,9 @@ test("4. stripHjsonComments: preserves # // /* inside single, double and triple-
     expect_eq(stripHjsonComments("a /* unclosed", buf[0..]) == null, true);
     let tiny: [4]u8 = [0; 4];
     expect_eq(stripHjsonComments("{ a: 1 }", tiny[0..]) == null, true);
-}
+});
 
-test("5. Malformed Hjson rejection, buffer overflow protection & deep nesting guard") {
+test("5. Malformed Hjson rejection, buffer overflow protection & deep nesting guard", () => {
     let buf: [128]u8 = [0; 128];
 
     // Verify token enum variants compile and compare cleanly
@@ -141,4 +141,4 @@ test("5. Malformed Hjson rejection, buffer overflow protection & deep nesting gu
     }
     expect_eq(isValidHjson(deep[0..]), false);
     expect_eq(hjsonToJson(deep[0..], buf[0..]) == null, true);
-}
+});
