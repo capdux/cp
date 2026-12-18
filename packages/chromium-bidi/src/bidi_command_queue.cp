@@ -23,13 +23,13 @@ pub struct ScheduledBidiCommand {
 }
 
 /// Per-context serialized command scheduler.
-pub class ContextCommandScheduler {
+pub struct ContextCommandScheduler {
     pub items: std.ArrayListUnmanaged(ScheduledBidiCommand);
     pub totalCompleted: u64;
 
     pub static fn init(): ContextCommandScheduler {
         return ContextCommandScheduler{
-            items: .{},
+            items: .empty,
             totalCompleted: 0,
         };
     }

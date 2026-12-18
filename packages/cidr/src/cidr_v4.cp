@@ -155,7 +155,7 @@ pub struct Ipv4Cidr {
 
     /// Returns true if `self` is strictly contained within `other` (subnet).
     pub fn isSubnetOf(other: Ipv4Cidr) -> bool {
-        return other.isSupernetOf(_.*);
+        return other.isSupernetOf(_);
     }
 
     /// Return the parent supernet with `network_length - 1`, or `null` if `/0`.

@@ -181,6 +181,24 @@ pub fn NodeData(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): t
         }
 
         /// Unwrap an `Inner` node into `(keys[0..size], tree[0..size+1])`.
+        pub static fn unwrapInnerRef(nd: *const Self): InnerView {
+            std.debug.assert(nd.kind == NodeKind.Inner);
+            const sz = @as(usize, @intCast(nd.size));
+            return InnerView {
+                keys: nd.inner_keys[0..sz],
+                tree: nd.inner_tree[0..(sz + 1)],
+            };
+        }
+
+        pub static fn unwrapLeafRef(nd: *const Self): LeafView {
+            std.debug.assert(nd.kind == NodeKind.Leaf);
+            const sz = @as(usize, @intCast(nd.size));
+            return LeafView {
+                keys: nd.leaf_keys[0..sz],
+                vals: nd.leaf_vals[0..sz],
+            };
+        }
+
         pub fn unwrapInner(): InnerView {
             std.debug.assert(_.kind == NodeKind.Inner);
             const sz = @as(usize, @intCast(_.size));

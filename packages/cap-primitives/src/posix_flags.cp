@@ -351,30 +351,29 @@ pub struct PosixStatRaw {
         };
     }
 
-    pub static fn fromZigStat(st: std.posix.Stat): PosixStatRaw {
-        const at = st.atime();
-        const mt = st.mtime();
-        const ct = st.ctime();
+    pub static fn fromZigStat(st: std.os.linux.Statx): PosixStatRaw {
+        const dev: u64 = (@as(u64, st.dev_major) << 32) | @as(u64, st.dev_minor);
+        const rdev: u64 = (@as(u64, st.rdev_major) << 32) | @as(u64, st.rdev_minor);
         return .{
-            .dev = @intCast(st.dev),
-            .ino = @intCast(st.ino),
-            .mode = @intCast(st.mode),
-            .nlink = @intCast(st.nlink),
-            .uid = @intCast(st.uid),
-            .gid = @intCast(st.gid),
-            .rdev = @intCast(st.rdev),
+            .dev = dev,
+            .ino = st.ino,
+            .mode = @as(u32, st.mode),
+            .nlink = @as(u64, st.nlink),
+            .uid = st.uid,
+            .gid = st.gid,
+            .rdev = rdev,
             .size = @intCast(st.size),
             .blksize = @intCast(st.blksize),
             .blocks = @intCast(st.blocks),
-            .atime = Timespec.init(@intCast(at.sec), @intCast(at.nsec)),
-            .mtime = Timespec.init(@intCast(mt.sec), @intCast(mt.nsec)),
-            .ctime = Timespec.init(@intCast(ct.sec), @intCast(ct.nsec)),
+            .atime = Timespec.init(@intCast(st.atime.sec), @intCast(st.atime.nsec)),
+            .mtime = Timespec.init(@intCast(st.mtime.sec), @intCast(st.mtime.nsec)),
+            .ctime = Timespec.init(@intCast(st.ctime.sec), @intCast(st.ctime.nsec)),
         };
     }
 }
 
-/// Convert a Zig `std.fs.File.Stat` into a `cap-primitives` `Metadata`.
-pub fn metadataFromZigFileStat(st: std.fs.File.Stat): Metadata {
+/// Convert a Zig `std.Io.File.Stat` into a `cap-primitives` `Metadata`.
+pub fn metadataFromZigFileStat(st: std.Io.File.Stat): Metadata {
     const ft: FileType = switch (st.kind) {
         .file => FileType.file(),
         .directory => FileType.dir(),
@@ -385,14 +384,15 @@ pub fn metadataFromZigFileStat(st: std.fs.File.Stat): Metadata {
         .unix_domain_socket => .{ .kind = .socket },
         else => .{ .kind = .unknown },
     };
-    const mode_u32: u32 = @intCast(st.mode);
+    const mode_u32: u32 = @intCast(st.permissions.toMode());
+    const at_ns: i128 = if (a := st.atime) a.nanoseconds else 0;
     return .{
         .file_type = ft,
         .len = st.size,
         .permissions = Permissions.fromMode(mode_u32 & 0o7777),
-        .modified = SystemTime.fromUnixNanos(st.mtime),
-        .accessed = SystemTime.fromUnixNanos(st.atime),
-        .created = SystemTime.fromUnixNanos(st.ctime),
+        .modified = SystemTime.fromUnixNanos(st.mtime.nanoseconds),
+        .accessed = SystemTime.fromUnixNanos(at_ns),
+        .created = SystemTime.fromUnixNanos(st.ctime.nanoseconds),
         .dev = 0,
         .ino = st.inode,
         .mode = mode_u32,

@@ -66,7 +66,7 @@ pub fn mapCdpEventToBidiEvent(cdpMethod: string): string? {
 }
 
 /// Statistics tracker for CDP-to-BiDi event routing.
-pub class CdpEventMetrics {
+pub struct CdpEventMetrics {
     pub totalEvents: u64;
     pub translatedEvents: u64;
     pub ignoredEvents: u64;

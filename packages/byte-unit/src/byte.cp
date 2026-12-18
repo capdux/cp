@@ -58,7 +58,7 @@ pub const ByteParseResult = union(enum) {
     err: ParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -68,7 +68,7 @@ pub const AdjustedByteParseResult = union(enum) {
     err: ParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -78,7 +78,7 @@ pub const ByteBoundsResult = union(enum) {
     err: ExceededBoundsError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -341,7 +341,7 @@ pub struct Byte {
     pub static fn parseStr(s: []const u8, ignore_case: bool): ByteParseResult {
         const trimmed = trimAsciiWhitespace(s);
         if (trimmed.len == 0) {
-            return ByteParseResult { .err = ParseError.fromValue(ValueParseError { .NoValue = {} }) };
+            return ByteParseResult { .err = ParseError.fromValue(ValueParseError.NoValue) };
         }
 
         let pos: usize = 0;
@@ -361,11 +361,11 @@ pub struct Byte {
             if (isDigit(c)) {
                 const m10 = @mulWithOverflow(mantissa, 10 as u128);
                 if (m10[1] != 0) {
-                    return ByteParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                    return ByteParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                 }
                 const sum_ov = @addWithOverflow(m10[0], (c - '0') as u128);
                 if (sum_ov[1] != 0) {
-                    return ByteParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                    return ByteParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                 }
                 mantissa = sum_ov[0];
                 pos += 1;
@@ -376,15 +376,15 @@ pub struct Byte {
                     const fc = trimmed[pos];
                     if (isDigit(fc)) {
                         if (scale >= 28) {
-                            return ByteParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                            return ByteParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                         }
                         const m10 = @mulWithOverflow(mantissa, 10 as u128);
                         if (m10[1] != 0) {
-                            return ByteParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                            return ByteParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                         }
                         const sum_ov = @addWithOverflow(m10[0], (fc - '0') as u128);
                         if (sum_ov[1] != 0) {
-                            return ByteParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                            return ByteParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                         }
                         mantissa = sum_ov[0];
                         scale += 1;
@@ -640,7 +640,7 @@ pub struct Byte {
         if (!opts.alternate) {
             return _.formatBuf(buf);
         }
-        const prec: u8 = if (p := opts.precision) (if (p > 28) 28 else (p as u8)) else 28;
+        const prec: u8 = if (p := opts.precision) (if (p > 28) 28 else (p as u8)) else 3;
         const rec = _.getRecoverableUnit(false, prec);
         let num_buf: [64]u8 = undefined;
         const num_str = rec.value.formatBuf(&num_buf);

@@ -524,7 +524,7 @@ pub fn collectTree(
     rel_root: []const u8,
     max_depth: usize,
 ): std.ArrayListUnmanaged(WalkEntry)! {
-    let results: std.ArrayListUnmanaged(WalkEntry) = .{};
+    let results: std.ArrayListUnmanaged(WalkEntry) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < results.items.len) {
@@ -534,8 +534,8 @@ pub fn collectTree(
         results.deinit(allocator);
     }
 
-    let stack_paths: std.ArrayListUnmanaged([]u8) = .{};
-    let stack_depths: std.ArrayListUnmanaged(usize) = .{};
+    let stack_paths: std.ArrayListUnmanaged([]u8) = .empty;
+    let stack_depths: std.ArrayListUnmanaged(usize) = .empty;
     defer {
         let i: usize = 0;
         while (i < stack_paths.items.len) {

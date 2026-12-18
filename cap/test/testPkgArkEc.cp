@@ -64,8 +64,8 @@ test("ark-ec: Fp256, Fp2, Fp6, Fp12 and batch inversion", () => {
     expect(rt.square().eq(sq)).toBe(true);
 
     // Batch inversion
-    let elems = [Fp.fromU64(&fp_cfg, 3), Fp.fromU64(&fp_cfg, 7), Fp.zero(&fp_cfg), Fp.fromU64(&fp_cfg, 19)];
-    let orig = [elems[0], elems[1], elems[2], elems[3]];
+    let elems: [4]Fp = [Fp.fromU64(&fp_cfg, 3), Fp.fromU64(&fp_cfg, 7), Fp.zero(&fp_cfg), Fp.fromU64(&fp_cfg, 19)];
+    let orig: [4]Fp = [elems[0], elems[1], elems[2], elems[3]];
     try batchInversion(alloc, elems[0..4]);
     expect(elems[0].mul(orig[0]).isOne()).toBe(true);
     expect(elems[1].mul(orig[1]).isOne()).toBe(true);
@@ -126,7 +126,7 @@ test("ark-ec: Short Weierstrass BN254 G1 arithmetic, XYZZ buckets, serialization
     expect(decoded.eq(g3.intoAffine())).toBe(true);
 
     // Batch serialization
-    let pts = [g, g2.intoAffine(), g3.intoAffine()];
+    let pts: [3]SWAffine = [g, g2.intoAffine(), g3.intoAffine()];
     let raw = try serializeSWBatchCompressed(alloc, pts[0..3]);
     defer alloc.free(raw);
     let back = try deserializeSWBatchCompressed(alloc, &curve, raw, false);
@@ -138,8 +138,8 @@ test("ark-ec: Short Weierstrass BN254 G1 arithmetic, XYZZ buckets, serialization
     let w_res = try wnaf.mul(alloc, g_proj, U256.fromU64(42));
     expect(w_res.eq(g_proj.mulBigInt(U256.fromU64(42)))).toBe(true);
 
-    let bases = [g, g2.intoAffine(), g3.intoAffine(), g_proj.mulBigInt(U256.fromU64(5)).intoAffine(), g_proj.mulBigInt(U256.fromU64(7)).intoAffine()];
-    let scalars = [U256.fromU64(2), U256.fromU64(3), U256.fromU64(4), U256.fromU64(5), U256.fromU64(6)];
+    let bases: [5]SWAffine = [g, g2.intoAffine(), g3.intoAffine(), g_proj.mulBigInt(U256.fromU64(5)).intoAffine(), g_proj.mulBigInt(U256.fromU64(7)).intoAffine()];
+    let scalars: [5]U256 = [U256.fromU64(2), U256.fromU64(3), U256.fromU64(4), U256.fromU64(5), U256.fromU64(6)];
     // Expected: (1*2 + 2*3 + 3*4 + 5*5 + 7*6) * G = (2 + 6 + 12 + 25 + 42) * G = 87 * G
     let expected = g_proj.mulBigInt(U256.fromU64(87));
     let msm_res = try msmBigInt(alloc, &curve, bases[0..5], scalars[0..5]);

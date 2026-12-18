@@ -100,13 +100,13 @@ pub struct FromUtf8Error {
 }
 
 /// Result of `ByteString.fromUtf8`, preserving the original `Bytes` on error.
-pub union FromUtf8Result {
+pub union(enum) FromUtf8Result {
     Ok: ByteString,
     Err: FromUtf8Error,
 
     /// Returns `true` if UTF-8 validation succeeded.
     pub fn isOk(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .Ok => true,
             .Err => false,
         };
@@ -119,7 +119,7 @@ pub union FromUtf8Result {
 
     /// Unwraps the `ByteString` or returns `error.InvalidUtf8`.
     pub fn unwrap(): !ByteString {
-        return switch (_.*) {
+        return switch (_) {
             .Ok => |s| s,
             .Err => error.InvalidUtf8,
         };
@@ -127,7 +127,7 @@ pub union FromUtf8Result {
 
     /// Unwraps the `FromUtf8Error` or returns `error.NotAnError`.
     pub fn unwrapErr(): !FromUtf8Error {
-        return switch (_.*) {
+        return switch (_) {
             .Ok => error.NotAnError,
             .Err => |e| e,
         };
@@ -135,7 +135,7 @@ pub union FromUtf8Result {
 }
 
 /// Endpoint of a range, mirroring `core::ops::Bound<usize>`.
-pub union Bound {
+pub union(enum) Bound {
     Included: usize,
     Excluded: usize,
     Unbounded: void,
@@ -643,12 +643,12 @@ pub struct ByteString {
 
     /// Returns `true` if the string starts with `prefix`.
     pub fn startsWith(prefix: []const u8): bool {
-        return _.inner.startsWith(prefix);
+        return std.mem.startsWith(u8, _.inner.asSlice(), prefix);
     }
 
     /// Returns `true` if the string ends with `suffix`.
     pub fn endsWith(suffix: []const u8): bool {
-        return _.inner.endsWith(suffix);
+        return std.mem.endsWith(u8, _.inner.asSlice(), suffix);
     }
 
     /// Returns a trimmed slice view (leading and trailing ASCII whitespace removed).

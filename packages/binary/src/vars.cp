@@ -134,16 +134,17 @@ pub struct Vars {
     }
 
     pub fn get(name: []const u8): VarValue? {
-        let node: *const Vars = &_;
+        let cur_entries = &_.entries;
         let rest = name;
         while (dot := std.mem.indexOfScalar(u8, rest, '.')) {
             const seg = rest[0..dot];
-            const found = node.entries.get(seg) orelse return null;
+            const found = cur_entries.get(seg) orelse return null;
             if (found.tag != .Map) return null;
-            node = found.map_val orelse return null;
+            const next_node = found.map_val orelse return null;
+            cur_entries = &next_node.entries;
             rest = rest[dot + 1..];
         }
-        return node.entries.get(rest);
+        return cur_entries.get(rest);
     }
 
     pub fn ensureSub(*_, key: []const u8): !*Vars {

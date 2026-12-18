@@ -1,7 +1,7 @@
 // packages/derive-where/src/trait_spec.cp — Supported derive traits, metadata, and prerequisite validation
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/trait_.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// All 13 traits supported by `derive-where` (mirrors `Trait` enum in `src/trait_.rs`).
 pub enum TraitKind {

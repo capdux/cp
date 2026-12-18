@@ -41,7 +41,7 @@ export struct CubicCurve {
 
 /// Glyph outline primitives.
 /// Mirrors `ab_glyph::OutlineCurve`.
-export union OutlineCurve {
+export union(enum) OutlineCurve {
     line: LineCurve,
     quad: QuadCurve,
     cubic: CubicCurve,
@@ -237,6 +237,6 @@ export struct OutlinedGlyph {
             }
         }
 
-        rast.forEachPixel2d(*anyopaque, ctx, draw_fn);
+        rast.forEachPixel2d(@TypeOf(ctx), ctx, draw_fn);
     }
 }

@@ -1,6 +1,6 @@
 // deepmerge-ts/src/value.cp — Structured MergeValue DOM, ObjectType classification, key inspection & JSON interop
 const std = @import("std");
-import { JsonParser, JsonValue, JsonTag } from "cap:json";
+import { JSON, JsonValue, JsonTag } from "cap:json";
 import { bytesEq } from "cap:bin";
 
 pub const DEFAULT_MAX_DEPTH: usize = 512;
@@ -376,21 +376,21 @@ fn fromJsonValueRec(alloc: std.mem.Allocator, jv: JsonValue): (*MergeValue)! {
     switch (jv.tag) {
         JsonTag.Null => return MergeValue.makeNull(alloc),
         JsonTag.Bool => return MergeValue.makeBool(alloc, jv.bool_val),
-        JsonTag.Number => return MergeValue.makeNumber(alloc, jv.number_val),
-        JsonTag.String => return MergeValue.makeString(alloc, jv.string_val),
+        JsonTag.Number => return MergeValue.makeNumber(alloc, jv.num_val),
+        JsonTag.String => return MergeValue.makeString(alloc, jv.str_val),
         JsonTag.Array => {
             let arr = try MergeValue.makeArray(alloc);
-            for (i of 0..jv.array_val.len) {
-                try arr.arr_val.append(alloc, try fromJsonValueRec(alloc, jv.array_val[i]));
+            for (i of 0..jv.arr_val.len) {
+                try arr.arr_val.append(alloc, try fromJsonValueRec(alloc, jv.arr_val[i]));
             }
             return arr;
         },
         JsonTag.Object => {
             let rec = try MergeValue.makeRecord(alloc);
-            for (i of 0..jv.object_val.len) {
-                const child = try fromJsonValueRec(alloc, jv.object_val[i].value);
+            for (i of 0..jv.obj_val.len) {
+                const child = try fromJsonValueRec(alloc, jv.obj_val[i].value);
                 try rec.record_val.append(alloc, RecordEntry {
-                    key: try alloc.dupe(u8, jv.object_val[i].key),
+                    key: try alloc.dupe(u8, jv.obj_val[i].key),
                     value: child,
                 });
             }
@@ -402,8 +402,7 @@ fn fromJsonValueRec(alloc: std.mem.Allocator, jv: JsonValue): (*MergeValue)! {
 pub fn fromJsonString(alloc: std.mem.Allocator, src: []const u8): (*MergeValue)! {
     let arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    let parser = JsonParser.init(arena.allocator(), src);
-    const parsed = parser.parse() catch return MergeError.InvalidJson;
+    const parsed = JSON.parse(arena.allocator(), src) catch return MergeError.InvalidJson;
     return fromJsonValueRec(alloc, parsed);
 }
 

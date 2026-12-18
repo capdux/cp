@@ -1,7 +1,7 @@
 // askama/src/template_eval.cp — Template evaluator, filter pipeline dispatcher, Template & TemplateRegistry.
 // Ported from crates.io/askama@0.16.1 (`src/lib.rs`, `src/filters/mod.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     AskamaError,
     AskamaResult,
@@ -83,12 +83,12 @@ pub struct PartialEntry {
 }
 
 pub struct TemplateRegistry {
-    partials: Vec<PartialEntry> = Vec<PartialEntry>.new();
+    partials: CpVec<PartialEntry> = CpVec<PartialEntry>.new();
     config: TemplateConfig = TemplateConfig.html();
 
     pub static fn new(): TemplateRegistry {
         return TemplateRegistry{
-            partials: Vec<PartialEntry>.new(),
+            partials: CpVec<PartialEntry>.new(),
             config: TemplateConfig.html(),
         };
     }
@@ -100,7 +100,7 @@ pub struct TemplateRegistry {
     pub fn register(*_, name: []const u8, source: []const u8) {
         let i: usize = 0;
         while (i < _.partials.len) {
-            if (strEq(_.partials.get(i).name, name)) {
+            if (strEq(_.partials.at(i).name, name)) {
                 _.partials.set(i, PartialEntry{ name: name, source: source });
                 return;
             }
@@ -112,7 +112,7 @@ pub struct TemplateRegistry {
     pub fn getPartial(name: []const u8): ([]const u8)? {
         let i: usize = 0;
         while (i < _.partials.len) {
-            const p = _.partials.get(i);
+            const p = _.partials.at(i);
             if (strEq(p.name, name)) {
                 return p.source;
             }
@@ -152,7 +152,7 @@ pub struct Template {
 
     pub fn render(values: *ValuesStore): AskamaResult<ByteBuf> {
         const empty_reg = TemplateRegistry.new();
-        let out = Vec<u8>.withCapacity(_.source.len);
+        let out = CpVec<u8>.withCapacity(_.source.len);
         const r = evalNodeList(_.ast, _.ast.root_start, _.ast.root_len, values, _.config, empty_reg, *out);
         if (!r.ok) {
             return AskamaResult<ByteBuf>.fail(r.err);
@@ -161,7 +161,7 @@ pub struct Template {
     }
 
     pub fn renderWithRegistry(values: *ValuesStore, reg: TemplateRegistry): AskamaResult<ByteBuf> {
-        let out = Vec<u8>.withCapacity(_.source.len);
+        let out = CpVec<u8>.withCapacity(_.source.len);
         const r = evalNodeList(_.ast, _.ast.root_start, _.ast.root_len, values, _.config, reg, *out);
         if (!r.ok) {
             return AskamaResult<ByteBuf>.fail(r.err);
@@ -204,12 +204,12 @@ fn evalNodeList(
     values: *ValuesStore,
     cfg: TemplateConfig,
     reg: TemplateRegistry,
-    out: *Vec<u8>,
+    out: *CpVec<u8>,
 ): AskamaResult<bool> {
     let i: usize = 0;
     while (i < len) {
-        const nid = ast.children.get(start + i);
-        const node = ast.nodes.get(nid);
+        const nid = ast.children.at(start + i);
+        const node = ast.nodes.at(nid);
         match (node.kind) {
             NodeKind.Text => appendStr(out, node.text),
             NodeKind.Var => {
@@ -236,7 +236,7 @@ fn evalNodeList(
             NodeKind.If => {
                 let bi: usize = 0;
                 while (bi < node.branches_len) {
-                    const br = ast.branches.get(node.branches_start + bi);
+                    const br = ast.branches.at(node.branches_start + bi);
                     let take = br.is_else;
                     if (!take) {
                         const cres = evalCondition(br.cond_expr, values);
@@ -492,7 +492,7 @@ fn evalExprWithFilters(
     let cur_id = base_res.value;
     let i: usize = 0;
     while (i < f_len) {
-        const fc = ast.filters.get(f_start + i);
+        const fc = ast.filters.at(f_start + i);
         const f_res = applyFilter(ast, fc, cur_id, values);
         if (!f_res.ok) {
             return f_res;
@@ -559,11 +559,11 @@ fn applyFilter(
         if (fc.args_len < 1) {
             return AskamaResult<usize>.fail(AskamaError.invalidFilterArgs(fname));
         }
-        const a0 = ast.filter_args.get(fc.args_start);
+        const a0 = ast.filter_args.at(fc.args_start);
         const rendered = values.displayToString(val_id);
         const limit = if (a0.int_val > 0) usize(a0.int_val) else 0;
         if (fc.args_len >= 2) {
-            const a1 = ast.filter_args.get(fc.args_start + 1);
+            const a1 = ast.filter_args.at(fc.args_start + 1);
             const t = truncateWith(rendered.asSlice(), limit, a1.str_val);
             return AskamaResult<usize>.success(values.addStr(t.asSlice()));
         }
@@ -574,7 +574,7 @@ fn applyFilter(
         if (fc.args_len < 1) {
             return AskamaResult<usize>.fail(AskamaError.invalidFilterArgs(fname));
         }
-        const a0 = ast.filter_args.get(fc.args_start);
+        const a0 = ast.filter_args.at(fc.args_start);
         const width = if (a0.int_val > 0) usize(a0.int_val) else 0;
         const rendered = values.displayToString(val_id);
         const c = center(rendered.asSlice(), width);
@@ -584,8 +584,8 @@ fn applyFilter(
         if (fc.args_len < 2) {
             return AskamaResult<usize>.fail(AskamaError.invalidFilterArgs(fname));
         }
-        const a0 = ast.filter_args.get(fc.args_start);
-        const a1 = ast.filter_args.get(fc.args_start + 1);
+        const a0 = ast.filter_args.at(fc.args_start);
+        const a1 = ast.filter_args.at(fc.args_start + 1);
         const rendered = values.displayToString(val_id);
         const r = replace(rendered.asSlice(), a0.str_val, a1.str_val);
         return AskamaResult<usize>.success(values.addStr(r.asSlice()));
@@ -594,9 +594,9 @@ fn applyFilter(
         if (fc.args_len < 1) {
             return AskamaResult<usize>.fail(AskamaError.invalidFilterArgs(fname));
         }
-        const a0 = ast.filter_args.get(fc.args_start);
-        const first = if (fc.args_len >= 2) ast.filter_args.get(fc.args_start + 1).bool_val else false;
-        const blank = if (fc.args_len >= 3) ast.filter_args.get(fc.args_start + 2).bool_val else false;
+        const a0 = ast.filter_args.at(fc.args_start);
+        const first = if (fc.args_len >= 2) ast.filter_args.at(fc.args_start + 1).bool_val else false;
+        const blank = if (fc.args_len >= 3) ast.filter_args.at(fc.args_start + 2).bool_val else false;
         const rendered = values.displayToString(val_id);
         if (a0.is_str) {
             const ind = indentWithPrefix(rendered.asSlice(), a0.str_val, first, blank);
@@ -607,7 +607,7 @@ fn applyFilter(
         return AskamaResult<usize>.success(values.addStr(ind.asSlice()));
     }
     if (strEq(fname, "filesizeformat")) {
-        const prec: u8 = if (fc.args_len >= 1) u8(ast.filter_args.get(fc.args_start).int_val) else 2;
+        const prec: u8 = if (fc.args_len >= 1) u8(ast.filter_args.at(fc.args_start).int_val) else 2;
         const bytes = values.asU64(val_id) ?? 0;
         const fs = filesizeformat(bytes, prec);
         return AskamaResult<usize>.success(values.addSafeStr(fs.asSlice()));
@@ -623,12 +623,12 @@ fn applyFilter(
         return AskamaResult<usize>.success(values.addSafeStr(u.asSlice()));
     }
     if (strEq(fname, "json")) {
-        const j = jsonFilter(values, val_id);
+        const j = jsonFilter(values.*, val_id);
         return AskamaResult<usize>.success(values.addSafeStr(j.asSlice()));
     }
     if (strEq(fname, "json_pretty")) {
-        const ind = if (fc.args_len >= 1) ast.filter_args.get(fc.args_start).str_val else "  ";
-        const j = jsonPrettyFilter(values, val_id, ind);
+        const ind = if (fc.args_len >= 1) ast.filter_args.at(fc.args_start).str_val else "  ";
+        const j = jsonPrettyFilter(values.*, val_id, ind);
         return AskamaResult<usize>.success(values.addSafeStr(j.asSlice()));
     }
     if (strEq(fname, "linebreaks")) {
@@ -648,8 +648,8 @@ fn applyFilter(
     }
     if (strEq(fname, "pluralize")) {
         const cnt = values.asI64(val_id) ?? 0;
-        const sing = if (fc.args_len >= 1) ast.filter_args.get(fc.args_start).str_val else "";
-        const plur = if (fc.args_len >= 2) ast.filter_args.get(fc.args_start + 1).str_val else "s";
+        const sing = if (fc.args_len >= 1) ast.filter_args.at(fc.args_start).str_val else "";
+        const plur = if (fc.args_len >= 2) ast.filter_args.at(fc.args_start + 1).str_val else "s";
         return AskamaResult<usize>.success(values.addStr(pluralize(cnt, sing, plur)));
     }
     if (strEq(fname, "abs")) {
@@ -664,7 +664,7 @@ fn applyFilter(
         if (!n.isNull() && n.isTruthy()) {
             return AskamaResult<usize>.success(val_id);
         }
-        const a0 = ast.filter_args.get(fc.args_start);
+        const a0 = ast.filter_args.at(fc.args_start);
         if (a0.is_int) {
             return AskamaResult<usize>.success(values.addInt(a0.int_val));
         }
@@ -674,12 +674,12 @@ fn applyFilter(
         return AskamaResult<usize>.success(values.addStr(a0.str_val));
     }
     if (strEq(fname, "join")) {
-        const sep = if (fc.args_len >= 1) ast.filter_args.get(fc.args_start).str_val else "";
+        const sep = if (fc.args_len >= 1) ast.filter_args.at(fc.args_start).str_val else "";
         const n = values.get(val_id);
         if (!n.isList()) {
             return AskamaResult<usize>.success(val_id);
         }
-        let out = Vec<u8>.new();
+        let out = CpVec<u8>.new();
         let idx: usize = 0;
         while (idx < n.len) {
             if (idx > 0) {

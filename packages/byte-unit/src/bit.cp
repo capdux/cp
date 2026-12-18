@@ -37,7 +37,7 @@ pub const BitParseResult = union(enum) {
     err: ParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -47,7 +47,7 @@ pub const AdjustedBitParseResult = union(enum) {
     err: ParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -57,7 +57,7 @@ pub const BitBoundsResult = union(enum) {
     err: ExceededBoundsError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -295,7 +295,7 @@ pub struct Bit {
     pub static fn parseStr(s: []const u8): BitParseResult {
         const trimmed = trimAsciiWhitespace(s);
         if (trimmed.len == 0) {
-            return BitParseResult { .err = ParseError.fromValue(ValueParseError { .NoValue = {} }) };
+            return BitParseResult { .err = ParseError.fromValue(ValueParseError.NoValue) };
         }
 
         let pos: usize = 0;
@@ -315,11 +315,11 @@ pub struct Bit {
             if (isDigit(c)) {
                 const m10 = @mulWithOverflow(mantissa, 10 as u128);
                 if (m10[1] != 0) {
-                    return BitParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                    return BitParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                 }
                 const sum_ov = @addWithOverflow(m10[0], (c - '0') as u128);
                 if (sum_ov[1] != 0) {
-                    return BitParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                    return BitParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                 }
                 mantissa = sum_ov[0];
                 pos += 1;
@@ -330,15 +330,15 @@ pub struct Bit {
                     const fc = trimmed[pos];
                     if (isDigit(fc)) {
                         if (scale >= 28) {
-                            return BitParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                            return BitParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                         }
                         const m10 = @mulWithOverflow(mantissa, 10 as u128);
                         if (m10[1] != 0) {
-                            return BitParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                            return BitParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                         }
                         const sum_ov = @addWithOverflow(m10[0], (fc - '0') as u128);
                         if (sum_ov[1] != 0) {
-                            return BitParseResult { .err = ParseError.fromValue(ValueParseError { .NumberTooLong = {} }) };
+                            return BitParseResult { .err = ParseError.fromValue(ValueParseError.NumberTooLong) };
                         }
                         mantissa = sum_ov[0];
                         scale += 1;

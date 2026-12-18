@@ -5,7 +5,8 @@ import { Attr, Element, Child, crelt, add } from "crelt";
 
 test("crelt: creates element with attributes, text, nested elements, and child lists", () => {
     const alloc = std.testing.allocator;
-    const span = try crelt(alloc, "span", &[], &[Child { text: "world" }]);
+    const span_children: [1]Child = [Child { text: "world" }];
+    const span = try crelt(alloc, "span", &[], &span_children);
     const nested: [2]Child = [
         Child { text: "!" },
         Child {},

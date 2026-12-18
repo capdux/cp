@@ -220,7 +220,7 @@ fn matchesTypeArg(fv: BSONValue, arg: BSONValue): bool {
 
 /// Filter a slice of `BSONDocument`s returning those matching `filter`.
 pub fn filterDocuments(alloc: std.mem.Allocator, docs: []const BSONDocument, filter: BSONDocument): ![]BSONDocument {
-    let out: std.ArrayListUnmanaged(BSONDocument) = .{};
+    let out: std.ArrayListUnmanaged(BSONDocument) = .empty;
     errdefer out.deinit(alloc);
     for (d of docs) {
         if (matchesFilter(d, filter)) try out.append(alloc, d);

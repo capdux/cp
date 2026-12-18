@@ -1134,14 +1134,7 @@ pub struct ParserEngine {
             .Boxed => try _.evalNode(node.child_a, inp),
             .Memoised => try _.evalNode(node.child_a, inp),
             .RecoverWith => try _.evalRecoverWith(node, inp),
-            .RecursiveRef => {
-                if (node.recursive_slot < _.recursive_targets.items.len) {
-                    if (target := _.recursive_targets.items[node.recursive_slot]) {
-                        return try _.evalNode(target, inp);
-                    }
-                }
-                @panic("chumsky: recursive parser slot used before define()");
-            },
+            .RecursiveRef => try _.evalRecursiveRef(node, inp),
             .Pratt => try _.evalPratt(node, inp, 0),
             .Whitespace => try _.evalWhitespace(inp, false),
             .InlineWhitespace => try _.evalWhitespace(inp, true),
@@ -1158,6 +1151,15 @@ pub struct ParserEngine {
     }
 
     // --- Helper evaluators for composite nodes ---
+
+    fn evalRecursiveRef(*_, node: ParserNode, inp: *InputRef): ParseValue?! {
+        if (node.recursive_slot < _.recursive_targets.items.len) {
+            if (target := _.recursive_targets.items[node.recursive_slot]) {
+                return try _.evalNode(target, inp);
+            }
+        }
+        @panic("chumsky: recursive parser slot used before define()");
+    }
 
     fn evalChoice(*_, node: ParserNode, inp: *InputRef): ParseValue?! {
         const cp = try inp.save();

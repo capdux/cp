@@ -2,6 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/recursion.rs`.
 
 const std = @import("std");
+fn mkVoid() {}
 import { IsleError, Span } from "./error.cp";
 import { TermId } from "./sema_types.cp";
 import { TermEnv } from "./sema.cp";
@@ -103,7 +104,7 @@ pub fn termsInCycles(
                             if (path.items[idx] == ev.term_id) {
                                 let k = idx;
                                 while (k < path.items.len) {
-                                    try in_cycle.put(alloc, path.items[k], {});
+                                    try in_cycle.put(alloc, path.items[k], mkVoid());
                                     k += 1;
                                 }
                                 break;
@@ -142,7 +143,7 @@ fn termsInRuleSet(alloc: std.mem.Allocator, ruleset: *const RuleSet): !std.Array
     for (b of ruleset.bindings.items) {
         if (tid := bindingUsedTerm(&b)) {
             if (!seen.contains(tid)) {
-                try seen.put(alloc, tid, {});
+                try seen.put(alloc, tid, mkVoid());
                 try out.append(alloc, tid);
             }
         }

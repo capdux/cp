@@ -92,21 +92,21 @@ pub struct SpyMetricSink {
         _.allocator.destroy(_.queue);
     }
 
-    fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
+    static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *SpyMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.emit(metric);
         }
     }
 
-    fn vtableFlush(ctx: *anyopaque): CadenceError!void {
+    static fn vtableFlush(ctx: *anyopaque): CadenceError!void {
         unsafe {
             let ptr: *SpyMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.flush();
         }
     }
 
-    fn vtableStats(ctx: *anyopaque): SinkStats {
+    static fn vtableStats(ctx: *anyopaque): SinkStats {
         unsafe {
             let ptr: *SpyMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.stats();
@@ -128,7 +128,7 @@ struct SpyQueueWriter {
     queue: *SyncQueue,
     sock_stats: *SocketStats,
 
-    fn writeBytes(ctx: *anyopaque, data: []const u8): CadenceError!usize {
+    static fn writeBytes(ctx: *anyopaque, data: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *SpyQueueWriter = @ptrCast(@alignCast(ctx));
             ptr.queue.pushCopy(data) catch |e| {
@@ -140,7 +140,7 @@ struct SpyQueueWriter {
         }
     }
 
-    fn flushBytes(_: *anyopaque): CadenceError!void {}
+    static fn flushBytes(_: *anyopaque): CadenceError!void {}
 
     fn asByteWriter(*_): ByteWriter {
         return ByteWriter{
@@ -228,21 +228,21 @@ pub struct BufferedSpyMetricSink {
         _.allocator.destroy(_.queue);
     }
 
-    fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
+    static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *BufferedSpyMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.emit(metric);
         }
     }
 
-    fn vtableFlush(ctx: *anyopaque): CadenceError!void {
+    static fn vtableFlush(ctx: *anyopaque): CadenceError!void {
         unsafe {
             let ptr: *BufferedSpyMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.flush();
         }
     }
 
-    fn vtableStats(ctx: *anyopaque): SinkStats {
+    static fn vtableStats(ctx: *anyopaque): SinkStats {
         unsafe {
             let ptr: *BufferedSpyMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.stats();

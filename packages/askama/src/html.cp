@@ -1,7 +1,7 @@
 // askama/src/html.cp — Fast HTML5 string and character escaping.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/html.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr } from "./error.cp";
 import { ShortAscii } from "./ascii_str.cp";
 
@@ -46,7 +46,7 @@ pub fn getHtmlNamedEscaped(byte: u8): ([]const u8)? {
     return null;
 }
 
-pub fn writeEscapedHtmlStr(out: *Vec<u8>, input: []const u8) {
+pub fn writeEscapedHtmlStr(out: *CpVec<u8>, input: []const u8) {
     let last_end: usize = 0;
     let i: usize = 0;
     while (i < input.len) {
@@ -67,7 +67,7 @@ pub fn writeEscapedHtmlStr(out: *Vec<u8>, input: []const u8) {
     }
 }
 
-pub fn writeEscapedHtmlNamedStr(out: *Vec<u8>, input: []const u8) {
+pub fn writeEscapedHtmlNamedStr(out: *CpVec<u8>, input: []const u8) {
     let last_end: usize = 0;
     let i: usize = 0;
     while (i < input.len) {
@@ -88,7 +88,7 @@ pub fn writeEscapedHtmlNamedStr(out: *Vec<u8>, input: []const u8) {
     }
 }
 
-pub fn writeEscapedHtmlChar(out: *Vec<u8>, cp: u32) {
+pub fn writeEscapedHtmlChar(out: *CpVec<u8>, cp: u32) {
     if (cp < 0x80) {
         const b = u8(cp);
         if (esc := getHtmlEscaped(b)) {
@@ -115,14 +115,14 @@ pub fn writeEscapedHtmlChar(out: *Vec<u8>, cp: u32) {
     out.push(u8(0x80 | (cp & 0x3F)));
 }
 
-pub fn escapeHtml(input: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(input.len);
+pub fn escapeHtml(input: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(input.len);
     writeEscapedHtmlStr(*out, input);
     return out;
 }
 
-pub fn escapeHtmlNamed(input: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(input.len);
+pub fn escapeHtmlNamed(input: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(input.len);
     writeEscapedHtmlNamedStr(*out, input);
     return out;
 }

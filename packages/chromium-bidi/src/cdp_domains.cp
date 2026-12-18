@@ -65,7 +65,7 @@ pub fn cdpFetchFailRequestParams(alloc: std.mem.Allocator, requestId: string, er
 
 /// Build CDP `Fetch.continueRequest` params JSON.
 pub fn cdpFetchContinueRequestParams(alloc: std.mem.Allocator, requestId: string, urlOpt: string, methodOpt: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"requestId\":\"");
     try out.appendSlice(alloc, requestId);

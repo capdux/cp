@@ -8,7 +8,7 @@ import { ParseOperations, defaultParseOperations } from "./operations.cp";
 
 pub struct JsonProp { key: []const u8, value: *JsonVal }
 
-pub union JsonVal {
+pub union(enum) JsonVal {
     Null,
     Bool: bool,
     Int: i64,

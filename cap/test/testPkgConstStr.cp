@@ -20,7 +20,7 @@ import {
     convertCase,
     split,
     splitOnce,
-    join,
+    join as joinStr,
     squish,
     replace,
     repeat,
@@ -81,7 +81,7 @@ test("const-str: bytes, compare, strip, trim, split, replace, squish, and case c
     const parts = try split(alloc, "a,b,c", ",");
     defer alloc.free(parts);
     expect(parts.len == 3).toBe(true);
-    const joined = try join(alloc, parts, "-");
+    const joined = try joinStr(alloc, parts, "-");
     defer alloc.free(joined);
     expect(equal(joined, "a-b-c")).toBe(true);
 

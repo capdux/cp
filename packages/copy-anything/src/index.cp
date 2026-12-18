@@ -26,8 +26,8 @@ pub struct CopyValue {
     pub int_v: i64 = 0,
     pub float_v: f64 = 0.0,
     pub str_v: []const u8 = "",
-    pub items: std.ArrayListUnmanaged(*CopyValue) = .{},
-    pub props: std.ArrayListUnmanaged(ObjectProp) = .{},
+    pub items: std.ArrayListUnmanaged(*CopyValue) = .empty,
+    pub props: std.ArrayListUnmanaged(ObjectProp) = .empty,
     pub opaque_ptr: usize = 0,
 }
 
@@ -78,9 +78,9 @@ fn cloneRef(
 pub fn copy(alloc: std.mem.Allocator, target: *CopyValue, options: CopyOptions): (*CopyValue) ! CopyError {
     let clones: std.AutoHashMapUnmanaged(usize, *CopyValue) = .{};
     defer clones.deinit(alloc);
-    let sources: std.ArrayListUnmanaged(*CopyValue) = .{};
+    let sources: std.ArrayListUnmanaged(*CopyValue) = .empty;
     defer sources.deinit(alloc);
-    let dests: std.ArrayListUnmanaged(*CopyValue) = .{};
+    let dests: std.ArrayListUnmanaged(*CopyValue) = .empty;
     defer dests.deinit(alloc);
 
     const result = try cloneRef(alloc, target, &clones, &sources, &dests);
@@ -117,15 +117,15 @@ pub fn copy(alloc: std.mem.Allocator, target: *CopyValue, options: CopyOptions):
 pub fn freeCopyValue(alloc: std.mem.Allocator, root: *CopyValue) {
     let visited: std.AutoHashMapUnmanaged(usize, void) = .{};
     defer visited.deinit(alloc);
-    let stack: std.ArrayListUnmanaged(*CopyValue) = .{};
+    let stack: std.ArrayListUnmanaged(*CopyValue) = .empty;
     defer stack.deinit(alloc);
     stack.append(alloc, root) catch return;
     while (stack.items.len > 0) {
         const node = stack.pop().?;
-        if (node.kind == CopyKind.opaque_val) continue;
         const addr = unsafe { @intFromPtr(node) };
         if (visited.contains(addr)) continue;
         visited.put(alloc, addr, {}) catch {};
+        if (node.kind == CopyKind.opaque_val) continue;
         if (node.kind == CopyKind.string_val && node.str_v.len > 0) alloc.free(node.str_v);
         if (node.kind == CopyKind.array_val) {
             for (it of node.items.items) stack.append(alloc, it) catch {};

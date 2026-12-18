@@ -67,7 +67,7 @@ test("d3-axis: axisLeft and axisRight with custom tickValues and band scale", ()
 
     const bandSc = AxisScale.band(0.0, 2.0, 0.0, 100.0, 20.0, true);
     let rightAx = axisRight(bandSc);
-    * = rightAx.tickValues(&custom[0..2]).offset(0.0);
+    * = rightAx.tickValues(custom[0..2]).offset(0.0);
     let rightLayout = try rightAx.render(alloc);
     defer rightLayout.deinit(alloc);
 

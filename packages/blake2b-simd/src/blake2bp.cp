@@ -131,7 +131,8 @@ pub struct Blake2bpParams {
 
     /// Construct a BLAKE2bp `Blake2bpState` based on these parameters.
     pub fn toState(): Blake2bpState {
-        return Blake2bpState.withParams(_);
+        const p = _;
+        return Blake2bpState.withParams(&p);
     }
 
     /// Set the length of the final hash, from 1 to `OUTBYTES` (64).

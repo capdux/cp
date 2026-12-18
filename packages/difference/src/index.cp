@@ -4,23 +4,23 @@
 // 1:1 port of `crates.io/difference@2.0.0`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { LcsResult, strsplit, joinSlices, lcs } from "./lcs.cp";
 import { DifferenceKind, Difference, merge } from "./merge.cp";
 
 export { LcsResult, strsplit, joinSlices, lcs } from "./lcs.cp";
 export { DifferenceKind, Difference, merge } from "./merge.cp";
 
-fn appendBytes(out: *Vec<u8>, s: []const u8) {
+fn appendBytes(out: *CpVec<u8>, s: []const u8) {
     for (i of 0..s.len) out.push(s[i]);
 }
 
 /// The information about a full changeset (`difference::Changeset`).
 pub struct Changeset {
     /// Ordered vector of `Difference` segments.
-    pub diffs: Vec<Difference> = Vec.new();
+    pub diffs: CpVec<Difference> = CpVec<Difference>.new();
     /// The split delimiter used (`""` for char, `" "` for word, `"\n"` for line).
-    pub split: Vec<u8> = Vec.new();
+    pub split: CpVec<u8> = CpVec<u8>.new();
     /// The edit distance of the changeset.
     pub distance: i32 = 0;
 
@@ -29,7 +29,7 @@ pub struct Changeset {
         let lcs_res = lcs(orig, edit, split);
         defer lcs_res.deinit();
         let diffs = merge(orig, edit, lcs_res.asSlice(), split);
-        let split_owned: Vec<u8> = Vec.new();
+        let split_owned: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..split.len) split_owned.push(split[i]);
         return Changeset {
             diffs: diffs,
@@ -40,7 +40,7 @@ pub struct Changeset {
 
     /// Formats the changeset with ANSI color codes into `out` (green for Add, red for Rem).
     /// Mirrors `impl fmt::Display for Changeset` in `difference/src/display.rs`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         const sp = _.split.asSlice();
         for (i of 0.._.diffs.len) {
             const d = _.diffs.get(i).?;
@@ -66,8 +66,8 @@ pub struct Changeset {
     }
 
     /// Returns a newly allocated ANSI-formatted display string.
-    pub fn toDisplayString(): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    pub fn toDisplayString(): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         _.formatDisplay(&out);
         return out;
     }

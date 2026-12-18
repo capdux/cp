@@ -69,7 +69,7 @@ fn matchLeadingIndent(line: []const u8) -> (DecodedIndentsKey)? {
 }
 
 fn makeIndentsMap(allocator: std.mem.Allocator, text: []const u8, ignoreSingleSpaces: bool) -> !std.ArrayListUnmanaged(IndentEntry) {
-    let indents: std.ArrayListUnmanaged(IndentEntry) = .{};
+    let indents: std.ArrayListUnmanaged(IndentEntry) = .empty;
     errdefer indents.deinit(allocator);
 
     let previousSize: usize = 0;
@@ -84,10 +84,6 @@ fn makeIndentsMap(allocator: std.mem.Allocator, text: []const u8, ignoreSingleSp
             lineStart = pos + 1;
             if (line.len > 0) {
                 if (m := matchLeadingIndent(line)) {
-                    if (shouldIgnoreSingleSpace(ignoreSingleSpaces, m.kind, m.amount)) {
-                        pos += 1;
-                        continue;
-                    }
                     if (previousIndentType == null || previousIndentType.? != m.kind) previousSize = 0;
                     previousIndentType = m.kind;
 

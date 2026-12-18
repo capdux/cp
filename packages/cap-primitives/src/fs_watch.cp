@@ -104,7 +104,7 @@ pub struct CapDirWatcher {
             .mask = mask,
             .hash_files = hash_files,
             .baseline = snap,
-            .queue = .{},
+            .queue = .empty,
             .head = 0,
             .next_seq = 1,
         };

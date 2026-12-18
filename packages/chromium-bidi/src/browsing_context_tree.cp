@@ -41,11 +41,11 @@ pub struct DownloadRecord {
 }
 
 /// Manages active downloads across all browsing contexts.
-pub class DownloadTracker {
+pub struct DownloadTracker {
     pub downloads: std.ArrayListUnmanaged(DownloadRecord);
 
     pub static fn init(): DownloadTracker {
-        return DownloadTracker{ downloads: .{} };
+        return DownloadTracker{ downloads: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -106,14 +106,14 @@ pub struct SessionHistoryItem {
 }
 
 /// Full session history stack for a browsing context (`traverseHistory` / `pushState`).
-pub class SessionHistoryStack {
+pub struct SessionHistoryStack {
     pub entries: std.ArrayListUnmanaged(SessionHistoryItem);
     pub currentIndex: isize;
     pub nextEntryId: i32;
 
     pub static fn init(alloc: std.mem.Allocator, initialUrl: string): SessionHistoryStack! {
         let out = SessionHistoryStack{
-            entries: .{},
+            entries: .empty,
             currentIndex: 0,
             nextEntryId: 2,
         };
@@ -185,7 +185,7 @@ pub fn serializeBrowsingContextTree(
     rootId: string,
     maxDepth: u32?,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"contexts\":[");
 

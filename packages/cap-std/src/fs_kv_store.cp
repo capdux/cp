@@ -106,7 +106,7 @@ pub struct DirKvStore {
 
     /// List all keys currently stored in this `DirKvStore`.
     pub fn listKeysAlloc(allocator: std.mem.Allocator): std.ArrayListUnmanaged([]u8)! {
-        let keys: std.ArrayListUnmanaged([]u8) = .{};
+        let keys: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer freeStringList(allocator, &keys);
 
         let rd = try _.dir.entries();

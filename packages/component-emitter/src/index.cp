@@ -19,7 +19,7 @@ pub struct Emitter {
     buckets: std.ArrayListUnmanaged(EventBucket),
 
     pub static fn init(allocator: std.mem.Allocator) -> Emitter {
-        return Emitter{ .allocator = allocator, .buckets = .{} };
+        return Emitter{ .allocator = allocator, .buckets = .empty };
     }
 
     pub static fn mixin(allocator: std.mem.Allocator) -> Emitter {
@@ -60,7 +60,7 @@ pub struct Emitter {
         }
         const owned_name = try _.allocator.dupe(u8, event);
         errdefer _.allocator.free(owned_name);
-        let list: std.ArrayListUnmanaged(ListenerEntry) = .{};
+        let list: std.ArrayListUnmanaged(ListenerEntry) = .empty;
         errdefer list.deinit(_.allocator);
         try list.append(_.allocator, entry);
         try _.buckets.append(_.allocator, EventBucket{ .event = owned_name, .callbacks = list });
@@ -75,7 +75,7 @@ pub struct Emitter {
         return _.addListener(event, callback, ctx, true);
     }
 
-    pub fn off(*_, event: []const u8?, callback: ListenerFn?) -> *Emitter {
+    pub fn off(*_, event: ([]const u8)?, callback: ListenerFn?) -> *Emitter {
         if (event == null && callback == null) { _.clearAll(); return _; }
         const ev = event ?? return _;
         const idx = _.findBucketIndex(ev) ?? return _;
@@ -108,16 +108,16 @@ pub struct Emitter {
         return _.buckets.items[idx].callbacks.items;
     }
 
-    pub fn listenerCount(event: []const u8?) -> usize {
+    pub fn listenerCount(event: ([]const u8)?) -> usize {
         if (ev := event) return _.listeners(ev).len;
         let total: usize = 0;
         for (b of _.buckets.items) total += b.callbacks.items.len;
         return total;
     }
 
-    pub fn hasListeners(event: []const u8?) -> bool { return _.listenerCount(event) > 0; }
+    pub fn hasListeners(event: ([]const u8)?) -> bool { return _.listenerCount(event) > 0; }
     pub fn addEventListener(*_, event: []const u8, callback: ListenerFn, ctx: *anyopaque?) -> !*Emitter { return _.on(event, callback, ctx); }
-    pub fn removeListener(*_, event: []const u8?, callback: ListenerFn?) -> *Emitter { return _.off(event, callback); }
-    pub fn removeEventListener(*_, event: []const u8?, callback: ListenerFn?) -> *Emitter { return _.off(event, callback); }
-    pub fn removeAllListeners(*_, event: []const u8?) -> *Emitter { return _.off(event, null); }
+    pub fn removeListener(*_, event: ([]const u8)?, callback: ListenerFn?) -> *Emitter { return _.off(event, callback); }
+    pub fn removeEventListener(*_, event: ([]const u8)?, callback: ListenerFn?) -> *Emitter { return _.off(event, callback); }
+    pub fn removeAllListeners(*_, event: ([]const u8)?) -> *Emitter { return _.off(event, null); }
 }

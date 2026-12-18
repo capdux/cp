@@ -20,19 +20,19 @@ import { SfntFace } from "./sfnt.cp";
 import { PxScaleFont } from "./scale.cp";
 
 /// Result of constructing a `FontRef`.
-export union FontRefResult {
+export union(enum) FontRefResult {
     ok: FontRef,
     err: InvalidFont,
 }
 
 /// Result of constructing a `FontVec`.
-export union FontVecResult {
+export union(enum) FontVecResult {
     ok: FontVec,
     err: InvalidFont,
 }
 
 /// Result of constructing a `FontArc`.
-export union FontArcResult {
+export union(enum) FontArcResult {
     ok: FontArc,
     err: InvalidFont,
 }

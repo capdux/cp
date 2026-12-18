@@ -49,7 +49,7 @@ test("append-field: parsePath handles simple, nested, indexed, append, and malfo
 
 test("append-field: appendField scalar, duplicate promotion, nested objects and arrays", () => {
     const alloc = std.heap.page_allocator;
-    let store = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    let store = std.json.Value{ .object = std.json.ObjectMap.empty };
     defer deinitValue(alloc, &store);
 
     try appendField(alloc, &store, "name", "alice");
@@ -84,7 +84,7 @@ test("append-field: appendField scalar, duplicate promotion, nested objects and 
 
 test("append-field: scalar-to-object and array-to-object coercion", () => {
     const alloc = std.heap.page_allocator;
-    let store = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    let store = std.json.Value{ .object = std.json.ObjectMap.empty };
     defer deinitValue(alloc, &store);
 
     // Scalar coerced to object with "" key

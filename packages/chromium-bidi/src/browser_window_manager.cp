@@ -6,13 +6,13 @@ import { BidiException } from "./protocol_errors.cp";
 import { ClientWindowInfo, ClientWindowState } from "./browser_context.cp";
 
 /// Manages browser client windows (`browser.getClientWindows` / `browser.setClientWindowState`).
-pub class ClientWindowManager {
+pub struct ClientWindowManager {
     pub windows: std.ArrayListUnmanaged(ClientWindowInfo);
     pub nextWindowNum: u64;
 
     pub static fn init(): ClientWindowManager {
         return ClientWindowManager{
-            windows: .{},
+            windows: .empty,
             nextWindowNum: 1,
         };
     }

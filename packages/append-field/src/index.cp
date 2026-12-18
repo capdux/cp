@@ -22,7 +22,7 @@ export fn deinitValue(alloc: std.mem.Allocator, val: *std.json.Value) {
         .object => |*obj| {
             let it = obj.iterator();
             while (e := it.next()) { alloc.free(e.key_ptr.*); deinitValue(alloc, e.value_ptr); }
-            obj.deinit();
+            obj.deinit(alloc);
         },
         else => {},
     }
@@ -78,7 +78,7 @@ fn ensureSlot(alloc: std.mem.Allocator, context: *std.json.Value, step: PathStep
             if (ptr := obj.getPtr(step.key)) return ptr;
             const k = try alloc.dupe(u8, step.key);
             errdefer alloc.free(k);
-            try obj.put(k, .null);
+            try obj.put(alloc, k, .null);
             return obj.getPtr(k).?;
         },
         .array => |*arr| {
@@ -122,22 +122,22 @@ export fn setValue(alloc: std.mem.Allocator, context: *std.json.Value, step: Pat
         .null => slot.* = if (step.next_type != null && step.next_type.? == StepType.array)
             std.json.Value{ .array = std.json.Array.init(alloc) }
         else
-            std.json.Value{ .object = std.json.ObjectMap.init(alloc) },
+            std.json.Value{ .object = std.json.ObjectMap.empty },
         .object => {},
         .array => |*arr| {
             if (step.next_type != null && step.next_type.? == StepType.array) return slot;
-            let obj = std.json.ObjectMap.init(alloc);
+            let obj = std.json.ObjectMap.empty;
             let i: usize = 0;
             while (i < arr.items.len) {
-                if (arr.items[i] != .null) { try obj.put(try std.fmt.allocPrint(alloc, "{d}", .{i}), arr.items[i]); arr.items[i] = .null; }
+                if (arr.items[i] != .null) { try obj.put(alloc, try std.fmt.allocPrint(alloc, "{d}", .{i}), arr.items[i]); arr.items[i] = .null; }
                 i += 1;
             }
             arr.deinit();
             slot.* = std.json.Value{ .object = obj };
         },
         .string => {
-            let obj = std.json.ObjectMap.init(alloc);
-            try obj.put(try alloc.dupe(u8, ""), slot.*);
+            let obj = std.json.ObjectMap.empty;
+            try obj.put(alloc, try alloc.dupe(u8, ""), slot.*);
             slot.* = std.json.Value{ .object = obj };
         },
         else => {},

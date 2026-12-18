@@ -5,7 +5,7 @@ import { equal } from "./bytes.cp";
 import { decodeUtf8Char, encodeUtf8Char } from "./utf8.cp";
 
 /// Error set for primitive parsing (`const_str::parse!`).
-pub enum ParseError {
+pub error ParseError {
     EmptyInput,
     InvalidDigit,
     InvalidRadix,

@@ -9,7 +9,8 @@ pub fn hexDigitValue(b: u8): u8? { return std.fmt.charToDigit(b, 16) catch null;
 
 const HEX_UPPER: [16]u8 = [ '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' ];
 pub fn percentEncodeByte(allocator: std.mem.Allocator, byte: u8, out: *std.ArrayListUnmanaged(u8)): !void {
-    try out.appendSlice(allocator, &[3]u8{ '%', HEX_UPPER[@as(usize, byte >> 4)], HEX_UPPER[@as(usize, byte & 0x0F)] });
+    const pct: [3]u8 = ['%', HEX_UPPER[@as(usize, byte >> 4)], HEX_UPPER[@as(usize, byte & 0x0F)]];
+    try out.appendSlice(allocator, &pct);
 }
 
 pub enum InvalidBase64Kind { UnexpectedSymbol, AlphabetSymbolAfterPadding, LoneAlphabetSymbol, Padding }
@@ -83,7 +84,7 @@ pub struct Base64Decoder {
     }
 
     /// Feeds a chunk of ASCII-compatible bytes into the forgiving base64 decoder.
-    pub fn feed(*_, input: []const u8): Base64Error!void {
+    pub fn feed(*_, input: []const u8): !void {
         let i: usize = 0;
         while (i < input.len) {
             const byte = input[i];
@@ -125,7 +126,7 @@ pub struct Base64Decoder {
     }
 
     /// Finalizes the base64 stream, validating trailing bits and padding.
-    pub fn finish(*_): Base64Error!void {
+    pub fn finish(*_): !void {
         if (_.buffer_bit_length == 0 && _.padding_symbols == 0) {
             return;
         }
@@ -156,7 +157,7 @@ pub struct Base64Decoder {
 }
 
 /// Decodes an ASCII-compatible byte slice using WHATWG forgiving-base64 (`forgiving_base64::decode_to_vec`).
-pub fn forgivingBase64DecodeToVec(allocator: std.mem.Allocator, input: []const u8): Base64Error![]u8 {
+pub fn forgivingBase64DecodeToVec(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     let decoder = Base64Decoder.new(allocator);
     errdefer decoder.deinit();
     try decoder.feed(input);
@@ -239,7 +240,7 @@ pub struct Mime {
     }
 
     /// Parses a MIME type string according to https://mimesniff.spec.whatwg.org/#parsing-a-mime-type.
-    pub static fn fromStr(allocator: std.mem.Allocator, s: []const u8): MimeParsingError!Mime {
+    pub static fn fromStr(allocator: std.mem.Allocator, s: []const u8): !Mime {
         const trimmed = trimHttpWhitespace(s);
         const s1 = split2(trimmed, '/');
         if (!onlyHttpTokenCodePoints(s1.first) || s1.first.len == 0) {
@@ -572,7 +573,7 @@ pub struct DataUrl {
     encoded_body_plus_fragment: []const u8,
 
     /// Processes a `data:` URL string according to https://fetch.spec.whatwg.org/#data-url-processor.
-    pub static fn process(allocator: std.mem.Allocator, input: []const u8): DataUrlError!DataUrl {
+    pub static fn process(allocator: std.mem.Allocator, input: []const u8): !DataUrl {
         const after_colon = pretendParseDataUrl(input) orelse return error.NotADataUrl;
         const comma = findCommaBeforeFragment(after_colon) orelse return error.NoComma;
         const header = try parseHeader(allocator, comma.first);
@@ -599,7 +600,7 @@ pub struct DataUrl {
     }
 
     /// Decodes the body into an owned byte slice and returns any `FragmentIdentifier`.
-    pub fn decodeToVec(allocator: std.mem.Allocator): Base64Error!DecodedDataUrl {
+    pub fn decodeToVec(allocator: std.mem.Allocator): !DecodedDataUrl {
         if (_.base64) {
             return try decodeWithBase64(allocator, _.encoded_body_plus_fragment);
         }
@@ -803,7 +804,7 @@ fn decodeWithoutBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment:
 }
 
 /// Composes `decodeWithoutBase64` with `forgivingBase64DecodeToVec`.
-fn decodeWithBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment: []const u8): Base64Error!DecodedDataUrl {
+fn decodeWithBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment: []const u8): !DecodedDataUrl {
     const raw = try decodeWithoutBase64(allocator, encoded_body_plus_fragment);
     defer allocator.free(raw.body);
     const decoded = try forgivingBase64DecodeToVec(allocator, raw.body);

@@ -1,7 +1,7 @@
 // packages/cxx/src/cxx_vector.cp — Binding to C++ std::vector<T>
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/cxx_vector.rs & src/vector.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Supported C++ `std::vector<T>` element ABI classifications (mirrors `cxx::vector::VectorElement`).
 pub enum VectorElementKind {
@@ -71,25 +71,25 @@ pub struct CxxVectorIter<T> {
 
 /// Binding to C++ `std::vector<T>` (mirrors `cxx::CxxVector<T>`).
 pub struct CxxVector<T> {
-    pub items: Vec<T>;
+    pub items: CpVec<T>;
 
     /// Creates an empty `CxxVector<T>` (mirrors `CxxVector::new()`).
     pub static fn new(): CxxVector<T> {
         return CxxVector<T> {
-            items: Vec<T>.new(),
+            items: CpVec<T>.new(),
         };
     }
 
     /// Creates an empty `CxxVector<T>` with pre-allocated capacity.
     pub static fn withCapacity(cap: usize): CxxVector<T> {
         return CxxVector<T> {
-            items: Vec<T>.withCapacity(cap),
+            items: CpVec<T>.withCapacity(cap),
         };
     }
 
     /// Creates a `CxxVector<T>` populated from a slice.
     pub static fn fromSlice(src: []const T): CxxVector<T> {
-        let v = Vec<T>.withCapacity(src.len);
+        let v = CpVec<T>.withCapacity(src.len);
         let i: usize = 0;
         while (i < src.len) {
             v.push(src[i]);
@@ -198,7 +198,7 @@ pub struct CxxVector<T> {
 
     /// Swaps the contents of two `CxxVector<T>` instances.
     pub fn swapWith(*_, other: *CxxVector<T>) {
-        let tmp = Vec<T>.withCapacity(_.items.len);
+        let tmp = CpVec<T>.withCapacity(_.items.len);
         let i: usize = 0;
         while (i < _.items.len) {
             if (v := _.items.get(i)) {

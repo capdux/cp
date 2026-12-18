@@ -22,7 +22,7 @@ pub struct FieldDiff {
 
 /// Compute top-level structural differences between `before` and `after`.
 pub fn diffDocuments(alloc: std.mem.Allocator, before: BSONDocument, after: BSONDocument): ![]FieldDiff {
-    let diffs: std.ArrayListUnmanaged(FieldDiff) = .{};
+    let diffs: std.ArrayListUnmanaged(FieldDiff) = .empty;
     errdefer diffs.deinit(alloc);
 
     for (el of before.elements) {
@@ -106,7 +106,7 @@ fn mulNumeric(cur: BSONValue, factor: BSONValue): BSONValue {
 /// `$min`, `$max`, `$rename`, `$push`, `$pop`, `$pull`, `$addToSet`) to `doc`,
 /// returning a newly constructed `BSONDocument` allocated in `arena`.
 pub fn applyUpdate(arena: std.mem.Allocator, doc: BSONDocument, update: BSONDocument): !BSONDocument {
-    let elems: std.ArrayListUnmanaged(BSONElement) = .{};
+    let elems: std.ArrayListUnmanaged(BSONElement) = .empty;
     for (el of doc.elements) {
         try elems.append(arena, BSONElement {
             key: try arena.dupe(u8, el.key),
@@ -228,7 +228,7 @@ pub fn applyUpdate(arena: std.mem.Allocator, doc: BSONDocument, update: BSONDocu
             for (f of spec.elements) {
                 if (idx := findIndex(elems.items, f.key)) {
                     if (elems.items[idx].val == .array) {
-                        let kept: std.ArrayListUnmanaged(BSONValue) = .{};
+                        let kept: std.ArrayListUnmanaged(BSONValue) = .empty;
                         for (it of elems.items[idx].val.array) {
                             if (compareBSONValues(it, f.val) != 0) try kept.append(arena, it);
                         }

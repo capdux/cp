@@ -125,7 +125,8 @@ pub fn main(): !void {
     let st = AppState{};
     let app = try avvio(alloc, BootOptions{ autostart: false, server: &st });
     defer app.deinit();
-    st.boot = app;
+    let app_ref = &app.*;
+    st.boot = app_ref;
 
     app.setOverride(customOverride);
     try app.on(.PreReady, onEvent);

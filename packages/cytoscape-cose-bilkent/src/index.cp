@@ -170,7 +170,7 @@ pub struct LayoutResult {
 }
 
 /// CoSE-Bilkent compound force-directed layout runner (`_CoSELayout`).
-pub class CoSEBilkentLayout {
+pub struct CoSEBilkentLayout {
     pub options: CoseBilkentOptions;
     pub constants: CoSEConstants;
     pub stopped: bool;
@@ -193,9 +193,9 @@ pub class CoSEBilkentLayout {
             finished: false,
             currentIter: 0,
             coolingFactor: cool,
-            nodes: .{},
-            edges: .{},
-            events: .{},
+            nodes: .empty,
+            edges: .empty,
+            events: .empty,
         };
     }
 
@@ -229,7 +229,7 @@ pub class CoSEBilkentLayout {
 
     /// Filter out nodes whose ancestors also appear in the provided slice (`getTopMostNodes`).
     pub fn getTopMostNodes(alloc: std.mem.Allocator, input: []const CyNode): std.ArrayListUnmanaged(usize)! {
-        let roots: std.ArrayListUnmanaged(usize) = .{};
+        let roots: std.ArrayListUnmanaged(usize) = .empty;
         let i: usize = 0;
         while (i < input.len) {
             let hasAncestor = false;

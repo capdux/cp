@@ -69,7 +69,7 @@ pub struct Sha0 {
     fn compress(*_, m: *const [64]u8) {
         let w: [80]u32 = undefined;
         for (i of 0..16) {
-            w[i] = readBeU32(m[0..], i * 4);
+            w[i] = readBeU32(m[0..], @as(usize, @intCast(i)) * 4);
         }
         for (i of 16..80) {
             w[i] = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
@@ -80,7 +80,7 @@ pub struct Sha0 {
         let d = _.d;
         let e = _.e;
         for (j of 0..80) {
-            const s = j / 20;
+            const s = @as(usize, @intCast(j)) / 20;
             const t = rotl5(a) +% roundFt(s, b, c, d) +% e +% w[j] +% roundK(s);
             e = d;
             d = c;
@@ -102,7 +102,8 @@ pub struct Sha0 {
             const assigned: usize = @intCast(accum % 64);
             const rem = @min(data.len - offset, 64 - assigned);
             for (i of 0..rem) {
-                _.block[assigned + i] = data[offset + i];
+                const iu: usize = @intCast(i);
+                _.block[assigned + iu] = data[offset + iu];
             }
             accum += rem;
             offset += rem;
@@ -124,8 +125,9 @@ pub struct Sha0 {
     pub fn finalRaw(*_): [20]u8 {
         const rem: usize = @intCast(_.total_len % 64);
         _.block[rem] = 0x80;
-        for (i of rem + 1 .. 64) {
-            _.block[i] = 0;
+        let zi: usize = rem + 1;
+        while (zi < 64) : (zi += 1) {
+            _.block[zi] = 0;
         }
         if (rem >= 56) {
             const blk_copy = _.block;

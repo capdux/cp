@@ -16,7 +16,7 @@ import { AclManager, AclEffect } from "./acl_security.cp";
 import { CdpConnection, CdpTargetManager } from "./cdp_connection.cp";
 
 /// Unified WebDriver BiDi Server & CommandProcessor (`BidiServer.js` + `CommandProcessor.js`).
-pub class BidiServer {
+pub struct BidiServer {
     pub session: SessionProcessor;
     pub events: EventManager;
     pub userContexts: UserContextStorage;
@@ -57,7 +57,7 @@ pub class BidiServer {
             acl: AclManager.init(AclEffect.Allow),
             cdpConn: CdpConnection.init(),
             cdpTargets: CdpTargetManager.init(),
-            outgoingQueue: .{},
+            outgoingQueue: .empty,
             commandsProcessed: 0,
         };
     }

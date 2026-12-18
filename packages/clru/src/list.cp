@@ -396,7 +396,7 @@ pub struct FixedSizeList<T> {
     }
 
     /// Returns a double-ended iterator over `(idx, *const T)` from front to back.
-    pub fn iter(): FixedSizeListIter<T> {
+    pub fn iter(*_): FixedSizeListIter<T> {
         return FixedSizeListIter<T> {
             list: _,
             front_cur: _.front_val,

@@ -6,7 +6,7 @@ import { GenError } from "./io_compat.cp";
 pub struct SliceSer {
     data: []const u8,
 
-    pub fn apply(ctx: anytype): GenError!void {
+    pub fn apply(ctx: anytype): !void {
         try ctx.writeAll(_.data);
     }
 }
@@ -20,7 +20,7 @@ pub fn slice(data: []const u8): SliceSer {
 pub struct StringSer {
     data: []const u8,
 
-    pub fn apply(ctx: anytype): GenError!void {
+    pub fn apply(ctx: anytype): !void {
         try ctx.writeAll(_.data);
     }
 }
@@ -40,7 +40,7 @@ pub fn HexSer(comptime T: type): type {
     return struct {
         value: T,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             let buf: [32]u8 = undefined;
             const rendered = std.fmt.bufPrint(&buf, "{X}", .{ _.value }) catch return GenError.BufferTooSmall;
             try ctx.writeAll(rendered);
@@ -59,7 +59,7 @@ pub fn LowerHexSer(comptime T: type): type {
     return struct {
         value: T,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             let buf: [32]u8 = undefined;
             const rendered = std.fmt.bufPrint(&buf, "{x}", .{ _.value }) catch return GenError.BufferTooSmall;
             try ctx.writeAll(rendered);
@@ -78,7 +78,7 @@ pub fn DecimalSer(comptime T: type): type {
     return struct {
         value: T,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             let buf: [32]u8 = undefined;
             const rendered = std.fmt.bufPrint(&buf, "{d}", .{ _.value }) catch return GenError.BufferTooSmall;
             try ctx.writeAll(rendered);
@@ -97,7 +97,7 @@ pub struct ByteRepeatSer {
     byte: u8,
     count: usize,
 
-    pub fn apply(ctx: anytype): GenError!void {
+    pub fn apply(ctx: anytype): !void {
         const b: [1]u8 = [_.byte];
         for (i of 0.._.count) {
             * = i;
@@ -115,7 +115,7 @@ pub fn repeatByte(byte: u8, count: usize): ByteRepeatSer {
 pub struct SkipSer {
     len: usize,
 
-    pub fn apply(ctx: anytype): GenError!void {
+    pub fn apply(ctx: anytype): !void {
         try ctx.skip(_.len);
     }
 }
@@ -131,7 +131,7 @@ pub fn CondSer(comptime F: type): type {
         condition: bool,
         inner: F,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             if (_.condition) {
                 try _.inner.apply(ctx);
             }
@@ -153,7 +153,7 @@ pub fn OptionalSer(comptime F: type): type {
     return struct {
         inner: F?,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             if (ser := _.inner) {
                 try ser.apply(ctx);
             }
@@ -175,7 +175,7 @@ pub fn BackToTheBufferSer(comptime GenFn: type, comptime BeforeFn: type): type {
         gen_fn: GenFn,
         before_fn: BeforeFn,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             try ctx.reserveWriteUse(_.reserved, _.gen_fn, _.before_fn);
         }
     };
@@ -202,7 +202,7 @@ pub fn MeasureLenGen(comptime F: type): type {
     return struct {
         inner: F,
 
-        pub fn apply(ctx: anytype): GenError!u64 {
+        pub fn apply(ctx: anytype): !u64 {
             const start = ctx.position;
             try _.inner.apply(ctx);
             return ctx.position - start;
@@ -218,7 +218,7 @@ pub fn measureLen(inner: anytype): MeasureLenGen(@TypeOf(inner)) {
 
 /// No-op serializer that writes 0 bytes and always succeeds.
 pub struct EmptySer {
-    pub fn apply(ctx: anytype): GenError!void {
+    pub fn apply(ctx: anytype): !void {
         * = ctx;
     }
 }

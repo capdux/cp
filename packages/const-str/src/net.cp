@@ -3,7 +3,7 @@
 const std = @import("std");
 
 /// Error set for IP and socket address parsing.
-pub enum AddrParseError {
+pub error AddrParseError {
     EmptyInput,
     InvalidIpv4,
     InvalidIpv6,
@@ -18,7 +18,8 @@ pub struct Ipv4Addr {
     octets: [4]u8;
 
     pub static fn init(a: u8, b: u8, c: u8, d: u8): Ipv4Addr {
-        return .{ .octets = [a, b, c, d] };
+        const octets: [4]u8 = [a, b, c, d];
+        return Ipv4Addr{ .octets = octets };
     }
 
     pub static fn localhost(): Ipv4Addr { return init(127, 0, 0, 1); }
@@ -79,7 +80,8 @@ pub struct Ipv6Addr {
     segments: [8]u16;
 
     pub static fn init(a: u16, b: u16, c: u16, d: u16, e: u16, f: u16, g: u16, h: u16): Ipv6Addr {
-        return .{ .segments = [a, b, c, d, e, f, g, h] };
+        const segments: [8]u16 = [a, b, c, d, e, f, g, h];
+        return Ipv6Addr{ .segments = segments };
     }
 
     pub static fn localhost(): Ipv6Addr { return init(0, 0, 0, 0, 0, 0, 0, 1); }

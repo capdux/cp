@@ -69,7 +69,7 @@ pub const NetworkParseError = union(enum) {
     NetworkLengthTooLongError: NetworkLengthTooLongError,
 
     pub fn description() -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .InvalidHostPart => "host part of address was not zero",
             .AddrParseError => "couldn't parse address in network",
             .NetworkLengthParseError => "couldn't parse length in network",
@@ -78,7 +78,7 @@ pub const NetworkParseError = union(enum) {
     }
 
     pub fn toError() -> CidrError {
-        return switch (_.*) {
+        return switch (_) {
             .InvalidHostPart => CidrError.InvalidHostPart,
             .AddrParseError => CidrError.AddrParseError,
             .NetworkLengthParseError => CidrError.NetworkLengthParseError,
@@ -93,14 +93,14 @@ pub const InetTupleError = union(enum) {
     NetworkLengthTooLongError: NetworkLengthTooLongError,
 
     pub fn description() -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .NotInSharedNetwork => "addresses not in shared network",
             .NetworkLengthTooLongError => "invalid length for network",
         };
     }
 
     pub fn toError() -> CidrError {
-        return switch (_.*) {
+        return switch (_) {
             .NotInSharedNetwork => CidrError.NotInSharedNetwork,
             .NetworkLengthTooLongError => CidrError.NetworkLengthTooLong,
         };

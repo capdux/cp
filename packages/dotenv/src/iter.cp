@@ -4,12 +4,14 @@ const std = @import("std");
 import { DotenvError } from "./errors.cp";
 import { SubstitutionMap, ParsedLine, parseLine } from "./parse.cp";
 
-extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int): c_int;
+@c {
+    extern fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int): c_int;
+}
 
 /// Read an environment variable from the current process, returning `null` if absent.
 pub fn getProcessEnv(alloc: std.mem.Allocator, key: string): ([]const u8)? {
     if (key.len == 0) return null;
-    const zkey = alloc.dupeZ(u8, key) catch return null;
+    const zkey = alloc.dupeSentinel(u8, key, 0) catch return null;
     defer alloc.free(zkey);
     const raw = std.c.getenv(zkey) orelse return null;
     return std.mem.span(raw);
@@ -17,9 +19,9 @@ pub fn getProcessEnv(alloc: std.mem.Allocator, key: string): ([]const u8)? {
 
 /// Set an environment variable in the current process (`overwrite = false` preserves existing).
 pub fn setProcessEnv(alloc: std.mem.Allocator, key: string, value: string, overwrite: bool): bool {
-    const zkey = alloc.dupeZ(u8, key) catch return false;
+    const zkey = alloc.dupeSentinel(u8, key, 0) catch return false;
     defer alloc.free(zkey);
-    const zval = alloc.dupeZ(u8, value) catch return false;
+    const zval = alloc.dupeSentinel(u8, value, 0) catch return false;
     defer alloc.free(zval);
     const flag: c_int = if (overwrite) 1 else 0;
     return setenv(zkey, zval, flag) == 0;
@@ -105,7 +107,7 @@ pub struct Iter {
                 return err_out;
             }
             if (getProcessEnv(_.alloc, entry.key) == null) {
-                _ = setProcessEnv(_.alloc, entry.key, entry.value, false);
+                * = setProcessEnv(_.alloc, entry.key, entry.value, false);
             }
             entry.deinit();
         }

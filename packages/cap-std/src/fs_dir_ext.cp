@@ -159,7 +159,7 @@ pub fn findFilesByGlob(
     let entries = try collectTree(allocator, dir.innerHandle(), rel_root, 0);
     defer freeWalkEntries(allocator, &entries);
 
-    let matches: std.ArrayListUnmanaged([]u8) = .{};
+    let matches: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < matches.items.len) {
@@ -194,7 +194,7 @@ pub fn findFilesByExt(
     let entries = try collectTree(allocator, dir.innerHandle(), rel_root, 0);
     defer freeWalkEntries(allocator, &entries);
 
-    let matches: std.ArrayListUnmanaged([]u8) = .{};
+    let matches: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < matches.items.len) {
@@ -247,7 +247,7 @@ pub fn readLinesAlloc(
     const raw = try dir.readToString(rel_path);
     defer allocator.free(raw);
 
-    let lines: std.ArrayListUnmanaged([]u8) = .{};
+    let lines: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer freeStringList(allocator, &lines);
 
     let start: usize = 0;
@@ -275,7 +275,7 @@ pub fn writeLines(
     rel_path: []const u8,
     lines: []const []const u8,
 ): void! {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     defer buf.deinit(allocator);
 
     let i: usize = 0;

@@ -144,7 +144,7 @@ pub fn normalizeWinRelPathAlloc(allocator: std.mem.Allocator, raw_path: []const 
         return CapIoError.AbsolutePathNotAllowed;
     }
 
-    let stack: std.ArrayListUnmanaged([]const u8) = .{};
+    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
     defer stack.deinit(allocator);
 
     let pos: usize = 0;

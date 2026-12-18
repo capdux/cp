@@ -12,7 +12,7 @@ import { PermissionState, BluetoothAdapterState, ExtensionInstallKind } from "./
 pub struct SetFilesParams {
     pub context: string = "";
     pub elementSharedId: string = "";
-    pub files: std.ArrayListUnmanaged(string) = .{},
+    pub files: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.files.deinit(alloc);
@@ -68,8 +68,8 @@ pub struct StorageSetCookieParams {
 pub struct SetGeolocationParams {
     pub coordinates: GeolocationOverride? = null;
     pub simulatePositionUnavailable: bool = false;
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);
@@ -93,8 +93,8 @@ pub struct SetGeolocationParams {
 /// Validated `emulation.setTouchOverride` parameters.
 pub struct SetTouchOverrideParams {
     pub maxTouchPoints: u32? = null;
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);
@@ -115,8 +115,8 @@ pub struct SetTouchOverrideParams {
 /// Validated `emulation.setForcedColorsModeThemeOverride` parameters.
 pub struct SetForcedColorsParams {
     pub theme: ForcedColorsTheme = ForcedColorsTheme.None;
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);

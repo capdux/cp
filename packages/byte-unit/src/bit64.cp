@@ -43,7 +43,7 @@ pub const Bit64ParseResult = union(enum) {
     err: ParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -53,7 +53,7 @@ pub const AdjustedBit64ParseResult = union(enum) {
     err: ParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -63,7 +63,7 @@ pub const Bit64BoundsResult = union(enum) {
     err: ExceededBoundsError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 

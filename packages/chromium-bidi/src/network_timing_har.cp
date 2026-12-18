@@ -1,11 +1,11 @@
 // packages/chromium-bidi/src/network_timing_har.cp
-// Network waterfall timing aggregator, status-class counters, cache-hit stats, and HAR summary formatter.
+// Network waterfall timing aggregator, status-struct counters, cache-hit stats, and HAR summary formatter.
 
 const std = @import("std");
 import { NetworkRequestFsm, RequestFsmPhase } from "./network_request_fsm.cp";
 
 /// Aggregated network traffic telemetry across a BiDi session.
-pub class NetworkTrafficMetrics {
+pub struct NetworkTrafficMetrics {
     pub totalRequests: u64;
     pub completedRequests: u64;
     pub failedRequests: u64;

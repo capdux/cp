@@ -31,7 +31,7 @@ pub struct TranscriptRecord {
 }
 
 /// Bounded ring-buffer protocol transcript recorder for debugging BiDi <-> CDP exchanges.
-pub class SessionTranscriptRecorder {
+pub struct SessionTranscriptRecorder {
     pub records: std.ArrayListUnmanaged(TranscriptRecord);
     pub maxRecords: usize;
     pub nextSeq: u64;
@@ -39,7 +39,7 @@ pub class SessionTranscriptRecorder {
 
     pub static fn init(maxRecords: usize, enabled: bool): SessionTranscriptRecorder {
         return SessionTranscriptRecorder{
-            records: .{},
+            records: .empty,
             maxRecords: if (maxRecords > 0) maxRecords else 1000,
             nextSeq: 1,
             enabled: enabled,
@@ -78,7 +78,7 @@ pub class SessionTranscriptRecorder {
 
     /// Export all recorded entries as newline-delimited JSON (JSONL).
     pub fn exportJsonl(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.records.items.len) {

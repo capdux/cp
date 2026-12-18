@@ -34,7 +34,7 @@ pub fn formatContextLifecycleEventJson(
     userContextId: string,
     clientWindowId: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);
@@ -63,7 +63,7 @@ pub fn formatNavigationInfoJson(
     url: string,
     timestampMs: u64,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);
@@ -90,7 +90,7 @@ pub fn formatUserPromptOpenedJson(
     handler: string,
     defaultValue: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);
@@ -116,7 +116,7 @@ pub fn formatUserPromptClosedJson(
     accepted: bool,
     userText: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);
@@ -140,7 +140,7 @@ pub fn formatRealmCreatedJson(
     contextId: string,
     sandbox: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"realm\":");
     try appendJsonQuoted(alloc, &out, realmId);
@@ -162,7 +162,7 @@ pub fn formatRealmCreatedJson(
 
 /// Format `script.realmDestroyed` event JSON.
 pub fn formatRealmDestroyedJson(alloc: std.mem.Allocator, realmId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"realm\":");
     try appendJsonQuoted(alloc, &out, realmId);
@@ -181,7 +181,7 @@ pub fn formatLogEntryAddedJson(
     contextId: string,
     timestampMs: u64,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"type\":");
     try appendJsonQuoted(alloc, &out, entryType);
@@ -214,7 +214,7 @@ pub fn formatNetworkFetchErrorJson(
     errorText: string,
     timestampMs: u64,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);
@@ -232,7 +232,7 @@ pub fn formatNetworkFetchErrorJson(
 
 /// Format `input.fileDialogOpened` event JSON.
 pub fn formatFileDialogOpenedJson(alloc: std.mem.Allocator, contextId: string, multiple: bool, sharedId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);

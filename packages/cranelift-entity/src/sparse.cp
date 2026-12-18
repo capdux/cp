@@ -37,7 +37,7 @@ pub fn SparseMap(comptime K: type, comptime V: type): type {
         allocator: std.mem.Allocator,
 
         /// Extract the key `K` from a stored value `val`.
-        fn extractKey(val: *const V): K {
+        static fn extractKey(val: *const V): K {
             if (V == K) {
                 return val.*;
             }

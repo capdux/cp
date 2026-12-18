@@ -2,7 +2,7 @@
 const std = @import("std");
 import { HOLE, NAN, NEGATIVE_INFINITY, NEGATIVE_ZERO, POSITIVE_INFINITY, SPARSE, UNDEFINED } from "./constants.cp";
 import { encode64 } from "./base64.cp";
-import { Value, ValueArena, isNegativeZero } from "./value.cp";
+import { Value, ValueArena, ArrayEntry, isNegativeZero } from "./value.cp";
 import { DevalueErr, KeyCache, PathSegment, stringifyString, decimalDigits } from "./utils.cp";
 import { StringifyOperations, ObjectShapeKind, defaultStringifyOperations, defaultViewInfo } from "./operations.cp";
 
@@ -85,7 +85,7 @@ struct Flattener {
         _.stringified.items[idx] = val;
     }
 
-    pub fn flatten(*_, thing: *Value, forcedIndex: i64?) -> DevalueErr!i64 {
+    pub fn flatten(*_, thing: *Value, forcedIndex: i64?) -> !i64 {
         const valType = _.ops.typeOfFn(thing);
         if (std.mem.eql(u8, valType, "undefined")) return UNDEFINED;
 
@@ -264,7 +264,7 @@ struct Flattener {
         return index;
     }
 
-    fn flattenArray(*_, length: u64, entries: []const @import("./value.cp").ArrayEntry) -> DevalueErr![]u8 {
+    fn flattenArray(*_, length: u64, entries: []const ArrayEntry) -> ![]u8 {
         const population: u64 = @as(u64, @intCast(entries.len));
         if (population < length) {
             const d: u64 = @as(u64, @intCast(decimalDigits(length)));
@@ -324,13 +324,13 @@ struct Flattener {
     }
 }
 
-pub fn stringify(allocator: std.mem.Allocator, value: *Value, options: StringifyOptions) -> DevalueErr![]u8 {
+pub fn stringify(allocator: std.mem.Allocator, value: *Value, options: StringifyOptions) -> ![]u8 {
     let flattener = Flattener.init(allocator, false, options);
     defer flattener.deinit();
     return try flattener.finish(try flattener.flatten(value, null));
 }
 
-pub fn stringifyAsync(allocator: std.mem.Allocator, value: *Value, options: StringifyOptions) -> DevalueErr![]u8 {
+pub fn stringifyAsync(allocator: std.mem.Allocator, value: *Value, options: StringifyOptions) -> ![]u8 {
     let flattener = Flattener.init(allocator, true, options);
     defer flattener.deinit();
     return try flattener.finish(try flattener.flatten(value, null));

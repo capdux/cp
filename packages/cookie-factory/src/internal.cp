@@ -48,14 +48,14 @@ pub fn WriteContext(comptime W: type): type {
         }
 
         /// Write `data` to the underlying writer, advancing `position` by bytes written.
-        pub fn writeBytes(*_, data: []const u8): GenError!usize {
+        pub fn writeBytes(*_, data: []const u8): !usize {
             const amt = try _.write.write(data);
             _.position += @as(u64, amt);
             return amt;
         }
 
         /// Write all bytes of `data`, failing with `BufferTooSmall` on short write.
-        pub fn writeAll(*_, data: []const u8): GenError!void {
+        pub fn writeAll(*_, data: []const u8): !void {
             const amt = try _.write.write(data);
             _.position += @as(u64, amt);
             if (amt < data.len) {
@@ -64,17 +64,17 @@ pub fn WriteContext(comptime W: type): type {
         }
 
         /// Flush the underlying writer.
-        pub fn flush(*_): GenError!void {
+        pub fn flush(*_): !void {
             try _.write.flush();
         }
 
         /// Return the current stream position of a seekable underlying writer.
-        pub fn streamPosition(): GenError!u64 {
+        pub fn streamPosition(): !u64 {
             return _.write.streamPosition();
         }
 
         /// Seek a seekable underlying writer and adjust `position` by the relative delta.
-        pub fn seek(*_, style: SeekFrom): GenError!u64 {
+        pub fn seek(*_, style: SeekFrom): !u64 {
             const old_pos = try _.write.streamPosition();
             const new_pos = try _.write.seek(style);
             if (new_pos >= old_pos) {
@@ -86,7 +86,7 @@ pub fn WriteContext(comptime W: type): type {
         }
 
         /// Skip `len` bytes without writing, advancing `position`.
-        pub fn skip(*_, len: usize): GenError!void {
+        pub fn skip(*_, len: usize): !void {
             try _.write.skip(len);
             _.position += @as(u64, len);
         }
@@ -100,7 +100,7 @@ pub fn WriteContext(comptime W: type): type {
             reserved: usize,
             gen_fn: anytype,
             before_fn: anytype,
-        ): GenError!void {
+        ): !void {
             if (W == SliceWriter) {
                 const head = try _.write.splitAt(reserved);
                 const orig_pos = _.position;
@@ -157,7 +157,7 @@ pub fn WriteContext(comptime W: type): type {
 }
 
 /// Run serializer `serializer` on writer `w`, returning `(updated_writer, bytes_written)`.
-pub fn gen(serializer: anytype, w: anytype): GenError!GenOutput(@TypeOf(w)) {
+pub fn gen(serializer: anytype, w: anytype): !GenOutput(@TypeOf(w)) {
     const W = @TypeOf(w);
     let ctx = WriteContext(W).from(w);
     try serializer.apply(&ctx);
@@ -165,21 +165,21 @@ pub fn gen(serializer: anytype, w: anytype): GenError!GenOutput(@TypeOf(w)) {
 }
 
 /// Run serializer `serializer` on writer `w`, returning only the updated writer.
-pub fn genSimple(serializer: anytype, w: anytype): GenError!@TypeOf(w) {
+pub fn genSimple(serializer: anytype, w: anytype): !@TypeOf(w) {
     const res = try gen(serializer, w);
     return res.write;
 }
 
 /// Convenience helper: run `serializer` directly into a mutable byte slice `buf`,
 /// returning the written subslice `buf[0..pos]`.
-pub fn genSliceBuf(serializer: anytype, buf: []u8): GenError![]u8 {
+pub fn genSliceBuf(serializer: anytype, buf: []u8): ![]u8 {
     const res = try gen(serializer, SliceWriter.init(buf));
     const n: usize = @intCast(res.position);
     return buf[0..n];
 }
 
 /// Convenience helper: run `serializer` into a freshly allocated byte slice on `allocator`.
-pub fn genAlloc(allocator: std.mem.Allocator, serializer: anytype): GenError![]u8 {
+pub fn genAlloc(allocator: std.mem.Allocator, serializer: anytype): ![]u8 {
     let w = VecWriter.init(allocator);
     errdefer w.deinit();
     const res = try gen(serializer, w);

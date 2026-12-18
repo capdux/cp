@@ -14,7 +14,7 @@ pub struct StoragePartitionKey {
     pub sourceOrigin: string = "";
 
     pub fn formatJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "{\"userContext\":");
         try appendJsonQuoted(alloc, &out, _.userContext);
@@ -62,7 +62,7 @@ pub fn formatCdpStorageGetCookies(alloc: std.mem.Allocator, browserContextId: st
     if (browserContextId.len == 0 || std.mem.eql(u8, browserContextId, "default")) {
         return alloc.dupe(u8, "{}");
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"browserContextId\":");
     try appendJsonQuoted(alloc, &out, browserContextId);
@@ -77,7 +77,7 @@ pub fn formatCdpStorageClearCookies(alloc: std.mem.Allocator, browserContextId: 
 
 /// Format CDP `Network.deleteCookies` params JSON for deleting a single cookie.
 pub fn formatCdpDeleteCookieParams(alloc: std.mem.Allocator, name: string, domain: string, path: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"name\":");
     try appendJsonQuoted(alloc, &out, name);

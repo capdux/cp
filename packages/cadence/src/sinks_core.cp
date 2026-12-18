@@ -160,21 +160,21 @@ pub struct NopMetricSink {
         return _.emitted;
     }
 
-    fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
+    static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *NopMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.emit(metric);
         }
     }
 
-    fn vtableFlush(ctx: *anyopaque): CadenceError!void {
+    static fn vtableFlush(ctx: *anyopaque): CadenceError!void {
         unsafe {
             let ptr: *NopMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.flush();
         }
     }
 
-    fn vtableStats(ctx: *anyopaque): SinkStats {
+    static fn vtableStats(ctx: *anyopaque): SinkStats {
         unsafe {
             let ptr: *NopMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.stats();
@@ -244,21 +244,21 @@ pub struct ErrorMetricSink {
         return _.attempts;
     }
 
-    fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
+    static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *ErrorMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.emit(metric);
         }
     }
 
-    fn vtableFlush(ctx: *anyopaque): CadenceError!void {
+    static fn vtableFlush(ctx: *anyopaque): CadenceError!void {
         unsafe {
             let ptr: *ErrorMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.flush();
         }
     }
 
-    fn vtableStats(ctx: *anyopaque): SinkStats {
+    static fn vtableStats(ctx: *anyopaque): SinkStats {
         unsafe {
             let ptr: *ErrorMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.stats();
@@ -285,7 +285,7 @@ pub struct MemoryMetricSink {
     pub static fn init(alloc: std.mem.Allocator): MemoryMetricSink {
         return MemoryMetricSink{
             .allocator = alloc,
-            .entries = .{},
+            .entries = .empty,
             .sock_stats = SocketStats.init(),
             .flushes = 0,
         };
@@ -340,21 +340,21 @@ pub struct MemoryMetricSink {
         _.entries.deinit(_.allocator);
     }
 
-    fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
+    static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *MemoryMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.emit(metric);
         }
     }
 
-    fn vtableFlush(ctx: *anyopaque): CadenceError!void {
+    static fn vtableFlush(ctx: *anyopaque): CadenceError!void {
         unsafe {
             let ptr: *MemoryMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.flush();
         }
     }
 
-    fn vtableStats(ctx: *anyopaque): SinkStats {
+    static fn vtableStats(ctx: *anyopaque): SinkStats {
         unsafe {
             let ptr: *MemoryMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.stats();

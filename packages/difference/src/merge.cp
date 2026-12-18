@@ -2,7 +2,7 @@
 // 1:1 port of `difference/src/merge.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { strsplit, joinSlices } from "./lcs.cp";
 
 /// Kind of a `Difference` segment.
@@ -15,22 +15,22 @@ pub enum DifferenceKind {
 /// Defines the contents of a changeset segment (`difference::Difference`).
 pub struct Difference {
     pub kind: DifferenceKind = DifferenceKind.Same;
-    pub text: Vec<u8> = Vec.new();
+    pub text: CpVec<u8> = CpVec<u8>.new();
 
     pub static fn same(s: []const u8): Difference {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..s.len) v.push(s[i]);
         return Difference { kind: DifferenceKind.Same, text: v };
     }
 
     pub static fn add(s: []const u8): Difference {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..s.len) v.push(s[i]);
         return Difference { kind: DifferenceKind.Add, text: v };
     }
 
     pub static fn rem(s: []const u8): Difference {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..s.len) v.push(s[i]);
         return Difference { kind: DifferenceKind.Rem, text: v };
     }
@@ -54,8 +54,8 @@ pub struct Difference {
 
 /// Rust `str::split` equivalent for `merge`: when `s == ""`, returns empty vec `[]`;
 /// when `split == ""`, returns leading empty + chars + trailing empty (matching Rust `split("")`).
-fn mergeSplit(s: []const u8, split: []const u8): Vec<[]const u8> {
-    let out: Vec<[]const u8> = Vec.new();
+fn mergeSplit(s: []const u8, split: []const u8): CpVec<[]const u8> {
+    let out: CpVec<[]const u8> = CpVec<[]const u8>.new();
     if (s.len == 0) return out;
     if (split.len == 0) {
         out.push("");
@@ -78,8 +78,8 @@ fn optEql(a: ([]const u8)?, b: ([]const u8)?): bool {
 
 /// Merges the changes from `orig` and `edit`, given their LCS `common` string and `split`.
 /// Mirrors `difference::merge::merge`.
-pub fn merge(orig: []const u8, edit: []const u8, common: []const u8, split: []const u8): Vec<Difference> {
-    let ret: Vec<Difference> = Vec.new();
+pub fn merge(orig: []const u8, edit: []const u8, common: []const u8, split: []const u8): CpVec<Difference> {
+    let ret: CpVec<Difference> = CpVec<Difference>.new();
 
     let l = mergeSplit(orig, split);
     defer l.deinit();
@@ -93,7 +93,7 @@ pub fn merge(orig: []const u8, edit: []const u8, common: []const u8, split: []co
     let ci: usize = 0;
 
     while (li < l.len || ri < r.len) {
-        let same: Vec<[]const u8> = Vec.new();
+        let same: CpVec<[]const u8> = CpVec<[]const u8>.new();
         while (li < l.len && optEql(l.get(li), c.get(ci)) && optEql(r.get(ri), c.get(ci))) {
             same.push(l.get(li).?);
             li += 1;
@@ -110,7 +110,7 @@ pub fn merge(orig: []const u8, edit: []const u8, common: []const u8, split: []co
         }
         same.deinit();
 
-        let rem: Vec<[]const u8> = Vec.new();
+        let rem: CpVec<[]const u8> = CpVec<[]const u8>.new();
         while (li < l.len && !optEql(l.get(li), c.get(ci))) {
             rem.push(l.get(li).?);
             li += 1;
@@ -120,7 +120,7 @@ pub fn merge(orig: []const u8, edit: []const u8, common: []const u8, split: []co
         }
         rem.deinit();
 
-        let add: Vec<[]const u8> = Vec.new();
+        let add: CpVec<[]const u8> = CpVec<[]const u8>.new();
         while (ri < r.len && !optEql(r.get(ri), c.get(ci))) {
             add.push(r.get(ri).?);
             ri += 1;

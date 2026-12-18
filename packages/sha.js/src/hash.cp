@@ -1,5 +1,7 @@
 // Shared encoding, decoding, and block-padding utilities for sha.js
 const std = @import("std");
+fn writeHex(raw: []const u8, out: []u8): usize { const h = bytesToHex(raw); @memcpy(out[0..h.len], h); return h.len; }
+
 import { bytesToHex, constantTimeEql } from "cap:crypto";
 
 pub enum Encoding {
@@ -47,7 +49,7 @@ pub fn formatDigest(alloc: std.mem.Allocator, raw: []const u8, enc: Encoding): (
     switch (enc) {
         .hex => {
             const out = try alloc.alloc(u8, raw.len * 2);
-            * = bytesToHex(raw, out);
+            * = writeHex(raw, out);
             return out;
         },
         .base64 => {
@@ -61,7 +63,7 @@ pub fn formatDigest(alloc: std.mem.Allocator, raw: []const u8, enc: Encoding): (
 }
 
 pub fn formatDigestHexInto(raw: []const u8, out: []u8): []u8 {
-    const n = bytesToHex(raw, out);
+    const n = writeHex(raw, out);
     return out[0..n];
 }
 
@@ -69,7 +71,7 @@ pub fn verifyDigestHex(raw: []const u8, expected_hex: []const u8): bool {
     if (expected_hex.len != raw.len * 2) return false;
     let buf: [128]u8 = undefined;
     if (raw.len * 2 > buf.len) return false;
-    const n = bytesToHex(raw, buf[0 .. raw.len * 2]);
+    const n = writeHex(raw, buf[0 .. raw.len * 2]);
     let lower: [128]u8 = undefined;
     for (i of 0..n) {
         lower[i] = std.ascii.toLower(expected_hex[i]);

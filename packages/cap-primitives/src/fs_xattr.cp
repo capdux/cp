@@ -2,6 +2,14 @@
 const std = @import("std");
 import { CapIoError } from "./errors.cp";
 
+pub fn xattrNamespaceFromName(name: []const u8): XattrNamespace {
+    if (std.mem.startsWith(u8, name, "user.")) return .user;
+    if (std.mem.startsWith(u8, name, "trusted.")) return .trusted;
+    if (std.mem.startsWith(u8, name, "security.")) return .security;
+    if (std.mem.startsWith(u8, name, "system.")) return .system;
+    return .unknown;
+}
+
 /// POSIX extended attribute namespace prefix.
 pub const XattrNamespace = enum(u8) {
     user,
@@ -80,7 +88,7 @@ pub struct XattrPolicy {
         if (std.mem.indexOfScalar(u8, name, 0) != null) {
             return CapIoError.NullByteInPath;
         }
-        const ns = XattrNamespace.fromName(name);
+        const ns = xattrNamespaceFromName(name);
         if (!_.allowsNamespace(ns)) {
             return CapIoError.PermissionDenied;
         }
@@ -112,7 +120,7 @@ pub struct XattrStore {
         return .{
             .allocator = allocator,
             .policy = policy,
-            .entries = .{},
+            .entries = .empty,
         };
     }
 
@@ -197,7 +205,7 @@ pub struct XattrStore {
     }
 
     pub fn listNamesAlloc(allocator: std.mem.Allocator, inode: u64): std.ArrayListUnmanaged([]u8)! {
-        let names: std.ArrayListUnmanaged([]u8) = .{};
+        let names: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
             let i: usize = 0;
             while (i < names.items.len) {

@@ -74,7 +74,7 @@ test("annotate-snippets: levels, custom names, noName, IDs, footnotes, normalize
 
     const groups = [g1, g2];
     const renderer = Renderer.plain();
-    const out = try renderer.render(alloc, &groups);
+    const out = try renderer.render(alloc, groups);
     defer alloc.free(out);
 
     expect(std.mem.indexOf(u8, out, "error[E0308][1]: mismatched types") != null).toBe(true);
@@ -103,7 +103,7 @@ test("annotate-snippets: single-line primary and context annotations (ASCII and 
     const groups = [g];
 
     // ASCII rendering
-    const ascii_out = try Renderer.plain().render(alloc, &groups);
+    const ascii_out = try Renderer.plain().render(alloc, groups);
     defer alloc.free(ascii_out);
     expect(std.mem.indexOf(u8, ascii_out, "error[E0308]: mismatched types") != null).toBe(true);
     expect(std.mem.indexOf(u8, ascii_out, "--> src/main.rs:2:18") != null).toBe(true);
@@ -112,7 +112,7 @@ test("annotate-snippets: single-line primary and context annotations (ASCII and 
     expect(std.mem.indexOf(u8, ascii_out, "expected due to this") != null).toBe(true);
 
     // Unicode rendering
-    const uni_out = try Renderer.plain().decorStyle(DecorStyle.Unicode).render(alloc, &groups);
+    const uni_out = try Renderer.plain().decorStyle(DecorStyle.Unicode).render(alloc, groups);
     defer alloc.free(uni_out);
     expect(std.mem.indexOf(u8, uni_out, "╭▸ src/main.rs:2:18") != null).toBe(true);
     expect(std.mem.indexOf(u8, uni_out, "━━━━━━━") != null).toBe(true);
@@ -143,7 +143,7 @@ test("annotate-snippets: multi-line and overlapping annotations", () => {
     try g.addCause(snip);
 
     const groups = [g];
-    const out = try Renderer.plain().render(alloc, &groups);
+    const out = try Renderer.plain().render(alloc, groups);
     defer alloc.free(out);
 
     expect(std.mem.indexOf(u8, out, "warning: unused computation") != null).toBe(true);
@@ -164,7 +164,7 @@ test("annotate-snippets: code suggestions and patches (insertion, deletion, repl
     try g_ins.addSuggestion(ins_snip);
 
     const ins_groups = [g_ins];
-    const ins_out = try Renderer.plain().render(alloc, &ins_groups);
+    const ins_out = try Renderer.plain().render(alloc, ins_groups);
     defer alloc.free(ins_out);
     expect(std.mem.indexOf(u8, ins_out, "let mut x = &foo();") != null).toBe(true);
     expect(std.mem.indexOf(u8, ins_out, "+") != null).toBe(true);
@@ -178,7 +178,7 @@ test("annotate-snippets: code suggestions and patches (insertion, deletion, repl
     try g_del.addSuggestion(del_snip);
 
     const del_groups = [g_del];
-    const del_out = try Renderer.plain().render(alloc, &del_groups);
+    const del_out = try Renderer.plain().render(alloc, del_groups);
     defer alloc.free(del_out);
     expect(std.mem.indexOf(u8, del_out, "- let mut x = foo();") != null).toBe(true);
     expect(std.mem.indexOf(u8, del_out, "+ let x = foo();") != null).toBe(true);
@@ -191,7 +191,7 @@ test("annotate-snippets: code suggestions and patches (insertion, deletion, repl
     try g_rep.addSuggestion(rep_snip);
 
     const rep_groups = [g_rep];
-    const rep_out = try Renderer.plain().render(alloc, &rep_groups);
+    const rep_out = try Renderer.plain().render(alloc, rep_groups);
     defer alloc.free(rep_out);
     expect(std.mem.indexOf(u8, rep_out, "- let mut x = foo();") != null).toBe(true);
     expect(std.mem.indexOf(u8, rep_out, "+ let mut x = bar_baz();") != null).toBe(true);
@@ -206,7 +206,7 @@ test("annotate-snippets: code suggestions and patches (insertion, deletion, repl
     try g_ml.addSuggestion(ml_snip);
 
     const ml_groups = [g_ml];
-    const ml_out = try Renderer.plain().render(alloc, &ml_groups);
+    const ml_out = try Renderer.plain().render(alloc, ml_groups);
     defer alloc.free(ml_out);
     expect(std.mem.indexOf(u8, ml_out, "step_one();") != null).toBe(true);
     expect(std.mem.indexOf(u8, ml_out, "step_two();") != null).toBe(true);
@@ -229,13 +229,13 @@ test("annotate-snippets: styled ANSI, shortMessage, anonymizedLineNumbers, noGra
     const groups = [g];
 
     // 1. Styled ANSI output contains escape codes
-    const styled_out = try Renderer.styled().render(alloc, &groups);
+    const styled_out = try Renderer.styled().render(alloc, groups);
     defer alloc.free(styled_out);
     expect(std.mem.indexOf(u8, styled_out, "\x1b[") != null).toBe(true);
     expect(std.mem.indexOf(u8, styled_out, "\x1b[0m") != null).toBe(true);
 
     // 2. shortMessage mode
-    const short_out = try Renderer.plain().shortMessage(true).render(alloc, &groups);
+    const short_out = try Renderer.plain().shortMessage(true).render(alloc, groups);
     defer alloc.free(short_out);
     expect(std.mem.eql(u8, short_out, "src/long.rs:42:129: error[E0061]: invalid argument: bad argument")).toBe(true);
 
@@ -243,19 +243,19 @@ test("annotate-snippets: styled ANSI, shortMessage, anonymizedLineNumbers, noGra
     const anon_out = try Renderer.plain()
         .anonymizedLineNumbers(true)
         .anonymizedOriginLineNumbers(true)
-        .render(alloc, &groups);
+        .render(alloc, groups);
     defer alloc.free(anon_out);
     expect(std.mem.indexOf(u8, anon_out, "src/long.rs:LL:129") != null).toBe(true);
     expect(std.mem.indexOf(u8, anon_out, "LL |") != null).toBe(true);
 
     // 4. termWidth truncation emits `...`
-    const narrow_out = try Renderer.plain().termWidth(50).render(alloc, &groups);
+    const narrow_out = try Renderer.plain().termWidth(50).render(alloc, groups);
     defer alloc.free(narrow_out);
     expect(std.mem.indexOf(u8, narrow_out, "...") != null).toBe(true);
     expect(std.mem.indexOf(u8, narrow_out, "wrong_arg") != null).toBe(true);
 
     // 5. noGraphics mode
-    const ng_out = try Renderer.plain().noGraphics(true).render(alloc, &groups);
+    const ng_out = try Renderer.plain().noGraphics(true).render(alloc, groups);
     defer alloc.free(ng_out);
     expect(std.mem.indexOf(u8, ng_out, "error E0061: invalid argument") != null).toBe(true);
     expect(std.mem.indexOf(u8, ng_out, "at src/long.rs:42:129: bad argument") != null).toBe(true);
@@ -332,7 +332,7 @@ test("annotate-snippets: Origin, Padding, Visible annotation, OSC 8 hyperlink, m
     try g1.addMessage(INFO.message("no external crate `foo`"));
 
     const g1_arr = [g1];
-    const styled_link = try Renderer.styled().render(alloc, &g1_arr);
+    const styled_link = try Renderer.styled().render(alloc, g1_arr);
     defer alloc.free(styled_link);
     expect(std.mem.indexOf(u8, styled_link, "\x1b]8;;https://doc.rust-lang.org/error_codes/E0432.html\x1b\\") != null).toBe(true);
     expect(std.mem.indexOf(u8, styled_link, "src/imports.rs:mod a:12:5") != null).toBe(true);
@@ -348,7 +348,7 @@ test("annotate-snippets: Origin, Padding, Visible annotation, OSC 8 hyperlink, m
     defer g2.deinit();
     try g2.addCause(vis_snip);
     const g2_arr = [g2];
-    const vis_out = try Renderer.plain().render(alloc, &g2_arr);
+    const vis_out = try Renderer.plain().render(alloc, g2_arr);
     defer alloc.free(vis_out);
     expect(std.mem.indexOf(u8, vis_out, "struct Foo {") != null).toBe(true);
     expect(std.mem.indexOf(u8, vis_out, "...") != null).toBe(true);

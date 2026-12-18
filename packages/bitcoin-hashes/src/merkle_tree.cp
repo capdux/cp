@@ -36,7 +36,7 @@ pub struct BitcoinMerkleTree {
 
     /// Builds a complete Bitcoin Merkle tree from `leaves`.
     pub static fn build(alloc: std.mem.Allocator, leaves: []const Sha256dHash): !BitcoinMerkleTree {
-        let levels: std.ArrayList([]Sha256dHash) = .{};
+        let levels: std.ArrayList([]Sha256dHash) = .empty;
         errdefer {
             for (i of 0..levels.items.len) {
                 alloc.free(levels.items[i]);

@@ -65,57 +65,57 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn family() -> Family {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => Family.Ipv4,
             .V6 => Family.Ipv6,
         };
     }
 
     pub fn isIpv4() -> bool {
-        return _.* == .V4;
+        return _ == .V4;
     }
 
     pub fn isIpv6() -> bool {
-        return _.* == .V6;
+        return _ == .V6;
     }
 
     pub fn firstAddress() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| IpAddr { .V4 = c.firstAddress() },
             .V6 => |c| IpAddr { .V6 = c.firstAddress() },
         };
     }
 
     pub fn lastAddress() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| IpAddr { .V4 = c.lastAddress() },
             .V6 => |c| IpAddr { .V6 = c.lastAddress() },
         };
     }
 
     pub fn networkLength() -> u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| c.networkLength(),
             .V6 => |c| c.networkLength(),
         };
     }
 
     pub fn mask() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| IpAddr { .V4 = c.mask() },
             .V6 => |c| IpAddr { .V6 = c.mask() },
         };
     }
 
     pub fn isHostAddress() -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| c.isHostAddress(),
             .V6 => |c| c.isHostAddress(),
         };
     }
 
     pub fn contains(addr: IpAddr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| switch (addr) {
                 .V4 => |a| c.contains(a),
                 .V6 => false,
@@ -128,7 +128,7 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn containsCidr(other: IpCidr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| switch (other) {
                 .V4 => |o| c.containsCidr(o),
                 .V6 => false,
@@ -141,7 +141,7 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn overlaps(other: IpCidr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| switch (other) {
                 .V4 => |o| c.overlaps(o),
                 .V6 => false,
@@ -154,7 +154,7 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn supernet() -> IpCidr? {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| blk: {
                 if (p := c.supernet()) break :blk IpCidr { .V4 = p };
                 break :blk null;
@@ -167,14 +167,14 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn addresses() -> IpAddressIterator {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| IpAddressIterator { .V4 = c.addresses() },
             .V6 => |c| IpAddressIterator { .V6 = c.addresses() },
         };
     }
 
     pub fn eql(other: IpCidr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |a| switch (other) {
                 .V4 => |b| a.eql(b),
                 .V6 => false,
@@ -187,7 +187,7 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn order(other: IpCidr) -> std.math.Order {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |a| switch (other) {
                 .V4 => |b| a.order(b),
                 .V6 => std.math.Order.lt,
@@ -200,14 +200,14 @@ pub const IpCidr = union(enum) {
     }
 
     pub fn formatBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| c.formatBuf(buf),
             .V6 => |c| c.formatBuf(buf),
         };
     }
 
     pub fn formatAltBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| c.formatAltBuf(buf),
             .V6 => |c| c.formatAltBuf(buf),
         };
@@ -221,7 +221,7 @@ pub const IpCidr = union(enum) {
 
     /// Encode into caller buffer (5 bytes for V4, 17 bytes for V6).
     pub fn encodeBinary(buf: []u8) -> CidrError![]const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |c| blk: {
                 if (buf.len < 5) return CidrError.BufferTooSmall;
                 const enc = c.encodeBinary();
@@ -292,19 +292,19 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn isAny() -> bool {
-        return _.* == .Any;
+        return _ == .Any;
     }
 
     pub fn isIpv4() -> bool {
-        return _.* == .V4;
+        return _ == .V4;
     }
 
     pub fn isIpv6() -> bool {
-        return _.* == .V6;
+        return _ == .V6;
     }
 
     pub fn family() -> Family? {
-        return switch (_.*) {
+        return switch (_) {
             .Any => null,
             .V4 => Family.Ipv4,
             .V6 => Family.Ipv6,
@@ -312,7 +312,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn firstAddress() -> IpAddr? {
-        return switch (_.*) {
+        return switch (_) {
             .Any => null,
             .V4 => |c| IpAddr { .V4 = c.firstAddress() },
             .V6 => |c| IpAddr { .V6 = c.firstAddress() },
@@ -320,7 +320,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn lastAddress() -> IpAddr? {
-        return switch (_.*) {
+        return switch (_) {
             .Any => null,
             .V4 => |c| IpAddr { .V4 = c.lastAddress() },
             .V6 => |c| IpAddr { .V6 = c.lastAddress() },
@@ -328,7 +328,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn networkLength() -> u8? {
-        return switch (_.*) {
+        return switch (_) {
             .Any => null,
             .V4 => |c| c.networkLength(),
             .V6 => |c| c.networkLength(),
@@ -336,7 +336,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn isHostAddress() -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .Any => false,
             .V4 => |c| c.isHostAddress(),
             .V6 => |c| c.isHostAddress(),
@@ -345,7 +345,7 @@ pub const AnyIpCidr = union(enum) {
 
     /// Returns true if `addr` is matched by this `AnyIpCidr` (`Any` matches everything).
     pub fn contains(addr: IpAddr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .Any => true,
             .V4 => |c| switch (addr) {
                 .V4 => |a| c.contains(a),
@@ -359,7 +359,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn toIpCidr() -> IpCidr? {
-        return switch (_.*) {
+        return switch (_) {
             .Any => null,
             .V4 => |c| IpCidr { .V4 = c },
             .V6 => |c| IpCidr { .V6 = c },
@@ -367,7 +367,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn eql(other: AnyIpCidr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .Any => other == .Any,
             .V4 => |a| switch (other) {
                 .V4 => |b| a.eql(b),
@@ -381,7 +381,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn formatBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Any => std.fmt.bufPrint(buf, "any", .{}) catch "",
             .V4 => |c| c.formatBuf(buf),
             .V6 => |c| c.formatBuf(buf),
@@ -389,7 +389,7 @@ pub const AnyIpCidr = union(enum) {
     }
 
     pub fn formatAltBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Any => std.fmt.bufPrint(buf, "any", .{}) catch "",
             .V4 => |c| c.formatAltBuf(buf),
             .V6 => |c| c.formatAltBuf(buf),
@@ -398,7 +398,7 @@ pub const AnyIpCidr = union(enum) {
 
     /// Encode into caller buffer: `[0xff]` for `Any`, 5 bytes for V4, 17 bytes for V6.
     pub fn encodeBinary(buf: []u8) -> CidrError![]const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Any => blk: {
                 if (buf.len < 1) return CidrError.BufferTooSmall;
                 buf[0] = 0xff;

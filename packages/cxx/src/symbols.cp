@@ -1,7 +1,7 @@
 // packages/cxx/src/symbols.cp — cxxbridge1$ ABI symbol catalog and low-level runtime shims
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/symbols/{mod,exception,rust_slice,rust_str,rust_string,rust_vec}.rs & build.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { CxxString } from "./cxx_string.cp";
 import { RustString, RustStr, RustSlice, RustVec } from "./rust_types.cp";
 import { CxxException, PtrLen } from "./exception.cp";
@@ -67,8 +67,8 @@ pub struct BridgeSymbol {
 }
 
 /// Returns the standard catalog of `cxxbridge1$` runtime ABI symbols.
-pub fn standardRuntimeSymbols(): Vec<BridgeSymbol> {
-    let syms = Vec<BridgeSymbol>.withCapacity(24);
+pub fn standardRuntimeSymbols(): CpVec<BridgeSymbol> {
+    let syms = CpVec<BridgeSymbol>.withCapacity(24);
     syms.push(BridgeSymbol.create(SYM_EXCEPTION, SymbolCategory.Exception, "const char* (const char*, size_t)", true));
     syms.push(BridgeSymbol.create(SYM_ERROR, SymbolCategory.Exception, "PtrLen (const char*, size_t)", true));
     syms.push(BridgeSymbol.create(SYM_STRING_NEW, SymbolCategory.RustString, "void (rust::String*)", true));

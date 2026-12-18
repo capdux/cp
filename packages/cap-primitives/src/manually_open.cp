@@ -21,7 +21,7 @@ pub struct TraversalFrame {
     pub static fn init(allocator: std.mem.Allocator): TraversalFrame {
         return .{
             .allocator = allocator,
-            .segments = .{},
+            .segments = .empty,
             .trailing_slash = false,
         };
     }
@@ -118,7 +118,7 @@ pub struct ManualResolver {
         let res = ManualResolver{
             .allocator = allocator,
             .resolved = TraversalFrame.init(allocator),
-            .pending = .{},
+            .pending = .empty,
             .symlink_count = 0,
             .max_symlinks = if (max_symlinks == 0) MAX_SYMLINK_EXPANSIONS else max_symlinks,
             .must_be_dir = hasTrailingSlash(rel_path),
@@ -152,7 +152,7 @@ pub struct ManualResolver {
             _.must_be_dir = true;
         }
 
-        let tmp: std.ArrayListUnmanaged([]const u8) = .{};
+        let tmp: std.ArrayListUnmanaged([]const u8) = .empty;
         defer tmp.deinit(_.allocator);
 
         let iter = PathComponentIter.init(sub_path);
@@ -229,7 +229,7 @@ pub struct ManualResolver {
                 },
             };
         }
-        return .{ .done = {} };
+        return .done;
     }
 
     /// Commit a non-symlink component after the backend verified it exists (or is the final target).
@@ -289,7 +289,7 @@ pub fn prepareParentOp(allocator: std.mem.Allocator, rel_path: []const u8): Pare
     }
 
     const trailing = hasTrailingSlash(rel_path);
-    let stack: std.ArrayListUnmanaged([]const u8) = .{};
+    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
     defer stack.deinit(allocator);
 
     let iter = PathComponentIter.init(rel_path);

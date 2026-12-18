@@ -49,7 +49,7 @@ test("ark-poly: Radix2 FFT/IFFT, Coset FFT, Lagrange basis & Mixed-Radix domain"
     let dom = try Radix2EvaluationDomain.new(&fr, 8);
     expect(dom.domainSize()).toBe(@as(usize, 8));
 
-    let coeffs = [
+    const coeffs = [
         Fp.fromU64(&fr, 3),
         Fp.fromU64(&fr, 1),
         Fp.fromU64(&fr, 4),
@@ -112,8 +112,8 @@ test("ark-poly: Dense/Sparse Univariate, DivRem, ExtendedGCD, KZG, FRI, Reed-Sol
     let bn_r = U256.fromLimbs(0x43E1F593F0000001, 0x2833E84879B97091, 0xB85045B68181585D, 0x30644E72E131A029);
     let fr = FpConfig.init(bn_r, 5);
 
-    let a_c = [Fp.fromU64(&fr, 2), Fp.fromU64(&fr, 3), Fp.fromU64(&fr, 5), Fp.fromU64(&fr, 7)];
-    let b_c = [Fp.fromU64(&fr, 1), Fp.fromU64(&fr, 2)];
+    const a_c = [Fp.fromU64(&fr, 2), Fp.fromU64(&fr, 3), Fp.fromU64(&fr, 5), Fp.fromU64(&fr, 7)];
+    const b_c = [Fp.fromU64(&fr, 1), Fp.fromU64(&fr, 2)];
     let pa = try DensePolynomial.fromCoefficientsSlice(alloc, &fr, a_c[0..4]);
     defer pa.deinit(alloc);
     let pb = try DensePolynomial.fromCoefficientsSlice(alloc, &fr, b_c[0..2]);
@@ -163,14 +163,14 @@ test("ark-poly: Dense/Sparse Univariate, DivRem, ExtendedGCD, KZG, FRI, Reed-Sol
     let cw = try reedSolomonEncode(alloc, a_c[0..4], dom);
     defer alloc.free(cw);
     let known_idx: [4]usize = [0, 2, 5, 7];
-    let known_val = [cw[0], cw[2], cw[5], cw[7]];
+    const known_val = [cw[0], cw[2], cw[5], cw[7]];
     let recovered = try reedSolomonRecoverFromErasures(alloc, dom, known_idx[0..4], known_val[0..4]);
     defer recovered.deinit(alloc);
     expect(recovered.eq(pa)).toBe(true);
 
     // Goldilocks fast NTT multiplication: (1 + 2x) * (3 + 4x) = 3 + 10x + 8x^2
-    let ga = [Goldilocks.fromU64(1), Goldilocks.fromU64(2)];
-    let gb = [Goldilocks.fromU64(3), Goldilocks.fromU64(4)];
+    const ga = [Goldilocks.fromU64(1), Goldilocks.fromU64(2)];
+    const gb = [Goldilocks.fromU64(3), Goldilocks.fromU64(4)];
     let gp = try goldilocksPolyMul(alloc, ga[0..2], gb[0..2]);
     defer alloc.free(gp);
     expect(gp[0].eq(Goldilocks.fromU64(3))).toBe(true);
@@ -183,8 +183,8 @@ test("ark-poly: Multivariate Sparse & Dense/Sparse Multilinear Extensions + Sumc
     let p97 = FpConfig.init(U256.fromU64(97), 5);
 
     // Multivariate polynomial f(x0, x1) = 3*x0^2*x1 + 5*x1 + 2
-    let vp1 = [VarPower { var_idx: 0, power: 2 }, VarPower { var_idx: 1, power: 1 }];
-    let vp2 = [VarPower { var_idx: 1, power: 1 }];
+    const vp1 = [VarPower { var_idx: 0, power: 2 }, VarPower { var_idx: 1, power: 1 }];
+    const vp2 = [VarPower { var_idx: 1, power: 1 }];
     let t1 = try SparseTermMV.fromSlice(alloc, vp1[0..2]);
     defer t1.deinit(alloc);
     let t2 = try SparseTermMV.fromSlice(alloc, vp2[0..1]);
@@ -192,7 +192,7 @@ test("ark-poly: Multivariate Sparse & Dense/Sparse Multilinear Extensions + Sumc
     let t3 = try SparseTermMV.constant(alloc);
     defer t3.deinit(alloc);
 
-    let terms = [
+    const terms = [
         MVTerm { coeff: Fp.fromU64(&p97, 3), term: t1 },
         MVTerm { coeff: Fp.fromU64(&p97, 5), term: t2 },
         MVTerm { coeff: Fp.fromU64(&p97, 2), term: t3 },
@@ -202,13 +202,13 @@ test("ark-poly: Multivariate Sparse & Dense/Sparse Multilinear Extensions + Sumc
     expect(mv.degree()).toBe(@as(usize, 3));
 
     // Evaluate at (x0=2, x1=3): 3*4*3 + 5*3 + 2 = 36 + 15 + 2 = 53
-    let pt = [Fp.fromU64(&p97, 2), Fp.fromU64(&p97, 3)];
+    const pt = [Fp.fromU64(&p97, 2), Fp.fromU64(&p97, 3)];
     let mv_val = try mv.evaluate(pt[0..2]);
     expect(mv_val.eq(Fp.fromU64(&p97, 53))).toBe(true);
 
     // Dense & Sparse MLEs over {0, 1}^2
-    let f_evals = [Fp.fromU64(&p97, 1), Fp.fromU64(&p97, 2), Fp.fromU64(&p97, 3), Fp.fromU64(&p97, 4)];
-    let h_evals = [Fp.fromU64(&p97, 5), Fp.fromU64(&p97, 6), Fp.fromU64(&p97, 7), Fp.fromU64(&p97, 8)];
+    const f_evals = [Fp.fromU64(&p97, 1), Fp.fromU64(&p97, 2), Fp.fromU64(&p97, 3), Fp.fromU64(&p97, 4)];
+    const h_evals = [Fp.fromU64(&p97, 5), Fp.fromU64(&p97, 6), Fp.fromU64(&p97, 7), Fp.fromU64(&p97, 8)];
     let f_mle = try DenseMultilinearExtension.fromEvaluationsSlice(alloc, &p97, 2, f_evals[0..4]);
     defer f_mle.deinit(alloc);
     let h_mle = try DenseMultilinearExtension.fromEvaluationsSlice(alloc, &p97, 2, h_evals[0..4]);
@@ -221,7 +221,7 @@ test("ark-poly: Multivariate Sparse & Dense/Sparse Multilinear Extensions + Sumc
     expect(round1.sum01().eq(ip)).toBe(true);
 
     // Sparse MLE matches Dense MLE at arbitrary point
-    let sp_entries = [
+    const sp_entries = [
         SparseMleEntry { index: 1, value: Fp.fromU64(&p97, 4) },
         SparseMleEntry { index: 3, value: Fp.fromU64(&p97, 9) },
     ];
@@ -229,7 +229,7 @@ test("ark-poly: Multivariate Sparse & Dense/Sparse Multilinear Extensions + Sumc
     defer sp_mle.deinit(alloc);
     let sp_dense = try sp_mle.toDense(alloc);
     defer sp_dense.deinit(alloc);
-    let eval_pt = [Fp.fromU64(&p97, 11), Fp.fromU64(&p97, 17)];
+    const eval_pt = [Fp.fromU64(&p97, 11), Fp.fromU64(&p97, 17)];
     let v_sp = try sp_mle.evaluate(eval_pt[0..2]);
     let v_dn = try sp_dense.evaluate(alloc, eval_pt[0..2]);
     expect(v_sp.eq(v_dn)).toBe(true);

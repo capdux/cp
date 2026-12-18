@@ -1,7 +1,7 @@
 // packages/bon/src/builder_state.cp — Builder field state tracking (IsSet / IsUnset / Set / Unset)
 // Ported 1:1 from crates.io/bon@3.10.3 (src/builder_state.rs & src/__/mod.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// State of an individual builder member slot.
 pub enum MemberState {
@@ -118,12 +118,12 @@ pub struct BuilderMember {
 /// Runtime builder state machine enforcing bon's IsSet / IsUnset / overwritable invariants.
 pub struct BuilderState {
     pub builder_name: string;
-    pub members: Vec<BuilderMember>;
+    pub members: CpVec<BuilderMember>;
 
     pub static fn new(builder_name: string): BuilderState {
         return BuilderState {
             builder_name: builder_name,
-            members: Vec<BuilderMember>.new(),
+            members: CpVec<BuilderMember>.new(),
         };
     }
 

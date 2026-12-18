@@ -374,7 +374,7 @@ pub struct ParsedMetric {
 /// Parses a single StatsD / DogStatsD metric line into its structural components.
 /// Format: `<name>:<value(s)>|<type>[|@<rate>][|#<tags>][|c:<cid>][|T<ts>]`
 pub fn parseMetricLine(line: []const u8): ParsedMetric? {
-    const trimmed = std.mem.trimRight(u8, line, "\r\n");
+    const trimmed = std.mem.trimEnd(u8, line, "\r\n");
     if (trimmed.len == 0) return null;
 
     const colon_idx = std.mem.indexOfScalar(u8, trimmed, ':') ?? return null;

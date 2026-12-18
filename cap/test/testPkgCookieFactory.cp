@@ -77,20 +77,20 @@ test("cookie-factory: multi all, separatedList, manyRef", () => {
         combinator.str("efgh"),
         combinator.str("ijkl"),
     ];
-    const r1 = try genSliceBuf(multi.all(combinator.StringSer, &sers), &buf);
+    const r1 = try genSliceBuf(multi.all(combinator.StringSer, sers), &buf);
     expect(std.mem.eql(u8, r1, "abcdefghijkl")).toBe(true);
 
-    const r2 = try genSliceBuf(multi.separatedList(combinator.StringSer, combinator.str(","), &sers), &buf);
+    const r2 = try genSliceBuf(multi.separatedList(combinator.StringSer, combinator.str(","), sers), &buf);
     expect(std.mem.eql(u8, r2, "abcd,efgh,ijkl")).toBe(true);
 
     const words: [3][]const u8 = ["one", "two", "three"];
-    const r3 = try genSliceBuf(multi.separatedMany([]const u8, combinator.str("-"), &words, combinator.str), &buf);
+    const r3 = try genSliceBuf(multi.separatedMany([]const u8, combinator.str("-"), &words, &combinator.str), &buf);
     expect(std.mem.eql(u8, r3, "one-two-three")).toBe(true);
 });
 
 test("cookie-factory: backToTheBuffer on SliceWriter, Cursor, and VecWriter", () => {
     const WriteLenBe32 = struct {
-        pub fn apply(ctx: anytype, len: u64): GenError!void {
+        pub fn apply(ctx: anytype, len: u64): !void {
             try bytes.beU32(@as(u32, @intCast(len))).apply(ctx);
         }
     };

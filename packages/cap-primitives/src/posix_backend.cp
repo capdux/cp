@@ -1,6 +1,6 @@
 // Real POSIX/Linux capability-safe filesystem backend (mirrors src/rustix/fs/).
 // Performs real directory-confined open, create, stat, symlink, rename, remove, readDir, and copy
-// using `std.fs.Dir` / `std.posix` while strictly enforcing beneath-root confinement and symlink checks.
+// using `std.Io.Dir` / `std.posix` while strictly enforcing beneath-root confinement and symlink checks.
 const std = @import("std");
 import { AmbientAuthority, CapabilityRights } from "./ambient_authority.cp";
 import { CapIoError } from "./errors.cp";
@@ -20,9 +20,127 @@ import { MAX_SYMLINK_EXPANSIONS, isAbsolutePath, isPathBeneathRoot, stripRootPre
 import { PosixStatRaw, computeOFlags, metadataFromZigFileStat } from "./posix_flags.cp";
 import { SystemTime } from "./time.cp";
 
-/// Capability-confined directory handle wrapping an open OS directory descriptor (`std.fs.Dir`).
+fn getIo(): std.Io {
+    return std.Io.Threaded.global_single_threaded.io();
+}
+
+fn cPathZ(path: []const u8, buf: *[4096]u8): CapIoError![*:0]const u8 {
+    if (path.len >= 4096) return CapIoError.NameTooLong;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    return buf[0..path.len :0].ptr;
+}
+
+fn mapErrno(rc: anytype): CapIoError {
+    const e = std.posix.errno(rc);
+    return switch (e) {
+        .NOENT => CapIoError.NotFound,
+        .ACCES, .PERM => CapIoError.PermissionDenied,
+        .EXIST => CapIoError.AlreadyExists,
+        .NOTDIR => CapIoError.NotADirectory,
+        .ISDIR => CapIoError.IsADirectory,
+        .NOTEMPTY => CapIoError.DirectoryNotEmpty,
+        .INVAL => CapIoError.InvalidInput,
+        .NAMETOOLONG => CapIoError.NameTooLong,
+        .LOOP => CapIoError.SymlinkLoop,
+        .BADF => CapIoError.InvalidInput,
+        else => CapIoError.IoFailure,
+    };
+}
+
+fn posixFstat(fd: std.posix.fd_t): CapIoError!std.os.linux.Statx {
+    let st: std.os.linux.Statx = undefined;
+    const rc = std.os.linux.statx(fd, "", std.os.linux.AT.EMPTY_PATH, std.os.linux.STATX.BASIC_STATS, &st);
+    if (std.os.linux.errno(rc) != .SUCCESS) return mapErrno(rc);
+    return st;
+}
+
+fn posixFstatat(dir_fd: std.posix.fd_t, path: []const u8, flags: u32): CapIoError!std.os.linux.Statx {
+    let buf: [4096]u8 = undefined;
+    const z = try cPathZ(path, &buf);
+    let st: std.os.linux.Statx = undefined;
+    const rc = std.os.linux.statx(dir_fd, z, flags, std.os.linux.STATX.BASIC_STATS, &st);
+    if (std.os.linux.errno(rc) != .SUCCESS) return mapErrno(rc);
+    return st;
+}
+
+fn posixDup(fd: std.posix.fd_t): CapIoError!std.posix.fd_t {
+    const rc = std.c.dup(fd);
+    if (rc < 0) return mapErrno(rc);
+    return rc;
+}
+
+fn posixFcntl(fd: std.posix.fd_t, cmd: c_int, arg: usize): CapIoError!usize {
+    const rc = std.c.fcntl(fd, cmd, arg);
+    if (rc < 0) return mapErrno(rc);
+    return @intCast(rc);
+}
+
+fn posixFchmod(fd: std.posix.fd_t, mode: std.c.mode_t): CapIoError!void {
+    const rc = std.c.fchmod(fd, mode);
+    if (rc != 0) return mapErrno(rc);
+}
+
+fn posixFchmodat(dir_fd: std.posix.fd_t, path: []const u8, mode: std.c.mode_t, flags: u32): CapIoError!void {
+    let buf: [4096]u8 = undefined;
+    const z = try cPathZ(path, &buf);
+    const rc = std.c.fchmodat(dir_fd, z, mode, @intCast(flags));
+    if (rc != 0) return mapErrno(rc);
+}
+
+fn posixMkdirat(dir_fd: std.posix.fd_t, path: []const u8, mode: std.c.mode_t): CapIoError!void {
+    let buf: [4096]u8 = undefined;
+    const z = try cPathZ(path, &buf);
+    const rc = std.c.mkdirat(dir_fd, z, mode);
+    if (rc != 0) return mapErrno(rc);
+}
+
+fn posixUnlinkat(dir_fd: std.posix.fd_t, path: []const u8, flags: u32): CapIoError!void {
+    let buf: [4096]u8 = undefined;
+    const z = try cPathZ(path, &buf);
+    const rc = std.c.unlinkat(dir_fd, z, @intCast(flags));
+    if (rc != 0) return mapErrno(rc);
+}
+
+fn posixRenameat(old_fd: std.posix.fd_t, old_path: []const u8, new_fd: std.posix.fd_t, new_path: []const u8): CapIoError!void {
+    let b1: [4096]u8 = undefined;
+    let b2: [4096]u8 = undefined;
+    const z1 = try cPathZ(old_path, &b1);
+    const z2 = try cPathZ(new_path, &b2);
+    const rc = std.c.renameat(old_fd, z1, new_fd, z2);
+    if (rc != 0) return mapErrno(rc);
+}
+
+fn posixSymlinkat(target: []const u8, dir_fd: std.posix.fd_t, link_path: []const u8): CapIoError!void {
+    let b1: [4096]u8 = undefined;
+    let b2: [4096]u8 = undefined;
+    const z1 = try cPathZ(target, &b1);
+    const z2 = try cPathZ(link_path, &b2);
+    const rc = std.c.symlinkat(z1, dir_fd, z2);
+    if (rc != 0) return mapErrno(rc);
+}
+
+fn posixReadlinkat(dir_fd: std.posix.fd_t, path: []const u8, out_buf: []u8): CapIoError![]u8 {
+    let b1: [4096]u8 = undefined;
+    const z1 = try cPathZ(path, &b1);
+    const rc = std.c.readlinkat(dir_fd, z1, out_buf.ptr, out_buf.len);
+    if (rc < 0) return mapErrno(rc);
+    return out_buf[0..@intCast(rc)];
+}
+
+fn posixLinkat(old_fd: std.posix.fd_t, old_path: []const u8, new_fd: std.posix.fd_t, new_path: []const u8, flags: u32): CapIoError!void {
+    let b1: [4096]u8 = undefined;
+    let b2: [4096]u8 = undefined;
+    const z1 = try cPathZ(old_path, &b1);
+    const z2 = try cPathZ(new_path, &b2);
+    const rc = std.c.linkat(old_fd, z1, new_fd, z2, @intCast(flags));
+    if (rc != 0) return mapErrno(rc);
+}
+
+
+/// Capability-confined directory handle wrapping an open OS directory descriptor (`std.Io.Dir`).
 pub struct CapDirHandle {
-    dir: std.fs.Dir;
+    dir: std.Io.Dir;
     rights: CapabilityRights = CapabilityRights.full();
     owned: bool = true;
 
@@ -33,9 +151,9 @@ pub struct CapDirHandle {
             return CapIoError.InvalidInput;
         }
         const d = if (isAbsolutePath(path))
-            std.fs.openDirAbsolute(path, .{ .iterate = true }) catch |e| return mapZigFsError(e)
+            std.Io.Dir.openDirAbsolute(getIo(), path, .{ .iterate = true }) catch |e| return mapZigFsError(e)
         else
-            std.fs.cwd().openDir(path, .{ .iterate = true }) catch |e| return mapZigFsError(e);
+            std.Io.Dir.cwd().openDir(getIo(), path, .{ .iterate = true }) catch |e| return mapZigFsError(e);
         return .{
             .dir = d,
             .rights = CapabilityRights.full(),
@@ -43,7 +161,7 @@ pub struct CapDirHandle {
         };
     }
 
-    pub static fn fromStdDir(dir: std.fs.Dir, rights: CapabilityRights): CapDirHandle {
+    pub static fn fromStdDir(dir: std.Io.Dir, rights: CapabilityRights): CapDirHandle {
         return .{
             .dir = dir,
             .rights = rights,
@@ -53,13 +171,13 @@ pub struct CapDirHandle {
 
     pub fn close(*_) {
         if (_.owned) {
-            _.dir.close();
+            _.dir.close(getIo());
             _.owned = false;
         }
     }
 
     pub fn fd(): std.posix.fd_t {
-        return _.dir.fd;
+        return _.dir.handle;
     }
 
     pub fn rightsMask(): CapabilityRights {
@@ -68,9 +186,9 @@ pub struct CapDirHandle {
 
     /// Attenuate rights on a cloned view of this directory handle.
     pub fn tryCloneWithRights(allowed: CapabilityRights): CapDirHandle! {
-        const dup_fd = std.posix.dup(_.dir.fd) catch |e| return mapZigFsError(e);
+        const dup_fd = try posixDup(_.dir.handle);
         return .{
-            .dir = .{ .fd = dup_fd },
+            .dir = .{ .handle = dup_fd },
             .rights = _.rights.attenuate(allowed),
             .owned = true,
         };
@@ -82,14 +200,14 @@ pub struct CapDirHandle {
 
     /// Return metadata for this directory handle itself (`fstat`).
     pub fn dirMetadata(): Metadata! {
-        const st = std.posix.fstat(_.dir.fd) catch |e| return mapZigFsError(e);
+        const st = try posixFstat(_.dir.handle);
         return PosixStatRaw.fromZigStat(st).toMetadata();
     }
 
     /// Return true if this directory handle points to the filesystem root (`/`).
     pub fn isRootDir(): bool! {
-        const cur = std.posix.fstat(_.dir.fd) catch |e| return mapZigFsError(e);
-        const parent = std.posix.fstatat(_.dir.fd, "..", 0) catch |e| return mapZigFsError(e);
+        const cur = try posixFstat(_.dir.handle);
+        const parent = try posixFstatat(_.dir.handle, "..", 0);
         return cur.dev == parent.dev && cur.ino == parent.ino;
     }
 
@@ -101,18 +219,18 @@ pub struct CapDirHandle {
     }
 }
 
-/// Capability-confined file handle wrapping an open OS file descriptor (`std.fs.File`).
+/// Capability-confined file handle wrapping an open OS file descriptor (`std.Io.File`).
 pub struct CapFileHandle {
-    file: std.fs.File;
+    file: std.Io.File;
     owned: bool = true;
 
-    pub static fn fromStdFile(file: std.fs.File): CapFileHandle {
+    pub static fn fromStdFile(file: std.Io.File): CapFileHandle {
         return .{ .file = file, .owned = true };
     }
 
     pub fn close(*_) {
         if (_.owned) {
-            _.file.close();
+            _.file.close(getIo());
             _.owned = false;
         }
     }
@@ -122,50 +240,50 @@ pub struct CapFileHandle {
     }
 
     pub fn read(*_, buf: []u8): usize! {
-        return _.file.read(buf) catch |e| return mapZigFsError(e);
+        const rc = std.c.read(_.file.handle, buf.ptr, buf.len); if (rc < 0) return mapErrno(rc); return @intCast(rc);
     }
 
     pub fn readAll(*_, allocator: std.mem.Allocator, max_bytes: usize): ([]u8)! {
-        return _.file.readToEndAlloc(allocator, max_bytes) catch |e| return mapZigFsError(e);
+        let out: std.ArrayListUnmanaged(u8) = .empty; errdefer out.deinit(allocator); let tmp: [4096]u8 = undefined; while (true) { const n = try _.read(&tmp); if (n == 0) break; if (out.items.len + n > max_bytes) return CapIoError.IoFailure; try out.appendSlice(allocator, tmp[0..n]); } return out.toOwnedSlice(allocator);
     }
 
     pub fn write(*_, data: []const u8): usize! {
-        return _.file.write(data) catch |e| return mapZigFsError(e);
+        if (data.len == 0) return 0; const rc = std.c.write(_.file.handle, data.ptr, data.len); if (rc < 0) return mapErrno(rc); return @intCast(rc);
     }
 
     pub fn writeAll(*_, data: []const u8): void! {
-        _.file.writeAll(data) catch |e| return mapZigFsError(e);
+        let off: usize = 0; while (off < data.len) { const n = try _.write(data[off..]); if (n == 0) return CapIoError.IoFailure; off += n; }
     }
 
     pub fn seekTo(*_, pos: u64): void! {
-        _.file.seekTo(pos) catch |e| return mapZigFsError(e);
+        const rc = std.c.lseek(_.file.handle, @intCast(pos), std.c.SEEK.SET); if (rc < 0) return mapErrno(rc);
     }
 
     pub fn syncAll(*_): void! {
-        _.file.sync() catch |e| return mapZigFsError(e);
+        const rc = std.c.fsync(_.file.handle); if (rc != 0) return mapErrno(rc);
     }
 
     pub fn setLen(*_, size: u64): void! {
-        _.file.setEndPos(size) catch |e| return mapZigFsError(e);
+        const rc = std.c.ftruncate(_.file.handle, @intCast(size)); if (rc != 0) return mapErrno(rc);
     }
 
     pub fn metadata(): Metadata! {
-        const st = std.posix.fstat(_.file.handle) catch |e| return mapZigFsError(e);
+        const st = try posixFstat(_.file.handle);
         return PosixStatRaw.fromZigStat(st).toMetadata();
     }
 
     pub fn setPermissions(*_, perms: Permissions): void! {
-        std.posix.fchmod(_.file.handle, @intCast(perms.unixMode())) catch |e| return mapZigFsError(e);
+        try posixFchmod(_.file.handle, @intCast(perms.unixMode()));
     }
 
     pub fn tryClone(): CapFileHandle! {
-        const dup_fd = std.posix.dup(_.file.handle) catch |e| return mapZigFsError(e);
+        const dup_fd = try posixDup(_.file.handle);
         return .{ .file = .{ .handle = dup_fd }, .owned = true };
     }
 
     /// Check whether this file descriptor is open for reading and/or writing (`is_file_read_write`).
     pub fn isReadWrite(): struct { read: bool, write: bool }! {
-        const flags = std.posix.fcntl(_.file.handle, std.posix.F.GETFL, 0) catch |e| return mapZigFsError(e);
+        const flags = try posixFcntl(_.file.handle, std.posix.F.GETFL, 0);
         const acc = flags & 0o3;
         return .{
             .read = acc == 0o0 || acc == 0o2,
@@ -213,7 +331,7 @@ pub fn resolvePathBeneathDir(
     let resolver = try ManualResolver.init(allocator, rel_path, follow_final, MAX_SYMLINK_EXPANSIONS);
     defer resolver.deinit();
 
-    let link_buf: [std.fs.max_path_bytes]u8 = undefined;
+    let link_buf: [4096]u8 = undefined;
 
     while (true) {
         const step = try resolver.nextStep();
@@ -233,12 +351,12 @@ pub fn resolvePathBeneathDir(
 
                 if (info.follow_symlink) {
                     // Check if candidate is a symlink using lstat (`AT.SYMLINK_NOFOLLOW`).
-                    const st_opt: std.posix.Stat? = std.posix.fstatat(start_dir.fd(), candidate_rel, std.posix.AT.SYMLINK_NOFOLLOW) catch null;
+                    const st_opt: std.os.linux.Statx? = posixFstatat(start_dir.fd(), candidate_rel, std.posix.AT.SYMLINK_NOFOLLOW) catch null;
                     if (st := st_opt) {
                         const ft = FileType.fromPosixMode(@intCast(st.mode));
                         if (ft.isSymlink()) {
                             allocator.free(info.name);
-                            const target = std.posix.readlinkat(start_dir.fd(), candidate_rel, &link_buf) catch |e| {
+                            const target = posixReadlinkat(start_dir.fd(), candidate_rel, &link_buf) catch |e| {
                                 return mapZigFsError(e);
                             };
                             try resolver.expandSymlink(target);
@@ -285,7 +403,7 @@ pub fn openBeneath(
         @intCast(opts.mode),
     ) catch |e| return mapZigFsError(e);
 
-    return CapFileHandle.fromStdFile(.{ .handle = fd });
+    return CapFileHandle.fromStdFile(.{ .handle = fd, .flags = .{ .nonblocking = false } });
 }
 
 /// Open a subdirectory strictly beneath `start_dir`.
@@ -297,7 +415,7 @@ pub fn openDirBeneath(
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
     defer allocator.free(resolved);
 
-    const d = start_dir.dir.openDir(resolved, .{ .iterate = true }) catch |e| return mapZigFsError(e);
+    const d = start_dir.dir.openDir(getIo(), resolved, .{ .iterate = true }) catch |e| return mapZigFsError(e);
     return CapDirHandle.fromStdDir(d, start_dir.rights);
 }
 
@@ -323,7 +441,7 @@ pub fn createDirBeneath(
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
     defer allocator.free(full_rel);
 
-    std.posix.mkdirat(start_dir.fd(), full_rel, @intCast(opts.unixMode())) catch |e| return mapZigFsError(e);
+    try posixMkdirat(start_dir.fd(), full_rel, @intCast(opts.unixMode()));
 }
 
 /// Remove an empty directory strictly beneath `start_dir`.
@@ -347,7 +465,7 @@ pub fn removeDirBeneath(
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
     defer allocator.free(full_rel);
 
-    std.posix.unlinkat(start_dir.fd(), full_rel, std.posix.AT.REMOVEDIR) catch |e| return mapZigFsError(e);
+    try posixUnlinkat(start_dir.fd(), full_rel, std.posix.AT.REMOVEDIR);
 }
 
 /// Remove a file or symlink strictly beneath `start_dir`.
@@ -371,7 +489,7 @@ pub fn removeFileBeneath(
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
     defer allocator.free(full_rel);
 
-    std.posix.unlinkat(start_dir.fd(), full_rel, 0) catch |e| return mapZigFsError(e);
+    try posixUnlinkat(start_dir.fd(), full_rel, 0);
 }
 
 /// Rename an entry from `old_dir/old_path` to `new_dir/new_path` strictly within capabilities.
@@ -407,7 +525,7 @@ pub fn renameBeneath(
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ new_p, new_t.baseName() });
     defer allocator.free(new_full);
 
-    std.posix.renameat(old_dir.fd(), old_full, new_dir.fd(), new_full) catch |e| return mapZigFsError(e);
+    try posixRenameat(old_dir.fd(), old_full, new_dir.fd(), new_full);
 }
 
 /// Create a symbolic link at `link_path` pointing to `original` (must be relative for capability safety).
@@ -435,7 +553,7 @@ pub fn symlinkBeneath(
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
     defer allocator.free(full_rel);
 
-    std.posix.symlinkat(original, start_dir.fd(), full_rel) catch |e| return mapZigFsError(e);
+    try posixSymlinkat(original, start_dir.fd(), full_rel);
 }
 
 /// Read the raw target of a symbolic link beneath `start_dir` (rejecting absolute targets in `readLink`).
@@ -448,8 +566,8 @@ pub fn readLinkBeneath(
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .no);
     defer allocator.free(resolved);
 
-    let buf: [std.fs.max_path_bytes]u8 = undefined;
-    const target = std.posix.readlinkat(start_dir.fd(), resolved, &buf) catch |e| return mapZigFsError(e);
+    let buf: [4096]u8 = undefined;
+    const target = try posixReadlinkat(start_dir.fd(), resolved, &buf);
     if (!allow_escape_target && isAbsolutePath(target)) {
         return CapIoError.EscapeAttempt;
     }
@@ -480,7 +598,7 @@ pub fn hardLinkBeneath(
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ new_p, new_t.baseName() });
     defer allocator.free(new_full);
 
-    std.posix.linkat(old_dir.fd(), old_res, new_dir.fd(), new_full, 0) catch |e| return mapZigFsError(e);
+    try posixLinkat(old_dir.fd(), old_res, new_dir.fd(), new_full, 0);
 }
 
 /// Stat an entry strictly beneath `start_dir` with explicit symlink follow policy.
@@ -497,7 +615,7 @@ pub fn statBeneath(
     defer allocator.free(resolved);
 
     const flags: u32 = if (follow.shouldFollow()) 0 else std.posix.AT.SYMLINK_NOFOLLOW;
-    const st = std.posix.fstatat(start_dir.fd(), resolved, flags) catch |e| return mapZigFsError(e);
+    const st = try posixFstatat(start_dir.fd(), resolved, flags);
     return PosixStatRaw.fromZigStat(st).toMetadata();
 }
 
@@ -514,7 +632,7 @@ pub fn setPermissionsBeneath(
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
     defer allocator.free(resolved);
 
-    std.posix.fchmodat(start_dir.fd(), resolved, @intCast(perms.unixMode()), 0) catch |e| return mapZigFsError(e);
+    try posixFchmodat(start_dir.fd(), resolved, @intCast(perms.unixMode()), 0);
 }
 
 /// List all entries in a directory strictly beneath `start_dir`.
@@ -533,7 +651,7 @@ pub fn readDirBeneath(
     errdefer result.deinit();
 
     let iter = sub.dir.iterate();
-    while (entry := iter.next() catch |e| return mapZigFsError(e)) {
+    while (entry := iter.next(getIo()) catch |e| return mapZigFsError(e)) {
         const ft: FileType = switch (entry.kind) {
             .file => FileType.file(),
             .directory => FileType.dir(),
@@ -559,7 +677,7 @@ pub fn canonicalizeBeneath(
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
     errdefer allocator.free(resolved);
     // Verify the resolved target actually exists.
-    * = std.posix.fstatat(start_dir.fd(), resolved, 0) catch |e| return mapZigFsError(e);
+    * = try posixFstatat(start_dir.fd(), resolved, 0);
     return resolved;
 }
 
@@ -602,7 +720,7 @@ pub fn removeDirAllBeneath(
     if (std.mem.eql(u8, resolved, ".")) {
         return CapIoError.InvalidInput;
     }
-    start_dir.dir.deleteTree(resolved) catch |e| return mapZigFsError(e);
+    start_dir.dir.deleteTree(getIo(), resolved) catch |e| return mapZigFsError(e);
 }
 
 /// Recursively create directories strictly beneath `start_dir`.
@@ -625,7 +743,7 @@ pub fn createDirAllBeneath(
     while (pos < resolved.len) {
         let next_slash = std.mem.indexOfScalarPos(u8, resolved, pos, '/') orelse resolved.len;
         const prefix = resolved[0..next_slash];
-        std.posix.mkdirat(start_dir.fd(), prefix, @intCast(opts.unixMode())) catch |e| {
+        posixMkdirat(start_dir.fd(), prefix, @intCast(opts.unixMode())) catch |e| {
             if (e != error.PathAlreadyExists) {
                 return mapZigFsError(e);
             }

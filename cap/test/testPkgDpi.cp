@@ -59,8 +59,8 @@ test("dpi: validateScaleFactor", () => {
     expect(validateScaleFactor(2.0)).toBe(true);
     expect(validateScaleFactor(0.0)).toBe(false);
     expect(validateScaleFactor(-1.0)).toBe(false);
-    const inf: f64 = 1.0 / 0.0;
-    const nan: f64 = 0.0 / 0.0;
+    const inf: f64 = std.math.inf(f64);
+    const nan: f64 = std.math.nan(f64);
     expect(validateScaleFactor(inf)).toBe(false);
     expect(validateScaleFactor(nan)).toBe(false);
 });

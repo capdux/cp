@@ -32,7 +32,7 @@ pub struct DomNodeProperties {
     pub nodeValue: string = "";
     pub childNodeCount: u32 = 0;
     pub shadowMode: ShadowTreeMode = ShadowTreeMode.None;
-    pub attributes: std.ArrayListUnmanaged(DomAttribute) = .{},
+    pub attributes: std.ArrayListUnmanaged(DomAttribute) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.attributes.deinit(alloc);
@@ -53,7 +53,7 @@ pub struct DomNodeProperties {
 
     /// Serialize to W3C WebDriver BiDi `script.NodeRemoteValue` JSON.
     pub fn formatBidiNodeJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "{\"type\":\"node\",\"sharedId\":");
         try appendJsonQuoted(alloc, &out, _.sharedId);
@@ -106,7 +106,7 @@ pub fn queryAccessibilityTree(
     nameFilter: string,
     maxCount: usize,
 ): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < nodes.len) {

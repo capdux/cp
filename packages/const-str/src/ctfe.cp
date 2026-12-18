@@ -4,7 +4,7 @@ const std = @import("std");
 import { asciiToLower, asciiToUpper, isAsciiWhitespace, equal, find } from "./bytes.cp";
 
 /// Error returned when a fixed-capacity buffer overflows.
-pub enum FixedBufError {
+pub error FixedBufError {
     BufferOverflow,
 }
 

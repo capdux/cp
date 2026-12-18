@@ -263,7 +263,7 @@ pub fn validateBSONSchema(alloc: std.mem.Allocator, doc: BSONDocument, schema: *
     let arena = std.heap.ArenaAllocator.init(alloc);
     errdefer arena.deinit();
     const a = arena.allocator();
-    let violations: std.ArrayListUnmanaged(SchemaViolation) = .{};
+    let violations: std.ArrayListUnmanaged(SchemaViolation) = .empty;
     try validateValueAt(a, .{ .document = doc }, schema, "", &violations);
     const slice = try violations.toOwnedSlice(a);
     return ValidationReport {

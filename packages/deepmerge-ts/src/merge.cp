@@ -93,7 +93,7 @@ fn mergeRecordsPair(
                 values: &pair,
                 result: result,
             });
-            defer if (nm := &next_meta) nm.deinit(alloc);
+            defer if (next_meta != null) next_meta.?.deinit(alloc);
             const nm_ptr: (*const MetaData)? = if (next_meta != null) &next_meta.? else null;
             const merged = try mergeUnknowns(alloc, &pair, opts, nm_ptr, depth + 1);
             if (merged.action == .skip) {
@@ -109,7 +109,7 @@ fn mergeRecordsPair(
                 values: &single,
                 result: result,
             });
-            defer if (nm := &next_meta) nm.deinit(alloc);
+            defer if (next_meta != null) next_meta.?.deinit(alloc);
             const nm_ptr: (*const MetaData)? = if (next_meta != null) &next_meta.? else null;
             const merged = try mergeUnknowns(alloc, &single, opts, nm_ptr, depth + 1);
             if (merged.action == .skip) {
@@ -129,7 +129,7 @@ fn mergeRecordsPair(
             values: &single,
             result: result,
         });
-        defer if (nm := &next_meta) nm.deinit(alloc);
+        defer if (next_meta != null) next_meta.?.deinit(alloc);
         const nm_ptr: (*const MetaData)? = if (next_meta != null) &next_meta.? else null;
         const merged = try mergeUnknowns(alloc, &single, opts, nm_ptr, depth + 1);
         if (merged.action == .skip) {
@@ -168,7 +168,7 @@ fn mergeRecordsGeneral(
             values: prop_vals.items,
             result: result,
         });
-        defer if (nm := &next_meta) nm.deinit(alloc);
+        defer if (next_meta != null) next_meta.?.deinit(alloc);
         const nm_ptr: (*const MetaData)? = if (next_meta != null) &next_meta.? else null;
         const merged = try mergeUnknowns(alloc, prop_vals.items, opts, nm_ptr, depth + 1);
         if (merged.action == .skip) {

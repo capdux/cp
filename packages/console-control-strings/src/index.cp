@@ -82,7 +82,7 @@ pub fn colorNameToCode(name: []const u8): !u8 {
 }
 
 pub fn color(alloc: std.mem.Allocator, names: []const []const u8): ![]u8 {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
     try buf.appendSlice(alloc, PREFIX);
     for (i of 0..names.len) {

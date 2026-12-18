@@ -27,7 +27,7 @@ test("1. dlv — nested dot-path access and missing path fallback", () => {
     // Null terminal value is returned as .null (NOT replaced by default)
     const v_null = dlv(root, "a.nul", def_val);
     expect(v_null != null).toBe(true);
-    expect(v_null.? == std.json.Value.null).toBe(true);
+    expect(std.meta.activeTag(v_null.?) == .null).toBe(true);
 
     // Traversing THROUGH null returns default fallback
     const v_thru_null = dlv(root, "a.nul.x", def_val);

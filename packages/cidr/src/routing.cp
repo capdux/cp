@@ -9,7 +9,7 @@ import { v4CidrAreSiblings, v6CidrAreSiblings } from "./bitstring.cp";
 /// Decompose an inclusive IPv4 address range `[start..=end]` into the minimal exact
 /// sequence of non-overlapping `Ipv4Cidr` blocks covering `[start..=end]`.
 pub fn ipv4RangeToCidrs(alloc: std.mem.Allocator, start: Ipv4Addr, end: Ipv4Addr) -> CidrError![]Ipv4Cidr {
-    let out: std.ArrayListUnmanaged(Ipv4Cidr) = .{};
+    let out: std.ArrayListUnmanaged(Ipv4Cidr) = .empty;
     errdefer out.deinit(alloc);
 
     let lo: u64 = start.toBits();
@@ -40,7 +40,7 @@ pub fn ipv4RangeToCidrs(alloc: std.mem.Allocator, start: Ipv4Addr, end: Ipv4Addr
 /// Decompose an inclusive IPv6 address range `[start..=end]` into the minimal exact
 /// sequence of non-overlapping `Ipv6Cidr` blocks covering `[start..=end]`.
 pub fn ipv6RangeToCidrs(alloc: std.mem.Allocator, start: Ipv6Addr, end: Ipv6Addr) -> CidrError![]Ipv6Cidr {
-    let out: std.ArrayListUnmanaged(Ipv6Cidr) = .{};
+    let out: std.ArrayListUnmanaged(Ipv6Cidr) = .empty;
     errdefer out.deinit(alloc);
 
     let lo: u128 = start.toBits();
@@ -96,7 +96,7 @@ pub fn aggregateIpv4Cidrs(alloc: std.mem.Allocator, cidrs: []const Ipv4Cidr) -> 
     defer alloc.free(sorted);
     std.mem.sort(Ipv4Cidr, sorted, {}, v4CidrLessThan);
 
-    let stack: std.ArrayListUnmanaged(Ipv4Cidr) = .{};
+    let stack: std.ArrayListUnmanaged(Ipv4Cidr) = .empty;
     errdefer stack.deinit(alloc);
 
     for (c of sorted) {
@@ -126,7 +126,7 @@ pub fn aggregateIpv6Cidrs(alloc: std.mem.Allocator, cidrs: []const Ipv6Cidr) -> 
     defer alloc.free(sorted);
     std.mem.sort(Ipv6Cidr, sorted, {}, v6CidrLessThan);
 
-    let stack: std.ArrayListUnmanaged(Ipv6Cidr) = .{};
+    let stack: std.ArrayListUnmanaged(Ipv6Cidr) = .empty;
     errdefer stack.deinit(alloc);
 
     for (c of sorted) {
@@ -146,7 +146,7 @@ pub fn aggregateIpv6Cidrs(alloc: std.mem.Allocator, cidrs: []const Ipv6Cidr) -> 
 
 /// Subtract `remove` from `base` (`base \ remove`), returning the minimal set of remaining `Ipv4Cidr`s.
 pub fn excludeIpv4Cidr(alloc: std.mem.Allocator, base: Ipv4Cidr, remove: Ipv4Cidr) -> CidrError![]Ipv4Cidr {
-    let out: std.ArrayListUnmanaged(Ipv4Cidr) = .{};
+    let out: std.ArrayListUnmanaged(Ipv4Cidr) = .empty;
     errdefer out.deinit(alloc);
 
     if (!base.overlaps(remove)) {
@@ -177,7 +177,7 @@ pub fn excludeIpv4Cidr(alloc: std.mem.Allocator, base: Ipv4Cidr, remove: Ipv4Cid
 
 /// Subtract `remove` from `base` (`base \ remove`), returning the minimal set of remaining `Ipv6Cidr`s.
 pub fn excludeIpv6Cidr(alloc: std.mem.Allocator, base: Ipv6Cidr, remove: Ipv6Cidr) -> CidrError![]Ipv6Cidr {
-    let out: std.ArrayListUnmanaged(Ipv6Cidr) = .{};
+    let out: std.ArrayListUnmanaged(Ipv6Cidr) = .empty;
     errdefer out.deinit(alloc);
 
     if (!base.overlaps(remove)) {

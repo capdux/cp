@@ -304,7 +304,7 @@ fn isorings(alloc: std.mem.Allocator, values: []const f64, dx: usize, dy: usize,
 
 pub struct Contours {
     dx: usize = 1, dy: usize = 1, smooth_enabled: bool = true,
-    threshold_spec: ThresholdSpec = ThresholdSpec{ .sturges = {} },
+    threshold_spec: ThresholdSpec = ThresholdSpec.sturges,
     pub static fn init(): Contours { return Contours{}; }
     pub fn size(*_, width: usize, height: usize): *Contours { _.dx = width; _.dy = height; return _; }
     pub fn getSize(): [2]usize { return .{ _.dx, _.dy }; }
@@ -312,7 +312,7 @@ pub struct Contours {
     pub fn getSmooth(): bool { return _.smooth_enabled; }
     pub fn thresholdsCount(*_, count: usize): *Contours { _.threshold_spec = ThresholdSpec{ .count = count }; return _; }
     pub fn thresholdsValues(*_, values: []const f64): *Contours { _.threshold_spec = ThresholdSpec{ .explicit = values }; return _; }
-    pub fn thresholdsSturges(*_): *Contours { _.threshold_spec = ThresholdSpec{ .sturges = {} }; return _; }
+    pub fn thresholdsSturges(*_): *Contours { _.threshold_spec = ThresholdSpec.sturges; return _; }
 
     pub fn contour(allocator: std.mem.Allocator, values: []const f64, value: f64): ContourError!ContourMultiPolygon {
         if (std.math.isNan(value)) return ContourError.InvalidValue;
@@ -328,9 +328,9 @@ pub struct Contours {
             if (area(r.points.items) > 0.0) {
                 let poly = Polygon.init();
                 errdefer poly.deinit(allocator);
-                try poly.rings.append(allocator, r.*);
+                try poly.rings.append(allocator, r);
                 try result.coordinates.append(allocator, poly);
-            } else try holes.append(allocator, r.*);
+            } else try holes.append(allocator, r);
         }
         for (hi of 0..holes.items.len) {
             for (pi of 0..result.coordinates.items.len) {

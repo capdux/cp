@@ -60,8 +60,8 @@ pub struct CallFunctionParams {
 pub struct AddPreloadScriptParams {
     pub functionDeclaration: string = "";
     pub sandbox: string = "";
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);
@@ -92,7 +92,7 @@ pub struct RemovePreloadScriptParams {
 /// Validated `script.disown` parameters.
 pub struct DisownParams {
     pub target: ScriptTarget = ScriptTarget{},
-    pub handles: std.ArrayListUnmanaged(string) = .{},
+    pub handles: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.handles.deinit(alloc);

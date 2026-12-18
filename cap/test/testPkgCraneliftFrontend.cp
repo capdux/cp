@@ -135,7 +135,7 @@ test("cranelift-frontend: SSABuilder diamond CFG, trivial phi removal, and undef
     const sum1 = ibm.iadd(x_val, same_val) catch unreachable;
     const sum2 = ibm.iadd(sum1, undef_val) catch unreachable;
     const ret_vals = [sum2];
-    * = ibm.return_(&ret_vals) catch unreachable;
+    * = ibm.return_(ret_vals) catch unreachable;
 
     bx.finalize(TargetFrontendConfig.defaultX86_64()) catch unreachable;
     expect(ctx.isEmpty()).toBe(true);
@@ -209,7 +209,7 @@ test("cranelift-frontend: FunctionBuilder loop sealing, errors, and context reus
     const z3 = ib2.isub(bx.useVar(z) catch unreachable, bx.useVar(x) catch unreachable) catch unreachable;
     bx.defVar(z, z3) catch unreachable;
     const ret_y = [bx.useVar(y) catch unreachable];
-    * = ib2.return_(&ret_y) catch unreachable;
+    * = ib2.return_(ret_y) catch unreachable;
 
     // Loop latch `b3`
     bx.switchToBlock(b3);
@@ -324,7 +324,7 @@ test("cranelift-frontend: Memory helpers (copy, memset, memcmp)", () => {
 
     let ib = bx.ins();
     const r = [eq];
-    * = ib.return_(&r) catch unreachable;
+    * = ib.return_(r) catch unreachable;
 
     bx.finalize(cfg) catch unreachable;
     expect(ctx.isEmpty()).toBe(true);
@@ -371,7 +371,7 @@ test("cranelift-frontend: Safepoints liveness, spilling, reloading, and alias re
     let ib = bx.ins();
     const call_inst = ib.call(callee, &.{}) catch unreachable;
     const ret_vals = [live_ref];
-    * = ib.return_(&ret_vals) catch unreachable;
+    * = ib.return_(ret_vals) catch unreachable;
 
     bx.finalize(cfg) catch unreachable;
 
@@ -438,10 +438,10 @@ test("cranelift-frontend: Safepoints try_call edge splitting", () => {
 
     const norm_args = [BlockArg.fromValue(gc_ref)];
     const exn_args = [BlockArg.fromValue(gc_ref)];
-    const bc_norm = func.dfg.blockCall(normal_ret, &norm_args) catch unreachable;
-    const bc_exn = func.dfg.blockCall(exn_handler, &exn_args) catch unreachable;
+    const bc_norm = func.dfg.blockCall(normal_ret, norm_args) catch unreachable;
+    const bc_exn = func.dfg.blockCall(exn_handler, exn_args) catch unreachable;
     const items = [ExceptionTableItem.defaultHandler(bc_exn)];
-    const et_data = ExceptionTableData.init(sig_ref, bc_norm, &items, alloc) catch unreachable;
+    const et_data = ExceptionTableData.init(sig_ref, bc_norm, items, alloc) catch unreachable;
     const et = bx.createExceptionTable(et_data) catch unreachable;
 
     let ib = bx.ins();
@@ -451,13 +451,13 @@ test("cranelift-frontend: Safepoints try_call edge splitting", () => {
     bx.sealBlock(normal_ret) catch unreachable;
     let ibn = bx.ins();
     const rn = [p_norm];
-    * = ibn.return_(&rn) catch unreachable;
+    * = ibn.return_(rn) catch unreachable;
 
     bx.switchToBlock(exn_handler);
     bx.sealBlock(exn_handler) catch unreachable;
     let ibe = bx.ins();
     const re = [p_exn];
-    * = ibe.return_(&re) catch unreachable;
+    * = ibe.return_(re) catch unreachable;
 
     const blocks_before = func.dfg.numBlocks();
     bx.finalize(cfg) catch unreachable;

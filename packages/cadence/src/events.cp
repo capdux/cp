@@ -78,7 +78,7 @@ pub struct EventFormatter {
             .priority = null,
             .source_type = null,
             .alert_type = null,
-            .tags = .{},
+            .tags = .empty,
         };
     }
 
@@ -125,7 +125,7 @@ pub struct EventFormatter {
     /// Formats the DogStatsD event datagram into an owned byte slice.
     pub fn format(): ![]u8 {
         if (_.title.len == 0) return CadenceError.InvalidInput;
-        let out: std.ArrayList(u8) = .{};
+        let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(_.allocator);
 
         let hdr_buf: [64]u8 = undefined;
@@ -206,7 +206,7 @@ pub struct ServiceCheckFormatter {
             .timestamp = null,
             .hostname = null,
             .note = null,
-            .tags = .{},
+            .tags = .empty,
         };
     }
 
@@ -232,7 +232,7 @@ pub struct ServiceCheckFormatter {
 
     pub fn format(): ![]u8 {
         if (_.name.len == 0) return CadenceError.InvalidInput;
-        let out: std.ArrayList(u8) = .{};
+        let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(_.allocator);
 
         try out.appendSlice(_.allocator, "_sc|");

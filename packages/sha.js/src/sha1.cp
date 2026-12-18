@@ -1,5 +1,7 @@
 // Streaming SHA-1 hasher reusing cap:crypto (parity with npm sha.js/sha1.js)
 const std = @import("std");
+fn writeHex(raw: []const u8, out: []u8): usize { const h = bytesToHex(raw); @memcpy(out[0..h.len], h); return h.len; }
+
 import { sha1Raw as capSha1Raw, bytesToHex } from "cap:crypto";
 import { Encoding, decodeInput, formatDigest, formatDigestHexInto, verifyDigestHex } from "./hash.cp";
 
@@ -77,7 +79,7 @@ pub fn sha1Raw(data: []const u8): [20]u8 {
 pub fn sha1Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const raw = sha1Raw(data);
     const out = try alloc.alloc(u8, 40);
-    * = bytesToHex(raw[0..], out);
+    * = writeHex(raw[0..], out);
     return out;
 }
 

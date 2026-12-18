@@ -183,9 +183,11 @@ pub fn wrapStyle(alloc: std.mem.Allocator, text: []const u8, id: StyleId, enable
 pub fn stripColorsAlloc(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
     if (!hasAnsi(text)) return try alloc.dupe(u8, text);
     let buf = try alloc.alloc(u8, text.len);
-    const n = stripAnsi(text, buf);
-    if (n == text.len) return buf;
-    const trimmed = try alloc.dupe(u8, buf[0..n]);
-    alloc.free(buf);
-    return trimmed;
+    if (stripped := stripAnsi(text, buf)) {
+        if (stripped.len == text.len) return buf;
+        const trimmed = try alloc.dupe(u8, stripped);
+        alloc.free(buf);
+        return trimmed;
+    }
+    return buf;
 }

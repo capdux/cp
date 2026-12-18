@@ -17,13 +17,13 @@ pub struct BidiSubscription {
 }
 
 /// Manages global, context-scoped, and user-context-scoped BiDi event subscriptions (`SubscriptionManager.js`).
-pub class SubscriptionManager {
+pub struct SubscriptionManager {
     pub subscriptions: std.ArrayListUnmanaged(BidiSubscription);
     pub nextPriority: u64;
 
     pub static fn init(): SubscriptionManager {
         return SubscriptionManager{
-            subscriptions: .{},
+            subscriptions: .empty,
             nextPriority: 1,
         };
     }
@@ -134,7 +134,7 @@ pub struct BufferedBidiEvent {
 
 /// EventManager buffers events (e.g., `log.entryAdded`, `browsingContext.contextCreated`) and
 /// dispatches them whenever matching subscriptions are active (`EventManager.js`).
-pub class EventManager {
+pub struct EventManager {
     pub subscriptions: SubscriptionManager;
     pub buffer: std.ArrayListUnmanaged(BufferedBidiEvent);
     pub emittedEvents: std.ArrayListUnmanaged(BufferedBidiEvent);
@@ -143,8 +143,8 @@ pub class EventManager {
     pub static fn init(maxBufferSize: usize): EventManager {
         return EventManager{
             subscriptions: SubscriptionManager.init(),
-            buffer: .{},
-            emittedEvents: .{},
+            buffer: .empty,
+            emittedEvents: .empty,
             maxBufferSize: if (maxBufferSize > 0) maxBufferSize else 100,
         };
     }
@@ -219,7 +219,7 @@ pub struct SessionStatusResult {
 }
 
 /// WebDriver BiDi Session state (`SessionProcessor.js`).
-pub class SessionProcessor {
+pub struct SessionProcessor {
     pub sessionId: string;
     pub acceptInsecureCerts: bool;
     pub browserName: string;

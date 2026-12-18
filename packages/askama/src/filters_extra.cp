@@ -1,7 +1,7 @@
 // askama/src/filters_extra.cp — Extended escapers (XML/CSV/JS), numeric/text formatters, sorting, and template cache.
 // Supplements crates.io/askama@0.16.1 filter & runtime ecosystem.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     AskamaError,
     AskamaResult,
@@ -19,7 +19,7 @@ import { Template, TemplateConfig } from "./template_eval.cp";
 // XML, CSV, and JavaScript Escapers
 // ============================================================================
 
-pub fn escapeXmlInto(out: *Vec<u8>, s: []const u8) {
+pub fn escapeXmlInto(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -40,13 +40,13 @@ pub fn escapeXmlInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn escapeXml(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn escapeXml(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     escapeXmlInto(*out, s);
     return out;
 }
 
-pub fn escapeCsvInto(out: *Vec<u8>, s: []const u8) {
+pub fn escapeCsvInto(out: *CpVec<u8>, s: []const u8) {
     let needs_quotes = false;
     let i: usize = 0;
     while (i < s.len) {
@@ -75,13 +75,13 @@ pub fn escapeCsvInto(out: *Vec<u8>, s: []const u8) {
     out.push('"');
 }
 
-pub fn escapeCsv(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len + 2);
+pub fn escapeCsv(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len + 2);
     escapeCsvInto(*out, s);
     return out;
 }
 
-pub fn escapeJsInto(out: *Vec<u8>, s: []const u8) {
+pub fn escapeJsInto(out: *CpVec<u8>, s: []const u8) {
     const hex = "0123456789abcdef";
     let i: usize = 0;
     while (i < s.len) {
@@ -115,8 +115,8 @@ pub fn escapeJsInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn escapeJs(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn escapeJs(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     escapeJsInto(*out, s);
     return out;
 }
@@ -125,8 +125,8 @@ pub fn escapeJs(s: []const u8): Vec<u8> {
 // Numeric Formatting Filters (Hex, Binary, Octal, Thousands Grouping)
 // ============================================================================
 
-pub fn formatHex(val: u64, uppercase: bool, prefix: bool): Vec<u8> {
-    let out = Vec<u8>.withCapacity(20);
+pub fn formatHex(val: u64, uppercase: bool, prefix: bool): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(20);
     if (prefix) {
         appendStr(*out, "0x");
     }
@@ -151,8 +151,8 @@ pub fn formatHex(val: u64, uppercase: bool, prefix: bool): Vec<u8> {
     return out;
 }
 
-pub fn formatBin(val: u64, prefix: bool): Vec<u8> {
-    let out = Vec<u8>.withCapacity(66);
+pub fn formatBin(val: u64, prefix: bool): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(66);
     if (prefix) {
         appendStr(*out, "0b");
     }
@@ -176,8 +176,8 @@ pub fn formatBin(val: u64, prefix: bool): Vec<u8> {
     return out;
 }
 
-pub fn formatOct(val: u64, prefix: bool): Vec<u8> {
-    let out = Vec<u8>.withCapacity(24);
+pub fn formatOct(val: u64, prefix: bool): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(24);
     if (prefix) {
         appendStr(*out, "0o");
     }
@@ -201,8 +201,8 @@ pub fn formatOct(val: u64, prefix: bool): Vec<u8> {
     return out;
 }
 
-pub fn formatWithCommas(val: i64, sep: u8): Vec<u8> {
-    let raw = Vec<u8>.new();
+pub fn formatWithCommas(val: i64, sep: u8): CpVec<u8> {
+    let raw = CpVec<u8>.new();
     let neg = val < 0;
     if (neg) {
         if (val == -9223372036854775808) {
@@ -213,7 +213,7 @@ pub fn formatWithCommas(val: i64, sep: u8): Vec<u8> {
     } else {
         appendU64(*raw, u64(val));
     }
-    let out = Vec<u8>.withCapacity(raw.len + raw.len / 3 + 2);
+    let out = CpVec<u8>.withCapacity(raw.len + raw.len / 3 + 2);
     if (neg) {
         out.push('-');
     }
@@ -223,7 +223,7 @@ pub fn formatWithCommas(val: i64, sep: u8): Vec<u8> {
         if (i > 0 && ((n - i) % 3) == 0) {
             out.push(sep);
         }
-        out.push(raw.get(i));
+        out.push(raw.at(i));
         i += 1;
     }
     return out;
@@ -233,8 +233,8 @@ pub fn formatWithCommas(val: i64, sep: u8): Vec<u8> {
 // Text Layout Filters (wordwrap, slugify, padLeft, padRight, sortStrs)
 // ============================================================================
 
-pub fn slugify(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn slugify(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     let prev_dash = true;
     let i: usize = 0;
     while (i < s.len) {
@@ -251,11 +251,11 @@ pub fn slugify(s: []const u8): Vec<u8> {
         }
         i += 1;
     }
-    if (out.len > 0 && out.get(out.len - 1) == '-') {
-        let trimmed = Vec<u8>.withCapacity(out.len - 1);
+    if (out.len > 0 && out.at(out.len - 1) == '-') {
+        let trimmed = CpVec<u8>.withCapacity(out.len - 1);
         let j: usize = 0;
         while (j + 1 < out.len) {
-            trimmed.push(out.get(j));
+            trimmed.push(out.at(j));
             j += 1;
         }
         return trimmed;
@@ -263,8 +263,8 @@ pub fn slugify(s: []const u8): Vec<u8> {
     return out;
 }
 
-pub fn wordwrap(s: []const u8, width: usize): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn wordwrap(s: []const u8, width: usize): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     if (width == 0) {
         appendStr(*out, s);
         return out;
@@ -300,8 +300,8 @@ pub fn wordwrap(s: []const u8, width: usize): Vec<u8> {
     return out;
 }
 
-pub fn padLeft(s: []const u8, width: usize, pad_char: u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(if (width > s.len) width else s.len);
+pub fn padLeft(s: []const u8, width: usize, pad_char: u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(if (width > s.len) width else s.len);
     if (s.len < width) {
         let rem = width - s.len;
         while (rem > 0) {
@@ -313,8 +313,8 @@ pub fn padLeft(s: []const u8, width: usize, pad_char: u8): Vec<u8> {
     return out;
 }
 
-pub fn padRight(s: []const u8, width: usize, pad_char: u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(if (width > s.len) width else s.len);
+pub fn padRight(s: []const u8, width: usize, pad_char: u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(if (width > s.len) width else s.len);
     appendStr(*out, s);
     if (s.len < width) {
         let rem = width - s.len;
@@ -350,8 +350,8 @@ fn cmpAsciiStr(a: []const u8, b: []const u8): i32 {
     return 0;
 }
 
-pub fn sortStrs(items: []const []const u8): Vec<[]const u8> {
-    let out = Vec<[]const u8>.withCapacity(items.len);
+pub fn sortStrs(items: []const []const u8): CpVec<[]const u8> {
+    let out = CpVec<[]const u8>.withCapacity(items.len);
     let i: usize = 0;
     while (i < items.len) {
         out.push(items[i]);
@@ -359,10 +359,10 @@ pub fn sortStrs(items: []const []const u8): Vec<[]const u8> {
     }
     let k: usize = 1;
     while (k < out.len) {
-        const key = out.get(k);
+        const key = out.at(k);
         let j = k;
-        while (j > 0 && cmpAsciiStr(out.get(j - 1), key) > 0) {
-            out.set(j, out.get(j - 1));
+        while (j > 0 && cmpAsciiStr(out.at(j - 1), key) > 0) {
+            out.set(j, out.at(j - 1));
             j -= 1;
         }
         out.set(j, key);
@@ -381,10 +381,10 @@ pub struct CachedTemplateEntry {
 }
 
 pub struct TemplateCache {
-    entries: Vec<CachedTemplateEntry> = Vec<CachedTemplateEntry>.new();
+    entries: CpVec<CachedTemplateEntry> = CpVec<CachedTemplateEntry>.new();
 
     pub static fn new(): TemplateCache {
-        return TemplateCache{ entries: Vec<CachedTemplateEntry>.new() };
+        return TemplateCache{ entries: CpVec<CachedTemplateEntry>.new() };
     }
 
     pub fn compileAndInsert(*_, name: []const u8, src: []const u8, cfg: TemplateConfig): AskamaResult<bool> {
@@ -394,7 +394,7 @@ pub struct TemplateCache {
         }
         let i: usize = 0;
         while (i < _.entries.len) {
-            if (strEq(_.entries.get(i).name, name)) {
+            if (strEq(_.entries.at(i).name, name)) {
                 _.entries.set(i, CachedTemplateEntry{ name: name, tpl: res.value });
                 return AskamaResult<bool>.success(true);
             }
@@ -411,7 +411,7 @@ pub struct TemplateCache {
     pub fn contains(name: []const u8): bool {
         let i: usize = 0;
         while (i < _.entries.len) {
-            if (strEq(_.entries.get(i).name, name)) {
+            if (strEq(_.entries.at(i).name, name)) {
                 return true;
             }
             i += 1;
@@ -422,7 +422,7 @@ pub struct TemplateCache {
     pub fn render(name: []const u8, values: *ValuesStore): AskamaResult<ByteBuf> {
         let i: usize = 0;
         while (i < _.entries.len) {
-            const ent = _.entries.get(i);
+            const ent = _.entries.at(i);
             if (strEq(ent.name, name)) {
                 return ent.tpl.render(values);
             }
@@ -437,10 +437,10 @@ pub struct TemplateCache {
 // ============================================================================
 
 pub struct HtmlBuilder {
-    buf: Vec<u8> = Vec<u8>.new();
+    buf: CpVec<u8> = CpVec<u8>.new();
 
     pub static fn new(): HtmlBuilder {
-        return HtmlBuilder{ buf: Vec<u8>.new() };
+        return HtmlBuilder{ buf: CpVec<u8>.new() };
     }
 
     pub fn pushRaw(*_, raw: []const u8) {

@@ -13,7 +13,7 @@ import {
     fold,
 } from "boxcar";
 
-fn makeIndexedValue(_: void, idx: usize) -> usize {
+fn makeIndexedValue(_: u8, idx: usize) -> usize {
     return idx * 10 + 7;
 }
 
@@ -25,7 +25,7 @@ fn cmpUsize(a: usize, b: usize) -> std.math.Order {
     return std.math.order(a, b);
 }
 
-fn isEven(_: void, val: *const usize) -> bool {
+fn isEven(_: u8, val: *const usize) -> bool {
     return (val.* % 2) == 0;
 }
 
@@ -79,8 +79,9 @@ test("boxcar: Vec push, get, pointer stability across buckets, iter, revIter, cl
     const p0 = v.get(0).?;
 
     for (k of 1..500) {
-        const idx = try v.push(k * 2);
-        expect(idx).toBe(k);
+        const ku: usize = @intCast(k);
+        const idx = try v.push(ku * 2);
+        expect(idx).toBe(ku);
     }
 
     // Pointer stability guarantee: p0 is still valid and unchanged!
@@ -114,7 +115,7 @@ test("boxcar: Vec push, get, pointer stability across buckets, iter, revIter, cl
     expect(v.containsValue(246)).toBe(true);
     expect(v.position(246).?).toBe(123);
     expect(binarySearch(usize, &v.raw, 246, cmpUsize).?).toBe(123);
-    expect(v.all({}, isEven)).toBe(true);
+    expect(v.all(@as(u8, 0), isEven)).toBe(true);
     const st = v.stats();
     expect(st.active_count).toBe(500);
     expect(st.allocated_buckets >= 4).toBe(true);
@@ -138,7 +139,7 @@ test("boxcar: pushWith, withCapacity, clear, and concurrent multi-thread push", 
 
     for (k of 0..10) {
         * = k;
-        * = try v.pushWith({}, makeIndexedValue);
+        * = try v.pushWith(@as(u8, 0), makeIndexedValue);
     }
     expect(v.count()).toBe(10);
     expect(v.at(0)).toBe(7);
@@ -157,16 +158,16 @@ test("boxcar: pushWith, withCapacity, clear, and concurrent multi-thread push", 
     defer shared.deinit();
 
     const Worker = struct {
-        fn run(vec: *Vec(usize), base: usize) {
+        static fn run(vec: *Vec(usize), base: usize) {
             for (j of 0..100) {
-                * = vec.push(base + j) catch unreachable;
+                * = vec.push(base + @as(usize, @intCast(j))) catch unreachable;
             }
         }
     };
 
     let threads: [4]std.Thread = undefined;
     for (t of 0..4) {
-        threads[t] = try std.Thread.spawn(.{}, Worker.run, .{ &shared, t * 1000 });
+        threads[t] = try std.Thread.spawn(.{}, Worker.run, .{ &shared, @as(usize, @intCast(t)) * 1000 });
     }
     for (t of 0..4) {
         threads[t].join();

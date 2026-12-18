@@ -69,7 +69,7 @@ pub struct BufferedCapReader {
 
     /// Read until `'\n'` (stripping optional `'\r'`) or EOF; returns null at clean EOF.
     pub fn readLineAlloc(*_, allocator: std.mem.Allocator, max_line: usize): ([]u8)?! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         let saw_any = false;
@@ -348,7 +348,7 @@ pub fn listMatchingEntries(
     rel_path: []const u8,
     pattern: []const u8,
 ): std.ArrayListUnmanaged([]u8)! {
-    let out: std.ArrayListUnmanaged([]u8) = .{};
+    let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {

@@ -40,7 +40,7 @@ pub struct DirManifest {
     pub static fn init(allocator: std.mem.Allocator): DirManifest {
         return .{
             .allocator = allocator,
-            .entries = .{},
+            .entries = .empty,
         };
     }
 
@@ -87,7 +87,7 @@ pub struct DirManifest {
 
     /// Serialize manifest to a line-oriented text format: `<size> <fnv1a_hex> <crc32_hex> <rel_path>\n`.
     pub fn serializeAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         let i: usize = 0;
@@ -148,11 +148,14 @@ pub struct DirManifest {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             const e = _.entries.items[i];
-            const bytes_opt: ([]u8)? = dir.read(e.rel_path) catch |read_err| blk: {
-                if (read_err == CapIoError.NotFound) {
-                    break :blk null;
-                }
-                return read_err;
+            const bytes_opt: ([]u8)? = blk: {
+                const b = dir.read(e.rel_path) catch |read_err| {
+                    if (read_err == CapIoError.NotFound) {
+                        break :blk null;
+                    }
+                    return read_err;
+                };
+                break :blk b;
             };
             if (bytes := bytes_opt) {
                 defer allocator.free(bytes);

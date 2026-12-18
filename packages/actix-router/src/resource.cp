@@ -304,7 +304,7 @@ pub struct ResourceDef {
     /// Whether this resource performs prefix matching.
     is_prefix_val: bool,
     /// Compiled patterns (1 for single pattern, `N` for multi-pattern).
-    compiled: [32]CompiledPattern,
+    compiled: [MAX_PATTERNS]CompiledPattern,
     /// Active number of compiled patterns.
     compiled_count: usize,
     /// Optional heap-owned joined/slash-prefixed string storage.
@@ -319,7 +319,7 @@ pub struct ResourceDef {
             name_val: null,
             patterns_val: pats,
             is_prefix_val: is_prefix,
-            compiled: [CompiledPattern.empty(); 32],
+            compiled: [CompiledPattern.empty(); MAX_PATTERNS],
             compiled_count: 0,
             owned_buf: [0; 1024],
             owned_len: 0,

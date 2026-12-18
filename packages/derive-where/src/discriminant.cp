@@ -1,7 +1,7 @@
 // packages/derive-where/src/discriminant.cp — Enum #[repr(...)] parsing, discriminant evaluation, and optimized comparison codegen
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/trait_/common_ord.rs discriminant logic & src/util.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { DeriveInput, ItemKind, VariantModel } from "./data.cp";
 import { trimAscii, splitTopLevel, startsWith } from "./attr.cp";
 import { CodeBuffer, writeWildcardPattern } from "./codegen_buf.cp";
@@ -228,14 +228,14 @@ pub struct ResolvedDiscriminant {
 /// Table of all resolved enum variant discriminants with duplicate and ordering analysis.
 pub struct DiscriminantTable {
     pub repr: ReprInfo;
-    pub entries: Vec<ResolvedDiscriminant>;
+    pub entries: CpVec<ResolvedDiscriminant>;
     pub has_duplicates: bool;
     pub is_contiguous_zero_based: bool;
     pub all_unit: bool;
 
     pub static fn build(input: DeriveInput): DiscriminantTable {
         const repr = parseReprAttr(input.repr);
-        let entries = Vec<ResolvedDiscriminant>.new();
+        let entries = CpVec<ResolvedDiscriminant>.new();
         let next_val: i64 = 0;
         let has_dup = false;
         let contiguous = true;

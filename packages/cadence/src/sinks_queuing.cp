@@ -192,21 +192,21 @@ pub struct QueuingMetricSink {
         _.queue.deinit();
     }
 
-    fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
+    static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
         unsafe {
             let ptr: *QueuingMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.emit(metric);
         }
     }
 
-    fn vtableFlush(ctx: *anyopaque): CadenceError!void {
+    static fn vtableFlush(ctx: *anyopaque): CadenceError!void {
         unsafe {
             let ptr: *QueuingMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.flush();
         }
     }
 
-    fn vtableStats(ctx: *anyopaque): SinkStats {
+    static fn vtableStats(ctx: *anyopaque): SinkStats {
         unsafe {
             let ptr: *QueuingMetricSink = @ptrCast(@alignCast(ctx));
             return ptr.stats();

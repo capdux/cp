@@ -210,7 +210,7 @@ pub fn cloneValue(arena: std.mem.Allocator, val: BSONValue): !BSONValue {
 
 /// Project only the listed top-level `field_names` from `doc` into a new `BSONDocument` in `arena`.
 pub fn projectFields(arena: std.mem.Allocator, doc: BSONDocument, field_names: []const []const u8): !BSONDocument {
-    let out: std.ArrayListUnmanaged(BSONElement) = .{};
+    let out: std.ArrayListUnmanaged(BSONElement) = .empty;
     for (el of doc.elements) {
         let keep = false;
         for (f of field_names) {
@@ -228,7 +228,7 @@ pub fn projectFields(arena: std.mem.Allocator, doc: BSONDocument, field_names: [
 
 /// Merge `overlay` onto `base` (overlay keys replace matching base keys, new keys are appended).
 pub fn mergeDocuments(arena: std.mem.Allocator, base: BSONDocument, overlay: BSONDocument): !BSONDocument {
-    let out: std.ArrayListUnmanaged(BSONElement) = .{};
+    let out: std.ArrayListUnmanaged(BSONElement) = .empty;
     for (el of base.elements) {
         if (ov := overlay.get(el.key)) {
             try out.append(arena, BSONElement {
@@ -255,7 +255,7 @@ pub fn mergeDocuments(arena: std.mem.Allocator, base: BSONDocument, overlay: BSO
 
 /// Pretty-print a `BSONDocument` into a JavaScript/mongosh-style inspect string.
 pub fn inspectDocument(alloc: std.mem.Allocator, doc: BSONDocument): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try writeInspectDoc(alloc, &out, doc);
     return try out.toOwnedSlice(alloc);

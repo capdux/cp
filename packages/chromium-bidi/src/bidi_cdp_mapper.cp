@@ -19,7 +19,7 @@ pub struct CdpTranslationResult {
 }
 
 /// High-level BiDi-to-CDP command translator (`CommandProcessor.js` + domain processors).
-pub class BidiCdpTranslator {
+pub struct BidiCdpTranslator {
     pub conn: *CdpConnection;
 
     pub static fn init(conn: *CdpConnection): BidiCdpTranslator {
@@ -28,7 +28,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `browsingContext.navigate` -> `Page.navigate`.
     pub fn translateNavigate(*_, alloc: std.mem.Allocator, sessionId: string, frameId: string, url: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"url\":");
         try appendJsonQuoted(alloc, &p, url);
@@ -95,7 +95,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `browsingContext.handleUserPrompt` -> `Page.handleJavaScriptDialog`.
     pub fn translateHandleUserPrompt(*_, alloc: std.mem.Allocator, sessionId: string, accept: bool, userText: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, if (accept) "{\"accept\":true" else "{\"accept\":false");
         if (userText.len > 0) {
@@ -109,7 +109,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `browsingContext.create` -> `Target.createTarget`.
     pub fn translateCreateContext(*_, alloc: std.mem.Allocator, userContextId: string, background: bool): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"url\":\"about:blank\"");
         if (userContextId.len > 0 && !std.mem.eql(u8, userContextId, "default")) {
@@ -130,7 +130,7 @@ pub class BidiCdpTranslator {
             const id = try _.conn.sendCommand(alloc, sessionId, "Page.close", "{}");
             return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
         }
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"targetId\":");
         try appendJsonQuoted(alloc, &p, targetId);
@@ -141,7 +141,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `script.evaluate` -> `Runtime.evaluate`.
     pub fn translateEvaluate(*_, alloc: std.mem.Allocator, sessionId: string, execCtxId: i64, expr: string, awaitPromise: bool, userGesture: bool): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"expression\":");
         try appendJsonQuoted(alloc, &p, expr);
@@ -162,7 +162,7 @@ pub class BidiCdpTranslator {
         let lastId: u64 = 0;
         let i: usize = 0;
         while (i < objectIds.len) {
-            let p: std.ArrayListUnmanaged(u8) = .{};
+            let p: std.ArrayListUnmanaged(u8) = .empty;
             defer p.deinit(alloc);
             try p.appendSlice(alloc, "{\"objectId\":");
             try appendJsonQuoted(alloc, &p, objectIds[i]);
@@ -186,7 +186,7 @@ pub class BidiCdpTranslator {
         headers: []const NetworkHeader,
         body: []const u8,
     ): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"requestId\":");
         try appendJsonQuoted(alloc, &p, fetchId);
@@ -231,7 +231,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `storage.setCookie` -> `Storage.setCookies`.
     pub fn translateSetCookie(*_, alloc: std.mem.Allocator, cookie: BidiCookie): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"cookies\":[{\"name\":");
         try appendJsonQuoted(alloc, &p, cookie.name);
@@ -268,7 +268,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `browser.createUserContext` -> `Target.createBrowserContext`.
     pub fn translateCreateUserContext(*_, alloc: std.mem.Allocator, proxyServer: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.append(alloc, '{');
         if (proxyServer.len > 0) {
@@ -282,7 +282,7 @@ pub class BidiCdpTranslator {
 
     /// Translate `browser.removeUserContext` -> `Target.disposeBrowserContext`.
     pub fn translateRemoveUserContext(*_, alloc: std.mem.Allocator, browserContextId: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, "{\"browserContextId\":");
         try appendJsonQuoted(alloc, &p, browserContextId);

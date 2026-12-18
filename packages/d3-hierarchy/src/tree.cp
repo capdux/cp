@@ -244,7 +244,7 @@ pub struct TreeLayout {
                 const cc = aux[v].child_count;
                 let default_anc = fc;
                 for (j of 0..cc) {
-                    default_anc = _.apportion(h, aux, fc + j, default_anc);
+                    default_anc = _.apportion(h, aux, fc + @as(usize, @intCast(j)), default_anc);
                 }
                 executeShifts(aux, v);
                 const midpoint = 0.5 * (aux[fc].z + aux[fc + cc - 1].z);

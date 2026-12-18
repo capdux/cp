@@ -145,39 +145,35 @@ fn hexDigitVal(b: u8): i32 {
 }
 
 /// Encodes a Unicode scalar value `cp` into `buf` at `*len_out`, returning true on success.
-fn encodeUtf8Scalar(buf: *[512]u8, len_out: *usize, cp: u32): bool {
+fn encodeUtf8Scalar(buf: *[512]u8, cur_len: usize, cp: u32): usize? {
     if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
-        return false;
+        return null;
     }
-    const pos: usize = len_out + 0;
+    const pos: usize = cur_len;
     if (cp <= 0x7F) {
-        if (pos + 1 > 512) { return false; }
+        if (pos + 1 > 512) { return null; }
         buf[pos] = cp as u8;
-        len_out = pos + 1;
-        return true;
+        return pos + 1;
     }
     if (cp <= 0x7FF) {
-        if (pos + 2 > 512) { return false; }
+        if (pos + 2 > 512) { return null; }
         buf[pos] = (0xC0 | (cp >> 6)) as u8;
         buf[pos + 1] = (0x80 | (cp & 0x3F)) as u8;
-        len_out = pos + 2;
-        return true;
+        return pos + 2;
     }
     if (cp <= 0xFFFF) {
-        if (pos + 3 > 512) { return false; }
+        if (pos + 3 > 512) { return null; }
         buf[pos] = (0xE0 | (cp >> 12)) as u8;
         buf[pos + 1] = (0x80 | ((cp >> 6) & 0x3F)) as u8;
         buf[pos + 2] = (0x80 | (cp & 0x3F)) as u8;
-        len_out = pos + 3;
-        return true;
+        return pos + 3;
     }
-    if (pos + 4 > 512) { return false; }
+    if (pos + 4 > 512) { return null; }
     buf[pos] = (0xF0 | (cp >> 18)) as u8;
     buf[pos + 1] = (0x80 | ((cp >> 12) & 0x3F)) as u8;
     buf[pos + 2] = (0x80 | ((cp >> 6) & 0x3F)) as u8;
     buf[pos + 3] = (0x80 | (cp & 0x3F)) as u8;
-    len_out = pos + 4;
-    return true;
+    return pos + 4;
 }
 
 /// Stateful TOML v0.5.0 lexer (mirrors `basic_toml::tokens::Tokenizer`).
@@ -527,7 +523,9 @@ pub struct Tokenizer {
                         cp = (cp << 4) | (hv as u32);
                         d += 1;
                     }
-                    if (!encodeUtf8Scalar(*tok.val_buf, *tok.val_len, cp)) {
+                    if (new_len := encodeUtf8Scalar(*tok.val_buf, tok.val_len, cp)) {
+                        tok.val_len = new_len;
+                    } else {
                         return NextTokenResult.fail(TokenError.invalidEscapeValue(esc_pos, cp));
                     }
                 } else if (multiline && (esc == ' ' || esc == '\t' || esc == '\n')) {

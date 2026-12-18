@@ -236,12 +236,12 @@ pub struct Syntax {
 /// Builder for custom `Syntax` definitions (mirrors `askama_parser::SyntaxBuilder`).
 pub struct SyntaxBuilder {
     pub name: []const u8,
-    pub blockStart: []const u8?,
-    pub blockEnd: []const u8?,
-    pub exprStart: []const u8?,
-    pub exprEnd: []const u8?,
-    pub commentStart: []const u8?,
-    pub commentEnd: []const u8?,
+    pub blockStart: ([]const u8)?,
+    pub blockEnd: ([]const u8)?,
+    pub exprStart: ([]const u8)?,
+    pub exprEnd: ([]const u8)?,
+    pub commentStart: ([]const u8)?,
+    pub commentEnd: ([]const u8)?,
 
     pub static fn init(name: []const u8): SyntaxBuilder {
         return SyntaxBuilder {

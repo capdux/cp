@@ -172,7 +172,7 @@ pub fn compareOp(v1: []const u8, v2: []const u8, operator: CompareOperator) -> !
 }
 
 fn cleanRangeWhitespace(allocator: std.mem.Allocator, range: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < range.len) {
@@ -229,7 +229,7 @@ pub fn satisfies(allocator: std.mem.Allocator, version: []const u8, range: []con
         if (compareSegments(&v, &r) != 0 or comparePrereleaseStrings(vp, rp) == -1) return false;
     }
     let non_zero: usize = 0;
-    for (idx of 0..3) { if (!std.mem.eql(u8, r[idx], "0")) { non_zero = idx + 1; break; } }
+    for (idx of 0..3) { if (!std.mem.eql(u8, r[idx], "0")) { non_zero = @as(usize, @intCast(idx)) + 1; break; } }
     const split_i: usize = if (std.mem.eql(u8, op, "~")) 2 else if (non_zero > 1) non_zero else 1;
     return compareSegments(v[0..split_i], r[0..split_i]) == 0 and compareSegments(v[split_i..3], r[split_i..3]) != -1;
 }

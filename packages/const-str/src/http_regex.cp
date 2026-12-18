@@ -4,7 +4,7 @@ const std = @import("std");
 import { isAsciiAlphanumeric, isAsciiDigit, equal } from "./bytes.cp";
 
 /// Error set for HTTP and Regex compile-time/runtime validators.
-pub enum ValidationError {
+pub error ValidationError {
     EmptyInput,
     InvalidHeaderName,
     InvalidHeaderValue,

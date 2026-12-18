@@ -347,7 +347,7 @@ pub fn mergeKSorted(
 
     const base_cmp = defaultCompare(T);
     const cursor_cmp = struct {
-        pub fn compare(a: Cursor, b: Cursor): Ordering {
+        pub static fn compare(a: Cursor, b: Cursor): Ordering {
             // Reversed so DaryHeapWith acts as a min-heap
             const ord = base_cmp(a.value, b.value);
             if (ord == Ordering.Less) { return Ordering.Greater; }

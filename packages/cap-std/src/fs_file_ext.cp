@@ -63,7 +63,7 @@ pub struct CapFileBufReader {
     }
 
     pub fn readUntilAlloc(*_, allocator: std.mem.Allocator, delim: u8, max_len: usize): ([]u8)?! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         let saw_data = false;

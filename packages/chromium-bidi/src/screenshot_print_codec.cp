@@ -27,7 +27,7 @@ pub struct PageRangeSpan {
 /// Parse W3C WebDriver BiDi `print.pageRanges` string (`"1-3, 5, 8-10"`, `"-3"`, `"5-"`)
 /// clamped to `totalPages`. Returns `null` on invalid range syntax.
 pub fn parsePageRanges(alloc: std.mem.Allocator, raw: string, totalPages: u32): std.ArrayListUnmanaged(PageRangeSpan)?! {
-    let out: std.ArrayListUnmanaged(PageRangeSpan) = .{};
+    let out: std.ArrayListUnmanaged(PageRangeSpan) = .empty;
     errdefer out.deinit(alloc);
 
     const s = trim(raw);

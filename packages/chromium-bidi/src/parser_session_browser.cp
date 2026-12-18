@@ -89,9 +89,9 @@ pub struct SessionNewParams {
 
 /// Validated `session.subscribe` parameters (`session.SubscriptionRequest`).
 pub struct SessionSubscribeParams {
-    pub events: std.ArrayListUnmanaged(string) = .{},
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub events: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.events.deinit(alloc);
@@ -119,9 +119,9 @@ pub struct SessionSubscribeParams {
 
 /// Validated `session.unsubscribe` parameters (`session.UnsubscribeParameters`).
 pub struct SessionUnsubscribeParams {
-    pub subscriptions: std.ArrayListUnmanaged(string) = .{},
-    pub events: std.ArrayListUnmanaged(string) = .{},
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
+    pub subscriptions: std.ArrayListUnmanaged(string) = .empty,
+    pub events: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.subscriptions.deinit(alloc);
@@ -199,7 +199,7 @@ pub struct SetClientWindowStateParams {
 pub struct SetDownloadBehaviorParams {
     pub behavior: DownloadBehaviorKind = DownloadBehaviorKind.Default;
     pub destinationFolder: string = "";
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.userContexts.deinit(alloc);

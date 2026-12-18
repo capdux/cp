@@ -1,5 +1,7 @@
 // Streaming SHA-224 hasher (parity with npm sha.js/sha224.js)
 const std = @import("std");
+fn writeHex(raw: []const u8, out: []u8): usize { const h = bytesToHex(raw); @memcpy(out[0..h.len], h); return h.len; }
+
 import { bytesToHex } from "cap:crypto";
 import { Encoding, decodeInput, formatDigest, formatDigestHexInto, verifyDigestHex } from "./hash.cp";
 
@@ -77,7 +79,7 @@ pub fn sha224Raw(data: []const u8): [28]u8 {
 pub fn sha224Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const raw = sha224Raw(data);
     const out = try alloc.alloc(u8, 56);
-    * = bytesToHex(raw[0..], out);
+    * = writeHex(raw[0..], out);
     return out;
 }
 

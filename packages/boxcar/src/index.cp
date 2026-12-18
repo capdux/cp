@@ -209,7 +209,7 @@ pub fn Vec(comptime T: type) -> type {
         }
 
         /// Return an iterator over `(index, *const T)` pairs.
-        pub fn iter() -> IterT {
+        pub fn iter(*_) -> IterT {
             return IterT.init(&_.raw);
         }
 
@@ -219,16 +219,16 @@ pub fn Vec(comptime T: type) -> type {
         }
 
         /// Return an iterator yielding `*const T` values in index order.
-        pub fn values() -> ValuesT {
+        pub fn values(*_) -> ValuesT {
             return ValuesT.init(&_.raw);
         }
 
         /// Copy all active elements in index order into a newly allocated contiguous slice.
-        pub fn toOwnedSlice(alloc: std.mem.Allocator) -> AllocError![]T {
+        pub fn toOwnedSlice(*_, alloc: std.mem.Allocator) -> AllocError![]T {
             const c = _.count();
             let out = alloc.alloc(T, c) catch return AllocError.OutOfMemory;
             let pos: usize = 0;
-            let it = _.iter();
+            let it = IterT.init(&_.raw);
             while (item := it.next()) {
                 if (pos < out.len) {
                     out[pos] = item.value.*;
@@ -246,12 +246,12 @@ pub fn Vec(comptime T: type) -> type {
         }
 
         /// Return a reverse iterator over `(index, *const T)` pairs.
-        pub fn revIter() -> RevIter(T) {
+        pub fn revIter(*_) -> RevIter(T) {
             return RevIter(T).init(&_.raw);
         }
 
         /// Return an iterator over raw allocated bucket chunks.
-        pub fn bucketChunks() -> BucketChunkIter(T) {
+        pub fn bucketChunks(*_) -> BucketChunkIter(T) {
             return BucketChunkIter(T).init(&_.raw);
         }
 
@@ -281,7 +281,7 @@ pub fn Vec(comptime T: type) -> type {
         /// Count how many active elements satisfy `pred(ctx, ptr)`.
         pub fn countMatching(ctx: anytype, comptime pred: fn (@TypeOf(ctx), *const T) -> bool) -> usize {
             let n: usize = 0;
-            let it = _.iter();
+            let it = IterT.init(&_.raw);
             while (item := it.next()) {
                 if (pred(ctx, item.value)) {
                     n += 1;
@@ -292,7 +292,7 @@ pub fn Vec(comptime T: type) -> type {
 
         /// Return true if any active element satisfies `pred(ctx, ptr)`.
         pub fn any(ctx: anytype, comptime pred: fn (@TypeOf(ctx), *const T) -> bool) -> bool {
-            let it = _.iter();
+            let it = IterT.init(&_.raw);
             while (item := it.next()) {
                 if (pred(ctx, item.value)) {
                     return true;
@@ -303,7 +303,7 @@ pub fn Vec(comptime T: type) -> type {
 
         /// Return true if all active elements satisfy `pred(ctx, ptr)`.
         pub fn all(ctx: anytype, comptime pred: fn (@TypeOf(ctx), *const T) -> bool) -> bool {
-            let it = _.iter();
+            let it = IterT.init(&_.raw);
             while (item := it.next()) {
                 if (!pred(ctx, item.value)) {
                     return false;
@@ -315,7 +315,7 @@ pub fn Vec(comptime T: type) -> type {
         /// Compare element-by-element against a contiguous slice `other`.
         pub fn eqlSlice(other: []const T) -> bool {
             if (_.count() != other.len) return false;
-            let it = _.iter();
+            let it = IterT.init(&_.raw);
             let pos: usize = 0;
             while (item := it.next()) {
                 if (pos >= other.len) return false;

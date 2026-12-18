@@ -3,7 +3,7 @@
 const std = @import("std");
 
 /// UTF-8 decoding/validation error set.
-pub enum Utf8Error {
+pub error Utf8Error {
     InvalidByte,
     UnexpectedEof,
     OverlongEncoding,

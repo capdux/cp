@@ -1,7 +1,7 @@
 // packages/cxx/src/extern_type.cp — ExternType, TypeId, Opaque, and C++/Rust bridge type registry
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/extern_type.rs, src/type_id.rs, src/opaque.rs, src/macros/assert.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { cxxHashBytes } from "./lossy.cp";
 
 /// Extern C++ type passing convention (mirrors `cxx::kind::Trivial` vs `cxx::kind::Opaque`).
@@ -107,11 +107,11 @@ pub struct OpaqueHandle {
 
 /// Registry of `ExternType` declarations in a `#[cxx::bridge]` module.
 pub struct ExternTypeRegistry {
-    pub entries: Vec<ExternTypeEntry>;
+    pub entries: CpVec<ExternTypeEntry>;
 
     pub static fn new(): ExternTypeRegistry {
         return ExternTypeRegistry {
-            entries: Vec<ExternTypeEntry>.new(),
+            entries: CpVec<ExternTypeEntry>.new(),
         };
     }
 

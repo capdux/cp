@@ -1,6 +1,6 @@
 // writer.cp — ISO-BMFF binary box writer backend and error types
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 pub struct OOM {}
 
@@ -18,11 +18,11 @@ pub struct AvifError {
 }
 
 pub struct Writer {
-    pub out: *Vec<u8>,
+    pub out: *CpVec<u8>,
     pub left: usize,
     pub track_left: bool,
 
-    pub static fn new(out: *Vec<u8>) -> Writer {
+    pub static fn new(out: *CpVec<u8>) -> Writer {
         return Writer{ out: out, left: 0, track_left: false };
     }
 

@@ -199,7 +199,7 @@ pub fn elementToNum3072(data: []const u8): Num3072 {
         eng.input(&seed.bytes);
         eng.inputU32Le(@intCast(block_idx));
         const chunk = eng.finalize();
-        @memcpy(expanded[block_idx * 32 .. (block_idx + 1) * 32], &chunk.bytes);
+        @memcpy(expanded[@as(usize, @intCast(block_idx)) * 32 .. (@as(usize, @intCast(block_idx)) + 1) * 32], &chunk.bytes);
     }
     return Num3072.fromBytes(&expanded);
 }

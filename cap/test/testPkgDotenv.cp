@@ -14,7 +14,7 @@ import {
     fromRead,
     getProcessEnv,
     setProcessEnv,
-} from "dotenv";
+} from "../../packages/dotenv/src/index.cp";
 
 const std = @import("std");
 

@@ -30,7 +30,7 @@ pub fn pointerButtonToCdpMask(button: u8): u8 {
 }
 
 /// Multi-click streak detector (tracks double-click / triple-click `clickCount` within 500ms & 4px).
-pub class ClickStreakTracker {
+pub struct ClickStreakTracker {
     pub lastClickTimeMs: u64;
     pub lastX: f64;
     pub lastY: f64;
@@ -115,11 +115,11 @@ pub struct FileDialogRecord {
 }
 
 /// Tracks opened file dialogs per browsing context.
-pub class FileDialogTracker {
+pub struct FileDialogTracker {
     pub dialogs: std.ArrayListUnmanaged(FileDialogRecord);
 
     pub static fn init(): FileDialogTracker {
-        return FileDialogTracker{ dialogs: .{} };
+        return FileDialogTracker{ dialogs: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

@@ -216,7 +216,7 @@ pub struct Fp4 {
             i -= 1;
             res = res.square();
             if (exp.bit(i)) {
-                res = res.mul(_);
+                res = res.mul(_.*);
             }
         }
         return res;

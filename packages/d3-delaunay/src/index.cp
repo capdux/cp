@@ -65,9 +65,9 @@ pub struct Polygon {
 
     pub static fn init(alloc: std.mem.Allocator): Polygon { return Polygon { alloc: alloc, points: .empty }; }
     pub fn deinit(*_) { _.points.deinit(_.alloc); }
-    pub fn moveTo(*_, x: f64, y: f64): void! { try _.points.append(_.alloc, [x, y]); }
+    pub fn moveTo(*_, x: f64, y: f64): void! { const pt: [2]f64 = [x, y]; try _.points.append(_.alloc, pt); }
     pub fn closePath(*_): void! { if (_.points.items.len > 0) try _.points.append(_.alloc, _.points.items[0]); }
-    pub fn lineTo(*_, x: f64, y: f64): void! { try _.points.append(_.alloc, [x, y]); }
+    pub fn lineTo(*_, x: f64, y: f64): void! { const pt: [2]f64 = [x, y]; try _.points.append(_.alloc, pt); }
     pub fn value(): ([]const [2]f64)? { return if (_.points.items.len > 0) _.points.items else null; }
     pub fn toOwnedValue(*_): (([][2]f64)?)! { return if (_.points.items.len == 0) null else try _.points.toOwnedSlice(_.alloc); }
 }
@@ -509,7 +509,10 @@ pub struct Voronoi {
         let x1 = if (flip) x0_in else x1_in; let y1 = if (flip) y0_in else y1_in;
         let c0 = if (flip) c1_in else c0_in; let c1 = if (flip) c0_in else c1_in;
         while (true) {
-            if (c0 == 0 && c1 == 0) return if (flip) [x1, y1, x0, y0] else [x0, y0, x1, y1];
+            if (c0 == 0 && c1 == 0) {
+            const res: [4]f64 = if (flip) [x1, y1, x0, y0] else [x0, y0, x1, y1];
+            return res;
+        }
             if ((c0 & c1) != 0) return null;
             const c = if (c0 != 0) c0 else c1;
             let x: f64 = 0.0; let y: f64 = 0.0;

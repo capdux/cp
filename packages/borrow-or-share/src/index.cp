@@ -66,7 +66,7 @@ export struct CStringBuf {
     buf: [:0]u8,
 
     pub static fn init(alloc: std.mem.Allocator, s: []const u8) -> !CStringBuf {
-        const copy = try alloc.dupeZ(u8, s);
+        const copy = try alloc.dupeSentinel(u8, s, 0);
         return CStringBuf { alloc: alloc, buf: copy };
     }
 
@@ -270,7 +270,7 @@ export fn bos(comptime T: type, value: anytype) -> Ref(T) {
     switch (info) {
         .pointer => |ptr| {
             if (ptr.size == .slice) {
-                if (ptr.is_const) {
+                if (ptr.attrs.@"const") {
                     return Ref(T).shared(value);
                 } else {
                     return Ref(T).borrowed(value);
@@ -279,7 +279,7 @@ export fn bos(comptime T: type, value: anytype) -> Ref(T) {
             if (ptr.size == .one) {
                 const child_info = @typeInfo(ptr.child);
                 if (child_info == .array) {
-                    if (ptr.is_const) {
+                    if (ptr.attrs.@"const") {
                         return Ref(T).shared(value[0..]);
                     } else {
                         return Ref(T).borrowed(value[0..]);

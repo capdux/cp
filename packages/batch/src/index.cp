@@ -62,7 +62,7 @@ pub fn Batch(comptime Ctx: type, comptime T: type): type {
         const Result = BatchResult(T);
 
         alloc: std.mem.Allocator,
-        tasks: std.ArrayListUnmanaged(Task) = .{},
+        tasks: std.ArrayListUnmanaged(Task) = .empty,
         max_concurrency: usize = std.math.maxInt(usize),
         throws_on_err: bool = true,
         progress_cb: (*const fn (Event) void)? = null,

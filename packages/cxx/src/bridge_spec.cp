@@ -1,7 +1,7 @@
 // packages/cxx/src/bridge_spec.cp — #[cxx::bridge] declaration AST, shared structs/enums, and safety validation
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/lib.rs bridge contract & UI safety rules)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { ExternTypeKind, CxxTypeId } from "./extern_type.cp";
 
 /// Language side for an `extern` block inside `#[cxx::bridge]`.
@@ -49,7 +49,7 @@ pub struct BridgeField {
 pub struct SharedStructSpec {
     pub name: string;
     pub namespace: string;
-    pub fields: Vec<BridgeField>;
+    pub fields: CpVec<BridgeField>;
     pub derive_clone: bool;
     pub derive_debug: bool;
     pub derive_partial_eq: bool;
@@ -58,7 +58,7 @@ pub struct SharedStructSpec {
         return SharedStructSpec {
             name: name,
             namespace: namespace,
-            fields: Vec<BridgeField>.new(),
+            fields: CpVec<BridgeField>.new(),
             derive_clone: false,
             derive_debug: false,
             derive_partial_eq: false,
@@ -90,7 +90,7 @@ pub struct SharedEnumSpec {
     pub namespace: string;
     pub repr_cpp: string;
     pub repr_rust: string;
-    pub variants: Vec<SharedEnumVariant>;
+    pub variants: CpVec<SharedEnumVariant>;
 
     pub static fn new(name: string, namespace: string, repr_rust: string, repr_cpp: string): SharedEnumSpec {
         return SharedEnumSpec {
@@ -98,7 +98,7 @@ pub struct SharedEnumSpec {
             namespace: namespace,
             repr_cpp: repr_cpp,
             repr_rust: repr_rust,
-            variants: Vec<SharedEnumVariant>.new(),
+            variants: CpVec<SharedEnumVariant>.new(),
         };
     }
 
@@ -128,7 +128,7 @@ pub struct BridgeFnSpec {
     pub name: string;
     pub namespace: string;
     pub receiver: string;
-    pub params: Vec<BridgeParam>;
+    pub params: CpVec<BridgeParam>;
     pub ret_rust: string;
     pub ret_cpp: string;
     pub is_unsafe: bool;
@@ -140,7 +140,7 @@ pub struct BridgeFnSpec {
             name: name,
             namespace: "",
             receiver: "",
-            params: Vec<BridgeParam>.new(),
+            params: CpVec<BridgeParam>.new(),
             ret_rust: ret_rust,
             ret_cpp: ret_cpp,
             is_unsafe: false,
@@ -195,21 +195,21 @@ pub struct BridgeValidationError {
 pub struct BridgeModule {
     pub module_name: string;
     pub namespace: string;
-    pub includes: Vec<BridgeInclude>;
-    pub shared_structs: Vec<SharedStructSpec>;
-    pub shared_enums: Vec<SharedEnumSpec>;
-    pub extern_types: Vec<BridgeExternType>;
-    pub functions: Vec<BridgeFnSpec>;
+    pub includes: CpVec<BridgeInclude>;
+    pub shared_structs: CpVec<SharedStructSpec>;
+    pub shared_enums: CpVec<SharedEnumSpec>;
+    pub extern_types: CpVec<BridgeExternType>;
+    pub functions: CpVec<BridgeFnSpec>;
 
     pub static fn new(module_name: string, namespace: string): BridgeModule {
         return BridgeModule {
             module_name: module_name,
             namespace: namespace,
-            includes: Vec<BridgeInclude>.new(),
-            shared_structs: Vec<SharedStructSpec>.new(),
-            shared_enums: Vec<SharedEnumSpec>.new(),
-            extern_types: Vec<BridgeExternType>.new(),
-            functions: Vec<BridgeFnSpec>.new(),
+            includes: CpVec<BridgeInclude>.new(),
+            shared_structs: CpVec<SharedStructSpec>.new(),
+            shared_enums: CpVec<SharedEnumSpec>.new(),
+            extern_types: CpVec<BridgeExternType>.new(),
+            functions: CpVec<BridgeFnSpec>.new(),
         };
     }
 
@@ -263,8 +263,8 @@ pub struct BridgeModule {
     }
 
     /// Validates `cxx` bridge invariants (no empty shared structs/enums, no duplicate function names).
-    pub fn validate(): Vec<BridgeValidationError> {
-        let errs = Vec<BridgeValidationError>.new();
+    pub fn validate(): CpVec<BridgeValidationError> {
+        let errs = CpVec<BridgeValidationError>.new();
 
         // Check shared structs have at least one field
         let i: usize = 0;

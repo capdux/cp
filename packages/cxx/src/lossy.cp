@@ -1,7 +1,7 @@
 // packages/cxx/src/lossy.cp — UTF-8 validation, lossy decoding, and FNV-1a hashing
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/lossy.rs, src/fmt.rs, src/hash.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Unicode replacement character U+FFFD encoded in UTF-8 (`EF BF BD`).
 pub const UTF8_REPLACEMENT_0: u8 = 0xEF;
@@ -105,8 +105,8 @@ pub fn firstUtf8ErrorOffset(bytes: []const u8): usize? {
 
 /// Converts arbitrary C++ byte sequences into valid UTF-8, replacing invalid byte runs
 /// with U+FFFD (`\u{FFFD}`), matching upstream `cxx::lossy::display`.
-pub fn toUtf8Lossy(bytes: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(bytes.len);
+pub fn toUtf8Lossy(bytes: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(bytes.len);
     let i: usize = 0;
     while (i < bytes.len) {
         const step = decodeUtf8Step(bytes, i);
@@ -129,8 +129,8 @@ pub fn toUtf8Lossy(bytes: []const u8): Vec<u8> {
 
 /// Escapes `bytes` into a Rust/C++ debug-quoted representation (`"..."` with `\xNN` escapes
 /// for invalid UTF-8 or control characters), matching upstream `cxx::lossy::debug`.
-pub fn formatDebugLossy(bytes: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(bytes.len + 2);
+pub fn formatDebugLossy(bytes: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(bytes.len + 2);
     out.push(34); // '"'
     let i: usize = 0;
     while (i < bytes.len) {

@@ -38,9 +38,9 @@ import { DeserializeOptions, ParsedBSON, deserialize } from "./deserializer.cp";
 /// byte buffer and patches 4-byte little-endian document size headers upon closing.
 pub struct BSONStreamWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = .{},
+    buf: std.ArrayListUnmanaged(u8) = .empty,
     /// Stack of open document/array header byte offsets waiting to be patched.
-    frames: std.ArrayListUnmanaged(usize) = .{},
+    frames: std.ArrayListUnmanaged(usize) = .empty,
     check_keys: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator, check_keys: bool): !BSONStreamWriter {

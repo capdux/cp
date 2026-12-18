@@ -1,6 +1,6 @@
 // cap/test/testPkgAvifSerialize.cp — Tests for avif-serialize package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     Aviffy,
     AvifErrorKind,
@@ -83,7 +83,7 @@ test("avif-serialize: Exif framing detection and input validation", () => {
     expect(looksLikeHeifExifItem(heif_exif)).toBe(true);
 
     // Invalid bit depth
-    let out = Vec<u8>.new();
+    let out = CpVec<u8>.new();
     defer out.deinit();
     const err_depth = serialize(&out, "abc", null, 10, 10, 9);
     expect(err_depth.isErr() && err_depth.kind == AvifErrorKind.InvalidInput).toBe(true);

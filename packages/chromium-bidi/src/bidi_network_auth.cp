@@ -56,13 +56,13 @@ pub struct AuthAttemptRecord {
     pub lastScheme: string = "";
 }
 
-pub class AuthAttemptTracker {
+pub struct AuthAttemptTracker {
     pub records: std.ArrayListUnmanaged(AuthAttemptRecord);
     pub maxAttemptsPerRequest: u32;
 
     pub static fn init(maxAttempts: u32): AuthAttemptTracker {
         return AuthAttemptTracker{
-            records: .{},
+            records: .empty,
             maxAttemptsPerRequest: if (maxAttempts > 0) maxAttempts else 3,
         };
     }

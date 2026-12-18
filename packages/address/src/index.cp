@@ -244,7 +244,7 @@ pub fn collectSystemInterfaces(allocator: std.mem.Allocator): std.ArrayList(Netw
         for (it of ifaces_val.items) {
             if (!it.is_loopback) {
                 primary_name = it.name;
-                primary_mac = it.address.formatBuf(&primary_mac_buf, MacFormat.colon_lower);
+                primary_mac = it.address.formatWithBuf(MacFormat.colon_lower, &primary_mac_buf);
                 break;
             }
         }
@@ -298,7 +298,7 @@ pub fn collectSystemInterfaces(allocator: std.mem.Allocator): std.ArrayList(Netw
             let mac_buf: [17]u8 = undefined;
             let mac_slice: []const u8 = "";
             if (m := readInterfaceMacFromDir(allocator, DEFAULT_SYSFS_NET_DIR, ifname)) {
-                mac_slice = m.formatBuf(&mac_buf, MacFormat.colon_lower);
+                mac_slice = m.formatWithBuf(MacFormat.colon_lower, &mac_buf);
             }
             try list.append(allocator, NetworkInterfaceInfo{
                 name: try allocator.dupe(u8, ifname),
@@ -372,7 +372,7 @@ pub fn mac(allocator: std.mem.Allocator, interface_name: ([]const u8)?): (([]u8)
     if (iface := interface_name) {
         if (m := readInterfaceMacFromDir(allocator, DEFAULT_SYSFS_NET_DIR, iface)) {
             let buf: [17]u8 = undefined;
-            const s = m.formatBuf(&buf, MacFormat.colon_lower);
+            const s = m.formatWithBuf(MacFormat.colon_lower, &buf);
             if (!isIgnoredMac(s)) return try allocator.dupe(u8, s);
         }
     }

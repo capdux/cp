@@ -2,7 +2,7 @@
 // 1:1 port of `crates.io/avif-serialize@0.8.9/src/boxes.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     ColorPrimaries,
     TransferCharacteristics,
@@ -994,7 +994,7 @@ pub struct AvifFile {
     }
 
     /// Serialize `ftyp` and `meta` header boxes into `out`.
-    pub fn writeHeader(*_, out: *Vec<u8>) -> AvifError {
+    pub fn writeHeader(*_, out: *CpVec<u8>) -> AvifError {
         let ispe_opt = _.meta.iprp.ipco.findIspe();
         if (ispe_opt == null) {
             return AvifError.invalidInput("missing width/height");
@@ -1013,7 +1013,7 @@ pub struct AvifFile {
     }
 
     /// Serialize the complete AVIF file (`ftyp` + `meta` + `mdat`) into `out`.
-    pub fn writeToVec(*_, out: *Vec<u8>) -> AvifError {
+    pub fn writeToVec(*_, out: *CpVec<u8>) -> AvifError {
         let expected_size = _.fileSize();
         let initial_len = out.len;
         let hdr_err = _.writeHeader(out);

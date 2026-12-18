@@ -525,14 +525,14 @@ pub struct FunctionBuilder {
         const f = try _.importLibCall3(config, LibCall.Memcpy, config.pointerType(), config.pointerType());
         let ib = _.ins();
         const args = [dest, src, size];
-        * = try ib.call(f, &args);
+        * = try ib.call(f, args);
     }
 
     pub fn callMemmove(*_, config: TargetFrontendConfig, dest: Value, source: Value, size: Value): !void {
         const f = try _.importLibCall3(config, LibCall.Memmove, config.pointerType(), config.pointerType());
         let ib = _.ins();
         const args = [dest, source, size];
-        * = try ib.call(f, &args);
+        * = try ib.call(f, args);
     }
 
     pub fn callMemset(*_, config: TargetFrontendConfig, buffer: Value, ch: Value, size: Value): !void {
@@ -540,14 +540,14 @@ pub struct FunctionBuilder {
         let ib = _.ins();
         const ch32 = try ib.uextend(I32, ch);
         const args = [buffer, ch32, size];
-        * = try ib.call(f, &args);
+        * = try ib.call(f, args);
     }
 
     pub fn callMemcmp(*_, config: TargetFrontendConfig, left: Value, right: Value, size: Value): !Value {
         const f = try _.importLibCall3(config, LibCall.Memcmp, config.pointerType(), I32);
         let ib = _.ins();
         const args = [left, right, size];
-        return _.func.dfg.firstResult(try ib.call(f, &args));
+        return _.func.dfg.firstResult(try ib.call(f, args));
     }
 
     pub fn emitSmallMemoryCopy(

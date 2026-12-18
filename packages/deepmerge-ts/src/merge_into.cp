@@ -99,7 +99,7 @@ fn mergeRecordsIntoSingle(
                     values: &single,
                     result: existing,
                 });
-                defer if (nm := &next_meta) nm.deinit(alloc);
+                defer if (next_meta != null) next_meta.?.deinit(alloc);
                 const nm_ptr: (*const MetaData)? = if (next_meta != null) &next_meta.? else null;
                 try mergeUnknownsInto(alloc, existing, &single, opts, nm_ptr, depth + 1);
             } else {
@@ -154,7 +154,7 @@ fn mergeRecordsIntoGeneral(
                     values: filtered,
                     result: existing,
                 });
-                defer if (nm := &next_meta) nm.deinit(alloc);
+                defer if (next_meta != null) next_meta.?.deinit(alloc);
                 const nm_ptr: (*const MetaData)? = if (next_meta != null) &next_meta.? else null;
                 try mergeUnknownsInto(alloc, existing, filtered, opts, nm_ptr, depth + 1);
             } else {

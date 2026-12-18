@@ -4,10 +4,20 @@
 const std = @import("std");
 import { CadenceError } from "./types.cp";
 
+struct SpinMutex {
+    locked: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    pub fn lock(*_) {
+        while (_.locked.swap(true, .acquire)) { std.atomic.spinLoopHint(); }
+    }
+    pub fn unlock(*_) {
+        _.locked.store(false, .release);
+    }
+}
+
 /// Thread-safe FIFO queue of owned `[]u8` metric byte slices.
 pub struct SyncQueue {
     allocator: std.mem.Allocator,
-    mutex: std.Thread.Mutex,
+    mutex: SpinMutex,
     buf: [][]u8,
     head: usize,
     len: usize,
@@ -27,7 +37,7 @@ pub struct SyncQueue {
         const buf = if (initial_cap > 0) try alloc.alloc([]u8, initial_cap) else try alloc.alloc([]u8, 0);
         return SyncQueue{
             .allocator = alloc,
-            .mutex = .{},
+            .mutex = SpinMutex{},
             .buf = buf,
             .head = 0,
             .len = 0,

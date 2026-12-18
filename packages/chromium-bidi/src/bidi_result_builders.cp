@@ -9,7 +9,7 @@ import { BidiCookie, sameSiteStr } from "./storage_cookies.cp";
 
 /// Build `session.status` result JSON.
 pub fn buildSessionStatusResult(alloc: std.mem.Allocator, ready: bool, message: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, if (ready) "{\"ready\":true,\"message\":" else "{\"ready\":false,\"message\":");
     try appendJsonQuoted(alloc, &out, message);
@@ -26,7 +26,7 @@ pub fn buildSessionNewResult(
     platformName: string,
     acceptInsecureCerts: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"sessionId\":");
     try appendJsonQuoted(alloc, &out, sessionId);
@@ -42,7 +42,7 @@ pub fn buildSessionNewResult(
 
 /// Build `session.subscribe` result JSON (`{"subscription":"<id>"}`).
 pub fn buildSubscribeResult(alloc: std.mem.Allocator, subscriptionId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"subscription\":");
     try appendJsonQuoted(alloc, &out, subscriptionId);
@@ -52,7 +52,7 @@ pub fn buildSubscribeResult(alloc: std.mem.Allocator, subscriptionId: string): [
 
 /// Build `browsingContext.create` result JSON (`{"context":"<id>"}`).
 pub fn buildCreateContextResult(alloc: std.mem.Allocator, contextId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"context\":");
     try appendJsonQuoted(alloc, &out, contextId);
@@ -62,7 +62,7 @@ pub fn buildCreateContextResult(alloc: std.mem.Allocator, contextId: string): []
 
 /// Build `browsingContext.navigate` / `reload` result JSON (`{"navigation":"<id>","url":"<url>"}`).
 pub fn buildNavigateResult(alloc: std.mem.Allocator, navigationId: string, url: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"navigation\":");
     if (navigationId.len > 0) {
@@ -78,7 +78,7 @@ pub fn buildNavigateResult(alloc: std.mem.Allocator, navigationId: string, url: 
 
 /// Build `browsingContext.captureScreenshot` / `print` base64 data result JSON (`{"data":"<b64>"}`).
 pub fn buildBase64DataResult(alloc: std.mem.Allocator, base64Data: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"data\":");
     try appendJsonQuoted(alloc, &out, base64Data);
@@ -88,7 +88,7 @@ pub fn buildBase64DataResult(alloc: std.mem.Allocator, base64Data: string): []u8
 
 /// Build `browser.getUserContexts` result JSON.
 pub fn buildGetUserContextsResult(alloc: std.mem.Allocator, contexts: []const UserContextInfo): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"userContexts\":[");
     let written: usize = 0;
@@ -109,7 +109,7 @@ pub fn buildGetUserContextsResult(alloc: std.mem.Allocator, contexts: []const Us
 
 /// Build `browser.getClientWindows` result JSON.
 pub fn buildGetClientWindowsResult(alloc: std.mem.Allocator, windows: []const ClientWindowInfo): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"clientWindows\":[");
     let i: usize = 0;
@@ -133,7 +133,7 @@ pub fn buildGetClientWindowsResult(alloc: std.mem.Allocator, windows: []const Cl
 
 /// Build `script.getRealms` result JSON.
 pub fn buildGetRealmsResult(alloc: std.mem.Allocator, realms: []const RealmInfo): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"realms\":[");
     let written: usize = 0;
@@ -167,7 +167,7 @@ pub fn buildGetRealmsResult(alloc: std.mem.Allocator, realms: []const RealmInfo)
 
 /// Build `script.addPreloadScript` result JSON (`{"script":"<id>"}`).
 pub fn buildAddPreloadScriptResult(alloc: std.mem.Allocator, scriptId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"script\":");
     try appendJsonQuoted(alloc, &out, scriptId);
@@ -177,7 +177,7 @@ pub fn buildAddPreloadScriptResult(alloc: std.mem.Allocator, scriptId: string): 
 
 /// Build `network.addIntercept` result JSON (`{"intercept":"<id>"}`).
 pub fn buildAddInterceptResult(alloc: std.mem.Allocator, interceptId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"intercept\":");
     try appendJsonQuoted(alloc, &out, interceptId);
@@ -187,7 +187,7 @@ pub fn buildAddInterceptResult(alloc: std.mem.Allocator, interceptId: string): [
 
 /// Build `network.addDataCollector` result JSON (`{"collector":"<id>"}`).
 pub fn buildAddDataCollectorResult(alloc: std.mem.Allocator, collectorId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"collector\":");
     try appendJsonQuoted(alloc, &out, collectorId);
@@ -197,7 +197,7 @@ pub fn buildAddDataCollectorResult(alloc: std.mem.Allocator, collectorId: string
 
 /// Build `storage.getCookies` result JSON.
 pub fn buildGetCookiesResult(alloc: std.mem.Allocator, cookies: []const BidiCookie, userContextId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"cookies\":[");
     let i: usize = 0;
@@ -229,7 +229,7 @@ pub fn buildGetCookiesResult(alloc: std.mem.Allocator, cookies: []const BidiCook
 
 /// Build `webExtension.install` result JSON (`{"extension":"<id>"}`).
 pub fn buildInstallExtensionResult(alloc: std.mem.Allocator, extId: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"extension\":");
     try appendJsonQuoted(alloc, &out, extId);

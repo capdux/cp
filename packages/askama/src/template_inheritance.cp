@@ -1,7 +1,7 @@
 // askama/src/template_inheritance.cp — Template inheritance ({% extends %}, {% block %}, {{ super() }}) and macros.
 // Implements Askama's Jinja2 block override & inheritance resolution on top of TemplateRegistry.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     AskamaError,
     AskamaResult,
@@ -22,20 +22,20 @@ pub struct NamedBlock {
 pub struct ParsedExtends {
     has_extends: bool = false;
     parent_name: []const u8 = "";
-    blocks: Vec<NamedBlock> = Vec<NamedBlock>.new();
+    blocks: CpVec<NamedBlock> = CpVec<NamedBlock>.new();
 
     pub static fn empty(): ParsedExtends {
         return ParsedExtends{
             has_extends: false,
             parent_name: "",
-            blocks: Vec<NamedBlock>.new(),
+            blocks: CpVec<NamedBlock>.new(),
         };
     }
 
     pub fn findBlock(name: []const u8): ([]const u8)? {
         let i: usize = 0;
         while (i < _.blocks.len) {
-            const b = _.blocks.get(i);
+            const b = _.blocks.at(i);
             if (strEq(b.name, name)) {
                 return b.content;
             }
@@ -141,8 +141,8 @@ fn stripQuotes(s: []const u8): []const u8 {
     return s;
 }
 
-fn substituteSuper(child_body: []const u8, parent_body: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(child_body.len + parent_body.len);
+fn substituteSuper(child_body: []const u8, parent_body: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(child_body.len + parent_body.len);
     const marker = "{{ super() }}";
     const marker_tight = "{{super()}}";
     let i: usize = 0;
@@ -161,8 +161,8 @@ fn substituteSuper(child_body: []const u8, parent_body: []const u8): Vec<u8> {
     return out;
 }
 
-pub fn mergeTemplateWithParent(parent_src: []const u8, child_parsed: ParsedExtends): Vec<u8> {
-    let out = Vec<u8>.withCapacity(parent_src.len);
+pub fn mergeTemplateWithParent(parent_src: []const u8, child_parsed: ParsedExtends): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(parent_src.len);
     let i: usize = 0;
     while (i < parent_src.len) {
         if (i + 1 < parent_src.len && parent_src[i] == '{' && parent_src[i + 1] == '%') {
@@ -193,8 +193,8 @@ pub fn mergeTemplateWithParent(parent_src: []const u8, child_parsed: ParsedExten
     return out;
 }
 
-pub fn stripStandaloneBlocks(src: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(src.len);
+pub fn stripStandaloneBlocks(src: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(src.len);
     let i: usize = 0;
     while (i < src.len) {
         if (i + 1 < src.len && src[i] == '{' && src[i + 1] == '%') {
@@ -275,13 +275,13 @@ pub struct InheritanceEngine {
 
 pub struct TemplateMacro {
     name: []const u8 = "";
-    param_names: Vec<[]const u8> = Vec<[]const u8>.new();
+    param_names: CpVec<[]const u8> = CpVec<[]const u8>.new();
     body: []const u8 = "";
 
     pub static fn new(name: []const u8, body: []const u8): TemplateMacro {
         return TemplateMacro{
             name: name,
-            param_names: Vec<[]const u8>.new(),
+            param_names: CpVec<[]const u8>.new(),
             body: body,
         };
     }
@@ -298,7 +298,7 @@ pub struct TemplateMacro {
         }
         let i: usize = 0;
         while (i < count) {
-            store.setStr(_.param_names.get(i), args[i]);
+            store.setStr(_.param_names.at(i), args[i]);
             i += 1;
         }
         return renderTemplateWithConfig(_.body, *store, cfg);
@@ -306,12 +306,12 @@ pub struct TemplateMacro {
 }
 
 pub struct TemplateMacroRegistry {
-    macros: Vec<TemplateMacro> = Vec<TemplateMacro>.new();
+    macros: CpVec<TemplateMacro> = CpVec<TemplateMacro>.new();
     config: TemplateConfig = TemplateConfig.html();
 
     pub static fn new(): TemplateMacroRegistry {
         return TemplateMacroRegistry{
-            macros: Vec<TemplateMacro>.new(),
+            macros: CpVec<TemplateMacro>.new(),
             config: TemplateConfig.html(),
         };
     }
@@ -323,7 +323,7 @@ pub struct TemplateMacroRegistry {
     pub fn register(*_, mac: TemplateMacro) {
         let i: usize = 0;
         while (i < _.macros.len) {
-            if (strEq(_.macros.get(i).name, mac.name)) {
+            if (strEq(_.macros.at(i).name, mac.name)) {
                 _.macros.set(i, mac);
                 return;
             }
@@ -335,7 +335,7 @@ pub struct TemplateMacroRegistry {
     pub fn contains(name: []const u8): bool {
         let i: usize = 0;
         while (i < _.macros.len) {
-            if (strEq(_.macros.get(i).name, name)) {
+            if (strEq(_.macros.at(i).name, name)) {
                 return true;
             }
             i += 1;
@@ -350,7 +350,7 @@ pub struct TemplateMacroRegistry {
     pub fn call(name: []const u8, args: []const []const u8): AskamaResult<ByteBuf> {
         let i: usize = 0;
         while (i < _.macros.len) {
-            const m = _.macros.get(i);
+            const m = _.macros.at(i);
             if (strEq(m.name, name)) {
                 return m.invoke(args, _.config);
             }

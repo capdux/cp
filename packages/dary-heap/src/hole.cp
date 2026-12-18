@@ -144,7 +144,7 @@ pub fn heapHeight(n: usize, d: usize): usize {
 /// Default comparator for numeric/ordered primitive types or structs with a `.cmp(other)` method.
 pub fn defaultCompare(comptime T: type): fn (a: T, b: T) Ordering {
     return struct {
-        pub fn compare(a: T, b: T): Ordering {
+        pub static fn compare(a: T, b: T): Ordering {
             const info = @typeInfo(T);
             if (info == .int || info == .float || info == .comptime_int || info == .comptime_float) {
                 if (a < b) { return Ordering.Less; }

@@ -1,7 +1,7 @@
 // packages/derive-where/src/source_parser.cp — Pure-CP Rust struct/enum/union + #[derive_where(...)] source parser
 // Enables end-to-end macro expansion directly from Rust item source text
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     FieldAttr,
     VariantAttr,
@@ -359,7 +359,7 @@ fn parseEnumVariants(body: string, input: *DeriveInput, errors: *ErrorBag) {
 /// Parses a complete Rust `struct`, `enum`, or `union` declaration annotated with `#[derive_where(...)]`.
 pub fn parseDeriveInputFromSource(source: string, errors: *ErrorBag): DeriveInput {
     let sc = SourceScanner.new(source);
-    let item_attrs = Vec<string>.new();
+    let item_attrs = CpVec<string>.new();
     defer item_attrs.deinit();
     let repr_str: string = "";
 

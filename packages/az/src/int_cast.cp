@@ -32,15 +32,15 @@ pub fn intToIntOverflowing(comptime Dst: type, src: anytype) -> OverflowingResul
 
     // Two's complement bit truncation / sign-or-zero extension gives the exact wrapped value.
     const wrapped: Dst = blk: {
-        if (si.bits == di.bits) {
+        if (comptime si.bits == di.bits) {
             break :blk @bitCast(src);
-        } else if (si.bits > di.bits) {
-            const SameSign = std.meta.Int(si.signedness, di.bits);
+        } else if (comptime si.bits > di.bits) {
+            const SameSign = @Int(si.signedness, di.bits);
             const trunc_val: SameSign = @truncate(src);
             break :blk @bitCast(trunc_val);
         } else {
             // Widen preserving source signedness, then bitcast if signedness differs.
-            const WideSame = std.meta.Int(si.signedness, di.bits);
+            const WideSame = @Int(si.signedness, di.bits);
             const widened: WideSame = @intCast(src);
             break :blk @bitCast(widened);
         }
@@ -48,21 +48,21 @@ pub fn intToIntOverflowing(comptime Dst: type, src: anytype) -> OverflowingResul
 
     // Determine exact mathematical overflow:
     const overflow: bool = blk: {
-        if (si.signedness == di.signedness) {
-            if (si.bits <= di.bits) {
+        if (comptime si.signedness == di.signedness) {
+            if (comptime si.bits <= di.bits) {
                 break :blk false;
             }
             const min_v: Src = @intCast(std.math.minInt(Dst));
             const max_v: Src = @intCast(std.math.maxInt(Dst));
             break :blk src < min_v or src > max_v;
-        } else if (si.signedness == .signed and di.signedness == .unsigned) {
+        } else if (comptime si.signedness == .signed and di.signedness == .unsigned) {
             if (src < 0) break :blk true;
-            if (si.bits - 1 <= di.bits) break :blk false;
+            if (comptime si.bits - 1 <= di.bits) break :blk false;
             const max_v: Src = @intCast(std.math.maxInt(Dst));
             break :blk src > max_v;
         } else {
             // unsigned -> signed
-            if (si.bits < di.bits) break :blk false;
+            if (comptime si.bits < di.bits) break :blk false;
             const max_v: Src = @intCast(std.math.maxInt(Dst));
             break :blk src > max_v;
         }

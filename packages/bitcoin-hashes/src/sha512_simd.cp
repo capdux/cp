@@ -90,7 +90,7 @@ fn padSingleSha512Block(input: []const u8, out: *[SHA512_BLOCK_SIZE]u8) {
 pub fn sha512CompressBlock(state: *[8]u64, block: []const u8) {
     let w: [80]u64 = undefined;
     for (i of 0..16) {
-        w[i] = readBe64(block, i * 8);
+        w[i] = readBe64(block, @as(usize, @intCast(i)) * 8);
     }
     for (i of 16..80) {
         const s0 = rotr64(w[i - 15], 1) ^ rotr64(w[i - 15], 8) ^ (w[i - 15] >> 7);
@@ -139,10 +139,11 @@ pub fn sha512CompressBlock(state: *[8]u64, block: []const u8) {
 pub fn sha512Compress2Way(state: *[8]Vec2u64, blocks: *const [2][SHA512_BLOCK_SIZE]u8) {
     let w: [80]Vec2u64 = undefined;
     for (i of 0..16) {
-        w[i] = [
-            readBe64(&blocks[0], i * 8),
-            readBe64(&blocks[1], i * 8),
+        const tmp: [2]u64 = [
+            readBe64(&blocks[0], @as(usize, @intCast(i)) * 8),
+            readBe64(&blocks[1], @as(usize, @intCast(i)) * 8),
         ];
+        w[i] = tmp;
     }
     const sh7: Shift2u6 = @splat(7);
     const sh6: Shift2u6 = @splat(6);
@@ -208,7 +209,8 @@ pub fn sha512Batch2(inputs: [2][]const u8): [2]Sha512Hash {
     let out: [2]Sha512Hash = undefined;
     for (lane of 0..2) {
         for (i of 0..8) {
-            writeBe64(&out[lane].bytes, i * 8, state[i][lane]);
+            const sv: [2]u64 = state[i];
+            writeBe64(&out[lane].bytes, @as(usize, @intCast(i)) * 8, sv[@as(usize, @intCast(lane))]);
         }
     }
     return out;
@@ -232,7 +234,8 @@ pub fn sha512_256Batch2(inputs: [2][]const u8): [2]Sha512_256Hash {
     let out: [2]Sha512_256Hash = undefined;
     for (lane of 0..2) {
         for (i of 0..4) {
-            writeBe64(&out[lane].bytes, i * 8, state[i][lane]);
+            const sv: [2]u64 = state[i];
+            writeBe64(&out[lane].bytes, @as(usize, @intCast(i)) * 8, sv[@as(usize, @intCast(lane))]);
         }
     }
     return out;
@@ -246,7 +249,7 @@ pub struct Sha512Midstate {
     pub static fn fromState(st: [8]u64, bytes_hashed: u64): Sha512Midstate {
         let out: [SHA512_LEN]u8 = undefined;
         for (i of 0..8) {
-            writeBe64(&out, i * 8, st[i]);
+            writeBe64(&out, @as(usize, @intCast(i)) * 8, st[i]);
         }
         return Sha512Midstate{ .bytes = out, .bytes_hashed = bytes_hashed };
     }

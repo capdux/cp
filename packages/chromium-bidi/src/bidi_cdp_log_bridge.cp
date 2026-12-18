@@ -56,7 +56,7 @@ pub struct CdpLogEntryPayload {
 }
 
 /// Bridge converting CDP `Log.entryAdded` entries into BiDi `BidiLogEntry` & serialized JSON events.
-pub class CdpLogBridge {
+pub struct CdpLogBridge {
     pub totalForwarded: u64;
     pub errorCount: u64;
     pub warnCount: u64;
@@ -126,7 +126,7 @@ pub fn filterLogEntriesByLevel(
     entries: []const BidiLogEntry,
     minLevel: BidiLogLevel,
 ): std.ArrayListUnmanaged(BidiLogEntry)! {
-    let out: std.ArrayListUnmanaged(BidiLogEntry) = .{};
+    let out: std.ArrayListUnmanaged(BidiLogEntry) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < entries.len) {

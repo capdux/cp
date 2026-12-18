@@ -24,7 +24,7 @@ pub struct ParsedCommandCheck {
 }
 
 /// Full WebDriver BiDi protocol parser (`BidiParser` in `src/bidiTab/BidiParser.js`).
-pub class BidiProtocolParser {
+pub struct BidiProtocolParser {
     pub mode: BidiParserMode;
     pub registry: CddlSchemaRegistry;
     pub commandsValidated: u64;

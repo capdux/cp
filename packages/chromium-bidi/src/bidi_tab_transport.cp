@@ -82,7 +82,7 @@ pub struct TransportCounters {
 }
 
 /// Bidirectional in-memory BiDi/CDP transport pipe (`WindowBidiTransport` / `WindowCdpTransport`).
-pub class MemoryBidiTransport {
+pub struct MemoryBidiTransport {
     pub inbound: std.ArrayListUnmanaged([]u8);
     pub outbound: std.ArrayListUnmanaged([]u8);
     pub counters: TransportCounters;
@@ -90,8 +90,8 @@ pub class MemoryBidiTransport {
 
     pub static fn init(): MemoryBidiTransport {
         return MemoryBidiTransport{
-            inbound: .{},
-            outbound: .{},
+            inbound: .empty,
+            outbound: .empty,
             counters: TransportCounters{},
             closed: false,
         };

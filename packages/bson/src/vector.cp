@@ -25,7 +25,7 @@ pub const VectorDType = enum(u8) {
     }
 
     pub fn name(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .int8 => "int8",
             .float32 => "float32",
             .packed_bit => "packed_bit",

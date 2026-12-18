@@ -17,7 +17,7 @@ pub fn buildCdpKeyEventParams(
     modifiers: u8,
     location: u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"type\":");
     try appendJsonQuoted(alloc, &out, eventType);
@@ -53,7 +53,7 @@ pub fn buildCdpMouseEventParams(
     deltaX: f64,
     deltaY: f64,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"type\":");
     try appendJsonQuoted(alloc, &out, eventType);
@@ -93,7 +93,7 @@ pub fn buildCdpTouchEventParams(
 
 /// Build CDP `Input.insertText` params JSON.
 pub fn buildCdpInsertTextParams(alloc: std.mem.Allocator, text: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"text\":");
     try appendJsonQuoted(alloc, &out, text);

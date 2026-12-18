@@ -153,7 +153,7 @@ pub struct Binary {
 /// Mutable growable Binary builder for incremental `put` / `write` operations.
 pub struct BinaryBuilder {
     pub sub_type: u8 = BSON_BINARY_SUBTYPE_DEFAULT,
-    buf: std.ArrayListUnmanaged(u8) = .{},
+    buf: std.ArrayListUnmanaged(u8) = .empty,
 
     pub static fn init(sub_type: u8): BinaryBuilder {
         return BinaryBuilder { sub_type: sub_type };

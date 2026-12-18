@@ -435,7 +435,7 @@ pub struct ReadDir {
     pub static fn init(allocator: std.mem.Allocator): ReadDir {
         return .{
             .allocator = allocator,
-            .entries = .{},
+            .entries = .empty,
             .index = 0,
         };
     }

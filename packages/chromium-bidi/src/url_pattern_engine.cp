@@ -45,7 +45,7 @@ fn charsEqual(a: u8, b: u8, ci: bool): bool {
 
 /// Escape special URLPattern characters (`*`, `?`, `:`, `(`, `)`, `{`, `}`, `\`).
 pub fn escapeUrlPatternChars(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -61,7 +61,7 @@ pub fn escapeUrlPatternChars(alloc: std.mem.Allocator, input: string): []u8! {
 
 /// Unescape backslash-escaped URLPattern characters (`NetworkUtils.js` `unescapeURLPattern`).
 pub fn unescapeUrlPatternChars(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -117,11 +117,11 @@ pub struct CompiledUrlPattern {
 }
 
 /// Collection of `CompiledUrlPattern`s (`urlPatterns` array in `network.addIntercept`).
-pub class UrlPatternMatcherSet {
+pub struct UrlPatternMatcherSet {
     pub patterns: std.ArrayListUnmanaged(CompiledUrlPattern);
 
     pub static fn init(): UrlPatternMatcherSet {
-        return UrlPatternMatcherSet{ patterns: .{} };
+        return UrlPatternMatcherSet{ patterns: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

@@ -62,7 +62,7 @@ pub struct InputSourceState {
     pub y: f64 = 0.0;
     pub pressedButtonsMask: u16 = 0;
     pub modifiersMask: u8 = 0;
-    pub pressedKeys: std.ArrayListUnmanaged(string) = .{},
+    pub pressedKeys: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.pressedKeys.deinit(alloc);
@@ -121,7 +121,7 @@ pub struct DispatchedInputEvent {
 }
 
 /// Per-context InputState & ActionDispatcher (`InputState.js` + `ActionDispatcher.js`).
-pub class InputActionDispatcher {
+pub struct InputActionDispatcher {
     pub contextId: string;
     pub sources: std.ArrayListUnmanaged(InputSourceState);
     pub dispatchedEvents: std.ArrayListUnmanaged(DispatchedInputEvent);
@@ -130,8 +130,8 @@ pub class InputActionDispatcher {
     pub static fn init(contextId: string): InputActionDispatcher {
         return InputActionDispatcher{
             contextId: contextId,
-            sources: .{},
-            dispatchedEvents: .{},
+            sources: .empty,
+            dispatchedEvents: .empty,
             totalTicks: 0,
         };
     }

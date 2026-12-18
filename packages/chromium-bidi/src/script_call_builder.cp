@@ -12,7 +12,7 @@ pub fn buildCallFunctionScript(
     thisArg: LocalValueArg?,
     args: []const LocalValueArg,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     try out.appendSlice(alloc, "(");
@@ -46,7 +46,7 @@ pub fn buildCdpCallFunctionOnParams(
     awaitPromise: bool,
     userGesture: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"functionDeclaration\":");
     try appendJsonQuoted(alloc, &out, functionDeclaration);

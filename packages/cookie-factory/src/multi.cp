@@ -7,7 +7,7 @@ pub fn AllSer(comptime G: type): type {
     return struct {
         values: []const G,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             for (i of 0.._.values.len) {
                 try _.values[i].apply(ctx);
             }
@@ -27,7 +27,7 @@ pub fn SeparatedListSer(comptime Sep: type, comptime G: type): type {
         sep: Sep,
         values: []const G,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             if (_.values.len == 0) return;
             try _.values[0].apply(ctx);
             for (i of 1.._.values.len) {
@@ -53,7 +53,7 @@ pub fn ManyRefSer(comptime E: type, comptime F: type): type {
         items: []const E,
         generator: F,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             for (i of 0.._.items.len) {
                 const ser = _.generator(_.items[i]);
                 try ser.apply(ctx);
@@ -78,7 +78,7 @@ pub fn SeparatedManySer(comptime E: type, comptime Sep: type, comptime F: type):
         sep: Sep,
         generator: F,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             if (_.items.len == 0) return;
             const first = _.generator(_.items[0]);
             try first.apply(ctx);
@@ -112,7 +112,7 @@ pub fn RepeatSer(comptime F: type): type {
         count: usize,
         inner: F,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             for (i of 0.._.count) {
                 * = i;
                 try _.inner.apply(ctx);

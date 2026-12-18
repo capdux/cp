@@ -327,7 +327,7 @@ pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
         defer allocator.free(num_s);
         if (num_s.len > line_w) line_w = num_s.len;
         for (c of 0..12) {
-            const r = try formatRepr(allocator, tokenFieldValue(ln.tokens, c));
+            const r = try formatRepr(allocator, tokenFieldValue(ln.tokens, @as(usize, @intCast(c))));
             defer allocator.free(r);
             if (r.len > widths[c]) widths[c] = r.len;
         }
@@ -364,7 +364,7 @@ pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
         try out.appendSlice(allocator, num_s);
         for (c of 0..12) {
             try out.append(allocator, '|');
-            const r = try formatRepr(allocator, tokenFieldValue(ln.tokens, c));
+            const r = try formatRepr(allocator, tokenFieldValue(ln.tokens, @as(usize, @intCast(c))));
             defer allocator.free(r);
             try appendPadded(allocator, &out, r, widths[c]);
         }

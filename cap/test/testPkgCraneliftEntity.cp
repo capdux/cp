@@ -96,13 +96,15 @@ test("cranelift-entity: PrimaryMap, BoxedSlice, and binary search", () => {
     const bs_miss = map.binarySearchValuesByKey(i64, 25, extractI64, cmpI64);
     expect(!bs_miss.found and bs_miss.key.index() == 2).toBe(true);
 
-    const dj = map.getDisjointMut(2, [b0, b2]);
+    const pair1: [2]Block = [b0, b2];
+    const dj = map.getDisjointMut(2, pair1);
     expect(dj.ok).toBe(true);
     dj.ptrs[0].* = 100;
     dj.ptrs[1].* = 300;
     expect(map.at(b0) == 100 and map.at(b2) == 300).toBe(true);
 
-    const dj_dup = map.getDisjointMut(2, [b1, b1]);
+    const pair2: [2]Block = [b1, b1];
+    const dj_dup = map.getDisjointMut(2, pair2);
     expect(!dj_dup.ok and dj_dup.err_kind == GetDisjointMutError.OverlappingIndices).toBe(true);
 
     let boxed = map.intoBoxedSlice() catch unreachable;

@@ -57,8 +57,8 @@ pub struct SandboxEnv {
     pub static fn init(allocator: std.mem.Allocator): SandboxEnv {
         return .{
             .allocator = allocator,
-            .mounts = .{},
-            .env_vars = .{},
+            .mounts = .empty,
+            .env_vars = .empty,
             .net_pool = CapPool.init(allocator),
             .sys_clock = null,
             .mono_clock = null,

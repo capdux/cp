@@ -423,42 +423,42 @@ pub const IpInet = union(enum) {
     }
 
     pub fn family() -> Family {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => Family.Ipv4,
             .V6 => Family.Ipv6,
         };
     }
 
     pub fn address() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| IpAddr { .V4 = i.address() },
             .V6 => |i| IpAddr { .V6 = i.address() },
         };
     }
 
     pub fn network() -> IpCidr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| IpCidr { .V4 = i.network() },
             .V6 => |i| IpCidr { .V6 = i.network() },
         };
     }
 
     pub fn networkLength() -> u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| i.networkLength(),
             .V6 => |i| i.networkLength(),
         };
     }
 
     pub fn firstAddress() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| IpAddr { .V4 = i.firstAddress() },
             .V6 => |i| IpAddr { .V6 = i.firstAddress() },
         };
     }
 
     pub fn lastAddress() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| IpAddr { .V4 = i.lastAddress() },
             .V6 => |i| IpAddr { .V6 = i.lastAddress() },
         };
@@ -469,14 +469,14 @@ pub const IpInet = union(enum) {
     }
 
     pub fn addresses() -> IpAddressIterator {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| IpAddressIterator { .V4 = i.addresses() },
             .V6 => |i| IpAddressIterator { .V6 = i.addresses() },
         };
     }
 
     pub fn eql(other: IpInet) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |a| switch (other) {
                 .V4 => |b| a.eql(b),
                 .V6 => false,
@@ -489,14 +489,14 @@ pub const IpInet = union(enum) {
     }
 
     pub fn formatBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| i.formatBuf(buf),
             .V6 => |i| i.formatBuf(buf),
         };
     }
 
     pub fn formatAltBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |i| i.formatAltBuf(buf),
             .V6 => |i| i.formatAltBuf(buf),
         };

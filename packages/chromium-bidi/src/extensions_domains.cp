@@ -21,11 +21,11 @@ pub struct PermissionGrant {
     pub userContextId: string = "default";
 }
 
-pub class PermissionsProcessor {
+pub struct PermissionsProcessor {
     pub grants: std.ArrayListUnmanaged(PermissionGrant);
 
     pub static fn init(): PermissionsProcessor {
-        return PermissionsProcessor{ grants: .{} };
+        return PermissionsProcessor{ grants: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -82,14 +82,14 @@ pub struct SimulatedBluetoothPeripheral {
     pub rssi: i16 = -50;
 }
 
-pub class BluetoothProcessor {
+pub struct BluetoothProcessor {
     pub adapterState: BluetoothAdapterState;
     pub peripherals: std.ArrayListUnmanaged(SimulatedBluetoothPeripheral);
 
     pub static fn init(): BluetoothProcessor {
         return BluetoothProcessor{
             adapterState: BluetoothAdapterState.Absent,
-            peripherals: .{},
+            peripherals: .empty,
         };
     }
 
@@ -134,13 +134,13 @@ pub struct InstalledExtension {
     pub uninstalled: bool = false;
 }
 
-pub class WebExtensionProcessor {
+pub struct WebExtensionProcessor {
     pub extensions: std.ArrayListUnmanaged(InstalledExtension);
     pub nextId: u64;
 
     pub static fn init(): WebExtensionProcessor {
         return WebExtensionProcessor{
-            extensions: .{},
+            extensions: .empty,
             nextId: 1,
         };
     }

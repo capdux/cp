@@ -2,6 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/overlap.rs`.
 
 const std = @import("std");
+fn mkVoid() {}
 import { Pos } from "./files.cp";
 import { IsleError, ErrorKind, Span } from "./error.cp";
 import { TermId } from "./sema_types.cp";
@@ -47,13 +48,13 @@ struct OverlapGraph {
         if (!gop_a.found_existing) {
             gop_a.value_ptr.* = std.AutoHashMapUnmanaged(Pos, void).empty;
         }
-        try gop_a.value_ptr.put(alloc, b, {});
+        try gop_a.value_ptr.put(alloc, b, mkVoid());
 
         let gop_b = try _.nodes.getOrPut(alloc, b);
         if (!gop_b.found_existing) {
             gop_b.value_ptr.* = std.AutoHashMapUnmanaged(Pos, void).empty;
         }
-        try gop_b.value_ptr.put(alloc, a, {});
+        try gop_b.value_ptr.put(alloc, a, mkVoid());
     }
 
     fn checkPair(*_, alloc: std.mem.Allocator, a: *const TrieRule, b: *const TrieRule): !void {

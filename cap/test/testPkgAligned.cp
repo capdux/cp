@@ -32,13 +32,14 @@ test("aligned: static alignment guarantees for A1..A64", () => {
     expect(alignmentOf(A32) == 32).toBe(true);
     expect(alignmentOf(A64) == 64).toBe(true);
 
-    const a1 = aligned(A1, [3]u8, [0, 1, 2]);
-    const a2 = aligned(A2, [3]u8, [0, 1, 2]);
-    const a4 = aligned(A4, [3]u8, [0, 1, 2]);
-    const a8 = aligned(A8, [3]u8, [0, 1, 2]);
-    const a16 = aligned(A16, [3]u8, [0, 1, 2]);
-    const a32 = aligned(A32, [3]u8, [0, 1, 2]);
-    const a64 = aligned(A64, [3]u8, [0, 1, 2]);
+    const v3: [3]u8 = [0, 1, 2];
+    const a1 = aligned(A1, [3]u8, v3);
+    const a2 = aligned(A2, [3]u8, v3);
+    const a4 = aligned(A4, [3]u8, v3);
+    const a8 = aligned(A8, [3]u8, v3);
+    const a16 = aligned(A16, [3]u8, v3);
+    const a32 = aligned(A32, [3]u8, v3);
+    const a64 = aligned(A64, [3]u8, v3);
 
     expect(@alignOf(@TypeOf(a1)) == 1).toBe(true);
     expect(@alignOf(@TypeOf(a2)) == 2).toBe(true);
@@ -61,7 +62,8 @@ test("aligned: static alignment guarantees for A1..A64", () => {
 });
 
 test("aligned: range slicing preserves alignment and rejects unaligned starts", () => {
-    const buf = Aligned(A4, [8]u8).init([0, 1, 2, 3, 4, 5, 6, 7]);
+    const v8: [8]u8 = [0, 1, 2, 3, 4, 5, 6, 7];
+    let buf = Aligned(A4, [8]u8).init(v8);
     const s = buf.asAlignedSlice();
     expect(s.len() == 8).toBe(true);
 

@@ -1,7 +1,7 @@
 // packages/cxx/src/cxx_string.cp — Binding to C++ std::string
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/cxx_string.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     isValidUtf8 as checkValidUtf8,
     firstUtf8ErrorOffset,
@@ -37,18 +37,18 @@ pub struct CxxStrResult {
 /// Maintains an owned byte buffer with a trailing NUL byte invariant (`data[len] == 0`)
 /// so C/C++ interop views (`c_str()`) remain valid at all times.
 pub struct CxxString {
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
 
     /// Creates an empty `CxxString` (`""`).
     pub static fn new(): CxxString {
-        let v = Vec<u8>.withCapacity(1);
+        let v = CpVec<u8>.withCapacity(1);
         v.push(0); // trailing NUL terminator
         return CxxString { data: v };
     }
 
     /// Creates a `CxxString` initialized from a UTF-8 string slice.
     pub static fn fromStr(s: string): CxxString {
-        let v = Vec<u8>.withCapacity(s.len + 1);
+        let v = CpVec<u8>.withCapacity(s.len + 1);
         let i: usize = 0;
         while (i < s.len) {
             v.push(s[i]);
@@ -60,7 +60,7 @@ pub struct CxxString {
 
     /// Creates a `CxxString` initialized from arbitrary raw bytes (may contain non-UTF-8 or interior NULs).
     pub static fn fromBytes(bytes: []const u8): CxxString {
-        let v = Vec<u8>.withCapacity(bytes.len + 1);
+        let v = CpVec<u8>.withCapacity(bytes.len + 1);
         let i: usize = 0;
         while (i < bytes.len) {
             v.push(bytes[i]);
@@ -72,7 +72,7 @@ pub struct CxxString {
 
     /// Creates an empty `CxxString` with pre-allocated capacity for `cap` bytes.
     pub static fn withCapacity(cap: usize): CxxString {
-        let v = Vec<u8>.withCapacity(cap + 1);
+        let v = CpVec<u8>.withCapacity(cap + 1);
         v.push(0);
         return CxxString { data: v };
     }
@@ -136,12 +136,12 @@ pub struct CxxString {
 
     /// Converts the contents into valid UTF-8 bytes, replacing invalid sequences with U+FFFD.
     /// Mirrors `CxxString::to_string_lossy(&self)`.
-    pub fn toStringLossy(): Vec<u8> {
+    pub fn toStringLossy(): CpVec<u8> {
         return toUtf8Lossy(_.asBytes());
     }
 
     /// Formats the string as a debug-escaped UTF-8 byte buffer (`"..."`).
-    pub fn toDebugString(): Vec<u8> {
+    pub fn toDebugString(): CpVec<u8> {
         return formatDebugLossy(_.asBytes());
     }
 

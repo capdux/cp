@@ -13,7 +13,7 @@ pub const CDP_ERR_METHOD_NOT_FOUND: i32 = -32601;
 pub const CDP_ERR_SESSION_CLOSED: i32 = -32001;
 
 /// Bounded FIFO ring buffer (`src/utils/Buffer.js`).
-pub class BoundedStringBuffer {
+pub struct BoundedStringBuffer {
     pub capacity: usize;
     pub items: std.ArrayListUnmanaged(string);
     pub evictedCount: u64;
@@ -21,7 +21,7 @@ pub class BoundedStringBuffer {
     pub static fn init(capacity: usize): BoundedStringBuffer {
         return BoundedStringBuffer{
             capacity: if (capacity > 0) capacity else 100,
-            items: .{},
+            items: .empty,
             evictedCount: 0,
         };
     }
@@ -54,7 +54,7 @@ pub enum DeferredState {
     Rejected = 2,
 }
 
-pub class DeferredString {
+pub struct DeferredString {
     pub state: DeferredState;
     pub value: string;
     pub errorMessage: string;
@@ -85,7 +85,7 @@ pub class DeferredString {
 }
 
 /// Monotonic unique ID generator (`src/utils/IdWrapper.js`).
-pub class IdWrapper {
+pub struct IdWrapper {
     pub counter: u64;
 
     pub static fn init(): IdWrapper {
@@ -99,7 +99,7 @@ pub class IdWrapper {
 }
 
 /// Cooperative async mutex state tracker (`src/utils/Mutex.js`).
-pub class CooperativeMutex {
+pub struct CooperativeMutex {
     pub locked: bool;
     pub ownerId: u64;
     pub waiterCount: usize;
@@ -135,14 +135,14 @@ pub class CooperativeMutex {
 }
 
 /// Sequential event processing queue (`src/utils/ProcessingQueue.js`).
-pub class ProcessingQueue {
+pub struct ProcessingQueue {
     pub pending: std.ArrayListUnmanaged(string);
     pub processed: u64;
     pub isProcessing: bool;
 
     pub static fn init(): ProcessingQueue {
         return ProcessingQueue{
-            pending: .{},
+            pending: .empty,
             processed: 0,
             isProcessing: false,
         };
@@ -199,7 +199,7 @@ pub fn countUtf8Codepoints(s: string): usize {
 }
 
 /// Deterministic UUIDv4 generator (`src/utils/uuid.js`).
-pub class UuidGenerator {
+pub struct UuidGenerator {
     pub state: u64;
 
     pub static fn init(seed: u64): UuidGenerator {
@@ -311,13 +311,13 @@ pub struct EmitterListener {
     pub fireCount: u64 = 0;
 }
 
-pub class BidiEventEmitter {
+pub struct BidiEventEmitter {
     pub listeners: std.ArrayListUnmanaged(EmitterListener);
     pub nextId: u64;
 
     pub static fn init(): BidiEventEmitter {
         return BidiEventEmitter{
-            listeners: .{},
+            listeners: .empty,
             nextId: 1,
         };
     }

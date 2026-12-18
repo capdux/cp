@@ -1,7 +1,7 @@
 // askama/src/ascii_str.cp — AsciiChar and AsciiStr compact zero-copy ASCII representation.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/ascii_str.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr, strEq } from "./error.cp";
 
 pub struct AsciiChar {
@@ -109,7 +109,7 @@ pub struct AsciiStr {
         return strEq(_.data, other);
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         appendStr(out, _.data);
     }
 }
@@ -141,7 +141,7 @@ pub struct ShortAscii {
         return _.len == 0;
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         let i: usize = 0;
         while (i < _.len) {
             out.push(_.buf[i]);

@@ -133,7 +133,7 @@ pub fn OctonaryHeapWith(comptime T: type, comptime cmp: fn (a: T, b: T) Ordering
 pub fn reverseCompare(comptime T: type): fn (a: T, b: T) Ordering {
     const base_cmp = defaultCompare(T);
     return struct {
-        pub fn compare(a: T, b: T): Ordering {
+        pub static fn compare(a: T, b: T): Ordering {
             const ord = base_cmp(a, b);
             if (ord == Ordering.Less) { return Ordering.Greater; }
             if (ord == Ordering.Greater) { return Ordering.Less; }

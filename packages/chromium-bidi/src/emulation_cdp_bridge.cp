@@ -13,7 +13,7 @@ pub struct BrandVersion {
 
 /// `emulation.UserAgentClientHintsMetadata` (`webdriver-bidi-ua-client-hints`).
 pub struct ClientHintsMetadata {
-    pub brands: std.ArrayListUnmanaged(BrandVersion) = .{},
+    pub brands: std.ArrayListUnmanaged(BrandVersion) = .empty,
     pub platform: string = "Linux";
     pub platformVersion: string = "6.8.0";
     pub architecture: string = "x86";
@@ -32,7 +32,7 @@ pub struct ClientHintsMetadata {
 
     /// Format as CDP `Emulation.UserAgentMetadata` JSON object.
     pub fn formatCdpJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "{\"brands\":[");
         let i: usize = 0;

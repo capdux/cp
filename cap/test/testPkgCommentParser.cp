@@ -129,5 +129,5 @@ test("comment-parser: inspect and transforms (align, indent, crlf)", () => {
     const out = try stringify(alloc, blocks[0]);
     defer alloc.free(out);
     expect(std.mem.startsWith(u8, out, "  /**\r\n")).toBe(true);
-    expect(std.mem.indexOf(u8, out, "@param   {string} a Short") != null).toBe(true);
+    expect(std.mem.indexOf(u8, out, "@param   {string} a      Short") != null).toBe(true);
 });

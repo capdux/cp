@@ -4,7 +4,7 @@ const std = @import("std");
 import { decodeUtf8Char, encodeUtf8Char } from "./utf8.cp";
 
 /// UTF-16 decoding error set.
-pub enum Utf16Error {
+pub error Utf16Error {
     LoneLeadingSurrogate,
     LoneTrailingSurrogate,
     InvalidCodepoint,

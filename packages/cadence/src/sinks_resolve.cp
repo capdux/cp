@@ -13,15 +13,18 @@ pub const IpAddr = union(enum) {
     v6: [16]u8,
 
     pub static fn localhostV4(): IpAddr {
-        return IpAddr{ .v4 = [127, 0, 0, 1] };
+        const b: [4]u8 = [127, 0, 0, 1];
+        return IpAddr{ .v4 = b };
     }
 
     pub static fn localhostV6(): IpAddr {
-        return IpAddr{ .v6 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] };
+        const b: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        return IpAddr{ .v6 = b };
     }
 
     pub static fn unspecifiedV4(): IpAddr {
-        return IpAddr{ .v4 = [0, 0, 0, 0] };
+        const b: [4]u8 = [0, 0, 0, 0];
+        return IpAddr{ .v4 = b };
     }
 
     pub fn isLoopback(): bool {
@@ -68,7 +71,8 @@ pub const IpAddr = union(enum) {
     pub static fn parseIpv6(s: []const u8): IpAddr? {
         if (s.len < 2) return null;
         if (std.mem.eql(u8, s, "::")) {
-            return IpAddr{ .v6 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+            const b: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            return IpAddr{ .v6 = b };
         }
         if (std.mem.eql(u8, s, "::1")) {
             return IpAddr.localhostV6();

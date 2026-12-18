@@ -1,7 +1,7 @@
 // packages/derive-where/src/attr.cp — Attribute data models and parser for #[derive_where(...)]
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/attr.rs & src/attr/*.rs: crate_, default, field, incomparable, item, skip, variant, zeroize_fqs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     TraitKind,
     SkipGroup,
@@ -228,13 +228,13 @@ pub struct VariantAttr {
 
 /// A single `#[derive_where(Trait1, Trait2; Bound1, Bound2)]` clause on an item.
 pub struct DeriveWhereClause {
-    pub traits: Vec<DeriveTraitSpec>;
-    pub bounds: Vec<CustomBound>;
+    pub traits: CpVec<DeriveTraitSpec>;
+    pub bounds: CpVec<CustomBound>;
 
     pub static fn new(): DeriveWhereClause {
         return DeriveWhereClause {
-            traits: Vec<DeriveTraitSpec>.new(),
-            bounds: Vec<CustomBound>.new(),
+            traits: CpVec<DeriveTraitSpec>.new(),
+            bounds: CpVec<CustomBound>.new(),
         };
     }
 
@@ -255,7 +255,7 @@ pub struct DeriveWhereClause {
 /// Item-level attributes aggregated from all `#[derive_where(...)]` attributes on a struct/enum/union.
 /// Mirrors `src/attr/item.rs`.
 pub struct ItemAttr {
-    pub clauses: Vec<DeriveWhereClause>;
+    pub clauses: CpVec<DeriveWhereClause>;
     pub crate_attr: CrateAttr;
     pub skip_inner: SkipAttr;
     pub incomparable: IncomparableAttr;
@@ -263,7 +263,7 @@ pub struct ItemAttr {
 
     pub static fn new(): ItemAttr {
         return ItemAttr {
-            clauses: Vec<DeriveWhereClause>.new(),
+            clauses: CpVec<DeriveWhereClause>.new(),
             crate_attr: CrateAttr.none(),
             skip_inner: SkipAttr.none(),
             incomparable: IncomparableAttr.off(),
@@ -337,8 +337,8 @@ pub fn findTopLevelByte(s: string, delim: u8): usize? {
 }
 
 /// Splits a string by top-level `delim` (respecting nested parentheses/angles/brackets).
-pub fn splitTopLevel(s: string, delim: u8): Vec<string> {
-    let parts = Vec<string>.new();
+pub fn splitTopLevel(s: string, delim: u8): CpVec<string> {
+    let parts = CpVec<string>.new();
     let start: usize = 0;
     let paren: usize = 0;
     let angle: usize = 0;

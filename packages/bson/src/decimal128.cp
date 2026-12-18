@@ -290,7 +290,7 @@ pub struct Decimal128 {
         const digs = dig_buf[dig_start..];
         const adj_exp: i32 = exponent + @as(i32, @intCast(digs.len)) - 1;
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         if (negative) try out.append(alloc, '-');
 

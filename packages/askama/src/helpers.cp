@@ -1,7 +1,7 @@
 // askama/src/helpers.cp — TemplateLoop, LoopItem, Empty, Concat, and primitive helpers.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/helpers.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr } from "./error.cp";
 
 pub struct LoopItem {
@@ -80,7 +80,7 @@ pub struct Empty {
         return Empty{};
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         * = out;
     }
 }
@@ -93,13 +93,13 @@ pub struct Concat {
         return Concat{ left: left, right: right };
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         appendStr(out, _.left);
         appendStr(out, _.right);
     }
 
-    pub fn toString(): Vec<u8> {
-        let out = Vec<u8>.withCapacity(_.left.len + _.right.len);
+    pub fn toString(): CpVec<u8> {
+        let out = CpVec<u8>.withCapacity(_.left.len + _.right.len);
         _.writeTo(*out);
         return out;
     }

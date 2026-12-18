@@ -106,7 +106,7 @@ pub struct DirLeaseRegistry {
     pub static fn init(allocator: std.mem.Allocator): DirLeaseRegistry {
         return .{
             .allocator = allocator,
-            .active_paths = .{},
+            .active_paths = .empty,
         };
     }
 

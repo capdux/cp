@@ -26,7 +26,7 @@ pub fn bidiPatternToCdpFetchPattern(alloc: std.mem.Allocator, pat: BidiUrlPatter
         };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (pat.protocol.len > 0) {
         try out.appendSlice(alloc, pat.protocol);
@@ -69,11 +69,11 @@ pub struct TargetPreloadHandle {
 }
 
 /// Tracks CDP preload script handles installed across multiple Chromium targets (`PreloadScript.js` + `CdpTarget.js`).
-pub class PreloadTargetRegistry {
+pub struct PreloadTargetRegistry {
     pub handles: std.ArrayListUnmanaged(TargetPreloadHandle);
 
     pub static fn init(): PreloadTargetRegistry {
-        return PreloadTargetRegistry{ handles: .{} };
+        return PreloadTargetRegistry{ handles: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -98,7 +98,7 @@ pub class PreloadTargetRegistry {
 
     /// Collect all active CDP script identifiers for `bidiScriptId` so `Page.removeScriptToEvaluateOnNewDocument` can be sent.
     pub fn removeScriptOnAllTargets(*_, alloc: std.mem.Allocator, bidiScriptId: string): std.ArrayListUnmanaged(TargetPreloadHandle)! {
-        let removed: std.ArrayListUnmanaged(TargetPreloadHandle) = .{};
+        let removed: std.ArrayListUnmanaged(TargetPreloadHandle) = .empty;
         errdefer removed.deinit(alloc);
         let i: usize = 0;
         while (i < _.handles.items.len) {

@@ -54,7 +54,7 @@ pub struct CLruCacheConfig<K, V> {
         return CLruCacheConfig<K, V> {
             capacity: cap,
             reserve: null,
-            weight_fn: zeroWeightFn(K, V),
+            weight_fn: ZeroWeightScale(K, V).weight,
             is_zero_weight: true,
             hash_fn: null,
             eql_fn: null,

@@ -77,12 +77,13 @@ fn padSingleBlock(input: []const u8, out: *[SHA256_BLOCK_SIZE]u8) {
 pub fn sha256Compress4Way(state: *[8]Vec4, blocks: *const [4][SHA256_BLOCK_SIZE]u8) {
     let w: [64]Vec4 = undefined;
     for (i of 0..16) {
-        w[i] = [
-            loadBe32(&blocks[0], i * 4),
-            loadBe32(&blocks[1], i * 4),
-            loadBe32(&blocks[2], i * 4),
-            loadBe32(&blocks[3], i * 4),
+        const tmp: [4]u32 = [
+            loadBe32(&blocks[0], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[1], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[2], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[3], @as(usize, @intCast(i)) * 4),
         ];
+        w[i] = tmp;
     }
     const sh3_4: Shift4 = @splat(3);
     const sh10_4: Shift4 = @splat(10);
@@ -134,16 +135,17 @@ pub fn sha256Compress4Way(state: *[8]Vec4, blocks: *const [4][SHA256_BLOCK_SIZE]
 pub fn sha256Compress8Way(state: *[8]Vec8, blocks: *const [8][SHA256_BLOCK_SIZE]u8) {
     let w: [64]Vec8 = undefined;
     for (i of 0..16) {
-        w[i] = [
-            loadBe32(&blocks[0], i * 4),
-            loadBe32(&blocks[1], i * 4),
-            loadBe32(&blocks[2], i * 4),
-            loadBe32(&blocks[3], i * 4),
-            loadBe32(&blocks[4], i * 4),
-            loadBe32(&blocks[5], i * 4),
-            loadBe32(&blocks[6], i * 4),
-            loadBe32(&blocks[7], i * 4),
+        const tmp: [8]u32 = [
+            loadBe32(&blocks[0], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[1], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[2], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[3], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[4], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[5], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[6], @as(usize, @intCast(i)) * 4),
+            loadBe32(&blocks[7], @as(usize, @intCast(i)) * 4),
         ];
+        w[i] = tmp;
     }
     const sh3_8: Shift8 = @splat(3);
     const sh10_8: Shift8 = @splat(10);
@@ -220,7 +222,8 @@ pub fn sha256Batch4(inputs: [4][]const u8): [4]Sha256Hash {
     let out: [4]Sha256Hash = undefined;
     for (lane of 0..4) {
         for (i of 0..8) {
-            storeBe32(&out[lane].bytes, i * 4, state[i][lane]);
+            const sv: [4]u32 = state[i];
+            storeBe32(&out[lane].bytes, @as(usize, @intCast(i)) * 4, sv[@as(usize, @intCast(lane))]);
         }
     }
     return out;
@@ -272,7 +275,8 @@ pub fn sha256Batch8(inputs: [8][]const u8): [8]Sha256Hash {
     let out: [8]Sha256Hash = undefined;
     for (lane of 0..8) {
         for (i of 0..8) {
-            storeBe32(&out[lane].bytes, i * 4, state[i][lane]);
+            const sv: [8]u32 = state[i];
+            storeBe32(&out[lane].bytes, @as(usize, @intCast(i)) * 4, sv[@as(usize, @intCast(lane))]);
         }
     }
     return out;
@@ -324,7 +328,8 @@ pub fn merkleParentBatch4(lefts: [4]Sha256dHash, rights: [4]Sha256dHash): [4]Sha
     let first: [4][32]u8 = undefined;
     for (lane of 0..4) {
         for (i of 0..8) {
-            storeBe32(&first[lane], i * 4, state[i][lane]);
+            const sv: [4]u32 = state[i];
+            storeBe32(&first[lane], @as(usize, @intCast(i)) * 4, sv[@as(usize, @intCast(lane))]);
         }
     }
 

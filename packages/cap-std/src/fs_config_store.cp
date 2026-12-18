@@ -26,7 +26,7 @@ pub struct CapConfigDoc {
     pub static fn init(allocator: std.mem.Allocator): CapConfigDoc {
         return .{
             .allocator = allocator,
-            .entries = .{},
+            .entries = .empty,
         };
     }
 
@@ -162,7 +162,7 @@ pub struct CapConfigDoc {
 
     /// Serialize this document back into INI text format.
     pub fn serializeAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         let last_section: []const u8 = "";

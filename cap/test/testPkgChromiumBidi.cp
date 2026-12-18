@@ -110,7 +110,7 @@ import {
     isSchemefulSameSite,
 } from "../../packages/chromium-bidi/src/index.cp";
 
-test("chromium-bidi protocol errors, schema, ACL, and URL utilities") {
+test("chromium-bidi protocol errors, schema, ACL, and URL utilities", () => {
     const alloc = std.heap.page_allocator;
     expect_eq(VERSION, "161.0.8208-0");
     expect_eq(errorCodeStr(ErrorCode.NoSuchFrame), "no such frame");
@@ -141,9 +141,9 @@ test("chromium-bidi protocol errors, schema, ACL, and URL utilities") {
     const wsRoute = parseBidiWsPath("/session/abc-123");
     expect_eq(wsRoute.isSessionEndpoint, true);
     expect_eq(wsRoute.sessionId, "abc-123");
-}
+});
 
-test("chromium-bidi browsingContext tree, navigation tracker, history, print, and locators") {
+test("chromium-bidi browsingContext tree, navigation tracker, history, print, and locators", () => {
     const alloc = std.heap.page_allocator;
     let storage = BrowsingContextStorage.init();
     defer storage.deinit(alloc);
@@ -158,7 +158,9 @@ test("chromium-bidi browsingContext tree, navigation tracker, history, print, an
     let subs = SubscriptionManager.init();
     defer subs.deinit(alloc);
     try subs.subscribe(alloc, "sub1", "network", "top1", "");
-    expect_eq(isEventSubscribedInTree(subs, storage, "network.beforeRequestSent", "frame1"), true);
+    let subs_ptr = *subs;
+    let storage_ptr = *storage;
+    expect_eq(isEventSubscribedInTree(subs_ptr, storage_ptr, "network.beforeRequestSent", "frame1"), true);
 
     let nav = NavigationTracker.init("top1", "about:blank");
     defer nav.deinit(alloc);
@@ -179,16 +181,16 @@ test("chromium-bidi browsingContext tree, navigation tracker, history, print, an
     expect_eq(ranges.items.len, 2);
     expect_eq(ranges.items[0].endPage, 3);
 
-    let nodes: std.ArrayListUnmanaged(DomNodeSnapshot) = .{};
+    let nodes: std.ArrayListUnmanaged(DomNodeSnapshot) = .empty;
     defer nodes.deinit(alloc);
     try nodes.append(alloc, DomNodeSnapshot{ sharedId: "f.1.d.1.e.10", tagName: "button", idAttr: "submit", innerText: "Save" });
     let found = try locateMatchingNodes(alloc, nodes.items, NodeLocator{ kind: LocatorKind.Css, value: "#submit" }, 5);
     defer found.deinit(alloc);
     expect_eq(found.items.len, 1);
     expect_eq(found.items[0], "f.1.d.1.e.10");
-}
+});
 
-test("chromium-bidi script, network FSM, data store, cookies, input, and bluetooth GATT") {
+test("chromium-bidi script, network FSM, data store, cookies, input, and bluetooth GATT", () => {
     const alloc = std.heap.page_allocator;
 
     const sid = parseSharedId("f.ABC.d.DEF.e.42");
@@ -248,9 +250,9 @@ test("chromium-bidi script, network FSM, data store, cookies, input, and bluetoo
     defer gatt.deinit(alloc);
     try gatt.addService(alloc, "AA:BB:CC:DD:EE:FF", "0000180d-0000-1000-8000-00805f9b34fb");
     expect_eq(gatt.activeServiceCount("AA:BB:CC:DD:EE:FF"), 1);
-}
+});
 
-test("chromium-bidi BidiMapper end-to-end command dispatch, MockCdpBrowser, and capabilities") {
+test("chromium-bidi BidiMapper end-to-end command dispatch, MockCdpBrowser, and capabilities", () => {
     const alloc = std.heap.page_allocator;
     let mapper = try BidiMapper.init(alloc, "sess-1", true);
     defer mapper.deinit(alloc);
@@ -263,7 +265,8 @@ test("chromium-bidi BidiMapper end-to-end command dispatch, MockCdpBrowser, and 
     const navCdpId = (try mapper.navigateContext(alloc, "page-1", "https://chromium.org", "loader-1")).?;
     let mockBrowser = MockCdpBrowser.init();
     defer mockBrowser.deinit(alloc);
-    expect_eq(try mockBrowser.processAllSent(alloc, &mapper.server.cdpConn), 1);
+    const processed = try mockBrowser.processAllSent(alloc, *mapper.server.cdpConn);
+    expect_eq(processed, 1);
     expect_eq(mapper.server.cdpConn.getPendingResult(navCdpId).?.completed, true);
 
     let parser = try BidiProtocolParser.init(alloc, BidiParserMode.Strict);
@@ -271,17 +274,17 @@ test("chromium-bidi BidiMapper end-to-end command dispatch, MockCdpBrowser, and 
     const chk = parser.validateCommand(BidiCommand{ id: 1, method: "browsingContext.navigate", paramsJson: "{\"context\":\"page-1\",\"url\":\"https://a.com\"}" });
     expect_eq(chk.valid, true);
 
-    let emptyFirst: std.ArrayListUnmanaged(CapabilityRequest) = .{};
+    let emptyFirst: std.ArrayListUnmanaged(CapabilityRequest) = .empty;
     defer emptyFirst.deinit(alloc);
     const neg = negotiateSessionCapabilities(CapabilityRequest{ browserName: "chrome", acceptInsecureCerts: true }, emptyFirst.items, HostBrowserCapabilities{});
     expect_eq(neg.matched, true);
     expect_eq(neg.acceptInsecureCerts, true);
 
-    const snap = captureMapperSnapshot(mapper);
+    const snap = captureMapperSnapshot(*mapper);
     expect_eq(snap.activeTargets, 1);
     expect_eq(snap.activeContexts, 1);
 
-    let args: std.ArrayListUnmanaged(RemoteValue) = .{};
+    let args: std.ArrayListUnmanaged(RemoteValue) = .empty;
     defer args.deinit(alloc);
     try args.append(alloc, RemoteValue.fromString("count=%d name=%s"));
     try args.append(alloc, RemoteValue.fromNumber(5.0));
@@ -289,4 +292,4 @@ test("chromium-bidi BidiMapper end-to-end command dispatch, MockCdpBrowser, and 
     const formatted = try formatConsoleArgs(alloc, args.items);
     defer alloc.free(formatted);
     expect_eq(formatted, "count=5 name=bidi");
-}
+});

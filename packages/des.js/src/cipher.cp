@@ -31,7 +31,7 @@ pub fn StreamCipher(comptime Impl: type): type {
     return struct {
         pub cipher_type: CipherType = CipherType.encrypt,
         pub padding: bool = true,
-        pub buf: [BLOCK_SIZE]u8 = [0; BLOCK_SIZE],
+        pub buf: [BLOCK_SIZE]u8 = std.mem.zeroes([BLOCK_SIZE]u8),
         pub buf_off: usize = 0,
         pub core: Impl = undefined,
 
@@ -39,7 +39,7 @@ pub fn StreamCipher(comptime Impl: type): type {
             return .{
                 cipher_type: cipher_type,
                 padding: padding,
-                buf: [0; BLOCK_SIZE],
+                buf: std.mem.zeroes([BLOCK_SIZE]u8),
                 buf_off: 0,
                 core: core,
             };
@@ -50,7 +50,8 @@ pub fn StreamCipher(comptime Impl: type): type {
             const rem = data.len - off;
             const n = if (avail < rem) { avail } else { rem };
             for (i of 0..n) {
-                _.buf[_.buf_off + i] = data[off + i];
+                const iu: usize = @intCast(i);
+                _.buf[_.buf_off + iu] = data[off + iu];
             }
             _.buf_off += n;
             return n;
@@ -141,7 +142,7 @@ pub fn StreamCipher(comptime Impl: type): type {
             if (_.buf_off != BLOCK_SIZE) {
                 return CipherError.NotEnoughDataToDecrypt;
             }
-            let block: [BLOCK_SIZE]u8 = [0; BLOCK_SIZE];
+            let block: [BLOCK_SIZE]u8 = std.mem.zeroes([BLOCK_SIZE]u8);
             * = _.flushBuffer(block[0..BLOCK_SIZE], 0);
             if (!_.padding) {
                 return alloc.dupe(u8, block[0..BLOCK_SIZE]);

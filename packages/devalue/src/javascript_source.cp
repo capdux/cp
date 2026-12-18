@@ -2,7 +2,7 @@
 const std = @import("std");
 import { Value } from "./value.cp";
 
-pub union TemplateValue { Val: *Value, Fragment: *JavaScriptSource }
+pub union(enum) TemplateValue { Val: *Value, Fragment: *JavaScriptSource }
 
 pub struct JavaScriptSource {
     strings: []const []const u8,

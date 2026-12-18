@@ -20,6 +20,10 @@ pub struct ZeroWeightScale<K, V> {
         return ZeroWeightScale<K, V> { _dummy: 0 };
     }
 
+    pub static fn weight(_key: *const K, _value: *const V): usize {
+        return 0;
+    }
+
     /// Always returns `0`.
     pub fn weightOf(_key: *const K, _value: *const V): usize {
         return 0;

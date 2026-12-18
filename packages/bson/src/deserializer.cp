@@ -130,7 +130,7 @@ fn readDocumentAt(
     const doc_end = start + doc_size;
     if (buf[doc_end - 1] != 0) return BSONError.MissingNullTerminator;
 
-    let elements: std.ArrayListUnmanaged(BSONElement) = .{};
+    let elements: std.ArrayListUnmanaged(BSONElement) = .empty;
     let pos = start + 4;
 
     while (pos < doc_end - 1) {
@@ -378,7 +378,7 @@ pub fn parseToElements(alloc: std.mem.Allocator, bytes: []const u8, start_offset
     const doc_end = start_offset + doc_size;
     if (bytes[doc_end - 1] != 0) return BSONError.MissingNullTerminator;
 
-    let spans: std.ArrayListUnmanaged(BSONElementSpan) = .{};
+    let spans: std.ArrayListUnmanaged(BSONElementSpan) = .empty;
     errdefer spans.deinit(alloc);
     let pos = start_offset + 4;
 

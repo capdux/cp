@@ -17,11 +17,11 @@ pub struct CdpSessionBinding {
 }
 
 /// Fast bidirectional index of active CDP flat sessions (`CdpTargetManager.js`).
-pub class CdpSessionPool {
+pub struct CdpSessionPool {
     pub bindings: std.ArrayListUnmanaged(CdpSessionBinding);
 
     pub static fn init(): CdpSessionPool {
-        return CdpSessionPool{ bindings: .{} };
+        return CdpSessionPool{ bindings: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

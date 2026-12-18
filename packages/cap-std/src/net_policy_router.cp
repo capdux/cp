@@ -52,7 +52,7 @@ pub struct NetPolicyRouter {
     pub static fn init(allocator: std.mem.Allocator): NetPolicyRouter {
         return .{
             .allocator = allocator,
-            .rules = .{},
+            .rules = .empty,
             .default_action = .deny,
         };
     }

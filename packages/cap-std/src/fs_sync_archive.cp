@@ -63,7 +63,7 @@ pub struct SyncPlan {
     pub static fn init(allocator: std.mem.Allocator): SyncPlan {
         return .{
             .allocator = allocator,
-            .actions = .{},
+            .actions = .empty,
         };
     }
 

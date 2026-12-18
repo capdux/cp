@@ -55,7 +55,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
             for (i of 0..BUCKETS) {
                 const ptr_opt = _.buckets[i].load(.monotonic);
                 if (ptr := ptr_opt) {
-                    const blen = bucketLen(i);
+                    const blen = bucketLen(@as(usize, @intCast(i)));
                     _.alloc.free(ptr[0..blen]);
                     _.buckets[i].store(null, .monotonic);
                 }
@@ -154,7 +154,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
         pub fn reserve(*_, highest_index: Idx) -> AllocError!void {
             const target_bucket = highest_index.bucket().idx;
             for (i of 0..(target_bucket + 1)) {
-                * = try _.getOrAllocBucket(BIdx.newUnchecked(i));
+                * = try _.getOrAllocBucket(BIdx.newUnchecked(@as(usize, @intCast(i))));
             }
         }
 
@@ -162,7 +162,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
         pub fn reserveMut(*_, highest_index: Idx) -> AllocError!void {
             const target_bucket = highest_index.bucket().idx;
             for (i of 0..(target_bucket + 1)) {
-                * = try _.getOrAllocBucketMut(BIdx.newUnchecked(i));
+                * = try _.getOrAllocBucketMut(BIdx.newUnchecked(@as(usize, @intCast(i))));
             }
         }
 
@@ -182,7 +182,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
             let cap: usize = 0;
             for (i of 0..BUCKETS) {
                 if (_.buckets[i].load(.acquire) != null) {
-                    cap += bucketLen(i);
+                    cap += bucketLen(@as(usize, @intCast(i)));
                 }
             }
             return cap;
@@ -236,7 +236,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
             errdefer copy.deinit();
             for (i of 0..BUCKETS) {
                 if (src_ptr := _.buckets[i].load(.acquire)) {
-                    const blen = bucketLen(i);
+                    const blen = bucketLen(@as(usize, @intCast(i)));
                     const dst_slice = alloc.alloc(T, blen) catch return AllocError.OutOfMemory;
                     @memcpy(dst_slice, src_ptr[0..blen]);
                     copy.buckets[i].store(dst_slice.ptr, .release);

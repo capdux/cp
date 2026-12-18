@@ -202,7 +202,7 @@ pub struct Level {
     /// Untrusted text is normalized during rendering.
     pub fn primaryTitle(text: []const u8): Title {
         return Title {
-            level: _,
+            level: _.*,
             id: null,
             footnote_marker: null,
             text: text,
@@ -214,7 +214,7 @@ pub struct Level {
     /// Pre-styled text is allowed and passed through without normalization.
     pub fn secondaryTitle(text: []const u8): Title {
         return Title {
-            level: _,
+            level: _.*,
             id: null,
             footnote_marker: null,
             text: text,
@@ -225,7 +225,7 @@ pub struct Level {
     /// Create a text `DiagnosticMessage` element for a `Group`.
     pub fn message(text: []const u8): DiagnosticMessage {
         return DiagnosticMessage {
-            level: _,
+            level: _.*,
             text: text,
         };
     }

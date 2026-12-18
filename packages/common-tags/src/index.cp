@@ -207,10 +207,10 @@ fn replaceWsPattern(allocator: std.mem.Allocator, input: []const u8, replacement
 fn applyTrimResult(allocator: std.mem.Allocator, end_result: []const u8, side: []const u8): ![]u8 {
     if (side.len == 0) return try allocator.dupe(u8, std.mem.trim(u8, end_result, WS_CHARS));
     if (std.ascii.eqlIgnoreCase(side, "start") or std.ascii.eqlIgnoreCase(side, "left")) {
-        return try allocator.dupe(u8, std.mem.trimLeft(u8, end_result, WS_CHARS));
+        return try allocator.dupe(u8, std.mem.trimStart(u8, end_result, WS_CHARS));
     }
     if (std.ascii.eqlIgnoreCase(side, "end") or std.ascii.eqlIgnoreCase(side, "right")) {
-        return try allocator.dupe(u8, std.mem.trimRight(u8, end_result, WS_CHARS));
+        return try allocator.dupe(u8, std.mem.trimEnd(u8, end_result, WS_CHARS));
     }
     return CommonTagsError.UnsupportedTrimSide;
 }

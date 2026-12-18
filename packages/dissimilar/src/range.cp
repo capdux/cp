@@ -1,5 +1,5 @@
 // packages/dissimilar/src/range.cp — Character slice range abstraction & UTF-8 decoding.
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { find as findChars, charsSliceEqual } from "./find.cp";
 
 const EMPTY_CHARS: [1]u32 = [0];
@@ -11,8 +11,8 @@ pub fn utf8CharLen(ch: u32): usize {
     return 4;
 }
 
-pub fn decodeUtf8Chars(text: []const u8): Vec<u32> {
-    let out: Vec<u32> = Vec.new();
+pub fn decodeUtf8Chars(text: []const u8): CpVec<u32> {
+    let out: CpVec<u32> = CpVec<u32>.new();
     let i: usize = 0;
     while (i < text.len) {
         const b0 = text[i];

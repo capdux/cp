@@ -121,7 +121,7 @@ pub struct DataCollectorEntry {
 }
 
 /// Manages active network intercepts, in-flight requests, and data collectors (`NetworkStorage.js`).
-pub class NetworkStorage {
+pub struct NetworkStorage {
     pub intercepts: std.ArrayListUnmanaged(NetworkIntercept);
     pub requests: std.ArrayListUnmanaged(NetworkRequestRecord);
     pub collectors: std.ArrayListUnmanaged(DataCollectorEntry);
@@ -129,9 +129,9 @@ pub class NetworkStorage {
 
     pub static fn init(): NetworkStorage {
         return NetworkStorage{
-            intercepts: .{},
-            requests: .{},
-            collectors: .{},
+            intercepts: .empty,
+            requests: .empty,
+            collectors: .empty,
             cacheBehavior: CacheBehavior.Default,
         };
     }
@@ -165,7 +165,7 @@ pub class NetworkStorage {
         phase: InterceptPhase,
         contextId: string,
     ): std.ArrayListUnmanaged(string)! {
-        let out: std.ArrayListUnmanaged(string) = .{};
+        let out: std.ArrayListUnmanaged(string) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.intercepts.items.len) {

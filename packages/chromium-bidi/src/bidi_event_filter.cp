@@ -54,7 +54,7 @@ pub fn collectMatchingSubscriptionIds(
     eventName: string,
     contextId: string,
 ): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer out.deinit(alloc);
 
     const topLevelId = if (contextId.len > 0) contexts.getTopLevelId(contextId) else "";

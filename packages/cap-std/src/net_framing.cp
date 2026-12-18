@@ -85,7 +85,7 @@ pub struct TcpLineReader {
 
     /// Read a `\n`-terminated line (stripping optional `\r`), returning null on clean EOF.
     pub fn readLineAlloc(*_, allocator: std.mem.Allocator, max_len: usize): ([]u8)?! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         let saw_any = false;

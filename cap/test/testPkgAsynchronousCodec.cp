@@ -92,6 +92,7 @@ test("asynchronous-codec: BytesCodec, JsonCodec (cap:json), and CborCodec", () =
     expect(std.mem.eql(u8, j2, "{\"x\":\"hi\"}")).toBe(true);
 
     // CborCodec: two back-to-back CBOR items: map { "a": 1 } (0xa1 0x61 0x61 0x01) + array [2, 3] (0x82 0x02 0x03)
+    bm.clear();
     let cc = CborCodec.new();
     const item1: [4]u8 = [0xa1, 0x61, 0x61, 0x01];
     const item2: [3]u8 = [0x82, 0x02, 0x03];

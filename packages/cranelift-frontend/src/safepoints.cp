@@ -8,6 +8,7 @@
 // Ported faithfully from `cranelift-frontend@0.138.1/src/frontend/safepoints.rs`.
 
 const std = @import("std");
+fn mkVoid() {}
 import {
     EntitySet,
     SecondaryMap,
@@ -68,7 +69,7 @@ pub enum SlotSize: u8 {
 }
 
 /// Optional callback assigning an alias region to spill/reload loads and stores.
-pub const MakeAliasRegionFn = *const fn (*AliasRegionSet, Type, StackSlot, u32) AliasRegion?;
+pub const MakeAliasRegionFn = *const fn (*AliasRegionSet, Type, StackSlot, u32) (AliasRegion?);
 
 // ---------------------------------------------------------------------------
 // Worklist (Post-order Block Indices)
@@ -103,7 +104,7 @@ pub struct Worklist {
     }
 
     pub fn push(*_, block_index: u32): !void {
-        try _.need_updates.put(_.allocator, block_index, {});
+        try _.need_updates.put(_.allocator, block_index, mkVoid());
         try _.stack.append(_.allocator, block_index);
     }
 
@@ -299,7 +300,7 @@ pub struct LivenessAnalysis {
             std.debug.assert(!func.dfg.valueIsAlias(v));
             try live.append(_.allocator, v);
         }
-        std.mem.sort(Value, live.items, {}, valueLessThan);
+        std.mem.sort(Value, live.items, mkVoid(), valueLessThan);
         try _.live_across_any_safepoint.extendSlice(live.items);
 
         const key = inst.asU32();
@@ -313,7 +314,7 @@ pub struct LivenessAnalysis {
 
     fn processUse(*_, func: *const Function, val: Value): !void {
         std.debug.assert(!func.dfg.valueIsAlias(val));
-        try _.currently_live.put(_.allocator, val.asU32(), {});
+        try _.currently_live.put(_.allocator, val.asU32(), mkVoid());
     }
 
     fn processBlock(
@@ -329,7 +330,7 @@ pub struct LivenessAnalysis {
         _.currently_live.clearRetainingCapacity();
         let lo_it = _.live_outs.items[block_index].keyIterator();
         while (k := lo_it.next()) {
-            try _.currently_live.put(_.allocator, k.*, {});
+            try _.currently_live.put(_.allocator, k.*, mkVoid());
         }
 
         // Process instructions in reverse order.
@@ -433,7 +434,7 @@ pub struct LivenessAnalysis {
                 const succ_index = @as(usize, _.block_to_index.at(_.succ_buf.items[s]));
                 let si = _.live_ins.items[succ_index].keyIterator();
                 while (k := si.next()) {
-                    try _.live_outs.items[block_index].put(_.allocator, k.*, {});
+                    try _.live_outs.items[block_index].put(_.allocator, k.*, mkVoid());
                 }
                 s += 1;
             }
@@ -443,7 +444,7 @@ pub struct LivenessAnalysis {
             // live_in |= currently_live
             let cl_it = _.currently_live.keyIterator();
             while (k := cl_it.next()) {
-                try _.live_ins.items[block_index].put(_.allocator, k.*, {});
+                try _.live_ins.items[block_index].put(_.allocator, k.*, mkVoid());
             }
 
             if (_.live_ins.items[block_index].count() != initial_live_in_len) {
@@ -595,7 +596,8 @@ pub struct SafepointSpiller {
             const ty = pos.func.dfg.valueType(val);
             let flags = MemFlagsData.trusted();
             flags.setNotrap();
-            if (cb := _.make_alias_region) {
+            if (_.make_alias_region != null) {
+                const cb = _.make_alias_region.?;
                 if (region := cb(&pos.func.dfg.alias_regions, ty, slot, 0)) {
                     flags.setAliasRegion(region);
                 }
@@ -634,7 +636,8 @@ pub struct SafepointSpiller {
         const slot = try _.stack_slots.getOrCreateStackSlot(pos.func, val.*);
         let flags = MemFlagsData.trusted();
         flags.setNotrap();
-        if (cb := _.make_alias_region) {
+        if (_.make_alias_region != null) {
+            const cb = _.make_alias_region.?;
             if (region := cb(&pos.func.dfg.alias_regions, ty, slot, 0)) {
                 flags.setAliasRegion(region);
             }
@@ -735,7 +738,7 @@ pub struct SafepointSpiller {
                     try vals.append(_.allocator, v);
                 }
             }
-            std.mem.sort(Value, vals.items, {}, valueLessThan);
+            std.mem.sort(Value, vals.items, mkVoid(), valueLessThan);
             let vi: usize = 0;
             while (vi < vals.items.len) {
                 * = try _.stack_slots.getOrCreateStackSlot(func, vals.items[vi]);

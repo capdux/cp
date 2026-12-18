@@ -1,6 +1,5 @@
 // Source: npm/cross-env@10.1.0 (https://github.com/kentcdodds/cross-env, MIT) | Upstream LOC: 208 -> CP LOC: 243 (116.8%)
 const std = @import("std");
-import { isAlphanumeric } from "cap:ascii";
 
 pub const CrossEnvError = error{ MissingCommand, OutOfMemory };
 pub struct EnvEntry { key: []const u8, value: []const u8 }
@@ -35,7 +34,7 @@ pub struct CrossEnvPlan {
 }
 
 pub fn isWindows(): bool { return @import("builtin").os.tag == .windows; }
-fn isWordChar(c: u8): bool { return isAlphanumeric(c) or c == '_'; }
+fn isWordChar(c: u8): bool { return std.ascii.isAlphanumeric(c) or c == '_'; }
 fn isPathLikeVar(name: []const u8): bool { return std.mem.eql(u8, name, "PATH") or std.mem.eql(u8, name, "NODE_PATH"); }
 
 struct VarRef { name: []const u8, end: usize }

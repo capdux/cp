@@ -1,7 +1,7 @@
 // askama/src/filters_escape.cp — Escaper (Html/Text), Safe, Unsafe, MaybeSafe, HtmlSafeOutput, auto-escaping.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/filters/escape.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr } from "./error.cp";
 import { writeEscapedHtmlStr, writeEscapedHtmlNamedStr } from "./html.cp";
 
@@ -36,7 +36,7 @@ pub struct MaybeSafe {
         return _.text;
     }
 
-    pub fn writeEscaped(out: *Vec<u8>, escaper: EscaperKind) {
+    pub fn writeEscaped(out: *CpVec<u8>, escaper: EscaperKind) {
         if (_.kind == SafetyKind.Safe) {
             appendStr(out, _.text);
             return;
@@ -56,7 +56,7 @@ pub struct Safe {
         return _.text;
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         appendStr(out, _.text);
     }
 
@@ -92,12 +92,12 @@ pub struct HtmlSafeOutput {
         return _.text;
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         appendStr(out, _.text);
     }
 }
 
-pub fn escapeInto(out: *Vec<u8>, text: []const u8, escaper: EscaperKind) {
+pub fn escapeInto(out: *CpVec<u8>, text: []const u8, escaper: EscaperKind) {
     match (escaper) {
         EscaperKind.Html => writeEscapedHtmlStr(out, text),
         EscaperKind.HtmlNamed => writeEscapedHtmlNamedStr(out, text),
@@ -105,13 +105,13 @@ pub fn escapeInto(out: *Vec<u8>, text: []const u8, escaper: EscaperKind) {
     }
 }
 
-pub fn escape(text: []const u8, escaper: EscaperKind): Vec<u8> {
-    let out = Vec<u8>.withCapacity(text.len);
+pub fn escape(text: []const u8, escaper: EscaperKind): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(text.len);
     escapeInto(*out, text, escaper);
     return out;
 }
 
-pub fn escapeShort(text: []const u8, escaper: EscaperKind): Vec<u8> {
+pub fn escapeShort(text: []const u8, escaper: EscaperKind): CpVec<u8> {
     return escape(text, escaper);
 }
 
@@ -119,6 +119,6 @@ pub fn safe(text: []const u8): Safe {
     return Safe.new(text);
 }
 
-pub fn autoEscapeInto(out: *Vec<u8>, value: MaybeSafe, escaper: EscaperKind) {
+pub fn autoEscapeInto(out: *CpVec<u8>, value: MaybeSafe, escaper: EscaperKind) {
     value.writeEscaped(out, escaper);
 }

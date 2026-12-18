@@ -105,13 +105,13 @@ pub fn serialize(alloc: std.mem.Allocator, rules: *const RuleSet): !Block {
     let decomp = try Decomposition.init(alloc, rules);
     defer decomp.deinit(alloc);
     let items = order.items;
-    return decomp.sort(alloc, &items);
+    return decomp.sort(alloc, items);
 }
 
 /// Move rules from `selected` (`order[0..partition_point]`) to `deferred` if there are
 /// higher-priority rules in `deferred`.
-fn respectPriority(rules: *const RuleSet, order_ptr: *[]usize, partition_point: usize): usize {
-    let order = order_ptr.*;
+fn respectPriority(rules: *const RuleSet, order_in: *[]usize, partition_point: usize): usize {
+    let order: []usize = order_in;
     let selected = order[0..partition_point];
     const deferred = order[partition_point..];
     if (deferred.len == 0) return partition_point;
@@ -162,8 +162,8 @@ struct HasControlFlow {
         return 0;
     }
 
-    fn partition(rules: *const RuleSet, order_ptr: *[]usize): PartitionResults {
-        let order = order_ptr.*;
+    fn partition(rules: *const RuleSet, order_in: *[]usize): PartitionResults {
+        let order: []usize = order_in;
         let left: usize = 0;
         let right: usize = order.len;
         while (left < right) {
@@ -185,7 +185,7 @@ struct HasControlFlow {
         }
         return PartitionResults {
             any_matched: left > 0,
-            valid: respectPriority(rules, &order, left),
+            valid: respectPriority(rules, order, left),
         };
     }
 }
@@ -394,15 +394,15 @@ struct Decomposition {
         }
     }
 
-    fn sort(*_, alloc: std.mem.Allocator, order_ptr: *[]usize): !Block {
-        let order = order_ptr.*;
-        while (best := _.bestControlFlow(&order)) {
-            const pp = best.partition(_.rules, &order).valid;
+    fn sort(*_, alloc: std.mem.Allocator, order_in: *[]usize): !Block {
+        let order: []usize = order_in;
+        while (best := _.bestControlFlow(order)) {
+            const pp = best.partition(_.rules, order).valid;
             if (pp == 0) break;
             let this_part = order[0..pp];
             order = order[pp..];
 
-            const cf = try _.makeControlFlow(alloc, best, &this_part);
+            const cf = try _.makeControlFlow(alloc, best, this_part);
             const bo = _.bind_order;
             _.bind_order = std.ArrayListUnmanaged(BindingId).empty;
             try _.block.steps.append(alloc, EvalStep {
@@ -455,8 +455,8 @@ struct Decomposition {
         return out;
     }
 
-    fn makeControlFlow(*_, alloc: std.mem.Allocator, best: HasControlFlow, order_ptr: *[]usize): !ControlFlow {
-        let order = order_ptr.*;
+    fn makeControlFlow(*_, alloc: std.mem.Allocator, best: HasControlFlow, order_in: *[]usize): !ControlFlow {
+        let order: []usize = order_in;
         switch (best.kind) {
             .Match => {
                 const source = best.a;
@@ -527,7 +527,7 @@ struct Decomposition {
                     }
 
                     let sub_order = order[start..end];
-                    const body = try child.sort(alloc, &sub_order);
+                    const body = try child.sort(alloc, sub_order);
                     try arms.append(alloc, MatchArm {
                         constraint: con,
                         bindings: arm_bindings,
@@ -555,7 +555,7 @@ struct Decomposition {
                 if (a != b) {
                     try child.scope.equal.merge(alloc, a, b);
                 }
-                const body = try child.sort(alloc, &order);
+                const body = try child.sort(alloc, order);
                 return ControlFlow {
                     kind: ControlFlowKind.Equal,
                     primary_id: a,
@@ -578,7 +578,7 @@ struct Decomposition {
                 try child.setReady(alloc, source, BindingState.Matched);
                 try child.setReady(alloc, result, BindingState.Emitted);
                 try child.addBindings(alloc);
-                const body = try child.sort(alloc, &order);
+                const body = try child.sort(alloc, order);
                 return ControlFlow {
                     kind: ControlFlowKind.Loop,
                     primary_id: result,
@@ -588,8 +588,8 @@ struct Decomposition {
         }
     }
 
-    fn bestControlFlow(*_, order_ptr: *[]usize): HasControlFlow? {
-        let order = order_ptr.*;
+    fn bestControlFlow(*_, order_in: *[]usize): HasControlFlow? {
+        let order: []usize = order_in;
         if (order.len == 0) {
             _.scope.candidates.clearRetainingCapacity();
             return null;
@@ -603,7 +603,7 @@ struct Decomposition {
             read_idx += 1;
             const state = _.scope.ready.items[cand.kind.a];
             if (state == .Matched) continue;
-            const part = cand.kind.partition(_.rules, &order);
+            const part = cand.kind.partition(_.rules, order);
             if (!part.any_matched) continue;
             cand.score = Score { count: part.valid, state: state };
             _.scope.candidates.items[write_idx] = cand;
@@ -691,7 +691,7 @@ struct Decomposition {
                     const pair = Candidate {
                         kind: kind,
                         score: Score {
-                            count: kind.partition(_.rules, &order).valid,
+                            count: kind.partition(_.rules, order).valid,
                             state: min_state,
                         },
                     };

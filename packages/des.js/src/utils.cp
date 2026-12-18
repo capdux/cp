@@ -5,7 +5,7 @@ const std = @import("std");
 import { readU32BE, writeU32BE } from "cap:bin";
 
 pub fn readUInt32BE(bytes: []const u8, off: usize): u32 {
-    return readU32BE(bytes, off);
+    return readU32BE(bytes, off) orelse 0;
 }
 
 pub fn writeUInt32BE(bytes: []u8, val: u32, off: usize) {

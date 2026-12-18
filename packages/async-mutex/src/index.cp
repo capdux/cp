@@ -32,9 +32,9 @@ pub struct Semaphore {
     value: i64,
     cancel_error: []const u8,
     next_id: u64 = 1,
-    queue: std.ArrayListUnmanaged(u64) = .{},
-    tickets: std.ArrayListUnmanaged(AcquireTicket) = .{},
-    waiters: std.ArrayListUnmanaged(UnlockWaiter) = .{},
+    queue: std.ArrayListUnmanaged(u64) = .empty,
+    tickets: std.ArrayListUnmanaged(AcquireTicket) = .empty,
+    waiters: std.ArrayListUnmanaged(UnlockWaiter) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator, initial_value: i64): Semaphore {
         return Semaphore { alloc: alloc, value: initial_value, cancel_error: E_CANCELED };
@@ -265,7 +265,7 @@ pub struct DeadlineEntry {
 /// Deadline tracker implementing `withTimeout` semantics over a `Semaphore` or `Mutex`.
 pub struct TimeoutGuard {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(DeadlineEntry) = .{},
+    entries: std.ArrayListUnmanaged(DeadlineEntry) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator): TimeoutGuard {
         return TimeoutGuard { alloc: alloc };

@@ -32,6 +32,7 @@ export * from "./priorityQueue.cp";
 export * from "./leb128.cp";
 export * from "./treap.cp";
 export * from "./enumSet.cp";
+export * from "./cpVec.cp";
 export {
     CollectionError,
     BitSet,

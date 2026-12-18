@@ -13,8 +13,8 @@ import {
 } from "by-address";
 
 test("by-address: pointer identity vs value equality", () => {
-    const a: i32 = 42;
-    const b: i32 = 42;
+    let a: i32 = 42;
+    let b: i32 = 42;
     const pa = byAddress(&a);
     const pa2 = byAddress(&a);
     const pb = byAddress(&b);
@@ -45,10 +45,10 @@ test("by-address: fat slice pointers vs thin address", () => {
 
 test("by-address: HashMap keyed by ByAddress and ByThinAddress", () => {
     const alloc = std.testing.allocator;
-    const x: u32 = 10;
-    const y: u32 = 10;
+    let x: u32 = 10;
+    let y: u32 = 10;
 
-    let map = ByAddressHashMap(*const u32, []const u8).init(alloc);
+    let map = ByAddressHashMap(*u32, []const u8).init(alloc);
     defer map.deinit();
 
     try map.put(byAddress(&x), "first");

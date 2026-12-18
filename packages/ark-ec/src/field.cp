@@ -598,7 +598,7 @@ pub struct Fp {
         if (_.cfg.two_adicity == 1) {
             let exp = _.cfg.modulus.addWrapping(U256.one()).shr(2);
             let r = _.pow(exp);
-            if (r.square().eq(_)) return r;
+            if (r.square().eq(_.*)) return r;
             return FieldError.NoSquareRoot;
         }
 
@@ -836,7 +836,7 @@ pub struct Fp2 {
             i -= 1;
             res = res.square();
             if (exp.bit(i)) {
-                res = res.mul(_);
+                res = res.mul(_.*);
             }
         }
         return res;
@@ -1154,7 +1154,7 @@ pub struct Fp12 {
             i -= 1;
             res = res.square();
             if (exp.bit(i)) {
-                res = res.mul(_);
+                res = res.mul(_.*);
             }
         }
         return res;

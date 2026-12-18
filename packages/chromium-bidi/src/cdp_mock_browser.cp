@@ -15,14 +15,14 @@ pub struct MockBrowserTab {
 }
 
 /// Deterministic Chromium CDP server simulator processing `CdpConnection.sentCommands`.
-pub class MockCdpBrowser {
+pub struct MockCdpBrowser {
     pub tabs: std.ArrayListUnmanaged(MockBrowserTab);
     pub nextTargetNum: u64;
     pub commandsHandled: u64;
 
     pub static fn init(): MockCdpBrowser {
         return MockCdpBrowser{
-            tabs: .{},
+            tabs: .empty,
             nextTargetNum: 1,
             commandsHandled: 0,
         };

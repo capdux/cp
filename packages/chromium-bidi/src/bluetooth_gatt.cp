@@ -49,7 +49,7 @@ pub struct SimulatedGattService {
 pub struct DeviceSelectionPrompt {
     pub promptId: string = "";
     pub contextId: string = "";
-    pub deviceIds: std.ArrayListUnmanaged(string) = .{},
+    pub deviceIds: std.ArrayListUnmanaged(string) = .empty,
     pub handled: bool = false;
     pub accepted: bool = false;
     pub selectedDeviceId: string = "";
@@ -77,7 +77,7 @@ pub struct GattResponseRecord {
 }
 
 /// Full WebDriver BiDi Bluetooth LE GATT simulator (`BluetoothProcessor.js`).
-pub class BluetoothGattSimulator {
+pub struct BluetoothGattSimulator {
     pub services: std.ArrayListUnmanaged(SimulatedGattService);
     pub characteristics: std.ArrayListUnmanaged(SimulatedGattCharacteristic);
     pub descriptors: std.ArrayListUnmanaged(SimulatedGattDescriptor);
@@ -86,11 +86,11 @@ pub class BluetoothGattSimulator {
 
     pub static fn init(): BluetoothGattSimulator {
         return BluetoothGattSimulator{
-            services: .{},
-            characteristics: .{},
-            descriptors: .{},
-            prompts: .{},
-            responses: .{},
+            services: .empty,
+            characteristics: .empty,
+            descriptors: .empty,
+            prompts: .empty,
+            responses: .empty,
         };
     }
 

@@ -20,7 +20,7 @@ pub struct File {
         return .{ .handle = handle };
     }
 
-    pub static fn fromStdFile(file: std.fs.File): File {
+    pub static fn fromStdFile(file: std.Io.File): File {
         return .{ .handle = CapFileHandle.fromStdFile(file) };
     }
 
@@ -103,12 +103,16 @@ pub struct File {
 
     /// Positional read at `offset` without moving the file cursor (`pread`).
     pub fn readAt(buf: []u8, offset: u64): usize! {
-        return std.posix.pread(_.handle.fd(), buf, offset) catch |e| return mapZigFsError(e);
+        const rc = std.c.pread(_.handle.fd(), buf.ptr, buf.len, @intCast(offset));
+        if (rc < 0) return CapIoError.IoFailure;
+        return @intCast(rc);
     }
 
     /// Positional write at `offset` without moving the file cursor (`pwrite`).
     pub fn writeAt(data: []const u8, offset: u64): usize! {
-        return std.posix.pwrite(_.handle.fd(), data, offset) catch |e| return mapZigFsError(e);
+        const rc = std.c.pwrite(_.handle.fd(), data.ptr, data.len, @intCast(offset));
+        if (rc < 0) return CapIoError.IoFailure;
+        return @intCast(rc);
     }
 
     /// Seek to an offset relative to start, current position, or end of file.
@@ -119,7 +123,9 @@ pub struct File {
                 return off;
             },
             .current => |delta| {
-                const cur = std.posix.lseek_CUR_get(_.handle.fd()) catch |e| return mapZigFsError(e);
+                const cur_rc = std.c.lseek(_.handle.fd(), 0, std.c.SEEK.CUR);
+                if (cur_rc < 0) return CapIoError.IoFailure;
+                const cur: u64 = @intCast(cur_rc);
                 const target_i: i128 = @as(i128, cur) + @as(i128, delta);
                 if (target_i < 0) return CapIoError.InvalidInput;
                 const target: u64 = @intCast(target_i);
@@ -138,7 +144,9 @@ pub struct File {
     }
 
     pub fn streamPosition(): u64! {
-        return std.posix.lseek_CUR_get(_.handle.fd()) catch |e| return mapZigFsError(e);
+        const cur_rc = std.c.lseek(_.handle.fd(), 0, std.c.SEEK.CUR);
+        if (cur_rc < 0) return CapIoError.IoFailure;
+        return @intCast(cur_rc);
     }
 
     pub fn rewind(*_): void! {

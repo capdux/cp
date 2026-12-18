@@ -34,7 +34,7 @@ export enum ErrorCode {
 
 export fn errorCodeStr(code: ErrorCode): string;
 export fn parseErrorCode(raw: string): ErrorCode;
-export class BidiException {
+export struct BidiException {
     errorCode: ErrorCode,
     message: string,
     stacktrace: string,
@@ -57,14 +57,14 @@ export enum BidiMessageType {
     Event = 3
 }
 
-export class BidiCommand {
+export struct BidiCommand {
     id: u64,
     method: string,
     paramsJson: string,
     channel: string,
 }
 
-export class BidiOutgoingMessage {
+export struct BidiOutgoingMessage {
     msgType: BidiMessageType,
     id: u64,
     method: string,
@@ -77,7 +77,7 @@ export class BidiOutgoingMessage {
 
 export fn extractBidiDomain(methodOrEvent: string): string;
 export fn extractBidiAction(methodOrEvent: string): string;
-export class BoundedStringBuffer {
+export struct BoundedStringBuffer {
     capacity: usize,
     items: std.ArrayListUnmanaged(string),
     evictedCount: u64,
@@ -94,7 +94,7 @@ export enum DeferredState {
     Rejected = 2
 }
 
-export class DeferredString {
+export struct DeferredString {
     state: DeferredState,
     value: string,
     errorMessage: string,
@@ -104,13 +104,13 @@ export class DeferredString {
     fn isFinished(): bool;
 }
 
-export class IdWrapper {
+export struct IdWrapper {
     counter: u64,
     fn init(): IdWrapper;
     fn nextId(_: auto): u64;
 }
 
-export class CooperativeMutex {
+export struct CooperativeMutex {
     locked: bool,
     ownerId: u64,
     waiterCount: usize,
@@ -120,7 +120,7 @@ export class CooperativeMutex {
     fn unlock(_: auto, ownerId: u64): bool;
 }
 
-export class ProcessingQueue {
+export struct ProcessingQueue {
     pending: std.ArrayListUnmanaged(string),
     processed: u64,
     isProcessing: bool,
@@ -135,14 +135,14 @@ export fn cmToInches(cm: f64): f64;
 export fn inchesToCm(inches: f64): f64;
 export fn pxToInches(px: f64): f64;
 export fn countUtf8Codepoints(s: string): usize;
-export class UuidGenerator {
+export struct UuidGenerator {
     state: u64,
     fn init(seed: u64): UuidGenerator;
     fn nextU64(_: auto): u64;
     fn generate(_: auto, alloc: std.mem.Allocator): ![]u8;
 }
 
-export class ParsedBidiUrl {
+export struct ParsedBidiUrl {
     protocol: string,
     hostname: string,
     port: string,
@@ -153,7 +153,7 @@ export class ParsedBidiUrl {
 
 export fn parseBidiUrl(raw: string): ParsedBidiUrl;
 export fn defaultPortForProtocol(proto: string): string;
-export class EmitterListener {
+export struct EmitterListener {
     id: u64,
     eventName: string,
     once: bool,
@@ -161,7 +161,7 @@ export class EmitterListener {
     fireCount: u64,
 }
 
-export class BidiEventEmitter {
+export struct BidiEventEmitter {
     listeners: std.ArrayListUnmanaged(EmitterListener),
     nextId: u64,
     fn init(): BidiEventEmitter;
@@ -183,7 +183,7 @@ export enum CdpTargetKind {
 }
 
 export fn parseCdpTargetKind(raw: string): CdpTargetKind;
-export class CdpCommandMessage {
+export struct CdpCommandMessage {
     id: u64,
     method: string,
     paramsJson: string,
@@ -191,7 +191,7 @@ export class CdpCommandMessage {
     fn formatJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class CdpIncomingMessage {
+export struct CdpIncomingMessage {
     isEvent: bool,
     id: u64,
     method: string,
@@ -201,7 +201,7 @@ export class CdpIncomingMessage {
     errorMessage: string,
 }
 
-export class CdpTarget {
+export struct CdpTarget {
     targetId: string,
     sessionId: string,
     parentTargetId: string,
@@ -218,7 +218,7 @@ export class CdpTarget {
     fn isWorkerTarget(): bool;
 }
 
-export class PendingCdpRequest {
+export struct PendingCdpRequest {
     id: u64,
     method: string,
     sessionId: string,
@@ -228,7 +228,7 @@ export class PendingCdpRequest {
     errorMessage: string,
 }
 
-export class CdpConnection {
+export struct CdpConnection {
     nextId: u64,
     pending: std.ArrayListUnmanaged(PendingCdpRequest),
     sentCommands: std.ArrayListUnmanaged(CdpCommandMessage),
@@ -242,7 +242,7 @@ export class CdpConnection {
     fn close(_: auto);
 }
 
-export class CdpTargetManager {
+export struct CdpTargetManager {
     targets: std.ArrayListUnmanaged(CdpTarget),
     autoAttachEnabled: bool,
     fn init(): CdpTargetManager;
@@ -255,7 +255,7 @@ export class CdpTargetManager {
     fn activeTargetCount(): usize;
 }
 
-export class BidiSubscription {
+export struct BidiSubscription {
     id: string,
     eventName: string,
     contextId: string,
@@ -264,7 +264,7 @@ export class BidiSubscription {
     active: bool,
 }
 
-export class SubscriptionManager {
+export struct SubscriptionManager {
     subscriptions: std.ArrayListUnmanaged(BidiSubscription),
     nextPriority: u64,
     fn init(): SubscriptionManager;
@@ -277,7 +277,7 @@ export class SubscriptionManager {
 }
 
 export fn matchesEventName(pattern: string, eventName: string): bool;
-export class BufferedBidiEvent {
+export struct BufferedBidiEvent {
     eventName: string,
     contextId: string,
     userContextId: string,
@@ -285,7 +285,7 @@ export class BufferedBidiEvent {
     emitted: bool,
 }
 
-export class EventManager {
+export struct EventManager {
     subscriptions: SubscriptionManager,
     buffer: std.ArrayListUnmanaged(BufferedBidiEvent),
     emittedEvents: std.ArrayListUnmanaged(BufferedBidiEvent),
@@ -296,12 +296,12 @@ export class EventManager {
     fn subscribeAndReplay(_: auto, alloc: std.mem.Allocator, subId: string, eventName: string, contextId: string, userContextId: string): !usize;
 }
 
-export class SessionStatusResult {
+export struct SessionStatusResult {
     ready: bool,
     message: string,
 }
 
-export class SessionProcessor {
+export struct SessionProcessor {
     sessionId: string,
     acceptInsecureCerts: bool,
     browserName: string,
@@ -322,7 +322,7 @@ export enum ClientWindowState {
 
 export fn clientWindowStateStr(s: ClientWindowState): string;
 export fn parseClientWindowState(raw: string): ClientWindowState?;
-export class ClientWindowInfo {
+export struct ClientWindowInfo {
     clientWindow: string,
     active: bool,
     state: ClientWindowState,
@@ -338,12 +338,12 @@ export enum DownloadBehaviorKind {
     Denied = 2
 }
 
-export class DownloadBehavior {
+export struct DownloadBehavior {
     kind: DownloadBehaviorKind,
     destinationFolder: string,
 }
 
-export class UserContextInfo {
+export struct UserContextInfo {
     userContextId: string,
     acceptInsecureCerts: bool,
     proxyUrl: string,
@@ -351,7 +351,7 @@ export class UserContextInfo {
     removed: bool,
 }
 
-export class UserContextStorage {
+export struct UserContextStorage {
     contexts: std.ArrayListUnmanaged(UserContextInfo),
     nextId: u64,
     fn init(alloc: std.mem.Allocator): !UserContextStorage;
@@ -362,7 +362,7 @@ export class UserContextStorage {
     fn activeCount(): usize;
 }
 
-export class ContextConfig {
+export struct ContextConfig {
     scopeKey: string,
     acceptInsecureCerts: bool?,
     viewportWidth: u32?,
@@ -376,7 +376,7 @@ export class ContextConfig {
     maxTouchPoints: u32?,
 }
 
-export class ContextConfigStorage {
+export struct ContextConfigStorage {
     configs: std.ArrayListUnmanaged(ContextConfig),
     fn init(): ContextConfigStorage;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -405,13 +405,13 @@ export enum UserPromptType {
     Prompt = 3
 }
 
-export class BidiViewport {
+export struct BidiViewport {
     width: u32,
     height: u32,
     devicePixelRatio: f64,
 }
 
-export class PrintOptions {
+export struct PrintOptions {
     background: bool,
     marginTopCm: f64,
     marginBottomCm: f64,
@@ -428,7 +428,7 @@ export class PrintOptions {
     fn paperHeightInches(): f64;
 }
 
-export class ScreenshotClip {
+export struct ScreenshotClip {
     x: f64,
     y: f64,
     width: f64,
@@ -436,7 +436,7 @@ export class ScreenshotClip {
     scale: f64,
 }
 
-export class ActiveUserPrompt {
+export struct ActiveUserPrompt {
     open: bool,
     promptType: UserPromptType,
     message: string,
@@ -445,7 +445,7 @@ export class ActiveUserPrompt {
     userText: string,
 }
 
-export class BrowsingContextNode {
+export struct BrowsingContextNode {
     id: string,
     parentId: string,
     userContextId: string,
@@ -462,7 +462,7 @@ export class BrowsingContextNode {
     fn isTopLevel(): bool;
 }
 
-export class BrowsingContextStorage {
+export struct BrowsingContextStorage {
     contexts: std.ArrayListUnmanaged(BrowsingContextNode),
     fn init(): BrowsingContextStorage;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -490,7 +490,7 @@ export enum NavigationPhase {
     Failed = 7
 }
 
-export class NavigationEvent {
+export struct NavigationEvent {
     eventName: string,
     contextId: string,
     navigationId: string,
@@ -498,7 +498,7 @@ export class NavigationEvent {
     timestampMs: u64,
 }
 
-export class NavigationRecord {
+export struct NavigationRecord {
     navigationId: string,
     loaderId: string,
     contextId: string,
@@ -514,7 +514,7 @@ export class NavigationRecord {
     finishedAtMs: u64,
 }
 
-export class NavigationTracker {
+export struct NavigationTracker {
     contextId: string,
     currentUrl: string,
     records: std.ArrayListUnmanaged(NavigationRecord),
@@ -543,7 +543,7 @@ export enum RealmType {
 }
 
 export fn realmTypeStr(rt: RealmType): string;
-export class RealmInfo {
+export struct RealmInfo {
     realmId: string,
     origin: string,
     realmType: RealmType,
@@ -553,7 +553,7 @@ export class RealmInfo {
     destroyed: bool,
 }
 
-export class RealmStorage {
+export struct RealmStorage {
     realms: std.ArrayListUnmanaged(RealmInfo),
     fn init(): RealmStorage;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -564,7 +564,7 @@ export class RealmStorage {
     fn filterRealms(alloc: std.mem.Allocator, contextId: string, realmTypeOpt: RealmType?): !std.ArrayListUnmanaged(RealmInfo);
 }
 
-export class PreloadScriptEntry {
+export struct PreloadScriptEntry {
     id: string,
     functionDeclaration: string,
     sandbox: string,
@@ -573,7 +573,7 @@ export class PreloadScriptEntry {
     removed: bool,
 }
 
-export class PreloadScriptStorage {
+export struct PreloadScriptStorage {
     scripts: std.ArrayListUnmanaged(PreloadScriptEntry),
     fn init(): PreloadScriptStorage;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -582,7 +582,7 @@ export class PreloadScriptStorage {
     fn findForContext(alloc: std.mem.Allocator, contextId: string, userContextId: string): !std.ArrayListUnmanaged(PreloadScriptEntry);
 }
 
-export class SharedId {
+export struct SharedId {
     frameId: string,
     documentId: string,
     backendNodeId: i64,
@@ -591,14 +591,14 @@ export class SharedId {
 }
 
 export fn parseSharedId(raw: string): SharedId;
-export class JsStackFrame {
+export struct JsStackFrame {
     url: string,
     functionName: string,
     lineNumber: u32,
     columnNumber: u32,
 }
 
-export class JsExceptionDetails {
+export struct JsExceptionDetails {
     text: string,
     lineNumber: u32,
     columnNumber: u32,
@@ -613,7 +613,7 @@ export enum InterceptPhase {
 }
 
 export fn interceptPhaseStr(p: InterceptPhase): string;
-export class BidiUrlPattern {
+export struct BidiUrlPattern {
     isExactString: bool,
     exactPattern: string,
     protocol: string,
@@ -624,7 +624,7 @@ export class BidiUrlPattern {
     fn matches(url: string): bool;
 }
 
-export class NetworkIntercept {
+export struct NetworkIntercept {
     id: string,
     onBeforeRequestSent: bool,
     onResponseStarted: bool,
@@ -635,12 +635,12 @@ export class NetworkIntercept {
     fn matchesPhase(phase: InterceptPhase): bool;
 }
 
-export class NetworkHeader {
+export struct NetworkHeader {
     name: string,
     value: string,
 }
 
-export class NetworkRequestRecord {
+export struct NetworkRequestRecord {
     requestId: string,
     contextId: string,
     navigationId: string,
@@ -663,7 +663,7 @@ export enum CacheBehavior {
     Bypass = 1
 }
 
-export class DataCollectorEntry {
+export struct DataCollectorEntry {
     id: string,
     collectRequest: bool,
     collectResponse: bool,
@@ -673,7 +673,7 @@ export class DataCollectorEntry {
     removed: bool,
 }
 
-export class NetworkStorage {
+export struct NetworkStorage {
     intercepts: std.ArrayListUnmanaged(NetworkIntercept),
     requests: std.ArrayListUnmanaged(NetworkRequestRecord),
     collectors: std.ArrayListUnmanaged(DataCollectorEntry),
@@ -698,7 +698,7 @@ export enum CookieSameSite {
 }
 
 export fn sameSiteStr(s: CookieSameSite): string;
-export class BidiCookie {
+export struct BidiCookie {
     name: string,
     value: string,
     domain: string,
@@ -712,7 +712,7 @@ export class BidiCookie {
     fn byteSize(): usize;
 }
 
-export class CookieFilter {
+export struct CookieFilter {
     name: string,
     value: string,
     domain: string,
@@ -725,7 +725,7 @@ export class CookieFilter {
 }
 
 export fn domainMatches(cookieDomain: string, targetDomain: string): bool;
-export class CookieStorage {
+export struct CookieStorage {
     cookies: std.ArrayListUnmanaged(BidiCookie),
     fn init(): CookieStorage;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -735,7 +735,7 @@ export class CookieStorage {
     fn count(): usize;
 }
 
-export class KeyDefinition {
+export struct KeyDefinition {
     key: string,
     code: string,
     keyCode: u32,
@@ -776,7 +776,7 @@ export enum ActionStepKind {
     WheelScroll = 6
 }
 
-export class InputActionStep {
+export struct InputActionStep {
     sourceId: string,
     sourceKind: InputSourceKind,
     stepKind: ActionStepKind,
@@ -790,7 +790,7 @@ export class InputActionStep {
     origin: ActionOriginKind,
 }
 
-export class InputSourceState {
+export struct InputSourceState {
     id: string,
     kind: InputSourceKind,
     pointerType: PointerSubType,
@@ -807,7 +807,7 @@ export class InputSourceState {
     fn releaseButton(_: auto, button: u8);
 }
 
-export class DispatchedInputEvent {
+export struct DispatchedInputEvent {
     cdpMethod: string,
     eventType: string,
     key: string,
@@ -821,7 +821,7 @@ export class DispatchedInputEvent {
     button: u8,
 }
 
-export class InputActionDispatcher {
+export struct InputActionDispatcher {
     contextId: string,
     sources: std.ArrayListUnmanaged(InputSourceState),
     dispatchedEvents: std.ArrayListUnmanaged(DispatchedInputEvent),
@@ -842,7 +842,7 @@ export enum BidiLogLevel {
 
 export fn bidiLogLevelStr(l: BidiLogLevel): string;
 export fn consoleMethodToLogLevel(method: string): BidiLogLevel;
-export class BidiLogEntry {
+export struct BidiLogEntry {
     entryType: string,
     level: BidiLogLevel,
     method: string,
@@ -852,7 +852,7 @@ export class BidiLogEntry {
     timestampMs: u64,
 }
 
-export class LogManager {
+export struct LogManager {
     entries: std.ArrayListUnmanaged(BidiLogEntry),
     fn init(): LogManager;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -860,7 +860,7 @@ export class LogManager {
     fn onExceptionThrown(_: auto, alloc: std.mem.Allocator, text: string, realmId: string, contextId: string, timestampMs: u64): !BidiLogEntry;
 }
 
-export class GeolocationOverride {
+export struct GeolocationOverride {
     latitude: f64,
     longitude: f64,
     accuracy: f64,
@@ -877,7 +877,7 @@ export enum ScreenOrientationType {
     LandscapeSecondary = 3
 }
 
-export class ScreenOrientationOverride {
+export struct ScreenOrientationOverride {
     orientationType: ScreenOrientationType,
     naturalAngle: u16,
 }
@@ -888,7 +888,7 @@ export enum ForcedColorsTheme {
     Dark = 2
 }
 
-export class EmulationState {
+export struct EmulationState {
     scopeId: string,
     geolocation: GeolocationOverride?,
     locale: string?,
@@ -901,7 +901,7 @@ export class EmulationState {
     forcedColors: ForcedColorsTheme,
 }
 
-export class EmulationProcessor {
+export struct EmulationProcessor {
     states: std.ArrayListUnmanaged(EmulationState),
     fn init(): EmulationProcessor;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -921,14 +921,14 @@ export enum PermissionState {
     Prompt = 2
 }
 
-export class PermissionGrant {
+export struct PermissionGrant {
     origin: string,
     permissionName: string,
     state: PermissionState,
     userContextId: string,
 }
 
-export class PermissionsProcessor {
+export struct PermissionsProcessor {
     grants: std.ArrayListUnmanaged(PermissionGrant),
     fn init(): PermissionsProcessor;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -942,14 +942,14 @@ export enum BluetoothAdapterState {
     PoweredOn = 2
 }
 
-export class SimulatedBluetoothPeripheral {
+export struct SimulatedBluetoothPeripheral {
     address: string,
     name: string,
     connected: bool,
     rssi: i16,
 }
 
-export class BluetoothProcessor {
+export struct BluetoothProcessor {
     adapterState: BluetoothAdapterState,
     peripherals: std.ArrayListUnmanaged(SimulatedBluetoothPeripheral),
     fn init(): BluetoothProcessor;
@@ -965,14 +965,14 @@ export enum ExtensionInstallKind {
     Base64 = 2
 }
 
-export class InstalledExtension {
+export struct InstalledExtension {
     id: string,
     kind: ExtensionInstallKind,
     source: string,
     uninstalled: bool,
 }
 
-export class WebExtensionProcessor {
+export struct WebExtensionProcessor {
     extensions: std.ArrayListUnmanaged(InstalledExtension),
     nextId: u64,
     fn init(): WebExtensionProcessor;
@@ -982,7 +982,7 @@ export class WebExtensionProcessor {
     fn activeCount(): usize;
 }
 
-export class AutofillAddress {
+export struct AutofillAddress {
     fullName: string,
     streetAddress: string,
     city: string,
@@ -991,7 +991,7 @@ export class AutofillAddress {
     email: string,
 }
 
-export class PrefetchStatusEvent {
+export struct PrefetchStatusEvent {
     contextId: string,
     url: string,
     status: string,
@@ -1002,20 +1002,20 @@ export enum AclEffect {
     Deny = 1
 }
 
-export class AclRule {
+export struct AclRule {
     pattern: string,
     effect: AclEffect,
     reason: string,
 }
 
-export class AclAuditEntry {
+export struct AclAuditEntry {
     method: string,
     clientId: string,
     allowed: bool,
     matchedPattern: string,
 }
 
-export class AclManager {
+export struct AclManager {
     defaultEffect: AclEffect,
     rules: std.ArrayListUnmanaged(AclRule),
     auditLog: std.ArrayListUnmanaged(AclAuditEntry),
@@ -1027,7 +1027,7 @@ export class AclManager {
 }
 
 export fn aclPatternMatches(pattern: string, method: string): bool;
-export class BidiServer {
+export struct BidiServer {
     session: SessionProcessor,
     events: EventManager,
     userContexts: UserContextStorage,
@@ -1069,7 +1069,7 @@ export enum ShadowTreeMode {
     All = 2
 }
 
-export class SerializationOptions {
+export struct SerializationOptions {
     maxDomDepth: u32?,
     maxObjectDepth: u32?,
     includeShadowTree: ShadowTreeMode,
@@ -1095,7 +1095,7 @@ export enum BidiValueType {
 }
 
 export fn bidiValueTypeStr(t: BidiValueType): string;
-export class RemoteValue {
+export struct RemoteValue {
     valueType: BidiValueType,
     stringVal: string,
     numberVal: f64,
@@ -1110,14 +1110,14 @@ export class RemoteValue {
     fn formatJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class PinnedHandle {
+export struct PinnedHandle {
     handle: string,
     realmId: string,
     cdpObjectId: string,
     disowned: bool,
 }
 
-export class RemoteHandleRegistry {
+export struct RemoteHandleRegistry {
     handles: std.ArrayListUnmanaged(PinnedHandle),
     fn init(): RemoteHandleRegistry;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -1126,7 +1126,7 @@ export class RemoteHandleRegistry {
     fn activeCountForRealm(realmId: string): usize;
 }
 
-export class ChannelBinding {
+export struct ChannelBinding {
     channelId: string,
     ownership: ResultOwnership,
     messagesSent: u64,
@@ -1145,7 +1145,7 @@ export enum InnerTextMatchType {
     Partial = 1
 }
 
-export class NodeLocator {
+export struct NodeLocator {
     kind: LocatorKind,
     value: string,
     ignoreCase: bool,
@@ -1156,7 +1156,7 @@ export class NodeLocator {
     fn validate(): BidiException?;
 }
 
-export class DomNodeSnapshot {
+export struct DomNodeSnapshot {
     sharedId: string,
     tagName: string,
     idAttr: string,
@@ -1191,14 +1191,14 @@ export enum InitiatorKind {
 
 export fn initiatorKindStr(k: InitiatorKind): string;
 export fn parseCdpInitiatorType(raw: string): InitiatorKind;
-export class RequestInitiator {
+export struct RequestInitiator {
     kind: InitiatorKind,
     columnNumber: u32?,
     lineNumber: u32?,
     requestId: string,
 }
 
-export class FetchTimingInfo {
+export struct FetchTimingInfo {
     timeOrigin: f64,
     requestTime: f64,
     redirectStart: f64,
@@ -1218,14 +1218,14 @@ export class FetchTimingInfo {
     fn connectDurationMs(): f64;
 }
 
-export class AuthChallengeInfo {
+export struct AuthChallengeInfo {
     scheme: string,
     realm: string,
     isProxy: bool,
     origin: string,
 }
 
-export class HeaderBag {
+export struct HeaderBag {
     items: std.ArrayListUnmanaged(NetworkHeader),
     fn init(): HeaderBag;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -1247,7 +1247,7 @@ export enum RequestFsmPhase {
     FetchError = 5
 }
 
-export class NetworkRequestFsm {
+export struct NetworkRequestFsm {
     requestId: string,
     fetchId: string,
     contextId: string,
@@ -1293,7 +1293,7 @@ export enum DownloadStatus {
     Canceled = 2
 }
 
-export class DownloadRecord {
+export struct DownloadRecord {
     guid: string,
     contextId: string,
     navigationId: string,
@@ -1305,7 +1305,7 @@ export class DownloadRecord {
     fn formatEndEventJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class DownloadTracker {
+export struct DownloadTracker {
     downloads: std.ArrayListUnmanaged(DownloadRecord),
     fn init(): DownloadTracker;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -1314,13 +1314,13 @@ export class DownloadTracker {
     fn activeDownloadCount(): usize;
 }
 
-export class SessionHistoryItem {
+export struct SessionHistoryItem {
     entryId: i32,
     url: string,
     title: string,
 }
 
-export class SessionHistoryStack {
+export struct SessionHistoryStack {
     entries: std.ArrayListUnmanaged(SessionHistoryItem),
     currentIndex: isize,
     nextEntryId: i32,
@@ -1336,7 +1336,7 @@ export class SessionHistoryStack {
 
 export fn serializeBrowsingContextTree(alloc: std.mem.Allocator, storage: BrowsingContextStorage, rootId: string, maxDepth: u32?): ![]u8;
 export fn countDescendants(alloc: std.mem.Allocator, storage: BrowsingContextStorage, rootId: string): !usize;
-export class PointerWaypoint {
+export struct PointerWaypoint {
     x: f64,
     y: f64,
     pressure: f64,
@@ -1348,7 +1348,7 @@ export class PointerWaypoint {
 
 export fn interpolatePointerMove(alloc: std.mem.Allocator, x0: f64, y0: f64, x1: f64, y1: f64, durationMs: u64, stepIntervalMs: u64): !std.ArrayListUnmanaged(PointerWaypoint);
 export fn validateViewportTarget(x: f64, y: f64, viewportWidth: f64, viewportHeight: f64): BidiException?;
-export class TouchContact {
+export struct TouchContact {
     pointerId: u32,
     x: f64,
     y: f64,
@@ -1358,7 +1358,7 @@ export class TouchContact {
     active: bool,
 }
 
-export class MultiTouchTracker {
+export struct MultiTouchTracker {
     contacts: std.ArrayListUnmanaged(TouchContact),
     fn init(): MultiTouchTracker;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -1368,14 +1368,14 @@ export class MultiTouchTracker {
     fn activeTouchCount(): usize;
 }
 
-export class TickSlice {
+export struct TickSlice {
     tickIdx: usize,
     durationMs: u64,
     steps: std.ArrayListUnmanaged(InputActionStep),
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export class SourceActionSequence {
+export struct SourceActionSequence {
     sourceId: string,
     sourceKind: InputSourceKind,
     steps: std.ArrayListUnmanaged(InputActionStep),
@@ -1385,14 +1385,14 @@ export class SourceActionSequence {
 export fn buildSynchronizedTicks(alloc: std.mem.Allocator, sequences: &[]SourceActionSequence): !std.ArrayListUnmanaged(TickSlice);
 export fn requiresShiftOnUsLayout(ch: u8): bool;
 export fn unshiftedBaseKey(ch: u8): u8;
-export class CdpFetchPattern {
+export struct CdpFetchPattern {
     urlPattern: []u8,
     requestStage: string,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
 export fn bidiPatternToCdpFetchPattern(alloc: std.mem.Allocator, pat: BidiUrlPattern, phase: InterceptPhase): !CdpFetchPattern;
-export class TargetPreloadHandle {
+export struct TargetPreloadHandle {
     bidiScriptId: string,
     targetId: string,
     cdpScriptIdentifier: string,
@@ -1400,7 +1400,7 @@ export class TargetPreloadHandle {
     removed: bool,
 }
 
-export class PreloadTargetRegistry {
+export struct PreloadTargetRegistry {
     handles: std.ArrayListUnmanaged(TargetPreloadHandle),
     fn init(): PreloadTargetRegistry;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -1419,7 +1419,7 @@ export enum ProxyType {
 }
 
 export fn parseProxyType(raw: string): ProxyType?;
-export class ProxyConfig {
+export struct ProxyConfig {
     proxyType: ProxyType,
     proxyAutoconfigUrl: string,
     httpProxy: string,
@@ -1437,7 +1437,7 @@ export enum PromptHandlerAction {
 }
 
 export fn parsePromptHandlerAction(raw: string): PromptHandlerAction?;
-export class UserPromptHandlerConfig {
+export struct UserPromptHandlerConfig {
     alert: PromptHandlerAction,
     beforeUnload: PromptHandlerAction,
     confirm: PromptHandlerAction,
@@ -1446,7 +1446,7 @@ export class UserPromptHandlerConfig {
     prompt: PromptHandlerAction,
 }
 
-export class SessionNewParams {
+export struct SessionNewParams {
     acceptInsecureCerts: bool,
     browserName: string,
     browserVersion: string,
@@ -1456,7 +1456,7 @@ export class SessionNewParams {
     fn validate(): BidiException?;
 }
 
-export class SessionSubscribeParams {
+export struct SessionSubscribeParams {
     events: std.ArrayListUnmanaged(string),
     contexts: std.ArrayListUnmanaged(string),
     userContexts: std.ArrayListUnmanaged(string),
@@ -1464,7 +1464,7 @@ export class SessionSubscribeParams {
     fn validate(): BidiException?;
 }
 
-export class SessionUnsubscribeParams {
+export struct SessionUnsubscribeParams {
     subscriptions: std.ArrayListUnmanaged(string),
     events: std.ArrayListUnmanaged(string),
     contexts: std.ArrayListUnmanaged(string),
@@ -1472,19 +1472,19 @@ export class SessionUnsubscribeParams {
     fn validate(): BidiException?;
 }
 
-export class CreateUserContextParams {
+export struct CreateUserContextParams {
     acceptInsecureCerts: bool,
     proxy: ProxyConfig?,
     unhandledPromptBehavior: UserPromptHandlerConfig?,
     fn validate(): BidiException?;
 }
 
-export class RemoveUserContextParams {
+export struct RemoveUserContextParams {
     userContext: string,
     fn validate(): BidiException?;
 }
 
-export class SetClientWindowStateParams {
+export struct SetClientWindowStateParams {
     clientWindow: string,
     state: ClientWindowState,
     x: i32?,
@@ -1494,7 +1494,7 @@ export class SetClientWindowStateParams {
     fn validate(): BidiException?;
 }
 
-export class SetDownloadBehaviorParams {
+export struct SetDownloadBehaviorParams {
     behavior: DownloadBehaviorKind,
     destinationFolder: string,
     userContexts: std.ArrayListUnmanaged(string),
@@ -1515,12 +1515,12 @@ export enum ScreenshotOrigin {
     Document = 1
 }
 
-export class ActivateParams {
+export struct ActivateParams {
     context: string,
     fn validate(): BidiException?;
 }
 
-export class CaptureScreenshotParams {
+export struct CaptureScreenshotParams {
     context: string,
     origin: ScreenshotOrigin,
     format: ScreenshotFormat,
@@ -1529,13 +1529,13 @@ export class CaptureScreenshotParams {
     fn validate(): BidiException?;
 }
 
-export class CloseContextParams {
+export struct CloseContextParams {
     context: string,
     promptUnload: bool,
     fn validate(): BidiException?;
 }
 
-export class CreateContextParams {
+export struct CreateContextParams {
     createType: CreateContextType,
     referenceContext: string,
     background: bool,
@@ -1543,19 +1543,19 @@ export class CreateContextParams {
     fn validate(): BidiException?;
 }
 
-export class GetTreeParams {
+export struct GetTreeParams {
     maxDepth: u32?,
     root: string,
 }
 
-export class HandleUserPromptParams {
+export struct HandleUserPromptParams {
     context: string,
     accept: bool,
     userText: string,
     fn validate(): BidiException?;
 }
 
-export class LocateNodesParams {
+export struct LocateNodesParams {
     context: string,
     locator: NodeLocator,
     maxNodeCount: usize?,
@@ -1565,27 +1565,27 @@ export class LocateNodesParams {
     fn validate(): BidiException?;
 }
 
-export class NavigateParams {
+export struct NavigateParams {
     context: string,
     url: string,
     wait: ReadinessState,
     fn validate(): BidiException?;
 }
 
-export class PrintParams {
+export struct PrintParams {
     context: string,
     options: PrintOptions,
     fn validate(): BidiException?;
 }
 
-export class ReloadParams {
+export struct ReloadParams {
     context: string,
     ignoreCache: bool,
     wait: ReadinessState,
     fn validate(): BidiException?;
 }
 
-export class SetViewportParams {
+export struct SetViewportParams {
     context: string,
     userContexts: std.ArrayListUnmanaged(string),
     viewport: BidiViewport?,
@@ -1594,13 +1594,13 @@ export class SetViewportParams {
     fn validate(): BidiException?;
 }
 
-export class TraverseHistoryParams {
+export struct TraverseHistoryParams {
     context: string,
     delta: i32,
     fn validate(): BidiException?;
 }
 
-export class ScriptTarget {
+export struct ScriptTarget {
     isRealm: bool,
     realmId: string,
     contextId: string,
@@ -1608,7 +1608,7 @@ export class ScriptTarget {
     fn validate(): BidiException?;
 }
 
-export class EvaluateParams {
+export struct EvaluateParams {
     expression: string,
     target: ScriptTarget,
     awaitPromise: bool,
@@ -1618,7 +1618,7 @@ export class EvaluateParams {
     fn validate(): BidiException?;
 }
 
-export class CallFunctionParams {
+export struct CallFunctionParams {
     functionDeclaration: string,
     target: ScriptTarget,
     awaitPromise: bool,
@@ -1629,7 +1629,7 @@ export class CallFunctionParams {
     fn validate(): BidiException?;
 }
 
-export class AddPreloadScriptParams {
+export struct AddPreloadScriptParams {
     functionDeclaration: string,
     sandbox: string,
     contexts: std.ArrayListUnmanaged(string),
@@ -1638,19 +1638,19 @@ export class AddPreloadScriptParams {
     fn validate(): BidiException?;
 }
 
-export class RemovePreloadScriptParams {
+export struct RemovePreloadScriptParams {
     scriptId: string,
     fn validate(): BidiException?;
 }
 
-export class DisownParams {
+export struct DisownParams {
     target: ScriptTarget,
     handles: std.ArrayListUnmanaged(string),
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn validate(): BidiException?;
 }
 
-export class GetRealmsParams {
+export struct GetRealmsParams {
     context: string,
     realmType: RealmType?,
 }
@@ -1660,7 +1660,7 @@ export enum EvaluateResultKind {
     Exception = 1
 }
 
-export class EvaluateResultSummary {
+export struct EvaluateResultSummary {
     kind: EvaluateResultKind,
     realmId: string,
     resultJson: string,
@@ -1675,7 +1675,7 @@ export enum ContinueAuthAction {
 }
 
 export fn parseContinueAuthAction(raw: string): ContinueAuthAction?;
-export class AddInterceptParams {
+export struct AddInterceptParams {
     onBeforeRequestSent: bool,
     onResponseStarted: bool,
     onAuthRequired: bool,
@@ -1685,12 +1685,12 @@ export class AddInterceptParams {
     fn validate(): BidiException?;
 }
 
-export class RemoveInterceptParams {
+export struct RemoveInterceptParams {
     interceptId: string,
     fn validate(): BidiException?;
 }
 
-export class ContinueRequestParams {
+export struct ContinueRequestParams {
     requestId: string,
     url: string,
     method: string,
@@ -1700,7 +1700,7 @@ export class ContinueRequestParams {
     fn validate(): BidiException?;
 }
 
-export class ContinueResponseParams {
+export struct ContinueResponseParams {
     requestId: string,
     statusCode: u16?,
     reasonPhrase: string,
@@ -1709,7 +1709,7 @@ export class ContinueResponseParams {
     fn validate(): BidiException?;
 }
 
-export class ContinueWithAuthParams {
+export struct ContinueWithAuthParams {
     requestId: string,
     action: ContinueAuthAction,
     username: string,
@@ -1717,12 +1717,12 @@ export class ContinueWithAuthParams {
     fn validate(): BidiException?;
 }
 
-export class FailRequestParams {
+export struct FailRequestParams {
     requestId: string,
     fn validate(): BidiException?;
 }
 
-export class ProvideResponseParams {
+export struct ProvideResponseParams {
     requestId: string,
     statusCode: u16,
     reasonPhrase: string,
@@ -1732,7 +1732,7 @@ export class ProvideResponseParams {
     fn validate(): BidiException?;
 }
 
-export class AddDataCollectorParams {
+export struct AddDataCollectorParams {
     collectRequest: bool,
     collectResponse: bool,
     maxEncodedDataSize: usize,
@@ -1742,7 +1742,7 @@ export class AddDataCollectorParams {
     fn validate(): BidiException?;
 }
 
-export class GetNetworkDataParams {
+export struct GetNetworkDataParams {
     requestId: string,
     isResponse: bool,
     collectorId: string,
@@ -1750,13 +1750,13 @@ export class GetNetworkDataParams {
     fn validate(): BidiException?;
 }
 
-export class SetCacheBehaviorParams {
+export struct SetCacheBehaviorParams {
     cacheBehavior: CacheBehavior,
     contexts: std.ArrayListUnmanaged(string),
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export class SetExtraHeadersParams {
+export struct SetExtraHeadersParams {
     headers: std.ArrayListUnmanaged(NetworkHeader),
     contexts: std.ArrayListUnmanaged(string),
     userContexts: std.ArrayListUnmanaged(string),
@@ -1764,7 +1764,7 @@ export class SetExtraHeadersParams {
     fn validate(): BidiException?;
 }
 
-export class SetFilesParams {
+export struct SetFilesParams {
     context: string,
     elementSharedId: string,
     files: std.ArrayListUnmanaged(string),
@@ -1772,12 +1772,12 @@ export class SetFilesParams {
     fn validate(): BidiException?;
 }
 
-export class ReleaseActionsParams {
+export struct ReleaseActionsParams {
     context: string,
     fn validate(): BidiException?;
 }
 
-export class StorageCookieQueryParams {
+export struct StorageCookieQueryParams {
     filter: CookieFilter,
     contextId: string,
     userContextId: string,
@@ -1785,7 +1785,7 @@ export class StorageCookieQueryParams {
     fn validate(): BidiException?;
 }
 
-export class StorageSetCookieParams {
+export struct StorageSetCookieParams {
     cookie: BidiCookie,
     contextId: string,
     userContextId: string,
@@ -1793,7 +1793,7 @@ export class StorageSetCookieParams {
     fn validate(): BidiException?;
 }
 
-export class SetGeolocationParams {
+export struct SetGeolocationParams {
     coordinates: GeolocationOverride?,
     simulatePositionUnavailable: bool,
     contexts: std.ArrayListUnmanaged(string),
@@ -1802,7 +1802,7 @@ export class SetGeolocationParams {
     fn validate(): BidiException?;
 }
 
-export class SetTouchOverrideParams {
+export struct SetTouchOverrideParams {
     maxTouchPoints: u32?,
     contexts: std.ArrayListUnmanaged(string),
     userContexts: std.ArrayListUnmanaged(string),
@@ -1810,7 +1810,7 @@ export class SetTouchOverrideParams {
     fn validate(): BidiException?;
 }
 
-export class SetForcedColorsParams {
+export struct SetForcedColorsParams {
     theme: ForcedColorsTheme,
     contexts: std.ArrayListUnmanaged(string),
     userContexts: std.ArrayListUnmanaged(string),
@@ -1818,7 +1818,7 @@ export class SetForcedColorsParams {
     fn validate(): BidiException?;
 }
 
-export class SetPermissionParams {
+export struct SetPermissionParams {
     permissionName: string,
     state: PermissionState,
     origin: string,
@@ -1826,24 +1826,24 @@ export class SetPermissionParams {
     fn validate(): BidiException?;
 }
 
-export class SimulateAdapterParams {
+export struct SimulateAdapterParams {
     context: string,
     state: BluetoothAdapterState,
     fn validate(): BidiException?;
 }
 
-export class InstallExtensionParams {
+export struct InstallExtensionParams {
     kind: ExtensionInstallKind,
     source: string,
     fn validate(): BidiException?;
 }
 
-export class UninstallExtensionParams {
+export struct UninstallExtensionParams {
     extensionId: string,
     fn validate(): BidiException?;
 }
 
-export class GattCharProperties {
+export struct GattCharProperties {
     broadcast: bool,
     read: bool,
     writeWithoutResponse: bool,
@@ -1854,7 +1854,7 @@ export class GattCharProperties {
     extendedProperties: bool,
 }
 
-export class SimulatedGattDescriptor {
+export struct SimulatedGattDescriptor {
     peripheralAddress: string,
     serviceUuid: string,
     characteristicUuid: string,
@@ -1863,7 +1863,7 @@ export class SimulatedGattDescriptor {
     removed: bool,
 }
 
-export class SimulatedGattCharacteristic {
+export struct SimulatedGattCharacteristic {
     peripheralAddress: string,
     serviceUuid: string,
     characteristicUuid: string,
@@ -1872,13 +1872,13 @@ export class SimulatedGattCharacteristic {
     removed: bool,
 }
 
-export class SimulatedGattService {
+export struct SimulatedGattService {
     peripheralAddress: string,
     serviceUuid: string,
     removed: bool,
 }
 
-export class DeviceSelectionPrompt {
+export struct DeviceSelectionPrompt {
     promptId: string,
     contextId: string,
     deviceIds: std.ArrayListUnmanaged(string),
@@ -1889,14 +1889,14 @@ export class DeviceSelectionPrompt {
     fn hasDevice(devId: string): bool;
 }
 
-export class GattResponseRecord {
+export struct GattResponseRecord {
     peripheralAddress: string,
     operationType: string,
     statusCode: u16,
     data: &[]u8,
 }
 
-export class BluetoothGattSimulator {
+export struct BluetoothGattSimulator {
     services: std.ArrayListUnmanaged(SimulatedGattService),
     characteristics: std.ArrayListUnmanaged(SimulatedGattCharacteristic),
     descriptors: std.ArrayListUnmanaged(SimulatedGattDescriptor),
@@ -1920,7 +1920,7 @@ export enum NetworkBodyType {
     Response = 1
 }
 
-export class StoredNetworkBody {
+export struct StoredNetworkBody {
     requestId: string,
     bodyType: NetworkBodyType,
     collectorId: string,
@@ -1930,7 +1930,7 @@ export class StoredNetworkBody {
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export class CollectorQuotaState {
+export struct CollectorQuotaState {
     collectorId: string,
     maxBytes: usize,
     usedBytes: usize,
@@ -1939,7 +1939,7 @@ export class CollectorQuotaState {
     removed: bool,
 }
 
-export class NetworkDataStore {
+export struct NetworkDataStore {
     collectors: std.ArrayListUnmanaged(CollectorQuotaState),
     bodies: std.ArrayListUnmanaged(StoredNetworkBody),
     evictedCount: u64,
@@ -1953,7 +1953,7 @@ export class NetworkDataStore {
     fn removeCollector(_: auto, collectorId: string): BidiException?;
 }
 
-export class ScriptMessageEvent {
+export struct ScriptMessageEvent {
     channel: string,
     dataJson: string,
     realmId: string,
@@ -1961,7 +1961,7 @@ export class ScriptMessageEvent {
     fn formatJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class ChannelProxyEntry {
+export struct ChannelProxyEntry {
     channelId: string,
     bindingName: string,
     realmId: string,
@@ -1971,7 +1971,7 @@ export class ChannelProxyEntry {
     messageCount: u64,
 }
 
-export class ChannelProxyManager {
+export struct ChannelProxyManager {
     bindings: std.ArrayListUnmanaged(ChannelProxyEntry),
     emittedMessages: std.ArrayListUnmanaged(ScriptMessageEvent),
     fn init(): ChannelProxyManager;
@@ -1981,7 +1981,7 @@ export class ChannelProxyManager {
     fn totalMessagesSent(): usize;
 }
 
-export class SandboxWorldRecord {
+export struct SandboxWorldRecord {
     frameId: string,
     sandboxName: string,
     executionContextId: i64,
@@ -1989,7 +1989,7 @@ export class SandboxWorldRecord {
     active: bool,
 }
 
-export class SandboxWorldStorage {
+export struct SandboxWorldStorage {
     worlds: std.ArrayListUnmanaged(SandboxWorldRecord),
     fn init(): SandboxWorldStorage;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -1998,13 +1998,13 @@ export class SandboxWorldStorage {
     fn invalidateFrame(_: auto, frameId: string): usize;
 }
 
-export class WorkerOwnerLink {
+export struct WorkerOwnerLink {
     workerRealmId: string,
     ownerRealmId: string,
     workerUrl: string,
 }
 
-export class MapperOptions {
+export struct MapperOptions {
     acceptInsecureCerts: bool,
     defaultViewport: BidiViewport?,
     networkDomainEnabled: bool,
@@ -2014,7 +2014,7 @@ export class MapperOptions {
 export fn parseJsonRpcId(rawJson: string): u64?;
 export fn parseJsonRpcStringField(rawJson: string, fieldName: string): string?;
 export fn parseBidiCommandJson(rawJson: string): BidiCommand?;
-export class TransportCounters {
+export struct TransportCounters {
     messagesSent: u64,
     messagesReceived: u64,
     bytesSent: u64,
@@ -2022,7 +2022,7 @@ export class TransportCounters {
     parseErrors: u64,
 }
 
-export class MemoryBidiTransport {
+export struct MemoryBidiTransport {
     inbound: std.ArrayListUnmanaged([]u8),
     outbound: std.ArrayListUnmanaged([]u8),
     counters: TransportCounters,
@@ -2052,7 +2052,7 @@ export enum CdpEventCategory {
 
 export fn classifyCdpEvent(cdpMethod: string): CdpEventCategory;
 export fn mapCdpEventToBidiEvent(cdpMethod: string): string?;
-export class CdpEventMetrics {
+export struct CdpEventMetrics {
     totalEvents: u64,
     translatedEvents: u64,
     ignoredEvents: u64,
@@ -2081,7 +2081,7 @@ export fn encodeBasicAuthHeader(alloc: std.mem.Allocator, username: string, pass
 export fn isValidHttpHeaderName(name: string): bool;
 export fn isValidHttpHeaderValue(val: string): bool;
 export fn isTextualMimeType(mime: string): bool;
-export class LocalValueArg {
+export struct LocalValueArg {
     valueType: BidiValueType,
     stringVal: string,
     numberVal: f64,
@@ -2094,7 +2094,7 @@ export class LocalValueArg {
     fn toJsExpression(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class CdpRemoteObject {
+export struct CdpRemoteObject {
     cdpType: string,
     subtype: string,
     valueStr: string,
@@ -2107,13 +2107,13 @@ export class CdpRemoteObject {
 
 export fn cdpRemoteObjectToBidi(obj: CdpRemoteObject, handle: string, sharedId: string): RemoteValue;
 export fn formatStackTraceJson(alloc: std.mem.Allocator, frames: &[]JsStackFrame): ![]u8;
-export class CdpTranslationResult {
+export struct CdpTranslationResult {
     commandsQueued: usize,
     firstCdpId: u64,
     lastCdpId: u64,
 }
 
-export class BidiCdpTranslator {
+export struct BidiCdpTranslator {
     conn: &mut CdpConnection,
     fn init(conn: &mut CdpConnection): BidiCdpTranslator;
     fn translateNavigate(_: auto, alloc: std.mem.Allocator, sessionId: string, frameId: string, url: string): !CdpTranslationResult;
@@ -2135,7 +2135,7 @@ export class BidiCdpTranslator {
     fn translateBrowserClose(_: auto, alloc: std.mem.Allocator): !CdpTranslationResult;
 }
 
-export class CdpFrameInfo {
+export struct CdpFrameInfo {
     id: string,
     parentId: string,
     loaderId: string,
@@ -2146,7 +2146,7 @@ export class CdpFrameInfo {
 }
 
 export fn parseCdpFrameInfo(json: string): CdpFrameInfo;
-export class CdpTargetInfoDecoded {
+export struct CdpTargetInfoDecoded {
     targetId: string,
     kind: CdpTargetKind,
     title: string,
@@ -2156,7 +2156,7 @@ export class CdpTargetInfoDecoded {
 }
 
 export fn parseCdpTargetInfo(json: string): CdpTargetInfoDecoded;
-export class CdpExecContextInfo {
+export struct CdpExecContextInfo {
     id: i64,
     origin: string,
     name: string,
@@ -2167,7 +2167,7 @@ export class CdpExecContextInfo {
 
 export fn parseCdpExecContextInfo(json: string): CdpExecContextInfo;
 export fn parseCdpCookieJson(json: string, userContextId: string): BidiCookie;
-export class CdpLayoutMetrics {
+export struct CdpLayoutMetrics {
     pageX: f64,
     pageY: f64,
     clientWidth: f64,
@@ -2176,13 +2176,13 @@ export class CdpLayoutMetrics {
 }
 
 export fn mapCdpErrorToBidi(cdpCode: i32, cdpMessage: string): BidiException;
-export class ScopedExtraHeaders {
+export struct ScopedExtraHeaders {
     scopeKey: string,
     headers: std.ArrayListUnmanaged(NetworkHeader),
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export class ExtraHeadersRegistry {
+export struct ExtraHeadersRegistry {
     scopes: std.ArrayListUnmanaged(ScopedExtraHeaders),
     fn init(): ExtraHeadersRegistry;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2191,14 +2191,14 @@ export class ExtraHeadersRegistry {
     fn findScope(scopeKey: string): ScopedExtraHeaders?;
 }
 
-export class RedirectHop {
+export struct RedirectHop {
     requestId: string,
     fromUrl: string,
     toUrl: string,
     statusCode: u16,
 }
 
-export class RedirectChainTracker {
+export struct RedirectChainTracker {
     hops: std.ArrayListUnmanaged(RedirectHop),
     fn init(): RedirectChainTracker;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2208,12 +2208,12 @@ export class RedirectChainTracker {
 }
 
 export fn buildCdpContinueWithAuthParams(alloc: std.mem.Allocator, fetchId: string, responseAction: string, username: string, password: string): ![]u8;
-export class DomAttribute {
+export struct DomAttribute {
     name: string,
     value: string,
 }
 
-export class DomNodeProperties {
+export struct DomNodeProperties {
     sharedId: string,
     nodeType: u16,
     localName: string,
@@ -2228,7 +2228,7 @@ export class DomNodeProperties {
     fn formatBidiNodeJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class AxTreeNode {
+export struct AxTreeNode {
     nodeId: string,
     sharedId: string,
     role: string,
@@ -2240,12 +2240,12 @@ export class AxTreeNode {
 }
 
 export fn queryAccessibilityTree(alloc: std.mem.Allocator, nodes: &[]AxTreeNode, roleFilter: string, nameFilter: string, maxCount: usize): !std.ArrayListUnmanaged(string);
-export class BrandVersion {
+export struct BrandVersion {
     brand: string,
     version: string,
 }
 
-export class ClientHintsMetadata {
+export struct ClientHintsMetadata {
     brands: std.ArrayListUnmanaged(BrandVersion),
     platform: string,
     platformVersion: string,
@@ -2259,7 +2259,7 @@ export class ClientHintsMetadata {
     fn formatCdpJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class NetworkConditionsProfile {
+export struct NetworkConditionsProfile {
     offline: bool,
     latencyMs: f64,
     downloadBytesPerSec: f64,
@@ -2270,7 +2270,7 @@ export class NetworkConditionsProfile {
     fn formatCdpJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class ScreenAreaOverride {
+export struct ScreenAreaOverride {
     width: u32,
     height: u32,
 }
@@ -2285,7 +2285,7 @@ export enum CddlFieldType {
     Any = 6
 }
 
-export class CddlFieldRule {
+export struct CddlFieldRule {
     name: string,
     fieldType: CddlFieldType,
     required: bool,
@@ -2296,14 +2296,14 @@ export class CddlFieldRule {
     checkIntRange: bool,
 }
 
-export class CddlValidationOutcome {
+export struct CddlValidationOutcome {
     valid: bool,
     failedField: string,
     reason: string,
     fn toBidiException(): BidiException?;
 }
 
-export class CddlCommandSchema {
+export struct CddlCommandSchema {
     method: string,
     fields: std.ArrayListUnmanaged(CddlFieldRule),
     fn init(method: string): CddlCommandSchema;
@@ -2317,7 +2317,7 @@ export class CddlCommandSchema {
 }
 
 export fn jsonHasKey(json: string, key: string): bool;
-export class CddlSchemaRegistry {
+export struct CddlSchemaRegistry {
     schemas: std.ArrayListUnmanaged(CddlCommandSchema),
     fn initDefaults(alloc: std.mem.Allocator): !CddlSchemaRegistry;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2332,14 +2332,14 @@ export enum PreloadingStatus {
 }
 
 export fn preloadingStatusStr(s: PreloadingStatus): string;
-export class PrefetchRecord {
+export struct PrefetchRecord {
     contextId: string,
     url: string,
     status: PreloadingStatus,
     updatedAtMs: u64,
 }
 
-export class SpeculationProcessor {
+export struct SpeculationProcessor {
     prefetches: std.ArrayListUnmanaged(PrefetchRecord),
     fn init(): SpeculationProcessor;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2347,13 +2347,13 @@ export class SpeculationProcessor {
     fn getStatus(contextId: string, url: string): PreloadingStatus?;
 }
 
-export class DigitalCredentialRecord {
+export struct DigitalCredentialRecord {
     protocol: string,
     dataJson: string,
     origin: string,
 }
 
-export class DigitalCredentialsProcessor {
+export struct DigitalCredentialsProcessor {
     credentials: std.ArrayListUnmanaged(DigitalCredentialRecord),
     dialogOpen: bool,
     fn init(): DigitalCredentialsProcessor;
@@ -2362,7 +2362,7 @@ export class DigitalCredentialsProcessor {
     fn findForProtocol(protocol: string, origin: string): DigitalCredentialRecord?;
 }
 
-export class AutofillCreditCard {
+export struct AutofillCreditCard {
     number: string,
     name: string,
     expiryMonth: string,
@@ -2370,7 +2370,7 @@ export class AutofillCreditCard {
     cvc: string,
 }
 
-export class AutofillProcessor {
+export struct AutofillProcessor {
     addresses: std.ArrayListUnmanaged(AutofillAddress),
     cards: std.ArrayListUnmanaged(AutofillCreditCard),
     triggerCount: u64,
@@ -2380,12 +2380,12 @@ export class AutofillProcessor {
     fn triggerCardFill(_: auto, alloc: std.mem.Allocator, card: AutofillCreditCard): !BidiException?;
 }
 
-export class PaperSizeCm {
+export struct PaperSizeCm {
     widthCm: f64,
     heightCm: f64,
 }
 
-export class PageRangeSpan {
+export struct PageRangeSpan {
     startPage: u32,
     endPage: u32,
 }
@@ -2395,18 +2395,18 @@ export fn intersectClipWithBounds(clip: ScreenshotClip, boundsW: f64, boundsH: f
 export fn bidiQualityToCdpQuality(qOpt: f64?): u8;
 export fn remoteValueToConsoleText(alloc: std.mem.Allocator, v: RemoteValue): ![]u8;
 export fn formatConsoleArgs(alloc: std.mem.Allocator, args: &[]RemoteValue): ![]u8;
-export class ConsoleCounter {
+export struct ConsoleCounter {
     label: string,
     value: u64,
 }
 
-export class ConsoleTimer {
+export struct ConsoleTimer {
     label: string,
     startTimeMs: u64,
     active: bool,
 }
 
-export class ConsoleStateTracker {
+export struct ConsoleStateTracker {
     counters: std.ArrayListUnmanaged(ConsoleCounter),
     timers: std.ArrayListUnmanaged(ConsoleTimer),
     fn init(): ConsoleStateTracker;
@@ -2416,7 +2416,7 @@ export class ConsoleStateTracker {
     fn timeEnd(_: auto, label: string, nowMs: u64): u64?;
 }
 
-export class CapabilityRequest {
+export struct CapabilityRequest {
     browserName: string,
     browserVersion: string,
     platformName: string,
@@ -2424,7 +2424,7 @@ export class CapabilityRequest {
     webSocketUrl: bool?,
 }
 
-export class HostBrowserCapabilities {
+export struct HostBrowserCapabilities {
     browserName: string,
     browserVersion: string,
     platformName: string,
@@ -2432,7 +2432,7 @@ export class HostBrowserCapabilities {
     setWindowRect: bool,
 }
 
-export class NegotiatedCapabilities {
+export struct NegotiatedCapabilities {
     matched: bool,
     browserName: string,
     browserVersion: string,
@@ -2444,7 +2444,7 @@ export class NegotiatedCapabilities {
 
 export fn matchesCapabilityRequest(req: CapabilityRequest, host: HostBrowserCapabilities): bool;
 export fn negotiateSessionCapabilities(alwaysMatch: CapabilityRequest, firstMatchList: &[]CapabilityRequest, host: HostBrowserCapabilities): NegotiatedCapabilities;
-export class CdpTargetAttachedEvent {
+export struct CdpTargetAttachedEvent {
     sessionId: string,
     targetId: string,
     targetType: string,
@@ -2453,23 +2453,23 @@ export class CdpTargetAttachedEvent {
     waitingForDebugger: bool,
 }
 
-export class CdpTargetDetachedEvent {
+export struct CdpTargetDetachedEvent {
     sessionId: string,
     targetId: string,
 }
 
-export class CdpFrameAttachedEvent {
+export struct CdpFrameAttachedEvent {
     frameId: string,
     parentFrameId: string,
 }
 
-export class CdpFrameDetachedEvent {
+export struct CdpFrameDetachedEvent {
     frameId: string,
     reason: string,
     fn isSwap(): bool;
 }
 
-export class CdpFrameNavigatedEvent {
+export struct CdpFrameNavigatedEvent {
     frameId: string,
     parentId: string,
     loaderId: string,
@@ -2478,7 +2478,7 @@ export class CdpFrameNavigatedEvent {
     navigationType: string,
 }
 
-export class CdpLifecycleEvent {
+export struct CdpLifecycleEvent {
     frameId: string,
     loaderId: string,
     name: string,
@@ -2488,7 +2488,7 @@ export class CdpLifecycleEvent {
     fn timestampMs(): u64;
 }
 
-export class CdpDialogOpeningEvent {
+export struct CdpDialogOpeningEvent {
     url: string,
     message: string,
     dialogType: string,
@@ -2496,19 +2496,19 @@ export class CdpDialogOpeningEvent {
     defaultPrompt: string,
 }
 
-export class CdpDialogClosedEvent {
+export struct CdpDialogClosedEvent {
     result: bool,
     userInput: string,
 }
 
-export class CdpDownloadWillBeginEvent {
+export struct CdpDownloadWillBeginEvent {
     frameId: string,
     guid: string,
     url: string,
     suggestedFilename: string,
 }
 
-export class CdpDownloadProgressEvent {
+export struct CdpDownloadProgressEvent {
     guid: string,
     totalBytes: f64,
     receivedBytes: f64,
@@ -2518,7 +2518,7 @@ export class CdpDownloadProgressEvent {
     fn isCanceled(): bool;
 }
 
-export class CdpExecContextCreatedEvent {
+export struct CdpExecContextCreatedEvent {
     id: i64,
     origin: string,
     name: string,
@@ -2527,19 +2527,19 @@ export class CdpExecContextCreatedEvent {
     isDefault: bool,
 }
 
-export class CdpExecContextDestroyedEvent {
+export struct CdpExecContextDestroyedEvent {
     executionContextId: i64,
     executionContextUniqueId: string,
 }
 
-export class CdpConsoleApiCalledEvent {
+export struct CdpConsoleApiCalledEvent {
     consoleType: string,
     executionContextId: i64,
     timestampMs: f64,
     formattedText: string,
 }
 
-export class CdpExceptionThrownEvent {
+export struct CdpExceptionThrownEvent {
     timestampMs: f64,
     exceptionId: i64,
     text: string,
@@ -2548,7 +2548,7 @@ export class CdpExceptionThrownEvent {
     executionContextId: i64,
 }
 
-export class CdpRequestWillBeSentEvent {
+export struct CdpRequestWillBeSentEvent {
     requestId: string,
     loaderId: string,
     documentUrl: string,
@@ -2562,7 +2562,7 @@ export class CdpRequestWillBeSentEvent {
     wallTimeSec: f64,
 }
 
-export class CdpResponseReceivedEvent {
+export struct CdpResponseReceivedEvent {
     requestId: string,
     loaderId: string,
     frameId: string,
@@ -2576,13 +2576,13 @@ export class CdpResponseReceivedEvent {
     encodedDataLength: f64,
 }
 
-export class CdpLoadingFinishedEvent {
+export struct CdpLoadingFinishedEvent {
     requestId: string,
     timestampSec: f64,
     encodedDataLength: f64,
 }
 
-export class CdpLoadingFailedEvent {
+export struct CdpLoadingFailedEvent {
     requestId: string,
     timestampSec: f64,
     resourceType: string,
@@ -2591,7 +2591,7 @@ export class CdpLoadingFailedEvent {
     blockedReason: string,
 }
 
-export class CdpFetchRequestPausedEvent {
+export struct CdpFetchRequestPausedEvent {
     fetchId: string,
     networkId: string,
     frameId: string,
@@ -2602,7 +2602,7 @@ export class CdpFetchRequestPausedEvent {
     fn isResponseStage(): bool;
 }
 
-export class CdpFetchAuthRequiredEvent {
+export struct CdpFetchAuthRequiredEvent {
     fetchId: string,
     networkId: string,
     frameId: string,
@@ -2631,7 +2631,7 @@ export fn buildInstallExtensionResult(alloc: std.mem.Allocator, extId: string): 
 export fn wildcardMatch(pattern: string, text: string, caseInsensitive: bool): bool;
 export fn escapeUrlPatternChars(alloc: std.mem.Allocator, input: string): ![]u8;
 export fn unescapeUrlPatternChars(alloc: std.mem.Allocator, input: string): ![]u8;
-export class CompiledUrlPattern {
+export struct CompiledUrlPattern {
     protocol: string,
     hostname: string,
     port: string,
@@ -2641,7 +2641,7 @@ export class CompiledUrlPattern {
     fn matchesUrl(url: string): bool;
 }
 
-export class UrlPatternMatcherSet {
+export struct UrlPatternMatcherSet {
     patterns: std.ArrayListUnmanaged(CompiledUrlPattern),
     fn init(): UrlPatternMatcherSet;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2659,7 +2659,7 @@ export enum DocumentPhase {
 }
 
 export fn phaseSatisfiesReadiness(phase: DocumentPhase, wait: ReadinessState): bool;
-export class FrameLifecycleState {
+export struct FrameLifecycleState {
     frameId: string,
     parentFrameId: string,
     targetId: string,
@@ -2673,7 +2673,7 @@ export class FrameLifecycleState {
     swapCount: u32,
 }
 
-export class FrameLifecycleRegistry {
+export struct FrameLifecycleRegistry {
     frames: std.ArrayListUnmanaged(FrameLifecycleState),
     fn init(): FrameLifecycleRegistry;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2691,7 +2691,7 @@ export class FrameLifecycleRegistry {
 
 export fn pointerButtonToCdpName(button: u8): string;
 export fn pointerButtonToCdpMask(button: u8): u8;
-export class ClickStreakTracker {
+export struct ClickStreakTracker {
     lastClickTimeMs: u64,
     lastX: f64,
     lastY: f64,
@@ -2704,7 +2704,7 @@ export class ClickStreakTracker {
     fn reset(_: auto);
 }
 
-export class FileInputTarget {
+export struct FileInputTarget {
     sharedId: string,
     isFileInput: bool,
     multiple: bool,
@@ -2712,14 +2712,14 @@ export class FileInputTarget {
 }
 
 export fn validateSetFiles(target: FileInputTarget, filePaths: &[]string): BidiException?;
-export class FileDialogRecord {
+export struct FileDialogRecord {
     contextId: string,
     elementSharedId: string,
     multiple: bool,
     timestampMs: u64,
 }
 
-export class FileDialogTracker {
+export struct FileDialogTracker {
     dialogs: std.ArrayListUnmanaged(FileDialogRecord),
     fn init(): FileDialogTracker;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -2727,7 +2727,7 @@ export class FileDialogTracker {
     fn latestForContext(contextId: string): FileDialogRecord?;
 }
 
-export class StoragePartitionKey {
+export struct StoragePartitionKey {
     userContext: string,
     sourceOrigin: string,
     fn formatJson(alloc: std.mem.Allocator): ![]u8;
@@ -2745,7 +2745,7 @@ export fn buildCdpAddPreloadParams(alloc: std.mem.Allocator, wrappedSource: stri
 export fn buildCdpRemovePreloadParams(alloc: std.mem.Allocator, cdpIdentifier: string): ![]u8;
 export fn buildCdpCreateIsolatedWorldParams(alloc: std.mem.Allocator, frameId: string, sandboxName: string): ![]u8;
 export fn looksLikeFunctionDeclaration(src: string): bool;
-export class NetworkTrafficMetrics {
+export struct NetworkTrafficMetrics {
     totalRequests: u64,
     completedRequests: u64,
     failedRequests: u64,
@@ -2765,7 +2765,7 @@ export class NetworkTrafficMetrics {
     fn formatSummaryJson(alloc: std.mem.Allocator): ![]u8;
 }
 
-export class ClientWindowManager {
+export struct ClientWindowManager {
     windows: std.ArrayListUnmanaged(ClientWindowInfo),
     nextWindowNum: u64,
     fn init(): ClientWindowManager;
@@ -2787,7 +2787,7 @@ export enum TranscriptDirection {
 }
 
 export fn directionStr(d: TranscriptDirection): string;
-export class TranscriptRecord {
+export struct TranscriptRecord {
     seq: u64,
     timestampMs: u64,
     direction: TranscriptDirection,
@@ -2795,7 +2795,7 @@ export class TranscriptRecord {
     payload: string,
 }
 
-export class SessionTranscriptRecorder {
+export struct SessionTranscriptRecorder {
     records: std.ArrayListUnmanaged(TranscriptRecord),
     maxRecords: usize,
     nextSeq: u64,
@@ -2818,7 +2818,7 @@ export enum NetErrorCategory {
     Other = 7
 }
 
-export class NetErrorInfo {
+export struct NetErrorInfo {
     code: string,
     category: NetErrorCategory,
     isCertificateError: bool,
@@ -2828,24 +2828,24 @@ export class NetErrorInfo {
 
 export fn classifyChromiumNetError(errText: string): NetErrorInfo;
 export fn defaultFailRequestCdpReason(): string;
-export class CdpSendCommandParams {
+export struct CdpSendCommandParams {
     method: string,
     paramsJson: string,
     session: string,
     fn validate(): BidiException?;
 }
 
-export class CdpGetSessionParams {
+export struct CdpGetSessionParams {
     context: string,
     fn validate(): BidiException?;
 }
 
-export class CdpResolveRealmParams {
+export struct CdpResolveRealmParams {
     realm: string,
     fn validate(): BidiException?;
 }
 
-export class CdpExtensionProcessor {
+export struct CdpExtensionProcessor {
     conn: &mut CdpConnection,
     targets: &mut CdpTargetManager,
     realms: &mut RealmStorage,
@@ -2865,14 +2865,14 @@ export enum SecurityState {
     InsecureBroken = 5
 }
 
-export class CertificateErrorEvent {
+export struct CertificateErrorEvent {
     eventId: i64,
     errorType: string,
     requestUrl: string,
     autoContinued: bool,
 }
 
-export class SecurityPolicyManager {
+export struct SecurityPolicyManager {
     globalAcceptInsecure: bool,
     userContextIds: std.ArrayListUnmanaged(string),
     userContextFlags: std.ArrayListUnmanaged(bool),
@@ -2884,7 +2884,7 @@ export class SecurityPolicyManager {
     fn onCertificateError(_: auto, alloc: std.mem.Allocator, ucId: string, eventId: i64, errType: string, url: string): !bool;
 }
 
-export class FetchEnablePlan {
+export struct FetchEnablePlan {
     shouldEnable: bool,
     handleAuthRequests: bool,
     patterns: std.ArrayListUnmanaged(CdpFetchPattern),
@@ -2896,7 +2896,7 @@ export fn synthesizeFetchEnablePlan(alloc: std.mem.Allocator, intercepts: &[]Net
 export fn resolvePromptHandler(cfg: UserPromptHandlerConfig, promptType: UserPromptType): PromptHandlerAction;
 export fn promptHandlerStr(a: PromptHandlerAction): string;
 export fn userPromptTypeStr(t: UserPromptType): string;
-export class AutoPromptDecision {
+export struct AutoPromptDecision {
     shouldAutoHandle: bool,
     accept: bool,
 }
@@ -2904,7 +2904,7 @@ export class AutoPromptDecision {
 export fn decideAutoPromptHandling(cfg: UserPromptHandlerConfig, promptType: UserPromptType): AutoPromptDecision;
 export fn buildCallFunctionScript(alloc: std.mem.Allocator, functionDeclaration: string, thisArg: LocalValueArg?, args: &[]LocalValueArg): ![]u8;
 export fn buildCdpCallFunctionOnParams(alloc: std.mem.Allocator, functionDeclaration: string, execCtxId: i64, awaitPromise: bool, userGesture: bool): ![]u8;
-export class CookieSyncStats {
+export struct CookieSyncStats {
     parsedCount: usize,
     storedCount: usize,
     rejectedCount: usize,
@@ -2912,7 +2912,7 @@ export class CookieSyncStats {
 
 export fn syncResponseSetCookies(alloc: std.mem.Allocator, jar: &mut CookieStorage, setCookieHeaders: &[]string, defaultDomain: string, userContextId: string): !CookieSyncStats;
 export fn buildRequestCookieHeader(alloc: std.mem.Allocator, jar: CookieStorage, domain: string, path: string, isSecure: bool, userContextId: string): ![]u8;
-export class BidiMapper {
+export struct BidiMapper {
     server: BidiServer,
     frames: FrameLifecycleRegistry,
     downloads: DownloadTracker,
@@ -2938,7 +2938,7 @@ export enum BidiParserMode {
     NoOp = 1
 }
 
-export class ParsedCommandCheck {
+export struct ParsedCommandCheck {
     valid: bool,
     domain: string,
     action: string,
@@ -2946,7 +2946,7 @@ export class ParsedCommandCheck {
     errorMessage: string,
 }
 
-export class BidiProtocolParser {
+export struct BidiProtocolParser {
     mode: BidiParserMode,
     registry: CddlSchemaRegistry,
     commandsValidated: u64,
@@ -2956,7 +2956,7 @@ export class BidiProtocolParser {
     fn validateCommand(_: auto, cmd: BidiCommand): ParsedCommandCheck;
 }
 
-export class MockBrowserTab {
+export struct MockBrowserTab {
     targetId: string,
     sessionId: string,
     url: string,
@@ -2964,7 +2964,7 @@ export class MockBrowserTab {
     closed: bool,
 }
 
-export class MockCdpBrowser {
+export struct MockCdpBrowser {
     tabs: std.ArrayListUnmanaged(MockBrowserTab),
     nextTargetNum: u64,
     commandsHandled: u64,
@@ -2974,14 +2974,14 @@ export class MockCdpBrowser {
     fn processAllSent(_: auto, alloc: std.mem.Allocator, conn: &mut CdpConnection): !usize;
 }
 
-export class BidiWsRoute {
+export struct BidiWsRoute {
     isSessionEndpoint: bool,
     sessionId: string,
 }
 
 export fn parseBidiWsPath(rawPath: string): BidiWsRoute;
 export fn formatBidiWebSocketUrl(alloc: std.mem.Allocator, host: string, port: u16, sessionId: string): ![]u8;
-export class BidiWsClient {
+export struct BidiWsClient {
     clientId: u64,
     sessionId: string,
     connected: bool,
@@ -2991,7 +2991,7 @@ export class BidiWsClient {
     messagesRecv: u64,
 }
 
-export class BidiWsClientHub {
+export struct BidiWsClientHub {
     clients: std.ArrayListUnmanaged(BidiWsClient),
     nextClientId: u64,
     fn init(): BidiWsClientHub;
@@ -3002,7 +3002,7 @@ export class BidiWsClientHub {
     fn activeClientsForSession(sessionId: string): usize;
 }
 
-export class BidiMapperSnapshot {
+export struct BidiMapperSnapshot {
     sessionId: string,
     sessionActive: bool,
     activeTargets: usize,
@@ -3063,7 +3063,7 @@ export fn buildCdpTouchEventParams(alloc: std.mem.Allocator, eventType: string, 
 export fn buildCdpInsertTextParams(alloc: std.mem.Allocator, text: string): ![]u8;
 export fn isEventSubscribedInTree(subs: SubscriptionManager, contexts: BrowsingContextStorage, eventName: string, contextId: string): bool;
 export fn collectMatchingSubscriptionIds(alloc: std.mem.Allocator, subs: SubscriptionManager, contexts: BrowsingContextStorage, eventName: string, contextId: string): !std.ArrayListUnmanaged(string);
-export class BidiBytesValue {
+export struct BidiBytesValue {
     kind: BytesValueType,
     value: string,
     fn toRawBytes(alloc: std.mem.Allocator): ![]u8;
@@ -3073,7 +3073,7 @@ export class BidiBytesValue {
 export fn encodeRawBytesToBidiJson(alloc: std.mem.Allocator, raw: &[]u8): ![]u8;
 export fn unescapeJsonString(alloc: std.mem.Allocator, raw: string): ![]u8;
 export fn cdpSecondsToBidiTimestampMs(sec: f64): u64;
-export class WorkerRecord {
+export struct WorkerRecord {
     targetId: string,
     sessionId: string,
     realmId: string,
@@ -3086,7 +3086,7 @@ export class WorkerRecord {
     fn addOwner(_: auto, alloc: std.mem.Allocator, ownerRealmId: string): !void;
 }
 
-export class WorkerRealmManager {
+export struct WorkerRealmManager {
     workers: std.ArrayListUnmanaged(WorkerRecord),
     fn init(): WorkerRealmManager;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -3098,13 +3098,13 @@ export class WorkerRealmManager {
 }
 
 export fn parseAuthenticateHeader(header: string, isProxy: bool, origin: string): AuthChallengeInfo?;
-export class AuthAttemptRecord {
+export struct AuthAttemptRecord {
     requestId: string,
     attempts: u32,
     lastScheme: string,
 }
 
-export class AuthAttemptTracker {
+export struct AuthAttemptTracker {
     records: std.ArrayListUnmanaged(AuthAttemptRecord),
     maxAttemptsPerRequest: u32,
     fn init(maxAttempts: u32): AuthAttemptTracker;
@@ -3115,7 +3115,7 @@ export class AuthAttemptTracker {
 
 export fn orientationDefaultAngle(t: ScreenOrientationType): u16;
 export fn orientationToCdpType(t: ScreenOrientationType): string;
-export class PixelRect {
+export struct PixelRect {
     x: f64,
     y: f64,
     width: f64,
@@ -3136,7 +3136,7 @@ export enum ScheduledCmdState {
     Failed = 3
 }
 
-export class ScheduledBidiCommand {
+export struct ScheduledBidiCommand {
     commandId: u64,
     contextKey: string,
     method: string,
@@ -3145,7 +3145,7 @@ export class ScheduledBidiCommand {
     finishedAtMs: u64,
 }
 
-export class ContextCommandScheduler {
+export struct ContextCommandScheduler {
     items: std.ArrayListUnmanaged(ScheduledBidiCommand),
     totalCompleted: u64,
     fn init(): ContextCommandScheduler;
@@ -3157,7 +3157,7 @@ export class ContextCommandScheduler {
     fn pendingCount(): usize;
 }
 
-export class ParsedOrigin {
+export struct ParsedOrigin {
     isOpaque: bool,
     scheme: string,
     host: string,
@@ -3175,7 +3175,7 @@ export fn formatCdpProxyBypassList(alloc: std.mem.Allocator, noProxyCsv: string)
 export fn shouldBypassProxyHost(host: string, bypassList: string): bool;
 export fn isValidProxyHostPort(raw: string): bool;
 export fn isDirectProxy(cfg: ProxyConfig): bool;
-export class DialogEntry {
+export struct DialogEntry {
     id: u64,
     contextId: string,
     promptType: UserPromptType,
@@ -3188,7 +3188,7 @@ export class DialogEntry {
     closedAtMs: u64,
 }
 
-export class DialogQueueManager {
+export struct DialogQueueManager {
     dialogs: std.ArrayListUnmanaged(DialogEntry),
     nextId: u64,
     fn init(): DialogQueueManager;
@@ -3200,7 +3200,7 @@ export class DialogQueueManager {
     fn dismissAllForContext(_: auto, contextId: string, nowMs: u64): usize;
 }
 
-export class CdpSessionBinding {
+export struct CdpSessionBinding {
     sessionId: string,
     targetId: string,
     contextId: string,
@@ -3211,7 +3211,7 @@ export class CdpSessionBinding {
     eventsReceived: u64,
 }
 
-export class CdpSessionPool {
+export struct CdpSessionPool {
     bindings: std.ArrayListUnmanaged(CdpSessionBinding),
     fn init(): CdpSessionPool;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -3243,7 +3243,7 @@ export enum CdpLogSource {
 
 export fn cdpLogLevelToBidi(raw: string): BidiLogLevel;
 export fn parseCdpLogSource(raw: string): CdpLogSource;
-export class CdpLogEntryPayload {
+export struct CdpLogEntryPayload {
     source: string,
     level: string,
     text: string,
@@ -3253,7 +3253,7 @@ export class CdpLogEntryPayload {
     networkRequestId: string,
 }
 
-export class CdpLogBridge {
+export struct CdpLogBridge {
     totalForwarded: u64,
     errorCount: u64,
     warnCount: u64,

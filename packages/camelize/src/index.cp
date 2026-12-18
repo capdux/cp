@@ -41,13 +41,13 @@ pub fn walk(alloc: std.mem.Allocator, val: std.json.Value): !std.json.Value {
             return std.json.Value { .array = next };
         },
         .object => |obj| {
-            let next = std.json.ObjectMap.init(alloc);
-            errdefer next.deinit();
+            let next = std.json.ObjectMap.empty;
+            errdefer next.deinit(alloc);
             let it = obj.iterator();
             while (entry := it.next()) {
                 const camel = try camelCase(alloc, entry.key_ptr.*);
                 const walked = try walk(alloc, entry.value_ptr.*);
-                try next.put(camel, walked);
+                try next.put(alloc, camel, walked);
             }
             return std.json.Value { .object = next };
         },

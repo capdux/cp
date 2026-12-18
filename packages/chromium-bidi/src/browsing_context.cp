@@ -118,11 +118,11 @@ pub struct BrowsingContextNode {
 }
 
 /// Tree storage & lookup for all active BrowsingContexts (`BrowsingContextStorage.js`).
-pub class BrowsingContextStorage {
+pub struct BrowsingContextStorage {
     pub contexts: std.ArrayListUnmanaged(BrowsingContextNode);
 
     pub static fn init(): BrowsingContextStorage {
-        return BrowsingContextStorage{ contexts: .{} };
+        return BrowsingContextStorage{ contexts: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -170,7 +170,7 @@ pub class BrowsingContextStorage {
 
     /// Collect direct children of `parentId` (or all top-level contexts if `parentId` is `""`).
     pub fn getChildren(alloc: std.mem.Allocator, parentId: string): std.ArrayListUnmanaged(BrowsingContextNode)! {
-        let out: std.ArrayListUnmanaged(BrowsingContextNode) = .{};
+        let out: std.ArrayListUnmanaged(BrowsingContextNode) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.contexts.items.len) {

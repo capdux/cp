@@ -11,7 +11,7 @@
 // Diff Match Patch was originally built in 2006 to power Google Docs.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 import { find as findChars, charsSliceEqual } from "./find.cp";
 import {
@@ -98,7 +98,7 @@ pub struct Chunk {
 
     /// Formats this chunk in the Debug style of `dissimilar::Chunk`:
     /// `Equal("...")`, `Delete("...")`, or `Insert("...")`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         const name: []const u8 = switch (_.kind) {
             ChunkKind.Equal => "Equal",
             ChunkKind.Delete => "Delete",
@@ -189,7 +189,7 @@ struct Diff {
 struct Solution {
     text1: Range;
     text2: Range;
-    diffs: Vec<Diff>;
+    diffs: CpVec<Diff>;
 
     fn deinit(*_) {
         _.diffs.deinit();
@@ -197,7 +197,7 @@ struct Solution {
 }
 
 /// Helper: pushes a byte slice onto a `Vec<u8>`.
-fn pushBytes(out: *Vec<u8>, bytes: []const u8) {
+fn pushBytes(out: *CpVec<u8>, bytes: []const u8) {
     let i: usize = 0;
     while (i < bytes.len) {
         out.push(bytes[i]);
@@ -206,7 +206,7 @@ fn pushBytes(out: *Vec<u8>, bytes: []const u8) {
 }
 
 /// Helper: pushes debug-escaped bytes onto `out` (matching Rust's `Debug` for `&str`).
-fn pushEscapedBytes(out: *Vec<u8>, bytes: []const u8) {
+fn pushEscapedBytes(out: *CpVec<u8>, bytes: []const u8) {
     let i: usize = 0;
     while (i < bytes.len) {
         const b = bytes[i];
@@ -228,7 +228,7 @@ fn pushEscapedBytes(out: *Vec<u8>, bytes: []const u8) {
 }
 
 /// Helper: inserts `item` at `index` in a `Vec<Diff>`.
-fn vecInsertDiff(vec: *Vec<Diff>, index: usize, item: Diff) {
+fn vecInsertDiff(vec: *CpVec<Diff>, index: usize, item: Diff) {
     vec.push(item);
     let sl = vec.asMutSlice();
     let i: usize = sl.len - 1;
@@ -240,7 +240,7 @@ fn vecInsertDiff(vec: *Vec<Diff>, index: usize, item: Diff) {
 }
 
 /// Helper: removes and returns the element at `index` in a `Vec<Diff>`.
-fn vecRemoveDiff(vec: *Vec<Diff>, index: usize): Diff {
+fn vecRemoveDiff(vec: *CpVec<Diff>, index: usize): Diff {
     let sl = vec.asMutSlice();
     const removed = sl[index];
     let i: usize = index;
@@ -253,7 +253,7 @@ fn vecRemoveDiff(vec: *Vec<Diff>, index: usize): Diff {
 }
 
 /// Helper: drains elements in `start..end` from a `Vec<Diff>`.
-fn vecDrainDiff(vec: *Vec<Diff>, start: usize, end: usize) {
+fn vecDrainDiff(vec: *CpVec<Diff>, start: usize, end: usize) {
     if (start >= end || end > vec.len) return;
     const count = end - start;
     let sl = vec.asMutSlice();
@@ -270,14 +270,14 @@ fn vecDrainDiff(vec: *Vec<Diff>, start: usize, end: usize) {
 }
 
 /// Helper: truncates a `Vec<Diff>` to `new_len`.
-fn vecTruncateDiff(vec: *Vec<Diff>, new_len: usize) {
+fn vecTruncateDiff(vec: *CpVec<Diff>, new_len: usize) {
     while (vec.len > new_len) {
         * = vec.pop();
     }
 }
 
 /// Helper: appends all elements from `src` into `dst`.
-fn vecExtendDiff(dst: *Vec<Diff>, src: Vec<Diff>) {
+fn vecExtendDiff(dst: *CpVec<Diff>, src: CpVec<Diff>) {
     const sl = src.asSlice();
     let i: usize = 0;
     while (i < sl.len) {
@@ -293,7 +293,7 @@ fn vecExtendDiff(dst: *Vec<Diff>, src: Vec<Diff>) {
 /// Caller is responsible for calling `.deinit()` on the returned `Vec<Chunk>`.
 ///
 /// Mirrors `dissimilar::diff<'a>(text1: &'a str, text2: &'a str) -> Vec<Chunk<'a>>`.
-pub fn diff(text1: []const u8, text2: []const u8): Vec<Chunk> {
+pub fn diff(text1: []const u8, text2: []const u8): CpVec<Chunk> {
     let chars1 = decodeUtf8Chars(text1);
     defer chars1.deinit();
     let chars2 = decodeUtf8Chars(text2);
@@ -309,7 +309,7 @@ pub fn diff(text1: []const u8, text2: []const u8): Vec<Chunk> {
     cleanupSemantic(&solution);
     cleanupMerge(&solution);
 
-    let chunks: Vec<Chunk> = Vec.new();
+    let chunks: CpVec<Chunk> = CpVec<Chunk>.new();
     let pos1: usize = 0;
     let pos2: usize = 0;
 
@@ -393,8 +393,8 @@ fn diffMain(input1: Range, input2: Range): Solution {
 /// any common prefix or suffix.
 ///
 /// Mirrors `dissimilar::compute`.
-fn compute(text1: Range, text2: Range): Vec<Diff> {
-    let out: Vec<Diff> = Vec.new();
+fn compute(text1: Range, text2: Range): CpVec<Diff> {
+    let out: CpVec<Diff> = CpVec<Diff>.new();
 
     if (text1.isEmpty() && text2.isEmpty()) {
         return out;
@@ -442,14 +442,14 @@ fn compute(text1: Range, text2: Range): Vec<Diff> {
 ///
 /// See Myers 1986 paper: An O(ND) Difference Algorithm and Its Variations.
 /// Mirrors `dissimilar::bisect`.
-fn bisect(text1: Range, text2: Range): Vec<Diff> {
+fn bisect(text1: Range, text2: Range): CpVec<Diff> {
     const max_d: usize = (text1.len + text2.len + 1) / 2;
     const v_offset: usize = max_d;
     const v_len: usize = 2 * max_d;
 
-    let v1: Vec<i64> = Vec.new();
+    let v1: CpVec<i64> = CpVec<i64>.new();
     defer v1.deinit();
-    let v2: Vec<i64> = Vec.new();
+    let v2: CpVec<i64> = CpVec<i64>.new();
     defer v2.deinit();
 
     let init_i: usize = 0;
@@ -577,7 +577,7 @@ fn bisect(text1: Range, text2: Range): Vec<Diff> {
     }
 
     // Number of diffs equals number of characters, no commonality at all.
-    let fallback: Vec<Diff> = Vec.new();
+    let fallback: CpVec<Diff> = CpVec<Diff>.new();
     fallback.push(Diff.delete(text1));
     fallback.push(Diff.insert(text2));
     return fallback;
@@ -585,7 +585,7 @@ fn bisect(text1: Range, text2: Range): Vec<Diff> {
 
 /// Given the location of the 'middle snake', split the diff in two parts and recurse.
 /// Mirrors `dissimilar::bisect_split`.
-fn bisectSplit(text1: Range, text2: Range, x: usize, y: usize): Vec<Diff> {
+fn bisectSplit(text1: Range, text2: Range, x: usize, y: usize): CpVec<Diff> {
     const pair1 = text1.splitAt(x);
     const pair2 = text2.splitAt(y);
 
@@ -778,7 +778,7 @@ fn cleanupSemantic(solution: *Solution) {
     }
 
     let changes = false;
-    let equalities: Vec<usize> = Vec.new(); // Stack/deque of equality indices.
+    let equalities: CpVec<usize> = CpVec<usize>.new(); // Stack/deque of equality indices.
     defer equalities.deinit();
 
     let has_last_equality = false;
@@ -1166,14 +1166,14 @@ fn cleanupMerge(solution: *Solution) {
             const next_diff = solution.diffs.asSlice()[ptr2 + 1];
             if (prev_diff.kind == DiffKind.Equal && next_diff.kind == DiffKind.Equal) {
                 // This is a single edit surrounded by equalities.
-                if (this_diff.text().endsWith(prev_diff.range1)) {
+                if (this_diff.text().endsWithSlice(prev_diff.range1.asSlice())) {
                     // Shift the edit over the previous equality.
                     let sl = solution.diffs.asMutSlice();
                     sl[ptr2].shiftLeft(prev_diff.range1.len);
                     sl[ptr2 + 1].growLeft(prev_diff.range1.len);
                     * = vecRemoveDiff(&solution.diffs, ptr2 - 1); // Delete prev_diff.
                     changes = true;
-                } else if (this_diff.text().startsWith(next_diff.range1)) {
+                } else if (this_diff.text().startsWithSlice(next_diff.range1.asSlice())) {
                     // Shift the edit over the next equality.
                     let sl = solution.diffs.asMutSlice();
                     sl[ptr2 - 1].growRight(next_diff.range1.len);

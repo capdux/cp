@@ -35,7 +35,7 @@ test("clone-deep: deeply clones nested objects, arrays, and strings", () => {
     expect(child.obj_val.ptr != inner_fields[0..].ptr).toBe(true);
     const nums = child.get("nums").?;
     expect(nums.arr_val.ptr != inner_arr[0..].ptr).toBe(true);
-    expect(nums.arr_val[0].num_val).toBe(1);
+    expect(nums.arr_val[0].num_val).toBe(1.0);
     expect(std.mem.eql(u8, nums.arr_val[1].str_val, "deep")).toBe(true);
     expect(nums.arr_val[1].str_val.ptr != inner_arr[1].str_val.ptr).toBe(true);
     expect(cloned.get("flag").?.bool_val).toBe(true);

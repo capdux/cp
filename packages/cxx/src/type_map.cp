@@ -1,7 +1,7 @@
 // packages/cxx/src/type_map.cp — Rust/CP <-> C++ primitive and container ABI type mapping & validation
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/lib.rs type bridge contract)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Classification of a bridged type across the Rust/CP <-> C++ boundary.
 pub enum BridgeTypeCategory {
@@ -179,8 +179,8 @@ pub fn computeSharedStructLayout(field_types: []const string): ComputedStructLay
 }
 
 /// Namespace path splitter (`"org::example::Widget"` -> `["org", "example", "Widget"]`).
-pub fn splitCppNamespace(qualified: string): Vec<string> {
-    let out = Vec<string>.new();
+pub fn splitCppNamespace(qualified: string): CpVec<string> {
+    let out = CpVec<string>.new();
     let start: usize = 0;
     let i: usize = 0;
     while (i < qualified.len) {
@@ -269,12 +269,12 @@ pub struct TypeCheckIssue {
 
 /// Validates C++/Rust type compatibility, reserved keywords, and by-value safety rules.
 pub struct CxxTypeChecker {
-    pub issues: Vec<TypeCheckIssue>;
+    pub issues: CpVec<TypeCheckIssue>;
     pub checked_count: usize;
 
     pub static fn new(): CxxTypeChecker {
         return CxxTypeChecker {
-            issues: Vec<TypeCheckIssue>.new(),
+            issues: CpVec<TypeCheckIssue>.new(),
             checked_count: 0,
         };
     }

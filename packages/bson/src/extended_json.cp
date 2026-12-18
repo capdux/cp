@@ -405,7 +405,7 @@ fn fromJsonObjectAsDoc(arena: std.mem.Allocator, obj: std.json.ObjectMap): !BSON
 pub struct EJSON {
     /// Stringify a `BSONDocument` into Extended JSON v2 (Canonical or Relaxed).
     pub static fn stringify(alloc: std.mem.Allocator, doc: BSONDocument, options: EJSONOptions): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try writeDocEjson(alloc, &out, doc, options);
         return try out.toOwnedSlice(alloc);

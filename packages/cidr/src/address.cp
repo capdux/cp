@@ -9,7 +9,7 @@ pub enum Family {
 
     /// Bit length of an address in this family (32 for IPv4, 128 for IPv6).
     pub fn len() -> u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Ipv4 => 32,
             .Ipv6 => 128,
         };
@@ -17,7 +17,7 @@ pub enum Family {
 
     /// The unspecified (all-zero) address of this family.
     pub fn unspecifiedAddress() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .Ipv4 => IpAddr { .V4 = Ipv4Addr.UNSPECIFIED },
             .Ipv6 => IpAddr { .V6 = Ipv6Addr.UNSPECIFIED },
         };
@@ -25,7 +25,7 @@ pub enum Family {
 
     /// The loopback address (`127.0.0.1` or `::1`) of this family.
     pub fn loopbackAddress() -> IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .Ipv4 => IpAddr { .V4 = Ipv4Addr.LOCALHOST },
             .Ipv6 => IpAddr { .V6 = Ipv6Addr.LOCALHOST },
         };
@@ -287,7 +287,7 @@ pub struct Ipv6Addr {
         let cur_len: usize = 0;
         for (i of 0..8) {
             if (segs[i] == 0) {
-                if (cur_len == 0) cur_start = i;
+                if (cur_len == 0) cur_start = @as(usize, @intCast(i));
                 cur_len += 1;
                 if (cur_len > best_len) {
                     best_len = cur_len;
@@ -444,36 +444,36 @@ pub const IpAddr = union(enum) {
     V6: Ipv6Addr,
 
     pub fn family() -> Family {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => Family.Ipv4,
             .V6 => Family.Ipv6,
         };
     }
 
     pub fn isIpv4() -> bool {
-        return _.* == .V4;
+        return _ == .V4;
     }
 
     pub fn isIpv6() -> bool {
-        return _.* == .V6;
+        return _ == .V6;
     }
 
     pub fn isUnspecified() -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |v| v.isUnspecified(),
             .V6 => |v| v.isUnspecified(),
         };
     }
 
     pub fn isLoopback() -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |v| v.isLoopback(),
             .V6 => |v| v.isLoopback(),
         };
     }
 
     pub fn eql(other: IpAddr) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |a| switch (other) {
                 .V4 => |b| a.eql(b),
                 .V6 => false,
@@ -486,7 +486,7 @@ pub const IpAddr = union(enum) {
     }
 
     pub fn order(other: IpAddr) -> std.math.Order {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |a| switch (other) {
                 .V4 => |b| a.order(b),
                 .V6 => std.math.Order.lt,
@@ -499,7 +499,7 @@ pub const IpAddr = union(enum) {
     }
 
     pub fn formatBuf(buf: []u8) -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |v| v.formatBuf(buf),
             .V6 => |v| v.formatBuf(buf),
         };

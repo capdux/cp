@@ -124,7 +124,7 @@ pub struct CapFdTable {
     pub static fn init(allocator: std.mem.Allocator, max_fds: usize): CapFdTable {
         return .{
             .allocator = allocator,
-            .entries = .{},
+            .entries = .empty,
             .next_fd = 3, // 0, 1, 2 reserved for stdio
             .max_fds = if (max_fds == 0) 1024 else max_fds,
             .total_opened = 0,

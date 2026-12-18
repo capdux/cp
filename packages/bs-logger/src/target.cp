@@ -155,7 +155,7 @@ pub fn parseLogTargets(alloc: std.mem.Allocator, target_str: string, reg: *const
 
         const std_fd = isStdFd(path);
         const kind: TargetKind = std_fd ?? .File;
-        const formatter = custom_fmt ?? (if (std_fd != null) formatSimple else formatJson);
+        const formatter = custom_fmt ?? (if (std_fd != null) &formatSimple else &formatJson);
         const final_fmt = if (fmt_name.len > 0) fmt_name else (if (std_fd != null) "simple" else "json");
 
         try targets.append(alloc, LogTarget {

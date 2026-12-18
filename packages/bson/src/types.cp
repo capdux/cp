@@ -226,7 +226,7 @@ pub struct BSONDocument {
 /// Mutable builder for constructing `BSONDocument` instances cleanly.
 pub struct DocumentBuilder {
     alloc: std.mem.Allocator,
-    items: std.ArrayListUnmanaged(BSONElement) = .{},
+    items: std.ArrayListUnmanaged(BSONElement) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator): DocumentBuilder {
         return DocumentBuilder { alloc: alloc };
@@ -270,8 +270,8 @@ pub const BSONValue = union(enum) {
     max_key: MaxKey,
 
     pub fn equals(other: BSONValue): bool {
-        if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        if (std.meta.activeTag(_) != std.meta.activeTag(other)) return false;
+        return switch (_) {
             .double => |a| a.equals(other.double),
             .string => |a| std.mem.eql(u8, a, other.string),
             .document => |a| a.equals(other.document),

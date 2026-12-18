@@ -1,7 +1,7 @@
 // packages/derive-where/src/codegen_buf.cp — Code generation text buffer and formatting utilities
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/util.rs + token stream builder)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     DeriveInput,
     GenericParam,
@@ -15,19 +15,19 @@ import { DeriveTraitSpec } from "./trait_spec.cp";
 
 /// Growable UTF-8 code generation buffer with indentation management.
 pub struct CodeBuffer {
-    pub bytes: Vec<u8>;
+    pub bytes: CpVec<u8>;
     pub indent_level: usize;
 
     pub static fn new(): CodeBuffer {
         return CodeBuffer {
-            bytes: Vec<u8>.new(),
+            bytes: CpVec<u8>.new(),
             indent_level: 0,
         };
     }
 
     pub static fn withCapacity(cap: usize): CodeBuffer {
         return CodeBuffer {
-            bytes: Vec<u8>.withCapacity(cap),
+            bytes: CpVec<u8>.withCapacity(cap),
             indent_level: 0,
         };
     }
@@ -217,7 +217,7 @@ pub fn writeWhereClause(
     buf: *CodeBuffer,
     input: DeriveInput,
     spec: DeriveTraitSpec,
-    bounds: Vec<CustomBound>,
+    bounds: CpVec<CustomBound>,
 ) {
     const total = input.existing_where.len + bounds.len;
     if (total == 0) {

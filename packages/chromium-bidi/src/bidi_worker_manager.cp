@@ -12,7 +12,7 @@ pub struct WorkerRecord {
     pub url: string = "";
     pub origin: string = "null";
     pub workerType: RealmType = RealmType.DedicatedWorker;
-    pub ownerRealmIds: std.ArrayListUnmanaged(string) = .{},
+    pub ownerRealmIds: std.ArrayListUnmanaged(string) = .empty,
     pub terminated: bool = false;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -30,11 +30,11 @@ pub struct WorkerRecord {
 }
 
 /// Manages Web Worker realms and their owner-window realm associations (`WorkerRealm.js`).
-pub class WorkerRealmManager {
+pub struct WorkerRealmManager {
     pub workers: std.ArrayListUnmanaged(WorkerRecord);
 
     pub static fn init(): WorkerRealmManager {
-        return WorkerRealmManager{ workers: .{} };
+        return WorkerRealmManager{ workers: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

@@ -3,7 +3,7 @@
 const std = @import("std");
 
 /// Error set for cookie-factory generator and IO operations.
-pub const GenError = error {
+pub error GenError {
     /// Output buffer does not have enough remaining capacity.
     BufferTooSmall,
     /// Reserved buffer region was not completely filled.
@@ -80,7 +80,7 @@ pub struct SliceWriter {
 
     /// Write as many bytes from `data` as fit into the remaining slice.
     /// Returns the number of bytes written (short write if buffer is smaller than `data.len`).
-    pub fn write(*_, data: []const u8): GenError!usize {
+    pub fn write(*_, data: []const u8): !usize {
         const amt = @min(data.len, _.slice.len);
         if (amt > 0) {
             @memcpy(_.slice[0..amt], data[0..amt]);
@@ -90,7 +90,7 @@ pub struct SliceWriter {
     }
 
     /// Write all bytes of `data`, returning `GenError.BufferTooSmall` if insufficient space.
-    pub fn writeAll(*_, data: []const u8): GenError!void {
+    pub fn writeAll(*_, data: []const u8): !void {
         if (_.slice.len < data.len) {
             return GenError.BufferTooSmall;
         }
@@ -101,10 +101,10 @@ pub struct SliceWriter {
     }
 
     /// Flush is a no-op for in-memory slices.
-    pub fn flush(*_): GenError!void {}
+    pub fn flush(*_): !void {}
 
     /// Advance past `len` bytes without modifying them.
-    pub fn skip(*_, len: usize): GenError!void {
+    pub fn skip(*_, len: usize): !void {
         if (_.slice.len < len) {
             return GenError.BufferTooSmall;
         }
@@ -112,7 +112,7 @@ pub struct SliceWriter {
     }
 
     /// Split off `reserved` bytes from the front of the remaining slice for later backfill.
-    pub fn splitAt(*_, reserved: usize): GenError![]u8 {
+    pub fn splitAt(*_, reserved: usize): ![]u8 {
         if (_.slice.len < reserved) {
             return GenError.BufferTooSmall;
         }
@@ -160,12 +160,12 @@ pub struct Cursor {
     }
 
     /// Return the current stream position (matching `std::io::Seek::stream_position`).
-    pub fn streamPosition(): GenError!u64 {
+    pub fn streamPosition(): !u64 {
         return _.pos;
     }
 
     /// Seek to a new position relative to start, end, or current offset.
-    pub fn seek(*_, style: SeekFrom): GenError!u64 {
+    pub fn seek(*_, style: SeekFrom): !u64 {
         const base: i128 = switch (style) {
             .start => |n| {
                 _.pos = n;
@@ -182,7 +182,7 @@ pub struct Cursor {
     }
 
     /// Write bytes at the current cursor position, advancing `pos`.
-    pub fn write(*_, data: []const u8): GenError!usize {
+    pub fn write(*_, data: []const u8): !usize {
         const p: usize = @min(@as(usize, @intCast(_.pos)), _.inner.len);
         const rem = _.inner.len - p;
         const amt = @min(rem, data.len);
@@ -194,7 +194,7 @@ pub struct Cursor {
     }
 
     /// Write all bytes at the current cursor position, or fail with `BufferTooSmall`.
-    pub fn writeAll(*_, data: []const u8): GenError!void {
+    pub fn writeAll(*_, data: []const u8): !void {
         const p: usize = @min(@as(usize, @intCast(_.pos)), _.inner.len);
         const rem = _.inner.len - p;
         if (rem < data.len) {
@@ -207,10 +207,10 @@ pub struct Cursor {
     }
 
     /// Flush is a no-op for in-memory cursors.
-    pub fn flush(*_): GenError!void {}
+    pub fn flush(*_): !void {}
 
     /// Skip `len` bytes forward, returning `BufferTooSmall` if past end of buffer.
-    pub fn skip(*_, len: usize): GenError!void {
+    pub fn skip(*_, len: usize): !void {
         const p: usize = @min(@as(usize, @intCast(_.pos)), _.inner.len);
         const rem = _.inner.len - p;
         if (rem < len) {
@@ -231,7 +231,7 @@ pub struct VecWriter {
     }
 
     /// Initialize a `VecWriter` with pre-allocated capacity.
-    pub static fn withCapacity(allocator: std.mem.Allocator, cap: usize): GenError!VecWriter {
+    pub static fn withCapacity(allocator: std.mem.Allocator, cap: usize): !VecWriter {
         let buf: std.ArrayList(u8) = .empty;
         buf.ensureTotalCapacity(allocator, cap) catch return GenError.OutOfMemory;
         return VecWriter { allocator: allocator, buf: buf };
@@ -248,33 +248,33 @@ pub struct VecWriter {
     }
 
     /// Transfer ownership of the accumulated bytes to the caller.
-    pub fn toOwnedSlice(*_): GenError![]u8 {
+    pub fn toOwnedSlice(*_): ![]u8 {
         return _.buf.toOwnedSlice(_.allocator) catch return GenError.OutOfMemory;
     }
 
     /// Append `data` to the growable buffer.
-    pub fn write(*_, data: []const u8): GenError!usize {
+    pub fn write(*_, data: []const u8): !usize {
         _.buf.appendSlice(_.allocator, data) catch return GenError.OutOfMemory;
         return data.len;
     }
 
     /// Append all of `data` to the growable buffer.
-    pub fn writeAll(*_, data: []const u8): GenError!void {
+    pub fn writeAll(*_, data: []const u8): !void {
         _.buf.appendSlice(_.allocator, data) catch return GenError.OutOfMemory;
     }
 
     /// Flush is a no-op for in-memory `VecWriter`.
-    pub fn flush(*_): GenError!void {}
+    pub fn flush(*_): !void {}
 
     /// Reserve `len` zeroed bytes at the end of the buffer and return the starting index.
-    pub fn reserveZeros(*_, len: usize): GenError!usize {
+    pub fn reserveZeros(*_, len: usize): !usize {
         const start = _.buf.items.len;
         _.buf.appendNTimes(_.allocator, 0, len) catch return GenError.OutOfMemory;
         return start;
     }
 
     /// Copy `data` into a previously reserved range `[start .. start + data.len]`.
-    pub fn patchRange(*_, start: usize, data: []const u8): GenError!void {
+    pub fn patchRange(*_, start: usize, data: []const u8): !void {
         if (start + data.len > _.buf.items.len) {
             return GenError.InvalidOffset;
         }

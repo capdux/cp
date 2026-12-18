@@ -27,7 +27,7 @@ pub struct AclAuditEntry {
 }
 
 /// WebDriver BiDi command/event Access Control Manager (`AclManager.js`).
-pub class AclManager {
+pub struct AclManager {
     pub defaultEffect: AclEffect;
     pub rules: std.ArrayListUnmanaged(AclRule);
     pub auditLog: std.ArrayListUnmanaged(AclAuditEntry);
@@ -36,8 +36,8 @@ pub class AclManager {
     pub static fn init(defaultEffect: AclEffect): AclManager {
         return AclManager{
             defaultEffect: defaultEffect,
-            rules: .{},
-            auditLog: .{},
+            rules: .empty,
+            auditLog: .empty,
             deniedCount: 0,
         };
     }

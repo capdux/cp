@@ -32,11 +32,11 @@ pub struct PrefetchRecord {
 }
 
 /// Manages Speculation Rules prefetch lifecycle events (`speculation.prefetchStatusUpdated`).
-pub class SpeculationProcessor {
+pub struct SpeculationProcessor {
     pub prefetches: std.ArrayListUnmanaged(PrefetchRecord);
 
     pub static fn init(): SpeculationProcessor {
-        return SpeculationProcessor{ prefetches: .{} };
+        return SpeculationProcessor{ prefetches: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -82,13 +82,13 @@ pub struct DigitalCredentialRecord {
     pub origin: string = "";
 }
 
-pub class DigitalCredentialsProcessor {
+pub struct DigitalCredentialsProcessor {
     pub credentials: std.ArrayListUnmanaged(DigitalCredentialRecord);
     pub dialogOpen: bool;
 
     pub static fn init(): DigitalCredentialsProcessor {
         return DigitalCredentialsProcessor{
-            credentials: .{},
+            credentials: .empty,
             dialogOpen: false,
         };
     }
@@ -128,15 +128,15 @@ pub struct AutofillCreditCard {
 }
 
 /// Autofill processor managing saved addresses & payment cards (`AutofillProcessor.js`).
-pub class AutofillProcessor {
+pub struct AutofillProcessor {
     pub addresses: std.ArrayListUnmanaged(AutofillAddress);
     pub cards: std.ArrayListUnmanaged(AutofillCreditCard);
     pub triggerCount: u64;
 
     pub static fn init(): AutofillProcessor {
         return AutofillProcessor{
-            addresses: .{},
-            cards: .{},
+            addresses: .empty,
+            cards: .empty,
             triggerCount: 0,
         };
     }

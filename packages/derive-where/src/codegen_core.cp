@@ -1,7 +1,7 @@
 // packages/derive-where/src/codegen_core.cp — Code generators for Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Ord, PartialOrd
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/trait_/{clone,copy,debug,default,eq,partial_eq,hash,common_ord,ord,partial_ord}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     TraitKind,
     DeriveTraitSpec,
@@ -30,7 +30,7 @@ pub fn beginImplBlock(
     buf: *CodeBuffer,
     input: DeriveInput,
     spec: DeriveTraitSpec,
-    bounds: Vec<CustomBound>,
+    bounds: CpVec<CustomBound>,
     extra_lifetime: string,
     trait_override: string,
 ) {
@@ -61,7 +61,7 @@ pub fn endImplBlock(buf: *CodeBuffer) {
 }
 
 /// Generates `impl Clone for ...` (mirrors `src/trait_/clone.rs`).
-pub fn emitClone(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>, has_copy: bool) {
+pub fn emitClone(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>, has_copy: bool) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     buf.pushLine("#[inline]");
     buf.pushLine("fn clone(&self) -> Self {");
@@ -189,13 +189,13 @@ fn emitCloneVariantExpr(buf: *CodeBuffer, enum_name: string, v: VariantModel) {
 }
 
 /// Generates `impl Copy for ...` (mirrors `src/trait_/copy.rs`).
-pub fn emitCopy(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitCopy(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     endImplBlock(buf);
 }
 
 /// Generates `impl Debug for ...` with `skip(Debug)` support (mirrors `src/trait_/debug.rs`).
-pub fn emitDebug(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitDebug(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     buf.pushLine("fn fmt(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {");
     buf.indent();
@@ -308,7 +308,7 @@ pub fn emitDefault(
     buf: *CodeBuffer,
     input: DeriveInput,
     spec: DeriveTraitSpec,
-    bounds: Vec<CustomBound>,
+    bounds: CpVec<CustomBound>,
     default_variant_idx: usize?,
 ) {
     beginImplBlock(buf, input, spec, bounds, "", "");
@@ -373,13 +373,13 @@ fn emitDefaultFieldArgs(buf: *CodeBuffer, fields: FieldsModel) {
 }
 
 /// Generates `impl Eq for ...` (mirrors `src/trait_/eq.rs`).
-pub fn emitEq(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitEq(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     endImplBlock(buf);
 }
 
 /// Generates `impl PartialEq for ...` with `skip(EqHashOrd)` and `incomparable` support (mirrors `src/trait_/partial_eq.rs`).
-pub fn emitPartialEq(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitPartialEq(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     buf.pushLine("#[inline]");
     buf.pushLine("fn eq(&self, __other: &Self) -> bool {");
@@ -467,7 +467,7 @@ fn emitPartialEqFieldsInline(buf: *CodeBuffer, fields: FieldsModel, use_temp: bo
 }
 
 /// Generates `impl Hash for ...` with `skip(EqHashOrd)` support (mirrors `src/trait_/hash.rs`).
-pub fn emitHash(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitHash(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     buf.pushLine("#[inline]");
     buf.pushLine("fn hash<__H: ::core::hash::Hasher>(&self, __state: &mut __H) {");
@@ -574,7 +574,7 @@ fn emitDiscriminantFn(buf: *CodeBuffer, input: DeriveInput) {
 }
 
 /// Generates `impl Ord for ...` (mirrors `src/trait_/ord.rs` + `common_ord.rs`).
-pub fn emitOrd(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitOrd(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     beginImplBlock(buf, input, spec, bounds, "", "");
     buf.pushLine("#[inline]");
     buf.pushLine("fn cmp(&self, __other: &Self) -> ::core::cmp::Ordering {");
@@ -659,7 +659,7 @@ pub fn emitPartialOrd(
     buf: *CodeBuffer,
     input: DeriveInput,
     spec: DeriveTraitSpec,
-    bounds: Vec<CustomBound>,
+    bounds: CpVec<CustomBound>,
     has_ord: bool,
 ) {
     beginImplBlock(buf, input, spec, bounds, "", "");

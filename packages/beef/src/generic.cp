@@ -184,20 +184,20 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
             if (nz := Cap.maybe(_.fat, _.cap)) {
                 const u = Cap.unpack(_.fat, nz);
                 const mptr: [*]T = @constCast(_.ptr);
-                return ListT {
-                    items: mptr[0..u.len],
-                    capacity: u.cap,
-                };
+                let res = ListT.empty;
+                res.items = mptr[0..u.len];
+                res.capacity = u.cap;
+                return res;
             }
             const s = _.asSlice();
             if (s.len == 0) {
                 return ListT.empty;
             }
             const copy = try alloc.dupe(T, s);
-            return ListT {
-                items: copy,
-                capacity: copy.len,
-            };
+            let res = ListT.empty;
+            res.items = copy;
+            res.capacity = copy.len;
+            return res;
         }
 
         /// Returns a newly allocated owned slice `[]T` containing a copy of the data,

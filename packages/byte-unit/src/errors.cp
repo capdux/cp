@@ -30,7 +30,7 @@ pub const ValueParseError = union(enum) {
 
     pub fn eql(other: ValueParseError): bool {
         if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        return switch (_) {
             .ExceededBounds => |d| d.eql(other.ExceededBounds),
             .NotNumber => |c| c == other.NotNumber,
             .NoValue => true,
@@ -40,7 +40,7 @@ pub const ValueParseError = union(enum) {
 
     /// Formats a human-readable error message matching Rust `Display for ValueParseError`.
     pub fn formatBuf(buf: []u8): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .ExceededBounds => |val| {
                 let d_buf: [64]u8 = undefined;
                 const ds = val.formatBuf(&d_buf);
@@ -132,14 +132,14 @@ pub const ParseError = union(enum) {
 
     pub fn eql(other: ParseError): bool {
         if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        return switch (_) {
             .Value => |v| v.eql(other.Value),
             .Unit => |u| u.eql(other.Unit),
         };
     }
 
     pub fn formatBuf(buf: []u8): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Value => |v| v.formatBuf(buf),
             .Unit => |u| u.formatBuf(buf),
         };

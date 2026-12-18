@@ -8,7 +8,7 @@ import { ProxyConfig, ProxyType } from "./parser_session_browser.cp";
 /// Format Chromium `Target.createBrowserContext` `proxyServer` string from `ProxyConfig`.
 pub fn formatCdpProxyServer(alloc: std.mem.Allocator, cfg: ProxyConfig): []u8! {
     if (cfg.proxyType != ProxyType.Manual) return alloc.dupe(u8, "");
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     if (cfg.httpProxy.len > 0) {
@@ -31,7 +31,7 @@ pub fn formatCdpProxyServer(alloc: std.mem.Allocator, cfg: ProxyConfig): []u8! {
 
 /// Format Chromium `proxyBypassList` semicolon-separated string from comma-separated `noProxy`.
 pub fn formatCdpProxyBypassList(alloc: std.mem.Allocator, noProxyCsv: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let it = std.mem.splitScalar(u8, noProxyCsv, ',');
     let count: usize = 0;

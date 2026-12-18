@@ -1,7 +1,7 @@
 // askama/src/filters_format.cp — indent, filesizeformat, urlencode, urlencode_strict, json, json_pretty filters.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/filters/indent.rs`, `src/filters/humansize.rs`, `src/filters/urlencode.rs`, `src/filters/json.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr, appendU64, appendI64, appendF64 } from "./error.cp";
 import { ValuesStore, ValueKind } from "./values.cp";
 
@@ -10,7 +10,7 @@ import { ValuesStore, ValueKind } from "./values.cp";
 // ============================================================================
 
 pub fn indentInto(
-    out: *Vec<u8>,
+    out: *CpVec<u8>,
     s: []const u8,
     prefix: []const u8,
     first: bool,
@@ -39,13 +39,13 @@ pub fn indentInto(
 }
 
 pub fn indentSpacesInto(
-    out: *Vec<u8>,
+    out: *CpVec<u8>,
     s: []const u8,
     width: usize,
     first: bool,
     blank: bool,
 ) {
-    let sp = Vec<u8>.withCapacity(width);
+    let sp = CpVec<u8>.withCapacity(width);
     let i: usize = 0;
     while (i < width) {
         sp.push(' ');
@@ -54,14 +54,14 @@ pub fn indentSpacesInto(
     indentInto(out, s, sp.asSlice(), first, blank);
 }
 
-pub fn indent(s: []const u8, width: usize, first: bool, blank: bool): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len + width * 4);
+pub fn indent(s: []const u8, width: usize, first: bool, blank: bool): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len + width * 4);
     indentSpacesInto(*out, s, width, first, blank);
     return out;
 }
 
-pub fn indentWithPrefix(s: []const u8, prefix: []const u8, first: bool, blank: bool): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len + prefix.len * 4);
+pub fn indentWithPrefix(s: []const u8, prefix: []const u8, first: bool, blank: bool): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len + prefix.len * 4);
     indentInto(*out, s, prefix, first, blank);
     return out;
 }
@@ -82,7 +82,7 @@ fn isBlankLine(line: []const u8): bool {
 // filesizeformat (SI decimal prefixes, mirrors askama::filters::humansize)
 // ============================================================================
 
-pub fn filesizeformatInto(out: *Vec<u8>, bytes: u64, precision: u8) {
+pub fn filesizeformatInto(out: *CpVec<u8>, bytes: u64, precision: u8) {
     if (bytes < 1000) {
         appendU64(out, bytes);
         appendStr(out, " B");
@@ -146,8 +146,8 @@ pub fn filesizeformatInto(out: *Vec<u8>, bytes: u64, precision: u8) {
     appendStr(out, units[unit_idx]);
 }
 
-pub fn filesizeformat(bytes: u64, precision: u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(24);
+pub fn filesizeformat(bytes: u64, precision: u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(24);
     filesizeformatInto(*out, bytes, precision);
     return out;
 }
@@ -163,7 +163,7 @@ fn isUrlUnreserved(c: u8): bool {
     return c == '-' || c == '.' || c == '_' || c == '~';
 }
 
-pub fn urlencodeInto(out: *Vec<u8>, s: []const u8, strict: bool) {
+pub fn urlencodeInto(out: *CpVec<u8>, s: []const u8, strict: bool) {
     const hex = "0123456789ABCDEF";
     let i: usize = 0;
     while (i < s.len) {
@@ -179,14 +179,14 @@ pub fn urlencodeInto(out: *Vec<u8>, s: []const u8, strict: bool) {
     }
 }
 
-pub fn urlencode(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn urlencode(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     urlencodeInto(*out, s, false);
     return out;
 }
 
-pub fn urlencodeStrict(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn urlencodeStrict(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     urlencodeInto(*out, s, true);
     return out;
 }
@@ -195,7 +195,7 @@ pub fn urlencodeStrict(s: []const u8): Vec<u8> {
 // json & json_pretty (HTML-safe script-tag escaping: <, >, &, ')
 // ============================================================================
 
-pub fn writeJsonEscapedStr(out: *Vec<u8>, s: []const u8, html_safe: bool) {
+pub fn writeJsonEscapedStr(out: *CpVec<u8>, s: []const u8, html_safe: bool) {
     out.push('"');
     let i: usize = 0;
     while (i < s.len) {
@@ -235,7 +235,7 @@ pub fn writeJsonEscapedStr(out: *Vec<u8>, s: []const u8, html_safe: bool) {
     out.push('"');
 }
 
-fn writeIndentLevel(out: *Vec<u8>, indent_str: []const u8, depth: usize) {
+fn writeIndentLevel(out: *CpVec<u8>, indent_str: []const u8, depth: usize) {
     let i: usize = 0;
     while (i < depth) {
         appendStr(out, indent_str);
@@ -246,7 +246,7 @@ fn writeIndentLevel(out: *Vec<u8>, indent_str: []const u8, depth: usize) {
 pub fn writeValueJsonInto(
     store: ValuesStore,
     id: usize,
-    out: *Vec<u8>,
+    out: *CpVec<u8>,
     pretty: bool,
     indent_str: []const u8,
     depth: usize,
@@ -328,14 +328,14 @@ pub fn writeValueJsonInto(
     }
 }
 
-pub fn jsonFilter(store: ValuesStore, id: usize): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn jsonFilter(store: ValuesStore, id: usize): CpVec<u8> {
+    let out = CpVec<u8>.new();
     writeValueJsonInto(store, id, *out, false, "", 0);
     return out;
 }
 
-pub fn jsonPrettyFilter(store: ValuesStore, id: usize, indent_str: []const u8): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn jsonPrettyFilter(store: ValuesStore, id: usize, indent_str: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.new();
     writeValueJsonInto(store, id, *out, true, indent_str, 0);
     return out;
 }

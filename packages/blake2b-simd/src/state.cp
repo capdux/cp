@@ -170,7 +170,8 @@ pub struct Params {
 
     /// Construct a `State` object based on these parameters, for hashing incrementally.
     pub fn toState(): State {
-        return State.withParams(_);
+        const p = _;
+        return State.withParams(&p);
     }
 
     /// Set the length of the final hash in bytes, from 1 to `OUTBYTES` (64).

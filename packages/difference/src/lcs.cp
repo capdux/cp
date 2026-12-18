@@ -2,12 +2,12 @@
 // 1:1 port of `difference/src/lcs.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Result of `lcs(orig, edit, split)`.
 pub struct LcsResult {
     pub distance: i32 = 0;
-    pub common: Vec<u8> = Vec.new();
+    pub common: CpVec<u8> = CpVec<u8>.new();
 
     pub fn asSlice(): []const u8 {
         return _.common.asSlice();
@@ -28,8 +28,8 @@ fn utf8CharLen(first: u8): usize {
 
 /// Splits `s` by `split`. When `split` is `""`, returns UTF-8 codepoint slices
 /// (matching Rust `strsplit` which trims the leading and trailing empty elements).
-pub fn strsplit(s: []const u8, split: []const u8): Vec<[]const u8> {
-    let out: Vec<[]const u8> = Vec.new();
+pub fn strsplit(s: []const u8, split: []const u8): CpVec<[]const u8> {
+    let out: CpVec<[]const u8> = CpVec<[]const u8>.new();
     if (split.len == 0) {
         let i: usize = 0;
         while (i < s.len) {
@@ -56,8 +56,8 @@ pub fn strsplit(s: []const u8, split: []const u8): Vec<[]const u8> {
 }
 
 /// Joins slices with `sep` into a newly allocated `Vec<u8>`.
-pub fn joinSlices(parts: []const []const u8, sep: []const u8): Vec<u8> {
-    let out: Vec<u8> = Vec.new();
+pub fn joinSlices(parts: []const []const u8, sep: []const u8): CpVec<u8> {
+    let out: CpVec<u8> = CpVec<u8>.new();
     for (i of 0..parts.len) {
         if (i > 0) {
             for (k of 0..sep.len) out.push(sep[k]);
@@ -79,7 +79,7 @@ pub fn lcs(orig: []const u8, edit: []const u8, split: []const u8): LcsResult {
     const n = a.len;
     const m = b.len;
 
-    let idx: Vec<usize> = Vec.new();
+    let idx: CpVec<usize> = CpVec<usize>.new();
     defer idx.deinit();
     const total = n * m;
     for (k of 0..total) idx.push(0);
@@ -112,7 +112,7 @@ pub fn lcs(orig: []const u8, edit: []const u8, split: []const u8): LcsResult {
 
     let ii: isize = (n as isize) - 1;
     let jj: isize = (m as isize) - 1;
-    let common_rev: Vec<[]const u8> = Vec.new();
+    let common_rev: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer common_rev.deinit();
 
     while (ii >= 0 && jj >= 0) {
@@ -132,7 +132,7 @@ pub fn lcs(orig: []const u8, edit: []const u8, split: []const u8): LcsResult {
     }
 
     // Reverse `common_rev` into forward order
-    let common_parts: Vec<[]const u8> = Vec.new();
+    let common_parts: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer common_parts.deinit();
     let rev_i = common_rev.len;
     while (rev_i > 0) {

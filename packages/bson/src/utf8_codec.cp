@@ -71,7 +71,7 @@ pub fn decodeUtf8Lossy(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     if (std.unicode.utf8ValidateSlice(bytes)) {
         return try alloc.dupe(u8, bytes);
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < bytes.len) {
@@ -123,7 +123,7 @@ pub fn tryWriteBasicLatin(dest: []u8, offset: usize, str: []const u8): usize? {
 
 /// Decode ISO-8859-1 (Latin-1) bytes into UTF-8.
 pub fn latin1ToUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (b of bytes) {
         if (b < 0x80) {
@@ -139,7 +139,7 @@ pub fn latin1ToUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
 /// Encode a UTF-8 string into UTF-16LE bytes (used by `src/utils/web_byte_utils.ts`).
 pub fn utf8ToUtf16LE(alloc: std.mem.Allocator, utf8: []const u8): ![]u8 {
     if (!std.unicode.utf8ValidateSlice(utf8)) return BSONError.InvalidUtf8;
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let view = std.unicode.Utf8View.initUnchecked(utf8);
     let it = view.iterator();
@@ -164,7 +164,7 @@ pub fn utf8ToUtf16LE(alloc: std.mem.Allocator, utf8: []const u8): ![]u8 {
 /// Decode UTF-16LE bytes into a UTF-8 string.
 pub fn utf16LEToUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     if (bytes.len % 2 != 0) return BSONError.InvalidUtf8;
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i + 1 < bytes.len) {
@@ -222,7 +222,7 @@ pub fn fromBase64Url(alloc: std.mem.Allocator, b64url: []const u8): ![]u8 {
 
 /// Format a byte buffer as a multi-line hex+ASCII dump for BSON wire debugging.
 pub fn formatHexDump(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     const hex_chars = "0123456789abcdef";
     let offset: usize = 0;

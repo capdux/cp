@@ -46,7 +46,7 @@ pub struct AnserJsonEntry {
     pub isInverted: bool = false,
     pub clearLine: bool = false,
     pub decoration: ([]const u8)? = null,
-    pub decorations: std.ArrayListUnmanaged([]const u8) = .{},
+    pub decorations: std.ArrayListUnmanaged([]const u8) = .empty,
     pub was_processed: bool = false,
     pub fn isEmpty(): bool {
         return _.content.len == 0;
@@ -81,7 +81,7 @@ fn setOptString(alloc: std.mem.Allocator, slot: *(([]u8)?), value: ([]const u8)?
 }
 /// Escape `&`, `<`, `>`, and `"` for HTML output (internal implementation).
 fn escapeForHtmlImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (c of txt) {
         switch (c) {
@@ -112,7 +112,7 @@ fn isLinkChar(c: u8): bool {
 /// Replace `http://` and `https://` URLs with `<a href="...">...</a>` tags
 /// matching upstream `linkRegex` (internal implementation).
 fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < txt.len) {
@@ -236,9 +236,9 @@ pub struct Anser {
     pub fg_truecolor: ([]u8)? = null,
     pub bg_truecolor: ([]u8)? = null,
     pub bright: i32 = 0,
-    pub decorations: std.ArrayListUnmanaged([]const u8) = .{},
+    pub decorations: std.ArrayListUnmanaged([]const u8) = .empty,
     pub palette_initialized: bool = false,
-    pub palette_colors: [256](([]u8)?) = std.mem.zeroes([256](([]u8)?)),
+    pub palette_colors: [256](([]u8)?) = [null; 256],
     pub static fn init(): Anser {
         return Anser {};
     }
@@ -368,7 +368,7 @@ pub struct Anser {
         return try _.processText(alloc, txt, opts, false);
     }
     fn processText(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions, markup: bool): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         let it = std.mem.splitSequence(u8, txt, "\x1b[");
         const first_chunk = it.next() orelse "";
@@ -381,7 +381,7 @@ pub struct Anser {
         return try out.toOwnedSlice(alloc);
     }
     fn processJson(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions, markup: bool): ![]AnserJsonEntry {
-        let entries: std.ArrayListUnmanaged(AnserJsonEntry) = .{};
+        let entries: std.ArrayListUnmanaged(AnserJsonEntry) = .empty;
         errdefer {
             let k: usize = 0;
             while (k < entries.items.len) {
@@ -432,7 +432,7 @@ pub struct Anser {
             return result;
         }
         // Split SGR numeric parameters on ';'
-        let nums: std.ArrayListUnmanaged([]const u8) = .{};
+        let nums: std.ArrayListUnmanaged([]const u8) = .empty;
         defer nums.deinit(alloc);
         let num_it = std.mem.splitScalar(u8, m.params, ';');
         while (part := num_it.next()) {
@@ -601,19 +601,19 @@ pub struct Anser {
         if (!jsonChunk.was_processed) {
             return try alloc.dupe(u8, jsonChunk.content);
         }
-        let colors: std.ArrayListUnmanaged([]u8) = .{};
+        let colors: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
             for (c of colors.items) alloc.free(c);
             colors.deinit(alloc);
         }
-        let decs: std.ArrayListUnmanaged([]u8) = .{};
+        let decs: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
             for (d of decs.items) alloc.free(d);
             decs.deinit(alloc);
         }
-        let text_decs: std.ArrayListUnmanaged([]const u8) = .{};
+        let text_decs: std.ArrayListUnmanaged([]const u8) = .empty;
         defer text_decs.deinit(alloc);
-        let data_attrs: std.ArrayListUnmanaged([]u8) = .{};
+        let data_attrs: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
             for (a of data_attrs.items) alloc.free(a);
             data_attrs.deinit(alloc);
@@ -663,7 +663,7 @@ pub struct Anser {
             }
         }
         if (text_decs.items.len > 0) {
-            let td_buf: std.ArrayListUnmanaged(u8) = .{};
+            let td_buf: std.ArrayListUnmanaged(u8) = .empty;
             defer td_buf.deinit(alloc);
             try td_buf.appendSlice(alloc, "text-decoration:");
             let ti: usize = 0;
@@ -674,7 +674,7 @@ pub struct Anser {
             }
             try decs.append(alloc, try td_buf.toOwnedSlice(alloc));
         }
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         if (use_classes) {
             try out.appendSlice(alloc, "<span class=\"");

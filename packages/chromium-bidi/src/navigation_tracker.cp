@@ -44,7 +44,7 @@ pub struct NavigationRecord {
 
 /// Tracks frame navigations and ensures W3C WebDriver BiDi navigation events are emitted in order
 /// and never duplicated (`NavigationTracker.js`).
-pub class NavigationTracker {
+pub struct NavigationTracker {
     pub contextId: string;
     pub currentUrl: string;
     pub records: std.ArrayListUnmanaged(NavigationRecord);
@@ -54,8 +54,8 @@ pub class NavigationTracker {
         return NavigationTracker{
             contextId: contextId,
             currentUrl: if (initialUrl.len > 0) initialUrl else "about:blank",
-            records: .{},
-            emittedEvents: .{},
+            records: .empty,
+            emittedEvents: .empty,
         };
     }
 

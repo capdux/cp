@@ -23,7 +23,7 @@ import { ClientWindowInfo } from "./browser_context.cp";
 import { parseBidiCommandJson } from "./bidi_tab_transport.cp";
 
 /// End-to-end `BidiMapper` session runtime (`BidiMapper.js` + `BidiServer.js`).
-pub class BidiMapper {
+pub struct BidiMapper {
     pub server: BidiServer;
     pub frames: FrameLifecycleRegistry;
     pub downloads: DownloadTracker;

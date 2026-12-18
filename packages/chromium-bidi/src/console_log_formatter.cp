@@ -26,7 +26,7 @@ pub fn remoteValueToConsoleText(alloc: std.mem.Allocator, v: RemoteValue): []u8!
 /// Format console API arguments following WHATWG Console specification (`logHelper.js` `getRemoteValuesText`).
 /// Supports `%s` (string), `%d`/`%i` (integer), `%f` (float), `%o`/`%O` (object), and `%%` (literal `%`).
 pub fn formatConsoleArgs(alloc: std.mem.Allocator, args: []const RemoteValue): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (args.len == 0) return out.toOwnedSlice(alloc);
 
@@ -90,14 +90,14 @@ pub struct ConsoleTimer {
 }
 
 /// Tracks per-realm `console.count` and `console.time` state.
-pub class ConsoleStateTracker {
+pub struct ConsoleStateTracker {
     pub counters: std.ArrayListUnmanaged(ConsoleCounter);
     pub timers: std.ArrayListUnmanaged(ConsoleTimer);
 
     pub static fn init(): ConsoleStateTracker {
         return ConsoleStateTracker{
-            counters: .{},
-            timers: .{},
+            counters: .empty,
+            timers: .empty,
         };
     }
 

@@ -329,7 +329,7 @@ pub struct SystemClock {
     }
 
     pub fn now(): SystemTime {
-        const ns = std.time.nanoTimestamp();
+        const ns = std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).nanoseconds;
         return SystemTime.fromUnixNanos(ns);
     }
 
@@ -342,6 +342,10 @@ pub struct SystemClock {
     }
 }
 
+fn nowNanos(): i128 {
+    return std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).nanoseconds;
+}
+
 /// Capability handle granting access to the host monotonic clock (`MonotonicClock`).
 pub struct MonotonicClock {
     _authority_checked: bool = true;
@@ -352,7 +356,7 @@ pub struct MonotonicClock {
     }
 
     pub fn now(): Instant {
-        const ns = std.time.nanoTimestamp();
+        const ns = std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).nanoseconds;
         return Instant.fromNanos(ns);
     }
 

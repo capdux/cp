@@ -1,7 +1,7 @@
 // packages/derive-where/src/data.cp — AST item/variant/field models and semantic input validation
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/data.rs, src/data/field.rs, src/data/fields.rs, src/item.rs, src/input.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     TraitKind,
     SkipGroup,
@@ -128,26 +128,26 @@ pub struct FieldModel {
 /// Collection of fields belonging to a struct, union, or enum variant (mirrors `src/data/fields.rs`).
 pub struct FieldsModel {
     pub style: FieldsStyle;
-    pub items: Vec<FieldModel>;
+    pub items: CpVec<FieldModel>;
 
     pub static fn unit(): FieldsModel {
         return FieldsModel {
             style: FieldsStyle.Unit,
-            items: Vec<FieldModel>.new(),
+            items: CpVec<FieldModel>.new(),
         };
     }
 
     pub static fn named(): FieldsModel {
         return FieldsModel {
             style: FieldsStyle.Named,
-            items: Vec<FieldModel>.new(),
+            items: CpVec<FieldModel>.new(),
         };
     }
 
     pub static fn unnamed(): FieldsModel {
         return FieldsModel {
             style: FieldsStyle.Unnamed,
-            items: Vec<FieldModel>.new(),
+            items: CpVec<FieldModel>.new(),
         };
     }
 
@@ -253,13 +253,13 @@ pub struct VariantModel {
 pub struct DeriveInput {
     pub name: string;
     pub kind: ItemKind;
-    pub generics: Vec<GenericParam>;
-    pub existing_where: Vec<string>;
+    pub generics: CpVec<GenericParam>;
+    pub existing_where: CpVec<string>;
     pub item_attr: ItemAttr;
     /// Fields when `kind` is `Struct` or `Union`.
     pub fields: FieldsModel;
     /// Variants when `kind` is `Enum`.
-    pub variants: Vec<VariantModel>;
+    pub variants: CpVec<VariantModel>;
     /// Optional `#[repr(...)]` attribute (e.g., `"u8"`, `"C"`), used for enum discriminant handling.
     pub repr: string;
 
@@ -267,11 +267,11 @@ pub struct DeriveInput {
         return DeriveInput {
             name: name,
             kind: ItemKind.Struct,
-            generics: Vec<GenericParam>.new(),
-            existing_where: Vec<string>.new(),
+            generics: CpVec<GenericParam>.new(),
+            existing_where: CpVec<string>.new(),
             item_attr: ItemAttr.new(),
-            fields: FieldsModel { style: style, items: Vec<FieldModel>.new() },
-            variants: Vec<VariantModel>.new(),
+            fields: FieldsModel { style: style, items: CpVec<FieldModel>.new() },
+            variants: CpVec<VariantModel>.new(),
             repr: "",
         };
     }
@@ -280,11 +280,11 @@ pub struct DeriveInput {
         return DeriveInput {
             name: name,
             kind: ItemKind.Enum,
-            generics: Vec<GenericParam>.new(),
-            existing_where: Vec<string>.new(),
+            generics: CpVec<GenericParam>.new(),
+            existing_where: CpVec<string>.new(),
             item_attr: ItemAttr.new(),
             fields: FieldsModel.unit(),
-            variants: Vec<VariantModel>.new(),
+            variants: CpVec<VariantModel>.new(),
             repr: "",
         };
     }
@@ -293,11 +293,11 @@ pub struct DeriveInput {
         return DeriveInput {
             name: name,
             kind: ItemKind.Union,
-            generics: Vec<GenericParam>.new(),
-            existing_where: Vec<string>.new(),
+            generics: CpVec<GenericParam>.new(),
+            existing_where: CpVec<string>.new(),
             item_attr: ItemAttr.new(),
             fields: FieldsModel.named(),
-            variants: Vec<VariantModel>.new(),
+            variants: CpVec<VariantModel>.new(),
             repr: "",
         };
     }

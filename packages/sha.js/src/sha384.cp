@@ -1,5 +1,7 @@
 // Streaming SHA-384 hasher reusing cap:crypto (parity with npm sha.js/sha384.js)
 const std = @import("std");
+fn writeHex(raw: []const u8, out: []u8): usize { const h = bytesToHex(raw); @memcpy(out[0..h.len], h); return h.len; }
+
 import { sha384Raw as capSha384Raw, hmacSha384Raw as capHmacSha384Raw, bytesToHex } from "cap:crypto";
 import { Encoding, decodeInput, formatDigest, formatDigestHexInto, verifyDigestHex } from "./hash.cp";
 
@@ -77,7 +79,7 @@ pub fn sha384Raw(data: []const u8): [48]u8 {
 pub fn sha384Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const raw = sha384Raw(data);
     const out = try alloc.alloc(u8, 96);
-    * = bytesToHex(raw[0..], out);
+    * = writeHex(raw[0..], out);
     return out;
 }
 
@@ -90,6 +92,6 @@ pub fn hmacSha384Raw(key: []const u8, data: []const u8): [48]u8 {
 pub fn hmacSha384Hex(alloc: std.mem.Allocator, key: []const u8, data: []const u8): ([]u8)! {
     const raw = hmacSha384Raw(key, data);
     const out = try alloc.alloc(u8, 96);
-    * = bytesToHex(raw[0..], out);
+    * = writeHex(raw[0..], out);
     return out;
 }

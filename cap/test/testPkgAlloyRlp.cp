@@ -129,7 +129,7 @@ test("alloy-rlp: lists, Rlp cursor, PayloadView, bools, fixed arrays, and canoni
     const nums: [3]u64 = [0, 127, 65535];
     buf.clear();
     expect(buf.encodeU64List(nums[0..3])).toBe(true);
-    let out_nums: std.ArrayListUnmanaged(u64) = .{};
+    let out_nums: std.ArrayListUnmanaged(u64) = .empty;
     defer out_nums.deinit(alloc);
     let cur_nums = SliceCursor.init(buf.asSlice());
     expect(decodeAppendU64(alloc, &cur_nums, &out_nums).isNone()).toBe(true);

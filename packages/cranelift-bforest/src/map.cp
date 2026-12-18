@@ -85,7 +85,7 @@ pub fn MapCursorRaw(comptime K: type, comptime V: type): type {
 
         pub fn key(pool: *const Pool): K? {
             if (lp := _.path.leafPos()) {
-                const view = pool.atRef(lp.node).unwrapLeaf();
+                const view = NodeData(K, V, MAP_LEAF_SIZE).unwrapLeafRef(pool.atRef(lp.node));
                 if (lp.entry < view.keys.len) {
                     return view.keys[lp.entry];
                 }
@@ -95,7 +95,7 @@ pub fn MapCursorRaw(comptime K: type, comptime V: type): type {
 
         pub fn value(pool: *const Pool): V? {
             if (lp := _.path.leafPos()) {
-                const view = pool.atRef(lp.node).unwrapLeaf();
+                const view = NodeData(K, V, MAP_LEAF_SIZE).unwrapLeafRef(pool.atRef(lp.node));
                 if (lp.entry < view.vals.len) {
                     return view.vals[lp.entry];
                 }
@@ -633,7 +633,7 @@ pub fn Map(comptime K: type, comptime V: type): type {
         }
 
         /// Create an immutable cursor positioned off-the-end.
-        pub fn cursor(comptime C: type, forest: *const Forest, comp: *const C): MapCursor(K, V, C) {
+        pub fn cursor(*_, comptime C: type, forest: *const Forest, comp: *const C): MapCursor(K, V, C) {
             return MapCursor(K, V, C).init(&_.root, forest, comp);
         }
 
@@ -654,6 +654,7 @@ pub fn Map(comptime K: type, comptime V: type): type {
 
         /// Create a double-ended range iterator over `[start, end]`.
         pub fn range(
+            *_,
             comptime C: type,
             start: Bound(K),
             end: Bound(K),

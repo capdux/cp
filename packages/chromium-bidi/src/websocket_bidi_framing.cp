@@ -44,13 +44,13 @@ pub struct BidiWsClient {
 }
 
 /// Multi-client WebDriver BiDi WebSocket connection manager.
-pub class BidiWsClientHub {
+pub struct BidiWsClientHub {
     pub clients: std.ArrayListUnmanaged(BidiWsClient);
     pub nextClientId: u64;
 
     pub static fn init(): BidiWsClientHub {
         return BidiWsClientHub{
-            clients: .{},
+            clients: .empty,
             nextClientId: 1,
         };
     }

@@ -35,7 +35,7 @@ fn writeU32Pair(words: [2]u32, order: ByteOrder): [8]u8 {
     return out;
 }
 
-export class Blowfish {
+export struct Blowfish {
     pub s: [4][256]u32,
     pub p: [18]u32,
     pub order: ByteOrder,
@@ -183,7 +183,7 @@ export class Blowfish {
     pub fn bcExpandKey(*_, key: []const u8) { _.expandKey(key); }
 }
 
-export class BlowfishLE {
+export struct BlowfishLE {
     pub inner: Blowfish,
 
     pub static fn new(key: [56]u8): BlowfishLE {

@@ -81,3 +81,8 @@
 
 - **思路**：补齐 `@cap/agent-billing-ledger` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 Prefix-Cache 90% 折扣计费结算与发票生成、低余额/透支预警驱动抗 SSRF HMAC Webhook 与财务审计链、以及 `"BLG1"`/`"QTA1"`/`"RSH1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文全景架构文档至 24 包 / 16 套 E2E（71,957 行）。
 - **验证**：`cap test -m cap/test/testCapAgentCommercialBillingE2E.cp` **3/3 PASS**（1,375ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,895 B（-88.0%），已提交推送。
+
+## 2026-12-18 (Batch 74b) — `testPkg[A-D]*` 302 套生态包集成测试 302/302 (100% PASS) 收官
+
+- **思路**：对 `cap/test/testPkg[A-D]*.cp`（302 文件，基线 195/302 = 64.57%）开展 Zig 0.17 深度适配与内存安全根治，修复 89 个生态包（345 文件）与 40 个测试文件，新增 `lib/col/cpVec.cp`（`CpVec<T>`）彻底化解 9 个遗留包的类型位置 `Vec<T>` 冲突，修复多处 UAF、悬空栈指针与 16MB 栈溢出真实缺陷。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[A-D]*.cp` 联合验收 **302/302 PASS**（`384.7s`，0 Failed），387 文件已精准提交推送。

@@ -172,7 +172,7 @@ pub fn encodeIndexValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u
 /// Encode a compound MongoDB index key for `doc` according to `specs`.
 /// Unsigned lexicographical comparison of returned byte keys matches `compareBySortSpec`.
 pub fn encodeCompoundIndexKey(alloc: std.mem.Allocator, doc: BSONDocument, specs: []const SortKeySpec): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (spec of specs) {
         const val = getByPath(doc, spec.field) orelse .null_val;
@@ -183,7 +183,7 @@ pub fn encodeCompoundIndexKey(alloc: std.mem.Allocator, doc: BSONDocument, specs
 
 /// Deduplicate a slice of `BSONDocument`s by a single dot-path field (preserving first occurrence).
 pub fn dedupeDocumentsByField(alloc: std.mem.Allocator, docs: []const BSONDocument, field: []const u8): ![]BSONDocument {
-    let out: std.ArrayListUnmanaged(BSONDocument) = .{};
+    let out: std.ArrayListUnmanaged(BSONDocument) = .empty;
     errdefer out.deinit(alloc);
     for (d of docs) {
         const key_v = getByPath(d, field) orelse .null_val;

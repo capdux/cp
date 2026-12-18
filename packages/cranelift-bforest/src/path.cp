@@ -79,13 +79,13 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
                 _.nodes[level] = cur;
                 const nd = pool.atRef(cur);
                 if (nd.kind == NodeKind.Inner) {
-                    const view = nd.unwrapInner();
+                    const view = NodeData(K, V, LEAF_CAP).unwrapInnerRef(nd);
                     const sr = binarySearchWith(K, C, comp, key, view.keys);
                     const child_idx = if (sr.found) sr.idx + 1 else sr.idx;
                     _.entries[level] = @as(u8, @intCast(child_idx));
                     cur = view.tree[child_idx];
                 } else if (nd.kind == NodeKind.Leaf) {
-                    const view = nd.unwrapLeaf();
+                    const view = NodeData(K, V, LEAF_CAP).unwrapLeafRef(nd);
                     const sr = binarySearchWith(K, C, comp, key, view.keys);
                     _.entries[level] = @as(u8, @intCast(sr.idx));
                     if (sr.found) {
@@ -127,7 +127,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
         /// Move this path to the next `(key, value)` pair and return it, or `null` at end.
         pub fn next(*_, pool: *const Pool): Entry? {
             if (lp := _.leafPos()) {
-                const view = pool.atRef(lp.node).unwrapLeaf();
+                const view = NodeData(K, V, LEAF_CAP).unwrapLeafRef(pool.atRef(lp.node));
                 if (lp.entry + 1 < view.keys.len) {
                     _.entries[_.size - 1] += 1;
                     return Entry {
@@ -140,7 +140,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
             }
             const leaf_level = _.size - 1;
             if (n := _.nextNode(leaf_level, pool)) {
-                const view = pool.atRef(n).unwrapLeaf();
+                const view = NodeData(K, V, LEAF_CAP).unwrapLeafRef(pool.atRef(n));
                 return Entry {
                     key: view.keys[0],
                     value: view.vals[0],
@@ -156,7 +156,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
             if (_.size == 0) {
                 * = _.gotoSubtreeLast(0, root, pool);
                 const lp = _.leafPos().?;
-                const view = pool.atRef(lp.node).unwrapLeaf();
+                const view = NodeData(K, V, LEAF_CAP).unwrapLeafRef(pool.atRef(lp.node));
                 return Entry {
                     key: view.keys[lp.entry],
                     value: view.vals[lp.entry],
@@ -165,7 +165,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
             if (lp := _.leafPos()) {
                 if (lp.entry > 0) {
                     _.entries[_.size - 1] -= 1;
-                    const view = pool.atRef(lp.node).unwrapLeaf();
+                    const view = NodeData(K, V, LEAF_CAP).unwrapLeafRef(pool.atRef(lp.node));
                     return Entry {
                         key: view.keys[lp.entry - 1],
                         value: view.vals[lp.entry - 1],
@@ -175,7 +175,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
                 return null;
             }
             if (n := _.prevLeaf(pool)) {
-                const view = pool.atRef(n).unwrapLeaf();
+                const view = NodeData(K, V, LEAF_CAP).unwrapLeafRef(pool.atRef(n));
                 const e = _.leafEntry();
                 return Entry {
                     key: view.keys[e],
@@ -188,14 +188,14 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
         /// Move path to the first entry of the next node at `level`, or reset `size = 0` if none.
         pub fn nextNode(*_, level: usize, pool: *const Pool): Node? {
             if (bl := _.rightSiblingBranchLevel(level, pool)) {
-                const bview = pool.atRef(_.nodes[bl]).unwrapInner();
+                const bview = NodeData(K, V, LEAF_CAP).unwrapInnerRef(pool.atRef(_.nodes[bl]));
                 _.entries[bl] += 1;
                 let cur = bview.tree[@as(usize, @intCast(_.entries[bl]))];
                 let l: usize = bl + 1;
                 while (l < level) {
                     _.nodes[l] = cur;
                     _.entries[l] = 0;
-                    cur = pool.atRef(cur).unwrapInner().tree[0];
+                    cur = NodeData(K, V, LEAF_CAP).unwrapInnerRef(pool.atRef(cur)).tree[0];
                     l += 1;
                 }
                 _.nodes[level] = cur;
@@ -211,7 +211,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
             if (bl := _.leftSiblingBranchLevel(_.size - 1)) {
                 const entry = _.entries[bl] - 1;
                 _.entries[bl] = entry;
-                const bview = pool.atRef(_.nodes[bl]).unwrapInner();
+                const bview = NodeData(K, V, LEAF_CAP).unwrapInnerRef(pool.atRef(_.nodes[bl]));
                 return _.gotoSubtreeLast(bl + 1, bview.tree[@as(usize, @intCast(entry))], pool);
             }
             return null;
@@ -379,7 +379,7 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
         /// Return the critical key for the current node at `level`, or `null` if leftmost.
         fn currentCritKey(level: usize, pool: *const Pool): K? {
             if (bl := _.leftSiblingBranchLevel(level)) {
-                const view = pool.atRef(_.nodes[bl]).unwrapInner();
+                const view = NodeData(K, V, LEAF_CAP).unwrapInnerRef(pool.atRef(_.nodes[bl]));
                 return view.keys[@as(usize, @intCast(_.entries[bl])) - 1];
             }
             return null;
@@ -533,12 +533,12 @@ pub fn Path(comptime K: type, comptime V: type, comptime LEAF_CAP: usize): type 
         fn rightSibling(level: usize, pool: *const Pool): Sibling? {
             if (bl := _.rightSiblingBranchLevel(level, pool)) {
                 const be = @as(usize, @intCast(_.entries[bl]));
-                const bview = pool.atRef(_.nodes[bl]).unwrapInner();
+                const bview = NodeData(K, V, LEAF_CAP).unwrapInnerRef(pool.atRef(_.nodes[bl]));
                 const crit_key = bview.keys[be];
                 let cur = bview.tree[be + 1];
                 let l: usize = bl + 1;
                 while (l < level) {
-                    cur = pool.atRef(cur).unwrapInner().tree[0];
+                    cur = NodeData(K, V, LEAF_CAP).unwrapInnerRef(pool.atRef(cur)).tree[0];
                     l += 1;
                 }
                 return Sibling {

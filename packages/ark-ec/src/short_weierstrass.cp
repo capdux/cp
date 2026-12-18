@@ -478,7 +478,7 @@ pub struct SWProjective {
             i -= 1;
             res = res.double();
             if (scalar.bit(i)) {
-                res = res.add(_);
+                res = res.add(_.*);
             }
         }
         return res;

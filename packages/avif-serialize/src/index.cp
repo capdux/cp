@@ -1,6 +1,6 @@
 // Source: crates.io/avif-serialize@0.8.9 (https://github.com/kornelski/avif-serialize, BSD-3-Clause) | Upstream LOC: 1461 -> CP LOC: 1427 (97.7%)
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { ColorPrimaries, TransferCharacteristics, MatrixCoefficients } from "./constants.cp";
 import { AvifError, AvifErrorKind, Writer } from "./writer.cp";
 import {
@@ -26,7 +26,7 @@ export {
 pub const EXIF_TIFF_OFFSET_ZERO: [4]u8 = [0, 0, 0, 0];
 
 pub struct AvifFileResult { pub ok: bool, pub file: AvifFile, pub err: AvifError }
-pub struct AvifVecResult { pub ok: bool, pub data: Vec<u8>, pub err: AvifError }
+pub struct AvifVecResult { pub ok: bool, pub data: CpVec<u8>, pub err: AvifError }
 
 pub struct Aviffy {
     pub premultiplied_alpha: bool,
@@ -40,14 +40,14 @@ pub struct Aviffy {
     pub width: u32,
     pub height: u32,
     pub bit_depth: u8,
-    pub exif: Vec<u8>,
+    pub exif: CpVec<u8>,
     pub has_exif: bool,
 
     pub static fn new() -> Aviffy {
         return Aviffy{
             premultiplied_alpha: false, colr: ColrBox.default(), clli: null, mdcv: null,
             min_seq_profile: 1, chroma_subsampling_x: false, chroma_subsampling_y: false,
-            monochrome: false, width: 0, height: 0, bit_depth: 0, exif: Vec<u8>.new(), has_exif: false,
+            monochrome: false, width: 0, height: 0, bit_depth: 0, exif: CpVec<u8>.new(), has_exif: false,
         };
     }
 
@@ -188,22 +188,22 @@ pub struct Aviffy {
         };
     }
 
-    pub fn writeTo(out: *Vec<u8>, color_av1_data: []const u8, alpha_av1_data: ([]const u8)?, w: u32, h: u32, depth_bits: u8) -> AvifError {
+    pub fn writeTo(out: *CpVec<u8>, color_av1_data: []const u8, alpha_av1_data: ([]const u8)?, w: u32, h: u32, depth_bits: u8) -> AvifError {
         let mut_res = _.makeBoxes(color_av1_data, alpha_av1_data, w, h, depth_bits);
         if (!mut_res.ok) { return mut_res.err; }
         return mut_res.file.writeToVec(out);
     }
 
-    pub fn writeSlice(out: *Vec<u8>, color_av1_data: []const u8, alpha_av1_data: ([]const u8)?) -> AvifError {
+    pub fn writeSlice(out: *CpVec<u8>, color_av1_data: []const u8, alpha_av1_data: ([]const u8)?) -> AvifError {
         return _.writeTo(out, color_av1_data, alpha_av1_data, _.width, _.height, _.bit_depth);
     }
 
     pub fn toVec(color_av1_data: []const u8, alpha_av1_data: ([]const u8)?, w: u32, h: u32, depth_bits: u8) -> AvifVecResult {
-        let mut_out = Vec<u8>.new();
+        let mut_out = CpVec<u8>.new();
         let err = _.writeTo(&mut_out, color_av1_data, alpha_av1_data, w, h, depth_bits);
         if (err.isErr()) {
             mut_out.deinit();
-            return AvifVecResult{ ok: false, data: Vec<u8>.new(), err: err };
+            return AvifVecResult{ ok: false, data: CpVec<u8>.new(), err: err };
         }
         return AvifVecResult{ ok: true, data: mut_out, err: AvifError.ok() };
     }
@@ -227,7 +227,7 @@ pub fn looksLikeTiffHeader(data: []const u8) -> bool {
         || (data[0] == 'M' && data[1] == 'M' && data[2] == 0x00 && data[3] == 0x2A);
 }
 
-pub fn serialize(out: *Vec<u8>, color_av1_data: []const u8, alpha_av1_data: ([]const u8)?, width: u32, height: u32, depth_bits: u8) -> AvifError {
+pub fn serialize(out: *CpVec<u8>, color_av1_data: []const u8, alpha_av1_data: ([]const u8)?, width: u32, height: u32, depth_bits: u8) -> AvifError {
     let mut_av = Aviffy.new();
     defer mut_av.deinit();
     * = mut_av.setWidth(width);

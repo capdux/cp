@@ -33,7 +33,7 @@ pub struct DevalueError {
     }
 }
 
-pub union PathSegment { Prop: []const u8, Index: u64, MapKey: []const u8 }
+pub union(enum) PathSegment { Prop: []const u8, Index: u64, MapKey: []const u8 }
 
 pub fn formatPath(allocator: std.mem.Allocator, segments: []const PathSegment) -> ![]u8 {
     let out = std.ArrayList(u8).empty;

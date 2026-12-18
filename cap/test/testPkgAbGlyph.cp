@@ -115,7 +115,8 @@ fn buildTestTtf(alloc: std.mem.Allocator): std.ArrayList(u8) {
     appendBe16(&tables[5].data, alloc, 3); // endPtsOfContours[0]=3 (4 points)
     appendBe16(&tables[5].data, alloc, 0); // instructionLength=0
     // 4 flags: all on-curve (0x01), 16-bit deltas (no short/same flags)
-    tables[5].data.appendSlice(alloc, &[4]u8{ 1, 1, 1, 1 }) catch @panic("oom");
+    const ones: [4]u8 = [1, 1, 1, 1];
+    tables[5].data.appendSlice(alloc, &ones) catch @panic("oom");
     // x deltas: +50, +400, 0, -400
     appendBeI16(&tables[5].data, alloc, 50);
     appendBeI16(&tables[5].data, alloc, 400);
@@ -241,17 +242,17 @@ test("ab-glyph FontRef metrics, scaling, outline, rasterization, kerning, and fv
     expect(scaled.hAdvance(gid_a)).toBe(30.0);
     expect(scaled.kern(gid_a, gid_a)).toBe(-2.5);
 
-    // Outline and rasterize 'A' at 50px -> 400x700 units * 0.05 = 20x35 pixels
+    // Outline and rasterize 'A' at 50px -> x=[50..450]*0.05=[2.5..22.5] -> floor/ceil=[2..23] (21px) x y=[0..700]*0.05=35px
     const glyph = gid_a.withUniformScaleAndPosition(50.0, point(0.0, 40.0));
     let outlined = font.outlineGlyph(alloc, glyph).?;
     defer outlined.deinit(alloc);
     const bounds = outlined.pxBounds();
-    expect(bounds.width()).toBe(20.0);
+    expect(bounds.width()).toBe(21.0);
     expect(bounds.height()).toBe(35.0);
 
     let stats = RasterStats { pixels: 0, covered: 0 };
     outlined.draw(alloc, unsafe { @ptrCast(&stats) }, countPixel) catch @panic("draw failed");
-    expect(stats.pixels).toBe(700);
+    expect(stats.pixels).toBe(735);
     expect(stats.covered > 500).toBe(true);
 
     // Variable font axes
@@ -263,8 +264,10 @@ test("ab-glyph FontRef metrics, scaling, outline, rasterization, kerning, and fv
     expect(axes.items.len).toBe(1);
     expect(tagEql(axes.items[0].tag, ['w', 'g', 'h', 't'])).toBe(true);
     expect(axes.items[0].default_value).toBe(400.0);
-    expect(font.setVariation(['w', 'g', 'h', 't'], 700.0)).toBe(true);
-    expect(font.setVariation(['f', 'o', 'o', 'b'], 200.0)).toBe(false);
+    const tag_wght: [4]u8 = ['w', 'g', 'h', 't'];
+    const tag_foob: [4]u8 = ['f', 'o', 'o', 'b'];
+    expect(font.setVariation(tag_wght, 700.0)).toBe(true);
+    expect(font.setVariation(tag_foob, 200.0)).toBe(false);
 });
 
 test("ab-glyph FontVec, FontArc cloning, and InvalidFont handling", () => {

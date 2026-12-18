@@ -1,7 +1,7 @@
 // packages/cxx/src/unique_ptr.cp — Binding to C++ std::unique_ptr<T>
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/unique_ptr.rs & src/memory.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Global monotonic allocation ID counter for `UniquePtr` ownership tracking.
 let g_unique_ptr_next_id: u64 = 1;

@@ -107,7 +107,7 @@ pub struct Decimal {
 
     /// Returns the integer part (truncating any fractional digits).
     pub fn trunc(): Decimal {
-        if (_.scale == 0) return _.*;
+        if (_.scale == 0) return _;
         const div = pow10U128(_.scale) ?? return Decimal.ZERO;
         return Decimal { mantissa: _.mantissa / div, scale: 0 };
     }
@@ -153,7 +153,7 @@ pub struct Decimal {
 
     /// Rounds to `dp` decimal places (half-away-from-zero).
     pub fn roundDp(dp: u8): Decimal {
-        if (dp >= _.scale) return _.*;
+        if (dp >= _.scale) return _;
         const diff = _.scale - dp;
         const div = pow10U128(diff) ?? return Decimal.ZERO;
         const q = _.mantissa / div;

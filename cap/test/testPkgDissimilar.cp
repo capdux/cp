@@ -1,6 +1,6 @@
 // cap/test/testPkgDissimilar.cp — Comprehensive tests for dissimilar package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     Chunk,
     ChunkKind,
@@ -47,7 +47,7 @@ test("dissimilar: semantic diff and lossless cleanup", () => {
     expect(d.asSlice()[3].eql(Chunk.equal(" came."))).toBe(true);
 
     // Format debug check
-    let buf: Vec<u8> = Vec.new();
+    let buf: CpVec<u8> = CpVec<u8>.new();
     defer buf.deinit();
     d.asSlice()[1].formatDebug(&buf);
     expect(std.mem.eql(u8, buf.asSlice(), "Delete(\"cat\")")).toBe(true);

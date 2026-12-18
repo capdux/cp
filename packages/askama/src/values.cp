@@ -1,7 +1,7 @@
 // askama/src/values.cp — Runtime dynamic template values and Values context store.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/values.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     AskamaError,
     AskamaResult,
@@ -93,19 +93,19 @@ pub struct MapEntry {
 }
 
 pub struct ValuesStore {
-    nodes: Vec<ValueNode> = Vec<ValueNode>.new();
-    strings: Vec<u8> = Vec<u8>.new();
-    list_items: Vec<usize> = Vec<usize>.new();
-    map_entries: Vec<MapEntry> = Vec<MapEntry>.new();
-    root_entries: Vec<MapEntry> = Vec<MapEntry>.new();
+    nodes: CpVec<ValueNode> = CpVec<ValueNode>.new();
+    strings: CpVec<u8> = CpVec<u8>.new();
+    list_items: CpVec<usize> = CpVec<usize>.new();
+    map_entries: CpVec<MapEntry> = CpVec<MapEntry>.new();
+    root_entries: CpVec<MapEntry> = CpVec<MapEntry>.new();
 
     pub static fn new(): ValuesStore {
         return ValuesStore{
-            nodes: Vec<ValueNode>.new(),
-            strings: Vec<u8>.new(),
-            list_items: Vec<usize>.new(),
-            map_entries: Vec<MapEntry>.new(),
-            root_entries: Vec<MapEntry>.new(),
+            nodes: CpVec<ValueNode>.new(),
+            strings: CpVec<u8>.new(),
+            list_items: CpVec<usize>.new(),
+            map_entries: CpVec<MapEntry>.new(),
+            root_entries: CpVec<MapEntry>.new(),
         };
     }
 
@@ -130,7 +130,7 @@ pub struct ValuesStore {
         if (id >= _.nodes.len) {
             return ValueNode{};
         }
-        return _.nodes.get(id);
+        return _.nodes.at(id);
     }
 
     pub fn getStr(id: usize): []const u8 {
@@ -237,7 +237,7 @@ pub struct ValuesStore {
     pub fn setRoot(*_, key: []const u8, val_id: usize) {
         let i: usize = 0;
         while (i < _.root_entries.len) {
-            const e = _.root_entries.get(i);
+            const e = _.root_entries.at(i);
             if (strEq(_.sliceStr(e.key_start, e.key_len), key)) {
                 _.root_entries.set(i, MapEntry{
                     key_start: e.key_start,
@@ -290,7 +290,7 @@ pub struct ValuesStore {
         let i = _.root_entries.len;
         while (i > 0) {
             i -= 1;
-            const e = _.root_entries.get(i);
+            const e = _.root_entries.at(i);
             if (strEq(_.sliceStr(e.key_start, e.key_len), key)) {
                 return e.val_id;
             }
@@ -312,7 +312,7 @@ pub struct ValuesStore {
         }
         let i: usize = 0;
         while (i < n.len) {
-            const e = _.map_entries.get(n.start + i);
+            const e = _.map_entries.at(n.start + i);
             if (strEq(_.sliceStr(e.key_start, e.key_len), key)) {
                 return e.val_id;
             }
@@ -326,7 +326,7 @@ pub struct ValuesStore {
         if (n.kind != ValueKind.Map || idx >= n.len) {
             return "";
         }
-        const e = _.map_entries.get(n.start + idx);
+        const e = _.map_entries.at(n.start + idx);
         return _.sliceStr(e.key_start, e.key_len);
     }
 
@@ -335,7 +335,7 @@ pub struct ValuesStore {
         if (n.kind != ValueKind.Map || idx >= n.len) {
             return null;
         }
-        return _.map_entries.get(n.start + idx).val_id;
+        return _.map_entries.at(n.start + idx).val_id;
     }
 
     pub fn listLen(list_id: usize): usize {
@@ -351,7 +351,7 @@ pub struct ValuesStore {
         if (n.kind != ValueKind.List || idx >= n.len) {
             return null;
         }
-        return _.list_items.get(n.start + idx);
+        return _.list_items.at(n.start + idx);
     }
 
     // Resolve dotted path like "user.profile.name"
@@ -380,7 +380,7 @@ pub struct ValuesStore {
         return cur_id;
     }
 
-    pub fn displayInto(id: usize, out: *Vec<u8>) {
+    pub fn displayInto(id: usize, out: *CpVec<u8>) {
         const n = _.get(id);
         match (n.kind) {
             ValueKind.Null => {},
@@ -403,7 +403,7 @@ pub struct ValuesStore {
                     if (i > 0) {
                         appendStr(out, ", ");
                     }
-                    _.displayInto(_.list_items.get(n.start + i), out);
+                    _.displayInto(_.list_items.at(n.start + i), out);
                     i += 1;
                 }
                 out.push(']');
@@ -415,7 +415,7 @@ pub struct ValuesStore {
                     if (i > 0) {
                         appendStr(out, ", ");
                     }
-                    const e = _.map_entries.get(n.start + i);
+                    const e = _.map_entries.at(n.start + i);
                     appendStr(out, _.sliceStr(e.key_start, e.key_len));
                     appendStr(out, ": ");
                     _.displayInto(e.val_id, out);
@@ -426,8 +426,8 @@ pub struct ValuesStore {
         }
     }
 
-    pub fn displayToString(id: usize): Vec<u8> {
-        let out = Vec<u8>.new();
+    pub fn displayToString(id: usize): CpVec<u8> {
+        let out = CpVec<u8>.new();
         _.displayInto(id, *out);
         return out;
     }
@@ -472,7 +472,7 @@ pub struct ValuesStore {
                     }
                     let i: usize = 0;
                     while (i < a.len) {
-                        if (!_.equalValues(_.list_items.get(a.start + i), _.list_items.get(b.start + i))) {
+                        if (!_.equalValues(_.list_items.at(a.start + i), _.list_items.at(b.start + i))) {
                             return false;
                         }
                         i += 1;

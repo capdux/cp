@@ -60,7 +60,7 @@ pub fn parseSetCookieHeader(header: string, defaultDomain: string): BidiCookie? 
 
 /// Format a `BidiCookie` as an HTTP `Set-Cookie` response header value.
 pub fn formatSetCookieHeader(alloc: std.mem.Allocator, c: BidiCookie): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, c.name);
     try out.append(alloc, '=');

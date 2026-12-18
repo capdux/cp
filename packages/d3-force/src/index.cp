@@ -44,15 +44,15 @@ pub struct ForceCenter {
     pub fn setStrength(*_, val: f64): *ForceCenter { _.str = val; return _; }
 
     pub fn apply(*_, nodes: *[]SimNode) {
-        const n = nodes.*.len;
+        const n = nodes.len;
         if (n == 0) return;
         let sx: f64 = 0.0;
         let sy: f64 = 0.0;
-        for (i of 0..n) { sx += nodes.*[i].x; sy += nodes.*[i].y; }
+        for (i of 0..n) { sx += nodes[i].x; sy += nodes[i].y; }
         const nf: f64 = @floatFromInt(n);
         sx = (sx / nf - _.cx) * _.str;
         sy = (sy / nf - _.cy) * _.str;
-        for (i of 0..n) { nodes.*[i].x -= sx; nodes.*[i].y -= sy; }
+        for (i of 0..n) { nodes[i].x -= sx; nodes[i].y -= sy; }
     }
 }
 
@@ -78,9 +78,9 @@ pub struct ForceCollide {
     }
 
     pub fn apply(*_, allocator: std.mem.Allocator, nodes: *[]SimNode, rng: *Lcg): void ! {
-        const n = nodes.*.len;
+        const n = nodes.len;
         if (n == 0) return;
-        if (_.radii.items.len != n) try _.initialize(allocator, nodes.*);
+        if (_.radii.items.len != n) try _.initialize(allocator, nodes);
         let xs = try allocator.alloc(f64, n);
         defer allocator.free(xs);
         let ys = try allocator.alloc(f64, n);
@@ -88,7 +88,7 @@ pub struct ForceCollide {
 
         for (k of 0.._.iters) {
             * = k;
-            for (i of 0..n) { xs[i] = nodes.*[i].x + nodes.*[i].vx; ys[i] = nodes.*[i].y + nodes.*[i].vy; }
+            for (i of 0..n) { xs[i] = nodes[i].x + nodes[i].vx; ys[i] = nodes[i].y + nodes[i].vy; }
             let tree = Quadtree.init();
             defer tree.deinit(allocator);
             try tree.build(allocator, xs, ys);
@@ -96,8 +96,8 @@ pub struct ForceCollide {
             if (tree.root == NO_QUAD) continue;
             for (i of 0..n) {
                 const ri = _.radii.items[i];
-                const xi = nodes.*[i].x + nodes.*[i].vx;
-                const yi = nodes.*[i].y + nodes.*[i].vy;
+                const xi = nodes[i].x + nodes[i].vx;
+                const yi = nodes[i].y + nodes[i].vy;
                 _.visitCollide(&tree, tree.root, tree.x0, tree.y0, tree.x1, tree.y1, nodes, i, xi, yi, ri, ri * ri, rng);
             }
         }
@@ -117,8 +117,8 @@ pub struct ForceCollide {
                 if (j > i) {
                     const rj = _.radii.items[j];
                     const r = ri + rj;
-                    let dx = xi - nodes.*[j].x - nodes.*[j].vx;
-                    let dy = yi - nodes.*[j].y - nodes.*[j].vy;
+                    let dx = xi - nodes[j].x - nodes[j].vx;
+                    let dy = yi - nodes[j].y - nodes[j].vy;
                     let l = dx * dx + dy * dy;
                     if (l < r * r) {
                         if (dx == 0.0) { dx = jiggle(rng); l += dx * dx; }
@@ -129,10 +129,10 @@ pub struct ForceCollide {
                         dy *= factor;
                         const rj2 = rj * rj;
                         const frac = rj2 / (ri2 + rj2);
-                        nodes.*[i].vx += dx * frac;
-                        nodes.*[i].vy += dy * frac;
-                        nodes.*[j].vx -= dx * (1.0 - frac);
-                        nodes.*[j].vy -= dy * (1.0 - frac);
+                        nodes[i].vx += dx * frac;
+                        nodes[i].vy += dy * frac;
+                        nodes[j].vx -= dx * (1.0 - frac);
+                        nodes[j].vy -= dy * (1.0 - frac);
                     }
                 }
                 cur = leaf.next_leaf;
@@ -212,24 +212,24 @@ pub struct ForceLink {
     pub fn apply(*_, allocator: std.mem.Allocator, nodes: *[]SimNode, alpha: f64, rng: *Lcg): void ! {
         const m = _.links.items.len;
         if (m == 0) return;
-        if (_.bias.items.len != m) try _.initialize(allocator, nodes.*);
+        if (_.bias.items.len != m) try _.initialize(allocator, nodes);
         for (k of 0.._.iters) {
             * = k;
             for (i of 0..m) {
                 const lnk = _.links.items[i];
-                let dx = nodes.*[lnk.target].x + nodes.*[lnk.target].vx - nodes.*[lnk.source].x - nodes.*[lnk.source].vx;
+                let dx = nodes[lnk.target].x + nodes[lnk.target].vx - nodes[lnk.source].x - nodes[lnk.source].vx;
                 if (dx == 0.0) dx = jiggle(rng);
-                let dy = nodes.*[lnk.target].y + nodes.*[lnk.target].vy - nodes.*[lnk.source].y - nodes.*[lnk.source].vy;
+                let dy = nodes[lnk.target].y + nodes[lnk.target].vy - nodes[lnk.source].y - nodes[lnk.source].vy;
                 if (dy == 0.0) dy = jiggle(rng);
                 let l = @sqrt(dx * dx + dy * dy);
                 l = (l - _.distances.items[i]) / l * alpha * _.strengths.items[i];
                 dx *= l;
                 dy *= l;
                 const b = _.bias.items[i];
-                nodes.*[lnk.target].vx -= dx * b;
-                nodes.*[lnk.target].vy -= dy * b;
-                nodes.*[lnk.source].vx += dx * (1.0 - b);
-                nodes.*[lnk.source].vy += dy * (1.0 - b);
+                nodes[lnk.target].vx -= dx * b;
+                nodes[lnk.target].vy -= dy * b;
+                nodes[lnk.source].vx += dx * (1.0 - b);
+                nodes[lnk.source].vy += dy * (1.0 - b);
             }
         }
     }
@@ -260,14 +260,14 @@ pub struct ForceManyBody {
     }
 
     pub fn apply(*_, allocator: std.mem.Allocator, nodes: *[]SimNode, alpha: f64, rng: *Lcg): void ! {
-        const n = nodes.*.len;
+        const n = nodes.len;
         if (n == 0) return;
-        if (_.strengths.items.len != n) try _.initialize(allocator, nodes.*);
+        if (_.strengths.items.len != n) try _.initialize(allocator, nodes);
         let xs = try allocator.alloc(f64, n);
         defer allocator.free(xs);
         let ys = try allocator.alloc(f64, n);
         defer allocator.free(ys);
-        for (i of 0..n) { xs[i] = nodes.*[i].x; ys[i] = nodes.*[i].y; }
+        for (i of 0..n) { xs[i] = nodes[i].x; ys[i] = nodes[i].y; }
         let tree = Quadtree.init();
         defer tree.deinit(allocator);
         try tree.build(allocator, xs, ys);
@@ -282,8 +282,8 @@ pub struct ForceManyBody {
     ) {
         const q = tree.quads.items[qid];
         if (q.value == 0.0) return;
-        let dx = q.x - nodes.*[i].x;
-        let dy = q.y - nodes.*[i].y;
+        let dx = q.x - nodes[i].x;
+        let dy = q.y - nodes[i].y;
         const w = x2 - x1;
         let l = dx * dx + dy * dy;
 
@@ -292,8 +292,8 @@ pub struct ForceManyBody {
                 if (dx == 0.0) { dx = jiggle(rng); l += dx * dx; }
                 if (dy == 0.0) { dy = jiggle(rng); l += dy * dy; }
                 if (l < _.distance_min2) l = @sqrt(_.distance_min2 * l);
-                nodes.*[i].vx += dx * q.value * alpha / l;
-                nodes.*[i].vy += dy * q.value * alpha / l;
+                nodes[i].vx += dx * q.value * alpha / l;
+                nodes[i].vy += dy * q.value * alpha / l;
             }
             return;
         }
@@ -317,8 +317,8 @@ pub struct ForceManyBody {
             const j: usize = leaf.data_idx;
             if (j != i) {
                 const k = _.strengths.items[j] * alpha / l;
-                nodes.*[i].vx += dx * k;
-                nodes.*[i].vy += dy * k;
+                nodes[i].vx += dx * k;
+                nodes[i].vy += dy * k;
             }
             cur = leaf.next_leaf;
         }
@@ -337,18 +337,18 @@ pub struct ForceRadial {
     pub fn setStrength(*_, val: f64): *ForceRadial { _.str_val = val; return _; }
 
     pub fn apply(*_, nodes: *[]SimNode, alpha: f64) {
-        for (i of 0..nodes.*.len) {
-            const rad = if (_.radius_fn != null) _.radius_fn.?(&nodes.*[i], i) else _.radius_val;
+        for (i of 0..nodes.len) {
+            const rad = if (_.radius_fn != null) _.radius_fn.?(&nodes[i], i) else _.radius_val;
             if (std.math.isNan(rad)) continue;
-            const st = if (_.str_fn != null) _.str_fn.?(&nodes.*[i], i) else _.str_val;
-            let dx = nodes.*[i].x - _.cx;
-            let dy = nodes.*[i].y - _.cy;
+            const st = if (_.str_fn != null) _.str_fn.?(&nodes[i], i) else _.str_val;
+            let dx = nodes[i].x - _.cx;
+            let dy = nodes[i].y - _.cy;
             if (dx == 0.0) dx = 1e-6;
             if (dy == 0.0) dy = 1e-6;
             const r = @sqrt(dx * dx + dy * dy);
             const k = (rad - r) * st * alpha / r;
-            nodes.*[i].vx += dx * k;
-            nodes.*[i].vy += dy * k;
+            nodes[i].vx += dx * k;
+            nodes[i].vy += dy * k;
         }
     }
 }
@@ -363,11 +363,11 @@ pub struct ForceX {
     pub fn setStrength(*_, val: f64): *ForceX { _.str_val = val; return _; }
 
     pub fn apply(*_, nodes: *[]SimNode, alpha: f64) {
-        for (i of 0..nodes.*.len) {
-            const tx = if (_.x_fn != null) _.x_fn.?(&nodes.*[i], i) else _.target_x;
+        for (i of 0..nodes.len) {
+            const tx = if (_.x_fn != null) _.x_fn.?(&nodes[i], i) else _.target_x;
             if (std.math.isNan(tx)) continue;
-            const st = if (_.str_fn != null) _.str_fn.?(&nodes.*[i], i) else _.str_val;
-            nodes.*[i].vx += (tx - nodes.*[i].x) * st * alpha;
+            const st = if (_.str_fn != null) _.str_fn.?(&nodes[i], i) else _.str_val;
+            nodes[i].vx += (tx - nodes[i].x) * st * alpha;
         }
     }
 }
@@ -382,11 +382,11 @@ pub struct ForceY {
     pub fn setStrength(*_, val: f64): *ForceY { _.str_val = val; return _; }
 
     pub fn apply(*_, nodes: *[]SimNode, alpha: f64) {
-        for (i of 0..nodes.*.len) {
-            const ty = if (_.y_fn != null) _.y_fn.?(&nodes.*[i], i) else _.target_y;
+        for (i of 0..nodes.len) {
+            const ty = if (_.y_fn != null) _.y_fn.?(&nodes[i], i) else _.target_y;
             if (std.math.isNan(ty)) continue;
-            const st = if (_.str_fn != null) _.str_fn.?(&nodes.*[i], i) else _.str_val;
-            nodes.*[i].vy += (ty - nodes.*[i].y) * st * alpha;
+            const st = if (_.str_fn != null) _.str_fn.?(&nodes[i], i) else _.str_val;
+            nodes[i].vy += (ty - nodes[i].y) * st * alpha;
         }
     }
 }
@@ -500,13 +500,13 @@ pub struct ForceSimulation {
             _.alpha_val += (_.alpha_target - _.alpha_val) * _.alpha_decay;
             for (*nf of _.forces.items) {
                 switch (nf.force) {
-                    .center => |*fc| fc.apply(&_.nodes),
-                    .collide => |*fc| try fc.apply(allocator, &_.nodes, &_.rng),
-                    .link => |*fl| try fl.apply(allocator, &_.nodes, _.alpha_val, &_.rng),
-                    .many_body => |*fm| try fm.apply(allocator, &_.nodes, _.alpha_val, &_.rng),
-                    .radial => |*fr| fr.apply(&_.nodes, _.alpha_val),
-                    .x => |*fx| fx.apply(&_.nodes, _.alpha_val),
-                    .y => |*fy| fy.apply(&_.nodes, _.alpha_val),
+                    .center => |*fc| fc.apply(_.nodes),
+                    .collide => |*fc| try fc.apply(allocator, _.nodes, &_.rng),
+                    .link => |*fl| try fl.apply(allocator, _.nodes, _.alpha_val, &_.rng),
+                    .many_body => |*fm| try fm.apply(allocator, _.nodes, _.alpha_val, &_.rng),
+                    .radial => |*fr| fr.apply(_.nodes, _.alpha_val),
+                    .x => |*fx| fx.apply(_.nodes, _.alpha_val),
+                    .y => |*fy| fy.apply(_.nodes, _.alpha_val),
                 }
             }
             for (*node of _.nodes) {

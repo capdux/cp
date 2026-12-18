@@ -82,7 +82,7 @@ pub struct TypedArrayVal {
     bytesPerElement: usize,
 }
 
-pub union Value {
+pub union(enum) Value {
     Undefined,
     Null,
     Bool: bool,

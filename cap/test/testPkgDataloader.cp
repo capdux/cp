@@ -98,7 +98,8 @@ test("dataloader: max_batch_size splits batches and batch=false forces size 1", 
     });
     defer loader.deinit();
 
-    const cells = try loader.loadMany(&[_]i64{ 1, 2, 3, 4, 5 });
+    const keys: [5]i64 = [1, 2, 3, 4, 5];
+    const cells = try loader.loadMany(&keys);
     defer alloc.free(cells);
     expect(loader.pendingBatchCount()).toBe(3);
 

@@ -1,7 +1,7 @@
 // packages/cxx/src/exception.cp — C++ std::exception wrapper, FFI Result bridge, and unwind guard
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/exception.rs, src/result.rs, src/unwind.rs, src/symbols/exception.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Wire-level `(ptr, len)` pair returned across the C++ exception FFI boundary (mirrors `cxx::private::PtrLen`).
 pub struct PtrLen {
@@ -23,12 +23,12 @@ pub struct PtrLen {
 
 /// Exception thrown from an `extern "C++"` function (mirrors `cxx::Exception`).
 pub struct CxxException {
-    pub what_buf: Vec<u8>;
+    pub what_buf: CpVec<u8>;
     pub code: i32;
 
     /// Creates a new `CxxException` copying the message bytes.
     pub static fn new(msg: string): CxxException {
-        let buf = Vec<u8>.withCapacity(msg.len);
+        let buf = CpVec<u8>.withCapacity(msg.len);
         let i: usize = 0;
         while (i < msg.len) {
             buf.push(msg[i]);
@@ -50,7 +50,7 @@ pub struct CxxException {
     /// Creates an empty exception (`""`).
     pub static fn empty(): CxxException {
         return CxxException {
-            what_buf: Vec<u8>.new(),
+            what_buf: CpVec<u8>.new(),
             code: 0,
         };
     }

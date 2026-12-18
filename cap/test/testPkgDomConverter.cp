@@ -1,7 +1,7 @@
 // Tests for dom-converter (npm/dom-converter@0.2.0)
 const std = @import("std");
 import { test, expect } from "cap:test";
-import { JsonParser } from "cap:json";
+import { JSON } from "cap:json";
 import { parseTag, sanitize, objectToDom, domToMarkup, object2markup } from "dom-converter";
 
 test("dom-converter: parseTag extracts tag name, id, and multiple classes", () => {
@@ -21,8 +21,7 @@ test("dom-converter: objectToDom builds parent/sibling links and serializes mark
     const alloc = arena.allocator();
 
     const raw = "{\"div#app.main\":[{\"h1.title\":\"Hello\"},{\"p\":42},\"tail\"]}";
-    let parser = JsonParser.init(alloc, raw);
-    const input = try parser.parse();
+    const input = try JSON.parse(alloc, raw);
 
     const sane = try sanitize(alloc, input);
     expect(sane.isArray()).toBe(true);

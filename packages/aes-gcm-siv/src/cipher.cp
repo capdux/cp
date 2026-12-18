@@ -107,9 +107,10 @@ pub struct Aes128GcmSiv {
             std.mem.writeInt(u32, block[0..4], @as(u32, @intCast(c)), .little);
             const out: [16]u8 = _.key_generating_key.encryptBlock(block);
             if (c < 2) {
-                @memcpy(mac_key[(c * 8)..(c * 8 + 8)], out[0..8]);
+                const idx: usize = @as(usize, @intCast(c)) * 8;
+                @memcpy(mac_key[idx..(idx + 8)], out[0..8]);
             } else {
-                const idx: usize = (c - 2) * 8;
+                const idx: usize = @as(usize, @intCast(c - 2)) * 8;
                 @memcpy(enc_key[idx..(idx + 8)], out[0..8]);
             }
         }
@@ -200,9 +201,10 @@ pub struct Aes256GcmSiv {
             std.mem.writeInt(u32, block[0..4], @as(u32, @intCast(c)), .little);
             const out: [16]u8 = _.key_generating_key.encryptBlock(block);
             if (c < 2) {
-                @memcpy(mac_key[(c * 8)..(c * 8 + 8)], out[0..8]);
+                const idx: usize = @as(usize, @intCast(c)) * 8;
+                @memcpy(mac_key[idx..(idx + 8)], out[0..8]);
             } else {
-                const idx: usize = (c - 2) * 8;
+                const idx: usize = @as(usize, @intCast(c - 2)) * 8;
                 @memcpy(enc_key[idx..(idx + 8)], out[0..8]);
             }
         }

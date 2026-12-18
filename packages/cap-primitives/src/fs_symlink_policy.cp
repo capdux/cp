@@ -83,7 +83,7 @@ pub struct SymlinkCycleDetector {
     pub static fn init(allocator: std.mem.Allocator, max_hops: u32): SymlinkCycleDetector {
         return .{
             .allocator = allocator,
-            .visited_inodes = .{},
+            .visited_inodes = .empty,
             .max_hops = if (max_hops == 0) MAX_SYMLINK_EXPANSIONS else max_hops,
         };
     }

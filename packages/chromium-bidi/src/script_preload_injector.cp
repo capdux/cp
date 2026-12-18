@@ -11,7 +11,7 @@ pub fn wrapPreloadScriptSource(
     functionDeclaration: string,
     channelBindingNames: []const string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     try out.appendSlice(alloc, "(() => { const fn = (");
@@ -37,7 +37,7 @@ pub fn buildCdpAddPreloadParams(
     sandboxName: string,
     runImmediately: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"source\":");
     try appendJsonQuoted(alloc, &out, wrappedSource);
@@ -54,7 +54,7 @@ pub fn buildCdpAddPreloadParams(
 
 /// Build CDP `Page.removeScriptToEvaluateOnNewDocument` params JSON.
 pub fn buildCdpRemovePreloadParams(alloc: std.mem.Allocator, cdpIdentifier: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"identifier\":");
     try appendJsonQuoted(alloc, &out, cdpIdentifier);
@@ -64,7 +64,7 @@ pub fn buildCdpRemovePreloadParams(alloc: std.mem.Allocator, cdpIdentifier: stri
 
 /// Build CDP `Page.createIsolatedWorld` params JSON for a sandboxed BiDi evaluation.
 pub fn buildCdpCreateIsolatedWorldParams(alloc: std.mem.Allocator, frameId: string, sandboxName: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"frameId\":");
     try appendJsonQuoted(alloc, &out, frameId);

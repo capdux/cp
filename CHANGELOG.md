@@ -72,3 +72,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 103a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-billing-ledger` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,895 B / 276 行，-88.0%，`@cap=2236`），同步升级中英文架构总览至 **24 个纯 CP 零 FFI 套件 / 16 套全栈 E2E（总计 71,957 行）**。
+
+### 修改 (Changed — 2026-12-18 Batch 74b — `testPkg[A-D]*` 302 套生态包集成测试 302/302 全绿收官)
+- `lib/col/cpVec.cp`（新增）、`lib/col/index.cp`、89 个生态包源码（345 文件）与 40 个 `cap/test/testPkg[A-D]*.cp`（共 387 文件）：将 `cap/test/testPkg[A-D]*.cp` 从首跑 `195/302 (64.57%)` 全面修复至 **302/302 PASS (100%)**（联合复验 `384.7s`，零断言弱化）；根治 `copy-anything`/`chromium-bidi` UAF、`aligned`/`boxcar`/`cranelift-bforest` 悬空栈指针、`actix-router` 16MB 栈溢出、`bitmaps` 迭代器重复产出、`destr`/`detect-indent`/`byte-unit`/`sha.js` 逻辑缺陷；完成 `cap-primitives`/`cap-std` Zig 0.17 `std.Io`+`Statx` 迁移，并引入 `lib/col/cpVec.cp`（`CpVec<T>`）打通 9 个 `Vec` 遗留生态包。

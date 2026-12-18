@@ -107,7 +107,7 @@ pub fn atob(allocator: std.mem.Allocator, data: []const u8): !([]u8)? {
 
 /// Encode a raw Latin-1 byte sequence (0..255) into standard Base64 via `cap:base64`.
 pub fn btoaBytes(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
-    return try encodeAlloc(allocator, data, Base64Variant.standard);
+    return try encodeAlloc(allocator, data, Base64Variant.Standard);
 }
 
 /// `btoa()` over Unicode scalar values (`u21`); returns `null` if any code point > U+00FF.
@@ -132,7 +132,8 @@ pub fn btoa(allocator: std.mem.Allocator, s: []const u8): !([]u8)? {
     let latin1 = std.ArrayListUnmanaged(u8).empty;
     defer latin1.deinit(allocator);
 
-    if (view := std.unicode.Utf8View.init(s)) {
+    const maybe_view: std.unicode.Utf8View? = std.unicode.Utf8View.init(s) catch null;
+    if (view := maybe_view) {
         let it = view.iterator();
         while (cp := it.nextCodepoint()) {
             if (cp > 255) {

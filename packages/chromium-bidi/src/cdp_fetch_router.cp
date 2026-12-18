@@ -10,7 +10,7 @@ import { appendJsonQuoted } from "./bidi_event_serializers.cp";
 pub struct FetchEnablePlan {
     pub shouldEnable: bool = false;
     pub handleAuthRequests: bool = false;
-    pub patterns: std.ArrayListUnmanaged(CdpFetchPattern) = .{},
+    pub patterns: std.ArrayListUnmanaged(CdpFetchPattern) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -23,7 +23,7 @@ pub struct FetchEnablePlan {
 
     /// Format as CDP `Fetch.enable` JSON params.
     pub fn formatCdpParamsJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "{\"handleAuthRequests\":");
         try out.appendSlice(alloc, if (_.handleAuthRequests) "true" else "false");

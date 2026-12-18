@@ -224,13 +224,19 @@ pub struct TrackerGroup {
     pub fn debug(alloc: std.mem.Allocator, depth: usize) -> ![]u8 {
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
-        let w = out.writer(alloc);
-        try w.writeByteNTimes(' ', depth);
-        try w.print("{s}: {d}\n", .{ if (_.name.len > 0) _.name else "top", _.completed() });
+        try out.appendNTimes(alloc, ' ', depth);
+        const header = try std.fmt.allocPrint(alloc, "{s}: {d}\n", .{ if (_.name.len > 0) _.name else "top", _.completed() });
+        defer alloc.free(header);
+        try out.appendSlice(alloc, header);
         for (e of _.entries.items) {
             match (e.unit) {
-                .group => |g| { const sub = try g.debug(alloc, depth + 1); defer alloc.free(sub); try w.writeAll(sub); },
-                else => { try w.writeByteNTimes(' ', depth + 1); try w.print("{s}: {d}\n", .{ e.unit.unitName(), e.unit.unitCompleted() }); },
+                .group => |g| { const sub = try g.debug(alloc, depth + 1); defer alloc.free(sub); try out.appendSlice(alloc, sub); },
+                else => {
+                    try out.appendNTimes(alloc, ' ', depth + 1);
+                    const line = try std.fmt.allocPrint(alloc, "{s}: {d}\n", .{ e.unit.unitName(), e.unit.unitCompleted() });
+                    defer alloc.free(line);
+                    try out.appendSlice(alloc, line);
+                },
             }
         }
         return out.toOwnedSlice(alloc);

@@ -79,8 +79,18 @@ pub struct Store {
     }
 }
 
+struct SpinMutex {
+    locked: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    pub fn lock(*_) {
+        while (_.locked.swap(true, .acquire)) { std.atomic.spinLoopHint(); }
+    }
+    pub fn unlock(*_) {
+        _.locked.store(false, .release);
+    }
+}
+
 let ENABLE: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
-let STORE_LOCK: std.Thread.Mutex = .{};
+let STORE_LOCK: SpinMutex = SpinMutex{};
 let STORE_LEN: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);
 let STORES: [MAX_TYPES]Store = undefined;
 

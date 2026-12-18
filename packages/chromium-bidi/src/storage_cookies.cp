@@ -86,11 +86,11 @@ pub fn domainMatches(cookieDomain: string, targetDomain: string): bool {
 }
 
 /// Partitioned browser cookie storage (`StorageProcessor.js`).
-pub class CookieStorage {
+pub struct CookieStorage {
     pub cookies: std.ArrayListUnmanaged(BidiCookie);
 
     pub static fn init(): CookieStorage {
-        return CookieStorage{ cookies: .{} };
+        return CookieStorage{ cookies: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -123,7 +123,7 @@ pub class CookieStorage {
 
     /// Retrieve all cookies matching `filter` (`storage.getCookies`).
     pub fn getCookies(alloc: std.mem.Allocator, filter: CookieFilter): std.ArrayListUnmanaged(BidiCookie)! {
-        let out: std.ArrayListUnmanaged(BidiCookie) = .{};
+        let out: std.ArrayListUnmanaged(BidiCookie) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.cookies.items.len) {

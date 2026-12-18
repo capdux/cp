@@ -139,7 +139,7 @@ pub fn isKnownBidiEvent(eventName: string): bool {
 
 /// List all known BiDi methods belonging to a given `domain`.
 pub fn listMethodsForDomain(alloc: std.mem.Allocator, domain: string): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < KNOWN_BIDI_METHODS.len) {
@@ -153,7 +153,7 @@ pub fn listMethodsForDomain(alloc: std.mem.Allocator, domain: string): std.Array
 
 /// List all known BiDi events belonging to a given `domain`.
 pub fn listEventsForDomain(alloc: std.mem.Allocator, domain: string): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < KNOWN_BIDI_EVENTS.len) {

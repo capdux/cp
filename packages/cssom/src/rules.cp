@@ -548,15 +548,15 @@ pub struct CSSRule {
     }
 
     pub fn deinit(*_) {
-        if (_.kind == .style) { if (r := &_.style_rule) r.*.deinit(); }
-        else if (_.kind == .import_rule) { if (r := &_.import_rule) r.*.deinit(); }
-        else if (_.kind == .media) { if (r := &_.media_rule) r.*.deinit(); }
-        else if (_.kind == .font_face) { if (r := &_.font_face_rule) r.*.deinit(); }
-        else if (_.kind == .keyframes) { if (r := &_.keyframes_rule) r.*.deinit(); }
-        else if (_.kind == .keyframe) { if (r := &_.keyframe_rule) r.*.deinit(); }
-        else if (_.kind == .supports) { if (r := &_.supports_rule) r.*.deinit(); }
-        else if (_.kind == .document) { if (r := &_.document_rule) r.*.deinit(); }
-        else if (_.kind == .host) { if (r := &_.host_rule) r.*.deinit(); }
+        if (_.kind == .style) { if (_.style_rule != null) _.style_rule.?.deinit(); }
+        else if (_.kind == .import_rule) { if (_.import_rule != null) _.import_rule.?.deinit(); }
+        else if (_.kind == .media) { if (_.media_rule != null) _.media_rule.?.deinit(); }
+        else if (_.kind == .font_face) { if (_.font_face_rule != null) _.font_face_rule.?.deinit(); }
+        else if (_.kind == .keyframes) { if (_.keyframes_rule != null) _.keyframes_rule.?.deinit(); }
+        else if (_.kind == .keyframe) { if (_.keyframe_rule != null) _.keyframe_rule.?.deinit(); }
+        else if (_.kind == .supports) { if (_.supports_rule != null) _.supports_rule.?.deinit(); }
+        else if (_.kind == .document) { if (_.document_rule != null) _.document_rule.?.deinit(); }
+        else if (_.kind == .host) { if (_.host_rule != null) _.host_rule.?.deinit(); }
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {

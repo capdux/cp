@@ -61,8 +61,8 @@ pub struct VfsInode {
             .created = now,
             .modified = now,
             .accessed = now,
-            .data = .{},
-            .children = .{},
+            .data = .empty,
+            .children = .empty,
             .symlink_target = null,
         };
     }
@@ -78,8 +78,8 @@ pub struct VfsInode {
             .created = now,
             .modified = now,
             .accessed = now,
-            .data = .{},
-            .children = .{},
+            .data = .empty,
+            .children = .empty,
             .symlink_target = null,
         };
     }
@@ -96,8 +96,8 @@ pub struct VfsInode {
             .created = now,
             .modified = now,
             .accessed = now,
-            .data = .{},
-            .children = .{},
+            .data = .empty,
+            .children = .empty,
             .symlink_target = dup,
         };
     }
@@ -264,7 +264,7 @@ pub struct MemoryCapFs {
         let resolver = try ManualResolver.init(_.allocator, rel_path, follow_final, _.policy.max_symlink_depth);
         defer resolver.deinit();
 
-        let dir_stack: std.ArrayListUnmanaged(VfsInodeId) = .{};
+        let dir_stack: std.ArrayListUnmanaged(VfsInodeId) = .empty;
         defer dir_stack.deinit(_.allocator);
         try dir_stack.append(_.allocator, cap.root_inode);
 
@@ -362,7 +362,7 @@ pub struct MemoryCapFs {
         defer resolver.deinit();
 
         let cur_id = cap.root_inode;
-        let stack: std.ArrayListUnmanaged(VfsInodeId) = .{};
+        let stack: std.ArrayListUnmanaged(VfsInodeId) = .empty;
         defer stack.deinit(_.allocator);
         try stack.append(_.allocator, cur_id);
 

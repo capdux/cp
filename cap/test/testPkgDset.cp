@@ -8,7 +8,7 @@ test("dset: nested object & array assignment with prototype-pollution guard", ()
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let root = std.json.Value { .object = std.json.ObjectMap.init(alloc) };
+    let root = std.json.Value { .object = std.json.ObjectMap.empty };
     try dset(alloc, &root, "a.b.c", std.json.Value { .integer = 42 });
     const a = root.object.get("a").?;
     const b = a.object.get("b").?;

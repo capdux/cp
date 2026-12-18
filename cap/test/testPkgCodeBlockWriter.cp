@@ -32,11 +32,11 @@ test("1. code-block-writer — write, writeLine, block & toString", () => {
     * = try writer.write("function foo()");
     * = try writer.block(writeBody);
 
-    const out = try writer.toString();
+    const out = try CodeBlockWriter.toString(*writer);
     const expected = "function foo() {\n  const x = 1;\n  return x;\n}";
     expect(std.mem.eql(u8, out, expected)).toBe(true);
     expect(writer.getLength()).toBe(expected.len);
-    expect(writer.endsWith("}")).toBe(true);
+    expect(CodeBlockWriter.endsWith(writer, "}")).toBe(true);
 });
 
 test("2. code-block-writer — quote, comments, hangingIndent & unsafeInsert", () => {
@@ -51,7 +51,7 @@ test("2. code-block-writer — quote, comments, hangingIndent & unsafeInsert", (
     expect(writer.isInComment()).toBe(true);
     * = try writer.closeComment();
     expect(writer.isInComment()).toBe(false);
-    expect(writer.endsWith("*/")).toBe(true);
+    expect(CodeBlockWriter.endsWith(writer, "*/")).toBe(true);
 
     * = try writer.newLine();
     * = try writer.write("const s = ");
@@ -60,13 +60,13 @@ test("2. code-block-writer — quote, comments, hangingIndent & unsafeInsert", (
     expect(writer.isInString()).toBe(false);
 
     * = try writer.unsafeInsert(0, "// header\n");
-    const out = try writer.toString();
+    const out = try CodeBlockWriter.toString(*writer);
     expect(std.mem.startsWith(u8, out, "// header\n/* hello */")).toBe(true);
 
     let w2 = try CodeBlockWriter.init(alloc, Options{ indentNumberOfSpaces: 2 });
     defer w2.deinit();
     * = try w2.hangingIndent(writeHanging);
-    const out2 = try w2.toString();
+    const out2 = try CodeBlockWriter.toString(*w2);
     expect(std.mem.eql(u8, out2, "const sum = a\n  + b;")).toBe(true);
 });
 

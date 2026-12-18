@@ -96,7 +96,7 @@ pub struct PendingCdpRequest {
 }
 
 /// CDP Connection multiplexes commands/events across Browser & Target sessions (`CdpConnection.js`).
-pub class CdpConnection {
+pub struct CdpConnection {
     pub nextId: u64;
     pub pending: std.ArrayListUnmanaged(PendingCdpRequest);
     pub sentCommands: std.ArrayListUnmanaged(CdpCommandMessage);
@@ -106,15 +106,18 @@ pub class CdpConnection {
     pub static fn init(): CdpConnection {
         return CdpConnection{
             nextId: 1,
-            pending: .{},
-            sentCommands: .{},
-            receivedEvents: .{},
+            pending: .empty,
+            sentCommands: .empty,
+            receivedEvents: .empty,
             closed: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.pending.deinit(alloc);
+        for (cmd of _.sentCommands.items) {
+            if (cmd.paramsJson.len > 0) alloc.free(cmd.paramsJson);
+        }
         _.sentCommands.deinit(alloc);
         _.receivedEvents.deinit(alloc);
     }
@@ -123,10 +126,11 @@ pub class CdpConnection {
     pub fn sendCommand(*_, alloc: std.mem.Allocator, sessionId: string, method: string, paramsJson: string): u64! {
         const id = _.nextId;
         _.nextId += 1;
+        const owned_params: []const u8 = if (paramsJson.len > 0) try alloc.dupe(u8, paramsJson) else "";
         try _.sentCommands.append(alloc, CdpCommandMessage{
             id: id,
             method: method,
-            paramsJson: paramsJson,
+            paramsJson: owned_params,
             sessionId: sessionId,
         });
         try _.pending.append(alloc, PendingCdpRequest{
@@ -172,13 +176,13 @@ pub class CdpConnection {
 }
 
 /// Manages lifecycle of all attached CDP targets (`CdpTargetManager.js`).
-pub class CdpTargetManager {
+pub struct CdpTargetManager {
     pub targets: std.ArrayListUnmanaged(CdpTarget);
     pub autoAttachEnabled: bool;
 
     pub static fn init(): CdpTargetManager {
         return CdpTargetManager{
-            targets: .{},
+            targets: .empty,
             autoAttachEnabled: true,
         };
     }

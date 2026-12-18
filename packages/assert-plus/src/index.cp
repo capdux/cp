@@ -4,7 +4,7 @@ const std = @import("std");
 pub const AssertError = error{ AssertionError, OutOfMemory };
 pub struct AssertionFailure { pub message: []const u8, pub actual: []const u8, pub expected: []const u8, pub operator: []const u8 }
 
-pub union Value {
+pub union(enum) Value {
     bool_val: bool,
     func_val: usize,
     string_val: []const u8,

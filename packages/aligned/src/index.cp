@@ -52,8 +52,10 @@ pub fn isAlignmentMarker(comptime A: type): bool {
 /// Returns the alignment in bytes for marker type `A`.
 /// Emits a compile error if `A` is not a valid alignment marker.
 pub fn alignmentOf(comptime A: type): usize {
-    if (!isAlignmentMarker(A)) {
-        @compileError("Expected one of A1, A2, A4, A8, A16, A32, A64");
+    comptime {
+        if (isAlignmentMarker(A) == false) {
+            @compileError("Expected one of A1, A2, A4, A8, A16, A32, A64");
+        }
     }
     return A.ALIGN;
 }
@@ -490,9 +492,11 @@ pub fn Aligned(comptime A: type, comptime T: type): type {
         }
 
         /// Return an `AlignedSlice(A, Elem)` view when `T` is a fixed-size array `[N]Elem`.
-        pub fn asAlignedSlice(): AlignedSlice(A, ArrayElemType(T)) {
-            if (!isArrayType(T)) {
-                @compileError("asAlignedSlice requires Aligned(A, [N]Elem)");
+        pub fn asAlignedSlice(*_): AlignedSlice(A, ArrayElemType(T)) {
+            comptime {
+                if (isArrayType(T) == false) {
+                    @compileError("asAlignedSlice requires Aligned(A, [N]Elem)");
+                }
             }
             const Elem = ArrayElemType(T);
             const slice_ref: []align(eff_align) const Elem = &_.value;
@@ -501,8 +505,10 @@ pub fn Aligned(comptime A: type, comptime T: type): type {
 
         /// Return an `AlignedSliceMut(A, Elem)` view when `T` is a fixed-size array `[N]Elem`.
         pub fn asAlignedSliceMut(*_): AlignedSliceMut(A, ArrayElemType(T)) {
-            if (!isArrayType(T)) {
-                @compileError("asAlignedSliceMut requires Aligned(A, [N]Elem)");
+            comptime {
+                if (isArrayType(T) == false) {
+                    @compileError("asAlignedSliceMut requires Aligned(A, [N]Elem)");
+                }
             }
             const Elem = ArrayElemType(T);
             const slice_ref: []align(eff_align) Elem = &_.value;
@@ -511,16 +517,20 @@ pub fn Aligned(comptime A: type, comptime T: type): type {
 
         /// Return a plain `[]const Elem` slice when `T` is `[N]Elem` (mirrors `AsSlice`).
         pub fn asSlice(): []const ArrayElemType(T) {
-            if (!isArrayType(T)) {
-                @compileError("asSlice requires Aligned(A, [N]Elem)");
+            comptime {
+                if (isArrayType(T) == false) {
+                    @compileError("asSlice requires Aligned(A, [N]Elem)");
+                }
             }
             return &_.value;
         }
 
         /// Return a plain `[]Elem` mutable slice when `T` is `[N]Elem` (mirrors `AsMutSlice`).
         pub fn asMutSlice(*_): []ArrayElemType(T) {
-            if (!isArrayType(T)) {
-                @compileError("asMutSlice requires Aligned(A, [N]Elem)");
+            comptime {
+                if (isArrayType(T) == false) {
+                    @compileError("asMutSlice requires Aligned(A, [N]Elem)");
+                }
             }
             return &_.value;
         }

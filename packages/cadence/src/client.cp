@@ -158,7 +158,7 @@ pub struct StatsdClientBuilder {
             .allocator = alloc,
             .raw_prefix = prefix,
             .sink = sink,
-            .default_tags = .{},
+            .default_tags = .empty,
             .default_container_id = null,
             .error_handler = null,
             .error_ctx = null,
@@ -204,7 +204,7 @@ pub struct StatsdClientBuilder {
         const norm_prefix = try normalizePrefix(_.allocator, _.raw_prefix);
         const tags = _.default_tags;
         const cid = _.default_container_id;
-        _.default_tags = .{};
+        _.default_tags = .empty;
         _.default_container_id = null;
         return StatsdClient{
             .allocator = _.allocator,
@@ -245,7 +245,7 @@ pub struct StatsdClient {
             .allocator = alloc,
             .prefix = norm_prefix,
             .sink = sink,
-            .default_tags = .{},
+            .default_tags = .empty,
             .default_container_id = null,
             .error_handler = null,
             .error_ctx = null,

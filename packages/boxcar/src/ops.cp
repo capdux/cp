@@ -64,7 +64,7 @@ pub fn RevIter(comptime T: type) -> type {
             let found = false;
             for (i of 0..DEFAULT_BUCKETS) {
                 if (vec.buckets.buckets[i].load(.acquire) != null) {
-                    top = i;
+                    top = @as(usize, @intCast(i));
                     found = true;
                 }
             }
@@ -163,7 +163,7 @@ pub fn BucketChunkIter(comptime T: type) -> type {
 
 /// Check if `raw` contains an element equal to `needle`.
 pub fn contains(comptime T: type, raw: *const RawVec(T), needle: T) -> bool {
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         if (std.meta.eql(item.value.*, needle)) {
             return true;
@@ -174,7 +174,7 @@ pub fn contains(comptime T: type, raw: *const RawVec(T), needle: T) -> bool {
 
 /// Return the first index whose element equals `needle`, or `null`.
 pub fn positionOf(comptime T: type, raw: *const RawVec(T), needle: T) -> usize? {
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         if (std.meta.eql(item.value.*, needle)) {
             return item.index;
@@ -190,7 +190,7 @@ pub fn findWhere(
     ctx: anytype,
     comptime pred: fn (@TypeOf(ctx), *const T) -> bool,
 ) -> IndexedRef(T)? {
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         if (pred(ctx, item.value)) {
             return item;
@@ -208,7 +208,7 @@ pub fn fold(
     comptime f: fn (Acc, usize, *const T) -> Acc,
 ) -> Acc {
     let acc = init_acc;
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         acc = f(acc, item.index, item.value);
     }
@@ -222,7 +222,7 @@ pub fn forEach(
     ctx: anytype,
     comptime f: fn (@TypeOf(ctx), usize, *const T) -> void,
 ) {
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         f(ctx, item.index, item.value);
     }
@@ -238,7 +238,7 @@ pub fn mapToRawVec(
 ) -> AllocError!RawVec(U) {
     let out = try RawVec(U).withCapacity(alloc, raw.count());
     errdefer out.deinit();
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         * = try out.push(f(item.value));
     }
@@ -254,7 +254,7 @@ pub fn filterToRawVec(
 ) -> AllocError!RawVec(T) {
     let out = RawVec(T).init(alloc);
     errdefer out.deinit();
-    let it = raw.iter();
+    let it = RawIter(T).init(raw);
     while (item := it.next()) {
         if (pred(item.value)) {
             * = try out.push(item.value.*);

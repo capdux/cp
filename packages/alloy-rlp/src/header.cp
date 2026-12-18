@@ -55,7 +55,7 @@ pub struct PayloadView {
         return PayloadView{
             .is_list = false,
             .bytes = s,
-            .items = .{},
+            .items = .empty,
             .allocator = null,
         };
     }
@@ -265,7 +265,7 @@ pub struct Header {
             return RlpResult(PayloadView).okVal(PayloadView.fromString(payload));
         }
 
-        let items: std.ArrayListUnmanaged([]const u8) = .{};
+        let items: std.ArrayListUnmanaged([]const u8) = .empty;
         let rest = SliceCursor.init(payload);
         while (!rest.isEmpty()) {
             const item_start = rest.data;

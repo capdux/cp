@@ -515,7 +515,7 @@ pub struct Fp384 {
         if (_.cfg.two_adicity == 1) {
             let exp = _.cfg.modulus.addWrapping(U384.one()).shr(2);
             let r = _.pow(exp);
-            if (r.square().eq(_)) return r;
+            if (r.square().eq(_.*)) return r;
             return FieldError.NoSquareRoot;
         }
         return FieldError.NoSquareRoot;
@@ -677,7 +677,7 @@ pub struct SW384Projective {
             i -= 1;
             res = res.double();
             if (scalar.bit(i)) {
-                res = res.add(_);
+                res = res.add(_.*);
             }
         }
         return res;

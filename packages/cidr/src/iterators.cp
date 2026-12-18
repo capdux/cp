@@ -169,14 +169,14 @@ pub const IpAddressIterator = union(enum) {
     V6: Ipv6AddressIterator,
 
     pub fn isEmpty() -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |it| it.isEmpty(),
             .V6 => |it| it.isEmpty(),
         };
     }
 
     pub fn next(*_) -> IpAddr? {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |*it| blk: {
                 if (a := it.next()) break :blk IpAddr { .V4 = a };
                 break :blk null;
@@ -189,7 +189,7 @@ pub const IpAddressIterator = union(enum) {
     }
 
     pub fn nextBack(*_) -> IpAddr? {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |*it| blk: {
                 if (a := it.nextBack()) break :blk IpAddr { .V4 = a };
                 break :blk null;

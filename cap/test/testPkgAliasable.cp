@@ -19,7 +19,7 @@ test("aliasable: AliasableMut roundtrip, pin, refs, and debug", () => {
     let data: u8 = 10;
     let aliasable = AliasableMut(u8).fromUnique(&data);
     expect(aliasable.deref().*).toBe(10);
-    expect(aliasable.asRef() == aliasable.asMut()).toBe(true);
+    expect(unsafe { @intFromPtr(aliasable.asRef()) == @intFromPtr(aliasable.asMut()) }).toBe(true);
     aliasable.derefMut().* = 42;
     expect(data).toBe(42);
 
@@ -43,7 +43,7 @@ test("aliasable: AliasableBox roundtrip, pin, refs, and drop", () => {
     const ubox = try UniqueBox(u32).init(alloc, 10);
     let abox = AliasableBox(u32).fromUnique(ubox);
     expect(abox.deref().*).toBe(10);
-    expect(abox.asRef() == abox.asMut()).toBe(true);
+    expect(unsafe { @intFromPtr(abox.asRef()) == @intFromPtr(abox.asMut()) }).toBe(true);
     abox.derefMut().* = 99;
     let back = AliasableBox(u32).intoUnique(abox);
     defer back.deinit();
@@ -90,7 +90,7 @@ test("aliasable: AliasableVec and AliasableString roundtrip, pin, and intoBytes"
     expect(std.mem.eql(u8, bytes.deref(), "hello")).toBe(true);
 
     comptime {
-        if (!isStableDeref(AliasableBox(u8))) @compileError("expected StableDeref");
-        if (!isAliasableDeref(AliasableString)) @compileError("expected AliasableDeref");
+        if (isStableDeref(AliasableBox(u8)) == false) @compileError("expected StableDeref");
+        if (isAliasableDeref(AliasableString) == false) @compileError("expected AliasableDeref");
     }
 });

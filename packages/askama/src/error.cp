@@ -1,7 +1,7 @@
 // askama/src/error.cp — Askama error types, Result wrapper, and low-level string/number formatting helpers.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/error.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 pub enum AskamaErrorKind {
     Fmt,
@@ -100,7 +100,7 @@ pub struct AskamaError {
         return _.kind == AskamaErrorKind.ParseError;
     }
 
-    pub fn formatInto(out: *Vec<u8>) {
+    pub fn formatInto(out: *CpVec<u8>) {
         appendStr(out, _.message);
         if (_.key.len > 0) {
             appendStr(out, ": `");
@@ -132,7 +132,7 @@ pub struct AskamaResult<T> {
     }
 }
 
-pub type ByteBuf = Vec<u8>;
+pub type ByteBuf = CpVec<u8>;
 
 pub fn strEq(a: []const u8, b: []const u8): bool {
     if (a.len != b.len) {
@@ -162,7 +162,7 @@ pub fn strEndsWith(s: []const u8, suffix: []const u8): bool {
     return strEq(s[s.len - suffix.len .. s.len], suffix);
 }
 
-pub fn appendStr(out: *Vec<u8>, s: []const u8) {
+pub fn appendStr(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         out.push(s[i]);
@@ -170,7 +170,7 @@ pub fn appendStr(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn appendU64(out: *Vec<u8>, val: u64) {
+pub fn appendU64(out: *CpVec<u8>, val: u64) {
     if (val == 0) {
         out.push('0');
         return;
@@ -190,7 +190,7 @@ pub fn appendU64(out: *Vec<u8>, val: u64) {
     }
 }
 
-pub fn appendI64(out: *Vec<u8>, val: i64) {
+pub fn appendI64(out: *CpVec<u8>, val: i64) {
     if (val < 0) {
         out.push('-');
         if (val == -9223372036854775808) {
@@ -203,7 +203,7 @@ pub fn appendI64(out: *Vec<u8>, val: i64) {
     appendU64(out, u64(val));
 }
 
-pub fn appendF64(out: *Vec<u8>, val: f64) {
+pub fn appendF64(out: *CpVec<u8>, val: f64) {
     if (val != val) {
         appendStr(out, "NaN");
         return;
@@ -216,7 +216,7 @@ pub fn appendF64(out: *Vec<u8>, val: f64) {
     appendPositiveF64(out, val, 6);
 }
 
-pub fn appendPositiveF64(out: *Vec<u8>, val: f64, max_frac: usize) {
+pub fn appendPositiveF64(out: *CpVec<u8>, val: f64, max_frac: usize) {
     const int_part = u64(val);
     appendU64(out, int_part);
     let frac = val - f64(int_part);

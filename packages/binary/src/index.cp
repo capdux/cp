@@ -234,7 +234,7 @@ pub struct BinaryParser {
 
 pub struct BinaryStream {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = .{},
+    buf: std.ArrayListUnmanaged(u8) = .empty,
     pub ended: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): BinaryStream {

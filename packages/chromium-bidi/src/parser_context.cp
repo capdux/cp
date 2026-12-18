@@ -118,7 +118,7 @@ pub struct LocateNodesParams {
     pub locator: NodeLocator = NodeLocator{},
     pub maxNodeCount: usize? = null;
     pub serializationOptions: SerializationOptions = SerializationOptions{},
-    pub startNodeSharedIds: std.ArrayListUnmanaged(string) = .{},
+    pub startNodeSharedIds: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.startNodeSharedIds.deinit(alloc);
@@ -173,7 +173,7 @@ pub struct ReloadParams {
 /// Validated `browsingContext.setViewport` parameters.
 pub struct SetViewportParams {
     pub context: string = "";
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
     pub viewport: BidiViewport? = null;
     pub devicePixelRatio: f64? = null;
 

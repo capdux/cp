@@ -1,6 +1,6 @@
 // cap/test/testPkgChunkedTransfer.cp — Comprehensive tests for chunked-transfer package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     ChunkedError,
     DecoderError,
@@ -26,7 +26,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
 test("chunked-transfer: decode basic multi-chunk stream", () => {
     const encoded = "3\r\nhel\r\nb\r\nlo world!!!\r\n0\r\n\r\n";
     let decoder = Decoder.init(encoded);
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     defer out.deinit();
     const n = decoder.readToEnd(&out) catch unreachable;
     expect(n == 14).toBe(true);
@@ -36,7 +36,7 @@ test("chunked-transfer: decode basic multi-chunk stream", () => {
 test("chunked-transfer: decode with small read buffer and chunk extensions", () => {
     const encoded = "5;ext=1;foo=bar\r\nhello\r\n6;another\r\n world\r\n0\r\n\r\n";
     let decoder = Decoder.init(encoded);
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     defer out.deinit();
 
     let small: [2]u8 = [0; 2];

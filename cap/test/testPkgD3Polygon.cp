@@ -24,7 +24,7 @@ test("1. d3-polygon — polygonArea for closed and open polygons", () => {
         Point.init(1.0, 1.0),
         Point.init(1.0, 0.0),
     ];
-    expect(approxEq(polygonArea(&ccwSquare), 1.0, 1e-12)).toBe(true);
+    expect(approxEq(polygonArea(ccwSquare), 1.0, 1e-12)).toBe(true);
 
     const cwSquare = [
         Point.init(0.0, 0.0),
@@ -32,7 +32,7 @@ test("1. d3-polygon — polygonArea for closed and open polygons", () => {
         Point.init(1.0, 1.0),
         Point.init(0.0, 1.0),
     ];
-    expect(approxEq(polygonArea(&cwSquare), -1.0, 1e-12)).toBe(true);
+    expect(approxEq(polygonArea(cwSquare), -1.0, 1e-12)).toBe(true);
 
     expect(polygonArea(ccwSquare[0..0])).toBe(0.0);
 });
@@ -44,7 +44,7 @@ test("2. d3-polygon — polygonCentroid for square and triangle", () => {
         Point.init(2.0, 2.0),
         Point.init(2.0, 0.0),
     ];
-    const c = polygonCentroid(&square);
+    const c = polygonCentroid(square);
     expect(approxEq(c.x, 1.0, 1e-12)).toBe(true);
     expect(approxEq(c.y, 1.0, 1e-12)).toBe(true);
 
@@ -53,7 +53,7 @@ test("2. d3-polygon — polygonCentroid for square and triangle", () => {
         Point.init(3.0, 0.0),
         Point.init(0.0, 6.0),
     ];
-    const tc = polygonCentroid(&tri);
+    const tc = polygonCentroid(tri);
     expect(approxEq(tc.x, 1.0, 1e-12)).toBe(true);
     expect(approxEq(tc.y, 2.0, 1e-12)).toBe(true);
 });
@@ -65,14 +65,14 @@ test("3. d3-polygon — polygonLength for square and 3-4-5 triangle", () => {
         Point.init(1.0, 1.0),
         Point.init(1.0, 0.0),
     ];
-    expect(approxEq(polygonLength(&square), 4.0, 1e-12)).toBe(true);
+    expect(approxEq(polygonLength(square), 4.0, 1e-12)).toBe(true);
 
     const tri = [
         Point.init(0.0, 0.0),
         Point.init(3.0, 0.0),
         Point.init(0.0, 4.0),
     ];
-    expect(approxEq(polygonLength(&tri), 12.0, 1e-12)).toBe(true);
+    expect(approxEq(polygonLength(tri), 12.0, 1e-12)).toBe(true);
 });
 
 test("4. d3-polygon — polygonContains inside and outside", () => {
@@ -82,11 +82,11 @@ test("4. d3-polygon — polygonContains inside and outside", () => {
         Point.init(2.0, 2.0),
         Point.init(2.0, 0.0),
     ];
-    expect(polygonContains(&square, Point.init(1.0, 1.0))).toBe(true);
-    expect(polygonContains(&square, Point.init(0.5, 1.5))).toBe(true);
-    expect(polygonContains(&square, Point.init(-0.1, 1.0))).toBe(false);
-    expect(polygonContains(&square, Point.init(2.5, 1.0))).toBe(false);
-    expect(polygonContains(&square, Point.init(1.0, 2.5))).toBe(false);
+    expect(polygonContains(square, Point.init(1.0, 1.0))).toBe(true);
+    expect(polygonContains(square, Point.init(0.5, 1.5))).toBe(true);
+    expect(polygonContains(square, Point.init(-0.1, 1.0))).toBe(false);
+    expect(polygonContains(square, Point.init(2.5, 1.0))).toBe(false);
+    expect(polygonContains(square, Point.init(1.0, 2.5))).toBe(false);
 });
 
 test("5. d3-polygon — polygonHull monotone chain & fewer than 3 points", () => {
@@ -96,7 +96,7 @@ test("5. d3-polygon — polygonHull monotone chain & fewer than 3 points", () =>
         Point.init(0.0, 0.0),
         Point.init(1.0, 1.0),
     ];
-    const nullHull = try polygonHull(allocator, &twoPts);
+    const nullHull = try polygonHull(allocator, twoPts);
     expect(nullHull == null).toBe(true);
 
     const pts = [
@@ -108,7 +108,7 @@ test("5. d3-polygon — polygonHull monotone chain & fewer than 3 points", () =>
         Point.init(1.0, 0.5),
         Point.init(0.5, 1.2),
     ];
-    const maybeHull = try polygonHull(allocator, &pts);
+    const maybeHull = try polygonHull(allocator, pts);
     expect(maybeHull != null).toBe(true);
     const h = maybeHull.?;
     defer allocator.free(h);

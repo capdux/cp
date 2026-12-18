@@ -36,15 +36,15 @@ pub struct CollectorQuotaState {
 }
 
 /// Quota-managed store for collected network request/response payloads (`CollectorsStorage.js`).
-pub class NetworkDataStore {
+pub struct NetworkDataStore {
     pub collectors: std.ArrayListUnmanaged(CollectorQuotaState);
     pub bodies: std.ArrayListUnmanaged(StoredNetworkBody);
     pub evictedCount: u64;
 
     pub static fn init(): NetworkDataStore {
         return NetworkDataStore{
-            collectors: .{},
-            bodies: .{},
+            collectors: .empty,
+            bodies: .empty,
             evictedCount: 0,
         };
     }

@@ -8,7 +8,8 @@ pub struct Ipv4Addr {
     octets: [4]u8 = [0, 0, 0, 0];
 
     pub static fn init(a: u8, b: u8, c: u8, d: u8): Ipv4Addr {
-        return .{ .octets = [a, b, c, d] };
+        const octets: [4]u8 = [a, b, c, d];
+        return Ipv4Addr{ .octets = octets };
     }
 
     pub static fn localhost(): Ipv4Addr {
@@ -24,14 +25,13 @@ pub struct Ipv4Addr {
     }
 
     pub static fn fromBits(bits: u32): Ipv4Addr {
-        return .{
-            .octets = [
-                @intCast((bits >> 24) & 0xFF),
-                @intCast((bits >> 16) & 0xFF),
-                @intCast((bits >> 8) & 0xFF),
-                @intCast(bits & 0xFF),
-            ],
-        };
+        const octets: [4]u8 = [
+            @intCast((bits >> 24) & 0xFF),
+            @intCast((bits >> 16) & 0xFF),
+            @intCast((bits >> 8) & 0xFF),
+            @intCast(bits & 0xFF),
+        ];
+        return Ipv4Addr{ .octets = octets };
     }
 
     pub fn toBits(): u32 {
@@ -361,7 +361,7 @@ pub struct Pool {
     pub static fn init(allocator: std.mem.Allocator): Pool {
         return .{
             .allocator = allocator,
-            .grants = .{},
+            .grants = .empty,
         };
     }
 

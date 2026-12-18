@@ -65,7 +65,7 @@ pub struct PathComponentIter {
             while (_.pos < _.path.len && _.path[_.pos] == '/') {
                 _.pos += 1;
             }
-            return .{ .root_dir = {} };
+            return .root_dir;
         }
         _.emitted_root = true;
 
@@ -82,10 +82,10 @@ pub struct PathComponentIter {
         }
         const seg = _.path[start.._.pos];
         if (std.mem.eql(u8, seg, ".")) {
-            return .{ .cur_dir = {} };
+            return .cur_dir;
         }
         if (std.mem.eql(u8, seg, "..")) {
-            return .{ .parent_dir = {} };
+            return .parent_dir;
         }
         return .{ .normal = seg };
     }
@@ -163,7 +163,7 @@ pub fn resolveBeneathLexical(allocator: std.mem.Allocator, rel_path: []const u8)
     }
 
     const trailing = hasTrailingSlash(rel_path);
-    let stack: std.ArrayListUnmanaged([]const u8) = .{};
+    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
     defer stack.deinit(allocator);
 
     let iter = PathComponentIter.init(rel_path);

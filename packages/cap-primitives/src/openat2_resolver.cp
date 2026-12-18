@@ -35,7 +35,7 @@ pub struct MountTable {
     pub static fn init(allocator: std.mem.Allocator): MountTable {
         return .{
             .allocator = allocator,
-            .mounts = .{},
+            .mounts = .empty,
         };
     }
 
@@ -211,10 +211,10 @@ pub fn evaluateOpenAt2(
         }
     }
 
-    let stack: std.ArrayListUnmanaged([]const u8) = .{};
+    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
     defer stack.deinit(allocator);
 
-    let steps: std.ArrayListUnmanaged(ResolutionTraceStep) = .{};
+    let steps: std.ArrayListUnmanaged(ResolutionTraceStep) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < steps.items.len) {

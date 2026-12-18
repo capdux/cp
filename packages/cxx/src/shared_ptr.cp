@@ -1,7 +1,7 @@
 // packages/cxx/src/shared_ptr.cp — Binding to C++ std::shared_ptr<T> and std::weak_ptr<T>
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/shared_ptr.rs & src/weak_ptr.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Control block entry storing strong and weak reference counts for a `SharedPtr` / `WeakPtr` arena.
 pub struct ControlBlock<T> {
@@ -27,13 +27,13 @@ pub struct ControlBlock<T> {
 /// Reference-counted control-block arena backing `SharedPtr<T>` and `WeakPtr<T>` handles.
 /// Provides deterministic strong/weak reference counting without raw pointer UB.
 pub struct SharedPtrArena<T> {
-    pub blocks: Vec<ControlBlock<T> >;
+    pub blocks: CpVec<ControlBlock<T> >;
     pub total_created: usize;
     pub total_destroyed: usize;
 
     pub static fn new(): SharedPtrArena<T> {
         return SharedPtrArena<T> {
-            blocks: Vec<ControlBlock<T> >.new(),
+            blocks: CpVec<ControlBlock<T> >.new(),
             total_created: 0,
             total_destroyed: 0,
         };

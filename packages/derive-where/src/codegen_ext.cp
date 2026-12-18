@@ -1,7 +1,7 @@
 // packages/derive-where/src/codegen_ext.cp — Zeroize, ZeroizeOnDrop, Serialize, Deserialize, and top-level deriveWhere engine
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/trait_/{zeroize,zeroize_on_drop,serde,serialize,deserialize}.rs & src/lib.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     TraitKind,
     DeriveTraitSpec,
@@ -49,7 +49,7 @@ import {
 } from "./codegen_core.cp";
 
 /// Generates `impl Zeroize for ...` with `skip(Zeroize)` and `Zeroize(fqs)` support (mirrors `src/trait_/zeroize.rs`).
-pub fn emitZeroize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitZeroize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     const zpath = spec.qualifiedPath();
     beginImplBlock(buf, input, spec, bounds, "", zpath);
     buf.pushLine("fn zeroize(&mut self) {");
@@ -133,7 +133,7 @@ pub fn emitZeroizeOnDrop(
     buf: *CodeBuffer,
     input: DeriveInput,
     spec: DeriveTraitSpec,
-    bounds: Vec<CustomBound>,
+    bounds: CpVec<CustomBound>,
     has_zeroize: bool,
 ) {
     if (!spec.zeroize_no_drop) {
@@ -181,7 +181,7 @@ pub fn emitZeroizeOnDrop(
     }
 
     // Marker trait impl
-    let empty_bounds = Vec<CustomBound>.new();
+    let empty_bounds = CpVec<CustomBound>.new();
     defer empty_bounds.deinit();
     const zdrop_path = if (spec.custom_crate.len > 0) { spec.custom_crate } else { "::zeroize::ZeroizeOnDrop" };
     beginImplBlock(buf, input, spec, empty_bounds, "", zdrop_path);
@@ -189,7 +189,7 @@ pub fn emitZeroizeOnDrop(
 }
 
 /// Generates `impl Serialize for ...` (mirrors `src/trait_/serialize.rs` + `serde.rs`).
-pub fn emitSerialize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitSerialize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     const spath = spec.qualifiedPath();
     beginImplBlock(buf, input, spec, bounds, "", spath);
     buf.pushLine("fn serialize<__S>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error>");
@@ -281,7 +281,7 @@ pub fn emitSerialize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec
 }
 
 /// Generates `impl<'de> Deserialize<'de> for ...` (mirrors `src/trait_/deserialize.rs` + `serde.rs`).
-pub fn emitDeserialize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: Vec<CustomBound>) {
+pub fn emitDeserialize(buf: *CodeBuffer, input: DeriveInput, spec: DeriveTraitSpec, bounds: CpVec<CustomBound>) {
     const dpath = spec.qualifiedPath();
     let full_trait = CodeBuffer.new();
     defer full_trait.deinit();
@@ -356,43 +356,43 @@ pub fn deriveWhere(input: *DeriveInput): DeriveOutput {
                 if (spec := clause.traits.get(ti)) {
                     match (spec.kind) {
                         TraitKind.Clone => {
-                            emitClone(*out.code, *input, spec, clause.bounds, has_copy);
+                            emitClone(*out.code, input.*, spec, clause.bounds, has_copy);
                         },
                         TraitKind.Copy => {
-                            emitCopy(*out.code, *input, spec, clause.bounds);
+                            emitCopy(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.Debug => {
-                            emitDebug(*out.code, *input, spec, clause.bounds);
+                            emitDebug(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.Default => {
-                            emitDefault(*out.code, *input, spec, clause.bounds, summary.default_variant_idx);
+                            emitDefault(*out.code, input.*, spec, clause.bounds, summary.default_variant_idx);
                         },
                         TraitKind.Eq => {
-                            emitEq(*out.code, *input, spec, clause.bounds);
+                            emitEq(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.PartialEq => {
-                            emitPartialEq(*out.code, *input, spec, clause.bounds);
+                            emitPartialEq(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.Hash => {
-                            emitHash(*out.code, *input, spec, clause.bounds);
+                            emitHash(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.Ord => {
-                            emitOrd(*out.code, *input, spec, clause.bounds);
+                            emitOrd(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.PartialOrd => {
-                            emitPartialOrd(*out.code, *input, spec, clause.bounds, has_ord);
+                            emitPartialOrd(*out.code, input.*, spec, clause.bounds, has_ord);
                         },
                         TraitKind.Zeroize => {
-                            emitZeroize(*out.code, *input, spec, clause.bounds);
+                            emitZeroize(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.ZeroizeOnDrop => {
-                            emitZeroizeOnDrop(*out.code, *input, spec, clause.bounds, has_zeroize);
+                            emitZeroizeOnDrop(*out.code, input.*, spec, clause.bounds, has_zeroize);
                         },
                         TraitKind.Serialize => {
-                            emitSerialize(*out.code, *input, spec, clause.bounds);
+                            emitSerialize(*out.code, input.*, spec, clause.bounds);
                         },
                         TraitKind.Deserialize => {
-                            emitDeserialize(*out.code, *input, spec, clause.bounds);
+                            emitDeserialize(*out.code, input.*, spec, clause.bounds);
                         },
                     }
                     out.impl_count += 1;

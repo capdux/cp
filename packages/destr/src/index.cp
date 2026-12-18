@@ -22,8 +22,25 @@ pub struct DestrValue {
     pub fn asString(): ([]const u8)? { return if (_.kind == DestrKind.String) _.string_val else null; }
     pub fn asJson(): (std.json.Value)? { return if (_.kind == DestrKind.Json && _.json_parsed != null) _.json_parsed.?.value else null; }
 }
-pub fn isSuspectProto(key: []const u8): bool { return std.mem.eql(u8, key, "__proto__") || std.mem.eql(u8, key, "prototype"); }
-pub fn isSuspectConstructor(key: []const u8): bool { return std.mem.eql(u8, key, "constructor"); }
+pub fn isSuspectProto(input: []const u8): bool {
+    if (std.mem.eql(u8, input, "__proto__") || std.mem.eql(u8, input, "prototype")) return true;
+    if (std.mem.indexOf(u8, input, "\"__proto__\"") != null) return true;
+    if (std.mem.indexOf(u8, input, "\\u005f\\u005fproto\\u005f\\u005f") != null || std.mem.indexOf(u8, input, "\\u005F\\u005Fproto\\u005F\\u005F") != null) return true;
+    return false;
+}
+pub fn isSuspectConstructor(input: []const u8): bool {
+    if (std.mem.eql(u8, input, "constructor")) return true;
+    if (pos := std.mem.indexOf(u8, input, "\"constructor\"")) {
+        let i = pos + "\"constructor\"".len;
+        while (i < input.len && (input[i] == ' ' || input[i] == '\t' || input[i] == '\r' || input[i] == '\n')) i += 1;
+        if (i < input.len && input[i] == ':') {
+            i += 1;
+            while (i < input.len && (input[i] == ' ' || input[i] == '\t' || input[i] == '\r' || input[i] == '\n')) i += 1;
+            if (i < input.len && input[i] == '{') return true;
+        }
+    }
+    return false;
+}
 pub fn hasJsonSignature(input: []const u8): bool {
     const s = std.mem.trim(u8, input, " \t\r\n");
     if (s.len == 0) return false;
@@ -36,7 +53,9 @@ fn sanitizeJsonValue(val: *std.json.Value, strict: bool, dropped: *usize): Destr
             let i: usize = 0;
             while (i < obj.count()) {
                 const k = obj.keys()[i];
-                if (isSuspectProto(k) || isSuspectConstructor(k)) {
+                const is_bad_proto = std.mem.eql(u8, k, "__proto__");
+                const is_bad_ctor = std.mem.eql(u8, k, "constructor") && obj.values()[i] == .object && obj.values()[i].object.contains("prototype");
+                if (is_bad_proto || is_bad_ctor) {
                     if (strict) return DestrError.PossiblePrototypePollution;
                     * = obj.orderedRemove(k);
                     dropped.* += 1;

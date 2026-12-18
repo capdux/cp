@@ -2,7 +2,7 @@
 // Mirrors `utils/byte_utils.ts`, `utils/number_utils.ts`, `utils/string_utils.ts`,
 // `utils/latin.ts`, and `parse_utf8.ts`.
 const std = @import("std");
-import { encode as b64Encode, decode as b64Decode, encodedLen as b64EncodedLen, decodedMaxLen as b64DecodedMaxLen } from "cap:base64";
+import { Base64Variant, encodeAlloc, decodeAlloc } from "cap:base64";
 import { BSONError } from "./error.cp";
 
 // ============================================================================
@@ -157,22 +157,12 @@ pub fn fromHexInto(hex: []const u8, dest: []u8): !void {
 
 pub fn toBase64(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     if (bytes.len == 0) return try alloc.dupe(u8, "");
-    const need = b64EncodedLen(bytes.len);
-    let out = try alloc.alloc(u8, need);
-    const written = b64Encode(bytes, out);
-    if (written == out.len) return out;
-    const resized = try alloc.dupe(u8, out[0..written]);
-    alloc.free(out);
-    return resized;
+    return try encodeAlloc(alloc, bytes, Base64Variant.Standard);
 }
 
 pub fn fromBase64(alloc: std.mem.Allocator, b64: []const u8): ![]u8 {
     if (b64.len == 0) return try alloc.dupe(u8, "");
-    const max_len = b64DecodedMaxLen(b64.len) + 4;
-    let tmp = try alloc.alloc(u8, max_len);
-    defer alloc.free(tmp);
-    const written = b64Decode(b64, tmp);
-    return try alloc.dupe(u8, tmp[0..written]);
+    return try decodeAlloc(alloc, b64, Base64Variant.Standard);
 }
 
 // ============================================================================
@@ -212,7 +202,8 @@ pub fn findNullTerminator(buf: []const u8, offset: usize, limit: usize): !usize 
 
 /// Fill `dest` with cryptographically strong random bytes.
 pub fn randomBytes(dest: []u8) {
-    std.crypto.random.bytes(dest);
+    if (dest.len == 0) return;
+    * = std.os.linux.getrandom(dest.ptr, dest.len, 0);
 }
 
 /// Byte-wise equality comparison.

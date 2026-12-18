@@ -1,6 +1,6 @@
 // Source: crates.io/chunked_transfer@1.5.0 (https://github.com/frewsxcv/rust-chunked-transfer, MIT OR Apache-2.0) | Upstream LOC: 360 -> CP LOC: 340 (94.4%)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 pub err ChunkedError {
     InvalidInput,
@@ -26,7 +26,7 @@ pub trait ChunkRead {
 
 pub trait ChunkWrite {
     fn write(*_, data: []const u8): usize ! ChunkedError;
-    fn flush(*_): ! ChunkedError;
+    fn flush(*_): void ! ChunkedError;
 }
 
 pub struct SliceReader implements ChunkRead {
@@ -160,12 +160,12 @@ pub struct Decoder implements ChunkRead {
         return parseHexChunkSize(size_buf[0..size_len]);
     }
 
-    fn readCarriageReturn(*_): ! ChunkedError {
+    fn readCarriageReturn(*_): void ! ChunkedError {
         const b = _.source.nextByte() ?? return ChunkedError.InvalidInput;
         if (b != '\r') return ChunkedError.InvalidInput;
     }
 
-    fn readLineFeed(*_): ! ChunkedError {
+    fn readLineFeed(*_): void ! ChunkedError {
         const b = _.source.nextByte() ?? return ChunkedError.InvalidInput;
         if (b != '\n') return ChunkedError.InvalidInput;
     }
@@ -207,7 +207,7 @@ pub struct Decoder implements ChunkRead {
         return n;
     }
 
-    pub fn readToEnd(*_, out: *Vec<u8>): usize ! ChunkedError {
+    pub fn readToEnd(*_, out: *CpVec<u8>): usize ! ChunkedError {
         let total: usize = 0;
         let scratch: [1024]u8 = [0; 1024];
         while (true) {
@@ -225,9 +225,9 @@ pub struct Decoder implements ChunkRead {
 
 /// Splits incoming payload data into RFC 7230 § 4.1 HTTP chunks.
 pub struct Encoder implements ChunkWrite {
-    pub output: Vec<u8>;
+    pub output: CpVec<u8>;
     pub chunks_size: usize = DEFAULT_CHUNK_SIZE;
-    pub buffer: Vec<u8>;
+    pub buffer: CpVec<u8>;
     pub flush_after_write: bool = false;
     pub finished: bool = false;
 
@@ -238,9 +238,9 @@ pub struct Encoder implements ChunkWrite {
     pub static fn withChunksSize(chunks: usize): Encoder {
         const clamped = if (chunks == 0) 1 else if (chunks > MAX_CHUNK_SIZE) MAX_CHUNK_SIZE else chunks;
         return Encoder {
-            output: Vec.new(),
+            output: CpVec<u8>.new(),
             chunks_size: clamped,
-            buffer: Vec.new(),
+            buffer: CpVec<u8>.new(),
             flush_after_write: false,
             finished: false,
         };
@@ -248,9 +248,9 @@ pub struct Encoder implements ChunkWrite {
 
     pub static fn withFlushAfterWrite(): Encoder {
         return Encoder {
-            output: Vec.new(),
+            output: CpVec<u8>.new(),
             chunks_size: DEFAULT_CHUNK_SIZE,
-            buffer: Vec.new(),
+            buffer: CpVec<u8>.new(),
             flush_after_write: true,
             finished: false,
         };
@@ -260,7 +260,7 @@ pub struct Encoder implements ChunkWrite {
     pub fn bufferLen(): usize { return _.buffer.len; }
     pub fn asBytes(): []const u8 { return _.output.asSlice(); }
 
-    fn send(*_): ! ChunkedError {
+    fn send(*_): void ! ChunkedError {
         if (_.isBufferEmpty()) return;
 
         let header: [18]u8 = [0; 18];
@@ -299,15 +299,15 @@ pub struct Encoder implements ChunkWrite {
         return data.len;
     }
 
-    pub fn writeAll(*_, data: []const u8): ! ChunkedError {
+    pub fn writeAll(*_, data: []const u8): void ! ChunkedError {
         * = _.write(data)?;
     }
 
-    pub fn flush(*_): ! ChunkedError {
+    pub fn flush(*_): void ! ChunkedError {
         _.send()?;
     }
 
-    pub fn finish(*_): ! ChunkedError {
+    pub fn finish(*_): void ! ChunkedError {
         if (_.finished) return;
         _.flush()?;
         _.output.push('0');
@@ -324,7 +324,7 @@ pub struct Encoder implements ChunkWrite {
     }
 }
 
-pub fn encodeChunked(data: []const u8, chunk_size: usize): Vec<u8> ! ChunkedError {
+pub fn encodeChunked(data: []const u8, chunk_size: usize): CpVec<u8> ! ChunkedError {
     let enc = Encoder.withChunksSize(chunk_size);
     defer enc.buffer.deinit();
     enc.writeAll(data)?;
@@ -332,9 +332,9 @@ pub fn encodeChunked(data: []const u8, chunk_size: usize): Vec<u8> ! ChunkedErro
     return move enc.output;
 }
 
-pub fn decodeChunked(encoded: []const u8): Vec<u8> ! ChunkedError {
+pub fn decodeChunked(encoded: []const u8): CpVec<u8> ! ChunkedError {
     let decoder = Decoder.init(encoded);
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     * = decoder.readToEnd(&out)?;
     return move out;
 }

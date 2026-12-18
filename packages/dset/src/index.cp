@@ -14,10 +14,10 @@ pub fn dsetParts(alloc: std.mem.Allocator, obj: *std.json.Value, keys: []const [
         const k = keys[i];
         if (isUnsafeKey(k)) return;
         const next_is_idx = parseIndex(keys[i + 1]) != null;
-        if (cur.* != .object) cur.* = std.json.Value { .object = std.json.ObjectMap.init(alloc) };
-        const gop = try cur.object.getOrPut(k);
+        if (cur.* != .object) cur.* = std.json.Value { .object = std.json.ObjectMap.empty };
+        const gop = try cur.object.getOrPut(alloc, k);
         if (!gop.found_existing || (gop.value_ptr.* != .object && gop.value_ptr.* != .array)) {
-            gop.value_ptr.* = if (next_is_idx) std.json.Value { .array = std.json.Array.init(alloc) } else std.json.Value { .object = std.json.ObjectMap.init(alloc) };
+            gop.value_ptr.* = if (next_is_idx) std.json.Value { .array = std.json.Array.init(alloc) } else std.json.Value { .object = std.json.ObjectMap.empty };
         }
         cur = gop.value_ptr;
     }
@@ -30,8 +30,8 @@ pub fn dsetParts(alloc: std.mem.Allocator, obj: *std.json.Value, keys: []const [
             return;
         }
     }
-    if (cur.* != .object) cur.* = std.json.Value { .object = std.json.ObjectMap.init(alloc) };
-    try cur.object.put(last, val);
+    if (cur.* != .object) cur.* = std.json.Value { .object = std.json.ObjectMap.empty };
+    try cur.object.put(alloc, last, val);
 }
 pub fn dset(alloc: std.mem.Allocator, obj: *std.json.Value, path: []const u8, val: std.json.Value): !void {
     let parts: std.ArrayListUnmanaged([]const u8) = .empty;

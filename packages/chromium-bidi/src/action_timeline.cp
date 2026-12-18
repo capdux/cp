@@ -28,7 +28,7 @@ pub fn interpolatePointerMove(
     durationMs: u64,
     stepIntervalMs: u64,
 ): std.ArrayListUnmanaged(PointerWaypoint)! {
-    let out: std.ArrayListUnmanaged(PointerWaypoint) = .{};
+    let out: std.ArrayListUnmanaged(PointerWaypoint) = .empty;
     errdefer out.deinit(alloc);
 
     if (durationMs == 0 || stepIntervalMs == 0 || durationMs <= stepIntervalMs) {
@@ -76,11 +76,11 @@ pub struct TouchContact {
 }
 
 /// Tracks simultaneous active touch points for multi-touch pinch/zoom/swipe gestures.
-pub class MultiTouchTracker {
+pub struct MultiTouchTracker {
     pub contacts: std.ArrayListUnmanaged(TouchContact);
 
     pub static fn init(): MultiTouchTracker {
-        return MultiTouchTracker{ contacts: .{} };
+        return MultiTouchTracker{ contacts: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -148,7 +148,7 @@ pub class MultiTouchTracker {
 pub struct TickSlice {
     pub tickIdx: usize = 0;
     pub durationMs: u64 = 0;
-    pub steps: std.ArrayListUnmanaged(InputActionStep) = .{},
+    pub steps: std.ArrayListUnmanaged(InputActionStep) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.steps.deinit(alloc);
@@ -159,7 +159,7 @@ pub struct TickSlice {
 pub struct SourceActionSequence {
     pub sourceId: string = "";
     pub sourceKind: InputSourceKind = InputSourceKind.Key;
-    pub steps: std.ArrayListUnmanaged(InputActionStep) = .{},
+    pub steps: std.ArrayListUnmanaged(InputActionStep) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.steps.deinit(alloc);
@@ -169,7 +169,7 @@ pub struct SourceActionSequence {
 /// Transpose per-source action sequences into synchronized tick slices (`ActionDispatcher.dispatchActions`).
 /// Tick `t`'s duration is `max(step.durationMs)` across all sources active at tick `t`.
 pub fn buildSynchronizedTicks(alloc: std.mem.Allocator, sequences: []const SourceActionSequence): std.ArrayListUnmanaged(TickSlice)! {
-    let ticks: std.ArrayListUnmanaged(TickSlice) = .{};
+    let ticks: std.ArrayListUnmanaged(TickSlice) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < ticks.items.len) {

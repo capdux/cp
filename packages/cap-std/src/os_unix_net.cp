@@ -6,7 +6,22 @@ import {
     resolvePathBeneathDir,
 } from "cap-primitives";
 import { Dir } from "./fs_dir.cp";
-import { Shutdown } from "./net_tcp.cp";
+import {
+    PosixAddr,
+    Shutdown,
+    posixClose,
+    posixSocket,
+    posixBind,
+    posixListen,
+    posixConnect,
+    posixAccept,
+    posixRead,
+    posixWrite,
+    posixSend,
+    posixRecv,
+    posixShutdown,
+    posixDup,
+} from "./net_tcp.cp";
 
 /// Unix domain socket address wrapper.
 pub struct UnixSocketAddr {
@@ -78,7 +93,7 @@ pub struct UnixStream {
 
     pub fn close(*_) {
         if (_.owned) {
-            std.posix.close(_.fd);
+            posixClose(_.fd);
             _.owned = false;
         }
     }
@@ -88,11 +103,11 @@ pub struct UnixStream {
     }
 
     pub fn read(*_, buf: []u8): usize! {
-        return std.posix.read(_.fd, buf) catch |e| return mapZigFsError(e);
+        return posixRead(_.fd, buf);
     }
 
     pub fn write(*_, data: []const u8): usize! {
-        return std.posix.write(_.fd, data) catch |e| return mapZigFsError(e);
+        return posixWrite(_.fd, data);
     }
 
     pub fn writeAll(*_, data: []const u8): void! {
@@ -105,11 +120,11 @@ pub struct UnixStream {
     }
 
     pub fn shutdown(*_, how: Shutdown): void! {
-        std.posix.shutdown(_.fd, how.toPosixHow()) catch |e| return mapZigFsError(e);
+        try posixShutdown(_.fd, how.toPosixHow());
     }
 
     pub fn tryClone(): UnixStream! {
-        const dup_fd = std.posix.dup(_.fd) catch |e| return mapZigFsError(e);
+        const dup_fd = try posixDup(_.fd);
         return .{ .fd = dup_fd, .owned = true };
     }
 }
@@ -120,11 +135,11 @@ pub struct UnixDatagram {
     owned: bool = true;
 
     pub static fn unbound(): UnixDatagram! {
-        const sock_fd = std.posix.socket(
+        const sock_fd = try posixSocket(
             std.posix.AF.UNIX,
             std.posix.SOCK.DGRAM | std.posix.SOCK.CLOEXEC,
             0,
-        ) catch |e| return mapZigFsError(e);
+        );
         return .{ .fd = sock_fd, .owned = true };
     }
 
@@ -148,7 +163,7 @@ pub struct UnixDatagram {
 
     pub fn close(*_) {
         if (_.owned) {
-            std.posix.close(_.fd);
+            posixClose(_.fd);
             _.owned = false;
         }
     }
@@ -158,19 +173,19 @@ pub struct UnixDatagram {
     }
 
     pub fn send(*_, data: []const u8): usize! {
-        return std.posix.send(_.fd, data, 0) catch |e| return mapZigFsError(e);
+        return posixSend(_.fd, data, 0);
     }
 
     pub fn recv(*_, buf: []u8): usize! {
-        return std.posix.recv(_.fd, buf, 0) catch |e| return mapZigFsError(e);
+        return posixRecv(_.fd, buf, 0);
     }
 
     pub fn shutdown(*_, how: Shutdown): void! {
-        std.posix.shutdown(_.fd, how.toPosixHow()) catch |e| return mapZigFsError(e);
+        try posixShutdown(_.fd, how.toPosixHow());
     }
 
     pub fn tryClone(): UnixDatagram! {
-        const dup_fd = std.posix.dup(_.fd) catch |e| return mapZigFsError(e);
+        const dup_fd = try posixDup(_.fd);
         return .{ .fd = dup_fd, .owned = true };
     }
 }
@@ -193,16 +208,16 @@ pub struct UnixListener {
         const full_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir_abs_path, resolved_rel });
         defer allocator.free(full_path);
 
-        const addr = std.net.Address.initUnix(full_path) catch return CapIoError.NameTooLong;
-        const sock_fd = std.posix.socket(
+        const addr = try PosixAddr.initUnix(full_path);
+        const sock_fd = try posixSocket(
             std.posix.AF.UNIX,
             std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC,
             0,
-        ) catch |e| return mapZigFsError(e);
-        errdefer std.posix.close(sock_fd);
+        );
+        errdefer posixClose(sock_fd);
 
-        std.posix.bind(sock_fd, &addr.any, addr.getOsSockLen()) catch |e| return mapZigFsError(e);
-        std.posix.listen(sock_fd, 128) catch |e| return mapZigFsError(e);
+        try posixBind(sock_fd, &addr.any, addr.getOsSockLen());
+        try posixListen(sock_fd, 128);
         return .{ .fd = sock_fd, .owned = true };
     }
 
@@ -219,32 +234,32 @@ pub struct UnixListener {
         const full_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir_abs_path, resolved_rel });
         defer allocator.free(full_path);
 
-        const addr = std.net.Address.initUnix(full_path) catch return CapIoError.NameTooLong;
-        const sock_fd = std.posix.socket(
+        const addr = try PosixAddr.initUnix(full_path);
+        const sock_fd = try posixSocket(
             std.posix.AF.UNIX,
             std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC,
             0,
-        ) catch |e| return mapZigFsError(e);
-        errdefer std.posix.close(sock_fd);
+        );
+        errdefer posixClose(sock_fd);
 
-        std.posix.connect(sock_fd, &addr.any, addr.getOsSockLen()) catch |e| return mapZigFsError(e);
+        try posixConnect(sock_fd, &addr.any, addr.getOsSockLen());
         return UnixStream.fromSocketFd(sock_fd);
     }
 
     pub fn close(*_) {
         if (_.owned) {
-            std.posix.close(_.fd);
+            posixClose(_.fd);
             _.owned = false;
         }
     }
 
     pub fn accept(*_): UnixStream! {
-        const client_fd = std.posix.accept(
+        const client_fd = try posixAccept(
             _.fd,
             null,
             null,
             std.posix.SOCK.CLOEXEC,
-        ) catch |e| return mapZigFsError(e);
+        );
         return UnixStream.fromSocketFd(client_fd);
     }
 }

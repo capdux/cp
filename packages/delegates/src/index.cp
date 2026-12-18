@@ -31,7 +31,7 @@ pub struct Delegator {
         };
     }
 
-    pub fn deinit() {
+    pub fn deinit(*_) {
         _.methods.deinit(_.alloc);
         _.getters.deinit(_.alloc);
         _.setters.deinit(_.alloc);
@@ -39,30 +39,30 @@ pub struct Delegator {
         _.entries.deinit(_.alloc);
     }
 
-    pub fn method(name: []const u8): !*Delegator {
+    pub fn method(*_, name: []const u8): !*Delegator {
         try _.methods.append(_.alloc, name);
         try _.entries.append(_.alloc, DelegationEntry { name: name, kind: .Method });
         return _;
     }
 
-    pub fn access(name: []const u8): !*Delegator {
+    pub fn access(*_, name: []const u8): !*Delegator {
         * = try _.getter(name);
         return try _.setter(name);
     }
 
-    pub fn getter(name: []const u8): !*Delegator {
+    pub fn getter(*_, name: []const u8): !*Delegator {
         try _.getters.append(_.alloc, name);
         try _.entries.append(_.alloc, DelegationEntry { name: name, kind: .Getter });
         return _;
     }
 
-    pub fn setter(name: []const u8): !*Delegator {
+    pub fn setter(*_, name: []const u8): !*Delegator {
         try _.setters.append(_.alloc, name);
         try _.entries.append(_.alloc, DelegationEntry { name: name, kind: .Setter });
         return _;
     }
 
-    pub fn fluent(name: []const u8): !*Delegator {
+    pub fn fluent(*_, name: []const u8): !*Delegator {
         try _.fluents.append(_.alloc, name);
         try _.entries.append(_.alloc, DelegationEntry { name: name, kind: .Fluent });
         return _;

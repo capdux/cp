@@ -97,7 +97,7 @@ pub struct StyleChain {
     }
 
     pub fn push(id: StyleId): StyleChain {
-        let next = _.*;
+        let next = StyleChain { styles: _.styles, len: _.len, enabled: _.enabled };
         if (next.len < 16) {
             next.styles[next.len] = id;
             next.len += 1;

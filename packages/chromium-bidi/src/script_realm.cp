@@ -44,11 +44,11 @@ pub struct RealmInfo {
 }
 
 /// Storage & query index for JavaScript execution realms (`RealmStorage.js`).
-pub class RealmStorage {
+pub struct RealmStorage {
     pub realms: std.ArrayListUnmanaged(RealmInfo);
 
     pub static fn init(): RealmStorage {
-        return RealmStorage{ realms: .{} };
+        return RealmStorage{ realms: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -99,7 +99,7 @@ pub class RealmStorage {
 
     /// Filter realms by optional `contextId` and optional `realmType` (`script.getRealms`).
     pub fn filterRealms(alloc: std.mem.Allocator, contextId: string, realmTypeOpt: RealmType?): std.ArrayListUnmanaged(RealmInfo)! {
-        let out: std.ArrayListUnmanaged(RealmInfo) = .{};
+        let out: std.ArrayListUnmanaged(RealmInfo) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.realms.items.len) {
@@ -129,11 +129,11 @@ pub struct PreloadScriptEntry {
 }
 
 /// Storage for preload scripts (`PreloadScriptStorage.js`).
-pub class PreloadScriptStorage {
+pub struct PreloadScriptStorage {
     pub scripts: std.ArrayListUnmanaged(PreloadScriptEntry);
 
     pub static fn init(): PreloadScriptStorage {
-        return PreloadScriptStorage{ scripts: .{} };
+        return PreloadScriptStorage{ scripts: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -157,7 +157,7 @@ pub class PreloadScriptStorage {
     }
 
     pub fn findForContext(alloc: std.mem.Allocator, contextId: string, userContextId: string): std.ArrayListUnmanaged(PreloadScriptEntry)! {
-        let out: std.ArrayListUnmanaged(PreloadScriptEntry) = .{};
+        let out: std.ArrayListUnmanaged(PreloadScriptEntry) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.scripts.items.len) {
@@ -214,7 +214,7 @@ pub struct JsExceptionDetails {
     pub text: string = "";
     pub lineNumber: u32 = 0;
     pub columnNumber: u32 = 0;
-    pub stackFrames: std.ArrayListUnmanaged(JsStackFrame) = .{},
+    pub stackFrames: std.ArrayListUnmanaged(JsStackFrame) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.stackFrames.deinit(alloc);

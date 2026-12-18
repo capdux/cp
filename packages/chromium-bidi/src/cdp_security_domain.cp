@@ -22,7 +22,7 @@ pub struct CertificateErrorEvent {
 }
 
 /// Per-user-context `acceptInsecureCerts` policy manager.
-pub class SecurityPolicyManager {
+pub struct SecurityPolicyManager {
     pub globalAcceptInsecure: bool;
     pub userContextIds: std.ArrayListUnmanaged(string);
     pub userContextFlags: std.ArrayListUnmanaged(bool);
@@ -31,9 +31,9 @@ pub class SecurityPolicyManager {
     pub static fn init(globalAcceptInsecure: bool): SecurityPolicyManager {
         return SecurityPolicyManager{
             globalAcceptInsecure: globalAcceptInsecure,
-            userContextIds: .{},
-            userContextFlags: .{},
-            certErrors: .{},
+            userContextIds: .empty,
+            userContextFlags: .empty,
+            certErrors: .empty,
         };
     }
 

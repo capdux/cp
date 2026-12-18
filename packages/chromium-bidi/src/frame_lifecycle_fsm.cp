@@ -40,11 +40,11 @@ pub struct FrameLifecycleState {
 }
 
 /// Tracks all active frames' document lifecycle and OOPIF target swaps (`BrowsingContextImpl.js`).
-pub class FrameLifecycleRegistry {
+pub struct FrameLifecycleRegistry {
     pub frames: std.ArrayListUnmanaged(FrameLifecycleState);
 
     pub static fn init(): FrameLifecycleRegistry {
-        return FrameLifecycleRegistry{ frames: .{} };
+        return FrameLifecycleRegistry{ frames: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

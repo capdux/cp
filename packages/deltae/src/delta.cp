@@ -208,15 +208,16 @@ pub fn deltaE2000(lab0: LabValue, lab1: LabValue): f32 {
     let h_prime_1 = getHPrime(a_prime_1, lab1.b);
 
     let h_diff = h_prime_0 - h_prime_1;
-    let h_bar_prime: f32 = if (@abs(h_diff) > 180.0) {
+    let h_bar_prime: f32 = 0.0;
+    if (@abs(h_diff) > 180.0) {
         if (h_diff < 360.0) {
-            (h_prime_0 + h_prime_1 + 360.0) / 2.0
+            h_bar_prime = (h_prime_0 + h_prime_1 + 360.0) / 2.0;
         } else {
-            (h_prime_0 + h_prime_1 - 360.0) / 2.0
+            h_bar_prime = (h_prime_0 + h_prime_1 - 360.0) / 2.0;
         }
     } else {
-        (h_prime_0 + h_prime_1) / 2.0
-    };
+        h_bar_prime = (h_prime_0 + h_prime_1) / 2.0;
+    }
 
     let t = 1.0
         - 0.17 * @cos(toRadians(h_bar_prime - 30.0))

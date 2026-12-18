@@ -25,8 +25,8 @@ pub struct AddInterceptParams {
     pub onBeforeRequestSent: bool = false;
     pub onResponseStarted: bool = false;
     pub onAuthRequired: bool = false;
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub urlPatterns: std.ArrayListUnmanaged(BidiUrlPattern) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub urlPatterns: std.ArrayListUnmanaged(BidiUrlPattern) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);
@@ -57,7 +57,7 @@ pub struct ContinueRequestParams {
     pub url: string = "";
     pub method: string = "";
     pub body: string = "";
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .{},
+    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.headers.deinit(alloc);
@@ -74,7 +74,7 @@ pub struct ContinueResponseParams {
     pub requestId: string = "";
     pub statusCode: u16? = null;
     pub reasonPhrase: string = "";
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .{},
+    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.headers.deinit(alloc);
@@ -118,7 +118,7 @@ pub struct ProvideResponseParams {
     pub statusCode: u16 = 200;
     pub reasonPhrase: string = "OK";
     pub body: string = "";
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .{},
+    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.headers.deinit(alloc);
@@ -138,8 +138,8 @@ pub struct AddDataCollectorParams {
     pub collectRequest: bool = false;
     pub collectResponse: bool = true;
     pub maxEncodedDataSize: usize = 10 * 1024 * 1024;
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);
@@ -179,7 +179,7 @@ pub struct GetNetworkDataParams {
 /// Validated `network.setCacheBehavior` parameters.
 pub struct SetCacheBehaviorParams {
     pub cacheBehavior: CacheBehavior = CacheBehavior.Default;
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.contexts.deinit(alloc);
@@ -188,9 +188,9 @@ pub struct SetCacheBehaviorParams {
 
 /// Validated `network.setExtraHeaders` parameters.
 pub struct SetExtraHeadersParams {
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .{},
-    pub contexts: std.ArrayListUnmanaged(string) = .{},
-    pub userContexts: std.ArrayListUnmanaged(string) = .{},
+    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
+    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.headers.deinit(alloc);

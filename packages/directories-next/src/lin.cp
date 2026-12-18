@@ -1,6 +1,7 @@
 // Linux / XDG Base Directory & XDG User Directories implementation.
 
 const std = @import("std");
+import { exists, readFileSync } from "cap:fs";
 import {
     BaseDirs,
     UserDirs,
@@ -109,9 +110,9 @@ pub fn userDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (UserDirs?)! {
 }
 
 fn readSmallFile(allocator: std.mem.Allocator, path: []const u8): ([]u8)? {
-    const f = std.fs.openFileAbsolute(path, .{}) catch return null;
-    defer f.close();
-    return f.readToEndAlloc(allocator, 64 * 1024) catch null;
+    if (!exists(path)) return null;
+    const content = readFileSync(path);
+    return allocator.dupe(u8, content) catch null;
 }
 
 /// Parses freedesktop `user-dirs.dirs` lines like `XDG_MUSIC_DIR="$HOME/Music"`.

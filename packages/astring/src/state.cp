@@ -151,7 +151,7 @@ pub struct State {
                 if (!first) {
                     try _.writeLineEnd();
                     try _.writeIndentLevel(level);
-                    try _.write(std.mem.trimLeft(u8, seg, " \t"));
+                    try _.write(std.mem.trimStart(u8, seg, " \t"));
                 } else {
                     try _.write(seg);
                     first = false;
@@ -174,7 +174,7 @@ pub struct State {
             try _.writeIndentLevel(level);
             if (c.kind == .Line) {
                 try _.write("//");
-                try _.write(std.mem.trimRight(u8, c.value, " \t\r\n"));
+                try _.write(std.mem.trimEnd(u8, c.value, " \t\r\n"));
                 try _.writeLineEnd();
             } else {
                 try _.write("/*");

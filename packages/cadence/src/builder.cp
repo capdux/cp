@@ -114,7 +114,7 @@ pub struct MetricFormatter {
             .key = key,
             .val = val,
             .metric_type = metric_type,
-            .tags = .{},
+            .tags = .empty,
             .timestamp = null,
             .sampling_rate = null,
             .container_id = null,
@@ -215,7 +215,7 @@ pub struct MetricFormatter {
     /// Formats the metric into a newly allocated byte slice owned by the caller.
     /// Wire order: `<prefix><key>:<val>|<type>[|@<rate>][|#<tags>][|c:<cid>][|T<ts>]`.
     pub fn format(): ![]u8 {
-        let out: std.ArrayList(u8) = .{};
+        let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(_.allocator);
         try out.ensureTotalCapacity(_.allocator, _.sizeHint());
 
@@ -272,7 +272,7 @@ pub fn normalizePrefix(alloc: std.mem.Allocator, raw_prefix: []const u8): ![]u8 
     if (raw_prefix.len == 0) {
         return alloc.alloc(u8, 0);
     }
-    const trimmed = std.mem.trimRight(u8, raw_prefix, ".");
+    const trimmed = std.mem.trimEnd(u8, raw_prefix, ".");
     if (trimmed.len == 0) {
         return alloc.alloc(u8, 0);
     }

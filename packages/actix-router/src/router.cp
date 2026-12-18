@@ -5,7 +5,7 @@ import { Path } from "./path.cp";
 import { ResourceDef } from "./resource.cp";
 
 /// Maximum number of routes stored inline in a `Router` / `RouterBuilder`.
-pub const MAX_ROUTES: usize = 128;
+pub const MAX_ROUTES: usize = 32;
 
 /// Numeric identifier of a matched route resource (`ResourceDef.id()`).
 pub struct ResourceId {
@@ -51,7 +51,7 @@ pub struct RouteMatch<T> {
 /// 3. Optional context data of type `U` passed to predicate functions in `recognizeFn`
 pub struct Router<T, U> {
     /// Ordered list of registered routes.
-    routes: [128]RouteEntry<T, U>,
+    routes: [MAX_ROUTES]RouteEntry<T, U>,
     /// Active number of routes.
     count: usize,
 
@@ -110,7 +110,7 @@ pub struct Router<T, U> {
 
 /// Builder for an ordered `Router<T, U>`.
 pub struct RouterBuilder<T, U> {
-    routes: [128]RouteEntry<T, U>,
+    routes: [MAX_ROUTES]RouteEntry<T, U>,
     count: usize,
 
     /// Create an empty `RouterBuilder`.

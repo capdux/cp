@@ -43,14 +43,14 @@ pub struct CddlValidationOutcome {
 }
 
 /// Schema definition for a single WebDriver BiDi command (`method` -> list of `CddlFieldRule`).
-pub class CddlCommandSchema {
+pub struct CddlCommandSchema {
     pub method: string;
     pub fields: std.ArrayListUnmanaged(CddlFieldRule);
 
     pub static fn init(method: string): CddlCommandSchema {
         return CddlCommandSchema{
             method: method,
-            fields: .{},
+            fields: .empty,
         };
     }
 
@@ -220,11 +220,11 @@ fn jsonKeyStartsWithDigit(json: string, key: string): bool {
 }
 
 /// Registry of CDDL schemas for all standard WebDriver BiDi commands.
-pub class CddlSchemaRegistry {
+pub struct CddlSchemaRegistry {
     pub schemas: std.ArrayListUnmanaged(CddlCommandSchema);
 
     pub static fn initDefaults(alloc: std.mem.Allocator): CddlSchemaRegistry! {
-        let reg = CddlSchemaRegistry{ schemas: .{} };
+        let reg = CddlSchemaRegistry{ schemas: .empty };
         errdefer reg.deinit(alloc);
 
         // browsingContext.navigate

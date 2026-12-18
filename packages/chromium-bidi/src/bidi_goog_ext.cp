@@ -44,7 +44,7 @@ pub struct CdpResolveRealmParams {
 }
 
 /// Processor for Chromium `cdp.*` / `goog:cdp.*` extension commands (`CdpProcessor.js`).
-pub class CdpExtensionProcessor {
+pub struct CdpExtensionProcessor {
     pub conn: *CdpConnection;
     pub targets: *CdpTargetManager;
     pub realms: *RealmStorage;
@@ -80,7 +80,7 @@ pub class CdpExtensionProcessor {
 
     /// Format a `cdp.event` BiDi event payload JSON (`{"event":"...","params":...,"session":"..."}`).
     pub static fn formatCdpEventJson(alloc: std.mem.Allocator, eventName: string, paramsJson: string, sessionId: string): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "{\"event\":");
         try appendJsonQuoted(alloc, &out, eventName);

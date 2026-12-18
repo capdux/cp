@@ -415,13 +415,15 @@ pub fn renderSourceLine(
         const uline = cfg.decor_style.underline(annotation.isPrimary());
 
         if (annotation.start.display < annotation.end.display) {
-            for (col_p of annotation.start.display..annotation.end.display) {
+            let col_p: usize = annotation.start.display;
+            while (col_p < annotation.end.display) {
                 try buffer.putc(
                     line_offset + 1,
                     satSubUsize(code_offset + col_p, left),
                     uline.underline,
                     uline.style,
                 );
+                col_p += 1;
             }
         }
 

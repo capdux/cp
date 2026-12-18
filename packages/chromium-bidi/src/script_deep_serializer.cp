@@ -31,7 +31,7 @@ pub struct LocalValueArg {
                 break :blk std.fmt.allocPrint(alloc, "{d}", .{ _.numberVal });
             },
             BidiValueType.String => blk: {
-                let out: std.ArrayListUnmanaged(u8) = .{};
+                let out: std.ArrayListUnmanaged(u8) = .empty;
                 errdefer out.deinit(alloc);
                 try appendJsonQuoted(alloc, &out, _.stringVal);
                 break :blk out.toOwnedSlice(alloc);
@@ -95,7 +95,7 @@ pub fn cdpRemoteObjectToBidi(obj: CdpRemoteObject, handle: string, sharedId: str
 
 /// Format a list of `JsStackFrame`s into W3C WebDriver BiDi `script.StackTrace` JSON.
 pub fn formatStackTraceJson(alloc: std.mem.Allocator, frames: []const JsStackFrame): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"callFrames\":[");
     let i: usize = 0;

@@ -217,7 +217,7 @@ pub struct CdpFetchAuthRequiredEvent {
 
 /// Serialize a CDP `Network.requestWillBeSent` summary as JSON for debug tracing.
 pub fn formatCdpRequestSummaryJson(alloc: std.mem.Allocator, ev: CdpRequestWillBeSentEvent): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"requestId\":");
     try appendJsonQuoted(alloc, &out, ev.requestId);
@@ -233,7 +233,7 @@ pub fn formatCdpRequestSummaryJson(alloc: std.mem.Allocator, ev: CdpRequestWillB
 
 /// Serialize a CDP `Target.attachedToTarget` summary as JSON for debug tracing.
 pub fn formatCdpTargetAttachedJson(alloc: std.mem.Allocator, ev: CdpTargetAttachedEvent): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "{\"sessionId\":");
     try appendJsonQuoted(alloc, &out, ev.sessionId);

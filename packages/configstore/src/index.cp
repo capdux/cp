@@ -23,16 +23,16 @@ pub fn isSafeFilename(id: []const u8): bool {
 pub fn getConfigDirectory(allocator: std.mem.Allocator, id: []const u8, global_config_path: bool): ([]u8)! {
     if (!isSafeFilename(id)) return ConfigstoreError.InvalidId;
     let base_dir: []const u8 = "/tmp";
-    if (xdg := std.posix.getenv("XDG_CONFIG_HOME")) { if (xdg.len > 0) base_dir = xdg; }
+    if (raw_xdg := std.c.getenv("XDG_CONFIG_HOME")) { const xdg = std.mem.span(raw_xdg); if (xdg.len > 0) base_dir = xdg; }
     let joined_buf: [4096]u8 = undefined;
     if (global_config_path) {
         const parts: [3][]const u8 = [base_dir, id, "config.json"];
-        return try allocator.dupe(u8, Path.join(&parts, &joined_buf));
+        return try std.fs.path.join(allocator, &parts);
     }
     const file_name = try std.fmt.allocPrint(allocator, "{s}.json", .{id});
     defer allocator.free(file_name);
     const parts: [3][]const u8 = [base_dir, "configstore", file_name];
-    return try allocator.dupe(u8, Path.join(&parts, &joined_buf));
+    return try std.fs.path.join(allocator, &parts);
 }
 
 fn emptyObject(): JsonValue { return JsonValue{ tag: JsonTag.Object, obj_val: &.{} }; }
@@ -109,11 +109,11 @@ pub struct Configstore {
         return store;
     }
 
-    pub fn deinit() { _.arena.deinit(); _.allocator.free(_.file_path); }
+    pub fn deinit(*_) { _.arena.deinit(); _.allocator.free(_.file_path); }
 
     pub fn path(): []const u8 { return _.file_path; }
 
-    pub fn all(): JsonValue! {
+    pub fn all(*_): JsonValue! {
         if (!exists(_.file_path)) return emptyObject();
         const raw = readFileSync(_.file_path);
         if (raw.len == 0) return emptyObject();
@@ -128,17 +128,17 @@ pub struct Configstore {
     }
 
     pub fn setAll(val: JsonValue): void! {
-        const dir = Path.dirname(_.file_path);
+        const dir = std.fs.path.dirname(_.file_path) ?? "";
         if (dir.len > 0 and !exists(dir)) mkdir(dir);
         const text = try JSON.stringifyPretty(_.allocator, val, 2);
         defer _.allocator.free(text);
         writeFileSync(_.file_path, text);
     }
 
-    pub fn size(): usize! { return (try _.all()).len(); }
-    pub fn get(key: []const u8): (JsonValue?)! { return lookupDot(try _.all(), key); }
-    pub fn has(key: []const u8): bool! { return (try _.get(key)) != null; }
-    pub fn set(key: []const u8, val: JsonValue): void! { try _.setAll(try setDot(_.arena.allocator(), try _.all(), key, val)); }
-    pub fn delete(key: []const u8): void! { try _.setAll(try deleteDot(_.arena.allocator(), try _.all(), key)); }
+    pub fn size(*_): usize! { const a = try _.all(); return a.len(); }
+    pub fn get(*_, key: []const u8): (JsonValue?)! { return lookupDot(try _.all(), key); }
+    pub fn has(*_, key: []const u8): bool! { return (try _.get(key)) != null; }
+    pub fn set(*_, key: []const u8, val: JsonValue): void! { try _.setAll(try setDot(_.arena.allocator(), try _.all(), key, val)); }
+    pub fn delete(*_, key: []const u8): void! { try _.setAll(try deleteDot(_.arena.allocator(), try _.all(), key)); }
     pub fn clear(): void! { try _.setAll(emptyObject()); }
 }

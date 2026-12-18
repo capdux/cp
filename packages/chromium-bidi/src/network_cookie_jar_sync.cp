@@ -49,7 +49,7 @@ pub fn buildRequestCookieHeader(
     isSecure: bool,
     userContextId: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     let written: usize = 0;

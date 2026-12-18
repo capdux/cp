@@ -7,7 +7,7 @@ fn append(a: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8)
     if (out.items.len > 0) try out.append(a, ' ');
     try out.appendSlice(a, s);
 }
-fn walk(a: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), names: ClassValue): std.mem.Allocator.Error!void {
+fn walk(a: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), names: ClassValue): !void {
     switch (names) {
         .none => {},
         .str => |s| try append(a, out, s),

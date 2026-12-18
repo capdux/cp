@@ -1,10 +1,10 @@
 // askama/src/filters_alloc.cp — String/text/numeric filters: capitalize, lower, upper, title, trim, replace, abs, reverse, sort.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/filters/alloc.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr, strEq, isAsciiWhitespace } from "./error.cp";
 
-pub fn lowerInto(out: *Vec<u8>, s: []const u8) {
+pub fn lowerInto(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -17,13 +17,13 @@ pub fn lowerInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn lower(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn lower(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     lowerInto(*out, s);
     return out;
 }
 
-pub fn upperInto(out: *Vec<u8>, s: []const u8) {
+pub fn upperInto(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -36,13 +36,13 @@ pub fn upperInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn upper(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn upper(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     upperInto(*out, s);
     return out;
 }
 
-pub fn capitalizeInto(out: *Vec<u8>, s: []const u8) {
+pub fn capitalizeInto(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -63,13 +63,13 @@ pub fn capitalizeInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn capitalize(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn capitalize(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     capitalizeInto(*out, s);
     return out;
 }
 
-pub fn titleInto(out: *Vec<u8>, s: []const u8) {
+pub fn titleInto(out: *CpVec<u8>, s: []const u8) {
     let at_word_start = true;
     let i: usize = 0;
     while (i < s.len) {
@@ -95,8 +95,8 @@ pub fn titleInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn title(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn title(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     titleInto(*out, s);
     return out;
 }
@@ -129,7 +129,7 @@ pub fn trimEnd(s: []const u8): []const u8 {
     return s[0 .. end];
 }
 
-pub fn replaceInto(out: *Vec<u8>, s: []const u8, needle: []const u8, replacement: []const u8) {
+pub fn replaceInto(out: *CpVec<u8>, s: []const u8, needle: []const u8, replacement: []const u8) {
     if (needle.len == 0) {
         appendStr(out, s);
         return;
@@ -146,15 +146,15 @@ pub fn replaceInto(out: *Vec<u8>, s: []const u8, needle: []const u8, replacement
     }
 }
 
-pub fn replace(s: []const u8, needle: []const u8, replacement: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn replace(s: []const u8, needle: []const u8, replacement: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     replaceInto(*out, s, needle, replacement);
     return out;
 }
 
-pub fn reverseStrInto(out: *Vec<u8>, s: []const u8) {
+pub fn reverseStrInto(out: *CpVec<u8>, s: []const u8) {
     // Reverse by UTF-8 codepoint boundaries
-    let starts = Vec<usize>.new();
+    let starts = CpVec<usize>.new();
     let i: usize = 0;
     while (i < s.len) {
         if ((s[i] & 0xC0) != 0x80) {
@@ -165,14 +165,14 @@ pub fn reverseStrInto(out: *Vec<u8>, s: []const u8) {
     let k = starts.len;
     while (k > 0) {
         k -= 1;
-        const st = starts.get(k);
-        const en = if (k + 1 < starts.len) starts.get(k + 1) else s.len;
+        const st = starts.at(k);
+        const en = if (k + 1 < starts.len) starts.at(k + 1) else s.len;
         appendStr(out, s[st .. en]);
     }
 }
 
-pub fn reverseStr(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn reverseStr(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     reverseStrInto(*out, s);
     return out;
 }
@@ -191,8 +191,8 @@ pub fn absF64(v: f64): f64 {
     return v;
 }
 
-pub fn repeatStr(s: []const u8, count: usize): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len * count);
+pub fn repeatStr(s: []const u8, count: usize): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len * count);
     let i: usize = 0;
     while (i < count) {
         appendStr(*out, s);
@@ -201,8 +201,8 @@ pub fn repeatStr(s: []const u8, count: usize): Vec<u8> {
     return out;
 }
 
-pub fn stripTags(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn stripTags(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     let in_tag = false;
     let i: usize = 0;
     while (i < s.len) {

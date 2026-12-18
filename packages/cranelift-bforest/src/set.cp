@@ -94,7 +94,7 @@ pub fn SetCursor(comptime K: type, comptime C: type): type {
         /// Get the current element, or `null` if off-the-end.
         pub fn elem(): K? {
             if (lp := _.path.leafPos()) {
-                const view = _.pool.atRef(lp.node).unwrapLeaf();
+                const view = NodeData(K, SetValue, SET_LEAF_SIZE).unwrapLeafRef(_.pool.atRef(lp.node));
                 if (lp.entry < view.keys.len) {
                     return view.keys[lp.entry];
                 }
@@ -266,7 +266,7 @@ pub fn Set(comptime K: type): type {
                 * = p.first(r, &forest.nodes);
             }
             while (lp := p.leafPos()) {
-                const k = forest.nodes.atRef(lp.node).unwrapLeaf().keys[lp.entry];
+                const k = NodeData(K, SetValue, SET_LEAF_SIZE).unwrapLeafRef(forest.nodes.atRef(lp.node)).keys[lp.entry];
                 if (predicate(k)) {
                     * = p.next(&forest.nodes);
                 } else {

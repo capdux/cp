@@ -40,7 +40,7 @@ pub fn keccakF1600(st: *[25]u64) {
             const t = bc[(i + 4) % 5] ^ rotl64(bc[(i + 1) % 5], 1);
             let j: usize = 0;
             while (j < 25) {
-                st[j + i] ^= t;
+                st[j + @as(usize, @intCast(i))] ^= t;
                 j += 5;
             }
         }
@@ -58,10 +58,10 @@ pub fn keccakF1600(st: *[25]u64) {
         let j: usize = 0;
         while (j < 25) {
             for (i of 0..5) {
-                bc[i] = st[j + i];
+                bc[i] = st[j + @as(usize, @intCast(i))];
             }
             for (i of 0..5) {
-                st[j + i] ^= (~bc[(i + 1) % 5]) & bc[(i + 2) % 5];
+                st[j + @as(usize, @intCast(i))] ^= (~bc[(i + 1) % 5]) & bc[(i + 2) % 5];
             }
             j += 5;
         }

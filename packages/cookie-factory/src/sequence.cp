@@ -8,7 +8,7 @@ pub fn PairSer(comptime F: type, comptime G: type): type {
         first: F,
         second: G,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             try _.first.apply(ctx);
             try _.second.apply(ctx);
         }
@@ -30,10 +30,10 @@ pub fn TupleSer(comptime List: type): type {
     return struct {
         list: List,
 
-        pub fn apply(ctx: anytype): GenError!void {
-            const fields = @typeInfo(List).@"struct".fields;
-            inline for (f of fields) {
-                try @field(_.list, f.name).apply(ctx);
+        pub fn apply(ctx: anytype): !void {
+            const field_names = @typeInfo(List).@"struct".field_names;
+            inline for (fname of field_names) {
+                try @field(_.list, fname).apply(ctx);
             }
         }
     };
@@ -62,7 +62,7 @@ pub fn DelimitedSer(comptime O: type, comptime I: type, comptime C: type): type 
         inner: I,
         close: C,
 
-        pub fn apply(ctx: anytype): GenError!void {
+        pub fn apply(ctx: anytype): !void {
             try _.open.apply(ctx);
             try _.inner.apply(ctx);
             try _.close.apply(ctx);

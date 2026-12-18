@@ -1,7 +1,7 @@
 // packages/derive-where/src/error.cp — Diagnostic error types, spans, and error reporting
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/error.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Source byte/line span attached to a `derive-where` diagnostic.
 pub struct DiagSpan {
@@ -235,11 +235,11 @@ pub struct DeriveError {
 
 /// Accumulates multiple diagnostics during a `derive-where` expansion pass.
 pub struct ErrorBag {
-    pub errors: Vec<DeriveError>;
+    pub errors: CpVec<DeriveError>;
 
     pub static fn new(): ErrorBag {
         return ErrorBag {
-            errors: Vec<DeriveError>.new(),
+            errors: CpVec<DeriveError>.new(),
         };
     }
 

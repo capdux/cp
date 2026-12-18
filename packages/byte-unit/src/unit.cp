@@ -23,7 +23,7 @@ pub const UnitParseResult = union(enum) {
     err: UnitParseError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -122,7 +122,7 @@ pub enum Unit {
 
     /// Returns the bit count represented by 1 unit of this `Unit`.
     pub fn asBitsU128(): u128 {
-        return switch (_.*) {
+        return switch (_) {
             .Bit => 1,
             .B => 8,
             .Kbit => 1_000,
@@ -168,7 +168,7 @@ pub enum Unit {
 
     /// Retrieves the canonical string representation of this `Unit`.
     pub fn asStr(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Bit => "b",
             .B => "B",
             .Kbit => "Kb",
@@ -208,7 +208,7 @@ pub enum Unit {
 
     /// Checks whether the unit is based on bits (`b`, `Kb`, `Kib`, ...).
     pub fn isBit(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .Bit, .Kbit, .Kibit, .Mbit, .Mibit, .Gbit, .Gibit,
             .Tbit, .Tibit, .Pbit, .Pibit, .Ebit, .Eibit,
             .Zbit, .Zibit, .Ybit, .Yibit => true,
@@ -223,7 +223,7 @@ pub enum Unit {
 
     /// Checks whether the unit uses binary (power-of-1024) multiples (`KiB`, `Kib`, ...).
     pub fn isBinaryMultiples(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .Kibit, .KiB, .Mibit, .MiB, .Gibit, .GiB,
             .Tibit, .TiB, .Pibit, .PiB, .Eibit, .EiB,
             .Zibit, .ZiB, .Yibit, .YiB => true,
@@ -305,7 +305,7 @@ pub enum Unit {
 /// Core unit prefix parser shared by `Unit.parseStr`, `Byte.parseStr`, and `Bit.parseStr`.
 pub fn readXib(first_opt: u8?, rest: []const u8, ignore_case: bool, prefer_byte: bool): UnitParseResult {
     const e = first_opt ?? return UnitParseResult { .ok = if (prefer_byte) Unit.B else Unit.Bit };
-    const up = toUpper(e);
+    const up = std.ascii.toUpper(e);
 
     if (up == 'B') {
         const default_byte = if (ignore_case) true else (e == 'B');
@@ -392,7 +392,7 @@ fn readB(rest: []const u8, is_byte_default: bool): BoolUnitResult {
         return BoolUnitResult { .ok = is_byte_default };
     }
 
-    if (toLower(rest[0]) != 'i') {
+    if (std.ascii.toLower(rest[0]) != 'i') {
         return BoolUnitResult {
             .err = UnitParseError.init(decodeUtf8CharAt(rest, 0), "i", true),
         };
@@ -404,7 +404,7 @@ fn readB(rest: []const u8, is_byte_default: bool): BoolUnitResult {
         };
     }
 
-    if (toLower(rest[1]) != 't') {
+    if (std.ascii.toLower(rest[1]) != 't') {
         return BoolUnitResult {
             .err = UnitParseError.init(decodeUtf8CharAt(rest, 1), "t", false),
         };
@@ -414,7 +414,7 @@ fn readB(rest: []const u8, is_byte_default: bool): BoolUnitResult {
         return BoolUnitResult { .ok = false };
     }
 
-    if (toLower(rest[2]) != 's') {
+    if (std.ascii.toLower(rest[2]) != 's') {
         return BoolUnitResult {
             .err = UnitParseError.init(decodeUtf8CharAt(rest, 2), "s", true),
         };

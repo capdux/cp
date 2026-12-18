@@ -25,28 +25,28 @@ pub fn LoadResult(comptime V: type): type {
         err: []const u8,
 
         pub fn isPending(): bool {
-            return switch (_.*) {
+            return switch (_) {
                 .pending => true,
                 else => false,
             };
         }
 
         pub fn isOk(): bool {
-            return switch (_.*) {
+            return switch (_) {
                 .value => true,
                 else => false,
             };
         }
 
         pub fn isErr(): bool {
-            return switch (_.*) {
+            return switch (_) {
                 .err => true,
                 else => false,
             };
         }
 
         pub fn unwrap(): !V {
-            return switch (_.*) {
+            return switch (_) {
                 .value => |v| v,
                 .err => DataLoaderError.KeyLoadError,
                 .pending => DataLoaderError.NotDispatched,
@@ -54,7 +54,7 @@ pub fn LoadResult(comptime V: type): type {
         }
 
         pub fn errorMessage(): ([]const u8)? {
-            return switch (_.*) {
+            return switch (_) {
                 .err => |msg| msg,
                 else => null,
             };
@@ -165,6 +165,17 @@ fn KeyMapType(comptime K: type, comptime V: type): type {
     return std.AutoHashMapUnmanaged(K, V);
 }
 
+fn allocPtrSlice(comptime T: type, allocator: std.mem.Allocator, n: usize): ![]*T {
+    return allocator.alloc(*T, n);
+}
+
+fn KeyPtrMapType(comptime K: type, comptime V: type): type {
+    if (K == []const u8) {
+        return std.StringHashMapUnmanaged(*V);
+    }
+    return std.AutoHashMapUnmanaged(K, *V);
+}
+
 /// A deferred cache hit entry resolved in the same tick as freshly loaded values.
 fn CacheHitEntry(comptime V: type): type {
     return struct {
@@ -177,9 +188,9 @@ fn CacheHitEntry(comptime V: type): type {
 fn Batch(comptime K: type, comptime V: type): type {
     return struct {
         has_dispatched: bool = false,
-        keys: std.ArrayListUnmanaged(K) = .{},
-        callbacks: std.ArrayListUnmanaged(*LoadCell(V)) = .{},
-        cache_hits: std.ArrayListUnmanaged(CacheHitEntry(V)) = .{},
+        keys: std.ArrayListUnmanaged(K) = .empty,
+        callbacks: std.ArrayListUnmanaged(*LoadCell(V)) = .empty,
+        cache_hits: std.ArrayListUnmanaged(CacheHitEntry(V)) = .empty,
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
             _.keys.deinit(alloc);
@@ -206,7 +217,7 @@ pub fn BatchLoadFn(comptime K: type, comptime V: type): type {
 pub fn DataLoader(comptime K: type, comptime V: type): type {
     const Cell = LoadCell(V);
     const BatchT = Batch(K, V);
-    const CacheMap = KeyMapType(K, *Cell);
+    const CacheMap = KeyPtrMapType(K, Cell);
     const LoadFn = BatchLoadFn(K, V);
 
     return struct {
@@ -243,9 +254,9 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
                 cache_key_fn: options.cache_key_fn,
                 batch_schedule_fn: options.batch_schedule_fn,
                 cache_map: .{},
-                batches: .{},
+                batches: .empty,
                 current_batch: null,
-                all_cells: .{},
+                all_cells: .empty,
                 name: getValidName(K, options),
                 stats: LoaderStats {},
             };
@@ -340,7 +351,7 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
         /// Unlike throwing on the first failure, every entry resolves to either a
         /// value or a per-key error when `dispatch()` runs.
         pub fn loadMany(*_, keys: []const K): ![]*Cell {
-            let cells = try _.allocator.alloc(*Cell, keys.len);
+            let cells = try allocPtrSlice(Cell, _.allocator, keys.len);
             errdefer _.allocator.free(cells);
             for (i of 0..keys.len) {
                 cells[i] = try _.load(keys[i]);
@@ -426,7 +437,7 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
             _.stats.keys_loaded += batch.keys.items.len;
 
             const ResList = std.ArrayListUnmanaged(LoadResult(V));
-            let results = ResList {};
+            let results: ResList = .empty;
             defer results.deinit(_.allocator);
 
             _.batch_load_fn(_.allocator, batch.keys.items, &results, _.ctx) catch {

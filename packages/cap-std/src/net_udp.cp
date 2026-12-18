@@ -5,7 +5,24 @@ import {
     SocketAddr,
     mapZigFsError,
 } from "cap-primitives";
-import { fromZigNetAddr, toZigNetAddr } from "./net_tcp.cp";
+import {
+    PosixAddr,
+    fromZigNetAddr,
+    toZigNetAddr,
+    posixClose,
+    posixSocket,
+    posixBind,
+    posixConnect,
+    posixGetSockName,
+    posixGetPeerName,
+    posixSend,
+    posixSendTo,
+    posixRecv,
+    posixRecvFrom,
+    posixSetSockOpt,
+    posixSetNonblocking,
+    posixDup,
+} from "./net_tcp.cp";
 
 /// Result of `UdpSocket.recvFrom` or `peekFrom`.
 pub struct UdpRecvResult {
@@ -24,34 +41,34 @@ pub struct UdpSocket {
     /// Bind a UDP socket on a pre-authorized `SocketAddr` (called through `CapPool.bindUdpSocket`).
     pub static fn bindAuthorized(addr: SocketAddr): UdpSocket! {
         const zig_addr = toZigNetAddr(addr);
-        const sock_fd = std.posix.socket(
+        const sock_fd = try posixSocket(
             zig_addr.any.family,
             std.posix.SOCK.DGRAM | std.posix.SOCK.CLOEXEC,
             std.posix.IPPROTO.UDP,
-        ) catch |e| return mapZigFsError(e);
-        errdefer std.posix.close(sock_fd);
+        );
+        errdefer posixClose(sock_fd);
 
-        std.posix.bind(sock_fd, &zig_addr.any, zig_addr.getOsSockLen()) catch |e| return mapZigFsError(e);
+        try posixBind(sock_fd, &zig_addr.any, zig_addr.getOsSockLen());
         return .{ .fd = sock_fd, .owned = true };
     }
 
     /// Create an unbound UDP socket and connect it to a pre-authorized `SocketAddr`.
     pub static fn connectAuthorized(addr: SocketAddr): UdpSocket! {
         const zig_addr = toZigNetAddr(addr);
-        const sock_fd = std.posix.socket(
+        const sock_fd = try posixSocket(
             zig_addr.any.family,
             std.posix.SOCK.DGRAM | std.posix.SOCK.CLOEXEC,
             std.posix.IPPROTO.UDP,
-        ) catch |e| return mapZigFsError(e);
-        errdefer std.posix.close(sock_fd);
+        );
+        errdefer posixClose(sock_fd);
 
-        std.posix.connect(sock_fd, &zig_addr.any, zig_addr.getOsSockLen()) catch |e| return mapZigFsError(e);
+        try posixConnect(sock_fd, &zig_addr.any, zig_addr.getOsSockLen());
         return .{ .fd = sock_fd, .owned = true, .connected = true };
     }
 
     pub fn close(*_) {
         if (_.owned) {
-            std.posix.close(_.fd);
+            posixClose(_.fd);
             _.owned = false;
         }
     }
@@ -61,36 +78,36 @@ pub struct UdpSocket {
     }
 
     pub fn localAddr(): SocketAddr! {
-        let sa: std.net.Address = undefined;
-        let len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        std.posix.getsockname(_.fd, &sa.any, &len) catch |e| return mapZigFsError(e);
+        let sa: PosixAddr = std.mem.zeroes(PosixAddr);
+        let len: std.posix.socklen_t = @sizeOf(PosixAddr);
+        try posixGetSockName(_.fd, &sa.any, &len);
         return fromZigNetAddr(sa);
     }
 
     pub fn peerAddr(): SocketAddr! {
-        let sa: std.net.Address = undefined;
-        let len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        std.posix.getpeername(_.fd, &sa.any, &len) catch |e| return mapZigFsError(e);
+        let sa: PosixAddr = std.mem.zeroes(PosixAddr);
+        let len: std.posix.socklen_t = @sizeOf(PosixAddr);
+        try posixGetPeerName(_.fd, &sa.any, &len);
         return fromZigNetAddr(sa);
     }
 
     pub fn send(*_, data: []const u8): usize! {
-        return std.posix.send(_.fd, data, 0) catch |e| return mapZigFsError(e);
+        return posixSend(_.fd, data, 0);
     }
 
     pub fn sendToAuthorized(*_, data: []const u8, dest: SocketAddr): usize! {
         const zig_addr = toZigNetAddr(dest);
-        return std.posix.sendto(_.fd, data, 0, &zig_addr.any, zig_addr.getOsSockLen()) catch |e| return mapZigFsError(e);
+        return posixSendTo(_.fd, data, 0, &zig_addr.any, zig_addr.getOsSockLen());
     }
 
     pub fn recv(*_, buf: []u8): usize! {
-        return std.posix.recv(_.fd, buf, 0) catch |e| return mapZigFsError(e);
+        return posixRecv(_.fd, buf, 0);
     }
 
     pub fn recvFrom(*_, buf: []u8): UdpRecvResult! {
-        let peer_sa: std.net.Address = undefined;
-        let peer_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        const n = std.posix.recvfrom(_.fd, buf, 0, &peer_sa.any, &peer_len) catch |e| return mapZigFsError(e);
+        let peer_sa: PosixAddr = std.mem.zeroes(PosixAddr);
+        let peer_len: std.posix.socklen_t = @sizeOf(PosixAddr);
+        const n = try posixRecvFrom(_.fd, buf, 0, &peer_sa.any, &peer_len);
         return .{
             .bytes_read = n,
             .peer = fromZigNetAddr(peer_sa),
@@ -98,13 +115,13 @@ pub struct UdpSocket {
     }
 
     pub fn peek(buf: []u8): usize! {
-        return std.posix.recv(_.fd, buf, std.posix.MSG.PEEK) catch |e| return mapZigFsError(e);
+        return posixRecv(_.fd, buf, std.posix.MSG.PEEK);
     }
 
     pub fn peekFrom(buf: []u8): UdpRecvResult! {
-        let peer_sa: std.net.Address = undefined;
-        let peer_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        const n = std.posix.recvfrom(_.fd, buf, std.posix.MSG.PEEK, &peer_sa.any, &peer_len) catch |e| return mapZigFsError(e);
+        let peer_sa: PosixAddr = std.mem.zeroes(PosixAddr);
+        let peer_len: std.posix.socklen_t = @sizeOf(PosixAddr);
+        const n = try posixRecvFrom(_.fd, buf, std.posix.MSG.PEEK, &peer_sa.any, &peer_len);
         return .{
             .bytes_read = n,
             .peer = fromZigNetAddr(peer_sa),
@@ -113,12 +130,12 @@ pub struct UdpSocket {
 
     pub fn setBroadcast(*_, enable: bool): void! {
         const val: c_int = if (enable) 1 else 0;
-        std.posix.setsockopt(
+        try posixSetSockOpt(
             _.fd,
             std.posix.SOL.SOCKET,
             std.posix.SO.BROADCAST,
             std.mem.asBytes(&val),
-        ) catch |e| return mapZigFsError(e);
+        );
         _.broadcast_cached = enable;
     }
 
@@ -127,15 +144,12 @@ pub struct UdpSocket {
     }
 
     pub fn setNonblocking(*_, nonblocking: bool): void! {
-        const cur = std.posix.fcntl(_.fd, std.posix.F.GETFL, 0) catch |e| return mapZigFsError(e);
-        const o_nonblock: usize = 0o4000;
-        const next = if (nonblocking) (cur | o_nonblock) else (cur & (~o_nonblock));
-        * = std.posix.fcntl(_.fd, std.posix.F.SETFL, next) catch |e| return mapZigFsError(e);
+        try posixSetNonblocking(_.fd, nonblocking);
         _.nonblocking_cached = nonblocking;
     }
 
     pub fn tryClone(): UdpSocket! {
-        const dup_fd = std.posix.dup(_.fd) catch |e| return mapZigFsError(e);
+        const dup_fd = try posixDup(_.fd);
         return .{
             .fd = dup_fd,
             .owned = true,

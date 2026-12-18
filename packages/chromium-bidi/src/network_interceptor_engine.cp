@@ -13,7 +13,7 @@ import { BidiException } from "./protocol_errors.cp";
 /// Scoped extra HTTP headers entry (`network.setExtraHeaders`).
 pub struct ScopedExtraHeaders {
     pub scopeKey: string = "global"; // "global" | "uc:<id>" | "ctx:<id>"
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .{},
+    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.headers.deinit(alloc);
@@ -21,11 +21,11 @@ pub struct ScopedExtraHeaders {
 }
 
 /// Manages `network.setExtraHeaders` across global, userContext, and browsingContext scopes.
-pub class ExtraHeadersRegistry {
+pub struct ExtraHeadersRegistry {
     pub scopes: std.ArrayListUnmanaged(ScopedExtraHeaders);
 
     pub static fn init(): ExtraHeadersRegistry {
-        return ExtraHeadersRegistry{ scopes: .{} };
+        return ExtraHeadersRegistry{ scopes: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -104,11 +104,11 @@ pub struct RedirectHop {
 }
 
 /// Tracks redirect chains across `Network.requestWillBeSent` events (`NetworkRequest.js`).
-pub class RedirectChainTracker {
+pub struct RedirectChainTracker {
     pub hops: std.ArrayListUnmanaged(RedirectHop);
 
     pub static fn init(): RedirectChainTracker {
-        return RedirectChainTracker{ hops: .{} };
+        return RedirectChainTracker{ hops: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

@@ -46,7 +46,7 @@ pub union(enum) FormatArg {
 }
 
 /// Format template parsing error set.
-pub enum FormatError {
+pub error FormatError {
     UnmatchedBrace,
     InvalidFormatSpec,
     ArgumentIndexOutOfBounds,

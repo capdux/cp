@@ -296,7 +296,7 @@ pub struct CLruCache<K, V> {
             alloc: alloc,
             lookup: IndexHashTable.new(alloc),
             storage: FixedSizeList<CLruNode<K, V> >.new(alloc, cap.get()),
-            weight_fn: zeroWeightFn(K, V),
+            weight_fn: ZeroWeightScale(K, V).weight,
             is_zero_weight: true,
             hash_fn: DefaultKeyOps<K>.hash,
             eql_fn: DefaultKeyOps<K>.eql,
@@ -319,7 +319,7 @@ pub struct CLruCache<K, V> {
             alloc: alloc,
             lookup: table,
             storage: list,
-            weight_fn: zeroWeightFn(K, V),
+            weight_fn: ZeroWeightScale(K, V).weight,
             is_zero_weight: true,
             hash_fn: DefaultKeyOps<K>.hash,
             eql_fn: DefaultKeyOps<K>.eql,
@@ -338,7 +338,7 @@ pub struct CLruCache<K, V> {
             alloc: alloc,
             lookup: IndexHashTable.new(alloc),
             storage: FixedSizeList<CLruNode<K, V> >.new(alloc, cap.get()),
-            weight_fn: zeroWeightFn(K, V),
+            weight_fn: ZeroWeightScale(K, V).weight,
             is_zero_weight: true,
             hash_fn: h_fn,
             eql_fn: e_fn,
@@ -781,7 +781,7 @@ pub struct CLruCache<K, V> {
     }
 
     /// Returns an immutable double-ended iterator over `EntryRef<K, V>` in MRU-to-LRU order.
-    pub fn iter(): CLruCacheIter<K, V> {
+    pub fn iter(*_): CLruCacheIter<K, V> {
         return CLruCacheIter<K, V> { inner: _.storage.iter() };
     }
 

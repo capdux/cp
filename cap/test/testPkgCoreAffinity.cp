@@ -18,7 +18,7 @@ import {
 
 test("core-affinity: getCoreIds & getAffinityMask on Linux", () => {
     const alloc = std.testing.allocator;
-    expectEqual(activeBackend(), .linux);
+    expect(activeBackend() == .linux).toBe(true);
 
     const mask_opt = getAffinityMask();
     expect(mask_opt != null).toBe(true);

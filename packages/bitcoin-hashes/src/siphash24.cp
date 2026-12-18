@@ -134,7 +134,7 @@ pub struct SipHash24Engine {
 
     /// Finalizes the SipHash-2-4 digest without mutating this engine.
     pub fn finalize(): SipHash24 {
-        let st = _.*;
+        let st = SipHash24Engine { v0: _.v0, v1: _.v1, v2: _.v2, v3: _.v3, buf: _.buf, buf_len: _.buf_len, total_len: _.total_len };
         let b: u64 = (@as(u64, st.total_len & 0xff)) << 56;
         for (i of 0..st.buf_len) {
             const shift: u6 = @intCast(i * 8);

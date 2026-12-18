@@ -22,7 +22,8 @@ pub struct TempNameGenerator {
     }
 
     pub static fn fromClock(): TempNameGenerator {
-        const ns: u64 = @truncate(@as(u128, @bitCast(std.time.nanoTimestamp())));
+        const ns_i128: i128 = std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).nanoseconds;
+        const ns: u64 = @truncate(@as(u128, @bitCast(ns_i128)));
         return TempNameGenerator.init(ns ^ 0xA5A5_5A5A_1234_5678);
     }
 

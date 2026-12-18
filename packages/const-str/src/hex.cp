@@ -8,7 +8,7 @@ const HEX_UPPER: []const u8 = "0123456789ABCDEF";
 const B64_ALPHABET: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// Encoding/decoding errors for hex and C-string utilities.
-pub enum CodecError {
+pub error CodecError {
     OddLength,
     InvalidHexDigit,
     InteriorNul,

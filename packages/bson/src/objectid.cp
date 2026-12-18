@@ -32,7 +32,9 @@ pub struct ObjectId {
     pub static fn generate(time: u32?): ObjectId {
         ensureProcessUnique();
         const ts: u32 = time orelse blk: {
-            const now_s = std.time.timestamp();
+            let ts: std.c.timespec = undefined;
+            * = std.c.clock_gettime(.REALTIME, &ts);
+            const now_s: i64 = @intCast(ts.sec);
             break :blk if (now_s >= 0) @as(u32, @intCast(now_s)) else 0;
         };
         const inc = nextInc();

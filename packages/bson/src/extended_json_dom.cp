@@ -32,7 +32,7 @@ pub fn stringifyEjsonPretty(alloc: std.mem.Allocator, doc: BSONDocument, opts: E
     if (indent == 0) return compact;
     defer alloc.free(compact);
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let depth: usize = 0;
     let in_str = false;

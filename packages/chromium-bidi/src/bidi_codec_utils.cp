@@ -22,7 +22,7 @@ pub struct BidiBytesValue {
 
     /// Format as BiDi JSON `{"type":"string"|"base64","value":"..."}`.
     pub fn formatJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, if (_.kind == BytesValueType.Base64) "{\"type\":\"base64\",\"value\":" else "{\"type\":\"string\",\"value\":");
         try appendJsonQuoted(alloc, &out, _.value);
@@ -45,7 +45,7 @@ pub fn encodeRawBytesToBidiJson(alloc: std.mem.Allocator, raw: []const u8): []u8
 
 /// Unescape a JSON string body (handling `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`).
 pub fn unescapeJsonString(alloc: std.mem.Allocator, raw: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < raw.len) {

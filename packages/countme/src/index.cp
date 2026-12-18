@@ -147,7 +147,7 @@ pub struct AllCounts {
 
     /// Format the table matching upstream `fmt::Display for AllCounts`.
     pub fn toString(alloc: std.mem.Allocator) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         if (_.entries.len == 0) {

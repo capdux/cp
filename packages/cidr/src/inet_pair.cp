@@ -227,35 +227,35 @@ pub const IpInetPair = union(enum) {
     }
 
     pub fn family() -> Family {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => Family.Ipv4,
             .V6 => Family.Ipv6,
         };
     }
 
     pub fn first() -> IpInet {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |p| IpInet { .V4 = p.first() },
             .V6 => |p| IpInet { .V6 = p.first() },
         };
     }
 
     pub fn second() -> IpInet {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |p| IpInet { .V4 = p.second() },
             .V6 => |p| IpInet { .V6 = p.second() },
         };
     }
 
     pub fn network() -> IpCidr {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |p| IpCidr { .V4 = p.network() },
             .V6 => |p| IpCidr { .V6 = p.network() },
         };
     }
 
     pub fn networkLength() -> u8 {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |p| p.networkLength(),
             .V6 => |p| p.networkLength(),
         };
@@ -266,7 +266,7 @@ pub const IpInetPair = union(enum) {
     }
 
     pub fn eql(other: IpInetPair) -> bool {
-        return switch (_.*) {
+        return switch (_) {
             .V4 => |a| switch (other) {
                 .V4 => |b| a.eql(b),
                 .V6 => false,

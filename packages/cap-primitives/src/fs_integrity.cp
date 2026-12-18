@@ -62,7 +62,7 @@ pub struct DirSnapshot {
     pub static fn init(allocator: std.mem.Allocator): DirSnapshot {
         return .{
             .allocator = allocator,
-            .entries = .{},
+            .entries = .empty,
         };
     }
 
@@ -100,7 +100,7 @@ pub struct DirSnapshot {
         let snap = DirSnapshot.init(allocator);
         errdefer snap.deinit();
 
-        let stack: std.ArrayListUnmanaged([]u8) = .{};
+        let stack: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
             let i: usize = 0;
             while (i < stack.items.len) {
@@ -181,7 +181,7 @@ pub struct DirDiff {
     pub static fn init(allocator: std.mem.Allocator): DirDiff {
         return .{
             .allocator = allocator,
-            .items = .{},
+            .items = .empty,
         };
     }
 

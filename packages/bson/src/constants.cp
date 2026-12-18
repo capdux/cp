@@ -107,11 +107,11 @@ pub const BSONType = enum(u8) {
     }
 
     pub fn toByte(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     pub fn name(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .double => "double",
             .string => "string",
             .object => "object",
@@ -138,7 +138,7 @@ pub const BSONType = enum(u8) {
 
     /// Return true if this BSON type has a fixed wire size (excluding key).
     pub fn fixedByteSize(): usize? {
-        return switch (_.*) {
+        return switch (_) {
             .double, .date, .timestamp, .long => 8,
             .int => 4,
             .bool_type => 1,

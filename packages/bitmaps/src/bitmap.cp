@@ -311,7 +311,7 @@ pub struct BitmapIter {
         if (result != null) {
             const idx = result.?;
             if (_.tail != null) {
-                if (_.tail.? < idx) {
+                if (_.tail.? <= idx) {
                     _.head = _.data.size + 1;
                     _.tail = null;
                     return null;
@@ -344,7 +344,7 @@ pub struct BitmapIter {
         if (result != null) {
             const idx = result.?;
             if (_.head != null) {
-                if (_.head.? > idx) {
+                if (_.head.? >= idx) {
                     _.head = _.data.size + 1;
                     _.tail = null;
                     return null;

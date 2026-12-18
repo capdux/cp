@@ -1,7 +1,7 @@
 // packages/bon/src/cfg_eval.cp — Conditional compilation predicate evaluation
 // Ported 1:1 from crates.io/bon@3.10.3 (src/__/cfg_eval.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Key-value configuration predicate (e.g. `feature = "std"`, `target_os = "linux"`).
 pub struct CfgPair {
@@ -11,13 +11,13 @@ pub struct CfgPair {
 
 /// Environment holding active cfg flags and key-value pairs for `cfg_eval`.
 pub struct CfgContext {
-    pub flags: Vec<string>;
-    pub pairs: Vec<CfgPair>;
+    pub flags: CpVec<string>;
+    pub pairs: CpVec<CfgPair>;
 
     pub static fn new(): CfgContext {
         return CfgContext {
-            flags: Vec<string>.new(),
-            pairs: Vec<CfgPair>.new(),
+            flags: CpVec<string>.new(),
+            pairs: CpVec<CfgPair>.new(),
         };
     }
 

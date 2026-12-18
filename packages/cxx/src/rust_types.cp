@@ -1,7 +1,7 @@
 // packages/cxx/src/rust_types.cp — C++-visible RustSlice, RustStr, RustString, RustVec, and FFI ABI layout descriptors
 // Ported 1:1 from crates.io/cxx@1.0.206 (src/rust_{slice,str,string,vec,type}.rs, src/symbols/rust_*.rs, src/function.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { isValidUtf8 as checkValidUtf8, cxxHashBytes, compareBytes } from "./lossy.cp";
 
 /// ABI-compatible view of a Rust `&[T]` slice exported to C++ (`rust::Slice<T>`, mirrors `src/rust_slice.rs`).
@@ -89,14 +89,14 @@ pub struct RustStr {
 
 /// Owned UTF-8 Rust `String` bridged across C++ FFI (`rust::String`, mirrors `src/rust_string.rs` + `symbols/rust_string.rs`).
 pub struct RustString {
-    pub buf: Vec<u8>;
+    pub buf: CpVec<u8>;
 
     pub static fn new(): RustString {
-        return RustString { buf: Vec<u8>.new() };
+        return RustString { buf: CpVec<u8>.new() };
     }
 
     pub static fn fromStr(s: string): RustString {
-        let v = Vec<u8>.withCapacity(s.len);
+        let v = CpVec<u8>.withCapacity(s.len);
         let i: usize = 0;
         while (i < s.len) {
             v.push(s[i]);
@@ -107,7 +107,7 @@ pub struct RustString {
 
     /// Lossily constructs a `RustString` from potentially non-UTF-8 bytes (mirrors `cxxbridge1$string$init`).
     pub static fn fromLossyBytes(bytes: []const u8): RustString {
-        let v = Vec<u8>.withCapacity(bytes.len);
+        let v = CpVec<u8>.withCapacity(bytes.len);
         let i: usize = 0;
         while (i < bytes.len) {
             const b = bytes[i];
@@ -162,14 +162,14 @@ pub struct RustString {
 
 /// Owned Rust `Vec<T>` bridged across C++ FFI (`rust::Vec<T>`, mirrors `src/rust_vec.rs` + `symbols/rust_vec.rs`).
 pub struct RustVec<T> {
-    pub items: Vec<T>;
+    pub items: CpVec<T>;
 
     pub static fn new(): RustVec<T> {
-        return RustVec<T> { items: Vec<T>.new() };
+        return RustVec<T> { items: CpVec<T>.new() };
     }
 
     pub static fn withCapacity(cap: usize): RustVec<T> {
-        return RustVec<T> { items: Vec<T>.withCapacity(cap) };
+        return RustVec<T> { items: CpVec<T>.withCapacity(cap) };
     }
 
     pub fn deinit(*_) {

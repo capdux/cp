@@ -108,11 +108,11 @@ pub struct AuthChallengeInfo {
 }
 
 /// Case-insensitive HTTP header bag with wire byte-size computation (`computeHeadersSize` in `NetworkUtils.js`).
-pub class HeaderBag {
+pub struct HeaderBag {
     pub items: std.ArrayListUnmanaged(NetworkHeader);
 
     pub static fn init(): HeaderBag {
-        return HeaderBag{ items: .{} };
+        return HeaderBag{ items: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -181,7 +181,7 @@ pub class HeaderBag {
 
 /// Parse HTTP `Cookie: a=1; b=2` request header into name-value pairs (`NetworkUtils.js` `parseCookieHeader`).
 pub fn parseCookieRequestHeader(alloc: std.mem.Allocator, cookieHeader: string): std.ArrayListUnmanaged(NetworkHeader)! {
-    let out: std.ArrayListUnmanaged(NetworkHeader) = .{};
+    let out: std.ArrayListUnmanaged(NetworkHeader) = .empty;
     errdefer out.deinit(alloc);
     if (cookieHeader.len == 0) return out;
 
@@ -211,7 +211,7 @@ pub enum RequestFsmPhase {
 }
 
 /// Full per-request CDP-to-BiDi correlation & event state machine (`NetworkRequest.js`).
-pub class NetworkRequestFsm {
+pub struct NetworkRequestFsm {
     pub requestId: string;
     pub fetchId: string;
     pub contextId: string;
@@ -264,8 +264,8 @@ pub class NetworkRequestFsm {
             authChallenge: null,
             requestHeaders: HeaderBag.init(),
             responseHeaders: HeaderBag.init(),
-            emittedEvents: .{},
-            matchedIntercepts: .{},
+            emittedEvents: .empty,
+            matchedIntercepts: .empty,
             errorText: "",
         };
     }

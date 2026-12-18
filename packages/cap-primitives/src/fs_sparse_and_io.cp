@@ -113,7 +113,7 @@ pub struct MemoryCursor {
     pub static fn init(allocator: std.mem.Allocator): MemoryCursor {
         return .{
             .allocator = allocator,
-            .data = .{},
+            .data = .empty,
             .pos = 0,
         };
     }
@@ -211,7 +211,7 @@ pub fn scanSparseRegions(
     bytes: []const u8,
     min_hole_len: usize,
 ): std.ArrayListUnmanaged(SparseRegion)! {
-    let out: std.ArrayListUnmanaged(SparseRegion) = .{};
+    let out: std.ArrayListUnmanaged(SparseRegion) = .empty;
     errdefer out.deinit(allocator);
 
     const threshold = if (min_hole_len == 0) 64 else min_hole_len;

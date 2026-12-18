@@ -80,21 +80,28 @@ test("2. bplist-parser — decode dict with null, bool, int, real, date, data, a
 
     // #0: Dict (0xD6) + 6 key refs (1..6) + 6 val refs (7..12)
     offsets[0] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[13]u8 { 0xD6, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 });
+    const _b_1: [13]u8 = [ 0xD6, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ];
+    try buf.appendSlice(allocator, &_b_1);
 
     // #1..#6: ASCII keys
     offsets[1] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[5]u8 { 0x54, 'f', 'l', 'a', 'g' });
+    const _b_2: [5]u8 = [ 0x54, 'f', 'l', 'a', 'g' ];
+    try buf.appendSlice(allocator, &_b_2);
     offsets[2] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[4]u8 { 0x53, 'n', 'u', 'm' });
+    const _b_3: [4]u8 = [ 0x53, 'n', 'u', 'm' ];
+    try buf.appendSlice(allocator, &_b_3);
     offsets[3] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[3]u8 { 0x52, 'p', 'i' });
+    const _b_4: [3]u8 = [ 0x52, 'p', 'i' ];
+    try buf.appendSlice(allocator, &_b_4);
     offsets[4] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[5]u8 { 0x54, 'w', 'h', 'e', 'n' });
+    const _b_5: [5]u8 = [ 0x54, 'w', 'h', 'e', 'n' ];
+    try buf.appendSlice(allocator, &_b_5);
     offsets[5] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[4]u8 { 0x53, 'r', 'a', 'w' });
+    const _b_6: [4]u8 = [ 0x53, 'r', 'a', 'w' ];
+    try buf.appendSlice(allocator, &_b_6);
     offsets[6] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[4]u8 { 0x53, 'a', 'r', 'r' });
+    const _b_7: [4]u8 = [ 0x53, 'a', 'r', 'r' ];
+    try buf.appendSlice(allocator, &_b_7);
 
     // #7: Bool true (0x09)
     offsets[7] = @intCast(buf.items.len);
@@ -125,11 +132,13 @@ test("2. bplist-parser — decode dict with null, bool, int, real, date, data, a
 
     // #11: Data [0xDE, 0xAD] (0x42, 0xDE, 0xAD)
     offsets[11] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[3]u8 { 0x42, 0xDE, 0xAD });
+    const _b_8: [3]u8 = [ 0x42, 0xDE, 0xAD ];
+    try buf.appendSlice(allocator, &_b_8);
 
     // #12: Array of 3 refs: #13, #14, #15 (0xA3, 13, 14, 15)
     offsets[12] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[4]u8 { 0xA3, 13, 14, 15 });
+    const _b_9: [4]u8 = [ 0xA3, 13, 14, 15 ];
+    try buf.appendSlice(allocator, &_b_9);
 
     // #13: Null (0x00)
     offsets[13] = @intCast(buf.items.len);
@@ -137,11 +146,13 @@ test("2. bplist-parser — decode dict with null, bool, int, real, date, data, a
 
     // #14: UID 7 (0x80, 0x07)
     offsets[14] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[2]u8 { 0x80, 0x07 });
+    const _b_10: [2]u8 = [ 0x80, 0x07 ];
+    try buf.appendSlice(allocator, &_b_10);
 
     // #15: UTF-16BE string "OK" (0x62, 0x00, 'O', 0x00, 'K')
     offsets[15] = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[5]u8 { 0x62, 0x00, 'O', 0x00, 'K' });
+    const _b_11: [5]u8 = [ 0x62, 0x00, 'O', 0x00, 'K' ];
+    try buf.appendSlice(allocator, &_b_11);
 
     const offset_table_offset: u64 = @intCast(buf.items.len);
     try buf.appendSlice(allocator, &offsets);
@@ -174,7 +185,7 @@ test("2. bplist-parser — decode dict with null, bool, int, real, date, data, a
     expect(v_arr != null).toBe(true);
     const items = v_arr.?.Array;
     expect(items.len == 3).toBe(true);
-    expect(items[0] == PlistValue.Null).toBe(true);
+    expect(std.meta.activeTag(items[0]) == .Null).toBe(true);
     expect(items[1].Uid.id == 7).toBe(true);
     expect(std.mem.eql(u8, items[2].String, "OK")).toBe(true);
 
@@ -199,7 +210,8 @@ test("3. bplist-parser — extended length strings, circular reference & limit g
     defer buf.deinit(allocator);
     try buf.appendSlice(allocator, "bplist00");
     const obj0_off: u8 = @intCast(buf.items.len);
-    try buf.appendSlice(allocator, &[3]u8 { 0x5F, 0x10, 16 });
+    const _b_12: [3]u8 = [ 0x5F, 0x10, 16 ];
+    try buf.appendSlice(allocator, &_b_12);
     try buf.appendSlice(allocator, "aaaaaaaaaaaaaaaa");
     const ot_off: u64 = @intCast(buf.items.len);
     try buf.append(allocator, obj0_off);
@@ -220,7 +232,8 @@ test("3. bplist-parser — extended length strings, circular reference & limit g
     defer cyc.deinit(allocator);
     try cyc.appendSlice(allocator, "bplist00");
     const c_off: u8 = @intCast(cyc.items.len);
-    try cyc.appendSlice(allocator, &[2]u8 { 0xA1, 0x00 });
+    const _b_13: [2]u8 = [ 0xA1, 0x00 ];
+    try cyc.appendSlice(allocator, &_b_13);
     const c_ot: u64 = @intCast(cyc.items.len);
     try cyc.append(allocator, c_off);
     try appendTrailer(&cyc, allocator, 1, 1, 1, 0, c_ot);

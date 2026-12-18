@@ -140,12 +140,12 @@ pub struct Sha512Hash {
 
 /// Streaming SHA-512/256 hash engine (`bitcoin_hashes::sha512_256::HashEngine`).
 pub struct Sha512_256Engine {
-    inner: std.crypto.hash.sha2.Sha512256,
+    inner: std.crypto.hash.sha2.Sha512_256,
     total_bytes: u64,
 
     pub static fn init(): Sha512_256Engine {
         return Sha512_256Engine{
-            .inner = std.crypto.hash.sha2.Sha512256.init(.{}),
+            .inner = std.crypto.hash.sha2.Sha512_256.init(.{}),
             .total_bytes = 0,
         };
     }
@@ -167,7 +167,7 @@ pub struct Sha512_256Engine {
     }
 
     pub fn reset(*_) {
-        _.inner = std.crypto.hash.sha2.Sha512256.init(.{});
+        _.inner = std.crypto.hash.sha2.Sha512_256.init(.{});
         _.total_bytes = 0;
     }
 }

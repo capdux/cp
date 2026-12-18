@@ -24,7 +24,7 @@ pub fn AsyncBufWriter(comptime W: type): type {
         }
 
         /// Create a new `AsyncBufWriter` with a specific initial buffer capacity and flush threshold.
-        pub static fn withCapacity(allocator: std.mem.Allocator, inner: W, cap: usize): GenError!Self {
+        pub static fn withCapacity(allocator: std.mem.Allocator, inner: W, cap: usize): !Self {
             let buf: std.ArrayList(u8) = .empty;
             buf.ensureTotalCapacity(allocator, cap) catch return GenError.OutOfMemory;
             return Self {
@@ -66,7 +66,7 @@ pub fn AsyncBufWriter(comptime W: type): type {
         }
 
         /// Write bytes into the staging buffer. Automatically flushes if the threshold is reached.
-        pub fn write(*_, data: []const u8): GenError!usize {
+        pub fn write(*_, data: []const u8): !usize {
             _.buf.appendSlice(_.allocator, data) catch return GenError.OutOfMemory;
             if (_.buf.items.len >= _.flush_threshold) {
                 try _.flush();
@@ -75,12 +75,12 @@ pub fn AsyncBufWriter(comptime W: type): type {
         }
 
         /// Write all bytes into the staging buffer.
-        pub fn writeAll(*_, data: []const u8): GenError!void {
+        pub fn writeAll(*_, data: []const u8): !void {
             * = try _.write(data);
         }
 
         /// Flush all buffered bytes to the underlying writer and clear the staging buffer.
-        pub fn flush(*_): GenError!void {
+        pub fn flush(*_): !void {
             if (_.buf.items.len == 0) {
                 try _.inner.flush();
                 return;
@@ -96,7 +96,7 @@ pub fn AsyncBufWriter(comptime W: type): type {
         }
 
         /// Flush any remaining bytes, release the staging buffer, and return the inner writer.
-        pub fn intoInner(*_): GenError!W {
+        pub fn intoInner(*_): !W {
             try _.flush();
             _.buf.deinit(_.allocator);
             _.buf = .empty;

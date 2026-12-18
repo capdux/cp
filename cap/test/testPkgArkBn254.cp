@@ -106,8 +106,8 @@ test("ark-bn254: G1, G2 generators, GLV endomorphism, fast G2 subgroup check & p
     expect(q_prep.isZero()).toBe(false);
     expect(q_prep.numCoeffs() > 60).toBe(true);
 
-    let ps = [p_prep];
-    let qs = [q_prep];
+    let ps: [1]BnG1Prepared = [p_prep];
+    let qs: [1]BnG2Prepared = [q_prep];
     let ml = try bnMultiMillerLoopPrepared(alloc, &bn_cfg, ps[0..1], qs[0..1]);
     expect(ml.val.isZero()).toBe(false);
 

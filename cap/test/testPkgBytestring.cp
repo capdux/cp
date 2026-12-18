@@ -1,7 +1,7 @@
 // Tests for bytestring (crates.io/bytestring@1.6.1)
 const std = @import("std");
 import { test, expect } from "cap:test";
-import { Bytes, BytesMut, Ordering } from "bytes";
+import { Bytes, BytesMut, Ordering } from "../../packages/bytes/src/index.cp";
 import {
     ByteString,
     RangeBounds,
@@ -19,9 +19,9 @@ test("bytestring: constructors, len, isEmpty, asStr, equality, ordering", () => 
     expect(hello.len() == 5).toBe(true);
     expect(!hello.isEmpty()).toBe(true);
     expect(hello.eqlStr("hello")).toBe(true);
-    expect(hello.startsWith("hel")).toBe(true);
-    expect(hello.endsWith("llo")).toBe(true);
-    expect(hello.contains("ell")).toBe(true);
+    expect(ByteString.startsWith(hello, "hel")).toBe(true);
+    expect(ByteString.endsWith(hello, "llo")).toBe(true);
+    expect(ByteString.contains(hello, "ell")).toBe(true);
 
     const world = try ByteString.fromStr("world");
     expect(hello.cmp(world) == Ordering.Less).toBe(true);

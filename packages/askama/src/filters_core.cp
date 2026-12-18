@@ -1,14 +1,14 @@
 // askama/src/filters_core.cp — Core template filters: truncate, join, center, pluralize, wordcount, linebreaks, default, unique, reject.
 // Ported 1:1 from crates.io/askama@0.16.1 (`src/filters/core.rs`, `src/filters/default.rs`, `src/filters/std.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { appendStr, strEq, isAsciiWhitespace } from "./error.cp";
 
 // ============================================================================
 // truncate
 // ============================================================================
 
-pub fn truncateInto(out: *Vec<u8>, s: []const u8, max_chars: usize, ellipsis: []const u8) {
+pub fn truncateInto(out: *CpVec<u8>, s: []const u8, max_chars: usize, ellipsis: []const u8) {
     let count: usize = 0;
     let i: usize = 0;
     let cut_byte: usize = 0;
@@ -44,14 +44,14 @@ pub fn truncateInto(out: *Vec<u8>, s: []const u8, max_chars: usize, ellipsis: []
     appendStr(out, ellipsis);
 }
 
-pub fn truncate(s: []const u8, max_chars: usize): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn truncate(s: []const u8, max_chars: usize): CpVec<u8> {
+    let out = CpVec<u8>.new();
     truncateInto(*out, s, max_chars, "...");
     return out;
 }
 
-pub fn truncateWith(s: []const u8, max_chars: usize, ellipsis: []const u8): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn truncateWith(s: []const u8, max_chars: usize, ellipsis: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.new();
     truncateInto(*out, s, max_chars, ellipsis);
     return out;
 }
@@ -60,7 +60,7 @@ pub fn truncateWith(s: []const u8, max_chars: usize, ellipsis: []const u8): Vec<
 // join
 // ============================================================================
 
-pub fn joinInto(out: *Vec<u8>, items: []const []const u8, sep: []const u8) {
+pub fn joinInto(out: *CpVec<u8>, items: []const []const u8, sep: []const u8) {
     let i: usize = 0;
     while (i < items.len) {
         if (i > 0) {
@@ -71,8 +71,8 @@ pub fn joinInto(out: *Vec<u8>, items: []const []const u8, sep: []const u8) {
     }
 }
 
-pub fn join(items: []const []const u8, sep: []const u8): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn join(items: []const []const u8, sep: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.new();
     joinInto(*out, items, sep);
     return out;
 }
@@ -93,7 +93,7 @@ pub fn utf8CharCount(s: []const u8): usize {
     return count;
 }
 
-pub fn centerInto(out: *Vec<u8>, s: []const u8, width: usize) {
+pub fn centerInto(out: *CpVec<u8>, s: []const u8, width: usize) {
     const clen = utf8CharCount(s);
     if (clen >= width) {
         appendStr(out, s);
@@ -115,8 +115,8 @@ pub fn centerInto(out: *Vec<u8>, s: []const u8, width: usize) {
     }
 }
 
-pub fn center(s: []const u8, width: usize): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn center(s: []const u8, width: usize): CpVec<u8> {
+    let out = CpVec<u8>.new();
     centerInto(*out, s, width);
     return out;
 }
@@ -162,7 +162,7 @@ pub fn wordcount(s: []const u8): usize {
 // linebreaks, linebreaksbr, paragraphbreaks
 // ============================================================================
 
-pub fn linebreaksbrInto(out: *Vec<u8>, s: []const u8) {
+pub fn linebreaksbrInto(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '\r' && i + 1 < s.len && s[i + 1] == '\n') {
@@ -178,13 +178,13 @@ pub fn linebreaksbrInto(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn linebreaksbr(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn linebreaksbr(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     linebreaksbrInto(*out, s);
     return out;
 }
 
-pub fn linebreaksInto(out: *Vec<u8>, s: []const u8) {
+pub fn linebreaksInto(out: *CpVec<u8>, s: []const u8) {
     appendStr(out, "<p>");
     let i: usize = 0;
     let nl_run: usize = 0;
@@ -211,13 +211,13 @@ pub fn linebreaksInto(out: *Vec<u8>, s: []const u8) {
     appendStr(out, "</p>");
 }
 
-pub fn linebreaks(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len + 7);
+pub fn linebreaks(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len + 7);
     linebreaksInto(*out, s);
     return out;
 }
 
-pub fn paragraphbreaksInto(out: *Vec<u8>, s: []const u8) {
+pub fn paragraphbreaksInto(out: *CpVec<u8>, s: []const u8) {
     appendStr(out, "<p>");
     let i: usize = 0;
     let nl_run: usize = 0;
@@ -244,8 +244,8 @@ pub fn paragraphbreaksInto(out: *Vec<u8>, s: []const u8) {
     appendStr(out, "</p>");
 }
 
-pub fn paragraphbreaks(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len + 7);
+pub fn paragraphbreaks(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len + 7);
     paragraphbreaksInto(*out, s);
     return out;
 }
@@ -277,14 +277,14 @@ pub fn assignedOrI64(val: i64, fallback: i64): i64 {
     return val;
 }
 
-pub fn uniqueStrs(items: []const []const u8): Vec<[]const u8> {
-    let out = Vec<[]const u8>.new();
+pub fn uniqueStrs(items: []const []const u8): CpVec<[]const u8> {
+    let out = CpVec<[]const u8>.new();
     let i: usize = 0;
     while (i < items.len) {
         let seen = false;
         let j: usize = 0;
         while (j < out.len) {
-            if (strEq(out.get(j), items[i])) {
+            if (strEq(out.at(j), items[i])) {
                 seen = true;
                 break;
             }
@@ -298,8 +298,8 @@ pub fn uniqueStrs(items: []const []const u8): Vec<[]const u8> {
     return out;
 }
 
-pub fn rejectStrs(items: []const []const u8, exclude: []const u8): Vec<[]const u8> {
-    let out = Vec<[]const u8>.new();
+pub fn rejectStrs(items: []const []const u8, exclude: []const u8): CpVec<[]const u8> {
+    let out = CpVec<[]const u8>.new();
     let i: usize = 0;
     while (i < items.len) {
         if (!strEq(items[i], exclude)) {

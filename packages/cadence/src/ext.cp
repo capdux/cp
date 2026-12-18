@@ -130,7 +130,7 @@ pub fn replayDatagram(datagram: []const u8, sink: MetricSink): CadenceError!usiz
     let emitted: usize = 0;
     let it = std.mem.splitScalar(u8, datagram, '\n');
     while (line := it.next()) {
-        const trimmed = std.mem.trimRight(u8, line, "\r");
+        const trimmed = std.mem.trimEnd(u8, line, "\r");
         if (trimmed.len == 0) continue;
         * = try sink.emit(trimmed);
         emitted += 1;
@@ -148,7 +148,7 @@ pub struct MetricBatch {
     pub static fn init(alloc: std.mem.Allocator): MetricBatch {
         return MetricBatch{
             .allocator = alloc,
-            .buf = .{},
+            .buf = .empty,
             .line_count = 0,
         };
     }

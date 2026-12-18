@@ -1,7 +1,7 @@
 // packages/cxx/src/bridge_codegen.cp — C++ header (.h) and source (.cc) bridge code generator
 // Emits standard C++11/17 cxxbridge1 headers and extern "C" thunks from a BridgeModule
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     BridgeModule,
     BridgeLang,
@@ -13,10 +13,10 @@ import {
 
 /// Growable text buffer for generated C++ header/source code.
 pub struct CppCodeBuf {
-    pub bytes: Vec<u8>;
+    pub bytes: CpVec<u8>;
 
     pub static fn new(): CppCodeBuf {
-        return CppCodeBuf { bytes: Vec<u8>.withCapacity(512) };
+        return CppCodeBuf { bytes: CpVec<u8>.withCapacity(512) };
     }
 
     pub fn deinit(*_) {
@@ -33,24 +33,26 @@ pub struct CppCodeBuf {
 
     pub fn pushLine(*_, s: string) {
         _.pushStr(s);
-        _.bytes.push(10);
+        _.bytes.push(@as(u8, 10));
     }
 
     pub fn pushI64(*_, value: i64) {
-        let v = value;
-        if (v < 0) {
-            _.bytes.push(45);
-            v = -v;
+        let uv: u64 = 0;
+        if (value < 0) {
+            _.bytes.push(@as(u8, 45));
+            uv = @intCast(-value);
+        } else {
+            uv = @intCast(value);
         }
-        if (v == 0) {
-            _.bytes.push(48);
+        if (uv == 0) {
+            _.bytes.push(@as(u8, 48));
             return;
         }
         let digits: [24]u8 = [0; 24];
         let count: usize = 0;
-        while (v > 0 && count < 24) {
-            digits[count] = (48 + (v % 10)) as u8;
-            v = v / 10;
+        while (uv > 0 && count < 24) {
+            digits[count] = @intCast(48 + (uv % 10));
+            uv = uv / 10;
             count += 1;
         }
         while (count > 0) {

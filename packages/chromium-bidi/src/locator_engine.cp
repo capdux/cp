@@ -68,7 +68,7 @@ pub fn locateMatchingNodes(
     locator: NodeLocator,
     maxNodeCount: usize,
 ): std.ArrayListUnmanaged(string)! {
-    let matches: std.ArrayListUnmanaged(string) = .{};
+    let matches: std.ArrayListUnmanaged(string) = .empty;
     errdefer matches.deinit(alloc);
 
     let i: usize = 0;

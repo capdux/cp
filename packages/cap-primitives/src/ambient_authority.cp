@@ -241,7 +241,7 @@ pub struct SandboxAuditLog {
     pub static fn init(allocator: std.mem.Allocator, max_entries: usize): SandboxAuditLog {
         return .{
             .allocator = allocator,
-            .events = .{},
+            .events = .empty,
             .max_entries = max_entries,
         };
     }

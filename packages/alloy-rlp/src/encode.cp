@@ -11,7 +11,7 @@ import {
 /// Owned RLP output buffer with ergonomic `encode*` methods.
 pub struct RlpBuf {
     pub allocator: std.mem.Allocator,
-    pub buf: std.ArrayListUnmanaged(u8) = .{},
+    pub buf: std.ArrayListUnmanaged(u8) = .empty,
 
     pub static fn init(allocator: std.mem.Allocator): RlpBuf {
         return RlpBuf{ .allocator = allocator };

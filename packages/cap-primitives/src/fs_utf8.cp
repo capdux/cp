@@ -25,7 +25,7 @@ pub struct Utf8PathBuf {
     pub static fn init(allocator: std.mem.Allocator): Utf8PathBuf {
         return .{
             .allocator = allocator,
-            .buf = .{},
+            .buf = .empty,
         };
     }
 
@@ -161,7 +161,7 @@ pub fn normalizeLexicalAlloc(allocator: std.mem.Allocator, raw: []const u8): ([]
     try validateUtf8Path(raw);
     const abs = isAbsolutePath(raw);
 
-    let segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
     defer segs.deinit(allocator);
 
     let pos: usize = 0;
@@ -193,7 +193,7 @@ pub fn normalizeLexicalAlloc(allocator: std.mem.Allocator, raw: []const u8): ([]
         return allocator.dupe(u8, if (abs) "/" else ".");
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     if (abs) {
         try out.append(allocator, '/');
@@ -218,9 +218,9 @@ pub fn diffPathsAlloc(allocator: std.mem.Allocator, base: []const u8, target: []
         return CapIoError.InvalidInput;
     }
 
-    let b_segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let b_segs: std.ArrayListUnmanaged([]const u8) = .empty;
     defer b_segs.deinit(allocator);
-    let t_segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let t_segs: std.ArrayListUnmanaged([]const u8) = .empty;
     defer t_segs.deinit(allocator);
 
     try splitSegments(allocator, nb, &b_segs);
@@ -234,7 +234,7 @@ pub fn diffPathsAlloc(allocator: std.mem.Allocator, base: []const u8, target: []
         common += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let up: usize = b_segs.items.len - common;

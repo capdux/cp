@@ -62,7 +62,7 @@ fn writeBe64(dst: []u8, off: usize, v: u64) {
 pub fn sha256CompressBlock(state: *[8]u32, block: []const u8) {
     let w: [64]u32 = undefined;
     for (i of 0..16) {
-        w[i] = readBe32(block, i * 4);
+        w[i] = readBe32(block, @as(usize, @intCast(i)) * 4);
     }
     for (i of 16..64) {
         const s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
@@ -177,7 +177,7 @@ pub struct Sha256Engine {
     pub static fn fromMidstate(ms: Midstate): Sha256Engine {
         let st: [8]u32 = undefined;
         for (i of 0..8) {
-            st[i] = readBe32(&ms.bytes, i * 4);
+            st[i] = readBe32(&ms.bytes, @as(usize, @intCast(i)) * 4);
         }
         return Sha256Engine{
             .state = st,
@@ -258,7 +258,7 @@ pub struct Sha256Engine {
     pub fn midstate(): Midstate {
         let out: [SHA256_LEN]u8 = undefined;
         for (i of 0..8) {
-            writeBe32(&out, i * 4, _.state[i]);
+            writeBe32(&out, @as(usize, @intCast(i)) * 4, _.state[i]);
         }
         return Midstate.fromByteArray(out, _.total_bytes);
     }
@@ -283,7 +283,7 @@ pub struct Sha256Engine {
 
         let digest: [SHA256_LEN]u8 = undefined;
         for (i of 0..8) {
-            writeBe32(&digest, i * 4, st[i]);
+            writeBe32(&digest, @as(usize, @intCast(i)) * 4, st[i]);
         }
         return Sha256Hash{ .bytes = digest };
     }

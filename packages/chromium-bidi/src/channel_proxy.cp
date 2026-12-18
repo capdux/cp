@@ -40,14 +40,14 @@ pub struct ChannelProxyEntry {
 }
 
 /// Manages `script.ChannelValue` bindings and translates CDP `Runtime.bindingCalled` into `script.message`.
-pub class ChannelProxyManager {
+pub struct ChannelProxyManager {
     pub bindings: std.ArrayListUnmanaged(ChannelProxyEntry);
     pub emittedMessages: std.ArrayListUnmanaged(ScriptMessageEvent);
 
     pub static fn init(): ChannelProxyManager {
         return ChannelProxyManager{
-            bindings: .{},
-            emittedMessages: .{},
+            bindings: .empty,
+            emittedMessages: .empty,
         };
     }
 
@@ -108,11 +108,11 @@ pub struct SandboxWorldRecord {
 }
 
 /// Tracks per-frame isolated JS sandbox worlds and invalidates them on frame navigation.
-pub class SandboxWorldStorage {
+pub struct SandboxWorldStorage {
     pub worlds: std.ArrayListUnmanaged(SandboxWorldRecord);
 
     pub static fn init(): SandboxWorldStorage {
-        return SandboxWorldStorage{ worlds: .{} };
+        return SandboxWorldStorage{ worlds: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

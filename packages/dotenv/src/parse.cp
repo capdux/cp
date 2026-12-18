@@ -1,7 +1,7 @@
 // packages/dotenv/src/parse.cp — .env line parser, escapes, and variable substitution
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { DotenvError } from "./errors.cp";
 
 pub struct EnvEntry {
@@ -12,11 +12,11 @@ pub struct EnvEntry {
 
 pub struct SubstitutionMap {
     alloc: std.mem.Allocator = std.heap.page_allocator;
-    keys: Vec<string> = Vec.new();
-    values: Vec<([]const u8)?> = Vec.new();
+    keys: CpVec<string> = CpVec<string>.new();
+    values: CpVec<([]const u8)?> = CpVec<([]const u8)?>.new();
 
     pub static fn init(alloc: std.mem.Allocator): SubstitutionMap {
-        return SubstitutionMap { alloc: alloc, keys: Vec.new(), values: Vec.new() };
+        return SubstitutionMap { alloc: alloc, keys: CpVec<string>.new(), values: CpVec<([]const u8)?>.new() };
     }
 
     pub fn deinit(*_) {
@@ -91,7 +91,7 @@ fn trimEndWhitespace(s: string): string {
 
 fn readProcessEnv(alloc: std.mem.Allocator, name: string): ([]const u8)? {
     if (name.len == 0) return null;
-    const zname = alloc.dupeZ(u8, name) catch return null;
+    const zname = alloc.dupeSentinel(u8, name, 0) catch return null;
     defer alloc.free(zname);
     const raw = std.c.getenv(zname) orelse return null;
     return std.mem.span(raw);
@@ -134,11 +134,11 @@ struct LineParser {
     }
 }
 
-fn appendBytes(out: *Vec<u8>, s: string) {
+fn appendBytes(out: *CpVec<u8>, s: string) {
     for (i of 0..s.len) out.push(s[i]);
 }
 
-fn applySubstitution(alloc: std.mem.Allocator, sub_data: *SubstitutionMap, sub_name: *Vec<u8>, out: *Vec<u8>) {
+fn applySubstitution(alloc: std.mem.Allocator, sub_data: *SubstitutionMap, sub_name: *CpVec<u8>, out: *CpVec<u8>) {
     if (sub_name.len == 0) return;
     const name = sub_name.asSlice();
     if (env_val := readProcessEnv(alloc, name)) {
@@ -154,10 +154,10 @@ fn parseValue(alloc: std.mem.Allocator, input: string, sub_data: *SubstitutionMa
     let weak_quote = false;
     let escaped = false;
     let expecting_end = false;
-    let output: Vec<u8> = Vec.new();
+    let output: CpVec<u8> = CpVec<u8>.new();
     defer output.deinit();
     let sub_mode = SubstitutionMode.None;
-    let sub_name: Vec<u8> = Vec.new();
+    let sub_name: CpVec<u8> = CpVec<u8>.new();
     defer sub_name.deinit();
 
     for (index of 0..input.len) {

@@ -7,7 +7,7 @@ import { DesCore } from "./des.cp";
 import { EdeCore } from "./ede.cp";
 
 pub const CBCState = struct {
-    pub iv: [BLOCK_SIZE]u8 = [0; BLOCK_SIZE],
+    pub iv: [BLOCK_SIZE]u8 = std.mem.zeroes([BLOCK_SIZE]u8),
 
     pub static fn init(iv_slice: []const u8): CipherError!CBCState {
         if (iv_slice.len != BLOCK_SIZE) {
@@ -48,7 +48,7 @@ pub fn CbcCore(comptime BaseCore: type): type {
                     _.state.iv[i] = out[i];
                 }
             } else {
-                let prev_ct: [BLOCK_SIZE]u8 = [0; BLOCK_SIZE];
+                let prev_ct: [BLOCK_SIZE]u8 = std.mem.zeroes([BLOCK_SIZE]u8);
                 for (i of 0..BLOCK_SIZE) {
                     prev_ct[i] = inp[i];
                 }

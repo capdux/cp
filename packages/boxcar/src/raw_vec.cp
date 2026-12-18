@@ -202,7 +202,7 @@ pub fn RawVec(comptime T: type) -> type {
             let active_count: usize = 0;
             for (i of 0..DEFAULT_BUCKETS) {
                 if (src_ptr := _.buckets.buckets[i].load(.acquire)) {
-                    const blen = bucketLen(i);
+                    const blen = bucketLen(@as(usize, @intCast(i)));
                     let dst_slice = alloc.alloc(E, blen) catch return AllocError.OutOfMemory;
                     const dst_bytes = std.mem.sliceAsBytes(dst_slice);
                     @memset(dst_bytes, 0);
@@ -221,7 +221,7 @@ pub fn RawVec(comptime T: type) -> type {
         }
 
         /// Return a forward iterator over all initialized `(index, *const T)` entries.
-        pub fn iter() -> RawIter(T) {
+        pub fn iter(*_) -> RawIter(T) {
             return RawIter(T).init(_);
         }
 

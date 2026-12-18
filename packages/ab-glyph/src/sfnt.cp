@@ -57,7 +57,7 @@ export struct VariationCoord {
 }
 
 /// Result of parsing an `SfntFace`.
-export union SfntFaceResult {
+export union(enum) SfntFaceResult {
     ok: SfntFace,
     err: InvalidFont,
 }

@@ -229,10 +229,10 @@ fn parseIsoDate(s: []const u8): IsoDate? {
 
 pub fn autoTypeValue(raw: []const u8): AutoValue {
     const v = std.mem.trim(u8, raw, " \t\r\n");
-    if (v.len == 0) return AutoValue{ .null_val = {} };
+    if (v.len == 0) return AutoValue.null_val;
     if (std.mem.eql(u8, v, "true")) return AutoValue{ .boolean = true };
     if (std.mem.eql(u8, v, "false")) return AutoValue{ .boolean = false };
-    if (std.mem.eql(u8, v, "NaN")) return AutoValue{ .nan_val = {} };
+    if (std.mem.eql(u8, v, "NaN")) return AutoValue.nan_val;
     if (num := std.fmt.parseFloat(f64, v) catch null) { if (!std.math.isNan(num)) return AutoValue{ .number = num }; }
     if (dt := parseIsoDate(v)) return AutoValue{ .date = dt };
     return AutoValue{ .str = raw };

@@ -1,7 +1,7 @@
 // packages/derive-where/src/bounds.cp — Generic parameter inference, bound deduplication, and Serde bound synthesis
 // Ported 1:1 from crates.io/derive-where@1.7.0 (src/attr/item.rs bound resolution & src/trait_/serde.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import { DeriveInput, GenericParamKind, ItemKind, FieldsModel } from "./data.cp";
 import { CustomBound, trimAscii, startsWith } from "./attr.cp";
 import { TraitKind, DeriveTraitSpec } from "./trait_spec.cp";
@@ -82,8 +82,8 @@ fn scanFieldsForParam(fields: FieldsModel, param_name: string, total_out: *usize
 }
 
 /// Analyzes all type parameters of `input` to identify which are phantom-only vs actively used.
-pub fn analyzeGenericUsage(input: DeriveInput): Vec<GenericUsage> {
-    let results = Vec<GenericUsage>.new();
+pub fn analyzeGenericUsage(input: DeriveInput): CpVec<GenericUsage> {
+    let results = CpVec<GenericUsage>.new();
     let i: usize = 0;
     while (i < input.generics.len) {
         if (g := input.generics.get(i)) {
@@ -116,11 +116,11 @@ pub fn analyzeGenericUsage(input: DeriveInput): Vec<GenericUsage> {
 
 /// Deduplicates a list of `CustomBound` predicates while preserving order.
 pub struct BoundSet {
-    pub bounds: Vec<CustomBound>;
+    pub bounds: CpVec<CustomBound>;
 
     pub static fn new(): BoundSet {
         return BoundSet {
-            bounds: Vec<CustomBound>.new(),
+            bounds: CpVec<CustomBound>.new(),
         };
     }
 

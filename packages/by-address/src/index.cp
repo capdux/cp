@@ -11,7 +11,7 @@
 // - `byAddress(val)` / `byThinAddress(val)` ergonomic constructors and raw address helpers
 
 const std = @import("std");
-import { wyhash } from "cap:hash";
+import { Hash } from "cap:hash";
 
 /// Ordering result returned by pointer address comparisons.
 pub enum Order {
@@ -108,14 +108,14 @@ fn hashFat(address: usize, length: usize): u64 {
     let buf: [16]u8 = undefined;
     std.mem.writeInt(u64, buf[0..8], @as(u64, @intCast(address)), .little);
     std.mem.writeInt(u64, buf[8..16], @as(u64, @intCast(length)), .little);
-    return wyhash(buf[0..16], 0);
+    return Hash.wyhash(buf[0..16], 0);
 }
 
 /// Hashes a thin `addr` using `cap:hash` `wyhash`.
 fn hashThin(address: usize): u64 {
     let buf: [8]u8 = undefined;
     std.mem.writeInt(u64, buf[0..8], @as(u64, @intCast(address)), .little);
-    return wyhash(buf[0..8], 0);
+    return Hash.wyhash(buf[0..8], 0);
 }
 
 /// Compare two pointers by full address (including slice length for fat pointers).

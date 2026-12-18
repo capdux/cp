@@ -90,10 +90,10 @@ pub struct MetricAggregator {
         return MetricAggregator{
             .allocator = alloc,
             .prefix = norm,
-            .counters = .{},
-            .gauges = .{},
-            .timings = .{},
-            .sets = .{},
+            .counters = .empty,
+            .gauges = .empty,
+            .timings = .empty,
+            .sets = .empty,
             .flushes = 0,
         };
     }
@@ -155,7 +155,7 @@ pub struct MetricAggregator {
         }
         const dup = try _.allocator.dupe(u8, key);
         errdefer _.allocator.free(dup);
-        let slot = SetSlot{ .key = dup, .values = .{} };
+        let slot = SetSlot{ .key = dup, .values = .empty };
         errdefer slot.values.deinit(_.allocator);
         try slot.insert(_.allocator, member);
         try _.sets.append(_.allocator, slot);

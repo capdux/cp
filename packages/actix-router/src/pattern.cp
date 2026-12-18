@@ -2,7 +2,7 @@
 // Ported 1:1 from actix-router 0.5.6 `src/pattern.rs`
 
 /// Maximum number of patterns stored inline in a multi-pattern `Patterns` list.
-pub const MAX_PATTERNS: usize = 32;
+pub const MAX_PATTERNS: usize = 8;
 
 /// Compare two byte slices for exact equality.
 pub fn sliceEq(a: []const u8, b: []const u8): bool {

@@ -74,7 +74,7 @@ pub fn hexToBytes(allocator: std.mem.Allocator, hex: []const u8): []u8! {
 
 /// Convert a byte array to a standard Base64 string (reuses `cap:base64`).
 pub fn bytesToBase64(allocator: std.mem.Allocator, bytes: []const u8): []u8! {
-    return encodeAlloc(allocator, bytes, Base64Variant.standard);
+    return encodeAlloc(allocator, bytes, Base64Variant.Standard);
 }
 
 /// Convert a Base64 string to a byte array, stripping non-Base64 characters (reuses `cap:base64`).
@@ -92,5 +92,5 @@ pub fn base64ToBytes(allocator: std.mem.Allocator, b64: []const u8): []u8! {
     if (cleaned.items.len == 0) {
         return allocator.alloc(u8, 0);
     }
-    return decodeAlloc(allocator, cleaned.items, Base64Variant.standard_no_pad);
+    return decodeAlloc(allocator, cleaned.items, Base64Variant.StandardNoPad);
 }

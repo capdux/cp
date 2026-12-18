@@ -20,13 +20,13 @@ pub struct DialogEntry {
 }
 
 /// Manages open and historical JS user prompts across all browsing contexts.
-pub class DialogQueueManager {
+pub struct DialogQueueManager {
     pub dialogs: std.ArrayListUnmanaged(DialogEntry);
     pub nextId: u64;
 
     pub static fn init(): DialogQueueManager {
         return DialogQueueManager{
-            dialogs: .{},
+            dialogs: .empty,
             nextId: 1,
         };
     }

@@ -52,7 +52,7 @@ pub struct FileLockTable {
     pub static fn init(allocator: std.mem.Allocator): FileLockTable {
         return .{
             .allocator = allocator,
-            .locks = .{},
+            .locks = .empty,
         };
     }
 

@@ -119,11 +119,11 @@ pub struct PinnedHandle {
 }
 
 /// Registry of pinned remote object handles per realm (`script.disown`).
-pub class RemoteHandleRegistry {
+pub struct RemoteHandleRegistry {
     pub handles: std.ArrayListUnmanaged(PinnedHandle);
 
     pub static fn init(): RemoteHandleRegistry {
-        return RemoteHandleRegistry{ handles: .{} };
+        return RemoteHandleRegistry{ handles: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

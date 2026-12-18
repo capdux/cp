@@ -2,7 +2,7 @@
 // Supports {{ expr | filter(args) }}, {% if/elif/else/endif %}, {% for x in xs %},
 // {% let/set x = expr %}, {% include "name" %}, {# comments #}, and {{- / -}} whitespace control.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 import {
     AskamaError,
     AskamaResult,
@@ -28,10 +28,10 @@ pub struct TplToken {
     pos: usize = 0;
 }
 
-pub type TplTokenList = Vec<TplToken>;
+pub type TplTokenList = CpVec<TplToken>;
 
 pub fn tokenizeTemplate(src: []const u8): AskamaResult<TplTokenList> {
-    let tokens = Vec<TplToken>.new();
+    let tokens = CpVec<TplToken>.new();
     let i: usize = 0;
     let text_start: usize = 0;
 
@@ -135,17 +135,17 @@ pub fn tokenizeTemplate(src: []const u8): AskamaResult<TplTokenList> {
     // Apply whitespace trimming from {{- / -}} and {%- / -%}
     let ti: usize = 0;
     while (ti < tokens.len) {
-        const tok = tokens.get(ti);
+        const tok = tokens.at(ti);
         if (tok.kind != TplTokenKind.Text) {
             if (tok.trim_left && ti > 0) {
-                let prev = tokens.get(ti - 1);
+                let prev = tokens.at(ti - 1);
                 if (prev.kind == TplTokenKind.Text) {
                     prev.content = trimRightWs(prev.content);
                     tokens.set(ti - 1, prev);
                 }
             }
             if (tok.trim_right && ti + 1 < tokens.len) {
-                let next = tokens.get(ti + 1);
+                let next = tokens.at(ti + 1);
                 if (next.kind == TplTokenKind.Text) {
                     next.content = trimLeftWs(next.content);
                     tokens.set(ti + 1, next);
@@ -227,21 +227,21 @@ pub struct AstNode {
 }
 
 pub struct TemplateAst {
-    nodes: Vec<AstNode> = Vec<AstNode>.new();
-    children: Vec<usize> = Vec<usize>.new();
-    branches: Vec<CondBranch> = Vec<CondBranch>.new();
-    filters: Vec<FilterCall> = Vec<FilterCall>.new();
-    filter_args: Vec<FilterArg> = Vec<FilterArg>.new();
+    nodes: CpVec<AstNode> = CpVec<AstNode>.new();
+    children: CpVec<usize> = CpVec<usize>.new();
+    branches: CpVec<CondBranch> = CpVec<CondBranch>.new();
+    filters: CpVec<FilterCall> = CpVec<FilterCall>.new();
+    filter_args: CpVec<FilterArg> = CpVec<FilterArg>.new();
     root_start: usize = 0;
     root_len: usize = 0;
 
     pub static fn new(): TemplateAst {
         return TemplateAst{
-            nodes: Vec<AstNode>.new(),
-            children: Vec<usize>.new(),
-            branches: Vec<CondBranch>.new(),
-            filters: Vec<FilterCall>.new(),
-            filter_args: Vec<FilterArg>.new(),
+            nodes: CpVec<AstNode>.new(),
+            children: CpVec<usize>.new(),
+            branches: CpVec<CondBranch>.new(),
+            filters: CpVec<FilterCall>.new(),
+            filter_args: CpVec<FilterArg>.new(),
             root_start: 0,
             root_len: 0,
         };
@@ -275,7 +275,7 @@ pub struct TemplateAst {
 
     pub fn parseFilterPipeline(*_, raw_expr: []const u8): [ []const u8, usize, usize ] {
         // Split top-level `|` outside quotes and parentheses
-        let segments = Vec<[]const u8>.new();
+        let segments = CpVec<[]const u8>.new();
         let seg_start: usize = 0;
         let paren_depth: usize = 0;
         let in_str: u8 = 0;
@@ -311,14 +311,14 @@ pub struct TemplateAst {
         }
         segments.push(trimAsciiSlice(raw_expr[seg_start .. raw_expr.len]));
 
-        const base_expr = segments.get(0);
+        const base_expr = segments.at(0);
         if (segments.len <= 1) {
             return [base_expr, 0, 0];
         }
         const f_start = _.filters.len;
         let si: usize = 1;
         while (si < segments.len) {
-            const fcall = _.parseSingleFilter(segments.get(si));
+            const fcall = _.parseSingleFilter(segments.at(si));
             _.filters.push(fcall);
             si += 1;
         }
@@ -434,10 +434,10 @@ pub fn parseTemplate(src: []const u8): AskamaResult<TemplateAst> {
     return AskamaResult<TemplateAst>.success(ast);
 }
 
-type NodeIdList = Vec<usize>;
+type NodeIdList = CpVec<usize>;
 
 fn parseBlock(ast: *TemplateAst, st: *ParserState, stop_tag: []const u8): AskamaResult<NodeIdList> {
-    let nodes = Vec<usize>.new();
+    let nodes = CpVec<usize>.new();
     while (st.pos < st.tokens.len) {
         const tok = st.tokens[st.pos];
         if (tok.kind == TplTokenKind.Comment) {
@@ -540,7 +540,7 @@ fn parseBlock(ast: *TemplateAst, st: *ParserState, stop_tag: []const u8): Askama
 }
 
 fn parseIfNode(ast: *TemplateAst, st: *ParserState): AskamaResult<usize> {
-    let branches = Vec<CondBranch>.new();
+    let branches = CpVec<CondBranch>.new();
     const first_tok = st.tokens[st.pos];
     const first_cond = trimAsciiSlice(first_tok.content[3 .. first_tok.content.len]);
     st.pos += 1;

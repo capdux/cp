@@ -66,13 +66,13 @@ pub struct UserContextInfo {
 }
 
 /// Stores and manages browser user contexts (`UserContextStorage.js`).
-pub class UserContextStorage {
+pub struct UserContextStorage {
     pub contexts: std.ArrayListUnmanaged(UserContextInfo);
     pub nextId: u64;
 
     pub static fn init(alloc: std.mem.Allocator): UserContextStorage! {
         let out = UserContextStorage{
-            contexts: .{},
+            contexts: .empty,
             nextId: 1,
         };
         errdefer out.deinit(alloc);
@@ -147,11 +147,11 @@ pub struct ContextConfig {
 }
 
 /// Hierarchical config storage resolving `browsingContext` > `userContext` > `global` (`ContextConfigStorage.js`).
-pub class ContextConfigStorage {
+pub struct ContextConfigStorage {
     pub configs: std.ArrayListUnmanaged(ContextConfig);
 
     pub static fn init(): ContextConfigStorage {
-        return ContextConfigStorage{ configs: .{} };
+        return ContextConfigStorage{ configs: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

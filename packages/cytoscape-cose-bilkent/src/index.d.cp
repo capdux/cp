@@ -13,7 +13,7 @@ export enum CoseAnimateMode {
     During = 2
 }
 
-export class CoSEConstants {
+export struct CoSEConstants {
     repulsionStrength: f64,
     idealEdgeLength: f64,
     edgeElasticity: f64,
@@ -33,7 +33,7 @@ export class CoSEConstants {
     tilingPaddingHorizontal: f64,
 }
 
-export class CoseBilkentOptions {
+export struct CoseBilkentOptions {
     quality: CoseQuality,
     nodeDimensionsIncludeLabels: bool,
     refresh: usize,
@@ -59,7 +59,7 @@ export class CoseBilkentOptions {
 
 export fn defaultOptions(): CoseBilkentOptions;
 export fn applyUserOptions(options: CoseBilkentOptions): CoSEConstants;
-export class CyNode {
+export struct CyNode {
     id: string,
     parentId: string,
     x: f64,
@@ -73,13 +73,13 @@ export class CyNode {
     isParent: bool,
 }
 
-export class CyEdge {
+export struct CyEdge {
     id: string,
     source: string,
     target: string,
 }
 
-export class CoSENode {
+export struct CoSENode {
     id: string,
     parentId: string,
     rect: RectangleD,
@@ -96,7 +96,7 @@ export class CoSENode {
     degree: usize,
 }
 
-export class CoSEEdge {
+export struct CoSEEdge {
     id: string,
     sourceIdx: usize,
     targetIdx: usize,
@@ -109,7 +109,7 @@ export enum LayoutEventKind {
     LayoutStop = 2
 }
 
-export class LayoutResult {
+export struct LayoutResult {
     iterations: i32,
     finished: bool,
     stopped: bool,
@@ -118,7 +118,7 @@ export class LayoutResult {
     totalEnergy: f64,
 }
 
-export class CoSEBilkentLayout {
+export struct CoSEBilkentLayout {
     options: CoseBilkentOptions,
     constants: CoSEConstants,
     stopped: bool,
@@ -142,7 +142,7 @@ export class CoSEBilkentLayout {
     fn getPosition(id: string): PointD?;
 }
 
-export class LayoutExtension {
+export struct LayoutExtension {
     kind: string,
     name: string,
 }

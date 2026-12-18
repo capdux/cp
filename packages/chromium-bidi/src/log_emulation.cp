@@ -43,11 +43,11 @@ pub struct BidiLogEntry {
 }
 
 /// Manages `log.entryAdded` translation from CDP console/exception events (`LogManager.js`).
-pub class LogManager {
+pub struct LogManager {
     pub entries: std.ArrayListUnmanaged(BidiLogEntry);
 
     pub static fn init(): LogManager {
-        return LogManager{ entries: .{} };
+        return LogManager{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -156,11 +156,11 @@ pub struct EmulationState {
 }
 
 /// Emulation override processor (`EmulationProcessor.js`).
-pub class EmulationProcessor {
+pub struct EmulationProcessor {
     pub states: std.ArrayListUnmanaged(EmulationState);
 
     pub static fn init(): EmulationProcessor {
-        return EmulationProcessor{ states: .{} };
+        return EmulationProcessor{ states: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

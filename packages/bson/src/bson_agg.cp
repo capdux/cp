@@ -56,7 +56,7 @@ fn applyUnwind(
     spec: UnwindSpec,
 ): ![]BSONDocument {
     const field = stripLeadingDollar(spec.path);
-    let out: std.ArrayListUnmanaged(BSONDocument) = .{};
+    let out: std.ArrayListUnmanaged(BSONDocument) = .empty;
 
     for (doc of docs) {
         const val_opt = doc.get(field);
@@ -71,7 +71,7 @@ fn applyUnwind(
         }
         if (val.array.len == 0) {
             if (spec.preserve_null_and_empty) {
-                let elems: std.ArrayListUnmanaged(BSONElement) = .{};
+                let elems: std.ArrayListUnmanaged(BSONElement) = .empty;
                 for (el of doc.elements) {
                     if (!std.mem.eql(u8, el.key, field)) {
                         try elems.append(arena, BSONElement {
@@ -123,7 +123,7 @@ pub fn runAggregationPipeline(
     for (stage of stages) {
         switch (stage) {
             .match_stage => |filter| {
-                let next: std.ArrayListUnmanaged(BSONDocument) = .{};
+                let next: std.ArrayListUnmanaged(BSONDocument) = .empty;
                 for (d of current) {
                     if (matchesFilter(d, filter)) try next.append(a, d);
                 }

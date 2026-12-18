@@ -1,7 +1,7 @@
 // packages/bon/src/collections.cp — Ergonomic collection builders (bon::vec!, bon::map!, bon::set!)
 // Ported 1:1 from crates.io/bon@3.10.3 (src/collections.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:collections";
 
 /// Key-value entry for `MapBuilder` (equivalent to `bon::map! { k: v }`).
 pub struct MapEntry {
@@ -11,11 +11,11 @@ pub struct MapEntry {
 
 /// Fluent builder for constructing string maps with deduplicated keys.
 pub struct MapBuilder {
-    pub entries: Vec<MapEntry>;
+    pub entries: CpVec<MapEntry>;
 
     pub static fn new(): MapBuilder {
         return MapBuilder {
-            entries: Vec<MapEntry>.new(),
+            entries: CpVec<MapEntry>.new(),
         };
     }
 
@@ -62,11 +62,11 @@ pub struct MapBuilder {
 
 /// Fluent builder for constructing deduplicated sets (equivalent to `bon::set! [ ... ]`).
 pub struct SetBuilder {
-    pub items: Vec<string>;
+    pub items: CpVec<string>;
 
     pub static fn new(): SetBuilder {
         return SetBuilder {
-            items: Vec<string>.new(),
+            items: CpVec<string>.new(),
         };
     }
 
@@ -107,8 +107,8 @@ pub struct SetBuilder {
 }
 
 /// Constructs a `Vec<string>` from a slice of items (equivalent to `bon::vec![...]`).
-pub fn bonVec(items: []const string): Vec<string> {
-    let out = Vec<string>.new();
+pub fn bonVec(items: []const string): CpVec<string> {
+    let out = CpVec<string>.new();
     let i: usize = 0;
     while (i < items.len) {
         out.push(items[i]);
