@@ -663,3 +663,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 97a)
 - `doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`（各 335 行）：新增 CP 多租户 AI Agent 平台中英文权威架构总览文档，完整覆盖全部 21 个 100% 纯 CP 零 FFI `@cap/*` 套件（35,385 行生产源码 + 11,020 行单元测试 + 11,579 行 E2E = 57,984 行）、Mermaid 六层全栈架构图、RFC 8878 Zstd 休眠压缩率对比表、13 套零泄漏全栈 E2E 验收矩阵、单机万级多租户极限低内存算账与本地/Capdux 双态接入范例。
+
+### 新增 (Added — 2026-12-18 Batch 98a)
+- `packages/@cap/agent-rate-shield/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentRateShield.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 LLM 上游限流与多密钥池抗 429 路由护盾包 `@cap/agent-rate-shield`（2,526 行生产源码 + 661 行单元测试：RPM/TPM 双维 Token-Bucket 限流与预扣/精确对账、BYOK/共享多 Key 池权重故障转移与 429 自动冷却、`Retry-After` / `1m30s` 限流头解析与本地水位校准、AIMD 自适应并发控制 + 三态熔断器 + 重试预算防风暴、RFC 8878 Zstd `"RSH1"` 归档实测节省 **94.71%** [`15,711 B -> 832 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

@@ -713,3 +713,8 @@
 
 - **思路**：在 21 个 100% 纯 CP 零 FFI 多租户 AI Agent 平台套件与 13 套零泄漏 E2E 全栈验收全部绿灯后，沉淀中英文双语架构总览（`doc/AGENT_PLATFORM_ARCHITECTURE.md` & `doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`），系统化呈现六层架构拓扑、各包 RFC 8878 Zstd 归档实测压缩率、单机万级租户内存模型及本地/Capdux 双态接入路径，供 Capdux/CapClaw/CapCode 团队直接复用。
 - **验证**：文档行数、包清单、Zstd 魔数与 E2E 矩阵核验无误，已提交推送。
+
+## 2026-12-18 (Batch 98a) — `@cap/agent-rate-shield` 多租户 LLM 上游限流与抗 429 多密钥池路由护盾交付
+
+- **思路**：补齐 `@cap/agent-tenant-quota` 与 `@cap/agent-egress-relay` 之间的上游抗 429 与多密钥池调度防线，交付 `@cap/agent-rate-shield`（2,526 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 `(provider, keyId)` 与 `(tenantId, provider)` 双层 RPM/TPM 限流与预扣对账、BYOK/共享多 Key 池权重故障转移、`Retry-After`/`x-ratelimit-reset-*` 头解析与水位校准、AIMD 并发控制 + 三态熔断器 + 重试预算，以及 RFC 8878 Zstd `"RSH1"` 归档（实测节省 94.71%）。
+- **验证**：`cap test -m cap/test/testCapAgentRateShield.cp` **5/5 PASS**（1,069ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
