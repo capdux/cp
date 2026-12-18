@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-tenant-quota",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant resource governance gate with 5-dimensional hard quotas (concurrency leases with TTL reclaim, sliding-window RPM, memory, storage, UTC daily cost), tiered cluster overload admission control (Enterprise > Pro > Free), and RFC 8878 Zstd (QTA1) lossless state archive/restore",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

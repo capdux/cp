@@ -606,3 +606,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 71b — DB/PG/MySQL/MCP/Prompt/Shell/Vector 驼峰核心单元测试 85/85 全绿)
 - `lib/vector/{sq8Quant,lateChunk,multiVec,semanticDedup}.cp`（修复 `sq8Quant` 64-bin 分箱 Off-by-One 截断 bug）、`lib/prompt/{toolCallParser,cotParser,toolGraph,toolRouter}.cp`（修复 `toolCallParser` 非 JSON 代码块闭合误识别状态机 bug）、`lib/pgwire/pgDate.cp`（`@divFloor`）、`lib/shell/ioChannels.cp`（`findHandle` 可选解包）、`lib/mcp/{authScope,rateQuota,progress,promptCatalog,resourceCache,rootsSync}.cp`（16 个标准库文件）与 41 个 `test{Db*,Mcp*,Mysql*,Pgwire*,Prompt*,Vector*}.cp`：核心数据库/MCP/Prompt/Vector 驼峰测试矩阵 **85/85 PASS**（首跑 41/85 = 48.2%，64.9s）。
+
+### 新增 (Added — 2026-12-18 Batch 87a)
+- `packages/@cap/agent-tenant-quota/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentTenantQuota.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 5 维硬配额总控闸门 `@cap/agent-tenant-quota`（1,503 行：并发槽位租约与僵尸超时回收、60s RPM、热/温内存与存储配额、UTC 跨天日预算自动重置、集群过载 `Enterprise > Pro > Free` 分级泄流保护、RFC 8878 Zstd `"QTA1"` 50 租户归档实测 **7.03x** 缩减 85.78%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

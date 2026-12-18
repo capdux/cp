@@ -648,3 +648,8 @@
 
 - **思路**：对全部 85 个核心数据库/MCP/Prompt/Shell/Vector 驼峰测试套件执行真机验证（首跑 41/85 = 48.2%），根治 16 个标准库真实缺陷（含 `lib/vector/sq8Quant.cp` 64-bin 分位数直方图 Off-by-One 截断、`lib/prompt/toolCallParser.cp` `in_ignored_fence` 状态机、`lib/pgwire/pgDate.cp` `@divFloor`、`lib/shell/ioChannels.cp` `findHandle`、`lib/mcp/{authScope,rateQuota}.cp` 游标回写与 10 个模块 `*slice` 误传）并对齐 41 个测试套件（零断言弱化）。
 - **验证**：85 个核心套件联合真机跑测 **85/85 PASS**（64.9s），已提交推送。
+
+## 2026-12-18 (Batch 87a) — `@cap/agent-tenant-quota` 多租户 5 维硬配额总控闸门交付
+
+- **思路**：补齐 Capdux 单机万级租户托管的硬性资源隔离闸门，交付 `@cap/agent-tenant-quota`（1,503 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），统一管控并发槽位租约（带僵尸回收）、60s RPM、热/温内存、存储配额与 UTC 跨天日预算，内置集群过载 `Enterprise > Pro > Free` 分级保护与 RFC 8878 Zstd `"QTA1"` 归档（50 租户实测 **7.03x**，缩减 85.78%）。
+- **验证**：`cap test -m cap/test/testCapAgentTenantQuota.cp` **5/5 PASS**（977ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
