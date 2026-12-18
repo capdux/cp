@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-billing-ledger",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent micro-USD integer double-entry billing ledger, token/tool metering, Prompt Cache savings & tenant bps pricing catalog, hold/settle pre-authorization, Markdown/JSON invoicing, and RFC 8878 Zstd (BLG1) tamper-evident ledger archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

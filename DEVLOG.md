@@ -71,3 +71,8 @@
 
 - **思路**：补齐 `@cap/agent-session-replay` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 6 大套件实弹验证 Prompt 版本对比轨迹 diff + Canary 拦截 + `Pass@2` `BLOCK_RELEASE` 自动回滚、`ReplayCursor` 时间旅行 + `forkFromStep` + `DeterministicStub` 零网络工具回放、以及 `"SRP1"`/`"EVL1"`/`"AMS1"` 休眠冷恢复与链式校验，并同步升级中英文全景架构文档至 23 包 / 15 套 E2E（66,746 行）。
 - **验证**：`cap test -m cap/test/testCapAgentReplayEvalE2E.cp` **3/3 PASS**（1,690ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,868 B（-87.9%），已提交推送。
+
+## 2026-12-18 (Batch 102a) — `@cap/agent-billing-ledger` 微美元整数复式记账与账单结算引擎交付
+
+- **思路**：补齐 Capdux/CapClaw/CapCode 商业化多租户 SaaS 计费财务底座，交付 `@cap/agent-billing-ledger`（3,499 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），全程以 64 位整数微美元与 `i128` 中间精度消除浮点舍入误差，实现 `PricingCatalog`（含 Prompt Cache 90% 折扣与 reasoning tokens）、`BillingLedgerHub`（幂等充值、预授权冻结防并发超卖、调用后退差/补扣结算、退款、透支与低余额预警、FNV-1a64 防篡改链）、Markdown/JSON 发票导出，以及 RFC 8878 Zstd `"BLG1"` 归档（实测 6.02x）。
+- **验证**：`cap test -m cap/test/testCapAgentBillingLedger.cp` **5/5 PASS**（1,131ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

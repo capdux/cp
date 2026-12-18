@@ -63,3 +63,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 101a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-session-replay` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,868 B / 276 行，-87.9%，`@cap=2235`），同步升级中英文架构总览至 23 个纯 CP 零 FFI 套件与 15 套全栈 E2E（总计 66,746 行）。
+
+### 新增 (Added — 2026-12-18 Batch 102a)
+- `packages/@cap/agent-billing-ledger/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentBillingLedger.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户微美元整数复式记账、Token/Prompt-Cache 折扣计量与账单结算引擎 `@cap/agent-billing-ledger`（3,499 行生产源码 + 675 行单元测试：`PricingCatalog` `i128` 无溢出精准计费与 Prompt Cache 90% 折扣节省额、`BillingLedgerHub` 幂等充值/预授权防超卖冻结 `holdEstimate`/精确结算退差 `settleHold`/部分退款/透支与低余额预警/FNV-1a64 链式校验、`renderInvoiceMarkdown` & `exportInvoiceJson`、RFC 8878 Zstd `"BLG1"` 归档实测 **6.02x** [`20,566 B -> 3,413 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

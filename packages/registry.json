@@ -46174,5 +46174,12 @@
     "path": "packages/@cap/agent-session-replay",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-billing-ledger": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent micro-USD integer double-entry billing ledger, token/tool metering, Prompt Cache savings & tenant bps pricing catalog, hold/settle pre-authorization, Markdown/JSON invoicing, and RFC 8878 Zstd (BLG1) tamper-evident ledger archive",
+    "path": "packages/@cap/agent-billing-ledger",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }
