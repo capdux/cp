@@ -197,7 +197,7 @@ pub fn adaptiveGk15(
     if (max_subdivisions == 0) {
         return null;
     }
-    const cap: usize = if (stack_a.*.len < stack_b.*.len) stack_a.*.len else stack_b.*.len;
+    const cap: usize = if (stack_a.len < stack_b.len) stack_a.len else stack_b.len;
     if (cap < 2) {
         return null;
     }
@@ -216,8 +216,8 @@ pub fn adaptiveGk15(
     const full_span: f64 = hi - lo;
 
     // Seed stack with initial interval [lo, hi]
-    stack_a.*[0] = lo;
-    stack_b.*[0] = hi;
+    stack_a[0] = lo;
+    stack_b[0] = hi;
     let top: usize = 1;
 
     let total_val: f64 = 0.0;
@@ -229,8 +229,8 @@ pub fn adaptiveGk15(
 
     while (top > 0) {
         top -= 1;
-        const sa: f64 = stack_a.*[top];
-        const sb: f64 = stack_b.*[top];
+        const sa: f64 = stack_a[top];
+        const sb: f64 = stack_b[top];
 
         const est: Gk15Estimate = gaussKronrod15(f, sa, sb);
         evals += 15;
@@ -246,7 +246,8 @@ pub fn adaptiveGk15(
 
         const frac: f64 = (sb - sa) / full_span;
         const scaled_ref: f64 = if (mag_est > global_scale * frac) mag_est else (global_scale * frac);
-        const abs_t: f64 = abs_tol * frac;
+        const min_abs_t: f64 = abs_tol / ((max_subdivisions + 1) as f64);
+        const abs_t: f64 = if (abs_tol * frac > min_abs_t) (abs_tol * frac) else min_abs_t;
         const rel_t: f64 = rel_tol * scaled_ref;
         let local_tol: f64 = if (abs_t > rel_t) abs_t else rel_t;
         const floor_tol: f64 = 1.0e-15 * mag_est;
@@ -259,10 +260,10 @@ pub fn adaptiveGk15(
             total_val += est.value;
             total_err += est.abs_error;
         } else if (subdivisions < max_subdivisions && (top + 2) <= cap) {
-            stack_a.*[top] = mid;
-            stack_b.*[top] = sb;
-            stack_a.*[top + 1] = sa;
-            stack_b.*[top + 1] = mid;
+            stack_a[top] = mid;
+            stack_b[top] = sb;
+            stack_a[top + 1] = sa;
+            stack_b[top + 1] = mid;
             top += 2;
             subdivisions += 1;
         } else {
@@ -295,7 +296,7 @@ pub fn romberg(
     if (!isFiniteF64(a) || !isFiniteF64(b) || !isFiniteF64(tol) || tol <= 0.0) {
         return null;
     }
-    if (max_order < 2 || max_order > 24 || prev_row.*.len < max_order || curr_row.*.len < max_order) {
+    if (max_order < 2 || max_order > 24 || prev_row.len < max_order || curr_row.len < max_order) {
         return null;
     }
     if (a == b) {
@@ -314,7 +315,7 @@ pub fn romberg(
     }
 
     let h: f64 = b - a;
-    prev_row.*[0] = 0.5 * h * (fa + fb);
+    prev_row[0] = 0.5 * h * (fa + fb);
     let evals: usize = 2;
     let m_pts: usize = 1;
     let last_err: f64 = 0.0;
@@ -334,19 +335,19 @@ pub fn romberg(
             j += 1;
         }
         evals += m_pts;
-        curr_row.*[0] = 0.5 * prev_row.*[0] + h * sum;
+        curr_row[0] = 0.5 * prev_row[0] + h * sum;
 
         let pow4: f64 = 1.0;
         let col: usize = 1;
         while (col <= k) {
             pow4 *= 4.0;
-            curr_row.*[col] = curr_row.*[col - 1]
-                + (curr_row.*[col - 1] - prev_row.*[col - 1]) / (pow4 - 1.0);
+            curr_row[col] = curr_row[col - 1]
+                + (curr_row[col - 1] - prev_row[col - 1]) / (pow4 - 1.0);
             col += 1;
         }
 
-        const est: f64 = curr_row.*[k];
-        last_err = absF64(est - prev_row.*[k - 1]);
+        const est: f64 = curr_row[k];
+        last_err = absF64(est - prev_row[k - 1]);
         if (k >= 2 && last_err <= tol * (1.0 + absF64(est))) {
             return QuadResult {
                 value: est,
@@ -358,7 +359,7 @@ pub fn romberg(
 
         let cp: usize = 0;
         while (cp <= k) {
-            prev_row.*[cp] = curr_row.*[cp];
+            prev_row[cp] = curr_row[cp];
             cp += 1;
         }
         m_pts *= 2;
@@ -366,7 +367,7 @@ pub fn romberg(
     }
 
     return QuadResult {
-        value: prev_row.*[max_order - 1],
+        value: prev_row[max_order - 1],
         abs_error: last_err,
         evals: evals,
         converged: false,

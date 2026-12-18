@@ -12,7 +12,7 @@ import {
     WorkspacePkgJsonCache,
 } from "cap:pkg";
 
-test("workspace_pkg_cache: absolute path validation & cross-platform POSIX normalization") {
+test("workspace_pkg_cache: absolute path validation & cross-platform POSIX normalization", () => {
     if (!isAbsoluteWorkspacePath("/repo/packages/a/package.json")) return err.PosixShouldBeAbs;
     if (!isAbsoluteWorkspacePath("C:\\repo\\packages\\a\\package.json")) return err.WinBackslashShouldBeAbs;
     if (!isAbsoluteWorkspacePath("D:/work/package.json")) return err.WinSlashShouldBeAbs;
@@ -21,7 +21,7 @@ test("workspace_pkg_cache: absolute path validation & cross-platform POSIX norma
 
     let buf: [128]u8 = [0; 128];
     const n1 = normalizeWorkspacePkgJsonPath("C:\\repo\\\\packages\\a\\package.json", buf[0..])?;
-    if (n1 != 30) return err.NormWinLenMismatch;
+    if (n1 != 31) return err.NormWinLenMismatch;
     if (buf[0] != 'C' || buf[1] != ':' || buf[2] != '/' || buf[7] != '/') return err.NormWinSepMismatch;
 
     const n2 = normalizeWorkspacePkgJsonPath("//repo//pkg//", buf[0..])?;
@@ -35,9 +35,9 @@ test("workspace_pkg_cache: absolute path validation & cross-platform POSIX norma
         0;
     };
     if (!rel_err) return err.RelativePathMustFail;
-}
+});
 
-test("workspace_pkg_cache: JSON indentation auto-detection (spaces, tabs & comment skip)") {
+test("workspace_pkg_cache: JSON indentation auto-detection (spaces, tabs & comment skip)", () => {
     const src_2sp = "{\n  \"name\": \"a\"\n}";
     const i2 = guessJsonIndentation(src_2sp);
     if (!i2.detected || i2.is_tabs || i2.width != 2) return err.Expected2Spaces;
@@ -53,9 +53,9 @@ test("workspace_pkg_cache: JSON indentation auto-detection (spaces, tabs & comme
     const src_min = "{\"name\":\"minified\"}";
     const imin = guessJsonIndentation(src_min);
     if (imin.detected || imin.width != 2) return err.ExpectedDefaultMinified;
-}
+});
 
-test("workspace_pkg_cache: JSONC comments & trailing comma detection + strict rejection") {
+test("workspace_pkg_cache: JSONC comments & trailing comma detection + strict rejection", () => {
     const jsonc = "{\n  /* block */\n  \"name\": \"pkg-a\",\n  // line\n  \"version\": \"1.0.0\",\n}";
     const sum = analyzeWorkspacePackageJson(jsonc, WorkspacePkgJsonOptions{})?;
     if (!sum.has_comments || !sum.has_trailing_comma || sum.content_hash == 0 || sum.indentation.width != 2) {
@@ -76,9 +76,9 @@ test("workspace_pkg_cache: JSONC comments & trailing comma detection + strict re
         no_trailing_err = true;
     };
     if (!no_trailing_err) return err.TrailingCommaRejectionFailed;
-}
+});
 
-test("workspace_pkg_cache: cross-slash cache hit, lookup, invalidate & parse-error rollback") {
+test("workspace_pkg_cache: cross-slash cache hit, lookup, invalidate & parse-error rollback", () => {
     let cache = WorkspacePkgJsonCache.init();
     const pkg_a = "{\n  \"name\": \"pkg-a\",\n  \"version\": \"1.0.0\"\n}";
 
@@ -113,9 +113,9 @@ test("workspace_pkg_cache: cross-slash cache hit, lookup, invalidate & parse-err
     if ((cache.lookup("C:/mono/packages/a/package.json")?) != null) {
         return err.LookupAfterInvalidateMustBeNull;
     }
-}
+});
 
-test("workspace_pkg_cache: malformed JSON root & trailing garbage rejection") {
+test("workspace_pkg_cache: malformed JSON root & trailing garbage rejection", () => {
     const cases_bad: [4]([]const u8) = [
         "[1, 2, 3]",
         "{\"a\": 1} extra",
@@ -131,9 +131,9 @@ test("workspace_pkg_cache: malformed JSON root & trailing garbage rejection") {
         if (!rejected) return err.MalformedJsonMustFail;
         i += 1;
     }
-}
+});
 
-test("workspace_pkg_cache: capacity saturation (32 slots), CacheFull & clear reuse") {
+test("workspace_pkg_cache: capacity saturation (32 slots), CacheFull & clear reuse", () => {
     let cache = WorkspacePkgJsonCache.init();
     const valid = "{\n  \"name\": \"w\"\n}";
     let path_buf: [16]u8 = ['/', 'w', '/', '0', '0', '/', 'p', 'k', 'g', '.', 'j', 's', 'o', 'n', 0, 0];
@@ -157,4 +157,4 @@ test("workspace_pkg_cache: capacity saturation (32 slots), CacheFull & clear reu
     if (cache.len() != 0) return err.ClearFailed;
     * = cache.getOrInsert("/w/99/pkg.json", valid, WorkspacePkgJsonOptions{})?;
     if (cache.len() != 1) return err.ReuseAfterClearFailed;
-}
+});

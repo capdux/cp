@@ -315,7 +315,7 @@ pub struct AckFrame {
     pub largest_acked: u64,
     pub ack_delay: u64,
     pub first_ack_range: u64,
-    pub ranges: []AckRange = unsafe { @constCast(&EMPTY_ACK_RANGES) },
+    pub ranges: []AckRange = unsafe { @constCast(EMPTY_ACK_RANGES[0..]) },
 }
 
 /// RFC 9000 §19.6 CRYPTO Frame.
@@ -500,7 +500,7 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
             pos += first_dec.len;
 
             const range_count: usize = @intCast(count_dec.value);
-            let ranges: []AckRange = unsafe { @constCast(&EMPTY_ACK_RANGES) };
+            let ranges: []AckRange = unsafe { @constCast(EMPTY_ACK_RANGES[0..]) };
             if (range_count > 0) {
                 ranges = allocator.alloc(AckRange, range_count) catch return QuicError.OutOfMemory;
                 errdefer allocator.free(ranges);

@@ -242,7 +242,7 @@ fn updateHFrobenius(
             let acc: f64 = 0.0;
             let p: usize = 0;
             while (p < r) {
-                acc += ws.*.rr_buf[rr_row + p] * h.*[p * n + j];
+                acc += ws.*.rr_buf[rr_row + p] * h[p * n + j];
                 p += 1;
             }
             ws.*.den_buf[h_row + j] = acc;
@@ -257,8 +257,8 @@ fn updateHFrobenius(
         const num = ws.*.num_buf[idx];
         const den = ws.*.den_buf[idx];
         const safe_den = if (den > eps) den else eps;
-        const updated = h.*[idx] * (num / safe_den);
-        h.*[idx] = if (updated > 0.0) updated else 0.0;
+        const updated = h[idx] * (num / safe_den);
+        h[idx] = if (updated > 0.0) updated else 0.0;
         idx += 1;
     }
 }
@@ -307,7 +307,7 @@ fn updateWFrobenius(
             let acc: f64 = 0.0;
             let p: usize = 0;
             while (p < r) {
-                acc += w.*[w_row + p] * ws.*.rr_buf[p * r + k];
+                acc += w[w_row + p] * ws.*.rr_buf[p * r + k];
                 p += 1;
             }
             ws.*.den_buf[w_row + k] = acc;
@@ -322,8 +322,8 @@ fn updateWFrobenius(
         const num = ws.*.num_buf[idx];
         const den = ws.*.den_buf[idx];
         const safe_den = if (den > eps) den else eps;
-        const updated = w.*[idx] * (num / safe_den);
-        w.*[idx] = if (updated > 0.0) updated else 0.0;
+        const updated = w[idx] * (num / safe_den);
+        w[idx] = if (updated > 0.0) updated else 0.0;
         idx += 1;
     }
 }
@@ -339,7 +339,7 @@ fn updateHKl(
     ws: *NmfWorkspace,
 ) {
     // wh_buf <- V / max(W * H, eps)
-    computeWH(w, h.*, m, n, r, ws.*.wh_buf);
+    computeWH(w, h, m, n, r, ws.*.wh_buf);
     const mn = m * n;
     let q_idx: usize = 0;
     while (q_idx < mn) {
@@ -368,8 +368,8 @@ fn updateHKl(
                 num += w[i * r + k] * ws.*.wh_buf[i * n + j];
                 i += 1;
             }
-            const updated = h.*[h_row + j] * (num / safe_den);
-            h.*[h_row + j] = if (updated > 0.0) updated else 0.0;
+            const updated = h[h_row + j] * (num / safe_den);
+            h[h_row + j] = if (updated > 0.0) updated else 0.0;
             j += 1;
         }
         k += 1;
@@ -387,7 +387,7 @@ fn updateWKl(
     ws: *NmfWorkspace,
 ) {
     // wh_buf <- V / max(W * H, eps)
-    computeWH(w.*, h, m, n, r, ws.*.wh_buf);
+    computeWH(w, h, m, n, r, ws.*.wh_buf);
     const mn = m * n;
     let q_idx: usize = 0;
     while (q_idx < mn) {
@@ -424,8 +424,8 @@ fn updateWKl(
                 num += ws.*.wh_buf[q_row + j] * h[h_row + j];
                 j += 1;
             }
-            const updated = w.*[w_row + k] * (num / ws.*.den_buf[k]);
-            w.*[w_row + k] = if (updated > 0.0) updated else 0.0;
+            const updated = w[w_row + k] * (num / ws.*.den_buf[k]);
+            w[w_row + k] = if (updated > 0.0) updated else 0.0;
             k += 1;
         }
         i += 1;
@@ -451,7 +451,7 @@ pub fn nmfFit(
     if (!validateConfig(cfg)) {
         return null;
     }
-    if (v.len / m < n || w_out.*.len / m < r || h_out.*.len / r < n) {
+    if (v.len / m < n || w_out.len / m < r || h_out.len / r < n) {
         return null;
     }
     const mn = m * n;
@@ -478,12 +478,12 @@ pub fn nmfFit(
     if (v_sum == 0.0) {
         let wi: usize = 0;
         while (wi < mr) {
-            w_out.*[wi] = 0.0;
+            w_out[wi] = 0.0;
             wi += 1;
         }
         let hi: usize = 0;
         while (hi < rn) {
-            h_out.*[hi] = 0.0;
+            h_out[hi] = 0.0;
             hi += 1;
         }
         return {
@@ -498,16 +498,16 @@ pub fn nmfFit(
     let rng: u64 = cfg.seed;
     let wi: usize = 0;
     while (wi < mr) {
-        w_out.*[wi] = scale * randUniformPos(*rng);
+        w_out[wi] = scale * randUniformPos(*rng);
         wi += 1;
     }
     let hi: usize = 0;
     while (hi < rn) {
-        h_out.*[hi] = scale * randUniformPos(*rng);
+        h_out[hi] = scale * randUniformPos(*rng);
         hi += 1;
     }
 
-    computeWH(w_out.*, h_out.*, m, n, r, ws.*.wh_buf);
+    computeWH(w_out, h_out, m, n, r, ws.*.wh_buf);
     let prev_loss: f64 = match (cfg.loss) {
         NmfLoss.Frobenius => 0.5 * frobeniusSqFromWH(v, ws.*.wh_buf, mn),
         NmfLoss.KlDivergence => klFromWH(v, ws.*.wh_buf, mn, cfg.eps),
@@ -521,16 +521,16 @@ pub fn nmfFit(
     while (iters < cfg.max_iter) {
         match (cfg.loss) {
             NmfLoss.Frobenius => {
-                updateHFrobenius(v, w_out.*, h_out, m, n, r, cfg.eps, ws);
-                updateWFrobenius(v, w_out, h_out.*, m, n, r, cfg.eps, true, ws);
-                computeWH(w_out.*, h_out.*, m, n, r, ws.*.wh_buf);
+                updateHFrobenius(v, w_out, h_out, m, n, r, cfg.eps, ws);
+                updateWFrobenius(v, w_out, h_out, m, n, r, cfg.eps, true, ws);
+                computeWH(w_out, h_out, m, n, r, ws.*.wh_buf);
                 frob_sq = frobeniusSqFromWH(v, ws.*.wh_buf, mn);
                 cur_loss = 0.5 * frob_sq;
             },
             NmfLoss.KlDivergence => {
-                updateHKl(v, w_out.*, h_out, m, n, r, cfg.eps, ws);
-                updateWKl(v, w_out, h_out.*, m, n, r, cfg.eps, ws);
-                computeWH(w_out.*, h_out.*, m, n, r, ws.*.wh_buf);
+                updateHKl(v, w_out, h_out, m, n, r, cfg.eps, ws);
+                updateWKl(v, w_out, h_out, m, n, r, cfg.eps, ws);
+                computeWH(w_out, h_out, m, n, r, ws.*.wh_buf);
                 cur_loss = klFromWH(v, ws.*.wh_buf, mn, cfg.eps);
             },
         }
@@ -574,7 +574,7 @@ pub fn nmfTransform(
     if (!validateConfig(cfg)) {
         return null;
     }
-    if (v_new.len / m_new < n || h_fixed.len / r < n || w_out.*.len / m_new < r) {
+    if (v_new.len / m_new < n || h_fixed.len / r < n || w_out.len / m_new < r) {
         return null;
     }
     const mn = m_new * n;
@@ -599,7 +599,7 @@ pub fn nmfTransform(
     if (v_sum == 0.0) {
         let wi: usize = 0;
         while (wi < mr) {
-            w_out.*[wi] = 0.0;
+            w_out[wi] = 0.0;
             wi += 1;
         }
         return {
@@ -623,7 +623,7 @@ pub fn nmfTransform(
     let rng: u64 = cfg.seed;
     let wi: usize = 0;
     while (wi < mr) {
-        w_out.*[wi] = scale * randUniformPos(*rng);
+        w_out[wi] = scale * randUniformPos(*rng);
         wi += 1;
     }
 
@@ -632,7 +632,7 @@ pub fn nmfTransform(
         computeHHt(h_fixed, r, n, ws.*.rr_buf);
     }
 
-    computeWH(w_out.*, h_fixed, m_new, n, r, ws.*.wh_buf);
+    computeWH(w_out, h_fixed, m_new, n, r, ws.*.wh_buf);
     let prev_loss: f64 = match (cfg.loss) {
         NmfLoss.Frobenius => 0.5 * frobeniusSqFromWH(v_new, ws.*.wh_buf, mn),
         NmfLoss.KlDivergence => klFromWH(v_new, ws.*.wh_buf, mn, cfg.eps),
@@ -647,13 +647,13 @@ pub fn nmfTransform(
         match (cfg.loss) {
             NmfLoss.Frobenius => {
                 updateWFrobenius(v_new, w_out, h_fixed, m_new, n, r, cfg.eps, false, ws);
-                computeWH(w_out.*, h_fixed, m_new, n, r, ws.*.wh_buf);
+                computeWH(w_out, h_fixed, m_new, n, r, ws.*.wh_buf);
                 frob_sq = frobeniusSqFromWH(v_new, ws.*.wh_buf, mn);
                 cur_loss = 0.5 * frob_sq;
             },
             NmfLoss.KlDivergence => {
                 updateWKl(v_new, w_out, h_fixed, m_new, n, r, cfg.eps, ws);
-                computeWH(w_out.*, h_fixed, m_new, n, r, ws.*.wh_buf);
+                computeWH(w_out, h_fixed, m_new, n, r, ws.*.wh_buf);
                 cur_loss = klFromWH(v_new, ws.*.wh_buf, mn, cfg.eps);
             },
         }
@@ -691,13 +691,13 @@ pub fn nmfReconstruct(
     if (m == 0 || n == 0 || r == 0) {
         return false;
     }
-    if (w.len / m < r || h.len / r < n || v_hat_out.*.len / m < n) {
+    if (w.len / m < r || h.len / r < n || v_hat_out.len / m < n) {
         return false;
     }
     if (!checkFiniteMatrix(w, m * r) || !checkFiniteMatrix(h, r * n)) {
         return false;
     }
-    computeWH(w, h, m, n, r, v_hat_out.*);
+    computeWH(w, h, m, n, r, v_hat_out);
     return true;
 }
 

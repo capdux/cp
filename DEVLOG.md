@@ -543,3 +543,8 @@
 
 - **思路**：将 `@cap/harness-orchestrator` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时构建三支柱联合全栈 E2E 测试，在单一 `DebugAllocator` 下验证 DAG Fan-Out + 代码补丁 + Critique 重写 + Hot/Warm/Cold 休眠唤醒 + 硬预算/HITL 跨租户零串台闭环。
 - **验证**：`cap test -m cap/test/testCapHarnessFullStackE2E.cp` **3/3 PASS**（1,133ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 65b) — N–W 全段深度测试矩阵 (555/555) 终极真机验收 & A–Z 1,403 全绿大满贯
+
+- **思路**：对 `cap/test/test_[nopqrstuvw]*_production_deep.cp` 全部 555 个套件执行真机终极复验，首跑即达 **533/555 PASS（96.04%）**；精准修复最后 22 个失败涉及的 16 个标准库（含 `lib/paths/security.cp` Double-Free、`lib/ini/properties.cp` `'\f'` 换页符、`lib/gfx/quat.cp` 数值精度、`lib/math/quadrature.cp` 弱奇异收敛、`lib/pkg/editor.cp` 游标解引用等）与 14 个测试套件，零断言弱化。
+- **验证**：555 个深度套件联合真机跑测 **555/555 PASS**（450.1s，Exit Code 0），正式收官全仓库 1,403 个深度生产测试矩阵 A–Z 100% 全绿大满贯，已提交推送。

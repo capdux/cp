@@ -41,7 +41,7 @@ import {
     parseNfs3Fattr,
 } from "cap:net";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8): void! {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
@@ -79,12 +79,12 @@ test("1. TCP Record Marking multi-fragment parsing and encodeRpcRecordMark round
     const f1 = parseRpcRecordFrag(stream[0..]) ?? unreachable;
     expect_eq(f1.is_last, false);
     expect_eq(f1.consumed, 9);
-    expectBytesEq(f1.payload, "hello");
+    expectBytesEq(f1.payload, "hello")?;
 
     const f2 = parseRpcRecordFrag(stream[f1.consumed..]) ?? unreachable;
     expect_eq(f2.is_last, true);
     expect_eq(f2.consumed, 7);
-    expectBytesEq(f2.payload, "nfs");
+    expectBytesEq(f2.payload, "nfs")?;
 });
 
 test("2. ONC RPC v2 Call with AUTH_SYS and encodeRpcCallHeader round-trip", () => {
@@ -132,8 +132,8 @@ test("2. ONC RPC v2 Call with AUTH_SYS and encodeRpcCallHeader round-trip", () =
 
     const call_sys = parseRpcCall(buf[0..52]) ?? unreachable;
     expect_eq(call_sys.cred.flavor, AUTH_SYS);
-    expectBytesEq(call_sys.cred.body, "sys01");
-    expectBytesEq(call_sys.params, "data");
+    expectBytesEq(call_sys.cred.body, "sys01")?;
+    expectBytesEq(call_sys.params, "data")?;
 });
 
 test("3. ONC RPC v2 Reply parsing for MSG_ACCEPTED (success & error) and MSG_DENIED", () => {

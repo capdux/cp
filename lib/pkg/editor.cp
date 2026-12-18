@@ -97,41 +97,41 @@ fn trimSpaces(s: []const u8): []const u8 {
 }
 
 fn writeByte(out: []u8, pos: *usize, b: u8): bool! {
-    if (pos >= out.len) {
+    if (pos.* >= out.len) {
         return err.BufferTooSmall;
     }
-    out[pos] = b;
-    pos += 1;
+    out[pos.*] = b;
+    pos.* += 1;
     return true;
 }
 
 fn writeSlice(out: []u8, pos: *usize, s: []const u8): bool! {
-    if (pos + s.len > out.len) {
+    if (pos.* + s.len > out.len) {
         return err.BufferTooSmall;
     }
     let i: usize = 0;
     while (i < s.len) {
-        out[pos] = s[i];
-        pos += 1;
+        out[pos.*] = s[i];
+        pos.* += 1;
         i += 1;
     }
     return true;
 }
 
 fn writeJsonString(out: []u8, pos: *usize, s: []const u8): bool! {
-    * = writeByte(out, *pos, '"')?;
+    * = writeByte(out, pos, '"')?;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"' || c == '\\') {
-            * = writeByte(out, *pos, '\\')?;
-            * = writeByte(out, *pos, c)?;
+            * = writeByte(out, pos, '\\')?;
+            * = writeByte(out, pos, c)?;
         } else {
-            * = writeByte(out, *pos, c)?;
+            * = writeByte(out, pos, c)?;
         }
         i += 1;
     }
-    * = writeByte(out, *pos, '"')?;
+    * = writeByte(out, pos, '"')?;
     return true;
 }
 

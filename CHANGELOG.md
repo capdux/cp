@@ -519,3 +519,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 72a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/harness-orchestrator` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.1% 压缩，`@cap=2221`）。
+
+### 修改 (Changed — 2026-12-18 Batch 65b — A–Z 1,403 深度矩阵收官大满贯)
+- `lib/paths/security.cp`、`lib/ini/properties.cp`、`lib/gfx/quat.cp`、`lib/math/{quadrature,pso,qr}.cp`、`lib/pkg/editor.cp`、`lib/sys/procstat.cp`、`lib/ws/permessageDeflate.cp`、`lib/binfmt/wasmCodec.cp`、`lib/db/{roaring,sstable}.cp`、`lib/net/{quic,sip}.cp`、`lib/ml/nmf.cp`、`lib/time/ptp.cp` 与 14 个 `test_{nfs,ssdp,nmf,pso,qr,ptp,quadrature,sstable,psf,properties_parse,pathfinding,paths,pkg_workspace_pkg_cache,quant}_production_deep.cp`：修复 `paths/security.cp` 越界拒绝分支真实 Double-Free Segfault、`properties.cp` `'\f'` 换页符解析 bug、`quat.cp` 极小夹角数值相消 bug、`quadrature.cp` 弱奇异性收敛 bug、`pkg/editor.cp` 游标更新 bug 等 16 个标准库文件与 14 个测试对齐，**N–W 全段深度矩阵 555/555 终极真机验收 100% PASS**（首跑 533/555 = 96.0%，7m30s），正式达成全仓库 **1,403/1,403 深度生产矩阵 A–Z 全绿大满贯**。

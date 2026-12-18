@@ -68,8 +68,8 @@ fn nanObj(x: []const f64): f64 {
 }
 
 test("1. Sphere 4D: PSO and DE converge to global minimum < 1e-6", () => {
-    const lower = [-5.0, -5.0, -5.0, -5.0];
-    const upper = [5.0, 5.0, 5.0, 5.0];
+    const lower: [4]f64 = [-5.0, -5.0, -5.0, -5.0];
+    const upper: [4]f64 = [5.0, 5.0, 5.0, 5.0];
 
     // PSO (swarm_size = 40, dim = 4 -> 160)
     let pso_best: [4]f64 = std.mem.zeroes([4]f64);
@@ -89,7 +89,7 @@ test("1. Sphere 4D: PSO and DE converge to global minimum < 1e-6", () => {
     pso_cfg.tol = 1.0e-9;
     pso_cfg.seed = 12345;
 
-    const pso_res = psoMinimize(sphereObj, lower[0..], upper[0..], 40, pso_cfg, &pso_out, &pso_ws) ?? unreachable;
+    const pso_res = psoMinimize(sphereObj, lower[0..], upper[0..], 40, pso_cfg, pso_out, &pso_ws) ?? unreachable;
     expect_eq(pso_res.best_value < 1.0e-6, true);
     expect_eq(pso_res.evals > 40, true);
     let j: usize = 0;
@@ -114,7 +114,7 @@ test("1. Sphere 4D: PSO and DE converge to global minimum < 1e-6", () => {
     de_cfg.tol = 1.0e-9;
     de_cfg.seed = 54321;
 
-    const de_res = deMinimize(sphereObj, lower[0..], upper[0..], 30, de_cfg, &de_out, &de_ws) ?? unreachable;
+    const de_res = deMinimize(sphereObj, lower[0..], upper[0..], 30, de_cfg, de_out, &de_ws) ?? unreachable;
     expect_eq(de_res.best_value < 1.0e-6, true);
     expect_eq(de_res.evals > 30, true);
     j = 0;
@@ -125,8 +125,8 @@ test("1. Sphere 4D: PSO and DE converge to global minimum < 1e-6", () => {
 });
 
 test("2. Multimodal Rastrigin 2D: PSO and DE escape local minima to (0, 0)", () => {
-    const lower = [-5.12, -5.12];
-    const upper = [5.12, 5.12];
+    const lower: [2]f64 = [-5.12, -5.12];
+    const upper: [2]f64 = [5.12, 5.12];
 
     // PSO (swarm_size = 48, dim = 2 -> 96)
     let pso_best: [2]f64 = std.mem.zeroes([2]f64);
@@ -145,7 +145,7 @@ test("2. Multimodal Rastrigin 2D: PSO and DE escape local minima to (0, 0)", () 
     pso_cfg.max_iter = 500;
     pso_cfg.seed = 777;
 
-    const pso_res = psoMinimize(rastriginObj, lower[0..], upper[0..], 48, pso_cfg, &pso_out, &pso_ws) ?? unreachable;
+    const pso_res = psoMinimize(rastriginObj, lower[0..], upper[0..], 48, pso_cfg, pso_out, &pso_ws) ?? unreachable;
     expect_eq(pso_res.best_value < 1.0e-5, true);
     expect_eq(absF64(pso_best[0]) < 1.0e-3, true);
     expect_eq(absF64(pso_best[1]) < 1.0e-3, true);
@@ -165,15 +165,15 @@ test("2. Multimodal Rastrigin 2D: PSO and DE escape local minima to (0, 0)", () 
     de_cfg.max_iter = 400;
     de_cfg.seed = 888;
 
-    const de_res = deMinimize(rastriginObj, lower[0..], upper[0..], 32, de_cfg, &de_out, &de_ws) ?? unreachable;
+    const de_res = deMinimize(rastriginObj, lower[0..], upper[0..], 32, de_cfg, de_out, &de_ws) ?? unreachable;
     expect_eq(de_res.best_value < 1.0e-6, true);
     expect_eq(absF64(de_best[0]) < 1.0e-3, true);
     expect_eq(absF64(de_best[1]) < 1.0e-3, true);
 });
 
 test("3. Multimodal Ackley 2D (DE) & Himmelblau 2D (PSO) benchmarks", () => {
-    const lower = [-5.0, -5.0];
-    const upper = [5.0, 5.0];
+    const lower: [2]f64 = [-5.0, -5.0];
+    const upper: [2]f64 = [5.0, 5.0];
 
     // Ackley 2D via DE
     let ack_best: [2]f64 = std.mem.zeroes([2]f64);
@@ -190,7 +190,7 @@ test("3. Multimodal Ackley 2D (DE) & Himmelblau 2D (PSO) benchmarks", () => {
     de_cfg.max_iter = 400;
     de_cfg.seed = 2026;
 
-    const ack_res = deMinimize(ackley2dObj, lower[0..], upper[0..], 32, de_cfg, &ack_out, &de_ws) ?? unreachable;
+    const ack_res = deMinimize(ackley2dObj, lower[0..], upper[0..], 32, de_cfg, ack_out, &de_ws) ?? unreachable;
     expect_eq(ack_res.best_value < 1.0e-5, true);
     expect_eq(absF64(ack_best[0]) < 1.0e-4, true);
     expect_eq(absF64(ack_best[1]) < 1.0e-4, true);
@@ -212,15 +212,15 @@ test("3. Multimodal Ackley 2D (DE) & Himmelblau 2D (PSO) benchmarks", () => {
     pso_cfg.max_iter = 500;
     pso_cfg.seed = 9999;
 
-    const him_res = psoMinimize(himmelblau2dObj, lower[0..], upper[0..], 40, pso_cfg, &him_out, &pso_ws) ?? unreachable;
+    const him_res = psoMinimize(himmelblau2dObj, lower[0..], upper[0..], 40, pso_cfg, him_out, &pso_ws) ?? unreachable;
     expect_eq(him_res.best_value < 1.0e-6, true);
     expect_eq(him_best[0] >= lower[0] && him_best[0] <= upper[0], true);
     expect_eq(him_best[1] >= lower[1] && him_best[1] <= upper[1], true);
 });
 
 test("4. Strict box constraints: optimum outside box converges cleanly to corner", () => {
-    const lower = [1.0, -4.0];
-    const upper = [3.0, -2.0];
+    const lower: [2]f64 = [1.0, -4.0];
+    const upper: [2]f64 = [3.0, -2.0];
 
     // PSO
     let pso_best: [2]f64 = std.mem.zeroes([2]f64);
@@ -239,7 +239,7 @@ test("4. Strict box constraints: optimum outside box converges cleanly to corner
     pso_cfg.max_iter = 300;
     pso_cfg.seed = 314;
 
-    const pso_res = psoMinimize(shiftedBoxObj, lower[0..], upper[0..], 30, pso_cfg, &pso_out, &pso_ws) ?? unreachable;
+    const pso_res = psoMinimize(shiftedBoxObj, lower[0..], upper[0..], 30, pso_cfg, pso_out, &pso_ws) ?? unreachable;
     expect_eq(pso_best[0] >= lower[0] && pso_best[0] <= upper[0], true);
     expect_eq(pso_best[1] >= lower[1] && pso_best[1] <= upper[1], true);
     expect_eq(absF64(pso_best[0] - 3.0) < 1.0e-4, true);
@@ -261,7 +261,7 @@ test("4. Strict box constraints: optimum outside box converges cleanly to corner
     de_cfg.max_iter = 300;
     de_cfg.seed = 271;
 
-    const de_res = deMinimize(shiftedBoxObj, lower[0..], upper[0..], 24, de_cfg, &de_out, &de_ws) ?? unreachable;
+    const de_res = deMinimize(shiftedBoxObj, lower[0..], upper[0..], 24, de_cfg, de_out, &de_ws) ?? unreachable;
     expect_eq(de_best[0] >= lower[0] && de_best[0] <= upper[0], true);
     expect_eq(de_best[1] >= lower[1] && de_best[1] <= upper[1], true);
     expect_eq(absF64(de_best[0] - 3.0) < 1.0e-4, true);
@@ -270,8 +270,8 @@ test("4. Strict box constraints: optimum outside box converges cleanly to corner
 });
 
 test("5. Bit-exact determinism with identical seed for both PSO and DE", () => {
-    const lower = [-5.12, -5.12];
-    const upper = [5.12, 5.12];
+    const lower: [2]f64 = [-5.12, -5.12];
+    const upper: [2]f64 = [5.12, 5.12];
 
     // PSO run 1 vs run 2
     let p_best1: [2]f64 = std.mem.zeroes([2]f64);
@@ -292,8 +292,8 @@ test("5. Bit-exact determinism with identical seed for both PSO and DE", () => {
 
     let p_out1: []f64 = p_best1[0..];
     let p_out2: []f64 = p_best2[0..];
-    const pr1 = psoMinimize(rastriginObj, lower[0..], upper[0..], 20, p_cfg, &p_out1, &pso_ws) ?? unreachable;
-    const pr2 = psoMinimize(rastriginObj, lower[0..], upper[0..], 20, p_cfg, &p_out2, &pso_ws) ?? unreachable;
+    const pr1 = psoMinimize(rastriginObj, lower[0..], upper[0..], 20, p_cfg, p_out1, &pso_ws) ?? unreachable;
+    const pr2 = psoMinimize(rastriginObj, lower[0..], upper[0..], 20, p_cfg, p_out2, &pso_ws) ?? unreachable;
 
     expect_eq(pr1.iterations, pr2.iterations);
     expect_eq(pr1.evals, pr2.evals);
@@ -319,8 +319,8 @@ test("5. Bit-exact determinism with identical seed for both PSO and DE", () => {
 
     let d_out1: []f64 = d_best1[0..];
     let d_out2: []f64 = d_best2[0..];
-    const dr1 = deMinimize(rastriginObj, lower[0..], upper[0..], 20, d_cfg, &d_out1, &de_ws) ?? unreachable;
-    const dr2 = deMinimize(rastriginObj, lower[0..], upper[0..], 20, d_cfg, &d_out2, &de_ws) ?? unreachable;
+    const dr1 = deMinimize(rastriginObj, lower[0..], upper[0..], 20, d_cfg, d_out1, &de_ws) ?? unreachable;
+    const dr2 = deMinimize(rastriginObj, lower[0..], upper[0..], 20, d_cfg, d_out2, &de_ws) ?? unreachable;
 
     expect_eq(dr1.iterations, dr2.iterations);
     expect_eq(dr1.evals, dr2.evals);
@@ -331,13 +331,13 @@ test("5. Bit-exact determinism with identical seed for both PSO and DE", () => {
 });
 
 test("6. Defensive guards: invalid sizes, bounds, workspaces, configs, and NaN", () => {
-    const lower = [-2.0, -2.0];
-    const upper = [2.0, 2.0];
-    const bad_eq_hi = [-2.0, 2.0];
-    const bad_inv_hi = [-3.0, 2.0];
+    const lower: [2]f64 = [-2.0, -2.0];
+    const upper: [2]f64 = [2.0, 2.0];
+    const bad_eq_hi: [2]f64 = [-2.0, 2.0];
+    const bad_inv_hi: [2]f64 = [-3.0, 2.0];
     const zero_f: f64 = 0.0;
     const nan_val: f64 = zero_f / zero_f;
-    const nan_lo = [nan_val, -2.0];
+    const nan_lo: [2]f64 = [nan_val, -2.0];
 
     let best_x: [2]f64 = std.mem.zeroes([2]f64);
     let best_short: [1]f64 = std.mem.zeroes([1]f64);
@@ -355,16 +355,16 @@ test("6. Defensive guards: invalid sizes, bounds, workspaces, configs, and NaN",
     let bx_short: []f64 = best_short[0..];
 
     // PSO: swarm_size == 0
-    expect_eq(psoMinimize(sphereObj, lower[0..], upper[0..], 0, PsoConfig.default(), &bx_s, &pso_ws) == null, true);
+    expect_eq(psoMinimize(sphereObj, lower[0..], upper[0..], 0, PsoConfig.default(), bx_s, &pso_ws) == null, true);
     // PSO: lower == upper / lower > upper / NaN bound
-    expect_eq(psoMinimize(sphereObj, lower[0..], bad_eq_hi[0..], 10, PsoConfig.default(), &bx_s, &pso_ws) == null, true);
-    expect_eq(psoMinimize(sphereObj, lower[0..], bad_inv_hi[0..], 10, PsoConfig.default(), &bx_s, &pso_ws) == null, true);
-    expect_eq(psoMinimize(sphereObj, nan_lo[0..], upper[0..], 10, PsoConfig.default(), &bx_s, &pso_ws) == null, true);
+    expect_eq(psoMinimize(sphereObj, lower[0..], bad_eq_hi[0..], 10, PsoConfig.default(), bx_s, &pso_ws) == null, true);
+    expect_eq(psoMinimize(sphereObj, lower[0..], bad_inv_hi[0..], 10, PsoConfig.default(), bx_s, &pso_ws) == null, true);
+    expect_eq(psoMinimize(sphereObj, nan_lo[0..], upper[0..], 10, PsoConfig.default(), bx_s, &pso_ws) == null, true);
     // PSO: best_x_out too short & workspace too small (request swarm_size = 11 > 10)
-    expect_eq(psoMinimize(sphereObj, lower[0..], upper[0..], 10, PsoConfig.default(), &bx_short, &pso_ws) == null, true);
-    expect_eq(psoMinimize(sphereObj, lower[0..], upper[0..], 11, PsoConfig.default(), &bx_s, &pso_ws) == null, true);
+    expect_eq(psoMinimize(sphereObj, lower[0..], upper[0..], 10, PsoConfig.default(), bx_short, &pso_ws) == null, true);
+    expect_eq(psoMinimize(sphereObj, lower[0..], upper[0..], 11, PsoConfig.default(), bx_s, &pso_ws) == null, true);
     // PSO: all-NaN objective
-    expect_eq(psoMinimize(nanObj, lower[0..], upper[0..], 10, PsoConfig.default(), &bx_s, &pso_ws) == null, true);
+    expect_eq(psoMinimize(nanObj, lower[0..], upper[0..], 10, PsoConfig.default(), bx_s, &pso_ws) == null, true);
 
     // DE workspace (capacity 10)
     let pop: [20]f64 = std.mem.zeroes([20]f64);
@@ -377,21 +377,21 @@ test("6. Defensive guards: invalid sizes, bounds, workspaces, configs, and NaN",
     };
 
     // DE: pop_size < 4
-    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 3, DeConfig.default(), &bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 3, DeConfig.default(), bx_s, &de_ws) == null, true);
     // DE: lower >= upper / NaN bound
-    expect_eq(deMinimize(sphereObj, lower[0..], bad_eq_hi[0..], 10, DeConfig.default(), &bx_s, &de_ws) == null, true);
-    expect_eq(deMinimize(sphereObj, lower[0..], bad_inv_hi[0..], 10, DeConfig.default(), &bx_s, &de_ws) == null, true);
-    expect_eq(deMinimize(sphereObj, nan_lo[0..], upper[0..], 10, DeConfig.default(), &bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], bad_eq_hi[0..], 10, DeConfig.default(), bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], bad_inv_hi[0..], 10, DeConfig.default(), bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, nan_lo[0..], upper[0..], 10, DeConfig.default(), bx_s, &de_ws) == null, true);
     // DE: workspace too small (request pop_size = 11 > 10) & best_x_out too short
-    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 11, DeConfig.default(), &bx_s, &de_ws) == null, true);
-    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 10, DeConfig.default(), &bx_short, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 11, DeConfig.default(), bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 10, DeConfig.default(), bx_short, &de_ws) == null, true);
     // DE: invalid config (mutation_f == 0, crossover_cr > 1)
     let bad_de_cfg = DeConfig.default();
     bad_de_cfg.mutation_f = 0.0;
-    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 10, bad_de_cfg, &bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 10, bad_de_cfg, bx_s, &de_ws) == null, true);
     bad_de_cfg = DeConfig.default();
     bad_de_cfg.crossover_cr = 1.5;
-    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 10, bad_de_cfg, &bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(sphereObj, lower[0..], upper[0..], 10, bad_de_cfg, bx_s, &de_ws) == null, true);
     // DE: all-NaN objective
-    expect_eq(deMinimize(nanObj, lower[0..], upper[0..], 10, DeConfig.default(), &bx_s, &de_ws) == null, true);
+    expect_eq(deMinimize(nanObj, lower[0..], upper[0..], 10, DeConfig.default(), bx_s, &de_ws) == null, true);
 });

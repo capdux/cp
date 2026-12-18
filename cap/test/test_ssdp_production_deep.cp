@@ -22,17 +22,17 @@ import {
     encodeSsdpNotify,
 } from "cap:iot";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8): void! {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
 test("1. Protocol constants & M-SEARCH encode/parse round-trip", () => {
     expect_eq(SSDP_UDP_PORT, 1900 as u16);
-    expectBytesEq(SSDP_MULTICAST_V4, "239.255.255.250");
-    expectBytesEq(SSDP_MULTICAST_V6_LINK, "ff02::c");
-    expectBytesEq(SSDP_MAN_DISCOVER, "\"ssdp:discover\"");
-    expectBytesEq(SSDP_ST_ALL, "ssdp:all");
-    expectBytesEq(SSDP_ST_ROOTDEVICE, "upnp:rootdevice");
+    expectBytesEq(SSDP_MULTICAST_V4, "239.255.255.250")?;
+    expectBytesEq(SSDP_MULTICAST_V6_LINK, "ff02::c")?;
+    expectBytesEq(SSDP_MAN_DISCOVER, "\"ssdp:discover\"")?;
+    expectBytesEq(SSDP_ST_ALL, "ssdp:all")?;
+    expectBytesEq(SSDP_ST_ROOTDEVICE, "upnp:rootdevice")?;
 
     let buf: [256]u8 = [0; 256];
     const n = encodeSsdpMSearch(SSDP_ST_ROOTDEVICE, 3, buf[0..]) ?? unreachable;
@@ -41,10 +41,10 @@ test("1. Protocol constants & M-SEARCH encode/parse round-trip", () => {
     const msg = parseSsdp(buf[0..n]) ?? unreachable;
     expect_eq(msg.kind == SsdpKind.m_search, true);
     expect_eq(msg.status_code, 0 as u16);
-    expectBytesEq(msg.st() ?? unreachable, SSDP_ST_ROOTDEVICE);
-    expectBytesEq(msg.man() ?? unreachable, SSDP_MAN_DISCOVER);
+    expectBytesEq(msg.st() ?? unreachable, SSDP_ST_ROOTDEVICE)?;
+    expectBytesEq(msg.man() ?? unreachable, SSDP_MAN_DISCOVER)?;
     expect_eq(msg.mx() ?? 0, 3 as u32);
-    expectBytesEq(msg.findHeader("host") ?? unreachable, "239.255.255.250:1900");
+    expectBytesEq(msg.findHeader("host") ?? unreachable, "239.255.255.250:1900")?;
 });
 
 test("2. NOTIFY ssdp:alive and ssdp:byebye encode/parse round-trip", () => {
@@ -62,10 +62,10 @@ test("2. NOTIFY ssdp:alive and ssdp:byebye encode/parse round-trip", () => {
     expect_eq(alive.kind == SsdpKind.notify, true);
     expect_eq(alive.isAlive(), true);
     expect_eq(alive.isByebye(), false);
-    expectBytesEq(alive.nt() ?? unreachable, SSDP_ST_ROOTDEVICE);
-    expectBytesEq(alive.nts() ?? unreachable, SSDP_NTS_ALIVE);
-    expectBytesEq(alive.usn() ?? unreachable, "uuid:1234-5678::upnp:rootdevice");
-    expectBytesEq(alive.location() ?? unreachable, "http://192.168.1.10:8080/desc.xml");
+    expectBytesEq(alive.nt() ?? unreachable, SSDP_ST_ROOTDEVICE)?;
+    expectBytesEq(alive.nts() ?? unreachable, SSDP_NTS_ALIVE)?;
+    expectBytesEq(alive.usn() ?? unreachable, "uuid:1234-5678::upnp:rootdevice")?;
+    expectBytesEq(alive.location() ?? unreachable, "http://192.168.1.10:8080/desc.xml")?;
     expect_eq(alive.maxAge() ?? 0, 1800 as u32);
 
     // ssdp:byebye without location or cache-control
@@ -102,10 +102,10 @@ test("3. HTTP/1.1 200 OK response parsing with CACHE-CONTROL max-age, LOCATION, 
     expect_eq(msg.kind == SsdpKind.response, true);
     expect_eq(msg.status_code, 200 as u16);
     expect_eq(msg.maxAge() ?? 0, 3600 as u32);
-    expectBytesEq(msg.location() ?? unreachable, "http://10.0.0.5:49152/rootDesc.xml");
-    expectBytesEq(msg.server() ?? unreachable, "Linux/6.8 UPnP/1.1 CapMedia/1.0");
-    expectBytesEq(msg.st() ?? unreachable, "urn:schemas-upnp-org:device:MediaServer:1");
-    expectBytesEq(msg.usn() ?? unreachable, "uuid:abcd-ef01::urn:schemas-upnp-org:device:MediaServer:1");
+    expectBytesEq(msg.location() ?? unreachable, "http://10.0.0.5:49152/rootDesc.xml")?;
+    expectBytesEq(msg.server() ?? unreachable, "Linux/6.8 UPnP/1.1 CapMedia/1.0")?;
+    expectBytesEq(msg.st() ?? unreachable, "urn:schemas-upnp-org:device:MediaServer:1")?;
+    expectBytesEq(msg.usn() ?? unreachable, "uuid:abcd-ef01::urn:schemas-upnp-org:device:MediaServer:1")?;
 
     // Blank line terminates header parsing; trailing body must not be seen as a header
     expect_eq(msg.findHeader("IGNORED-BODY-AFTER-BLANK-LINE") == null, true);
@@ -121,12 +121,12 @@ test("4. Case-insensitive header lookup and SsdpHeaderIter direct iteration", ()
 
     const msg = parseSsdp(raw) ?? unreachable;
     expect_eq(msg.maxAge() ?? 0, 900 as u32);
-    expectBytesEq(msg.nts() ?? unreachable, SSDP_NTS_UPDATE);
+    expectBytesEq(msg.nts() ?? unreachable, SSDP_NTS_UPDATE)?;
 
     let it = msg.headers();
     const h0 = it.next() ?? unreachable;
     expect_eq(h0.nameEqualsIgnoreCase("HOST"), true);
-    expectBytesEq(h0.value, "239.255.255.250:1900");
+    expectBytesEq(h0.value, "239.255.255.250:1900")?;
 
     const h1 = it.next() ?? unreachable;
     expect_eq(h1.nameEqualsIgnoreCase("cache-control"), true);

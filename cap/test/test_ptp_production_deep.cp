@@ -41,17 +41,17 @@ import {
     encodePtpHeader,
 } from "cap:time";
 
-fn writeTs(buf: *[]u8, off: usize, secs: u64, nanos: u32) {
-    buf.*[off] = ((secs >> 40) & 0xFF) as u8;
-    buf.*[off + 1] = ((secs >> 32) & 0xFF) as u8;
-    buf.*[off + 2] = ((secs >> 24) & 0xFF) as u8;
-    buf.*[off + 3] = ((secs >> 16) & 0xFF) as u8;
-    buf.*[off + 4] = ((secs >> 8) & 0xFF) as u8;
-    buf.*[off + 5] = (secs & 0xFF) as u8;
-    buf.*[off + 6] = ((nanos >> 24) & 0xFF) as u8;
-    buf.*[off + 7] = ((nanos >> 16) & 0xFF) as u8;
-    buf.*[off + 8] = ((nanos >> 8) & 0xFF) as u8;
-    buf.*[off + 9] = (nanos & 0xFF) as u8;
+fn writeTs(buf: []u8, off: usize, secs: u64, nanos: u32) {
+    buf[off] = ((secs >> 40) & 0xFF) as u8;
+    buf[off + 1] = ((secs >> 32) & 0xFF) as u8;
+    buf[off + 2] = ((secs >> 24) & 0xFF) as u8;
+    buf[off + 3] = ((secs >> 16) & 0xFF) as u8;
+    buf[off + 4] = ((secs >> 8) & 0xFF) as u8;
+    buf[off + 5] = (secs & 0xFF) as u8;
+    buf[off + 6] = ((nanos >> 24) & 0xFF) as u8;
+    buf[off + 7] = ((nanos >> 16) & 0xFF) as u8;
+    buf[off + 8] = ((nanos >> 8) & 0xFF) as u8;
+    buf[off + 9] = (nanos & 0xFF) as u8;
 }
 
 test("1. Sync & Follow_Up encodePtpHeader roundtrip + 48-bit seconds timestamp & signed correction_field", () => {
@@ -83,12 +83,12 @@ test("1. Sync & Follow_Up encodePtpHeader roundtrip + 48-bit seconds timestamp &
         log_message_interval: -3, // 1/8 sec (8 Hz)
     };
 
-    const hn = encodePtpHeader(hdr, *out) ?? unreachable;
+    const hn = encodePtpHeader(hdr, out) ?? unreachable;
     expect_eq(hn, 34);
 
     // 写入 48-bit 秒时间戳（超过 32-bit 上限：0x0001_0000_0005 = 4294967301 s, 987654321 ns）
     const big_sec: u64 = 0x000100000005;
-    writeTs(*out, 34, big_sec, 987654321);
+    writeTs(out, 34, big_sec, 987654321);
 
     expect_eq(isPtp(out[0..44]), true);
     const pkt = parsePtp(out[0..44]) ?? unreachable;
@@ -137,10 +137,10 @@ test("2. Announce (0xB) full Grandmaster fields & UTC offset parsing", () => {
         control_field: 5,
         log_message_interval: 1,
     };
-    * = encodePtpHeader(hdr, *out);
+    * = encodePtpHeader(hdr, out);
 
     // Announce body @ 34..64
-    writeTs(*out, 34, 1700000000, 123456);
+    writeTs(out, 34, 1700000000, 123456);
     // current_utc_offset = 37 (TAI-UTC)
     out[44] = 0x00; out[45] = 37;
     out[46] = 0;    // reserved
@@ -194,9 +194,9 @@ test("3. Delay_Resp (0x9) body parsing with receive_ts & requesting_port_id", ()
         control_field: 3,
         log_message_interval: 0,
     };
-    * = encodePtpHeader(hdr, *out);
+    * = encodePtpHeader(hdr, out);
 
-    writeTs(*out, 34, 1700000005, 500000000);
+    writeTs(out, 34, 1700000005, 500000000);
     // requesting_port_id @ 44..54
     out[44] = 0xDE; out[45] = 0xAD; out[51] = 0xEF;
     out[52] = 0x00; out[53] = 0x05; // port 5
@@ -231,7 +231,7 @@ test("4. Follow_Up (0x8) positive fractional correction_field truncation", () =>
         control_field: 2,
         log_message_interval: 0,
     };
-    * = encodePtpHeader(hdr, *out);
+    * = encodePtpHeader(hdr, out);
     const pkt = parsePtp(out[0..44]) ?? unreachable;
     expect_eq(pkt.header.correctionNs(), 42);
 });
@@ -260,7 +260,7 @@ test("5. Malformed PTP defense: bad version, nanoseconds >= 1e9, truncated heade
     // 5.4 时间戳 nanoseconds >= 1_000_000_000 (0x3B9ACA00) 必须拒绝
     let bad_ts: [10]u8 = [0; 10];
     let ts_s: []u8 = bad_ts[0..10];
-    writeTs(*ts_s, 0, 100, 1000000000);
+    writeTs(ts_s, 0, 100, 1000000000);
     expect_eq(parsePtpTimestamp(ts_s[0..10]) == null, true);
 
     // 5.5 截断的 Announce (29B) & Delay_Resp (19B)
@@ -286,5 +286,5 @@ test("5. Malformed PTP defense: bad version, nanoseconds >= 1e9, truncated heade
         control_field: 0,
         log_message_interval: 0,
     };
-    expect_eq(encodePtpHeader(hdr, *ss) == null, true);
+    expect_eq(encodePtpHeader(hdr, ss) == null, true);
 });

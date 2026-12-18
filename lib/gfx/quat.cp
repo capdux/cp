@@ -371,11 +371,20 @@ pub struct Quat {
         if (nb := qb.normalize()) {
             qb = nb;
         }
-        let d: f64 = absF64(qa.dot(qb));
-        if (d > 1.0) {
-            d = 1.0;
+        if (qa.dot(qb) < 0.0) {
+            qb = qb.negate();
         }
-        return 2.0 * std.math.acos(d);
+        const dw: f64 = qa.w - qb.w;
+        const dx: f64 = qa.x - qb.x;
+        const dy: f64 = qa.y - qb.y;
+        const dz: f64 = qa.z - qb.z;
+        const sw: f64 = qa.w + qb.w;
+        const sx: f64 = qa.x + qb.x;
+        const sy: f64 = qa.y + qb.y;
+        const sz: f64 = qa.z + qb.z;
+        const diff_norm: f64 = std.math.sqrt(dw * dw + dx * dx + dy * dy + dz * dz);
+        const sum_norm: f64 = std.math.sqrt(sw * sw + sx * sx + sy * sy + sz * sz);
+        return 4.0 * std.math.atan2(diff_norm, sum_norm);
     }
 
     /// Shortest-arc Normalized Linear Interpolation (NLERP).

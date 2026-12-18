@@ -110,7 +110,7 @@ test("3. Escape sequences \\n \\r \\t \\f \\\\ and \\uXXXX (including UTF-16 sur
     let it = PropertiesIter.init(src);
 
     const e1 = it.next(&kbuf, &vbuf) ?? unreachable;
-    expect_eq(std.mem.eql(u8, e1.value, "a\nb\rc\td\fe\\g"), true);
+    expect_eq(std.mem.eql(u8, e1.value, "a\nb\rc\td\x0Ce\\g"), true);
 
     const e2 = it.next(&kbuf, &vbuf) ?? unreachable;
     expect_eq(std.mem.eql(u8, e2.value, "Aé中🚀"), true);

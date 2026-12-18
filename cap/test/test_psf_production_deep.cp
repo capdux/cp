@@ -54,7 +54,7 @@ test("1. PSF1 256-glyph 8x16 header, pixel MSB-first decode, and UCS-2 Unicode t
     // Unicode table at offset 4100:
     // glyph 0: U+0020 + STARTSEQ U+0041 U+0301 + SEPARATOR (U+0041 inside seq must be skipped!)
     // glyph 1: U+0041 ('A') + U+2603 (snowman) + SEPARATOR
-    let t = 4100;
+    let t: usize = 4100;
     writeU16LE(buf[0..], t, 0x0020); t += 2;
     writeU16LE(buf[0..], t, PSF1_STARTSEQ); t += 2;
     writeU16LE(buf[0..], t, 0x0041); t += 2;

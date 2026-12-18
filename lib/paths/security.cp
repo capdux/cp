@@ -166,7 +166,6 @@ pub fn safeJoin(
 
     const ok = isSubpath(alloc, norm_base, joined, style)?;
     if (!ok) {
-        alloc.free(joined);
         return PathError.PathTraversal;
     }
 

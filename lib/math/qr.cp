@@ -22,13 +22,13 @@ pub fn qrFactorize(a_qr: *[]f64, m: usize, n: usize, tau_out: *[]f64): bool {
         return false;
     }
     const total = m * n;
-    if (a_qr.*.len < total || tau_out.*.len < n) {
+    if (a_qr.len < total || tau_out.len < n) {
         return false;
     }
 
     let idx: usize = 0;
     while (idx < total) {
-        if (!isFiniteF64(a_qr.*[idx])) {
+        if (!isFiniteF64(a_qr[idx])) {
             return false;
         }
         idx += 1;
@@ -40,7 +40,7 @@ pub fn qrFactorize(a_qr: *[]f64, m: usize, n: usize, tau_out: *[]f64): bool {
         let scale: f64 = 0.0;
         let i: usize = k;
         while (i < m) {
-            const av = absF64(a_qr.*[i * n + k]);
+            const av = absF64(a_qr[i * n + k]);
             if (av > scale) {
                 scale = av;
             }
@@ -48,7 +48,7 @@ pub fn qrFactorize(a_qr: *[]f64, m: usize, n: usize, tau_out: *[]f64): bool {
         }
 
         if (scale == 0.0) {
-            tau_out.*[k] = 0.0;
+            tau_out[k] = 0.0;
             k += 1;
             continue;
         }
@@ -57,20 +57,20 @@ pub fn qrFactorize(a_qr: *[]f64, m: usize, n: usize, tau_out: *[]f64): bool {
         let sub_sq: f64 = 0.0;
         i = k + 1;
         while (i < m) {
-            const s = a_qr.*[i * n + k] / scale;
+            const s = a_qr[i * n + k] / scale;
             sub_sq += s * s;
             i += 1;
         }
 
         if (sub_sq == 0.0) {
-            tau_out.*[k] = 0.0;
+            tau_out[k] = 0.0;
             k += 1;
             continue;
         }
 
-        const diag_s = a_qr.*[k * n + k] / scale;
+        const diag_s = a_qr[k * n + k] / scale;
         const norm = scale * @sqrt(diag_s * diag_s + sub_sq);
-        const alpha = a_qr.*[k * n + k];
+        const alpha = a_qr[k * n + k];
         const beta = if (alpha >= 0.0) -norm else norm;
         const tau_k = (beta - alpha) / beta;
         const inv_denom = 1.0 / (alpha - beta);
@@ -78,26 +78,26 @@ pub fn qrFactorize(a_qr: *[]f64, m: usize, n: usize, tau_out: *[]f64): bool {
         // Normalize Householder vector in-place below diagonal
         i = k + 1;
         while (i < m) {
-            a_qr.*[i * n + k] *= inv_denom;
+            a_qr[i * n + k] *= inv_denom;
             i += 1;
         }
-        a_qr.*[k * n + k] = beta;
-        tau_out.*[k] = tau_k;
+        a_qr[k * n + k] = beta;
+        tau_out[k] = tau_k;
 
         // Apply reflector H_k = I - tau_k * v * v^T to trailing columns j = k+1..n-1
         let j: usize = k + 1;
         while (j < n) {
-            let dot = a_qr.*[k * n + j];
+            let dot = a_qr[k * n + j];
             i = k + 1;
             while (i < m) {
-                dot += a_qr.*[i * n + k] * a_qr.*[i * n + j];
+                dot += a_qr[i * n + k] * a_qr[i * n + j];
                 i += 1;
             }
             const factor = tau_k * dot;
-            a_qr.*[k * n + j] -= factor;
+            a_qr[k * n + j] -= factor;
             i = k + 1;
             while (i < m) {
-                a_qr.*[i * n + j] -= factor * a_qr.*[i * n + k];
+                a_qr[i * n + j] -= factor * a_qr[i * n + k];
                 i += 1;
             }
             j += 1;
@@ -121,7 +121,7 @@ pub fn qrApplyQt(
     if (m == 0 || n == 0 || m < n) {
         return false;
     }
-    if (a_qr.len < m * n || tau.len < n || y_inout.*.len < m) {
+    if (a_qr.len < m * n || tau.len < n || y_inout.len < m) {
         return false;
     }
 
@@ -129,17 +129,17 @@ pub fn qrApplyQt(
     while (k < n) {
         const tau_k = tau[k];
         if (tau_k != 0.0) {
-            let dot = y_inout.*[k];
+            let dot = y_inout[k];
             let i: usize = k + 1;
             while (i < m) {
-                dot += a_qr[i * n + k] * y_inout.*[i];
+                dot += a_qr[i * n + k] * y_inout[i];
                 i += 1;
             }
             const factor = tau_k * dot;
-            y_inout.*[k] -= factor;
+            y_inout[k] -= factor;
             i = k + 1;
             while (i < m) {
-                y_inout.*[i] -= factor * a_qr[i * n + k];
+                y_inout[i] -= factor * a_qr[i * n + k];
                 i += 1;
             }
         }
@@ -161,7 +161,7 @@ pub fn qrFormQ(
     if (m == 0 || n == 0 || m < n) {
         return false;
     }
-    if (a_qr.len < m * n || tau.len < n || q_out.*.len < m * n) {
+    if (a_qr.len < m * n || tau.len < n || q_out.len < m * n) {
         return false;
     }
 
@@ -170,7 +170,7 @@ pub fn qrFormQ(
     while (i < m) {
         let j: usize = 0;
         while (j < n) {
-            q_out.*[i * n + j] = if (i == j) 1.0 else 0.0;
+            q_out[i * n + j] = if (i == j) 1.0 else 0.0;
             j += 1;
         }
         i += 1;
@@ -186,17 +186,17 @@ pub fn qrFormQ(
         }
         let j: usize = k;
         while (j < n) {
-            let dot = q_out.*[k * n + j];
+            let dot = q_out[k * n + j];
             i = k + 1;
             while (i < m) {
-                dot += a_qr[i * n + k] * q_out.*[i * n + j];
+                dot += a_qr[i * n + k] * q_out[i * n + j];
                 i += 1;
             }
             const factor = tau_k * dot;
-            q_out.*[k * n + j] -= factor;
+            q_out[k * n + j] -= factor;
             i = k + 1;
             while (i < m) {
-                q_out.*[i * n + j] -= factor * a_qr[i * n + k];
+                q_out[i * n + j] -= factor * a_qr[i * n + k];
                 i += 1;
             }
             j += 1;
@@ -217,7 +217,7 @@ pub fn qrExtractR(
     if (m == 0 || n == 0 || m < n) {
         return false;
     }
-    if (a_qr.len < m * n || r_out.*.len < n * n) {
+    if (a_qr.len < m * n || r_out.len < n * n) {
         return false;
     }
 
@@ -225,7 +225,7 @@ pub fn qrExtractR(
     while (i < n) {
         let j: usize = 0;
         while (j < n) {
-            r_out.*[i * n + j] = if (j >= i) a_qr[i * n + j] else 0.0;
+            r_out[i * n + j] = if (j >= i) a_qr[i * n + j] else 0.0;
             j += 1;
         }
         i += 1;
@@ -253,8 +253,8 @@ pub fn qrSolveLeastSquares(
         a_qr.len < m * n ||
         tau.len < n ||
         b.len < m ||
-        x_out.*.len < n ||
-        qty_scratch.*.len < m
+        x_out.len < n ||
+        qty_scratch.len < m
     ) {
         return false;
     }
@@ -264,7 +264,7 @@ pub fn qrSolveLeastSquares(
         if (!isFiniteF64(b[i])) {
             return false;
         }
-        qty_scratch.*[i] = b[i];
+        qty_scratch[i] = b[i];
         i += 1;
     }
 
@@ -280,13 +280,13 @@ pub fn qrSolveLeastSquares(
         if (!isFiniteF64(diag) || absF64(diag) <= tol) {
             return false;
         }
-        let sum = qty_scratch.*[row];
+        let sum = qty_scratch[row];
         let col: usize = row + 1;
         while (col < n) {
-            sum -= a_qr[row * n + col] * x_out.*[col];
+            sum -= a_qr[row * n + col] * x_out[col];
             col += 1;
         }
-        x_out.*[row] = sum / diag;
+        x_out[row] = sum / diag;
     }
 
     return true;

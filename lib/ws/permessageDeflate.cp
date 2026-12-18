@@ -1,4 +1,5 @@
 // Source: cp/lib/ws/permessage_deflate.cp (RFC 7692 permessage-deflate)
+// @linkLib("z")
 // lib/ws/permessage_deflate.cp
 // RFC 7692 WebSocket permessage-deflate Extension Negotiation & Payload Codec
 

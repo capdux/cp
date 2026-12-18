@@ -238,7 +238,7 @@ pub fn decodeBlockHandle(data: []const u8, pos: usize): BlockHandleResult? {
 pub fn encodeBlockHandle(buf: *[]u8, h: BlockHandle): usize? {
     const n1 = encodeVarint64(buf, h.offset) ?? return null;
     let tail = buf[n1..buf.len];
-    const n2 = encodeVarint64(*tail, h.size) ?? return null;
+    const n2 = encodeVarint64(tail, h.size) ?? return null;
     return n1 + n2;
 }
 

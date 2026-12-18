@@ -118,7 +118,7 @@ pub class SipMessage {
     pub start_line: SipStartLine,
     pub headers: []SipHeader,
     pub body: []const u8,
-    owned_values: [][]u8 = unsafe { @constCast(&EMPTY_U8_SLICES) },
+    owned_values: [][]u8 = unsafe { @constCast(EMPTY_U8_SLICES[0..]) },
 
     /// Releases all heap-allocated header slices and folded-header buffers owned by this message.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -132,7 +132,7 @@ pub class SipMessage {
         if (_.headers.len > 0) {
             allocator.free(_.headers);
         }
-        _.owned_values = unsafe { @constCast(&EMPTY_U8_SLICES) };
+        _.owned_values = unsafe { @constCast(EMPTY_U8_SLICES[0..]) };
         _.headers = _.headers[0..0];
     }
 
@@ -451,7 +451,7 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
         })
     else empty_blk: {
         owned_values.deinit(allocator);
-        break :empty_blk unsafe { @constCast(&EMPTY_U8_SLICES) };
+        break :empty_blk unsafe { @constCast(EMPTY_U8_SLICES[0..]) };
     };
 
     return SipMessage{

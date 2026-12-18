@@ -402,7 +402,7 @@ pub fn parseWasm(alloc: std.mem.Allocator, bytes: []const u8): WasmModule ! Wasm
     if (bytes.len < 8) {
         return WasmError.UnexpectedEof;
     }
-    if (!std.mem.eql(u8, bytes[0..4], &WASM_MAGIC)) {
+    if (!std.mem.eql(u8, bytes[0..4], WASM_MAGIC[0..])) {
         return WasmError.InvalidMagic;
     }
     if (!std.mem.eql(u8, bytes[4..8], &WASM_VERSION)) {
@@ -496,7 +496,7 @@ pub fn validateWasmModule(bytes: []const u8): u32 ! WasmError {
     if (bytes.len < 8) {
         return WasmError.UnexpectedEof;
     }
-    if (!std.mem.eql(u8, bytes[0..4], &WASM_MAGIC)) {
+    if (!std.mem.eql(u8, bytes[0..4], WASM_MAGIC[0..])) {
         return WasmError.InvalidMagic;
     }
     if (!std.mem.eql(u8, bytes[4..8], &WASM_VERSION)) {
@@ -667,7 +667,7 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(alloc);
 
-    try out.appendSlice(alloc, &WASM_MAGIC);
+    try out.appendSlice(alloc, WASM_MAGIC[0..]);
     try out.appendSlice(alloc, &WASM_VERSION);
 
     let sec: std.ArrayList(u8) = .empty;
@@ -857,7 +857,7 @@ pub fn addCustomSection(alloc: std.mem.Allocator, wasm_bytes: []const u8, name: 
     if (wasm_bytes.len < 8) {
         return WasmError.UnexpectedEof;
     }
-    if (!std.mem.eql(u8, wasm_bytes[0..4], &WASM_MAGIC)) {
+    if (!std.mem.eql(u8, wasm_bytes[0..4], WASM_MAGIC[0..])) {
         return WasmError.InvalidMagic;
     }
     if (!std.mem.eql(u8, wasm_bytes[4..8], &WASM_VERSION)) {

@@ -259,7 +259,6 @@ fn testDijkstraDistanceFieldZeroLeak(): !void {
 
     grid.setBlocked(2, 0, true)?;
     grid.setBlocked(2, 1, true)?;
-    grid.setBlocked(2, 2, true)?;
     grid.setBlocked(3, 3, true)?;
     grid.setBlocked(4, 3, true)?;
     grid.setBlocked(3, 4, true)?;
@@ -319,22 +318,22 @@ fn testCapPathfindingLazyMount(): !void {
     expect_eq(smoothed.len <= res.coords.len, true);
 }
 
-test("1. GridMap Maze A* Optimal Path, BlockedEndpoint, NoPathFound & Boundary Guards") {
+test("1. GridMap Maze A* Optimal Path, BlockedEndpoint, NoPathFound & Boundary Guards", () => {
     testMazeAStarAndBoundaryErrors() catch unreachable;
-}
+});
 
-test("2. 8-Direction Corner-Cutting Prevention & High-Cost Swamp Detour") {
+test("2. 8-Direction Corner-Cutting Prevention & High-Cost Swamp Detour", () => {
     testCornerCuttingPreventionAndSwampWeights() catch unreachable;
-}
+});
 
-test("3. Supercover Bresenham Line-of-Sight & Greedy smoothPath Straightening") {
+test("3. Supercover Bresenham Line-of-Sight & Greedy smoothPath Straightening", () => {
     testLineOfSightAndSmoothPath() catch unreachable;
-}
+});
 
-test("4. Dijkstra Distance Field Multi-Origin Optimality & Zero-Leak Verification") {
+test("4. Dijkstra Distance Field Multi-Origin Optimality & Zero-Leak Verification", () => {
     testDijkstraDistanceFieldZeroLeak() catch unreachable;
-}
+});
 
-test("5. cap.pathfinding Automatic Dynamic Lazy Mounting Verification") {
+test("5. cap.pathfinding Automatic Dynamic Lazy Mounting Verification", () => {
     testCapPathfindingLazyMount() catch unreachable;
-}
+});

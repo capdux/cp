@@ -876,7 +876,7 @@ pub const RoaringBitmap = struct {
     pub fn toOwnedSlice(alloc: std.mem.Allocator): ![]u8 {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, &SERIAL_MAGIC);
+        try out.appendSlice(alloc, SERIAL_MAGIC[0..]);
         let count_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &count_buf, @intCast(_.buckets.items.len), .little);
         try out.appendSlice(alloc, &count_buf);
@@ -917,7 +917,7 @@ pub const RoaringBitmap = struct {
 
     pub static fn fromSlice(alloc: std.mem.Allocator, data: []const u8): !RoaringBitmap {
         if (data.len < 8) return RoaringError.InvalidFormat;
-        if (!std.mem.eql(u8, data[0..4], &SERIAL_MAGIC)) return RoaringError.InvalidFormat;
+        if (!std.mem.eql(u8, data[0..4], SERIAL_MAGIC[0..])) return RoaringError.InvalidFormat;
         const num_buckets = std.mem.readInt(u32, data[4..8], .little);
         let pos: usize = 8;
 

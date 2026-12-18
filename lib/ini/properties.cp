@@ -7,7 +7,7 @@ pub struct PropertyEntry {
 }
 
 fn isPropWhitespace(c: u8): bool {
-    return c == ' ' || c == '\t' || c == '\f';
+    return c == ' ' || c == '\t' || c == 0x0C;
 }
 
 fn isLineBreak(c: u8): bool {
@@ -140,7 +140,7 @@ pub struct PropertiesIter {
             return 1;
         }
         if (c == 'f') {
-            tmp[0] = '\f';
+            tmp[0] = 0x0C;
             return 1;
         }
         if (c == '\\') {

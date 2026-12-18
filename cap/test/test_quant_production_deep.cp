@@ -19,7 +19,7 @@ import {
     adcDistance,
 } from "cap:quant";
 
-test("scalar int8 symmetric and affine quantization accuracy and dotInt8") {
+test("scalar int8 symmetric and affine quantization accuracy and dotInt8", () => {
     const alloc = std.testing.allocator;
 
     const a: [8]f32 = [ 1.0, -0.5, 0.25, -1.0, 0.75, -0.125, 0.5, 0.0 ];
@@ -62,9 +62,9 @@ test("scalar int8 symmetric and affine quantization accuracy and dotInt8") {
     }
     const approx_dot = try dotInt8(qa.data, qa.params.scale, qb.data, qb.params.scale);
     try std.testing.expect(@abs(approx_dot - true_dot) < 0.05);
-}
+});
 
-test("binary 1-bit 32x compression and popCount hammingDistance") {
+test("binary 1-bit 32x compression and popCount hammingDistance", () => {
     const alloc = std.testing.allocator;
 
     // 128-dim f32 vector = 512 bytes; 1-bit binary = 2 u64 words = 16 bytes (32x compression)
@@ -87,20 +87,20 @@ test("binary 1-bit 32x compression and popCount hammingDistance") {
     let b2 = try quantizeBinary(alloc, &v2);
     defer b2.deinit(alloc);
 
-    try expect_eq(b1.byteSize(), @as(usize, 16));
-    try expect_eq(v1.len * @sizeOf(f32) / b1.byteSize(), @as(usize, 32));
+    expect_eq(b1.byteSize(), @as(usize, 16));
+    expect_eq(v1.len * @sizeOf(f32) / b1.byteSize(), @as(usize, 32));
 
     const dist = try hammingDistance(b1, b2);
-    try expect_eq(dist, @as(u32, 10));
+    expect_eq(dist, @as(u32, 10));
 
     const self_dist = try hammingDistance(b1, b1);
-    try expect_eq(self_dist, @as(u32, 0));
+    expect_eq(self_dist, @as(u32, 0));
 
     const cos_sim = try binaryCosineApprox(b1, b2);
-    try std.testing.expect(cos_sim > 0.8 and cos_sim < 0.9);
-}
+    try std.testing.expect(cos_sim > 0.8 && cos_sim < 0.9);
+});
 
-test("product quantization kmeans training encoding and adc ranking") {
+test("product quantization kmeans training encoding and adc ranking", () => {
     const alloc = std.testing.allocator;
 
     const v0: [8]f32 = [ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 ];
@@ -123,7 +123,7 @@ test("product quantization kmeans training encoding and adc ranking") {
     const code4 = try encodePq(alloc, cb, &v4);
     defer alloc.free(code4);
 
-    try expect_eq(code0.len, @as(usize, 4));
+    expect_eq(code0.len, @as(usize, 4));
 
     const query: [8]f32 = [ 4.95, 5.05, 5.0, 4.95, 5.05, 5.0, 4.95, 5.05 ];
     const table = try buildAdcDistanceTable(alloc, cb, &query);
@@ -136,9 +136,9 @@ test("product quantization kmeans training encoding and adc ranking") {
     // Query near v2 must rank code2 as closest neighbor
     try std.testing.expect(d2 < d0);
     try std.testing.expect(d2 < d4);
-}
+});
 
-test("quantization boundary and error handling") {
+test("quantization boundary and error handling", () => {
     const alloc = std.testing.allocator;
 
     const empty_f32: [0]f32 = [];
@@ -150,11 +150,11 @@ test("quantization boundary and error handling") {
     const zeros: [4]f32 = [ 0.0, 0.0, 0.0, 0.0 ];
     let qz = try quantizeInt8Symmetric(alloc, &zeros);
     defer qz.deinit(alloc);
-    try expect_eq(qz.data[0], @as(i8, 0));
+    expect_eq(qz.data[0], @as(i8, 0));
 
     let afz = try quantizeInt8Affine(alloc, &zeros);
     defer afz.deinit(alloc);
-    try expect_eq(afz.data[0], @as(u8, 0));
+    expect_eq(afz.data[0], @as(u8, 0));
 
     // DimensionMismatch checks
     const a3: [3]i8 = [ 1, 2, 3 ];
@@ -172,9 +172,9 @@ test("quantization boundary and error handling") {
     // D % M != 0 check
     const train_bad: [1][]const f32 = [ &fv3 ];
     try std.testing.expectError(QuantError.InvalidSubspaceCount, trainPqKMeans(alloc, &train_bad, 2, 2, 5));
-}
+});
 
-test("cap.quant dynamic mount and std.testing.allocator zero-leak") {
+test("cap.quant dynamic mount and std.testing.allocator zero-leak", () => {
     const alloc = std.testing.allocator;
 
     const vec: [4]f32 = [ 0.5, -0.5, 1.0, -1.0 ];
@@ -185,5 +185,5 @@ test("cap.quant dynamic mount and std.testing.allocator zero-leak") {
     defer b.deinit(alloc);
 
     const h = try cap.quant.hammingDistance(b, b);
-    try expect_eq(h, @as(u32, 0));
-}
+    expect_eq(h, @as(u32, 0));
+});

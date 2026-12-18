@@ -27,7 +27,7 @@ fn matFrobNorm(a: []const f64): f64 {
     return @sqrt(sq);
 }
 
-fn makeSyntheticLowRank(v_out: *[]f64) {
+fn makeSyntheticLowRank(v_out: *[]f64): void! {
     // W_true (6 x 2), H_true (2 x 5) -> V = W_true * H_true (6 x 5, exact rank 2)
     const w_true: [12]f64 = [
         2.0, 0.2,
@@ -48,7 +48,7 @@ fn makeSyntheticLowRank(v_out: *[]f64) {
 test("1. Exact low-rank V = W_true * H_true Frobenius NMF (< 1e-3 rel error) & strict non-negativity", () => {
     let v_buf: [30]f64 = [0.0; 30];
     let v_s: []f64 = v_buf[0..];
-    makeSyntheticLowRank(*v_s);
+    makeSyntheticLowRank(v_s)?;
     const v_norm = matFrobNorm(v_s);
 
     let w_buf: [12]f64 = [0.0; 12];
@@ -75,7 +75,7 @@ test("1. Exact low-rank V = W_true * H_true Frobenius NMF (< 1e-3 rel error) & s
         seed: 42,
     };
 
-    if (res := nmfFit(v_s, 6, 5, 2, cfg, *w_s, *h_s, *ws)) {
+    if (res := nmfFit(v_s, 6, 5, 2, cfg, w_s, h_s, *ws)) {
         expect_eq(res.iterations > 0, true);
         expect_eq(res.frobenius_error / v_norm < 1.0e-3, true);
 
@@ -97,7 +97,7 @@ test("1. Exact low-rank V = W_true * H_true Frobenius NMF (< 1e-3 rel error) & s
 
         let v_hat_buf: [30]f64 = [0.0; 30];
         let v_hat: []f64 = v_hat_buf[0..];
-        expect_eq(nmfReconstruct(w_s, h_s, 6, 5, 2, *v_hat), true);
+        expect_eq(nmfReconstruct(w_s, h_s, 6, 5, 2, v_hat), true);
         let sq: f64 = 0.0;
         let k: usize = 0;
         while (k < 30) {
@@ -114,7 +114,7 @@ test("1. Exact low-rank V = W_true * H_true Frobenius NMF (< 1e-3 rel error) & s
 test("2. Exact low-rank KlDivergence NMF (< 1e-3 rel error), KL helper match & non-negativity", () => {
     let v_buf: [30]f64 = [0.0; 30];
     let v_s: []f64 = v_buf[0..];
-    makeSyntheticLowRank(*v_s);
+    makeSyntheticLowRank(v_s)?;
     const v_norm = matFrobNorm(v_s);
 
     let w_buf: [12]f64 = [0.0; 12];
@@ -141,7 +141,7 @@ test("2. Exact low-rank KlDivergence NMF (< 1e-3 rel error), KL helper match & n
         seed: 1337,
     };
 
-    if (res := nmfFit(v_s, 6, 5, 2, cfg, *w_s, *h_s, *ws)) {
+    if (res := nmfFit(v_s, 6, 5, 2, cfg, w_s, h_s, *ws)) {
         expect_eq(res.frobenius_error / v_norm < 1.0e-3, true);
         expect_eq(res.loss < 1.0e-4, true);
 
@@ -166,7 +166,7 @@ test("2. Exact low-rank KlDivergence NMF (< 1e-3 rel error), KL helper match & n
 test("3. Lee-Seung multiplicative updates guarantee monotonic non-increasing loss (Frobenius & KL)", () => {
     let v_buf: [30]f64 = [0.0; 30];
     let v_s: []f64 = v_buf[0..];
-    makeSyntheticLowRank(*v_s);
+    makeSyntheticLowRank(v_s)?;
 
     const steps: [6]usize = [1, 2, 5, 15, 50, 200];
 
@@ -197,7 +197,7 @@ test("3. Lee-Seung multiplicative updates guarantee monotonic non-increasing los
             eps: 1.0e-12,
             seed: 99,
         };
-        if (res := nmfFit(v_s, 6, 5, 2, cfg, *w_s, *h_s, *ws)) {
+        if (res := nmfFit(v_s, 6, 5, 2, cfg, w_s, h_s, *ws)) {
             expect_eq(res.loss <= prev_frob + 1.0e-12, true);
             prev_frob = res.loss;
         } else {
@@ -217,7 +217,7 @@ test("3. Lee-Seung multiplicative updates guarantee monotonic non-increasing los
             eps: 1.0e-12,
             seed: 99,
         };
-        if (res := nmfFit(v_s, 6, 5, 2, cfg, *w_s, *h_s, *ws)) {
+        if (res := nmfFit(v_s, 6, 5, 2, cfg, w_s, h_s, *ws)) {
             expect_eq(res.loss <= prev_kl + 1.0e-12, true);
             prev_kl = res.loss;
         } else {
@@ -239,7 +239,7 @@ test("4. nmfTransform projects new samples onto fixed basis H with < 1e-3 relati
     ];
     let v_new_buf: [15]f64 = [0.0; 15];
     let v_new: []f64 = v_new_buf[0..];
-    expect_eq(nmfReconstruct(w_new_true[0..], h_fixed[0..], 3, 5, 2, *v_new), true);
+    expect_eq(nmfReconstruct(w_new_true[0..], h_fixed[0..], 3, 5, 2, v_new), true);
     const v_new_norm = matFrobNorm(v_new);
 
     let w_proj_buf: [6]f64 = [0.0; 6];
@@ -264,7 +264,7 @@ test("4. nmfTransform projects new samples onto fixed basis H with < 1e-3 relati
         eps: 1.0e-12,
         seed: 7,
     };
-    if (res_f := nmfTransform(v_new, 3, 5, 2, h_fixed[0..], cfg_f, *w_proj, *ws)) {
+    if (res_f := nmfTransform(v_new, 3, 5, 2, h_fixed[0..], cfg_f, w_proj, *ws)) {
         expect_eq(res_f.frobenius_error / v_new_norm < 1.0e-3, true);
         let k: usize = 0;
         while (k < 6) {
@@ -283,7 +283,7 @@ test("4. nmfTransform projects new samples onto fixed basis H with < 1e-3 relati
         eps: 1.0e-12,
         seed: 7,
     };
-    if (res_kl := nmfTransform(v_new, 3, 5, 2, h_fixed[0..], cfg_kl, *w_proj, *ws)) {
+    if (res_kl := nmfTransform(v_new, 3, 5, 2, h_fixed[0..], cfg_kl, w_proj, *ws)) {
         expect_eq(res_kl.frobenius_error / v_new_norm < 1.0e-3, true);
         let k: usize = 0;
         while (k < 6) {
@@ -298,7 +298,7 @@ test("4. nmfTransform projects new samples onto fixed basis H with < 1e-3 relati
 test("5. Deterministic reproduction with identical seed & zero-matrix fast convergence", () => {
     let v_buf: [30]f64 = [0.0; 30];
     let v_s: []f64 = v_buf[0..];
-    makeSyntheticLowRank(*v_s);
+    makeSyntheticLowRank(v_s)?;
 
     let w1_buf: [12]f64 = [0.0; 12];
     let h1_buf: [10]f64 = [0.0; 10];
@@ -328,8 +328,8 @@ test("5. Deterministic reproduction with identical seed & zero-matrix fast conve
         seed: 0x123456789ABCDEF0,
     };
 
-    const r1 = nmfFit(v_s, 6, 5, 2, cfg, *w1, *h1, *ws);
-    const r2 = nmfFit(v_s, 6, 5, 2, cfg, *w2, *h2, *ws);
+    const r1 = nmfFit(v_s, 6, 5, 2, cfg, w1, h1, *ws);
+    const r2 = nmfFit(v_s, 6, 5, 2, cfg, w2, h2, *ws);
     expect_eq(r1 != null, true);
     expect_eq(r2 != null, true);
     if (a := r1) {
@@ -356,7 +356,7 @@ test("5. Deterministic reproduction with identical seed & zero-matrix fast conve
     let hz_buf: [6]f64 = [1.0; 6];
     let wz: []f64 = wz_buf[0..];
     let hz: []f64 = hz_buf[0..];
-    if (rz := nmfFit(zeros[0..], 2, 3, 2, NmfConfig.default(), *wz, *hz, *ws)) {
+    if (rz := nmfFit(zeros[0..], 2, 3, 2, NmfConfig.default(), wz, hz, *ws)) {
         expect_eq(rz.converged, true);
         expect_eq(rz.frobenius_error, 0.0);
         expect_eq(wz[0], 0.0);
@@ -394,35 +394,35 @@ test("6. Boundary defense: negative entries, r == 0, short workspace buffers, Na
     };
 
     // Negative / NaN / Inf entries
-    expect_eq(nmfFit(v_neg[0..], 2, 3, 2, cfg, *w_s, *h_s, *ws_ok) == null, true);
-    expect_eq(nmfFit(v_nan[0..], 2, 3, 2, cfg, *w_s, *h_s, *ws_ok) == null, true);
-    expect_eq(nmfFit(v_inf[0..], 2, 3, 2, cfg, *w_s, *h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_neg[0..], 2, 3, 2, cfg, w_s, h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_nan[0..], 2, 3, 2, cfg, w_s, h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_inf[0..], 2, 3, 2, cfg, w_s, h_s, *ws_ok) == null, true);
 
     // Zero dimensions (r == 0, m == 0, n == 0)
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 0, cfg, *w_s, *h_s, *ws_ok) == null, true);
-    expect_eq(nmfFit(v_ok[0..], 0, 3, 2, cfg, *w_s, *h_s, *ws_ok) == null, true);
-    expect_eq(nmfFit(v_ok[0..], 2, 0, 2, cfg, *w_s, *h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 0, cfg, w_s, h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 0, 3, 2, cfg, w_s, h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 0, 2, cfg, w_s, h_s, *ws_ok) == null, true);
 
     // Short workspace buffers
     let ws_short_num: NmfWorkspace = { num_buf: short_buf[0..], den_buf: den_buf[0..], wh_buf: wh_buf[0..], rr_buf: rr_buf[0..] };
     let ws_short_wh: NmfWorkspace = { num_buf: num_buf[0..], den_buf: den_buf[0..], wh_buf: short_buf[0..], rr_buf: rr_buf[0..] };
     let ws_short_rr: NmfWorkspace = { num_buf: num_buf[0..], den_buf: den_buf[0..], wh_buf: wh_buf[0..], rr_buf: short_buf[0..] };
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, cfg, *w_s, *h_s, *ws_short_num) == null, true);
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, cfg, *w_s, *h_s, *ws_short_wh) == null, true);
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, cfg, *w_s, *h_s, *ws_short_rr) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, cfg, w_s, h_s, *ws_short_num) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, cfg, w_s, h_s, *ws_short_wh) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, cfg, w_s, h_s, *ws_short_rr) == null, true);
 
     // Invalid configs
     const bad_iter: NmfConfig = { loss: NmfLoss.Frobenius, max_iter: 0, tol: 1.0e-6, eps: 1.0e-12, seed: 1 };
     const bad_eps: NmfConfig = { loss: NmfLoss.Frobenius, max_iter: 10, tol: 1.0e-6, eps: 0.0, seed: 1 };
     const bad_tol: NmfConfig = { loss: NmfLoss.Frobenius, max_iter: 10, tol: -1.0, eps: 1.0e-12, seed: 1 };
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, bad_iter, *w_s, *h_s, *ws_ok) == null, true);
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, bad_eps, *w_s, *h_s, *ws_ok) == null, true);
-    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, bad_tol, *w_s, *h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, bad_iter, w_s, h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, bad_eps, w_s, h_s, *ws_ok) == null, true);
+    expect_eq(nmfFit(v_ok[0..], 2, 3, 2, bad_tol, w_s, h_s, *ws_ok) == null, true);
 
     // nmfTransform negative fixed basis & helper NaN/false returns
-    expect_eq(nmfTransform(v_ok[0..], 2, 3, 2, v_neg[0..], cfg, *w_s, *ws_ok) == null, true);
+    expect_eq(nmfTransform(v_ok[0..], 2, 3, 2, v_neg[0..], cfg, w_s, *ws_ok) == null, true);
     let out_short: []f64 = short_buf[0..];
-    expect_eq(nmfReconstruct(w_s, h_s, 2, 3, 2, *out_short), false);
+    expect_eq(nmfReconstruct(w_s, h_s, 2, 3, 2, out_short), false);
     expect_eq(std.math.isNan(nmfFrobeniusError(v_ok[0..], w_s, h_s, 2, 3, 0)), true);
     expect_eq(std.math.isNan(nmfKlDivergence(v_neg[0..], w_s, h_s, 2, 3, 2, 1.0e-12)), true);
     expect_eq(std.math.isNan(nmfKlDivergence(v_ok[0..], w_s, h_s, 2, 3, 2, 0.0)), true);

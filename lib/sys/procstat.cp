@@ -49,7 +49,7 @@ fn nextSpaceTok(s: []const u8, pos: *usize): ([]const u8)? {
     return s[start..pos.*];
 }
 
-export enum ProcState {
+export enum ProcState: u8 {
     running,       // R
     sleeping,      // S
     disk_sleep,    // D

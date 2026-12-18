@@ -80,19 +80,19 @@ fn readId8(data: []const u8, off: usize): [8]u8 {
 }
 
 fn writeBeU16(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
 fn writeBeU64(buf: *[]u8, off: usize, v: u64) {
-    buf.*[off] = ((v >> 56) & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 48) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 40) & 0xFF) as u8;
-    buf.*[off + 3] = ((v >> 32) & 0xFF) as u8;
-    buf.*[off + 4] = ((v >> 24) & 0xFF) as u8;
-    buf.*[off + 5] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 6] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 7] = (v & 0xFF) as u8;
+    buf[off] = ((v >> 56) & 0xFF) as u8;
+    buf[off + 1] = ((v >> 48) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 40) & 0xFF) as u8;
+    buf[off + 3] = ((v >> 32) & 0xFF) as u8;
+    buf[off + 4] = ((v >> 24) & 0xFF) as u8;
+    buf[off + 5] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 6] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 7] = (v & 0xFF) as u8;
 }
 
 /// IEEE 1588 10 字节高精度时间戳（48-bit 秒 + 32-bit 纳秒）
@@ -299,25 +299,25 @@ pub fn parsePtpDelayResp(body: []const u8): PtpDelayRespBody? {
 
 /// 零分配编码 34 字节 PTPv2/v2.1 公共报头；目标缓冲不足 34B 时返回 `null`
 pub fn encodePtpHeader(hdr: PtpHeader, out: *[]u8): usize? {
-    if (out.*.len < PTP_HEADER_SIZE) {
+    if (out.len < PTP_HEADER_SIZE) {
         return null;
     }
-    out.*[0] = ((hdr.major_sdo_id & 0x0F) << 4) | (hdr.msg_type & 0x0F);
-    out.*[1] = ((hdr.minor_version & 0x0F) << 4) | (hdr.version & 0x0F);
+    out[0] = ((hdr.major_sdo_id & 0x0F) << 4) | (hdr.msg_type & 0x0F);
+    out[1] = ((hdr.minor_version & 0x0F) << 4) | (hdr.version & 0x0F);
     writeBeU16(out, 2, hdr.message_length);
-    out.*[4] = hdr.domain_number;
-    out.*[5] = 0; // minorSdoId / reserved
+    out[4] = hdr.domain_number;
+    out[5] = 0; // minorSdoId / reserved
     writeBeU16(out, 6, hdr.flags);
     writeBeU64(out, 8, hdr.correction_field as u64);
-    out.*[16] = 0; out.*[17] = 0; out.*[18] = 0; out.*[19] = 0;
+    out[16] = 0; out[17] = 0; out[18] = 0; out[19] = 0;
     let i: usize = 0;
     while (i < 8) {
-        out.*[20 + i] = hdr.source_port_id.clock_id[i];
+        out[20 + i] = hdr.source_port_id.clock_id[i];
         i += 1;
     }
     writeBeU16(out, 28, hdr.source_port_id.port_number);
     writeBeU16(out, 30, hdr.sequence_id);
-    out.*[32] = hdr.control_field;
-    out.*[33] = hdr.log_message_interval as u8;
+    out[32] = hdr.control_field;
+    out[33] = hdr.log_message_interval as u8;
     return PTP_HEADER_SIZE;
 }

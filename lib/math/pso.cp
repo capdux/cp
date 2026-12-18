@@ -173,7 +173,7 @@ pub fn psoMinimize(
     ws: *PsoWorkspace,
 ): GlobalOptResult? {
     const dim = lower.len;
-    if (swarm_size == 0 || !validateBounds(lower, upper, best_x_out.*.len)) {
+    if (swarm_size == 0 || !validateBounds(lower, upper, best_x_out.len)) {
         return null;
     }
     if (
@@ -233,7 +233,7 @@ pub fn psoMinimize(
                 gbest_val = fv;
                 j = 0;
                 while (j < dim) {
-                    best_x_out.*[j] = ws.pos[base + j];
+                    best_x_out[j] = ws.pos[base + j];
                     j += 1;
                 }
             }
@@ -276,7 +276,7 @@ pub fn psoMinimize(
                 const cur_x = ws.pos[idx];
                 let v_new = w * ws.vel[idx] +
                     cfg.cognitive_c1 * r1_s.val * (ws.pbest_pos[idx] - cur_x) +
-                    cfg.social_c2 * r2_s.val * (best_x_out.*[j] - cur_x);
+                    cfg.social_c2 * r2_s.val * (best_x_out[j] - cur_x);
                 v_new = clampF64(v_new, -v_max, v_max);
 
                 let x_new = cur_x + v_new;
@@ -308,7 +308,7 @@ pub fn psoMinimize(
                     gbest_val = fv;
                     j = 0;
                     while (j < dim) {
-                        best_x_out.*[j] = ws.pos[base + j];
+                        best_x_out[j] = ws.pos[base + j];
                         j += 1;
                     }
                 }
@@ -335,7 +335,7 @@ pub fn psoMinimize(
                 const base = i * dim;
                 let j: usize = 0;
                 while (j < dim) {
-                    const d = absF64(ws.pos[base + j] - best_x_out.*[j]);
+                    const d = absF64(ws.pos[base + j] - best_x_out[j]);
                     if (d > max_radius) {
                         max_radius = d;
                     }
@@ -372,7 +372,7 @@ pub fn deMinimize(
     ws: *DeWorkspace,
 ): GlobalOptResult? {
     const dim = lower.len;
-    if (pop_size < 4 || !validateBounds(lower, upper, best_x_out.*.len)) {
+    if (pop_size < 4 || !validateBounds(lower, upper, best_x_out.len)) {
         return null;
     }
     if (
@@ -420,7 +420,7 @@ pub fn deMinimize(
                 best_val = fv;
                 j = 0;
                 while (j < dim) {
-                    best_x_out.*[j] = ws.pop[base + j];
+                    best_x_out[j] = ws.pop[base + j];
                     j += 1;
                 }
             }
@@ -498,7 +498,7 @@ pub fn deMinimize(
                     best_val = trial_val;
                     j = 0;
                     while (j < dim) {
-                        best_x_out.*[j] = ws.trial[j];
+                        best_x_out[j] = ws.trial[j];
                         j += 1;
                     }
                 }
@@ -525,7 +525,7 @@ pub fn deMinimize(
                 const base = i * dim;
                 let j: usize = 0;
                 while (j < dim) {
-                    const d = absF64(ws.pop[base + j] - best_x_out.*[j]);
+                    const d = absF64(ws.pop[base + j] - best_x_out[j]);
                     if (d > max_radius) {
                         max_radius = d;
                     }

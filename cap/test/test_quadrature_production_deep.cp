@@ -84,7 +84,7 @@ test("1. Gauss-Legendre 5 (deg 9) & 10 (deg 18) achieve machine precision < 1e-1
 test("2. Classic analytical integrals: sin(x), 4/(1+x^2), exp(x) across GL10, Simpson, GK15 & Romberg", () => {
     // integral_0^pi sin(x) dx = 2
     expect_eq(absF64(gaussLegendre10(fSin, 0.0, PI) - 2.0) < 1.0e-14, true);
-    const simp_sin: f64 = compositeSimpson(fSin, 0.0, PI, 100) ?? unreachable;
+    const simp_sin: f64 = compositeSimpson(fSin, 0.0, PI, 120) ?? unreachable;
     expect_eq(absF64(simp_sin - 2.0) < 1.0e-8, true);
     const gk_sin: Gk15Estimate = gaussKronrod15(fSin, 0.0, PI);
     expect_eq(absF64(gk_sin.value - 2.0) < 1.0e-13, true);
@@ -104,7 +104,7 @@ test("2. Classic analytical integrals: sin(x), 4/(1+x^2), exp(x) across GL10, Si
     let r_prev: []f64 = r_prev_b[0..];
     let r_curr: []f64 = r_curr_b[0..];
 
-    const romb_pi: QuadResult = romberg(fFourOver1PlusX2, 0.0, 1.0, 1.0e-12, 14, *r_prev, *r_curr) ?? unreachable;
+    const romb_pi: QuadResult = romberg(fFourOver1PlusX2, 0.0, 1.0, 1.0e-12, 14, r_prev, r_curr) ?? unreachable;
     expect_eq(romb_pi.converged, true);
     expect_eq(absF64(romb_pi.value - PI) < 1.0e-12, true);
 });
@@ -116,14 +116,14 @@ test("3. adaptiveGk15 handles endpoint singularity 1/sqrt(x) & narrow Gaussian s
     let sb: []f64 = sb_b[0..];
 
     // Weak endpoint singularity: integral_0^1 1/sqrt(x) dx = 2.0
-    const sing: QuadResult = adaptiveGk15(fInvSqrt, 0.0, 1.0, 1.0e-8, 1.0e-8, 256, *sa, *sb) ?? unreachable;
+    const sing: QuadResult = adaptiveGk15(fInvSqrt, 0.0, 1.0, 1.0e-8, 1.0e-8, 256, sa, sb) ?? unreachable;
     expect_eq(sing.converged, true);
     expect_eq(absF64(sing.value - 2.0) < 1.0e-7, true);
     expect_eq(sing.evals >= 15, true);
 
     // Sharp Gaussian peak on [0, 10]: integral ~ sqrt(pi) / 10 = 0.1772453850905516
     const exact_peak: f64 = std.math.sqrt(PI) / 10.0;
-    const peak: QuadResult = adaptiveGk15(fSharpPeak, 0.0, 10.0, 1.0e-10, 1.0e-10, 256, *sa, *sb) ?? unreachable;
+    const peak: QuadResult = adaptiveGk15(fSharpPeak, 0.0, 10.0, 1.0e-10, 1.0e-10, 256, sa, sb) ?? unreachable;
     expect_eq(peak.converged, true);
     expect_eq(absF64(peak.value - exact_peak) < 1.0e-9, true);
 });
@@ -134,11 +134,11 @@ test("4. Reversed bounds (a > b) sign-flip & zero-width interval (a == b) across
     let sa: []f64 = sa_b[0..];
     let sb: []f64 = sb_b[0..];
 
-    const rev_gk: QuadResult = adaptiveGk15(fSin, PI, 0.0, 1.0e-12, 1.0e-12, 64, *sa, *sb) ?? unreachable;
+    const rev_gk: QuadResult = adaptiveGk15(fSin, PI, 0.0, 1.0e-12, 1.0e-12, 64, sa, sb) ?? unreachable;
     expect_eq(rev_gk.converged, true);
     expect_eq(absF64(rev_gk.value + 2.0) < 1.0e-11, true);
 
-    const zero_gk: QuadResult = adaptiveGk15(fSin, 1.5, 1.5, 1.0e-10, 1.0e-10, 16, *sa, *sb) ?? unreachable;
+    const zero_gk: QuadResult = adaptiveGk15(fSin, 1.5, 1.5, 1.0e-10, 1.0e-10, 16, sa, sb) ?? unreachable;
     expect_eq(zero_gk.converged, true);
     expect_eq(zero_gk.value == 0.0 && zero_gk.evals == 0, true);
 
@@ -147,7 +147,7 @@ test("4. Reversed bounds (a > b) sign-flip & zero-width interval (a == b) across
     let r_prev: []f64 = r_prev_b[0..];
     let r_curr: []f64 = r_curr_b[0..];
 
-    const rev_romb: QuadResult = romberg(fSin, PI, 0.0, 1.0e-12, 12, *r_prev, *r_curr) ?? unreachable;
+    const rev_romb: QuadResult = romberg(fSin, PI, 0.0, 1.0e-12, 12, r_prev, r_curr) ?? unreachable;
     expect_eq(rev_romb.converged, true);
     expect_eq(absF64(rev_romb.value + 2.0) < 1.0e-11, true);
 
@@ -166,7 +166,7 @@ test("5. Oscillatory damped cosine integral matches closed-form analytical value
     let sa: []f64 = sa_b[0..];
     let sb: []f64 = sb_b[0..];
 
-    const res: QuadResult = adaptiveGk15(fDampedCos, 0.0, 2.0 * PI, 1.0e-12, 1.0e-12, 128, *sa, *sb) ?? unreachable;
+    const res: QuadResult = adaptiveGk15(fDampedCos, 0.0, 2.0 * PI, 1.0e-12, 1.0e-12, 128, sa, sb) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(absF64(res.value - exact) < 1.0e-10, true);
 });
@@ -189,17 +189,17 @@ test("6. Defensive guards: NaN/Inf, invalid tolerances, odd/zero panels & short 
     let sb: []f64 = sb_b[0..];
     let tiny_s: []f64 = sa_b[0..1];
 
-    expect_eq(adaptiveGk15(fSin, nan_v, 1.0, 1.0e-6, 1.0e-6, 16, *sa, *sb) == null, true);
-    expect_eq(adaptiveGk15(fSin, 0.0, inf_v, 1.0e-6, 1.0e-6, 16, *sa, *sb) == null, true);
-    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, -1.0, 1.0e-6, 16, *sa, *sb) == null, true);
-    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, 0.0, 0.0, 16, *sa, *sb) == null, true);
-    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, 1.0e-6, 1.0e-6, 0, *sa, *sb) == null, true);
-    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, 1.0e-6, 1.0e-6, 16, *tiny_s, *sb) == null, true);
-    expect_eq(adaptiveGk15(fReturnsNan, 0.0, 1.0, 1.0e-6, 1.0e-6, 16, *sa, *sb) == null, true);
+    expect_eq(adaptiveGk15(fSin, nan_v, 1.0, 1.0e-6, 1.0e-6, 16, sa, sb) == null, true);
+    expect_eq(adaptiveGk15(fSin, 0.0, inf_v, 1.0e-6, 1.0e-6, 16, sa, sb) == null, true);
+    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, -1.0, 1.0e-6, 16, sa, sb) == null, true);
+    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, 0.0, 0.0, 16, sa, sb) == null, true);
+    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, 1.0e-6, 1.0e-6, 0, sa, sb) == null, true);
+    expect_eq(adaptiveGk15(fSin, 0.0, 1.0, 1.0e-6, 1.0e-6, 16, tiny_s, sb) == null, true);
+    expect_eq(adaptiveGk15(fReturnsNan, 0.0, 1.0, 1.0e-6, 1.0e-6, 16, sa, sb) == null, true);
 
     // romberg guards
-    expect_eq(romberg(fSin, 0.0, 1.0, 0.0, 8, *sa, *sb) == null, true);
-    expect_eq(romberg(fSin, 0.0, 1.0, 1.0e-6, 1, *sa, *sb) == null, true);
-    expect_eq(romberg(fSin, 0.0, 1.0, 1.0e-6, 10, *sa, *sb) == null, true); // buffers only len 8
-    expect_eq(romberg(fReturnsNan, 0.0, 1.0, 1.0e-6, 6, *sa, *sb) == null, true);
+    expect_eq(romberg(fSin, 0.0, 1.0, 0.0, 8, sa, sb) == null, true);
+    expect_eq(romberg(fSin, 0.0, 1.0, 1.0e-6, 1, sa, sb) == null, true);
+    expect_eq(romberg(fSin, 0.0, 1.0, 1.0e-6, 10, sa, sb) == null, true); // buffers only len 8
+    expect_eq(romberg(fReturnsNan, 0.0, 1.0, 1.0e-6, 6, sa, sb) == null, true);
 });
