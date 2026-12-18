@@ -19,6 +19,12 @@ Designed for continuous quality guarding across **CapClaw**, **CapCode**, and **
   - `exportTenantArchive` / `importTenantArchive` / `inspectArchiveHeader` serialize tenant suites, referenced global benchmarks, runs, and trials into a 36-byte `"EVL1"` dual FNV-1a checksum Zstd frame for cross-instance lossless restore.
 - **Deterministic RAII**:
   - `~init()` / `deinit()` deterministic resource cleanup verified with `std.heap.DebugAllocator(.{})` (0 bytes leaked).
+- **Zero-Allocation Evaluation Submodules (`textMetrics`, `abEval`, `evalGate`, `evalJudge`, `traceEval`)**:
+  - `src/textMetrics.cp`: `exactMatchNormalized`, `tokenOverlapF1` (`TextF1Result`), `scoreToolTrajectory` (`TrajectoryScore`).
+  - `src/abEval.cp`: `AgentAbEvaluator`, `computeWilsonInterval95` (`WilsonInterval`, `AbEvalGateConfig`, `AbComparisonReport`, `AbVerdictKind`).
+  - `src/evalGate.cp`: `evaluateAgentGate`, `compareWithBaselineGate`, `renderEvalGateSummary` (`EvalGateThresholds`, `EvalCaseResult` / `EvalGateInput`, `EvalGateReport`).
+  - `src/evalJudge.cp`: `resolvePairwiseSwap`, `PairwiseJudgeAggregator`, `RubricScorer` (`RubricDimSpec`, `RubricEvalResult`), `ArenaEloTable` (`EloModelEntry`, `EloRankEntry`).
+  - `src/traceEval.cp`: `evaluateTraceContract`, `evaluateTraceBatch`, `TraceSuiteAccumulator`, `traceToolHash` (`TraceContract`, `TraceToolStep` / `TraceStep`, `TraceAssertionReport`, `TraceSuiteSummary`).
 
 ## Quick Start
 

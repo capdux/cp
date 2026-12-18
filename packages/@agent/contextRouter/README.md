@@ -20,6 +20,10 @@ Designed to cut multi-tenant LLM token cost and latency directly in **CapClaw**,
   - `exportTenantArchive` / `importTenantArchive` / `inspectArchiveHeader` wrap serialized tenant cache entries and telemetry in a 36-byte `"CTX1"` dual FNV-1a checksum Zstd frame via `cap:pack`, rejecting tampered frames and cross-tenant restores.
 - **Deterministic RAII**:
   - `~init()` / `deinit()` idempotent resource cleanup verified with `std.heap.DebugAllocator(.{})` (0 bytes leaked).
+- **Zero-Allocation Compaction, Prompt-Cache Breakpoints & Section Budget Submodules (`toolPairCompactor`, `cacheBreakpoints`, `sectionBudget`)**:
+  - `src/toolPairCompactor.cp`: `validateToolPairIntegrity`, `markOrphanToolMessages`, `planContextCompaction` (`CompactMessage`, `CompactionConfig`, `CompactionPlan`, `ToolPairIntegrityReport`), and `ContextWindowAdvisor` (`ContextStatus`, `ContextReport`).
+  - `src/cacheBreakpoints.cp`: `planPromptCacheBreakpoints` & `computePrefixMatchTokens` (`PromptBlockKind`, `PromptBlockDesc`, `CachePlanConfig`, `CachePlanResult`).
+  - `src/sectionBudget.cp`: `allocateContextBudget` (`ContextSectionRequest`, `ContextSectionAlloc`, `ContextBudgetSummary`) two-phase priority + weighted water-filling token allocator.
 
 ## Quick Start
 

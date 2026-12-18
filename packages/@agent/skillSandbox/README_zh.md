@@ -14,6 +14,10 @@
    - 基于确定性 Kahn 拓扑排序（同层按 `skill_id` 字典序稳定输出），精准检测缺失依赖（`MissingDependency`）与自环/多节点循环依赖（`CycleDetected`）。
 4. **RFC 8878 Zstd（`"SKL1"`）租户状态归档与跨实例无损恢复**
    - `exportTenantState` / `importTenantState` / `inspectStateHeader` 采用 36 字节 `"SKL1"` 自校验帧 + 双 FNV-1a 64 位校验和 + `cap:pack` Zstd 压缩，支持篡改检测、跨租户隔离校验与原子无损恢复。
+5. **零分配环境变量过滤、工具能力策略与技能 Top-K 匹配子模块（`src/envFilter.cp`、`src/toolPolicy.cp`、`src/skillMatcher.cp`）**
+   - `isSensitiveEnvKey` 与 `filterEnvIndices`：子进程敏感环境变量识别与白名单过滤。
+   - `ToolSandboxPolicy`（`SandboxRule`、`SandboxRequest`、`SandboxPolicyDecision`、`SandboxAuditStats`、`CapabilityKind`、`RiskTier`、`PolicyAction`、`matchScopePattern`）：零堆分配作用域模式匹配、人工审批门禁与按规则会话配额引擎。
+   - `SkillRegistry`（`SkillDescriptor`、`SkillQuery`、`SkillMatch`、`SkillStatus`、`SkillRegistryStats`、`skillTagHash`、`SKILL_NO_DEP`）：固定池技能/插件标签 Top-K 匹配器与确定性依赖解析。
 
 ## 快速开始
 

@@ -15,6 +15,9 @@
    - 自动检测模型输出中泄露的 `system_prompt_canary`、未授权密钥模式或租户禁用词，返回 `OutputDecision`（`Allow` / `Redact` / `Block`）与安全净化后的文本。
 4. **RFC 8878 Zstd（`"GRD1"`）租户策略与统计归档（`exportTenantArchive` / `importTenantArchive` / `inspectArchiveHeader`）**
    - 基于 `cap:pack` 封装 36 字节 `"GRD1"` 双 FNV-1a 自校验帧，跨实例无损恢复策略配置与累计拦截统计，严格拒绝篡改帧（`ChecksumMismatch`）与跨租户恢复（`TenantMismatch`）。
+5. **零分配 JSON 嵌套深度与轻量规则护栏（`src/jsonGuard.cp`）**
+   - `inspectJsonPayloadDepth`（`JsonDepthReport`）：单遍零堆分配 JSON 嵌套深度与括号平衡校验。
+   - `findControlCharAnomaly` 与 `evaluateGuardrails`：控制字符异常检测、密钥泄露拦截与加权 `GuardRule` 风险判定（`GuardConfig`、`GuardAction`、`GuardReason`、`GuardVerdict`）。
 
 ## 验证命令
 

@@ -28,6 +28,10 @@ Pure-CP, zero-FFI multi-tenant AI Agent **micro-USD integer double-entry billing
 5. **Deterministic RAII & Zero Leaks**
    - Explicit `std.mem.Allocator` with idempotent `~init()` / `deinit()` across `PricingCatalog`, `BillingLedgerHub`, and `BillingStatement`, verified at **0 bytes leaked** under `std.heap.DebugAllocator(.{})`.
 
+6. **Zero-Allocation 64-Node Hierarchical Budget Tree & Cost Ledger (`src/budgetTree.cp`)**
+   - `AgentBudgetTree` (`BudgetTreeLimits`, `BudgetTreeNode` / `BudgetNode`, `BudgetSpawnResult`, `BudgetSpendResult`, `BudgetTreeStats`, `BudgetAllocationMode`, `BudgetExceededDimension`): 64-node parent/child sub-agent budget tree with cascading stop-loss.
+   - `CostLedger` (`ModelRateCard`, `UsageEvent`, `AgentCostSummary`, `TopSpender`, `computeUsageCostMicroUsd`, `computeCacheSavingsMicroUsd`, `topSpenders`): zero-heap micro-USD usage & prompt-cache savings tracker.
+
 ## Quick Start
 
 ```cp

@@ -17,6 +17,9 @@ Pure-CP, zero-FFI, deterministic `~init()` / `deinit()` RAII multi-tenant LLM in
 4. **RFC 8878 Zstd (`"GRD1"`) Tenant Policy & Telemetry Archive (`exportTenantArchive` / `importTenantArchive` / `inspectArchiveHeader`)**
    - Wraps a 36-byte `"GRD1"` dual FNV-1a self-verifying frame compressed via `cap:pack`.
    - Losslessly restores tenant policies and telemetry across instances while rejecting tampered frames (`ChecksumMismatch`) and cross-tenant imports (`TenantMismatch`).
+5. **Zero-Allocation JSON Payload & Weighted Pattern Guard (`src/jsonGuard.cp`)**
+   - `inspectJsonPayloadDepth` (`JsonDepthReport`): single-pass JSON nesting depth & bracket-balance verifier.
+   - `findControlCharAnomaly` & `evaluateGuardrails`: zero-heap control-char anomaly detector, secret-leak guard, and weighted `GuardRule` evaluator (`GuardConfig`, `GuardAction`, `GuardReason`, `GuardVerdict`).
 
 ## Quick Example
 

@@ -19,3 +19,9 @@
    - 基于 `cap:pack` 将完整评测集、引用的公共基准、运行记录与全部 trial 序列化压缩为 36 字节 `"EVL1"` 双 FNV-1a 64 位校验帧，支持跨实例原子无损恢复与复核对比。
 5. **零泄漏确定性内存安全**：
    - 全程支持 `~init()` 与 `deinit()` 幂等释放，经 `std.heap.DebugAllocator(.{})` 严格验证 0 字节内存泄漏。
+6. **零分配评测算法子模块（`textMetrics`、`abEval`、`evalGate`、`evalJudge`、`traceEval`）**：
+   - `src/textMetrics.cp`：`exactMatchNormalized`、`tokenOverlapF1`（`TextF1Result`）、`scoreToolTrajectory`（`TrajectoryScore`）。
+   - `src/abEval.cp`：`AgentAbEvaluator`、`computeWilsonInterval95`（`WilsonInterval`、`AbEvalGateConfig`、`AbComparisonReport`、`AbVerdictKind`）成对 A/B 显著性检验。
+   - `src/evalGate.cp`：`evaluateAgentGate`、`compareWithBaselineGate`、`renderEvalGateSummary`（`EvalGateThresholds`、`EvalCaseResult` / `EvalGateInput`、`EvalGateReport`）多指标 CI 门禁。
+   - `src/evalJudge.cp`：`resolvePairwiseSwap`、`PairwiseJudgeAggregator`、`RubricScorer`、`ArenaEloTable` 位置偏置消除、多维加权量表与 Arena Elo 排名。
+   - `src/traceEval.cp`：`evaluateTraceContract`、`evaluateTraceBatch`、`TraceSuiteAccumulator`、`traceToolHash`（`TraceContract`、`TraceToolStep` / `TraceStep`、`TraceAssertionReport`）工具轨迹契约断言。

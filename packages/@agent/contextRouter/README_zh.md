@@ -20,6 +20,10 @@
   - `exportTenantArchive` / `importTenantArchive` / `inspectArchiveHeader` 基于 `cap:pack` 封装 36 字节 `"CTX1"` 双 FNV-1a 自校验帧，跨实例无损恢复缓存条目与统计指标，自动拒绝篡改帧与跨租户恢复。
 - **确定性零泄漏 RAII**：
   - 幂等 `~init()` / `deinit()` 确定性内存回收，全场景通过 `std.heap.DebugAllocator(.{})` 0 bytes leaked 验证。
+- **零分配工具对压缩、Prompt-Cache 断点与分段预算子模块（`toolPairCompactor`、`cacheBreakpoints`、`sectionBudget`）**：
+  - `src/toolPairCompactor.cp`：`validateToolPairIntegrity`、`markOrphanToolMessages`、`planContextCompaction`（`CompactMessage`、`CompactionConfig`、`CompactionPlan`、`ToolPairIntegrityReport`）原子工具调用对完整性校验与压缩规划，以及 `ContextWindowAdvisor`（`ContextStatus`、`ContextReport`）。
+  - `src/cacheBreakpoints.cp`：`planPromptCacheBreakpoints` 与 `computePrefixMatchTokens`（`PromptBlockKind`、`PromptBlockDesc`、`CachePlanConfig`、`CachePlanResult`）多轮 Prompt Cache 断点规划与前缀稳定性分析。
+  - `src/sectionBudget.cp`：`allocateContextBudget`（`ContextSectionRequest`、`ContextSectionAlloc`、`ContextBudgetSummary`）两阶段优先级 + 加权注水式 Token 预算分配器。
 
 ## 快速上手
 

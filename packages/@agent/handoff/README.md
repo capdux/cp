@@ -29,6 +29,10 @@ Designed for multi-agent orchestration pipelines (e.g., `Planner -> Coder -> Rev
    - Uses `cap:pack` (`zstdCompressWithLevel` / `zstdDecompress`) wrapped in a 36-byte dual FNV-1a64 self-verifying `"HNB1"` frame.
    - Supports full-hub (`exportArchive`) and single-tenant (`exportTenantArchive`) export, single-bit tamper detection (`ChecksumMismatch`), and atomic staged cold restore (`importArchive`).
 
+6. **Zero-Allocation Fan-Out Quorum & Borda Consensus (`src/fanOut.cp`, `src/borda.cp`)**
+   - `FanOutAggregator` (`FanOutSlot`, `FanOutStatus`, `FanOutTaskState`, `FanOutSummary`): zero-heap parallel fan-out / fan-in quorum tracking.
+   - `resolveConsensus` & `resolveBordaRanking` (`AgentVote`, `VoteConsensusStatus`, `ConsensusResult`, `BordaResult`): pure zero-alloc self-consistency voting and Borda count ranking arbiter.
+
 ## Quick Start
 
 ```cp

@@ -26,6 +26,8 @@ Built for Capdux, CapClaw, and CapCode fleets running tens of thousands of concu
    - Full (`exportArchive`) and single-tenant (`exportTenantArchive`) export, single-bit tamper detection (`ChecksumMismatch`), and atomic cross-instance cold restore (`restoreFromArchive`).
 6. **Zero FFI & Deterministic RAII**:
    - Explicit `std.mem.Allocator`, idempotent `~init()` / `deinit()` on all owned types, verified **0 bytes leaked** under `std.heap.DebugAllocator(.{})`.
+7. **Side-Effect Cacheability Classification (`src/sideEffect.cp`)**:
+   - `ToolSideEffectMode` & `isSideEffectCacheable`: zero-alloc side-effect mode classification determining whether a tool call result is eligible for caching.
 
 ## Quick Start
 

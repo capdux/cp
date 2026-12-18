@@ -23,6 +23,9 @@
 5. **RFC 8878 Zstd（`"RSH1"`）全量状态归档与恢复（`exportArchive`、`importArchive`、`inspectArchiveHeader`）**
    - 采用 36 字节双 FNV-1a64 自校验 `"RSH1"` 帧头 + `cap:pack` Zstd 压缩。
    - 完整无损持久化与恢复 Key 池配置、冷却窗口、令牌桶水位、AIMD 并发上限、熔断器状态、租户限流表与统计指标（实测 40 Key + 30 租户场景压缩率达 **5.29%**，体积节省 **94.71%**）。
+6. **零分配工具执行治理器与死循环守卫（`src/toolGovernor.cp`）**
+   - `AgentToolGovernor`（`ToolGovPolicy`、`ToolLeaseHandle`、`ToolAcquireDecision`、`ToolBreakerState`、`ToolGovToolSnapshot`、`ToolGovernorStats`）：零堆分配单工具并发租约、滑动窗口频率/费用限额、短窗去重与熔断器。
+   - `LoopGuard`（`CallSignature`、`LoopAction`）：确定性工具重复调用死循环检测守卫。
 
 ## 快速上手
 

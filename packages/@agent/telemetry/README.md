@@ -19,6 +19,8 @@ Pure-CP, zero-FFI, deterministic `~init()` / `deinit()` RAII multi-tenant AI age
 5. **RFC 8878 Zstd (`"TEL1"`) Tenant Archiving & Cross-Instance Restore**
    - Self-verifying 36-byte `"TEL1"` frame with dual FNV-1a checksums over compressed and uncompressed payloads via `cap:pack`.
    - Losslessly restores retained spans and tenant alert rules across hub instances while rejecting tampered frames and cross-tenant restores.
+6. **Lightweight Streaming Trace Rollup (`src/rollup.cp`)**
+   - `TraceRollup` & `TraceRollupBuilder`: zero-allocation streaming rollup accumulator for trace-level span counts, token totals, latency, and cost summaries.
 
 ## Quick Example
 

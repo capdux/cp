@@ -1131,3 +1131,10 @@ git status --porcelain cpc_dev/src
 2. **大批量扫测纯相对路径清单交接**：数百文件级 `testPkg*` 扫测子智能体统一将纯相对路径（不含 `M `/`?? ` 前缀）输出至 `temp/batch*_modified_files.txt`，主智能体单条命令精准 `git add`，与并行构建子智能体及历史预存脏文件 100% 物理隔离。
 
 
+### 6.46 第 45 轮 3 小时效率与 Token 审计固化（2026-12-18 20:23）
+> 过去 3 小时产出（全量零返工、双/三路并行满载）：达成全仓 `cap/test/` 100% Grand Slam（`testPkg*` 1,348/1,348 + 旧核心 270/270）+ `cpc/src/sema/` 7 大静态安全缺口闭环（负向门禁 **44/44 PASS**）+ 补齐第 36–40 个 Agent 平台包与中英文双语文档门户（CI 升级至 **7/7 PASS**）+ **启用 `@agent/*` 独立作用域并无损迁入 40 包（`897eefd01`）+ 无损合并去重 `lib/agent/` 25 个重叠模块（`6adfb4eb3`，保留全部 28+ 项高价值算法、`lib/agent/` 瘦身 -41.0% LOC）**。
+1. **包域迁移前的下游软链预检铁律**：在 `git mv packages/@cap/*` 前，必须先扫描 `/data/dev/{capclaw,capdux,capsurf,capread}/cap_modules/` 的软链依赖；对已被下游软链的包保留相对兼容软链（如 `packages/@cap/oauth-vault -> ../@agent/oauthVault`），并在 `gen_agent_lib_ref.py` / `verify_ecosystem_integrity.py` 中过滤 `os.path.islink`，确保下游仓零破坏、零双计。
+2. **无损合并三阶段流水线（只读盘点 → 互斥并行迁入 → 原子去重）**：对标准库与生态包去重时，严格拆分为 ① 只读差异盘点与上下游调用扫描（输出 `temp/*_merge_plan.md`）→ ② 按目标包目录物理互斥的多路并行无损迁入与单测验证 → ③ 全部新单测 100% 通过后单次原子删除旧重复文件并迁移测试，彻底杜绝功能遗失与并行文件冲突。
+
+
+

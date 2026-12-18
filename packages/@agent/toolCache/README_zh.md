@@ -27,6 +27,8 @@
    - 支持全量导出（`exportArchive`）、单租户导出（`exportTenantArchive`）与跨实例无损冷恢复（`restoreFromArchive`，自动跳过已过期条目）。
 6. **零 FFI & 零泄漏 RAII**：
    - 显式 `std.mem.Allocator` + 幂等 `~init()` / `deinit()`，经 `std.heap.DebugAllocator(.{})` 实测 **0 bytes leaked**。
+7. **工具副作用可缓存性分类（`src/sideEffect.cp`）**：
+   - `ToolSideEffectMode` 与 `isSideEffectCacheable`：零分配工具副作用模式分级，用于前置判定工具调用结果是否允许写入缓存。
 
 ## 快速上手
 

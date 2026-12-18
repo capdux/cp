@@ -19,6 +19,8 @@
 5. **RFC 8878 Zstd（`"TEL1"`）遥测归档与跨实例无损恢复**
    - 基于 `cap:pack` 封装 36 字节 `"TEL1"` 双 FNV-1a 自校验帧（压缩前后双校验）。
    - 支持跨实例无损恢复 Span 与告警规则，并自动拒绝篡改帧与跨租户恢复攻击。
+6. **轻量流式 Trace 汇总子模块（`src/rollup.cp`）**
+   - `TraceRollup` 与 `TraceRollupBuilder`：零分配流式链路指标汇总器，实时聚合 Span 计数、Token 总量、耗时与成本摘要。
 
 ## 运行测试
 

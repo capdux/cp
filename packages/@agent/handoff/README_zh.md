@@ -29,6 +29,10 @@
    - 基于 `cap:pack` `zstdCompressWithLevel` / `zstdDecompress` 与 36 字节双 FNV-1a64 自校验 `"HNB1"` 帧头，支持多租户协作态 0B 休眠。
    - 支持全量导出（`exportArchive`）、单租户导出（`exportTenantArchive`）、单比特篡改校验（`ChecksumMismatch`）与原子分阶段跨实例无损冷恢复（`importArchive`）。
 
+6. **零分配并行 Fan-Out 汇聚与 Borda 排序共识（`src/fanOut.cp`、`src/borda.cp`）**
+   - `FanOutAggregator`（`FanOutSlot`、`FanOutStatus`、`FanOutTaskState`、`FanOutSummary`）：零堆分配多智能体并行扇出/扇入法定人数汇聚器。
+   - `resolveConsensus` 与 `resolveBordaRanking`（`AgentVote`、`VoteConsensusStatus`、`ConsensusResult`、`BordaResult`）：零分配自洽多数共识与 Borda 计数排名仲裁器。
+
 ## 快速上手
 
 ```cp

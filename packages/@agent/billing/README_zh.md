@@ -28,6 +28,10 @@
 5. **确定性 RAII 与零内存泄漏**
    - `PricingCatalog`、`BillingLedgerHub`、`BillingStatement` 均采用显式 `std.mem.Allocator` + 幂等 `~init()`/`deinit()`，经 `std.heap.DebugAllocator(.{})` 验收 **0 bytes leaked**。
 
+6. **零分配 64 节点层级预算树与轻量化成本台账（`src/budgetTree.cp`）**
+   - `AgentBudgetTree`（`BudgetTreeLimits`、`BudgetTreeNode` / `BudgetNode`、`BudgetSpawnResult`、`BudgetSpendResult`、`BudgetTreeStats`、`BudgetAllocationMode`、`BudgetExceededDimension`）：64 节点父子智能体层级预算分配与级联止损引擎。
+   - `CostLedger`（`ModelRateCard`、`UsageEvent`、`AgentCostSummary`、`TopSpender`、`computeUsageCostMicroUsd`、`computeCacheSavingsMicroUsd`、`topSpenders`）：零堆分配微美元用量统计与 Prompt Cache 节省核算。
+
 ## 快速上手
 
 ```cp

@@ -16,6 +16,10 @@
 4. **RFC 8878 Zstd (`"SKL1"`) Tenant State Archive & Cross-Instance Lossless Restore**
    - `exportTenantState` / `importTenantState` / `inspectStateHeader` serialize a tenant's full policy and installed skill bindings into a 36-byte `"SKL1"` self-verifying frame with dual FNV-1a 64-bit checksums and Zstd compression via `cap:pack`.
    - Deterministic `~init()` / `deinit()` RAII with zero memory leaks verified by `std.heap.DebugAllocator(.{})`.
+5. **Zero-Allocation Env Filter, Tool Capability Policy & Skill Top-K Matcher (`src/envFilter.cp`, `src/toolPolicy.cp`, `src/skillMatcher.cp`)**
+   - `isSensitiveEnvKey` & `filterEnvIndices`: subprocess sensitive environment-variable detection and allowlist filtering.
+   - `ToolSandboxPolicy` (`SandboxRule`, `SandboxRequest`, `SandboxPolicyDecision`, `SandboxAuditStats`, `CapabilityKind`, `RiskTier`, `PolicyAction`, `matchScopePattern`): zero-heap scope pattern matcher, human-approval gate, and per-rule session quota engine.
+   - `SkillRegistry` (`SkillDescriptor`, `SkillQuery`, `SkillMatch`, `SkillStatus`, `SkillRegistryStats`, `skillTagHash`, `SKILL_NO_DEP`): fixed-pool skill/plugin capability & tag Top-K matcher with deterministic dependency resolution.
 
 ## Quick Start
 

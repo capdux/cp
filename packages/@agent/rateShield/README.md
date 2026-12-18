@@ -23,6 +23,9 @@ Positioned between `@agent/quota` (tenant admission) and `@agent/egressRelay` (o
 5. **RFC 8878 Zstd (`"RSH1"`) Full-State Archive & Restore (`exportArchive`, `importArchive`, `inspectArchiveHeader`)**
    - Dual FNV-1a64 self-verifying 36-byte `"RSH1"` frame compressed with `cap:pack`.
    - Losslessly persists and restores key pools, cooldown windows, token bucket watermarks, AIMD limits, circuit breaker states, tenant limits, and telemetry stats across warm/cold hibernation (~94.7% size reduction on 40-key/30-tenant pools).
+6. **Zero-Allocation Tool Execution Governor & Loop Guard (`src/toolGovernor.cp`)**
+   - `AgentToolGovernor` (`ToolGovPolicy`, `ToolLeaseHandle`, `ToolAcquireDecision`, `ToolBreakerState`, `ToolGovToolSnapshot`, `ToolGovernorStats`): zero-heap per-tool concurrency lease, sliding-window rate/cost cap, dedupe window, and circuit breaker.
+   - `LoopGuard` (`CallSignature`, `LoopAction`): deterministic repeated-tool-call loop detector.
 
 ## Quick Start
 
