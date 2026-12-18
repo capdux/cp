@@ -127,8 +127,8 @@ fn cbiSubWithBorrow(a: U256, b: U256): CbiSubRes {
 pub struct U256 {
     limbs: [4]u64;
 
-    static const ZERO: U256 = U256{ limbs: @as([4]u64, [0, 0, 0, 0]) };
-    static const ONE: U256 = U256{ limbs: @as([4]u64, [1, 0, 0, 0]) };
+    pub static const ZERO: U256 = U256{ limbs: @as([4]u64, [0, 0, 0, 0]) };
+    pub static const ONE: U256 = U256{ limbs: @as([4]u64, [1, 0, 0, 0]) };
 
     static fn fromU64(v: u64): U256 {
         let limbs: [4]u64 = @as([4]u64, [0, 0, 0, 0]);

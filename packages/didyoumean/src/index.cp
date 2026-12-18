@@ -132,7 +132,7 @@ pub struct Suggestion {
     pub index: usize,
 }
 
-pub fn didYouMeanWith(input: string, candidates: []string, max_dist: usize) -> Suggestion {
+pub fn didYouMeanWith(input: string, candidates: []const string, max_dist: usize) -> Suggestion {
     let best_idx: usize = 0;
     let best_dist: usize = max_dist + 1;
     let found = false;
@@ -167,7 +167,7 @@ pub fn didYouMeanWith(input: string, candidates: []string, max_dist: usize) -> S
     };
 }
 
-pub fn didYouMean(input: string, candidates: []string) -> string? {
+pub fn didYouMean(input: string, candidates: []const string) -> string? {
     // Dynamic threshold: ~40% of input length (min 1, max 4)
     let threshold: usize = (input.len * 2) / 5;
     if (threshold < 1) {

@@ -67,7 +67,7 @@ test("3. RFC 9110 parseMultiRange parses comma-separated ranges zero-alloc", () 
     let ranges: [4]ByteRange = std.mem.zeroes([4]ByteRange);
     let out: []ByteRange = ranges[0..];
 
-    const res = parseMultiRange("bytes=0-9, 50-59, -10", 100, &out);
+    const res = parseMultiRange("bytes=0-9, 50-59, -10", 100, out);
     expect_eq(res.status == RangeStatus.Satisfiable, true);
     expect_eq(res.count, 3);
     expect_eq(ranges[0].start == 0 && ranges[0].end == 9, true);
@@ -75,14 +75,14 @@ test("3. RFC 9110 parseMultiRange parses comma-separated ranges zero-alloc", () 
     expect_eq(ranges[2].start == 90 && ranges[2].end == 99, true);
 
     // All ranges out of bounds -> Unsatisfiable
-    const unsat = parseMultiRange("bytes=200-300, 400-500", 100, &out);
+    const unsat = parseMultiRange("bytes=200-300, 400-500", 100, out);
     expect_eq(unsat.status == RangeStatus.Unsatisfiable, true);
     expect_eq(unsat.count, 0);
 
     // Output buffer too small -> None
     let tiny: [1]ByteRange = std.mem.zeroes([1]ByteRange);
     let tiny_s: []ByteRange = tiny[0..];
-    expect_eq(parseMultiRange("bytes=0-10, 20-30", 100, &tiny_s).status == RangeStatus.None, true);
+    expect_eq(parseMultiRange("bytes=0-10, 20-30", 100, tiny_s).status == RangeStatus.None, true);
 });
 
 test("4. Content-Range format & parse round-trip (206, 416, and unknown total '*')", () => {
@@ -90,7 +90,7 @@ test("4. Content-Range format & parse round-trip (206, 416, and unknown total '*
     let out: []u8 = buf[0..];
 
     const r = ByteRange { start: 100, end: 299 };
-    const n1 = formatContentRange(r, 1024, &out) ?? unreachable;
+    const n1 = formatContentRange(r, 1024, out) ?? unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n1], "bytes 100-299/1024"), true);
 
     const p1 = parseContentRange(buf[0..n1]) ?? unreachable;
@@ -100,7 +100,7 @@ test("4. Content-Range format & parse round-trip (206, 416, and unknown total '*
     expect_eq(p1.total ?? unreachable, 1024);
 
     // 416 Content-Range: bytes */1024
-    const n2 = formatUnsatisfiableContentRange(1024, &out) ?? unreachable;
+    const n2 = formatUnsatisfiableContentRange(1024, out) ?? unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n2], "bytes */1024"), true);
     const p2 = parseContentRange(buf[0..n2]) ?? unreachable;
     expect_eq(p2.is_unsatisfied, true);
@@ -129,8 +129,8 @@ test("5. Defensive guards: u64 overflow, invalid syntax, out-of-bounds Content-R
     // Format guards
     let tiny: [4]u8 = std.mem.zeroes([4]u8);
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(formatContentRange(ByteRange { start: 10, end: 5 }, 100, &tiny_s) == null, true);
-    expect_eq(formatContentRange(ByteRange { start: 0, end: 100 }, 100, &tiny_s) == null, true);
-    expect_eq(formatContentRange(ByteRange { start: 0, end: 10 }, 100, &tiny_s) == null, true);
-    expect_eq(formatUnsatisfiableContentRange(100, &tiny_s) == null, true);
+    expect_eq(formatContentRange(ByteRange { start: 10, end: 5 }, 100, tiny_s) == null, true);
+    expect_eq(formatContentRange(ByteRange { start: 0, end: 100 }, 100, tiny_s) == null, true);
+    expect_eq(formatContentRange(ByteRange { start: 0, end: 10 }, 100, tiny_s) == null, true);
+    expect_eq(formatUnsatisfiableContentRange(100, tiny_s) == null, true);
 });

@@ -472,7 +472,7 @@ pub struct Parser {
     ///
     /// Mirrors `Parser::parse_scheme` (`url-2.5.8/src/parser.rs:404-428`).
     pub fn parse_scheme(*_, input_in: Input): SchemeParseResult {
-        let input = input_in;
+        let input = Input { data: input_in.data, pos: input_in.pos };
         if (input.is_empty()) {
             return SchemeParseResult { ok: false, remaining: input };
         }
@@ -927,7 +927,7 @@ pub struct Parser {
 
         const at_end = last_at_pos ?? input_in.pos;
         const userinfo_slice = input_in.data[input_in.pos..(at_end - 1)];
-        let ui_input = Input.new_no_trim(userinfo_slice);
+        let ui_input = Input { data: userinfo_slice, pos: 0 };
         let has_password = false;
         let username_end: u32 = _.serialization.len as u32;
 
@@ -1305,7 +1305,7 @@ pub struct Parser {
         path_start: usize,
         input_in: Input,
     ): Input {
-        let input = input_in;
+        let input = Input { data: input_in.data, pos: input_in.pos };
         const first = input.splitFirst();
         if (c := first.first) {
             if (schemeTypeIsSpecial(scheme_type)) {
@@ -1342,7 +1342,7 @@ pub struct Parser {
         path_start: usize,
         input_in: Input,
     ): Input {
-        let input = input_in;
+        let input = Input { data: input_in.data, pos: input_in.pos };
         const encode_kind = if (_.context == Context.PathSegmentSetter) {
             if (schemeTypeIsSpecial(scheme_type)) { EncodeSetKind.SpecialPathSegment } else { EncodeSetKind.PathSegment }
         } else {
@@ -1488,7 +1488,7 @@ pub struct Parser {
     ///
     /// Mirrors `Parser::parse_cannot_be_a_base_path` (`url-2.5.8/src/parser.rs:1427-1443`).
     pub fn parse_cannot_be_a_base_path(*_, input_in: Input): Input {
-        let input = input_in;
+        let input = Input { data: input_in.data, pos: input_in.pos };
         while (true) {
             const save_pos = input.pos;
             const u = input.nextUtf8();
@@ -1572,7 +1572,7 @@ pub struct Parser {
             EncodeSetKind.Query
         };
 
-        let input = input_in;
+        let input = Input { data: input_in.data, pos: input_in.pos };
         while (true) {
             const u = input.nextUtf8();
             if (!u.ok) {
@@ -1621,7 +1621,7 @@ pub struct Parser {
     ///
     /// Mirrors `Parser::parse_fragment` (`url-2.5.8/src/parser.rs:1645-1695`).
     pub fn parse_fragment(*_, input_in: Input) {
-        let input = input_in;
+        let input = Input { data: input_in.data, pos: input_in.pos };
         while (true) {
             const u = input.nextUtf8();
             if (!u.ok) {

@@ -227,7 +227,41 @@ pub fn globFiles(alloc: std.mem.Allocator, cwd: []const u8, patterns: []const []
         for (p of all_files.items) alloc.free(p);
         all_files.deinit(alloc);
     }
-    walkDirCollect(alloc, cwd, "", &all_files)?;
+
+    // Narrow traversal root when `cwd == "."` and all positive patterns share a non-root base directory.
+    let scan_root: []const u8 = cwd;
+    if (std.mem.eql(u8, cwd, ".")) {
+        let common_idx: usize? = null;
+        let can_narrow = true;
+        let pi: usize = 0;
+        while (pi < patterns.len) : (pi += 1) {
+            const raw_pat = patterns[pi];
+            if (raw_pat.len == 0 || raw_pat[0] == '!') continue;
+            const b = globBaseDir(if (std.mem.startsWith(u8, raw_pat, "./")) raw_pat[2..] else raw_pat);
+            if (std.mem.eql(u8, b, ".") || b.len == 0) {
+                can_narrow = false;
+                break;
+            }
+            if (prev_idx := common_idx) {
+                const prev_pat = patterns[prev_idx];
+                const prev_b = globBaseDir(if (std.mem.startsWith(u8, prev_pat, "./")) prev_pat[2..] else prev_pat);
+                if (!std.mem.eql(u8, prev_b, b)) {
+                    can_narrow = false;
+                    break;
+                }
+            } else {
+                common_idx = pi;
+            }
+        }
+        if (can_narrow) {
+            if (idx := common_idx) {
+                const p0 = patterns[idx];
+                scan_root = globBaseDir(if (std.mem.startsWith(u8, p0, "./")) p0[2..] else p0);
+            }
+        }
+    }
+
+    walkDirCollect(alloc, scan_root, "", &all_files)?;
 
     let matched: std.ArrayList([]u8) = .empty;
     errdefer {

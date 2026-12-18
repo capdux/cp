@@ -139,8 +139,8 @@ fn valuesDeepEqual(a: auto, b: auto): bool {
             return valuesDeepEqual(a.?, b.?);
         }
         if (tiA == .@"struct" and TB == TA) {
-            inline for (tiA.@"struct".fields) |f| {
-                if (!valuesDeepEqual(@field(a, f.name), @field(b, f.name))) return false;
+            inline for (tiA.@"struct".field_names) |fname| {
+                if (!valuesDeepEqual(@field(a, fname), @field(b, fname))) return false;
             }
             return true;
         }
@@ -187,6 +187,12 @@ fn evalContains(actual: auto, item: auto): bool {
             }
             return false;
         }
+        if (tiA == .pointer and tiA.pointer.size == .one and @typeInfo(tiA.pointer.child) == .array) {
+            for (actual.*) |elem| {
+                if (valuesDeepEqual(elem, item)) return true;
+            }
+            return false;
+        }
         @compileError("toContain() requires a string, slice, or array");
     }
 }
@@ -205,6 +211,7 @@ fn evalLength(actual: auto): usize {
         if (ti == .pointer and ti.pointer.size == .one) {
             const C = ti.pointer.child;
             const cti = @typeInfo(C);
+            if (cti == .array) return cti.array.len;
             if (cti == .@"struct") {
                 if (@hasField(C, "len")) return @as(usize, @intCast(actual.len));
                 if (@hasDecl(C, "len")) return @as(usize, @intCast(actual.len()));
@@ -238,15 +245,15 @@ fn evalThrows(actual: auto): bool {
         if (ti == .@"fn" or (ti == .pointer and ti.pointer.size == .one and @typeInfo(ti.pointer.child) == .@"fn")) {
             const FnT = if (ti == .pointer) ti.pointer.child else T;
             const fn_info = @typeInfo(FnT).@"fn";
-            if (fn_info.params.len == 0) {
+            if (fn_info.param_types.len == 0) {
                 const res = actual();
                 if (@typeInfo(@TypeOf(res)) == .error_union) {
                     if (res) |_| return false else |_| return true;
                 }
                 return false;
             }
-            if (fn_info.params.len == 1) {
-                const P0 = fn_info.params[0].type orelse @compileError("Unsupported callback param");
+            if (fn_info.param_types.len == 1) {
+                const P0 = fn_info.param_types[0] orelse @compileError("Unsupported callback param");
                 const p0_ti = @typeInfo(P0);
                 if (p0_ti == .pointer and p0_ti.pointer.size == .one) {
                     const Ctx = p0_ti.pointer.child;

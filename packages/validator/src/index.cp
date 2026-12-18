@@ -172,7 +172,7 @@ pub fn containsStr(s: string, needle: string) -> bool {
     return indexOfBytes(s, needle, 0) != null;
 }
 
-pub fn isOneOf(s: string, allowed: []string) -> bool {
+pub fn isOneOf(s: string, allowed: []const string) -> bool {
     let i: usize = 0;
     while (i < allowed.len) {
         if (strEq(s, allowed[i])) {
@@ -932,7 +932,7 @@ pub struct Validator {
         return true;
     }
 
-    pub fn oneOf(*_, field: string, value: string, allowed: []string) -> bool {
+    pub fn oneOf(*_, field: string, value: string, allowed: []const string) -> bool {
         if (!isOneOf(value, allowed)) {
             _.addError(field, "invalid_enum", "value is not in allowed set");
             return false;

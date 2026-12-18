@@ -250,9 +250,9 @@ fn main() {
             // 1f. 16-lane SIMD scanner check
             expect_eq(NetworkSimdScanner.eqlIgnoreCaseSimd("Content-Type-Header-Value", "content-type-header-value"), true);
             expect_eq(NetworkSimdScanner.indexOfByteSimd("https://example.com/path?a=1", '?') != null, true);
-        }
             nm.deinit();
             ep.deinit();
+        }
         expect_eq(gpa.deinit() == .ok, true);
     });
 
@@ -331,9 +331,9 @@ fn main() {
                 params_json: "{\"requestId\":\"net-11\",\"authChallenge\":{\"source\":\"Server\"}}",
             }) catch unreachable;
             expect_eq(std.mem.indexOf(u8, srv.lastPayload(), "CancelAuth") != null, true);
-        }
             nm.deinit();
             ep.deinit();
+        }
         expect_eq(gpa.deinit() == .ok, true);
     });
 
@@ -454,9 +454,9 @@ fn main() {
                 params_json: "{}",
             }) catch unreachable;
             expect_eq(fm.activeContextCount(), 0 as usize);
-        }
             fm.deinit();
             ep.deinit();
+        }
         expect_eq(gpa.deinit() == .ok, true);
     });
 
@@ -543,9 +543,9 @@ fn main() {
             }) catch unreachable;
             expect_eq(tm.activeTargetCount(), 3 as usize);
             expect_eq(tm.countByKind(ManagedTargetKind.Worker), 0 as usize);
-        }
             tm.deinit();
             ep.deinit();
+        }
         expect_eq(gpa.deinit() == .ok, true);
     });
 
@@ -602,12 +602,12 @@ fn main() {
             expect_eq(AccessibilityTreeBuilder.countTreeNodes(t2), 2 as usize);
             expect_eq(TargetSimdScanner.hasNonWhitespaceSimd("                \t\n "), false);
             expect_eq(TargetSimdScanner.hasNonWhitespaceSimd("                x"), true);
-        }
             AccessibilityTreeBuilder.destroyTree(alloc, t2);
             b2.deinit();
             AccessibilityTreeBuilder.destroyTree(alloc, full_tree);
             AccessibilityTreeBuilder.destroyTree(alloc, interesting_tree);
             builder.deinit();
+        }
         expect_eq(gpa.deinit() == .ok, true);
     });
 }

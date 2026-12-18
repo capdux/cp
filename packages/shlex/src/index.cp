@@ -1199,7 +1199,7 @@ pub fn quoteArg(arg: string, out: []u8) -> string {
 
 /// Joins an array of shell arguments into a single space-separated command string in `out`,
 /// quoting each argument with `quoteArg`.
-pub fn joinArgs(args: []string, out: []u8) -> string {
+pub fn joinArgs(args: []const string, out: []u8) -> string {
     let pos: usize = 0;
     let tmp: [512]u8 = undefined;
     let i: usize = 0;

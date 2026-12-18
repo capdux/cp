@@ -552,3 +552,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 78a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-skill-sandbox` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.3% 压缩，`@cap=2225`）。
+
+### 修改 (Changed — 2026-12-18 Batch 66b — 全仓库核心生态 1,051 套件回归全绿)
+- `packages/url/src/{parser,quirks}.cp`、`packages/bstr/src/index.cp`、`packages/@cap/mcp-client/src/index.cp`、`packages/{crypto-bigint,curve25519-dalek,didyoumean,shlex,validator}/src/index.cp`、`packages/playwright/src/dispatchers.cp`、`lib/test_runner/{expect,sdk}.cp`、`lib/http/byterange.cp`、`lib/task/vfs.cp`（`globFiles` 基目录收窄提速 **91x**：`100.2s -> 1.09s`）与 8 个测试套件：全仓库 `testCpc*` (**36/36**)、`testCap*` (**927/927**)、B 域深度矩阵 (**88/88**) 联合真机验收 **1,051/1,051 (100% PASS)**。

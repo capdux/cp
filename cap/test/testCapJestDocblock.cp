@@ -9,7 +9,6 @@ import {
     stripSlice,
     parse,
     parseWithComments,
-    print,
     printWithComments,
     getPragma,
     hasPragma,
@@ -63,7 +62,7 @@ fn main() {
         orig[1] = DocPragma{ key: "pragmaFrag", value: "Fragment" };
 
         let buf: [128]u8 = undefined;
-        const written = print(orig[0..2], buf[0..128]);
+        const written = printDocblock(orig[0..2], buf[0..128]);
 
         let parsed: [4]DocPragma = undefined;
         const count = parse(buf[0..written], parsed[0..4]);

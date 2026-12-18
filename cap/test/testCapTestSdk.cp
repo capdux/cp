@@ -183,47 +183,61 @@ test("cap:test chainable expect() core matchers and .not negation", () => {
     expect(mayThrow(false)).not.toThrow();
 });
 
+fn testFirstCase() {
+    pushHook('1');
+    expect(1 + 1).toBe(2);
+}
+
+fn testNestedCase() {
+    pushHook('2');
+    expect("nested").toContain("est");
+}
+
+fn testSkippedCase() {
+    expect(true).toBe(false);
+}
+
+fn testInnerSuite() {
+    beforeEach(innerHookBeforeEach);
+    afterEach(innerHookAfterEach);
+    it("nested case", testNestedCase);
+}
+
+fn testOuterSuite() {
+    beforeAll(hookBeforeAll);
+    beforeEach(hookBeforeEach);
+    afterEach(hookAfterEach);
+    afterAll(hookAfterAll);
+
+    it("first case", testFirstCase);
+    describe("inner suite", testInnerSuite);
+    itSkip("skipped case", testSkippedCase);
+    itTodo("pending todo case");
+}
+
+fn testNeverRunsCase() {
+    expect(1).toBe(2);
+}
+
+fn testSkippedSuite() {
+    it("never runs", testNeverRunsCase);
+}
+
 test("cap:test describe / it / lifecycle hooks ordering and zero leaks", () => {
     hook_len = 0;
 
-    describe("outer suite", () => {
-        beforeAll(hookBeforeAll);
-        beforeEach(hookBeforeEach);
-        afterEach(hookAfterEach);
-        afterAll(hookAfterAll);
+    describe("outer suite", testOuterSuite);
 
-        it("first case", () => {
-            pushHook('1');
-            expect(1 + 1).toBe(2);
-        });
-
-        describe("inner suite", () => {
-            beforeEach(innerHookBeforeEach);
-            afterEach(innerHookAfterEach);
-
-            it("nested case", () => {
-                pushHook('2');
-                expect("nested").toContain("est");
-            });
-        });
-
-        itSkip("skipped case", () => {
-            expect(true).toBe(false);
-        });
-
-        itTodo("pending todo case");
-    });
-
-    describeSkip("skipped suite", () => {
-        it("never runs", () => {
-            expect(1).toBe(2);
-        });
-    });
+    describeSkip("skipped suite", testSkippedSuite);
 
     // Expected order: A (beforeAll), b 1 e (first), b i 2 o e (nested), Z (afterAll)
     const trace = hook_log[0..hook_len];
     expect(trace).toBe("Ab1ebi2oeZ");
 });
+
+fn directRunnerCase(ctx: *TestContext) {
+    * = ctx.expectEq(3 * 3, 9);
+}
 
 test("cap:test mock/spy, FakeTimers, SnapshotStore, and test_runner matchers", () => {
     // 1. MockSpy via mock() + expect(spy)
@@ -263,7 +277,7 @@ test("cap:test mock/spy, FakeTimers, SnapshotStore, and test_runner matchers", (
     expect(clock.isFakeTimers()).toBe(false);
 
     // 3. SnapshotStore + TestReporter (GPA leak check)
-    const Gpa = std.heap.GeneralPurposeAllocator(.{});
+    const Gpa = std.heap.DebugAllocator(.{});
     let gpa = Gpa{};
     defer {
         const leak = gpa.deinit();
@@ -289,25 +303,21 @@ test("cap:test mock/spy, FakeTimers, SnapshotStore, and test_runner matchers", (
 
     let keys_m = ExpectKeysMatcher.init();
     const kvs: [2]ExpectKvEntry = [
-        ExpectKvEntry{ key: "host", value: "localhost" },
-        ExpectKvEntry{ key: "port", value: "8080" },
+        ExpectKvEntry{ key: "host", val: "localhost" },
+        ExpectKvEntry{ key: "port", val: "8080" },
     ];
     expect(keys_m.checkContainKey(kvs[0..], "host")).toBe(true);
 
     // 5. TestReporter formatting
     let runner = TestRunner.init(alloc);
     defer runner.deinit();
-    * = runner.addTest("direct runner case", fn (ctx: *TestContext) {
-        * = ctx.expectEq(3 * 3, 9);
-    }) catch unreachable;
+    * = runner.addTest("direct runner case", directRunnerCase) catch unreachable;
     const summary = runner.run() catch unreachable;
     defer alloc.free(summary.results);
     expect(summary.isSuccess()).toBe(true);
     expect(summary.passed).toBe(@as(usize, 1));
 
-    let reporter = TestReporter.init(alloc, .Json);
-    defer reporter.deinit();
-    const json_out = reporter.formatSummary(summary) catch unreachable;
+    const json_out = TestReporter.formatJson(alloc, summary) catch unreachable;
     defer alloc.free(json_out);
     expect(json_out).toContain("direct runner case");
 });

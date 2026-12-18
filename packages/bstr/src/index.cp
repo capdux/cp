@@ -195,12 +195,18 @@ pub fn bstrRfind(haystack: []const u8, needle: []const u8): i64 {
 
 /// Finds the first occurrence of byte `b` in `haystack` via `@cap/memchr::memchr`.
 pub fn bstrFindByte(haystack: []const u8, b: u8): i64 {
-    return memchr(b, haystack);
+    if (idx := memchr(b, haystack)) {
+        return idx as i64;
+    }
+    return -1;
 }
 
 /// Finds the last occurrence of byte `b` in `haystack` via `@cap/memchr::memrchr`.
 pub fn bstrRfindByte(haystack: []const u8, b: u8): i64 {
-    return memrchr(b, haystack);
+    if (idx := memrchr(b, haystack)) {
+        return idx as i64;
+    }
+    return -1;
 }
 
 /// Returns `true` if `haystack` contains `needle`.
@@ -266,12 +272,12 @@ pub fn bstrLineCount(s: []const u8): usize {
     let count: usize = 0;
     let pos: usize = 0;
     while (pos < s.len) {
-        let hit = memchr(0x0A, s[pos..s.len]);
         count = count + 1;
-        if (hit < 0) {
+        if (hit := memchr(0x0A, s[pos..s.len])) {
+            pos = pos + hit + 1;
+        } else {
             break;
         }
-        pos = pos + (hit as usize) + 1;
     }
     return count;
 }
@@ -282,11 +288,10 @@ pub fn bstrLineAt(s: []const u8, idx: usize): SliceRange {
     let pos: usize = 0;
     let cur: usize = 0;
     while (pos < s.len) {
-        let hit = memchr(0x0A, s[pos..s.len]);
         let lineEnd: usize = s.len;
         let nextPos: usize = s.len;
-        if (hit >= 0) {
-            let nlPos = pos + (hit as usize);
+        if (hit := memchr(0x0A, s[pos..s.len])) {
+            let nlPos = pos + hit;
             lineEnd = nlPos;
             if (lineEnd > pos && s[lineEnd - 1] == 0x0D) {
                 lineEnd = lineEnd - 1;

@@ -35,11 +35,11 @@ fn c25Sel(p: []i64, q: []i64, b: i64) {
 pub struct FieldElement {
     limbs: [16]i64;
 
-    static const ZERO: FieldElement = FieldElement{
+    pub static const ZERO: FieldElement = FieldElement{
         limbs: @as([16]i64, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
     };
 
-    static const ONE: FieldElement = FieldElement{
+    pub static const ONE: FieldElement = FieldElement{
         limbs: @as([16]i64, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
     };
 

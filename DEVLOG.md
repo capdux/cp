@@ -578,3 +578,8 @@
 
 - **思路**：将 `@cap/agent-skill-sandbox` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `SkillSandbox`、`PromptRegistry`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证拓扑加载 + 权限/域名拦截 + A/B 安全插值 + 自动脱敏 SHA-256 审计链 + `"SKL1"`/`"PRM1"`/`"AUD1"` 三包休眠唤醒全链验签闭环。
 - **验证**：`cap test -m cap/test/testCapClawSkillsPromptsE2E.cp` **3/3 PASS**（1,079ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 66b) — 全仓库核心编译器 + `@cap/*` 生态 + B 域 1,051 套件联合回归 100% PASS
+
+- **思路**：对全部 36 个 `testCpc*`（首跑 36/36 全绿）、927 个 `testCap*`（首跑 910/927）及 88 个 B 域深度套件（首跑 85/88）执行真机全量回归；精准修复 12 个标准库/生态包（含 `packages/url` 借用检查、`packages/bstr` `?usize`、`@cap/mcp-client`、`packages/playwright`、`lib/test_runner/{expect,sdk}.cp` Zig 0.17 适配，以及 `lib/task/vfs.cp` `globFiles` 基目录收窄优化提速 **91x**）与 8 个测试套件。
+- **验证**：1,051 个核心与生态套件达成 **1,051/1,051 (100% PASS)**，已提交推送。

@@ -197,6 +197,7 @@ pub fn quirks_set_host(url: *Url, new_host: []const u8): bool {
     const input = Input.new_no_trim(new_host);
     const scheme = url_scheme(url);
     const scheme_type = schemeTypeFrom(scheme);
+    const def_port = default_port(scheme);
     if (schemeTypeIsFile(scheme_type) && new_host.len == 0) {
         url_set_host_internal(url, Host.domain(""), false, null);
         return true;
@@ -211,7 +212,7 @@ pub fn quirks_set_host(url: *Url, new_host: []const u8): bool {
     let new_port: u16? = null;
     if (after_colon := parsed.remaining.splitPrefixByte(0x3A)) {
         if (!after_colon.is_empty()) {
-            const pr = Parser.parse_port(after_colon, default_port(scheme), Context.Setter);
+            const pr = Parser.parse_port(after_colon, def_port, Context.Setter);
             if (pr.ok) {
                 update_port = true;
                 new_port = pr.port;

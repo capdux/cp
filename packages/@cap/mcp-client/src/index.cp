@@ -969,8 +969,8 @@ pub struct McpToolsListResult {
                 i += 1;
             }
             _.tools.deinit(_.alloc);
-            if (_.next_cursor != null) {
-                freeOwnedSlice(_.alloc, _.next_cursor ?? "");
+            if (c := _.next_cursor) {
+                freeOwnedSlice(_.alloc, c);
                 _.next_cursor = null;
             }
             _.active = false;
@@ -1101,8 +1101,8 @@ pub fn parseToolsListResult(alloc: std.mem.Allocator, json: []const u8, server_n
         } else if (std.mem.eql(u8, key, "nextCursor")) {
             if (cur.pos < cur.src.len && cur.src[cur.pos] == '"') {
                 const cursor_str = cur.parseStringAlloc(alloc)?;
-                if (out.next_cursor != null) {
-                    freeOwnedSlice(alloc, out.next_cursor ?? "");
+                if (c := out.next_cursor) {
+                    freeOwnedSlice(alloc, c);
                     out.next_cursor = null;
                 }
                 if (cursor_str.len > 0) {

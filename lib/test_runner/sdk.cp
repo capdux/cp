@@ -21,7 +21,7 @@ fn invokeZeroOrCtxCallback(cb: auto, runner_ptr: (*TestRunner)?, ctx_ptr: (*Test
         const ti = @typeInfo(F);
         const FnT = if (ti == .pointer) ti.pointer.child else F;
         const fn_info = @typeInfo(FnT).@"fn";
-        if (fn_info.params.len == 0) {
+        if (fn_info.param_types.len == 0) {
             const res = cb();
             if (@typeInfo(@TypeOf(res)) == .error_union) {
                 res catch |e| {
@@ -34,8 +34,8 @@ fn invokeZeroOrCtxCallback(cb: auto, runner_ptr: (*TestRunner)?, ctx_ptr: (*Test
             }
             return;
         }
-        if (fn_info.params.len == 1) {
-            const P0 = fn_info.params[0].type orelse @compileError("Unsupported callback param");
+        if (fn_info.param_types.len == 1) {
+            const P0 = fn_info.param_types[0] orelse @compileError("Unsupported callback param");
             if (P0 == *TestRunner) {
                 if (runner_ptr) |rp| {
                     cb(rp);
@@ -124,7 +124,7 @@ fn runDescribeWithMode(name: []const u8, mode: TestMode, builder: auto) {
     }
 
     // Root-level `describe`: collect into a scoped TestRunner, execute, and deinit cleanly.
-    const Gpa = std.heap.GeneralPurposeAllocator(.{});
+    const Gpa = std.heap.DebugAllocator(.{});
     let gpa = Gpa{};
     defer {
         const leak = gpa.deinit();

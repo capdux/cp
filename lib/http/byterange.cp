@@ -197,12 +197,12 @@ fn formatU64Decimal(val: u64, out_buf: *[]u8, pos: *usize): bool {
         }
     }
     const p = pos.*;
-    if (out_buf.*.len - p < len) {
+    if (out_buf.len - p < len) {
         return false;
     }
     let i: usize = 0;
     while (i < len) {
-        out_buf.*[p + i] = tmp[len - 1 - i];
+        out_buf[p + i] = tmp[len - 1 - i];
         i += 1;
     }
     pos.* = p + len;
@@ -211,12 +211,12 @@ fn formatU64Decimal(val: u64, out_buf: *[]u8, pos: *usize): bool {
 
 fn writeLit(lit: []const u8, out_buf: *[]u8, pos: *usize): bool {
     const p = pos.*;
-    if (out_buf.*.len - p < lit.len) {
+    if (out_buf.len - p < lit.len) {
         return false;
     }
     let i: usize = 0;
     while (i < lit.len) {
-        out_buf.*[p + i] = lit[i];
+        out_buf[p + i] = lit[i];
         i += 1;
     }
     pos.* = p + lit.len;
@@ -338,10 +338,10 @@ pub fn parseMultiRange(header: []const u8, total: u64, out_ranges: *[]ByteRange)
         } else if (res.status == RangeStatus.Unsatisfiable) {
             saw_unsatisfiable = true;
         } else {
-            if (count >= out_ranges.*.len) {
+            if (count >= out_ranges.len) {
                 return none_res;
             }
-            out_ranges.*[count] = res.range;
+            out_ranges[count] = res.range;
             count += 1;
         }
 

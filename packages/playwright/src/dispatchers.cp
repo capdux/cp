@@ -413,39 +413,39 @@ pub struct DispatcherScope {
         if (node.owns_object) {
             switch (node.kind) {
                 RpcObjectKind.Browser => {
-                    const b = unsafe { node.object_ptr as *Browser! };
+                    const b: *Browser = unsafe { @ptrFromInt(node.object_ptr) };
                     b.deinit();
                     _.allocator.destroy(b);
                 },
                 RpcObjectKind.Clock => {
-                    const c = unsafe { node.object_ptr as *Clock! };
+                    const c: *Clock = unsafe { @ptrFromInt(node.object_ptr) };
                     c.uninstall();
                     _.allocator.destroy(c);
                 },
                 RpcObjectKind.FileChooser => {
-                    const fc = unsafe { node.object_ptr as *FileChooser! };
+                    const fc: *FileChooser = unsafe { @ptrFromInt(node.object_ptr) };
                     fc.deinit();
                     _.allocator.destroy(fc);
                 },
                 RpcObjectKind.Locator => {
-                    const loc = unsafe { node.object_ptr as *Locator! };
+                    const loc: *Locator = unsafe { @ptrFromInt(node.object_ptr) };
                     _.allocator.destroy(loc);
                 },
                 RpcObjectKind.APIRequestContext => {
-                    const api = unsafe { node.object_ptr as *APIRequestContext! };
+                    const api: *APIRequestContext = unsafe { @ptrFromInt(node.object_ptr) };
                     api.deinit();
                     _.allocator.destroy(api);
                 },
                 RpcObjectKind.Route => {
-                    const r = unsafe { node.object_ptr as *Route! };
+                    const r: *Route = unsafe { @ptrFromInt(node.object_ptr) };
                     _.allocator.destroy(r);
                 },
                 RpcObjectKind.Request => {
-                    const req = unsafe { node.object_ptr as *Request! };
+                    const req: *Request = unsafe { @ptrFromInt(node.object_ptr) };
                     _.allocator.destroy(req);
                 },
                 RpcObjectKind.Response => {
-                    const resp = unsafe { node.object_ptr as *Response! };
+                    const resp: *Response = unsafe { @ptrFromInt(node.object_ptr) };
                     _.allocator.destroy(resp);
                 },
                 else => {},
@@ -454,11 +454,11 @@ pub struct DispatcherScope {
             // Non-owning handles: mark closed if appropriate, parent owns heap memory.
             switch (node.kind) {
                 RpcObjectKind.BrowserContext => {
-                    const ctx = unsafe { node.object_ptr as *BrowserContext! };
+                    const ctx: *BrowserContext = unsafe { @ptrFromInt(node.object_ptr) };
                     ctx.close();
                 },
                 RpcObjectKind.Page => {
-                    const page = unsafe { node.object_ptr as *Page! };
+                    const page: *Page = unsafe { @ptrFromInt(node.object_ptr) };
                     page.close();
                 },
                 else => {},
@@ -520,7 +520,7 @@ fn removeChildGuid(parent: *DispatcherNode, target_guid: []const u8) {
 
 fn rpcDefaultRouteHandler(ctx: usize, r: *Route) {
     * = ctx;
-    r.continueRequest() catch {};
+    r.continue_("", "") catch {};
 }
 
 // ============================================================================
@@ -572,7 +572,7 @@ pub struct RpcDispatcher {
         if (page_node.kind != RpcObjectKind.Page || page_node.object_ptr == 0) {
             return PlaywrightError.ProtocolError;
         }
-        const page = unsafe { page_node.object_ptr as *Page! };
+        const page: *Page = unsafe { @ptrFromInt(page_node.object_ptr) };
         let clk = _.allocator.create(Clock) catch return PlaywrightError.OutOfMemory;
         clk.* = page.clock();
 
@@ -596,7 +596,7 @@ pub struct RpcDispatcher {
         if (page_node.kind != RpcObjectKind.Page || page_node.object_ptr == 0) {
             return PlaywrightError.ProtocolError;
         }
-        const page = unsafe { page_node.object_ptr as *Page! };
+        const page: *Page = unsafe { @ptrFromInt(page_node.object_ptr) };
         const interned_sel = _.scope.intern(selector)?;
 
         let fc = _.allocator.create(FileChooser) catch return PlaywrightError.OutOfMemory;
@@ -896,7 +896,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "Browser is disposed");
-        const browser = unsafe { node.object_ptr as *Browser! };
+        const browser: *Browser = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -967,7 +967,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "BrowserContext is disposed");
-        const ctx = unsafe { node.object_ptr as *BrowserContext! };
+        const ctx: *BrowserContext = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -1112,7 +1112,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "Page is disposed");
-        const page = unsafe { node.object_ptr as *Page! };
+        const page: *Page = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -1288,7 +1288,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "Frame is disposed");
-        const frame = unsafe { node.object_ptr as *Frame! };
+        const frame: *Frame = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -1413,7 +1413,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "Clock is disposed");
-        const clk = unsafe { node.object_ptr as *Clock! };
+        const clk: *Clock = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -1482,7 +1482,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "FileChooser is disposed");
-        const fc = unsafe { node.object_ptr as *FileChooser! };
+        const fc: *FileChooser = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -1527,7 +1527,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "Tracing is disposed");
-        const tr = unsafe { node.object_ptr as *Tracing! };
+        const tr: *Tracing = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
@@ -1576,7 +1576,7 @@ pub struct RpcDispatcher {
         params: []const u8,
     ): ([]u8)!PlaywrightError {
         if (node.object_ptr == 0) return formatErrorJson(alloc, RpcErrorCode.ObjectDisposed, "Locator is disposed");
-        const loc = unsafe { node.object_ptr as *Locator! };
+        const loc: *Locator = unsafe { @ptrFromInt(node.object_ptr) };
 
         let arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
