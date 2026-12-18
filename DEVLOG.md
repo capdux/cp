@@ -201,3 +201,8 @@
 
 - **思路**：补齐 `@cap/agent-rag-index` 的上游知识库摄取层，交付 `@cap/agent-doc-chunker`（3,066 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 Markdown/Code/Prose/JsonLines 四格式结构感知分块、块级哈希增量差异（修改 1/5 节即节省 80% 嵌入计算）、`verifyCitationQuote` 防幻觉引用核验，以及 RFC 8878 Zstd `"DCK1"` 归档（实测 8.65× / 节省 88.44%）。
 - **验证**：`cap test -m cap/test/testCapAgentDocChunker.cp` **5/5 PASS**（938ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,360 B / -88.7%），已提交推送。
+
+## 2026-12-18 (Batch 124a) — CapRead 可验证 RAG 7 包全栈 E2E (`testCapReadGroundedRagE2E.cp`) 与 33 包 12 万行里程碑
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证 CapRead Markdown/Code 存证分块、BM25+Int8 RRF 检索与前缀缓存复用、防幻觉引用核验、增量更新精确节省 80.00% 嵌入费用、以及 `"DCK1"`/`"RAG1"`/`"AVT1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 33 包 / 120,023 行。
+- **验证**：`cap test -m cap/test/testCapReadGroundedRagE2E.cp` **3/3 PASS**（1,503ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。

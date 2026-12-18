@@ -171,3 +171,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 123a — CapRead/RAG 结构化分块与防幻觉引用引擎 `@cap/agent-doc-chunker`)
 - `packages/@cap/agent-doc-chunker/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentDocChunker.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,360 B / -88.7%]）：新增衔接 CapRead/CapCode/CapClaw RAG 摄取层的 100% 纯 CP 零 FFI 结构化分块与可验证引用锚点引擎 `@cap/agent-doc-chunker`（3,066 行生产源码 + 591 行单元测试：Markdown 6 级标题面包屑/围栏与表格不劈断、Code 符号与行号切分、Prose UTF-8 滑动窗口与 JsonLines、块级哈希增量差异节省 80% 嵌入成本、`verifyCitationQuote` 防模型编造引用、RFC 8878 Zstd `"DCK1"` 归档实测 **8.65× / 节省 88.44%** [`8,630 B -> 998 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 124a — CapRead 可验证知识库 RAG 7 包全栈 E2E 与 33 包 12 万行里程碑)
+- `cap/test/testCapReadGroundedRagE2E.cp`（1,214 行）：新增 7 包串联 CapRead 可验证知识库 RAG 全栈 E2E 验收测试（串联 `@cap/agent-doc-chunker` + `@cap/agent-rag-index` + `@cap/agent-context-router` + `@cap/agent-artifact-vault` + `@cap/agent-billing-ledger` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，**3/3 PASS**，`1,503ms`，单一 `DebugAllocator` **0 bytes leaked**；实证增量重索引精确节省 80.00% 嵌入费用与防幻觉引用核验）。
+
+### 修改 (Changed — 2026-12-18 Batch 124a)
+- `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-doc-chunker` 纳入 33 包 CI 完整性门禁与中英文全景架构文档（总计 **33 个纯 CP 零 FFI 套件 / 120,023 行**，正式突破 12 万行），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。

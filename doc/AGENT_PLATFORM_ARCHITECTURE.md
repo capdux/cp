@@ -1,7 +1,7 @@
 # CP Multi-Tenant AI Agent Platform Architecture Guide
 
-> **Status**: Production-Verified (All 32 Pure-CP Packages Registered in `packages/registry.json`, Documented in `cp_lib_ref.md` & Verified with `DebugAllocator` 0 Bytes Leaked)
-> **Scope**: 32 Pure-CP, Zero-FFI `@cap/*` Infrastructure & SDK Packages (**70,952 LOC** production source + **18,562 LOC** unit tests + **25,638 LOC** across 27 E2E suites = **115,152 LOC** total, >114,000 LOC measured)
+> **Status**: Production-Verified (All 33 Pure-CP Packages Registered in `packages/registry.json`, Documented in `cp_lib_ref.md` & Verified with `DebugAllocator` 0 Bytes Leaked)
+> **Scope**: 33 Pure-CP, Zero-FFI `@cap/*` Infrastructure & SDK Packages (**74,018 LOC** production source + **19,153 LOC** unit tests + **26,852 LOC** across 28 E2E suites = **120,023 LOC** total, >119,000 LOC measured)
 > **Related Docs**: [Chinese Version (中文版)](./AGENT_PLATFORM_ARCHITECTURE_zh.md) | [5-Minute Quickstart](./AGENT_PLATFORM_QUICKSTART.md) | [Performance & Hibernation Benchmark](./AGENT_PLATFORM_BENCHMARK.md)
 
 ---
@@ -14,7 +14,7 @@ Every package in this platform adheres to four strict systems-engineering invari
 
 1. **100% Pure CP, Zero FFI, Zero GC**: No C/C++ runtime bindings, no Python/Node.js sidecars, no Redis/Postgres/Pinecone prerequisites for core state. All cryptography (`HKDF-SHA256`, `HMAC-SHA256`, `ChaCha20-Poly1305`), compression (RFC 8878 Zstd via `cap:pack`), tokenization, BM25, Int8 quantized vector search, and JSON-RPC framing run natively in compiled Zig/CP code.
 2. **Deterministic RAII (`~init()` / `deinit()`) & Zero-Leak Verification**: Every stateful hub, session, archive, and token vault provides deterministic destruction and is continuously verified under `std.heap.DebugAllocator(.{})` with strict `deinit() == .ok` (**0 bytes leaked**).
-3. **Uniform Self-Verifying Zstd Hibernation Frames**: 28 packages emit compact, cross-instance-portable RFC 8878 Zstd archives with 4-byte ASCII magic headers (`"AMS1"`, `"APG1"`, `"AUD1"`, `"AVT1"`, `"BLG1"`, `"BRK1"`, `"CHR1"`, `"CPS1"`, `"CRA1"`, `"CRN1"`, `"CSN1"`, `"CTX1"`, `"CWK1"`, `"EVL1"`, `"GRD1"`, `"HNB1"`, `"HRN1"`, `"MCP1"`, `"PRM1"`, `"QTA1"`, `"RAG1"`, `"RSH1"`, `"SDK1"`, `"SEC1"`, `"SKL1"`, `"SRP1"`, `"TEL1"`, `"TLC1"`, `"WHK1"`) plus dual FNV-1a checksums, enabling **0B idle RAM hibernation** and lossless cross-node wakeup.
+3. **Uniform Self-Verifying Zstd Hibernation Frames**: 29 packages emit compact, cross-instance-portable RFC 8878 Zstd archives with 4-byte ASCII magic headers (`"AMS1"`, `"APG1"`, `"AUD1"`, `"AVT1"`, `"BLG1"`, `"BRK1"`, `"CHR1"`, `"CPS1"`, `"CRA1"`, `"CRN1"`, `"CSN1"`, `"CTX1"`, `"CWK1"`, `"DCK1"`, `"EVL1"`, `"GRD1"`, `"HNB1"`, `"HRN1"`, `"MCP1"`, `"PRM1"`, `"QTA1"`, `"RAG1"`, `"RSH1"`, `"SDK1"`, `"SEC1"`, `"SKL1"`, `"SRP1"`, `"TEL1"`, `"TLC1"`, `"WHK1"`) plus dual FNV-1a checksums, enabling **0B idle RAM hibernation** and lossless cross-node wakeup.
 4. **Strict Multi-Tenant Isolation by Construction**: Every lookup, cache key, DEK derivation (`HKDF-SHA256` with length-delimited domain separation), hash chain, path jail, egress route, and quota lease is cryptographically or structurally scoped to `tenant_id`.
 
 ---
@@ -45,11 +45,12 @@ flowchart TD
         AUD["@cap/agent-audit-trail (1,680 LOC)"]
     end
 
-    subgraph L3["Layer 3: Cost, Billing, Artifact Vault, Tool Cache, Tiered Memory & Hybrid RAG (16,453 LOC)"]
+    subgraph L3["Layer 3: Cost, Billing, Artifact Vault, Tool Cache, Tiered Memory, Doc Chunker & Hybrid RAG (19,519 LOC)"]
         MEM["@cap/agent-memory-sync (1,907 LOC)"]
         CTX["@cap/agent-context-router (1,736 LOC)"]
         TLC["@cap/agent-tool-cache (3,408 LOC)"]
         AVT["@cap/agent-artifact-vault (2,594 LOC)"]
+        DCK["@cap/agent-doc-chunker (3,066 LOC)"]
         RAG["@cap/agent-rag-index (1,941 LOC)"]
         USG["@cap/usage-ledger (1,368 LOC)"]
         BLG["@cap/agent-billing-ledger (3,499 LOC)"]
@@ -155,6 +156,11 @@ flowchart TD
     BRK --> BLG
     BRK --> AUD
     BRK --> MEM
+    AVT --> DCK
+    DCK --> RAG
+    DCK --> BLG
+    DCK --> AUD
+    DCK --> MEM
     QTA --> TEL
 ```
 
@@ -164,11 +170,12 @@ flowchart TD
 - **Reasoning, Swarm Collaboration, Tool Cache & Context Path**: `@cap/agent-handoff-bus` coordinates multi-agent coding swarms (`Planner -> Coder -> Reviewer -> SecurityAuditor`) via capability-based load-aware routing, cycle-safe hop chains (`HandoffCycleDetected`/`MaxHopsExceeded`), lease timeout reclamation, optimistic-CAS shared blackboards (`VersionConflict`), weighted `SuperMajority`/`Unanimous` consensus voting with deadlock early-stop, and `"HNB1"` 0B hibernation; `@cap/harness-orchestrator` executes multi-step DAGs with Critique/HITL loops, pulling shared/private context via `@cap/agent-rag-index` (BM25 + Int8 vector RRF), optimizing prompt prefixes & semantic cache via `@cap/agent-context-router`, accelerating deterministic MCP/external tool calls via `@cap/agent-tool-cache` (Singleflight N-to-1 request coalescing, `GlobalReadOnly`/`TenantPrivate` dual-scope isolation, hard byte-budget LRU eviction, SWR `StaleHit`, short-TTL `NegativeHit` 404-storm shield, tag invalidation & `"TLC1"` warm-start archives), and governing tools/skills via `@cap/agent-mcp-hub` and `@cap/agent-skill-sandbox`.
 - **Zero-Trust Egress & Anti-429 Path**: `@cap/agent-rate-shield` enforces dual-dimension fixed-point RPM/TPM limits, BYOK/shared multi-key failover, `Retry-After`/`x-ratelimit-*` cooldown calibration, AIMD concurrency control, and retry-storm budgets; `@cap/agent-secrets-broker` issues short-lived HMAC-SHA256 scoped capability tokens; `@cap/oauth-vault` isolates per-tenant OAuth tokens; `@cap/agent-egress-relay` encapsulates upstream LLM calls in `"CRLY"` ChaCha20-Poly1305 AEAD frames routed over tenant BYO-Edge relays.
 - **CapSurf Browser-Use Path**: `@cap/agent-browser-kit` powers headless Browser-Use Agents with extreme DOM/Accessibility tree compression (>=85% token reduction, stripping `display:none`/`aria-hidden`/`hidden` indirect prompt directives), zero-trust SSRF/scheme blocking (`169.254.169.254`, `[::ffff:169.254.169.254]`, `file://`, `javascript:`), sensitive form (`password`/`cvv`) HITL escalation via `@cap/agent-approval-gate`, multi-tab & navigation history state machines, `ActionLoopDetected`/`ActionBudgetExceeded` guards, and `"BRK1"` Zstd cold archives (**17.05× / -94.14%**).
+- **CapRead Verifiable Grounded RAG Path**: `@cap/agent-doc-chunker` parses Markdown (6-level ATX heading breadcrumbs, atomic fenced code blocks & tables), Code (function/struct/class/def symbol & exact `line_start..line_end` boundaries), Prose (UTF-8 CJK/Emoji-safe sliding-window overlap), and JsonLines into anchored chunks, computes content-hash `diffDocumentChunks` diffs (reusing 80–95% unchanged chunks to cut embedding costs in `@cap/agent-billing-ledger`), enforces anti-hallucination citation verification (`verifyCitationQuoteWithHeading` rejecting `QuoteNotFound`/`HeadingPathMismatch`/`HashMismatch`), feeds `@cap/agent-rag-index` (BM25 + Int8 RRF) & `@cap/agent-context-router`, and hibernates into `"DCK1"` Zstd cold archives (**8.65× / -88.44%**).
 - **Observability, Replay, Billing, Artifacts & Hibernation Path**: `@cap/agent-artifact-vault` stores binary agent deliverables (code patches, HTML/PDF reports, screenshots, audio, IM attachments) with SHA-256 CAS cross-object dedup, Auto RFC 8878 Zstd compression, out-of-order multipart uploads, byte-range reads, WORM immutability, HMAC-SHA256 pre-signed access tokens & `"AVT1"` cold archives (~3.3% compressed size); `@cap/usage-ledger` meters 128-bit micro-USD costs while `@cap/agent-billing-ledger` powers full SaaS double-entry prepaid accounting, Prompt Cache 90% discount catalogs, pre-authorization Hold/Settle anti-overselling, LowBalance/Overdraft/CreditExhausted webhook alerts, Markdown/JSON invoicing, and `"BLG1"` Zstd ledger archives; `@cap/agent-session-replay` captures deterministic flight trajectories, time-travel cursors, counterfactual forks, offline tool stubs, and DP LCS trajectory diffs (`"SRP1"` Zstd archives) feeding directly into `@cap/agent-eval-suite` `Pass@k` regression gates; `@cap/agent-telemetry-hub` tracks OTLP spans and exact P50/P95/P99 SLAs, dispatching Critical alerts through SSRF-hardened `@cap/agent-webhook-sink`; `@cap/agent-audit-trail` seals every security event into a tamper-evident SHA-256 hash chain; `@cap/agent-memory-sync` compresses idle tenant state from Hot RAM to Warm Zstd and Cold `"AMS1"` frames.
 
 ---
 
-## 3. Complete Package Inventory & Code Scale (32 Packages)
+## 3. Complete Package Inventory & Code Scale (33 Packages)
 
 All line counts below are measured directly from `packages/@cap/*/src/index.cp` and `cap/test/testCap*.cp` via `wc -l`.
 
@@ -200,10 +207,11 @@ All line counts below are measured directly from `packages/@cap/*/src/index.cp` 
 | `@cap/agent-egress-relay` | 983 | Multi-tenant BYO-Edge anti-ban LLM egress relay | ChaCha20-Poly1305 AEAD `"CRLY"` tunnel framing with replay protection, strict per-tenant edge isolation, EWMA latency scoring, 3-strike circuit breaker & failover chain | `"CRLY"` tunnel frame + `"CRA1"` audit Zstd: **3.85x** unit, **4.35x** E2E | `cap/test/testCapAgentEgressRelay.cp` (375 LOC, 5/5 PASS) |
 | `@cap/agent-audit-trail` | 1,680 | Tamper-evident SHA-256 audit chain & auto-redactor | Per-tenant independent SHA-256 hash chain with `TamperDetected` verification, automatic secret redaction (`sk-`/`Bearer`/`ghp_`/`AKIA`), multi-dimensional query & NDJSON export | `"AUD1"`: **4.65x** (100 events, **-78.5%** size) | `cap/test/testCapAgentAuditTrail.cp` (521 LOC, 5/5 PASS) |
 
-### 3.3 Layer 3: Cost, Billing, Artifact Vault, Tool Cache, Tiered Memory & Hybrid RAG (16,453 LOC)
+### 3.3 Layer 3: Cost, Billing, Artifact Vault, Tool Cache, Tiered Memory, Doc Chunker & Hybrid RAG (19,519 LOC)
 
 | Package | LOC | Positioning | Core Capabilities | Zstd Archive Magic & Measured Ratio | Unit Test Suite |
 | :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/agent-doc-chunker` | 3,066 | Multi-tenant CapRead structured document chunker, incremental diff & anti-hallucination citation anchor engine | 4 format-aware chunkers (`Markdown` 6-level ATX breadcrumbs + atomic fenced code/tables, `Code` symbol & exact `line_start..line_end`, `Prose` UTF-8 CJK/Emoji-safe sliding overlap, `JsonLines` strict record boundaries), FNV-1a64 + SHA-256 `diffDocumentChunks` incremental dedup (80–95% embedding compute saved), `verifyCitationQuote` / `verifyCitationQuoteWithHeading` anti-hallucination verifier (`QuoteNotFound`/`HeadingPathMismatch`/`HashMismatch`) & Markdown operational report | `"DCK1"`: **8.65×** (**-88.44%** size reduction, 36B dual FNV-1a64 single-bit tamper check, full & per-tenant cold restore) | `cap/test/testCapAgentDocChunker.cp` (591 LOC, 5/5 PASS) |
 | `@cap/agent-artifact-vault` | 2,594 | Multi-tenant SHA-256 CAS artifact vault, multipart uploader, byte-range reader & pre-signed token engine | 64-char SHA-256 CAS cross-object/cross-tenant dedup with ref-counted blobs, Auto RFC 8878 Zstd compression (keeps incompressible media `Raw`), hard tenant byte/object quotas (`TenantQuotaExceeded`), WORM `immutable` protection (`ArtifactImmutable`), TTL expiry sweep & explicit zero-refcount `gcUnreferencedBlobs`, out-of-order multipart upload (`beginMultipart`/`uploadPart`/`completeMultipart`/`abortMultipart`), zero-whole-alloc `Raw` & `Zstd` `readRange`, constant-time HMAC-SHA256 pre-signed tokens with `secureZero` key rotation & Markdown diagnostic report | `"AVT1"`: **~30x** (**~3.3%** of raw size, **-96.7%** reduction, dual FNV-1a64 single-bit tamper check) | `cap/test/testCapAgentArtifactVault.cp` (688 LOC, 5/5 PASS) |
 | `@cap/agent-tool-cache` | 3,408 | Multi-tenant deterministic tool-call cache, Singleflight coalescer & hard byte-budget LRU engine | Whitespace-insensitive JSON canonical keys (`TenantPrivate` strict isolation vs `GlobalReadOnly` cross-tenant share), exact byte-budget LRU eviction (`EntryTooLarge`, per-tenant & global caps), TTL + SWR `StaleHit` (`needs_background_refresh`), short-TTL `NegativeHit` 404-storm shield, bulk `invalidateTag`/`invalidateTool`/`invalidateTenant`, Singleflight `beginInFlight`/`completeInFlight`/`failInFlight` N-to-1 coalescing & Markdown diagnostic report | `"TLC1"`: **5.55x** (**-81.98%** size reduction, dual FNV-1a64 single-bit tamper check, skips expired entries on cold restore) | `cap/test/testCapAgentToolCache.cp` (758 LOC, 5/5 PASS) |
 | `@cap/agent-memory-sync` | 1,907 | Cross-platform Hot/Warm/Cold Zstd tiered memory pool | Application-layer RFC 8878 Zstd tiering across Linux/macOS/Windows, priority-aware LRU watermark eviction, transparent read hydration, dual-checksum cold archive frames | `"AMS1"`: **5.75x** composite ratio (1,000 sessions: 2.61 MiB -> 470.25 KiB, **82.43%–95.67%** RAM saved) | `cap/test/testCapAgentMemorySync.cp` (475 LOC, 5/5 PASS) |
@@ -229,7 +237,7 @@ All line counts below are measured directly from `packages/@cap/*/src/index.cp` 
 | `@cap/agent-telemetry-hub` | 1,809 | Multi-tenant OTLP trace, SLA & alerting engine | Bounded ring distributed Trace/Span trees, pure-CP in-place heapsort exact P50/P95/P99 percentiles, global/tenant SLA alert rules, OTLP/JSON export | `"TEL1"`: **-82.24%** (100 spans) | `cap/test/testCapAgentTelemetryHub.cp` (653 LOC, 5/5 PASS) |
 | `@cap/agent-tenant-quota` | 1,503 | Multi-tenant 5-dimensional hard quota admission gate | Concurrent run leases with zombie reaper, 60s RPM sliding window, hot/warm memory & storage quotas, UTC daily budget reset, cluster overload `Enterprise > Pro > Free` shedding | `"QTA1"`: **7.03x** (50 tenants, **-85.78%** size) | `cap/test/testCapAgentTenantQuota.cp` (494 LOC, 5/5 PASS) |
 
-**Totals**: **32 packages** | **70,952 LOC** production source | **18,562 LOC** unit tests | **100% Pure CP, Zero FFI, Zero GC**.
+**Totals**: **33 packages** | **74,018 LOC** production source | **19,153 LOC** unit tests | **100% Pure CP, Zero FFI, Zero GC**.
 
 ---
 
@@ -237,7 +245,7 @@ All line counts below are measured directly from `packages/@cap/*/src/index.cp` 
 
 Every E2E suite below binds 4–7 `@cap/*` packages together inside a **single `std.heap.DebugAllocator(.{})`** instance and strictly asserts `gpa.deinit() == .ok` (**0 bytes leaked**), including cross-instance Zstd hibernation and lossless restore.
 
-### 4.1 The 20 Core Platform & Capstone E2E Acceptance Suites
+### 4.1 The 21 Core Platform & Capstone E2E Acceptance Suites
 
 | # | E2E Suite & LOC | Integrated Packages | Verified End-to-End Closed Loop | Verified Result & Command |
 | :-: | :--- | :--- | :--- | :--- |
@@ -261,10 +269,11 @@ Every E2E suite below binds 4–7 `@cap/*` packages together inside a **single `
 | **18** | `testCapAgentArtifactPipelineE2E.cp` (1,073 LOC) | `agent-artifact-vault`, `code-workspace`, `agent-channel-router`, `agent-secrets-broker`, `agent-billing-ledger`, `agent-audit-trail`, `agent-memory-sync` | CapCode patch artifact (`CodeWorkspaceHub`) + CapSurf out-of-order multipart report (`beginMultipart`/`uploadPart`/`completeMultipart`) -> SHA-256 CAS cross-object dedup & Auto Zstd compression -> `SecretsBroker` envelope-derived signing secret -> `signAccessToken` + `ChannelRouterHub.enqueueChunkedOutbound` push to Telegram/Slack -> `getArtifactWithToken` + `readRange` byte-range verify + `BillingLedgerHub` metering; security & lifecycle governance: `TenantQuotaExceeded` + `ArtifactImmutable` WORM + `InvalidTokenSignature`/`TokenExpired`/`TokenTenantMismatch` + `rotateSigningSecret` legacy token invalidation + `sweepExpired` & `gcUnreferencedBlobs` + `AuditTrailHub` redacted SHA-256 chain; multi-tenant `"AVT1"` + `"CWK1"` + `"BLG1"` + `"AUD1"` via `TieredMemoryPool` (`"AMS1"`) -> cross-tenant `TenantMismatch` & single-bit `ChecksumMismatch` -> lossless cold restore to fresh instances | **3/3 PASS** (1,080ms, **0B leaked**) `cap test -m cap/test/testCapAgentArtifactPipelineE2E.cp` |
 | **19** | `testCapAgentPlatform30PkgCapstoneE2E.cp` (1,402 LOC) | 10-package flagship capstone (`agent-channel-router`, `agent-guardrail-kit`, `agent-tenant-quota`, `agent-billing-ledger`, `agent-rate-shield`, `agent-tool-cache`, `agent-approval-gate`, `agent-artifact-vault`, `agent-audit-trail`, `agent-memory-sync` + `agent-cron-scheduler`, `agent-handoff-bus`) | **Flagship Capstone & Hardware Benchmark Suite** (full report in [AGENT_PLATFORM_BENCHMARK.md](./AGENT_PLATFORM_BENCHMARK.md)): (1) 10-package unified FinOps enterprise pipeline in **7.22ms**; (2) 50-tenant 10-magic RFC 8878 Zstd cold archive (**266,097 B -> 71,032 B**, **3.74x**, **1,420 B/tenant** -> **756,156 hibernated tenants per 1 GB RAM**, **1.42ms/tenant** export, **1.61ms/tenant** lossless restore); (3) 6-boundary Zero-Trust security regression (`TokenTenantMismatch`, `TenantMismatch`, prompt/canary block, 4-engine single-bit `ChecksumMismatch`, anti-self-approval/replay, HMAC forgery & key rotation) in **3.96ms** | **3/3 PASS** (2,411ms, **0B leaked**) `cap test -m cap/test/testCapAgentPlatform30PkgCapstoneE2E.cp` |
 | **20** | `testCapSurfBrowserUseE2E.cp` (1,354 LOC) | `agent-browser-kit`, `agent-guardrail-kit`, `agent-approval-gate`, `agent-artifact-vault`, `agent-billing-ledger`, `agent-audit-trail`, `agent-memory-sync` | CapSurf Browser-Use E2E flow: `BrowserSessionHub` navigates `https://docs.capdux.org` -> `ingestDomSnapshot` (>=85% AX compression & hidden `display:none` directive stripping) -> `GuardrailHub` secondary check -> `resolveElementRef` & `executeAction` -> `ArtifactVault` put + `signAccessToken` download -> `BillingLedgerHub` metering -> `AuditTrailHub` redacted SHA-256 chain; zero-trust security: SSRF/scheme blocking (`169.254.169.254`, `[::ffff:169.254.169.254]`, `file:///etc/passwd`, `javascript:alert(1)`) + sensitive form (`password`/`cvv`) `ApprovalGateHub` 2-of-2 HITL sign-off & grant consumption + `ActionLoopDetected` & `ActionBudgetExceeded` guards; multi-tenant `"BRK1"` + `"AVT1"` + `"APG1"` + `"AUD1"` via `TieredMemoryPool` (`"AMS1"`) -> cross-tenant `TenantMismatch` & single-bit `ChecksumMismatch` -> lossless cold restore of tabs/history/refs/artifacts/approvals/audit | **3/3 PASS** (2,266ms, **0B leaked**) `cap test -m cap/test/testCapSurfBrowserUseE2E.cp` |
+| **21** | `testCapReadGroundedRagE2E.cp` (1,214 LOC) | `agent-doc-chunker`, `agent-rag-index`, `agent-context-router`, `agent-artifact-vault`, `agent-billing-ledger`, `agent-audit-trail`, `agent-memory-sync` | CapRead Grounded Knowledge-Base RAG E2E: Markdown/Code persisted in `ArtifactVault` -> `DocChunkerHub.ingestDocument` (heading breadcrumbs + exact source line spans) -> `RagIndexHub` BM25 + Int8 vector RRF hybrid search -> `ContextRouter` prefix-cache reuse & exact semantic hit -> `verifyCitationQuoteWithHeading` (authentic quotes verified, fabricated/mismatched blocked via `QuoteNotFound`/`HeadingPathMismatch`) -> `BillingLedgerHub` metering; 1-of-5 section edit -> `diffDocumentChunks` 80% chunk reuse proven as exact **80.00%** embedding cost savings (`8000 bps`) in `BillingLedgerHub` -> `RagIndexHub` incremental sync + `AuditTrailHub` SHA-256 chain; multi-tenant `"DCK1"` + `"RAG1"` + `"AVT1"` + `"AUD1"` via `TieredMemoryPool` (`"AMS1"`) -> cross-tenant `TenantMismatch` & single-bit `ChecksumMismatch` -> lossless cold restore to brand-new instances | **3/3 PASS** (1,503ms, **0B leaked**) `cap test -m cap/test/testCapReadGroundedRagE2E.cp` |
 
 ### 4.2 Additional Pillar E2E Suites (CapCode, Harness & CapClaw Skills)
 
-In addition to the 20 core & capstone suites above, 3 pillar-specific E2E suites bring the documented full-stack E2E matrix to **24 suites (24,074 LOC, 100% PASS, 0 bytes leaked)** — and **27 suites (25,638 LOC)** when including the 3 foundational E2E suites (`testCapAgentPlatformE2E.cp`, `testCapCodeStackE2E.cp`, `testCapHarnessE2E.cp`):
+In addition to the 21 core & capstone suites above, 3 pillar-specific E2E suites bring the documented full-stack E2E matrix to **25 suites (25,288 LOC, 100% PASS, 0 bytes leaked)** — and **28 suites (26,852 LOC)** when including the 3 foundational E2E suites (`testCapAgentPlatformE2E.cp`, `testCapCodeStackE2E.cp`, `testCapHarnessE2E.cp`):
 
 | Pillar Suite & LOC | Integrated Packages | Verified Closed Loop | Verification Command |
 | :--- | :--- | :--- | :--- |
@@ -300,6 +309,7 @@ cap test -m \
   cap/test/testCapAgentArtifactPipelineE2E.cp \
   cap/test/testCapAgentPlatform30PkgCapstoneE2E.cp \
   cap/test/testCapSurfBrowserUseE2E.cp \
+  cap/test/testCapReadGroundedRagE2E.cp \
   cap/test/testCapAgentSdk.cp
 ```
 

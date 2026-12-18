@@ -8,7 +8,7 @@ without invoking `cap test -m` (zero contention with `.cap/test-mod/`):
   1. Stdlib Docs & Manual 100% Coverage:
      Every non-private `lib/*` module is documented in `cp_lib_ref.md` Section II
      (`cap:<mod>`) and has a non-empty `doc/lib/<mod>.md`.
-  2. 32 Pure-CP Zero-FFI Agent Platform Packages 100% Complete:
+  2. 33 Pure-CP Zero-FFI Agent Platform Packages 100% Complete:
      Every package has valid `cap.json`, `src/index.cp`, `README.md`, `README_zh.md`,
      registration in `packages/registry.json`, entry in `cp_lib_ref.md`, and a
      matching `cap/test/testCap*.cp` unit test.
@@ -59,8 +59,8 @@ SESSION_AUDIT_SCRIPT = ROOT / "scripts" / "sync_session_audit.py"
 AGENT_LIB_REF_MAX_BYTES = 64 * 1024  # 64 KB hard ceiling
 EXCLUDED_CPC_DRIFT_FILES = {"dcp.rs"}
 
-# Canonical 32 pure-CP zero-FFI multi-tenant Agent platform, CapCode & CapSurf core packages
-AGENT_PLATFORM_32_PACKAGES: tuple[str, ...] = (
+# Canonical 33 pure-CP zero-FFI multi-tenant Agent platform, CapCode, CapSurf & CapRead core packages
+AGENT_PLATFORM_33_PACKAGES: tuple[str, ...] = (
     "@cap/agent-gateway",
     "@cap/agent-scheduler",
     "@cap/agent-egress-relay",
@@ -90,6 +90,7 @@ AGENT_PLATFORM_32_PACKAGES: tuple[str, ...] = (
     "@cap/agent-tool-cache",
     "@cap/agent-artifact-vault",
     "@cap/agent-browser-kit",
+    "@cap/agent-doc-chunker",
     "@cap/agent-sdk",
     "@cap/oauth-vault",
     "@cap/usage-ledger",
@@ -176,7 +177,7 @@ def check_1_stdlib_docs(lib_ref_text: str) -> dict[str, Any]:
     }
 
 
-def check_2_agent_platform_32(
+def check_2_agent_platform_33(
     lib_ref_text: str,
     registered_cap: set[str],
 ) -> dict[str, Any]:
@@ -188,7 +189,7 @@ def check_2_agent_platform_32(
     issues: list[dict[str, Any]] = []
     passed_count = 0
 
-    for pkg in AGENT_PLATFORM_32_PACKAGES:
+    for pkg in AGENT_PLATFORM_33_PACKAGES:
         pkg_issues: list[str] = []
         pdir = ROOT / "packages" / pkg
         cap_json_path = pdir / "cap.json"
@@ -233,10 +234,10 @@ def check_2_agent_platform_32(
             passed_count += 1
 
     return {
-        "id": "agent_platform_32_packages",
-        "name": "32 Pure-CP Zero-FFI Agent Platform Packages",
-        "ok": len(issues) == 0 and len(AGENT_PLATFORM_32_PACKAGES) == 32,
-        "total_packages": len(AGENT_PLATFORM_32_PACKAGES),
+        "id": "agent_platform_33_packages",
+        "name": "33 Pure-CP Zero-FFI Agent Platform Packages",
+        "ok": len(issues) == 0 and len(AGENT_PLATFORM_33_PACKAGES) == 33,
+        "total_packages": len(AGENT_PLATFORM_33_PACKAGES),
         "passed_packages": passed_count,
         "failures": issues,
     }
@@ -455,7 +456,7 @@ def run_all_checks() -> dict[str, Any]:
 
     checks = [
         check_1_stdlib_docs(lib_ref_text),
-        check_2_agent_platform_32(lib_ref_text, registered_cap),
+        check_2_agent_platform_33(lib_ref_text, registered_cap),
         check_3_registry_health(reg, dup_json_keys, reg_err, registered_cap),
         check_4_cpc_dual_track(),
         check_5_agent_lib_ref(),
@@ -483,7 +484,7 @@ def _print_human_report(report: dict[str, Any]) -> None:
                 f"missing_sec2={len(chk['missing_in_section_ii'])}, "
                 f"missing_doc={len(chk['missing_doc_files'])}"
             )
-        elif cid == "agent_platform_32_packages":
+        elif cid == "agent_platform_33_packages":
             detail = f"passed={chk['passed_packages']}/{chk['total_packages']}"
         elif cid == "registry_json_health":
             detail = (
