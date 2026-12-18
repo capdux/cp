@@ -8,20 +8,20 @@ const SIDE_BEFORE: i32 = 0;
 const SIDE_SLOT: i32 = 1;
 const SIDE_AFTER: i32 = 2;
 
-pub union Code {
+pub union(enum) Code {
     text: []const u8,
     range: RangePiece,
     slice: *Cut,
     list: []const Code,
 }
 
-union FlatCode {
+union(enum) FlatCode {
     text: []const u8,
     range: RangePiece,
     slice: *Cut,
 }
 
-union StoredCode {
+union(enum) StoredCode {
     empty: void,
     single: FlatCode,
     many: []FlatCode,
@@ -32,7 +32,7 @@ pub struct CutOptions {
     data: usize = 0,
 }
 
-union RendererRef {
+union(enum) RendererRef {
     at_char: struct { rewrite: *SourceRewrite, at: usize },
     cut_parent: *Cut,
 }
@@ -394,7 +394,7 @@ pub struct SourceRewrite {
         return PieceProducer{ ctx: unsafe { @ptrCast(_) }, renderFn: fullRenderThunk };
     }
 
-    fn fullRenderThunk(ctx: *anyopaque, sink: PieceSink): !void {
+    static fn fullRenderThunk(ctx: *anyopaque, sink: PieceSink): !void {
         const rw: *SourceRewrite = unsafe { @ptrCast(@alignCast(ctx)) };
         try rw.render(0, rw.content_len, sink, 0);
     }

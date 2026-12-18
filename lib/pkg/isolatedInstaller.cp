@@ -62,13 +62,13 @@ fn iiBytesLessThan(a: []const u8, b: []const u8): bool {
     return a.len < b.len;
 }
 
-fn iiAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn iiAppendByte(out: []u8, pos: *usize, b: u8): IsoInstallerError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn iiAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn iiAppendBytes(out: []u8, pos: *usize, src: []const u8): IsoInstallerError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -109,7 +109,7 @@ pub fn isSafeIsoBinName(bin_name: []const u8): bool {
     return true;
 }
 
-fn iiAppendEscapedStoreKey(out: []u8, pos: *usize, pkg_name: []const u8, version: []const u8)! {
+fn iiAppendEscapedStoreKey(out: []u8, pos: *usize, pkg_name: []const u8, version: []const u8): IsoInstallerError!void {
     let i: usize = 0;
     while (i < pkg_name.len) {
         const c = pkg_name[i];
@@ -338,7 +338,7 @@ fn iiPushOp(
     out_ops: []IsoInstOp,
     op_count: *usize,
     op: IsoInstOp,
-)! {
+): IsoInstallerError!void {
     if (op_count.* >= out_ops.len) return err.SliceCapacityExceeded;
     out_ops[op_count.*] = op;
     op_count.* += 1;
@@ -703,7 +703,7 @@ pub fn formatWindowsPs1Shim(
 // Section 4: Atomic Staging Directory Planner & Materialization Report
 // ============================================================================
 
-fn iiAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn iiAppendU64(out: []u8, pos: *usize, val: u64): IsoInstallerError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;

@@ -188,7 +188,7 @@ pub fn MustBeChar(comptime V: u21): type {
         }
 
         pub fn serializeJson(allocator: std.mem.Allocator): ([]u8)! {
-            let out: std.ArrayList(u8) = .{};
+            let out: std.ArrayList(u8) = .empty;
             errdefer out.deinit(allocator);
             try _.writeJsonTo(allocator, &out);
             return out.toOwnedSlice(allocator);

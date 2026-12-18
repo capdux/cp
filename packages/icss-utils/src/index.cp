@@ -6,8 +6,8 @@ pub enum IcssMode { Auto, Rule, AtRule }
 pub enum CssNodeKind { Rule, AtRule, Decl }
 pub struct CssRaws { pub before: ([]const u8)? = null, pub after: ([]const u8)? = null }
 
-pub const StringMap = std.StringArrayHashMap([]const u8);
-pub const ImportsMap = std.StringArrayHashMap(StringMap);
+pub const StringMap = std.StringArrayHashMapUnmanaged([]const u8);
+pub const ImportsMap = std.StringArrayHashMapUnmanaged(StringMap);
 
 pub struct CssNode {
     pub kind: CssNodeKind,
@@ -140,7 +140,7 @@ fn collectDeclsInto(allocator: std.mem.Allocator, node: *const CssNode, target: 
             const val = child.value orelse "";
             const before = if (b := child.raws.before) std.mem.trim(u8, b, " \t\r\n") else "";
             const key = if (before.len > 0) try std.fmt.allocPrint(allocator, "{s}{s}", .{ before, prop }) else prop;
-            try target.put(key, val);
+            try target.put(allocator, key, val);
         } else {
             try collectDeclsInto(allocator, &child, target);
         }
@@ -149,15 +149,15 @@ fn collectDeclsInto(allocator: std.mem.Allocator, node: *const CssNode, target: 
 
 fn extractImportGroup(allocator: std.mem.Allocator, imports: *ImportsMap, node: *CssNode, matched: []const u8, remove_rules: bool): !void {
     const unquoted = try stripQuotes(allocator, matched);
-    const gop = try imports.getOrPut(unquoted);
-    if (!gop.found_existing) gop.value_ptr.* = StringMap.init(allocator);
+    const gop = try imports.getOrPut(allocator, unquoted);
+    if (!gop.found_existing) gop.value_ptr.* = .empty;
     try collectDeclsInto(allocator, node, gop.value_ptr);
     if (remove_rules) node.removed = true;
 }
 
 /// Extract `:import(...)` / `:export` rules and `@icss-import` / `@icss-export` at-rules from a CSS AST root.
 pub fn extractICSS(allocator: std.mem.Allocator, root: *CssRoot, remove_rules: bool, mode: IcssMode): !ExtractedIcss {
-    let result = ExtractedIcss{ .icssImports = ImportsMap.init(allocator), .icssExports = StringMap.init(allocator) };
+    let result = ExtractedIcss{ .icssImports = .empty, .icssExports = .empty };
     let i: usize = 0;
     while (i < root.nodes.items.len) {
         let node = &root.nodes.items[i];

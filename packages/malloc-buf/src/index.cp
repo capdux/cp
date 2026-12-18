@@ -41,9 +41,9 @@ pub struct Malloc<T> {
     pub fn deinit(*_) {
         let addr: usize = 0;
         unsafe { addr = _.ptr as usize; }
-        if (addr == DUMMY_PTR_ADDR) { return; }
+        if (addr == DUMMY_PTR_ADDR || addr == @alignOf(T)) { return; }
         if (allocator := _.alloc) { allocator.destroy(_.ptr); _.alloc = null; }
-        else if (f := _.free_fn) { unsafe { f(_.ptr as *!?); } _.free_fn = null; }
+        else if (f := _.free_fn) { unsafe { f.*(_.ptr as *!?); } _.free_fn = null; }
     }
 }
 
@@ -58,7 +58,7 @@ pub struct MallocSlice<T> {
     pub static fn fromArray(ptr: ([*]T!)?, count: usize, free_fn: (*const FreeFn)?): MallocSlice<T> {
         if (ptr == null && count == 0) {
             let dummy: [*]T! = undefined;
-            unsafe { dummy = DUMMY_PTR_ADDR as [*]T!; }
+            unsafe { dummy = @ptrFromInt(@alignOf(T)); }
             return MallocSlice<T> { ptr: dummy, length: 0, is_dummy: true, free_fn: null, alloc: null };
         }
         return MallocSlice<T> { ptr: ptr.?, length: count, is_dummy: false, free_fn: free_fn, alloc: null };
@@ -79,7 +79,7 @@ pub struct MallocSlice<T> {
     pub fn deinit(*_) {
         if (_.is_dummy) { return; }
         if (allocator := _.alloc) { unsafe { allocator.free(_.ptr[0.._.length]); } _.alloc = null; }
-        else if (f := _.free_fn) { unsafe { f(_.ptr as *!?); } _.free_fn = null; }
+        else if (f := _.free_fn) { unsafe { f.*(_.ptr as *!?); } _.free_fn = null; }
         _.is_dummy = true;
         _.length = 0;
     }
@@ -120,7 +120,7 @@ pub struct MallocStr {
     pub fn deinit(*_) {
         if (_.is_dummy) { return; }
         if (allocator := _.alloc) { unsafe { allocator.free(_.ptr[0.._.alloc_len]); } _.alloc = null; }
-        else if (f := _.free_fn) { unsafe { f(_.ptr as *!?); } _.free_fn = null; }
+        else if (f := _.free_fn) { unsafe { f.*(_.ptr as *!?); } _.free_fn = null; }
         _.is_dummy = true;
         _.length = 0;
         _.alloc_len = 0;

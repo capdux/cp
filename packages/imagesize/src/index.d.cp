@@ -84,7 +84,7 @@ export class ImageSize {
     fn cmp(other: ImageSize): SizeOrdering;
 }
 
-export union ImageType {
+export union(enum) ImageType {
     Aseprite: void,
     Astc: void,
     Atc: AtcCompression,
@@ -117,42 +117,42 @@ export union ImageType {
     fn isMultiCompressionContainer(): bool;
 }
 
-export union ImageSizeResult {
+export union(enum) ImageSizeResult {
     ok: ImageSize,
     err: ImageError,
 }
 
-export union ImageTypeResult {
+export union(enum) ImageTypeResult {
     ok: ImageType,
     err: ImageError,
 }
 
-export union U8Result {
+export union(enum) U8Result {
     ok: u8,
     err: ImageError,
 }
 
-export union U16Result {
+export union(enum) U16Result {
     ok: u16,
     err: ImageError,
 }
 
-export union U32Result {
+export union(enum) U32Result {
     ok: u32,
     err: ImageError,
 }
 
-export union I32Result {
+export union(enum) I32Result {
     ok: i32,
     err: ImageError,
 }
 
-export union U64Result {
+export union(enum) U64Result {
     ok: u64,
     err: ImageError,
 }
 
-export union UsizeResult {
+export union(enum) UsizeResult {
     ok: usize,
     err: ImageError,
 }
@@ -187,7 +187,7 @@ export class TagInfo {
     size: usize,
 }
 
-export union TagResult {
+export union(enum) TagResult {
     ok: TagInfo,
     err: ImageError,
 }
@@ -199,7 +199,7 @@ export class CappedBuf {
     fn slice(): &[]u8;
 }
 
-export union CappedBufResult {
+export union(enum) CappedBufResult {
     ok: CappedBuf,
     err: ImageError,
 }

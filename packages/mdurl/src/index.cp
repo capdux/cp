@@ -49,7 +49,7 @@ fn buildEncodeAllowTable(exclude: []const u8) -> [128]bool {
 
 pub fn encodeWith(allocator: std.mem.Allocator, input: []const u8, exclude: []const u8, keep_escaped: bool) -> ![]u8 {
     const allow = buildEncodeAllowTable(exclude);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let i: usize = 0;
@@ -102,7 +102,7 @@ fn parseHexByte(hi: u8, lo: u8) -> u8 {
 
 pub fn decodeWith(allocator: std.mem.Allocator, input: []const u8, exclude: []const u8) -> ![]u8 {
     const excluded = buildDecodeExcludeTable(exclude);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let pos: usize = 0;
@@ -139,7 +139,8 @@ pub fn decodeWith(allocator: std.mem.Allocator, input: []const u8, exclude: []co
                         try out.appendSlice(allocator, &UTF8_REPLACEMENT);
                         try out.appendSlice(allocator, &UTF8_REPLACEMENT);
                     } else {
-                        try out.appendSlice(allocator, &[2]u8 { b1, b2 });
+                        const tmp2: [2]u8 = [b1, b2];
+                        try out.appendSlice(allocator, tmp2[0..]);
                     }
                     i += 6;
                     continue;
@@ -153,7 +154,8 @@ pub fn decodeWith(allocator: std.mem.Allocator, input: []const u8, exclude: []co
                     if (chr < 0x800 || (chr >= 0xD800 && chr <= 0xDFFF)) {
                         for (k of 0..3) { * = k; try out.appendSlice(allocator, &UTF8_REPLACEMENT); }
                     } else {
-                        try out.appendSlice(allocator, &[3]u8 { b1, b2, b3 });
+                        const tmp3: [3]u8 = [b1, b2, b3];
+                        try out.appendSlice(allocator, tmp3[0..]);
                     }
                     i += 9;
                     continue;
@@ -169,7 +171,8 @@ pub fn decodeWith(allocator: std.mem.Allocator, input: []const u8, exclude: []co
                     if (chr < 0x10000 || chr > 0x10FFFF) {
                         for (k of 0..4) { * = k; try out.appendSlice(allocator, &UTF8_REPLACEMENT); }
                     } else {
-                        try out.appendSlice(allocator, &[4]u8 { b1, b2, b3, b4 });
+                        const tmp4: [4]u8 = [b1, b2, b3, b4];
+                        try out.appendSlice(allocator, tmp4[0..]);
                     }
                     i += 12;
                     continue;
@@ -352,7 +355,7 @@ pub fn parse(allocator: std.mem.Allocator, url_str: []const u8, slashes_denote_h
                     const valid_prefix = if (label_start > 0) hn[0..label_start - 1] else "";
                     const bit_len = hostnamePartStartLen(part);
 
-                    let hn_buf: std.ArrayListUnmanaged(u8) = .{};
+                    let hn_buf: std.ArrayListUnmanaged(u8) = .empty;
                     errdefer hn_buf.deinit(allocator);
                     if (valid_prefix.len > 0) {
                         try hn_buf.appendSlice(allocator, valid_prefix);
@@ -362,7 +365,7 @@ pub fn parse(allocator: std.mem.Allocator, url_str: []const u8, slashes_denote_h
                     u.owned_hostname = try hn_buf.toOwnedSlice(allocator);
                     u.hostname = u.owned_hostname;
 
-                    let rest_buf: std.ArrayListUnmanaged(u8) = .{};
+                    let rest_buf: std.ArrayListUnmanaged(u8) = .empty;
                     errdefer rest_buf.deinit(allocator);
                     try rest_buf.appendSlice(allocator, part[bit_len..part.len]);
                     if (label_end < hn.len) try rest_buf.appendSlice(allocator, hn[label_end..hn.len]);
@@ -406,7 +409,7 @@ pub fn parseDefault(allocator: std.mem.Allocator, url_str: []const u8) -> !Url {
 }
 
 pub fn format(allocator: std.mem.Allocator, url: Url) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     if (p := url.protocol) try out.appendSlice(allocator, p);
     if (url.slashes) try out.appendSlice(allocator, "//");

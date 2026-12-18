@@ -214,7 +214,7 @@ pub struct JsObject {
     }
 }
 
-pub union JsValue {
+pub union(enum) JsValue {
     undefined_val: void,
     null_val: void,
     bool_val: bool,

@@ -54,8 +54,8 @@ test("inlinable-string: InlinableString transparent inline-to-heap promotion and
     // Spill past 30 bytes to heap
     try s.pushStr(" — this string is definitely longer than thirty bytes!");
     expect(s.isHeap()).toBe(true);
-    expect(s.startsWith("short")).toBe(true);
-    expect(s.endsWith("bytes!")).toBe(true);
+    expect(InlinableString.startsWith(s, "short")).toBe(true);
+    expect(InlinableString.endsWith(s, "bytes!")).toBe(true);
     expect(s.contains("thirty")).toBe(true);
 
     // Truncate back down and shrinkToFit -> demotes back to inline
@@ -82,7 +82,7 @@ test("inlinable-string: UTF-8 multibyte, UTF-16 strict/lossy, and JSON serde", (
     expect(InlinableString.fromUtf16(alloc, &u16_bad) == StringExtError.InvalidUtf16).toBe(true);
     let lossy = try InlinableString.fromUtf16Lossy(alloc, &u16_bad);
     defer lossy.deinit();
-    expect(lossy.startsWith("A")).toBe(true);
+    expect(InlinableString.startsWith(lossy, "A")).toBe(true);
 
     // JSON round-trip
     let orig = try InlinableString.fromStr(alloc, "line1\n\"quoted\"");

@@ -35,7 +35,7 @@ pub enum ErrorKind {
     }
 
     pub fn prefix() -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .IoError => "io error",
             .HeaderTooShort => "header too short",
             .LzmaError => "lzma error",

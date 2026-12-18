@@ -115,10 +115,10 @@ pub fn baseUniq(
         return alloc.alloc(JsVal, 0) catch return CacheError.OutOfMemory;
     }
 
-    let result: std.ArrayListUnmanaged(JsVal) = .{};
+    let result: std.ArrayListUnmanaged(JsVal) = .empty;
     errdefer result.deinit(alloc);
 
-    let seen_list: std.ArrayListUnmanaged(JsVal) = .{};
+    let seen_list: std.ArrayListUnmanaged(JsVal) = .empty;
     defer seen_list.deinit(alloc);
 
     const is_large = comparator == null && array.len >= LARGE_ARRAY_SIZE;
@@ -205,7 +205,7 @@ pub fn uniqWith(alloc: std.mem.Allocator, array: []const JsVal, comparator: Comp
 
 /// Typed fast-path: deduplicates an `i64` slice preserving first-occurrence order.
 pub fn uniqI64(alloc: std.mem.Allocator, array: []const i64): CacheError![]i64 {
-    let result: std.ArrayListUnmanaged(i64) = .{};
+    let result: std.ArrayListUnmanaged(i64) = .empty;
     errdefer result.deinit(alloc);
     if (array.len == 0) return result.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
 
@@ -237,7 +237,7 @@ pub fn uniqI64(alloc: std.mem.Allocator, array: []const i64): CacheError![]i64 {
 
 /// Typed fast-path: deduplicates a `u64` slice preserving first-occurrence order.
 pub fn uniqU64(alloc: std.mem.Allocator, array: []const u64): CacheError![]u64 {
-    let result: std.ArrayListUnmanaged(u64) = .{};
+    let result: std.ArrayListUnmanaged(u64) = .empty;
     errdefer result.deinit(alloc);
     if (array.len == 0) return result.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
 
@@ -269,7 +269,7 @@ pub fn uniqU64(alloc: std.mem.Allocator, array: []const u64): CacheError![]u64 {
 
 /// Typed fast-path: deduplicates an `f64` slice using SameValueZero semantics (NaN == NaN, -0 == +0).
 pub fn uniqF64(alloc: std.mem.Allocator, array: []const f64): CacheError![]f64 {
-    let result: std.ArrayListUnmanaged(f64) = .{};
+    let result: std.ArrayListUnmanaged(f64) = .empty;
     errdefer result.deinit(alloc);
     if (array.len == 0) return result.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
 
@@ -297,7 +297,7 @@ pub fn uniqF64(alloc: std.mem.Allocator, array: []const f64): CacheError![]f64 {
 
 /// Typed fast-path: deduplicates a string slice preserving first-occurrence order.
 pub fn uniqStr(alloc: std.mem.Allocator, array: []const []const u8): CacheError![][]const u8 {
-    let result: std.ArrayListUnmanaged([]const u8) = .{};
+    let result: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer result.deinit(alloc);
     if (array.len == 0) return result.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
 
@@ -329,7 +329,7 @@ pub fn uniqStr(alloc: std.mem.Allocator, array: []const []const u8): CacheError!
 
 /// O(n) deduplication for already-sorted `JsVal` arrays (like lodash `sortedUniq`).
 pub fn sortedUniq(alloc: std.mem.Allocator, array: []const JsVal): CacheError![]JsVal {
-    let result: std.ArrayListUnmanaged(JsVal) = .{};
+    let result: std.ArrayListUnmanaged(JsVal) = .empty;
     errdefer result.deinit(alloc);
     if (array.len == 0) return result.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
 

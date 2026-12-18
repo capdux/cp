@@ -1,6 +1,6 @@
 // cap/test/testPkgKstring.cp — Comprehensive tests for kstring package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Ordering,
     BoxedStr,
@@ -62,8 +62,8 @@ test("kstring: KString singleton, inline, owned, and KStringRef provenance", () 
     let owned = KString.fromRef("a_much_longer_heap_allocated_map_key");
     defer owned.deinit();
     expect(owned.isOwned()).toBe(true);
-    expect(owned.startsWith("a_much")).toBe(true);
-    expect(owned.endsWith("map_key")).toBe(true);
+    expect(KString.startsWith(owned, "a_much")).toBe(true);
+    expect(KString.endsWith(owned, "map_key")).toBe(true);
 
     // Roundtrip KStringRef -> KString preserving singleton
     let r = KStringRef.fromStatic("field_name");

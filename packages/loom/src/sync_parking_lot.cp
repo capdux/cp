@@ -1,7 +1,7 @@
 // packages/loom/src/sync_parking_lot.cp — ReentrantMutex, OnceLock, and address-keyed ParkingLot
 // Built on loom's runtime synchronization primitives and C11 atomics
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Location } from "./rt_vv.cp";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution } from "./rt_execution.cp";
@@ -124,13 +124,13 @@ pub struct ParkWaiter {
 
 /// Address-keyed parking lot table modeling futex-style park/unpark queues under loom.
 pub struct ParkingLot {
-    pub waiters: Vec<ParkWaiter>;
+    pub waiters: CpVec<ParkWaiter>;
     pub park_count: usize;
     pub unpark_count: usize;
 
     pub static fn new(): ParkingLot {
         return ParkingLot {
-            waiters: Vec<ParkWaiter>.new(),
+            waiters: CpVec<ParkWaiter>.new(),
             park_count: 0,
             unpark_count: 0,
         };

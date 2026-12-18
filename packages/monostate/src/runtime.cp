@@ -178,7 +178,7 @@ pub const MonostateValue = union(enum) {
         switch (_.*) {
             .char_val => |v| return formatDebugChar(allocator, v),
             .str_val => |v| {
-                let out: std.ArrayList(u8) = .{};
+                let out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(allocator);
                 try writeJsonQuotedStr(allocator, &out, v);
                 return out.toOwnedSlice(allocator);
@@ -225,13 +225,13 @@ pub const MonostateValue = union(enum) {
             .char_val => |v| {
                 const utf8 = try encodeCharUtf8(allocator, v);
                 defer allocator.free(utf8);
-                let out: std.ArrayList(u8) = .{};
+                let out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(allocator);
                 try writeJsonQuotedStr(allocator, &out, utf8);
                 return out.toOwnedSlice(allocator);
             },
             .str_val => |v| {
-                let out: std.ArrayList(u8) = .{};
+                let out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(allocator);
                 try writeJsonQuotedStr(allocator, &out, v);
                 return out.toOwnedSlice(allocator);

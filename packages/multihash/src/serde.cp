@@ -1,7 +1,7 @@
 // Multihash byte-buffer and sequence serialization helpers.
 // 1:1 port of `multihash/src/serde.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Multihash, MultihashResult, MAX_DIGEST_SIZE } from "./multihash.cp";
 import { SliceWriter } from "./noStdIo.cp";
 import { MultihashError } from "./error.cp";
@@ -10,7 +10,7 @@ import { MultihashError } from "./error.cp";
 pub const MAXIMUM_PREFIX_SIZE: usize = 12;
 
 /// Serializes `mh` into a stack-allocated fixed buffer and copies the written bytes into `out`.
-pub fn serializeBytes(mh: Multihash, out: *Vec<u8>): bool {
+pub fn serializeBytes(mh: Multihash, out: *CpVec<u8>): bool {
     let stack_buf: [267]u8 = [0; 267];
     let writer = SliceWriter.new(&stack_buf);
     const res = mh.writeToSlice(&writer);

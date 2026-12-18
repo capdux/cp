@@ -27,6 +27,6 @@ pub struct Serializer {
 }
 
 pub fn getSerialize(cycle_replacer: CycleFn?): Serializer { return Serializer{ .cycle_replacer = cycle_replacer }; }
-pub fn stringify(alloc: std.mem.Allocator, val: std.json.Value, ws: std.json.Stringify.Whitespace): ([]u8)! {
+pub fn stringify(alloc: std.mem.Allocator, val: std.json.Value, ws: @FieldType(std.json.Stringify.Options, "whitespace")): ([]u8)! {
     return std.json.Stringify.valueAlloc(alloc, val, .{ .whitespace = ws });
 }

@@ -1,7 +1,7 @@
 // konst/src/slice_bytes.cp — Byte-slice chunks, windows, split, split_off, subslice search, and CStr.
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/slice/slice_iter_methods.rs`, `src/slice/slice_split_off.rs`, `src/ffi/cstr.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering, eqBytes, cmpBytes } from "./ordering.cp";
 
 pub fn findSubslice(haystack: []const u8, needle: []const u8): usize? {
@@ -192,7 +192,7 @@ pub struct BytesSplitOff {
 // ============================================================================
 
 pub struct CStrView {
-    bytes_with_nul: []const u8 = "\0";
+    bytes_with_nul: []const u8 = "\x00";
 
     pub static fn fromBytesWithNul(bytes: []const u8): CStrView? {
         if (bytes.len == 0 || bytes[bytes.len - 1] != 0) {

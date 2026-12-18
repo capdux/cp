@@ -150,7 +150,7 @@ pub fn Mpsc(comptime T: type): type {
                 }
                 try _.shared.pushBack(item);
                 _.shared.blocked_recv.wake();
-                return TrySendResult{ .ok = {} };
+                return TrySendResult.ok;
             }
 
             /// Closes the channel so no further messages can be sent, while allowing
@@ -206,12 +206,12 @@ pub fn Mpsc(comptime T: type): type {
                     return Poll{ .ready_item = msg };
                 }
                 if (!_.shared.has_receiver || _.shared.sender_count == 0) {
-                    return Poll{ .ready_closed = {} };
+                    return Poll.ready_closed;
                 }
                 if (cb := waker_cb) {
                     _.shared.blocked_recv.register(cb, waker_ctx);
                 }
-                return Poll{ .pending = {} };
+                return Poll.pending;
             }
 
             /// Creates an associated `Sender`. Works even after all previous senders were dropped,

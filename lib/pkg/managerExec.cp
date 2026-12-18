@@ -85,13 +85,13 @@ fn pmParseU32Decimal(s: []const u8): u32? {
     return @as(u32, @intCast(val));
 }
 
-fn pmAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn pmAppendByte(out: []u8, pos: *usize, b: u8): PmExecError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn pmAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn pmAppendBytes(out: []u8, pos: *usize, src: []const u8): PmExecError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -101,7 +101,7 @@ fn pmAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn pmAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn pmAppendU64(out: []u8, pos: *usize, val: u64): PmExecError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -569,7 +569,7 @@ pub struct PmExecSession {
     /// `--lockfile-only`, or `--ignore-scripts`) are automatically marked as
     /// `StageSkipped`; attempting to skip a mandatory stage or move backwards
     /// returns `err.InvalidStageTransition`.
-    fn advanceStage(*_, next_stage: PmExecStage, now_ms: u64)! {
+    fn advanceStage(*_, next_stage: PmExecStage, now_ms: u64): PmExecError!void {
         if (_.stage == PmExecStage.Done || _.stage == PmExecStage.Failed) {
             return err.InvalidStageTransition;
         }
@@ -670,7 +670,7 @@ pub struct PmExecSession {
     }
 
     /// Records materialized packages during `MaterializeStore`.
-    fn recordMaterialized(*_, count: u32, now_ms: u64)! {
+    fn recordMaterialized(*_, count: u32, now_ms: u64): PmExecError!void {
         if (_.stage != PmExecStage.MaterializeStore) return err.InvalidStageTransition;
         _.metrics.packages_materialized += count;
         _.metrics.finished_at_ms = now_ms;
@@ -684,7 +684,7 @@ pub struct PmExecSession {
     }
 
     /// Records linked workspaces during `LinkWorkspaces`.
-    fn recordWorkspacesLinked(*_, selected: u32, linked: u32, now_ms: u64)! {
+    fn recordWorkspacesLinked(*_, selected: u32, linked: u32, now_ms: u64): PmExecError!void {
         if (_.stage != PmExecStage.LinkWorkspaces) return err.InvalidStageTransition;
         _.metrics.workspaces_selected = selected;
         _.metrics.workspaces_linked = linked;
@@ -700,7 +700,7 @@ pub struct PmExecSession {
     }
 
     /// Records lifecycle script execution counts during `RunLifecycle`.
-    fn recordLifecycleRun(*_, executed: u32, skipped: u32, now_ms: u64)! {
+    fn recordLifecycleRun(*_, executed: u32, skipped: u32, now_ms: u64): PmExecError!void {
         if (_.stage != PmExecStage.RunLifecycle) return err.InvalidStageTransition;
         _.metrics.scripts_executed += executed;
         _.metrics.scripts_skipped += skipped;
@@ -717,7 +717,7 @@ pub struct PmExecSession {
 
     /// Records manifest & lockfile persistence outcomes during `PersistLockfile`.
     /// Respects `--no-save` by preventing `manifest_updated` when disallowed.
-    fn recordPersistence(*_, wrote_manifest: bool, wrote_lockfile: bool, now_ms: u64)! {
+    fn recordPersistence(*_, wrote_manifest: bool, wrote_lockfile: bool, now_ms: u64): PmExecError!void {
         if (_.stage != PmExecStage.PersistLockfile) return err.InvalidStageTransition;
         _.metrics.manifest_updated = wrote_manifest && _.request.manifest_write_allowed;
         _.metrics.lockfile_updated = wrote_lockfile && _.request.lockfile_write_allowed;

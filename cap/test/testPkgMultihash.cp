@@ -1,6 +1,6 @@
 // cap/test/testPkgMultihash.cp — Tests for multihash package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     CODE_SHA2_256,
     CODE_SHA3_256,
@@ -71,7 +71,7 @@ test("multihash: SCALE codec, serde helpers, cross-capacity equality, and arbitr
     expect(mh1.hash() == mh2.hash()).toBe(true);
 
     // SCALE roundtrip
-    let scale_buf: Vec<u8> = Vec.new();
+    let scale_buf: CpVec<u8> = CpVec<u8>.new();
     defer scale_buf.deinit();
     mh1.encodeScale(&scale_buf);
     let sr = SliceReader.new(scale_buf.asSlice());
@@ -80,7 +80,7 @@ test("multihash: SCALE codec, serde helpers, cross-capacity equality, and arbitr
     expect(dec_scale.value.eql(mh1)).toBe(true);
 
     // Serde bytes roundtrip
-    let ser_buf: Vec<u8> = Vec.new();
+    let ser_buf: CpVec<u8> = CpVec<u8>.new();
     defer ser_buf.deinit();
     expect(serializeBytes(mh1, &ser_buf)).toBe(true);
     const des_res = deserializeSeq(32, ser_buf.asSlice());

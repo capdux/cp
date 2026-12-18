@@ -43,10 +43,15 @@ pub struct PathRef {
 /// Unix implementation: checks that the path refers to a regular file
 /// and has at least one execute permission bit (`0o111`) set.
 pub fn unixIsExecutable(path: []const u8): bool {
-    if (path.len == 0) return false;
-    const stat = std.fs.cwd().statFile(path) catch return false;
-    if (stat.kind != .file) return false;
-    return (stat.mode & 0o111) != 0;
+    if (path.len == 0 || path.len >= 4096) return false;
+    let buf: [4096]u8 = undefined;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    let st: std.os.linux.Statx = undefined;
+    const rc = unsafe { std.os.linux.statx(std.os.linux.AT.FDCWD, @ptrCast(&buf), 0, .{ .MODE = true, .TYPE = true }, &st) };
+    if (rc != 0) return false;
+    if ((st.mode & std.os.linux.S.IFMT) != std.os.linux.S.IFREG) return false;
+    return (st.mode & 0o111) != 0;
 }
 
 /// Helper: extract the file extension (without leading '.') from a path,
@@ -121,10 +126,15 @@ pub fn windowsIsExecutable(path: []const u8): bool {
 
     // Fallback when running on non-Windows host or no PATHEXT/extension:
     // check regular file and header signature (MZ) if readable.
-    const file = std.fs.cwd().openFile(path, .{}) catch return false;
-    defer file.close();
+    if (path.len == 0 || path.len >= 4096) return false;
+    let pbuf: [4096]u8 = undefined;
+    @memcpy(pbuf[0..path.len], path);
+    pbuf[path.len] = 0;
+    const fd = unsafe { std.c.open(@ptrCast(&pbuf), .{}, @as(std.c.mode_t, 0)) };
+    if (fd < 0) return false;
+    defer { * = std.c.close(fd); }
     let magic: [2]u8 = [0, 0];
-    const n = file.read(&magic) catch return false;
+    const n = std.c.read(fd, &magic, 2);
     if (n == 2 and magic[0] == 'M' and magic[1] == 'Z') {
         return true;
     }

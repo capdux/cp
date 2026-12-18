@@ -48,7 +48,7 @@ pub const TypeSelectorKind = enum {
     null_type,
     other_type,
 
-    pub static fn fromName(name: []const u8): TypeSelectorKind? {
+    pub static fn parseKind(name: []const u8): TypeSelectorKind? {
         if (std.mem.eql(u8, name, "scalar")) return .scalar;
         if (std.mem.eql(u8, name, "boolean")) return .boolean_type;
         if (std.mem.eql(u8, name, "string")) return .string_type;
@@ -62,7 +62,7 @@ pub const TypeSelectorKind = enum {
     }
 
     pub fn matchesValue(jv: std.json.Value): bool {
-        return switch (_.*) {
+        return switch (_) {
             .scalar => switch (jv) {
                 .null, .bool, .integer, .float, .number_string, .string => true,
                 .array, .object => false,
@@ -115,7 +115,7 @@ fn unquoteKey(arena: std.mem.Allocator, raw: []const u8): ![]const u8 {
     if (raw.len >= 2 and ((raw[0] == '\'' and raw[raw.len - 1] == '\'') or (raw[0] == '"' and raw[raw.len - 1] == '"'))) {
         const inner = raw[1..(raw.len - 1)];
         if (std.mem.indexOfScalar(u8, inner, '\\') == null) return try arena.dupe(u8, inner);
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         let i: usize = 0;
         while (i < inner.len) {
             if (inner[i] == '\\' and i + 1 < inner.len) {
@@ -154,7 +154,7 @@ fn findMatchingClose(s: []const u8, open_pos: usize, open_ch: u8, close_ch: u8):
 }
 
 fn splitTopLevelCommas(arena: std.mem.Allocator, raw: []const u8): ![][]const u8 {
-    let out: std.ArrayListUnmanaged([]const u8) = .{};
+    let out: std.ArrayListUnmanaged([]const u8) = .empty;
     let start: usize = 0;
     let quote: u8 = 0;
     let paren: usize = 0;
@@ -182,7 +182,7 @@ fn splitTopLevelCommas(arena: std.mem.Allocator, raw: []const u8): ![][]const u8
 
 /// Parse a JSONPath-Plus expression string into an arena-allocated slice of `PathStep`s.
 pub fn parsePathSteps(arena: std.mem.Allocator, expr: []const u8): ![]PathStep {
-    let steps: std.ArrayListUnmanaged(PathStep) = .{};
+    let steps: std.ArrayListUnmanaged(PathStep) = .empty;
     let i: usize = 0;
     while (i < expr.len and std.ascii.isWhitespace(expr[i])) i += 1;
 
@@ -312,7 +312,7 @@ fn parseTypeSelectorStep(
     while (i < expr.len and std.ascii.isAlphanumeric(expr[i])) i += 1;
     if (i + 1 < expr.len and expr[i] == '(' and expr[i + 1] == ')') {
         const name = expr[name_start..i];
-        if (kind := TypeSelectorKind.fromName(name)) {
+        if (kind := TypeSelectorKind.parseKind(name)) {
             steps.append(arena, .{ .type_selector = kind }) catch return start_at;
             return i + 2;
         }
@@ -323,7 +323,7 @@ fn parseTypeSelectorStep(
 /// Convert a path segment array (starting with `"$"`) into canonical bracketed JSONPath string:
 /// e.g. `["$", "store", "book", "0", "title"]` -> `$['store']['book'][0]['title']`.
 pub fn toPathString(alloc: std.mem.Allocator, path_arr: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..path_arr.len) {
         const seg = path_arr[i];
@@ -357,7 +357,7 @@ fn isNonNegInt(s: []const u8): bool {
 
 /// Convert a path segment array into an RFC 6901 JSON Pointer (`~` -> `~0`, `/` -> `~1`).
 pub fn toPointer(alloc: std.mem.Allocator, path_arr: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..path_arr.len) {
         const seg = path_arr[i];
@@ -374,7 +374,7 @@ pub fn toPointer(alloc: std.mem.Allocator, path_arr: []const []const u8): ![]u8 
 
 /// Convert an RFC 6901 JSON Pointer (`/a/b~1c/0`) into an owned path segment array starting with `"$"`.
 pub fn fromPointer(alloc: std.mem.Allocator, pointer: []const u8): ![][]u8 {
-    let out: std.ArrayListUnmanaged([]u8) = .{};
+    let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (s of out.items) alloc.free(s);
         out.deinit(alloc);
@@ -385,7 +385,7 @@ pub fn fromPointer(alloc: std.mem.Allocator, pointer: []const u8): ![][]u8 {
     while (i <= pointer.len) {
         const next_slash = std.mem.indexOfScalarPos(u8, pointer, i, '/') orelse pointer.len;
         const raw_seg = pointer[i..next_slash];
-        let seg: std.ArrayListUnmanaged(u8) = .{};
+        let seg: std.ArrayListUnmanaged(u8) = .empty;
         errdefer seg.deinit(alloc);
         let k: usize = 0;
         while (k < raw_seg.len) {

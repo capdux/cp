@@ -1,7 +1,7 @@
 // packages/loom/src/sync_semaphore.cp — Loom-tracked Semaphore, CountDownLatch, SeqLock, and TicketLock
 // Built on loom's C11 atomics and runtime synchronization primitives
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Location } from "./rt_vv.cp";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution, ObjectId } from "./rt_execution.cp";
@@ -129,8 +129,8 @@ pub struct SeqLock {
             _.read_retries += 1;
             return false;
         }
-        *out_a = a;
-        *out_b = b;
+        out_a.* = a;
+        out_b.* = b;
         return true;
     }
 

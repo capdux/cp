@@ -26,7 +26,7 @@ enum FilterId {
     Lzma2,
 }
 
-fn getFilterId(id: u64) -> Error!FilterId {
+fn getFilterId(id: u64) -> anyerror!FilterId {
     if (id == 0x21) {
         return FilterId.Lzma2;
     }
@@ -53,7 +53,7 @@ struct BlockHeader {
 }
 
 /// Decodes a complete `.xz` stream from `input` into `output`.
-pub fn decodeXzStream(allocator: std.mem.Allocator, input: *ByteCursor, output: *ByteSink) -> Error!void {
+pub fn decodeXzStream(allocator: std.mem.Allocator, input: *ByteCursor, output: *ByteSink) -> anyerror!void {
     const header = try StreamHeader.parse(input);
 
     let records = std.ArrayListUnmanaged(Record).empty;
@@ -104,7 +104,7 @@ pub fn decodeXzStream(allocator: std.mem.Allocator, input: *ByteCursor, output: 
     }
 }
 
-fn checkIndex(input: *ByteCursor, index_start: usize, records: []const Record) -> Error!void {
+fn checkIndex(input: *ByteCursor, index_start: usize, records: []const Record) -> anyerror!void {
     const num_records = try getMultibyte(input);
     if (num_records != @as(u64, @intCast(records.len))) {
         return error.XzError;
@@ -147,7 +147,7 @@ fn readBlock(
     check_method: CheckMethod,
     records: *std.ArrayListUnmanaged(Record),
     header_size_byte: u8,
-) -> Error!void {
+) -> anyerror!void {
     const header_body_size: usize = (@as(usize, header_size_byte) << 2) - 1;
     if (input.remaining() < header_body_size + 4) {
         return error.IoError;
@@ -217,7 +217,7 @@ fn readBlock(
 }
 
 /// Verify block checksum against the "Block Check" field (spec sect. 3.4).
-fn validateBlockCheck(input: *ByteCursor, buf: []const u8, check_method: CheckMethod) -> Error!void {
+fn validateBlockCheck(input: *ByteCursor, buf: []const u8, check_method: CheckMethod) -> anyerror!void {
     switch (check_method) {
         .None => {},
         .Crc32 => {
@@ -249,7 +249,7 @@ fn decodeFilter(
     input: *ByteCursor,
     output: *ByteSink,
     filter: *const Filter,
-) -> Error!usize {
+) -> anyerror!usize {
     const start_pos = input.pos;
     switch (filter.filter_id) {
         .Lzma2 => {
@@ -268,7 +268,7 @@ fn readBlockHeader(
     allocator: std.mem.Allocator,
     input: *ByteCursor,
     header_size: usize,
-) -> Error!BlockHeader {
+) -> anyerror!BlockHeader {
     const flags = try input.readU8();
     const num_filters: usize = @as(usize, flags & 0x03) + 1;
     const reserved = flags & 0x3C;
@@ -332,7 +332,7 @@ fn readBlockHeader(
 }
 
 /// Decodes an XZ variable-length multi-byte integer (up to 9 bytes / 63 bits).
-pub fn getMultibyte(input: *ByteCursor) -> Error!u64 {
+pub fn getMultibyte(input: *ByteCursor) -> anyerror!u64 {
     let result: u64 = 0;
     let i: usize = 0;
     while (i < 9) {

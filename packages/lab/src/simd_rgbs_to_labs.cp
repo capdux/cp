@@ -22,8 +22,8 @@ pub fn rgbsToLabs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]Lab {
 
     while (offset + 8 <= rgbs.len) {
         const labs = sliceRgbsToSliceLabs(rgbs[offset .. offset + 8]);
-        for (i of 0..8) {
-            out[offset + i] = labs[i];
+        let _li1: usize = 0; while (_li1 < 8) : (_li1 += 1) {
+            out[offset + _li1] = labs[_li1];
         }
         offset += 8;
     }
@@ -32,8 +32,8 @@ pub fn rgbsToLabs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]Lab {
     const rem = rgbs.len - offset;
     if (rem > 0) {
         let padded: [8][3]u8 = undefined;
-        for (i of 0..8) {
-            padded[i] = if (i < rem) rgbs[offset + i] else BLANK_RGB;
+        let _li2: usize = 0; while (_li2 < 8) : (_li2 += 1) {
+            padded[_li2] = if (_li2 < rem) rgbs[offset + _li2] else BLANK_RGB;
         }
         const labs = sliceRgbsToSliceLabs(&padded);
         for (i of 0..rem) {
@@ -54,8 +54,8 @@ pub fn rgbBytesToLabs(allocator: std.mem.Allocator, bytes: []const u8): ![]Lab {
 
     while (byte_offset + 24 <= bytes.len) {
         const labs = sliceBytesToSliceLabs(bytes[byte_offset .. byte_offset + 24]);
-        for (i of 0..8) {
-            out[out_offset + i] = labs[i];
+        let _li3: usize = 0; while (_li3 < 8) : (_li3 += 1) {
+            out[out_offset + _li3] = labs[_li3];
         }
         byte_offset += 24;
         out_offset += 8;
@@ -103,10 +103,10 @@ fn rgbTriplesToSimd(rgbs: []const [3]u8): Vec8Triple {
     let r_arr: [8]f32 = undefined;
     let g_arr: [8]f32 = undefined;
     let b_arr: [8]f32 = undefined;
-    for (i of 0..8) {
-        r_arr[i] = @floatFromInt(rgbs[i][0]);
-        g_arr[i] = @floatFromInt(rgbs[i][1]);
-        b_arr[i] = @floatFromInt(rgbs[i][2]);
+    let _li4: usize = 0; while (_li4 < 8) : (_li4 += 1) {
+        r_arr[_li4] = @floatFromInt(rgbs[_li4][0]);
+        g_arr[_li4] = @floatFromInt(rgbs[_li4][1]);
+        b_arr[_li4] = @floatFromInt(rgbs[_li4][2]);
     }
     return Vec8Triple {
         c0: r_arr,
@@ -120,10 +120,10 @@ fn byteSliceToSimd(bytes: []const u8): Vec8Triple {
     let r_arr: [8]f32 = undefined;
     let g_arr: [8]f32 = undefined;
     let b_arr: [8]f32 = undefined;
-    for (i of 0..8) {
-        r_arr[i] = @floatFromInt(bytes[3 * i]);
-        g_arr[i] = @floatFromInt(bytes[3 * i + 1]);
-        b_arr[i] = @floatFromInt(bytes[3 * i + 2]);
+    let _li5: usize = 0; while (_li5 < 8) : (_li5 += 1) {
+        r_arr[_li5] = @floatFromInt(bytes[3 * _li5]);
+        g_arr[_li5] = @floatFromInt(bytes[3 * _li5 + 1]);
+        b_arr[_li5] = @floatFromInt(bytes[3 * _li5 + 2]);
     }
     return Vec8Triple {
         c0: r_arr,
@@ -186,16 +186,16 @@ fn xyzsToLabsMap(c: Vec8f): Vec8f {
 
 /// Packs planar `(L, a, b)` 8-lane vectors back into an array of 8 `Lab` structs.
 fn simdToLabArray(l_vec: Vec8f, a_vec: Vec8f, b_vec: Vec8f): [8]Lab {
-    const l_arr: [8]f32 = l_vec;
-    const a_arr: [8]f32 = a_vec;
-    const b_arr: [8]f32 = b_vec;
+    const l_arr: [8]f32 = @bitCast(l_vec);
+    const a_arr: [8]f32 = @bitCast(a_vec);
+    const b_arr: [8]f32 = @bitCast(b_vec);
 
     let labs: [8]Lab = undefined;
-    for (i of 0..8) {
-        labs[i] = Lab {
-            l: l_arr[i],
-            a: a_arr[i],
-            b: b_arr[i],
+    let _li6: usize = 0; while (_li6 < 8) : (_li6 += 1) {
+        labs[_li6] = Lab {
+            l: l_arr[_li6],
+            a: a_arr[_li6],
+            b: b_arr[_li6],
         };
     }
     return labs;

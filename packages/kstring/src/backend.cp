@@ -5,7 +5,7 @@
 // with uniform construction, borrowing, comparison, hashing, and formatting.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Lexicographical ordering result matching `core::cmp::Ordering`.
 pub enum Ordering {
@@ -40,9 +40,9 @@ pub fn hashBytes(bytes: []const u8): u64 {
     return h;
 }
 
-/// Copies a byte slice into a freshly allocated `Vec<u8>`.
-pub fn copyBytesToVec(s: []const u8): Vec<u8> {
-    let out: Vec<u8> = Vec.new();
+/// Copies a byte slice into a freshly allocated `CpVec<u8>`.
+pub fn copyBytesToVec(s: []const u8): CpVec<u8> {
+    let out: CpVec<u8> = CpVec<u8>.new();
     let i: usize = 0;
     while (i < s.len) {
         out.push(s[i]);
@@ -52,7 +52,7 @@ pub fn copyBytesToVec(s: []const u8): Vec<u8> {
 }
 
 /// Appends `bytes` onto `out`.
-pub fn appendBytes(out: *Vec<u8>, bytes: []const u8) {
+pub fn appendBytes(out: *CpVec<u8>, bytes: []const u8) {
     let i: usize = 0;
     while (i < bytes.len) {
         out.push(bytes[i]);
@@ -61,7 +61,7 @@ pub fn appendBytes(out: *Vec<u8>, bytes: []const u8) {
 }
 
 /// Formats a UTF-8 string slice in Rust Debug format (`"..."` with standard escapes).
-pub fn formatDebugStr(out: *Vec<u8>, s: []const u8) {
+pub fn formatDebugStr(out: *CpVec<u8>, s: []const u8) {
     out.push('"');
     let i: usize = 0;
     while (i < s.len) {
@@ -94,11 +94,11 @@ pub enum HeapStrKind {
 /// Fast allocations, O(n) clones.
 /// Mirrors `kstring::backend::BoxedStr` (`Box<str>`).
 pub struct BoxedStr {
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
 
     /// Creates an empty `BoxedStr`.
     pub static fn empty(): BoxedStr {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         return BoxedStr { data: v };
     }
 
@@ -107,8 +107,8 @@ pub struct BoxedStr {
         return BoxedStr { data: copyBytesToVec(other) };
     }
 
-    /// Takes ownership of a `Vec<u8>` buffer as a `BoxedStr`.
-    pub static fn fromString(other: Vec<u8>): BoxedStr {
+    /// Takes ownership of a `CpVec<u8>` buffer as a `BoxedStr`.
+    pub static fn fromString(other: CpVec<u8>): BoxedStr {
         return BoxedStr { data: other };
     }
 
@@ -168,12 +168,12 @@ pub struct BoxedStr {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }
@@ -181,12 +181,12 @@ pub struct BoxedStr {
 /// Cross-thread reference-counted string backend.
 /// Mirrors `kstring::backend::ArcStr` (`Arc<str>`).
 pub struct ArcStr {
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
     pub strong_count: usize = 1;
 
     /// Creates an empty `ArcStr`.
     pub static fn empty(): ArcStr {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         return ArcStr { data: v, strong_count: 1 };
     }
 
@@ -195,8 +195,8 @@ pub struct ArcStr {
         return ArcStr { data: copyBytesToVec(other), strong_count: 1 };
     }
 
-    /// Creates an `ArcStr` from an owned `Vec<u8>`.
-    pub static fn fromString(other: Vec<u8>): ArcStr {
+    /// Creates an `ArcStr` from an owned `CpVec<u8>`.
+    pub static fn fromString(other: CpVec<u8>): ArcStr {
         return ArcStr { data: other, strong_count: 1 };
     }
 
@@ -256,12 +256,12 @@ pub struct ArcStr {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }
@@ -269,12 +269,12 @@ pub struct ArcStr {
 /// Single-threaded reference-counted string backend.
 /// Mirrors `kstring::backend::RcStr` (`Rc<str>`).
 pub struct RcStr {
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
     pub strong_count: usize = 1;
 
     /// Creates an empty `RcStr`.
     pub static fn empty(): RcStr {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         return RcStr { data: v, strong_count: 1 };
     }
 
@@ -283,8 +283,8 @@ pub struct RcStr {
         return RcStr { data: copyBytesToVec(other), strong_count: 1 };
     }
 
-    /// Creates an `RcStr` from an owned `Vec<u8>`.
-    pub static fn fromString(other: Vec<u8>): RcStr {
+    /// Creates an `RcStr` from an owned `CpVec<u8>`.
+    pub static fn fromString(other: CpVec<u8>): RcStr {
         return RcStr { data: other, strong_count: 1 };
     }
 
@@ -344,12 +344,12 @@ pub struct RcStr {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }
@@ -367,11 +367,11 @@ pub enum CowStrKind {
 pub struct CowStr {
     pub kind: CowStrKind = CowStrKind.Borrowed;
     pub borrowed: []const u8 = "";
-    pub owned: Vec<u8>;
+    pub owned: CpVec<u8>;
 
     /// Constructs a borrowed `CowStr`.
     pub static fn fromBorrowed(s: []const u8): CowStr {
-        let empty_v: Vec<u8> = Vec.new();
+        let empty_v: CpVec<u8> = CpVec<u8>.new();
         return CowStr {
             kind: CowStrKind.Borrowed,
             borrowed: s,
@@ -379,8 +379,8 @@ pub struct CowStr {
         };
     }
 
-    /// Constructs an owned `CowStr` from a `Vec<u8>`.
-    pub static fn fromOwned(v: Vec<u8>): CowStr {
+    /// Constructs an owned `CowStr` from a `CpVec<u8>`.
+    pub static fn fromOwned(v: CpVec<u8>): CowStr {
         return CowStr {
             kind: CowStrKind.Owned,
             borrowed: "",

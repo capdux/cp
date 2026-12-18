@@ -1,7 +1,7 @@
 // packages/loom/src/rt_cell_alloc.cp — UnsafeCell data-race detector, allocation leak tracker, and lazy statics
 // Ported 1:1 from crates.io/loom@0.7.3 (src/rt/cell.rs, src/rt/alloc.rs, src/rt/lazy_static.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VersionVec, Location } from "./rt_vv.cp";
 import { ThreadSet } from "./rt_thread.cp";
 
@@ -156,13 +156,13 @@ pub struct AllocationRecord {
 
 /// Tracks allocations and deallocations per execution to detect memory leaks and double frees.
 pub struct AllocTracker {
-    pub records: Vec<AllocationRecord>;
+    pub records: CpVec<AllocationRecord>;
     pub double_free_count: usize;
     pub invalid_free_count: usize;
 
     pub static fn new(): AllocTracker {
         return AllocTracker {
-            records: Vec<AllocationRecord>.new(),
+            records: CpVec<AllocationRecord>.new(),
             double_free_count: 0,
             invalid_free_count: 0,
         };
@@ -235,11 +235,11 @@ pub struct StaticSlot {
 
 /// Per-execution lazy static registry that automatically resets between permutations.
 pub struct LazyStaticSet {
-    pub slots: Vec<StaticSlot>;
+    pub slots: CpVec<StaticSlot>;
 
     pub static fn new(): LazyStaticSet {
         return LazyStaticSet {
-            slots: Vec<StaticSlot>.new(),
+            slots: CpVec<StaticSlot>.new(),
         };
     }
 

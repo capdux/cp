@@ -122,7 +122,7 @@ fn walkRevive(
 ): anyerror!JsonValue? {
     let current = val;
     if (current.tag == .Object) {
-        let kept: std.ArrayListUnmanaged(JsonField) = .{};
+        let kept: std.ArrayListUnmanaged(JsonField) = .empty;
         errdefer kept.deinit(alloc);
         for (field of current.obj_val) {
             const revived = try walkRevive(alloc, field.key, field.value, reviver);
@@ -204,9 +204,13 @@ fn appendHex4(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, code: 
 /// Quotes and escapes a UTF-8 string, matching `jsonify/lib/stringify.js` (`quote`).
 pub fn quoteString(alloc: std.mem.Allocator, s: []const u8, escape_unicode_controls: bool): anyerror![]u8 {
     if (!escape_unicode_controls) {
-        return quoteJsonString(alloc, s);
+        let buf = try alloc.alloc(u8, s.len * 6 + 2);
+        defer alloc.free(buf);
+        if (q := quoteJsonString(s, buf)) {
+            return alloc.dupe(u8, q);
+        }
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.append(alloc, '"');
     let i: usize = 0;
@@ -346,7 +350,7 @@ fn stringifyNode(
         },
         .Object => {
             const pretty = indent_unit.len > 0;
-            let entries: std.ArrayListUnmanaged([]u8) = .{};
+            let entries: std.ArrayListUnmanaged([]u8) = .empty;
             defer {
                 for (item of entries.items) alloc.free(item);
                 entries.deinit(alloc);
@@ -355,13 +359,13 @@ fn stringifyNode(
             if (allowed_keys := opts.replacer_keys) {
                 for (ak of allowed_keys) {
                     if (fv := val.get(ak)) {
-                        let tmp: std.ArrayListUnmanaged(u8) = .{};
+                        let tmp: std.ArrayListUnmanaged(u8) = .empty;
                         errdefer tmp.deinit(alloc);
                         const ok = try stringifyNode(alloc, &tmp, ak, fv, opts, indent_unit, depth + 1);
                         if (ok) {
                             const qk = try quoteString(alloc, ak, opts.escape_unicode_controls);
                             defer alloc.free(qk);
-                            let pair: std.ArrayListUnmanaged(u8) = .{};
+                            let pair: std.ArrayListUnmanaged(u8) = .empty;
                             errdefer pair.deinit(alloc);
                             try pair.appendSlice(alloc, qk);
                             try pair.appendSlice(alloc, if (pretty) ": " else ":");
@@ -373,13 +377,13 @@ fn stringifyNode(
                 }
             } else {
                 for (field of val.obj_val) {
-                    let tmp: std.ArrayListUnmanaged(u8) = .{};
+                    let tmp: std.ArrayListUnmanaged(u8) = .empty;
                     errdefer tmp.deinit(alloc);
                     const ok = try stringifyNode(alloc, &tmp, field.key, field.value, opts, indent_unit, depth + 1);
                     if (ok) {
                         const qk = try quoteString(alloc, field.key, opts.escape_unicode_controls);
                         defer alloc.free(qk);
-                        let pair: std.ArrayListUnmanaged(u8) = .{};
+                        let pair: std.ArrayListUnmanaged(u8) = .empty;
                         errdefer pair.deinit(alloc);
                         try pair.appendSlice(alloc, qk);
                         try pair.appendSlice(alloc, if (pretty) ": " else ":");
@@ -435,7 +439,7 @@ pub fn stringifyWithOptions(
         const n = if (opts.space_count > 10) 10 else opts.space_count;
         indent_unit = spaces_buf[0..n];
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     const emitted = try stringifyNode(alloc, &out, "", value, opts, indent_unit, 0);
     if (!emitted) {

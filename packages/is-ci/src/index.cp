@@ -30,14 +30,14 @@ pub fn isCi(): bool { return uncached(); }
 
 pub fn cached(): bool {
     if (!init_done.load(.acquire)) {
-        is_ci_cached.store(uncached(), .relaxed);
+        is_ci_cached.store(uncached(), .monotonic);
         init_done.store(true, .release);
     }
-    return is_ci_cached.load(.relaxed);
+    return is_ci_cached.load(.monotonic);
 }
 
 pub fn resetCache() {
-    is_ci_cached.store(false, .relaxed);
+    is_ci_cached.store(false, .monotonic);
     init_done.store(false, .release);
 }
 

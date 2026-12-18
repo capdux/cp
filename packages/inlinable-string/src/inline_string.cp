@@ -247,7 +247,8 @@ pub struct InlineString {
         if (cur + enc_len > INLINE_STRING_CAPACITY) {
             return InlineStringError.NotEnoughSpace;
         }
-        for (i of 0..enc_len) {
+        let i: usize = 0;
+        while (i < enc_len) : (i += 1) {
             _.bytes[cur + i] = encoded[i];
         }
         _.len_byte = @intCast(cur + enc_len);

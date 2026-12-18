@@ -11,6 +11,7 @@
 
 import std from "std";
 import { test, expect_eq, expect_true } from "cap:test";
+import { remove, exists } from "cap:fs";
 import {
     IDBError,
     IDBTransactionMode,
@@ -79,14 +80,14 @@ fn isVoidErr(res: anyerror!void, expected: anyerror): bool {
 fn cleanupDbFiles(path: []const u8) {
     let wal_buf: [520]u8 = undefined;
     let shm_buf: [520]u8 = undefined;
-    std.fs.cwd().deleteFile(path) catch {};
+    if (exists(path)) remove(path);
     if (path.len + 4 <= wal_buf.len) {
         @memcpy(wal_buf[0..path.len], path);
         @memcpy(wal_buf[path.len..path.len + 4], "-wal");
-        std.fs.cwd().deleteFile(wal_buf[0..path.len + 4]) catch {};
+        if (exists(wal_buf[0..path.len + 4])) remove(wal_buf[0..path.len + 4]);
         @memcpy(shm_buf[0..path.len], path);
         @memcpy(shm_buf[path.len..path.len + 4], "-shm");
-        std.fs.cwd().deleteFile(shm_buf[0..path.len + 4]) catch {};
+        if (exists(shm_buf[0..path.len + 4])) remove(shm_buf[0..path.len + 4]);
     }
 }
 

@@ -131,8 +131,10 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         /// Adds a value to the set.
         /// Returns `true` if the value was newly inserted, `false` if it was already present.
         /// Asserts that `len() < N` when inserting a new element.
+        static fn unitVal() {}
+
         pub fn insert(*_, k: T): bool {
-            return _.map.insert(k, {}) == null;
+            return _.map.insert(k, unitVal()) == null;
         }
 
         /// Attempts to insert `k` without panicking on overflow.
@@ -254,7 +256,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         /// Returns `true` if `self` is a superset of `other` (every element of `other` is in `self`).
         /// Mirrors Rust `Set::is_superset`.
         pub fn isSuperset(comptime M: usize, other: *const Set(T, M)): bool {
-            return other.isSubset(N, _);
+            return other.isSubset(N, &_);
         }
 
         /// Returns `true` if `self` is a strict subset of `other` (`self ⊂ other`).
@@ -290,7 +292,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
 
         /// Returns a new `Set(T, N)` containing the intersection `self & other`.
         /// Mirrors Rust `impl BitAnd<&Set<T, M>> for &Set<T, N>`.
-        pub fn bitAnd(comptime M: usize, other: *const Set(T, M)): Self {
+        pub fn bitAnd(*_, comptime M: usize, other: *const Set(T, M)): Self {
             let out = Self.new();
             let it = _.intersection(M, other);
             while (item := it.next()) {
@@ -301,7 +303,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
 
         /// Returns a new `Set(T, N)` containing the difference `self - other`.
         /// Mirrors Rust `impl Sub<&Set<T, M>> for &Set<T, N>`.
-        pub fn sub(comptime M: usize, other: *const Set(T, M)): Self {
+        pub fn sub(*_, comptime M: usize, other: *const Set(T, M)): Self {
             let out = Self.new();
             let it = _.difference(M, other);
             while (item := it.next()) {
@@ -311,7 +313,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         }
 
         /// Returns a new `Set(T, N + M)` containing the union `self | other`.
-        pub fn bitOr(comptime M: usize, other: *const Set(T, M)): Set(T, N + M) {
+        pub fn bitOr(*_, comptime M: usize, other: *const Set(T, M)): Set(T, N + M) {
             let out = Set(T, N + M).new();
             let it = _.unionIter(M, other);
             while (item := it.next()) {
@@ -321,7 +323,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         }
 
         /// Returns a new `Set(T, N + M)` containing the symmetric difference `self ^ other`.
-        pub fn bitXor(comptime M: usize, other: *const Set(T, M)): Set(T, N + M) {
+        pub fn bitXor(*_, comptime M: usize, other: *const Set(T, M)): Set(T, N + M) {
             let out = Set(T, N + M).new();
             let it = _.symmetricDifference(M, other);
             while (item := it.next()) {
@@ -346,7 +348,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         }
 
         /// Returns a lazy iterator over elements in `self` that are not in `other`.
-        pub fn difference(comptime M: usize, other: *const Set(T, M)): SetDifferenceIter(T, N, M) {
+        pub fn difference(*_, comptime M: usize, other: *const Set(T, M)): SetDifferenceIter(T, N, M) {
             return SetDifferenceIter(T, N, M).init(
                 &_.map.pairs,
                 _.map.count,
@@ -356,7 +358,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         }
 
         /// Returns a lazy iterator over elements present in both `self` and `other`.
-        pub fn intersection(comptime M: usize, other: *const Set(T, M)): SetIntersectionIter(T, N, M) {
+        pub fn intersection(*_, comptime M: usize, other: *const Set(T, M)): SetIntersectionIter(T, N, M) {
             return SetIntersectionIter(T, N, M).init(
                 &_.map.pairs,
                 _.map.count,
@@ -366,7 +368,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
         }
 
         /// Returns a lazy iterator over elements in `self` or `other` without duplicates.
-        pub fn unionIter(comptime M: usize, other: *const Set(T, M)): SetUnionIter(T, N, M) {
+        pub fn unionIter(*_, comptime M: usize, other: *const Set(T, M)): SetUnionIter(T, N, M) {
             return SetUnionIter(T, N, M).init(
                 &_.map.pairs,
                 _.map.count,
@@ -377,6 +379,7 @@ pub fn Set(comptime T: type, comptime N: usize): type {
 
         /// Returns a lazy iterator over elements in `self` or `other` but not both.
         pub fn symmetricDifference(
+            *_,
             comptime M: usize,
             other: *const Set(T, M),
         ): SetSymmetricDifferenceIter(T, N, M) {

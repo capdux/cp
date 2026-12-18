@@ -22,7 +22,7 @@ pub struct RangeEncoder {
         };
     }
 
-    fn writeLow(*_) -> Error!void {
+    fn writeLow(*_) -> anyerror!void {
         if (_.low < 0xFF00_0000 or _.low > 0xFFFF_FFFF) {
             let tmp = _.cache;
             while (true) {
@@ -43,7 +43,7 @@ pub struct RangeEncoder {
     }
 
     /// Flushes the final 5 bytes of range coder state to the output sink.
-    pub fn finish(*_) -> Error!void {
+    pub fn finish(*_) -> anyerror!void {
         let i: usize = 0;
         while (i < 5) {
             try _.writeLow();
@@ -51,7 +51,7 @@ pub struct RangeEncoder {
         }
     }
 
-    fn normalize(*_) -> Error!void {
+    fn normalize(*_) -> anyerror!void {
         while (_.range < 0x0100_0000) {
             _.range <<= 8;
             try _.writeLow();
@@ -59,7 +59,7 @@ pub struct RangeEncoder {
     }
 
     /// Encodes a single bit using adaptive probability `prob`.
-    pub fn encodeBit(*_, prob: *u16, bit: bool) -> Error!void {
+    pub fn encodeBit(*_, prob: *u16, bit: bool) -> anyerror!void {
         const bound: u32 = (_.range >> 11) * @as(u32, prob.*);
         if (bit) {
             prob.* -= prob.* >> 5;
@@ -73,7 +73,7 @@ pub struct RangeEncoder {
     }
 
     /// Encodes a MSB-first bit tree value of width `num_bits`.
-    pub fn encodeBitTree(*_, num_bits: usize, probs: []u16, value: u32) -> Error!void {
+    pub fn encodeBitTree(*_, num_bits: usize, probs: []u16, value: u32) -> anyerror!void {
         let tmp: usize = 1;
         let i: usize = 0;
         while (i < num_bits) {
@@ -93,7 +93,7 @@ pub struct RangeEncoder {
         probs: []u16,
         offset: usize,
         value_in: u32,
-    ) -> Error!void {
+    ) -> anyerror!void {
         let value = value_in;
         let tmp: usize = 1;
         let i: usize = 0;

@@ -65,8 +65,7 @@ fn syncInternal(alloc: std.mem.Allocator, p: []const u8, mode: u32, made_in: ([]
 
     const err_code = std.c._errno().*;
     if (err_code == @intFromEnum(std.c.E.NOENT)) {
-        const posix = PosixPath{};
-        const parent = posix.dirname(resolved);
+        const parent = PosixPath.dirname(resolved);
         if (std.mem.eql(u8, parent, resolved)) return MkdirpError.FileNotFound;
         made = syncInternal(alloc, parent, mode, made) catch |e| return e;
         return syncInternal(alloc, resolved, mode, made) catch |e| return e;

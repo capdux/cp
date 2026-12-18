@@ -10,6 +10,7 @@
 
 import std from "std";
 import { test, expect_eq, expect_true } from "cap:test";
+import { remove, exists } from "cap:fs";
 import {
     IDBError,
     IDBTransactionMode,
@@ -108,23 +109,23 @@ test("indexeddb: IDBKeyRange only, lowerBound, upperBound, bound, and validation
     const k15 = IDBKey.number(15.0) catch unreachable;
 
     const r_only = IDBKeyRange.only(k20) catch unreachable;
-    expect_true(!r_only.includes(k10));
-    expect_true(r_only.includes(k20));
-    expect_true(!r_only.includes(k30));
+    expect_true(!IDBKeyRange.includes(r_only, k10));
+    expect_true(IDBKeyRange.includes(r_only, k20));
+    expect_true(!IDBKeyRange.includes(r_only, k30));
 
     const r_lo_open = IDBKeyRange.lowerBound(k10, true) catch unreachable;
-    expect_true(!r_lo_open.includes(k10));
-    expect_true(r_lo_open.includes(k15));
+    expect_true(!IDBKeyRange.includes(r_lo_open, k10));
+    expect_true(IDBKeyRange.includes(r_lo_open, k15));
 
     const r_hi_closed = IDBKeyRange.upperBound(k20, false) catch unreachable;
-    expect_true(r_hi_closed.includes(k20));
-    expect_true(!r_hi_closed.includes(k30));
+    expect_true(IDBKeyRange.includes(r_hi_closed, k20));
+    expect_true(!IDBKeyRange.includes(r_hi_closed, k30));
 
     const r_bound = IDBKeyRange.bound(k10, k20, true, false) catch unreachable;
-    expect_true(!r_bound.includes(k10));
-    expect_true(r_bound.includes(k15));
-    expect_true(r_bound.includes(k20));
-    expect_true(!r_bound.includes(k30));
+    expect_true(!IDBKeyRange.includes(r_bound, k10));
+    expect_true(IDBKeyRange.includes(r_bound, k15));
+    expect_true(IDBKeyRange.includes(r_bound, k20));
+    expect_true(!IDBKeyRange.includes(r_bound, k30));
 
     expect_true(checkBoundRejected(k30, k10, false, false));
     expect_true(checkBoundRejected(k20, k20, true, false));
@@ -136,13 +137,13 @@ test("indexeddb: IDBKeyRange only, lowerBound, upperBound, bound, and validation
 test("indexeddb: database WAL persistence, version upgrade/downgrade, objectStoreNames", () => {
     const alloc = std.heap.page_allocator;
     const db_path = "/tmp/cp_test_indexeddb_wal.sqlite";
-    std.fs.cwd().deleteFile(db_path) catch {};
-    std.fs.cwd().deleteFile("/tmp/cp_test_indexeddb_wal.sqlite-wal") catch {};
-    std.fs.cwd().deleteFile("/tmp/cp_test_indexeddb_wal.sqlite-shm") catch {};
+    if (exists(db_path)) remove(db_path);
+    if (exists("/tmp/cp_test_indexeddb_wal.sqlite-wal")) remove("/tmp/cp_test_indexeddb_wal.sqlite-wal");
+    if (exists("/tmp/cp_test_indexeddb_wal.sqlite-shm")) remove("/tmp/cp_test_indexeddb_wal.sqlite-shm");
     defer {
-        std.fs.cwd().deleteFile(db_path) catch {};
-        std.fs.cwd().deleteFile("/tmp/cp_test_indexeddb_wal.sqlite-wal") catch {};
-        std.fs.cwd().deleteFile("/tmp/cp_test_indexeddb_wal.sqlite-shm") catch {};
+        if (exists(db_path)) remove(db_path);
+        if (exists("/tmp/cp_test_indexeddb_wal.sqlite-wal")) remove("/tmp/cp_test_indexeddb_wal.sqlite-wal");
+        if (exists("/tmp/cp_test_indexeddb_wal.sqlite-shm")) remove("/tmp/cp_test_indexeddb_wal.sqlite-shm");
     }
 
     // Open v1 and create two object stores
@@ -222,7 +223,7 @@ test("indexeddb: ObjectStore CRUD, autoIncrement, add duplicate error, range cou
     // add() with existing key must fail with ConstraintError
     let dup_err = false;
     const add_res = store.add(alloc, IDBKey.number(2.0) catch unreachable, "dup");
-    if (ok_k := add_res) {
+    if (ok_k := (add_res catch null)) {
         let dk = ok_k;
         dk.deinit(alloc);
     } else {
@@ -298,7 +299,7 @@ test("indexeddb: IDBIndex unique constraint, backfill, point and range queries",
     // Duplicate email must fail with ConstraintError and NOT insert record 4
     let uniq_err = false;
     const dup_put = users.put(alloc, null, "{\"id\":4,\"email\":\"alice@cp.dev\",\"role\":\"user\",\"score\":60}");
-    if (ok_k := dup_put) {
+    if (ok_k := (dup_put catch null)) {
         let dk = ok_k;
         dk.deinit(alloc);
     } else {
@@ -435,7 +436,7 @@ test("indexeddb: IDBTransaction ReadOnly guard and abort() full SQLite rollback"
         let accounts = tx.objectStore("accounts") catch unreachable;
         let ro_err = false;
         const ro_res = accounts.put(alloc, IDBKey.stringRef("bob"), "200");
-        if (ok_k := ro_res) {
+        if (ok_k := (ro_res catch null)) {
             let dk = ok_k;
             dk.deinit(alloc);
         } else {

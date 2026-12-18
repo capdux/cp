@@ -1,7 +1,7 @@
 // packages/io-uring/src/ring_pool_batch.cp — Linked SQE chains, ProvidedBufferPool, FixedBufferPool, and BatchSubmitter
 // Built on io-uring SubmissionQueue, CompletionQueue, and IoUring runtime
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { SqeEntry, SqueueFlags } from "./squeue.cp";
 import { CqeEntry } from "./cqueue.cp";
 import { IoUring } from "./submit_uring.cp";
@@ -11,12 +11,12 @@ import { IOSQE_IO_LINK, IOSQE_IO_HARDLINK, IORING_CQE_F_BUFFER, IORING_CQE_F_MOR
 /// Builds a linked chain of SQEs (`IOSQE_IO_LINK` / `IOSQE_IO_HARDLINK`) where each entry
 /// except the final entry carries the link flag so the kernel executes them sequentially.
 pub struct LinkedChainBuilder {
-    pub entries: Vec<SqeEntry>;
+    pub entries: CpVec<SqeEntry>;
     pub hard_link: bool;
 
     pub static fn new(hard_link: bool): LinkedChainBuilder {
         return LinkedChainBuilder {
-            entries: Vec<SqeEntry>.new(),
+            entries: CpVec<SqeEntry>.new(),
             hard_link: hard_link,
         };
     }
@@ -57,7 +57,7 @@ pub struct LinkedChainBuilder {
 /// Userspace ring buffer pool matching Linux `IORING_REGISTER_PBUF_RING` semantics.
 pub struct ProvidedBufferPool {
     pub bgid: u16;
-    pub entries: Vec<BufRingEntry>;
+    pub entries: CpVec<BufRingEntry>;
     pub head: u32;
     pub tail: u32;
     pub ring_mask: u32;
@@ -68,7 +68,7 @@ pub struct ProvidedBufferPool {
             cap = cap << 1;
         }
         if (cap < 2) { cap = 2; }
-        let buf = Vec<BufRingEntry>.new();
+        let buf = CpVec<BufRingEntry>.new();
         let i: u32 = 0;
         while (i < cap) {
             buf.push(BufRingEntry.new(0, 0, 0));
@@ -132,10 +132,10 @@ pub struct FixedBufferSlot {
 
 /// Manages a fixed pool of pre-registered I/O buffers.
 pub struct FixedBufferPool {
-    pub slots: Vec<FixedBufferSlot>;
+    pub slots: CpVec<FixedBufferSlot>;
 
     pub static fn new(count: u16, slot_size: u32): FixedBufferPool {
-        let slots = Vec<FixedBufferSlot>.new();
+        let slots = CpVec<FixedBufferSlot>.new();
         let i: u16 = 0;
         while (i < count) {
             slots.push(FixedBufferSlot {
@@ -186,7 +186,7 @@ pub struct FixedBufferPool {
 
 /// Batched submission driver flushing SQEs when the batch threshold is reached.
 pub struct BatchSubmitter {
-    pub pending: Vec<SqeEntry>;
+    pub pending: CpVec<SqeEntry>;
     pub flush_threshold: usize;
     pub total_flushes: usize;
     pub total_submitted: usize;
@@ -195,7 +195,7 @@ pub struct BatchSubmitter {
         let th = flush_threshold;
         if (th == 0) { th = 1; }
         return BatchSubmitter {
-            pending: Vec<SqeEntry>.new(),
+            pending: CpVec<SqeEntry>.new(),
             flush_threshold: th,
             total_flushes: 0,
             total_submitted: 0,

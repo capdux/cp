@@ -1,7 +1,7 @@
 // packages/loom/src/rt_diagnostics.cp — Execution trace logging, vector-clock formatting, and diagnostics
 // Ported from crates.io/loom@0.7.3 (trace & diagnostic logging in src/rt/{execution,thread,cell,mod}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, VersionVec, Location } from "./rt_vv.cp";
 import { Ordering } from "./rt_atomic.cp";
 import { DataRaceReport } from "./rt_cell_alloc.cp";
@@ -76,13 +76,13 @@ pub struct TraceRecord {
 
 /// Append-only structured trace log for debugging failing loom permutations.
 pub struct ExecutionLog {
-    pub records: Vec<TraceRecord>;
+    pub records: CpVec<TraceRecord>;
     pub enabled: bool;
     pub max_records: usize;
 
     pub static fn new(enabled: bool, max_records: usize): ExecutionLog {
         return ExecutionLog {
-            records: Vec<TraceRecord>.new(),
+            records: CpVec<TraceRecord>.new(),
             enabled: enabled,
             max_records: max_records,
         };
@@ -160,8 +160,8 @@ pub struct ExecutionLog {
     }
 
     /// Formats the trace log into a compact byte buffer for diagnostic inspection.
-    pub fn formatSummary(): Vec<u8> {
-        let out = Vec<u8>.new();
+    pub fn formatSummary(): CpVec<u8> {
+        let out = CpVec<u8>.new();
         let i: usize = 0;
         while (i < _.records.len) {
             let rec = _.records.data[i];

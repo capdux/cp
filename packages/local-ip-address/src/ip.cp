@@ -177,7 +177,8 @@ pub struct Ipv6Addr {
     pub static fn parseHex32(hex: []const u8): Ipv6Addr? {
         if (hex.len != 32) return null;
         let out: [16]u8 = undefined;
-        for (i of 0..16) {
+        let i: usize = 0;
+        while (i < 16) : (i += 1) {
             let byte = std.fmt.parseInt(u8, hex[(i * 2)..(i * 2 + 2)], 16) catch return null;
             out[i] = byte;
         }
@@ -240,9 +241,10 @@ pub struct Ipv6Addr {
         let best_len: usize = 0;
         let cur_start: usize = 0;
         let cur_len: usize = 0;
-        for (i of 0..8) {
-            if (segs[i] == 0) {
-                if (cur_len == 0) cur_start = i;
+        let j: usize = 0;
+        while (j < 8) : (j += 1) {
+            if (segs[j] == 0) {
+                if (cur_len == 0) cur_start = j;
                 cur_len += 1;
                 if (cur_len > best_len) {
                     best_start = cur_start;

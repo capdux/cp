@@ -26,7 +26,7 @@ import {
     isJson5Identifier,
     isValidUnquotedKey,
     errorCodeMessage,
-} from "json5";
+} from "../../packages/json5/src/index";
 
 fn bytesEq(a: []const u8, b: []const u8): bool {
     if (a.len != b.len) return false;

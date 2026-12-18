@@ -82,7 +82,8 @@ test("is-what: primitives, numbers, and strings", () => {
     expect(isHexDecimal(JsValue.str("xyz"))).toBe(false);
     expect(isSymbol(JsValue.symbol("id"))).toBe(true);
     expect(isPrimitive(JsValue.str("a"))).toBe(true);
-    expect(isPrimitive(JsValue.plainObject(&[_]JsProp{}))).toBe(false);
+    const empty_p0: [0]JsProp = [];
+    expect(isPrimitive(JsValue.plainObject(&empty_p0))).toBe(false);
 });
 
 test("is-what: objects, collections, guards, and cap:json interop", () => {

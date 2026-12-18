@@ -2,7 +2,7 @@
 // 1:1 port of `multihash/src/multihash.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { encodeUleb128, decodeUleb128, uleb128Size } from "unsigned-varint";
 import { MultihashError, ErrorKind, VarintErrorKind } from "./error.cp";
 import { SliceReader, SliceWriter, VecWriter, IoError } from "./noStdIo.cp";
@@ -202,8 +202,8 @@ pub struct Multihash {
         return WriteResult { ok: true, written: code_len + size_len + dig.len, err: MultihashError.ok() };
     }
 
-    /// Writes the multihash into a growable `Vec<u8>`.
-    pub fn writeToVec(out: *Vec<u8>): usize {
+    /// Writes the multihash into a growable `CpVec<u8>`.
+    pub fn writeToVec(out: *CpVec<u8>): usize {
         let code_buf: [10]u8 = [0; 10];
         const code_len = encodeUleb128(_.code_val, &code_buf).?;
         let size_buf: [2]u8 = [0; 2];
@@ -217,19 +217,21 @@ pub struct Multihash {
         return code_len + size_len + dig.len;
     }
 
-    /// Returns a newly allocated `Vec<u8>` containing the encoded multihash bytes.
-    pub fn toBytes(): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    /// Returns a newly allocated `CpVec<u8>` containing the encoded multihash bytes.
+    pub fn toBytes(): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         * = _.writeToVec(&out);
         return out;
     }
 
     /// Returns a copy of this multihash truncated to at most `new_size` bytes.
     pub fn truncate(new_size: u8): Multihash {
-        let mh = _.*;
-        if (new_size < mh.size_val) {
-            mh.size_val = new_size;
-        }
+        let mh = Multihash {
+            code_val: _.code_val,
+            size_val: if (new_size < _.size_val) new_size else _.size_val,
+            cap_val: _.cap_val,
+            digest_buf: _.digest_buf,
+        };
         return mh;
     }
 
@@ -279,7 +281,7 @@ pub struct Multihash {
     }
 
     /// SCALE-codec encode: little-endian u64 `code`, 1-byte `size`, raw `digest` bytes.
-    pub fn encodeScale(out: *Vec<u8>) {
+    pub fn encodeScale(out: *CpVec<u8>) {
         let c = _.code_val;
         for (i of 0..8) {
             out.push((c & 0xFF) as u8);

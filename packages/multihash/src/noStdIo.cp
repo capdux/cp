@@ -1,7 +1,7 @@
 // Minimal `no_std` I/O reader/writer backfill for Multihash streaming.
 // 1:1 port of `multihash/src/no_std_io/{error,traits,impls}.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Categories of `no_std` I/O errors (`no_std_io::ErrorKind`).
 pub enum IoErrorKind {
@@ -137,11 +137,11 @@ pub struct SliceWriter {
     }
 }
 
-/// Appending writer backed by a growable `Vec<u8>` (`Vec<u8>` Write impl).
+/// Appending writer backed by a growable `CpVec<u8>` (`CpVec<u8>` Write impl).
 pub struct VecWriter {
-    pub out: *Vec<u8>;
+    pub out: *CpVec<u8>;
 
-    pub static fn new(out: *Vec<u8>): VecWriter {
+    pub static fn new(out: *CpVec<u8>): VecWriter {
         return VecWriter { out: out };
     }
 

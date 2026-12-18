@@ -18,7 +18,7 @@ pub struct LzmaEncoder {
     unpacked_size: CompressUnpackedSize,
 
     /// Writes the LZMA header to `stream` and initializes an `LzmaEncoder`.
-    pub static fn fromStream(stream: *ByteSink, options: *const CompressOptions) -> Error!LzmaEncoder {
+    pub static fn fromStream(stream: *ByteSink, options: *const CompressOptions) -> anyerror!LzmaEncoder {
         const dict_size: u32 = 0x0080_0000;
 
         // Properties byte: lc + 9 * (lp + 5 * pb)
@@ -50,7 +50,7 @@ pub struct LzmaEncoder {
     }
 
     /// Encodes all bytes from `input` and finalizes the LZMA stream.
-    pub fn process(*_, input: *ByteCursor) -> Error!void {
+    pub fn process(*_, input: *ByteCursor) -> anyerror!void {
         let prev_byte: u8 = 0;
         let out_len: usize = 0;
 
@@ -66,7 +66,7 @@ pub struct LzmaEncoder {
         try _.finish(out_len);
     }
 
-    fn finish(*_, input_len: usize) -> Error!void {
+    fn finish(*_, input_len: usize) -> anyerror!void {
         let write_eos = false;
         switch (_.unpacked_size) {
             .SkipWritingToHeader => {},
@@ -112,7 +112,7 @@ pub struct LzmaEncoder {
         try _.rangecoder.finish();
     }
 
-    fn encodeLiteral(*_, byte: u8, prev_byte: u8) -> Error!void {
+    fn encodeLiteral(*_, byte: u8, prev_byte: u8) -> anyerror!void {
         let result: usize = 1;
         const lit_state: usize = @as(usize, prev_byte) >> 5;
         let i: usize = 0;
@@ -128,7 +128,7 @@ pub struct LzmaEncoder {
 }
 
 /// Encodes `input` as an LZMA2 stream of uncompressed 64 KiB chunks terminated by `0x00`.
-pub fn encodeLzma2Stream(input: *ByteCursor, output: *ByteSink) -> Error!void {
+pub fn encodeLzma2Stream(input: *ByteCursor, output: *ByteSink) -> anyerror!void {
     const chunk_cap: usize = 0x10000;
     while (true) {
         const rem = input.remaining();

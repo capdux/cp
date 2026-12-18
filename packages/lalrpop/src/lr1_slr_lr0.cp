@@ -216,7 +216,9 @@ pub fn buildSlr1OrLr0StateMachine(
             let sym = NormSymbol.terminal(tid);
             let next = try computeLr0Goto(alloc, grammar, cores[s_idx], sym);
             if (next.len > 0) {
-                let target = try findOrAddLr0State(alloc, &cores, &states, &state_len, &cap, &next, num_t, num_nt, max_states);
+                let __pool = Lr0StateBuf { cores: cores, states: states, len: state_len, cap: cap };
+                let target = try findOrAddLr0State(alloc, &__pool, &next, num_t, num_nt, max_states);
+                cores = __pool.cores; states = __pool.states; state_len = __pool.len; cap = __pool.cap;
                 states[s_idx].actions[tid] = LRAction.shift(target);
             } else {
                 next.deinit(alloc);
@@ -229,7 +231,9 @@ pub fn buildSlr1OrLr0StateMachine(
             let sym = NormSymbol.nonterminal(nid);
             let next = try computeLr0Goto(alloc, grammar, cores[s_idx], sym);
             if (next.len > 0) {
-                let target = try findOrAddLr0State(alloc, &cores, &states, &state_len, &cap, &next, num_t, num_nt, max_states);
+                let __pool = Lr0StateBuf { cores: cores, states: states, len: state_len, cap: cap };
+                let target = try findOrAddLr0State(alloc, &__pool, &next, num_t, num_nt, max_states);
+                cores = __pool.cores; states = __pool.states; state_len = __pool.len; cap = __pool.cap;
                 states[s_idx].gotos[nid] = @intCast(target);
             } else {
                 next.deinit(alloc);
@@ -393,49 +397,53 @@ fn makeSlrEmptyState(
     return LRState { id: id, items: items, actions: actions, gotos: gotos };
 }
 
+struct Lr0StateBuf {
+    cores: [][]LR0Item,
+    states: []LRState,
+    len: usize,
+    cap: usize,
+}
+
 fn findOrAddLr0State(
     alloc: std.mem.Allocator,
-    cores: *[][]LR0Item,
-    states: *[]LRState,
-    state_len: *usize,
-    cap: *usize,
+    pool: *Lr0StateBuf,
     cand: *LR0SetBuilder,
     num_t: usize,
     num_nt: usize,
     max_states: usize,
 ): LalrpopError!usize {
     let i: usize = 0;
-    while (i < state_len.*) {
-        if (cand.eqSlice(cores.*[i])) {
+    while (i < pool.len) {
+        if (cand.eqSlice(pool.cores[i])) {
             cand.deinit(alloc);
             return i;
         }
         i += 1;
     }
-    if (state_len.* >= max_states) {
+    if (pool.len >= max_states) {
         cand.deinit(alloc);
         return LalrpopError.ConflictError;
     }
-    if (state_len.* >= cap.*) {
-        let new_cap = cap.* * 2;
+    if (pool.len >= pool.cap) {
+        let new_cap = pool.cap * 2;
         let nc = alloc.alloc([]LR0Item, new_cap) catch return LalrpopError.OutOfMemory;
         let ns = alloc.alloc(LRState, new_cap) catch return LalrpopError.OutOfMemory;
         let k: usize = 0;
-        while (k < state_len.*) {
-            nc[k] = cores.*[k];
-            ns[k] = states.*[k];
+        while (k < pool.len) {
+            nc[k] = pool.cores[k];
+            ns[k] = pool.states[k];
             k += 1;
         }
-        alloc.free(cores.*);
-        alloc.free(states.*);
-        cores.* = nc;
-        states.* = ns;
-        cap.* = new_cap;
+        alloc.free(pool.cores);
+        alloc.free(pool.states);
+        pool.cores = nc;
+        pool.states = ns;
+        pool.cap = new_cap;
     }
-    let id = state_len.*;
-    cores.*[id] = try cand.intoOwned(alloc);
-    states.*[id] = try makeSlrEmptyState(alloc, id, cores.*[id], num_t, num_nt);
-    state_len.* += 1;
+    let id = pool.len;
+    pool.cores[id] = try cand.intoOwned(alloc);
+    pool.states[id] = try makeSlrEmptyState(alloc, id, pool.cores[id], num_t, num_nt);
+    pool.len += 1;
     return id;
 }
 

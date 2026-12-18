@@ -1,7 +1,7 @@
 // konst/src/string.cp — Const string slicing, trimming, searching, splitting, char iterators, and concatenation.
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/string.rs`, `src/string/*`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering, eqBytes, cmpBytes } from "./ordering.cp";
 import { DecodedChar, decodeUtf8First, decodeUtf8Last, isCharBoundary } from "./chr.cp";
 
@@ -334,14 +334,14 @@ pub struct StrLines {
     }
 }
 
-pub fn concatStrs(parts: []const []const u8): Vec<u8> {
+pub fn concatStrs(parts: []const []const u8): CpVec<u8> {
     let total: usize = 0;
     let i: usize = 0;
     while (i < parts.len) {
         total += parts[i].len;
         i += 1;
     }
-    let out = Vec<u8>.withCapacity(total);
+    let out = CpVec<u8>.withCapacity(total);
     let j: usize = 0;
     while (j < parts.len) {
         const p = parts[j];
@@ -355,8 +355,8 @@ pub fn concatStrs(parts: []const []const u8): Vec<u8> {
     return out;
 }
 
-pub fn joinStrs(sep: []const u8, parts: []const []const u8): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn joinStrs(sep: []const u8, parts: []const []const u8): CpVec<u8> {
+    let out = CpVec<u8>.new();
     let i: usize = 0;
     while (i < parts.len) {
         if (i > 0) {
@@ -377,8 +377,8 @@ pub fn joinStrs(sep: []const u8, parts: []const []const u8): Vec<u8> {
     return out;
 }
 
-pub fn repeatStr(s: []const u8, count: usize): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len * count);
+pub fn repeatStr(s: []const u8, count: usize): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len * count);
     let i: usize = 0;
     while (i < count) {
         let k: usize = 0;

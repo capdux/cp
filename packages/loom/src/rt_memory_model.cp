@@ -1,7 +1,7 @@
 // packages/loom/src/rt_memory_model.cp — C11/C++11 coherence axioms (CoRR, CoWR, CoRW, CoWW) & SeqCst verifier
 // Ported from crates.io/loom@0.7.3 (memory-model coherence invariants in src/rt/atomic.rs & src/rt/synchronize.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VersionVec } from "./rt_vv.cp";
 import { Ordering } from "./rt_atomic.cp";
 
@@ -35,13 +35,13 @@ pub struct CoherenceEvent {
 
 /// Verifies C11 per-location coherence (CoRR, CoWR, CoRW, CoWW) across recorded execution events.
 pub struct CoherenceChecker {
-    pub events: Vec<CoherenceEvent>;
-    pub violations: Vec<AxiomViolation>;
+    pub events: CpVec<CoherenceEvent>;
+    pub violations: CpVec<AxiomViolation>;
 
     pub static fn new(): CoherenceChecker {
         return CoherenceChecker {
-            events: Vec<CoherenceEvent>.new(),
-            violations: Vec<AxiomViolation>.new(),
+            events: CpVec<CoherenceEvent>.new(),
+            violations: CpVec<AxiomViolation>.new(),
         };
     }
 

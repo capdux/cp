@@ -123,7 +123,7 @@ pub struct Jsep {
         return err;
     }
 
-    fn runHook(*_, name: []const u8, node: (*ast.Expr)?): ast.JsepError!(*ast.Expr)? {
+    fn runHook(*_, name: []const u8, node: (*ast.Expr)?): anyerror!(*ast.Expr)? {
         const cbs = _.config.hooks.getCallbacks(name);
         if (cbs.len == 0) return node;
         let env = cfg.HookEnv{
@@ -136,7 +136,7 @@ pub struct Jsep {
         return env.node;
     }
 
-    fn searchHook(*_, name: []const u8): ast.JsepError!(*ast.Expr)? {
+    fn searchHook(*_, name: []const u8): anyerror!(*ast.Expr)? {
         const cbs = _.config.hooks.getCallbacks(name);
         if (cbs.len == 0) return null;
         let env = cfg.HookEnv{
@@ -149,7 +149,7 @@ pub struct Jsep {
     }
 
     /// Advance `index` past all ASCII whitespace (`' '`, `'\t'`, `'\n'`, `'\r'`).
-    pub fn gobbleSpaces(*_): ast.JsepError!void {
+    pub fn gobbleSpaces(*_): anyerror!void {
         let ch = _.code();
         while (
             ch == ast.SPACE_CODE
@@ -164,7 +164,7 @@ pub struct Jsep {
     }
 
     /// Top-level parse method: parses all expressions and returns single or Compound node.
-    pub fn parse(*_): ast.JsepError!*ast.Expr {
+    pub fn parse(*_): anyerror!*ast.Expr {
         * = try _.runHook("before-all", null);
         const nodes = try _.gobbleExpressions(null);
 
@@ -183,7 +183,7 @@ pub struct Jsep {
 
     /// Parses zero or more expressions separated by `;`, `,`, or whitespace, optionally
     /// stopping when `until_code` is encountered.
-    pub fn gobbleExpressions(*_, until_code: u8?): ast.JsepError![]*ast.Expr {
+    pub fn gobbleExpressions(*_, until_code: u8?): anyerror![]*ast.Expr {
         let nodes: std.ArrayList(*ast.Expr) = .empty;
 
         while (_.index < _.expr.len) {
@@ -209,7 +209,7 @@ pub struct Jsep {
     }
 
     /// Main single-expression entry point (binary expression + ternary plugin + hooks).
-    pub fn gobbleExpression(*_): ast.JsepError!(*ast.Expr)? {
+    pub fn gobbleExpression(*_): anyerror!(*ast.Expr)? {
         let node = try _.searchHook("gobble-expression");
         if (node == null) {
             node = try _.gobbleBinaryExpression();
@@ -228,7 +228,7 @@ pub struct Jsep {
         return try _.runHook("after-expression", node);
     }
 
-    fn gobbleTernary(*_, test_node: *ast.Expr): ast.JsepError!*ast.Expr {
+    fn gobbleTernary(*_, test_node: *ast.Expr): anyerror!*ast.Expr {
         _.index += 1;
         const consequent_opt = try _.gobbleExpression();
         const consequent = consequent_opt ?? return _.fail(ast.JsepError.ExpectedExpression, "Expected expression");
@@ -268,7 +268,7 @@ pub struct Jsep {
     }
 
     /// Searches for the longest matching binary operator at the current position.
-    pub fn gobbleBinaryOp(*_): ast.JsepError!([]const u8)? {
+    pub fn gobbleBinaryOp(*_): anyerror!([]const u8)? {
         try _.gobbleSpaces();
         if (_.config.max_binop_len == 0 || _.index >= _.expr.len) {
             return null;
@@ -295,7 +295,7 @@ pub struct Jsep {
     }
 
     /// Parses a binary expression with full operator precedence and associativity.
-    pub fn gobbleBinaryExpression(*_): ast.JsepError!(*ast.Expr)? {
+    pub fn gobbleBinaryExpression(*_): anyerror!(*ast.Expr)? {
         const left_opt = try _.gobbleToken();
         const left = left_opt ?? return null;
 
@@ -377,7 +377,7 @@ pub struct Jsep {
     }
 
     /// Parses an individual token (literal, identifier, unary op, array, group) and its property chain.
-    pub fn gobbleToken(*_): ast.JsepError!(*ast.Expr)? {
+    pub fn gobbleToken(*_): anyerror!(*ast.Expr)? {
         try _.gobbleSpaces();
         if (hooked := try _.searchHook("gobble-token")) {
             return try _.runHook("after-token", hooked);
@@ -435,7 +435,7 @@ pub struct Jsep {
                         },
                     });
                 } else if (std.mem.eql(u8, name, _.config.this_str)) {
-                    node = try ast.allocExpr(_.arena, ast.Expr{ this_expr: {} });
+                    node = try ast.allocExpr(_.arena, ast.Expr.this_expr);
                 } else {
                     node = ident;
                 }
@@ -453,7 +453,7 @@ pub struct Jsep {
     }
 
     /// Parses member access (`.a`, `[b]`, `?.a`, `?.[b]`) and function calls (`(x)`, `?.(x)`).
-    pub fn gobbleTokenProperty(*_, start_node: *ast.Expr): ast.JsepError!*ast.Expr {
+    pub fn gobbleTokenProperty(*_, start_node: *ast.Expr): anyerror!*ast.Expr {
         let node = start_node;
         try _.gobbleSpaces();
 
@@ -532,7 +532,7 @@ pub struct Jsep {
     }
 
     /// Parses decimal, floating-point, and scientific-notation numeric literals (`12`, `3.4`, `.5`, `1e-3`).
-    pub fn gobbleNumericLiteral(*_): ast.JsepError!*ast.Expr {
+    pub fn gobbleNumericLiteral(*_): anyerror!*ast.Expr {
         const start = _.index;
 
         while (isDigit(_.code())) {
@@ -580,7 +580,7 @@ pub struct Jsep {
     }
 
     /// Parses single- or double-quoted string literals with standard escape sequences.
-    pub fn gobbleStringLiteral(*_): ast.JsepError!*ast.Expr {
+    pub fn gobbleStringLiteral(*_): anyerror!*ast.Expr {
         let buf: std.ArrayList(u8) = .empty;
         const start_index = _.index;
         const quote = _.expr[_.index];
@@ -626,7 +626,7 @@ pub struct Jsep {
     }
 
     /// Parses an identifier (`foo`, `_value`, `$x1`).
-    pub fn gobbleIdentifier(*_): ast.JsepError!*ast.Expr {
+    pub fn gobbleIdentifier(*_): anyerror!*ast.Expr {
         const start = _.index;
         const ch = _.code();
 
@@ -652,7 +652,7 @@ pub struct Jsep {
     }
 
     /// Parses comma-separated arguments for function calls `(...)` or array literals `[...]`.
-    pub fn gobbleArguments(*_, termination: u8): ast.JsepError![](*ast.Expr)? {
+    pub fn gobbleArguments(*_, termination: u8): anyerror![](*ast.Expr)? {
         let args: std.ArrayList((*ast.Expr)?) = .empty;
         let closed = false;
         let separator_count: usize = 0;
@@ -702,7 +702,7 @@ pub struct Jsep {
     }
 
     /// Parses a parenthesized expression or sequence `(a, b)`.
-    pub fn gobbleGroup(*_): ast.JsepError!(*ast.Expr)? {
+    pub fn gobbleGroup(*_): anyerror!(*ast.Expr)? {
         _.index += 1;
         const nodes = try _.gobbleExpressions(ast.CPAREN_CODE);
         if (_.code() == ast.CPAREN_CODE) {
@@ -721,7 +721,7 @@ pub struct Jsep {
     }
 
     /// Parses an array literal `[1, 2, 3]` (including sparse arrays `[1,,3]`).
-    pub fn gobbleArray(*_): ast.JsepError!*ast.Expr {
+    pub fn gobbleArray(*_): anyerror!*ast.Expr {
         _.index += 1;
         const elems = try _.gobbleArguments(ast.CBRACK_CODE);
         return try ast.allocExpr(_.arena, ast.Expr{
@@ -731,7 +731,7 @@ pub struct Jsep {
 }
 
 /// Parse an expression string using a custom `JsepConfig`.
-pub fn parseWithConfig(alloc: std.mem.Allocator, expr: []const u8, config: *const cfg.JsepConfig): ast.JsepError!ast.ParseResult {
+pub fn parseWithConfig(alloc: std.mem.Allocator, expr: []const u8, config: *const cfg.JsepConfig): anyerror!ast.ParseResult {
     let arena = std.heap.ArenaAllocator.init(alloc);
     errdefer arena.deinit();
     let parser = Jsep.init(arena.allocator(), expr, config);
@@ -743,7 +743,7 @@ pub fn parseWithConfig(alloc: std.mem.Allocator, expr: []const u8, config: *cons
 }
 
 /// Parse an expression string using the default JSEP 1.6.0 configuration.
-pub fn parse(alloc: std.mem.Allocator, expr: []const u8): ast.JsepError!ast.ParseResult {
+pub fn parse(alloc: std.mem.Allocator, expr: []const u8): anyerror!ast.ParseResult {
     let config = try cfg.JsepConfig.initDefault(alloc);
     defer config.deinit(alloc);
     return try parseWithConfig(alloc, expr, &config);

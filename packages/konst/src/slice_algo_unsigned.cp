@@ -1,7 +1,7 @@
 // konst/src/slice_algo_unsigned.cp — Advanced const slice algorithms: rchunks, split, rsplit, split_n, split_off, bounds, rotate, sort, unique (unsigned integers).
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/slice/slice_iter_methods.rs`, `src/slice/slice_is_sorted_methods.rs`, `src/slice/slice_split_off.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ==================== U8 (u8) Advanced Slice Algorithms ====================
 pub struct RChunksU8 {
@@ -190,8 +190,8 @@ pub fn slicePartitionPointU8(s: []const u8, pred: fn(u8): bool): usize {
     }
     return lo;
 }
-pub fn sliceRotateLeftCopyU8(s: []const u8, mid: usize): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn sliceRotateLeftCopyU8(s: []const u8, mid: usize): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     if (s.len == 0) { return out; }
     const k = mid % s.len;
     let i = k;
@@ -200,21 +200,21 @@ pub fn sliceRotateLeftCopyU8(s: []const u8, mid: usize): Vec<u8> {
     while (j < k) { out.push(s[j]); j += 1; }
     return out;
 }
-pub fn sliceRotateRightCopyU8(s: []const u8, k_raw: usize): Vec<u8> {
-    if (s.len == 0) { return Vec<u8>.new(); }
+pub fn sliceRotateRightCopyU8(s: []const u8, k_raw: usize): CpVec<u8> {
+    if (s.len == 0) { return CpVec<u8>.new(); }
     const k = k_raw % s.len;
     return sliceRotateLeftCopyU8(s, s.len - k);
 }
-pub fn sliceSortCopyU8(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn sliceSortCopyU8(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     let i: usize = 0;
     while (i < s.len) { out.push(s[i]); i += 1; }
     let k: usize = 1;
     while (k < out.len) {
-        const key = out.get(k);
+        const key = out.at(k);
         let j = k;
-        while (j > 0 && out.get(j - 1) > key) {
-            out.set(j, out.get(j - 1));
+        while (j > 0 && out.at(j - 1) > key) {
+            out.set(j, out.at(j - 1));
             j -= 1;
         }
         out.set(j, key);
@@ -222,14 +222,14 @@ pub fn sliceSortCopyU8(s: []const u8): Vec<u8> {
     }
     return out;
 }
-pub fn sliceUniqueCopyU8(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn sliceUniqueCopyU8(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.new();
     let i: usize = 0;
     while (i < s.len) {
         let found = false;
         let j: usize = 0;
         while (j < out.len) {
-            if (out.get(j) == s[i]) { found = true; break; }
+            if (out.at(j) == s[i]) { found = true; break; }
             j += 1;
         }
         if (!found) { out.push(s[i]); }
@@ -425,8 +425,8 @@ pub fn slicePartitionPointU16(s: []const u16, pred: fn(u16): bool): usize {
     }
     return lo;
 }
-pub fn sliceRotateLeftCopyU16(s: []const u16, mid: usize): Vec<u16> {
-    let out = Vec<u16>.withCapacity(s.len);
+pub fn sliceRotateLeftCopyU16(s: []const u16, mid: usize): CpVec<u16> {
+    let out = CpVec<u16>.withCapacity(s.len);
     if (s.len == 0) { return out; }
     const k = mid % s.len;
     let i = k;
@@ -435,21 +435,21 @@ pub fn sliceRotateLeftCopyU16(s: []const u16, mid: usize): Vec<u16> {
     while (j < k) { out.push(s[j]); j += 1; }
     return out;
 }
-pub fn sliceRotateRightCopyU16(s: []const u16, k_raw: usize): Vec<u16> {
-    if (s.len == 0) { return Vec<u16>.new(); }
+pub fn sliceRotateRightCopyU16(s: []const u16, k_raw: usize): CpVec<u16> {
+    if (s.len == 0) { return CpVec<u16>.new(); }
     const k = k_raw % s.len;
     return sliceRotateLeftCopyU16(s, s.len - k);
 }
-pub fn sliceSortCopyU16(s: []const u16): Vec<u16> {
-    let out = Vec<u16>.withCapacity(s.len);
+pub fn sliceSortCopyU16(s: []const u16): CpVec<u16> {
+    let out = CpVec<u16>.withCapacity(s.len);
     let i: usize = 0;
     while (i < s.len) { out.push(s[i]); i += 1; }
     let k: usize = 1;
     while (k < out.len) {
-        const key = out.get(k);
+        const key = out.at(k);
         let j = k;
-        while (j > 0 && out.get(j - 1) > key) {
-            out.set(j, out.get(j - 1));
+        while (j > 0 && out.at(j - 1) > key) {
+            out.set(j, out.at(j - 1));
             j -= 1;
         }
         out.set(j, key);
@@ -457,14 +457,14 @@ pub fn sliceSortCopyU16(s: []const u16): Vec<u16> {
     }
     return out;
 }
-pub fn sliceUniqueCopyU16(s: []const u16): Vec<u16> {
-    let out = Vec<u16>.new();
+pub fn sliceUniqueCopyU16(s: []const u16): CpVec<u16> {
+    let out = CpVec<u16>.new();
     let i: usize = 0;
     while (i < s.len) {
         let found = false;
         let j: usize = 0;
         while (j < out.len) {
-            if (out.get(j) == s[i]) { found = true; break; }
+            if (out.at(j) == s[i]) { found = true; break; }
             j += 1;
         }
         if (!found) { out.push(s[i]); }
@@ -660,8 +660,8 @@ pub fn slicePartitionPointU32(s: []const u32, pred: fn(u32): bool): usize {
     }
     return lo;
 }
-pub fn sliceRotateLeftCopyU32(s: []const u32, mid: usize): Vec<u32> {
-    let out = Vec<u32>.withCapacity(s.len);
+pub fn sliceRotateLeftCopyU32(s: []const u32, mid: usize): CpVec<u32> {
+    let out = CpVec<u32>.withCapacity(s.len);
     if (s.len == 0) { return out; }
     const k = mid % s.len;
     let i = k;
@@ -670,21 +670,21 @@ pub fn sliceRotateLeftCopyU32(s: []const u32, mid: usize): Vec<u32> {
     while (j < k) { out.push(s[j]); j += 1; }
     return out;
 }
-pub fn sliceRotateRightCopyU32(s: []const u32, k_raw: usize): Vec<u32> {
-    if (s.len == 0) { return Vec<u32>.new(); }
+pub fn sliceRotateRightCopyU32(s: []const u32, k_raw: usize): CpVec<u32> {
+    if (s.len == 0) { return CpVec<u32>.new(); }
     const k = k_raw % s.len;
     return sliceRotateLeftCopyU32(s, s.len - k);
 }
-pub fn sliceSortCopyU32(s: []const u32): Vec<u32> {
-    let out = Vec<u32>.withCapacity(s.len);
+pub fn sliceSortCopyU32(s: []const u32): CpVec<u32> {
+    let out = CpVec<u32>.withCapacity(s.len);
     let i: usize = 0;
     while (i < s.len) { out.push(s[i]); i += 1; }
     let k: usize = 1;
     while (k < out.len) {
-        const key = out.get(k);
+        const key = out.at(k);
         let j = k;
-        while (j > 0 && out.get(j - 1) > key) {
-            out.set(j, out.get(j - 1));
+        while (j > 0 && out.at(j - 1) > key) {
+            out.set(j, out.at(j - 1));
             j -= 1;
         }
         out.set(j, key);
@@ -692,14 +692,14 @@ pub fn sliceSortCopyU32(s: []const u32): Vec<u32> {
     }
     return out;
 }
-pub fn sliceUniqueCopyU32(s: []const u32): Vec<u32> {
-    let out = Vec<u32>.new();
+pub fn sliceUniqueCopyU32(s: []const u32): CpVec<u32> {
+    let out = CpVec<u32>.new();
     let i: usize = 0;
     while (i < s.len) {
         let found = false;
         let j: usize = 0;
         while (j < out.len) {
-            if (out.get(j) == s[i]) { found = true; break; }
+            if (out.at(j) == s[i]) { found = true; break; }
             j += 1;
         }
         if (!found) { out.push(s[i]); }
@@ -895,8 +895,8 @@ pub fn slicePartitionPointU64(s: []const u64, pred: fn(u64): bool): usize {
     }
     return lo;
 }
-pub fn sliceRotateLeftCopyU64(s: []const u64, mid: usize): Vec<u64> {
-    let out = Vec<u64>.withCapacity(s.len);
+pub fn sliceRotateLeftCopyU64(s: []const u64, mid: usize): CpVec<u64> {
+    let out = CpVec<u64>.withCapacity(s.len);
     if (s.len == 0) { return out; }
     const k = mid % s.len;
     let i = k;
@@ -905,21 +905,21 @@ pub fn sliceRotateLeftCopyU64(s: []const u64, mid: usize): Vec<u64> {
     while (j < k) { out.push(s[j]); j += 1; }
     return out;
 }
-pub fn sliceRotateRightCopyU64(s: []const u64, k_raw: usize): Vec<u64> {
-    if (s.len == 0) { return Vec<u64>.new(); }
+pub fn sliceRotateRightCopyU64(s: []const u64, k_raw: usize): CpVec<u64> {
+    if (s.len == 0) { return CpVec<u64>.new(); }
     const k = k_raw % s.len;
     return sliceRotateLeftCopyU64(s, s.len - k);
 }
-pub fn sliceSortCopyU64(s: []const u64): Vec<u64> {
-    let out = Vec<u64>.withCapacity(s.len);
+pub fn sliceSortCopyU64(s: []const u64): CpVec<u64> {
+    let out = CpVec<u64>.withCapacity(s.len);
     let i: usize = 0;
     while (i < s.len) { out.push(s[i]); i += 1; }
     let k: usize = 1;
     while (k < out.len) {
-        const key = out.get(k);
+        const key = out.at(k);
         let j = k;
-        while (j > 0 && out.get(j - 1) > key) {
-            out.set(j, out.get(j - 1));
+        while (j > 0 && out.at(j - 1) > key) {
+            out.set(j, out.at(j - 1));
             j -= 1;
         }
         out.set(j, key);
@@ -927,14 +927,14 @@ pub fn sliceSortCopyU64(s: []const u64): Vec<u64> {
     }
     return out;
 }
-pub fn sliceUniqueCopyU64(s: []const u64): Vec<u64> {
-    let out = Vec<u64>.new();
+pub fn sliceUniqueCopyU64(s: []const u64): CpVec<u64> {
+    let out = CpVec<u64>.new();
     let i: usize = 0;
     while (i < s.len) {
         let found = false;
         let j: usize = 0;
         while (j < out.len) {
-            if (out.get(j) == s[i]) { found = true; break; }
+            if (out.at(j) == s[i]) { found = true; break; }
             j += 1;
         }
         if (!found) { out.push(s[i]); }
@@ -1130,8 +1130,8 @@ pub fn slicePartitionPointUsize(s: []const usize, pred: fn(usize): bool): usize 
     }
     return lo;
 }
-pub fn sliceRotateLeftCopyUsize(s: []const usize, mid: usize): Vec<usize> {
-    let out = Vec<usize>.withCapacity(s.len);
+pub fn sliceRotateLeftCopyUsize(s: []const usize, mid: usize): CpVec<usize> {
+    let out = CpVec<usize>.withCapacity(s.len);
     if (s.len == 0) { return out; }
     const k = mid % s.len;
     let i = k;
@@ -1140,21 +1140,21 @@ pub fn sliceRotateLeftCopyUsize(s: []const usize, mid: usize): Vec<usize> {
     while (j < k) { out.push(s[j]); j += 1; }
     return out;
 }
-pub fn sliceRotateRightCopyUsize(s: []const usize, k_raw: usize): Vec<usize> {
-    if (s.len == 0) { return Vec<usize>.new(); }
+pub fn sliceRotateRightCopyUsize(s: []const usize, k_raw: usize): CpVec<usize> {
+    if (s.len == 0) { return CpVec<usize>.new(); }
     const k = k_raw % s.len;
     return sliceRotateLeftCopyUsize(s, s.len - k);
 }
-pub fn sliceSortCopyUsize(s: []const usize): Vec<usize> {
-    let out = Vec<usize>.withCapacity(s.len);
+pub fn sliceSortCopyUsize(s: []const usize): CpVec<usize> {
+    let out = CpVec<usize>.withCapacity(s.len);
     let i: usize = 0;
     while (i < s.len) { out.push(s[i]); i += 1; }
     let k: usize = 1;
     while (k < out.len) {
-        const key = out.get(k);
+        const key = out.at(k);
         let j = k;
-        while (j > 0 && out.get(j - 1) > key) {
-            out.set(j, out.get(j - 1));
+        while (j > 0 && out.at(j - 1) > key) {
+            out.set(j, out.at(j - 1));
             j -= 1;
         }
         out.set(j, key);
@@ -1162,14 +1162,14 @@ pub fn sliceSortCopyUsize(s: []const usize): Vec<usize> {
     }
     return out;
 }
-pub fn sliceUniqueCopyUsize(s: []const usize): Vec<usize> {
-    let out = Vec<usize>.new();
+pub fn sliceUniqueCopyUsize(s: []const usize): CpVec<usize> {
+    let out = CpVec<usize>.new();
     let i: usize = 0;
     while (i < s.len) {
         let found = false;
         let j: usize = 0;
         while (j < out.len) {
-            if (out.get(j) == s[i]) { found = true; break; }
+            if (out.at(j) == s[i]) { found = true; break; }
             j += 1;
         }
         if (!found) { out.push(s[i]); }

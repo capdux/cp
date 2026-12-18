@@ -614,7 +614,8 @@ pub struct Lexer {
         const first_line: usize = if (tok.line > num_around) tok.line - num_around else 1;
         const last_line: usize = tok.line + num_around;
         let digits_buf: [32]u8 = undefined;
-        const last_digits = (std.fmt.bufPrint(&digits_buf, "{d}", .{last_line}) catch "1").len;
+        const last_digits_s: []const u8 = std.fmt.bufPrint(&digits_buf, "{d}", .{last_line}) catch "1";
+        const last_digits = last_digits_s.len;
 
         const all_lines = try lastNLines(allocator, _.buffer, (_.line - tok.line) + num_around + 1);
         defer allocator.free(all_lines);
@@ -626,10 +627,11 @@ pub struct Lexer {
         defer allocator.free(hdr);
         try out.appendSlice(allocator, hdr);
 
-        for (i of 0..show_count) {
+        let i: usize = 0;
+        while (i < show_count) : (i += 1) {
             const line_no = first_line + i;
             let num_buf: [32]u8 = undefined;
-            const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{line_no}) catch "0";
+            const num_str: []const u8 = std.fmt.bufPrint(&num_buf, "{d}", .{line_no}) catch "0";
             const padded = try padLeft(allocator, num_str, last_digits);
             defer allocator.free(padded);
             if (i > 0) try out.append(allocator, '\n');

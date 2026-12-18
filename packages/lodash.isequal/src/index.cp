@@ -152,7 +152,7 @@ pub fn isEqualUnordered(alloc: std.mem.Allocator, value: *const JsValue, other: 
 
 /// Collects all own enumerable string keys of an object into a newly allocated slice.
 pub fn keys(alloc: std.mem.Allocator, value: *const JsValue): EqualError![][]const u8 {
-    let out: std.ArrayListUnmanaged([]const u8) = .{};
+    let out: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer out.deinit(alloc);
     switch (value.*) {
         .object_val => |obj| {
@@ -169,7 +169,7 @@ pub fn keys(alloc: std.mem.Allocator, value: *const JsValue): EqualError![][]con
 
 /// Collects all own enumerable symbol IDs of an object into a newly allocated slice.
 pub fn getSymbols(alloc: std.mem.Allocator, value: *const JsValue): EqualError![]u64 {
-    let out: std.ArrayListUnmanaged(u64) = .{};
+    let out: std.ArrayListUnmanaged(u64) = .empty;
     errdefer out.deinit(alloc);
     switch (value.*) {
         .object_val => |obj| {
@@ -186,7 +186,7 @@ pub fn getSymbols(alloc: std.mem.Allocator, value: *const JsValue): EqualError![
 
 /// Converts a `JsValue` of kind `.map_val` into a slice of key-value entry pointers.
 pub fn mapToArray(alloc: std.mem.Allocator, value: *const JsValue): EqualError![]JsMapEntry {
-    let out: std.ArrayListUnmanaged(JsMapEntry) = .{};
+    let out: std.ArrayListUnmanaged(JsMapEntry) = .empty;
     errdefer out.deinit(alloc);
     switch (value.*) {
         .map_val => |entries| {
@@ -201,7 +201,7 @@ pub fn mapToArray(alloc: std.mem.Allocator, value: *const JsValue): EqualError![
 
 /// Converts a `JsValue` of kind `.set_val` into a slice of element pointers.
 pub fn setToArray(alloc: std.mem.Allocator, value: *const JsValue): EqualError![]*const JsValue {
-    let out: std.ArrayListUnmanaged(*const JsValue) = .{};
+    let out: std.ArrayListUnmanaged(*const JsValue) = .empty;
     errdefer out.deinit(alloc);
     switch (value.*) {
         .set_val => |items| {

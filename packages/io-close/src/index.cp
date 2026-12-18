@@ -279,7 +279,7 @@ pub struct SinkCloser {
 pub const fs = struct {
     /// Write `contents` as the entire contents of the file at `path`, using
     /// `ClosableFile.close()` so any error returned by `close(2)` is surfaced.
-    pub fn write(path: []const u8, contents: []const u8): !void {
+    pub static fn write(path: []const u8, contents: []const u8): !void {
         let f = try ClosableFile.create(path);
         f.writeAll(contents) catch |write_err| {
             f.close() catch {};

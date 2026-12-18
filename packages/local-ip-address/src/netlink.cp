@@ -188,7 +188,7 @@ pub fn parseNetlinkLinksBuf(alloc: std.mem.Allocator, buf: []const u8, out: *std
                 if (rta_len < 4 || attr_off + rta_len > msg_end) break;
                 if (rta_type == IFLA_IFNAME && rta_len > 4) {
                     let raw = buf[(attr_off + 4)..(attr_off + rta_len)];
-                    let trimmed = std.mem.trimRight(u8, raw, "\x00");
+                    let trimmed = std.mem.trimEnd(u8, raw, "\x00");
                     let name_copy = alloc.dupe(u8, trimmed) catch return error.OutOfMemory;
                     out.append(alloc, LinkEntry {
                         if_index: @intCast(info.ifi_index),
@@ -261,7 +261,7 @@ pub fn parseNetlinkAddrsBuf(
                     } else if (rta_type == IFA_BROADCAST && msg.ifa_family == AF_INET_VAL && payload.len >= 4) {
                         bcast_opt = IpAddr { .V4 = Ipv4Addr.fromBeBytes([payload[0], payload[1], payload[2], payload[3]]) };
                     } else if (rta_type == IFA_LABEL && payload.len > 0) {
-                        label_slice = std.mem.trimRight(u8, payload, "\x00");
+                        label_slice = std.mem.trimEnd(u8, payload, "\x00");
                     }
 
                     let step = nlAlign(rta_len);
@@ -350,16 +350,17 @@ pub fn parseNetlinkRoutePrefSrc(buf: []const u8, family: u8): IpAddr? {
 
 fn openNetlinkRouteSocket(): LocalIpError!std.posix.fd_t {
     if (@import("builtin").os.tag != .linux) return error.PlatformNotSupported;
-    let fd = std.posix.socket(std.os.linux.AF.NETLINK, std.os.linux.SOCK.RAW | std.os.linux.SOCK.CLOEXEC, std.os.linux.NETLINK.ROUTE) catch return error.StrategyError;
+    let fd = std.c.socket(std.os.linux.AF.NETLINK, std.os.linux.SOCK.RAW | std.os.linux.SOCK.CLOEXEC, std.os.linux.NETLINK.ROUTE);
+    if (fd < 0) return error.StrategyError;
     let sa: std.os.linux.sockaddr.nl = undefined;
     sa.family = std.os.linux.AF.NETLINK;
     sa.pid = 0;
     sa.groups = 0;
     unsafe {
-        std.posix.bind(fd, @ptrCast(&sa), @sizeOf(std.os.linux.sockaddr.nl)) catch {
-            std.posix.close(fd);
+        if (std.c.bind(fd, @ptrCast(&sa), @sizeOf(std.os.linux.sockaddr.nl)) != 0) {
+            * = std.c.close(fd);
             return error.StrategyError;
-        };
+        }
     }
     return fd;
 }
@@ -367,7 +368,7 @@ fn openNetlinkRouteSocket(): LocalIpError!std.posix.fd_t {
 /// Query all Linux network interfaces (`AF_INET` and `AF_INET6`) via RTNETLINK `RTM_GETLINK` + `RTM_GETADDR`.
 pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetIfaList {
     let fd = try openNetlinkRouteSocket();
-    defer std.posix.close(fd);
+    defer { * = std.c.close(fd); }
 
     // 1. Dump links (RTM_GETLINK) to map if_index -> interface name & flags
     let link_req: [32]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -378,7 +379,7 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
         nlmsg_seq: 1,
         nlmsg_pid: 0,
     });
-    * = std.posix.send(fd, &link_req, 0) catch return error.StrategyError;
+    if (std.c.send(fd, &link_req, link_req.len, 0) < 0) return error.StrategyError;
 
     let links = std.ArrayList(LinkEntry).empty;
     defer {
@@ -388,7 +389,9 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
 
     let recv_buf: [16384]u8 = undefined;
     while (true) {
-        let n = std.posix.recv(fd, &recv_buf, 0) catch return error.StrategyError;
+        let nr = std.c.recv(fd, &recv_buf, recv_buf.len, 0);
+        if (nr < 0) return error.StrategyError;
+        let n: usize = @intCast(nr);
         if (n == 0) break;
         let done = try parseNetlinkLinksBuf(alloc, recv_buf[0..n], &links);
         if (done) break;
@@ -404,7 +407,7 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
         nlmsg_pid: 0,
     });
     addr_req[16] = AF_UNSPEC_VAL;
-    * = std.posix.send(fd, &addr_req, 0) catch return error.StrategyError;
+    if (std.c.send(fd, &addr_req, addr_req.len, 0) < 0) return error.StrategyError;
 
     let ifas = std.ArrayList(NetIfa).empty;
     errdefer {
@@ -413,7 +416,9 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
     }
 
     while (true) {
-        let n = std.posix.recv(fd, &recv_buf, 0) catch return error.StrategyError;
+        let nr = std.c.recv(fd, &recv_buf, recv_buf.len, 0);
+        if (nr < 0) return error.StrategyError;
+        let n: usize = @intCast(nr);
         if (n == 0) break;
         let done = try parseNetlinkAddrsBuf(alloc, recv_buf[0..n], links.items, &ifas);
         if (done) break;
@@ -427,7 +432,7 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
 /// (`192.0.2.0` for IPv4 or `2001:db8::` for IPv6), matching upstream `local_ip_impl_route`.
 pub fn netlinkRouteLocalIp(family: u8): LocalIpError!IpAddr {
     let fd = try openNetlinkRouteSocket();
-    defer std.posix.close(fd);
+    defer { * = std.c.close(fd); }
 
     let req_buf: [64]u8 = undefined;
     for (i of 0..64) { req_buf[i] = 0; }
@@ -471,9 +476,11 @@ pub fn netlinkRouteLocalIp(family: u8): LocalIpError!IpAddr {
         return error.StrategyError;
     }
 
-    * = std.posix.send(fd, req_buf[0..total_len], 0) catch return error.StrategyError;
+    if (std.c.send(fd, &req_buf, total_len, 0) < 0) return error.StrategyError;
     let recv_buf: [4096]u8 = undefined;
-    let n = std.posix.recv(fd, &recv_buf, 0) catch return error.StrategyError;
+    let nr = std.c.recv(fd, &recv_buf, recv_buf.len, 0);
+    if (nr < 0) return error.StrategyError;
+    let n: usize = @intCast(nr);
     if (ip := parseNetlinkRoutePrefSrc(recv_buf[0..n], family)) {
         return ip;
     }

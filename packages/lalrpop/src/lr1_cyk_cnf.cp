@@ -82,10 +82,10 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
     let tid: usize = 0;
     while (tid < num_t) {
         if (!grammar.terminals[tid].is_eof) {
-            try pushTermRule(alloc, &term_buf, &term_len, &term_cap, CnfTerminalRule {
+            { let __tb = TermRuleBuf { buf: term_buf, len: term_len, cap: term_cap }; try pushTermRule(alloc, &__tb, CnfTerminalRule {
                 lhs: orig_nt + tid,
                 terminal: tid,
-            });
+            }); term_buf = __tb.buf; term_len = __tb.len; term_cap = __tb.cap; }
         }
         tid += 1;
     }
@@ -107,10 +107,10 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
         }
         if (p.rhs.len == 1) {
             if (p.rhs[0].isTerminal()) {
-                try pushTermRule(alloc, &term_buf, &term_len, &term_cap, CnfTerminalRule {
+                { let __tb = TermRuleBuf { buf: term_buf, len: term_len, cap: term_cap }; try pushTermRule(alloc, &__tb, CnfTerminalRule {
                     lhs: p.lhs,
                     terminal: p.rhs[0].id,
-                });
+                }); term_buf = __tb.buf; term_len = __tb.len; term_cap = __tb.cap; }
             } else {
                 if (unit_len < unit_cap) {
                     unit_from[unit_len] = p.lhs;
@@ -136,19 +136,19 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
         while (idx + 2 < sym_nts.len) {
             let fresh = next_nt;
             next_nt += 1;
-            try pushBinRule(alloc, &bin_buf, &bin_len, &bin_cap, CnfBinaryRule {
+            { let __bb = BinRuleBuf { buf: bin_buf, len: bin_len, cap: bin_cap }; try pushBinRule(alloc, &__bb, CnfBinaryRule {
                 lhs: cur_lhs,
                 left: sym_nts[idx],
                 right: fresh,
-            });
+            }); bin_buf = __bb.buf; bin_len = __bb.len; bin_cap = __bb.cap; }
             cur_lhs = fresh;
             idx += 1;
         }
-        try pushBinRule(alloc, &bin_buf, &bin_len, &bin_cap, CnfBinaryRule {
+        { let __bb = BinRuleBuf { buf: bin_buf, len: bin_len, cap: bin_cap }; try pushBinRule(alloc, &__bb, CnfBinaryRule {
             lhs: cur_lhs,
             left: sym_nts[sym_nts.len - 2],
             right: sym_nts[sym_nts.len - 1],
-        });
+        }); bin_buf = __bb.buf; bin_len = __bb.len; bin_cap = __bb.cap; }
         alloc.free(sym_nts);
         p_idx += 1;
     }
@@ -170,7 +170,7 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
                 if (term_buf[ti].lhs == b) {
                     let cand = CnfTerminalRule { lhs: a, terminal: term_buf[ti].terminal };
                     if (!hasTermRule(term_buf[0..term_len], cand)) {
-                        try pushTermRule(alloc, &term_buf, &term_len, &term_cap, cand);
+                        { let __tb = TermRuleBuf { buf: term_buf, len: term_len, cap: term_cap }; try pushTermRule(alloc, &__tb, cand); term_buf = __tb.buf; term_len = __tb.len; term_cap = __tb.cap; }
                         changed = true;
                     }
                 }
@@ -183,7 +183,7 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
                 if (bin_buf[bi].lhs == b) {
                     let cand = CnfBinaryRule { lhs: a, left: bin_buf[bi].left, right: bin_buf[bi].right };
                     if (!hasBinRule(bin_buf[0..bin_len], cand)) {
-                        try pushBinRule(alloc, &bin_buf, &bin_len, &bin_cap, cand);
+                        { let __bb = BinRuleBuf { buf: bin_buf, len: bin_len, cap: bin_cap }; try pushBinRule(alloc, &__bb, cand); bin_buf = __bb.buf; bin_len = __bb.len; bin_cap = __bb.cap; }
                         changed = true;
                     }
                 }
@@ -221,36 +221,39 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
     };
 }
 
-fn pushBinRule(alloc: std.mem.Allocator, buf: *[]CnfBinaryRule, len: *usize, cap: *usize, r: CnfBinaryRule): LalrpopError!void {
-    if (len.* >= cap.*) {
-        let next = alloc.alloc(CnfBinaryRule, cap.* * 2) catch return LalrpopError.OutOfMemory;
+struct BinRuleBuf { buf: []CnfBinaryRule, len: usize, cap: usize }
+struct TermRuleBuf { buf: []CnfTerminalRule, len: usize, cap: usize }
+
+fn pushBinRule(alloc: std.mem.Allocator, bb: *BinRuleBuf, r: CnfBinaryRule): LalrpopError!void {
+    if (bb.len >= bb.cap) {
+        let next = alloc.alloc(CnfBinaryRule, bb.cap * 2) catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
-        while (i < len.*) {
-            next[i] = buf.*[i];
+        while (i < bb.len) {
+            next[i] = bb.buf[i];
             i += 1;
         }
-        alloc.free(buf.*);
-        buf.* = next;
-        cap.* *= 2;
+        alloc.free(bb.buf);
+        bb.buf = next;
+        bb.cap *= 2;
     }
-    buf.*[len.*] = r;
-    len.* += 1;
+    bb.buf[bb.len] = r;
+    bb.len += 1;
 }
 
-fn pushTermRule(alloc: std.mem.Allocator, buf: *[]CnfTerminalRule, len: *usize, cap: *usize, r: CnfTerminalRule): LalrpopError!void {
-    if (len.* >= cap.*) {
-        let next = alloc.alloc(CnfTerminalRule, cap.* * 2) catch return LalrpopError.OutOfMemory;
+fn pushTermRule(alloc: std.mem.Allocator, tb: *TermRuleBuf, r: CnfTerminalRule): LalrpopError!void {
+    if (tb.len >= tb.cap) {
+        let next = alloc.alloc(CnfTerminalRule, tb.cap * 2) catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
-        while (i < len.*) {
-            next[i] = buf.*[i];
+        while (i < tb.len) {
+            next[i] = tb.buf[i];
             i += 1;
         }
-        alloc.free(buf.*);
-        buf.* = next;
-        cap.* *= 2;
+        alloc.free(tb.buf);
+        tb.buf = next;
+        tb.cap *= 2;
     }
-    buf.*[len.*] = r;
-    len.* += 1;
+    tb.buf[tb.len] = r;
+    tb.len += 1;
 }
 
 fn hasTermRule(slice: []const CnfTerminalRule, r: CnfTerminalRule): bool {

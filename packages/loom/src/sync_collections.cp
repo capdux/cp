@@ -1,7 +1,7 @@
 // packages/loom/src/sync_collections.cp — Loom-tracked Once, TreiberStack, BoundedRingQueue, and RwTable
 // Built on loom's C11 atomics, LoomMutex, LoomRwLock, and UnsafeCell race detection
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution } from "./rt_execution.cp";
 import { AtomicUsize, AtomicBool } from "./sync_atomic.cp";
@@ -81,7 +81,7 @@ pub struct TreiberNode {
 /// Lock-free Treiber stack operating under loom's C11 atomic CAS history.
 /// Uses a tagged head index `(version << 16) | index` to prevent ABA hazards.
 pub struct TreiberStack {
-    pub nodes: Vec<TreiberNode>;
+    pub nodes: CpVec<TreiberNode>;
     pub head_tagged: AtomicUsize;
     pub push_count: usize;
     pub pop_count: usize;
@@ -89,7 +89,7 @@ pub struct TreiberStack {
     pub static fn new(exec: *Execution): TreiberStack {
         // 0xFFFF sentinel indicates empty stack
         return TreiberStack {
-            nodes: Vec<TreiberNode>.new(),
+            nodes: CpVec<TreiberNode>.new(),
             head_tagged: AtomicUsize.new(exec, 0xFFFF),
             push_count: 0,
             pop_count: 0,
@@ -158,7 +158,7 @@ pub struct TreiberStack {
 
 /// Loom-tracked bounded SPSC/MPMC ring buffer using Acquire/Release head & tail indices.
 pub struct BoundedRingQueue {
-    pub slots: Vec<i64>;
+    pub slots: CpVec<i64>;
     pub capacity: usize;
     pub head: AtomicUsize;
     pub tail: AtomicUsize;
@@ -166,7 +166,7 @@ pub struct BoundedRingQueue {
     pub static fn new(exec: *Execution, capacity: usize): BoundedRingQueue {
         let cap = capacity;
         if (cap < 2) { cap = 2; }
-        let slots = Vec<i64>.new();
+        let slots = CpVec<i64>.new();
         let i: usize = 0;
         while (i < cap) {
             slots.push(0);
@@ -233,12 +233,12 @@ pub struct RwTableEntry {
 /// Concurrent key-value table synchronized by `loom::sync::LoomRwLock`.
 pub struct RwTable {
     pub lock: LoomRwLock;
-    pub entries: Vec<RwTableEntry>;
+    pub entries: CpVec<RwTableEntry>;
 
     pub static fn new(exec: *Execution): RwTable {
         return RwTable {
             lock: LoomRwLock.new(exec, 0),
-            entries: Vec<RwTableEntry>.new(),
+            entries: CpVec<RwTableEntry>.new(),
         };
     }
 

@@ -199,7 +199,7 @@ test("lalrpop: Regex Algebra, EBNF/Macro expansion, Multi-Target Codegen, AST ro
     expect(findSymbolDefinition(&ast, "Factor") != null).toBe(true);
 
     // Batch compiler & CLI parser
-    let batch_in = [
+    const batch_in: [2]BatchGrammarInput = [
         BatchGrammarInput { name: "calc", source: GRAMMAR_CALCULATOR },
         BatchGrammarInput { name: "sexpr", source: GRAMMAR_SEXPR },
     ];

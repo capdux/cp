@@ -204,7 +204,7 @@ fn stringifyNumber(allocator: std.mem.Allocator, f: f64, json5: bool): ![]u8 {
     return try std.fmt.allocPrint(allocator, "{d}", .{f});
 }
 
-fn stringifyNode(allocator: std.mem.Allocator, val: std.json.Value, options: StringifyOptions, lvl: usize): std.mem.Allocator.Error![]u8 {
+fn stringifyNode(allocator: std.mem.Allocator, val: std.json.Value, options: StringifyOptions, lvl: usize): anyerror![]u8 {
     const json5 = options.mode == .json5;
     switch (val) {
         .null => return try allocator.dupe(u8, "null"),
@@ -226,7 +226,7 @@ fn joinContainer(
     total_len: usize,
     options: StringifyOptions,
     lvl: usize,
-): std.mem.Allocator.Error![]u8 {
+): anyerror![]u8 {
     const has_indent = if (ind := options.indent) ind.len > 0 else false;
     const ind_len: usize = if (ind := options.indent) ind.len else 0;
     const eff_len: usize = if (total_len >= 2) total_len - 2 else 0;
@@ -264,7 +264,7 @@ fn joinContainer(
     return try out.toOwnedSlice(allocator);
 }
 
-fn stringifyArray(allocator: std.mem.Allocator, arr: std.json.Array, options: StringifyOptions, lvl: usize): std.mem.Allocator.Error![]u8 {
+fn stringifyArray(allocator: std.mem.Allocator, arr: std.json.Array, options: StringifyOptions, lvl: usize): anyerror![]u8 {
     let parts = std.ArrayList([]u8).empty;
     defer {
         for (p of parts.items) allocator.free(p);
@@ -283,7 +283,7 @@ fn stringifyArray(allocator: std.mem.Allocator, arr: std.json.Array, options: St
     return try joinContainer(allocator, '[', ']', &parts, total_len, options, lvl);
 }
 
-fn stringifyObject(allocator: std.mem.Allocator, obj: std.json.ObjectMap, options: StringifyOptions, lvl: usize): std.mem.Allocator.Error![]u8 {
+fn stringifyObject(allocator: std.mem.Allocator, obj: std.json.ObjectMap, options: StringifyOptions, lvl: usize): anyerror![]u8 {
     let keys = std.ArrayList(string).empty;
     defer keys.deinit(allocator);
 

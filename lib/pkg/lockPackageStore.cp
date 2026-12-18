@@ -49,7 +49,7 @@ pub err LockPackageStoreError {
 const LS_FNV1A_OFFSET: u64 = 14695981039346656037;
 const LS_FNV1A_PRIME: u64 = 1099511628211;
 const LS_HEADER_BYTES: usize = 24;
-const LS_RECORD_WIRE_BYTES: usize = 56;
+const LS_RECORD_WIRE_BYTES: usize = 60;
 const LS_TRAILER_BYTES: usize = 4;
 
 fn lsBytesEql(a: []const u8, b: []const u8): bool {
@@ -95,14 +95,14 @@ pub fn computeLockStoreCrc32(data: []const u8): u32 {
     return ~crc;
 }
 
-fn lsWriteU16Le(out: []u8, pos: *usize, v: u16)! {
+fn lsWriteU16Le(out: []u8, pos: *usize, v: u16): LockPackageStoreError!void {
     if (2 > out.len - pos.*) return err.BufferTooSmall;
     out[pos.*] = @as(u8, @truncate(v));
     out[pos.* + 1] = @as(u8, @truncate(v >> 8));
     pos.* += 2;
 }
 
-fn lsWriteU32Le(out: []u8, pos: *usize, v: u32)! {
+fn lsWriteU32Le(out: []u8, pos: *usize, v: u32): LockPackageStoreError!void {
     if (4 > out.len - pos.*) return err.BufferTooSmall;
     out[pos.*] = @as(u8, @truncate(v));
     out[pos.* + 1] = @as(u8, @truncate(v >> 8));
@@ -111,7 +111,7 @@ fn lsWriteU32Le(out: []u8, pos: *usize, v: u32)! {
     pos.* += 4;
 }
 
-fn lsWriteU64Le(out: []u8, pos: *usize, v: u64)! {
+fn lsWriteU64Le(out: []u8, pos: *usize, v: u64): LockPackageStoreError!void {
     if (8 > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < 8) {
@@ -318,7 +318,7 @@ pub struct LockPackageStore {
         };
     }
 
-    fn insertHashBucket(*_, name_hash: u64, pkg_id: u32)! {
+    fn insertHashBucket(*_, name_hash: u64, pkg_id: u32): LockPackageStoreError!void {
         const cap = _.hash_buckets.len;
         if (cap == 0) return err.HashTableFull;
         let slot: usize = @as(usize, @intCast(name_hash % @as(u64, cap)));
@@ -401,7 +401,7 @@ pub struct LockPackageStore {
 
     /// Appends additional dependency edge IDs to an existing package record (useful
     /// when resolving cyclic or forward-referenced package graphs).
-    fn setPackageDeps(*_, pkg_id: u32, dep_ids: []const u32)! {
+    fn setPackageDeps(*_, pkg_id: u32, dep_ids: []const u32): LockPackageStoreError!void {
         const idx: usize = @as(usize, pkg_id);
         if (idx >= _.record_count) return err.InvalidPackageId;
         if (dep_ids.len > _.dep_edges.len - _.edge_count) return err.SliceCapacityExceeded;

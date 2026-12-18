@@ -52,7 +52,7 @@ pub struct FormatOptions {
     }
 
     /// Validates whether a parsed `Placeholder` is permitted under these options.
-    pub fn checkPlaceholder(ph: Placeholder, detail_out: (*ErrorDetail)?): InterpolatorError!void {
+    pub fn checkPlaceholder(ph: Placeholder, detail_out: (*ErrorDetail)?): anyerror!void {
         if (!_.allow_fill and ph.spec.fill != null) {
             const pe = ParseError.unsupportedFill(ph.start_idx);
             recordDetail(detail_out, ErrorDetail { .parse = pe });
@@ -157,7 +157,7 @@ pub fn validateFormatString(
     fmt_str: []const u8,
     options: FormatOptions,
     detail_out: (*ErrorDetail)?,
-): InterpolatorError!void {
+): anyerror!void {
     let parser = FormatParser.init(fmt_str);
     parser.allow_fill = options.allow_fill;
     while (!parser.isEof()) {

@@ -34,7 +34,7 @@ test("1. js-cookie — percent-encoding, cookie name escaping, and defaultConver
     // '(' -> %28, ')' -> %29, space -> %20, '#' preserved, '=' -> %3D
     expect(std.mem.eql(u8, enc_name, "a%28b%29%20#c%3Dd")).toBe(true);
 
-    const enc_val = try defaultConverterWrite(allocator, "a=1&b=2; c/d:e@f");
+    const enc_val = try defaultConverterWrite(allocator, "a=1&b=2; c/d:e@f", "");
     defer allocator.free(enc_val);
     // ';', ' ' encoded; '=', '&', '/', ':', '@' preserved
     expect(std.mem.eql(u8, enc_val, "a=1&b=2%3B%20c/d:e@f")).toBe(true);

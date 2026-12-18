@@ -31,10 +31,10 @@ test("multiaddr: parse, binary roundtrip, push, pop, and iterate", () => {
     expect(ma.eql(ma2)).toBe(true);
 
     // Push & pop
-    try ma.push(alloc, Protocol{ .QuicV1 = {} });
+    try ma.push(alloc, Protocol.QuicV1);
     expect(ma.protocolCount()).toBe(4);
     const popped = ma.pop() ?? unreachable;
-    expect(protocolEql(popped, Protocol{ .QuicV1 = {} })).toBe(true);
+    expect(protocolEql(popped, Protocol.QuicV1)).toBe(true);
     expect(ma.protocolCount()).toBe(3);
 });
 

@@ -99,7 +99,7 @@ pub struct Parser {
                 return 0;
             },
             .colon => {
-                if (left.kind == .name || left.kind == .string_value || left.kind == .number_tok ||
+                if (left.kind == .name || left.kind == .string_value || left.kind == .number_lit ||
                     left.kind == .variadic || left.kind == .optional) {
                     return precVal(.key_value);
                 }
@@ -282,13 +282,13 @@ pub struct Parser {
                 let endPos = nameTok.end;
                 if (_.match(.kw_extends)) {
                     const c = try _.parseType(precVal(.all));
-                    constraint = c;
                     endPos = c.end;
+                    constraint = c;
                 }
                 if (_.match(.equals)) {
                     const d = try _.parseType(precVal(.all));
-                    defaultVal = d;
                     endPos = d.end;
+                    defaultVal = d;
                 }
                 const tp = try _.pool.create(AstNode{
                     kind: .type_parameter,
@@ -381,13 +381,13 @@ pub struct Parser {
         let endPos = closeTok.end;
         if (_.match(.colon)) {
             const r = try _.parseType(precVal(.function));
-            retType = r;
             endPos = r.end;
+            retType = r;
         } else if (_.config.allowArrowFunction && _.match(.arrow)) {
             const r = try _.parseType(precVal(.all));
+            endPos = r.end;
             retType = r;
             isArrow = true;
-            endPos = r.end;
         }
 
         return try _.pool.create(AstNode{
@@ -455,8 +455,8 @@ pub struct Parser {
             let endPos = rp.end;
             if (_.match(.colon)) {
                 const r = try _.parseType(precVal(.all));
-                ret = r;
                 endPos = r.end;
+                ret = r;
             }
             return try _.pool.create(AstNode{
                 kind: .constructor_signature,
@@ -487,8 +487,8 @@ pub struct Parser {
             let endPos = rp.end;
             if (_.match(.colon)) {
                 const r = try _.parseType(precVal(.all));
-                ret = r;
                 endPos = r.end;
+                ret = r;
             }
             return try _.pool.create(AstNode{
                 kind: .call_signature,
@@ -515,8 +515,8 @@ pub struct Parser {
             let endPos = _.current().start;
             if (_.match(.colon)) {
                 const v = try _.parseType(precVal(.all));
-                valType = v;
                 endPos = v.end;
+                valType = v;
             }
             return try _.pool.create(AstNode{
                 kind: .object_square_bracket_property,
@@ -563,8 +563,8 @@ pub struct Parser {
             let endPos = rp.end;
             if (_.match(.colon)) {
                 const r = try _.parseType(precVal(.all));
-                ret = r;
                 endPos = r.end;
+                ret = r;
             }
             return try _.pool.create(AstNode{
                 kind: .method_signature,
@@ -583,8 +583,8 @@ pub struct Parser {
         let endPos = keyTok.end;
         if (_.match(.colon)) {
             const val = try _.parseType(precVal(.all));
-            rightNode = val;
             endPos = val.end;
+            rightNode = val;
         }
         return try _.pool.create(AstNode{
             kind: .object_field,
@@ -858,9 +858,9 @@ pub struct Parser {
             },
             .kw_extends => {
                 * = _.consume();
-                const extType = try _.parseType(precVal(.conditional));
+                const extType = try _.parseType(precVal(.nullable));
                 * = try _.expect(.question);
-                const trueT = try _.parseType(precVal(.all));
+                const trueT = try _.parseType(precVal(.key_value));
                 * = try _.expect(.colon);
                 const falseT = try _.parseType(precVal(.all));
                 return try _.pool.create(AstNode{

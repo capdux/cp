@@ -31,10 +31,10 @@ pub trait Endian {
     }
 }
 pub trait WriteEndian {
-    fn writeExact(*_, bytes: []const u8): ! EndianError;
+    fn writeExact(*_, bytes: []const u8): EndianError!void;
 }
 pub trait ReadEndian {
-    fn readExact(*_, dst: []u8): ! EndianError;
+    fn readExact(*_, dst: []u8): EndianError!void;
 }
 pub fn swapBytesU8(v: u8): u8 { return v; }
 pub fn swapBytesI8(v: i8): i8 { return v; }
@@ -238,7 +238,7 @@ pub struct EndianReader implements ReadEndian {
     pub static fn init(data: []const u8): EndianReader { return EndianReader { data: data, pos: 0 }; }
     pub fn remaining(): usize { if (_.pos >= _.data.len) return 0; return _.data.len - _.pos; }
     pub fn remainingSlice(): []const u8 { if (_.pos >= _.data.len) return _.data[_.data.len.._.data.len]; return _.data[_.pos.._.data.len]; }
-    pub fn readExact(*_, dst: []u8): ! EndianError {
+    pub fn readExact(*_, dst: []u8): EndianError!void {
         if (_.pos + dst.len > _.data.len) { return EndianError.UnexpectedEof; }
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.data[_.pos + i]; i += 1; }
@@ -313,52 +313,52 @@ pub struct EndianReader implements ReadEndian {
     pub fn readF64Le(*_): f64 ! EndianError { const bits = _.readU64Le()?; return @bitCast(bits); }
     pub fn readF64Be(*_): f64 ! EndianError { const bits = _.readU64Be()?; return @bitCast(bits); }
     pub fn readF64Ne(*_): f64 ! EndianError { const bits = _.readU64Ne()?; return @bitCast(bits); }
-    pub fn readSliceU8(*_, dst: []u8): ! EndianError { _.readExact(dst)?; }
-    pub fn readSliceU16Le(*_, dst: []u16): ! EndianError {
+    pub fn readSliceU8(*_, dst: []u8): EndianError!void { _.readExact(dst)?; }
+    pub fn readSliceU16Le(*_, dst: []u16): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readU16Le()?; i += 1; }
     }
-    pub fn readSliceU16Be(*_, dst: []u16): ! EndianError {
+    pub fn readSliceU16Be(*_, dst: []u16): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readU16Be()?; i += 1; }
     }
-    pub fn readSliceU32Le(*_, dst: []u32): ! EndianError {
+    pub fn readSliceU32Le(*_, dst: []u32): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readU32Le()?; i += 1; }
     }
-    pub fn readSliceU32Be(*_, dst: []u32): ! EndianError {
+    pub fn readSliceU32Be(*_, dst: []u32): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readU32Be()?; i += 1; }
     }
-    pub fn readSliceU64Le(*_, dst: []u64): ! EndianError {
+    pub fn readSliceU64Le(*_, dst: []u64): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readU64Le()?; i += 1; }
     }
-    pub fn readSliceU64Be(*_, dst: []u64): ! EndianError {
+    pub fn readSliceU64Be(*_, dst: []u64): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readU64Be()?; i += 1; }
     }
-    pub fn readSliceI32Le(*_, dst: []i32): ! EndianError {
+    pub fn readSliceI32Le(*_, dst: []i32): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readI32Le()?; i += 1; }
     }
-    pub fn readSliceI32Be(*_, dst: []i32): ! EndianError {
+    pub fn readSliceI32Be(*_, dst: []i32): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readI32Be()?; i += 1; }
     }
-    pub fn readSliceF32Le(*_, dst: []f32): ! EndianError {
+    pub fn readSliceF32Le(*_, dst: []f32): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readF32Le()?; i += 1; }
     }
-    pub fn readSliceF32Be(*_, dst: []f32): ! EndianError {
+    pub fn readSliceF32Be(*_, dst: []f32): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readF32Be()?; i += 1; }
     }
-    pub fn readSliceF64Le(*_, dst: []f64): ! EndianError {
+    pub fn readSliceF64Le(*_, dst: []f64): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readF64Le()?; i += 1; }
     }
-    pub fn readSliceF64Be(*_, dst: []f64): ! EndianError {
+    pub fn readSliceF64Be(*_, dst: []f64): EndianError!void {
         let i: usize = 0;
         while (i < dst.len) { dst[i] = _.readF64Be()?; i += 1; }
     }
@@ -370,94 +370,94 @@ pub struct EndianWriter implements WriteEndian {
     pub fn written(): []const u8 { return _.buf[0.._.pos]; }
     pub fn remaining(): usize { if (_.pos >= _.buf.len) return 0; return _.buf.len - _.pos; }
     pub fn reset(*_) { _.pos = 0; }
-    pub fn writeExact(*_, bytes: []const u8): ! EndianError {
+    pub fn writeExact(*_, bytes: []const u8): EndianError!void {
         if (_.pos + bytes.len > _.buf.len) { return EndianError.BufferTooSmall; }
         let i: usize = 0;
         while (i < bytes.len) { _.buf[_.pos + i] = bytes[i]; i += 1; }
         _.pos += bytes.len;
     }
-    pub fn writeU8(*_, v: u8): ! EndianError {
+    pub fn writeU8(*_, v: u8): EndianError!void {
         if (_.pos + 1 > _.buf.len) return EndianError.BufferTooSmall;
         _.buf[_.pos] = v;
         _.pos += 1;
     }
-    pub fn writeI8(*_, v: i8): ! EndianError { const b: u8 = @bitCast(v); _.writeU8(b)?; }
-    pub fn writeU16Le(*_, v: u16): ! EndianError { const bytes = u16ToLeBytes(v); _.writeExact(bytes[0..2])?; }
-    pub fn writeU16Be(*_, v: u16): ! EndianError { const bytes = u16ToBeBytes(v); _.writeExact(bytes[0..2])?; }
-    pub fn writeU16Ne(*_, v: u16): ! EndianError { if (isLittleEndian()) { _.writeU16Le(v)?; } else { _.writeU16Be(v)?; } }
-    pub fn writeI16Le(*_, v: i16): ! EndianError { const bits: u16 = @bitCast(v); _.writeU16Le(bits)?; }
-    pub fn writeI16Be(*_, v: i16): ! EndianError { const bits: u16 = @bitCast(v); _.writeU16Be(bits)?; }
-    pub fn writeI16Ne(*_, v: i16): ! EndianError { const bits: u16 = @bitCast(v); _.writeU16Ne(bits)?; }
-    pub fn writeU32Le(*_, v: u32): ! EndianError { const bytes = u32ToLeBytes(v); _.writeExact(bytes[0..4])?; }
-    pub fn writeU32Be(*_, v: u32): ! EndianError { const bytes = u32ToBeBytes(v); _.writeExact(bytes[0..4])?; }
-    pub fn writeU32Ne(*_, v: u32): ! EndianError { if (isLittleEndian()) { _.writeU32Le(v)?; } else { _.writeU32Be(v)?; } }
-    pub fn writeI32Le(*_, v: i32): ! EndianError { const bits: u32 = @bitCast(v); _.writeU32Le(bits)?; }
-    pub fn writeI32Be(*_, v: i32): ! EndianError { const bits: u32 = @bitCast(v); _.writeU32Be(bits)?; }
-    pub fn writeI32Ne(*_, v: i32): ! EndianError { const bits: u32 = @bitCast(v); _.writeU32Ne(bits)?; }
-    pub fn writeU64Le(*_, v: u64): ! EndianError { const bytes = u64ToLeBytes(v); _.writeExact(bytes[0..8])?; }
-    pub fn writeU64Be(*_, v: u64): ! EndianError { const bytes = u64ToBeBytes(v); _.writeExact(bytes[0..8])?; }
-    pub fn writeU64Ne(*_, v: u64): ! EndianError { if (isLittleEndian()) { _.writeU64Le(v)?; } else { _.writeU64Be(v)?; } }
-    pub fn writeI64Le(*_, v: i64): ! EndianError { const bits: u64 = @bitCast(v); _.writeU64Le(bits)?; }
-    pub fn writeI64Be(*_, v: i64): ! EndianError { const bits: u64 = @bitCast(v); _.writeU64Be(bits)?; }
-    pub fn writeI64Ne(*_, v: i64): ! EndianError { const bits: u64 = @bitCast(v); _.writeU64Ne(bits)?; }
-    pub fn writeU128Le(*_, v: u128): ! EndianError { const bytes = u128ToLeBytes(v); _.writeExact(bytes[0..16])?; }
-    pub fn writeU128Be(*_, v: u128): ! EndianError { const bytes = u128ToBeBytes(v); _.writeExact(bytes[0..16])?; }
-    pub fn writeU128Ne(*_, v: u128): ! EndianError { if (isLittleEndian()) { _.writeU128Le(v)?; } else { _.writeU128Be(v)?; } }
-    pub fn writeI128Le(*_, v: i128): ! EndianError { const bits: u128 = @bitCast(v); _.writeU128Le(bits)?; }
-    pub fn writeI128Be(*_, v: i128): ! EndianError { const bits: u128 = @bitCast(v); _.writeU128Be(bits)?; }
-    pub fn writeI128Ne(*_, v: i128): ! EndianError { const bits: u128 = @bitCast(v); _.writeU128Ne(bits)?; }
-    pub fn writeF32Le(*_, v: f32): ! EndianError { const bits: u32 = @bitCast(v); _.writeU32Le(bits)?; }
-    pub fn writeF32Be(*_, v: f32): ! EndianError { const bits: u32 = @bitCast(v); _.writeU32Be(bits)?; }
-    pub fn writeF32Ne(*_, v: f32): ! EndianError { const bits: u32 = @bitCast(v); _.writeU32Ne(bits)?; }
-    pub fn writeF64Le(*_, v: f64): ! EndianError { const bits: u64 = @bitCast(v); _.writeU64Le(bits)?; }
-    pub fn writeF64Be(*_, v: f64): ! EndianError { const bits: u64 = @bitCast(v); _.writeU64Be(bits)?; }
-    pub fn writeF64Ne(*_, v: f64): ! EndianError { const bits: u64 = @bitCast(v); _.writeU64Ne(bits)?; }
-    pub fn writeSliceU8(*_, src: []const u8): ! EndianError { _.writeExact(src)?; }
-    pub fn writeSliceU16Le(*_, src: []const u16): ! EndianError {
+    pub fn writeI8(*_, v: i8): EndianError!void { const b: u8 = @bitCast(v); _.writeU8(b)?; }
+    pub fn writeU16Le(*_, v: u16): EndianError!void { const bytes = u16ToLeBytes(v); _.writeExact(bytes[0..2])?; }
+    pub fn writeU16Be(*_, v: u16): EndianError!void { const bytes = u16ToBeBytes(v); _.writeExact(bytes[0..2])?; }
+    pub fn writeU16Ne(*_, v: u16): EndianError!void { if (isLittleEndian()) { _.writeU16Le(v)?; } else { _.writeU16Be(v)?; } }
+    pub fn writeI16Le(*_, v: i16): EndianError!void { const bits: u16 = @bitCast(v); _.writeU16Le(bits)?; }
+    pub fn writeI16Be(*_, v: i16): EndianError!void { const bits: u16 = @bitCast(v); _.writeU16Be(bits)?; }
+    pub fn writeI16Ne(*_, v: i16): EndianError!void { const bits: u16 = @bitCast(v); _.writeU16Ne(bits)?; }
+    pub fn writeU32Le(*_, v: u32): EndianError!void { const bytes = u32ToLeBytes(v); _.writeExact(bytes[0..4])?; }
+    pub fn writeU32Be(*_, v: u32): EndianError!void { const bytes = u32ToBeBytes(v); _.writeExact(bytes[0..4])?; }
+    pub fn writeU32Ne(*_, v: u32): EndianError!void { if (isLittleEndian()) { _.writeU32Le(v)?; } else { _.writeU32Be(v)?; } }
+    pub fn writeI32Le(*_, v: i32): EndianError!void { const bits: u32 = @bitCast(v); _.writeU32Le(bits)?; }
+    pub fn writeI32Be(*_, v: i32): EndianError!void { const bits: u32 = @bitCast(v); _.writeU32Be(bits)?; }
+    pub fn writeI32Ne(*_, v: i32): EndianError!void { const bits: u32 = @bitCast(v); _.writeU32Ne(bits)?; }
+    pub fn writeU64Le(*_, v: u64): EndianError!void { const bytes = u64ToLeBytes(v); _.writeExact(bytes[0..8])?; }
+    pub fn writeU64Be(*_, v: u64): EndianError!void { const bytes = u64ToBeBytes(v); _.writeExact(bytes[0..8])?; }
+    pub fn writeU64Ne(*_, v: u64): EndianError!void { if (isLittleEndian()) { _.writeU64Le(v)?; } else { _.writeU64Be(v)?; } }
+    pub fn writeI64Le(*_, v: i64): EndianError!void { const bits: u64 = @bitCast(v); _.writeU64Le(bits)?; }
+    pub fn writeI64Be(*_, v: i64): EndianError!void { const bits: u64 = @bitCast(v); _.writeU64Be(bits)?; }
+    pub fn writeI64Ne(*_, v: i64): EndianError!void { const bits: u64 = @bitCast(v); _.writeU64Ne(bits)?; }
+    pub fn writeU128Le(*_, v: u128): EndianError!void { const bytes = u128ToLeBytes(v); _.writeExact(bytes[0..16])?; }
+    pub fn writeU128Be(*_, v: u128): EndianError!void { const bytes = u128ToBeBytes(v); _.writeExact(bytes[0..16])?; }
+    pub fn writeU128Ne(*_, v: u128): EndianError!void { if (isLittleEndian()) { _.writeU128Le(v)?; } else { _.writeU128Be(v)?; } }
+    pub fn writeI128Le(*_, v: i128): EndianError!void { const bits: u128 = @bitCast(v); _.writeU128Le(bits)?; }
+    pub fn writeI128Be(*_, v: i128): EndianError!void { const bits: u128 = @bitCast(v); _.writeU128Be(bits)?; }
+    pub fn writeI128Ne(*_, v: i128): EndianError!void { const bits: u128 = @bitCast(v); _.writeU128Ne(bits)?; }
+    pub fn writeF32Le(*_, v: f32): EndianError!void { const bits: u32 = @bitCast(v); _.writeU32Le(bits)?; }
+    pub fn writeF32Be(*_, v: f32): EndianError!void { const bits: u32 = @bitCast(v); _.writeU32Be(bits)?; }
+    pub fn writeF32Ne(*_, v: f32): EndianError!void { const bits: u32 = @bitCast(v); _.writeU32Ne(bits)?; }
+    pub fn writeF64Le(*_, v: f64): EndianError!void { const bits: u64 = @bitCast(v); _.writeU64Le(bits)?; }
+    pub fn writeF64Be(*_, v: f64): EndianError!void { const bits: u64 = @bitCast(v); _.writeU64Be(bits)?; }
+    pub fn writeF64Ne(*_, v: f64): EndianError!void { const bits: u64 = @bitCast(v); _.writeU64Ne(bits)?; }
+    pub fn writeSliceU8(*_, src: []const u8): EndianError!void { _.writeExact(src)?; }
+    pub fn writeSliceU16Le(*_, src: []const u16): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeU16Le(src[i])?; i += 1; }
     }
-    pub fn writeSliceU16Be(*_, src: []const u16): ! EndianError {
+    pub fn writeSliceU16Be(*_, src: []const u16): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeU16Be(src[i])?; i += 1; }
     }
-    pub fn writeSliceU32Le(*_, src: []const u32): ! EndianError {
+    pub fn writeSliceU32Le(*_, src: []const u32): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeU32Le(src[i])?; i += 1; }
     }
-    pub fn writeSliceU32Be(*_, src: []const u32): ! EndianError {
+    pub fn writeSliceU32Be(*_, src: []const u32): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeU32Be(src[i])?; i += 1; }
     }
-    pub fn writeSliceU64Le(*_, src: []const u64): ! EndianError {
+    pub fn writeSliceU64Le(*_, src: []const u64): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeU64Le(src[i])?; i += 1; }
     }
-    pub fn writeSliceU64Be(*_, src: []const u64): ! EndianError {
+    pub fn writeSliceU64Be(*_, src: []const u64): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeU64Be(src[i])?; i += 1; }
     }
-    pub fn writeSliceI32Le(*_, src: []const i32): ! EndianError {
+    pub fn writeSliceI32Le(*_, src: []const i32): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeI32Le(src[i])?; i += 1; }
     }
-    pub fn writeSliceI32Be(*_, src: []const i32): ! EndianError {
+    pub fn writeSliceI32Be(*_, src: []const i32): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeI32Be(src[i])?; i += 1; }
     }
-    pub fn writeSliceF32Le(*_, src: []const f32): ! EndianError {
+    pub fn writeSliceF32Le(*_, src: []const f32): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeF32Le(src[i])?; i += 1; }
     }
-    pub fn writeSliceF32Be(*_, src: []const f32): ! EndianError {
+    pub fn writeSliceF32Be(*_, src: []const f32): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeF32Be(src[i])?; i += 1; }
     }
-    pub fn writeSliceF64Le(*_, src: []const f64): ! EndianError {
+    pub fn writeSliceF64Le(*_, src: []const f64): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeF64Le(src[i])?; i += 1; }
     }
-    pub fn writeSliceF64Be(*_, src: []const f64): ! EndianError {
+    pub fn writeSliceF64Be(*_, src: []const f64): EndianError!void {
         let i: usize = 0;
         while (i < src.len) { _.writeF64Be(src[i])?; i += 1; }
     }

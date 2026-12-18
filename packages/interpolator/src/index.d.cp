@@ -43,7 +43,7 @@ export class ParseError {
     fn formatMessage(allocator: std.mem.Allocator): ![]u8;
 }
 
-export union ErrorDetail {
+export union(enum) ErrorDetail {
     missing_trait_impl: struct {
         trait: Trait,
         index: usize,
@@ -67,7 +67,7 @@ export union ErrorDetail {
 }
 
 export fn recordDetail(slot: (&mut ErrorDetail)?, detail: ErrorDetail);
-export union Formattable {
+export union(enum) Formattable {
     str: &[]u8,
     display_only: &[]u8,
     debug_only: &[]u8,
@@ -136,7 +136,7 @@ export enum Sign {
     none
 }
 
-export union Count {
+export union(enum) Count {
     none: void,
     literal: usize,
     param: &[]u8,
@@ -160,7 +160,7 @@ export class IterSpec {
     join_str: (&[]u8)?,
 }
 
-export union TraitSpec {
+export union(enum) TraitSpec {
     display: void,
     question: void,
     lower_hex_question: void,
@@ -189,7 +189,7 @@ export class FormatSpec {
     fn default(start_idx: usize): FormatSpec;
 }
 
-export union FormatSegment {
+export union(enum) FormatSegment {
     literal: &[]u8,
     placeholder: Placeholder,
 }

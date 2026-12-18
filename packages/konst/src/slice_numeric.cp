@@ -1,7 +1,7 @@
 // konst/src/slice_numeric.cp — Const slice operations for numeric types (eq, cmp, sort check, binary search, split, strip, sum, min/max).
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/slice/*`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering } from "./ordering.cp";
 
 // --- []const u8 const slice methods ---
@@ -118,8 +118,8 @@ pub fn sliceMaxU8(s: []const u8): u8? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyU8(s: []const u8): Vec<u8> {
-    let out = Vec<u8>.withCapacity(s.len);
+pub fn sliceReverseCopyU8(s: []const u8): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -239,8 +239,8 @@ pub fn sliceMaxU16(s: []const u16): u16? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyU16(s: []const u16): Vec<u16> {
-    let out = Vec<u16>.withCapacity(s.len);
+pub fn sliceReverseCopyU16(s: []const u16): CpVec<u16> {
+    let out = CpVec<u16>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -360,8 +360,8 @@ pub fn sliceMaxU32(s: []const u32): u32? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyU32(s: []const u32): Vec<u32> {
-    let out = Vec<u32>.withCapacity(s.len);
+pub fn sliceReverseCopyU32(s: []const u32): CpVec<u32> {
+    let out = CpVec<u32>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -481,8 +481,8 @@ pub fn sliceMaxU64(s: []const u64): u64? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyU64(s: []const u64): Vec<u64> {
-    let out = Vec<u64>.withCapacity(s.len);
+pub fn sliceReverseCopyU64(s: []const u64): CpVec<u64> {
+    let out = CpVec<u64>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -602,8 +602,8 @@ pub fn sliceMaxUsize(s: []const usize): usize? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyUsize(s: []const usize): Vec<usize> {
-    let out = Vec<usize>.withCapacity(s.len);
+pub fn sliceReverseCopyUsize(s: []const usize): CpVec<usize> {
+    let out = CpVec<usize>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -723,8 +723,8 @@ pub fn sliceMaxI8(s: []const i8): i8? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyI8(s: []const i8): Vec<i8> {
-    let out = Vec<i8>.withCapacity(s.len);
+pub fn sliceReverseCopyI8(s: []const i8): CpVec<i8> {
+    let out = CpVec<i8>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -844,8 +844,8 @@ pub fn sliceMaxI16(s: []const i16): i16? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyI16(s: []const i16): Vec<i16> {
-    let out = Vec<i16>.withCapacity(s.len);
+pub fn sliceReverseCopyI16(s: []const i16): CpVec<i16> {
+    let out = CpVec<i16>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -965,8 +965,8 @@ pub fn sliceMaxI32(s: []const i32): i32? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyI32(s: []const i32): Vec<i32> {
-    let out = Vec<i32>.withCapacity(s.len);
+pub fn sliceReverseCopyI32(s: []const i32): CpVec<i32> {
+    let out = CpVec<i32>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -1086,8 +1086,8 @@ pub fn sliceMaxI64(s: []const i64): i64? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyI64(s: []const i64): Vec<i64> {
-    let out = Vec<i64>.withCapacity(s.len);
+pub fn sliceReverseCopyI64(s: []const i64): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;
@@ -1207,8 +1207,8 @@ pub fn sliceMaxIsize(s: []const isize): isize? {
     while (i < s.len) { if (s[i] > m) { m = s[i]; } i += 1; }
     return m;
 }
-pub fn sliceReverseCopyIsize(s: []const isize): Vec<isize> {
-    let out = Vec<isize>.withCapacity(s.len);
+pub fn sliceReverseCopyIsize(s: []const isize): CpVec<isize> {
+    let out = CpVec<isize>.withCapacity(s.len);
     let i = s.len;
     while (i > 0) { i -= 1; out.push(s[i]); }
     return out;

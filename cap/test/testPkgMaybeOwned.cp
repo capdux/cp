@@ -60,7 +60,7 @@ test("maybe-owned: MaybeOwnedMut mutates borrowed source in-place", () => {
 
     // Transitive addAssign mutates source in-place
     const delta = MaybeOwnedMut<i32>.owned(5);
-    addAssignMaybeOwnedMut(&m, delta);
+    addAssignMaybeOwnedMut(i32, &m, delta);
     expect(source == 30).toBe(true);
 
     // makeOwned detaches from source
@@ -77,14 +77,14 @@ test("maybe-owned: transitive operators and serde helpers", () => {
     let ma = MaybeOwned<i32>.fromRef(&a);
     const mb = MaybeOwned<i32>.fromRef(&b);
 
-    expect(addMaybeOwned(ma, mb) == 15).toBe(true);
-    expect(subMaybeOwned(ma, mb) == 9).toBe(true);
-    expect(mulMaybeOwned(ma, mb) == 36).toBe(true);
-    expect(negMaybeOwned(ma) == -12).toBe(true);
+    expect(addMaybeOwned(i32, ma, mb) == 15).toBe(true);
+    expect(subMaybeOwned(i32, ma, mb) == 9).toBe(true);
+    expect(mulMaybeOwned(i32, ma, mb) == 36).toBe(true);
+    expect(negMaybeOwned(i32, ma) == -12).toBe(true);
     expect(notMaybeOwnedBool(MaybeOwned<bool>.owned(true)) == false).toBe(true);
 
     // addAssign on MaybeOwned promotes borrowed -> owned
-    addAssignMaybeOwned(&ma, mb);
+    addAssignMaybeOwned(i32, &ma, mb);
     expect(ma.isOwned()).toBe(true);
     expect(ma.get() == 15).toBe(true);
     expect(a == 12).toBe(true);
@@ -92,7 +92,7 @@ test("maybe-owned: transitive operators and serde helpers", () => {
     // Bitwise xor assign on MaybeOwnedMut
     let bits: u32 = 0b1010;
     let mbits = MaybeOwnedMut<u32>.borrowed(&bits);
-    bitxorAssignMaybeOwnedMut(&mbits, MaybeOwnedMut<u32>.owned(0b1100));
+    bitxorAssignMaybeOwnedMut(u32, &mbits, MaybeOwnedMut<u32>.owned(0b1100));
     expect(bits == 0b0110).toBe(true);
 
     // Serde helpers

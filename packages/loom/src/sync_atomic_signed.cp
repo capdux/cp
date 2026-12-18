@@ -47,37 +47,37 @@ pub struct AtomicIsize {
     }
 
     pub fn fetchAdd(exec: *Execution, delta: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev +% delta, order);
         return prev;
     }
 
     pub fn fetchSub(exec: *Execution, delta: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev -% delta, order);
         return prev;
     }
 
     pub fn fetchAnd(exec: *Execution, mask: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev & mask, order);
         return prev;
     }
 
     pub fn fetchOr(exec: *Execution, mask: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev | mask, order);
         return prev;
     }
 
     pub fn fetchXor(exec: *Execution, mask: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev ^ mask, order);
         return prev;
     }
 
     pub fn fetchMax(exec: *Execution, val: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         let next = prev;
         if (val > next) { next = val; }
         * = _.swap(exec, next, order);
@@ -85,7 +85,7 @@ pub struct AtomicIsize {
     }
 
     pub fn fetchMin(exec: *Execution, val: isize, order: Ordering): isize {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         let next = prev;
         if (val < next) { next = val; }
         * = _.swap(exec, next, order);
@@ -141,37 +141,37 @@ pub struct AtomicI32 {
     }
 
     pub fn fetchAdd(exec: *Execution, delta: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev +% delta, order);
         return prev;
     }
 
     pub fn fetchSub(exec: *Execution, delta: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev -% delta, order);
         return prev;
     }
 
     pub fn fetchAnd(exec: *Execution, mask: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev & mask, order);
         return prev;
     }
 
     pub fn fetchOr(exec: *Execution, mask: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev | mask, order);
         return prev;
     }
 
     pub fn fetchXor(exec: *Execution, mask: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev ^ mask, order);
         return prev;
     }
 
     pub fn fetchMax(exec: *Execution, val: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         let next = prev;
         if (val > next) { next = val; }
         * = _.swap(exec, next, order);
@@ -179,7 +179,7 @@ pub struct AtomicI32 {
     }
 
     pub fn fetchMin(exec: *Execution, val: i32, order: Ordering): i32 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         let next = prev;
         if (val < next) { next = val; }
         * = _.swap(exec, next, order);
@@ -223,31 +223,31 @@ pub struct AtomicI16 {
     }
 
     pub fn fetchAdd(exec: *Execution, delta: i16, order: Ordering): i16 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev +% delta, order);
         return prev;
     }
 
     pub fn fetchSub(exec: *Execution, delta: i16, order: Ordering): i16 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev -% delta, order);
         return prev;
     }
 
     pub fn fetchAnd(exec: *Execution, mask: i16, order: Ordering): i16 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev & mask, order);
         return prev;
     }
 
     pub fn fetchOr(exec: *Execution, mask: i16, order: Ordering): i16 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev | mask, order);
         return prev;
     }
 
     pub fn fetchXor(exec: *Execution, mask: i16, order: Ordering): i16 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev ^ mask, order);
         return prev;
     }
@@ -289,31 +289,31 @@ pub struct AtomicI8 {
     }
 
     pub fn fetchAdd(exec: *Execution, delta: i8, order: Ordering): i8 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev +% delta, order);
         return prev;
     }
 
     pub fn fetchSub(exec: *Execution, delta: i8, order: Ordering): i8 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev -% delta, order);
         return prev;
     }
 
     pub fn fetchAnd(exec: *Execution, mask: i8, order: Ordering): i8 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev & mask, order);
         return prev;
     }
 
     pub fn fetchOr(exec: *Execution, mask: i8, order: Ordering): i8 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev | mask, order);
         return prev;
     }
 
     pub fn fetchXor(exec: *Execution, mask: i8, order: Ordering): i8 {
-        let prev = _.unsyncLoad(*exec);
+        let prev = _.unsyncLoad(exec.*);
         * = _.swap(exec, prev ^ mask, order);
         return prev;
     }

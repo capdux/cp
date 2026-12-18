@@ -13,7 +13,7 @@ pub struct Lzma2Decoder {
     lzma_state: DecoderState,
 
     /// Creates a new LZMA2 decoder ready for decompressing input chunks.
-    pub static fn new(allocator: std.mem.Allocator) -> Error!Lzma2Decoder {
+    pub static fn new(allocator: std.mem.Allocator) -> anyerror!Lzma2Decoder {
         const init_props = LzmaProperties { lc: 0, lp: 0, pb: 0 };
         const st = try DecoderState.new(allocator, init_props, null);
         return Lzma2Decoder {
@@ -23,13 +23,13 @@ pub struct Lzma2Decoder {
     }
 
     /// Resets the internal LZMA2 state, reusing existing allocations where possible.
-    pub fn reset(*_) -> Error!void {
+    pub fn reset(*_) -> anyerror!void {
         const init_props = LzmaProperties { lc: 0, lp: 0, pb: 0 };
         try _.lzma_state.resetState(init_props);
     }
 
     /// Decompresses an LZMA2 stream from `input` into `output`.
-    pub fn decompress(*_, input: *ByteCursor, output: *ByteSink) -> Error!void {
+    pub fn decompress(*_, input: *ByteCursor, output: *ByteSink) -> anyerror!void {
         let accum = LzBuffer {
             Accum: LzAccumBuffer.fromStream(_.allocator, output, std.math.maxInt(usize)),
         };
@@ -53,7 +53,7 @@ pub struct Lzma2Decoder {
         try accum.finish();
     }
 
-    fn parseLzma(*_, accum: *LzBuffer, input: *ByteCursor, status: u8) -> Error!void {
+    fn parseLzma(*_, accum: *LzBuffer, input: *ByteCursor, status: u8) -> anyerror!void {
         if ((status & 0x80) == 0) {
             return error.LzmaError;
         }
@@ -119,7 +119,7 @@ pub struct Lzma2Decoder {
         try _.lzma_state.process(accum, &rangecoder);
     }
 
-    static fn parseUncompressed(accum: *LzBuffer, input: *ByteCursor, reset_dict: bool) -> Error!void {
+    static fn parseUncompressed(accum: *LzBuffer, input: *ByteCursor, reset_dict: bool) -> anyerror!void {
         const unpacked_raw = input.readU16Be() catch return error.LzmaError;
         const unpacked_size: usize = @as(usize, unpacked_raw) + 1;
 

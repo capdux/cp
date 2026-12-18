@@ -120,7 +120,7 @@ pub union(enum) Expr {
     conditional: ConditionalExpr,
 
     pub fn typeName(): []const u8 {
-        switch (_.*) {
+        switch (_) {
             .compound => return COMPOUND,
             .sequence => return SEQUENCE_EXP,
             .identifier => return IDENTIFIER,
@@ -136,7 +136,7 @@ pub union(enum) Expr {
     }
 
     pub fn isCompound(): bool {
-        switch (_.*) {
+        switch (_) {
             .compound => return true,
             else => return false,
         }

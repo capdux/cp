@@ -2,7 +2,7 @@
 // 1:1 port of `kstring/src/string_ref.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Ordering,
     BoxedStr,
@@ -83,8 +83,8 @@ pub struct KStringRef {
         return _.kind == KStringRefKind.Borrowed;
     }
 
-    /// Convert to a mutable string type (`Vec<u8>`), cloning the data.
-    pub fn intoMut(): Vec<u8> {
+    /// Convert to a mutable string type (`CpVec<u8>`), cloning the data.
+    pub fn intoMut(): CpVec<u8> {
         return copyBytesToVec(_.data);
     }
 
@@ -119,7 +119,7 @@ pub struct KStringRef {
     }
 
     /// Writes Debug representation (`Singleton("...")` or `Borrowed("...")`) to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         if (_.kind == KStringRefKind.Singleton) {
             appendBytes(out, "Singleton(");
         } else {
@@ -130,7 +130,7 @@ pub struct KStringRef {
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.data);
     }
 }

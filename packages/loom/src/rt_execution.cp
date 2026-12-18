@@ -1,7 +1,7 @@
 // packages/loom/src/rt_execution.cp — Execution state, ObjectStore, and cooperative Scheduler
 // Ported 1:1 from crates.io/loom@0.7.3 (src/rt/execution.rs, src/rt/object.rs, src/rt/scheduler.rs, src/rt/mod.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, VersionVec, Location } from "./rt_vv.cp";
 import { Path } from "./rt_path.cp";
 import { ThreadSet, RtThreadId } from "./rt_thread.cp";
@@ -26,26 +26,26 @@ pub struct ObjectId {
 /// Ported from `loom/src/rt/object.rs::Store`.
 pub struct ObjectStore {
     pub execution_id: usize;
-    pub atomics: Vec<RtAtomic>;
-    pub mutexes: Vec<RtMutex>;
-    pub rwlocks: Vec<RtRwLock>;
-    pub condvars: Vec<RtCondvar>;
-    pub notifies: Vec<RtNotify>;
-    pub arcs: Vec<RtArc>;
-    pub channels: Vec<RtChannel>;
-    pub cells: Vec<RtCell>;
+    pub atomics: CpVec<RtAtomic>;
+    pub mutexes: CpVec<RtMutex>;
+    pub rwlocks: CpVec<RtRwLock>;
+    pub condvars: CpVec<RtCondvar>;
+    pub notifies: CpVec<RtNotify>;
+    pub arcs: CpVec<RtArc>;
+    pub channels: CpVec<RtChannel>;
+    pub cells: CpVec<RtCell>;
 
     pub static fn new(execution_id: usize): ObjectStore {
         return ObjectStore {
             execution_id: execution_id,
-            atomics: Vec<RtAtomic>.new(),
-            mutexes: Vec<RtMutex>.new(),
-            rwlocks: Vec<RtRwLock>.new(),
-            condvars: Vec<RtCondvar>.new(),
-            notifies: Vec<RtNotify>.new(),
-            arcs: Vec<RtArc>.new(),
-            channels: Vec<RtChannel>.new(),
-            cells: Vec<RtCell>.new(),
+            atomics: CpVec<RtAtomic>.new(),
+            mutexes: CpVec<RtMutex>.new(),
+            rwlocks: CpVec<RtRwLock>.new(),
+            condvars: CpVec<RtCondvar>.new(),
+            notifies: CpVec<RtNotify>.new(),
+            arcs: CpVec<RtArc>.new(),
+            channels: CpVec<RtChannel>.new(),
+            cells: CpVec<RtCell>.new(),
         };
     }
 

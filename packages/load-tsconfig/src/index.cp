@@ -79,14 +79,14 @@ pub fn resolveTsConfigFromExtends(allocator: std.mem.Allocator, cwd: []const u8,
     return null;
 }
 
-fn findField(fields: []JsonField, key: []const u8): JsonValue? {
+fn findField(fields: []const JsonField, key: []const u8): JsonValue? {
     for (i of 0..fields.len) {
         if (std.mem.eql(u8, fields[i].key, key)) return fields[i].value;
     }
     return null;
 }
 
-fn mergeFields(allocator: std.mem.Allocator, base: []JsonField, over: []JsonField, drop_extends: bool): JsonValue {
+fn mergeFields(allocator: std.mem.Allocator, base: []const JsonField, over: []const JsonField, drop_extends: bool): JsonValue {
     let list: std.ArrayList(JsonField) = .empty;
     for (i of 0..base.len) {
         if (drop_extends && std.mem.eql(u8, base[i].key, "extends")) continue;
@@ -147,9 +147,10 @@ fn resolveBaseUrl(allocator: std.mem.Allocator, data: JsonValue, config_dir: []c
         }
     }
     const co_slice = new_co.toOwnedSlice(allocator) catch return data;
+    const single_arr: [1]JsonField = [JsonField{ key: "compilerOptions", value: JsonValue{ tag: .Object, obj_val: co_slice } }];
     return mergeConfigs(allocator, data, JsonValue{
         tag: .Object,
-        obj_val: allocator.dupe(JsonField, &[1]JsonField{ JsonField{ key: "compilerOptions", value: JsonValue{ tag: .Object, obj_val: co_slice } } }) catch return data,
+        obj_val: allocator.dupe(JsonField, single_arr[0..]) catch return data,
     }, false);
 }
 

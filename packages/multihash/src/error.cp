@@ -1,7 +1,7 @@
 // Error types for Multihash parsing, encoding, and sizing.
 // 1:1 port of `multihash/src/error.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { IoError, IoErrorKind } from "./noStdIo.cp";
 
 /// Varint decode error kinds mirroring `unsigned_varint::decode::Error`.
@@ -63,7 +63,7 @@ pub struct MultihashError {
     }
 
     /// Formats a human-readable diagnostic message into `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         switch (_.kind) {
             ErrorKind.None => appendStr(out, "ok"),
             ErrorKind.Io => {
@@ -91,11 +91,11 @@ pub struct MultihashError {
     }
 }
 
-fn appendStr(out: *Vec<u8>, s: []const u8) {
+fn appendStr(out: *CpVec<u8>, s: []const u8) {
     for (i of 0..s.len) out.push(s[i]);
 }
 
-fn appendU64(out: *Vec<u8>, val_in: u64) {
+fn appendU64(out: *CpVec<u8>, val_in: u64) {
     if (val_in == 0) {
         out.push('0');
         return;

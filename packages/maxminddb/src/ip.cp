@@ -48,7 +48,7 @@ pub struct Ipv4Addr {
             return Ipv4Addr.unspecified();
         }
         if (prefix_len >= 32) {
-            return _.*;
+            return _;
         }
         const shift: u5 = @intCast(32 - prefix_len);
         const mask: u32 = (~@as(u32, 0)) << shift;
@@ -190,7 +190,7 @@ pub struct Ipv6Addr {
             return Ipv6Addr.unspecified();
         }
         if (prefix_len >= 128) {
-            return _.*;
+            return _;
         }
         const shift: u7 = @intCast(128 - prefix_len);
         const mask: u128 = (~@as(u128, 0)) << shift;
@@ -385,7 +385,7 @@ pub const IpAddr = union(enum) {
 
     /// Returns `true` for IPv4 `127.0.0.0/8` or IPv6 `::1`.
     pub fn isLoopback(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| a.octets[0] == 127,
             .v6 => |a| a.toU128() == 1,
         };
@@ -393,7 +393,7 @@ pub const IpAddr = union(enum) {
 
     /// Returns `true` for RFC 1918 IPv4 private ranges or RFC 4193 IPv6 ULA (`fc00::/7`).
     pub fn isPrivate(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| (a.octets[0] == 10) or
                 (a.octets[0] == 172 and (a.octets[1] >= 16 and a.octets[1] <= 31)) or
                 (a.octets[0] == 192 and a.octets[1] == 168),
@@ -403,7 +403,7 @@ pub const IpAddr = union(enum) {
 
     /// Returns `true` for multicast addresses (`224.0.0.0/4` or `ff00::/8`).
     pub fn isMulticast(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| (a.octets[0] & 0xf0) == 0xe0,
             .v6 => |a| a.octets[0] == 0xff,
         };
@@ -411,7 +411,7 @@ pub const IpAddr = union(enum) {
 
     /// Returns `true` for RFC 5737 IPv4 or RFC 3849 IPv6 documentation ranges.
     pub fn isDocumentation(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| (a.octets[0] == 192 and a.octets[1] == 0 and a.octets[2] == 2) or
                 (a.octets[0] == 198 and a.octets[1] == 51 and a.octets[2] == 100) or
                 (a.octets[0] == 203 and a.octets[1] == 0 and a.octets[2] == 113),
@@ -422,14 +422,14 @@ pub const IpAddr = union(enum) {
 
     /// Returns `true` for the unspecified address (`0.0.0.0` or `::`).
     pub fn isUnspecified(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| a.toU32() == 0,
             .v6 => |a| a.toU128() == 0,
         };
     }
 
     pub fn eql(other: IpAddr): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| switch (other) {
                 .v4 => |b| a.eql(b),
                 .v6 => false,
@@ -442,7 +442,7 @@ pub const IpAddr = union(enum) {
     }
 
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| blk: {
                 let buf: [15]u8 = undefined;
                 const s = a.formatBuf(&buf);
@@ -603,14 +603,14 @@ pub const IpNet = union(enum) {
     }
 
     pub fn prefixLen(): u8 {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |n| n.prefix_len,
             .v6 => |n| n.prefix_len,
         };
     }
 
     pub fn network(): IpAddr {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |n| IpAddr { .v4 = n.addr },
             .v6 => |n| IpAddr { .v6 = n.addr },
         };
@@ -618,7 +618,7 @@ pub const IpNet = union(enum) {
 
     /// Returns `true` if `ip` is contained within this CIDR network.
     pub fn containsIp(ip: IpAddr): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |n| switch (ip) {
                 .v4 => |a| n.contains(a),
                 .v6 => false,
@@ -631,7 +631,7 @@ pub const IpNet = union(enum) {
     }
 
     pub fn eql(other: IpNet): bool {
-        return switch (_.*) {
+        return switch (_) {
             .v4 => |a| switch (other) {
                 .v4 => |b| a.eql(b),
                 .v6 => false,

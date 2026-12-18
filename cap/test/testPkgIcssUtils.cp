@@ -23,9 +23,9 @@ test("icss-utils: replaceValueSymbols replaces tokens and preserves surrounding 
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let reps = StringMap.init(alloc);
-    try reps.put("blue", "#0000ff");
-    try reps.put("$primary", "red");
+    let reps: StringMap = .empty;
+    try reps.put(alloc, "blue", "#0000ff");
+    try reps.put(alloc, "$primary", "red");
 
     const r1 = try replaceValueSymbols(alloc, "1px solid blue", &reps);
     expect(strEq(r1, "1px solid #0000ff")).toBe(true);
@@ -39,9 +39,9 @@ test("icss-utils: replaceSymbols walks decls, rules, and at-rules", () => {
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let reps = StringMap.init(alloc);
-    try reps.put("foo", "bar_123");
-    try reps.put("bp", "(min-width: 600px)");
+    let reps: StringMap = .empty;
+    try reps.put(alloc, "foo", "bar_123");
+    try reps.put(alloc, "bp", "(min-width: 600px)");
 
     let root = CssRoot.init();
     let r = CssNode.rule(".foo", CssRaws{});
@@ -60,13 +60,13 @@ test("icss-utils: extractICSS and createICSSRules round-trip in rule and at-rule
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let imports = ImportsMap.init(alloc);
-    let aliases = StringMap.init(alloc);
-    try aliases.put("i__blue", "blue");
-    try imports.put("./colors.css", aliases);
+    let imports: ImportsMap = .empty;
+    let aliases: StringMap = .empty;
+    try aliases.put(alloc, "i__blue", "blue");
+    try imports.put(alloc, "./colors.css", aliases);
 
-    let exports_map = StringMap.init(alloc);
-    try exports_map.put("title", "title_abc");
+    let exports_map: StringMap = .empty;
+    try exports_map.put(alloc, "title", "title_abc");
 
     const created = try createICSSRules(alloc, &imports, &exports_map, IcssMode.Rule);
     expect(created.items.len == 2).toBe(true);

@@ -1,7 +1,7 @@
 // konst/src/parsing_ext.cp — Extended Parser helpers: delimited list parsers, key-value parsing, bookmarks, and float/string slice ops.
 // Ported from crates.io/konst@0.4.3 (`src/parsing/parser_method_macro.rs`, `src/parsing/parsing_polymorphism_macros.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering, eqBytes, cmpBytes } from "./ordering.cp";
 import { ParseError, ParseErrorKind, ParseDirection, ParseResult } from "./primitive_parse.cp";
 import { Parser } from "./parsing.cp";
@@ -87,11 +87,11 @@ pub fn sliceIsSortedStrs(s: []const []const u8): bool {
     return true;
 }
 
-pub type ParsedVecU8 = Vec<u8>;
+pub type ParsedVecU8 = CpVec<u8>;
 pub fn parseDelimitedU8(src: []const u8, delim: []const u8): ParseResult<ParsedVecU8> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u8>.new();
+    let out = CpVec<u8>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU8>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -109,7 +109,7 @@ pub fn parseDelimitedU8(src: []const u8, delim: []const u8): ParseResult<ParsedV
 pub fn parseDelimitedRadixU8(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecU8> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u8>.new();
+    let out = CpVec<u8>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU8>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -143,49 +143,49 @@ pub fn parseBracketedListU8(src: []const u8): ParseResult<ParsedVecU8> {
     return parseDelimitedU8(p.remainder(), ",");
 }
 
-pub fn parsePairU8(src: []const u8, sep: []const u8): ParseResult<[u8, u8]> {
+pub fn parsePairU8(src: []const u8, sep: []const u8): ParseResult<[2]u8> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU8();
-    if (!a.ok) { return ParseResult<[u8, u8]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]u8>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[u8, u8]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]u8>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseU8();
-    if (!b.ok) { return ParseResult<[u8, u8]>.fail(b.err); }
-    return ParseResult<[u8, u8]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]u8>.fail(b.err); }
+    const __p: [2]u8 = [a.value, b.value]; return ParseResult<[2]u8>.success(__p);
 }
 
-pub fn parseTripleU8(src: []const u8, sep: []const u8): ParseResult<[u8, u8, u8]> {
+pub fn parseTripleU8(src: []const u8, sep: []const u8): ParseResult<[3]u8> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU8();
-    if (!a.ok) { return ParseResult<[u8, u8, u8]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]u8>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[u8, u8, u8]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]u8>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseU8();
-    if (!b.ok) { return ParseResult<[u8, u8, u8]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]u8>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[u8, u8, u8]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]u8>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseU8();
-    if (!c.ok) { return ParseResult<[u8, u8, u8]>.fail(c.err); }
-    return ParseResult<[u8, u8, u8]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]u8>.fail(c.err); }
+    const __t: [3]u8 = [a.value, b.value, c.value]; return ParseResult<[3]u8>.success(__t);
 }
 
-pub fn parseRangeExprU8(src: []const u8): ParseResult<[u8, u8]> {
+pub fn parseRangeExprU8(src: []const u8): ParseResult<[2]u8> {
     return parsePairU8(src, "..");
 }
 
-pub type ParsedVecU16 = Vec<u16>;
+pub type ParsedVecU16 = CpVec<u16>;
 pub fn parseDelimitedU16(src: []const u8, delim: []const u8): ParseResult<ParsedVecU16> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u16>.new();
+    let out = CpVec<u16>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU16>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -203,7 +203,7 @@ pub fn parseDelimitedU16(src: []const u8, delim: []const u8): ParseResult<Parsed
 pub fn parseDelimitedRadixU16(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecU16> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u16>.new();
+    let out = CpVec<u16>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU16>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -237,49 +237,49 @@ pub fn parseBracketedListU16(src: []const u8): ParseResult<ParsedVecU16> {
     return parseDelimitedU16(p.remainder(), ",");
 }
 
-pub fn parsePairU16(src: []const u8, sep: []const u8): ParseResult<[u16, u16]> {
+pub fn parsePairU16(src: []const u8, sep: []const u8): ParseResult<[2]u16> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU16();
-    if (!a.ok) { return ParseResult<[u16, u16]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]u16>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[u16, u16]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]u16>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseU16();
-    if (!b.ok) { return ParseResult<[u16, u16]>.fail(b.err); }
-    return ParseResult<[u16, u16]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]u16>.fail(b.err); }
+    const __p: [2]u16 = [a.value, b.value]; return ParseResult<[2]u16>.success(__p);
 }
 
-pub fn parseTripleU16(src: []const u8, sep: []const u8): ParseResult<[u16, u16, u16]> {
+pub fn parseTripleU16(src: []const u8, sep: []const u8): ParseResult<[3]u16> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU16();
-    if (!a.ok) { return ParseResult<[u16, u16, u16]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]u16>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[u16, u16, u16]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]u16>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseU16();
-    if (!b.ok) { return ParseResult<[u16, u16, u16]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]u16>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[u16, u16, u16]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]u16>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseU16();
-    if (!c.ok) { return ParseResult<[u16, u16, u16]>.fail(c.err); }
-    return ParseResult<[u16, u16, u16]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]u16>.fail(c.err); }
+    const __t: [3]u16 = [a.value, b.value, c.value]; return ParseResult<[3]u16>.success(__t);
 }
 
-pub fn parseRangeExprU16(src: []const u8): ParseResult<[u16, u16]> {
+pub fn parseRangeExprU16(src: []const u8): ParseResult<[2]u16> {
     return parsePairU16(src, "..");
 }
 
-pub type ParsedVecU32 = Vec<u32>;
+pub type ParsedVecU32 = CpVec<u32>;
 pub fn parseDelimitedU32(src: []const u8, delim: []const u8): ParseResult<ParsedVecU32> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u32>.new();
+    let out = CpVec<u32>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU32>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -297,7 +297,7 @@ pub fn parseDelimitedU32(src: []const u8, delim: []const u8): ParseResult<Parsed
 pub fn parseDelimitedRadixU32(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecU32> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u32>.new();
+    let out = CpVec<u32>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU32>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -331,49 +331,49 @@ pub fn parseBracketedListU32(src: []const u8): ParseResult<ParsedVecU32> {
     return parseDelimitedU32(p.remainder(), ",");
 }
 
-pub fn parsePairU32(src: []const u8, sep: []const u8): ParseResult<[u32, u32]> {
+pub fn parsePairU32(src: []const u8, sep: []const u8): ParseResult<[2]u32> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU32();
-    if (!a.ok) { return ParseResult<[u32, u32]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]u32>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[u32, u32]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]u32>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseU32();
-    if (!b.ok) { return ParseResult<[u32, u32]>.fail(b.err); }
-    return ParseResult<[u32, u32]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]u32>.fail(b.err); }
+    const __p: [2]u32 = [a.value, b.value]; return ParseResult<[2]u32>.success(__p);
 }
 
-pub fn parseTripleU32(src: []const u8, sep: []const u8): ParseResult<[u32, u32, u32]> {
+pub fn parseTripleU32(src: []const u8, sep: []const u8): ParseResult<[3]u32> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU32();
-    if (!a.ok) { return ParseResult<[u32, u32, u32]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]u32>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[u32, u32, u32]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]u32>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseU32();
-    if (!b.ok) { return ParseResult<[u32, u32, u32]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]u32>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[u32, u32, u32]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]u32>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseU32();
-    if (!c.ok) { return ParseResult<[u32, u32, u32]>.fail(c.err); }
-    return ParseResult<[u32, u32, u32]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]u32>.fail(c.err); }
+    const __t: [3]u32 = [a.value, b.value, c.value]; return ParseResult<[3]u32>.success(__t);
 }
 
-pub fn parseRangeExprU32(src: []const u8): ParseResult<[u32, u32]> {
+pub fn parseRangeExprU32(src: []const u8): ParseResult<[2]u32> {
     return parsePairU32(src, "..");
 }
 
-pub type ParsedVecU64 = Vec<u64>;
+pub type ParsedVecU64 = CpVec<u64>;
 pub fn parseDelimitedU64(src: []const u8, delim: []const u8): ParseResult<ParsedVecU64> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u64>.new();
+    let out = CpVec<u64>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU64>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -391,7 +391,7 @@ pub fn parseDelimitedU64(src: []const u8, delim: []const u8): ParseResult<Parsed
 pub fn parseDelimitedRadixU64(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecU64> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<u64>.new();
+    let out = CpVec<u64>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecU64>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -425,49 +425,49 @@ pub fn parseBracketedListU64(src: []const u8): ParseResult<ParsedVecU64> {
     return parseDelimitedU64(p.remainder(), ",");
 }
 
-pub fn parsePairU64(src: []const u8, sep: []const u8): ParseResult<[u64, u64]> {
+pub fn parsePairU64(src: []const u8, sep: []const u8): ParseResult<[2]u64> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU64();
-    if (!a.ok) { return ParseResult<[u64, u64]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]u64>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[u64, u64]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]u64>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseU64();
-    if (!b.ok) { return ParseResult<[u64, u64]>.fail(b.err); }
-    return ParseResult<[u64, u64]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]u64>.fail(b.err); }
+    const __p: [2]u64 = [a.value, b.value]; return ParseResult<[2]u64>.success(__p);
 }
 
-pub fn parseTripleU64(src: []const u8, sep: []const u8): ParseResult<[u64, u64, u64]> {
+pub fn parseTripleU64(src: []const u8, sep: []const u8): ParseResult<[3]u64> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseU64();
-    if (!a.ok) { return ParseResult<[u64, u64, u64]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]u64>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[u64, u64, u64]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]u64>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseU64();
-    if (!b.ok) { return ParseResult<[u64, u64, u64]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]u64>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[u64, u64, u64]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]u64>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseU64();
-    if (!c.ok) { return ParseResult<[u64, u64, u64]>.fail(c.err); }
-    return ParseResult<[u64, u64, u64]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]u64>.fail(c.err); }
+    const __t: [3]u64 = [a.value, b.value, c.value]; return ParseResult<[3]u64>.success(__t);
 }
 
-pub fn parseRangeExprU64(src: []const u8): ParseResult<[u64, u64]> {
+pub fn parseRangeExprU64(src: []const u8): ParseResult<[2]u64> {
     return parsePairU64(src, "..");
 }
 
-pub type ParsedVecUsize = Vec<usize>;
+pub type ParsedVecUsize = CpVec<usize>;
 pub fn parseDelimitedUsize(src: []const u8, delim: []const u8): ParseResult<ParsedVecUsize> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<usize>.new();
+    let out = CpVec<usize>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecUsize>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -485,7 +485,7 @@ pub fn parseDelimitedUsize(src: []const u8, delim: []const u8): ParseResult<Pars
 pub fn parseDelimitedRadixUsize(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecUsize> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<usize>.new();
+    let out = CpVec<usize>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecUsize>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -519,49 +519,49 @@ pub fn parseBracketedListUsize(src: []const u8): ParseResult<ParsedVecUsize> {
     return parseDelimitedUsize(p.remainder(), ",");
 }
 
-pub fn parsePairUsize(src: []const u8, sep: []const u8): ParseResult<[usize, usize]> {
+pub fn parsePairUsize(src: []const u8, sep: []const u8): ParseResult<[2]usize> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseUsize();
-    if (!a.ok) { return ParseResult<[usize, usize]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]usize>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[usize, usize]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]usize>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseUsize();
-    if (!b.ok) { return ParseResult<[usize, usize]>.fail(b.err); }
-    return ParseResult<[usize, usize]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]usize>.fail(b.err); }
+    const __p: [2]usize = [a.value, b.value]; return ParseResult<[2]usize>.success(__p);
 }
 
-pub fn parseTripleUsize(src: []const u8, sep: []const u8): ParseResult<[usize, usize, usize]> {
+pub fn parseTripleUsize(src: []const u8, sep: []const u8): ParseResult<[3]usize> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseUsize();
-    if (!a.ok) { return ParseResult<[usize, usize, usize]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]usize>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[usize, usize, usize]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]usize>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseUsize();
-    if (!b.ok) { return ParseResult<[usize, usize, usize]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]usize>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[usize, usize, usize]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]usize>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseUsize();
-    if (!c.ok) { return ParseResult<[usize, usize, usize]>.fail(c.err); }
-    return ParseResult<[usize, usize, usize]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]usize>.fail(c.err); }
+    const __t: [3]usize = [a.value, b.value, c.value]; return ParseResult<[3]usize>.success(__t);
 }
 
-pub fn parseRangeExprUsize(src: []const u8): ParseResult<[usize, usize]> {
+pub fn parseRangeExprUsize(src: []const u8): ParseResult<[2]usize> {
     return parsePairUsize(src, "..");
 }
 
-pub type ParsedVecI8 = Vec<i8>;
+pub type ParsedVecI8 = CpVec<i8>;
 pub fn parseDelimitedI8(src: []const u8, delim: []const u8): ParseResult<ParsedVecI8> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i8>.new();
+    let out = CpVec<i8>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI8>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -579,7 +579,7 @@ pub fn parseDelimitedI8(src: []const u8, delim: []const u8): ParseResult<ParsedV
 pub fn parseDelimitedRadixI8(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecI8> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i8>.new();
+    let out = CpVec<i8>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI8>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -613,49 +613,49 @@ pub fn parseBracketedListI8(src: []const u8): ParseResult<ParsedVecI8> {
     return parseDelimitedI8(p.remainder(), ",");
 }
 
-pub fn parsePairI8(src: []const u8, sep: []const u8): ParseResult<[i8, i8]> {
+pub fn parsePairI8(src: []const u8, sep: []const u8): ParseResult<[2]i8> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI8();
-    if (!a.ok) { return ParseResult<[i8, i8]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]i8>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[i8, i8]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]i8>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseI8();
-    if (!b.ok) { return ParseResult<[i8, i8]>.fail(b.err); }
-    return ParseResult<[i8, i8]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]i8>.fail(b.err); }
+    const __p: [2]i8 = [a.value, b.value]; return ParseResult<[2]i8>.success(__p);
 }
 
-pub fn parseTripleI8(src: []const u8, sep: []const u8): ParseResult<[i8, i8, i8]> {
+pub fn parseTripleI8(src: []const u8, sep: []const u8): ParseResult<[3]i8> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI8();
-    if (!a.ok) { return ParseResult<[i8, i8, i8]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]i8>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[i8, i8, i8]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]i8>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseI8();
-    if (!b.ok) { return ParseResult<[i8, i8, i8]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]i8>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[i8, i8, i8]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]i8>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseI8();
-    if (!c.ok) { return ParseResult<[i8, i8, i8]>.fail(c.err); }
-    return ParseResult<[i8, i8, i8]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]i8>.fail(c.err); }
+    const __t: [3]i8 = [a.value, b.value, c.value]; return ParseResult<[3]i8>.success(__t);
 }
 
-pub fn parseRangeExprI8(src: []const u8): ParseResult<[i8, i8]> {
+pub fn parseRangeExprI8(src: []const u8): ParseResult<[2]i8> {
     return parsePairI8(src, "..");
 }
 
-pub type ParsedVecI16 = Vec<i16>;
+pub type ParsedVecI16 = CpVec<i16>;
 pub fn parseDelimitedI16(src: []const u8, delim: []const u8): ParseResult<ParsedVecI16> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i16>.new();
+    let out = CpVec<i16>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI16>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -673,7 +673,7 @@ pub fn parseDelimitedI16(src: []const u8, delim: []const u8): ParseResult<Parsed
 pub fn parseDelimitedRadixI16(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecI16> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i16>.new();
+    let out = CpVec<i16>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI16>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -707,49 +707,49 @@ pub fn parseBracketedListI16(src: []const u8): ParseResult<ParsedVecI16> {
     return parseDelimitedI16(p.remainder(), ",");
 }
 
-pub fn parsePairI16(src: []const u8, sep: []const u8): ParseResult<[i16, i16]> {
+pub fn parsePairI16(src: []const u8, sep: []const u8): ParseResult<[2]i16> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI16();
-    if (!a.ok) { return ParseResult<[i16, i16]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]i16>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[i16, i16]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]i16>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseI16();
-    if (!b.ok) { return ParseResult<[i16, i16]>.fail(b.err); }
-    return ParseResult<[i16, i16]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]i16>.fail(b.err); }
+    const __p: [2]i16 = [a.value, b.value]; return ParseResult<[2]i16>.success(__p);
 }
 
-pub fn parseTripleI16(src: []const u8, sep: []const u8): ParseResult<[i16, i16, i16]> {
+pub fn parseTripleI16(src: []const u8, sep: []const u8): ParseResult<[3]i16> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI16();
-    if (!a.ok) { return ParseResult<[i16, i16, i16]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]i16>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[i16, i16, i16]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]i16>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseI16();
-    if (!b.ok) { return ParseResult<[i16, i16, i16]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]i16>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[i16, i16, i16]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]i16>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseI16();
-    if (!c.ok) { return ParseResult<[i16, i16, i16]>.fail(c.err); }
-    return ParseResult<[i16, i16, i16]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]i16>.fail(c.err); }
+    const __t: [3]i16 = [a.value, b.value, c.value]; return ParseResult<[3]i16>.success(__t);
 }
 
-pub fn parseRangeExprI16(src: []const u8): ParseResult<[i16, i16]> {
+pub fn parseRangeExprI16(src: []const u8): ParseResult<[2]i16> {
     return parsePairI16(src, "..");
 }
 
-pub type ParsedVecI32 = Vec<i32>;
+pub type ParsedVecI32 = CpVec<i32>;
 pub fn parseDelimitedI32(src: []const u8, delim: []const u8): ParseResult<ParsedVecI32> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i32>.new();
+    let out = CpVec<i32>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI32>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -767,7 +767,7 @@ pub fn parseDelimitedI32(src: []const u8, delim: []const u8): ParseResult<Parsed
 pub fn parseDelimitedRadixI32(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecI32> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i32>.new();
+    let out = CpVec<i32>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI32>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -801,49 +801,49 @@ pub fn parseBracketedListI32(src: []const u8): ParseResult<ParsedVecI32> {
     return parseDelimitedI32(p.remainder(), ",");
 }
 
-pub fn parsePairI32(src: []const u8, sep: []const u8): ParseResult<[i32, i32]> {
+pub fn parsePairI32(src: []const u8, sep: []const u8): ParseResult<[2]i32> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI32();
-    if (!a.ok) { return ParseResult<[i32, i32]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]i32>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[i32, i32]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]i32>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseI32();
-    if (!b.ok) { return ParseResult<[i32, i32]>.fail(b.err); }
-    return ParseResult<[i32, i32]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]i32>.fail(b.err); }
+    const __p: [2]i32 = [a.value, b.value]; return ParseResult<[2]i32>.success(__p);
 }
 
-pub fn parseTripleI32(src: []const u8, sep: []const u8): ParseResult<[i32, i32, i32]> {
+pub fn parseTripleI32(src: []const u8, sep: []const u8): ParseResult<[3]i32> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI32();
-    if (!a.ok) { return ParseResult<[i32, i32, i32]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]i32>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[i32, i32, i32]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]i32>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseI32();
-    if (!b.ok) { return ParseResult<[i32, i32, i32]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]i32>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[i32, i32, i32]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]i32>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseI32();
-    if (!c.ok) { return ParseResult<[i32, i32, i32]>.fail(c.err); }
-    return ParseResult<[i32, i32, i32]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]i32>.fail(c.err); }
+    const __t: [3]i32 = [a.value, b.value, c.value]; return ParseResult<[3]i32>.success(__t);
 }
 
-pub fn parseRangeExprI32(src: []const u8): ParseResult<[i32, i32]> {
+pub fn parseRangeExprI32(src: []const u8): ParseResult<[2]i32> {
     return parsePairI32(src, "..");
 }
 
-pub type ParsedVecI64 = Vec<i64>;
+pub type ParsedVecI64 = CpVec<i64>;
 pub fn parseDelimitedI64(src: []const u8, delim: []const u8): ParseResult<ParsedVecI64> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i64>.new();
+    let out = CpVec<i64>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI64>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -861,7 +861,7 @@ pub fn parseDelimitedI64(src: []const u8, delim: []const u8): ParseResult<Parsed
 pub fn parseDelimitedRadixI64(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecI64> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<i64>.new();
+    let out = CpVec<i64>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecI64>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -895,49 +895,49 @@ pub fn parseBracketedListI64(src: []const u8): ParseResult<ParsedVecI64> {
     return parseDelimitedI64(p.remainder(), ",");
 }
 
-pub fn parsePairI64(src: []const u8, sep: []const u8): ParseResult<[i64, i64]> {
+pub fn parsePairI64(src: []const u8, sep: []const u8): ParseResult<[2]i64> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI64();
-    if (!a.ok) { return ParseResult<[i64, i64]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]i64>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[i64, i64]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]i64>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseI64();
-    if (!b.ok) { return ParseResult<[i64, i64]>.fail(b.err); }
-    return ParseResult<[i64, i64]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]i64>.fail(b.err); }
+    const __p: [2]i64 = [a.value, b.value]; return ParseResult<[2]i64>.success(__p);
 }
 
-pub fn parseTripleI64(src: []const u8, sep: []const u8): ParseResult<[i64, i64, i64]> {
+pub fn parseTripleI64(src: []const u8, sep: []const u8): ParseResult<[3]i64> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseI64();
-    if (!a.ok) { return ParseResult<[i64, i64, i64]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]i64>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[i64, i64, i64]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]i64>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseI64();
-    if (!b.ok) { return ParseResult<[i64, i64, i64]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]i64>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[i64, i64, i64]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]i64>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseI64();
-    if (!c.ok) { return ParseResult<[i64, i64, i64]>.fail(c.err); }
-    return ParseResult<[i64, i64, i64]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]i64>.fail(c.err); }
+    const __t: [3]i64 = [a.value, b.value, c.value]; return ParseResult<[3]i64>.success(__t);
 }
 
-pub fn parseRangeExprI64(src: []const u8): ParseResult<[i64, i64]> {
+pub fn parseRangeExprI64(src: []const u8): ParseResult<[2]i64> {
     return parsePairI64(src, "..");
 }
 
-pub type ParsedVecIsize = Vec<isize>;
+pub type ParsedVecIsize = CpVec<isize>;
 pub fn parseDelimitedIsize(src: []const u8, delim: []const u8): ParseResult<ParsedVecIsize> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<isize>.new();
+    let out = CpVec<isize>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecIsize>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -955,7 +955,7 @@ pub fn parseDelimitedIsize(src: []const u8, delim: []const u8): ParseResult<Pars
 pub fn parseDelimitedRadixIsize(src: []const u8, delim: []const u8, radix: u32): ParseResult<ParsedVecIsize> {
     let p = Parser.new(src);
     * = p.trim();
-    let out = Vec<isize>.new();
+    let out = CpVec<isize>.new();
     if (p.isEmpty()) { return ParseResult<ParsedVecIsize>.success(out); }
     while (!p.isEmpty()) {
         * = p.trimStart();
@@ -989,41 +989,41 @@ pub fn parseBracketedListIsize(src: []const u8): ParseResult<ParsedVecIsize> {
     return parseDelimitedIsize(p.remainder(), ",");
 }
 
-pub fn parsePairIsize(src: []const u8, sep: []const u8): ParseResult<[isize, isize]> {
+pub fn parsePairIsize(src: []const u8, sep: []const u8): ParseResult<[2]isize> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseIsize();
-    if (!a.ok) { return ParseResult<[isize, isize]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[2]isize>.fail(a.err); }
     * = p.trimStart();
     const sp = p.stripPrefix(sep);
-    if (!sp.ok) { return ParseResult<[isize, isize]>.fail(sp.err); }
+    if (!sp.ok) { return ParseResult<[2]isize>.fail(sp.err); }
     * = p.trimStart();
     const b = p.parseIsize();
-    if (!b.ok) { return ParseResult<[isize, isize]>.fail(b.err); }
-    return ParseResult<[isize, isize]>.success([a.value, b.value]);
+    if (!b.ok) { return ParseResult<[2]isize>.fail(b.err); }
+    const __p: [2]isize = [a.value, b.value]; return ParseResult<[2]isize>.success(__p);
 }
 
-pub fn parseTripleIsize(src: []const u8, sep: []const u8): ParseResult<[isize, isize, isize]> {
+pub fn parseTripleIsize(src: []const u8, sep: []const u8): ParseResult<[3]isize> {
     let p = Parser.new(src);
     * = p.trim();
     const a = p.parseIsize();
-    if (!a.ok) { return ParseResult<[isize, isize, isize]>.fail(a.err); }
+    if (!a.ok) { return ParseResult<[3]isize>.fail(a.err); }
     * = p.trimStart();
     const s1 = p.stripPrefix(sep);
-    if (!s1.ok) { return ParseResult<[isize, isize, isize]>.fail(s1.err); }
+    if (!s1.ok) { return ParseResult<[3]isize>.fail(s1.err); }
     * = p.trimStart();
     const b = p.parseIsize();
-    if (!b.ok) { return ParseResult<[isize, isize, isize]>.fail(b.err); }
+    if (!b.ok) { return ParseResult<[3]isize>.fail(b.err); }
     * = p.trimStart();
     const s2 = p.stripPrefix(sep);
-    if (!s2.ok) { return ParseResult<[isize, isize, isize]>.fail(s2.err); }
+    if (!s2.ok) { return ParseResult<[3]isize>.fail(s2.err); }
     * = p.trimStart();
     const c = p.parseIsize();
-    if (!c.ok) { return ParseResult<[isize, isize, isize]>.fail(c.err); }
-    return ParseResult<[isize, isize, isize]>.success([a.value, b.value, c.value]);
+    if (!c.ok) { return ParseResult<[3]isize>.fail(c.err); }
+    const __t: [3]isize = [a.value, b.value, c.value]; return ParseResult<[3]isize>.success(__t);
 }
 
-pub fn parseRangeExprIsize(src: []const u8): ParseResult<[isize, isize]> {
+pub fn parseRangeExprIsize(src: []const u8): ParseResult<[2]isize> {
     return parsePairIsize(src, "..");
 }
 

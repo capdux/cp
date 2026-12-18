@@ -4,7 +4,7 @@ import { test, expect } from "cap:test";
 import { ImgRef } from "imgref";
 import { Triple, loop9Img, loop9, loop9ImgCtx, loop9Ctx } from "loop9";
 
-class CountCtx {
+struct CountCtx {
     pub count: usize,
 }
 
@@ -12,7 +12,7 @@ fn countCb(ctx: *CountCtx, _x: usize, _y: usize, _top: Triple<i32>, _mid: Triple
     ctx.count += 1;
 }
 
-class CollectCtx {
+struct CollectCtx {
     pub items: [32]i32,
     pub len: usize,
 }
@@ -22,7 +22,7 @@ fn collectCenterCb(ctx: *CollectCtx, _x: usize, _y: usize, _top: Triple<i32>, mi
     ctx.len += 1;
 }
 
-class WindowCheckCtx {
+struct WindowCheckCtx {
     pub checked_tl: bool,
     pub checked_center: bool,
     pub checked_br: bool,

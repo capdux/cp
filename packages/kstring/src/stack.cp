@@ -11,7 +11,7 @@
 // And `StackString` aliases `StackString15` (the default `kstring` inline buffer).
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering, compareBytes, hashBytes, appendBytes, formatDebugStr } from "./backend.cp";
 
 /// Maximum representable capacity for a `StackString` (`u8::MAX`).
@@ -202,12 +202,12 @@ pub struct StackString15 {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }
@@ -349,12 +349,12 @@ pub struct StackString22 {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }
@@ -458,12 +458,12 @@ pub struct StackString64 {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }

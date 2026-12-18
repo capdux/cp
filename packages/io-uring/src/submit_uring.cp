@@ -1,7 +1,7 @@
 // packages/io-uring/src/submit_uring.cp — Parameters, IoUringBuilder, Submitter, and IoUring runtime
 // Ported 1:1 from crates.io/io-uring@0.7.17 (src/lib.rs & src/submit.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { IoUringParams } from "./sys_structs.cp";
 import {
     IORING_SETUP_IOPOLL,
@@ -160,7 +160,7 @@ pub struct IoUringBuilder {
             params: Parameters.fromRaw(p),
             fixed_files: FixedFileTable.new(),
             buf_rings: BufferRingTable.new(),
-            restrictions: Vec<Restriction>.new(),
+            restrictions: CpVec<Restriction>.new(),
             probe: probe,
             rings_enabled: ring_enabled,
             eventfd: null,
@@ -180,7 +180,7 @@ pub struct IoUring {
     pub params: Parameters;
     pub fixed_files: FixedFileTable;
     pub buf_rings: BufferRingTable;
-    pub restrictions: Vec<Restriction>;
+    pub restrictions: CpVec<Restriction>;
     pub probe: Probe;
     pub rings_enabled: bool;
     pub eventfd: i32?;
@@ -314,6 +314,6 @@ pub struct IoUring {
     }
 
     pub fn registerProbe(*_, out_probe: *Probe) {
-        *out_probe = _.probe;
+        out_probe.* = _.probe;
     }
 }

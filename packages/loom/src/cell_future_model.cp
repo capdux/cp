@@ -28,7 +28,7 @@ pub struct UnsafeCell {
     /// Reads the cell's value under race checking. Sets `race_out` if a data race is detected.
     pub fn withRead(exec: *Execution, race_out: *DataRaceReport): i64 {
         let rep = exec.objects.cells.data[_.object_id.index].startRead(*exec.threads, Location.unknown());
-        *race_out = rep;
+        race_out.* = rep;
         let v = _.value;
         exec.objects.cells.data[_.object_id.index].endRead();
         if (rep.detected) {

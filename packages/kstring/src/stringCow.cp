@@ -2,7 +2,7 @@
 // 1:1 port of `kstring/src/string_cow.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Ordering,
     BoxedStr,
@@ -55,8 +55,8 @@ pub struct KStringCow {
         };
     }
 
-    /// Create an owned `KStringCow` from a `Vec<u8>`.
-    pub static fn fromString(other: Vec<u8>): KStringCow {
+    /// Create an owned `KStringCow` from a `CpVec<u8>`.
+    pub static fn fromString(other: CpVec<u8>): KStringCow {
         return KStringCow {
             kind: KStringCowKind.Owned,
             borrowed: "",
@@ -144,8 +144,8 @@ pub struct KStringCow {
         return _.len() == 0;
     }
 
-    /// Convert to a mutable `Vec<u8>`, cloning the data if necessary.
-    pub fn intoString(): Vec<u8> {
+    /// Convert to a mutable `CpVec<u8>`, cloning the data if necessary.
+    pub fn intoString(): CpVec<u8> {
         return copyBytesToVec(_.asStr());
     }
 
@@ -201,12 +201,12 @@ pub struct KStringCow {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }

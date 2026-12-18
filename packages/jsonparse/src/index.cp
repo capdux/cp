@@ -248,7 +248,7 @@ pub struct Parser {
         if (cb := _.on_value_cb) { cb(_.user_ctx, _, val); }
     }
 
-    pub fn onToken(*_, token: u8, val: JsonValuePtr?): ParseError!void {
+    pub fn onToken(*_, token: u8, val: JsonValuePtr?): anyerror!void {
         if (_.state == VALUE) {
             if (token == STRING || token == NUMBER || token == TRUE || token == FALSE || token == NULL) {
                 let node = val orelse return error.UnexpectedToken;
@@ -296,7 +296,7 @@ pub struct Parser {
         return true;
     }
 
-    pub fn write(*_, buffer: []const u8): ParseError!void {
+    pub fn write(*_, buffer: []const u8): anyerror!void {
         let i: usize = 0;
         while (i < buffer.len) {
             const n = buffer[i];
@@ -419,7 +419,7 @@ pub struct Parser {
                     FALSE4 => { if (n == 'e') { _.tState = START; try _.onToken(FALSE, try _.createValue(JsonValue { .bool_val = false })); _.offset += 4; } else return _.charError(buffer, i); },
                     NULL1 => { if (n == 'u') { _.tState = NULL2; } else return _.charError(buffer, i); },
                     NULL2 => { if (n == 'l') { _.tState = NULL3; } else return _.charError(buffer, i); },
-                    NULL3 => { if (n == 'l') { _.tState = START; try _.onToken(NULL, try _.createValue(JsonValue { .null_val = {} })); _.offset += 3; } else return _.charError(buffer, i); },
+                    NULL3 => { if (n == 'l') { _.tState = START; try _.onToken(NULL, try _.createValue(JsonValue.null_val)); _.offset += 3; } else return _.charError(buffer, i); },
                     else => {},
                 }
             }

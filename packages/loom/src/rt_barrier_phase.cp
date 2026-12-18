@@ -1,7 +1,7 @@
 // packages/loom/src/rt_barrier_phase.cp — Multi-phase Barrier and two-thread Exchanger under loom
 // Extends loom's barrier & synchronization verification capabilities
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Location } from "./rt_vv.cp";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution } from "./rt_execution.cp";
@@ -14,7 +14,7 @@ pub struct PhasedBarrier {
     pub parties: usize;
     pub arrived: usize;
     pub phase: usize;
-    pub waiters: Vec<usize>;
+    pub waiters: CpVec<usize>;
 
     pub static fn new(parties: usize): PhasedBarrier {
         let p = parties;
@@ -23,7 +23,7 @@ pub struct PhasedBarrier {
             parties: p,
             arrived: 0,
             phase: 0,
-            waiters: Vec<usize>.new(),
+            waiters: CpVec<usize>.new(),
         };
     }
 

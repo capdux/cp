@@ -161,7 +161,7 @@ test("lzma-rs: LZMA compress + decompress roundtrip (EOS, explicit size, raw hea
 
     // SkipWritingToHeader + UseProvided
     const comp_opts3 = CompressOptions {
-        unpacked_size: CompressUnpackedSize { SkipWritingToHeader: {} },
+        unpacked_size: CompressUnpackedSize.SkipWritingToHeader,
     };
     const c3 = try lzmaCompressWithOptions(alloc, msg, &comp_opts3);
     defer alloc.free(c3);

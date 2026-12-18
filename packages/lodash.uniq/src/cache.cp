@@ -8,7 +8,7 @@ pub const CacheError = error {
     OutOfMemory,
 };
 
-pub union JsVal {
+pub union(enum) JsVal {
     undefined_val: void,
     null_val: void,
     bool_val: bool,
@@ -60,8 +60,8 @@ pub union JsVal {
 
     pub fn normalizeZero(): JsVal {
         return switch (_) {
-            .num_val => |n| if (n == 0.0) JsVal { num_val: 0.0 } else _,
-            else => _,
+            .num_val => |n| if (n == 0.0) JsVal { num_val: 0.0 } else _.*,
+            else => _.*,
         };
     }
 }
@@ -246,7 +246,7 @@ pub struct ListCache {
     size: usize,
 
     pub static fn init(alloc: std.mem.Allocator): ListCache {
-        return ListCache { alloc: alloc, data: .{}, size: 0 };
+        return ListCache { alloc: alloc, data: .empty, size: 0 };
     }
 
     pub fn deinit(*_) {
@@ -385,7 +385,7 @@ pub struct MapCache {
             const h = hashPrimitiveKey(key);
             const gop = _.prim_buckets.getOrPut(_.alloc, h) catch return CacheError.OutOfMemory;
             if (!gop.found_existing) {
-                gop.value_ptr.* = .{};
+                gop.value_ptr.* = .empty;
             }
             const idx = assocIndexOf(gop.value_ptr.items, key);
             if (idx < 0) {

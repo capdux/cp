@@ -15,16 +15,16 @@ import {
 
 test("is-ci: CI variable values", () => {
     const e_true = [EnvEntry { key: "CI", value: "true" }];
-    expect(uncachedFromEntries(&e_true)).toBe(true);
+    expect(uncachedFromEntries(e_true[0..])).toBe(true);
 
     const e_one = [EnvEntry { key: "CI", value: "1" }];
-    expect(uncachedFromEntries(&e_one)).toBe(true);
+    expect(uncachedFromEntries(e_one[0..])).toBe(true);
 
     const e_wood = [EnvEntry { key: "CI", value: "woodpecker" }];
-    expect(uncachedFromEntries(&e_wood)).toBe(true);
+    expect(uncachedFromEntries(e_wood[0..])).toBe(true);
 
     const e_false = [EnvEntry { key: "CI", value: "false" }];
-    expect(uncachedFromEntries(&e_false)).toBe(false);
+    expect(uncachedFromEntries(e_false[0..])).toBe(false);
 
     const e_empty: []const EnvEntry = e_false[0..0];
     expect(uncachedFromEntries(e_empty)).toBe(false);
@@ -34,21 +34,21 @@ test("is-ci: Heroku NODE suffix and presence variables", () => {
     const heroku = [
         EnvEntry { key: "NODE", value: "/app/.heroku/node//heroku/node/bin/node" },
     ];
-    expect(uncachedFromEntries(&heroku)).toBe(true);
+    expect(uncachedFromEntries(heroku[0..])).toBe(true);
 
     const non_heroku = [
         EnvEntry { key: "NODE", value: "/usr/local/bin/node" },
     ];
-    expect(uncachedFromEntries(&non_heroku)).toBe(false);
+    expect(uncachedFromEntries(non_heroku[0..])).toBe(false);
 
     const gh = [EnvEntry { key: "GITHUB_ACTION", value: "run" }];
-    expect(uncachedFromEntries(&gh)).toBe(true);
+    expect(uncachedFromEntries(gh[0..])).toBe(true);
 
     const bamboo = [EnvEntry { key: "bamboo.buildKey", value: "PROJ-1" }];
-    expect(uncachedFromEntries(&bamboo)).toBe(true);
+    expect(uncachedFromEntries(bamboo[0..])).toBe(true);
 
     const shippable = [EnvEntry { key: "SHIPPABLE", value: "" }];
-    expect(uncachedFromEntries(&shippable)).toBe(true);
+    expect(uncachedFromEntries(shippable[0..])).toBe(true);
 
     expect(CI_PRESENCE_VARS.len == 35).toBe(true);
     expect(HEROKU_NODE_SUFFIX.len > 0).toBe(true);

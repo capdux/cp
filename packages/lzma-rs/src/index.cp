@@ -48,7 +48,7 @@ pub import { LzmaEncoder, encodeLzma2Stream } from "./encode_lzma.cp";
 pub import { encodeXzStream, encodeXzStreamWithCheck, writeMultibyte } from "./encode_xz.cp";
 
 /// Decompress LZMA data with default `DecompressOptions`.
-pub fn lzmaDecompress(allocator: std.mem.Allocator, input: []const u8) -> Error![]u8 {
+pub fn lzmaDecompress(allocator: std.mem.Allocator, input: []const u8) -> anyerror![]u8 {
     const opts = DecompressOptions.defaultValue();
     return lzmaDecompressWithOptions(allocator, input, &opts);
 }
@@ -58,7 +58,7 @@ pub fn lzmaDecompressWithOptions(
     allocator: std.mem.Allocator,
     input: []const u8,
     options: *const DecompressOptions,
-) -> Error![]u8 {
+) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();
@@ -72,7 +72,7 @@ pub fn lzmaDecompressWithOptions(
 }
 
 /// Compress data with LZMA and default `CompressOptions`.
-pub fn lzmaCompress(allocator: std.mem.Allocator, input: []const u8) -> Error![]u8 {
+pub fn lzmaCompress(allocator: std.mem.Allocator, input: []const u8) -> anyerror![]u8 {
     const opts = CompressOptions.defaultValue();
     return lzmaCompressWithOptions(allocator, input, &opts);
 }
@@ -82,7 +82,7 @@ pub fn lzmaCompressWithOptions(
     allocator: std.mem.Allocator,
     input: []const u8,
     options: *const CompressOptions,
-) -> Error![]u8 {
+) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();
@@ -93,7 +93,7 @@ pub fn lzmaCompressWithOptions(
 }
 
 /// Decompress LZMA2 data.
-pub fn lzma2Decompress(allocator: std.mem.Allocator, input: []const u8) -> Error![]u8 {
+pub fn lzma2Decompress(allocator: std.mem.Allocator, input: []const u8) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();
@@ -106,7 +106,7 @@ pub fn lzma2Decompress(allocator: std.mem.Allocator, input: []const u8) -> Error
 }
 
 /// Compress data with LZMA2.
-pub fn lzma2Compress(allocator: std.mem.Allocator, input: []const u8) -> Error![]u8 {
+pub fn lzma2Compress(allocator: std.mem.Allocator, input: []const u8) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();
@@ -116,7 +116,7 @@ pub fn lzma2Compress(allocator: std.mem.Allocator, input: []const u8) -> Error![
 }
 
 /// Decompress XZ container data.
-pub fn xzDecompress(allocator: std.mem.Allocator, input: []const u8) -> Error![]u8 {
+pub fn xzDecompress(allocator: std.mem.Allocator, input: []const u8) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();
@@ -126,7 +126,7 @@ pub fn xzDecompress(allocator: std.mem.Allocator, input: []const u8) -> Error![]
 }
 
 /// Compress data into an XZ container (using `CheckMethod.None`, matching upstream default).
-pub fn xzCompress(allocator: std.mem.Allocator, input: []const u8) -> Error![]u8 {
+pub fn xzCompress(allocator: std.mem.Allocator, input: []const u8) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();
@@ -140,7 +140,7 @@ pub fn xzCompressWithCheck(
     allocator: std.mem.Allocator,
     input: []const u8,
     check_method: CheckMethod,
-) -> Error![]u8 {
+) -> anyerror![]u8 {
     let cursor = ByteCursor.init(input);
     let sink = ByteSink.init(allocator);
     errdefer sink.deinit();

@@ -349,7 +349,12 @@ pub struct GrammarLowerer {
                     while (si < alt.symbols.len) {
                         let s_node = ast.symbols[alt.symbols[si]];
                         let substituted = false;
-                        if (@intFromEnum(s_node.kind) == @intFromEnum(SymbolKind.Nonterminal)) {
+                        if (@intFromEnum(s_node.kind) == @intFromEnum(SymbolKind.MacroCall) && strEq(s_node.text, m_nt.name)) {
+                            rhs[rlen] = NormSymbol.nonterminal(inst_nt);
+                            rlen += 1;
+                            substituted = true;
+                        }
+                        if (!substituted && @intFromEnum(s_node.kind) == @intFromEnum(SymbolKind.Nonterminal)) {
                             let pi: usize = 0;
                             while (pi < m_nt.args.len && pi < arg_syms.len) {
                                 if (strEq(s_node.text, m_nt.args[pi])) {

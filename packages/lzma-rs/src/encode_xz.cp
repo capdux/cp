@@ -22,7 +22,7 @@ struct BlockSizes {
 }
 
 /// Encodes `input` into a valid `.xz` stream with `CheckMethod.None` (matching upstream default).
-pub fn encodeXzStream(input: *ByteCursor, output: *ByteSink) -> Error!void {
+pub fn encodeXzStream(input: *ByteCursor, output: *ByteSink) -> anyerror!void {
     try encodeXzStreamWithCheck(input, output, CheckMethod.None);
 }
 
@@ -32,7 +32,7 @@ pub fn encodeXzStreamWithCheck(
     input: *ByteCursor,
     output: *ByteSink,
     check_method: CheckMethod,
-) -> Error!void {
+) -> anyerror!void {
     const stream_flags = StreamFlags { check_method: check_method };
 
     // Stream Header
@@ -48,7 +48,7 @@ pub fn encodeXzStreamWithCheck(
     try writeFooter(output, stream_flags, index_size);
 }
 
-fn writeHeader(output: *ByteSink, stream_flags: StreamFlags) -> Error!void {
+fn writeHeader(output: *ByteSink, stream_flags: StreamFlags) -> anyerror!void {
     try output.writeAll(&XZ_MAGIC);
     const flags_start = output.len();
     try stream_flags.serialize(output);
@@ -56,7 +56,7 @@ fn writeHeader(output: *ByteSink, stream_flags: StreamFlags) -> Error!void {
     try output.writeU32Le(crc32);
 }
 
-fn writeFooter(output: *ByteSink, stream_flags: StreamFlags, index_size: usize) -> Error!void {
+fn writeFooter(output: *ByteSink, stream_flags: StreamFlags, index_size: usize) -> anyerror!void {
     let footer_buf = ByteSink.init(output.allocator);
     defer footer_buf.deinit();
 
@@ -70,7 +70,7 @@ fn writeFooter(output: *ByteSink, stream_flags: StreamFlags, index_size: usize) 
     try output.writeAll(&XZ_MAGIC_FOOTER);
 }
 
-fn writeBlock(input: *ByteCursor, output: *ByteSink, check_method: CheckMethod) -> Error!BlockSizes {
+fn writeBlock(input: *ByteCursor, output: *ByteSink, check_method: CheckMethod) -> anyerror!BlockSizes {
     const block_start = output.len();
     const raw_input = input.fillBuf();
 
@@ -106,7 +106,7 @@ fn writeBlock(input: *ByteCursor, output: *ByteSink, check_method: CheckMethod) 
     };
 }
 
-fn writeBlockCheck(output: *ByteSink, raw_data: []const u8, check_method: CheckMethod) -> Error!void {
+fn writeBlockCheck(output: *ByteSink, raw_data: []const u8, check_method: CheckMethod) -> anyerror!void {
     switch (check_method) {
         .None => {},
         .Crc32 => {
@@ -122,7 +122,7 @@ fn writeBlockCheck(output: *ByteSink, raw_data: []const u8, check_method: CheckM
     }
 }
 
-fn writeIndex(output: *ByteSink, unpadded_size: usize, unpacked_size: usize) -> Error!usize {
+fn writeIndex(output: *ByteSink, unpadded_size: usize, unpacked_size: usize) -> anyerror!usize {
     const index_start = output.len();
 
     // Index indicator (0x00)
@@ -146,7 +146,7 @@ fn writeIndex(output: *ByteSink, unpadded_size: usize, unpacked_size: usize) -> 
 }
 
 /// Encodes a variable-length multi-byte integer (LEB128-style) into `output`.
-pub fn writeMultibyte(output: *ByteSink, value_in: u64) -> Error!void {
+pub fn writeMultibyte(output: *ByteSink, value_in: u64) -> anyerror!void {
     let value = value_in;
     while (true) {
         const byte: u8 = @truncate(value & 0x7F);

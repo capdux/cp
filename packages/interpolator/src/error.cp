@@ -32,7 +32,7 @@ pub enum Trait {
     iter,
 
     pub fn name(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .binary => "Binary",
             .debug => "Debug",
             .display => "Display",
@@ -47,7 +47,7 @@ pub enum Trait {
     }
 
     pub fn specifier(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .binary => "b",
             .debug => "?",
             .display => "",
@@ -62,7 +62,7 @@ pub enum Trait {
     }
 
     pub fn isNumeric(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .binary, .lower_exp, .lower_hex, .octal, .upper_exp, .upper_hex => true,
             else => false,
         };
@@ -155,7 +155,7 @@ pub struct ParseError {
 }
 
 /// Structured diagnostic detail for any `interpolator` failure.
-pub union ErrorDetail {
+pub union(enum) ErrorDetail {
     missing_trait_impl: struct {
         trait: Trait,
         index: usize,
@@ -175,7 +175,7 @@ pub union ErrorDetail {
     },
 
     pub fn addIdx(offset: usize): ErrorDetail {
-        return switch (_.*) {
+        return switch (_) {
             .missing_trait_impl => |m| ErrorDetail {
                 .missing_trait_impl = .{ .trait = m.trait, .index = m.index + offset },
             },
@@ -197,7 +197,7 @@ pub union ErrorDetail {
     }
 
     pub fn toError(): InterpolatorError {
-        return switch (_.*) {
+        return switch (_) {
             .missing_trait_impl => error.MissingTraitImpl,
             .fmt_error => error.FmtError,
             .parse => |p| p.toError(),
@@ -207,7 +207,7 @@ pub union ErrorDetail {
     }
 
     pub fn formatMessage(allocator: std.mem.Allocator): ([]u8)! {
-        return switch (_.*) {
+        return switch (_) {
             .missing_trait_impl => |m| std.fmt.allocPrint(
                 allocator,
                 "trait `{s}` not implemented, used by format argument at {d}",

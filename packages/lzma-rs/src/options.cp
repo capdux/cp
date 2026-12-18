@@ -13,7 +13,7 @@ pub const DecompressUnpackedSize = union(enum) {
     UseProvided: u64?,
 
     pub static fn defaultValue() -> DecompressUnpackedSize {
-        return DecompressUnpackedSize { ReadFromHeader: {} };
+        return DecompressUnpackedSize.ReadFromHeader;
     }
 };
 

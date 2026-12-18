@@ -85,7 +85,7 @@ pub fn MustBeStr(comptime V: []const u8): type {
         }
 
         pub static fn expecting(allocator: std.mem.Allocator): ([]u8)! {
-            let quoted: std.ArrayList(u8) = .{};
+            let quoted: std.ArrayList(u8) = .empty;
             errdefer quoted.deinit(allocator);
             try writeJsonQuotedStr(allocator, &quoted, V);
             const q = try quoted.toOwnedSlice(allocator);
@@ -100,7 +100,7 @@ pub fn MustBeStr(comptime V: []const u8): type {
 
         pub fn debug(allocator: std.mem.Allocator): ([]u8)! {
             * = _;
-            let out: std.ArrayList(u8) = .{};
+            let out: std.ArrayList(u8) = .empty;
             errdefer out.deinit(allocator);
             try writeJsonQuotedStr(allocator, &out, V);
             return out.toOwnedSlice(allocator);
@@ -112,7 +112,7 @@ pub fn MustBeStr(comptime V: []const u8): type {
         }
 
         pub fn serializeJson(allocator: std.mem.Allocator): ([]u8)! {
-            let out: std.ArrayList(u8) = .{};
+            let out: std.ArrayList(u8) = .empty;
             errdefer out.deinit(allocator);
             try _.writeJsonTo(allocator, &out);
             return out.toOwnedSlice(allocator);

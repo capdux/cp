@@ -3,7 +3,7 @@ const std = @import("std");
 import { Trait } from "./error.cp";
 
 /// Runtime dynamically-typed value that records which formatting traits it implements.
-pub union Formattable {
+pub union(enum) Formattable {
     /// UTF-8 string implementing both `Display` and `Debug`.
     str: []const u8,
     /// Display-only UTF-8 string (does not implement `Debug` or numeric traits).
@@ -87,7 +87,7 @@ pub union Formattable {
 
     /// Returns true if this value implements the requested formatting trait.
     pub fn supportsTrait(t: Trait): bool {
-        return switch (_.*) {
+        return switch (_) {
             .str => t == .display or t == .debug,
             .display_only => t == .display,
             .debug_only => t == .debug,
@@ -103,7 +103,7 @@ pub union Formattable {
 
     /// Extracts a non-negative `usize` when used as a dynamic width/precision parameter (`{width$}`).
     pub fn asUsize(): usize? {
-        return switch (_.*) {
+        return switch (_) {
             .int => |v| if (v >= 0 and v <= std.math.maxInt(usize)) @as(usize, @intCast(v)) else null,
             .uint => |v| if (v <= std.math.maxInt(usize)) @as(usize, @intCast(v)) else null,
             else => null,
@@ -112,7 +112,7 @@ pub union Formattable {
 
     /// Extracts the underlying slice when this value is a `.list`.
     pub fn asList(): ([]const Formattable)? {
-        return switch (_.*) {
+        return switch (_) {
             .list => |items| items,
             else => null,
         };
@@ -120,7 +120,7 @@ pub union Formattable {
 
     /// Returns a human-readable type name for diagnostics.
     pub fn kindName(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .str => "str",
             .display_only => "display",
             .debug_only => "debug",

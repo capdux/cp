@@ -574,7 +574,7 @@ struct MapRenderState {
         return PieceSink{ ctx: unsafe { @ptrCast(_) }, emitFn: emitThunk };
     }
 
-    fn emitThunk(ctx: *anyopaque, piece: Piece): !void {
+    static fn emitThunk(ctx: *anyopaque, piece: Piece): !void {
         const state: *MapRenderState = unsafe { @ptrCast(@alignCast(ctx)) };
         try state.onPiece(piece);
     }

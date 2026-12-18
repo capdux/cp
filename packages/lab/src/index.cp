@@ -15,9 +15,9 @@
 
 const std = @import("std");
 
-pub const simd_math = @import("./simd_math.cp");
-pub const simd_rgbs_to_labs = @import("./simd_rgbs_to_labs.cp");
-pub const simd_labs_to_rgbs = @import("./simd_labs_to_rgbs.cp");
+import * as simd_math from "./simd_math.cp";
+import * as simd_rgbs_to_labs from "./simd_rgbs_to_labs.cp";
+import * as simd_labs_to_rgbs from "./simd_labs_to_rgbs.cp";
 
 /// CIE κ parameter used in XYZ <-> L*a*b* continuity conversion (24389 / 27).
 pub const KAPPA: f32 = 24389.0 / 27.0;

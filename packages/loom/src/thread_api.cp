@@ -1,7 +1,7 @@
 // packages/loom/src/thread_api.cp — Public loom::thread Builder, Thread, JoinHandle, LocalKey, and Scope
 // Ported 1:1 from crates.io/loom@0.7.3 (src/thread.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Location } from "./rt_vv.cp";
 import { Execution } from "./rt_execution.cp";
 import { RtThreadId, AccessError } from "./rt_thread.cp";
@@ -157,11 +157,11 @@ pub fn threadSpawn(exec: *Execution): JoinHandle? {
 
 /// Scoped thread group ensuring all spawned threads are joined before leaving scope.
 pub struct ThreadScope {
-    pub handles: Vec<JoinHandle>;
+    pub handles: CpVec<JoinHandle>;
 
     pub static fn new(): ThreadScope {
         return ThreadScope {
-            handles: Vec<JoinHandle>.new(),
+            handles: CpVec<JoinHandle>.new(),
         };
     }
 

@@ -1,7 +1,7 @@
 // packages/io-uring/src/squeue.cp — io_uring Submission Queue (SQ) ring buffer & Entry types
 // Ported 1:1 from crates.io/io-uring@0.7.17 (src/squeue.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { IoUringSqe, IoUringSqe128 } from "./sys_structs.cp";
 import {
     IOSQE_FIXED_FILE,
@@ -91,7 +91,7 @@ pub struct SqeEntry128 {
 
 /// Power-of-two circular Submission Queue ring buffer (`io_uring::squeue::SubmissionQueue`).
 pub struct SubmissionQueue {
-    pub entries: Vec<SqeEntry>;
+    pub entries: CpVec<SqeEntry>;
     pub head: u32;
     pub tail: u32;
     pub synced_tail: u32;
@@ -106,7 +106,7 @@ pub struct SubmissionQueue {
             cap = cap << 1;
         }
         if (cap < 2) { cap = 2; }
-        let buf = Vec<SqeEntry>.new();
+        let buf = CpVec<SqeEntry>.new();
         let i: u32 = 0;
         while (i < cap) {
             buf.push(SqeEntry.zeroed());

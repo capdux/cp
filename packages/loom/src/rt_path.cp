@@ -1,7 +1,7 @@
 // packages/loom/src/rt_path.cp — CDSChecker exploration tree, branches, schedules, and backtracking
 // Ported 1:1 from crates.io/loom@0.7.3 (src/rt/path.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, MAX_ATOMIC_HISTORY } from "./rt_vv.cp";
 
 /// Per-thread scheduling state at a single branch point in the exploration tree.
@@ -187,7 +187,7 @@ pub struct PathNode {
 /// Full DFS exploration path managing preemption bounds, branch limits, and backtracking.
 /// Ported 1:1 from `loom/src/rt/path.rs::Path`.
 pub struct Path {
-    pub branches: Vec<PathNode>;
+    pub branches: CpVec<PathNode>;
     pub pos: usize;
     pub max_branches: usize;
     pub preemption_bound: usize?;
@@ -198,7 +198,7 @@ pub struct Path {
 
     pub static fn new(max_branches: usize, preemption_bound: usize?): Path {
         return Path {
-            branches: Vec<PathNode>.new(),
+            branches: CpVec<PathNode>.new(),
             pos: 0,
             max_branches: max_branches,
             preemption_bound: preemption_bound,

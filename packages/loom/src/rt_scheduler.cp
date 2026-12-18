@@ -1,7 +1,7 @@
 // packages/loom/src/rt_scheduler.cp — Cooperative task scheduler, audit log, and deadlock cycle analyzer
 // Ported from crates.io/loom@0.7.3 (src/rt/scheduler.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS } from "./rt_vv.cp";
 import { Execution } from "./rt_execution.cp";
 import { RtThreadState } from "./rt_thread.cp";
@@ -58,8 +58,8 @@ pub struct SimulatedTask {
 /// Deterministic cooperative scheduler managing simulated threads, preemption counts,
 /// and wait-for-graph deadlock cycle detection.
 pub struct CooperativeScheduler {
-    pub tasks: Vec<SimulatedTask>;
-    pub audit_log: Vec<ScheduleLogEntry>;
+    pub tasks: CpVec<SimulatedTask>;
+    pub audit_log: CpVec<ScheduleLogEntry>;
     pub last_tid: usize;
     pub preemption_count: usize;
     pub max_steps_per_run: usize;
@@ -67,8 +67,8 @@ pub struct CooperativeScheduler {
 
     pub static fn new(max_steps_per_run: usize): CooperativeScheduler {
         return CooperativeScheduler {
-            tasks: Vec<SimulatedTask>.new(),
-            audit_log: Vec<ScheduleLogEntry>.new(),
+            tasks: CpVec<SimulatedTask>.new(),
+            audit_log: CpVec<ScheduleLogEntry>.new(),
             last_tid: 0,
             preemption_count: 0,
             max_steps_per_run: max_steps_per_run,

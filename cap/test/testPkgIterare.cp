@@ -53,7 +53,7 @@ test("iterare: takeWhile, dropWhile, reduce, find, some, every, includes", () =>
     expect(eIt.every(positive)).toBe(true);
 
     let incIt = iterate(i64, &nums);
-    expect(incIt.includes(5)).toBe(true);
+    expect(@TypeOf(incIt).includes(&incIt, 5)).toBe(true);
 });
 
 test("iterare: zip, enumerate, concat, flattenSlices, range, join", () => {

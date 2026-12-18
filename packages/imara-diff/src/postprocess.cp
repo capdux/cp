@@ -15,7 +15,7 @@ pub const HeuristicMode = union(enum) {
     indent: IndentHeuristic,
 
     pub fn bestSliderEnd(tokens: []const Token, hunk: RangeU32, earliest_end: u32): u32 {
-        return switch (_.*) {
+        return switch (_) {
             .none => |h| h.bestSliderEnd(tokens, hunk, earliest_end),
             .indent => |h| h.bestSliderEnd(tokens, hunk, earliest_end),
         };

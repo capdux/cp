@@ -35,7 +35,7 @@ pub struct LzmaProperties {
     pub pb: u32,
 
     /// Validates that `lc <= 8`, `lp <= 4`, and `pb <= 4`.
-    pub fn validate() -> Error!void {
+    pub fn validate() -> anyerror!void {
         if (_.lc > 8 or _.lp > 4 or _.pb > 4) {
             return error.LzmaError;
         }
@@ -58,7 +58,7 @@ pub struct LzmaParams {
     }
 
     /// Read LZMA parameters from the LZMA stream header.
-    pub static fn readHeader(input: *ByteCursor, options: *const DecompressOptions) -> Error!LzmaParams {
+    pub static fn readHeader(input: *ByteCursor, options: *const DecompressOptions) -> anyerror!LzmaParams {
         // Properties byte
         const props = input.readU8() catch return error.HeaderTooShort;
         let pb: u32 = @as(u32, props);
@@ -128,7 +128,7 @@ pub struct DecoderState {
         allocator: std.mem.Allocator,
         lzma_props: LzmaProperties,
         unpacked_size: u64?,
-    ) -> Error!DecoderState {
+    ) -> anyerror!DecoderState {
         try lzma_props.validate();
         const lit_shift: u6 = @intCast(lzma_props.lc + lzma_props.lp);
         const lit_rows: usize = @as(usize, 1) << lit_shift;
@@ -201,7 +201,7 @@ pub struct DecoderState {
     }
 
     /// Resets probability tables and state, reusing allocations whenever `lc + lp` is unchanged.
-    pub fn resetState(*_, new_props: LzmaProperties) -> Error!void {
+    pub fn resetState(*_, new_props: LzmaProperties) -> anyerror!void {
         try new_props.validate();
         if (_.lzma_props.lc + _.lzma_props.lp == new_props.lc + new_props.lp) {
             _.literal_probs.fill(0x400);
@@ -237,12 +237,12 @@ pub struct DecoderState {
     }
 
     /// Synchronous decompression until unpacked size or end-of-stream marker is reached.
-    pub fn process(*_, output: *LzBuffer, rangecoder: *RangeDecoder) -> Error!void {
+    pub fn process(*_, output: *LzBuffer, rangecoder: *RangeDecoder) -> anyerror!void {
         try _.processMode(output, rangecoder, ProcessingMode.Finish);
     }
 
     /// Streaming decompression processing all complete symbols available in the current chunk.
-    pub fn processStream(*_, output: *LzBuffer, rangecoder: *RangeDecoder) -> Error!void {
+    pub fn processStream(*_, output: *LzBuffer, rangecoder: *RangeDecoder) -> anyerror!void {
         try _.processMode(output, rangecoder, ProcessingMode.Partial);
     }
 
@@ -251,7 +251,7 @@ pub struct DecoderState {
         output: *LzBuffer,
         rangecoder: *RangeDecoder,
         update: bool,
-    ) -> Error!ProcessingStatus {
+    ) -> anyerror!ProcessingStatus {
         const pb_shift: u6 = @intCast(_.lzma_props.pb);
         const pos_state = output.len() & ((@as(usize, 1) << pb_shift) - 1);
 
@@ -343,7 +343,7 @@ pub struct DecoderState {
         return ProcessingStatus.Continue;
     }
 
-    fn processNext(*_, output: *LzBuffer, rangecoder: *RangeDecoder) -> Error!ProcessingStatus {
+    fn processNext(*_, output: *LzBuffer, rangecoder: *RangeDecoder) -> anyerror!ProcessingStatus {
         return _.processNextInner(output, rangecoder, true);
     }
 
@@ -362,7 +362,7 @@ pub struct DecoderState {
         }
     }
 
-    fn processMode(*_, output: *LzBuffer, rangecoder: *RangeDecoder, mode: ProcessingMode) -> Error!void {
+    fn processMode(*_, output: *LzBuffer, rangecoder: *RangeDecoder, mode: ProcessingMode) -> anyerror!void {
         while (true) {
             if (unpacked := _.unpacked_size) {
                 if (@as(u64, @intCast(output.len())) >= unpacked) {
@@ -430,7 +430,7 @@ pub struct DecoderState {
         }
     }
 
-    fn decodeLiteral(*_, output: *LzBuffer, rangecoder: *RangeDecoder, update: bool) -> Error!u8 {
+    fn decodeLiteral(*_, output: *LzBuffer, rangecoder: *RangeDecoder, update: bool) -> anyerror!u8 {
         const prev_byte: usize = @as(usize, output.lastOr(0));
         let result: usize = 1;
         const lp_shift: u6 = @intCast(_.lzma_props.lp);
@@ -463,7 +463,7 @@ pub struct DecoderState {
         return @as(u8, @truncate(result - 0x100));
     }
 
-    fn decodeDistance(*_, rangecoder: *RangeDecoder, length: usize, update: bool) -> Error!usize {
+    fn decodeDistance(*_, rangecoder: *RangeDecoder, length: usize, update: bool) -> anyerror!usize {
         const len_state: usize = if (length > 3) 3 else length;
         const pos_slot: usize = @as(usize, try _.pos_slot_decoder[len_state].parse(rangecoder, update));
         if (pos_slot < 4) {
@@ -504,7 +504,7 @@ pub struct LzmaDecoder {
         allocator: std.mem.Allocator,
         params: LzmaParams,
         memlimit: usize?,
-    ) -> Error!LzmaDecoder {
+    ) -> anyerror!LzmaDecoder {
         const st = try DecoderState.new(allocator, params.properties, params.unpacked_size);
         return LzmaDecoder {
             allocator: allocator,
@@ -515,7 +515,7 @@ pub struct LzmaDecoder {
     }
 
     /// Resets the decoder state, optionally overriding the expected unpacked size.
-    pub fn reset(*_, new_unpacked_size: (u64?)?) -> Error!void {
+    pub fn reset(*_, new_unpacked_size: (u64?)?) -> anyerror!void {
         try _.state.resetState(_.params.properties);
         if (u := new_unpacked_size) {
             _.state.setUnpackedSize(u);
@@ -523,7 +523,7 @@ pub struct LzmaDecoder {
     }
 
     /// Decompresses raw LZMA payload bytes from `input` into `output`.
-    pub fn decompress(*_, input: *ByteCursor, output: *ByteSink) -> Error!void {
+    pub fn decompress(*_, input: *ByteCursor, output: *ByteSink) -> anyerror!void {
         let lz_buf = LzBuffer {
             Circular: LzCircularBuffer.fromStream(
                 _.allocator,

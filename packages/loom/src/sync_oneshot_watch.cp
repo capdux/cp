@@ -1,7 +1,7 @@
 // packages/loom/src/sync_oneshot_watch.cp — Loom-tracked Oneshot, Watch, and Broadcast channels
 // Built on loom's C11 atomics, Notify, and LoomMutex primitives
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution } from "./rt_execution.cp";
 import { AtomicUsize, AtomicBool } from "./sync_atomic.cp";
@@ -144,7 +144,7 @@ pub struct WatchCursor {
 
 /// Multi-consumer bounded broadcast ring buffer tracked under loom's C11 memory model.
 pub struct BroadcastRing {
-    pub buffer: Vec<i64>;
+    pub buffer: CpVec<i64>;
     pub capacity: usize;
     pub tail_seq: AtomicUsize;
     pub lock: LoomMutex;
@@ -153,7 +153,7 @@ pub struct BroadcastRing {
     pub static fn new(exec: *Execution, capacity: usize): BroadcastRing {
         let cap = capacity;
         if (cap < 2) { cap = 2; }
-        let buf = Vec<i64>.new();
+        let buf = CpVec<i64>.new();
         let i: usize = 0;
         while (i < cap) {
             buf.push(0);

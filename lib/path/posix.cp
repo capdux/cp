@@ -20,11 +20,11 @@ pub const PosixPath = struct {
     pub const sep_str: []const u8 = "/";
     pub const delimiter: u8 = ':';
 
-    pub fn isAbsolute(filepath: []const u8): bool {
+    pub static fn isAbsolute(filepath: []const u8): bool {
         return isAbsolutePosix(filepath);
     }
 
-    pub fn basename(filepath: []const u8, ext: ([]const u8)?): []const u8 {
+    pub static fn basename(filepath: []const u8, ext: ([]const u8)?): []const u8 {
         let p = filepath;
         while (p.len > 1 and p[p.len - 1] == '/') {
             p = p[0 .. p.len - 1];
@@ -54,7 +54,7 @@ pub const PosixPath = struct {
         return base;
     }
 
-    pub fn dirname(filepath: []const u8): []const u8 {
+    pub static fn dirname(filepath: []const u8): []const u8 {
         let p = filepath;
         while (p.len > 1 and p[p.len - 1] == '/') {
             p = p[0 .. p.len - 1];
@@ -99,27 +99,27 @@ pub const PosixPath = struct {
         return "";
     }
 
-    pub fn normalize(filepath: []const u8, buf: []u8): []const u8 {
+    pub static fn normalize(filepath: []const u8, buf: []u8): []const u8 {
         return normalizePosix(filepath, buf);
     }
 
-    pub fn join(paths: []const []const u8, buf: []u8): []const u8 {
+    pub static fn join(paths: []const []const u8, buf: []u8): []const u8 {
         return joinPosix(paths, buf);
     }
 
-    pub fn resolve(paths: []const []const u8, buf: []u8): []const u8 {
+    pub static fn resolve(paths: []const []const u8, buf: []u8): []const u8 {
         return resolvePosix(paths, buf);
     }
 
-    pub fn relative(from_path: []const u8, to_path: []const u8, buf: []u8): []const u8 {
+    pub static fn relative(from_path: []const u8, to_path: []const u8, buf: []u8): []const u8 {
         return relativePosix(from_path, to_path, buf);
     }
 
-    pub fn toNamespacedPath(filepath: []const u8, buf: []u8): []const u8 {
+    pub static fn toNamespacedPath(filepath: []const u8, buf: []u8): []const u8 {
         return toNamespacedPathPosix(filepath, buf);
     }
 
-    pub fn longestCommonPath(paths: []const []const u8): []const u8 {
+    pub static fn longestCommonPath(paths: []const []const u8): []const u8 {
         return longestCommonPathPosix(paths);
     }
 
@@ -149,7 +149,7 @@ pub const PosixPath = struct {
         };
     }
 
-    pub fn format(p: ParsedPath, buf: []u8): []const u8 {
+    pub static fn format(p: ParsedPath, buf: []u8): []const u8 {
         return formatParsedPath(p, sep, buf);
     }
 };

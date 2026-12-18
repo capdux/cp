@@ -60,7 +60,7 @@ pub fn isJscSafeUrl(url: []const u8): bool {
 pub fn toNormalUrl(alloc: std.mem.Allocator, url_to_normalize: []const u8): ![]u8 {
     const parsed = rfc3986Parse(url_to_normalize);
     const marker_pos = std.mem.indexOf(u8, parsed.path, "//&") orelse return try alloc.dupe(u8, url_to_normalize);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, parsed.scheme_and_authority);
     try out.appendSlice(alloc, parsed.path[0..marker_pos]);
@@ -82,7 +82,7 @@ pub fn toJscSafeUrl(alloc: std.mem.Allocator, url_to_convert: []const u8): ![]u8
     if (parsed.query_without_question_mark.len > 0 && (parsed.path.len == 0 || strEq(parsed.path, "/"))) {
         return JscSafeUrlError.EmptyPath;
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, parsed.scheme_and_authority);
     try out.appendSlice(alloc, parsed.path);

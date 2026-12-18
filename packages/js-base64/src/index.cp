@@ -83,17 +83,17 @@ pub fn unURI(allocator: std.mem.Allocator, a: []const u8) -> ![]u8 {
 }
 
 /// Polyfill version of `btoa`: encodes a binary byte slice into standard Base64 via `cap:base64`.
-pub fn btoaPolyfill(allocator: std.mem.Allocator, bin: []const u8) -> Base64Error![]u8 {
+pub fn btoaPolyfill(allocator: std.mem.Allocator, bin: []const u8) -> anyerror![]u8 {
     return encodeAlloc(allocator, bin, Base64Variant.Standard) catch return Base64Error.OutOfMemory;
 }
 
 /// Does what `window.btoa` of web browsers do.
-pub fn btoa(allocator: std.mem.Allocator, bin: []const u8) -> Base64Error![]u8 {
+pub fn btoa(allocator: std.mem.Allocator, bin: []const u8) -> anyerror![]u8 {
     return try btoaPolyfill(allocator, bin);
 }
 
 /// Converts a byte slice (`Uint8Array`) to a Base64 string (standard or URL-safe).
-pub fn fromUint8Array(allocator: std.mem.Allocator, u8a: []const u8, urlsafe: bool) -> Base64Error![]u8 {
+pub fn fromUint8Array(allocator: std.mem.Allocator, u8a: []const u8, urlsafe: bool) -> anyerror![]u8 {
     const variant = if (urlsafe) Base64Variant.UrlSafeNoPad else Base64Variant.Standard;
     return encodeAlloc(allocator, u8a, variant) catch return Base64Error.OutOfMemory;
 }
@@ -109,27 +109,27 @@ pub fn btou(allocator: std.mem.Allocator, src: []const u8) -> ![]u8 {
 }
 
 /// Converts a UTF-8-encoded string to a Base64 string.
-pub fn encode(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> Base64Error![]u8 {
+pub fn encode(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> anyerror![]u8 {
     return try fromUint8Array(allocator, src, urlsafe);
 }
 
 /// Alias for `encode`.
-pub fn toBase64(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> Base64Error![]u8 {
+pub fn toBase64(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> anyerror![]u8 {
     return try encode(allocator, src, urlsafe);
 }
 
 /// Converts a UTF-8-encoded string to URL-safe Base64 (RFC 4648 §5).
-pub fn encodeURI(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+pub fn encodeURI(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
     return try encode(allocator, src, true);
 }
 
 /// Alias for `encodeURI`.
-pub fn encodeURL(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+pub fn encodeURL(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
     return try encodeURI(allocator, src);
 }
 
 /// Polyfill version of `atob`: decodes a Base64 string into raw binary bytes via `cap:base64`.
-pub fn atobPolyfill(allocator: std.mem.Allocator, asc: []const u8) -> Base64Error![]u8 {
+pub fn atobPolyfill(allocator: std.mem.Allocator, asc: []const u8) -> anyerror![]u8 {
     let cleaned = std.ArrayList(u8).empty;
     defer cleaned.deinit(allocator);
     for (ch of asc) {
@@ -177,26 +177,26 @@ pub fn atobPolyfill(allocator: std.mem.Allocator, asc: []const u8) -> Base64Erro
 }
 
 /// Does what `window.atob` of web browsers do (tidies non-Base64 chars first).
-pub fn atob(allocator: std.mem.Allocator, asc: []const u8) -> Base64Error![]u8 {
+pub fn atob(allocator: std.mem.Allocator, asc: []const u8) -> anyerror![]u8 {
     const tidied = try tidyB64(allocator, asc);
     defer allocator.free(tidied);
     return try atobPolyfill(allocator, tidied);
 }
 
 /// Converts a Base64 string (standard or URL-safe) to a raw byte slice (`Uint8Array`).
-pub fn toUint8Array(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+pub fn toUint8Array(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
     const normalized = try unURI(allocator, src);
     defer allocator.free(normalized);
     return try atobPolyfill(allocator, normalized);
 }
 
 /// Converts a Base64 string (both standard and URL-safe supported) to a UTF-8 string.
-pub fn decode(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+pub fn decode(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
     return try toUint8Array(allocator, src);
 }
 
 /// Alias for `decode`.
-pub fn fromBase64(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+pub fn fromBase64(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
     return try decode(allocator, src);
 }
 
@@ -242,22 +242,22 @@ pub struct Base64 {
     pub const version: []const u8 = "3.9.8";
     pub const VERSION: []const u8 = "3.9.8";
 
-    pub static fn encode(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> Base64Error![]u8 {
+    pub static fn encode(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> anyerror![]u8 {
         return try fromUint8Array(allocator, src, urlsafe);
     }
-    pub static fn encodeURI(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+    pub static fn encodeURI(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
         return try fromUint8Array(allocator, src, true);
     }
-    pub static fn encodeURL(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+    pub static fn encodeURL(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
         return try fromUint8Array(allocator, src, true);
     }
-    pub static fn decode(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+    pub static fn decode(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
         return try toUint8Array(allocator, src);
     }
-    pub static fn toBase64(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> Base64Error![]u8 {
+    pub static fn toBase64(allocator: std.mem.Allocator, src: []const u8, urlsafe: bool) -> anyerror![]u8 {
         return try fromUint8Array(allocator, src, urlsafe);
     }
-    pub static fn fromBase64(allocator: std.mem.Allocator, src: []const u8) -> Base64Error![]u8 {
+    pub static fn fromBase64(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
         return try toUint8Array(allocator, src);
     }
     pub static fn isValid(src: []const u8): bool {

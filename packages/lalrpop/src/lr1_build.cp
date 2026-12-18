@@ -236,7 +236,9 @@ pub fn buildStateMachine(
                 let sym = NormSymbol.terminal(tid);
                 let goto_set = try computeGoto(alloc, grammar, &firsts, states[s_idx].items, sym);
                 if (goto_set.len > 0) {
-                    let target_id = try findOrInsertState(alloc, &states, &dirty, &state_len, &cap, &goto_set, use_lalr, num_t, num_nt, max_states, &any_dirty);
+                    let __pool = Lr1StateBuf { states: states, dirty: dirty, len: state_len, cap: cap };
+                    let target_id = try findOrInsertState(alloc, &__pool, &goto_set, use_lalr, num_t, num_nt, max_states, &any_dirty);
+                    states = __pool.states; dirty = __pool.dirty; state_len = __pool.len; cap = __pool.cap;
                     states[s_idx].actions[tid] = LRAction.shift(target_id);
                 } else {
                     goto_set.deinit(alloc);
@@ -250,7 +252,9 @@ pub fn buildStateMachine(
                 let sym = NormSymbol.nonterminal(nt_id);
                 let goto_set = try computeGoto(alloc, grammar, &firsts, states[s_idx].items, sym);
                 if (goto_set.len > 0) {
-                    let target_id = try findOrInsertState(alloc, &states, &dirty, &state_len, &cap, &goto_set, use_lalr, num_t, num_nt, max_states, &any_dirty);
+                    let __pool = Lr1StateBuf { states: states, dirty: dirty, len: state_len, cap: cap };
+                    let target_id = try findOrInsertState(alloc, &__pool, &goto_set, use_lalr, num_t, num_nt, max_states, &any_dirty);
+                    states = __pool.states; dirty = __pool.dirty; state_len = __pool.len; cap = __pool.cap;
                     states[s_idx].gotos[nt_id] = @intCast(target_id);
                 } else {
                     goto_set.deinit(alloc);
@@ -386,12 +390,16 @@ fn makeEmptyState(
     return LRState { id: id, items: items, actions: actions, gotos: gotos };
 }
 
+struct Lr1StateBuf {
+    states: []LRState,
+    dirty: []bool,
+    len: usize,
+    cap: usize,
+}
+
 fn findOrInsertState(
     alloc: std.mem.Allocator,
-    states: *[]LRState,
-    dirty: *[]bool,
-    state_len: *usize,
-    cap: *usize,
+    pool: *Lr1StateBuf,
     cand: *ItemSetBuilder,
     use_lalr: bool,
     num_t: usize,
@@ -400,21 +408,21 @@ fn findOrInsertState(
     any_dirty: *bool,
 ): LalrpopError!usize {
     let i: usize = 0;
-    while (i < state_len.*) {
-        let matched = if (use_lalr) cand.eqCore(states.*[i].items) else cand.eqExact(states.*[i].items);
+    while (i < pool.len) {
+        let matched = if (use_lalr) cand.eqCore(pool.states[i].items) else cand.eqExact(pool.states[i].items);
         if (matched) {
             if (use_lalr) {
                 // Merge lookaheads from candidate into existing state; mark dirty if any bit grew
                 let grew = false;
                 let k: usize = 0;
                 while (k < cand.len) {
-                    if (states.*[i].items[k].lookahead.unionWith(cand.items[k].lookahead)) {
+                    if (pool.states[i].items[k].lookahead.unionWith(cand.items[k].lookahead)) {
                         grew = true;
                     }
                     k += 1;
                 }
                 if (grew) {
-                    dirty.*[i] = true;
+                    pool.dirty[i] = true;
                     any_dirty.* = true;
                 }
             }
@@ -424,36 +432,36 @@ fn findOrInsertState(
         i += 1;
     }
 
-    if (state_len.* >= max_states) {
+    if (pool.len >= max_states) {
         cand.deinit(alloc);
         return LalrpopError.ConflictError;
     }
 
-    if (state_len.* >= cap.*) {
-        let new_cap = cap.* * 2;
+    if (pool.len >= pool.cap) {
+        let new_cap = pool.cap * 2;
         let ns = alloc.alloc(LRState, new_cap) catch return LalrpopError.OutOfMemory;
         let nd = alloc.alloc(bool, new_cap) catch {
             alloc.free(ns);
             return LalrpopError.OutOfMemory;
         };
         let k: usize = 0;
-        while (k < state_len.*) {
-            ns[k] = states.*[k];
-            nd[k] = dirty.*[k];
+        while (k < pool.len) {
+            ns[k] = pool.states[k];
+            nd[k] = pool.dirty[k];
             k += 1;
         }
-        alloc.free(states.*);
-        alloc.free(dirty.*);
-        states.* = ns;
-        dirty.* = nd;
-        cap.* = new_cap;
+        alloc.free(pool.states);
+        alloc.free(pool.dirty);
+        pool.states = ns;
+        pool.dirty = nd;
+        pool.cap = new_cap;
     }
 
-    let new_id = state_len.*;
+    let new_id = pool.len;
     let owned_items = try cand.intoOwnedItems(alloc);
-    states.*[new_id] = try makeEmptyState(alloc, new_id, owned_items, num_t, num_nt);
-    dirty.*[new_id] = true;
+    pool.states[new_id] = try makeEmptyState(alloc, new_id, owned_items, num_t, num_nt);
+    pool.dirty[new_id] = true;
     any_dirty.* = true;
-    state_len.* += 1;
+    pool.len += 1;
     return new_id;
 }

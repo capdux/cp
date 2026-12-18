@@ -49,7 +49,8 @@ pub fn keccakF1600(lanes: *[25]u64) {
         for (x of 0..5) {
             bc[x] = lanes[x] ^ lanes[x + 5] ^ lanes[x + 10] ^ lanes[x + 15] ^ lanes[x + 20];
         }
-        for (x of 0..5) {
+        let x: usize = 0;
+        while (x < 5) : (x += 1) {
             const t = bc[(x + 4) % 5] ^ std.math.rotl(u64, bc[(x + 1) % 5], 1);
             let y: usize = 0;
             while (y < 25) {
@@ -92,12 +93,12 @@ pub fn keccakF1600(lanes: *[25]u64) {
 fn permuteStateBytes(bytes: *[200]u8) {
     let lanes: [25]u64 = undefined;
     for (i of 0..25) {
-        const off = i * 8;
+        const off: usize = @intCast(i * 8);
         lanes[i] = std.mem.readInt(u64, bytes[off..][0..8], .little);
     }
     keccakF1600(&lanes);
     for (i of 0..25) {
-        const off = i * 8;
+        const off: usize = @intCast(i * 8);
         std.mem.writeInt(u64, bytes[off..][0..8], lanes[i], .little);
     }
 }
@@ -146,7 +147,7 @@ pub struct Strobe128 {
 
     /// Return a copy of this Strobe128 state.
     pub fn clone(): Strobe128 {
-        return _.*;
+        return _;
     }
 
     /// Securely zeroize all internal Strobe state.

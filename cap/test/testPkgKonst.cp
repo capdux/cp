@@ -121,7 +121,7 @@ test("konst: primitive parsing, Parser state machine, and string operations", ()
 
     const list_res = parseBracketedListI32("[10, -20, 30]");
     expect(list_res.ok && list_res.value.len == 3).toBe(true);
-    expect(list_res.value.get(1) == -20).toBe(true);
+    expect(list_res.value.at(1) == -20).toBe(true);
 
     const pair_res = parsePairU32("100:200", ":");
     expect(pair_res.ok && pair_res.value[0] == 100 && pair_res.value[1] == 200).toBe(true);
@@ -149,15 +149,15 @@ test("konst: slices, ranges, iterators, arrays, CStr, ManuallyDrop, MaybeUninit"
     const evens = iterFilterI32(nums[0 .. 6], isEvenI32);
     expect(evens.len == 3).toBe(true);
     const doubled = iterMapI32(nums[0 .. 6], doubleI32);
-    expect(doubled.get(5) == 10).toBe(true);
+    expect(doubled.at(5) == 10).toBe(true);
     const deduped = iterDedupI32(nums[0 .. 6]);
     expect(deduped.len == 5).toBe(true);
 
     let uns: [4]i32 = [4, 1, 3, 2];
     const sorted = sliceSortCopyI32(uns[0 .. 4]);
-    expect(sorted.get(0) == 1 && sorted.get(3) == 4).toBe(true);
+    expect(sorted.at(0) == 1 && sorted.at(3) == 4).toBe(true);
     const rot = sliceRotateLeftCopyI32(sorted.asSlice(), 1);
-    expect(rot.get(0) == 2 && rot.get(3) == 1).toBe(true);
+    expect(rot.at(0) == 2 && rot.at(3) == 1).toBe(true);
 
     let rng = RangeI64.new(1, 6);
     expect(rng.sum() == 15).toBe(true);
@@ -175,7 +175,7 @@ test("konst: slices, ranges, iterators, arrays, CStr, ManuallyDrop, MaybeUninit"
     expect(rev4[0] == 4 && rev4[3] == 1).toBe(true);
     expect(arr4SumI32(a4) == 10).toBe(true);
 
-    const cs = CStrView.fromBytesWithNul("hello\0");
+    const cs = CStrView.fromBytesWithNul("hello\x00");
     expect(cs != null).toBe(true);
     if (c := cs) {
         expect(c.len() == 5).toBe(true);

@@ -132,3 +132,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 115a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-artifact-vault` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（57,049 B / 276 行，-88.5%，`@cap=2242`），同步升级中英文架构总览至 **30 个纯 CP 零 FFI 套件 / 22 套全栈 E2E（总计 103,359 行）**。
+
+### 修改 (Changed — 2026-12-18 Batch 76b — `testPkg[I-M]*` 240 套生态包集成测试 240/240 全绿收官)
+- 7 个标准库文件（`lib/pkg/{isolatedPlan,lockPackageStore,isolatedInstaller,lockArenaBuf,managerExec}.cp`、`lib/path/posix.cp`、`lib/json/value.cp`）、189 个生态包与测试文件（共 196 文件）：将 `cap/test/testPkg[I-M]*.cp` 从基线 `168/240 (70.0%)` 全面拉升至 **240/240 PASS (100%)**（联合复验 `188.7s`，零断言弱化）；根治 `isolatedPlan` peer hash 异或自抵消、`lockPackageStore` 60B 线长对齐、`lalrpop` 默认归约表掩盖错误项、`linked-hash-set`/`micromap` 悬空指针与 `jsdoc-type-pratt-parser` 优先级缺陷，并完成 6 个 Rust 迁移包至 `CpVec` 与 Zig 0.17 深度适配（`testPkg[A-M]*` 累计 **782/782 全绿**）。

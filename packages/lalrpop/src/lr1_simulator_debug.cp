@@ -129,14 +129,14 @@ pub fn runLrWithDebugTrace(
 
         switch (act.kind) {
             ActionKindLR.Shift => {
-                try pushTraceEvent(alloc, &evs, &ev_len, &ev_cap, LrTraceEvent {
+                { let __tb = TraceEventBuf { buf: evs, len: ev_len, cap: ev_cap }; try pushTraceEvent(alloc, &__tb, LrTraceEvent {
                     step: step,
                     kind: TraceEventKind.Shift,
                     state: cur,
                     lookahead_tid: la_tid,
                     target: act.target,
                     stack_depth: sp,
-                });
+                }); evs = __tb.buf; ev_len = __tb.len; ev_cap = __tb.cap; }
                 shifts += 1;
                 if (sp >= 2048) break;
                 stack[sp] = act.target;
@@ -146,14 +146,14 @@ pub fn runLrWithDebugTrace(
             },
             ActionKindLR.Reduce => {
                 let prod = grammar.productions[act.target];
-                try pushTraceEvent(alloc, &evs, &ev_len, &ev_cap, LrTraceEvent {
+                { let __tb = TraceEventBuf { buf: evs, len: ev_len, cap: ev_cap }; try pushTraceEvent(alloc, &__tb, LrTraceEvent {
                     step: step,
                     kind: TraceEventKind.Reduce,
                     state: cur,
                     lookahead_tid: la_tid,
                     target: act.target,
                     stack_depth: sp,
-                });
+                }); evs = __tb.buf; ev_len = __tb.len; ev_cap = __tb.cap; }
                 reduces += 1;
                 if (prod.rhs.len + 1 > sp) break;
                 sp -= prod.rhs.len;
@@ -161,39 +161,39 @@ pub fn runLrWithDebugTrace(
                 let g = sm.states[top].gotos[prod.lhs];
                 if (g < 0) break;
                 let next_s: usize = @intCast(g);
-                try pushTraceEvent(alloc, &evs, &ev_len, &ev_cap, LrTraceEvent {
+                { let __tb = TraceEventBuf { buf: evs, len: ev_len, cap: ev_cap }; try pushTraceEvent(alloc, &__tb, LrTraceEvent {
                     step: step,
                     kind: TraceEventKind.Goto,
                     state: top,
                     lookahead_tid: la_tid,
                     target: next_s,
                     stack_depth: sp,
-                });
+                }); evs = __tb.buf; ev_len = __tb.len; ev_cap = __tb.cap; }
                 stack[sp] = next_s;
                 sp += 1;
                 if (sp > max_sp) max_sp = sp;
             },
             ActionKindLR.Accept => {
-                try pushTraceEvent(alloc, &evs, &ev_len, &ev_cap, LrTraceEvent {
+                { let __tb = TraceEventBuf { buf: evs, len: ev_len, cap: ev_cap }; try pushTraceEvent(alloc, &__tb, LrTraceEvent {
                     step: step,
                     kind: TraceEventKind.Accept,
                     state: cur,
                     lookahead_tid: la_tid,
                     target: 0,
                     stack_depth: sp,
-                });
+                }); evs = __tb.buf; ev_len = __tb.len; ev_cap = __tb.cap; }
                 accepted = true;
                 break;
             },
             ActionKindLR.Error => {
-                try pushTraceEvent(alloc, &evs, &ev_len, &ev_cap, LrTraceEvent {
+                { let __tb = TraceEventBuf { buf: evs, len: ev_len, cap: ev_cap }; try pushTraceEvent(alloc, &__tb, LrTraceEvent {
                     step: step,
                     kind: TraceEventKind.Error,
                     state: cur,
                     lookahead_tid: la_tid,
                     target: 0,
                     stack_depth: sp,
-                });
+                }); evs = __tb.buf; ev_len = __tb.len; ev_cap = __tb.cap; }
                 break;
             },
         }
@@ -218,24 +218,28 @@ pub fn runLrWithDebugTrace(
     };
 }
 
+struct TraceEventBuf {
+    buf: []LrTraceEvent,
+    len: usize,
+    cap: usize,
+}
+
 fn pushTraceEvent(
     alloc: std.mem.Allocator,
-    buf: *[]LrTraceEvent,
-    len: *usize,
-    cap: *usize,
+    tb: *TraceEventBuf,
     ev: LrTraceEvent,
 ): LalrpopError!void {
-    if (len.* >= cap.*) {
-        let next = alloc.alloc(LrTraceEvent, cap.* * 2) catch return LalrpopError.OutOfMemory;
+    if (tb.len >= tb.cap) {
+        let next = alloc.alloc(LrTraceEvent, tb.cap * 2) catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
-        while (i < len.*) {
-            next[i] = buf.*[i];
+        while (i < tb.len) {
+            next[i] = tb.buf[i];
             i += 1;
         }
-        alloc.free(buf.*);
-        buf.* = next;
-        cap.* *= 2;
+        alloc.free(tb.buf);
+        tb.buf = next;
+        tb.cap *= 2;
     }
-    buf.*[len.*] = ev;
-    len.* += 1;
+    tb.buf[tb.len] = ev;
+    tb.len += 1;
 }

@@ -1,6 +1,7 @@
 // Tests for io-close (crates.io/io-close@0.3.7)
 const std = @import("std");
 import { test, expect } from "cap:test";
+import { exists, remove } from "cap:fs";
 import {
     CloseError,
     ClosableFile,
@@ -30,7 +31,7 @@ test("io-close: ClosableFile write, close, and double-close error", () => {
     expect(bad == CloseError.BadFileDescriptor).toBe(true);
 
     // Clean up temp file
-    std.posix.unlink(path) catch {};
+    if (exists(path)) remove(path);
 });
 
 test("io-close: ClosableBufWriter, ClosableLineWriter, SinkCloser, and fs.write", () => {
@@ -52,6 +53,6 @@ test("io-close: ClosableBufWriter, ClosableLineWriter, SinkCloser, and fs.write"
     expect(lw.buf_writer.inner.closed).toBe(true);
     expect(lw.buf_writer.inner.bytes_written).toBe(13);
 
-    std.posix.unlink(path) catch {};
-    std.posix.unlink(path2) catch {};
+    if (exists(path)) remove(path);
+    if (exists(path2)) remove(path2);
 });

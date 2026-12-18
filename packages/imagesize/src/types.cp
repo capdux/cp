@@ -171,7 +171,7 @@ pub struct ImageSize {
 }
 
 /// Types of image formats that this crate can identify.
-pub union ImageType {
+pub union(enum) ImageType {
     /// Animated sprite image format (Aseprite)
     Aseprite: void,
     /// Adaptive Scalable Texture Compression
@@ -300,49 +300,49 @@ pub union ImageType {
 }
 
 /// Result of querying an `ImageSize`.
-pub union ImageSizeResult {
+pub union(enum) ImageSizeResult {
     ok: ImageSize,
     err: ImageError,
 }
 
 /// Result of querying an `ImageType`.
-pub union ImageTypeResult {
+pub union(enum) ImageTypeResult {
     ok: ImageType,
     err: ImageError,
 }
 
 /// Result of reading a `u8`.
-pub union U8Result {
+pub union(enum) U8Result {
     ok: u8,
     err: ImageError,
 }
 
 /// Result of reading a `u16`.
-pub union U16Result {
+pub union(enum) U16Result {
     ok: u16,
     err: ImageError,
 }
 
 /// Result of reading a `u32`.
-pub union U32Result {
+pub union(enum) U32Result {
     ok: u32,
     err: ImageError,
 }
 
 /// Result of reading an `i32`.
-pub union I32Result {
+pub union(enum) I32Result {
     ok: i32,
     err: ImageError,
 }
 
 /// Result of reading a `u64`.
-pub union U64Result {
+pub union(enum) U64Result {
     ok: u64,
     err: ImageError,
 }
 
 /// Result of reading a `usize`.
-pub union UsizeResult {
+pub union(enum) UsizeResult {
     ok: usize,
     err: ImageError,
 }

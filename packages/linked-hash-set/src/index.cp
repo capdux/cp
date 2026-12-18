@@ -488,7 +488,7 @@ pub fn LinkedHashSetWithContext(comptime T: type, comptime Context: type): type 
         }
 
         /// Visits the values representing the symmetric difference (`self ^ other`).
-        pub fn symmetricDifference(other: *const Self): SymmetricDifference {
+        pub fn symmetricDifference(*_, other: *const Self): SymmetricDifference {
             return SymmetricDifference.init(_.difference(other), other.difference(_));
         }
 
@@ -498,7 +498,7 @@ pub fn LinkedHashSetWithContext(comptime T: type, comptime Context: type): type 
         }
 
         /// Visits the values representing the union (`self | other`).
-        pub fn unionIter(other: *const Self): Union {
+        pub fn unionIter(*_, other: *const Self): Union {
             return Union.init(_.iter(), other.difference(_));
         }
 
@@ -523,7 +523,7 @@ pub fn LinkedHashSetWithContext(comptime T: type, comptime Context: type): type 
 
         /// Returns `true` if `self` contains all elements in `other`.
         pub fn isSuperset(other: *const Self): bool {
-            return other.isSubset(_);
+            return other.isSubset(&_);
         }
 
         /// Extends this set with all elements from `items`.
@@ -581,7 +581,7 @@ pub fn LinkedHashSetWithContext(comptime T: type, comptime Context: type): type 
         }
 
         /// Returns a new `LinkedHashSet` representing the union `self | other` (mirrors `BitOr`).
-        pub fn bitOr(other: *const Self): !Self {
+        pub fn bitOr(*_, other: *const Self): !Self {
             let out = try Self.withCapacityAndHasher(_.allocator, _.count + other.count, _.context);
             errdefer out.deinit();
             let it = _.unionIter(other);
@@ -604,7 +604,7 @@ pub fn LinkedHashSetWithContext(comptime T: type, comptime Context: type): type 
         }
 
         /// Returns a new `LinkedHashSet` representing the symmetric difference `self ^ other` (mirrors `BitXor`).
-        pub fn bitXor(other: *const Self): !Self {
+        pub fn bitXor(*_, other: *const Self): !Self {
             let out = try Self.withCapacityAndHasher(_.allocator, _.count + other.count, _.context);
             errdefer out.deinit();
             let it = _.symmetricDifference(other);

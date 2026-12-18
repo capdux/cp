@@ -188,7 +188,7 @@ pub fn formatSignedDecimal(
 )! {
     const is_neg = v < 0;
     const mag: u128 = if (is_neg) @as(u128, @intCast(-(v + 1))) + 1 else @as(u128, @intCast(v));
-    let digit_buf: [64]u8 = undefined;
+    let digit_buf: [132]u8 = undefined;
     const digits = formatU128Radix(&digit_buf, mag, 10, false);
     const prefix: []const u8 = if (is_neg) "-" else if (spec.sign == .plus) "+" else "";
     try writeNumericAligned(allocator, out, prefix, digits, spec);
@@ -201,7 +201,7 @@ pub fn formatUnsignedDecimal(
     v: u128,
     spec: ResolvedSpec,
 )! {
-    let digit_buf: [64]u8 = undefined;
+    let digit_buf: [132]u8 = undefined;
     const digits = formatU128Radix(&digit_buf, v, 10, false);
     const prefix: []const u8 = if (spec.sign == .plus) "+" else "";
     try writeNumericAligned(allocator, out, prefix, digits, spec);
@@ -301,12 +301,14 @@ pub fn formatU128Radix(buf: *[132]u8, value: u128, radix: u128, upper: bool): []
 }
 
 /// Formats a `Formattable` using `Debug` (`:?`), `LowerHexQuestion` (`:x?`), or `UpperHexQuestion` (`:X?`).
+pub const DebugHexMode = enum { none, lower, upper };
+
 pub fn formatDebug(
     allocator: std.mem.Allocator,
     out: *std.ArrayList(u8),
     value: Formattable,
     spec: ResolvedSpec,
-    hex_mode: enum { none, lower, upper },
+    hex_mode: DebugHexMode,
     detail_out: (*ErrorDetail)?,
 )! {
     if (!value.supportsTrait(.debug)) {
@@ -326,7 +328,7 @@ fn writeDebugInner(
     out: *std.ArrayList(u8),
     value: Formattable,
     pretty: bool,
-    hex_mode: enum { none, lower, upper },
+    hex_mode: DebugHexMode,
     indent: usize,
 )! {
     switch (value) {

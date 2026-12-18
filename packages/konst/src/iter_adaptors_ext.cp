@@ -1,7 +1,7 @@
 // konst/src/iter_adaptors_ext.cp — Extended const iterator adaptors: RevSliceIter, PeekableIter, CycleIter, IntersperseIter, SuccessorsIter, FromFnIter.
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/iter/iterator_adaptors.rs`, `src/iter/iterator_dsl.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ==================== U8 (u8) Extended Iterator Adaptors ====================
 pub struct RevSliceIterU8 {

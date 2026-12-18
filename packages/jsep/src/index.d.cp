@@ -9,7 +9,7 @@ export class BiopInfo {
     right_a: bool,
 }
 
-export union StackItem {
+export union(enum) StackItem {
     expr: &mut ast.Expr,
     op: BiopInfo,
 }

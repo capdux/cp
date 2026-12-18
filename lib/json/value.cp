@@ -60,6 +60,31 @@ pub struct JsonValue {
         return null;
     }
 
+    pub fn asFloat(): f64? {
+        return _.asNumber();
+    }
+
+    pub fn items(): []JsonValue {
+        if (_.tag == .Array) return _.arr_val;
+        return &.{};
+    }
+
+    pub fn deinit(allocator: std.mem.Allocator) {
+        if (_.tag == .Array) {
+            let i: usize = 0;
+            while (i < _.arr_val.len) : (i += 1) {
+                _.arr_val[i].deinit(allocator);
+            }
+            if (_.arr_val.len > 0) allocator.free(_.arr_val);
+        } else if (_.tag == .Object) {
+            let i: usize = 0;
+            while (i < _.obj_val.len) : (i += 1) {
+                _.obj_val[i].value.deinit(allocator);
+            }
+            if (_.obj_val.len > 0) allocator.free(_.obj_val);
+        }
+    }
+
     pub fn asString(): ([]const u8)? {
         if (_.tag == .String) return _.str_val;
         return null;

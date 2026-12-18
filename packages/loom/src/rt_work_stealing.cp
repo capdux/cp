@@ -1,7 +1,7 @@
 // packages/loom/src/rt_work_stealing.cp — Loom-verified Chase-Lev work-stealing deque and task pool
 // Models Tokio's lock-free work-stealing scheduler patterns under C11 memory orderings
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution } from "./rt_execution.cp";
 import { AtomicUsize } from "./sync_atomic.cp";
@@ -34,7 +34,7 @@ pub struct StealOutcome {
 /// Classic Chase-Lev lock-free work-stealing deque verified under loom's C11 memory model.
 /// Owner pushes and pops at `bottom`; thieves steal from `top` via SeqCst CAS.
 pub struct ChaseLevDeque {
-    pub buffer: Vec<i64>;
+    pub buffer: CpVec<i64>;
     pub capacity: usize;
     pub top: AtomicUsize;
     pub bottom: AtomicUsize;
@@ -45,7 +45,7 @@ pub struct ChaseLevDeque {
     pub static fn new(exec: *Execution, capacity: usize): ChaseLevDeque {
         let cap = capacity;
         if (cap < 4) { cap = 4; }
-        let buf = Vec<i64>.new();
+        let buf = CpVec<i64>.new();
         let i: usize = 0;
         while (i < cap) {
             buf.push(0);

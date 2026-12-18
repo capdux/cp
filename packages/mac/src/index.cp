@@ -221,7 +221,7 @@ pub struct TargetCfg {
         const builtin = @import("builtin");
         const os_tag = builtin.os.tag;
         return TargetCfg{
-            .os_name = @tagName(os_tag),
+            .os_name = @tagName(builtin.os.tag),
             .arch_name = @tagName(builtin.cpu.arch),
             .is_unix = os_tag == .linux or os_tag == .macos or os_tag == .freebsd or os_tag == .openbsd or os_tag == .netbsd,
             .is_windows = os_tag == .windows,

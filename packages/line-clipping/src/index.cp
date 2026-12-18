@@ -14,8 +14,8 @@
 
 const std = @import("std");
 
-pub const cohen_sutherland = @import("./cohen_sutherland.cp");
-pub const sutherland_hodgman = @import("./sutherland_hodgman.cp");
+import * as cohen_sutherland from "./cohen_sutherland.cp";
+import * as sutherland_hodgman from "./sutherland_hodgman.cp";
 
 pub const clipLine = cohen_sutherland.clipLine;
 pub const clipPolygon = sutherland_hodgman.clipPolygon;

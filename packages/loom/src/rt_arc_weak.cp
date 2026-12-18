@@ -1,7 +1,7 @@
 // packages/loom/src/rt_arc_weak.cp — Weak reference upgrades, AtomicArc, and RefCount audit tracker
 // Ported from crates.io/loom@0.7.3 (src/sync/arc.rs & src/rt/arc.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution, ObjectId } from "./rt_execution.cp";
 import { Arc } from "./sync_locks.cp";
@@ -109,12 +109,12 @@ pub struct RefAuditEntry {
 /// Tracks all strong and weak reference count transitions during a permutation
 /// to verify no use-after-free, underflow, or leaked strong references remain.
 pub struct RefCountAuditor {
-    pub entries: Vec<RefAuditEntry>;
+    pub entries: CpVec<RefAuditEntry>;
     pub underflow_count: usize;
 
     pub static fn new(): RefCountAuditor {
         return RefCountAuditor {
-            entries: Vec<RefAuditEntry>.new(),
+            entries: CpVec<RefAuditEntry>.new(),
             underflow_count: 0,
         };
     }

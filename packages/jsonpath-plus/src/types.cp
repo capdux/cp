@@ -17,7 +17,7 @@ pub const ValueType = enum {
     other_val,
 
     pub fn name(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .scalar => "scalar",
             .boolean_val => "boolean",
             .string_val => "string",
@@ -124,7 +124,7 @@ pub fn classifyValueType(jv: std.json.Value): ValueType {
 
 /// Format a `std.json.Value` into a compact JSON string (utility for debugging & result serialization).
 pub fn stringifyJsonValue(alloc: std.mem.Allocator, jv: std.json.Value): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try writeJsonVal(alloc, &out, jv);
     return try out.toOwnedSlice(alloc);

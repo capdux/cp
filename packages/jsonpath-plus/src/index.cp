@@ -154,10 +154,10 @@ fn cloneJsonIntoArena(arena: std.mem.Allocator, jv: std.json.Value): !std.json.V
             break :blk .{ .array = na };
         },
         .object => |obj| blk: {
-            let no = std.json.ObjectMap.init(arena);
+            let no: std.json.ObjectMap = .empty;
             let it = obj.iterator();
             while (kv := it.next()) {
-                try no.put(try arena.dupe(u8, kv.key_ptr.*), try cloneJsonIntoArena(arena, kv.value_ptr.*));
+                try no.put(arena, try arena.dupe(u8, kv.key_ptr.*), try cloneJsonIntoArena(arena, kv.value_ptr.*));
             }
             break :blk .{ .object = no };
         },
@@ -169,7 +169,7 @@ const Engine = struct {
     arena: std.mem.Allocator,
     root: *const std.json.Value,
     options: JSONPathOptions,
-    results: std.ArrayListUnmanaged(MatchEntry) = .{},
+    results: std.ArrayListUnmanaged(MatchEntry) = .empty,
 
     fn record(*_, cand: Candidate): !void {
         const path_str = try fmtPathString(_.arena, cand.path_segs);
@@ -370,7 +370,7 @@ const Engine = struct {
 
     fn applyFilter(*_, cand: Candidate, expr: []const u8, out: *std.ArrayListUnmanaged(Candidate)): !void {
         if (_.options.prevent_eval) return JSONPathError.EvalDisabled;
-        let children: std.ArrayListUnmanaged(Candidate) = .{};
+        let children: std.ArrayListUnmanaged(Candidate) = .empty;
         try _.applyWildcard(cand, &children);
         for (ch of children.items) {
             const pstr = try fmtPathString(_.arena, ch.path_segs);
@@ -413,7 +413,7 @@ const Engine = struct {
     }
 
     fn applyStep(*_, current: []const Candidate, step: PathStep): ![]Candidate {
-        let next: std.ArrayListUnmanaged(Candidate) = .{};
+        let next: std.ArrayListUnmanaged(Candidate) = .empty;
         for (cand of current) {
             switch (step) {
                 .root => try next.append(_.arena, cand),

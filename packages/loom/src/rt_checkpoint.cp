@@ -1,7 +1,7 @@
 // packages/loom/src/rt_checkpoint.cp — Deterministic path checkpointing, serialization, and replay
 // Ported from crates.io/loom@0.7.3 (src/model.rs checkpoint support & src/rt/path.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Path, PathNode, BranchKind, ScheduleBranch, LoadBranch, SpuriousBranch, PathThreadState } from "./rt_path.cp";
 import { MAX_THREADS } from "./rt_vv.cp";
 
@@ -16,13 +16,13 @@ pub struct CheckpointStep {
 pub struct Checkpoint {
     pub iteration: usize;
     pub max_branches: usize;
-    pub steps: Vec<CheckpointStep>;
+    pub steps: CpVec<CheckpointStep>;
 
     pub static fn empty(iteration: usize, max_branches: usize): Checkpoint {
         return Checkpoint {
             iteration: iteration,
             max_branches: max_branches,
-            steps: Vec<CheckpointStep>.new(),
+            steps: CpVec<CheckpointStep>.new(),
         };
     }
 
@@ -104,8 +104,8 @@ pub struct Checkpoint {
     }
 
     /// Encodes the checkpoint into a compact portable ASCII byte buffer (e.g. `S0,L2,P1`).
-    pub fn encodeToBytes(): Vec<u8> {
-        let out = Vec<u8>.new();
+    pub fn encodeToBytes(): CpVec<u8> {
+        let out = CpVec<u8>.new();
         let i: usize = 0;
         while (i < _.steps.len) {
             if (i > 0) {

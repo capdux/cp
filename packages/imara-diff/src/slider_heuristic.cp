@@ -71,7 +71,7 @@ pub struct IndentLevel {
         if (_.isBlank()) {
             return default_level;
         }
-        return _.*;
+        return _;
     }
 
     pub fn toScoreIndent(): i32 {

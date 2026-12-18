@@ -175,7 +175,7 @@ pub struct Multiaddr {
     /// Pops and returns the last `Protocol` component, or `null` if empty.
     pub fn pop(*_): Protocol? {
         if (_.bytes.items.len == 0) return null;
-        let slice = _.bytes.items;
+        let slice: []const u8 = _.bytes.items;
         let last_proto: Protocol? = null;
         let last_start: usize = 0;
         let offset: usize = 0;

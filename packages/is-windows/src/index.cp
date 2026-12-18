@@ -10,7 +10,8 @@ pub fn hostPlatform() -> []const u8 {
     return switch (builtin.os.tag) {
         .windows => "win32", .linux => "linux", .macos => "darwin",
         .freebsd => "freebsd", .openbsd => "openbsd", .netbsd => "netbsd",
-        .haiku => "haiku", .solaris => "sunos", else => "unknown",
+        .haiku => "haiku",
+ else => "unknown",
     };
 }
 pub fn isWindowsPlatform(platform: ([]const u8)?) -> bool {

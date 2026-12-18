@@ -136,10 +136,13 @@ pub struct DefaultReduceTable {
             // Find the most frequent negative (Reduce) action in row `s`
             let best_act: i64 = 0;
             let best_cnt: usize = 0;
+            let has_zero = false;
             let c: usize = 0;
             while (c < nt) {
                 let v = tables.action_table[s * nt + c];
-                if (v < 0) {
+                if (v == 0) {
+                    has_zero = true;
+                } else if (v < 0) {
                     let cnt: usize = 0;
                     let k: usize = c;
                     while (k < nt) {
@@ -153,8 +156,8 @@ pub struct DefaultReduceTable {
                 }
                 c += 1;
             }
-            // Only extract default reduce if it occurs at least twice (or is the sole action)
-            if (best_cnt >= 2) {
+            // Only extract default reduce if it occurs at least twice and no error (0) entries would be masked
+            if (!has_zero && best_cnt >= 2) {
                 defs[s] = best_act;
             } else {
                 defs[s] = 0;

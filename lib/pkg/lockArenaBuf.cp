@@ -146,13 +146,13 @@ fn laCopyBytes(dst: []u8, src: []const u8) {
     }
 }
 
-fn laAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn laAppendByte(out: []u8, pos: *usize, b: u8): LockArenaError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn laAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn laAppendBytes(out: []u8, pos: *usize, src: []const u8): LockArenaError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -162,7 +162,7 @@ fn laAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn laAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn laAppendU64(out: []u8, pos: *usize, val: u64): LockArenaError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -540,7 +540,7 @@ pub struct LockArenaBuffers {
     }
 
     /// Updates the resolved package ID for an existing dependency slot.
-    fn setResolution(*_, dep_id: u32, pkg_id: u32)! {
+    fn setResolution(*_, dep_id: u32, pkg_id: u32): LockArenaError!void {
         const idx = @as(usize, dep_id);
         if (idx >= _.resolutions_len) return err.CorruptRecord;
         _.resolutions[idx] = pkg_id;

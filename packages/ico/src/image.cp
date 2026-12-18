@@ -1,6 +1,6 @@
 // packages/ico/src/image.cp — Decoded RGBA icon image with BMP and PNG codecs
 const std = @import("std");
-import { ColorType, PngImage, encode as pngEncode, decode as pngDecode } from "cap:png";
+import { ColorType, PngImage, encode as pngEncode, decode as pngDecode } from "../../../lib/png/png.cp";
 import { BmpDepth } from "./bmpdepth.cp";
 import { IcoError, ByteReader, ByteWriter } from "./errors.cp";
 
@@ -243,7 +243,7 @@ pub struct IconImage {
     /// Decodes an image from PNG bytes using `cap:png`.
     pub static fn readPng(allocator: std.mem.Allocator, png_bytes: []const u8): IcoError!IconImage {
         * = try IconImage.readPngSize(png_bytes);
-        let decoded: PngImage = pngDecode(allocator, png_bytes) catch return IcoError.InvalidData;
+        let decoded = pngDecode(allocator, png_bytes) catch return IcoError.InvalidData;
         defer decoded.deinit(allocator);
 
         if (decoded.width < MIN_WIDTH || decoded.height < MIN_HEIGHT) return IcoError.InvalidData;

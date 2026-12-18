@@ -159,13 +159,13 @@ pub struct Json5Error {
     pub pos: Position? = null;
 
     /// Constructs a coded error without position.
-    pub static fn new(code: ErrorCode): Json5Error {
-        return Json5Error { err_code: code, custom_msg: "", pos: null };
+    pub static fn new(ec: ErrorCode): Json5Error {
+        return Json5Error { err_code: ec, custom_msg: "", pos: null };
     }
 
     /// Constructs a coded error at `position`.
-    pub static fn newAt(position: Position, code: ErrorCode): Json5Error {
-        return Json5Error { err_code: code, custom_msg: "", pos: position };
+    pub static fn newAt(p: Position, ec: ErrorCode): Json5Error {
+        return Json5Error { err_code: ec, custom_msg: "", pos: p };
     }
 
     /// Constructs a custom error message without position.
@@ -174,8 +174,8 @@ pub struct Json5Error {
     }
 
     /// Constructs a custom error message at `position`.
-    pub static fn customAt(position: Position, msg: string): Json5Error {
-        return Json5Error { err_code: null, custom_msg: msg, pos: position };
+    pub static fn customAt(p: Position, msg: string): Json5Error {
+        return Json5Error { err_code: null, custom_msg: msg, pos: p };
     }
 
     /// Returns the error code, if this error originated from a known `ErrorCode`.
@@ -189,12 +189,12 @@ pub struct Json5Error {
     }
 
     /// Attaches `position` if no position is currently set.
-    pub fn withPosition(position: Position): Json5Error {
+    pub fn withPosition(p: Position): Json5Error {
         if (_.pos == null) {
             return Json5Error {
                 err_code: _.err_code,
                 custom_msg: _.custom_msg,
-                pos: position,
+                pos: p,
             };
         }
         return _;

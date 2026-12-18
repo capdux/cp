@@ -75,10 +75,10 @@ fn cloneJson(allocator: std.mem.Allocator, val: std.json.Value): std.mem.Allocat
             return std.json.Value{ .array = out };
         },
         .object => |obj| {
-            let out = std.json.ObjectMap.init(allocator);
+            let out: std.json.ObjectMap = .empty;
             let it = obj.iterator();
             while (entry := it.next()) {
-                try out.put(try allocator.dupe(u8, entry.key_ptr.*), try cloneJson(allocator, entry.value_ptr.*));
+                try out.put(allocator, try allocator.dupe(u8, entry.key_ptr.*), try cloneJson(allocator, entry.value_ptr.*));
             }
             return std.json.Value{ .object = out };
         },
@@ -317,7 +317,7 @@ fn applyDataUpdate(
     } else {
         new_key = !cur.object.contains(last_key);
         if (v := value_opt) {
-            try cur.object.put(try alloc.dupe(u8, last_key), try cloneJson(alloc, v));
+            try cur.object.put(alloc, try alloc.dupe(u8, last_key), try cloneJson(alloc, v));
         } else {
             * = cur.object.orderedRemove(last_key);
         }

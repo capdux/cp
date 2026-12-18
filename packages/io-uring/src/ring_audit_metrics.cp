@@ -1,7 +1,7 @@
 // packages/io-uring/src/ring_audit_metrics.cp — Per-opcode telemetry counters, SQE/CQE trace log & ring auditor
 // Tracks submissions, completions, errors, bytes transferred, and multishot events across io_uring rings
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { SqeEntry } from "./squeue.cp";
 import { CqeEntry } from "./cqueue.cp";
 import { opcodeNameById } from "./errno_diagnostics.cp";
@@ -40,7 +40,7 @@ pub struct OpcodeStats {
 
 /// Ring-wide telemetry & audit log tracking all 58 Linux io_uring opcodes.
 pub struct RingAuditor {
-    pub events: Vec<RingTraceEvent>;
+    pub events: CpVec<RingTraceEvent>;
     pub stats: [64]OpcodeStats;
     pub total_sqes: usize;
     pub total_cqes: usize;
@@ -51,7 +51,7 @@ pub struct RingAuditor {
         let i: usize = 0;
         while (i < 64) { arr[i] = OpcodeStats.zero(i as u8); i += 1; }
         return RingAuditor {
-            events: Vec<RingTraceEvent>.new(),
+            events: CpVec<RingTraceEvent>.new(),
             stats: arr,
             total_sqes: 0,
             total_cqes: 0,

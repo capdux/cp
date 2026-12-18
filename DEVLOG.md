@@ -151,3 +151,8 @@
 
 - **思路**：补齐 `@cap/agent-artifact-vault` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 Multipart 分片上传 + CAS 去重 + `SecretsBroker` 签名下载 + IM 推送 + `readRange` + 计费结算、硬配额/WORM/密钥轮换/GC/审计链，以及 `"AVT1"`/`"CWK1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文架构总览至 30 包 / 22 套 E2E（103,359 行）。
 - **验证**：`cap test -m cap/test/testCapAgentArtifactPipelineE2E.cp` **3/3 PASS**（1,080ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 57,049 B（-88.5%），已提交推送。
+
+## 2026-12-18 (Batch 76b) — `testPkg[I-M]*` 240 套生态包集成测试 240/240 (100% PASS) 收官
+
+- **思路**：对 `cap/test/testPkg[I-M]*.cp`（240 文件，基线 168/240 = 70.0%）开展错误聚类批量修复，根治 7 个核心标准库真实 Bug（含 `isolatedPlan` peer hash 自抵消、`lockPackageStore` 60B 线长对齐、`lib/json/value.cp` 补全与 `lib/path/posix.cp` 静态化），完成 6 个 Rust 迁移包至 `CpVec` 与 20+ 生态包 Zig 0.17 深度适配，修复 `lalrpop`/`jsdoc-type-pratt-parser`/`linked-hash-set`/`micromap` 真实运行时 Bug。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[I-M]*.cp` 联合验收 **240/240 PASS**（`188.7s`，0 Failed），196 文件已精准提交推送（`testPkg[A-M]*` 累计 **782/782 全绿**）。

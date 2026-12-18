@@ -46,7 +46,7 @@ pub enum DataType {
     }
 
     pub fn toByte(): u8 {
-        return switch (_.*) {
+        return switch (_) {
             .extended => 0,
             .pointer => 1,
             .utf8_string => 2,
@@ -100,7 +100,7 @@ pub const Value = union(enum) {
 
     /// Recursively free any heap-allocated `array` or `map` containers.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        switch (_.*) {
+        switch (_) {
             .array => |items| {
                 for (i of 0..items.len) {
                     items[i].deinit(alloc);
@@ -118,35 +118,35 @@ pub const Value = union(enum) {
     }
 
     pub fn asStr(): ([]const u8)? {
-        return switch (_.*) {
+        return switch (_) {
             .utf8_string => |s| s,
             else => null,
         };
     }
 
     pub fn asBytes(): ([]const u8)? {
-        return switch (_.*) {
+        return switch (_) {
             .bytes => |b| b,
             else => null,
         };
     }
 
     pub fn asBool(): bool? {
-        return switch (_.*) {
+        return switch (_) {
             .boolean => |b| b,
             else => null,
         };
     }
 
     pub fn asU16(): u16? {
-        return switch (_.*) {
+        return switch (_) {
             .uint16 => |v| v,
             else => null,
         };
     }
 
     pub fn asU32(): u32? {
-        return switch (_.*) {
+        return switch (_) {
             .uint32 => |v| v,
             .uint16 => |v| @as(u32, v),
             else => null,
@@ -154,7 +154,7 @@ pub const Value = union(enum) {
     }
 
     pub fn asU64(): u64? {
-        return switch (_.*) {
+        return switch (_) {
             .uint64 => |v| v,
             .uint32 => |v| @as(u64, v),
             .uint16 => |v| @as(u64, v),
@@ -163,7 +163,7 @@ pub const Value = union(enum) {
     }
 
     pub fn asU128(): u128? {
-        return switch (_.*) {
+        return switch (_) {
             .uint128 => |v| v,
             .uint64 => |v| @as(u128, v),
             .uint32 => |v| @as(u128, v),
@@ -173,21 +173,21 @@ pub const Value = union(enum) {
     }
 
     pub fn asI32(): i32? {
-        return switch (_.*) {
+        return switch (_) {
             .int32 => |v| v,
             else => null,
         };
     }
 
     pub fn asF32(): f32? {
-        return switch (_.*) {
+        return switch (_) {
             .float => |v| v,
             else => null,
         };
     }
 
     pub fn asF64(): f64? {
-        return switch (_.*) {
+        return switch (_) {
             .double => |v| v,
             .float => |v| @as(f64, v),
             else => null,
@@ -195,14 +195,14 @@ pub const Value = union(enum) {
     }
 
     pub fn asArray(): ([]const Value)? {
-        return switch (_.*) {
+        return switch (_) {
             .array => |arr| arr,
             else => null,
         };
     }
 
     pub fn asMap(): ([]const MapEntry)? {
-        return switch (_.*) {
+        return switch (_) {
             .map => |m| m,
             else => null,
         };
@@ -210,7 +210,7 @@ pub const Value = union(enum) {
 
     /// Look up a key in a `Value.map`, returning a pointer to the associated value.
     pub fn getKey(key: []const u8): (*const Value)? {
-        switch (_.*) {
+        switch (_) {
             .map => |entries| {
                 for (i of 0..entries.len) {
                     if (std.mem.eql(u8, entries[i].key, key)) {
@@ -225,7 +225,7 @@ pub const Value = union(enum) {
 
     /// Look up an element at `idx` in a `Value.array`.
     pub fn getIndex(idx: usize): (*const Value)? {
-        switch (_.*) {
+        switch (_) {
             .array => |items| {
                 if (idx < items.len) {
                     return &items[idx];
@@ -254,7 +254,7 @@ pub const Value = union(enum) {
 
     /// Deep structural equality between two `Value`s.
     pub fn eql(other: *const Value): bool {
-        return switch (_.*) {
+        return switch (_) {
             .utf8_string => |a| switch (other.*) {
                 .utf8_string => |b| std.mem.eql(u8, a, b),
                 else => false,

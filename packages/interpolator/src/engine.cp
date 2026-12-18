@@ -237,11 +237,9 @@ fn formatIter(
             try out.appendSlice(allocator, join_str);
         }
         context.iter_current = items[idx];
-        let sub_detail: ErrorDetail? = null;
+        let sub_detail: ErrorDetail = undefined;
         writeToWithDetails(allocator, out, elem_fmt, context, &sub_detail) catch |e| {
-            if (sd := sub_detail) {
-                recordDetail(detail_out, sd.addIdx(iter_spec.fmt_offset));
-            }
+            recordDetail(detail_out, sub_detail.addIdx(iter_spec.fmt_offset));
             return e;
         };
         idx += 1;

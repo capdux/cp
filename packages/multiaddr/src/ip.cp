@@ -76,7 +76,7 @@ pub struct Ipv6Addr {
 
     pub static fn fromSegments(segs: [8]u16): Ipv6Addr {
         let out: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        for (i of 0..8) {
+        let i: usize = 0; while (i < 8) : (i += 1) {
             out[i * 2] = @intCast(segs[i] >> 8);
             out[i * 2 + 1] = @intCast(segs[i] & 0xFF);
         }
@@ -85,7 +85,7 @@ pub struct Ipv6Addr {
 
     pub fn toSegments(): [8]u16 {
         let segs: [8]u16 = [0, 0, 0, 0, 0, 0, 0, 0];
-        for (i of 0..8) {
+        let i: usize = 0; while (i < 8) : (i += 1) {
             segs[i] = (@as(u16, _.octets[i * 2]) << 8) | @as(u16, _.octets[i * 2 + 1]);
         }
         return segs;
@@ -181,7 +181,7 @@ pub struct Ipv6Addr {
             }
         } else {
             if (head_len != 8) return MultiaddrError.InvalidIpAddress;
-            for (i of 0..8) {
+            let i: usize = 0; while (i < 8) : (i += 1) {
                 segs[i] = head[i];
             }
         }
@@ -198,9 +198,9 @@ pub struct Ipv6Addr {
         let cur_start: usize = 0;
         let cur_len: usize = 0;
 
-        for (i of 0..8) {
-            if (segs[i] == 0) {
-                if (cur_len == 0) cur_start = i;
+        let __j: usize = 0; while (__j < 8) : (__j += 1) {
+            if (segs[__j] == 0) {
+                if (cur_len == 0) cur_start = __j;
                 cur_len += 1;
                 if (cur_len > best_len) {
                     best_len = cur_len;

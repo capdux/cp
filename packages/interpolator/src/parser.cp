@@ -25,7 +25,7 @@ pub enum Sign {
 }
 
 /// Optional width or precision value: literal integer, dynamic context parameter (`name$`), or omitted.
-pub union Count {
+pub union(enum) Count {
     none: void,
     literal: usize,
     param: []const u8,
@@ -33,7 +33,7 @@ pub union Count {
     star: void,
 
     pub fn isSet(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .none => false,
             else => true,
         };
@@ -96,7 +96,7 @@ pub struct IterSpec {
 }
 
 /// Requested formatting trait specifier inside `{...:...}`.
-pub union TraitSpec {
+pub union(enum) TraitSpec {
     display: void,
     question: void,
     lower_hex_question: void,
@@ -111,7 +111,7 @@ pub union TraitSpec {
     iter: IterSpec,
 
     pub fn isIter(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .iter => true,
             else => false,
         };
@@ -146,7 +146,7 @@ pub struct FormatSpec {
 }
 
 /// A parsed segment of a format string: either literal text or a `{...}` placeholder.
-pub union FormatSegment {
+pub union(enum) FormatSegment {
     literal: []const u8,
     placeholder: Placeholder,
 }
@@ -191,7 +191,7 @@ pub struct FormatParser {
         return _.src[_.pos + offset];
     }
 
-    pub fn startsWith(prefix: []const u8): bool {
+    pub fn hasPrefix(prefix: []const u8): bool {
         return std.mem.startsWith(u8, _.remaining(), prefix);
     }
 
@@ -465,12 +465,12 @@ pub struct FormatParser {
         let range: IterRange? = null;
         if (!_.isEof()) {
             const c = _.src[_.pos];
-            if (c == '-' or std.ascii.isDigit(c) or _.startsWith("..")) {
+            if (c == '-' or std.ascii.isDigit(c) or _.hasPrefix("..")) {
                 let lhs: isize? = null;
-                if (!_.startsWith("..")) {
+                if (!_.hasPrefix("..")) {
                     lhs = try _.parseSignedInt(brace_start, detail_out);
                 }
-                if (_.startsWith("..")) {
+                if (_.hasPrefix("..")) {
                     _.step(2);
                     let inclusive = false;
                     if (_.peek() != null and _.peek().? == '=') {

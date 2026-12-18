@@ -1,7 +1,7 @@
 // packages/loom/src/rt_preemption.cp — Preemption-bounded exploration, livelock & starvation detection
 // Ported from crates.io/loom@0.7.3 (preemption_bound & branch-limit enforcement in src/model.rs & src/rt/path.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS } from "./rt_vv.cp";
 
 /// Policy governing preemption-bounded context-switch exploration (CHESS / Musuvathi-Qadeer).

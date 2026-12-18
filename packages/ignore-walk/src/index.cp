@@ -114,7 +114,7 @@ struct WalkerNode {
         return WalkerNode {
             alloc: alloc,
             path: path,
-            basename: PosixPath.basename(path),
+            basename: PosixPath.basename(path, null),
             opts: opts,
             exact: exact,
             parent: parent,

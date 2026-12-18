@@ -69,10 +69,10 @@ test("interpolator: error diagnostics, feature gating, and compiled Template ins
     try ctx.put("only_display", Formattable.display("abc"));
 
     // Missing trait impl: Debug on display-only value
-    let detail: ErrorDetail? = null;
+    let detail: ErrorDetail = undefined;
     const res = formatWithDetails(alloc, "{only_display:?}", &ctx, &detail);
     expect(res == error.MissingTraitImpl).toBe(true);
-    expect(detail != null).toBe(true);
+    expect(detail.toError() == error.MissingTraitImpl).toBe(true);
 
     // Feature gating: displayOnly rejects :x
     const gated = formatWithOptions(alloc, "{only_display:x}", &ctx, FormatOptions.displayOnly(), &detail);

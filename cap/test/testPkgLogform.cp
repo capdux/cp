@@ -23,7 +23,7 @@ import {
     metadata,
     splat,
     simple,
-    json,
+    json as jsonFmt,
     logstash,
     prettyPrint,
     cli,
@@ -57,7 +57,7 @@ test("logform: combine pipeline with label, timestamp, splat, json & simple", ()
         splat(),
         label(LabelOptions { label: "auth", message: true }),
         timestamp(TimestampOptions { unix_ms: 1700000000000 }),
-        json(JsonOptions {}),
+        jsonFmt(JsonOptions {}),
     ];
     const pipe = combine(&steps);
     const ok = try pipe.transform(alloc, &info);

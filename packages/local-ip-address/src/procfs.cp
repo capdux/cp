@@ -147,21 +147,32 @@ pub fn parseProcNetRoute(alloc: std.mem.Allocator, content: []const u8): LocalIp
     return RouteTable { items: owned };
 }
 
-/// Read `/proc/net/if_inet6` using `cap:fs` and parse all IPv6 interfaces.
-pub fn procfsReadIpv6Interfaces(alloc: std.mem.Allocator): LocalIpError!NetIfaList {
-    if (!exists("/proc/net/if_inet6")) {
-        return error.StrategyError;
+fn readProcFile(alloc: std.mem.Allocator, path: [*:0]const u8): LocalIpError![]u8 {
+    const fd = std.c.open(path, .{}, @as(std.c.mode_t, 0));
+    if (fd < 0) return error.StrategyError;
+    defer { * = std.c.close(fd); }
+    let out = std.ArrayList(u8).empty;
+    errdefer out.deinit(alloc);
+    let buf: [4096]u8 = undefined;
+    while (true) {
+        const n = std.c.read(fd, &buf, buf.len);
+        if (n <= 0) break;
+        out.appendSlice(alloc, buf[0..@as(usize, @intCast(n))]) catch return error.OutOfMemory;
     }
-    let content = readFileSync("/proc/net/if_inet6");
+    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+}
+
+/// Read `/proc/net/if_inet6` and parse all IPv6 interfaces.
+pub fn procfsReadIpv6Interfaces(alloc: std.mem.Allocator): LocalIpError!NetIfaList {
+    let content = try readProcFile(alloc, "/proc/net/if_inet6");
+    defer alloc.free(content);
     return parseProcNetIfInet6(alloc, content);
 }
 
-/// Read `/proc/net/route` using `cap:fs` and return the default route interface name (if present).
+/// Read `/proc/net/route` and return the default route interface name (if present).
 pub fn procfsDefaultRouteIface(alloc: std.mem.Allocator): LocalIpError!([]u8)? {
-    if (!exists("/proc/net/route")) {
-        return null;
-    }
-    let content = readFileSync("/proc/net/route");
+    let content = readProcFile(alloc, "/proc/net/route") catch return null;
+    defer alloc.free(content);
     let table = try parseProcNetRoute(alloc, content);
     defer table.deinit(alloc);
 

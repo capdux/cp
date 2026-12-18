@@ -62,7 +62,7 @@ pub fn formatUtcDate(a: std.mem.Allocator, unix_ms: i64) -> ![]u8 {
     const m: u8 = @intCast(if (mp < 10) mp + 3 else mp - 9);
     const y: i64 = @as(i64, @intCast(yoe)) + era * 400 + (if (m <= 2) @as(i64, 1) else @as(i64, 0));
     return std.fmt.allocPrint(a, "{s}, {d:0>2} {s} {d:0>4} {d:0>2}:{d:0>2}:{d:0>2} GMT", .{
-        dow[@as(usize, @intCast(@mod(days + 4, 7)))], @as(u8, @intCast(doy - (153 * mp + 2) / 5 + 1)), mon[m - 1], y,
+        dow[@as(usize, @intCast(@mod(days + 4, 7)))], @as(u8, @intCast(doy - (153 * mp + 2) / 5 + 1)), mon[m - 1], @as(u64, @intCast(if (y >= 0) y else 0)),
         @as(u8, @intCast(@divTrunc(sod, 3600))), @as(u8, @intCast(@divTrunc(@mod(sod, 3600), 60))), @as(u8, @intCast(@mod(sod, 60))),
     });
 }

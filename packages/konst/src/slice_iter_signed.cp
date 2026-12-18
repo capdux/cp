@@ -1,7 +1,7 @@
 // konst/src/slice_iter_signed.cp — Const slice iterators, chunks, windows, step_by, take, skip, chain, zip (signed integers).
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/slice/slice_iter_methods.rs`, `src/iter/*`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ==================== I8 (i8) Slice Iterators ====================
 pub struct SliceIterI8 {
@@ -34,8 +34,8 @@ pub struct SliceIterI8 {
         _.front += n;
         return _.next();
     }
-    pub fn collectVec(*_): Vec<i8> {
-        let out = Vec<i8>.withCapacity(_.len());
+    pub fn collectVec(*_): CpVec<i8> {
+        let out = CpVec<i8>.withCapacity(_.len());
         while (v := _.next()) { out.push(v); }
         return out;
     }
@@ -264,8 +264,8 @@ pub struct SliceIterI16 {
         _.front += n;
         return _.next();
     }
-    pub fn collectVec(*_): Vec<i16> {
-        let out = Vec<i16>.withCapacity(_.len());
+    pub fn collectVec(*_): CpVec<i16> {
+        let out = CpVec<i16>.withCapacity(_.len());
         while (v := _.next()) { out.push(v); }
         return out;
     }
@@ -494,8 +494,8 @@ pub struct SliceIterI32 {
         _.front += n;
         return _.next();
     }
-    pub fn collectVec(*_): Vec<i32> {
-        let out = Vec<i32>.withCapacity(_.len());
+    pub fn collectVec(*_): CpVec<i32> {
+        let out = CpVec<i32>.withCapacity(_.len());
         while (v := _.next()) { out.push(v); }
         return out;
     }
@@ -724,8 +724,8 @@ pub struct SliceIterI64 {
         _.front += n;
         return _.next();
     }
-    pub fn collectVec(*_): Vec<i64> {
-        let out = Vec<i64>.withCapacity(_.len());
+    pub fn collectVec(*_): CpVec<i64> {
+        let out = CpVec<i64>.withCapacity(_.len());
         while (v := _.next()) { out.push(v); }
         return out;
     }
@@ -954,8 +954,8 @@ pub struct SliceIterIsize {
         _.front += n;
         return _.next();
     }
-    pub fn collectVec(*_): Vec<isize> {
-        let out = Vec<isize>.withCapacity(_.len());
+    pub fn collectVec(*_): CpVec<isize> {
+        let out = CpVec<isize>.withCapacity(_.len());
         while (v := _.next()) { out.push(v); }
         return out;
     }

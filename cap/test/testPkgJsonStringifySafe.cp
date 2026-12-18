@@ -67,10 +67,10 @@ test("2. json-stringify-safe — custom cycleReplacer & std.json.Value stringify
     defer alloc.free(cb);
     expect(std.mem.eql(u8, cb, "2")).toBe(true);
 
-    let map = std.json.ObjectMap.init(alloc);
-    defer map.deinit();
-    map.put("name", std.json.Value{ .string = "Alice" })?;
-    map.put("self", std.json.Value{ .string = "[Circular ~]" })?;
+    let map: std.json.ObjectMap = .empty;
+    defer map.deinit(alloc);
+    map.put(alloc, "name", std.json.Value{ .string = "Alice" })?;
+    map.put(alloc, "self", std.json.Value{ .string = "[Circular ~]" })?;
     const out = stringify(alloc, std.json.Value{ .object = map }, .minified)?;
     defer alloc.free(out);
     expect(std.mem.eql(u8, out, "{\"name\":\"Alice\",\"self\":\"[Circular ~]\"}")).toBe(true);

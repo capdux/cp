@@ -4,7 +4,7 @@
 
 const std = @import("std");
 
-pub enum MonostateErr {
+pub error MonostateErr {
     InvalidType,
     InvalidValue,
     InvalidCharLength,
@@ -86,7 +86,7 @@ pub fn formatUnsignedRadix(
         }
     }
 
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     if (prefix.len > 0) {
         try out.appendSlice(allocator, prefix);
@@ -131,7 +131,7 @@ pub fn formatUnsignedExp(allocator: std.mem.Allocator, val: u128, uppercase: boo
     const dec_buf = try formatUnsignedRadix(allocator, val, 10, false, "");
     defer allocator.free(dec_buf);
 
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.append(allocator, dec_buf[0]);
 
@@ -160,7 +160,7 @@ pub fn formatSignedExp(allocator: std.mem.Allocator, val: i128, uppercase: bool)
     const mag: u128 = @intCast(-val);
     const body = try formatUnsignedExp(allocator, mag, uppercase);
     defer allocator.free(body);
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.append(allocator, '-');
     try out.appendSlice(allocator, body);
@@ -195,7 +195,7 @@ pub fn writeJsonQuotedStr(allocator: std.mem.Allocator, out: *std.ArrayList(u8),
 
 /// Formats a Unicode scalar value `cp: u21` as a Rust-style Debug literal (e.g. `'a'`, `'\n'`, `'\u{1f600}'`).
 pub fn formatDebugChar(allocator: std.mem.Allocator, cp: u21): ([]u8)! {
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.append(allocator, '\'');
     switch (cp) {

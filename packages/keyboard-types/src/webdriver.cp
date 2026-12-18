@@ -1,7 +1,7 @@
 // keyboard-types/src/webdriver.cp — W3C WebDriver Perform Actions & Element Send Keys keyboard support.
 // 1:1 port of crates.io/keyboard-types@0.8.3/src/webdriver.rs.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Code } from "./code.cp";
 import { NamedKey } from "./named_key.cp";
 import { Key } from "./key.cp";
@@ -425,8 +425,8 @@ pub struct KeyInputState {
 }
 
 /// W3C WebDriver *Element Send Keys* helper converting a UTF-8 string into keyboard/composition events.
-pub fn sendKeys(text: []const u8): Vec<WebDriverEvent> {
-    let events = Vec<WebDriverEvent>.init();
+pub fn sendKeys(text: []const u8): CpVec<WebDriverEvent> {
+    let events = CpVec<WebDriverEvent>.new();
     let state = KeyInputState.init();
     let idx: usize = 0;
     while (idx < text.len) {

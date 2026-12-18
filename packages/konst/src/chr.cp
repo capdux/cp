@@ -1,7 +1,7 @@
 // konst/src/chr.cp — Const UTF-8 char decoding, encoding, classification, and formatting.
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/chr.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub struct EncodedChar {
     buf: [4]u8 = [0; 4];

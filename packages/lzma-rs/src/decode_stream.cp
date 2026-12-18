@@ -53,7 +53,7 @@ pub struct Stream {
             sink: ByteSink.init(allocator),
             tmp: undefined,
             tmp_len: 0,
-            state: StreamState { Header: {} },
+            state: StreamState.Header,
             options: options,
         };
         @memset(&s.tmp, 0);
@@ -66,7 +66,7 @@ pub struct Stream {
     }
 
     /// Feeds a chunk of compressed LZMA bytes into the streaming decoder.
-    pub fn write(*_, data: []const u8) -> Error!usize {
+    pub fn write(*_, data: []const u8) -> anyerror!usize {
         let input = ByteCursor.init(data);
 
         switch (_.state) {
@@ -100,7 +100,7 @@ pub struct Stream {
                     parsed_params = p_res;
                 }
                 if (parse_fatal) {
-                    _.state = StreamState { Failed: {} };
+                    _.state = StreamState.Failed;
                     return error.LzmaError;
                 }
 
@@ -150,7 +150,7 @@ pub struct Stream {
         return data.len;
     }
 
-    fn processBufferedAndInput(*_, input: *ByteCursor) -> Error!void {
+    fn processBufferedAndInput(*_, input: *ByteCursor) -> anyerror!void {
         switch (_.state) {
             .Data => |*rs| {
                 if (_.tmp_len > 0) {
@@ -158,7 +158,7 @@ pub struct Stream {
                     let rc = RangeDecoder.fromParts(&tmp_cursor, rs.range, rs.code);
                     rs.decoder.processStream(&rs.output, &rc) catch |e| {
                         rs.deinit();
-                        _.state = StreamState { Failed: {} };
+                        _.state = StreamState.Failed;
                         return e;
                     };
                     rs.range = rc.range;
@@ -169,7 +169,7 @@ pub struct Stream {
                     let rc = RangeDecoder.fromParts(input, rs.range, rs.code);
                     rs.decoder.processStream(&rs.output, &rc) catch |e| {
                         rs.deinit();
-                        _.state = StreamState { Failed: {} };
+                        _.state = StreamState.Failed;
                         return e;
                     };
                     rs.range = rc.range;
@@ -182,7 +182,7 @@ pub struct Stream {
 
     /// Finalizes the stream, performs end-of-stream validation (unless `allow_incomplete`),
     /// flushes all remaining buffered output, and returns the owned decompressed slice.
-    pub fn finish(*_) -> Error![]u8 {
+    pub fn finish(*_) -> anyerror![]u8 {
         switch (_.state) {
             .Failed => return error.LzmaError,
             .Header => {
@@ -197,17 +197,17 @@ pub struct Stream {
                     let rc = RangeDecoder.fromParts(&empty_cursor, rs.range, rs.code);
                     rs.decoder.process(&rs.output, &rc) catch |e| {
                         rs.deinit();
-                        _.state = StreamState { Failed: {} };
+                        _.state = StreamState.Failed;
                         return e;
                     };
                 }
                 rs.output.finish() catch |e| {
                     rs.decoder.deinit();
-                    _.state = StreamState { Failed: {} };
+                    _.state = StreamState.Failed;
                     return e;
                 };
                 rs.decoder.deinit();
-                _.state = StreamState { Header: {} };
+                _.state = StreamState.Header;
                 _.tmp_len = 0;
                 return _.sink.toOwnedSlice();
             },
@@ -220,7 +220,7 @@ pub struct Stream {
             .Data => |*rs| rs.deinit(),
             else => {},
         }
-        _.state = StreamState { Header: {} };
+        _.state = StreamState.Header;
         _.sink.deinit();
     }
 }

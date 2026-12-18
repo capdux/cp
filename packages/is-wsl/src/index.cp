@@ -8,12 +8,27 @@ let cached_result: std.atomic.Value(u8) = std.atomic.Value(u8).init(0);
 
 /// Case-insensitive substring check for `"microsoft"` in kernel release or `/proc/version`.
 pub fn containsMicrosoft(text: []const u8): bool {
-    return std.ascii.indexOfIgnoreCase(text, "microsoft") != null;
+    return cpIndexOfIgnoreCase(text, "microsoft") != null;
+}
+
+fn readProcFile(alloc: std.mem.Allocator, path: [*:0]const u8): ![]u8 {
+    const fd = std.c.open(path, .{}, @as(std.c.mode_t, 0));
+    if (fd < 0) return error.FileNotFound;
+    defer { * = std.c.close(fd); }
+    let out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(alloc);
+    let buf: [512]u8 = undefined;
+    while (true) {
+        const n = std.c.read(fd, &buf, buf.len);
+        if (n <= 0) break;
+        try out.appendSlice(alloc, buf[0..@as(usize, @intCast(n))]);
+    }
+    return out.toOwnedSlice(alloc);
 }
 
 /// Read `/proc/sys/kernel/osrelease` and trim the trailing newline (matching upstream `get_os_release`).
 pub fn getOsRelease(alloc: std.mem.Allocator): ![]u8 {
-    let contents = try readFile(alloc, "/proc/sys/kernel/osrelease");
+    let contents = try readProcFile(alloc, "/proc/sys/kernel/osrelease");
     if (contents.len > 0 && contents[contents.len - 1] == '\n') {
         const trimmed = try alloc.dupe(u8, contents[0 .. contents.len - 1]);
         alloc.free(contents);
@@ -24,7 +39,7 @@ pub fn getOsRelease(alloc: std.mem.Allocator): ![]u8 {
 
 /// Check whether `/proc/version` contains `"microsoft"` (case-insensitive).
 pub fn procVersionIncludesMicrosoft(): bool {
-    const contents = readFile(std.heap.page_allocator, "/proc/version") catch return false;
+    const contents = readProcFile(std.heap.page_allocator, "/proc/version") catch return false;
     defer std.heap.page_allocator.free(contents);
     return containsMicrosoft(contents);
 }
@@ -68,4 +83,14 @@ fn computeIsWsl(): bool {
     }
     if (procVersionIncludesMicrosoft()) return !isDocker();
     return false;
+}
+
+fn cpIndexOfIgnoreCase(haystack: []const u8, needle: []const u8): usize? {
+    if (needle.len == 0) return 0;
+    if (needle.len > haystack.len) return null;
+    let i: usize = 0;
+    while (i + needle.len <= haystack.len) : (i += 1) {
+        if (std.ascii.eqlIgnoreCase(haystack[i..i + needle.len], needle)) return i;
+    }
+    return null;
 }

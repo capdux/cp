@@ -226,7 +226,7 @@ pub struct TranscriptRng {
         return std.Random.init(_, fillRandomCallback);
     }
 
-    fn fillRandomCallback(ptr: *TranscriptRng, buf: []u8) {
+    static fn fillRandomCallback(ptr: *TranscriptRng, buf: []u8) {
         ptr.fillBytes(buf);
     }
 

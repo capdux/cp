@@ -136,7 +136,7 @@ fn collectExportNamesRec(
     defer alloc.free(src);
 
     let exps = try findExports(alloc, src);
-    defer freeExports(alloc, &exps);
+    defer freeExports(alloc, exps);
 
     const dir = std.fs.path.dirname(filepath) orelse ".";
     const child_opts = ResolveOptions {

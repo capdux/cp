@@ -567,8 +567,8 @@ struct Parser {
     }
 
     fn parseObject(*_): ParseError!std.json.Value {
-        let result = std.json.ObjectMap.init(_.allocator);
-        errdefer result.deinit();
+        let result: std.json.ObjectMap = .empty;
+        errdefer result.deinit(_.allocator);
         let is_non_empty = false;
 
         while (_.position < _.input.len) {
@@ -606,7 +606,7 @@ struct Parser {
                     }
                     if (v := final_val) {
                         is_non_empty = true;
-                        try result.put(key, v);
+                        try result.put(_.allocator, key, v);
                     }
                 }
 

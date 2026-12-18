@@ -57,7 +57,7 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): Lalrpop
         } else if (strEq(arg, "--ascent")) {
             cfg.setRecursiveAscent();
         } else if (strEq(arg, "--lr1")) {
-            cfg.setAlgorithm(AlgorithmMode.CanonicalLR1);
+            cfg.setAlgorithm(AlgorithmMode.CanonicalLr1);
         } else if (strEq(arg, "--lane-table")) {
             cfg.setAlgorithm(AlgorithmMode.LaneTable);
         } else if (strEq(arg, "--out-dir") && i + 1 < argv.len) {

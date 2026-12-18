@@ -11,7 +11,7 @@ pub struct RangeDecoder {
     pub code: u32,
 
     /// Initializes a `RangeDecoder` by consuming the leading 5 bytes (1 ignored byte + 4-byte BE code).
-    pub static fn new(stream: *ByteCursor) -> Error!RangeDecoder {
+    pub static fn new(stream: *ByteCursor) -> anyerror!RangeDecoder {
         let range_dec = RangeDecoder {
             stream: stream,
             range: 0xFFFF_FFFF,
@@ -52,7 +52,7 @@ pub struct RangeDecoder {
         return _.stream.isEof();
     }
 
-    fn normalize(*_) -> Error!void {
+    fn normalize(*_) -> anyerror!void {
         if (_.range < 0x0100_0000) {
             _.range <<= 8;
             const next_byte = try _.stream.readU8();
@@ -60,7 +60,7 @@ pub struct RangeDecoder {
         }
     }
 
-    fn getBit(*_) -> Error!bool {
+    fn getBit(*_) -> anyerror!bool {
         _.range >>= 1;
         const bit = _.code >= _.range;
         if (bit) {
@@ -71,7 +71,7 @@ pub struct RangeDecoder {
     }
 
     /// Reads `count` equiprobable direct bits (MSB-first).
-    pub fn get(*_, count: usize) -> Error!u32 {
+    pub fn get(*_, count: usize) -> anyerror!u32 {
         let result: u32 = 0;
         let i: usize = 0;
         while (i < count) {
@@ -85,7 +85,7 @@ pub struct RangeDecoder {
 
     /// Decodes a single context-modeled bit using adaptive probability `prob`.
     /// When `update` is `false`, performs a dry-run peek without mutating `prob`.
-    pub fn decodeBit(*_, prob: *u16, update: bool) -> Error!bool {
+    pub fn decodeBit(*_, prob: *u16, update: bool) -> anyerror!bool {
         const bound: u32 = (_.range >> 11) * @as(u32, prob.*);
         if (_.code < bound) {
             if (update) {
@@ -106,7 +106,7 @@ pub struct RangeDecoder {
     }
 
     /// Decodes a MSB-first bit tree of depth `num_bits`.
-    pub fn parseBitTree(*_, num_bits: usize, probs: []u16, update: bool) -> Error!u32 {
+    pub fn parseBitTree(*_, num_bits: usize, probs: []u16, update: bool) -> anyerror!u32 {
         let tmp: u32 = 1;
         let i: usize = 0;
         while (i < num_bits) {
@@ -126,7 +126,7 @@ pub struct RangeDecoder {
         probs: []u16,
         offset: usize,
         update: bool,
-    ) -> Error!u32 {
+    ) -> anyerror!u32 {
         let result: u32 = 0;
         let tmp: usize = 1;
         let i: usize = 0;
@@ -149,7 +149,7 @@ pub struct BitTree {
     num_bits: usize,
     probs: []u16,
 
-    pub static fn new(allocator: std.mem.Allocator, num_bits: usize) -> Error!BitTree {
+    pub static fn new(allocator: std.mem.Allocator, num_bits: usize) -> anyerror!BitTree {
         const shift: u6 = @intCast(num_bits);
         const size: usize = @as(usize, 1) << shift;
         const probs = allocator.alloc(u16, size) catch return error.OutOfMemory;
@@ -161,11 +161,11 @@ pub struct BitTree {
         };
     }
 
-    pub fn parse(*_, rangecoder: *RangeDecoder, update: bool) -> Error!u32 {
+    pub fn parse(*_, rangecoder: *RangeDecoder, update: bool) -> anyerror!u32 {
         return rangecoder.parseBitTree(_.num_bits, _.probs, update);
     }
 
-    pub fn parseReverse(*_, rangecoder: *RangeDecoder, update: bool) -> Error!u32 {
+    pub fn parseReverse(*_, rangecoder: *RangeDecoder, update: bool) -> anyerror!u32 {
         return rangecoder.parseReverseBitTree(_.num_bits, _.probs, 0, update);
     }
 
@@ -187,7 +187,7 @@ pub struct LenDecoder {
     mid_coder: [16]BitTree,
     high_coder: BitTree,
 
-    pub static fn new(allocator: std.mem.Allocator) -> Error!LenDecoder {
+    pub static fn new(allocator: std.mem.Allocator) -> anyerror!LenDecoder {
         let low: [16]BitTree = undefined;
         let low_init: usize = 0;
         errdefer {
@@ -226,7 +226,7 @@ pub struct LenDecoder {
         };
     }
 
-    pub fn decode(*_, rangecoder: *RangeDecoder, pos_state: usize, update: bool) -> Error!usize {
+    pub fn decode(*_, rangecoder: *RangeDecoder, pos_state: usize, update: bool) -> anyerror!usize {
         if (!(try rangecoder.decodeBit(&_.choice, update))) {
             const v = try _.low_coder[pos_state].parse(rangecoder, update);
             return @as(usize, v);

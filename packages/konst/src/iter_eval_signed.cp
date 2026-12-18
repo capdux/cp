@@ -1,7 +1,7 @@
 // konst/src/iter_eval_signed.cp — Const iterator evaluation & functional combinators (signed integers).
 // Ported 1:1 from crates.io/konst@0.4.3 (`src/iter/iter_eval_macro.rs`, `src/iter/collect_const.rs`, `src/iter/for_each_macro.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ==================== I8 (i8) Functional Iterator Evaluators ====================
 pub fn iterFoldI8(slice: []const i8, init: i64, f: fn(i64, i8): i64): i64 {
@@ -23,14 +23,14 @@ pub fn iterReduceI8(slice: []const i8, f: fn(i8, i8): i8): i8? {
     while (i < slice.len) { acc = f(acc, slice[i]); i += 1; }
     return acc;
 }
-pub fn iterMapI8(slice: []const i8, f: fn(i8): i8): Vec<i8> {
-    let out = Vec<i8>.withCapacity(slice.len);
+pub fn iterMapI8(slice: []const i8, f: fn(i8): i8): CpVec<i8> {
+    let out = CpVec<i8>.withCapacity(slice.len);
     let i: usize = 0;
     while (i < slice.len) { out.push(f(slice[i])); i += 1; }
     return out;
 }
-pub fn iterFilterI8(slice: []const i8, pred: fn(i8): bool): Vec<i8> {
-    let out = Vec<i8>.new();
+pub fn iterFilterI8(slice: []const i8, pred: fn(i8): bool): CpVec<i8> {
+    let out = CpVec<i8>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (pred(slice[i])) { out.push(slice[i]); }
@@ -38,8 +38,8 @@ pub fn iterFilterI8(slice: []const i8, pred: fn(i8): bool): Vec<i8> {
     }
     return out;
 }
-pub fn iterFilterMapI8(slice: []const i8, f: fn(i8): i8?): Vec<i8> {
-    let out = Vec<i8>.new();
+pub fn iterFilterMapI8(slice: []const i8, f: fn(i8): i8?): CpVec<i8> {
+    let out = CpVec<i8>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (v := f(slice[i])) { out.push(v); }
@@ -111,21 +111,21 @@ pub fn iterProductI8(slice: []const i8): i64 {
     while (i < slice.len) { acc *= i64(slice[i]); i += 1; }
     return acc;
 }
-pub fn iterTakeWhileI8(slice: []const i8, pred: fn(i8): bool): Vec<i8> {
-    let out = Vec<i8>.new();
+pub fn iterTakeWhileI8(slice: []const i8, pred: fn(i8): bool): CpVec<i8> {
+    let out = CpVec<i8>.new();
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterSkipWhileI8(slice: []const i8, pred: fn(i8): bool): Vec<i8> {
+pub fn iterSkipWhileI8(slice: []const i8, pred: fn(i8): bool): CpVec<i8> {
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { i += 1; }
-    let out = Vec<i8>.withCapacity(slice.len - i);
+    let out = CpVec<i8>.withCapacity(slice.len - i);
     while (i < slice.len) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterDedupI8(slice: []const i8): Vec<i8> {
-    let out = Vec<i8>.new();
+pub fn iterDedupI8(slice: []const i8): CpVec<i8> {
+    let out = CpVec<i8>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (i == 0 || slice[i] != slice[i - 1]) { out.push(slice[i]); }
@@ -133,16 +133,16 @@ pub fn iterDedupI8(slice: []const i8): Vec<i8> {
     }
     return out;
 }
-pub fn iterScanSumI8(slice: []const i8): Vec<i64> {
-    let out = Vec<i64>.withCapacity(slice.len);
+pub fn iterScanSumI8(slice: []const i8): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(slice.len);
     let acc: i64 = 0;
     let i: usize = 0;
     while (i < slice.len) { acc += i64(slice[i]); out.push(acc); i += 1; }
     return out;
 }
-pub fn iterZipWithI8(a: []const i8, b: []const i8, f: fn(i8, i8): i8): Vec<i8> {
+pub fn iterZipWithI8(a: []const i8, b: []const i8, f: fn(i8, i8): i8): CpVec<i8> {
     const lim = if (a.len < b.len) a.len else b.len;
-    let out = Vec<i8>.withCapacity(lim);
+    let out = CpVec<i8>.withCapacity(lim);
     let i: usize = 0;
     while (i < lim) { out.push(f(a[i], b[i])); i += 1; }
     return out;
@@ -168,14 +168,14 @@ pub fn iterReduceI16(slice: []const i16, f: fn(i16, i16): i16): i16? {
     while (i < slice.len) { acc = f(acc, slice[i]); i += 1; }
     return acc;
 }
-pub fn iterMapI16(slice: []const i16, f: fn(i16): i16): Vec<i16> {
-    let out = Vec<i16>.withCapacity(slice.len);
+pub fn iterMapI16(slice: []const i16, f: fn(i16): i16): CpVec<i16> {
+    let out = CpVec<i16>.withCapacity(slice.len);
     let i: usize = 0;
     while (i < slice.len) { out.push(f(slice[i])); i += 1; }
     return out;
 }
-pub fn iterFilterI16(slice: []const i16, pred: fn(i16): bool): Vec<i16> {
-    let out = Vec<i16>.new();
+pub fn iterFilterI16(slice: []const i16, pred: fn(i16): bool): CpVec<i16> {
+    let out = CpVec<i16>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (pred(slice[i])) { out.push(slice[i]); }
@@ -183,8 +183,8 @@ pub fn iterFilterI16(slice: []const i16, pred: fn(i16): bool): Vec<i16> {
     }
     return out;
 }
-pub fn iterFilterMapI16(slice: []const i16, f: fn(i16): i16?): Vec<i16> {
-    let out = Vec<i16>.new();
+pub fn iterFilterMapI16(slice: []const i16, f: fn(i16): i16?): CpVec<i16> {
+    let out = CpVec<i16>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (v := f(slice[i])) { out.push(v); }
@@ -256,21 +256,21 @@ pub fn iterProductI16(slice: []const i16): i64 {
     while (i < slice.len) { acc *= i64(slice[i]); i += 1; }
     return acc;
 }
-pub fn iterTakeWhileI16(slice: []const i16, pred: fn(i16): bool): Vec<i16> {
-    let out = Vec<i16>.new();
+pub fn iterTakeWhileI16(slice: []const i16, pred: fn(i16): bool): CpVec<i16> {
+    let out = CpVec<i16>.new();
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterSkipWhileI16(slice: []const i16, pred: fn(i16): bool): Vec<i16> {
+pub fn iterSkipWhileI16(slice: []const i16, pred: fn(i16): bool): CpVec<i16> {
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { i += 1; }
-    let out = Vec<i16>.withCapacity(slice.len - i);
+    let out = CpVec<i16>.withCapacity(slice.len - i);
     while (i < slice.len) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterDedupI16(slice: []const i16): Vec<i16> {
-    let out = Vec<i16>.new();
+pub fn iterDedupI16(slice: []const i16): CpVec<i16> {
+    let out = CpVec<i16>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (i == 0 || slice[i] != slice[i - 1]) { out.push(slice[i]); }
@@ -278,16 +278,16 @@ pub fn iterDedupI16(slice: []const i16): Vec<i16> {
     }
     return out;
 }
-pub fn iterScanSumI16(slice: []const i16): Vec<i64> {
-    let out = Vec<i64>.withCapacity(slice.len);
+pub fn iterScanSumI16(slice: []const i16): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(slice.len);
     let acc: i64 = 0;
     let i: usize = 0;
     while (i < slice.len) { acc += i64(slice[i]); out.push(acc); i += 1; }
     return out;
 }
-pub fn iterZipWithI16(a: []const i16, b: []const i16, f: fn(i16, i16): i16): Vec<i16> {
+pub fn iterZipWithI16(a: []const i16, b: []const i16, f: fn(i16, i16): i16): CpVec<i16> {
     const lim = if (a.len < b.len) a.len else b.len;
-    let out = Vec<i16>.withCapacity(lim);
+    let out = CpVec<i16>.withCapacity(lim);
     let i: usize = 0;
     while (i < lim) { out.push(f(a[i], b[i])); i += 1; }
     return out;
@@ -313,14 +313,14 @@ pub fn iterReduceI32(slice: []const i32, f: fn(i32, i32): i32): i32? {
     while (i < slice.len) { acc = f(acc, slice[i]); i += 1; }
     return acc;
 }
-pub fn iterMapI32(slice: []const i32, f: fn(i32): i32): Vec<i32> {
-    let out = Vec<i32>.withCapacity(slice.len);
+pub fn iterMapI32(slice: []const i32, f: fn(i32): i32): CpVec<i32> {
+    let out = CpVec<i32>.withCapacity(slice.len);
     let i: usize = 0;
     while (i < slice.len) { out.push(f(slice[i])); i += 1; }
     return out;
 }
-pub fn iterFilterI32(slice: []const i32, pred: fn(i32): bool): Vec<i32> {
-    let out = Vec<i32>.new();
+pub fn iterFilterI32(slice: []const i32, pred: fn(i32): bool): CpVec<i32> {
+    let out = CpVec<i32>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (pred(slice[i])) { out.push(slice[i]); }
@@ -328,8 +328,8 @@ pub fn iterFilterI32(slice: []const i32, pred: fn(i32): bool): Vec<i32> {
     }
     return out;
 }
-pub fn iterFilterMapI32(slice: []const i32, f: fn(i32): i32?): Vec<i32> {
-    let out = Vec<i32>.new();
+pub fn iterFilterMapI32(slice: []const i32, f: fn(i32): i32?): CpVec<i32> {
+    let out = CpVec<i32>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (v := f(slice[i])) { out.push(v); }
@@ -401,21 +401,21 @@ pub fn iterProductI32(slice: []const i32): i64 {
     while (i < slice.len) { acc *= i64(slice[i]); i += 1; }
     return acc;
 }
-pub fn iterTakeWhileI32(slice: []const i32, pred: fn(i32): bool): Vec<i32> {
-    let out = Vec<i32>.new();
+pub fn iterTakeWhileI32(slice: []const i32, pred: fn(i32): bool): CpVec<i32> {
+    let out = CpVec<i32>.new();
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterSkipWhileI32(slice: []const i32, pred: fn(i32): bool): Vec<i32> {
+pub fn iterSkipWhileI32(slice: []const i32, pred: fn(i32): bool): CpVec<i32> {
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { i += 1; }
-    let out = Vec<i32>.withCapacity(slice.len - i);
+    let out = CpVec<i32>.withCapacity(slice.len - i);
     while (i < slice.len) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterDedupI32(slice: []const i32): Vec<i32> {
-    let out = Vec<i32>.new();
+pub fn iterDedupI32(slice: []const i32): CpVec<i32> {
+    let out = CpVec<i32>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (i == 0 || slice[i] != slice[i - 1]) { out.push(slice[i]); }
@@ -423,16 +423,16 @@ pub fn iterDedupI32(slice: []const i32): Vec<i32> {
     }
     return out;
 }
-pub fn iterScanSumI32(slice: []const i32): Vec<i64> {
-    let out = Vec<i64>.withCapacity(slice.len);
+pub fn iterScanSumI32(slice: []const i32): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(slice.len);
     let acc: i64 = 0;
     let i: usize = 0;
     while (i < slice.len) { acc += i64(slice[i]); out.push(acc); i += 1; }
     return out;
 }
-pub fn iterZipWithI32(a: []const i32, b: []const i32, f: fn(i32, i32): i32): Vec<i32> {
+pub fn iterZipWithI32(a: []const i32, b: []const i32, f: fn(i32, i32): i32): CpVec<i32> {
     const lim = if (a.len < b.len) a.len else b.len;
-    let out = Vec<i32>.withCapacity(lim);
+    let out = CpVec<i32>.withCapacity(lim);
     let i: usize = 0;
     while (i < lim) { out.push(f(a[i], b[i])); i += 1; }
     return out;
@@ -458,14 +458,14 @@ pub fn iterReduceI64(slice: []const i64, f: fn(i64, i64): i64): i64? {
     while (i < slice.len) { acc = f(acc, slice[i]); i += 1; }
     return acc;
 }
-pub fn iterMapI64(slice: []const i64, f: fn(i64): i64): Vec<i64> {
-    let out = Vec<i64>.withCapacity(slice.len);
+pub fn iterMapI64(slice: []const i64, f: fn(i64): i64): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(slice.len);
     let i: usize = 0;
     while (i < slice.len) { out.push(f(slice[i])); i += 1; }
     return out;
 }
-pub fn iterFilterI64(slice: []const i64, pred: fn(i64): bool): Vec<i64> {
-    let out = Vec<i64>.new();
+pub fn iterFilterI64(slice: []const i64, pred: fn(i64): bool): CpVec<i64> {
+    let out = CpVec<i64>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (pred(slice[i])) { out.push(slice[i]); }
@@ -473,8 +473,8 @@ pub fn iterFilterI64(slice: []const i64, pred: fn(i64): bool): Vec<i64> {
     }
     return out;
 }
-pub fn iterFilterMapI64(slice: []const i64, f: fn(i64): i64?): Vec<i64> {
-    let out = Vec<i64>.new();
+pub fn iterFilterMapI64(slice: []const i64, f: fn(i64): i64?): CpVec<i64> {
+    let out = CpVec<i64>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (v := f(slice[i])) { out.push(v); }
@@ -546,21 +546,21 @@ pub fn iterProductI64(slice: []const i64): i64 {
     while (i < slice.len) { acc *= i64(slice[i]); i += 1; }
     return acc;
 }
-pub fn iterTakeWhileI64(slice: []const i64, pred: fn(i64): bool): Vec<i64> {
-    let out = Vec<i64>.new();
+pub fn iterTakeWhileI64(slice: []const i64, pred: fn(i64): bool): CpVec<i64> {
+    let out = CpVec<i64>.new();
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterSkipWhileI64(slice: []const i64, pred: fn(i64): bool): Vec<i64> {
+pub fn iterSkipWhileI64(slice: []const i64, pred: fn(i64): bool): CpVec<i64> {
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { i += 1; }
-    let out = Vec<i64>.withCapacity(slice.len - i);
+    let out = CpVec<i64>.withCapacity(slice.len - i);
     while (i < slice.len) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterDedupI64(slice: []const i64): Vec<i64> {
-    let out = Vec<i64>.new();
+pub fn iterDedupI64(slice: []const i64): CpVec<i64> {
+    let out = CpVec<i64>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (i == 0 || slice[i] != slice[i - 1]) { out.push(slice[i]); }
@@ -568,16 +568,16 @@ pub fn iterDedupI64(slice: []const i64): Vec<i64> {
     }
     return out;
 }
-pub fn iterScanSumI64(slice: []const i64): Vec<i64> {
-    let out = Vec<i64>.withCapacity(slice.len);
+pub fn iterScanSumI64(slice: []const i64): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(slice.len);
     let acc: i64 = 0;
     let i: usize = 0;
     while (i < slice.len) { acc += i64(slice[i]); out.push(acc); i += 1; }
     return out;
 }
-pub fn iterZipWithI64(a: []const i64, b: []const i64, f: fn(i64, i64): i64): Vec<i64> {
+pub fn iterZipWithI64(a: []const i64, b: []const i64, f: fn(i64, i64): i64): CpVec<i64> {
     const lim = if (a.len < b.len) a.len else b.len;
-    let out = Vec<i64>.withCapacity(lim);
+    let out = CpVec<i64>.withCapacity(lim);
     let i: usize = 0;
     while (i < lim) { out.push(f(a[i], b[i])); i += 1; }
     return out;
@@ -603,14 +603,14 @@ pub fn iterReduceIsize(slice: []const isize, f: fn(isize, isize): isize): isize?
     while (i < slice.len) { acc = f(acc, slice[i]); i += 1; }
     return acc;
 }
-pub fn iterMapIsize(slice: []const isize, f: fn(isize): isize): Vec<isize> {
-    let out = Vec<isize>.withCapacity(slice.len);
+pub fn iterMapIsize(slice: []const isize, f: fn(isize): isize): CpVec<isize> {
+    let out = CpVec<isize>.withCapacity(slice.len);
     let i: usize = 0;
     while (i < slice.len) { out.push(f(slice[i])); i += 1; }
     return out;
 }
-pub fn iterFilterIsize(slice: []const isize, pred: fn(isize): bool): Vec<isize> {
-    let out = Vec<isize>.new();
+pub fn iterFilterIsize(slice: []const isize, pred: fn(isize): bool): CpVec<isize> {
+    let out = CpVec<isize>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (pred(slice[i])) { out.push(slice[i]); }
@@ -618,8 +618,8 @@ pub fn iterFilterIsize(slice: []const isize, pred: fn(isize): bool): Vec<isize> 
     }
     return out;
 }
-pub fn iterFilterMapIsize(slice: []const isize, f: fn(isize): isize?): Vec<isize> {
-    let out = Vec<isize>.new();
+pub fn iterFilterMapIsize(slice: []const isize, f: fn(isize): isize?): CpVec<isize> {
+    let out = CpVec<isize>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (v := f(slice[i])) { out.push(v); }
@@ -691,21 +691,21 @@ pub fn iterProductIsize(slice: []const isize): i64 {
     while (i < slice.len) { acc *= i64(slice[i]); i += 1; }
     return acc;
 }
-pub fn iterTakeWhileIsize(slice: []const isize, pred: fn(isize): bool): Vec<isize> {
-    let out = Vec<isize>.new();
+pub fn iterTakeWhileIsize(slice: []const isize, pred: fn(isize): bool): CpVec<isize> {
+    let out = CpVec<isize>.new();
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterSkipWhileIsize(slice: []const isize, pred: fn(isize): bool): Vec<isize> {
+pub fn iterSkipWhileIsize(slice: []const isize, pred: fn(isize): bool): CpVec<isize> {
     let i: usize = 0;
     while (i < slice.len && pred(slice[i])) { i += 1; }
-    let out = Vec<isize>.withCapacity(slice.len - i);
+    let out = CpVec<isize>.withCapacity(slice.len - i);
     while (i < slice.len) { out.push(slice[i]); i += 1; }
     return out;
 }
-pub fn iterDedupIsize(slice: []const isize): Vec<isize> {
-    let out = Vec<isize>.new();
+pub fn iterDedupIsize(slice: []const isize): CpVec<isize> {
+    let out = CpVec<isize>.new();
     let i: usize = 0;
     while (i < slice.len) {
         if (i == 0 || slice[i] != slice[i - 1]) { out.push(slice[i]); }
@@ -713,16 +713,16 @@ pub fn iterDedupIsize(slice: []const isize): Vec<isize> {
     }
     return out;
 }
-pub fn iterScanSumIsize(slice: []const isize): Vec<i64> {
-    let out = Vec<i64>.withCapacity(slice.len);
+pub fn iterScanSumIsize(slice: []const isize): CpVec<i64> {
+    let out = CpVec<i64>.withCapacity(slice.len);
     let acc: i64 = 0;
     let i: usize = 0;
     while (i < slice.len) { acc += i64(slice[i]); out.push(acc); i += 1; }
     return out;
 }
-pub fn iterZipWithIsize(a: []const isize, b: []const isize, f: fn(isize, isize): isize): Vec<isize> {
+pub fn iterZipWithIsize(a: []const isize, b: []const isize, f: fn(isize, isize): isize): CpVec<isize> {
     const lim = if (a.len < b.len) a.len else b.len;
-    let out = Vec<isize>.withCapacity(lim);
+    let out = CpVec<isize>.withCapacity(lim);
     let i: usize = 0;
     while (i < lim) { out.push(f(a[i], b[i])); i += 1; }
     return out;

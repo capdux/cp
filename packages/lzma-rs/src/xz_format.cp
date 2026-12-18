@@ -39,7 +39,7 @@ pub enum CheckMethod {
     Sha256,
 
     /// Parse Check ID (second byte in Stream Flags).
-    pub static fn tryFrom(id: u8) -> Error!CheckMethod {
+    pub static fn tryFrom(id: u8) -> anyerror!CheckMethod {
         return switch (id) {
             0x00 => CheckMethod.None,
             0x01 => CheckMethod.Crc32,
@@ -51,7 +51,7 @@ pub enum CheckMethod {
 
     /// Encode Check ID byte.
     pub fn toU8() -> u8 {
-        return switch (_.*) {
+        return switch (_) {
             .None => 0x00,
             .Crc32 => 0x01,
             .Crc64 => 0x04,
@@ -61,7 +61,7 @@ pub enum CheckMethod {
 
     /// Size of the check field in bytes (0, 4, 8, or 32).
     pub fn checkSize() -> usize {
-        return switch (_.*) {
+        return switch (_) {
             .None => 0,
             .Crc32 => 4,
             .Crc64 => 8,
@@ -75,7 +75,7 @@ pub struct StreamFlags {
     pub check_method: CheckMethod,
 
     /// Parse Stream Flags from a 16-bit big-endian value.
-    pub static fn parse(input: u16) -> Error!StreamFlags {
+    pub static fn parse(input: u16) -> anyerror!StreamFlags {
         const hi: u8 = @truncate(input >> 8);
         const lo: u8 = @truncate(input);
         if (hi != 0x00) {
@@ -88,7 +88,7 @@ pub struct StreamFlags {
     }
 
     /// Serialize Stream Flags (2 bytes: `0x00`, check_method) into `sink`.
-    pub fn serialize(sink: *ByteSink) -> Error!void {
+    pub fn serialize(sink: *ByteSink) -> anyerror!void {
         try sink.writeU8(0x00);
         try sink.writeU8(_.check_method.toU8());
     }
@@ -103,7 +103,7 @@ pub struct StreamHeader {
     pub stream_flags: StreamFlags,
 
     /// Parse and CRC32-verify an XZ Stream Header from `cursor`.
-    pub static fn parse(cursor: *ByteCursor) -> Error!StreamHeader {
+    pub static fn parse(cursor: *ByteCursor) -> anyerror!StreamHeader {
         const ok_magic = try cursor.readTag(&XZ_MAGIC);
         if (!ok_magic) {
             return error.XzError;

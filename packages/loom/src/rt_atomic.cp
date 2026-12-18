@@ -1,7 +1,7 @@
 // packages/loom/src/rt_atomic.cp — C11 memory model atomic history, fences, and RMW operations
 // Ported 1:1 from crates.io/loom@0.7.3 (src/rt/atomic.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, MAX_ATOMIC_HISTORY, VersionVec, Synchronize, Location } from "./rt_vv.cp";
 import { Path } from "./rt_path.cp";
 import { ThreadSet } from "./rt_thread.cp";
@@ -97,7 +97,7 @@ pub struct CasResult {
 /// Runtime atomic cell maintaining a bounded C11 modification-order store history.
 /// Ported 1:1 from `loom/src/rt/atomic.rs::Atomic<T>`.
 pub struct RtAtomic {
-    pub history: Vec<AtomicStore>;
+    pub history: CpVec<AtomicStore>;
     pub seq_cst_index: usize;
     pub load_count: usize;
     pub store_count: usize;
@@ -105,7 +105,7 @@ pub struct RtAtomic {
 
     pub static fn new(initial_val: u64): RtAtomic {
         let a = RtAtomic {
-            history: Vec<AtomicStore>.new(),
+            history: CpVec<AtomicStore>.new(),
             seq_cst_index: 0,
             load_count: 0,
             store_count: 1,
@@ -137,8 +137,8 @@ pub struct RtAtomic {
     }
 
     /// Computes all valid store indices visible to `reader_vv` under C11 memory ordering `order`.
-    pub fn visibleStoreIndices(reader_vv: VersionVec, order: Ordering): Vec<usize> {
-        let indices = Vec<usize>.new();
+    pub fn visibleStoreIndices(reader_vv: VersionVec, order: Ordering): CpVec<usize> {
+        let indices = CpVec<usize>.new();
         if (_.history.len == 0) {
             return indices;
         }
@@ -349,17 +349,17 @@ pub fn rtFence(threads: *ThreadSet, global_seq_cst: *VersionVec, order: Ordering
     match (order) {
         Ordering.Relaxed => {},
         Ordering.Acquire => {
-            threads.threads.data[tid].causality.join(*global_seq_cst);
+            threads.threads.data[tid].causality.join(global_seq_cst.*);
         },
         Ordering.Release => {
             threads.threads.data[tid].released_vv.join(threads.threads.data[tid].causality);
         },
         Ordering.AcqRel => {
-            threads.threads.data[tid].causality.join(*global_seq_cst);
+            threads.threads.data[tid].causality.join(global_seq_cst.*);
             threads.threads.data[tid].released_vv.join(threads.threads.data[tid].causality);
         },
         Ordering.SeqCst => {
-            threads.threads.data[tid].causality.join(*global_seq_cst);
+            threads.threads.data[tid].causality.join(global_seq_cst.*);
             global_seq_cst.join(threads.threads.data[tid].causality);
             threads.threads.data[tid].released_vv.join(threads.threads.data[tid].causality);
         },

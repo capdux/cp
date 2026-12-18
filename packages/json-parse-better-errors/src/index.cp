@@ -11,7 +11,7 @@ pub fn formatNonStringError(allocator: std.mem.Allocator, is_empty_array: bool, 
 }
 pub fn extractErrorIndex(err_msg: []const u8, txt_len: usize): usize? {
     if (std.ascii.startsWithIgnoreCase(err_msg, "Unexpected token")) {
-        if (pos := std.ascii.indexOfIgnoreCase(err_msg, "position")) {
+        if (pos := cpIndexOfIgnoreCase(err_msg, "position")) {
             let p = pos + 8;
             while (p < err_msg.len && std.ascii.isWhitespace(err_msg[p])) p += 1;
             let end = p;
@@ -40,4 +40,14 @@ pub fn parseJson(allocator: std.mem.Allocator, txt: []const u8, context: usize?)
         return ParseOutcome { .err = ParseErrorInfo { .message = try formatContextMessage(allocator, base, txt, idx, context), .position = idx } };
     };
     return ParseOutcome { .ok = parsed };
+}
+
+fn cpIndexOfIgnoreCase(haystack: []const u8, needle: []const u8): usize? {
+    if (needle.len == 0) return 0;
+    if (needle.len > haystack.len) return null;
+    let i: usize = 0;
+    while (i + needle.len <= haystack.len) : (i += 1) {
+        if (std.ascii.eqlIgnoreCase(haystack[i..i + needle.len], needle)) return i;
+    }
+    return null;
 }

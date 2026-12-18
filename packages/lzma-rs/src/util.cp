@@ -14,7 +14,7 @@ pub struct Vec2D {
     cols: usize,
 
     /// Initialize a grid of size `(rows, cols)` filled with `init_val`.
-    pub static fn init(allocator: std.mem.Allocator, init_val: u16, rows: usize, cols: usize) -> Error!Vec2D {
+    pub static fn init(allocator: std.mem.Allocator, init_val: u16, rows: usize, cols: usize) -> anyerror!Vec2D {
         const total = std.math.mul(usize, rows, cols) catch return error.LzmaError;
         const buf = allocator.alloc(u16, total) catch return error.OutOfMemory;
         @memset(buf, init_val);
@@ -99,7 +99,7 @@ pub struct ByteCursor {
     }
 
     /// Reads exactly `dst.len` bytes, returning `error.IoError` on short input.
-    pub fn readExact(*_, dst: []u8) -> Error!void {
+    pub fn readExact(*_, dst: []u8) -> anyerror!void {
         if (_.data.len - _.pos < dst.len) {
             return error.IoError;
         }
@@ -108,7 +108,7 @@ pub struct ByteCursor {
     }
 
     /// Reads a slice of exactly `len` bytes without copying.
-    pub fn readSlice(*_, len: usize) -> Error![]const u8 {
+    pub fn readSlice(*_, len: usize) -> anyerror![]const u8 {
         if (_.data.len - _.pos < len) {
             return error.IoError;
         }
@@ -118,7 +118,7 @@ pub struct ByteCursor {
     }
 
     /// Reads a single `u8`.
-    pub fn readU8(*_) -> Error!u8 {
+    pub fn readU8(*_) -> anyerror!u8 {
         if (_.pos >= _.data.len) {
             return error.IoError;
         }
@@ -128,13 +128,13 @@ pub struct ByteCursor {
     }
 
     /// Reads a big-endian `u16`.
-    pub fn readU16Be(*_) -> Error!u16 {
+    pub fn readU16Be(*_) -> anyerror!u16 {
         const s = try _.readSlice(2);
         return (@as(u16, s[0]) << 8) | @as(u16, s[1]);
     }
 
     /// Reads a big-endian `u32`.
-    pub fn readU32Be(*_) -> Error!u32 {
+    pub fn readU32Be(*_) -> anyerror!u32 {
         const s = try _.readSlice(4);
         return (@as(u32, s[0]) << 24) |
             (@as(u32, s[1]) << 16) |
@@ -143,7 +143,7 @@ pub struct ByteCursor {
     }
 
     /// Reads a little-endian `u32`.
-    pub fn readU32Le(*_) -> Error!u32 {
+    pub fn readU32Le(*_) -> anyerror!u32 {
         const s = try _.readSlice(4);
         return @as(u32, s[0]) |
             (@as(u32, s[1]) << 8) |
@@ -152,14 +152,14 @@ pub struct ByteCursor {
     }
 
     /// Reads a little-endian `u64`.
-    pub fn readU64Le(*_) -> Error!u64 {
+    pub fn readU64Le(*_) -> anyerror!u64 {
         const lo = @as(u64, try _.readU32Le());
         const hi = @as(u64, try _.readU32Le());
         return lo | (hi << 32);
     }
 
     /// Reads `tag.len` bytes and returns `true` iff they equal `tag`.
-    pub fn readTag(*_, tag: []const u8) -> Error!bool {
+    pub fn readTag(*_, tag: []const u8) -> anyerror!bool {
         const s = try _.readSlice(tag.len);
         return std.mem.eql(u8, s, tag);
     }
@@ -198,11 +198,11 @@ pub struct ByteSink {
         };
     }
 
-    pub fn writeU8(*_, b: u8) -> Error!void {
+    pub fn writeU8(*_, b: u8) -> anyerror!void {
         _.list.append(_.allocator, b) catch return error.OutOfMemory;
     }
 
-    pub fn writeU16Be(*_, v: u16) -> Error!void {
+    pub fn writeU16Be(*_, v: u16) -> anyerror!void {
         const bytes: [2]u8 = [
             @as(u8, @truncate(v >> 8)),
             @as(u8, @truncate(v)),
@@ -210,7 +210,7 @@ pub struct ByteSink {
         _.list.appendSlice(_.allocator, &bytes) catch return error.OutOfMemory;
     }
 
-    pub fn writeU32Le(*_, v: u32) -> Error!void {
+    pub fn writeU32Le(*_, v: u32) -> anyerror!void {
         const bytes: [4]u8 = [
             @as(u8, @truncate(v)),
             @as(u8, @truncate(v >> 8)),
@@ -220,16 +220,16 @@ pub struct ByteSink {
         _.list.appendSlice(_.allocator, &bytes) catch return error.OutOfMemory;
     }
 
-    pub fn writeU64Le(*_, v: u64) -> Error!void {
+    pub fn writeU64Le(*_, v: u64) -> anyerror!void {
         try _.writeU32Le(@as(u32, @truncate(v)));
         try _.writeU32Le(@as(u32, @truncate(v >> 32)));
     }
 
-    pub fn writeAll(*_, data: []const u8) -> Error!void {
+    pub fn writeAll(*_, data: []const u8) -> anyerror!void {
         _.list.appendSlice(_.allocator, data) catch return error.OutOfMemory;
     }
 
-    pub fn writeZeros(*_, count: usize) -> Error!void {
+    pub fn writeZeros(*_, count: usize) -> anyerror!void {
         let i: usize = 0;
         while (i < count) {
             try _.writeU8(0);
@@ -245,7 +245,7 @@ pub struct ByteSink {
         return _.list.items.len;
     }
 
-    pub fn toOwnedSlice(*_) -> Error![]u8 {
+    pub fn toOwnedSlice(*_) -> anyerror![]u8 {
         return _.list.toOwnedSlice(_.allocator) catch return error.OutOfMemory;
     }
 

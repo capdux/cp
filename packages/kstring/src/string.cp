@@ -7,7 +7,7 @@
 // - `Owned`: heap-allocated string (`BoxedStr`, `ArcStr`, or `RcStr`)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Ordering,
     BoxedStr,
@@ -88,10 +88,10 @@ pub struct KString {
         };
     }
 
-    /// Create an owned `KString` from a `Vec<u8>`, inlining it if it fits
+    /// Create an owned `KString` from a `CpVec<u8>`, inlining it if it fits
     /// within `ALIGNED_INLINE_CAPACITY` (15 bytes).
-    pub static fn fromString(other: Vec<u8>): KString {
-        let owned_buf = other;
+    pub static fn fromString(other: CpVec<u8>): KString {
+        let owned_buf = CpVec<u8> { data: other.data, len: other.len, cap: other.cap };
         if (owned_buf.len <= ALIGNED_INLINE_CAPACITY) {
             const s = StackString15.new(owned_buf.asSlice());
             owned_buf.deinit();
@@ -186,8 +186,8 @@ pub struct KString {
         return _.len() == 0;
     }
 
-    /// Convert to a mutable `Vec<u8>`, cloning if necessary.
-    pub fn intoString(): Vec<u8> {
+    /// Convert to a mutable `CpVec<u8>`, cloning if necessary.
+    pub fn intoString(): CpVec<u8> {
         return copyBytesToVec(_.asStr());
     }
 
@@ -264,12 +264,12 @@ pub struct KString {
     }
 
     /// Writes Debug representation to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         formatDebugStr(out, _.asStr());
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }

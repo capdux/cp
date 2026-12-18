@@ -472,7 +472,7 @@ pub struct BigInteger {
     }
 
     pub fn isProbablePrime(allocator: std.mem.Allocator, t: usize): !bool {
-        return try isProbablePrimeImpl(allocator, _, t);
+        return try isProbablePrimeImpl(allocator, &_, t);
     }
 }
 

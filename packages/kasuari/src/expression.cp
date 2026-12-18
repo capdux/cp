@@ -28,7 +28,7 @@ pub struct Expression {
 
     /// Construct an expression from a slice of `Term`s and a `constant` (`Expression::new`).
     pub static fn init(alloc: std.mem.Allocator, initial_terms: []const Term, c: f64): !Expression {
-        let list: std.ArrayListUnmanaged(Term) = .{};
+        let list: std.ArrayListUnmanaged(Term) = .empty;
         try list.appendSlice(alloc, initial_terms);
         return Expression{
             .terms = list,
@@ -39,7 +39,7 @@ pub struct Expression {
 
     /// Construct an expression from a single `Term` (`Expression::from_term`).
     pub static fn fromTerm(alloc: std.mem.Allocator, t: Term): !Expression {
-        let list: std.ArrayListUnmanaged(Term) = .{};
+        let list: std.ArrayListUnmanaged(Term) = .empty;
         try list.append(alloc, t);
         return Expression{
             .terms = list,

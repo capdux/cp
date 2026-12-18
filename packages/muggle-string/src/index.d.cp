@@ -16,7 +16,7 @@ export class RangePiece {
     data: usize,
 }
 
-export union Piece {
+export union(enum) Piece {
     text: &[]u8,
     range: RangePiece,
 }
@@ -83,7 +83,7 @@ export fn encodeMappings(alloc: std.mem.Allocator, mappings: &[]DecodedLine): ![
 export fn decodeMappings(alloc: std.mem.Allocator, mappings: &[]u8): ![]DecodedLine;
 export fn renderWithSourceMap(alloc: std.mem.Allocator, producer: PieceProducer, source_name_fn: SourceNameFn?): !RenderMapResult;
 export fn renderWithDecodedSourceMap(alloc: std.mem.Allocator, producer: PieceProducer, source_name_fn: SourceNameFn?): !RenderDecodedMapResult;
-export union Code {
+export union(enum) Code {
     text: &[]u8,
     range: RangePiece,
     slice: &mut Cut,

@@ -842,7 +842,7 @@ pub struct IsoInstallPlanner {
                     const bit: u6 = @as(u6, @truncate(fnv1a64(ae.dep_name) & 63));
                     if ((leak_mask & (@as(u64, 1) << bit)) != 0) {
                         const pair_h = mixHash64(fnv1a64(ae.dep_name), @as(u64, ae.target_pkg_id) + 1);
-                        h = mixHash64(h, pair_h);
+                        h = mixHash64(h +% 0x517CC1B727220A95, pair_h);
                     }
                 }
                 j += 1;

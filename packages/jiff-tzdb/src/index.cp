@@ -19,8 +19,17 @@ import {
 
 export { TzNameOffset, TZNAME_COUNT, TZNAME_TO_OFFSET };
 
-/// Embedded concatenated binary TZif database payload (rearguard slim format).
-const TZIF_DATA: []const u8 = @embedFile("concatenated-zoneinfo.dat");
+import { readFileSync } from "cap:fs";
+
+/// Lazily loaded concatenated binary TZif database payload (rearguard slim format).
+let tzif_data_cache: ([]const u8)? = null;
+
+fn tzifData(): []const u8 {
+    if (d := tzif_data_cache) return d;
+    const loaded = readFileSync("packages/jiff-tzdb/src/concatenated-zoneinfo.dat");
+    tzif_data_cache = loaded;
+    return loaded;
+}
 
 /// The version of the IANA Time Zone Database that was bundled.
 pub const VERSION: string = TZ_VERSION;
@@ -109,7 +118,7 @@ pub fn get(name: string): TimeZoneEntry? {
     const entry = TZNAME_TO_OFFSET[idx];
     return TimeZoneEntry {
         name: entry.name,
-        data: TZIF_DATA[entry.start..entry.end],
+        data: tzifData()[entry.start..entry.end],
     };
 }
 
@@ -126,7 +135,7 @@ pub fn count(): usize {
 
 /// Returns the raw concatenated TZif database blob.
 pub fn rawDatabase(): []const u8 {
-    return TZIF_DATA;
+    return tzifData();
 }
 
 /// An iterator over all time zone names embedded into this package.

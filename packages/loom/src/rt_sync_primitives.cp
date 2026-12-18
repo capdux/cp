@@ -1,7 +1,7 @@
 // packages/loom/src/rt_sync_primitives.cp — Runtime LoomMutex, LoomRwLock, Condvar, Notify, Arc, and MPSC Channel
 // Ported 1:1 from crates.io/loom@0.7.3 (src/rt/mutex.rs, rwlock.rs, condvar.rs, notify.rs, arc.rs, mpsc.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, VersionVec, Synchronize, Location } from "./rt_vv.cp";
 import { ThreadSet, RtThreadState } from "./rt_thread.cp";
 import { Path } from "./rt_path.cp";
@@ -11,7 +11,7 @@ import { Path } from "./rt_path.cp";
 pub struct RtMutex {
     pub locked: bool;
     pub owner_tid: usize?;
-    pub waiters: Vec<usize>;
+    pub waiters: CpVec<usize>;
     pub sync: Synchronize;
     pub track_seq_cst: bool;
     pub lock_count: usize;
@@ -20,7 +20,7 @@ pub struct RtMutex {
         return RtMutex {
             locked: false,
             owner_tid: null,
-            waiters: Vec<usize>.new(),
+            waiters: CpVec<usize>.new(),
             sync: Synchronize.new(),
             track_seq_cst: track_seq_cst,
             lock_count: 0,
@@ -106,8 +106,8 @@ pub struct RtRwLock {
     pub state: RwLockState;
     pub reader_count: usize;
     pub writer_tid: usize?;
-    pub reader_waiters: Vec<usize>;
-    pub writer_waiters: Vec<usize>;
+    pub reader_waiters: CpVec<usize>;
+    pub writer_waiters: CpVec<usize>;
     pub sync: Synchronize;
 
     pub static fn new(): RtRwLock {
@@ -115,8 +115,8 @@ pub struct RtRwLock {
             state: RwLockState.Unlocked,
             reader_count: 0,
             writer_tid: null,
-            reader_waiters: Vec<usize>.new(),
-            writer_waiters: Vec<usize>.new(),
+            reader_waiters: CpVec<usize>.new(),
+            writer_waiters: CpVec<usize>.new(),
             sync: Synchronize.new(),
         };
     }
@@ -227,13 +227,13 @@ pub struct RtRwLock {
 /// Runtime Condition Variable supporting spurious wakeup exploration and notify_one / notify_all.
 /// Ported from `loom/src/rt/condvar.rs::Condvar`.
 pub struct RtCondvar {
-    pub waiters: Vec<usize>;
+    pub waiters: CpVec<usize>;
     pub sync: Synchronize;
     pub notify_count: usize;
 
     pub static fn new(): RtCondvar {
         return RtCondvar {
-            waiters: Vec<usize>.new(),
+            waiters: CpVec<usize>.new(),
             sync: Synchronize.new(),
             notify_count: 0,
         };
@@ -418,13 +418,13 @@ pub struct ChannelMsg {
 /// Runtime MPSC channel with causal vector clock handoff and receiver parking.
 /// Ported from `loom/src/rt/mpsc.rs::Channel`.
 pub struct RtChannel {
-    pub queue: Vec<ChannelMsg>;
+    pub queue: CpVec<ChannelMsg>;
     pub closed: bool;
     pub receiver_waiter: usize?;
 
     pub static fn new(): RtChannel {
         return RtChannel {
-            queue: Vec<ChannelMsg>.new(),
+            queue: CpVec<ChannelMsg>.new(),
             closed: false,
             receiver_waiter: null,
         };

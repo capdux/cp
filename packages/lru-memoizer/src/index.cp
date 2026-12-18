@@ -10,7 +10,8 @@ pub const BypassFn = *const fn ([]const u8) bool;
 pub const ItemTtlFn = *const fn ([]const u8, []const u8) u64;
 pub const SyncLoadFn = *const fn ([]const u8, []u8) []const u8;
 pub const AsyncCallback = *const fn (bool, []const u8) void;
-pub const AsyncLoadFn = *const fn ([]const u8, []u8) ([]const u8)?;
+pub const OptSlice = ([]const u8)?;
+pub const AsyncLoadFn = *const fn ([]const u8, []u8) OptSlice;
 
 pub struct MemoizerOptions {
     pub max: usize = 256,

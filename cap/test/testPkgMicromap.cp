@@ -70,7 +70,7 @@ test("micromap: Map Entry API, getDisjointMut, iterators, drain, JSON", () => {
 
     // Disjoint mutable lookup
     const ks: [2][]const u8 = ["x", "y"];
-    const ptrs = try m.getDisjointMut(2, ks);
+    let ptrs = try m.getDisjointMut(2, ks);
     ptrs[0].?.* += 1;
     ptrs[1].?.* += 2;
     expect(m.getVal("x").?).toBe(16);

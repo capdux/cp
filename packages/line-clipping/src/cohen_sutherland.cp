@@ -81,7 +81,7 @@ pub struct Region {
 /// Returns the clipped `LineSegment` if the segment intersects or lies inside `window`,
 /// or `null` if it lies completely outside `window`.
 pub fn clipLine(segment: LineSegment, window: Window): LineSegment? {
-    let line = segment;
+    let line = LineSegment { p1: segment.p1, p2: segment.p2 };
     let region_1 = Region.fromPoint(line.p1, window);
     let region_2 = Region.fromPoint(line.p2, window);
 

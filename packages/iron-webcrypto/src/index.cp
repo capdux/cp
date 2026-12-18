@@ -117,7 +117,7 @@ fn aes256CbcEncrypt(alloc: std.mem.Allocator, key: [32]u8, iv: [16]u8, data: []c
     let off: usize = 0;
     while (off < total) : (off += 16) {
         let block: [16]u8 = undefined;
-        for (j of 0..16) block[j] = (if (off + j < data.len) data[off + j] else @as(u8, @intCast(pad_len))) ^ prev[j];
+        let j: usize = 0; while (j < 16) : (j += 1) block[j] = (if (off + j < data.len) data[off + j] else @as(u8, @intCast(pad_len))) ^ prev[j];
         let enc_blk: [16]u8 = undefined;
         ctx.encrypt(&enc_blk, &block);
         @memcpy(out[off .. off + 16], &enc_blk);
@@ -137,12 +137,13 @@ fn aes256CbcDecrypt(alloc: std.mem.Allocator, key: [32]u8, iv: [16]u8, data: []c
         let cipher_blk: [16]u8 = data[off .. off + 16][0..16].*;
         let dec_blk: [16]u8 = undefined;
         ctx.decrypt(&dec_blk, &cipher_blk);
-        for (j of 0..16) buf[off + j] = dec_blk[j] ^ prev[j];
+        let j: usize = 0; while (j < 16) : (j += 1) buf[off + j] = dec_blk[j] ^ prev[j];
         prev = cipher_blk;
     }
     const pad_len: usize = buf[data.len - 1];
     if (pad_len == 0 || pad_len > 16 || pad_len > data.len) return IronError.InvalidPadding;
-    for (j of 0..pad_len) { if (buf[data.len - 1 - j] != @as(u8, @intCast(pad_len))) return IronError.InvalidPadding; }
+    let jp: usize = 0;
+    while (jp < pad_len) : (jp += 1) { if (buf[data.len - 1 - jp] != @as(u8, @intCast(pad_len))) return IronError.InvalidPadding; }
     const plain = try alloc.dupe(u8, buf[0 .. data.len - pad_len]);
     alloc.free(buf);
     return plain;
@@ -158,7 +159,8 @@ fn aes128CtrCrypt(alloc: std.mem.Allocator, key: [16]u8, iv: [16]u8, data: []con
         let ks: [16]u8 = undefined;
         ctx.encrypt(&ks, &ctr);
         const take = @min(@as(usize, 16), data.len - off);
-        for (j of 0..take) out[off + j] = data[off + j] ^ ks[j];
+        let jk: usize = 0;
+        while (jk < take) : (jk += 1) out[off + jk] = data[off + jk] ^ ks[jk];
         let k: usize = 16;
         while (k > 0) { k -= 1; ctr[k] = ctr[k] +% 1; if (ctr[k] != 0) break; }
     }

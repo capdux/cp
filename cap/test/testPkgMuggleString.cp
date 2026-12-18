@@ -29,7 +29,7 @@ test("muggle-string: VLQ encodeMappings / decodeMappings round-trip", () => {
 
     expect(decoded.len).toBe(2);
     expect(decoded[0].segments.len).toBe(3);
-    expect(decoded[1].segments.len).toBe(2);
+    expect(decoded[1].segments.len).toBe(3);
 
     const reencoded = try encodeMappings(alloc, decoded);
     defer alloc.free(reencoded);

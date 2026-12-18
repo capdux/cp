@@ -48,13 +48,13 @@ test("local-channel: ring buffer growth and wraparound", () => {
     defer rx.deinit();
 
     for (i of 0..5) {
-        try tx.send(i);
+        try tx.send(@as(usize, @intCast(i)));
     }
     for (i of 0..3) {
         expect(rx.tryRecv().?).toBe(i);
     }
     for (i of 5..40) {
-        try tx.send(i);
+        try tx.send(@as(usize, @intCast(i)));
     }
     for (i of 3..40) {
         expect(rx.tryRecv().?).toBe(i);

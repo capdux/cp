@@ -38,11 +38,11 @@ pub struct ByteWriter {
         return _.buf.items;
     }
 
-    pub fn writeU8(*_, v: u8): !void {
+    pub fn writeU8(*_, v: u8): SerError!void {
         _.buf.append(_.allocator, v) catch return SerError.OutOfMemory;
     }
 
-    pub fn writeU64(*_, v: u64): !void {
+    pub fn writeU64(*_, v: u64): SerError!void {
         let tmp = v;
         let i: usize = 0;
         while (i < 8) {
@@ -52,11 +52,11 @@ pub struct ByteWriter {
         }
     }
 
-    pub fn writeI64(*_, v: i64): !void {
+    pub fn writeI64(*_, v: i64): SerError!void {
         try _.writeU64(@as(u64, @bitCast(v)));
     }
 
-    pub fn writeBytes(*_, bytes: []const u8): !void {
+    pub fn writeBytes(*_, bytes: []const u8): SerError!void {
         try _.writeU64(@as(u64, @intCast(bytes.len)));
         _.buf.appendSlice(_.allocator, bytes) catch return SerError.OutOfMemory;
     }
@@ -78,14 +78,14 @@ pub struct ByteReader {
         return _.data.len - _.pos;
     }
 
-    pub fn readU8(*_): !u8 {
+    pub fn readU8(*_): SerError!u8 {
         if (_.pos >= _.data.len) return SerError.UnexpectedEof;
         const b = _.data[_.pos];
         _.pos += 1;
         return b;
     }
 
-    pub fn readU64(*_): !u64 {
+    pub fn readU64(*_): SerError!u64 {
         if (_.pos + 8 > _.data.len) return SerError.UnexpectedEof;
         let acc: u64 = 0;
         let i: usize = 0;
@@ -97,12 +97,12 @@ pub struct ByteReader {
         return acc;
     }
 
-    pub fn readI64(*_): !i64 {
+    pub fn readI64(*_): SerError!i64 {
         const u = try _.readU64();
         return @as(i64, @bitCast(u));
     }
 
-    pub fn readBytes(*_): ![]const u8 {
+    pub fn readBytes(*_): SerError![]const u8 {
         const len_u64 = try _.readU64();
         const len = @as(usize, @intCast(len_u64));
         if (_.pos + len > _.data.len) return SerError.UnexpectedEof;
@@ -119,7 +119,7 @@ pub struct VectorSer<A> {
         vec: *Vector<A>,
         writer: *ByteWriter,
         encode_fn: fn(*ByteWriter, A): SerError!void,
-    ): !void {
+    ): SerError!void {
         try writer.writeU64(@as(u64, @intCast(vec.len())));
         let it = vec.iter();
         while (ptr := it.next()) {
@@ -132,14 +132,14 @@ pub struct VectorSer<A> {
         allocator: std.mem.Allocator,
         reader: *ByteReader,
         decode_fn: fn(*ByteReader): SerError!A,
-    ): !Vector<A> {
+    ): SerError!Vector<A> {
         const count = @as(usize, @intCast(try reader.readU64()));
         let out = Vector<A>.withAllocator(allocator);
         errdefer out.deinit();
         let i: usize = 0;
         while (i < count) {
             const val = try decode_fn(reader);
-            try out.pushBack(val);
+            out.pushBack(val) catch return SerError.OutOfMemory;
             i += 1;
         }
         return out;
@@ -154,7 +154,7 @@ pub struct HashMapSer<K, V> {
         writer: *ByteWriter,
         encode_k: fn(*ByteWriter, K): SerError!void,
         encode_v: fn(*ByteWriter, V): SerError!void,
-    ): !void {
+    ): SerError!void {
         try writer.writeU64(@as(u64, @intCast(map.len())));
         let it = map.iter();
         while (kv := it.next()) {
@@ -169,7 +169,7 @@ pub struct HashMapSer<K, V> {
         reader: *ByteReader,
         decode_k: fn(*ByteReader): SerError!K,
         decode_v: fn(*ByteReader): SerError!V,
-    ): !ImHashMap<K, V> {
+    ): SerError!ImHashMap<K, V> {
         const count = @as(usize, @intCast(try reader.readU64()));
         let out = ImHashMap<K, V>.withAllocator(allocator);
         errdefer out.deinit();
@@ -177,7 +177,7 @@ pub struct HashMapSer<K, V> {
         while (i < count) {
             const k = try decode_k(reader);
             const v = try decode_v(reader);
-            * = try out.insert(k, v);
+            * = out.insert(k, v);
             i += 1;
         }
         return out;
@@ -190,7 +190,7 @@ pub struct HashSetSer<A> {
         set: *const ImHashSet<A>,
         writer: *ByteWriter,
         encode_fn: fn(*ByteWriter, A): SerError!void,
-    ): !void {
+    ): SerError!void {
         try writer.writeU64(@as(u64, @intCast(set.len())));
         let it = set.iter();
         while (ptr := it.next()) {
@@ -202,14 +202,14 @@ pub struct HashSetSer<A> {
         allocator: std.mem.Allocator,
         reader: *ByteReader,
         decode_fn: fn(*ByteReader): SerError!A,
-    ): !ImHashSet<A> {
+    ): SerError!ImHashSet<A> {
         const count = @as(usize, @intCast(try reader.readU64()));
         let out = ImHashSet<A>.withAllocator(allocator);
         errdefer out.deinit();
         let i: usize = 0;
         while (i < count) {
             const v = try decode_fn(reader);
-            * = try out.insert(v);
+            * = out.insert(v);
             i += 1;
         }
         return out;
@@ -223,7 +223,7 @@ pub struct OrdMapSer<K, V> {
         writer: *ByteWriter,
         encode_k: fn(*ByteWriter, K): SerError!void,
         encode_v: fn(*ByteWriter, V): SerError!void,
-    ): !void {
+    ): SerError!void {
         try writer.writeU64(@as(u64, @intCast(map.len())));
         let it = map.iter();
         while (kv := it.next()) {
@@ -237,7 +237,7 @@ pub struct OrdMapSer<K, V> {
         reader: *ByteReader,
         decode_k: fn(*ByteReader): SerError!K,
         decode_v: fn(*ByteReader): SerError!V,
-    ): !OrdMap<K, V> {
+    ): SerError!OrdMap<K, V> {
         const count = @as(usize, @intCast(try reader.readU64()));
         let out = OrdMap<K, V>.withAllocator(allocator);
         errdefer out.deinit();
@@ -245,7 +245,7 @@ pub struct OrdMapSer<K, V> {
         while (i < count) {
             const k = try decode_k(reader);
             const v = try decode_v(reader);
-            * = try out.insert(k, v);
+            * = out.insert(k, v);
             i += 1;
         }
         return out;
@@ -258,7 +258,7 @@ pub struct OrdSetSer<A> {
         set: *const OrdSet<A>,
         writer: *ByteWriter,
         encode_fn: fn(*ByteWriter, A): SerError!void,
-    ): !void {
+    ): SerError!void {
         try writer.writeU64(@as(u64, @intCast(set.len())));
         let it = set.iter();
         while (ptr := it.next()) {
@@ -270,14 +270,14 @@ pub struct OrdSetSer<A> {
         allocator: std.mem.Allocator,
         reader: *ByteReader,
         decode_fn: fn(*ByteReader): SerError!A,
-    ): !OrdSet<A> {
+    ): SerError!OrdSet<A> {
         const count = @as(usize, @intCast(try reader.readU64()));
         let out = OrdSet<A>.withAllocator(allocator);
         errdefer out.deinit();
         let i: usize = 0;
         while (i < count) {
             const v = try decode_fn(reader);
-            * = try out.insert(v);
+            * = out.insert(v);
             i += 1;
         }
         return out;

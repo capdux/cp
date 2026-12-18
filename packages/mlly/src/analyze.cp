@@ -78,7 +78,7 @@ pub fn freeExports(alloc: std.mem.Allocator, list: *[]EsmExport) {
     for (i of 0..list.len) {
         list[i].deinit(alloc);
     }
-    alloc.free(list.*);
+    alloc.free(list);
 }
 
 pub fn findStaticImports(alloc: std.mem.Allocator, code: []const u8): ![]StaticImport {
@@ -685,7 +685,7 @@ pub fn findTypeExports(alloc: std.mem.Allocator, code: []const u8): ![]EsmExport
 
 pub fn findExportNames(alloc: std.mem.Allocator, code: []const u8): ![][]const u8 {
     let exports_list = try findExports(alloc, code);
-    defer freeExports(alloc, &exports_list);
+    defer freeExports(alloc, exports_list);
 
     let names: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer names.deinit(alloc);

@@ -20,8 +20,8 @@ pub fn labsToRgbs(allocator: std.mem.Allocator, labs: []const Lab): ![][3]u8 {
 
     while (offset + 8 <= labs.len) {
         const rgbs = sliceLabsToSliceRgbs(labs[offset .. offset + 8]);
-        for (i of 0..8) {
-            out[offset + i] = rgbs[i];
+        let _li1: usize = 0; while (_li1 < 8) : (_li1 += 1) {
+            out[offset + _li1] = rgbs[_li1];
         }
         offset += 8;
     }
@@ -29,8 +29,8 @@ pub fn labsToRgbs(allocator: std.mem.Allocator, labs: []const Lab): ![][3]u8 {
     const rem = labs.len - offset;
     if (rem > 0) {
         let padded: [8]Lab = undefined;
-        for (i of 0..8) {
-            padded[i] = if (i < rem) labs[offset + i] else BLANK_LAB;
+        let _li2: usize = 0; while (_li2 < 8) : (_li2 += 1) {
+            padded[_li2] = if (_li2 < rem) labs[offset + _li2] else BLANK_LAB;
         }
         const rgbs = sliceLabsToSliceRgbs(&padded);
         for (i of 0..rem) {
@@ -49,8 +49,8 @@ pub fn labsToRgbBytes(allocator: std.mem.Allocator, labs: []const Lab): ![]u8 {
 
     while (offset + 8 <= labs.len) {
         const bytes = sliceLabsToRgbBytes(labs[offset .. offset + 8]);
-        for (i of 0..24) {
-            out[offset * 3 + i] = bytes[i];
+        let _li3: usize = 0; while (_li3 < 24) : (_li3 += 1) {
+            out[offset * 3 + _li3] = bytes[_li3];
         }
         offset += 8;
     }
@@ -58,8 +58,8 @@ pub fn labsToRgbBytes(allocator: std.mem.Allocator, labs: []const Lab): ![]u8 {
     const rem = labs.len - offset;
     if (rem > 0) {
         let padded: [8]Lab = undefined;
-        for (i of 0..8) {
-            padded[i] = if (i < rem) labs[offset + i] else BLANK_LAB;
+        let _li4: usize = 0; while (_li4 < 8) : (_li4 += 1) {
+            padded[_li4] = if (_li4 < rem) labs[offset + _li4] else BLANK_LAB;
         }
         const bytes = sliceLabsToRgbBytes(&padded);
         for (i of 0..(rem * 3)) {
@@ -96,10 +96,10 @@ fn labSliceToSimd(labs: []const Lab): Vec8Triple {
     let l_arr: [8]f32 = undefined;
     let a_arr: [8]f32 = undefined;
     let b_arr: [8]f32 = undefined;
-    for (i of 0..8) {
-        l_arr[i] = labs[i].l;
-        a_arr[i] = labs[i].a;
-        b_arr[i] = labs[i].b;
+    let _li5: usize = 0; while (_li5 < 8) : (_li5 += 1) {
+        l_arr[_li5] = labs[_li5].l;
+        a_arr[_li5] = labs[_li5].a;
+        b_arr[_li5] = labs[_li5].b;
     }
     return Vec8Triple {
         c0: l_arr,
@@ -172,16 +172,16 @@ fn floatChannelToU8(v: f32): u8 {
 
 /// Packs planar `(R, G, B)` 8-lane vectors in `[0..255]` into `[8][3]u8`.
 fn simdToRgbArray(r_vec: Vec8f, g_vec: Vec8f, b_vec: Vec8f): [8][3]u8 {
-    const r_arr: [8]f32 = @round(r_vec);
-    const g_arr: [8]f32 = @round(g_vec);
-    const b_arr: [8]f32 = @round(b_vec);
+    const r_arr: [8]f32 = @bitCast(@round(r_vec));
+    const g_arr: [8]f32 = @bitCast(@round(g_vec));
+    const b_arr: [8]f32 = @bitCast(@round(b_vec));
 
     let rgbs: [8][3]u8 = undefined;
-    for (i of 0..8) {
-        rgbs[i] = [
-            floatChannelToU8(r_arr[i]),
-            floatChannelToU8(g_arr[i]),
-            floatChannelToU8(b_arr[i]),
+    let _li6: usize = 0; while (_li6 < 8) : (_li6 += 1) {
+        rgbs[_li6] = [
+            floatChannelToU8(r_arr[_li6]),
+            floatChannelToU8(g_arr[_li6]),
+            floatChannelToU8(b_arr[_li6]),
         ];
     }
     return rgbs;
@@ -189,15 +189,15 @@ fn simdToRgbArray(r_vec: Vec8f, g_vec: Vec8f, b_vec: Vec8f): [8][3]u8 {
 
 /// Packs planar `(R, G, B)` 8-lane vectors in `[0..255]` into flat `[24]u8`.
 fn simdToRgbBytes(r_vec: Vec8f, g_vec: Vec8f, b_vec: Vec8f): [24]u8 {
-    const r_arr: [8]f32 = @round(r_vec);
-    const g_arr: [8]f32 = @round(g_vec);
-    const b_arr: [8]f32 = @round(b_vec);
+    const r_arr: [8]f32 = @bitCast(@round(r_vec));
+    const g_arr: [8]f32 = @bitCast(@round(g_vec));
+    const b_arr: [8]f32 = @bitCast(@round(b_vec));
 
     let bytes: [24]u8 = undefined;
-    for (i of 0..8) {
-        bytes[3 * i] = floatChannelToU8(r_arr[i]);
-        bytes[3 * i + 1] = floatChannelToU8(g_arr[i]);
-        bytes[3 * i + 2] = floatChannelToU8(b_arr[i]);
+    let _li7: usize = 0; while (_li7 < 8) : (_li7 += 1) {
+        bytes[3 * _li7] = floatChannelToU8(r_arr[_li7]);
+        bytes[3 * _li7 + 1] = floatChannelToU8(g_arr[_li7]);
+        bytes[3 * _li7 + 2] = floatChannelToU8(b_arr[_li7]);
     }
     return bytes;
 }

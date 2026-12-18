@@ -93,16 +93,12 @@ fn isInsideEdge(p: Point, edge: ClipEdge, bound: f64): bool {
 
 /// Computes the intersection point of segment `(p1, p2)` with the axis-aligned `edge` at `bound`.
 fn intersectEdge(p1: Point, p2: Point, edge: ClipEdge, bound: f64): Point {
-    return switch (edge) {
-        .left, .right => {
-            const t = (bound - p1.x) / (p2.x - p1.x);
-            break :blk Point.init(bound, p1.y + t * (p2.y - p1.y));
-        },
-        .bottom, .top => {
-            const t = (bound - p1.y) / (p2.y - p1.y);
-            break :blk Point.init(p1.x + t * (p2.x - p1.x), bound);
-        },
-    };
+    if (edge == .left || edge == .right) {
+        const t = (bound - p1.x) / (p2.x - p1.x);
+        return Point.init(bound, p1.y + t * (p2.y - p1.y));
+    }
+    const t = (bound - p1.y) / (p2.y - p1.y);
+    return Point.init(p1.x + t * (p2.x - p1.x), bound);
 }
 
 /// Executes a single Sutherland-Hodgman half-plane clipping pass over `vertices`.

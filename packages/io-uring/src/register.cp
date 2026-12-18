@@ -1,7 +1,7 @@
 // packages/io-uring/src/register.cp — io_uring Probe, Restriction, FixedFileTable, and BufferRingTable
 // Ported 1:1 from crates.io/io-uring@0.7.17 (src/register.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { IoUringProbeOp, IoUringRestriction, IoUringBufReg } from "./sys_structs.cp";
 import {
     IORING_REGISTER_FILES_SKIP,
@@ -107,10 +107,10 @@ pub struct Restriction {
 
 /// Registered fixed file descriptor table managed by `Submitter::registerFiles*`.
 pub struct FixedFileTable {
-    pub fds: Vec<i32>;
+    pub fds: CpVec<i32>;
 
     pub static fn new(): FixedFileTable {
-        return FixedFileTable { fds: Vec<i32>.new() };
+        return FixedFileTable { fds: CpVec<i32>.new() };
     }
 
     pub fn deinit(*_) {
@@ -173,10 +173,10 @@ pub struct RegisteredBufRing {
 
 /// Manages registered buffer rings (`IORING_REGISTER_PBUF_RING` / `UNREGISTER_PBUF_RING`).
 pub struct BufferRingTable {
-    pub rings: Vec<RegisteredBufRing>;
+    pub rings: CpVec<RegisteredBufRing>;
 
     pub static fn new(): BufferRingTable {
-        return BufferRingTable { rings: Vec<RegisteredBufRing>.new() };
+        return BufferRingTable { rings: CpVec<RegisteredBufRing>.new() };
     }
 
     pub fn deinit(*_) {

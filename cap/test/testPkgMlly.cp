@@ -117,11 +117,11 @@ test("mlly: static/dynamic/type imports, exports, and syntax detection", () => {
     expect(std.mem.eql(u8, dimps[0].expression, "'./dyn.mjs'")).toBe(true);
 
     let exps = try findExports(alloc, src);
-    defer freeExports(alloc, &exps);
+    defer freeExports(alloc, exps);
     expect(exps.len == 4).toBe(true);
 
     let texps = try findTypeExports(alloc, src);
-    defer freeExports(alloc, &texps);
+    defer freeExports(alloc, texps);
     expect(texps.len == 1).toBe(true);
 
     const names = try findExportNames(alloc, src);

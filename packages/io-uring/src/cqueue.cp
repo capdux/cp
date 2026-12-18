@@ -1,7 +1,7 @@
 // packages/io-uring/src/cqueue.cp — io_uring Completion Queue (CQ) ring buffer & Entry helpers
 // Ported 1:1 from crates.io/io-uring@0.7.17 (src/cqueue.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { IoUringCqe, IoUringCqe32 } from "./sys_structs.cp";
 import {
     IORING_CQE_F_BUFFER,
@@ -78,7 +78,7 @@ pub struct CqeEntry32 {
 
 /// Power-of-two circular Completion Queue ring buffer (`io_uring::cqueue::CompletionQueue`).
 pub struct CompletionQueue {
-    pub entries: Vec<CqeEntry>;
+    pub entries: CpVec<CqeEntry>;
     pub head: u32;
     pub tail: u32;
     pub ring_mask: u32;
@@ -91,7 +91,7 @@ pub struct CompletionQueue {
             cap = cap << 1;
         }
         if (cap < 2) { cap = 2; }
-        let buf = Vec<CqeEntry>.new();
+        let buf = CpVec<CqeEntry>.new();
         let i: u32 = 0;
         while (i < cap) {
             buf.push(CqeEntry.zeroed());

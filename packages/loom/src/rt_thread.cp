@@ -1,7 +1,7 @@
 // packages/loom/src/rt_thread.cp — Simulated runtime threads, ThreadSet, causality clocks, and deadlock detection
 // Ported 1:1 from crates.io/loom@0.7.3 (src/rt/thread.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, VersionVec, Location } from "./rt_vv.cp";
 
 /// Unique identifier for a simulated thread within a loom execution.
@@ -59,7 +59,7 @@ pub struct RtThread {
     pub unpark_token: bool;
     pub yield_count: usize;
     pub last_location: Location;
-    pub locals: Vec<ThreadLocalSlot>;
+    pub locals: CpVec<ThreadLocalSlot>;
     pub active: bool;
 
     pub static fn empty(id: usize): RtThread {
@@ -73,7 +73,7 @@ pub struct RtThread {
             unpark_token: false,
             yield_count: 0,
             last_location: Location.unknown(),
-            locals: Vec<ThreadLocalSlot>.new(),
+            locals: CpVec<ThreadLocalSlot>.new(),
             active: false,
         };
     }
@@ -154,7 +154,7 @@ pub struct RtThread {
 /// Manages the fixed-size set of up to `MAX_THREADS` simulated threads in an execution.
 /// Ported 1:1 from `loom/src/rt/thread.rs::Set`.
 pub struct ThreadSet {
-    pub threads: Vec<RtThread>;
+    pub threads: CpVec<RtThread>;
     pub active_id: usize;
     pub max_threads: usize;
     pub spawned_count: usize;
@@ -165,7 +165,7 @@ pub struct ThreadSet {
             cap = MAX_THREADS;
         }
         let ts = ThreadSet {
-            threads: Vec<RtThread>.new(),
+            threads: CpVec<RtThread>.new(),
             active_id: 0,
             max_threads: cap,
             spawned_count: 1,

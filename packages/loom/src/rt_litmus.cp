@@ -1,7 +1,7 @@
 // packages/loom/src/rt_litmus.cp — C11 memory-model litmus test suite (SB, MP, LB, Dekker, Release-Acquire)
 // Exercises loom's permutation explorer and C11 atomic/UnsafeCell semantics directly
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Ordering } from "./rt_atomic.cp";
 import { Execution } from "./rt_execution.cp";
 import { AtomicUsize, AtomicBool } from "./sync_atomic.cp";
@@ -18,12 +18,12 @@ pub struct LitmusBucket {
 
 /// Collects observed `(r0, r1)` outcomes across all explored permutations of a litmus test.
 pub struct LitmusHistogram {
-    pub buckets: Vec<LitmusBucket>;
+    pub buckets: CpVec<LitmusBucket>;
     pub total_runs: usize;
 
     pub static fn new(): LitmusHistogram {
         return LitmusHistogram {
-            buckets: Vec<LitmusBucket>.new(),
+            buckets: CpVec<LitmusBucket>.new(),
             total_runs: 0,
         };
     }

@@ -37,7 +37,7 @@ pub const EvalVal = union(enum) {
     str_val: []const u8,
     json_ref: *const std.json.Value,
 
-    pub fn fromJson(jv: *const std.json.Value): EvalVal {
+    pub static fn fromJson(jv: *const std.json.Value): EvalVal {
         return switch (jv.*) {
             .null => .null_val,
             .bool => |b| .{ .bool_val = b },
@@ -50,7 +50,7 @@ pub const EvalVal = union(enum) {
     }
 
     pub fn isTruthy(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .undefined_val, .null_val => false,
             .bool_val => |b| b,
             .num_val => |f| f != 0.0 and !std.math.isNan(f),
@@ -60,7 +60,7 @@ pub const EvalVal = union(enum) {
     }
 
     pub fn toNumber(): f64 {
-        return switch (_.*) {
+        return switch (_) {
             .undefined_val => std.math.nan(f64),
             .null_val => 0.0,
             .bool_val => |b| if (b) 1.0 else 0.0,
@@ -75,7 +75,7 @@ pub const EvalVal = union(enum) {
     }
 
     pub fn toStringAlloc(arena: std.mem.Allocator): ![]const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .undefined_val => "undefined",
             .null_val => "null",
             .bool_val => |b| if (b) "true" else "false",
@@ -94,7 +94,7 @@ pub const EvalVal = union(enum) {
     }
 
     pub fn typeOf(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .undefined_val => "undefined",
             .null_val => "object",
             .bool_val => "boolean",
@@ -105,7 +105,7 @@ pub const EvalVal = union(enum) {
     }
 
     pub fn strictEquals(other: EvalVal): bool {
-        return switch (_.*) {
+        return switch (_) {
             .undefined_val => other == .undefined_val,
             .null_val => other == .null_val,
             .bool_val => |a| other == .bool_val and a == other.bool_val,
@@ -116,13 +116,13 @@ pub const EvalVal = union(enum) {
     }
 
     pub fn looseEquals(other: EvalVal): bool {
-        if (std.meta.activeTag(_.*) == std.meta.activeTag(other)) {
+        if (std.meta.activeTag(_) == std.meta.activeTag(other)) {
             return _.strictEquals(other);
         }
-        if ((_.* == .null_val and other == .undefined_val) or (_.* == .undefined_val and other == .null_val)) {
+        if ((_ == .null_val and other == .undefined_val) or (_ == .undefined_val and other == .null_val)) {
             return true;
         }
-        if (_.* == .num_val or other == .num_val or _.* == .bool_val or other == .bool_val) {
+        if (_ == .num_val or other == .num_val or _ == .bool_val or other == .bool_val) {
             const a = _.toNumber();
             const b = other.toNumber();
             return !std.math.isNan(a) and !std.math.isNan(b) and a == b;
@@ -296,7 +296,7 @@ fn unquoteString(arena: std.mem.Allocator, raw: []const u8): ![]const u8 {
     if (raw.len < 2) return "";
     const inner = raw[1..(raw.len - 1)];
     if (std.mem.indexOfScalar(u8, inner, '\\') == null) return inner;
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     let i: usize = 0;
     while (i < inner.len) {
         if (inner[i] == '\\' and i + 1 < inner.len) {
@@ -355,12 +355,12 @@ const Evaluator = struct {
     tokens: []const Token,
     idx: usize = 0,
 
-    fn peek(): Token {
+    fn curTok(): Token {
         return if (_.idx < _.tokens.len) _.tokens[_.idx] else Token { kind: .eof, text: "" };
     }
 
     fn advance(*_): Token {
-        const t = _.peek();
+        const t = _.curTok();
         if (_.idx < _.tokens.len) _.idx += 1;
         return t;
     }
@@ -371,10 +371,10 @@ const Evaluator = struct {
 
     fn evalTernary(*_): !EvalVal {
         const cond = try _.evalNullish();
-        if (_.peek().kind == .question) {
+        if (_.curTok().kind == .question) {
             * = _.advance();
             const then_v = try _.evalExpr();
-            if (_.peek().kind != .colon) return SafeScriptError.SyntaxError;
+            if (_.curTok().kind != .colon) return SafeScriptError.SyntaxError;
             * = _.advance();
             const else_v = try _.evalExpr();
             return if (cond.isTruthy()) then_v else else_v;
@@ -384,7 +384,7 @@ const Evaluator = struct {
 
     fn evalNullish(*_): !EvalVal {
         let left = try _.evalOr();
-        while (_.peek().kind == .q_q) {
+        while (_.curTok().kind == .q_q) {
             * = _.advance();
             const right = try _.evalOr();
             if (left == .null_val or left == .undefined_val) left = right;
@@ -394,7 +394,7 @@ const Evaluator = struct {
 
     fn evalOr(*_): !EvalVal {
         let left = try _.evalAnd();
-        while (_.peek().kind == .pipe_pipe) {
+        while (_.curTok().kind == .pipe_pipe) {
             * = _.advance();
             const right = try _.evalAnd();
             if (!left.isTruthy()) left = right;
@@ -404,7 +404,7 @@ const Evaluator = struct {
 
     fn evalAnd(*_): !EvalVal {
         let left = try _.evalBitOr();
-        while (_.peek().kind == .amp_amp) {
+        while (_.curTok().kind == .amp_amp) {
             * = _.advance();
             const right = try _.evalBitOr();
             if (left.isTruthy()) left = right;
@@ -414,7 +414,7 @@ const Evaluator = struct {
 
     fn evalBitOr(*_): !EvalVal {
         let left = try _.evalBitXor();
-        while (_.peek().kind == .pipe) {
+        while (_.curTok().kind == .pipe) {
             * = _.advance();
             const right = try _.evalBitXor();
             const a: i32 = @intFromFloat(left.toNumber());
@@ -426,7 +426,7 @@ const Evaluator = struct {
 
     fn evalBitXor(*_): !EvalVal {
         let left = try _.evalBitAnd();
-        while (_.peek().kind == .caret) {
+        while (_.curTok().kind == .caret) {
             * = _.advance();
             const right = try _.evalBitAnd();
             const a: i32 = @intFromFloat(left.toNumber());
@@ -438,7 +438,7 @@ const Evaluator = struct {
 
     fn evalBitAnd(*_): !EvalVal {
         let left = try _.evalEquality();
-        while (_.peek().kind == .amp) {
+        while (_.curTok().kind == .amp) {
             * = _.advance();
             const right = try _.evalEquality();
             const a: i32 = @intFromFloat(left.toNumber());
@@ -451,7 +451,7 @@ const Evaluator = struct {
     fn evalEquality(*_): !EvalVal {
         let left = try _.evalRelational();
         while (true) {
-            const k = _.peek().kind;
+            const k = _.curTok().kind;
             if (k == .eq_eq or k == .bang_eq or k == .eq_eq_eq or k == .bang_eq_eq) {
                 * = _.advance();
                 const right = try _.evalRelational();
@@ -471,7 +471,7 @@ const Evaluator = struct {
     fn evalRelational(*_): !EvalVal {
         let left = try _.evalShift();
         while (true) {
-            const k = _.peek().kind;
+            const k = _.curTok().kind;
             if (k == .lt or k == .le or k == .gt or k == .ge) {
                 * = _.advance();
                 const right = try _.evalShift();
@@ -505,7 +505,7 @@ const Evaluator = struct {
     fn evalShift(*_): !EvalVal {
         let left = try _.evalAdditive();
         while (true) {
-            const k = _.peek().kind;
+            const k = _.curTok().kind;
             if (k == .shl or k == .shr or k == .ushr) {
                 * = _.advance();
                 const right = try _.evalAdditive();
@@ -525,7 +525,7 @@ const Evaluator = struct {
     fn evalAdditive(*_): !EvalVal {
         let left = try _.evalMultiplicative();
         while (true) {
-            const k = _.peek().kind;
+            const k = _.curTok().kind;
             if (k == .plus) {
                 * = _.advance();
                 const right = try _.evalMultiplicative();
@@ -548,7 +548,7 @@ const Evaluator = struct {
     fn evalMultiplicative(*_): !EvalVal {
         let left = try _.evalPower();
         while (true) {
-            const k = _.peek().kind;
+            const k = _.curTok().kind;
             if (k == .star) {
                 * = _.advance();
                 left = .{ .num_val = left.toNumber() * (try _.evalPower()).toNumber() };
@@ -565,7 +565,7 @@ const Evaluator = struct {
 
     fn evalPower(*_): !EvalVal {
         const base = try _.evalUnary();
-        if (_.peek().kind == .star_star) {
+        if (_.curTok().kind == .star_star) {
             * = _.advance();
             const exp = try _.evalPower();
             return .{ .num_val = std.math.pow(f64, base.toNumber(), exp.toNumber()) };
@@ -574,7 +574,7 @@ const Evaluator = struct {
     }
 
     fn evalUnary(*_): !EvalVal {
-        const t = _.peek();
+        const t = _.curTok();
         if (t.kind == .bang) { * = _.advance(); return .{ .bool_val = !(try _.evalUnary()).isTruthy() }; }
         if (t.kind == .minus) { * = _.advance(); return .{ .num_val = -(try _.evalUnary()).toNumber() }; }
         if (t.kind == .plus) { * = _.advance(); return .{ .num_val = (try _.evalUnary()).toNumber() }; }
@@ -598,19 +598,19 @@ const Evaluator = struct {
     fn evalPostfix(*_): !EvalVal {
         let val = try _.evalPrimary();
         while (true) {
-            if (_.peek().kind == .dot) {
+            if (_.curTok().kind == .dot) {
                 * = _.advance();
                 const prop_tok = _.advance();
                 if (prop_tok.kind != .ident) return SafeScriptError.SyntaxError;
-                if (_.peek().kind == .lparen) {
+                if (_.curTok().kind == .lparen) {
                     val = try _.evalMethodCall(val, prop_tok.text);
                 } else {
                     val = try getSafeProperty(val, prop_tok.text);
                 }
-            } else if (_.peek().kind == .lbracket) {
+            } else if (_.curTok().kind == .lbracket) {
                 * = _.advance();
                 const key_val = try _.evalExpr();
-                if (_.peek().kind != .rbracket) return SafeScriptError.SyntaxError;
+                if (_.curTok().kind != .rbracket) return SafeScriptError.SyntaxError;
                 * = _.advance();
                 const key_str = try key_val.toStringAlloc(_.arena);
                 val = try getSafeProperty(val, key_str);
@@ -622,14 +622,14 @@ const Evaluator = struct {
     fn evalMethodCall(*_, recv: EvalVal, method: []const u8): !EvalVal {
         if (isBlockedProperty(method)) return SafeScriptError.BlockedProperty;
         * = _.advance(); // consume '('
-        let args: std.ArrayListUnmanaged(EvalVal) = .{};
-        if (_.peek().kind != .rparen) {
+        let args: std.ArrayListUnmanaged(EvalVal) = .empty;
+        if (_.curTok().kind != .rparen) {
             while (true) {
                 try args.append(_.arena, try _.evalExpr());
-                if (_.peek().kind == .comma) { * = _.advance(); } else break;
+                if (_.curTok().kind == .comma) { * = _.advance(); } else break;
             }
         }
-        if (_.peek().kind != .rparen) return SafeScriptError.SyntaxError;
+        if (_.curTok().kind != .rparen) return SafeScriptError.SyntaxError;
         * = _.advance();
 
         if (recv == .str_val) {
@@ -696,7 +696,7 @@ const Evaluator = struct {
             }
             if (std.mem.eql(u8, method, "join")) {
                 const sep = if (args.items.len >= 1) try args.items[0].toStringAlloc(_.arena) else ",";
-                let out: std.ArrayListUnmanaged(u8) = .{};
+                let out: std.ArrayListUnmanaged(u8) = .empty;
                 for (i of 0..arr.len) {
                     if (i > 0) try out.appendSlice(_.arena, sep);
                     try out.appendSlice(_.arena, try EvalVal.fromJson(&arr[i]).toStringAlloc(_.arena));
@@ -709,14 +709,14 @@ const Evaluator = struct {
 
     fn evalGlobalCall(*_, name: []const u8): !EvalVal {
         * = _.advance(); // consume '('
-        let args: std.ArrayListUnmanaged(EvalVal) = .{};
-        if (_.peek().kind != .rparen) {
+        let args: std.ArrayListUnmanaged(EvalVal) = .empty;
+        if (_.curTok().kind != .rparen) {
             while (true) {
                 try args.append(_.arena, try _.evalExpr());
-                if (_.peek().kind == .comma) { * = _.advance(); } else break;
+                if (_.curTok().kind == .comma) { * = _.advance(); } else break;
             }
         }
-        if (_.peek().kind != .rparen) return SafeScriptError.SyntaxError;
+        if (_.curTok().kind != .rparen) return SafeScriptError.SyntaxError;
         * = _.advance();
 
         if (std.mem.eql(u8, name, "Number") and args.items.len >= 1) return .{ .num_val = args.items[0].toNumber() };
@@ -738,20 +738,20 @@ const Evaluator = struct {
         * = _.advance(); // '.'
         const fn_tok = _.advance();
         if (fn_tok.kind != .ident) return SafeScriptError.SyntaxError;
-        if (_.peek().kind != .lparen) {
+        if (_.curTok().kind != .lparen) {
             if (std.mem.eql(u8, fn_tok.text, "PI")) return .{ .num_val = std.math.pi };
             if (std.mem.eql(u8, fn_tok.text, "E")) return .{ .num_val = std.math.e };
             return .undefined_val;
         }
         * = _.advance(); // '('
-        let args: std.ArrayListUnmanaged(EvalVal) = .{};
-        if (_.peek().kind != .rparen) {
+        let args: std.ArrayListUnmanaged(EvalVal) = .empty;
+        if (_.curTok().kind != .rparen) {
             while (true) {
                 try args.append(_.arena, try _.evalExpr());
-                if (_.peek().kind == .comma) { * = _.advance(); } else break;
+                if (_.curTok().kind == .comma) { * = _.advance(); } else break;
             }
         }
-        if (_.peek().kind != .rparen) return SafeScriptError.SyntaxError;
+        if (_.curTok().kind != .rparen) return SafeScriptError.SyntaxError;
         * = _.advance();
         const m = fn_tok.text;
         if (args.items.len == 0) return .{ .num_val = std.math.nan(f64) };
@@ -792,8 +792,8 @@ const Evaluator = struct {
             .string => return .{ .str_val = try unquoteString(_.arena, t.text) },
             .at => {
                 // Support @parent, @parentProperty, @property, @path, @root
-                if (_.peek().kind == .ident) {
-                    const next_id = _.peek().text;
+                if (_.curTok().kind == .ident) {
+                    const next_id = _.curTok().text;
                     if (std.mem.eql(u8, next_id, "parent")) {
                         * = _.advance();
                         return if (p := _.ctx.parent) EvalVal.fromJson(p) else .undefined_val;
@@ -816,7 +816,7 @@ const Evaluator = struct {
             .dollar => return EvalVal.fromJson(_.ctx.root),
             .lparen => {
                 const inner = try _.evalExpr();
-                if (_.peek().kind != .rparen) return SafeScriptError.SyntaxError;
+                if (_.curTok().kind != .rparen) return SafeScriptError.SyntaxError;
                 * = _.advance();
                 return inner;
             },
@@ -827,10 +827,10 @@ const Evaluator = struct {
                 if (std.mem.eql(u8, t.text, "undefined")) return .undefined_val;
                 if (std.mem.eql(u8, t.text, "NaN")) return .{ .num_val = std.math.nan(f64) };
                 if (std.mem.eql(u8, t.text, "Infinity")) return .{ .num_val = std.math.inf(f64) };
-                if (std.mem.eql(u8, t.text, "Math") and _.peek().kind == .dot) {
+                if (std.mem.eql(u8, t.text, "Math") and _.curTok().kind == .dot) {
                     return try _.evalMathCall();
                 }
-                if (_.peek().kind == .lparen) {
+                if (_.curTok().kind == .lparen) {
                     return try _.evalGlobalCall(t.text);
                 }
                 if (sb := _.ctx.sandbox) {
@@ -847,7 +847,7 @@ const Evaluator = struct {
 /// Evaluate a JSONPath-Plus filter or script expression safely without `eval()`.
 pub fn evalSafeScript(arena: std.mem.Allocator, expr: []const u8, ctx: EvalContext): !EvalVal {
     let lex = Lexer { src: expr };
-    let tokens: std.ArrayListUnmanaged(Token) = .{};
+    let tokens: std.ArrayListUnmanaged(Token) = .empty;
     while (true) {
         const tok = try lex.next();
         if (tok.kind == .eof) break;

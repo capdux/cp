@@ -28,7 +28,7 @@ pub struct LzAccumBuffer {
     }
 
     /// Append raw uncompressed bytes (used by LZMA2 uncompressed chunks).
-    pub fn appendBytes(*_, data: []const u8) -> Error!void {
+    pub fn appendBytes(*_, data: []const u8) -> anyerror!void {
         if (_.total_len + data.len > _.memlimit) {
             return error.LzmaError;
         }
@@ -37,7 +37,7 @@ pub struct LzAccumBuffer {
     }
 
     /// Flush buffered bytes to the output sink and reset the dictionary.
-    pub fn reset(*_) -> Error!void {
+    pub fn reset(*_) -> anyerror!void {
         try _.stream.writeAll(_.buf.items);
         _.buf.clearRetainingCapacity();
         _.total_len = 0;
@@ -53,7 +53,7 @@ pub struct LzAccumBuffer {
     }
 
     /// Retrieve the `dist`-th last byte (1-indexed).
-    pub fn lastN(dist: usize) -> Error!u8 {
+    pub fn lastN(dist: usize) -> anyerror!u8 {
         const buf_len = _.buf.items.len;
         if (dist == 0 or dist > buf_len) {
             return error.LzmaError;
@@ -62,7 +62,7 @@ pub struct LzAccumBuffer {
     }
 
     /// Append a single literal byte.
-    pub fn appendLiteral(*_, lit: u8) -> Error!void {
+    pub fn appendLiteral(*_, lit: u8) -> anyerror!void {
         const new_len = _.total_len + 1;
         if (new_len > _.memlimit) {
             return error.LzmaError;
@@ -72,7 +72,7 @@ pub struct LzAccumBuffer {
     }
 
     /// Copy an LZ match sequence `(match_len, dist)` from inside the buffer.
-    pub fn appendLz(*_, match_len: usize, dist: usize) -> Error!void {
+    pub fn appendLz(*_, match_len: usize, dist: usize) -> anyerror!void {
         const buf_len = _.buf.items.len;
         if (dist == 0 or dist > buf_len) {
             return error.LzmaError;
@@ -92,7 +92,7 @@ pub struct LzAccumBuffer {
     }
 
     /// Flush any remaining buffered bytes to the output sink and release internal memory.
-    pub fn finish(*_) -> Error!void {
+    pub fn finish(*_) -> anyerror!void {
         try _.stream.writeAll(_.buf.items);
         _.buf.deinit(_.allocator);
     }
@@ -142,7 +142,7 @@ pub struct LzCircularBuffer {
         return 0;
     }
 
-    fn set(*_, index: usize, value: u8) -> Error!void {
+    fn set(*_, index: usize, value: u8) -> anyerror!void {
         const new_len = index + 1;
         if (_.buf.items.len < new_len) {
             if (new_len <= _.memlimit) {
@@ -165,7 +165,7 @@ pub struct LzCircularBuffer {
     }
 
     /// Retrieve the `dist`-th last byte (1-indexed).
-    pub fn lastN(dist: usize) -> Error!u8 {
+    pub fn lastN(dist: usize) -> anyerror!u8 {
         if (dist == 0 or dist > _.dict_size or dist > _.total_len) {
             return error.LzmaError;
         }
@@ -174,7 +174,7 @@ pub struct LzCircularBuffer {
     }
 
     /// Append a single literal byte, flushing to the output sink when the window fills.
-    pub fn appendLiteral(*_, lit: u8) -> Error!void {
+    pub fn appendLiteral(*_, lit: u8) -> anyerror!void {
         try _.set(_.cursor, lit);
         _.cursor += 1;
         _.total_len += 1;
@@ -186,7 +186,7 @@ pub struct LzCircularBuffer {
     }
 
     /// Copy an LZ match sequence `(match_len, dist)` from inside the circular buffer.
-    pub fn appendLz(*_, match_len: usize, dist: usize) -> Error!void {
+    pub fn appendLz(*_, match_len: usize, dist: usize) -> anyerror!void {
         if (dist == 0 or dist > _.dict_size or dist > _.total_len) {
             return error.LzmaError;
         }
@@ -204,7 +204,7 @@ pub struct LzCircularBuffer {
     }
 
     /// Flush remaining buffered bytes up to `cursor` and release internal memory.
-    pub fn finish(*_) -> Error!void {
+    pub fn finish(*_) -> anyerror!void {
         if (_.cursor > 0) {
             try _.stream.writeAll(_.buf.items[0.._.cursor]);
         }
@@ -223,49 +223,49 @@ pub const LzBuffer = union(enum) {
     Circular: LzCircularBuffer,
 
     pub fn len() -> usize {
-        return switch (_.*) {
+        return switch (_) {
             .Accum => |a| a.len(),
             .Circular => |c| c.len(),
         };
     }
 
     pub fn lastOr(lit: u8) -> u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Accum => |a| a.lastOr(lit),
             .Circular => |c| c.lastOr(lit),
         };
     }
 
-    pub fn lastN(dist: usize) -> Error!u8 {
-        return switch (_.*) {
+    pub fn lastN(dist: usize) -> anyerror!u8 {
+        return switch (_) {
             .Accum => |a| a.lastN(dist),
             .Circular => |c| c.lastN(dist),
         };
     }
 
-    pub fn appendLiteral(*_, lit: u8) -> Error!void {
-        switch (_.*) {
+    pub fn appendLiteral(*_, lit: u8) -> anyerror!void {
+        switch (_) {
             .Accum => |*a| try a.appendLiteral(lit),
             .Circular => |*c| try c.appendLiteral(lit),
         }
     }
 
-    pub fn appendLz(*_, match_len: usize, dist: usize) -> Error!void {
-        switch (_.*) {
+    pub fn appendLz(*_, match_len: usize, dist: usize) -> anyerror!void {
+        switch (_) {
             .Accum => |*a| try a.appendLz(match_len, dist),
             .Circular => |*c| try c.appendLz(match_len, dist),
         }
     }
 
-    pub fn finish(*_) -> Error!void {
-        switch (_.*) {
+    pub fn finish(*_) -> anyerror!void {
+        switch (_) {
             .Accum => |*a| try a.finish(),
             .Circular => |*c| try c.finish(),
         }
     }
 
     pub fn deinit(*_) {
-        switch (_.*) {
+        switch (_) {
             .Accum => |*a| a.deinit(),
             .Circular => |*c| c.deinit(),
         }

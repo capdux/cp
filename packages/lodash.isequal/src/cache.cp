@@ -138,7 +138,7 @@ pub struct ListCache {
     size: usize,
 
     pub static fn init(alloc: std.mem.Allocator): ListCache {
-        return ListCache { alloc: alloc, data: .{}, size: 0 };
+        return ListCache { alloc: alloc, data: .empty, size: 0 };
     }
 
     pub fn deinit(*_) {
@@ -403,7 +403,7 @@ pub struct Stack {
     pub static fn init(alloc: std.mem.Allocator): Stack {
         return Stack {
             alloc: alloc,
-            list: .{},
+            list: .empty,
             hash_map: .{},
             use_map: false,
             size: 0,

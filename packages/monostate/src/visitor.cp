@@ -30,7 +30,7 @@ pub const Unexpected = union(enum) {
 
     pub static fn fromJsonValue(jv: JsonValue): Unexpected {
         switch (jv.tag) {
-            .Null => return .{ .null_val = {} },
+            .Null => return .null_val,
             .Bool => return .{ .bool_val = jv.bool_val },
             .Number => {
                 if (@floor(jv.num_val) == jv.num_val and jv.num_val >= -9007199254740992.0 and jv.num_val <= 9007199254740992.0) {
@@ -39,8 +39,8 @@ pub const Unexpected = union(enum) {
                 return .{ .float_val = jv.num_val };
             },
             .String => return .{ .str_val = jv.str_val },
-            .Array => return .{ .seq_val = {} },
-            .Object => return .{ .map_val = {} },
+            .Array => return .seq_val,
+            .Object => return .map_val,
         }
     }
 
@@ -66,7 +66,7 @@ pub const Unexpected = union(enum) {
                 return std.fmt.allocPrint(allocator, "character {s}", .{dbg});
             },
             .str_val => |s| {
-                let q: std.ArrayList(u8) = .{};
+                let q: std.ArrayList(u8) = .empty;
                 errdefer q.deinit(allocator);
                 try writeJsonQuotedStr(allocator, &q, s);
                 const quoted = try q.toOwnedSlice(allocator);
@@ -297,7 +297,7 @@ pub struct StrVisitor {
     }
 
     pub fn visitJsonReport(allocator: std.mem.Allocator, jv: JsonValue): ValidationReport! {
-        let q: std.ArrayList(u8) = .{};
+        let q: std.ArrayList(u8) = .empty;
         errdefer q.deinit(allocator);
         try writeJsonQuotedStr(allocator, &q, _.expected);
         const quoted = try q.toOwnedSlice(allocator);

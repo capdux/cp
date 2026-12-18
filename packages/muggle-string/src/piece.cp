@@ -33,7 +33,7 @@ pub struct RangePiece {
 }
 
 /// Generated text: either unmapped new text or a mapped `RangePiece`.
-pub union Piece {
+pub union(enum) Piece {
     text: []const u8,
     range: RangePiece,
 }

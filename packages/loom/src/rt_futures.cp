@@ -1,7 +1,7 @@
 // packages/loom/src/rt_futures.cp — Future polling, Waker notifications, and block_on executor
 // Ported from crates.io/loom@0.7.3 (src/future/mod.rs, src/future/atomic_waker.rs, src/rt/futures.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Location } from "./rt_vv.cp";
 import { Execution, ObjectId } from "./rt_execution.cp";
 import { Ordering } from "./rt_atomic.cp";

@@ -1,7 +1,7 @@
 // packages/loom/src/rt_dpor.cp — Dynamic Partial Order Reduction (DPOR) trace analysis, conflict & sleep sets
 // Ported from crates.io/loom@0.7.3 (DPOR scheduling engine across src/rt/{path,execution,access,thread}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { MAX_THREADS, VersionVec, Location } from "./rt_vv.cp";
 
 /// Category of concurrent event recorded in a DPOR execution trace.
@@ -207,17 +207,17 @@ pub struct BacktrackSet {
 /// Full DPOR execution trace and conflict analyzer.
 /// Computes reversible conflict pairs and populates backtrack sets per state.
 pub struct DporTrace {
-    pub events: Vec<DporEvent>;
-    pub conflicts: Vec<ConflictPair>;
-    pub backtrack_sets: Vec<BacktrackSet>;
-    pub sleep_sets: Vec<SleepSet>;
+    pub events: CpVec<DporEvent>;
+    pub conflicts: CpVec<ConflictPair>;
+    pub backtrack_sets: CpVec<BacktrackSet>;
+    pub sleep_sets: CpVec<SleepSet>;
 
     pub static fn new(): DporTrace {
         return DporTrace {
-            events: Vec<DporEvent>.new(),
-            conflicts: Vec<ConflictPair>.new(),
-            backtrack_sets: Vec<BacktrackSet>.new(),
-            sleep_sets: Vec<SleepSet>.new(),
+            events: CpVec<DporEvent>.new(),
+            conflicts: CpVec<ConflictPair>.new(),
+            backtrack_sets: CpVec<BacktrackSet>.new(),
+            sleep_sets: CpVec<SleepSet>.new(),
         };
     }
 

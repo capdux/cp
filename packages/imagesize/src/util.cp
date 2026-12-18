@@ -147,7 +147,7 @@ pub struct TagInfo {
 }
 
 /// Result of reading an ISO BMFF tag.
-pub union TagResult {
+pub union(enum) TagResult {
     ok: TagInfo,
     err: ImageError,
 }
@@ -184,7 +184,7 @@ pub struct CappedBuf {
 }
 
 /// Result of a capped read operation.
-pub union CappedBufResult {
+pub union(enum) CappedBufResult {
     ok: CappedBuf,
     err: ImageError,
 }
