@@ -136,3 +136,8 @@
 
 - **思路**：降低 Capdux/CapClaw/CapCode 万级并发 Agent 重复调用外部搜索/文档/MCP 工具的延迟与费用，交付 `@cap/agent-tool-cache`（3,408 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 `TenantPrivate`/`GlobalReadOnly` 双作用域、硬字节预算 LRU、TTL/SWR/负缓存/标签失效、Singleflight 请求合并及 RFC 8878 Zstd `"TLC1"` 归档（实测 5.55× / 节省 81.98%）。
 - **验证**：`cap test -m cap/test/testCapAgentToolCache.cp` **5/5 PASS**（1,143ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 113a) — 工具加速与成本护盾 7 包全栈 E2E (`testCapAgentToolCacheE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-tool-cache` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 MCP Singleflight 5 合 1 合并与零成本缓存计量、硬字节 LRU + SWR + 负缓存防 404 风暴 + 标签批量失效审计，以及 `"TLC1"`/`"MCP1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复预热全链路，并同步升级中英文架构总览至 29 包 / 21 套 E2E（99,004 行）。
+- **验证**：`cap test -m cap/test/testCapAgentToolCacheE2E.cp` **3/3 PASS**（1,370ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 57,022 B（-88.4%），已提交推送。

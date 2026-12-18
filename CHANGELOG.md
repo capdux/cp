@@ -117,3 +117,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 112a)
 - `packages/@cap/agent-tool-cache/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentToolCache.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户确定性工具调用缓存、Singleflight 请求合并与 SWR 引擎 `@cap/agent-tool-cache`（3,408 行生产源码 + 758 行单元测试：`TenantPrivate` 隔离与 `GlobalReadOnly` 只读共享、空白无关 JSON 参数规范化哈希、单租户与全局硬字节预算 LRU 驱逐、TTL/SWR `StaleHit`/负缓存 `NegativeHit`/标签批量失效 `invalidateTag`、Singleflight `Leader`/`CoalescedWaiter` 请求合并、RFC 8878 Zstd `"TLC1"` 归档实测 **5.55× / 节省 81.98%** [`6,736 B -> 1,214 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 113a)
+- `cap/test/testCapAgentToolCacheE2E.cp`（1,046 行）：新增 7 包串联工具加速与成本护盾全栈 E2E 验收测试（串联 `@cap/agent-tool-cache` + `@cap/agent-mcp-hub` + `@cap/agent-context-router` + `@cap/agent-billing-ledger` + `@cap/agent-telemetry-hub` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,370ms PASS，涵盖 Singleflight 5 合 1 合并 + 跨租户共享/隔离 + 零成本缓存计量与 OTLP 导出、硬字节预算 LRU + SWR + 负缓存防 404 风暴 + 标签失效 + 审计链、以及 `"TLC1"`/`"MCP1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复预热，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 113a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-tool-cache` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（57,022 B / 276 行，-88.4%，`@cap=2241`），同步升级中英文架构总览至 **29 个纯 CP 零 FFI 套件 / 21 套全栈 E2E（总计 99,004 行）**。
