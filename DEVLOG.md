@@ -673,3 +673,8 @@
 
 - **思路**：对全部 85 个多领域核心驼峰单元测试执行真机验证（首跑 28/85 = 32.94%），根治 20 个标准库真实缺陷（含 `lib/simd/index.cp` 非 ASCII 溢出、`lib/doc/pdfInspector.cp` 词法死循环、`lib/media/audioWav.cp` G.711 A-law 与 IMA-ADPCM 编码、`lib/media/webmMux.cp` VINT 位宽、`lib/time/watchdog.cp` Phi Accrual 发散、`lib/obs/canaryGate.cp` 游标未解引用等）并对齐 56 个测试套件（零断言弱化）。
 - **验证**：85 个核心套件联合真机跑测 **85/85 PASS**（93.7s），已提交推送。
+
+## 2026-12-18 (Batch 91a) — 告警→SSRF 安全 Webhook→熔断重放→审计全栈 E2E (`testCapAgentAlertWebhookE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-webhook-sink` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `TelemetryHub`、`WebhookSinkHub`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证 SLA `Critical` 告警通配扇出 + HMAC-SHA256 验签 + 云元数据/IPv6 SSRF 拦截审计 + 指数退避/熔断/死信重放及三包休眠跨实例无损恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentAlertWebhookE2E.cp` **3/3 PASS**（1,259ms，**0 bytes leaked**），已提交推送。

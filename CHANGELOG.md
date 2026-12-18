@@ -627,3 +627,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 72b — Media/Sys/Doc/Obs/Ds/Crypto/Time/Graph/Hotfix 驼峰核心单元测试 85/85 全绿)
 - `lib/simd/index.cp`（修复非 ASCII 字节 SIMD `+%`/`-%` 溢出崩溃）、`lib/doc/{pdfInspector,xlsx}.cp`（修复 PDF Lexer 无限循环与 XRef/XLSX 解析）、`lib/media/{audioWav,webmMux,fmp4Mux,asrFeature,fftFilter,rtpJitter}.cp`（修复 G.711 A-law 2x 增益溢出、IMA-ADPCM 初始步长 SNR 18.8→36.3 dB、EBML VINT 位宽）、`lib/time/{watchdog,timeLike,deadlines}.cp`（修复 Phi Accrual 高斯尾部 Mills' ratio 展开与 `@divTrunc`）、`lib/obs/{canaryGate,flameFold,ringTrace}.cp`、`lib/ds/countingBloom.cp`、`lib/crypto/certPin.cp`、`lib/graph/{aStar,minCostFlow}.cp`、`lib/sys/drfSched.cp`（20 个标准库文件）与 56 个测试套件：85 个核心驼峰单元测试从首跑 **28/85 (32.9%) → 85/85 (100% PASS, 93.7s)**。
+
+### 新增 (Added — 2026-12-18 Batch 91a)
+- `cap/test/testCapAgentAlertWebhookE2E.cp`：新增多租户 SLA 告警 → SSRF 安全出站 Webhook → 熔断死信重放 → 脱敏审计全栈 E2E 验收测试（串联 `@cap/agent-telemetry-hub` + `@cap/agent-webhook-sink` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,259ms PASS，`"WHK1"` 4.42x / `"TEL1"` 4.62x / `"AUD1"` 3.26x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 91a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-webhook-sink` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.6% 压缩，`@cap=2231`）。
