@@ -555,3 +555,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 66b — 全仓库核心生态 1,051 套件回归全绿)
 - `packages/url/src/{parser,quirks}.cp`、`packages/bstr/src/index.cp`、`packages/@cap/mcp-client/src/index.cp`、`packages/{crypto-bigint,curve25519-dalek,didyoumean,shlex,validator}/src/index.cp`、`packages/playwright/src/dispatchers.cp`、`lib/test_runner/{expect,sdk}.cp`、`lib/http/byterange.cp`、`lib/task/vfs.cp`（`globFiles` 基目录收窄提速 **91x**：`100.2s -> 1.09s`）与 8 个测试套件：全仓库 `testCpc*` (**36/36**)、`testCap*` (**927/927**)、B 域深度矩阵 (**88/88**) 联合真机验收 **1,051/1,051 (100% PASS)**。
+
+### 新增 (Added — 2026-12-18 Batch 79a)
+- `packages/@cap/agent-eval-suite/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentEvalSuite.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 AI Agent 离线/在线评测基准、对数空间精确无偏 `Pass@k` 与版本回归门禁包 `@cap/agent-eval-suite`（2,158 行：6 类确定性断言与工具序列匹配、`Pass`/`Warn`/`BlockRelease` 回归阻断与逐用例明细、Markdown Scorecard 导出、RFC 8878 Zstd `"EVL1"` 归档实测 **8.30x** 节省 87.95%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

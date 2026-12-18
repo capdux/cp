@@ -46104,5 +46104,12 @@
     "path": "packages/@cap/agent-skill-sandbox",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-eval-suite": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI agent offline/online evaluation benchmark suite with unbiased Pass@k estimator, tool-call trajectory assertions, release regression gate, Markdown scorecard export, and RFC 8878 Zstd (EVL1) lossless archive/restore",
+    "path": "packages/@cap/agent-eval-suite",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

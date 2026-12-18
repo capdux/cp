@@ -583,3 +583,8 @@
 
 - **思路**：对全部 36 个 `testCpc*`（首跑 36/36 全绿）、927 个 `testCap*`（首跑 910/927）及 88 个 B 域深度套件（首跑 85/88）执行真机全量回归；精准修复 12 个标准库/生态包（含 `packages/url` 借用检查、`packages/bstr` `?usize`、`@cap/mcp-client`、`packages/playwright`、`lib/test_runner/{expect,sdk}.cp` Zig 0.17 适配，以及 `lib/task/vfs.cp` `globFiles` 基目录收窄优化提速 **91x**）与 8 个测试套件。
 - **验证**：1,051 个核心与生态套件达成 **1,051/1,051 (100% PASS)**，已提交推送。
+
+## 2026-12-18 (Batch 79a) — `@cap/agent-eval-suite` 多租户 Agent 评测与 Pass@k 回归门禁包交付
+
+- **思路**：补齐多租户 Agent 持续质量守卫底座，交付 `@cap/agent-eval-suite`（2,158 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现多租户/全局共享基准集、6 类确定性断言与工具序列匹配、对数空间精确无偏 `Pass@k` 估计器、`Pass`/`Warn`/`BlockRelease` 版本回归门禁、Markdown Scorecard 导出与 RFC 8878 Zstd `"EVL1"` 归档（90 条 trial 实测 **8.30x**，节省 87.95%）。
+- **验证**：`cap test -m cap/test/testCapAgentEvalSuite.cp` **5/5 PASS**（958ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

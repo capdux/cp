@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-eval-suite",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI agent offline/online evaluation benchmark suite with unbiased Pass@k estimator, tool-call trajectory assertions, release regression gate, Markdown scorecard export, and RFC 8878 Zstd (EVL1) lossless archive/restore",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
