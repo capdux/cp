@@ -286,3 +286,8 @@
 
 - **思路**：对最后剩余 122 个正向遗留核心测试 `cap/test/test_[n-z]*.cp`（基线 90/123）开展收官修复，根治 6 处标准库缺陷（`lib/http/h2/client.cp`、`lib/sync/concurrentMap.cp`、`lib/path/{envPath,bufferPool}.cp`、`lib/rpc/dispatcher.cp`、`lib/mem/allocator.cp`）并将 29 个遗留测试对齐至最新 `unsafe`/方法接收者/标准库 API 规范。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4` 联合验收 **122/122 PASS**（`111.1s`，0 Failed），35 文件已精准提交推送，全仓库 4,500+ 正向测试套件实现 **100% 全绿大满贯**！
+
+## 2026-12-18 (Batch 81b) — 负向编译期诊断门禁 (`scripts/verify_negative_compiler_tests.py`) 与 44 用例全量审计
+
+- **思路**：正向测试全绿后，对全仓 44 个刻意触发编译报错的负向测试开展 Release `cpc` 诊断回归，验证零 panic 并摸排潜在静态检查缺口。
+- **验证**：262.5ms 跑完全部 44 用例，**0 panic**、30/44 正确报错（`= help:` 100%、`= suggestion:` 70%），精准锁定 7 个被历史提交 `0884b35d0` 误修为合法语法的负向夹具及 7 项真实 `cpc` 借用/未初始化检查缺口，已提交推送。

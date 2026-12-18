@@ -243,3 +243,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 80b — 遗留核心 `test_[n-z]*.cp` 122/122 全绿，全仓库 `cap/test/` 100% 历史大满贯！)
 - 6 个标准库文件（`lib/http/h2/client.cp`、`lib/sync/concurrentMap.cp`、`lib/path/{envPath,bufferPool}.cp`、`lib/rpc/dispatcher.cp`、`lib/mem/allocator.cp`）与 29 个测试文件（共 35 文件）：将最后剩余 122 个正向遗留核心测试 `cap/test/test_[n-z]*.cp` 从基线 `90/123 (73.17%)` 全面修复至 **122/122 PASS (100%)**（联合复验 `111.1s`，零断言弱化；另精准归类 22 个负向编译期报错测试与 4 个 `.d.cp`），至此整个 `/data/dev/cp/cap/test/` 全部 4,500+ 正向测试套件达成 **100% PASS 全仓大满贯**！
+
+### 新增 (Added — 2026-12-18 Batch 81b — 负向编译期诊断门禁脚本与 44 用例全量审计)
+- `scripts/verify_negative_compiler_tests.py`：新增 262ms 并发负向编译期诊断回归门禁（支持 `--json` / `--mode lib|check|both`），全量扫描 44 个负向用例，实测 **0 Rust panic/段错误**、`= help:` 100% 覆盖、`= suggestion:` 70% 覆盖，精准识别 7 个历史误修负向夹具与 7 项真实 `cpc` 静态检查缺口。
