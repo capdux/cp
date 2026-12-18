@@ -573,3 +573,8 @@
 
 - **思路**：补齐 CapClaw/OpenClaw 多租户技能扩展安全防线，交付 `@cap/agent-skill-sandbox`（1,530 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成全局只读技能目录、最小权限交集与通配域名白名单校验、Kahn 确定性拓扑依赖与环检测、RFC 8878 Zstd `"SKL1"` 归档（实测 **6.34x**，节省 84.2%），并同步将 `@cap/agent-prompt-registry` 索引至 `cp_lib_ref.md`/`cp_agent_lib_ref.md`。
 - **验证**：`cap test -m cap/test/testCapAgentSkillSandbox.cp` **5/5 PASS**（1,238ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 78a) — CapClaw 技能/提示词/审计全链路 E2E 验收 (`testCapClawSkillsPromptsE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-skill-sandbox` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `SkillSandbox`、`PromptRegistry`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证拓扑加载 + 权限/域名拦截 + A/B 安全插值 + 自动脱敏 SHA-256 审计链 + `"SKL1"`/`"PRM1"`/`"AUD1"` 三包休眠唤醒全链验签闭环。
+- **验证**：`cap test -m cap/test/testCapClawSkillsPromptsE2E.cp` **3/3 PASS**（1,079ms，**0 bytes leaked**），已提交推送。

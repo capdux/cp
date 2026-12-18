@@ -546,3 +546,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 77a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-prompt-registry` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.3% 压缩）。
+
+### 新增 (Added — 2026-12-18 Batch 78a)
+- `cap/test/testCapClawSkillsPromptsE2E.cp`：新增 CapClaw 技能沙箱 + 提示词灰度 + 安全审计全链路端到端验收测试（串联 `@cap/agent-skill-sandbox` + `@cap/agent-prompt-registry` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,079ms PASS，端到端 `"AMS1"` 2.15x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 78a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-skill-sandbox` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.3% 压缩，`@cap=2225`）。
