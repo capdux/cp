@@ -211,3 +211,8 @@
 
 - **思路**：根治 LLM 输出结构化 JSON 常见的围栏/废话/尾逗号/单引号/流式截断与字段漂移痛点，交付 `@cap/agent-schema-guard`（3,842 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现确定性 JSON 提取修复、递归 JSON Schema 强校验、JSONPath 精准报错与 `renderRepairPrompt` 单轮自愈提示词，以及 RFC 8878 Zstd `"SCG1"` 归档（实测 10.78× / 节省 90.73%）。
 - **验证**：`cap test -m cap/test/testCapAgentSchemaGuard.cp` **5/5 PASS**（986ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,385 B / -88.8%），已提交推送。
+
+## 2026-12-18 (Batch 126a) — LLM 结构化输出自愈 7 包全栈 E2E (`testCapAgentSchemaGuardE2E.cp`) 与 34 包 CI 门禁升级
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证脏 JSON 自动修复 + Schema 校验 + Guardrail + MCP 路由 + 飞行录制计费、Strict 语义违例生成单轮自愈提示词重试通过审计、以及 `"SCG1"`/`"MCP1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 34 包 / 125,326 行。
+- **验证**：`cap test -m cap/test/testCapAgentSchemaGuardE2E.cp` **3/3 PASS**（1,406ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
