@@ -168,3 +168,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 77b — `testPkg[N-R]*` 236 套生态包集成测试 236/236 全绿收官，累计破千)
 - `lib/pkg/patchApply.cp`、生态包源码与 `cap/test/testPkg[N-R]*.cp`（共 188 文件）：将 `cap/test/testPkg[N-R]*.cp` 从基线 `162/236 (68.6%)` 全面拉升至 **236/236 PASS (100%)**（联合复验 `337.4s`，零断言弱化），至此 `testPkg[A-R]*` 累计达成 **1,018/1,018 全绿**（75.5% 总进度）；根治 `lib/pkg/patchApply.cp` 多 hunk 偏移、`p521` RFC 9380 SSWU 密码学公式、`onig` `*` 量词跳转偏移、`r2d2` `Pool.deinit()` UAF 段错误、`obuf`/`node-html-parser`/`psl`/`registry-auth-token`/`rust-embed-utils` 真实缺陷与 `Rolldown`/`Rspack` 并发线程池护栏，并完成 `onig`/`qoi`/`rapidhash` 至 `CpVec` 与 Zig 0.17 深度适配。
+
+### 新增 (Added — 2026-12-18 Batch 123a — CapRead/RAG 结构化分块与防幻觉引用引擎 `@cap/agent-doc-chunker`)
+- `packages/@cap/agent-doc-chunker/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentDocChunker.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,360 B / -88.7%]）：新增衔接 CapRead/CapCode/CapClaw RAG 摄取层的 100% 纯 CP 零 FFI 结构化分块与可验证引用锚点引擎 `@cap/agent-doc-chunker`（3,066 行生产源码 + 591 行单元测试：Markdown 6 级标题面包屑/围栏与表格不劈断、Code 符号与行号切分、Prose UTF-8 滑动窗口与 JsonLines、块级哈希增量差异节省 80% 嵌入成本、`verifyCitationQuote` 防模型编造引用、RFC 8878 Zstd `"DCK1"` 归档实测 **8.65× / 节省 88.44%** [`8,630 B -> 998 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

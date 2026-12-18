@@ -196,3 +196,8 @@
 
 - **思路**：对 `cap/test/testPkg[N-R]*.cp`（236 文件，基线 162/236 = 68.6%）开展批量聚类修复，根治 `lib/pkg/patchApply.cp` 多 hunk 偏移、`p521` RFC 9380 SSWU 数学公式、`onig` `*` 量词跳转、`r2d2` `Pool.deinit()` UAF 段错误与 `Rolldown`/`Rspack` `TasksMax=128` 线程池限流，并完成 3 个 Rust 迁移包至 `CpVec` 与 Zig 0.17 `std.Io`/`ObjectMap`/`union(enum)` 深度适配。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[N-R]*.cp` 联合验收 **236/236 PASS**（`337.4s`，0 Failed），188 文件已精准提交推送（`testPkg[A-R]*` 累计 **1,018/1,018 全绿**，仅剩最后 `S-Z` 330 套冲刺大满贯）。
+
+## 2026-12-18 (Batch 123a) — `@cap/agent-doc-chunker` 结构化分块与防幻觉引用锚点引擎交付
+
+- **思路**：补齐 `@cap/agent-rag-index` 的上游知识库摄取层，交付 `@cap/agent-doc-chunker`（3,066 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 Markdown/Code/Prose/JsonLines 四格式结构感知分块、块级哈希增量差异（修改 1/5 节即节省 80% 嵌入计算）、`verifyCitationQuote` 防幻觉引用核验，以及 RFC 8878 Zstd `"DCK1"` 归档（实测 8.65× / 节省 88.44%）。
+- **验证**：`cap test -m cap/test/testCapAgentDocChunker.cp` **5/5 PASS**（938ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,360 B / -88.7%），已提交推送。
