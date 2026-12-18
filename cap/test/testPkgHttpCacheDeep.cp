@@ -81,7 +81,7 @@ fn findHeader(headers: []const HeaderPair, name: string): string? {
     return null;
 }
 
-test("http-cache: Cache-Control full directives, quoted isolation & malformed trailing backslash") {
+test("http-cache: Cache-Control full directives, quoted isolation & malformed trailing backslash", () => {
     const alloc = std.testing.allocator;
 
     const dirs = try parseCacheControl(
@@ -160,9 +160,9 @@ test("http-cache: Cache-Control full directives, quoted isolation & malformed tr
         false,
     );
     expect_true(cookie_pol == null);
-}
+});
 
-test("http-cache: RFC 9110 HTTP-date, Age/Date/Expires, heuristic freshness & stale windows") {
+test("http-cache: RFC 9110 HTTP-date, Age/Date/Expires, heuristic freshness & stale windows", () => {
     const alloc = std.testing.allocator;
 
     // 1. Three RFC 9110 HTTP-date formats
@@ -205,9 +205,9 @@ test("http-cache: RFC 9110 HTTP-date, Age/Date/Expires, heuristic freshness & st
     expect_true(!(try cachedResponseCanServeStaleWhileRevalidateAt(alloc, 45000, swr_hdrs[0..], 10000)));
     expect_true(try cachedResponseCanServeStaleIfErrorAt(alloc, 100000, swr_hdrs[0..], 10000));
     expect_true(!(try cachedResponseCanServeStaleIfErrorAt(alloc, 135000, swr_hdrs[0..], 10000)));
-}
+});
 
-test("http-cache: path safety, shard prefix & metadata v4 roundtrip") {
+test("http-cache: path safety, shard prefix & metadata v4 roundtrip", () => {
     const alloc = std.testing.allocator;
 
     expect_true(safeBodyFileName("body.123-1.bin"));
@@ -255,9 +255,9 @@ test("http-cache: path safety, shard prefix & metadata v4 roundtrip") {
     expect_true(eqStr(decoded.vary_headers[0].value.?, "gzip"));
     expect_true(decoded.vary_headers[1].value == null);
     expect_true(eqStr(decoded.body_file, "body.1000-1.bin"));
-}
+});
 
-test("http-cache: multi-Vary variant matching, whitespace folding & Vary: * rejection") {
+test("http-cache: multi-Vary variant matching, whitespace folding & Vary: * rejection", () => {
     const alloc = std.testing.allocator;
 
     // Vary: * returns null
@@ -329,9 +329,9 @@ test("http-cache: multi-Vary variant matching, whitespace folding & Vary: * reje
         HeaderPair{ name: "Vary", value: "*" },
     ];
     expect_true(!(try store.storeResponse("https://cdn.example.com/star", "https://cdn.example.com/star", 200, req_gzip[0..], vary_star_resp[0..], "NO", 1000)));
-}
+});
 
-test("http-cache: 304 Not Modified conditional headers, hop-by-hop filtering & store refresh") {
+test("http-cache: 304 Not Modified conditional headers, hop-by-hop filtering & store refresh", () => {
     const alloc = std.testing.allocator;
 
     const cached_hdrs: [5]HeaderPair = [
@@ -390,9 +390,9 @@ test("http-cache: 304 Not Modified conditional headers, hop-by-hop filtering & s
     expect_true(fresh_res.status == CacheLookupStatus.FreshHit);
     expect_true(eqStr(fresh_res.entry.?.body, "{\"hello\":\"world\"}"));
     expect_true(eqStr(findHeader(fresh_res.entry.?.metadata.headers, "ETag").?, "\"abc124\""));
-}
+});
 
-test("http-cache: Range parsing & 206 Partial Content / 416 / multipart synthesis") {
+test("http-cache: Range parsing & 206 Partial Content / 416 / multipart synthesis", () => {
     const alloc = std.testing.allocator;
 
     const specs = (try parseByteRangeHeader(alloc, "bytes=0-4, 10-, -3")).?;
@@ -457,13 +457,13 @@ test("http-cache: Range parsing & 206 Partial Content / 416 / multipart synthesi
     expect_eq(r5.status, 200);
     expect_true(r5.kind == RangeSynthesisStatus.Full200);
     expect_true(eqStr(r5.body, body));
-}
+});
 
-test("http-cache: streaming writer, abort safety, LRU eviction & active-writer protection") {
+test("http-cache: streaming writer, abort safety, LRU eviction & active-writer protection", () => {
     const alloc = std.testing.allocator;
 
-    // Max bytes cap around 700 bytes (enough for ~2 small entries, triggers eviction on 3rd)
-    let store = HttpCacheStore.initMemory(alloc, 700);
+    // Max bytes cap around 760 bytes (enough for 2 small entries within 12.5% trim_target headroom, triggers eviction on 3rd)
+    let store = HttpCacheStore.initMemory(alloc, 760);
     defer store.deinit();
 
     const k1 = try HttpCacheStore.keyForUrl(alloc, "https://lru.test/1");
@@ -520,9 +520,9 @@ test("http-cache: streaming writer, abort safety, LRU eviction & active-writer p
     };
     store.abortBodyWriter(&w_big);
     expect_true(exceeded);
-}
+});
 
-test("http-cache: unsafe method invalidation (POST/PUT/DELETE/PATCH + Location) & origin cleanup") {
+test("http-cache: unsafe method invalidation (POST/PUT/DELETE/PATCH + Location) & origin cleanup", () => {
     const alloc = std.testing.allocator;
 
     expect_true(!isUnsafeHttpMethod("GET"));
@@ -577,9 +577,9 @@ test("http-cache: unsafe method invalidation (POST/PUT/DELETE/PATCH + Location) 
     const removed_origin = try store.removeEntriesForOrigin("https://shop.example.com/anything");
     expect_eq(removed_origin, 1);
     expect_eq(store.stats().entry_count, 1);
-}
+});
 
-test("http-cache: Disk sharded persistence & index.meta reload across restarts") {
+test("http-cache: Disk sharded persistence & index.meta reload across restarts", () => {
     const alloc = std.testing.allocator;
 
     const suffix = try uniqueSuffixAlloc(alloc);
@@ -650,4 +650,4 @@ test("http-cache: Disk sharded persistence & index.meta reload across restarts")
     const idx_clean = std.fmt.allocPrint(alloc, "{s}/index.meta", .{root_dir}) catch unreachable;
     defer alloc.free(idx_clean);
     if (exists(idx_clean)) remove(idx_clean);
-}
+});

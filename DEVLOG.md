@@ -116,3 +116,8 @@
 
 - **思路**：补齐 `@cap/agent-approval-gate` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 CapCode 高危补丁 2-of-3 Quorum 审批卡片推送、防自批/防刷票/防重放核销与 PathJail 补丁应用、`AutoDeny`/一票否决/TTL 过期审计，以及 1/2 票等待期 `"APG1"`/`"CHR1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复终票签批全链路，并同步升级中英文架构总览至 27 包 / 19 套 E2E（87,542 行）。
 - **验证**：`cap test -m cap/test/testCapAgentApprovalPipelineE2E.cp` **3/3 PASS**（1,422ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,975 B（-88.2%），已提交推送。
+
+## 2026-12-18 (Batch 75b) — `testPkg[E-H]*` 240 套生态包集成测试 240/240 (100% PASS) 收官
+
+- **思路**：对 `cap/test/testPkg[E-H]*.cp`（240 文件，基线 130/240 = 54.2%）开展批量错误聚类修复，复用 `CpVec<T>` 迁移 15+ 个 Rust 迁移包，完成 Zig 0.17 `ArrayListUnmanaged = .empty` / `union(enum)` / `@typeInfo` / `std.Io` 适配，根治 4 处 UAF/悬空切片、6 处真实逻辑 Bug 及 2 处标准库 Bug（`lib/pkg/fileMaterialize.cp` 错误集收窄、`lib/markdown/html2md/converter.cp` 嵌套列表多余空行）。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[E-H]*.cp` 联合验收 **240/240 PASS**（`196.0s`，0 Failed），341 文件已精准提交推送（`testPkg[A-H]*` 累计 **542/542 全绿**）。

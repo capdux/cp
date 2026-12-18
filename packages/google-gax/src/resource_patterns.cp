@@ -109,7 +109,7 @@ pub fn parseBigQueryTableRef(raw: string): BigQueryTableRef {
 /// Multi-pattern resource name matcher (`google.api.resource.pattern` with multiple patterns).
 pub struct NamedResourcePattern {
     pub patternId: string = "";
-    pub template: PathTemplate = PathTemplate{ raw: "", segments: .{}, bindingCount: 0 },
+    pub template: PathTemplate = PathTemplate{ raw: "", segments: .empty, bindingCount: 0 },
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.template.deinit(alloc);
@@ -119,7 +119,7 @@ pub struct NamedResourcePattern {
 /// Result of matching a resource name against a `MultiPatternResourceMatcher`.
 pub struct PatternMatchResult {
     pub patternId: string = "";
-    pub bindings: std.ArrayListUnmanaged(PathBinding) = .{},
+    pub bindings: std.ArrayListUnmanaged(PathBinding) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.bindings.deinit(alloc);
@@ -130,14 +130,14 @@ pub struct PatternMatchResult {
     }
 }
 
-pub class MultiPatternResourceMatcher {
+pub struct MultiPatternResourceMatcher {
     pub resourceType: string;
     pub patterns: std.ArrayListUnmanaged(NamedResourcePattern);
 
     pub static fn init(resourceType: string): MultiPatternResourceMatcher {
         return MultiPatternResourceMatcher{
             resourceType: resourceType,
-            patterns: .{},
+            patterns: .empty,
         };
     }
 

@@ -67,7 +67,7 @@ pub fn buildRpcHeaders(
     bearerToken: string,
     routingHeader: string,
 ): std.ArrayListUnmanaged(KeyValueParam)! {
-    let headers: std.ArrayListUnmanaged(KeyValueParam) = .{};
+    let headers: std.ArrayListUnmanaged(KeyValueParam) = .empty;
     errdefer headers.deinit(alloc);
 
     if (bearerToken.len > 0) {
@@ -174,7 +174,7 @@ pub fn writeProtoVarintField(alloc: std.mem.Allocator, out: *std.ArrayListUnmana
 
 /// Encode a `google.protobuf.Any` message (`type_url` = field 1, `value` = field 2).
 pub fn encodeProtoAny(alloc: std.mem.Allocator, typeUrl: string, valueBytes: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try writeProtoBytesField(alloc, &out, 1, typeUrl);
     try writeProtoBytesField(alloc, &out, 2, valueBytes);
@@ -222,14 +222,14 @@ pub struct ServiceMethodStub {
     pub requestCount: u64 = 0;
 }
 
-pub class GrpcClient {
+pub struct GrpcClient {
     pub options: GrpcClientOptions;
     pub stubs: std.ArrayListUnmanaged(ServiceMethodStub);
 
     pub static fn init(opts: GrpcClientOptions): GrpcClient {
         return GrpcClient{
             options: opts,
-            stubs: .{},
+            stubs: .empty,
         };
     }
 

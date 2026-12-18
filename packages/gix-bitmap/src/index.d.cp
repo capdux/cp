@@ -38,7 +38,7 @@ export class DecodedEwah {
     rest: &[]u8,
 }
 
-export union DecodeResult {
+export union(enum) DecodeResult {
     ok: DecodedEwah,
     err: EwahError,
 }

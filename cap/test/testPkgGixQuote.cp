@@ -1,6 +1,6 @@
 // cap/test/testPkgGixQuote.cp — Comprehensive tests for gix-quote package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     single,
     forDisplay,
@@ -38,7 +38,7 @@ test("gix-quote: single shell quoting", () => {
 });
 
 test("gix-quote: forDisplay / for_display safe vs escaped", () => {
-    let scratch: Vec<u8> = Vec.new();
+    let scratch: CpVec<u8> = CpVec<u8>.new();
     defer scratch.deinit();
 
     const safe = forDisplay("hello world", &scratch);

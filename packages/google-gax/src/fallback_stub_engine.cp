@@ -48,7 +48,7 @@ pub struct FallbackMethodDef {
 }
 
 /// Fallback service stub registry (`createStub` in `src/fallbackServiceStub.js`).
-pub class FallbackStubRegistry {
+pub struct FallbackStubRegistry {
     pub endpoint: string;
     pub port: u16;
     pub mode: TransportMode;
@@ -59,7 +59,7 @@ pub class FallbackStubRegistry {
             endpoint: endpoint,
             port: if (port > 0) port else 443,
             mode: mode,
-            methods: .{},
+            methods: .empty,
         };
     }
 
@@ -124,7 +124,7 @@ pub enum CircuitState {
     HalfOpen = 2,
 }
 
-pub class EndpointHealthTracker {
+pub struct EndpointHealthTracker {
     pub state: CircuitState;
     pub consecutiveFailures: u32;
     pub failureThreshold: u32;

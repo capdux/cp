@@ -25,7 +25,7 @@ pub fn SelectRepr(comptime variant_count: usize): type {
 /// Comptime metadata and bidirectional bit-index mapping for any CP enum type `T`.
 /// Mirrors `enumset::EnumSetType` and `enumset_derive` metadata.
 pub struct EnumMeta<T> {
-    pub const VARIANT_COUNT: usize = @typeInfo(T).@"enum".fields.len;
+    pub const VARIANT_COUNT: usize = @typeInfo(T).@"enum".field_names.len;
     pub const Repr = SelectRepr(VARIANT_COUNT);
     pub const BIT_WIDTH: usize = Repr.BIT_WIDTH;
 

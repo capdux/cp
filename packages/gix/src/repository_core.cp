@@ -3,7 +3,8 @@
 // Ported from `src/repository/{mod,location,identity,permissions,state,cache,config/*,mailmap,shallow,fsmonitor,attributes,pathspec,index,worktree}.rs`.
 
 const std = @import("std");
-import { exists as fsExists, isDirectory as fsIsDirectory } from "cap:fs";
+import { exists as fsExists } from "cap:fs";
+import { fsIsDirectory } from "./types.cp";
 import { fsReadFileSync } from "./types.cp";
 import { Kind as HashKind, ObjectId } from "gix-hash";
 import { Permission } from "gix-sec";
@@ -350,7 +351,7 @@ pub struct ExcludesStack {
             while (end < bytes.len and bytes[end] != '\n') {
                 end += 1;
             }
-            let line = std.mem.trimRight(u8, bytes[pos..end], "\r ");
+            let line = std.mem.trimEnd(u8, bytes[pos..end], "\r ");
             pos = if (end < bytes.len) end + 1 else bytes.len;
             if (line.len == 0 or line[0] == '#') continue;
 

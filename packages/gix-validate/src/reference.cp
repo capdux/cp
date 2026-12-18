@@ -1,6 +1,6 @@
 // Git reference name validation and sanitization (`gix-validate/src/reference.rs`).
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { ClassificationMarker, TagNameErrorKind, TagNameError, TagMode, tagNameInner } from "./tag.cp";
 
 pub enum ReferenceNameErrorKind {
@@ -70,7 +70,7 @@ enum ReferenceMode { Complete, Partial, PartialSanitize }
 struct ReferenceInnerResult {
     ok: bool = false;
     has_sanitized: bool = false;
-    sanitized: Vec<u8> = Vec<u8>.init();
+    sanitized: CpVec<u8> = CpVec<u8>.new();
     err: ReferenceNameError = ReferenceNameError {};
     fn deinit(*_) { _.sanitized.deinit(); }
 }
@@ -130,7 +130,7 @@ pub fn referenceNamePartial(path: []const u8): ReferenceNameResult {
     return if (!res.ok) ReferenceNameResult.fromErr(res.err) else ReferenceNameResult.fromOk(path);
 }
 
-pub fn referenceNamePartialOrSanitize(path: []const u8): Vec<u8> {
+pub fn referenceNamePartialOrSanitize(path: []const u8): CpVec<u8> {
     let res = validateReference(path, ReferenceMode.PartialSanitize);
     let out = res.sanitized;
     if (out.len == 0) out.push('-');

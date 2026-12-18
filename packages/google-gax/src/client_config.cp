@@ -10,7 +10,7 @@ import { BackoffSettings, BundleOptions, CallSettings, ClientSettingsMap } from 
 /// Named retry code group (`"idempotent": ["UNAVAILABLE", "DEADLINE_EXCEEDED"]`).
 pub struct RetryCodeGroup {
     pub name: string = "";
-    pub codes: std.ArrayListUnmanaged(Status) = .{},
+    pub codes: std.ArrayListUnmanaged(Status) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.codes.deinit(alloc);
@@ -43,7 +43,7 @@ pub struct MethodPolicySpec {
 }
 
 /// Complete GAPIC service interface configuration (`interfaces["google.pubsub.v1.Publisher"]`).
-pub class InterfaceConfig {
+pub struct InterfaceConfig {
     pub serviceName: string;
     pub retryCodeGroups: std.ArrayListUnmanaged(RetryCodeGroup);
     pub retryParamPresets: std.ArrayListUnmanaged(RetryParamPreset);
@@ -52,9 +52,9 @@ pub class InterfaceConfig {
     pub static fn init(serviceName: string): InterfaceConfig {
         return InterfaceConfig{
             serviceName: serviceName,
-            retryCodeGroups: .{},
-            retryParamPresets: .{},
-            methods: .{},
+            retryCodeGroups: .empty,
+            retryParamPresets: .empty,
+            methods: .empty,
         };
     }
 
@@ -183,11 +183,11 @@ pub struct ApiClientToken {
 }
 
 /// Builder for RFC-compliant `x-goog-api-client` telemetry headers.
-pub class ApiClientHeaderBuilder {
+pub struct ApiClientHeaderBuilder {
     pub tokens: std.ArrayListUnmanaged(ApiClientToken);
 
     pub static fn init(): ApiClientHeaderBuilder {
-        return ApiClientHeaderBuilder{ tokens: .{} };
+        return ApiClientHeaderBuilder{ tokens: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -199,7 +199,7 @@ pub class ApiClientHeaderBuilder {
     }
 
     pub fn build(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.tokens.items.len) {

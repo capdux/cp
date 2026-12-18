@@ -20,7 +20,7 @@
 // - Iteration: `FlagSetIter` (over schema `FlagDef`s) and `BitIter` (over individual set bits)
 // - Fixed-width variants: `FlagSet8` (`u8`), `FlagSet16` (`u16`), `FlagSet32` (`u32`), `FlagSet64` (`u64`)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ============================================================================
 // Error Type (mirrors `flagset::InvalidBits`)
@@ -231,8 +231,8 @@ pub struct FlagSetIter {
     }
 
     /// Collects all remaining matching `FlagDef` values into a `Vec<FlagDef>`.
-    pub fn collect(*_): Vec<FlagDef> {
-        let out = Vec<FlagDef>.init();
+    pub fn collect(*_): CpVec<FlagDef> {
+        let out = CpVec<FlagDef>.new();
         while (_.cursor < _.schema.list.len) {
             const def = _.schema.list[_.cursor];
             _.cursor += 1;
@@ -275,8 +275,8 @@ pub struct BitIter {
     }
 
     /// Collects all remaining set single-bit masks into a `Vec<u64>`.
-    pub fn collect(*_): Vec<u64> {
-        let out = Vec<u64>.init();
+    pub fn collect(*_): CpVec<u64> {
+        let out = CpVec<u64>.new();
         while (_.remaining != 0) {
             const bit = lowestBitU64(_.remaining);
             _.remaining = _.remaining & (_.remaining - 1);
@@ -604,29 +604,29 @@ pub struct FlagSet {
 
     /// Formats a debug representation `"FlagSet(Foo | Bar)"` into a `Vec<u8>`
     /// (mirrors `Debug for FlagSet`).
-    pub fn formatDebug(schema: FlagSchema): Vec<u8> {
-        let out = Vec<u8>.init();
-        appendStr(out, "FlagSet(");
+    pub fn formatDebug(schema: FlagSchema): CpVec<u8> {
+        let out = CpVec<u8>.new();
+        appendStr(&out, "FlagSet(");
         let first = true;
         let i: usize = 0;
         while (i < schema.list.len) {
             const def = schema.list[i];
             if ((_.raw & def.bits) == def.bits) {
                 if (!first) {
-                    appendStr(out, " | ");
+                    appendStr(&out, " | ");
                 }
-                appendStr(out, def.name);
+                appendStr(&out, def.name);
                 first = false;
             }
             i += 1;
         }
-        appendStr(out, ")");
+        appendStr(&out, ")");
         return out;
     }
 }
 
 /// Internal helper appending a string slice's bytes to a `Vec<u8>`.
-fn appendStr(out: *Vec<u8>, s: string) {
+fn appendStr(out: *CpVec<u8>, s: string) {
     let i: usize = 0;
     while (i < s.len) {
         out.push(s[i]);

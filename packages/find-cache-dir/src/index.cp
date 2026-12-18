@@ -1,7 +1,7 @@
 // Source: npm/find-cache-dir@6.0.0 (https://github.com/sindresorhus/find-cache-dir, MIT) | Upstream LOC: 66 -> CP LOC: 79 (119.7%)
 const std = @import("std");
 import { joinPosix, resolvePosix, longestCommonPathPosix } from "cap:path";
-import { exists } from "cap:fs";
+import { exists, mkdir } from "cap:fs";
 
 pub struct FindCacheDirOptions {
     name: []const u8,
@@ -17,12 +17,39 @@ fn isIgnoredEnvVal(val: []const u8): bool {
 }
 
 pub fn isWritable(path: []const u8): bool {
-    std.posix.access(path, std.posix.W_OK) catch return false;
-    return true;
+    if (path.len == 0 or path.len >= 1024) return false;
+    let buf: [1025]u8 = undefined;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    return unsafe { std.c.access(@ptrCast(&buf), 2) == 0 };
+}
+
+fn makePathAll(path: []const u8) {
+    if (path.len == 0 or exists(path)) return;
+    if (parent := std.fs.path.dirname(path)) {
+        if (parent.len > 0 and !std.mem.eql(u8, parent, path)) {
+            makePathAll(parent);
+        }
+    }
+    mkdir(path);
+}
+
+fn getEnvSlice(name: [*:0]const u8): ([]const u8)? {
+    if (p := std.c.getenv(name)) {
+        return std.mem.span(p);
+    }
+    return null;
+}
+
+fn getCwdSlice(buf: []u8): ([]const u8)? {
+    if (std.c.getcwd(buf.ptr, buf.len) != null) {
+        return std.mem.sliceTo(buf, 0);
+    }
+    return null;
 }
 
 fn useDirectory(dir: []const u8, create_dir: bool): []const u8 {
-    if (create_dir) { std.fs.cwd().makePath(dir) catch {}; }
+    if (create_dir) { makePathAll(dir); }
     return dir;
 }
 
@@ -51,7 +78,7 @@ fn getNodeModuleDirectory(directory: []const u8, buf: []u8): ([]const u8)? {
 }
 
 pub fn findCacheDirectory(opts: FindCacheDirOptions, out: []u8): ([]const u8)? {
-    const env_val = opts.cache_dir_env ?? std.posix.getenv("CACHE_DIR");
+    const env_val = opts.cache_dir_env ?? getEnvSlice("CACHE_DIR");
     if (cd := env_val) {
         if (!isIgnoredEnvVal(cd)) {
             const parts: [2][]const u8 = [cd, opts.name];
@@ -59,7 +86,7 @@ pub fn findCacheDirectory(opts: FindCacheDirOptions, out: []u8): ([]const u8)? {
         }
     }
     let cwd_buf: [1024]u8 = undefined;
-    let directory = opts.cwd ?? (std.process.getCwd(cwd_buf[0..1024]) catch return null);
+    let directory = opts.cwd ?? (getCwdSlice(cwd_buf[0..1024]) ?? return null);
     let resolved_storage: [16][1024]u8 = undefined;
     let resolved_slices: [16][]const u8 = undefined;
     if (flist := opts.files) {

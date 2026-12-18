@@ -14,7 +14,7 @@ export enum NamedCurve {
 }
 
 export fn getCurveByName(allocator: std.mem.Allocator, kind: NamedCurve): !X9ECParameters;
-export class ECKey {
+export struct ECKey {
     allocator: std.mem.Allocator,
     params: X9ECParameters,
     byte_len: usize,

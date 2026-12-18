@@ -161,7 +161,7 @@ pub struct ResolvedTransportConfig {
 
 /// Read `protocol.version` from repository config (defaults to `V2`).
 pub fn repoProtocolVersion(repo: *const Repository) -> ConfiguredProtocolVersion {
-    if (raw := lookupLastEntry(&repo.config_entries, "protocol", null, "version")) {
+    if (raw := lookupLastEntry(repo.config_entries.slice(), "protocol", null, "version")) {
         if (v := ConfiguredProtocolVersion.parse(raw)) return v;
     }
     return ConfiguredProtocolVersion.V2;
@@ -242,7 +242,7 @@ pub fn repoHttpTransportConfig(repo: *const Repository, target_url: []const u8) 
 pub fn repoSshTransportConfig(repo: *const Repository) -> ResolvedSshTransportConfig {
     const base = readSshSettings(repo.config_entries.slice());
     let variant = SshVariant.Auto;
-    if (v := lookupLastEntry(&repo.config_entries, "ssh", null, "variant")) {
+    if (v := lookupLastEntry(repo.config_entries.slice(), "ssh", null, "variant")) {
         if (parsed := SshVariant.parse(v)) variant = parsed;
     }
     return ResolvedSshTransportConfig{
@@ -335,21 +335,21 @@ pub struct BranchConfig {
 /// Inspect `branch.<short_name>.*` configuration in `repo`.
 pub fn repoBranchConfig(repo: *const Repository, short_name: []const u8) -> BranchConfig {
     let rebase_mode: BranchRebaseMode? = null;
-    if (raw := lookupLastEntry(&repo.config_entries, "branch", short_name, "rebase")) {
+    if (raw := lookupLastEntry(repo.config_entries.slice(), "branch", short_name, "rebase")) {
         rebase_mode = BranchRebaseMode.parse(raw);
     }
     return BranchConfig{
         remote_name: repoBranchRemoteName(repo, short_name),
         push_remote_name: repoBranchPushRemoteName(repo, short_name),
         merge_ref: repoBranchMergeRefName(repo, short_name),
-        description: lookupLastEntry(&repo.config_entries, "branch", short_name, "description"),
+        description: lookupLastEntry(repo.config_entries.slice(), "branch", short_name, "description"),
         rebase_mode: rebase_mode,
     };
 }
 
 /// Read `branch.autoSetupMerge` (defaults to `True`).
 pub fn repoBranchAutoSetupMerge(repo: *const Repository) -> AutoSetupMerge {
-    if (raw := lookupLastEntry(&repo.config_entries, "branch", null, "autosetupmerge")) {
+    if (raw := lookupLastEntry(repo.config_entries.slice(), "branch", null, "autosetupmerge")) {
         if (v := AutoSetupMerge.parse(raw)) return v;
     }
     return AutoSetupMerge.True;
@@ -357,7 +357,7 @@ pub fn repoBranchAutoSetupMerge(repo: *const Repository) -> AutoSetupMerge {
 
 /// Read `branch.autoSetupRebase` (defaults to `Never`).
 pub fn repoBranchAutoSetupRebase(repo: *const Repository) -> AutoSetupRebase {
-    if (raw := lookupLastEntry(&repo.config_entries, "branch", null, "autosetuprebase")) {
+    if (raw := lookupLastEntry(repo.config_entries.slice(), "branch", null, "autosetuprebase")) {
         if (v := AutoSetupRebase.parse(raw)) return v;
     }
     return AutoSetupRebase.Never;
@@ -405,16 +405,16 @@ pub fn repoFindDefaultRemote(repo: *const Repository, direction: Direction) -> R
 // ---------------------------------------------------------------------------
 
 pub fn repoConfigString(repo: *const Repository, section: []const u8, subsection: ([]const u8)?, key: []const u8) -> ([]const u8)? {
-    return lookupLastEntry(&repo.config_entries, section, subsection, key);
+    return lookupLastEntry(repo.config_entries.slice(), section, subsection, key);
 }
 
 pub fn repoConfigBool(repo: *const Repository, section: []const u8, subsection: ([]const u8)?, key: []const u8) -> bool? {
-    const raw = lookupLastEntry(&repo.config_entries, section, subsection, key) orelse return null;
+    const raw = lookupLastEntry(repo.config_entries.slice(), section, subsection, key) orelse return null;
     return parseConfigBool(raw);
 }
 
 pub fn repoConfigInt(repo: *const Repository, section: []const u8, subsection: ([]const u8)?, key: []const u8) -> i64? {
-    const raw = lookupLastEntry(&repo.config_entries, section, subsection, key) orelse return null;
+    const raw = lookupLastEntry(repo.config_entries.slice(), section, subsection, key) orelse return null;
     return parseConfigInt(raw);
 }
 
@@ -424,7 +424,7 @@ pub fn repoConfigAllStrings(
     subsection: ([]const u8)?,
     key: []const u8,
 ) -> GixList<[]const u8> {
-    return lookupAllEntries(repo.allocator, &repo.config_entries, section, subsection, key);
+    return lookupAllEntries(repo.allocator, repo.config_entries.slice(), section, subsection, key);
 }
 
 pub fn repoFetchSettings(repo: *const Repository) -> FetchSettings {
@@ -535,7 +535,7 @@ pub enum PushDefaultMode {
 
 /// Read `push.default` from repository configuration (defaults to `Simple`).
 pub fn repoPushDefaultMode(repo: *const Repository) -> PushDefaultMode {
-    if (raw := lookupLastEntry(&repo.config_entries, "push", null, "default")) {
+    if (raw := lookupLastEntry(repo.config_entries.slice(), "push", null, "default")) {
         if (m := PushDefaultMode.parse(raw)) return m;
     }
     return PushDefaultMode.Simple;
@@ -578,7 +578,7 @@ pub struct CoreRepositoryConfig {
 /// Read the aggregated `core.*` configuration settings from `repo`.
 pub fn repoCoreConfig(repo: *const Repository) -> CoreRepositoryConfig {
     let abbrev: usize? = null;
-    if (raw := lookupLastEntry(&repo.config_entries, "core", null, "abbrev")) {
+    if (raw := lookupLastEntry(repo.config_entries.slice(), "core", null, "abbrev")) {
         if (v := parseConfigInt(raw)) {
             if (v >= 4 and v <= 64) {
                 abbrev = @as(usize, @intCast(v));
@@ -587,19 +587,19 @@ pub fn repoCoreConfig(repo: *const Repository) -> CoreRepositoryConfig {
     }
     return CoreRepositoryConfig{
         bare: repoConfigBool(repo, "core", null, "bare") orelse repo.isBare(),
-        filemode: repoConfigBool(repo, "core", null, "filemode") orelse repo.fs_caps.executable_bit,
-        symlinks: repoConfigBool(repo, "core", null, "symlinks") orelse repo.fs_caps.symlink,
-        ignore_case: repoConfigBool(repo, "core", null, "ignorecase") orelse repo.fs_caps.ignore_case,
-        precompose_unicode: repoConfigBool(repo, "core", null, "precomposeunicode") orelse repo.fs_caps.precompose_unicode,
+        filemode: repoConfigBool(repo, "core", null, "filemode") orelse repo.config.file_mode,
+        symlinks: repoConfigBool(repo, "core", null, "symlinks") orelse repo.config.symlinks,
+        ignore_case: repoConfigBool(repo, "core", null, "ignorecase") orelse repo.config.ignore_case,
+        precompose_unicode: repoConfigBool(repo, "core", null, "precomposeunicode") orelse repo.config.precompose_unicode,
         long_paths: repoConfigBool(repo, "core", null, "longpaths") orelse false,
         protect_hfs: repoConfigBool(repo, "core", null, "protecthfs") orelse false,
         protect_ntfs: repoConfigBool(repo, "core", null, "protectntfs") orelse true,
         abbrev_len: abbrev,
-        editor: lookupLastEntry(&repo.config_entries, "core", null, "editor"),
-        pager: lookupLastEntry(&repo.config_entries, "core", null, "pager"),
-        excludes_file: lookupLastEntry(&repo.config_entries, "core", null, "excludesfile"),
-        attributes_file: lookupLastEntry(&repo.config_entries, "core", null, "attributesfile"),
-        hooks_path: lookupLastEntry(&repo.config_entries, "core", null, "hookspath"),
+        editor: lookupLastEntry(repo.config_entries.slice(), "core", null, "editor"),
+        pager: lookupLastEntry(repo.config_entries.slice(), "core", null, "pager"),
+        excludes_file: lookupLastEntry(repo.config_entries.slice(), "core", null, "excludesfile"),
+        attributes_file: lookupLastEntry(repo.config_entries.slice(), "core", null, "attributesfile"),
+        hooks_path: lookupLastEntry(repo.config_entries.slice(), "core", null, "hookspath"),
     };
 }
 

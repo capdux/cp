@@ -66,7 +66,7 @@ test("2. engine.io-parser — encodePacket & decodePacket text roundtrip", () =>
 
 test("3. engine.io-parser — encodePacket & decodePacket binary and base64 fallback", () => {
     const allocator = std.testing.allocator;
-    const raw = [0x01, 0x02, 0x03, 0xfe, 0xff];
+    const raw: [5]u8 = [0x01, 0x02, 0x03, 0xfe, 0xff];
     const pkt = Packet.initBinary(.message, &raw);
 
     // supportsBinary = true -> raw binary
@@ -95,8 +95,8 @@ test("3. engine.io-parser — encodePacket & decodePacket binary and base64 fall
 
 test("4. engine.io-parser — encodePayload & decodePayload multi-packet", () => {
     const allocator = std.testing.allocator;
-    const binData = [0xde, 0xad, 0xbe, 0xef];
-    const pkts = [
+    const binData: [4]u8 = [0xde, 0xad, 0xbe, 0xef];
+    const pkts: [3]Packet = [
         Packet.initText(.message, "test"),
         Packet.initEmpty(.ping),
         Packet.initBinary(.message, &binData),
@@ -126,7 +126,7 @@ test("5. engine.io-parser — PacketEncoderStream & PacketDecoderStream framing 
     const frame1 = try encStream.transform(allocator, textPkt);
     defer allocator.free(frame1);
 
-    const rawBytes = [10, 20, 30, 40];
+    const rawBytes: [4]u8 = [10, 20, 30, 40];
     const binPkt = Packet.initBinary(.message, &rawBytes);
     const frame2 = try encStream.transform(allocator, binPkt);
     defer allocator.free(frame2);

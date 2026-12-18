@@ -2,7 +2,7 @@
 
 const std = @import("std");
 import { exists, isDirectory } from "cap:fs";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { fileName, parentDir, isWindowsAbsolute, eqlIgnoreAsciiCase } from "./util.cp";
 import { toUnixSeparators } from "./convert.cp";
 

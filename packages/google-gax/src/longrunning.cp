@@ -38,7 +38,7 @@ pub struct LongRunningDescriptor {
 }
 
 /// Polling state machine for a `google.longrunning.Operation` (`Operation` in `longrunning.js`).
-pub class OperationPoller {
+pub struct OperationPoller {
     pub latest: LongRunningOperation;
     pub backoff: BackoffSettings;
     pub currentPollDelayMs: u64;
@@ -81,11 +81,11 @@ pub class OperationPoller {
 }
 
 /// In-memory `google.longrunning.Operations` client facade (`src/operationsClient.js`).
-pub class OperationsClient {
+pub struct OperationsClient {
     pub operations: std.ArrayListUnmanaged(LongRunningOperation);
 
     pub static fn init(): OperationsClient {
-        return OperationsClient{ operations: .{} };
+        return OperationsClient{ operations: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -144,7 +144,7 @@ pub class OperationsClient {
 
     /// List operations matching a name prefix (`listOperations`).
     pub fn listOperations(alloc: std.mem.Allocator, namePrefix: string): std.ArrayListUnmanaged(LongRunningOperation)! {
-        let out: std.ArrayListUnmanaged(LongRunningOperation) = .{};
+        let out: std.ArrayListUnmanaged(LongRunningOperation) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.operations.items.len) {

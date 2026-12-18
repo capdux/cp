@@ -15,7 +15,7 @@ pub enum ClientLifecycleState {
 }
 
 /// Deterministic UUIDv4-formatted request ID generator (`x-goog-request-id` / `idempotency_token`).
-pub class RequestIdGenerator {
+pub struct RequestIdGenerator {
     pub state: u64;
     pub generatedCount: u64;
 
@@ -66,7 +66,7 @@ pub class RequestIdGenerator {
 }
 
 /// Base lifecycle controller shared by all Google Cloud GAPIC clients (`src/clientInterface.js`).
-pub class GapicClientBase {
+pub struct GapicClientBase {
     pub serviceName: string;
     pub defaultHost: string;
     pub options: GrpcClientOptions;

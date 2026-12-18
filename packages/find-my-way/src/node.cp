@@ -381,8 +381,8 @@ pub struct Node {
             hs.deinit();
             _.alloc.destroy(hs);
         }
-        if (sp := &_.segment_spec) {
-            if (sp.* != null) sp.*.?.deinit(_.alloc);
+        if (_.segment_spec != null) {
+            _.segment_spec.?.deinit(_.alloc);
         }
         _.alloc.free(_.prefix);
         _.alloc.free(_.display_label);

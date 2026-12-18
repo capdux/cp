@@ -121,10 +121,12 @@ pub struct File {
 
     pub fn write(*_, buf: []const u8): usize ! LockError {
         if (!_.active or _.fd < 0) return LockError.AlreadyFinalized;
-        return std.posix.write(_.fd, buf) catch LockError.IoError;
+        const n = std.c.write(_.fd, buf.ptr, buf.len);
+        if (n < 0) return LockError.IoError;
+        return @intCast(n);
     }
 
-    pub fn writeAll(*_, buf: []const u8): !LockError {
+    pub fn writeAll(*_, buf: []const u8): void ! LockError {
         let offset: usize = 0;
         while (offset < buf.len) {
             const n = _.write(buf[offset..])?;
@@ -135,34 +137,31 @@ pub struct File {
 
     pub fn read(*_, buf: []u8): usize ! LockError {
         if (!_.active or _.fd < 0) return LockError.AlreadyFinalized;
-        return std.posix.read(_.fd, buf) catch LockError.IoError;
+        const n = std.c.read(_.fd, buf.ptr, buf.len);
+        if (n < 0) return LockError.IoError;
+        return @intCast(n);
     }
 
-    pub fn seek(*_, origin: SeekFrom, offset: i64): !LockError {
+    pub fn seek(*_, origin: SeekFrom, offset: i64): void ! LockError {
         if (!_.active or _.fd < 0) return LockError.AlreadyFinalized;
-        switch (origin) {
-            SeekFrom.Start => {
-                if (offset < 0) return LockError.IoError;
-                std.posix.lseek_SET(_.fd, @intCast(offset)) catch return LockError.IoError;
-            },
-            SeekFrom.Current => {
-                std.posix.lseek_CUR(_.fd, offset) catch return LockError.IoError;
-            },
-            SeekFrom.End => {
-                std.posix.lseek_END(_.fd, offset) catch return LockError.IoError;
-            },
-        }
+        const whence: c_int = switch (origin) {
+            SeekFrom.Start => std.c.SEEK.SET,
+            SeekFrom.Current => std.c.SEEK.CUR,
+            SeekFrom.End => std.c.SEEK.END,
+        };
+        if (origin == SeekFrom.Start and offset < 0) return LockError.IoError;
+        if (std.c.lseek(_.fd, @intCast(offset), whence) < 0) return LockError.IoError;
     }
 
-    pub fn flush(*_): !LockError {
+    pub fn flush(*_): void ! LockError {
         if (!_.active or _.fd < 0) return LockError.AlreadyFinalized;
-        std.posix.fsync(_.fd) catch return LockError.IoError;
+        if (std.c.fsync(_.fd) != 0) return LockError.IoError;
     }
 
     pub fn close(*_): Marker ! LockError {
         if (!_.active) return LockError.AlreadyFinalized;
         if (_.fd >= 0) {
-            std.posix.close(_.fd);
+            * = std.c.close(_.fd);
             _.fd = -1;
         }
         const m = Marker {
@@ -183,7 +182,7 @@ pub struct File {
     pub fn commit(*_): ([]u8) ! LockError {
         if (!_.active) return LockError.AlreadyFinalized;
         if (_.fd >= 0) {
-            std.posix.close(_.fd);
+            * = std.c.close(_.fd);
             _.fd = -1;
         }
         const cerr = persistLockFile(_.lock_path_buf, _.resource_path_buf);
@@ -196,7 +195,7 @@ pub struct File {
 
     pub fn rollback(*_) {
         if (_.fd >= 0) {
-            std.posix.close(_.fd);
+            * = std.c.close(_.fd);
             _.fd = -1;
         }
         if (_.active) {

@@ -25,7 +25,7 @@ fn isHashErr(res: auto, expected: FixedHashError): bool {
     return false;
 }
 
-test("fixed-hash sizes, zero, repeatByte, slice") {
+test("fixed-hash sizes, zero, repeatByte, slice", () => {
     expect(H32.lenBytes()).toBe(4);
     expect(H64.lenBytes()).toBe(8);
     expect(H128.lenBytes()).toBe(16);
@@ -53,9 +53,9 @@ test("fixed-hash sizes, zero, repeatByte, slice") {
     expect(h.get(0)).toBe(0xde);
     expect(h.get(3)).toBe(0xef);
     expect(isHashErr(H32.tryFromSlice("short"), FixedHashError.InvalidSliceLength)).toBe(true);
-}
+});
 
-test("fixed-hash hex parsing and formatting") {
+test("fixed-hash hex parsing and formatting", () => {
     const alloc = std.heap.page_allocator;
     const h = H32.fromStr("0xdeadbeef")?;
     const h2 = H32.fromStr("DEADBEEF")?;
@@ -76,14 +76,14 @@ test("fixed-hash hex parsing and formatting") {
     // Invalid hex length / char
     expect(isHashErr(H32.fromStr("0xdead"), FixedHashError.InvalidHexLength)).toBe(true);
     expect(isHashErr(H32.fromStr("0xdeadbeez"), FixedHashError.InvalidHexCharacter)).toBe(true);
-}
+});
 
-test("fixed-hash bitwise, covers, cmp, byteorder") {
+test("fixed-hash bitwise, covers, cmp, byteorder", () => {
     const a = H32.fromStr("0xf0f000ff")?;
     const b = H32.fromStr("0x0ff0ff00")?;
-    expect(a.bitOr(b).eql(H32.fromStr("0xfffffffF")?)).toBe(true);
+    expect(a.bitOr(b).eql(H32.fromStr("0xfff0ffff")?)).toBe(true);
     expect(a.bitAnd(b).eql(H32.fromStr("0x00f00000")?)).toBe(true);
-    expect(a.bitXor(b).eql(H32.fromStr("0xff0fffff")?)).toBe(true);
+    expect(a.bitXor(b).eql(H32.fromStr("0xff00ffff")?)).toBe(true);
 
     const mask = H32.fromStr("0xf000000f")?;
     expect(a.covers(mask)).toBe(true);
@@ -112,9 +112,9 @@ test("fixed-hash bitwise, covers, cmp, byteorder") {
     const h32_be = H32.fromLowU64Be(0xAABBCCDD);
     expect(h32_be.toLowU64Be()).toBe(0xAABBCCDD);
     expect(h32_be.toLowU32Be()).toBe(0xAABBCCDD);
-}
+});
 
-test("fixed-hash random, deterministic rng, and unstructured") {
+test("fixed-hash random, deterministic rng, and unstructured", () => {
     const r1 = H256.random();
     const r2 = H256.random();
     expect(r1.eql(r2)).toBe(false);
@@ -132,4 +132,4 @@ test("fixed-hash random, deterministic rng, and unstructured") {
     expect(h64.get(0)).toBe(1);
     expect(h64.get(7)).toBe(8);
     expect(isHashErr(H32.fromUnstructured(&u), FixedHashError.NotEnoughData)).toBe(true);
-}
+});

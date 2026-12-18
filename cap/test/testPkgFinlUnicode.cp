@@ -72,10 +72,10 @@ test("finl-unicode: UAX #29 Extended Grapheme Cluster segmentation", () => {
     const sample = "A\u{0301}\u{270B}\u{1F3FD}\u{1F1E6}\u{1F1F9}!";
     const clusters = collectGraphemes(sample);
     expect(clusters.len == 4).toBe(true);
-    expect(bytesEq(clusters.get(0), "A\u{0301}")).toBe(true);
-    expect(bytesEq(clusters.get(1), "\u{270B}\u{1F3FD}")).toBe(true);
-    expect(bytesEq(clusters.get(2), "\u{1F1E6}\u{1F1F9}")).toBe(true);
-    expect(bytesEq(clusters.get(3), "!")).toBe(true);
+    expect(bytesEq(clusters.at(0), "A\u{0301}")).toBe(true);
+    expect(bytesEq(clusters.at(1), "\u{270B}\u{1F3FD}")).toBe(true);
+    expect(bytesEq(clusters.at(2), "\u{1F1E6}\u{1F1F9}")).toBe(true);
+    expect(bytesEq(clusters.at(3), "!")).toBe(true);
 
     // CRLF stays together as a single cluster
     expect(countGraphemes("a\r\nb") == 3).toBe(true);

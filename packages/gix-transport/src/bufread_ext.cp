@@ -241,11 +241,9 @@ pub fn SetServiceResponse(comptime R: type): type {
         /// Free owned capability data and reset any ref reader.
         pub fn deinit(*_, alloc: std.mem.Allocator) {
             _.capabilities.deinit(alloc);
-            if (r := &_.refs) {
-                if (reader := r.*) {
-                    let mutable_reader = reader;
-                    mutable_reader.deinit();
-                }
+            if (reader := _.refs) {
+                let mutable_reader = reader;
+                mutable_reader.deinit();
                 _.refs = null;
             }
         }
@@ -301,19 +299,18 @@ pub fn RequestWriter(comptime W: type, comptime R: type): type {
 
         /// Write an explicit `MessageKind` packet line (`Flush`, `Delimiter`, `ResponseEnd`, or `Text`).
         pub fn writeMessage(*_, message: MessageKind): PacketLineError!void {
-            const inner = _.writer.innerMut();
             switch (message) {
                 .Flush => {
-                    * = try writePacketLine(W, PacketLineRef.flush(), inner);
+                    * = try _.writer.writeFlush();
                 },
                 .Delimiter => {
-                    * = try writePacketLine(W, PacketLineRef.delimiter(), inner);
+                    * = try _.writer.writeDelim();
                 },
                 .ResponseEnd => {
-                    * = try writePacketLine(W, PacketLineRef.responseEnd(), inner);
+                    * = try _.writer.writeResponseEnd();
                 },
                 .Text => |t| {
-                    * = try writeText(W, TextRef.init(t), inner);
+                    * = try _.writer.writeLine(PacketLineRef { .Data = t });
                 },
             }
         }

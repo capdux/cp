@@ -373,7 +373,7 @@ pub struct RepositoryMonitor {
             debounce_ms: opts.debounce_ms,
             watch_worktree: opts.watch_worktree,
             watch_all_worktrees: opts.watch_all_worktrees,
-            ignore_case: opts.ignore_case or repo.fs_caps.ignore_case,
+            ignore_case: opts.ignore_case or repo.config.ignore_case,
             max_worktree_paths: opts.max_worktree_paths,
         };
         const inv = buildWatchInventory(repo.allocator, &layout, eff_opts.watch_worktree, eff_opts.ignore_case);

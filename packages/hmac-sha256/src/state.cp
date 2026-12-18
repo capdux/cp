@@ -82,7 +82,7 @@ pub struct BlockState {
     pub fn compressBlock(*_, block: []const u8) {
         let w: [64]u32 = undefined;
         for (i of 0..16) {
-            w[i] = loadBe(block, i * 4);
+            w[i] = loadBe(block, @as(usize, @intCast(i)) * 4);
         }
         for (i of 16..64) {
             w[i] = shaSmallSigma1(w[i - 2]) +% w[i - 7] +% shaSmallSigma0(w[i - 15]) +% w[i - 16];
@@ -133,7 +133,7 @@ pub struct BlockState {
     /// Serializes the 8 state words in big-endian byte order into `out`.
     pub fn store(out: *[32]u8) {
         for (i of 0..8) {
-            storeBe(out[0..32], i * 4, _.h[i]);
+            storeBe(out[0..32], @as(usize, @intCast(i)) * 4, _.h[i]);
         }
     }
 }

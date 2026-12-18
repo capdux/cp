@@ -231,37 +231,57 @@ pub struct ColoredLevelConfig {
 
     /// Override the `Level.err` color (default: `Color.red`).
     pub fn withError(c: Color): ColoredLevelConfig {
-        let next = _.*;
-        next.err_color = c;
-        return next;
+        return ColoredLevelConfig {
+            err_color: c,
+            warn_color: _.warn_color,
+            info_color: _.info_color,
+            debug_color: _.debug_color,
+            trace_color: _.trace_color,
+        };
     }
 
     /// Override the `Level.warn` color (default: `Color.yellow`).
     pub fn withWarn(c: Color): ColoredLevelConfig {
-        let next = _.*;
-        next.warn_color = c;
-        return next;
+        return ColoredLevelConfig {
+            err_color: _.err_color,
+            warn_color: c,
+            info_color: _.info_color,
+            debug_color: _.debug_color,
+            trace_color: _.trace_color,
+        };
     }
 
     /// Override the `Level.info` color (default: `Color.white`).
     pub fn withInfo(c: Color): ColoredLevelConfig {
-        let next = _.*;
-        next.info_color = c;
-        return next;
+        return ColoredLevelConfig {
+            err_color: _.err_color,
+            warn_color: _.warn_color,
+            info_color: c,
+            debug_color: _.debug_color,
+            trace_color: _.trace_color,
+        };
     }
 
     /// Override the `Level.debug` color (default: `Color.white`).
     pub fn withDebug(c: Color): ColoredLevelConfig {
-        let next = _.*;
-        next.debug_color = c;
-        return next;
+        return ColoredLevelConfig {
+            err_color: _.err_color,
+            warn_color: _.warn_color,
+            info_color: _.info_color,
+            debug_color: c,
+            trace_color: _.trace_color,
+        };
     }
 
     /// Override the `Level.trace` color (default: `Color.white`).
     pub fn withTrace(c: Color): ColoredLevelConfig {
-        let next = _.*;
-        next.trace_color = c;
-        return next;
+        return ColoredLevelConfig {
+            err_color: _.err_color,
+            warn_color: _.warn_color,
+            info_color: _.info_color,
+            debug_color: _.debug_color,
+            trace_color: c,
+        };
     }
 
     /// Retrieve the configured `Color` for `level`.

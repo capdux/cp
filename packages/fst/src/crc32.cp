@@ -5,6 +5,7 @@ const CRC32C_POLY: u32 = 0x82F63B78;
 const SNAPPY_MASK_DELTA: u32 = 0xA282EAD8;
 
 fn makeCrc32cTable(): [256]u32 {
+    @setEvalBranchQuota(20000);
     let table: [256]u32 = undefined;
     for (i of 0..256) {
         let crc: u32 = @intCast(i);

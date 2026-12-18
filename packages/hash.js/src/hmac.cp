@@ -120,8 +120,10 @@ pub const Hmac = struct {
             let kh = AnyHasher.init(alg);
             kh.update(key);
             const klen = kh.finalize(key_block[0..out_sz]);
-            for (i of klen..blk) {
+            let i: usize = klen;
+            while (i < blk) {
                 key_block[i] = 0;
+                i += 1;
             }
         } else {
             @memcpy(key_block[0..key.len], key);

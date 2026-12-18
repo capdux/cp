@@ -1,6 +1,6 @@
 // cap/test/testPkgGixUtils.cp — Tests for gix-utils package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     gitIsSpace,
     FastRng,
@@ -124,7 +124,7 @@ test("gix-utils: interrupt, pipe, chunks, progress, cache, and str precompose", 
     const rres = rdr.read(&tmp);
     expect(rres.isOk() and rres.count == 4).toBe(true);
 
-    let out_vec: Vec<u8> = Vec.new();
+    let out_vec: CpVec<u8> = CpVec<u8>.new();
     defer out_vec.deinit();
     let wr = InterruptWriter.new(&out_vec, &flag);
     expect(wr.write("ok").count == 2).toBe(true);

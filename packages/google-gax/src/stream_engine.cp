@@ -10,7 +10,7 @@ import { StreamType, StreamState, StreamArrayParser } from "./streaming.cp";
 import { GrpcFrameStreamDecoder, encodeGrpcFrame } from "./grpc_framing.cp";
 
 /// Server-streaming session with automatic reconnect & resume token tracking.
-pub class ServerStreamSession {
+pub struct ServerStreamSession {
     pub state: StreamState;
     pub resumeToken: string;
     pub messagesReceived: u64;
@@ -71,7 +71,7 @@ pub class ServerStreamSession {
 }
 
 /// Client-streaming session with flow-control credit window and wire frame batching.
-pub class ClientStreamSession {
+pub struct ClientStreamSession {
     pub state: StreamState;
     pub maxPendingFrames: usize;
     pub encodedFrames: std.ArrayListUnmanaged([]u8);
@@ -82,7 +82,7 @@ pub class ClientStreamSession {
         return ClientStreamSession{
             state: StreamState.Open,
             maxPendingFrames: if (maxPendingFrames > 0) maxPendingFrames else 64,
-            encodedFrames: .{},
+            encodedFrames: .empty,
             totalBytesQueued: 0,
             totalFramesSent: 0,
         };
@@ -121,7 +121,7 @@ pub class ClientStreamSession {
 }
 
 /// Full-duplex bidirectional streaming session (`StreamType.BidiStreaming`).
-pub class BidiStreamSession {
+pub struct BidiStreamSession {
     pub clientSide: ClientStreamSession;
     pub serverSide: ServerStreamSession;
 
@@ -151,7 +151,7 @@ pub class BidiStreamSession {
 }
 
 /// Incremental HTTP/1.1 Transfer-Encoding: chunked decoder feeding `StreamArrayParser` (REST streaming fallback).
-pub class RestChunkedArrayStream {
+pub struct RestChunkedArrayStream {
     pub arrayParser: StreamArrayParser;
     pub totalDecodedBytes: u64;
     pub done: bool;
@@ -171,7 +171,7 @@ pub class RestChunkedArrayStream {
     /// Decode a complete or partial HTTP/1.1 chunked body (`<hex>\r\n<bytes>\r\n...0\r\n\r\n`)
     /// and extract all completed JSON objects from the streamed array.
     pub fn feedChunkedBody(*_, alloc: std.mem.Allocator, raw: []const u8): std.ArrayListUnmanaged([]u8)! {
-        let allObjs: std.ArrayListUnmanaged([]u8) = .{};
+        let allObjs: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
             let k: usize = 0;
             while (k < allObjs.items.len) {

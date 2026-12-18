@@ -32,7 +32,7 @@ pub fn isFiniteEnum(comptime K: type): bool {
     if (K == bool or K == u8) return true;
     const info = @typeInfo(K);
     return switch (info) {
-        .@"enum" => |e| e.is_exhaustive,
+        .@"enum" => |e| e.mode == .exhaustive,
         else => false,
     };
 }
@@ -44,10 +44,10 @@ pub fn enumLen(comptime K: type): usize {
     const info = @typeInfo(K);
     switch (info) {
         .@"enum" => |e| {
-            if (!e.is_exhaustive) {
+            if (e.mode != .exhaustive) {
                 @compileError("enum-map: non-exhaustive enums cannot be used as EnumMap keys");
             }
-            return e.fields.len;
+            return e.field_names.len;
         },
         else => @compileError("enum-map: key type must be an exhaustive enum, bool, or u8"),
     }
@@ -67,7 +67,8 @@ pub fn intoUsize(comptime K: type, key: K): usize {
     if (K == u8) {
         return @as(usize, key);
     }
-    return std.enums.EnumIndexer(K).indexOf(key);
+    const idx_fn = std.enums.EnumIndexer(K).indexOf;
+    return idx_fn(key);
 }
 
 /// Converts a compact `0..enumLen(K)` index back into its `K` enum variant.

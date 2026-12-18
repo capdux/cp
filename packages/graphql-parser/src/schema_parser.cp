@@ -38,12 +38,12 @@ import {
 } from "./schema_ast.cp";
 
 /// Parses a GraphQL Schema Definition Language (SDL) document with default recursion limit (50).
-pub fn parseSchema(allocator: std.mem.Allocator, src: []const u8): ParseError!SchemaDocument {
+pub fn parseSchema(allocator: std.mem.Allocator, src: []const u8): !SchemaDocument {
     return parseSchemaWithLimit(allocator, src, 50);
 }
 
 /// Parses a GraphQL SDL document with an explicit recursion limit.
-pub fn parseSchemaWithLimit(allocator: std.mem.Allocator, src: []const u8, recursion_limit: usize): ParseError!SchemaDocument {
+pub fn parseSchemaWithLimit(allocator: std.mem.Allocator, src: []const u8, recursion_limit: usize): !SchemaDocument {
     let arena = allocator.create(std.heap.ArenaAllocator) catch return ParseError.OutOfMemory;
     arena.* = std.heap.ArenaAllocator.init(allocator);
     errdefer {
@@ -68,7 +68,7 @@ pub fn parseSchemaWithLimit(allocator: std.mem.Allocator, src: []const u8, recur
     };
 }
 
-fn parseSchemaItem(aa: std.mem.Allocator, ts: *TokenStream): ParseError!SchemaDefinitionItem {
+fn parseSchemaItem(aa: std.mem.Allocator, ts: *TokenStream): !SchemaDefinitionItem {
     const desc = try parseOptionalDescription(aa, ts);
     const next_opt = ts.peek() catch |e| return mapTokenErr(e);
     const tok = next_opt orelse return ParseError.UnexpectedEof;
@@ -119,7 +119,7 @@ const RootOps = struct {
     subscription: ([]const u8)? = null,
 };
 
-fn parseRootOperationTypes(ts: *TokenStream): ParseError!RootOps {
+fn parseRootOperationTypes(ts: *TokenStream): !RootOps {
     * = ts.expectPunct("{") catch |e| return mapTokenErr(e);
     let ops = RootOps{};
     let count: usize = 0;
@@ -145,7 +145,7 @@ fn parseRootOperationTypes(ts: *TokenStream): ParseError!RootOps {
     return ops;
 }
 
-fn parseSchemaDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!SchemaDefinition {
+fn parseSchemaDefinition(aa: std.mem.Allocator, ts: *TokenStream): !SchemaDefinition {
     const kw = ts.expectKeyword("schema") catch |e| return mapTokenErr(e);
     const dirs = try parseDirectives(aa, ts, true);
     const ops = try parseRootOperationTypes(ts);
@@ -158,7 +158,7 @@ fn parseSchemaDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Sc
     };
 }
 
-fn parseScalarType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!ScalarType {
+fn parseScalarType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !ScalarType {
     const kw = ts.expectKeyword("scalar") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     const dirs = try parseDirectives(aa, ts, true);
@@ -170,7 +170,7 @@ fn parseScalarType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?)
     };
 }
 
-fn parseImplementsInterfaces(aa: std.mem.Allocator, ts: *TokenStream): ParseError![][]const u8 {
+fn parseImplementsInterfaces(aa: std.mem.Allocator, ts: *TokenStream): ![][]const u8 {
     if (!ts.eatName("implements")) return aa.alloc([]const u8, 0) catch return ParseError.OutOfMemory;
     * = ts.eatPunct("&");
     let list = std.ArrayList([]const u8).empty;
@@ -183,7 +183,7 @@ fn parseImplementsInterfaces(aa: std.mem.Allocator, ts: *TokenStream): ParseErro
     return list.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseInputValue(aa: std.mem.Allocator, ts: *TokenStream): ParseError!InputValue {
+fn parseInputValue(aa: std.mem.Allocator, ts: *TokenStream): !InputValue {
     const desc = try parseOptionalDescription(aa, ts);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     * = ts.expectPunct(":") catch |e| return mapTokenErr(e);
@@ -200,7 +200,7 @@ fn parseInputValue(aa: std.mem.Allocator, ts: *TokenStream): ParseError!InputVal
     };
 }
 
-fn parseArgumentsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]InputValue {
+fn parseArgumentsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ![]InputValue {
     if (!ts.eatPunct("(")) return aa.alloc(InputValue, 0) catch return ParseError.OutOfMemory;
     let args = std.ArrayList(InputValue).empty;
     while (!ts.eatPunct(")")) {
@@ -210,7 +210,7 @@ fn parseArgumentsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError
     return args.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseFieldsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]FieldDef {
+fn parseFieldsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ![]FieldDef {
     if (!ts.eatPunct("{")) return aa.alloc(FieldDef, 0) catch return ParseError.OutOfMemory;
     let fields = std.ArrayList(FieldDef).empty;
     while (!ts.eatPunct("}")) {
@@ -232,7 +232,7 @@ fn parseFieldsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]
     return fields.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseObjectType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!ObjectType {
+fn parseObjectType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !ObjectType {
     const kw = ts.expectKeyword("type") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     const ifaces = try parseImplementsInterfaces(aa, ts);
@@ -248,7 +248,7 @@ fn parseObjectType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?)
     };
 }
 
-fn parseInterfaceType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!InterfaceType {
+fn parseInterfaceType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !InterfaceType {
     const kw = ts.expectKeyword("interface") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     const ifaces = try parseImplementsInterfaces(aa, ts);
@@ -264,7 +264,7 @@ fn parseInterfaceType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8
     };
 }
 
-fn parseUnionMemberTypes(aa: std.mem.Allocator, ts: *TokenStream): ParseError![][]const u8 {
+fn parseUnionMemberTypes(aa: std.mem.Allocator, ts: *TokenStream): ![][]const u8 {
     if (!ts.eatPunct("=")) return aa.alloc([]const u8, 0) catch return ParseError.OutOfMemory;
     * = ts.eatPunct("|");
     let types = std.ArrayList([]const u8).empty;
@@ -277,7 +277,7 @@ fn parseUnionMemberTypes(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]
     return types.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseUnionType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!UnionType {
+fn parseUnionType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !UnionType {
     const kw = ts.expectKeyword("union") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     const dirs = try parseDirectives(aa, ts, true);
@@ -291,7 +291,7 @@ fn parseUnionType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?):
     };
 }
 
-fn parseEnumValuesDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]EnumValue {
+fn parseEnumValuesDefinition(aa: std.mem.Allocator, ts: *TokenStream): ![]EnumValue {
     if (!ts.eatPunct("{")) return aa.alloc(EnumValue, 0) catch return ParseError.OutOfMemory;
     let vals = std.ArrayList(EnumValue).empty;
     while (!ts.eatPunct("}")) {
@@ -314,7 +314,7 @@ fn parseEnumValuesDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseErro
     return vals.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseEnumType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!EnumType {
+fn parseEnumType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !EnumType {
     const kw = ts.expectKeyword("enum") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     const dirs = try parseDirectives(aa, ts, true);
@@ -328,7 +328,7 @@ fn parseEnumType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): 
     };
 }
 
-fn parseInputFieldsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]InputValue {
+fn parseInputFieldsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ![]InputValue {
     if (!ts.eatPunct("{")) return aa.alloc(InputValue, 0) catch return ParseError.OutOfMemory;
     let fields = std.ArrayList(InputValue).empty;
     while (!ts.eatPunct("}")) {
@@ -338,7 +338,7 @@ fn parseInputFieldsDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseErr
     return fields.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseInputObjectType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!InputObjectType {
+fn parseInputObjectType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !InputObjectType {
     const kw = ts.expectKeyword("input") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     const dirs = try parseDirectives(aa, ts, true);
@@ -352,7 +352,7 @@ fn parseInputObjectType(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const 
     };
 }
 
-fn parseDirectiveDefinition(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): ParseError!DirectiveDefinition {
+fn parseDirectiveDefinition(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]const u8)?): !DirectiveDefinition {
     const kw = ts.expectKeyword("directive") catch |e| return mapTokenErr(e);
     * = ts.expectPunct("@") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
@@ -383,7 +383,7 @@ fn parseDirectiveDefinition(aa: std.mem.Allocator, ts: *TokenStream, desc: ([]co
     };
 }
 
-fn parseTypeExtension(aa: std.mem.Allocator, ts: *TokenStream): ParseError!TypeExtension {
+fn parseTypeExtension(aa: std.mem.Allocator, ts: *TokenStream): !TypeExtension {
     const kw = ts.expectKeyword("extend") catch |e| return mapTokenErr(e);
     const next_opt = ts.peek() catch |e| return mapTokenErr(e);
     const tok = next_opt orelse return ParseError.UnexpectedEof;

@@ -1,6 +1,7 @@
 // packages/gix-config-value/src/path.cp — Git-config Path wrapper and %(prefix)/~/~user interpolation
 
 const std = @import("std");
+import { readFileSync } from "cap:fs";
 import { startsWith, findByte, strEq } from "cap:ascii";
 import { isValidUtf8 } from "cap:utf8";
 import { fromByteSlice } from "gix-path";
@@ -32,8 +33,8 @@ pub fn homeForUser(username: []const u8, alloc: std.mem.Allocator): ([]u8)? {
     if (username.len == 0) {
         return null;
     }
-    const content = std.fs.cwd().readFileAlloc(alloc, "/etc/passwd", 4 * 1024 * 1024) catch return null;
-    defer alloc.free(content);
+    const content = readFileSync("/etc/passwd");
+    if (content.len == 0) return null;
 
     let line_start: usize = 0;
     while (line_start < content.len) {
@@ -224,13 +225,14 @@ pub struct Path {
             return PathInterpolateResult { path: base_home };
         }
 
-        const validated = fromByteSlice(_.value);
-        if (validated.len == 0 && _.value.len != 0) {
+        let validated = fromByteSlice(_.value);
+        defer validated.deinit();
+        if (!validated.isOk()) {
             return PathInterpolateResult {
                 err: ConfigValueError.validation("Ill-formed UTF-8 in path", _.value),
             };
         }
-        const duped = alloc.dupe(u8, validated) catch {
+        const duped = alloc.dupe(u8, validated.bytes) catch {
             return PathInterpolateResult {
                 err: ConfigValueError.validation("out of memory", _.value),
             };

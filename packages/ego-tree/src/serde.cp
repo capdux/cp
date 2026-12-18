@@ -80,7 +80,7 @@ pub fn serializeTreeJson(
     allocator: std.mem.Allocator,
     tree: *const TreeT,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     try serializeNodeRef(T, NodeRefT, allocator, &out, tree.root());
     return try out.toOwnedSlice(allocator);
@@ -119,7 +119,7 @@ struct JsonCursor {
 
     pub fn parseStringAlloc(*_, allocator: std.mem.Allocator): SerdeError![]u8 {
         try _.expectByte('"');
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
@@ -204,7 +204,7 @@ fn parseNodeIntoTree(
     let has_children = false;
     let val: T = undefined;
     let my_id: NodeIdT? = null;
-    let child_ids: std.ArrayListUnmanaged(NodeIdT) = .{};
+    let child_ids: std.ArrayListUnmanaged(NodeIdT) = .empty;
     defer child_ids.deinit(allocator);
 
     cursor.skipWs();
@@ -225,10 +225,11 @@ fn parseNodeIntoTree(
             val = try parseScalar(T, cursor);
             has_value = true;
             if (parent_id == null) {
-                tree.rootMut().valuePtr().* = val;
+                let rm = tree.rootMut();
+                rm.valuePtr().* = val;
                 my_id = tree.root().id();
             } else {
-                const nid = (try tree.orphan(allocator, val)).id();
+                const nid = (tree.orphan(allocator, val) catch return SerdeError.OutOfMemory).id();
                 my_id = nid;
             }
         } else if (std.mem.eql(u8, key, "children")) {
@@ -291,7 +292,7 @@ pub fn deserializeTreeJson(
     json_str: []const u8,
 ): SerdeError!TreeT {
     let cursor = JsonCursor { src: json_str, pos: 0 };
-    let tree = try TreeT.new(allocator, std.mem.zeroes(T));
+    let tree = TreeT.new(allocator, std.mem.zeroes(T)) catch return SerdeError.OutOfMemory;
     errdefer tree.deinit(allocator);
     * = try parseNodeIntoTree(T, TreeT, NodeIdT, allocator, &cursor, &tree, null);
     cursor.skipWs();

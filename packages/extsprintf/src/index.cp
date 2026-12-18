@@ -37,17 +37,17 @@ fn matchNextSpecifier(fmt: []const u8): SpecMatch? {
         i += 1;
         while (i < fmt.len && fmt[i] >= '0' && fmt[i] <= '9') { i += 1; }
     }
-    while (i < fmt.len && isLengthMod(fmt[i])) { i += 1; }
+    while (i < fmt.len && isLengthMod(fmt[i]) && !(fmt[i] == 'j' && (i + 1 >= fmt.len || !isConversionChar(fmt[i + 1])))) { i += 1; }
     if (i >= fmt.len || !isConversionChar(fmt[i])) { return null; }
     return SpecMatch { prefix_end: pct_idx, spec_end: i + 1, flags_start: flags_start, flags_end: flags_end, width: width, has_precision: has_precision, conversion: fmt[i] };
 }
 
-pub fn formatError(allocator: std.mem.Allocator, fmtstr: []const u8, convposn: usize, curconv: []const u8, reason: []const u8): ![]u8 {
+pub fn formatError(allocator: std.mem.Allocator, fmtstr: []const u8, convposn: usize, curconv: []const u8, reason: []const u8): SprintfError![]u8 {
     return try std.fmt.allocPrint(allocator, "format string \"{s}\": conversion specifier \"{s}\" at character {d} {s}", .{ fmtstr, curconv, convposn, reason });
 }
 
 /// Pad `str` with `chr` to at least `width` bytes (right-padded if `left`, else left-padded).
-pub fn doPad(allocator: std.mem.Allocator, chr: u8, width: usize, left: bool, str: []const u8): ![]u8 {
+pub fn doPad(allocator: std.mem.Allocator, chr: u8, width: usize, left: bool, str: []const u8): SprintfError![]u8 {
     if (str.len >= width) { return try allocator.dupe(u8, str); }
     const pad_len = width - str.len;
     let out = try allocator.alloc(u8, width);
@@ -62,7 +62,7 @@ pub fn doPad(allocator: std.mem.Allocator, chr: u8, width: usize, left: bool, st
 }
 
 /// Dump long stack traces for exceptions having a `cause` chain.
-pub fn dumpException(allocator: std.mem.Allocator, ex: *const ExceptionInfo): ![]u8 {
+pub fn dumpException(allocator: std.mem.Allocator, ex: *const ExceptionInfo): SprintfError![]u8 {
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.appendSlice(allocator, "EXCEPTION: ");
@@ -78,7 +78,7 @@ pub fn dumpException(allocator: std.mem.Allocator, ex: *const ExceptionInfo): ![
     return try out.toOwnedSlice(allocator);
 }
 
-fn formatArg(allocator: std.mem.Allocator, arg: FormatArg, inspect: bool): ![]u8 {
+fn formatArg(allocator: std.mem.Allocator, arg: FormatArg, inspect: bool): SprintfError![]u8 {
     return switch (arg) {
         .str => |s| if (inspect) try std.fmt.allocPrint(allocator, "'{s}'", .{s}) else try allocator.dupe(u8, s),
         .int => |v| try std.fmt.allocPrint(allocator, "{d}", .{v}),
@@ -105,7 +105,7 @@ fn argToFloorInt(arg: FormatArg): i64 {
     };
 }
 
-fn argToHex(allocator: std.mem.Allocator, arg: FormatArg): ![]u8 {
+fn argToHex(allocator: std.mem.Allocator, arg: FormatArg): SprintfError![]u8 {
     return switch (arg) {
         .int => |v| if (v < 0) try std.fmt.allocPrint(allocator, "-{x}", .{@as(u64, @intCast(-v))}) else try std.fmt.allocPrint(allocator, "{x}", .{@as(u64, @intCast(v))}),
         .uint => |v| try std.fmt.allocPrint(allocator, "{x}", .{v}),
@@ -124,7 +124,7 @@ fn setErrMsg(allocator: std.mem.Allocator, err_msg_out: (*([]u8)?)?, ofmt: []con
     }
 }
 
-fn appendPadded(allocator: std.mem.Allocator, ret: *std.ArrayListUnmanaged(u8), pad: u8, width: usize, left: bool, raw: []const u8): !void {
+fn appendPadded(allocator: std.mem.Allocator, ret: *std.ArrayListUnmanaged(u8), pad: u8, width: usize, left: bool, raw: []const u8): SprintfError!void {
     const padded = try doPad(allocator, pad, width, left, raw);
     defer allocator.free(padded);
     let r = ret;

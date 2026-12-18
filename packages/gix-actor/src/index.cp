@@ -1,6 +1,6 @@
 // Source: crates.io/gix-actor@0.45.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 446 -> CP LOC: 534 (119.7%)
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub type SecondsSinceUnixEpoch = i64;
 pub type OffsetInSeconds = i32;
@@ -83,13 +83,13 @@ pub struct Time {
 
     pub fn toStr(time_buf: *TimeBuf) -> []const u8 {
         let off_neg = _.offset < 0;
-        let abs_off: i64 = if (off_neg) { -@as(i64, _.offset) } else { @as(i64, _.offset) };
-        let total_mins: i64 = @divTrunc(abs_off, 60);
+        let abs_off: u64 = @intCast(if (off_neg) { -@as(i64, _.offset) } else { @as(i64, _.offset) });
+        let total_mins: u64 = abs_off / 60;
         let sign_ch: u8 = if (off_neg) { '-' } else { '+' };
         let formatted = std.fmt.bufPrint(
             time_buf.buf[0..TIME_BUF_CAPACITY],
             "{d} {c}{d:0>2}{d:0>2}",
-            .{ _.seconds, sign_ch, @divTrunc(total_mins, 60), @rem(total_mins, 60) },
+            .{ _.seconds, sign_ch, total_mins / 60, total_mins % 60 },
         ) catch {
             time_buf.len = 0;
             return "";
@@ -173,7 +173,7 @@ pub struct IdentityRef {
         return IdentityRef{ name: trimWs(_.name), email: trimWs(_.email) };
     }
 
-    pub fn writeTo(out: *Vec<u8>) -> ActorError {
+    pub fn writeTo(out: *CpVec<u8>) -> ActorError {
         let v_name = validatedToken(_.name);
         if (!v_name.ok) { return v_name.err; }
         let v_email = validatedToken(_.email);
@@ -200,17 +200,17 @@ pub struct IdentityRef {
 }
 
 pub struct Identity {
-    pub name: Vec<u8>,
-    pub email: Vec<u8>,
+    pub name: CpVec<u8>,
+    pub email: CpVec<u8>,
 
     pub static fn default() -> Identity {
-        return Identity{ name: Vec<u8>.new(), email: Vec<u8>.new() };
+        return Identity{ name: CpVec<u8>.new(), email: CpVec<u8>.new() };
     }
 
     pub static fn new(name: []const u8, email: []const u8) -> Identity {
-        let mut_name = Vec<u8>.new();
+        let mut_name = CpVec<u8>.new();
         appendBytes(&mut_name, name);
-        let mut_email = Vec<u8>.new();
+        let mut_email = CpVec<u8>.new();
         appendBytes(&mut_email, email);
         return Identity{ name: mut_name, email: mut_email };
     }
@@ -236,7 +236,7 @@ pub struct Identity {
         return IdentityRef{ name: _.name.asSlice(), email: _.email.asSlice() };
     }
 
-    pub fn writeTo(out: *Vec<u8>) -> ActorError {
+    pub fn writeTo(out: *CpVec<u8>) -> ActorError {
         return _.toRef().writeTo(out);
     }
 
@@ -303,7 +303,7 @@ pub struct SignatureRef {
         return Time.parse(_.time);
     }
 
-    pub fn writeTo(out: *Vec<u8>) -> ActorError {
+    pub fn writeTo(out: *CpVec<u8>) -> ActorError {
         let v_name = validatedToken(_.name);
         if (!v_name.ok) { return v_name.err; }
         let v_email = validatedToken(_.email);
@@ -337,18 +337,18 @@ pub struct SignatureRef {
 }
 
 pub struct Signature {
-    pub name: Vec<u8>,
-    pub email: Vec<u8>,
+    pub name: CpVec<u8>,
+    pub email: CpVec<u8>,
     pub time: Time,
 
     pub static fn default() -> Signature {
-        return Signature{ name: Vec<u8>.new(), email: Vec<u8>.new(), time: Time.default() };
+        return Signature{ name: CpVec<u8>.new(), email: CpVec<u8>.new(), time: Time.default() };
     }
 
     pub static fn new(name: []const u8, email: []const u8, time: Time) -> Signature {
-        let mut_name = Vec<u8>.new();
+        let mut_name = CpVec<u8>.new();
         appendBytes(&mut_name, name);
-        let mut_email = Vec<u8>.new();
+        let mut_email = CpVec<u8>.new();
         appendBytes(&mut_email, email);
         return Signature{ name: mut_name, email: mut_email, time: time };
     }
@@ -378,7 +378,7 @@ pub struct Signature {
         return IdentityRef{ name: _.name.asSlice(), email: _.email.asSlice() };
     }
 
-    pub fn writeTo(out: *Vec<u8>) -> ActorError {
+    pub fn writeTo(out: *CpVec<u8>) -> ActorError {
         let mut_buf = TimeBuf.default();
         return _.toRef(&mut_buf).writeTo(out);
     }
@@ -488,7 +488,7 @@ pub fn decode(input: *[]const u8) -> SignatureRefResult {
     };
 }
 
-fn appendBytes(dst: *Vec<u8>, src: []const u8) {
+fn appendBytes(dst: *CpVec<u8>, src: []const u8) {
     let mut_i: usize = 0;
     while (mut_i < src.len) {
         dst.push(src[mut_i]);
@@ -517,7 +517,7 @@ fn parseRawTime(raw: []const u8) -> TimeResult {
     let secs = std.fmt.parseInt(i64, s[0..sp], 10) catch {
         return TimeResult.failure(ActorError.make(ActorErrorKind.InvalidTimestamp, "Invalid unix seconds", raw));
     };
-    let tz_str = std.mem.trimLeft(u8, s[sp..s.len], " \t");
+    let tz_str = std.mem.trimStart(u8, s[sp..s.len], " \t");
     if (tz_str.len < 5) {
         return TimeResult.failure(ActorError.make(ActorErrorKind.InvalidTimestamp, "Invalid timezone offset", raw));
     }

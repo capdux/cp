@@ -13,12 +13,12 @@ export enum RevwalkError {
 }
 
 export fn Commit(comptime T: type): type;
-export union TimestampResult {
+export union(enum) TimestampResult {
     ok: SecondsSinceUnixEpoch,
     err: RevwalkError,
 }
 
-export union CorrectedDateResult {
+export union(enum) CorrectedDateResult {
     ok: u64?,
     err: RevwalkError,
 }
@@ -28,12 +28,12 @@ export class GenerationAndTimestamp {
     commit_time: SecondsSinceUnixEpoch,
 }
 
-export union GenerationAndTimestampResult {
+export union(enum) GenerationAndTimestampResult {
     ok: GenerationAndTimestamp,
     err: RevwalkError,
 }
 
-export union ParentIdResult {
+export union(enum) ParentIdResult {
     ok: ObjectId,
     err: RevwalkError,
 }
@@ -43,7 +43,7 @@ export class CacheEntry {
     pos: CommitGraphPosition,
 }
 
-export union LazyBacking {
+export union(enum) LazyBacking {
     raw_bytes: &[]u8,
     commit_graph: CacheEntry,
 }
@@ -60,7 +60,7 @@ export class GraphParentsIter {
     inner: CommitGraphParents,
 }
 
-export union ParentsBacking {
+export union(enum) ParentsBacking {
     raw: RawParentsIter,
     graph: GraphParentsIter,
 }
@@ -106,12 +106,12 @@ export class ObjectIdContext {
 }
 
 export fn IdMap(comptime T: type): type;
-export union TryLookupResult {
+export union(enum) TryLookupResult {
     ok: LazyCommit?,
     err: RevwalkError,
 }
 
-export union LookupResult {
+export union(enum) LookupResult {
     ok: LazyCommit,
     err: RevwalkError,
 }

@@ -1,5 +1,5 @@
 // Core RLP types, constants, buffer cursor, and decode error definitions.
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub const EMPTY_STRING_CODE: u8 = 0x80;
 pub const EMPTY_LIST_CODE: u8 = 0xC0;
@@ -37,10 +37,10 @@ pub struct Header {
 }
 
 pub struct BufMut {
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
 
     pub static fn create(): BufMut {
-        return BufMut { data: Vec.new() };
+        return BufMut { data: CpVec<u8>.new() };
     }
 
     pub fn putU8(*_, byte: u8) {

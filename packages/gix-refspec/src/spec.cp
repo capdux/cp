@@ -1,5 +1,5 @@
 // `RefSpecRef` and owned `RefSpec` types, accessors, prefix expansion, and instruction conversion.
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     ByteBuf, Operation, Mode, PushInstruction, FetchInstruction, Instruction,
     appendBytes, cloneBytes, bytesEq, bytesStartsWith, findByte, isFullObjectHash,
@@ -7,10 +7,10 @@ import {
 
 const PARTIAL_BASES: [6][]const u8 = ["", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/", "refs/remotes/"];
 
-pub fn expandPartialNameCandidates(name: []const u8, out: *Vec<ByteBuf>) {
+pub fn expandPartialNameCandidates(name: []const u8, out: *CpVec<ByteBuf>) {
     let i: usize = 0;
     while (i < 6) {
-        let buf: Vec<u8> = Vec.new();
+        let buf: CpVec<u8> = CpVec<u8>.new();
         appendBytes(&buf, PARTIAL_BASES[i]);
         appendBytes(&buf, name);
         if (i == 5) appendBytes(&buf, "/HEAD");
@@ -20,7 +20,7 @@ pub fn expandPartialNameCandidates(name: []const u8, out: *Vec<ByteBuf>) {
 }
 
 pub fn matchesPartialName(partial: []const u8, fullRefName: []const u8): bool {
-    let buf: Vec<u8> = Vec.new();
+    let buf: CpVec<u8> = CpVec<u8>.new();
     defer buf.deinit();
     let i: usize = 0;
     while (i < 6) {
@@ -38,9 +38,9 @@ pub struct RefSpec {
     pub mode: Mode;
     pub op: Operation;
     pub has_src: bool;
-    pub src: Vec<u8>;
+    pub src: CpVec<u8>;
     pub has_dst: bool;
-    pub dst: Vec<u8>;
+    pub dst: CpVec<u8>;
 
     pub fn toRef(): RefSpecRef {
         return RefSpecRef {
@@ -92,7 +92,7 @@ pub struct RefSpecRef {
         return null;
     }
 
-    pub fn expandPrefixes(out: *Vec<ByteBuf>) {
+    pub fn expandPrefixes(out: *CpVec<ByteBuf>) {
         if (_.mode == Mode.Negative) return;
         if (pref := _.prefix()) {
             out.push(cloneBytes(pref));
@@ -109,7 +109,7 @@ pub struct RefSpecRef {
         }
     }
 
-    pub fn expand_prefixes(out: *Vec<ByteBuf>) { _.expandPrefixes(out); }
+    pub fn expand_prefixes(out: *CpVec<ByteBuf>) { _.expandPrefixes(out); }
 
     pub fn instruction(): Instruction {
         if (_.op == Operation.Fetch) {
@@ -130,16 +130,16 @@ pub struct RefSpecRef {
         return Instruction.fromPush(PushInstruction.allMatchingBranches(allowNff));
     }
 
-    pub fn writeTo(out: *Vec<u8>) { _.instruction().writeTo(out); }
-    pub fn toBString(): Vec<u8> { return _.instruction().toBString(); }
-    pub fn to_bstring(): Vec<u8> { return _.toBString(); }
+    pub fn writeTo(out: *CpVec<u8>) { _.instruction().writeTo(out); }
+    pub fn toBString(): CpVec<u8> { return _.instruction().toBString(); }
+    pub fn to_bstring(): CpVec<u8> { return _.toBString(); }
 
     pub fn toOwned(): RefSpec {
         let hasSrc = false;
-        let srcVec: Vec<u8> = Vec.new();
+        let srcVec: CpVec<u8> = CpVec<u8>.new();
         if (s := _.src) { hasSrc = true; appendBytes(&srcVec, s); }
         let hasDst = false;
-        let dstVec: Vec<u8> = Vec.new();
+        let dstVec: CpVec<u8> = CpVec<u8>.new();
         if (d := _.dst) { hasDst = true; appendBytes(&dstVec, d); }
         return RefSpec { mode: _.mode, op: _.op, has_src: hasSrc, src: srcVec, has_dst: hasDst, dst: dstVec };
     }

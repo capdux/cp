@@ -69,7 +69,7 @@ pub struct CompiledConverter {
         };
         try walkChildren(&ctx, bases.items, &builder);
 
-        let raw_out = try builder.toString();
+        let raw_out = try builder.buildString();
         if (truncated && _.options.limits.ellipsis.len > 0) {
             const with_ellipsis = try std.fmt.allocPrint(alloc, "{s}{s}", .{ raw_out, _.options.limits.ellipsis });
             alloc.free(raw_out);

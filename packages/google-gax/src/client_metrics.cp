@@ -35,11 +35,11 @@ pub struct MethodMetrics {
 }
 
 /// Multi-method metrics collector for a Google Cloud client instance.
-pub class ClientMetricsRegistry {
+pub struct ClientMetricsRegistry {
     pub entries: std.ArrayListUnmanaged(MethodMetrics);
 
     pub static fn init(): ClientMetricsRegistry {
-        return ClientMetricsRegistry{ entries: .{} };
+        return ClientMetricsRegistry{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

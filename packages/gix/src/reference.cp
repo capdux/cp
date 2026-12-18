@@ -3,7 +3,8 @@
 // Ported from `src/reference/{mod,edits,iter,log,remote}.rs`.
 
 const std = @import("std");
-import { exists as fsExists, isDirectory as fsIsDirectory } from "cap:fs";
+import { exists as fsExists } from "cap:fs";
+import { fsIsDirectory } from "./types.cp";
 import { fsMkdir, fsReadFileSync, fsWriteFileSync, fsRemove } from "./types.cp";
 import { Kind as HashKind, ObjectId } from "gix-hash";
 import {
@@ -232,18 +233,18 @@ pub struct ReferenceLog {
 }
 
 pub fn parseReflogLine(line: []const u8) -> LogLine? {
-    const trimmed = std.mem.trimRight(u8, line, "\r\n");
+    const trimmed = std.mem.trimEnd(u8, line, "\r\n");
     if (trimmed.len == 0) return null;
     const sp1 = std.mem.indexOfScalar(u8, trimmed, ' ') orelse return null;
     const prev_dec = ObjectId.fromHex(trimmed[0..sp1]);
-    if (!prev_dec.isOk()) return null;
-    const prev_oid = prev_dec.id orelse return null;
+    if (!prev_dec.ok) return null;
+    const prev_oid = prev_dec.value;
 
     const rest1 = trimmed[sp1 + 1 ..];
     const sp2 = std.mem.indexOfScalar(u8, rest1, ' ') orelse return null;
     const new_dec = ObjectId.fromHex(rest1[0..sp2]);
-    if (!new_dec.isOk()) return null;
-    const new_oid = new_dec.id orelse return null;
+    if (!new_dec.ok) return null;
+    const new_oid = new_dec.value;
 
     const rest2 = rest1[sp2 + 1 ..];
     let sig_part = rest2;
@@ -326,8 +327,8 @@ pub fn parseLooseRefContent(allocator: std.mem.Allocator, content: []const u8) -
         return Target.symbolic(allocator, sym);
     }
     const decoded = ObjectId.fromHex(trimmed);
-    if (decoded.isOk()) {
-        if (oid := decoded.id) return Target.object(oid);
+    if (decoded.ok) {
+        return Target.object(decoded.value);
     }
     return null;
 }
@@ -358,7 +359,7 @@ pub fn findInPackedRefs(repo: *const Repository, full_name: []const u8) -> RawRe
         if (line[0] == '^') {
             if (matched_oid != null) {
                 const pdec = ObjectId.fromHex(line[1..]);
-                if (pdec.isOk()) peeled_oid = pdec.id;
+                if (pdec.ok) peeled_oid = pdec.value;
                 break;
             }
             continue;
@@ -369,8 +370,8 @@ pub fn findInPackedRefs(repo: *const Repository, full_name: []const u8) -> RawRe
         const ref_name = line[sp + 1 ..];
         if (eqBytes(ref_name, full_name)) {
             const decoded = ObjectId.fromHex(line[0..sp]);
-            if (decoded.isOk()) {
-                matched_oid = decoded.id;
+            if (decoded.ok) {
+                matched_oid = decoded.value;
             }
         }
     }
@@ -695,6 +696,10 @@ pub struct ReferenceEdit {
         };
     }
 
+    pub static fn updateDirect(name: []const u8, new_id: ObjectId, expected: PreviousValue, log_msg: []const u8) -> ReferenceEdit {
+        return ReferenceEdit.updateObject(name, new_id, expected, log_msg);
+    }
+
     pub static fn updateSymbolic(name: []const u8, target_ref: []const u8, expected: PreviousValue, log_msg: []const u8) -> ReferenceEdit {
         return ReferenceEdit{
             name: name,
@@ -949,16 +954,15 @@ pub struct ReferencesPlatform {
                         }
                         if (seen) continue;
                         const decoded = ObjectId.fromHex(line[0..sp]);
-                        if (decoded.isOk()) {
-                            if (oid := decoded.id) {
-                                const nd = dupBytes(alloc, rname) orelse continue;
-                                * = out.refs.append(alloc, Reference{
-                                    full_name: nd,
-                                    target: Target.object(oid),
-                                    peeled: null,
-                                    repo: _.repo,
-                                });
-                            }
+                        if (decoded.ok) {
+                            const oid = decoded.value;
+                            const nd = dupBytes(alloc, rname) orelse continue;
+                            * = out.refs.append(alloc, Reference{
+                                full_name: nd,
+                                target: Target.object(oid),
+                                peeled: null,
+                                repo: _.repo,
+                            });
                         }
                     }
                 }

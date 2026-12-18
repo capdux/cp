@@ -2,7 +2,7 @@
 // 1:1 port of `gix-hash/src/change_id.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Kind,
     Ordering,
@@ -52,16 +52,16 @@ pub struct ReverseHexDisplay {
     }
 
     /// Appends the reverse-hex text to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         let tmp = Kind.hexBuf();
         const encoded = encodeReverseHex(_.inner.asSlice(), &tmp);
         const n = if (_.hex_len < encoded.len) _.hex_len else encoded.len;
         appendBytes(out, encoded[0..n]);
     }
 
-    /// Returns a newly allocated `Vec<u8>` containing the reverse-hex text.
-    pub fn toVec(): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    /// Returns a newly allocated `CpVec<u8>` containing the reverse-hex text.
+    pub fn toVec(): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         _.formatDisplay(&out);
         return out;
     }
@@ -187,7 +187,7 @@ pub struct ChangeId {
     }
 
     /// Writes Display representation (full reverse-hex) to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         _.toReverseHex().formatDisplay(out);
     }
 }

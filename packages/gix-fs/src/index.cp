@@ -62,7 +62,9 @@ export {
 
 /// Return the current working directory, optionally precomposing Unicode (`gix_fs::current_dir`).
 pub fn currentDir(alloc: std.mem.Allocator, precompose_unicode: bool): ([]const u8)? {
-    const cwd = std.process.getCwdAlloc(alloc) catch return null;
+    let buf: [4096]u8 = undefined;
+    if (std.c.getcwd(&buf, buf.len) == null) return null;
+    const cwd = alloc.dupe(u8, std.mem.sliceTo(&buf, 0)) catch return null;
     if (!precompose_unicode) return cwd;
     let pc = precomposePath(alloc, cwd);
     defer pc.deinit();

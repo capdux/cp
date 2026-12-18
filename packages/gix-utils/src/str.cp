@@ -1,7 +1,7 @@
 // packages/gix-utils/src/str.cp — Unicode precomposition/decomposition utilities (mirrors gix_utils::str)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Owned-or-borrowed string result for zero-allocation fast paths.
 pub struct CowStr {
@@ -102,7 +102,7 @@ fn decomposeCodepoint(cp: u21): DecompPair? {
     };
 }
 
-fn pushCodepoint(out: *Vec<u8>, cp: u21) {
+fn pushCodepoint(out: *CpVec<u8>, cp: u21) {
     let buf: [4]u8 = undefined;
     const n = std.unicode.utf8Encode(cp, &buf) catch return;
     for (i of 0..n) out.push(buf[i]);
@@ -113,13 +113,13 @@ pub fn precompose(alloc: std.mem.Allocator, s: string): CowStr {
     if (isAsciiStr(s)) return CowStr.borrowed(s);
     const view = std.unicode.Utf8View.init(s) catch return CowStr.borrowed(s);
     let it = view.iterator();
-    let cps: Vec<u21> = Vec.new();
+    let cps: CpVec<u21> = CpVec<u21>.new();
     defer cps.deinit();
     while (cp := it.nextCodepoint()) {
         if (cp > 0xFFFF) return CowStr.borrowed(s);
         cps.push(cp);
     }
-    let out_cps: Vec<u21> = Vec.new();
+    let out_cps: CpVec<u21> = CpVec<u21>.new();
     defer out_cps.deinit();
     let changed = false;
     for (i of 0..cps.len) {
@@ -135,7 +135,7 @@ pub fn precompose(alloc: std.mem.Allocator, s: string): CowStr {
         out_cps.push(cp);
     }
     if (!changed) return CowStr.borrowed(s);
-    let out_bytes: Vec<u8> = Vec.new();
+    let out_bytes: CpVec<u8> = CpVec<u8>.new();
     defer out_bytes.deinit();
     for (i of 0..out_cps.len) pushCodepoint(&out_bytes, out_cps.get(i).?);
     const dup = alloc.dupe(u8, out_bytes.asSlice()) catch return CowStr.borrowed(s);
@@ -147,7 +147,7 @@ pub fn decompose(alloc: std.mem.Allocator, s: string): CowStr {
     if (isAsciiStr(s)) return CowStr.borrowed(s);
     const view = std.unicode.Utf8View.init(s) catch return CowStr.borrowed(s);
     let it = view.iterator();
-    let out_bytes: Vec<u8> = Vec.new();
+    let out_bytes: CpVec<u8> = CpVec<u8>.new();
     defer out_bytes.deinit();
     let changed = false;
     while (cp := it.nextCodepoint()) {
@@ -168,7 +168,7 @@ pub fn decompose(alloc: std.mem.Allocator, s: string): CowStr {
 /// component does not block precomposition of other components.
 pub fn precomposePath(alloc: std.mem.Allocator, path: string): CowStr {
     if (isAsciiStr(path)) return CowStr.borrowed(path);
-    let out_bytes: Vec<u8> = Vec.new();
+    let out_bytes: CpVec<u8> = CpVec<u8>.new();
     defer out_bytes.deinit();
     let changed = false;
     let start: usize = 0;

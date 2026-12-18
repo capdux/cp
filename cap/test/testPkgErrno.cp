@@ -12,7 +12,7 @@ import {
     lookup,
     createError,
     createFilesystemError,
-} from "errno";
+} from "../../packages/errno/src/index.cp";
 
 test("errno: table size and exact lookups by errno and code", () => {
     expect(all.len).toBe(60);

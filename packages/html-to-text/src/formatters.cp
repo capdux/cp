@@ -110,7 +110,7 @@ fn formatBlock(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, fo
 }
 
 fn renderOpenTag(alloc: std.mem.Allocator, elem: *const DomNode): ([]u8) ! HtmlToTextError {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.append(alloc, '<');
     try out.appendSlice(alloc, elem.name);
@@ -169,7 +169,7 @@ fn serializeHtml(alloc: std.mem.Allocator, node: *const DomNode, out: *std.Array
 }
 
 fn formatInlineHtml(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder): void ! HtmlToTextError {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(ctx.alloc);
     try serializeHtml(ctx.alloc, elem, &out);
     try builder.addLiteral(out.items);
@@ -277,7 +277,7 @@ fn formatAnchor(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, f
     if (fopts.no_anchor_url && trimmed[0] == '#') return;
     if (std.mem.startsWith(u8, trimmed, "mailto:")) {
         const addr = trimmed[7..];
-        let child_txt: std.ArrayListUnmanaged(u8) = .{};
+        let child_txt: std.ArrayListUnmanaged(u8) = .empty;
         defer child_txt.deinit(ctx.alloc);
         try extractPlainText(ctx.alloc, elem, &child_txt);
         const clean_txt = std.mem.trim(u8, child_txt.items, " \t\r\n");
@@ -292,7 +292,7 @@ fn formatAnchor(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, f
     const rewritten = try rewritePath(ctx.alloc, trimmed, fopts.base_url);
     defer ctx.alloc.free(rewritten);
 
-    let child_txt: std.ArrayListUnmanaged(u8) = .{};
+    let child_txt: std.ArrayListUnmanaged(u8) = .empty;
     defer child_txt.deinit(ctx.alloc);
     try extractPlainText(ctx.alloc, elem, &child_txt);
     const clean_txt = std.mem.trim(u8, child_txt.items, " \t\r\n");
@@ -366,9 +366,14 @@ fn formatOrderedList(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuild
     for (child of elem.children.items) {
         if (child.kind == DomNodeKind.element && eqlIgnoreCase(child.name, "li")) li_count += 1;
     }
-    const last_marker = try formatOrderedMarker(ctx.alloc, ol_type, start_idx + (if (li_count > 0) li_count - 1 else 0));
-    defer ctx.alloc.free(last_marker);
-    const max_pref = if (last_marker.len > 4) last_marker.len else 4;
+    let max_pref: usize = 4;
+    let m_idx: usize = 0;
+    while (m_idx < li_count) {
+        const m_str = try formatOrderedMarker(ctx.alloc, ol_type, start_idx + m_idx);
+        if (m_str.len > max_pref) max_pref = m_str.len;
+        ctx.alloc.free(m_str);
+        m_idx += 1;
+    }
 
     try builder.openList(ListOpenOpts {
         inter_row_line_breaks: 1,

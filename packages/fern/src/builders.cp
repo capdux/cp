@@ -302,8 +302,10 @@ pub struct Output {
 
     /// Override the line separator on this `Output` (fluent builder helper).
     pub fn withLineSep(sep: []const u8): Output {
-        let next = _.*;
-        next.line_sep = sep;
+        let next = Output {
+            kind: _.kind,
+            line_sep: sep,
+        };
         switch (next.kind) {
             .file_kind => |*f| f.line_sep = sep,
             .buffer_kind => |*b| b.line_sep = sep,

@@ -5,6 +5,7 @@ const std = @import("std");
 
 /// Builds the standard IEEE 802.3 CRC-32 lookup table (polynomial 0xEDB88320).
 fn makeCrc32Table(): [256]u32 {
+    @setEvalBranchQuota(10000);
     let table: [256]u32 = [0; 256];
     let i: u32 = 0;
     while (i < 256) {

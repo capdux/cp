@@ -1,7 +1,7 @@
 // gix-trace/src/printer.cp — Forest tree pretty-printer, FilteredPretty, and TestCapturePrinter.
 // Mirrors upstream `gix-trace/src/forest/printer/mod.rs` and `forest/printer/pretty.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Level, EventLevel } from "./level.cp";
 import { formatDurationNs, selfPercent } from "./cpu.cp";
 import { TreeArena, TreeNodeKind, NO_PARENT } from "./tree.cp";
@@ -74,8 +74,8 @@ pub struct PrettyConfig {
     }
 }
 
-/// Helper to append strings into a `Vec<u8>` output buffer.
-fn pushSlice(out: *Vec<u8>, s: []const u8) {
+/// Helper to append strings into a `CpVec<u8>` output buffer.
+fn pushSlice(out: *CpVec<u8>, s: []const u8) {
     for (i of 0..s.len) {
         out.push(s[i]);
     }
@@ -128,7 +128,7 @@ pub struct PrettyFormatter {
         return node.event.level.isEnabledUnder(_.config.max_event_level);
     }
 
-    fn writeIndent(out: *Vec<u8>, ancestors: []const bool, is_last: bool) {
+    fn writeIndent(out: *CpVec<u8>, ancestors: []const bool, is_last: bool) {
         for (i of 0..ancestors.len) {
             pushSlice(out, if (ancestors[i]) _.glyph(IndentKind.Space) else _.glyph(IndentKind.Pipe));
         }
@@ -143,10 +143,10 @@ pub struct PrettyFormatter {
     fn formatNode(
         arena: *const TreeArena,
         node_id: usize,
-        ancestors: *Vec<bool>,
+        ancestors: *CpVec<bool>,
         is_last: bool,
         depth: usize,
-        out: *Vec<u8>,
+        out: *CpVec<u8>,
     ) {
         if (_.config.max_depth > 0 && depth >= _.config.max_depth) return;
         if (!_.shouldIncludeNode(arena, node_id)) return;
@@ -261,9 +261,9 @@ pub struct PrettyFormatter {
         * = is_last;
     }
 
-    /// Format the entire `TreeArena` into a `Vec<u8>` buffer.
-    pub fn formatArena(arena: *const TreeArena, out: *Vec<u8>) {
-        let ancestors = Vec<bool>.init();
+    /// Format the entire `TreeArena` into a `CpVec<u8>` buffer.
+    pub fn formatArena(arena: *const TreeArena, out: *CpVec<u8>) {
+        let ancestors = CpVec<bool>.new();
         defer ancestors.deinit();
         const roots = arena.rootIds();
         for (i of 0..roots.len) {
@@ -282,7 +282,7 @@ pub struct FilteredPretty {
         };
     }
 
-    pub fn formatArena(arena: *const TreeArena, out: *Vec<u8>) {
+    pub fn formatArena(arena: *const TreeArena, out: *CpVec<u8>) {
         _.formatter.formatArena(arena, out);
     }
 }
@@ -290,13 +290,13 @@ pub struct FilteredPretty {
 /// Capturing printer for tests (`gix_trace::forest::TestCapturePrinter`).
 pub struct TestCapturePrinter {
     formatter: PrettyFormatter,
-    buffer: Vec<u8>,
+    buffer: CpVec<u8>,
     tree_count: usize = 0,
 
     pub static fn init(): TestCapturePrinter {
         return TestCapturePrinter {
             formatter: PrettyFormatter.withConfig(PrettyConfig.compactAscii()),
-            buffer: Vec<u8>.init(),
+            buffer: CpVec<u8>.new(),
             tree_count: 0,
         };
     }
@@ -304,7 +304,7 @@ pub struct TestCapturePrinter {
     pub static fn withConfig(cfg: PrettyConfig): TestCapturePrinter {
         return TestCapturePrinter {
             formatter: PrettyFormatter.withConfig(cfg),
-            buffer: Vec<u8>.init(),
+            buffer: CpVec<u8>.new(),
             tree_count: 0,
         };
     }
@@ -323,7 +323,7 @@ pub struct TestCapturePrinter {
     }
 
     pub fn clear(*_) {
-        _.buffer.clearRetainingCapacity();
+        _.buffer.clear();
         _.tree_count = 0;
     }
 }
@@ -354,7 +354,7 @@ pub struct StreamPrinter {
     }
 
     pub fn printArena(arena: *const TreeArena) {
-        let buf = Vec<u8>.init();
+        let buf = CpVec<u8>.new();
         defer buf.deinit();
         _.formatter.formatArena(arena, &buf);
         const bytes = buf.asSlice();

@@ -1,7 +1,7 @@
 // Minimal TIFF wrapper for CCITT Group 4 streams — 1:1 port of crates.io/fax@0.3.0 src/tiff.rs.
 const std = @import("std");
 
-union IfdValue {
+union(enum) IfdValue {
     Short: u16,
     Long: u32,
     Rational: struct { nom: u32, denom: u32 },
@@ -52,7 +52,8 @@ pub fn wrapTiff(alloc: std.mem.Allocator, data: []const u8, width: u32, height: 
     try out.ensureTotalCapacity(alloc, header_size + data.len);
 
     // Little-endian TIFF magic ("II", 42)
-    try out.appendSlice(alloc, &[4]u8{ 73, 73, 42, 0 });
+    const tiff_magic: [4]u8 = [73, 73, 42, 0];
+    try out.appendSlice(alloc, &tiff_magic);
     // IFD offset = 8
     try appendU32Le(alloc, &out, 8);
     // Number of IFD entries

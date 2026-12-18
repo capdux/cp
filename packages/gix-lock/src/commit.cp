@@ -52,14 +52,26 @@ pub struct CommitError {
 
 /// Atomically persist `lock_path` over `resource_path` via POSIX `rename(2)`.
 pub fn persistLockFile(lock_path: string, resource_path: string): CommitError {
-    std.posix.rename(lock_path, resource_path) catch (e) {
-        const k: CommitErrorKind = if (e == error.AccessDenied)
+    if (lock_path.len >= 4095 or resource_path.len >= 4095) {
+        return CommitError { kind: CommitErrorKind.IoError, lock_path: lock_path, resource_path: resource_path };
+    }
+    let zlock: [4096]u8 = undefined;
+    @memcpy(zlock[0..lock_path.len], lock_path);
+    zlock[lock_path.len] = 0;
+    let zres: [4096]u8 = undefined;
+    @memcpy(zres[0..resource_path.len], resource_path);
+    zres[resource_path.len] = 0;
+
+    const rc = std.c.rename(zlock[0..lock_path.len :0].ptr, zres[0..resource_path.len :0].ptr);
+    if (rc != 0) {
+        const e = std.posix.errno(rc);
+        const k: CommitErrorKind = if (e == .ACCES or e == .PERM)
             CommitErrorKind.PermissionDenied
-        else if (e == error.FileNotFound or e == error.NotDir)
+        else if (e == .NOENT or e == .NOTDIR)
             CommitErrorKind.NotFound
-        else if (e == error.IsDir)
+        else if (e == .ISDIR)
             CommitErrorKind.IsDirectory
-        else if (e == error.RenameAcrossMountPoints)
+        else if (e == .XDEV)
             CommitErrorKind.CrossDevice
         else
             CommitErrorKind.IoError;
@@ -68,7 +80,7 @@ pub fn persistLockFile(lock_path: string, resource_path: string): CommitError {
             lock_path: lock_path,
             resource_path: resource_path,
         };
-    };
+    }
     return CommitError {
         kind: CommitErrorKind.None,
         lock_path: lock_path,

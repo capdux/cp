@@ -34,14 +34,30 @@ pub struct FileOrSymlink {
     /// Read all remaining bytes from the opened file handle into an allocated buffer.
     pub fn readAll(alloc: std.mem.Allocator): ([]u8)? {
         if (_.kind != FileOrSymlinkKind.File or _.fd < 0) return null;
-        const f = std.fs.File { .handle = _.fd };
-        return f.readToEndAlloc(alloc, 64 * 1024 * 1024) catch null;
+        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let chunk: [4096]u8 = undefined;
+        while (true) {
+            const n = std.c.read(_.fd, &chunk, chunk.len);
+            if (n < 0) {
+                out.deinit(alloc);
+                return null;
+            }
+            if (n == 0) break;
+            out.appendSlice(alloc, chunk[0..@as(usize, @intCast(n))]) catch {
+                out.deinit(alloc);
+                return null;
+            };
+        }
+        return out.toOwnedSlice(alloc) catch {
+            out.deinit(alloc);
+            return null;
+        };
     }
 
     /// Close the underlying file descriptor if open.
     pub fn close(*_) {
         if (_.kind == FileOrSymlinkKind.File and _.fd >= 0) {
-            std.posix.close(_.fd);
+            * = std.c.close(_.fd);
             _.fd = -1;
         }
     }
@@ -51,7 +67,7 @@ pub struct FileOrSymlink {
 /// Returns `FileOrSymlinkKind.Symlink` for live or dangling symlinks, `File` for regular files,
 /// or `Err` for missing paths and other I/O errors.
 pub fn openReadOnlyNoFollow(alloc: std.mem.Allocator, path: string): FileOrSymlink {
-    const zpath = alloc.dupeZ(u8, path) catch return FileOrSymlink {
+    const zpath = alloc.dupeSentinel(u8, path, 0) catch return FileOrSymlink {
         kind: FileOrSymlinkKind.Err,
         err: FsErrorKind.Other,
     };
@@ -60,7 +76,7 @@ pub fn openReadOnlyNoFollow(alloc: std.mem.Allocator, path: string): FileOrSymli
     const rc = std.posix.system.open(
         zpath.ptr,
         .{ .ACCMODE = .RDONLY, .NOFOLLOW = true },
-        0,
+        @as(std.c.mode_t, 0),
     );
     if (rc < 0) {
         const kind = mapErrno(std.posix.errno(rc));

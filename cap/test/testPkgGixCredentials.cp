@@ -166,7 +166,7 @@ test("gix-credentials: Cascade multi-helper merge, quit handling, NextAction & r
     // Custom helper main dispatch
     let main_res = try runHelperMain(alloc, "get", "protocol=https\nhost=example.com\n\n", ContextOptions.default(), sampleMainHandler);
     defer main_res.deinit(alloc);
-    expectEqual(main_res.action, .get);
+    expectEqual(main_res.action, MainAction.get);
     expect(main_res.output != null).toBe(true);
     expect(std.mem.indexOf(u8, main_res.output.?, "username=bot\n") != null).toBe(true);
 });

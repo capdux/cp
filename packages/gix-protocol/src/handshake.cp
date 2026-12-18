@@ -404,7 +404,7 @@ pub fn parseV1RefLine(
     out_shallow: *std.ArrayListUnmanaged(ShallowUpdate),
     line: []const u8,
 ): ProtocolUnitResult {
-    const trimmed = std.mem.trimRight(u8, line, " \t\r\n");
+    const trimmed = std.mem.trimEnd(u8, line, " \t\r\n");
     const sp_opt = std.mem.indexOfScalar(u8, trimmed, ' ');
     if (sp_opt == null) {
         return ProtocolUnitResult.fail(ProtocolError.corruption(
@@ -539,7 +539,7 @@ pub struct ParseV2RefResult {
 /// Parse a single V2 `ls-refs` line: `<hex-hash|unborn> <path>[ (peeled|symref-target):<value>]*`.
 /// Mirrors `handshake::refs::shared::parse_v2`.
 pub fn parseV2RefLine(alloc: std.mem.Allocator, line: []const u8): ParseV2RefResult {
-    const trimmed = std.mem.trimRight(u8, line, " \t\r\n");
+    const trimmed = std.mem.trimEnd(u8, line, " \t\r\n");
     let it = std.mem.splitScalar(u8, trimmed, ' ');
 
     const hex_hash = it.next() ?? {
@@ -847,22 +847,18 @@ pub struct Handshake {
 
     /// Free all owned memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (r_list := &_.refs) {
-            if (list := r_list.*) {
-                let mut_list = list;
-                for (item of mut_list.items) {
-                    let mut_item = item;
-                    mut_item.deinit(alloc);
-                }
-                mut_list.deinit(alloc);
+        if (list := _.refs) {
+            let mut_list = list;
+            for (item of mut_list.items) {
+                let mut_item = item;
+                mut_item.deinit(alloc);
             }
+            mut_list.deinit(alloc);
             _.refs = null;
         }
-        if (s_list := &_.v1_shallow_updates) {
-            if (list := s_list.*) {
-                let mut_list = list;
-                mut_list.deinit(alloc);
-            }
+        if (list := _.v1_shallow_updates) {
+            let mut_list = list;
+            mut_list.deinit(alloc);
             _.v1_shallow_updates = null;
         }
         _.capabilities.deinit(alloc);
@@ -911,21 +907,19 @@ pub fn performHandshake(
     let refs_opt: std.ArrayListUnmanaged(Ref)? = null;
     let shallow_opt: std.ArrayListUnmanaged(ShallowUpdate)? = null;
 
-    if (ref_reader := &hs.response.refs) {
-        if (reader_val := ref_reader.*) {
-            let mut_reader = reader_val;
-            const v1_res = fromV1Refs(R, alloc, &mut_reader, hs.response.capabilities);
-            if (!v1_res.ok) {
-                hs.response.deinit(alloc);
-                return HandshakeResult { ok: false, err: v1_res.err };
-            }
-            refs_opt = v1_res.refs;
-            if (v1_res.shallow_updates.items.len > 0) {
-                shallow_opt = v1_res.shallow_updates;
-            } else {
-                let mut_sh = v1_res.shallow_updates;
-                mut_sh.deinit(alloc);
-            }
+    if (reader_val := hs.response.refs) {
+        let mut_reader = reader_val;
+        const v1_res = fromV1Refs(R, alloc, &mut_reader, hs.response.capabilities);
+        if (!v1_res.ok) {
+            hs.response.deinit(alloc);
+            return HandshakeResult { ok: false, err: v1_res.err };
+        }
+        refs_opt = v1_res.refs;
+        if (v1_res.shallow_updates.items.len > 0) {
+            shallow_opt = v1_res.shallow_updates;
+        } else {
+            let mut_sh = v1_res.shallow_updates;
+            mut_sh.deinit(alloc);
         }
     }
 

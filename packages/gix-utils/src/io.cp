@@ -1,12 +1,12 @@
 // packages/gix-utils/src/io.cp — Unidirectional byte pipe (mirrors gix_utils::io::pipe)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Shared ring/queue storage backing a unidirectional byte pipe.
 pub struct PipeChannel {
     alloc: std.mem.Allocator = std.heap.page_allocator;
-    buf: Vec<u8> = Vec.new();
+    buf: CpVec<u8> = CpVec<u8>.new();
     read_pos: usize = 0;
     closed: bool = false;
     max_in_flight: usize = 0;
@@ -14,7 +14,7 @@ pub struct PipeChannel {
     pub static fn init(alloc: std.mem.Allocator, in_flight_writes: usize): PipeChannel {
         return PipeChannel {
             alloc: alloc,
-            buf: Vec.new(),
+            buf: .{},
             read_pos: 0,
             closed: false,
             max_in_flight: in_flight_writes,

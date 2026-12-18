@@ -2,7 +2,7 @@
 // 1:1 port of `gix-hash/src/kind.rs` and constants in `gix-hash/src/lib.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// The size of a SHA1 hash digest in bytes (20).
 pub const SIZE_OF_SHA1_DIGEST: usize = 20;
@@ -110,7 +110,7 @@ pub fn hashDigestBytes(bytes: []const u8): u64 {
 }
 
 /// Appends `bytes` onto `out`.
-pub fn appendBytes(out: *Vec<u8>, bytes: []const u8) {
+pub fn appendBytes(out: *CpVec<u8>, bytes: []const u8) {
     let i: usize = 0;
     while (i < bytes.len) {
         out.push(bytes[i]);
@@ -289,7 +289,7 @@ pub enum Kind {
     }
 
     /// Writes Display representation (`"sha1"` or `"sha256"`) to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         appendBytes(out, _.asStr());
     }
 }

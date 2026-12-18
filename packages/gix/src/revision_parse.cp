@@ -67,7 +67,7 @@ pub struct RevParseError {
     pub fn toGixError() -> GixError {
         const gk = switch (_.kind) {
             .NotFound, .NoUpstream, .NoPushBranch, .MessageSearchNotFound => GixErrorKind.NotFound,
-            .AmbiguousPrefix => GixErrorKind.Ambiguous,
+            .AmbiguousPrefix => GixErrorKind.AmbiguousPrefix,
             else => GixErrorKind.InvalidInput,
         };
         return GixError.withDetail(gk, _.message, _.input);
@@ -656,7 +656,7 @@ fn searchCommitMessage(repo: *const Repository, start_id: ObjectId, query: []con
         const cres = repoFindCommit(repo, info.id);
         if (cres.err.isErr()) continue;
         let c = cres.commit orelse continue;
-        const matched = containsSubstring(c.message(), query);
+        const matched = containsSubstring(c.message().raw, query);
         c.deinit();
         if (if (negated) !matched else matched) {
             return info.id;
@@ -672,7 +672,7 @@ fn resolveRefOrPrefix(repo: *const Repository, name: []const u8) -> ResolveOidRe
         if (hid.err.isErr() or hid.id == null) {
             return ResolveOidRes{ id: null, err: hid.err };
         }
-        return ResolveOidRes{ id: hid.id.?.id, err: GixError.ok() };
+        return ResolveOidRes{ id: hid.id.?.inner, err: GixError.ok() };
     }
 
     const prefixes: [5][]const u8 = [
@@ -688,14 +688,12 @@ fn resolveRefOrPrefix(repo: *const Repository, name: []const u8) -> ResolveOidRe
         * = full.appendSlice(repo.allocator, name);
         const fref = findRefExact(repo, full.slice());
         full.deinit(repo.allocator);
-        if (fref.err.isOk()) {
-            if (r := fref.reference) {
-                let rm = r;
-                const peeled = rm.peelToId();
-                rm.deinit();
-                if (peeled.err.isOk() and peeled.id != null) {
-                    return ResolveOidRes{ id: peeled.id, err: GixError.ok() };
-                }
+        if (rec := fref) {
+            let rm = rec;
+            const oid_opt = rm.target.oid;
+            rm.deinit(repo.allocator);
+            if (oid := oid_opt) {
+                return ResolveOidRes{ id: oid, err: GixError.ok() };
             }
         }
     }
@@ -705,7 +703,7 @@ fn resolveRefOrPrefix(repo: *const Repository, name: []const u8) -> ResolveOidRe
     if (dis.ambiguous) {
         return ResolveOidRes{
             id: null,
-            err: GixError.withDetail(GixErrorKind.Ambiguous, "ambiguous object id prefix", name),
+            err: GixError.withDetail(GixErrorKind.AmbiguousPrefix, "ambiguous object id prefix", name),
         };
     }
     if (oid := dis.id) {
@@ -719,7 +717,7 @@ fn resolveRefOrPrefix(repo: *const Repository, name: []const u8) -> ResolveOidRe
 
 /// Resolve a [`ParsedRevTerm`] against `repo` by evaluating its base and applying all navigation steps.
 pub fn resolveParsedRevTerm(repo: *const Repository, term: *const ParsedRevTerm) -> ResolveOidRes {
-    let cur_id: ObjectId = ObjectId.emptySha1();
+    let cur_id: ObjectId = ObjectId.nullSha1();
 
     switch (term.base_kind) {
         .ImplicitHead => {
@@ -727,7 +725,7 @@ pub fn resolveParsedRevTerm(repo: *const Repository, term: *const ParsedRevTerm)
             if (hid.err.isErr() or hid.id == null) {
                 return ResolveOidRes{ id: null, err: GixError.make(GixErrorKind.NotFound, "HEAD is unborn or missing") };
             }
-            cur_id = hid.id.?.id;
+            cur_id = hid.id.?.inner;
         },
         .IndexPath => {
             const idx_res = repoReadIndex(repo);
@@ -735,8 +733,8 @@ pub fn resolveParsedRevTerm(repo: *const Repository, term: *const ParsedRevTerm)
             let idx = idx_res.index orelse return ResolveOidRes{ id: null, err: GixError.make(GixErrorKind.NotFound, "index missing") };
             defer idx.deinit(repo.allocator);
             for (ie of idx.entries.slice()) {
-                if (eqBytes(ie.path, term.base_text) and ie.stage() == term.index_stage) {
-                    return ResolveOidRes{ id: ie.id, err: GixError.ok() };
+                if (eqBytes(ie.path, term.base_text) and @intFromEnum(ie.stage) == term.index_stage) {
+                    return ResolveOidRes{ id: ie.oid, err: GixError.ok() };
                 }
             }
             return ResolveOidRes{
@@ -749,7 +747,7 @@ pub fn resolveParsedRevTerm(repo: *const Repository, term: *const ParsedRevTerm)
             if (hid.err.isErr() or hid.id == null) {
                 return ResolveOidRes{ id: null, err: GixError.make(GixErrorKind.NotFound, "HEAD missing for message search") };
             }
-            const found = searchCommitMessage(repo, hid.id.?.id, term.base_text, term.negated_search) orelse {
+            const found = searchCommitMessage(repo, hid.id.?.inner, term.base_text, term.negated_search) orelse {
                 return ResolveOidRes{
                     id: null,
                     err: GixError.withDetail(GixErrorKind.NotFound, "no commit message matched search pattern", term.base_text),
@@ -830,18 +828,25 @@ pub fn resolveParsedRevTerm(repo: *const Repository, term: *const ParsedRevTerm)
     return ResolveOidRes{ id: cur_id, err: GixError.ok() };
 }
 
+pub struct ResolvedRevSpecResult {
+    pub kind: RevSpecKind,
+    pub first: ObjectId?,
+    pub second: ObjectId?,
+    pub err: GixError,
+}
+
 /// Parse and resolve a full Git revision spec string (`single`, `A..B`, `A...B`, `^A`, `A^!`, etc.).
-pub fn parseAndResolveRevSpec(repo: *const Repository, spec_str: []const u8) -> RevParseResult {
+pub fn parseAndResolveRevSpec(repo: *const Repository, spec_str: []const u8) -> ResolvedRevSpecResult {
     const ast_res = parseRevSpecAst(repo.allocator, spec_str);
     if (pe := ast_res.err) {
-        return RevParseResult{
+        return ResolvedRevSpecResult{
             kind: RevSpecKind.Single,
             first: null,
             second: null,
             err: pe.toGixError(),
         };
     }
-    let ast = ast_res.ast orelse return RevParseResult{
+    let ast = ast_res.ast orelse return ResolvedRevSpecResult{
         kind: RevSpecKind.Single,
         first: null,
         second: null,
@@ -851,7 +856,7 @@ pub fn parseAndResolveRevSpec(repo: *const Repository, spec_str: []const u8) -> 
 
     const first_res = resolveParsedRevTerm(repo, &ast.first);
     if (first_res.err.isErr() or first_res.id == null) {
-        return RevParseResult{
+        return ResolvedRevSpecResult{
             kind: RevSpecKind.Single,
             first: null,
             second: null,
@@ -863,7 +868,7 @@ pub fn parseAndResolveRevSpec(repo: *const Repository, spec_str: []const u8) -> 
         let st = sec_term;
         const sec_res = resolveParsedRevTerm(repo, &st);
         if (sec_res.err.isErr() or sec_res.id == null) {
-            return RevParseResult{
+            return ResolvedRevSpecResult{
                 kind: RevSpecKind.Single,
                 first: null,
                 second: null,
@@ -871,7 +876,7 @@ pub fn parseAndResolveRevSpec(repo: *const Repository, spec_str: []const u8) -> 
             };
         }
         const kind = if (ast.op == RevRangeOp.Merge) RevSpecKind.Merge else RevSpecKind.RangeBetween;
-        return RevParseResult{
+        return ResolvedRevSpecResult{
             kind: kind,
             first: first_res.id,
             second: sec_res.id,
@@ -886,7 +891,7 @@ pub fn parseAndResolveRevSpec(repo: *const Repository, spec_str: []const u8) -> 
         .ExcludeNthParent => RevSpecKind.ExcludeReachableFromParents,
         else => RevSpecKind.Single,
     };
-    return RevParseResult{
+    return ResolvedRevSpecResult{
         kind: single_kind,
         first: first_res.id,
         second: null,

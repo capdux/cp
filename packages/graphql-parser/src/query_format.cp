@@ -3,7 +3,7 @@
 const std = @import("std");
 import { Style, Formatter } from "./format.cp";
 import { TokenStream, Kind } from "./tokenizer.cp";
-import { ParseError, mapTokenErr } from "./common.cp";
+import { ParseError, mapTokenErr, Directive } from "./common.cp";
 import {
     QueryDocument,
     QueryDefinition,
@@ -62,7 +62,7 @@ fn formatNamedOp(
     kw: []const u8,
     name: ([]const u8)?,
     vars: []const VariableDefinition,
-    dirs: []const @import("./common.cp").Directive,
+    dirs: []const Directive,
     ss: SelectionSet,
 ): (void)! {
     try f.startLine();
@@ -170,7 +170,7 @@ fn formatInlineFragment(f: *Formatter, inf: InlineFragment): (void)! {
 
 /// Minifies a GraphQL query string by stripping comments and unnecessary whitespace
 /// while preserving a single space between adjacent non-punctuator tokens.
-pub fn minifyQuery(allocator: std.mem.Allocator, src: []const u8): ParseError![]u8 {
+pub fn minifyQuery(allocator: std.mem.Allocator, src: []const u8): ![]u8 {
     let ts = TokenStream.init(src);
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);

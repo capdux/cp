@@ -30,7 +30,7 @@ pub struct MatchResult {
 /// Decode a UTF-8 byte slice into an owned slice of Unicode scalar values (`u21`).
 /// Invalid UTF-8 sequences fall back to their raw byte values so matching never crashes.
 pub fn decodeUtf8Chars(allocator: std.mem.Allocator, s: []const u8): ![]u21 {
-    let out: std.ArrayListUnmanaged(u21) = .{};
+    let out: std.ArrayListUnmanaged(u21) = .empty;
     errdefer out.deinit(allocator);
     try out.ensureTotalCapacity(allocator, s.len);
 
@@ -94,7 +94,7 @@ pub fn cheapMatches(
     pattern: []const u21,
     case_sensitive: bool,
 ): !([]usize)? {
-    let first_match_indices: std.ArrayListUnmanaged(usize) = .{};
+    let first_match_indices: std.ArrayListUnmanaged(usize) = .empty;
     errdefer first_match_indices.deinit(allocator);
     try first_match_indices.ensureTotalCapacity(allocator, pattern.len);
 
@@ -150,7 +150,7 @@ pub fn charRole(prev: u21, cur: u21): CharRole {
 
 /// Format `line` by wrapping each matched character index in `[ch]` for display/testing.
 pub fn wrapMatches(allocator: std.mem.Allocator, line: []const u8, indices: []const IndexType): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let ind_cursor: usize = 0;

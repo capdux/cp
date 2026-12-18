@@ -102,3 +102,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 109a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-approval-gate` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,975 B / 276 行，-88.2%），同步升级中英文架构总览至 **27 个纯 CP 零 FFI 套件 / 19 套全栈 E2E（总计 87,542 行）**。
+
+### 修改 (Changed — 2026-12-18 Batch 75b — `testPkg[E-H]*` 240 套生态包集成测试 240/240 全绿收官)
+- `lib/pkg/fileMaterialize.cp`、`lib/markdown/html2md/converter.cp`、294 个生态包源码文件与 45 个 `cap/test/testPkg[E-H]*.cp`（共 341 文件）：将 `cap/test/testPkg[E-H]*.cp` 从首跑 `130/240 (54.2%)` 全面拉升至 **240/240 PASS (100%)**（联合复验 `196.0s`，零断言弱化）；根治 `find-my-way`/`globwalk`/`google-gax`/`gix-path` UAF 与悬空切片、`html2canvas`/`html-to-text`/`fuzzy-matcher`/`extsprintf`/`fax`/`gix-actor` 运行时缺陷，修复 2 处标准库真实 Bug，并完成 15+ 个 Rust 迁移包至 `CpVec` 与 Zig 0.17 `std.Io`/`@typeInfo`/`union(enum)` 深度适配（`testPkg[A-H]*` 累计 **542/542 全绿**）。

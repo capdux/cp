@@ -1,6 +1,7 @@
 // Tests for global-dirs (npm/global-dirs@4.0.0)
 const std = @import("std");
 import { test, expect } from "cap:test";
+import { mkdir, writeFileSync, remove, rmdir } from "cap:fs";
 import { GlobalDirsEnv, readRc, getGlobalNpmrc, resolveGlobalDirs } from "global-dirs";
 
 test("global-dirs: npm_config_prefix takes highest priority", () => {
@@ -51,12 +52,17 @@ test("global-dirs: windows paths layout", () => {
 
 test("global-dirs: reads ~/.npmrc and ~/.config/yarn", () => {
     const alloc = std.testing.allocator;
-    let tmp = std.testing.tmpDir({});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile({ sub_path: ".npmrc", data: "prefix=/tmp/rc-npm\n" });
-    try tmp.dir.makePath(".config/yarn");
-    const home = try tmp.dir.realpathAlloc(alloc, ".");
-    defer alloc.free(home);
+    const home = "/tmp/cp_test_global_dirs_75b";
+    mkdir(home);
+    mkdir("/tmp/cp_test_global_dirs_75b/.config");
+    mkdir("/tmp/cp_test_global_dirs_75b/.config/yarn");
+    writeFileSync("/tmp/cp_test_global_dirs_75b/.npmrc", "prefix=/tmp/rc-npm\n");
+    defer {
+        remove("/tmp/cp_test_global_dirs_75b/.npmrc");
+        rmdir("/tmp/cp_test_global_dirs_75b/.config/yarn");
+        rmdir("/tmp/cp_test_global_dirs_75b/.config");
+        rmdir(home);
+    }
 
     const env = GlobalDirsEnv { home: home, exec_path: "/usr/local/bin/node" };
     let dirs = try resolveGlobalDirs(alloc, env);

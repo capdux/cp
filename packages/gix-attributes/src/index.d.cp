@@ -41,7 +41,7 @@ export class Value {
     fn eql(other: Value): bool;
 }
 
-export union StateRef {
+export union(enum) StateRef {
     set: void,
     unset: void,
     value: ValueRef,
@@ -55,7 +55,7 @@ export union StateRef {
     fn eql(other: StateRef): bool;
 }
 
-export union State {
+export union(enum) State {
     set: void,
     unset: void,
     value: Value,
@@ -96,7 +96,7 @@ export enum Source {
 
 export fn bomLen(buf: &[]u8): usize;
 export fn checkAttr(attr: &[]u8): !NameRef;
-export union Kind {
+export union(enum) Kind {
     pattern: Pattern,
     macro: NameRef,
 }
@@ -140,7 +140,7 @@ export class TrackedAssignment {
     fn clone(alloc: std.mem.Allocator): !TrackedAssignment;
 }
 
-export union SearchValue {
+export union(enum) SearchValue {
     macro_assignments: struct {
         id: AttributeId,
         assignments: std.ArrayList(TrackedAssignment),
@@ -186,7 +186,7 @@ export class MetadataCollection {
     fn assignOrderToAttributes(_: auto, alloc: std.mem.Allocator, attributes: &mut std.ArrayList(TrackedAssignment)): !void;
 }
 
-export union MatchKind {
+export union(enum) MatchKind {
     attribute: AttributeMatchKind,
     macro: MacroMatchKind,
     fn sourceId(): AttributeId?;

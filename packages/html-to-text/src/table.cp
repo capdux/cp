@@ -13,7 +13,7 @@ pub struct TableCellData {
 }
 
 pub struct TableRowData {
-    pub cells: std.ArrayListUnmanaged(TableCellData) = .{},
+    pub cells: std.ArrayListUnmanaged(TableCellData) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.cells.items.len) {
@@ -24,7 +24,7 @@ pub struct TableRowData {
 }
 
 struct PlacedCell {
-    lines: std.ArrayListUnmanaged([]const u8) = .{},
+    lines: std.ArrayListUnmanaged([]const u8) = .empty,
     colspan: usize = 1,
     rowspan: usize = 1,
     base_row: usize = 0,
@@ -52,7 +52,7 @@ fn markOccupied(
     const end_row = base_row + rowspan;
     const end_col = base_col + colspan;
     while (occupied.items.len < end_row) {
-        try occupied.append(alloc, .{});
+        try occupied.append(alloc, .empty);
     }
     for (r of base_row..end_row) {
         while (occupied.items[r].items.len < end_col) {
@@ -97,13 +97,13 @@ pub fn tableToString(
 ): ([]u8) ! HtmlToTextError {
     if (rows.len == 0) return alloc.dupe(u8, "");
 
-    let occupied: std.ArrayListUnmanaged(std.ArrayListUnmanaged(bool)) = .{};
+    let occupied: std.ArrayListUnmanaged(std.ArrayListUnmanaged(bool)) = .empty;
     defer {
         for (i of 0..occupied.items.len) occupied.items[i].deinit(alloc);
         occupied.deinit(alloc);
     }
 
-    let placed: std.ArrayListUnmanaged(PlacedCell) = .{};
+    let placed: std.ArrayListUnmanaged(PlacedCell) = .empty;
     defer {
         for (i of 0..placed.items.len) placed.items[i].lines.deinit(alloc);
         placed.deinit(alloc);
@@ -142,9 +142,9 @@ pub fn tableToString(
 
     if (placed.items.len == 0) return alloc.dupe(u8, "");
 
-    let col_offsets: std.ArrayListUnmanaged(usize) = .{};
+    let col_offsets: std.ArrayListUnmanaged(usize) = .empty;
     defer col_offsets.deinit(alloc);
-    let row_offsets: std.ArrayListUnmanaged(usize) = .{};
+    let row_offsets: std.ArrayListUnmanaged(usize) = .empty;
     defer row_offsets.deinit(alloc);
     try ensureOffsetLen(alloc, &col_offsets, max_cols + 1);
     try ensureOffsetLen(alloc, &row_offsets, max_rows + 1);
@@ -168,14 +168,14 @@ pub fn tableToString(
     const effective_height = if (total_height > row_spacing) total_height - row_spacing else total_height;
     if (effective_height == 0) return alloc.dupe(u8, "");
 
-    let canvas: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u8)) = .{};
+    let canvas: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u8)) = .empty;
     defer {
         for (i of 0..canvas.items.len) canvas.items[i].deinit(alloc);
         canvas.deinit(alloc);
     }
     for (k of 0..effective_height) {
         * = k;
-        try canvas.append(alloc, .{});
+        try canvas.append(alloc, .empty);
     }
 
     for (pc of placed.items) {
@@ -198,7 +198,7 @@ pub fn tableToString(
         }
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (r of 0..canvas.items.len) {
         if (r > 0) try out.append(alloc, '\n');

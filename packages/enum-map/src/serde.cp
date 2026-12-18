@@ -73,7 +73,7 @@ pub fn fromJsonSlice(
     input: string,
     parseVal: auto,
 ): EnumMap<K, V> ! EnumMapError {
-    const N = enumLen(K);
+    const N = comptime enumLen(K);
     let out = EnumMap<K, V>.default();
     let seen: [N]bool = [false; N];
 
@@ -177,7 +177,7 @@ pub struct ArbitrarySource {
         return if (_.pos <= _.data.len) _.data.len - _.pos else 0;
     }
 
-    pub fn takeBytes(*_, dst: []u8): !EnumMapError {
+    pub fn takeBytes(*_, dst: []u8): void ! EnumMapError {
         if (_.remaining() < dst.len) return EnumMapError.NotEnoughData;
         @memcpy(dst, _.data[_.pos .. _.pos + dst.len]);
         _.pos += dst.len;

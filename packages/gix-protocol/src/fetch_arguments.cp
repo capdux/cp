@@ -22,11 +22,9 @@ pub struct PreparedV1 {
     pub retained_args: ArgList? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (ra := &_.retained_args) {
-            if (list := ra.*) {
-                let mut_list = list;
-                mut_list.deinit(alloc);
-            }
+        if (list := _.retained_args) {
+            let mut_list = list;
+            mut_list.deinit(alloc);
             _.retained_args = null;
         }
     }
@@ -158,26 +156,24 @@ pub struct Arguments {
         line.appendSlice(alloc, "want ") catch return false;
         line.appendSlice(alloc, hex) catch return false;
 
-        if (fw := &_.features_for_first_want) {
-            if (feat_list := fw.*) {
-                let mut_list = feat_list;
-                if (mut_list.len() > 0) {
-                    for (feat of mut_list.items.items) {
-                        line.append(alloc, ' ') catch {
-                            mut_list.deinit(alloc);
-                            _.features_for_first_want = null;
-                            return false;
-                        };
-                        line.appendSlice(alloc, feat) catch {
-                            mut_list.deinit(alloc);
-                            _.features_for_first_want = null;
-                            return false;
-                        };
-                    }
+        if (feat_list := _.features_for_first_want) {
+            let mut_list = feat_list;
+            if (mut_list.len() > 0) {
+                for (feat of mut_list.items.items) {
+                    line.append(alloc, ' ') catch {
+                        mut_list.deinit(alloc);
+                        _.features_for_first_want = null;
+                        return false;
+                    };
+                    line.appendSlice(alloc, feat) catch {
+                        mut_list.deinit(alloc);
+                        _.features_for_first_want = null;
+                        return false;
+                    };
                 }
-                mut_list.deinit(alloc);
-                _.features_for_first_want = null;
             }
+            mut_list.deinit(alloc);
+            _.features_for_first_want = null;
         }
 
         return _.args.push(alloc, line.items);
@@ -269,13 +265,11 @@ pub struct Arguments {
     pub fn addFeature(*_, alloc: std.mem.Allocator, feature: []const u8): bool {
         switch (_.version) {
             .V0, .V1 => {
-                if (fw := &_.features_for_first_want) {
-                    if (list := fw.*) {
-                        let mut_list = list;
-                        const ok = mut_list.push(alloc, feature);
-                        _.features_for_first_want = mut_list;
-                        return ok;
-                    }
+                if (list := _.features_for_first_want) {
+                    let mut_list = list;
+                    const ok = mut_list.push(alloc, feature);
+                    _.features_for_first_want = mut_list;
+                    return ok;
                 }
                 return false;
             },
@@ -409,11 +403,9 @@ pub struct Arguments {
         _.features.deinit(alloc);
         _.args.deinit(alloc);
         _.haves.deinit(alloc);
-        if (fw := &_.features_for_first_want) {
-            if (list := fw.*) {
-                let mut_list = list;
-                mut_list.deinit(alloc);
-            }
+        if (list := _.features_for_first_want) {
+            let mut_list = list;
+            mut_list.deinit(alloc);
             _.features_for_first_want = null;
         }
     }

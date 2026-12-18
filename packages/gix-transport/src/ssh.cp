@@ -408,7 +408,7 @@ pub enum ProgramKind {
             cmd.deinit(alloc);
             return PrepareInvocationResult {
                 ok: false,
-                err: SshInvocationError.ambiguousUserName(alloc, user_arg.value),
+                err: SshInvocationError.ambiguousUserName(alloc, user_arg.value orelse ""),
             };
         }
 
@@ -421,15 +421,15 @@ pub enum ProgramKind {
                 };
             }
             // `user@` prefix makes even a leading-dash host safe.
-            target_buf.appendSlice(alloc, user_arg.value) catch {};
+            target_buf.appendSlice(alloc, user_arg.value orelse "") catch {};
             target_buf.append(alloc, '@') catch {};
-            target_buf.appendSlice(alloc, host_arg.value) catch {};
+            target_buf.appendSlice(alloc, (host_arg.value orelse "")) catch {};
         } else {
             if (host_arg.kind == .Dangerous) {
                 cmd.deinit(alloc);
                 return PrepareInvocationResult {
                     ok: false,
-                    err: SshInvocationError.ambiguousHostName(alloc, host_arg.value),
+                    err: SshInvocationError.ambiguousHostName(alloc, (host_arg.value orelse "")),
                 };
             }
             if (host_arg.kind == .Absent) {
@@ -439,7 +439,7 @@ pub enum ProgramKind {
                     err: SshInvocationError.ambiguousHostName(alloc, ""),
                 };
             }
-            target_buf.appendSlice(alloc, host_arg.value) catch {};
+            target_buf.appendSlice(alloc, (host_arg.value orelse "")) catch {};
         }
 
         * = cmd.pushArg(alloc, target_buf.items);
@@ -548,7 +548,7 @@ pub fn buildClientFeatureCheckCommand(
     if (host_arg.kind == .Dangerous) {
         return FeatureCheckResult {
             ok: false,
-            err: SshError.ambiguousHostName(alloc, host_arg.value),
+            err: SshError.ambiguousHostName(alloc, (host_arg.value orelse "")),
         };
     }
     if (host_arg.kind == .Absent) {
@@ -571,7 +571,7 @@ pub fn buildClientFeatureCheckCommand(
     cmd.stderr_mode = StdioMode.Null;
     cmd.use_shell = !disallow_shell && commandMayNeedShell(ssh_cmd);
     * = cmd.pushArg(alloc, "-G");
-    * = cmd.pushArg(alloc, host_arg.value);
+    * = cmd.pushArg(alloc, (host_arg.value orelse ""));
 
     return FeatureCheckResult {
         ok: true,

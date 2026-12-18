@@ -1,20 +1,20 @@
 // gix-trace/src/json_printer.cp — JSON / Chrome Trace Event exporter for `TreeArena` forests.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { FieldSet } from "./field.cp";
 import { TreeArena, TreeNodeKind, NO_PARENT } from "./tree.cp";
 
 const std = @import("std");
 
-/// Append raw bytes to `Vec<u8>`.
-fn writeBytes(out: *Vec<u8>, bytes: []const u8) {
+/// Append raw bytes to `CpVec<u8>`.
+fn writeBytes(out: *CpVec<u8>, bytes: []const u8) {
     for (i of 0..bytes.len) {
         out.push(bytes[i]);
     }
 }
 
 /// Write a JSON-escaped string (including surrounding quotes) into `out`.
-pub fn writeJsonString(out: *Vec<u8>, text: []const u8) {
+pub fn writeJsonString(out: *CpVec<u8>, text: []const u8) {
     out.push('"');
     for (i of 0..text.len) {
         const c = text[i];
@@ -39,7 +39,7 @@ pub fn writeJsonString(out: *Vec<u8>, text: []const u8) {
 }
 
 /// Write a `FieldSet` as a JSON object `{"k":"v",...}`.
-pub fn writeFieldsJson(out: *Vec<u8>, fields: FieldSet) {
+pub fn writeFieldsJson(out: *CpVec<u8>, fields: FieldSet) {
     out.push('{');
     const slice = fields.asSlice();
     let vbuf: [128]u8 = undefined;
@@ -93,7 +93,7 @@ pub struct JsonPrinter {
         return JsonPrinter { config: cfg };
     }
 
-    fn writeTreeNode(arena: *const TreeArena, node_id: usize, out: *Vec<u8>) {
+    fn writeTreeNode(arena: *const TreeArena, node_id: usize, out: *CpVec<u8>) {
         const node = arena.getNode(node_id) orelse return;
         let num_buf: [64]u8 = undefined;
         out.push('{');
@@ -138,7 +138,7 @@ pub struct JsonPrinter {
         out.push('}');
     }
 
-    fn writeChromeEvents(arena: *const TreeArena, out: *Vec<u8>) {
+    fn writeChromeEvents(arena: *const TreeArena, out: *CpVec<u8>) {
         writeBytes(out, "{\"traceEvents\":[");
         let num_buf: [64]u8 = undefined;
         let count: usize = 0;
@@ -184,7 +184,7 @@ pub struct JsonPrinter {
     }
 
     /// Format `arena` into `out` according to `config`.
-    pub fn formatArena(arena: *const TreeArena, out: *Vec<u8>) {
+    pub fn formatArena(arena: *const TreeArena, out: *CpVec<u8>) {
         if (_.config.chrome_trace_format) {
             _.writeChromeEvents(arena, out);
             return;

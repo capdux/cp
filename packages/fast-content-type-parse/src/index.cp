@@ -318,7 +318,7 @@ fn parseHeader(alloc: std.mem.Allocator, header: string): !InternalResult {
 
 /// Parse media type header; returns error on invalid media type or parameter format.
 pub fn parse(alloc: std.mem.Allocator, header: string): ParseError!ContentType {
-    const res = try parseHeader(alloc, header);
+    const res = parseHeader(alloc, header) catch return error.OutOfMemory;
     return switch (res.status) {
         .ok => res.value,
         .invalid_media_type => error.InvalidMediaType,
@@ -328,7 +328,7 @@ pub fn parse(alloc: std.mem.Allocator, header: string): ParseError!ContentType {
 
 /// Parse media type header safely; returns empty defaultContentType on invalid input.
 pub fn safeParse(alloc: std.mem.Allocator, header: string): std.mem.Allocator.Error!ContentType {
-    const res = try parseHeader(alloc, header);
+    const res = parseHeader(alloc, header) catch return error.OutOfMemory;
     return switch (res.status) {
         .ok => res.value,
         .invalid_media_type, .invalid_parameter_format => defaultContentType(),

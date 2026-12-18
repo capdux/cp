@@ -57,7 +57,7 @@ pub const BLOCK_TYPE_DEEP_TILE: []const u8 = "deeptile";
 /// Owned or borrowed OpenEXR text string (ASCII / UTF-8 bytes without interior NUL bytes).
 pub struct Text {
     pub bytes: []const u8,
-    pub owned_buf: []u8?,
+    pub owned_buf: ([]u8)?,
 
     /// Create an empty `Text` (does not allocate).
     pub static fn empty(): Text {
@@ -1129,7 +1129,7 @@ pub struct CustomBytes {
 }
 
 /// Tagged union of all OpenEXR header attribute values.
-pub union AttributeValue {
+pub union(enum) AttributeValue {
     i32_val: i32,
     f32_val: f32,
     f64_val: f64,

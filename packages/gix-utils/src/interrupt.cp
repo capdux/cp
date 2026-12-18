@@ -1,7 +1,7 @@
 // packages/gix-utils/src/interrupt.cp — Interruptible iterators, readers, and writers (mirrors gix_utils::interrupt)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Thread-safe atomic boolean interrupt flag.
 pub struct AtomicFlag {
@@ -94,12 +94,12 @@ pub struct InterruptReader {
     }
 }
 
-/// Wrapper around a `Vec<u8>` writer that checks `should_interrupt` on every write.
+/// Wrapper around a `CpVec<u8>` writer that checks `should_interrupt` on every write.
 pub struct InterruptWriter {
-    pub out: *Vec<u8>;
+    pub out: *CpVec<u8>;
     pub should_interrupt: *const AtomicFlag;
 
-    pub static fn new(out: *Vec<u8>, flag: *const AtomicFlag): InterruptWriter {
+    pub static fn new(out: *CpVec<u8>, flag: *const AtomicFlag): InterruptWriter {
         return InterruptWriter { out: out, should_interrupt: flag };
     }
 

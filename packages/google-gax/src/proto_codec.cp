@@ -24,11 +24,11 @@ pub struct ProtoField {
 }
 
 /// Dynamic Protobuf v3 message builder and wire parser (`src/protobuf.js`).
-pub class ProtoMessage {
+pub struct ProtoMessage {
     pub fields: std.ArrayListUnmanaged(ProtoField);
 
     pub static fn init(): ProtoMessage {
-        return ProtoMessage{ fields: .{} };
+        return ProtoMessage{ fields: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -87,7 +87,7 @@ pub class ProtoMessage {
 
     /// Encode all fields into canonical Protobuf v3 wire bytes.
     pub fn encode(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.fields.items.len) {
@@ -219,11 +219,11 @@ pub struct ProtoDuration {
 }
 
 /// `google.protobuf.FieldMask` Well-Known Type (`"user.display_name,user.email"`).
-pub class ProtoFieldMask {
+pub struct ProtoFieldMask {
     pub paths: std.ArrayListUnmanaged(string);
 
     pub static fn init(): ProtoFieldMask {
-        return ProtoFieldMask{ paths: .{} };
+        return ProtoFieldMask{ paths: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -241,7 +241,7 @@ pub class ProtoFieldMask {
     }
 
     pub fn formatCommaList(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.paths.items.len) {

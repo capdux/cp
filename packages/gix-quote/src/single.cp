@@ -1,8 +1,8 @@
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
-pub fn single(value: []const u8): Vec<u8> {
-    let quoted: Vec<u8> = Vec.new();
+pub fn single(value: []const u8): CpVec<u8> {
+    let quoted: CpVec<u8> = CpVec<u8>.new();
     quoted.push('\'');
     let rem = value;
     while (pos := std.mem.indexOfAny(u8, rem, "'!")) {

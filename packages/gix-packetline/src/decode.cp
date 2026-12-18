@@ -13,7 +13,7 @@ import {
 } from "./types.cp";
 
 /// Result of incremental `streaming()` decoding of a Git pkt-line.
-pub union Stream {
+pub union(enum) Stream {
     /// A single packet line was decoded completely.
     Complete: struct {
         line: PacketLineRef,
@@ -42,7 +42,7 @@ pub union Stream {
 }
 
 /// Result of decoding a 4-byte ASCII hexadecimal pkt-line length prefix.
-pub union PacketLineOrWantedSize {
+pub union(enum) PacketLineOrWantedSize {
     /// A special control packet (`Flush`, `Delimiter`, or `ResponseEnd`).
     Line: PacketLineRef;
     /// Number of payload bytes following the 4-byte prefix (`total_len - 4`).

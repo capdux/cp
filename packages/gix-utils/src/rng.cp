@@ -49,19 +49,21 @@ let g_rng: FastRng = FastRng {};
 pub fn highEntropySeed(): u64 {
     let seed_val: u64 = 0;
     let buf: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
-    if (f := std.fs.openFileAbsolute("/dev/urandom", .{}) catch null) {
-        defer f.close();
-        if (n := f.readAll(&buf) catch null) {
-            if (n == 8) {
-                seed_val = std.mem.readInt(u64, &buf, .little);
-            }
+    const fd = std.c.open("/dev/urandom", .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
+    if (fd >= 0) {
+        defer { * = std.c.close(fd); }
+        const n = std.c.read(fd, &buf, 8);
+        if (n == 8) {
+            seed_val = std.mem.readInt(u64, &buf, .little);
         }
     }
 
     if (seed_val == 0) {
-        const ts: i128 = std.time.nanoTimestamp();
+        let ts: std.c.timespec = .{ .sec = 0, .nsec = 0 };
+        * = std.c.clock_gettime(std.c.CLOCK.REALTIME, &ts);
+        const nanos: u64 = @as(u64, @bitCast(ts.sec)) *% 1_000_000_000 +% @as(u64, @bitCast(ts.nsec));
         const pid: u64 = @intCast(std.c.getpid());
-        seed_val = @as(u64, @truncate(@as(u128, @bitCast(ts)))) ^ (pid *% 0x9e37_79b9_7f4a_7c15);
+        seed_val = nanos ^ (pid *% 0x9e37_79b9_7f4a_7c15);
     }
     return if (seed_val == 0) 0x9e37_79b9_7f4a_7c15 else seed_val;
 }

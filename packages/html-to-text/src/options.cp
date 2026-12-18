@@ -182,7 +182,7 @@ pub const DEFAULT_SELECTORS: [29]SelectorDef = .{
 
 /// Merge user selectors on top of DEFAULT_SELECTORS (later selectors win on duplicate keys).
 pub fn composeSelectors(alloc: std.mem.Allocator, user_selectors: []const SelectorDef): ([]SelectorDef) ! HtmlToTextError {
-    let list: std.ArrayListUnmanaged(SelectorDef) = .{};
+    let list: std.ArrayListUnmanaged(SelectorDef) = .empty;
     errdefer list.deinit(alloc);
     for (def of DEFAULT_SELECTORS) {
         try list.append(alloc, def);

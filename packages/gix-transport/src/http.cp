@@ -436,7 +436,7 @@ pub fn buildAuthorizationHeader(
             return AuthHeaderResult { ok: false, err: TransportError.io(.OutOfMemory, "oom") };
         };
 
-        const encoded = encodeAlloc(alloc, pair.items, Base64Variant.standard) catch {
+        const encoded = encodeAlloc(alloc, pair.items, Base64Variant.Standard) catch {
             return AuthHeaderResult { ok: false, err: TransportError.io(.OutOfMemory, "base64 encode failed") };
         };
         defer alloc.free(encoded);
@@ -818,7 +818,12 @@ pub struct HttpTransport {
             SliceReader.init(response.body),
             &V1_STOP_DELIMITERS,
             _.trace,
-        );
+        ) catch |e| {
+            return HttpHandshakeResult {
+                ok: false,
+                err: TransportError.lineDecode(@errorName(e)),
+            };
+        };
         defer iter.deinit();
 
         const first_opt = iter.peekLine() catch |e| {

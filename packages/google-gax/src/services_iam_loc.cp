@@ -16,7 +16,7 @@ pub struct CelExpr {
 /// `google.iam.v1.Binding` associating a role with members and optional CEL condition.
 pub struct IamBinding {
     pub role: string = "";
-    pub members: std.ArrayListUnmanaged(string) = .{},
+    pub members: std.ArrayListUnmanaged(string) = .empty,
     pub condition: CelExpr? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -38,7 +38,7 @@ pub struct IamBinding {
 }
 
 /// `google.iam.v1.Policy` (`src/iamService.js`).
-pub class IamPolicy {
+pub struct IamPolicy {
     pub version: i32;
     pub etag: string;
     pub bindings: std.ArrayListUnmanaged(IamBinding);
@@ -47,7 +47,7 @@ pub class IamPolicy {
         return IamPolicy{
             version: if (version > 0) version else 1,
             etag: etag,
-            bindings: .{},
+            bindings: .empty,
         };
     }
 
@@ -89,11 +89,11 @@ pub struct CloudLocation {
 }
 
 /// In-memory `LocationsClient` (`src/locationService.js`).
-pub class LocationsClient {
+pub struct LocationsClient {
     pub locations: std.ArrayListUnmanaged(CloudLocation);
 
     pub static fn init(): LocationsClient {
-        return LocationsClient{ locations: .{} };
+        return LocationsClient{ locations: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -114,7 +114,7 @@ pub class LocationsClient {
     }
 
     pub fn listLocationsForProject(alloc: std.mem.Allocator, projectPrefix: string): std.ArrayListUnmanaged(CloudLocation)! {
-        let out: std.ArrayListUnmanaged(CloudLocation) = .{};
+        let out: std.ArrayListUnmanaged(CloudLocation) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.locations.items.len) {
@@ -142,7 +142,7 @@ pub fn detectCapabilities(): RuntimeCapabilities {
 
 /// Convert `camelCase` field name to `snake_case` (`src/util.js` `camelToSnakeCase`).
 pub fn camelToSnakeCase(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -160,7 +160,7 @@ pub fn camelToSnakeCase(alloc: std.mem.Allocator, input: string): []u8! {
 
 /// Convert `snake_case` field name to `camelCase` (`src/util.js` `snakeToCamelCase`).
 pub fn snakeToCamelCase(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let upperNext = false;
     let i: usize = 0;

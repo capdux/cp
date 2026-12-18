@@ -2,14 +2,14 @@
 
 export error CredentialsError { InvalidFormat, InvalidProtocolValue, InvalidUtf8, MissingUrlOrHost, InvalidUrl, CredentialsMissing, Cancelled, HelperFailed, OutOfMemory }
 
-export union Credentials {
+export union(enum) Credentials {
     username_password: UsernamePasswordCredentials,
     encoded: EncodedCredentials,
     fn deinit(_: auto, allocator: std.mem.Allocator);
     fn isEncoded(): bool;
 }
 
-export union Capability {
+export union(enum) Capability {
     authtype: void,
     unsupported: []u8,
     fn deinit(_: auto, allocator: std.mem.Allocator);
@@ -70,7 +70,7 @@ export class Context {
 export fn isSecretField(key: &[]u8): bool;
 export fn validateField(key: &[]u8, value: &[]u8, protect_protocol: bool): !void;
 export fn parseGitBool(val: &[]u8): bool?;
-export union ProgramKind {
+export union(enum) ProgramKind {
     builtin: void,
     external_name: []u8,
     external_path: []u8,
@@ -108,7 +108,7 @@ export class MainResult {
 }
 
 export fn runHelperMain(allocator: std.mem.Allocator, arg: &[]u8, stdin_bytes: &[]u8, options: ContextOptions, handler: &(std.mem.Allocator, MainAction, &mut Context) => bool ! AnyErr): !MainResult;
-export union Action {
+export union(enum) Action {
     get: Context,
     store: []u8,
     erase: []u8,

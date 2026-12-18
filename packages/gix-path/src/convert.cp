@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { isAbsolute, isNativeSeparator } from "./util.cp";
 
 /// Error classification for `gix-path` conversions and validations.
@@ -71,7 +71,7 @@ pub fn fromByteSlice(input: []const u8): CowPath {
 
 /// Join `path` to `base` separated with a `/` (`gix_path::join_bstr_unix_pathsep`).
 pub fn joinBstrUnixPathsep(alloc: std.mem.Allocator, base: []const u8, path: []const u8): CowPath {
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     defer out.deinit();
     for (i of 0..base.len) out.push(base[i]);
     if (base.len > 0 and base[base.len - 1] != '/') {
@@ -140,7 +140,7 @@ fn containsParentComponent(path: []const u8): bool {
     return false;
 }
 
-fn pushPathComponents(out: *Vec<[]const u8>, path: []const u8, has_root: *bool) {
+fn pushPathComponents(out: *CpVec<[]const u8>, path: []const u8, has_root: *bool) {
     if (path.len > 0 and path[0] == '/') has_root.* = true;
     let start: usize = 0;
     for (i of 0..path.len + 1) {
@@ -154,7 +154,7 @@ fn pushPathComponents(out: *Vec<[]const u8>, path: []const u8, has_root: *bool) 
 }
 
 fn formatComponents(alloc: std.mem.Allocator, has_root: bool, comps: []const []const u8): CowPath {
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     defer out.deinit();
     if (has_root) out.push('/');
     for (i of 0..comps.len) {
@@ -174,7 +174,7 @@ fn normalizeInner(alloc: std.mem.Allocator, path: []const u8, current_dir: []con
     const was_relative = !isAbsolute(path);
     let has_root = isAbsolute(path);
     let used_cwd = false;
-    let stack: Vec<[]const u8> = Vec.new();
+    let stack: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer stack.deinit();
 
     let start: usize = 0;
@@ -182,7 +182,7 @@ fn normalizeInner(alloc: std.mem.Allocator, path: []const u8, current_dir: []con
         if (i == path.len or isNativeSeparator(path[i])) {
             const comp = path[start..i];
             start = i + 1;
-            if (comp.len == 0) continue;
+            if (comp.len == 0 or std.mem.eql(u8, comp, ".")) continue;
             if (std.mem.eql(u8, comp, "..")) {
                 while (stack.len > 0 and std.mem.eql(u8, stack.get(stack.len - 1).?, ".")) {
                     * = stack.pop();
@@ -255,7 +255,7 @@ pub fn normalizeAndClean(alloc: std.mem.Allocator, path: []const u8, current_dir
     }
 
     let has_root = isAbsolute(norm.bytes);
-    let comps: Vec<[]const u8> = Vec.new();
+    let comps: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer comps.deinit();
     let start: usize = 0;
     for (i of 0..norm.bytes.len + 1) {
@@ -266,7 +266,7 @@ pub fn normalizeAndClean(alloc: std.mem.Allocator, path: []const u8, current_dir
             comps.push(c);
         }
     }
-    norm.deinit();
+    defer norm.deinit();
 
     if (!has_root and comps.len == 0) {
         const dup = alloc.dupe(u8, current_dir) catch return CowPath.fail(PathErrorKind.Io);
@@ -282,9 +282,9 @@ pub fn relativizeWithPrefix(alloc: std.mem.Allocator, relative_path: []const u8,
         return CowPath.borrowed(relative_path);
     }
 
-    let rp_comps: Vec<[]const u8> = Vec.new();
+    let rp_comps: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer rp_comps.deinit();
-    let pf_comps: Vec<[]const u8> = Vec.new();
+    let pf_comps: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer pf_comps.deinit();
     let dummy_root = false;
     pushPathComponents(&rp_comps, relative_path, &dummy_root);
@@ -299,7 +299,7 @@ pub fn relativizeWithPrefix(alloc: std.mem.Allocator, relative_path: []const u8,
         }
     }
 
-    let out_comps: Vec<[]const u8> = Vec.new();
+    let out_comps: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer out_comps.deinit();
     for (i of common..pf_comps.len) {
         * = i;

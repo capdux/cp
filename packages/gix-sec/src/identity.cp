@@ -1,6 +1,7 @@
 // gix-sec/src/identity.cp — Entity identification, Credentials, and cross-platform path ownership checks.
 
 import { exists } from "cap:fs";
+import { lstat } from "cap:sys";
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -122,19 +123,12 @@ pub fn ownerUidFromPath(path: []const u8): OwnershipUidResult {
     if (path.len == 0 || path.len >= 4095) {
         return OwnershipUidResult { ok: false, uid: 0, err_kind: OwnershipError.PathTooLong };
     }
-    let zbuf: [4096]u8 = undefined;
-    @memcpy(zbuf[0..path.len], path);
-    zbuf[path.len] = 0;
-    const zptr: [*:0]const u8 = zbuf[0..path.len :0].ptr;
-
-    let st: std.posix.Stat = undefined;
-    const rc = std.posix.system.lstat(zptr, &st);
-    if (rc != 0) {
+    const st = lstat(path) catch {
         if (!exists(path)) {
             return OwnershipUidResult { ok: false, uid: 0, err_kind: OwnershipError.NotFound };
         }
         return OwnershipUidResult { ok: false, uid: 0, err_kind: OwnershipError.SystemError };
-    }
+    };
     return OwnershipUidResult { ok: true, uid: st.uid, err_kind: OwnershipError.None };
 }
 

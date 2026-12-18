@@ -3,7 +3,7 @@ const std = @import("std");
 import { BigInteger, nbv } from "jsbn";
 import { ECCurveFp, ECPointFp } from "./ec.cp";
 
-pub class X9ECParameters {
+pub struct X9ECParameters {
     curve: ECCurveFp,
     g: ECPointFp,
     n: BigInteger,

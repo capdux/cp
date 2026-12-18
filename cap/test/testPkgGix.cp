@@ -130,6 +130,35 @@ import {
 
 const std = @import("std");
 
+fn deleteTestTree(alloc: std.mem.Allocator, path: []const u8) {
+    const zpath = alloc.dupeSentinel(u8, path, 0) catch return;
+    defer alloc.free(zpath);
+    const dir = std.c.opendir(zpath.ptr);
+    if (dir == null) {
+        * = std.c.unlink(zpath.ptr);
+        return;
+    }
+    while (entry := std.c.readdir(dir.?)) {
+        let name_len: usize = 0;
+        while (name_len < 256 && entry.name[name_len] != 0) name_len += 1;
+        if (name_len == 0) continue;
+        const name = entry.name[0..name_len];
+        if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+        const child = std.fmt.allocPrint(alloc, "{s}/{s}", .{ path, name }) catch continue;
+        defer alloc.free(child);
+        if (entry.type == 4) {
+            deleteTestTree(alloc, child);
+        } else {
+            if (zc := alloc.dupeSentinel(u8, child, 0) catch null) {
+                * = std.c.unlink(zc.ptr);
+                alloc.free(zc);
+            }
+        }
+    }
+    * = std.c.closedir(dir.?);
+    * = std.c.rmdir(zpath.ptr);
+}
+
 test("gix: version, core types, Progress, and InterruptFlag", () => {
     expect(eqBytes(version(), "0.91.0")).toBe(true);
     expect(eqBytes(GIX_VERSION, "0.91.0")).toBe(true);
@@ -144,10 +173,10 @@ test("gix: version, core types, Progress, and InterruptFlag", () => {
     expect(prog.is_done).toBe(true);
     expect(prog.is_failed).toBe(false);
 
-    let flag = InterruptFlag.init();
-    expect(flag.isInterrupted()).toBe(false);
+    let flag = InterruptFlag.init(false);
+    expect(flag.isTriggered()).toBe(false);
     flag.trigger();
-    expect(flag.isInterrupted()).toBe(true);
+    expect(flag.isTriggered()).toBe(true);
 });
 
 test("gix: config parsing, typed getters, and no_proxy matching", () => {
@@ -167,7 +196,7 @@ test("gix: config parsing, typed getters, and no_proxy matching", () => {
     expect(perr.isOk()).toBe(true);
     expect(entries.len() >= 5).toBe(true);
 
-    const user_name = lookupLastEntry(&entries, "user", null, "name");
+    const user_name = lookupLastEntry(entries.slice(), "user", null, "name");
     expect(user_name != null).toBe(true);
     expect(eqBytes(user_name.?, "Alice")).toBe(true);
 
@@ -183,8 +212,8 @@ test("gix: config parsing, typed getters, and no_proxy matching", () => {
 test("gix: repository init, open, discover, objects, commits, refs, and rev-parse", () => {
     const alloc = std.testing.allocator;
     const repo_dir = "/tmp/gix_cp_test_repo_core";
-    std.fs.deleteTreeAbsolute(repo_dir) catch {};
-    defer std.fs.deleteTreeAbsolute(repo_dir) catch {};
+    deleteTestTree(alloc, repo_dir);
+    defer deleteTestTree(alloc, repo_dir);
 
     const init_res = initRepository(alloc, repo_dir);
     expect(init_res.isOk()).toBe(true);
@@ -201,7 +230,10 @@ test("gix: repository init, open, discover, objects, commits, refs, and rev-pars
 
     // Discover from nested subdirectory
     const sub_dir = "/tmp/gix_cp_test_repo_core/nested";
-    std.fs.makeDirAbsolute(sub_dir) catch {};
+    if (z := alloc.dupeSentinel(u8, sub_dir, 0) catch null) {
+        * = std.c.mkdir(z.ptr, @as(std.c.mode_t, 0o755));
+        alloc.free(z);
+    }
     const disc_res = discoverRepository(alloc, sub_dir);
     expect(disc_res.isOk()).toBe(true);
     let disc_repo = disc_res.repo.?;
@@ -237,10 +269,10 @@ test("gix: repository init, open, discover, objects, commits, refs, and rev-pars
         name: "Test User",
         email: "test@example.com",
         time_seconds: 1700000000,
-        tz_offset_minutes: 0,
+        offset_seconds: 0,
     };
     const empty_parents = GixList<@TypeOf(tree_id)>.empty();
-    const commit_bytes = encodeCommitBytes(alloc, tree_id, empty_parents.slice(), sig, sig, "Initial commit\n");
+    const commit_bytes = encodeCommitBytes(alloc, tree_id, empty_parents.slice(), sig, sig, "Initial commit\n", null);
     expect(commit_bytes != null).toBe(true);
     defer freeBytes(alloc, commit_bytes.?);
 
@@ -248,14 +280,14 @@ test("gix: repository init, open, discover, objects, commits, refs, and rev-pars
     expect(commit_res.err.isOk()).toBe(true);
     const commit_id = commit_res.id.?;
 
-    const edit = ReferenceEdit.updateDirect("refs/heads/main", commit_id, PreviousValue.Any, "initial commit");
-    const ref_err = applyReferenceEdit(&repo, &edit);
+    const edit = ReferenceEdit.updateDirect("refs/heads/main", commit_id, PreviousValue.any(), "initial commit");
+    const ref_err = applyReferenceEdit(&repo, edit);
     expect(ref_err.isOk()).toBe(true);
 
     const head_res = repoHeadId(&repo);
     expect(head_res.err.isOk()).toBe(true);
     expect(head_res.id != null).toBe(true);
-    expect(head_res.id.?.id.eql(commit_id)).toBe(true);
+    expect(head_res.id.?.inner.eql(commit_id)).toBe(true);
 
     // Revision spec parser & resolution
     const rp = parseAndResolveRevSpec(&repo, "HEAD^{tree}");
@@ -313,7 +345,7 @@ test("gix: remotes, refspecs, URL parsing, and clone planning", () => {
     const sp = parseRefSpec(alloc, "+refs/heads/*:refs/remotes/origin/*", RefSpecOp.Fetch);
     expect(sp.err.isOk()).toBe(true);
     let spec = sp.spec.?;
-    expect(spec.isForced()).toBe(true);
+    expect(spec.isForce()).toBe(true);
     spec.deinit(alloc);
 
     expect(validateCloneRevision("HEAD").isOk()).toBe(true);
@@ -407,8 +439,8 @@ test("gix: notify classification, watch inventory, debounce, and RepositoryMonit
     const alloc = std.testing.allocator;
 
     const repo_dir = "/tmp/gix_cp_test_notify_repo";
-    std.fs.deleteTreeAbsolute(repo_dir) catch {};
-    defer std.fs.deleteTreeAbsolute(repo_dir) catch {};
+    deleteTestTree(alloc, repo_dir);
+    defer deleteTestTree(alloc, repo_dir);
 
     const init_res = initRepository(alloc, repo_dir);
     expect(init_res.isOk()).toBe(true);

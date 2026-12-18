@@ -111,11 +111,11 @@ pub fn estimateOperationProgress(startedAtMs: u64, nowMs: u64, percentComplete: 
 }
 
 /// Multi-operation LRO tracker managing concurrent polling of multiple `OperationPoller`s.
-pub class BatchOperationTracker {
+pub struct BatchOperationTracker {
     pub pollers: std.ArrayListUnmanaged(OperationPoller);
 
     pub static fn init(): BatchOperationTracker {
-        return BatchOperationTracker{ pollers: .{} };
+        return BatchOperationTracker{ pollers: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

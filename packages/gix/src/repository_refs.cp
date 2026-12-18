@@ -144,7 +144,8 @@ pub fn repoHeadId(repo: *const Repository) -> RepositoryRefsIdRes1 {
     if (hres.err.isErr()) return .{ id: null, err: hres.err };
     let h = hres.head orelse return .{ id: null, err: GixError.make(GixErrorKind.NotFound, "HEAD not found") };
     defer h.deinit();
-    return h.peelToId();
+    const r = h.peelToId();
+    return .{ id: r.id, err: r.err };
 }
 
 pub fn repoHeadCommit(repo: *const Repository) -> CommitResult {

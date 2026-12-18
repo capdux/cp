@@ -19,7 +19,7 @@ fn makeId(tag: u8): ObjectId {
     for (i of 0..20) {
         bytes[i] = tag;
     }
-    return ObjectId.fromSha1(bytes);
+    return ObjectId.from20Bytes(&bytes);
 }
 
 fn insertLinearCommit(

@@ -13,7 +13,7 @@ pub struct KeyValueParam {
 /// RFC 3986 percent-encoding for routing header and query parameter values.
 pub fn percentEncode(alloc: std.mem.Allocator, input: string): []u8! {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -37,7 +37,7 @@ pub fn percentEncode(alloc: std.mem.Allocator, input: string): []u8! {
 /// Percent-encode a path segment while preserving `/` for `**` path wildcards.
 pub fn percentEncodePath(alloc: std.mem.Allocator, input: string, preserveSlash: bool): []u8! {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -61,7 +61,7 @@ pub fn percentEncodePath(alloc: std.mem.Allocator, input: string, preserveSlash:
 
 /// Decode a percent-encoded string (`%2F` -> `/`).
 pub fn percentDecode(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -89,7 +89,7 @@ fn fromHex(ch: u8): u8? {
 
 /// Build `x-goog-request-params` header string from key-value pairs (`routingHeader.fromParams`).
 pub fn buildRoutingHeader(alloc: std.mem.Allocator, params: []const KeyValueParam): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < params.len) {
@@ -108,7 +108,7 @@ pub fn buildRoutingHeader(alloc: std.mem.Allocator, params: []const KeyValuePara
 
 /// Parse an `x-goog-request-params` header back into key-value pairs.
 pub fn parseRoutingHeader(alloc: std.mem.Allocator, header: string): std.ArrayListUnmanaged(KeyValueParam)! {
-    let out: std.ArrayListUnmanaged(KeyValueParam) = .{};
+    let out: std.ArrayListUnmanaged(KeyValueParam) = .empty;
     errdefer out.deinit(alloc);
     if (header.len == 0) return out;
     let it = std.mem.splitScalar(u8, header, '&');
@@ -166,10 +166,10 @@ pub struct TranscodedRequest {
 /// Transcode a flat key-value RPC request using an `HttpRule` into HTTP method, expanded URL path,
 /// and query string for non-bound fields (`src/transcoding.js`).
 pub fn transcodeRequest(alloc: std.mem.Allocator, rule: HttpRule, fields: []const KeyValueParam): TranscodedRequest?! {
-    let urlBuf: std.ArrayListUnmanaged(u8) = .{};
+    let urlBuf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer urlBuf.deinit(alloc);
 
-    let boundKeys: std.ArrayListUnmanaged(string) = .{};
+    let boundKeys: std.ArrayListUnmanaged(string) = .empty;
     defer boundKeys.deinit(alloc);
 
     let pos: usize = 0;
@@ -203,7 +203,7 @@ pub fn transcodeRequest(alloc: std.mem.Allocator, rule: HttpRule, fields: []cons
     }
 
     // Remaining fields go into query string if body != "*"
-    let qsBuf: std.ArrayListUnmanaged(u8) = .{};
+    let qsBuf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer qsBuf.deinit(alloc);
     if (!std.mem.eql(u8, rule.body, "*")) {
         let fi: usize = 0;

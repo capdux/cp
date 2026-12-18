@@ -2,11 +2,11 @@
 
 const std = @import("std");
 import { exists } from "cap:fs";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { FsErrorKind, mapErrno, parentPath, joinPath } from "./permissions.cp";
 
 fn posixRmdir(alloc: std.mem.Allocator, dir: string): FsErrorKind {
-    const zdir = alloc.dupeZ(u8, dir) catch return FsErrorKind.Other;
+    const zdir = alloc.dupeSentinel(u8, dir, 0) catch return FsErrorKind.Other;
     defer alloc.free(zdir);
     const rc = std.posix.system.rmdir(zdir.ptr);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
@@ -91,7 +91,7 @@ pub fn emptyDepthFirst(alloc: std.mem.Allocator, delete_dir: string): FsErrorKin
     const fast = posixRmdir(alloc, delete_dir);
     if (fast == FsErrorKind.None) return FsErrorKind.None;
 
-    let stack: Vec<string> = Vec.new();
+    let stack: CpVec<string> = CpVec<string>.new();
     defer {
         for (i of 0..stack.len) {
             if (p := stack.get(i)) alloc.free(p);
@@ -102,34 +102,36 @@ pub fn emptyDepthFirst(alloc: std.mem.Allocator, delete_dir: string): FsErrorKin
     stack.push(root_dup);
 
     while (dir_to_del := stack.pop()) {
-        let dir_handle = std.fs.openDirAbsolute(dir_to_del, .{ .iterate = true }) catch {
+        const zdir = alloc.dupeSentinel(u8, dir_to_del, 0) catch {
             alloc.free(dir_to_del);
             return FsErrorKind.Other;
         };
-        let it = dir_handle.iterate();
-        let children: Vec<string> = Vec.new();
+        const dir_handle = std.c.opendir(zdir.ptr);
+        alloc.free(zdir);
+        if (dir_handle == null) {
+            alloc.free(dir_to_del);
+            return FsErrorKind.Other;
+        }
+        let children: CpVec<string> = CpVec<string>.new();
         let found_file = false;
 
-        while (true) {
-            const entry_opt = it.next() catch {
-                dir_handle.close();
-                for (i of 0..children.len) {
-                    if (c := children.get(i)) alloc.free(c);
-                }
-                children.deinit();
-                alloc.free(dir_to_del);
-                return FsErrorKind.Other;
-            };
-            const entry = entry_opt orelse break;
-            if (entry.kind == .directory) {
-                const child_path = joinPath(alloc, dir_to_del, entry.name);
+        while (entry := std.c.readdir(dir_handle.?)) {
+            let name_len: usize = 0;
+            while (name_len < 256 && entry.name[name_len] != 0) {
+                name_len += 1;
+            }
+            if (name_len == 0) continue;
+            const name = entry.name[0..name_len];
+            if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+            if (entry.type == 4) {
+                const child_path = joinPath(alloc, dir_to_del, name);
                 children.push(child_path);
             } else {
                 found_file = true;
                 break;
             }
         }
-        dir_handle.close();
+        * = std.c.closedir(dir_handle.?);
 
         if (found_file) {
             for (i of 0..children.len) {

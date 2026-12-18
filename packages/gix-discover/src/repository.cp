@@ -4,13 +4,12 @@
 const std = @import("std");
 import { Trust, TrustResult, OwnershipError } from "gix-sec";
 import { fileName, parentDir, normalize } from "gix-path";
-import { joinPath } from "gix-fs";
 import { DOT_GIT_DIR, DiscoverError } from "./parse.cp";
-import { fromPlainFile, withoutDotGitDir, joinOrAbs } from "./path.cp";
+import { fromPlainFile, withoutDotGitDir, joinPath, joinOrAbs } from "./path.cp";
 
 /// The kind of discovered git repository.
 /// Mirrors `gix_discover::repository::Kind`.
-export union RepoKind {
+export union(enum) RepoKind {
     possibly_bare: void,
     work_tree: ([]u8)?,
     work_tree_git_dir: []u8,
@@ -66,12 +65,12 @@ fn normalizeOnTrailingDotDot(alloc: std.mem.Allocator, dir: []const u8, cwd: []c
     }
     let norm = normalize(alloc, dir, cwd) orelse return null;
     defer norm.deinit();
-    return alloc.dupe(u8, norm.slice()) catch null;
+    return alloc.dupe(u8, norm.asSlice()) catch null;
 }
 
 /// A repository path pointing either to a work tree or the `.git` repository itself.
 /// Mirrors `gix_discover::repository::Path`.
-export union RepoPath {
+export union(enum) RepoPath {
     linked_work_tree: LinkedWorkTreePaths,
     work_tree: []u8,
     repository: []u8,
@@ -108,7 +107,7 @@ export union RepoPath {
             .submodule => |git_dir| {
                 let norm_git = normalize(alloc, git_dir, current_dir) orelse return null;
                 defer norm_git.deinit();
-                const norm_git_dup = alloc.dupe(u8, norm_git.slice()) catch return null;
+                const norm_git_dup = alloc.dupe(u8, norm_git.asSlice()) catch return null;
                 const norm_dir = normalizeOnTrailingDotDot(alloc, dir, current_dir) orelse {
                     alloc.free(norm_git_dup);
                     return null;
@@ -217,7 +216,7 @@ export fn defaultTrustFromPath(_ctx: *anyopaque, path_str: []const u8): TrustRes
 }
 
 /// Result of computing repository trust across all relevant paths.
-export union RepoTrustResult {
+export union(enum) RepoTrustResult {
     ok: Trust,
     err: DiscoverError,
 }

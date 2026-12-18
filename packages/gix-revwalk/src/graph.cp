@@ -76,13 +76,13 @@ export fn IdMap(comptime T: type): type {
 }
 
 /// Result of `Graph.tryLookup()`.
-export union TryLookupResult {
+export union(enum) TryLookupResult {
     ok: LazyCommit?,
     err: RevwalkError,
 }
 
 /// Result of `Graph.lookup()`.
-export union LookupResult {
+export union(enum) LookupResult {
     ok: LazyCommit,
     err: RevwalkError,
 }

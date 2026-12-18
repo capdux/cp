@@ -62,18 +62,18 @@ struct EarcutCtx {
     pub static fn init(alloc: std.mem.Allocator): EarcutCtx {
         return EarcutCtx {
             alloc: alloc,
-            nodes: .{},
-            triangles: .{},
+            nodes: .empty,
+            triangles: .empty,
             filtered_out: false,
             index_active: false,
-            block_bbox: .{},
-            block_head: .{},
-            block_stop: .{},
+            block_bbox: .empty,
+            block_head: .empty,
+            block_stop: .empty,
             num_blocks: 0,
-            sort_arr: .{},
-            sort_buf: .{},
-            z_arr: .{},
-            z_buf: .{},
+            sort_arr: .empty,
+            sort_buf: .empty,
+            z_arr: .empty,
+            z_buf: .empty,
         };
     }
 
@@ -699,7 +699,7 @@ struct EarcutCtx {
     }
 
     fn eliminateHoles(*_, data: []const f64, hole_indices: []const usize, outer_in: u32, dim: usize): !u32 {
-        let queue: std.ArrayListUnmanaged(u32) = .{};
+        let queue: std.ArrayListUnmanaged(u32) = .empty;
         defer queue.deinit(_.alloc);
 
         for (i of 0..hole_indices.len) {
@@ -985,9 +985,9 @@ pub fn deviation(
 /// Turn a polygon in multi-dimensional slice form (outer contour + hole rings) into
 /// the flat coordinate array and hole indices that `earcut()` accepts.
 pub fn flatten(alloc: std.mem.Allocator, data: []const []const []const f64): !FlattenResult {
-    let vertices: std.ArrayListUnmanaged(f64) = .{};
+    let vertices: std.ArrayListUnmanaged(f64) = .empty;
     errdefer vertices.deinit(alloc);
-    let holes: std.ArrayListUnmanaged(usize) = .{};
+    let holes: std.ArrayListUnmanaged(usize) = .empty;
     errdefer holes.deinit(alloc);
 
     if (data.len == 0 || data[0].len == 0) {
@@ -1157,9 +1157,9 @@ pub fn refine(
             const hbl = he[bl];
             const har = he[ar];
             he[a] = hbl;
-            if (hbl != -1) he[@intCast(hbl)] = @intCast(a);
+            if (hbl != -1) he[@as(usize, @intCast(hbl))] = @intCast(a);
             he[b] = har;
-            if (har != -1) he[@intCast(har)] = @intCast(b);
+            if (har != -1) he[@as(usize, @intCast(har))] = @intCast(b);
             he[ar] = @intCast(bl);
             he[bl] = @intCast(ar);
 

@@ -14,11 +14,11 @@ pub struct TraceStateEntry {
 }
 
 /// W3C `tracestate` header container (`observability/contextUtil.js`).
-pub class TraceState {
+pub struct TraceState {
     pub entries: std.ArrayListUnmanaged(TraceStateEntry);
 
     pub static fn init(): TraceState {
-        return TraceState{ entries: .{} };
+        return TraceState{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -62,7 +62,7 @@ pub class TraceState {
     }
 
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.entries.items.len) {
@@ -124,7 +124,7 @@ pub fn formatCloudLogJson(
     durationMs: u64,
     message: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     const head = try std.fmt.allocPrint(
         alloc,
@@ -151,7 +151,7 @@ pub fn formatCloudLogJson(
 /// Buckets: <=1, <=5, <=10, <=25, <=50, <=100, <=250, <=500, <=1000, <=2500, <=5000, <=10000, >10000 ms.
 pub const LATENCY_BUCKET_BOUNDS: [12]u64 = [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
-pub class RpcLatencyHistogram {
+pub struct RpcLatencyHistogram {
     pub buckets: [13]u64;
     pub count: u64;
     pub sumMs: u64;
@@ -206,7 +206,7 @@ pub class RpcLatencyHistogram {
 }
 
 /// Token-bucket rate-limited trace sampler (`RateLimitedSampler`).
-pub class TraceSampler {
+pub struct TraceSampler {
     pub maxPerSecond: u32;
     pub windowStartMs: u64;
     pub emittedInWindow: u32;

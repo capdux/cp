@@ -17,7 +17,7 @@ pub fn History(comptime T: type): type {
         pub const Entry = HistoryEntry(T);
 
         allocator: std.mem.Allocator,
-        values: std.ArrayListUnmanaged(Entry) = .{},
+        values: std.ArrayListUnmanaged(Entry) = .empty,
         min_len: usize,
         max_len: usize,
         max_age: f32,
@@ -31,7 +31,7 @@ pub fn History(comptime T: type): type {
         ): Self {
             return Self{
                 .allocator = allocator,
-                .values = .{},
+                .values = .empty,
                 .min_len = min_len,
                 .max_len = max_len,
                 .max_age = max_age,

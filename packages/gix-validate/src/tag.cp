@@ -1,6 +1,6 @@
 // Git tag name validation and sanitization (`gix-validate/src/tag.rs`).
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Classification marker mirroring `gix_error::ClassificationMarker`.
 pub enum ClassificationMarker {
@@ -91,14 +91,14 @@ pub enum TagMode {
 pub struct TagInnerResult {
     pub ok: bool = false;
     pub has_sanitized: bool = false;
-    pub sanitized: Vec<u8> = Vec<u8>.init();
+    pub sanitized: CpVec<u8> = CpVec<u8>.new();
     pub err: TagNameError = TagNameError {};
 
     pub static fn okNone(): TagInnerResult {
         return TagInnerResult { ok: true };
     }
 
-    pub static fn okSome(buf: Vec<u8>): TagInnerResult {
+    pub static fn okSome(buf: CpVec<u8>): TagInnerResult {
         return TagInnerResult { ok: true, has_sanitized: true, sanitized: buf };
     }
 
@@ -111,7 +111,7 @@ pub struct TagInnerResult {
     }
 }
 
-fn stripTrailingLock(v: *Vec<u8>) {
+fn stripTrailingLock(v: *CpVec<u8>) {
     while (std.mem.endsWith(u8, v.asSlice(), ".lock")) {
         let k: usize = 0;
         while (k < 5) {
@@ -121,7 +121,7 @@ fn stripTrailingLock(v: *Vec<u8>) {
     }
 }
 
-fn removeFirstByte(v: *Vec<u8>) {
+fn removeFirstByte(v: *CpVec<u8>) {
     if (v.len == 0) {
         return;
     }
@@ -151,7 +151,7 @@ pub fn tagName(input: []const u8): TagNameResult {
 /// Validate or sanitize `input` according to `mode`.
 pub fn tagNameInner(input: []const u8, mode: TagMode): TagInnerResult {
     const sanitize = mode == TagMode.Sanitize;
-    let out = Vec<u8>.init();
+    let out = CpVec<u8>.new();
 
     if (input.len == 0) {
         if (sanitize) {

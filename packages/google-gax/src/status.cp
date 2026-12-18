@@ -122,8 +122,8 @@ pub fn isDefaultRetryable(s: Status): bool {
 pub struct ErrorInfoDetail {
     pub reason: string = "";
     pub domain: string = "";
-    pub metadataKeys: std.ArrayListUnmanaged(string) = .{},
-    pub metadataVals: std.ArrayListUnmanaged(string) = .{},
+    pub metadataKeys: std.ArrayListUnmanaged(string) = .empty,
+    pub metadataVals: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.metadataKeys.deinit(alloc);
@@ -177,7 +177,7 @@ pub struct ResourceInfoDetail {
 }
 
 /// Rich `GoogleError` carrying gRPC status code, message, note, and `google.rpc.*` error details.
-pub class GoogleError {
+pub struct GoogleError {
     pub code: Status;
     pub message: string;
     pub note: string;
@@ -197,9 +197,9 @@ pub class GoogleError {
             reason: "",
             domain: "",
             retryDelayMs: null,
-            fieldViolations: .{},
-            quotaViolations: .{},
-            helpLinks: .{},
+            fieldViolations: .empty,
+            quotaViolations: .empty,
+            helpLinks: .empty,
             resourceInfo: null,
         };
     }
@@ -229,7 +229,7 @@ pub class GoogleError {
 
     /// Format a full diagnostic string matching `GoogleError.prototype.toString`.
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         const header = try std.fmt.allocPrint(alloc, "GoogleError[{d} {s}]: {s}", .{ @intFromEnum(_.code), statusName(_.code), _.message });
         defer alloc.free(header);
@@ -252,14 +252,14 @@ pub class GoogleError {
 }
 
 /// Deduplicating runtime warning registry (`src/warnings.js` `warn(code, message)`).
-pub class WarningRegistry {
+pub struct WarningRegistry {
     pub emittedCodes: std.ArrayListUnmanaged(string);
     pub messages: std.ArrayListUnmanaged(string);
 
     pub static fn init(): WarningRegistry {
         return WarningRegistry{
-            emittedCodes: .{},
-            messages: .{},
+            emittedCodes: .empty,
+            messages: .empty,
         };
     }
 

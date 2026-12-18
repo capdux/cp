@@ -61,14 +61,25 @@ pub fn rgbFromHsv(h_in: f32, s_in: f32, v: f32): [3]f32 {
     const t = v * (1.0 - (1.0 - f) * s);
 
     const sector: i32 = @mod(@as(i32, @intFromFloat(sector_f)), 6);
-    return switch (sector) {
-        0 => [v, t, p],
-        1 => [q, v, p],
-        2 => [p, v, t],
-        3 => [p, q, v],
-        4 => [t, p, v],
-        else => [v, p, q],
-    };
+    if (sector == 0) {
+        const res: [3]f32 = [v, t, p];
+        return res;
+    } else if (sector == 1) {
+        const res: [3]f32 = [q, v, p];
+        return res;
+    } else if (sector == 2) {
+        const res: [3]f32 = [p, v, t];
+        return res;
+    } else if (sector == 3) {
+        const res: [3]f32 = [p, q, v];
+        return res;
+    } else if (sector == 4) {
+        const res: [3]f32 = [t, p, v];
+        return res;
+    } else {
+        const res: [3]f32 = [v, p, q];
+        return res;
+    }
 }
 
 // ---------------------------------------------------------------------------

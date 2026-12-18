@@ -40,7 +40,7 @@ pub fn getCurveByName(allocator: std.mem.Allocator, kind: NamedCurve): !X9ECPara
     };
 }
 
-pub class ECKey {
+pub struct ECKey {
     allocator: std.mem.Allocator,
     params: X9ECParameters,
     byte_len: usize,

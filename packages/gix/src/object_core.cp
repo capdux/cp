@@ -3,7 +3,8 @@
 // Ported from `src/object/{mod,blob,tag,peel,impls}.rs`.
 
 const std = @import("std");
-import { exists as fsExists, isDirectory as fsIsDirectory } from "cap:fs";
+import { exists as fsExists } from "cap:fs";
+import { fsIsDirectory } from "./types.cp";
 import { fsMkdir, fsReadFileSync, fsWriteFileSync } from "./types.cp";
 import { compressZlib, decompressZlib } from "cap:deflate";
 import {
@@ -383,7 +384,7 @@ pub fn parseTagData(data: []const u8) -> ParsedTag? {
         }
         if (startsWith(line, "object ")) {
             const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[7..]));
-            if (decoded.isOk()) target_id = decoded.id;
+            if (decoded.ok) target_id = decoded.value;
         } else if (startsWith(line, "type ")) {
             target_kind = ObjectKind.fromBytes(trimAsciiWhitespace(line[5..]));
         } else if (startsWith(line, "tag ")) {
@@ -605,7 +606,7 @@ pub fn extractCommitTreeId(commit_data: []const u8) -> ObjectId? {
         if (line.len == 0) break;
         if (startsWith(line, "tree ")) {
             const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[5..]));
-            if (decoded.isOk()) return decoded.id;
+            if (decoded.ok) return decoded.value;
         }
         pos = if (end < commit_data.len) end + 1 else commit_data.len;
     }

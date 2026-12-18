@@ -2,6 +2,7 @@
 // Mirrors crates.io/fixed-hash src/hash.rs.
 
 const std = @import("std");
+import { fillRandom } from "cap:crypto";
 import { encodeHex, encodeHexUpper } from "hex";
 import {
     FixedHashError,
@@ -183,7 +184,7 @@ pub struct FixedHash<const N: usize> {
     }
 
     /// Non-panicking slice assignment.
-    pub fn tryAssignFromSlice(*_, src: []const u8): !FixedHashError {
+    pub fn tryAssignFromSlice(*_, src: []const u8): FixedHashError!void {
         if (src.len != N) {
             return FixedHashError.InvalidSliceLength;
         }
@@ -223,7 +224,7 @@ pub struct FixedHash<const N: usize> {
 
     /// Assigns cryptographically secure random bytes to this hash.
     pub fn randomize(*_) {
-        std.crypto.random.bytes(&_.bytes);
+        fillRandom(&_.bytes);
     }
 
     /// Assigns random bytes to this hash using `rng`.

@@ -152,7 +152,7 @@ fn buildGraphV1(allocator: std.mem.Allocator, choice: []const u8, pattern: []con
     const pattern_chars = try decodeUtf8Chars(allocator, pattern);
     defer allocator.free(pattern_chars);
 
-    let rows_list: std.ArrayListUnmanaged([]MatchingStatus) = .{};
+    let rows_list: std.ArrayListUnmanaged([]MatchingStatus) = .empty;
     errdefer {
         for (i of 0..rows_list.items.len) {
             allocator.free(rows_list.items[i]);
@@ -163,7 +163,7 @@ fn buildGraphV1(allocator: std.mem.Allocator, choice: []const u8, pattern: []con
     let match_start_idx: usize = 0;
     for (pat_idx of 0..pattern_chars.len) {
         const pat_ch = pattern_chars[pat_idx];
-        let row: std.ArrayListUnmanaged(MatchingStatus) = .{};
+        let row: std.ArrayListUnmanaged(MatchingStatus) = .empty;
         errdefer row.deinit(allocator);
 
         let choice_prev_ch: u21 = 0;
@@ -642,7 +642,7 @@ pub struct SkimMatcherV2 {
         case_sensitive: bool,
         with_pos: bool,
     ): !MatchResult {
-        let pos: std.ArrayListUnmanaged(IndexType) = .{};
+        let pos: std.ArrayListUnmanaged(IndexType) = .empty;
         errdefer pos.deinit(allocator);
 
         let p_idx: usize = 0;
@@ -827,7 +827,7 @@ pub struct SkimMatcherV2 {
 
         let positions: []IndexType = @as([]IndexType, &.{});
         if (with_pos) {
-            let pos_list: std.ArrayListUnmanaged(IndexType) = .{};
+            let pos_list: std.ArrayListUnmanaged(IndexType) = .empty;
             errdefer pos_list.deinit(allocator);
             try pos_list.ensureTotalCapacity(allocator, num_char_pattern);
 

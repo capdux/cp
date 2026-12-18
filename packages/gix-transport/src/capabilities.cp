@@ -420,7 +420,7 @@ pub fn detectHandshakeFromIter(
                 };
             },
             .V1 => {
-                const raw_line = text.raw;
+                const raw_line = text.asSlice();
                 const cap_res = Capabilities.fromBytes(alloc, raw_line);
                 if (!cap_res.ok) {
                     return DetectedHandshake {
@@ -428,7 +428,7 @@ pub fn detectHandshakeFromIter(
                         err: cap_res.err,
                     };
                 }
-                rd.peekBufferReplaceAndTruncate(cap_res.delimiter_pos, '\n');
+                rd.peekBufferReplaceAndTruncate(cap_res.delimiter_pos, '\n') catch {};
                 return DetectedHandshake {
                     ok: true,
                     capabilities: cap_res.capabilities,

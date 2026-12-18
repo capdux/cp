@@ -3,7 +3,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 import { exists, isDirectory } from "cap:fs";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { fileName, parentDir, isAbsolute } from "./util.cp";
 import { joinBstrUnixPathsep } from "./convert.cp";
 
@@ -59,7 +59,7 @@ pub struct ParsedConfigOrigins {
 /// Parse NUL-separated `(scope, origin, key)` triples from `git config -lz --show-scope --show-origin`.
 /// Mirrors `gix_path::env::git::config_paths_from_config_with_origin`.
 pub fn configPathsFromConfigWithOrigin(source: []const u8): ParsedConfigOrigins {
-    let fields: Vec<[]const u8> = Vec.new();
+    let fields: CpVec<[]const u8> = CpVec<[]const u8>.new();
     defer fields.deinit();
 
     let start: usize = 0;
@@ -227,7 +227,7 @@ pub fn configPathsWithoutGitUnix(alloc: std.mem.Allocator, path_env: string): Co
             defer cand.deinit();
             if (!cand.isOk()) continue;
 
-            const zpath = alloc.dupeZ(u8, cand.bytes) catch continue;
+            const zpath = alloc.dupeSentinel(u8, cand.bytes, 0) catch continue;
             defer alloc.free(zpath);
             let st: std.posix.Stat = undefined;
             if (std.posix.system.stat(zpath.ptr, &st) != 0) continue;

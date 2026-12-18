@@ -82,9 +82,9 @@ pub fn Writer(comptime Inner: type): type {
                 const take = if (remaining.len < max_chunk) remaining.len else max_chunk;
                 const chunk = remaining[0..take];
                 const wire_written = if (_.binary)
-                    try dataToWrite(chunk, &_.inner)
+                    try dataToWrite(chunk, if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner)
                 else
-                    try textToWrite(chunk, &_.inner);
+                    try textToWrite(chunk, if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
                 const overhead: usize = U16_HEX_BYTES + (if (_.binary) @as(usize, 0) else @as(usize, 1));
                 total_payload += wire_written - overhead;
                 remaining = remaining[take..];
@@ -99,42 +99,46 @@ pub fn Writer(comptime Inner: type): type {
 
         /// Write a `flush` (`0000`) packet directly to the inner writer.
         pub fn writeFlush(*_): PacketLineError!usize {
-            return flushToWrite(&_.inner);
+            return flushToWrite(if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Write a `delimiter` (`0001`) packet directly to the inner writer.
         pub fn writeDelim(*_): PacketLineError!usize {
-            return delimToWrite(&_.inner);
+            return delimToWrite(if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Write a `response-end` (`0002`) packet directly to the inner writer.
         pub fn writeResponseEnd(*_): PacketLineError!usize {
-            return responseEndToWrite(&_.inner);
+            return responseEndToWrite(if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Write an `"ERR <msg>"` packet directly to the inner writer.
         pub fn writeErrorLine(*_, msg: []const u8): PacketLineError!usize {
-            return errorToWrite(msg, &_.inner);
+            return errorToWrite(msg, if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Write a sideband packet (`kind` + `data`) directly to the inner writer.
         pub fn writeBandData(*_, kind: Channel, data: []const u8): PacketLineError!usize {
-            return bandToWrite(kind, data, &_.inner);
+            return bandToWrite(kind, data, if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Serialize a `BandRef` directly to the inner writer.
         pub fn writeBandRef(*_, band: BandRef): PacketLineError!usize {
-            return writeBand(band, &_.inner);
+            return writeBand(band, if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Serialize a `PacketLineRef` directly to the inner writer.
         pub fn writeLine(*_, line: PacketLineRef): PacketLineError!usize {
-            return writePacketLine(line, &_.inner);
+            return writePacketLine(line, if (comptime @typeInfo(Inner) == .pointer) _.inner else &_.inner);
         }
 
         /// Flush the inner writer.
         pub fn flush(*_): PacketLineError!void {
-            try _.inner.flush();
+            if (comptime @typeInfo(Inner) == .pointer) {
+                try _.inner.*.flush();
+            } else {
+                try _.inner.flush();
+            }
         }
     };
 }

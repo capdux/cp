@@ -158,7 +158,7 @@ pub struct TextRef {
 }
 
 /// A decoded sideband frame carried inside a Git pkt-line.
-pub union BandRef {
+pub union(enum) BandRef {
     /// Channel 1: payload data.
     Data: []const u8;
     /// Channel 2: progress message.
@@ -196,7 +196,7 @@ pub union BandRef {
 }
 
 /// A borrowed Git packet line referencing a slice of bytes without copying.
-pub union PacketLineRef {
+pub union(enum) PacketLineRef {
     /// A chunk of raw payload data (1..=65516 bytes).
     Data: []const u8;
     /// Flush packet (`0000`).
@@ -205,6 +205,10 @@ pub union PacketLineRef {
     Delimiter: void;
     /// Response-end packet (`0002`).
     ResponseEnd: void;
+
+    pub static fn flush(): PacketLineRef { return PacketLineRef { .Flush = {} }; }
+    pub static fn delimiter(): PacketLineRef { return PacketLineRef { .Delimiter = {} }; }
+    pub static fn responseEnd(): PacketLineRef { return PacketLineRef { .ResponseEnd = {} }; }
 
     /// Return the underlying byte slice if this is `PacketLineRef.Data`, otherwise `null`.
     pub fn asSlice(): ([]const u8)? {
@@ -340,7 +344,7 @@ pub union PacketLineRef {
 }
 
 /// Heap-owned variant of `PacketLineRef` for storing decoded packet lines across buffer resets.
-pub union PacketLineOwned {
+pub union(enum) PacketLineOwned {
     Data: []u8;
     Flush: void;
     Delimiter: void;

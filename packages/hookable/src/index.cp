@@ -38,7 +38,7 @@ fn flatHooksInto(alloc: std.mem.Allocator, entries: []const NestedHookEntry, out
     }
 }
 pub fn flatHooks(allocator: std.mem.Allocator, configHooks: []const NestedHookEntry, parentName: ([]const u8)?) -> ![]HookEntry {
-    let out: std.ArrayListUnmanaged(HookEntry) = .{};
+    let out: std.ArrayListUnmanaged(HookEntry) = .empty;
     errdefer { for (e of out.items) allocator.free(e.name); out.deinit(allocator); }
     try flatHooksInto(allocator, configHooks, &out, parentName);
     return out.toOwnedSlice(allocator);
@@ -48,7 +48,7 @@ pub fn freeFlatHooks(allocator: std.mem.Allocator, entries: []HookEntry) {
     allocator.free(entries);
 }
 pub fn mergeHooks(allocator: std.mem.Allocator, hookTrees: []const []const NestedHookEntry) -> ![]MergedHookGroup {
-    let buckets: std.ArrayListUnmanaged(HookBucket) = .{};
+    let buckets: std.ArrayListUnmanaged(HookBucket) = .empty;
     errdefer { for (i of 0..buckets.items.len) { allocator.free(buckets.items[i].name); buckets.items[i].callbacks.deinit(allocator); } buckets.deinit(allocator); }
     for (tree of hookTrees) {
         const flat = try flatHooks(allocator, tree, null);
@@ -59,13 +59,13 @@ pub fn mergeHooks(allocator: std.mem.Allocator, hookTrees: []const []const Neste
             if (idx := found) { try buckets.items[idx].callbacks.append(allocator, item.callback); } else {
                 const name = try allocator.dupe(u8, item.name);
                 errdefer allocator.free(name);
-                let cbs: std.ArrayListUnmanaged(HookCallback) = .{};
+                let cbs: std.ArrayListUnmanaged(HookCallback) = .empty;
                 try cbs.append(allocator, item.callback);
                 try buckets.append(allocator, HookBucket{ .name = name, .callbacks = cbs });
             }
         }
     }
-    let result: std.ArrayListUnmanaged(MergedHookGroup) = .{};
+    let result: std.ArrayListUnmanaged(MergedHookGroup) = .empty;
     errdefer { for (g of result.items) { allocator.free(g.name); allocator.free(g.callbacks); } result.deinit(allocator); }
     for (i of 0..buckets.items.len) try result.append(allocator, MergedHookGroup{ .name = buckets.items[i].name, .callbacks = try buckets.items[i].callbacks.toOwnedSlice(allocator) });
     buckets.deinit(allocator);
@@ -95,7 +95,7 @@ pub struct Hookable {
     deprecated_hooks: std.ArrayListUnmanaged(DeprecatedRecord),
     deprecated_messages: std.ArrayListUnmanaged([]u8),
     pub static fn init(allocator: std.mem.Allocator) -> Hookable {
-        return Hookable{ .allocator = allocator, .buckets = .{}, .before_spies = .{}, .after_spies = .{}, .deprecated_hooks = .{}, .deprecated_messages = .{} };
+        return Hookable{ .allocator = allocator, .buckets = .empty, .before_spies = .empty, .after_spies = .empty, .deprecated_hooks = .empty, .deprecated_messages = .empty };
     }
     pub fn deinit(*_) {
         _.removeAllHooks();
@@ -140,7 +140,7 @@ pub struct Hookable {
         }
         const owned = try _.allocator.dupe(u8, target);
         errdefer _.allocator.free(owned);
-        let cbs: std.ArrayListUnmanaged(HookCallback) = .{};
+        let cbs: std.ArrayListUnmanaged(HookCallback) = .empty;
         try cbs.append(_.allocator, callback);
         try _.buckets.append(_.allocator, HookBucket{ .name = owned, .callbacks = cbs });
         return HookUnregister{ .name = owned, .callback = callback };
@@ -188,7 +188,7 @@ pub struct Hookable {
     pub fn addHooks(*_, configHooks: []const NestedHookEntry) -> ![]HookUnregister {
         const flat = try flatHooks(_.allocator, configHooks, null);
         defer freeFlatHooks(_.allocator, flat);
-        let handles: std.ArrayListUnmanaged(HookUnregister) = .{};
+        let handles: std.ArrayListUnmanaged(HookUnregister) = .empty;
         errdefer handles.deinit(_.allocator);
         for (item of flat) try handles.append(_.allocator, try _.hook(item.name, item.callback, HookOptions{}));
         return handles.toOwnedSlice(_.allocator);

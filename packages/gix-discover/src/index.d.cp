@@ -23,7 +23,7 @@ export enum DiscoverError {
     OutOfMemory
 }
 
-export union PathBufResult {
+export union(enum) PathBufResult {
     ok: []u8,
     err: DiscoverError,
 }
@@ -36,7 +36,7 @@ export enum RepositoryKind {
     Common
 }
 
-export union OptionalPathResult {
+export union(enum) OptionalPathResult {
     found: []u8,
     missing: void,
     err: DiscoverError,
@@ -49,7 +49,7 @@ export fn fromPlainFileRelativeToFile(alloc: std.mem.Allocator, path_str: &[]u8)
 export fn fromGitdirFile(alloc: std.mem.Allocator, path_str: &[]u8): PathBufResult;
 export fn withoutDotGitDir(alloc: std.mem.Allocator, path_str: &[]u8): ([]u8)?;
 export fn joinOrAbs(alloc: std.mem.Allocator, base: &[]u8, rel: &[]u8): ([]u8)?;
-export union RepoKind {
+export union(enum) RepoKind {
     possibly_bare: void,
     work_tree: ([]u8)?,
     work_tree_git_dir: []u8,
@@ -70,7 +70,7 @@ export class SplitRepoDirs {
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export union RepoPath {
+export union(enum) RepoPath {
     linked_work_tree: LinkedWorkTreePaths,
     work_tree: []u8,
     repository: []u8,
@@ -82,14 +82,14 @@ export union RepoPath {
 }
 
 export fn defaultTrustFromPath(_ctx: &mut anyopaque, path_str: &[]u8): TrustResult;
-export union RepoTrustResult {
+export union(enum) RepoTrustResult {
     ok: Trust,
     err: DiscoverError,
 }
 
 export fn repositoryTrust(alloc: std.mem.Allocator, git_dir: &[]u8, work_dir: (&[]u8)?, current_dir: &[]u8, candidate: &[]u8, candidate_trust: Trust?): RepoTrustResult;
 export fn repositoryTrustWith(alloc: std.mem.Allocator, git_dir_in: &[]u8, work_dir: (&[]u8)?, current_dir: &[]u8, candidate_in: &[]u8, candidate_trust: Trust?, ctx: &mut anyopaque, trust_fn: TrustFromPathFn): RepoTrustResult;
-export union IsGitResult {
+export union(enum) IsGitResult {
     ok: RepoKind,
     err: DiscoverError,
 }
@@ -103,7 +103,7 @@ export fn isValidHeadContent(content: &[]u8): bool;
 export fn isGit(alloc: std.mem.Allocator, git_dir: &[]u8): IsGitResult;
 export fn isGitWithCwd(alloc: std.mem.Allocator, git_dir: &[]u8, cwd: &[]u8): IsGitResult;
 export fn isGitWithMetadata(alloc: std.mem.Allocator, git_dir: &[]u8, is_file: bool, cwd: &[]u8): IsGitResult;
-export union TrustPolicy {
+export union(enum) TrustPolicy {
     required: Trust,
     assume: Trust,
     fn default(): TrustPolicy;
@@ -125,7 +125,7 @@ export class DiscoverOutcome {
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export union DiscoverResult {
+export union(enum) DiscoverResult {
     ok: DiscoverOutcome,
     err: DiscoverError,
 }

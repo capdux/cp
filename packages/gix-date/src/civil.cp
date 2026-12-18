@@ -175,7 +175,7 @@ pub struct ZonedDateTime {
     pub fn weekdaySundayZero(): i8 { return _.civil.date.weekdaySundayZero(); }
 
     pub fn strftime(allocator: std.mem.Allocator, fmt: []const u8): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         let buf: [32]u8 = undefined;
         let i: usize = 0;

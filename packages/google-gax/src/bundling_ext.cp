@@ -13,7 +13,7 @@ pub enum LimitExceededBehavior {
 }
 
 /// Element and byte flow-control tracker for Pub/Sub & Cloud Logging batching.
-pub class FlowController {
+pub struct FlowController {
     pub maxOutstandingElements: usize;
     pub maxOutstandingBytes: usize;
     pub behavior: LimitExceededBehavior;
@@ -97,11 +97,11 @@ pub struct SubresponseOutcome {
 }
 
 /// Routes batched RPC results back to individual callers and computes aggregate batch stats.
-pub class SubresponseRouter {
+pub struct SubresponseRouter {
     pub outcomes: std.ArrayListUnmanaged(SubresponseOutcome);
 
     pub static fn init(): SubresponseRouter {
-        return SubresponseRouter{ outcomes: .{} };
+        return SubresponseRouter{ outcomes: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

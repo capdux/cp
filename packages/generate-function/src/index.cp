@@ -26,7 +26,7 @@ pub fn isProperty(name: string): bool {
 
 pub fn isVariable(name: string): bool { return isProperty(name) && !isReserved(name); }
 
-pub union FormatArg { Str: string, Int: i64, Float: f64, Bool: bool, Json: string }
+pub union(enum) FormatArg { Str: string, Int: i64, Float: f64, Bool: bool, Json: string }
 
 pub fn formatJsonString(alloc: std.mem.Allocator, s: string): ![]u8 {
     let out = std.ArrayListUnmanaged(u8).empty;
@@ -179,15 +179,19 @@ pub struct GenFun {
         try _.scope.append(_.alloc, ScopeEntry { key: k, value: v });
     }
 
-    pub fn toString(*_): ![]u8 {
+    pub fn toString(&_): []u8 {
         let out = std.ArrayListUnmanaged(u8).empty; errdefer out.deinit(_.alloc);
         let i: usize = 0;
-        while (i < _.lines.items.len) { if (i > 0) try out.append(_.alloc, '\n'); try out.appendSlice(_.alloc, _.lines.items[i]); i += 1; }
-        return try out.toOwnedSlice(_.alloc);
+        while (i < _.lines.items.len) {
+            if (i > 0) out.append(_.alloc, '\n') catch @panic("OOM");
+            out.appendSlice(_.alloc, _.lines.items[i]) catch @panic("OOM");
+            i += 1;
+        }
+        return out.toOwnedSlice(_.alloc) catch @panic("OOM");
     }
 
     pub fn toFunctionSource(*_, extra_keys: []const string): ![]u8 {
-        const body = try _.toString(); defer _.alloc.free(body);
+        const body = _.toString(); defer _.alloc.free(body);
         let params = std.ArrayListUnmanaged(u8).empty; defer params.deinit(_.alloc);
         let first = true;
         for (k of extra_keys) {

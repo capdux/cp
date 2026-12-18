@@ -3,7 +3,7 @@ const std = @import("std");
 import { Context, ContextOptions } from "./protocol.cp";
 
 /// The kind of credential helper program to invoke.
-pub union ProgramKind {
+pub union(enum) ProgramKind {
     /// Built-in `git credential` command.
     builtin: void,
     /// Custom helper referenced by short name (e.g. `cache --timeout=300` -> `git credential-cache`).
@@ -23,7 +23,7 @@ pub union ProgramKind {
     }
 
     pub fn clone(allocator: std.mem.Allocator): ProgramKind! {
-        return switch (_.*) {
+        return switch (_) {
             .builtin => ProgramKind { .builtin = {} },
             .external_name => |s| ProgramKind { .external_name = try allocator.dupe(u8, s) },
             .external_path => |s| ProgramKind { .external_path = try allocator.dupe(u8, s) },
@@ -32,7 +32,7 @@ pub union ProgramKind {
     }
 
     pub fn isExternal(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .builtin => false,
             .external_name, .external_path, .external_shell_script => true,
         };

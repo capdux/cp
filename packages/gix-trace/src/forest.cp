@@ -1,7 +1,7 @@
 // gix-trace/src/forest.cp — ForestLayer subscriber managing nested span stacks and event emission.
 // Mirrors upstream `gix-trace/src/forest/layer.rs` and `forest/mod.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Level, EventLevel } from "./level.cp";
 import { Field } from "./field.cp";
 import { CpuTime } from "./cpu.cp";
@@ -17,7 +17,7 @@ const std = @import("std");
 /// formatted trees to its configured `ForestProcessor`.
 pub struct ForestLayer {
     arena: TreeArena,
-    active_stack: Vec<usize>,
+    active_stack: CpVec<usize>,
     filter: LayerFilter,
     tag_parser: DefaultTagParser,
     processor: ForestProcessor,
@@ -28,7 +28,7 @@ pub struct ForestLayer {
     pub static fn initCapture(): ForestLayer {
         return ForestLayer {
             arena: TreeArena.init(),
-            active_stack: Vec<usize>.init(),
+            active_stack: CpVec<usize>.new(),
             filter: LayerFilter.allowAll(),
             tag_parser: DefaultTagParser.init(),
             processor: ForestProcessor.captureAscii(),
@@ -41,7 +41,7 @@ pub struct ForestLayer {
     pub static fn initWithConfig(cfg: PrettyConfig, flt: LayerFilter): ForestLayer {
         return ForestLayer {
             arena: TreeArena.init(),
-            active_stack: Vec<usize>.init(),
+            active_stack: CpVec<usize>.new(),
             filter: flt,
             tag_parser: DefaultTagParser.init(),
             processor: ForestProcessor.captureWithConfig(cfg),
@@ -54,7 +54,7 @@ pub struct ForestLayer {
     pub static fn initSink(): ForestLayer {
         return ForestLayer {
             arena: TreeArena.init(),
-            active_stack: Vec<usize>.init(),
+            active_stack: CpVec<usize>.new(),
             filter: LayerFilter.allowAll(),
             tag_parser: DefaultTagParser.init(),
             processor: ForestProcessor.sink(),
@@ -67,7 +67,7 @@ pub struct ForestLayer {
     pub static fn initStderr(): ForestLayer {
         return ForestLayer {
             arena: TreeArena.init(),
-            active_stack: Vec<usize>.init(),
+            active_stack: CpVec<usize>.new(),
             filter: LayerFilter.allowAll(),
             tag_parser: DefaultTagParser.init(),
             processor: ForestProcessor.stderr(),
@@ -169,7 +169,7 @@ pub struct ForestLayer {
     pub fn flush(*_): ProcessorResult {
         const res = _.processor.process(&_.arena);
         _.arena.clear();
-        _.active_stack.clearRetainingCapacity();
+        _.active_stack.clear();
         return res;
     }
 
@@ -186,7 +186,7 @@ pub struct ForestLayer {
     /// Reset arena, active stack, and captured output buffer.
     pub fn reset(*_) {
         _.arena.clear();
-        _.active_stack.clearRetainingCapacity();
+        _.active_stack.clear();
         _.processor.clearCapture();
     }
 }

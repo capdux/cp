@@ -42,6 +42,16 @@ import {
 // Revision Spec Types (mirroring `src/revision/spec/mod.rs`)
 // ---------------------------------------------------------------------------
 
+pub enum RevSpecKind {
+    Single,
+    ExcludeReachable,
+    RangeBetween,
+    Merge,
+    IncludeOnly,
+    IncludeReachableFromParents,
+    ExcludeReachableFromParents,
+}
+
 pub enum SpecKind {
     /// A single revision `A`.
     Include,
@@ -172,7 +182,7 @@ pub fn disambiguatePrefixInRepo(repo: *const Repository, hex_prefix: []const u8)
     const expected_full: usize = if (repo.config.object_hash == HashKind.Sha256) 64 else 40;
     if (hex_prefix.len == expected_full) {
         const decoded = ObjectId.fromHex(hex_prefix);
-        if (decoded.isOk()) return .{ id: decoded.id, ambiguous: false };
+        if (decoded.ok) return .{ id: decoded.value, ambiguous: false };
     }
 
     let matched: ObjectId? = null;
@@ -241,7 +251,8 @@ pub fn peelIdToKind(repo: *const Repository, oid: ObjectId, target_kind: ObjectK
     defer obj.deinit();
 
     if (tk := target_kind) {
-        return obj.peelToId(tk);
+        const r = obj.peelToId(tk);
+        return .{ id: r.id, err: r.err };
     }
     const peeled = obj.peelTagsToEnd();
     if (peeled.err.isErr()) return .{ id: null, err: peeled.err };

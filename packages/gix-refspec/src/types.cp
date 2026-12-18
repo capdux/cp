@@ -1,9 +1,9 @@
 // Core types, instructions, byte utilities, and ref-name validation for `gix-refspec`.
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
-/// Owned byte buffer alias (avoids nested `>>` token ambiguity in `Vec<ByteBuf>`).
-pub type ByteBuf = Vec<u8>;
+/// Owned byte buffer alias (avoids nested `>>` token ambiguity in `CpVec<ByteBuf>`).
+pub type ByteBuf = CpVec<u8>;
 
 /// Define how the parsed refspec should be used (`gix_refspec::parse::Operation`).
 pub enum Operation {
@@ -164,7 +164,7 @@ pub struct Instruction {
         return if (_.kind == InstructionKind.Push) Operation.Push else Operation.Fetch;
     }
 
-    pub fn writeTo(out: *Vec<u8>) {
+    pub fn writeTo(out: *CpVec<u8>) {
         if (_.kind == InstructionKind.Push) {
             if (_.push.kind == PushKind.Matching) {
                 if (_.push.allow_non_fast_forward) out.push('+');
@@ -196,8 +196,8 @@ pub struct Instruction {
         }
     }
 
-    pub fn toBString(): Vec<u8> {
-        let buf: Vec<u8> = Vec.new();
+    pub fn toBString(): CpVec<u8> {
+        let buf: CpVec<u8> = CpVec<u8>.new();
         _.writeTo(&buf);
         return buf;
     }
@@ -208,12 +208,12 @@ pub struct Instruction {
     }
 }
 
-pub fn appendBytes(out: *Vec<u8>, src: []const u8) {
+pub fn appendBytes(out: *CpVec<u8>, src: []const u8) {
     for (b of src) out.push(b);
 }
 
-pub fn cloneBytes(src: []const u8): Vec<u8> {
-    let out: Vec<u8> = Vec.new();
+pub fn cloneBytes(src: []const u8): CpVec<u8> {
+    let out: CpVec<u8> = CpVec<u8>.new();
     appendBytes(&out, src);
     return out;
 }

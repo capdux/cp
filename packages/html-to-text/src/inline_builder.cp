@@ -3,7 +3,7 @@ const std = @import("std");
 import { Options, HtmlToTextError, maxLineLengthFromOptions } from "./options.cp";
 
 pub struct WordLine {
-    pub words: std.ArrayListUnmanaged([]u8) = .{},
+    pub words: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (w of _.words.items) alloc.free(w);
@@ -13,8 +13,8 @@ pub struct WordLine {
 
 pub struct InlineTextBuilder {
     alloc: std.mem.Allocator,
-    pub lines: std.ArrayListUnmanaged(WordLine) = .{},
-    pub next_line_words: std.ArrayListUnmanaged([]u8) = .{},
+    pub lines: std.ArrayListUnmanaged(WordLine) = .empty,
+    pub next_line_words: std.ArrayListUnmanaged([]u8) = .empty,
     pub max_line_length: usize,
     pub next_line_available_chars: isize,
     pub wrap_characters: []const u8,
@@ -104,7 +104,7 @@ pub struct InlineTextBuilder {
     pub fn startNewLine(*_, n: usize): void ! HtmlToTextError {
         const count = if (n == 0) 1 else n;
         let line = WordLine { words: _.next_line_words };
-        _.next_line_words = .{};
+        _.next_line_words = .empty;
         try _.lines.append(_.alloc, line);
         if (count > 1) {
             for (k of 0..(count - 1)) {
@@ -133,7 +133,7 @@ pub struct InlineTextBuilder {
 
     /// Join all completed lines and the current line into a single allocated string.
     pub fn toString(alloc: std.mem.Allocator): ([]u8) ! HtmlToTextError {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         for (line_idx of 0.._.lines.items.len) {
             if (line_idx > 0) try out.append(alloc, '\n');
@@ -153,7 +153,7 @@ pub struct InlineTextBuilder {
 
     /// Split a word longer than `max_line_length` using `wrap_characters` or `force_wrap_on_limit`.
     pub fn splitLongWord(*_, input: []const u8): (std.ArrayListUnmanaged([]u8)) ! HtmlToTextError {
-        let parts: std.ArrayListUnmanaged([]u8) = .{};
+        let parts: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
             for (p of parts.items) _.alloc.free(p);
             parts.deinit(_.alloc);

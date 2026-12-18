@@ -2,7 +2,7 @@
 // 1:1 port of `gix-hash/src/prefix.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Kind,
     Ordering,
@@ -193,15 +193,15 @@ pub struct Prefix {
 
     /// Appends this prefix as lowercase hexadecimal characters to `out`.
     /// Mirrors `Prefix::write_hex_to`.
-    pub fn writeHexTo(out: *Vec<u8>) {
+    pub fn writeHexTo(out: *CpVec<u8>) {
         let buf = Kind.hexBuf();
         const written = _.hexToBuf(&buf);
         appendBytes(out, written);
     }
 
-    /// Returns a newly allocated `Vec<u8>` containing the prefix hex text.
-    pub fn toHexVec(): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    /// Returns a newly allocated `CpVec<u8>` containing the prefix hex text.
+    pub fn toHexVec(): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         _.writeHexTo(&out);
         return out;
     }
@@ -265,7 +265,7 @@ pub struct Prefix {
     }
 
     /// Writes Display representation to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         _.writeHexTo(out);
     }
 }

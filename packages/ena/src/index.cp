@@ -1088,20 +1088,20 @@ fn mergeUnifyValues(policy: MergePolicy, a: UnifyVal, b: UnifyVal): MergeOutcome
     }
 
     // Both have values
+    if (policy == MergePolicy.OptionEq) {
+        if (a.value == b.value) {
+            return MergeOutcome { ok: true, merged: a };
+        }
+        return MergeOutcome {
+            ok: false,
+            merged: UnifyVal.none(),
+            err_left: a.value,
+            err_right: b.value,
+        };
+    }
     return match (policy) {
         MergePolicy.Unit => MergeOutcome { ok: true, merged: UnifyVal.none() },
-        MergePolicy.OptionEq => {
-            if (a.value == b.value) {
-                MergeOutcome { ok: true, merged: a }
-            } else {
-                MergeOutcome {
-                    ok: false,
-                    merged: UnifyVal.none(),
-                    err_left: a.value,
-                    err_right: b.value,
-                }
-            }
-        },
+        MergePolicy.OptionEq => MergeOutcome { ok: true, merged: a },
         MergePolicy.MinLattice => MergeOutcome {
             ok: true,
             merged: UnifyVal.some(if (a.value < b.value) a.value else b.value),

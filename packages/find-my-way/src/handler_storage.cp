@@ -147,15 +147,9 @@ pub struct CompiledConstraintSlot {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         alloc.free(_.name);
-        if (hs := &_.host_store) {
-            if (hs.* != null) hs.*.?.deinit();
-        }
-        if (vs := &_.version_store) {
-            if (vs.* != null) vs.*.?.deinit();
-        }
-        if (gs := &_.generic_store) {
-            if (gs.* != null) gs.*.?.deinit();
-        }
+        if (_.host_store != null) _.host_store.?.deinit();
+        if (_.version_store != null) _.version_store.?.deinit();
+        if (_.generic_store != null) _.generic_store.?.deinit();
     }
 }
 
@@ -323,16 +317,16 @@ pub struct HandlerStorage {
             if (val := findConstraintValue(derived, slot.name)) {
                 let matched: u32 = 0;
                 if (slot.kind == StrategyKind.Host) {
-                    if (hs := &slot.host_store) {
-                        if (hs.* != null) matched = hs.*.?.get(val);
+                    if (slot.host_store != null) {
+                        matched = slot.host_store.?.get(val);
                     }
                 } else if (slot.kind == StrategyKind.Version) {
-                    if (vs := &slot.version_store) {
-                        if (vs.* != null) matched = vs.*.?.get(val);
+                    if (slot.version_store != null) {
+                        matched = slot.version_store.?.get(val);
                     }
                 } else {
-                    if (gs := &slot.generic_store) {
-                        if (gs.* != null) matched = gs.*.?.get(val);
+                    if (slot.generic_store != null) {
+                        matched = slot.generic_store.?.get(val);
                     }
                 }
                 if (slot.must_match_when_derived) {

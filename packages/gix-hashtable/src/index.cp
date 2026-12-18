@@ -88,21 +88,20 @@ pub struct HashSet {
     pub fn clear(*_) { _.inner.clearRetainingCapacity(); }
     pub fn contains(key: ObjectId): bool { return _.inner.contains(key); }
     pub fn insert(*_, alloc: std.mem.Allocator, key: ObjectId): !bool {
-        const existed = _.inner.contains(key);
-        try _.inner.put(alloc, key, {});
-        return !existed;
+        const entry = try _.inner.getOrPut(alloc, key);
+        return !entry.found_existing;
     }
     pub fn remove(*_, key: ObjectId): bool { return _.inner.remove(key); }
 }
 
 /// Thread-safe 256-sharded map associating values with ObjectIds (sharded by first byte).
 pub struct ObjectIdMap<V> {
-    const Shard = struct { mu: std.Thread.Mutex = std.Thread.Mutex {}, map: ObjectHashMap<V> = ObjectHashMap<V>.init() };
+    const Shard = struct { mu: Mutex = .{}, map: ObjectHashMap<V> = ObjectHashMap<V>.init() };
     shards: [256]Shard,
 
     pub static fn init(): ObjectIdMap<V> {
         let res: ObjectIdMap<V> = undefined;
-        for (i of 0..256) { res.shards[i] = Shard { mu: std.Thread.Mutex {}, map: ObjectHashMap<V>.init() }; }
+        for (i of 0..256) { res.shards[i] = Shard { mu: .{}, map: ObjectHashMap<V>.init() }; }
         return res;
     }
     pub static fn default(): ObjectIdMap<V> { return ObjectIdMap<V>.init(); }

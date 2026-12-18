@@ -51,7 +51,7 @@ pub fn parseErrorCode(code: []const u8) -> ParseError {
 }
 
 pub struct HeaderInfo {
-    pub headers: std.ArrayListUnmanaged([]u8) = .{},
+    pub headers: std.ArrayListUnmanaged([]u8) = .empty,
     pub upgrade: bool = false,
     pub method: i32 = -1,
     pub methodName: ([]u8)? = null,
@@ -153,10 +153,10 @@ pub struct HTTPParser {
     pub parser_type: ParserType,
     pub state: ParserState,
     pub info: HeaderInfo = HeaderInfo{},
-    pub trailers: std.ArrayListUnmanaged([]u8) = .{},
-    pub line: std.ArrayListUnmanaged(u8) = .{},
+    pub trailers: std.ArrayListUnmanaged([]u8) = .empty,
+    pub line: std.ArrayListUnmanaged(u8) = .empty,
     pub isChunked: bool = false,
-    pub connection: std.ArrayListUnmanaged(u8) = .{},
+    pub connection: std.ArrayListUnmanaged(u8) = .empty,
     pub headerSize: usize = 0,
     pub maxHeaderSize: usize = DEFAULT_MAX_HEADER_SIZE,
     pub body_bytes: i64? = null,

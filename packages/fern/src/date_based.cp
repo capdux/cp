@@ -75,7 +75,11 @@ pub struct DateTimeParts {
 
 /// Query current Unix epoch seconds via POSIX `time(NULL)`.
 pub fn currentEpochSeconds(): i64 {
-    return @intCast(std.c.time(null));
+    let ts: std.c.timespec = undefined;
+    if (std.c.clock_gettime(std.c.CLOCK.REALTIME, &ts) == 0) {
+        return @intCast(ts.sec);
+    }
+    return 0;
 }
 
 fn appendTwoDigits(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u8): !void {
@@ -205,7 +209,8 @@ pub struct DateBasedConfig {
 
     /// Open a log file in create + append mode (`0o644`), returning its POSIX fd.
     pub static fn openLogFile(alloc: std.mem.Allocator, path: []const u8): !i32 {
-        const path_z = try alloc.dupeZ(u8, path);
+        const path_z = try alloc.allocSentinel(u8, path.len, 0);
+        @memcpy(path_z[0..path.len], path);
         defer alloc.free(path_z);
         const fd = std.c.open(
             path_z,
@@ -296,23 +301,32 @@ pub struct DateBased {
 
     /// Configure this logger to compute timestamps in UTC.
     pub fn utcTime(): DateBased {
-        let next = _.*;
-        next.config.timezone = .utc;
-        return next;
+        return DateBased {
+            alloc: _.alloc,
+            config: DateBasedConfig.init(_.config.line_sep, _.config.file_prefix, _.config.file_suffix, .utc),
+            state: _.state,
+            initialized: _.initialized,
+        };
     }
 
     /// Configure this logger to compute timestamps in local time.
     pub fn localTime(): DateBased {
-        let next = _.*;
-        next.config.timezone = .local;
-        return next;
+        return DateBased {
+            alloc: _.alloc,
+            config: DateBasedConfig.init(_.config.line_sep, _.config.file_prefix, _.config.file_suffix, .local),
+            state: _.state,
+            initialized: _.initialized,
+        };
     }
 
     /// Configure the line separator appended to every log line (default `"\n"`).
     pub fn lineSep(sep: []const u8): DateBased {
-        let next = _.*;
-        next.config.line_sep = sep;
-        return next;
+        return DateBased {
+            alloc: _.alloc,
+            config: DateBasedConfig.init(sep, _.config.file_prefix, _.config.file_suffix, _.config.timezone),
+            state: _.state,
+            initialized: _.initialized,
+        };
     }
 
     /// Eagerly open the initial log file for the current timestamp.

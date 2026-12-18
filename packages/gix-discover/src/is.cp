@@ -2,8 +2,9 @@
 // Ported 1:1 from `gix-discover/src/is.rs`.
 
 const std = @import("std");
+import { stat } from "cap:sys";
 import { fileName, normalize, realpathOpts, MAX_SYMLINKS } from "gix-path";
-import { joinPath, currentDir } from "gix-fs";
+import { currentDir } from "gix-fs";
 import { DOT_GIT_DIR, DiscoverError, trimAsciiEnd } from "./parse.cp";
 import {
     RepositoryKind,
@@ -13,31 +14,32 @@ import {
     fromPlainFileRelativeToFile,
     fromGitdirFile,
     withoutDotGitDir,
+    joinPath,
     joinOrAbs,
 } from "./path.cp";
 import { RepoKind } from "./repository.cp";
 
 /// Result of `isGit()`.
-export union IsGitResult {
+export union(enum) IsGitResult {
     ok: RepoKind,
     err: DiscoverError,
 }
 
 /// Check if a path exists on disk via `std.posix.stat`.
 pub fn pathExists(path_str: []const u8): bool {
-    * = std.posix.stat(path_str) catch return false;
+    * = stat(path_str) catch return false;
     return true;
 }
 
 /// Check if a path exists and is a directory.
 pub fn pathIsDir(path_str: []const u8): bool {
-    const st = std.posix.stat(path_str) catch return false;
+    const st = stat(path_str) catch return false;
     return (st.mode & std.posix.S.IFMT) == std.posix.S.IFDIR;
 }
 
 /// Check if a path exists and is a regular file.
 pub fn pathIsFile(path_str: []const u8): bool {
-    const st = std.posix.stat(path_str) catch return false;
+    const st = stat(path_str) catch return false;
     return (st.mode & std.posix.S.IFMT) == std.posix.S.IFREG;
 }
 
@@ -88,7 +90,7 @@ fn hasGitExtension(p: []const u8): bool {
 /// Determine whether `git_dir` is a valid git repository, returning its guessed `RepoKind`.
 /// Mirrors `gix_discover::is_git`.
 export fn isGit(alloc: std.mem.Allocator, git_dir: []const u8): IsGitResult {
-    const st = std.posix.stat(git_dir) catch return IsGitResult { err: DiscoverError.NotFound };
+    const st = stat(git_dir) catch return IsGitResult { err: DiscoverError.NotFound };
     const cwd = currentDir(alloc, false) orelse return IsGitResult { err: DiscoverError.IoError };
     defer alloc.free(cwd);
     const is_file = (st.mode & std.posix.S.IFMT) == std.posix.S.IFREG;
@@ -97,7 +99,7 @@ export fn isGit(alloc: std.mem.Allocator, git_dir: []const u8): IsGitResult {
 
 /// Determine whether `git_dir` is a valid git repository using an explicit `cwd`.
 export fn isGitWithCwd(alloc: std.mem.Allocator, git_dir: []const u8, cwd: []const u8): IsGitResult {
-    const st = std.posix.stat(git_dir) catch return IsGitResult { err: DiscoverError.NotFound };
+    const st = stat(git_dir) catch return IsGitResult { err: DiscoverError.NotFound };
     const is_file = (st.mode & std.posix.S.IFMT) == std.posix.S.IFREG;
     return isGitWithMetadata(alloc, git_dir, is_file, cwd);
 }
@@ -233,10 +235,10 @@ export fn isGitWithMetadata(
             }
             let conformed: []const u8 = git_dir;
             if (std.mem.eql(u8, git_dir, ".")) {
-                if (rp := realpathOpts(alloc, git_dir, cwd, MAX_SYMLINKS)) {
-                    let rp_mut = rp;
+                let rp_mut = realpathOpts(alloc, git_dir, cwd, MAX_SYMLINKS);
+                if (rp_mut.isOk()) {
                     defer rp_mut.deinit();
-                    if (dup := alloc.dupe(u8, rp_mut.slice()) catch null) {
+                    if (dup := alloc.dupe(u8, rp_mut.asSlice()) catch null) {
                         conformed_owned = dup;
                         conformed = dup;
                     }
@@ -245,7 +247,7 @@ export fn isGitWithMetadata(
                 if (norm := normalize(alloc, git_dir, cwd)) {
                     let norm_mut = norm;
                     defer norm_mut.deinit();
-                    if (dup := alloc.dupe(u8, norm_mut.slice()) catch null) {
+                    if (dup := alloc.dupe(u8, norm_mut.asSlice()) catch null) {
                         conformed_owned = dup;
                         conformed = dup;
                     }

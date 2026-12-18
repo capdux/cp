@@ -2,15 +2,16 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
+import { lstat, readlink } from "cap:sys";
 import { FsErrorKind, mapErrno, joinPath } from "./permissions.cp";
 
 /// Create a symbolic link at `link` pointing to `original` (which need not exist).
 pub fn symlinkCreate(alloc: std.mem.Allocator, original: string, link: string): FsErrorKind {
     if (builtin.os.tag == .windows) return FsErrorKind.Unsupported;
-    const zorig = alloc.dupeZ(u8, original) catch return FsErrorKind.Other;
+    const zorig = alloc.dupeSentinel(u8, original, 0) catch return FsErrorKind.Other;
     defer alloc.free(zorig);
-    const zlink = alloc.dupeZ(u8, link) catch return FsErrorKind.Other;
+    const zlink = alloc.dupeSentinel(u8, link, 0) catch return FsErrorKind.Other;
     defer alloc.free(zlink);
     const rc = std.posix.system.symlink(zorig.ptr, zlink.ptr);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
@@ -25,7 +26,7 @@ pub fn symlinkCreateOrDelay(alloc: std.mem.Allocator, original: string, link: st
 
 /// Remove a symbolic link at `path`.
 pub fn symlinkRemove(alloc: std.mem.Allocator, path: string): FsErrorKind {
-    const zpath = alloc.dupeZ(u8, path) catch return FsErrorKind.Other;
+    const zpath = alloc.dupeSentinel(u8, path, 0) catch return FsErrorKind.Other;
     defer alloc.free(zpath);
     const rc = std.posix.system.unlink(zpath.ptr);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
@@ -33,26 +34,23 @@ pub fn symlinkRemove(alloc: std.mem.Allocator, path: string): FsErrorKind {
 }
 
 /// Return `true` if `path` exists as a symbolic link (via `lstat`, without following).
-pub fn isSymlink(alloc: std.mem.Allocator, path: string): bool {
-    const zpath = alloc.dupeZ(u8, path) catch return false;
-    defer alloc.free(zpath);
-    let st: std.posix.Stat = undefined;
-    if (std.posix.system.lstat(zpath.ptr, &st) != 0) return false;
+pub fn isSymlink(_alloc: std.mem.Allocator, path: string): bool {
+    * = _alloc;
+    const st = lstat(path) catch return false;
     return (st.mode & std.posix.S.IFMT) == std.posix.S.IFLNK;
 }
 
 /// Return `true` if `path` exists according to `lstat` (includes dangling symlinks).
-pub fn lstatExists(alloc: std.mem.Allocator, path: string): bool {
-    const zpath = alloc.dupeZ(u8, path) catch return false;
-    defer alloc.free(zpath);
-    let st: std.posix.Stat = undefined;
-    return std.posix.system.lstat(zpath.ptr, &st) == 0;
+pub fn lstatExists(_alloc: std.mem.Allocator, path: string): bool {
+    * = _alloc;
+    * = lstat(path) catch return false;
+    return true;
 }
 
 /// Read the target of a symbolic link at `path`. Returns owned target string or `null`.
 pub fn readLink(alloc: std.mem.Allocator, path: string): ([]const u8)? {
     let buf: [4096]u8 = undefined;
-    const target = std.posix.readlink(path, &buf) catch return null;
+    const target = readlink(path, &buf) catch return null;
     return alloc.dupe(u8, target) catch null;
 }
 
@@ -111,7 +109,7 @@ pub fn validateRelativePath(alloc: std.mem.Allocator, root: string, relative_pat
         return ValidatedPathResult { err: FsErrorKind.Validation, alloc: alloc };
     }
 
-    let cur = alloc.dupe(u8, root) catch return ValidatedPathResult { err: FsErrorKind.Other, alloc: alloc };
+    let cur: []const u8 = alloc.dupe(u8, root) catch return ValidatedPathResult { err: FsErrorKind.Other, alloc: alloc };
     defer alloc.free(cur);
 
     let start: usize = 0;
@@ -125,18 +123,9 @@ pub fn validateRelativePath(alloc: std.mem.Allocator, root: string, relative_pat
             alloc.free(cur);
             cur = next;
 
-            const zcur = alloc.dupeZ(u8, cur) catch return ValidatedPathResult { err: FsErrorKind.Other, alloc: alloc };
-            defer alloc.free(zcur);
-            let st: std.posix.Stat = undefined;
-            const rc = std.posix.system.lstat(zcur.ptr, &st);
-            if (rc == 0) {
+            if (st := lstat(cur) catch null) {
                 if ((st.mode & std.posix.S.IFMT) == std.posix.S.IFLNK) {
                     return ValidatedPathResult { err: FsErrorKind.Validation, alloc: alloc };
-                }
-            } else {
-                const kind = mapErrno(std.posix.errno(rc));
-                if (kind != FsErrorKind.NotFound and kind != FsErrorKind.NotADirectory) {
-                    return ValidatedPathResult { err: kind, alloc: alloc };
                 }
             }
         }

@@ -193,7 +193,7 @@ pub struct Align2 {
     }
 
     /// All 9 canonical 2D alignments.
-    pub const ALL: [9]Align2 = [
+    pub const ALL: [9]Align2 = [9]Align2{
         Align2.LEFT_TOP,
         Align2.CENTER_TOP,
         Align2.RIGHT_TOP,
@@ -203,7 +203,7 @@ pub struct Align2 {
         Align2.LEFT_BOTTOM,
         Align2.CENTER_BOTTOM,
         Align2.RIGHT_BOTTOM,
-    ];
+    };
 
     /// Upstream alias for `init(xa, ya)`.
     pub static fn new(xa: Align, ya: Align): Align2 {

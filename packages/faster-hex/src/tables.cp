@@ -29,6 +29,7 @@ pub enum CheckCase {
 
 /// Builds a 256-entry ASCII-to-nibble lookup table for the given `CheckCase` policy.
 pub fn initUnhexArray(check_case: CheckCase): [256]u8 {
+    @setEvalBranchQuota(10000);
     let arr: [256]u8 = std.mem.zeroes([256]u8);
     let i: usize = 0;
     while (i < 256) {
@@ -55,6 +56,7 @@ pub fn initUnhexArray(check_case: CheckCase): [256]u8 {
 
 /// Builds a 256-entry ASCII-to-high-nibble (`nibble << 4`) lookup table.
 pub fn initUnhex4Array(check_case: CheckCase): [256]u8 {
+    @setEvalBranchQuota(10000);
     const unhex = initUnhexArray(check_case);
     let arr: [256]u8 = std.mem.zeroes([256]u8);
     let i: usize = 0;
@@ -71,6 +73,7 @@ pub fn initUnhex4Array(check_case: CheckCase): [256]u8 {
 
 /// Builds a 256-entry byte-to-two-ASCII-hex-chars pair table.
 pub fn initEncodePairs(alphabet: [16]u8): [256][2]u8 {
+    @setEvalBranchQuota(10000);
     let pairs: [256][2]u8 = std.mem.zeroes([256][2]u8);
     let i: usize = 0;
     while (i < 256) {

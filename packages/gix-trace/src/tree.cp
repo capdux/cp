@@ -1,7 +1,7 @@
 // gix-trace/src/tree.cp — Arena-based hierarchical tracing forest (`TreeNode`, `TreeEvent`, `TreeSpan`, `TreeArena`).
 // Mirrors upstream `gix-trace/src/forest/tree/mod.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Level, EventLevel } from "./level.cp";
 import { Field, FieldSet } from "./field.cp";
 import { CpuTime, SpanTimer, monotonicNowNs } from "./cpu.cp";
@@ -179,15 +179,15 @@ pub struct TreeStats {
 
 /// Arena owning all spans and events in a trace forest with O(1) parent/child linking.
 pub struct TreeArena {
-    nodes: Vec<TreeNode>,
-    roots: Vec<usize>,
+    nodes: CpVec<TreeNode>,
+    roots: CpVec<usize>,
     span_count: usize = 0,
     event_count: usize = 0,
 
     pub static fn init(): TreeArena {
         return TreeArena {
-            nodes: Vec<TreeNode>.init(),
-            roots: Vec<usize>.init(),
+            nodes: CpVec<TreeNode>.new(),
+            roots: CpVec<usize>.new(),
             span_count: 0,
             event_count: 0,
         };
@@ -199,8 +199,8 @@ pub struct TreeArena {
     }
 
     pub fn clear(*_) {
-        _.nodes.clearRetainingCapacity();
-        _.roots.clearRetainingCapacity();
+        _.nodes.clear();
+        _.roots.clear();
         _.span_count = 0;
         _.event_count = 0;
     }

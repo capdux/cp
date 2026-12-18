@@ -3,7 +3,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 import { exists, isDirectory } from "cap:fs";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { envHomeDir } from "env-home";
 import { isBareProgramName } from "./util.cp";
 import { CowPath, PathErrorKind, joinBstrUnixPathsep } from "./convert.cp";
@@ -57,7 +57,7 @@ pub fn systemConfig(): ([]const u8)? {
 /// Read an environment variable from the current process.
 pub fn rawEnvVar(alloc: std.mem.Allocator, name: string): ([]const u8)? {
     if (name.len == 0) return null;
-    const zname = alloc.dupeZ(u8, name) catch return null;
+    const zname = alloc.dupeSentinel(u8, name, 0) catch return null;
     defer alloc.free(zname);
     const raw = std.c.getenv(zname) orelse return null;
     return std.mem.span(raw);

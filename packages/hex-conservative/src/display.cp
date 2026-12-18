@@ -90,7 +90,7 @@ type void_placeholder = u8;
 
 /// Computes left and right padding counts for a hex string of `bytes_len` raw bytes.
 fn computePadding(bytes_len: usize, opts: HexFormatOptions): [2]usize {
-    const width = opts.width ?? return [ 0, 0 ];
+    const width = opts.width ?? return .{ 0, 0 };
     const full_len = if (opts.alternate) bytes_len * 2 + 2 else bytes_len * 2;
     let str_len = full_len;
     if (max_p := opts.precision) {
@@ -99,17 +99,17 @@ fn computePadding(bytes_len: usize, opts: HexFormatOptions): [2]usize {
         }
     }
     if (str_len >= width) {
-        return [ 0, 0 ];
+        return .{ 0, 0 };
     }
     const pad_total = width - str_len;
     if (opts.align_mode == Alignment.Left) {
-        return [ 0, pad_total ];
+        return .{ 0, pad_total };
     } else if (opts.align_mode == Alignment.Right) {
-        return [ pad_total, 0 ];
+        return .{ pad_total, 0 };
     } else {
         const left = pad_total / 2;
         const right = (pad_total + 1) / 2;
-        return [ left, right ];
+        return .{ left, right };
     }
 }
 

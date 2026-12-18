@@ -428,24 +428,28 @@ pub struct MultiIndexFile {
             MIDX_HEADER_SIZE,
             num_chunks,
         );
-        if (!toc_res.ok) {
-            freeBytes(raw);
-            return OpenMultiIndexResult.failure(
-                PackError.fail(PackErrorKind.CorruptMultiIndex, "Failed to parse MIDX chunk table of contents"),
-            );
-        }
-        let toc = toc_res.index;
+        let toc = switch (toc_res) {
+            .ok => |v| v,
+            .err => {
+                freeBytes(raw);
+                return OpenMultiIndexResult.failure(
+                    PackError.fail(PackErrorKind.CorruptMultiIndex, "Failed to parse MIDX chunk table of contents"),
+                );
+            },
+        };
         defer toc.deinit(std.heap.page_allocator);
 
         // Required chunk: PNAM
-        const pnam_res = toc.usizeRangeById(CHUNK_PNAM);
-        if (!pnam_res.ok) {
-            freeBytes(raw);
-            return OpenMultiIndexResult.failure(
-                PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required PNAM chunk"),
-            );
-        }
-        const pnam_slice = raw[pnam_res.range.start..pnam_res.range.end];
+        const pnam_range = switch (toc.usizeOffsetById(CHUNK_PNAM)) {
+            .ok => |r| r,
+            .err => {
+                freeBytes(raw);
+                return OpenMultiIndexResult.failure(
+                    PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required PNAM chunk"),
+                );
+            },
+        };
+        const pnam_slice = raw[pnam_range.start..pnam_range.end];
         const parsed_names = parseIndexNamesChunk(pnam_slice, num_indices, alloc_limit);
         if (!parsed_names.ok) {
             freeBytes(raw);
@@ -454,15 +458,17 @@ pub struct MultiIndexFile {
         let index_names = parsed_names.names;
 
         // Required chunk: OIDF
-        const oidf_res = toc.usizeRangeById(CHUNK_OIDF);
-        if (!oidf_res.ok) {
-            freeByteSlices(&index_names);
-            freeBytes(raw);
-            return OpenMultiIndexResult.failure(
-                PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required OIDF chunk"),
-            );
-        }
-        const fan_res = parseFanoutChunk(raw[oidf_res.range.start..oidf_res.range.end]);
+        const oidf_range = switch (toc.usizeOffsetById(CHUNK_OIDF)) {
+            .ok => |r| r,
+            .err => {
+                freeByteSlices(&index_names);
+                freeBytes(raw);
+                return OpenMultiIndexResult.failure(
+                    PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required OIDF chunk"),
+                );
+            },
+        };
+        const fan_res = parseFanoutChunk(raw[oidf_range.start..oidf_range.end]);
         if (!fan_res.ok) {
             freeByteSlices(&index_names);
             freeBytes(raw);
@@ -472,16 +478,18 @@ pub struct MultiIndexFile {
         const num_objects = fan[255];
 
         // Required chunk: OIDL
-        const oidl_res = toc.usizeRangeById(CHUNK_OIDL);
-        if (!oidl_res.ok) {
-            freeByteSlices(&index_names);
-            freeBytes(raw);
-            return OpenMultiIndexResult.failure(
-                PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required OIDL chunk"),
-            );
-        }
+        const oidl_range = switch (toc.usizeOffsetById(CHUNK_OIDL)) {
+            .ok => |r| r,
+            .err => {
+                freeByteSlices(&index_names);
+                freeBytes(raw);
+                return OpenMultiIndexResult.failure(
+                    PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required OIDL chunk"),
+                );
+            },
+        };
         const expected_oidl = @as(usize, num_objects) * hlen;
-        if (oidl_res.range.len() != expected_oidl) {
+        if (oidl_range.len() != expected_oidl) {
             freeByteSlices(&index_names);
             freeBytes(raw);
             return OpenMultiIndexResult.failure(
@@ -489,22 +497,24 @@ pub struct MultiIndexFile {
                     PackErrorKind.CorruptMultiIndex,
                     "MIDX OIDL chunk length does not match num_objects * hash_len",
                     @as(u64, expected_oidl),
-                    @as(u64, oidl_res.range.len()),
+                    @as(u64, oidl_range.len()),
                 ),
             );
         }
 
         // Required chunk: OOFF
-        const ooff_res = toc.usizeRangeById(CHUNK_OOFF);
-        if (!ooff_res.ok) {
-            freeByteSlices(&index_names);
-            freeBytes(raw);
-            return OpenMultiIndexResult.failure(
-                PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required OOFF chunk"),
-            );
-        }
+        const ooff_range = switch (toc.usizeOffsetById(CHUNK_OOFF)) {
+            .ok => |r| r,
+            .err => {
+                freeByteSlices(&index_names);
+                freeBytes(raw);
+                return OpenMultiIndexResult.failure(
+                    PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX is missing required OOFF chunk"),
+                );
+            },
+        };
         const expected_ooff = @as(usize, num_objects) * 8;
-        if (ooff_res.range.len() != expected_ooff) {
+        if (ooff_range.len() != expected_ooff) {
             freeByteSlices(&index_names);
             freeBytes(raw);
             return OpenMultiIndexResult.failure(
@@ -512,23 +522,25 @@ pub struct MultiIndexFile {
                     PackErrorKind.CorruptMultiIndex,
                     "MIDX OOFF chunk length does not match num_objects * 8",
                     @as(u64, expected_ooff),
-                    @as(u64, ooff_res.range.len()),
+                    @as(u64, ooff_range.len()),
                 ),
             );
         }
 
         // Optional chunk: LOFF
         let loff_opt: ChunkByteRange? = null;
-        const loff_res = toc.usizeRangeById(CHUNK_LOFF);
-        if (loff_res.ok) {
-            if ((loff_res.range.len() % 8) != 0) {
-                freeByteSlices(&index_names);
-                freeBytes(raw);
-                return OpenMultiIndexResult.failure(
-                    PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX LOFF chunk length is not a multiple of 8"),
-                );
-            }
-            loff_opt = ChunkByteRange{ start: loff_res.range.start, end: loff_res.range.end };
+        switch (toc.usizeOffsetById(CHUNK_LOFF)) {
+            .ok => |loff_range| {
+                if ((loff_range.len() % 8) != 0) {
+                    freeByteSlices(&index_names);
+                    freeBytes(raw);
+                    return OpenMultiIndexResult.failure(
+                        PackError.fail(PackErrorKind.CorruptMultiIndex, "MIDX LOFF chunk length is not a multiple of 8"),
+                    );
+                }
+                loff_opt = ChunkByteRange{ start: loff_range.start, end: loff_range.end };
+            },
+            .err => {},
         }
 
         return OpenMultiIndexResult.success(MultiIndexFile{
@@ -542,8 +554,8 @@ pub struct MultiIndexFile {
             alloc_limit_bytes: alloc_limit,
             fan: fan,
             index_names: index_names,
-            lookup_ofs: oidl_res.range.start,
-            offsets_ofs: ooff_res.range.start,
+            lookup_ofs: oidl_range.start,
+            offsets_ofs: ooff_range.start,
             large_offsets: loff_opt,
         });
     }
@@ -989,9 +1001,8 @@ pub fn writeMultiIndex(
     pushBeU32(&out, @as(u32, @intCast(sorted_inputs.len())));
 
     // Chunk table of contents
-    let toc_buf = std.ArrayListUnmanaged(u8).empty;
-    defer toc_buf.deinit(std.heap.page_allocator);
-    let cw = chunk_idx.intoWrite(std.heap.page_allocator, &toc_buf, MIDX_HEADER_SIZE) catch {
+    const toc_buf: std.ArrayList(u8) = .empty;
+    let cw = chunk_idx.intoWrite(std.heap.page_allocator, toc_buf, MIDX_HEADER_SIZE) catch {
         out.deinit();
         return WriteMultiIndexResult{
             ok: false,
@@ -1002,8 +1013,9 @@ pub fn writeMultiIndex(
             err: PackError.fail(PackErrorKind.CorruptMultiIndex, "Failed to encode MIDX chunk TOC"),
         };
     };
-    * = cw;
-    out.pushSlice(toc_buf.items);
+    let toc_out = cw.intoInner(std.heap.page_allocator);
+    defer toc_out.deinit(std.heap.page_allocator);
+    out.pushSlice(toc_out.items);
 
     // Chunk 1: PNAM
     encodeIndexNamesChunk(name_slices.asSlice(), &out);

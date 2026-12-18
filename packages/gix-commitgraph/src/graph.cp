@@ -26,7 +26,7 @@ struct LookupByPositionResult {
     pub pos: FilePosition,
 }
 
-export union GraphResult {
+export union(enum) GraphResult {
     ok: Graph,
     err: CommitGraphError,
 }
@@ -63,7 +63,7 @@ export struct GraphVerifyOutcome {
     }
 }
 
-export union GraphVerifyResult {
+export union(enum) GraphVerifyResult {
     ok: GraphVerifyOutcome,
     err: CommitGraphError,
 }

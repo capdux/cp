@@ -22,7 +22,7 @@ import { RgbF32, RgbaF32 } from "./recursive.cp";
 import { PixelVecRgbaF32, PixelVecRgbF32 } from "./pixel_vec.cp";
 
 /// Block layout configuration for high-level `Encoding`.
-pub union Blocks {
+pub union(enum) Blocks {
     scan_lines: void,
     tiles: Vec2Usize,
 
@@ -118,7 +118,7 @@ pub struct Encoding {
 }
 
 /// Owned flat array of samples for a single image channel (`F16`, `F32`, or `U32`).
-pub union FlatSamples {
+pub union(enum) FlatSamples {
     f16_samples: []F16,
     f32_samples: []f32,
     u32_samples: []u32,

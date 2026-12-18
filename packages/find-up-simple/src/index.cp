@@ -1,6 +1,7 @@
 // Source: npm/find-up-simple@1.0.1 (https://github.com/sindresorhus/find-up-simple, MIT) | Upstream LOC: 62 -> CP LOC: 73 (117.7%)
 const std = @import("std");
 import { startsWith, strEq } from "cap:ascii";
+import { exists, isDirectory } from "cap:fs";
 
 pub enum EntryType { file, directory }
 
@@ -23,10 +24,10 @@ fn pathRoot(directory: []const u8): []const u8 {
 }
 
 fn matchesEntry(file_path: []const u8, entry_type: EntryType): bool {
-    const stat = std.fs.cwd().statFile(file_path) catch return false;
+    if (!exists(file_path)) return false;
     return switch (entry_type) {
-        .file => stat.kind == .file,
-        .directory => stat.kind == .directory,
+        .file => !isDirectory(file_path),
+        .directory => isDirectory(file_path),
     };
 }
 
@@ -36,7 +37,9 @@ pub fn findUpSync(alloc: std.mem.Allocator, name: []const u8, opts: FindUpOption
         const p1: [1][]const u8 = [toPath(c)];
         directory = try std.fs.path.resolve(alloc, &p1);
     } else {
-        directory = try std.fs.cwd().realpathAlloc(alloc, ".");
+        let cwd_buf: [4096]u8 = undefined;
+        if (std.c.getcwd(&cwd_buf, cwd_buf.len) == null) return null;
+        directory = try alloc.dupe(u8, std.mem.sliceTo(&cwd_buf, 0));
     }
     defer alloc.free(directory);
 

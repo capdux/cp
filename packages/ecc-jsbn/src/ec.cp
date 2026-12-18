@@ -11,7 +11,7 @@ pub fn zeroPadHex(allocator: std.mem.Allocator, hex: []const u8, target_len: usi
     return out;
 }
 
-pub class ECFieldElementFp {
+pub struct ECFieldElementFp {
     allocator: std.mem.Allocator,
     q: BigInteger,
     x: BigInteger,
@@ -263,7 +263,7 @@ pub class ECFieldElementFp {
             let z = try ECFieldElementFp.init(allocator, &_.q, &z_val);
             let z2 = try z.square(allocator);
             defer z2.deinit();
-            if (z2.equals(_)) return z;
+            if (z2.equals(&_)) return z;
             z.deinit();
             return null;
         }
@@ -321,7 +321,7 @@ pub class ECFieldElementFp {
     }
 }
 
-pub class ECPointFp {
+pub struct ECPointFp {
     allocator: std.mem.Allocator,
     is_inf: bool,
     x: BigInteger,
@@ -609,7 +609,7 @@ pub class ECPointFp {
                 const h_bit = h.testBit(i);
                 const e_bit = k.testBit(i);
                 if (h_bit != e_bit) {
-                    let next = if (h_bit) try res.add(allocator, curve, _) else try res.add(allocator, curve, &neg);
+                    let next = if (h_bit) try res.add(allocator, curve, &_) else try res.add(allocator, curve, &neg);
                     res.deinit();
                     res = next;
                 }
@@ -644,7 +644,7 @@ pub class ECPointFp {
                 res.deinit();
                 res = next;
             } else if (jb) {
-                let next = try res.add(allocator, curve, _);
+                let next = try res.add(allocator, curve, &_);
                 res.deinit();
                 res = next;
             } else if (kb) {
@@ -657,7 +657,7 @@ pub class ECPointFp {
     }
 }
 
-pub class ECCurveFp {
+pub struct ECCurveFp {
     allocator: std.mem.Allocator,
     q: BigInteger,
     a: BigInteger,

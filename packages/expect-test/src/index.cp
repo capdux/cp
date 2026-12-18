@@ -165,9 +165,9 @@ pub struct Expect {
         }
 
         if (updateExpect() && !std.mem.eql(u8, _.position.file, "<inline>")) {
-            let rt = try FileRuntime.new(alloc, _.*);
+            let rt = try FileRuntime.new(alloc, _);
             defer rt.deinit(alloc);
-            try rt.update(alloc, _.*, actual);
+            try rt.update(alloc, _, actual);
             return;
         }
 
@@ -252,7 +252,8 @@ pub struct ExpectFile {
     /// Reads the snapshot file contents, normalizing CRLF to LF.
     /// Returns an empty string if the file does not exist yet.
     pub fn readData(alloc: std.mem.Allocator): ExpectError![]u8 {
-        const io = std.Io.Threaded.init_single_threaded.io();
+        let threaded = std.Io.Threaded.init_single_threaded;
+        const io = threaded.io();
         const raw_bytes = std.Io.Dir.readFileAlloc(.cwd(), io, _.path, alloc, @enumFromInt(16 * 1024 * 1024)) catch {
             return alloc.alloc(u8, 0) catch ExpectError.OutOfMemory;
         };
@@ -262,7 +263,8 @@ pub struct ExpectFile {
 
     /// Writes `contents` to the snapshot file.
     pub fn writeData(contents: []const u8): ExpectError!void {
-        const io = std.Io.Threaded.init_single_threaded.io();
+        let threaded = std.Io.Threaded.init_single_threaded;
+        const io = threaded.io();
         const f = std.Io.Dir.createFile(.cwd(), io, _.path, .{ .truncate = true }) catch return ExpectError.IoError;
         defer f.close(io);
         f.writeStreamingAll(io, contents) catch return ExpectError.IoError;
@@ -325,7 +327,8 @@ pub struct FileRuntime {
     pub patchwork: Patchwork,
 
     pub static fn new(alloc: std.mem.Allocator, exp: Expect): ExpectError!FileRuntime {
-        const io = std.Io.Threaded.init_single_threaded.io();
+        let threaded = std.Io.Threaded.init_single_threaded;
+        const io = threaded.io();
         const orig = std.Io.Dir.readFileAlloc(.cwd(), io, exp.position.file, alloc, @enumFromInt(16 * 1024 * 1024)) catch {
             return ExpectError.IoError;
         };
@@ -350,7 +353,8 @@ pub struct FileRuntime {
         defer alloc.free(patched);
         try _.patchwork.patch(alloc, loc.literal_range, patched);
 
-        const io = std.Io.Threaded.init_single_threaded.io();
+        let threaded = std.Io.Threaded.init_single_threaded;
+        const io = threaded.io();
         const f = std.Io.Dir.createFile(.cwd(), io, _.path, .{ .truncate = true }) catch return ExpectError.IoError;
         defer f.close(io);
         f.writeStreamingAll(io, _.patchwork.asStr()) catch return ExpectError.IoError;

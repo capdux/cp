@@ -816,14 +816,11 @@ pub fn verifyChecksumOnDiskOrMem(
     let owned_disk: ([]u8)? = null;
 
     if (data_path.len > 0 && fsExists(data_path)) {
-        const disk_opt: ([]u8)? = fsReadFileSync(data_path) catch null;
-        if (disk_bytes := disk_opt) {
-            if (disk_bytes.len >= hash_len && disk_bytes.len - hash_len == payload_len) {
-                owned_disk = disk_bytes;
-                payload = disk_bytes[0..payload_len];
-            } else {
-                freeBytes(disk_bytes);
-            }
+        const disk_bytes = fsReadFileSync(data_path);
+        if (disk_bytes.len >= hash_len && disk_bytes.len - hash_len == payload_len) {
+            const copy = dupBytes(disk_bytes);
+            owned_disk = copy;
+            payload = copy[0..payload_len];
         }
     }
 
@@ -860,7 +857,7 @@ pub fn verifyChecksumOnDiskOrMem(
 /// Read an entire file from disk into an owned byte slice using `cap:fs`.
 pub fn readAllFileBytes(path: []const u8): ([]u8)? {
     if (path.len == 0 || !fsExists(path)) return null;
-    const raw = fsReadFileSync(path) catch return null;
+    const raw = fsReadFileSync(path);
     return dupBytes(raw);
 }
 

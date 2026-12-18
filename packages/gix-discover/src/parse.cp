@@ -37,7 +37,7 @@ export enum DiscoverError {
 }
 
 /// Result of parsing or resolving a path string.
-export union PathBufResult {
+export union(enum) PathBufResult {
     ok: []u8,
     err: DiscoverError,
 }

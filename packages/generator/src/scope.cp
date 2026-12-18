@@ -1,7 +1,7 @@
 // packages/generator/src/scope.cp — Lifetime-aware scoped generator execution context
 // Ported 1:1 from crates.io/generator@0.8.13 (src/scope.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { GenError } from "./rt.cp";
 
 /// Execution status produced by a scoped generator body step.
@@ -25,7 +25,7 @@ pub struct Scope<A, T> {
     /// Pending parameter sent into the generator via `send()` / `rawSend()`.
     pub para_slot: A?;
     /// Queue of values yielded during the current step.
-    pub yielded: Vec<T>;
+    pub yielded: CpVec<T>;
     /// Current read cursor into `yielded`.
     pub yield_cursor: usize;
     /// Whether this generator has been cancelled.
@@ -43,7 +43,7 @@ pub struct Scope<A, T> {
     pub static fn new(): Scope<A, T> {
         return Scope<A, T> {
             para_slot: null,
-            yielded: Vec<T>.new(),
+            yielded: CpVec<T>.new(),
             yield_cursor: 0,
             cancelled: false,
             finished: false,

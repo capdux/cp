@@ -265,7 +265,7 @@ test("gix-protocol: LsRefs RefPrefixes DWIM expansion, Fetch Arguments, and V2 R
     resp_wire.appendSlice(alloc, delimToBuf(&pb) catch unreachable) catch unreachable;
     resp_wire.appendSlice(alloc, textToBuf("packfile", &pb) catch unreachable) catch unreachable;
 
-    let iter = StreamingPeekableIter(SliceReader).init(alloc, SliceReader.init(resp_wire.items), &V1_STOP_DELIMITERS, false);
+    let iter = try StreamingPeekableIter(SliceReader).init(alloc, SliceReader.init(resp_wire.items), &V1_STOP_DELIMITERS, false);
     defer iter.deinit();
     let reader = ExtendedPacketReader(SliceReader).init(&iter);
     defer reader.deinit();

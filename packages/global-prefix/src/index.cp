@@ -1,5 +1,6 @@
 // Source: npm/global-prefix@4.0.0 (https://github.com/jonschlinkert/global-prefix, MIT) | Upstream LOC: 85 -> CP LOC: 92 (108.2%)
 const std = @import("std");
+import { exists, readFileSync } from "cap:fs";
 import { Ini } from "cap:ini";
 import { which, WhichOptions } from "cap:which";
 
@@ -38,15 +39,15 @@ pub fn parseNpmrcPrefix(alloc: std.mem.Allocator, content: []const u8): !([]u8)?
 }
 
 pub fn tryConfigPath(alloc: std.mem.Allocator, config_path: []const u8): ([]u8)? {
-    const content = std.fs.cwd().readFileAlloc(alloc, config_path, 256 * 1024) catch return null;
-    defer alloc.free(content);
+    if (!exists(config_path)) return null;
+    const content = readFileSync(config_path);
     return parseNpmrcPrefix(alloc, content) catch return null;
 }
 
 pub fn tryNpmPath(alloc: std.mem.Allocator): ([]u8)? {
     let buf: [4096]u8 = undefined;
     const found = which("npm", WhichOptions {}, &buf) ?? return null;
-    return std.fs.cwd().realpathAlloc(alloc, found) catch return (alloc.dupe(u8, found) catch null);
+    return alloc.dupe(u8, found) catch null;
 }
 
 fn join2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {

@@ -68,7 +68,7 @@ pub fn topKByPrefix(alloc: std.mem.Allocator, map: FstMap, prefix: []const u8, k
         }
         list.deinit(alloc);
     }
-    let st = try map.search(Automaton.startsWith(prefix)).intoStream(alloc);
+    let st = try map.search(Automaton.withPrefix(prefix)).intoStream(alloc);
     defer st.deinit();
     while (entry := try st.next()) {
         try insertTopK(alloc, &list, k, entry.key, entry.value);
@@ -135,7 +135,8 @@ fn memoCountSubtree(
     if (c := memo.get(node_addr)) return c;
     const n = fst.node(node_addr);
     let total: usize = if (n.isFinal()) 1 else 0;
-    for (i of 0..n.len()) {
+    let i: usize = 0;
+    while (i < n.len()) : (i += 1) {
         total += try memoCountSubtree(fst, n.transitionAddr(i), memo, alloc);
     }
     try memo.put(alloc, node_addr, total);
@@ -154,7 +155,8 @@ pub fn rankOfKey(alloc: std.mem.Allocator, fst: RawFst, key: []const u8): !usize
         if (cur.isFinal()) rank += 1;
         const b = key[i];
         const ti = cur.findInput(b) orelse return null;
-        for (j of 0..ti) {
+        let j: usize = 0;
+        while (j < ti) : (j += 1) {
             rank += try memoCountSubtree(fst, cur.transitionAddr(j), &memo, alloc);
         }
         cur = fst.node(cur.transitionAddr(ti));
@@ -180,7 +182,8 @@ pub fn kthKey(alloc: std.mem.Allocator, fst: RawFst, k_in: usize): !([]u8)? {
             rem -= 1;
         }
         let moved = false;
-        for (i of 0..cur.len()) {
+        let i: usize = 0;
+        while (i < cur.len()) : (i += 1) {
             const sub = try memoCountSubtree(fst, cur.transitionAddr(i), &memo, alloc);
             if (rem < sub) {
                 try out.append(alloc, cur.transitionInput(i));

@@ -16,11 +16,11 @@ pub struct MetadataEntry {
 }
 
 /// Ordered multi-value gRPC Metadata container (`src/grpc.js`).
-pub class MetadataMap {
+pub struct MetadataMap {
     pub entries: std.ArrayListUnmanaged(MetadataEntry);
 
     pub static fn init(): MetadataMap {
-        return MetadataMap{ entries: .{} };
+        return MetadataMap{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -113,7 +113,7 @@ pub enum CredentialKind {
 }
 
 /// Cached OAuth2 / API-key credential provider with universe-domain validation.
-pub class CredentialsProvider {
+pub struct CredentialsProvider {
     pub kind: CredentialKind;
     pub cachedToken: OAuth2Token;
     pub apiKey: string;
@@ -247,7 +247,7 @@ pub struct ServiceConfigRetryPolicy {
     pub initialBackoffMs: u64 = 100;
     pub maxBackoffMs: u64 = 60000;
     pub backoffMultiplier: f64 = 1.3;
-    pub retryableCodes: std.ArrayListUnmanaged(Status) = .{},
+    pub retryableCodes: std.ArrayListUnmanaged(Status) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.retryableCodes.deinit(alloc);

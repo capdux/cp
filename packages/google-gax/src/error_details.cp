@@ -21,7 +21,7 @@ pub const TYPE_URL_LOCALIZED_MESSAGE: string = "type.googleapis.com/google.rpc.L
 
 /// `google.rpc.DebugInfo` detail payload.
 pub struct DebugInfoDetail {
-    pub stackEntries: std.ArrayListUnmanaged(string) = .{},
+    pub stackEntries: std.ArrayListUnmanaged(string) = .empty,
     pub detail: string = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -49,7 +49,7 @@ pub struct LocalizedMessageDetail {
 }
 
 /// Complete decoded `google.rpc.Status` wire message.
-pub class RpcStatusMessage {
+pub struct RpcStatusMessage {
     pub code: Status;
     pub message: string;
     pub errorInfoReason: string;
@@ -66,6 +66,7 @@ pub class RpcStatusMessage {
     pub helpLinks: std.ArrayListUnmanaged(HelpLink);
     pub resourceInfo: ResourceInfoDetail?;
     pub rawDetailTypeUrls: std.ArrayListUnmanaged(string);
+    pub ownedRawBuf: ([]u8)? = null;
 
     pub static fn init(code: Status, message: string): RpcStatusMessage {
         return RpcStatusMessage{
@@ -79,12 +80,12 @@ pub class RpcStatusMessage {
             servingData: "",
             localizedLocale: "",
             localizedMessage: "",
-            fieldViolations: .{},
-            quotaViolations: .{},
-            preconditionViolations: .{},
-            helpLinks: .{},
+            fieldViolations: .empty,
+            quotaViolations: .empty,
+            preconditionViolations: .empty,
+            helpLinks: .empty,
             resourceInfo: null,
-            rawDetailTypeUrls: .{},
+            rawDetailTypeUrls: .empty,
         };
     }
 
@@ -94,6 +95,10 @@ pub class RpcStatusMessage {
         _.preconditionViolations.deinit(alloc);
         _.helpLinks.deinit(alloc);
         _.rawDetailTypeUrls.deinit(alloc);
+        if (buf := _.ownedRawBuf) {
+            alloc.free(buf);
+            _.ownedRawBuf = null;
+        }
     }
 
     pub fn retryDelayMillis(): u64 {
@@ -105,7 +110,7 @@ pub class RpcStatusMessage {
 
     /// Encode this `RpcStatusMessage` into `google.rpc.Status` protobuf wire bytes.
     pub fn encodeProtobuf(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         try writeProtoVarintField(alloc, &out, 1, u64(@intFromEnum(_.code)));
@@ -114,7 +119,7 @@ pub class RpcStatusMessage {
         }
 
         if (_.errorInfoReason.len > 0 || _.errorInfoDomain.len > 0) {
-            let ei: std.ArrayListUnmanaged(u8) = .{};
+            let ei: std.ArrayListUnmanaged(u8) = .empty;
             defer ei.deinit(alloc);
             if (_.errorInfoReason.len > 0) try writeProtoBytesField(alloc, &ei, 1, _.errorInfoReason);
             if (_.errorInfoDomain.len > 0) try writeProtoBytesField(alloc, &ei, 2, _.errorInfoDomain);
@@ -124,11 +129,11 @@ pub class RpcStatusMessage {
         }
 
         if (_.retryDelaySeconds > 0 || _.retryDelayNanos > 0) {
-            let dur: std.ArrayListUnmanaged(u8) = .{};
+            let dur: std.ArrayListUnmanaged(u8) = .empty;
             defer dur.deinit(alloc);
             if (_.retryDelaySeconds > 0) try writeProtoVarintField(alloc, &dur, 1, u64(_.retryDelaySeconds));
             if (_.retryDelayNanos > 0) try writeProtoVarintField(alloc, &dur, 2, u64(_.retryDelayNanos));
-            let ri: std.ArrayListUnmanaged(u8) = .{};
+            let ri: std.ArrayListUnmanaged(u8) = .empty;
             defer ri.deinit(alloc);
             try writeProtoBytesField(alloc, &ri, 1, dur.items);
             const anyBytes = try encodeProtoAny(alloc, TYPE_URL_RETRY_INFO, ri.items);
@@ -137,7 +142,7 @@ pub class RpcStatusMessage {
         }
 
         if (_.requestId.len > 0 || _.servingData.len > 0) {
-            let rq: std.ArrayListUnmanaged(u8) = .{};
+            let rq: std.ArrayListUnmanaged(u8) = .empty;
             defer rq.deinit(alloc);
             if (_.requestId.len > 0) try writeProtoBytesField(alloc, &rq, 1, _.requestId);
             if (_.servingData.len > 0) try writeProtoBytesField(alloc, &rq, 2, _.servingData);
@@ -147,7 +152,7 @@ pub class RpcStatusMessage {
         }
 
         if (_.localizedMessage.len > 0) {
-            let lm: std.ArrayListUnmanaged(u8) = .{};
+            let lm: std.ArrayListUnmanaged(u8) = .empty;
             defer lm.deinit(alloc);
             if (_.localizedLocale.len > 0) try writeProtoBytesField(alloc, &lm, 1, _.localizedLocale);
             try writeProtoBytesField(alloc, &lm, 2, _.localizedMessage);
@@ -163,7 +168,7 @@ pub class RpcStatusMessage {
     pub fn encodeDetailsBinBase64(alloc: std.mem.Allocator): []u8! {
         const raw = try _.encodeProtobuf(alloc);
         defer alloc.free(raw);
-        return Base64.encode(alloc, raw);
+        return Base64.encodeAlloc(alloc, raw);
     }
 
     /// Convert to high-level `GoogleError`.
@@ -235,9 +240,11 @@ pub fn decodeRpcStatusProtobuf(alloc: std.mem.Allocator, data: []const u8): RpcS
 
 /// Decode base64-encoded `grpc-status-details-bin` metadata value.
 pub fn decodeStatusDetailsBin(alloc: std.mem.Allocator, b64: string): RpcStatusMessage! {
-    const raw = try Base64.decode(alloc, trim(b64));
-    defer alloc.free(raw);
-    return decodeRpcStatusProtobuf(alloc, raw);
+    const raw = try Base64.decodeAlloc(alloc, trim(b64));
+    errdefer alloc.free(raw);
+    let st = try decodeRpcStatusProtobuf(alloc, raw);
+    st.ownedRawBuf = raw;
+    return st;
 }
 
 fn decodeDetailIntoStatus(alloc: std.mem.Allocator, st: *RpcStatusMessage, typeUrl: string, val: []const u8): void! {

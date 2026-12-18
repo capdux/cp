@@ -46,7 +46,7 @@ pub struct LocationLabel {
 /// Enriched `google.cloud.location.Location` record with labels & metadata.
 pub struct EnrichedLocation {
     pub base: CloudLocation = CloudLocation{},
-    pub labels: std.ArrayListUnmanaged(LocationLabel) = .{},
+    pub labels: std.ArrayListUnmanaged(LocationLabel) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.labels.deinit(alloc);
@@ -69,7 +69,7 @@ pub struct EnrichedLocation {
 
 /// Paginated response from `LocationsManager.listLocations`.
 pub struct ListLocationsPage {
-    pub locations: std.ArrayListUnmanaged(CloudLocation) = .{},
+    pub locations: std.ArrayListUnmanaged(CloudLocation) = .empty,
     pub nextPageToken: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -79,11 +79,11 @@ pub struct ListLocationsPage {
 }
 
 /// Full `google.cloud.location.Locations` directory with pagination and filter evaluation.
-pub class LocationsManager {
+pub struct LocationsManager {
     pub entries: std.ArrayListUnmanaged(EnrichedLocation);
 
     pub static fn init(): LocationsManager {
-        return LocationsManager{ entries: .{} };
+        return LocationsManager{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

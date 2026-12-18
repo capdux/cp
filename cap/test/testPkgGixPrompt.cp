@@ -70,7 +70,7 @@ test("gix-prompt: ask invokes askpass program and trims CRLF", () => {
 });
 
 test("gix-prompt: unix.askWithFds handles hidden and visible modes", () => {
-    const alloc = std.testing.allocator;
+    const alloc: std.mem.Allocator = std.testing.allocator;
     let in_pipe: [2]c_int = .{ -1, -1 };
     let out_pipe: [2]c_int = .{ -1, -1 };
     expect(pipe(&in_pipe) == 0).toBe(true);
@@ -84,13 +84,13 @@ test("gix-prompt: unix.askWithFds handles hidden and visible modes", () => {
 
     const input = "secret123\r\n";
     * = write(in_pipe[1], input.ptr, input.len);
-    const ans = try unix.askWithFds(alloc, "Pass: ", Options { mode: .hidden }, in_pipe[0], out_pipe[1]);
+    const ans: []u8 = try unix.askWithFds(alloc, "Pass: ", Options { mode: .hidden }, in_pipe[0], out_pipe[1]);
     defer alloc.free(ans);
     expect(std.mem.eql(u8, ans, "secret123")).toBe(true);
 
     const input2 = "alice   \r\n";
     * = write(in_pipe[1], input2.ptr, input2.len);
-    const ans2 = try unix.askWithFds(alloc, "User: ", Options { mode: .visible }, in_pipe[0], out_pipe[1]);
+    const ans2: []u8 = try unix.askWithFds(alloc, "User: ", Options { mode: .visible }, in_pipe[0], out_pipe[1]);
     defer alloc.free(ans2);
     expect(std.mem.eql(u8, ans2, "alice")).toBe(true);
 });

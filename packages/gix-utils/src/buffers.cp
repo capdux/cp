@@ -1,18 +1,18 @@
 // packages/gix-utils/src/buffers.cp — Double-buffering utilities (mirrors gix_utils::buffers)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// A utility to do buffer-swapping with.
 /// Use `src` to read from and `dest` to write to, and after changing data, call `swap()`.
 pub struct Buffers {
-    pub src: Vec<u8> = Vec.new();
-    pub dest: Vec<u8> = Vec.new();
+    pub src: CpVec<u8> = CpVec<u8>.new();
+    pub dest: CpVec<u8> = CpVec<u8>.new();
 
     pub static fn init(): Buffers {
         return Buffers {
-            src: Vec.new(),
-            dest: Vec.new(),
+            src: .{},
+            dest: .{},
         };
     }
 
@@ -63,14 +63,14 @@ pub struct Buffers {
 /// Pair of `(source_slice, dest_buffer_ptr)` returned by `WithForeignSource.srcAndDest()`.
 pub struct SrcAndDest {
     pub src: []const u8;
-    pub dest: *Vec<u8>;
+    pub dest: *CpVec<u8>;
 }
 
 /// Buffer-swapping helper supporting a read-only one-time external source buffer.
 pub struct WithForeignSource {
     pub ro_src: ([]const u8)? = null;
-    pub src: *Vec<u8>;
-    dest: *Vec<u8>;
+    pub src: *CpVec<u8>;
+    dest: *CpVec<u8>;
 
     /// Must be called after every change (when `dest` was written).
     pub fn swap(*_) {

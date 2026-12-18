@@ -38,13 +38,13 @@ pub struct IndentToken {
 
 /// Manages nested indentation tokens during tree Display traversal.
 pub struct Indentation {
-    pub tokens: std.ArrayListUnmanaged(IndentToken) = .{};
+    pub tokens: std.ArrayListUnmanaged(IndentToken) = .empty;
     pub ignore_root: bool;
 
     /// Create a new indentation handler.
     pub static fn new(ignore_root: bool): Indentation {
         return Indentation {
-            tokens: .{},
+            tokens: .empty,
             ignore_root: ignore_root,
         };
     }
@@ -88,7 +88,7 @@ pub struct Indentation {
 
     /// Format the current indentation prefix into a newly allocated string.
     pub fn formatAlloc(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         try _.writeTo(allocator, &out);
         return try out.toOwnedSlice(allocator);

@@ -43,7 +43,7 @@ pub struct Checkpoint {
 }
 
 /// Tokenizer error set.
-pub enum TokenError {
+pub err TokenError {
     UnexpectedEof,
     UnexpectedToken,
     UnterminatedString,
@@ -101,7 +101,7 @@ pub struct TokenStream {
         _.off = cp.off;
     }
 
-    pub fn enterRecursion(*_): TokenError!void {
+    pub fn enterRecursion(*_): !void {
         _.depth += 1;
         if (_.depth > _.recursion_limit) {
             _.last_error_pos = _.position;
@@ -121,7 +121,7 @@ pub struct TokenStream {
     }
 
     /// Peeks the next token without advancing the stream.
-    pub fn peek(*_): TokenError!Token? {
+    pub fn peek(*_): !Token? {
         if (_.off >= _.buf.len) return null;
         const cp = _.checkpoint();
         const tok = try _.nextToken();
@@ -130,13 +130,13 @@ pub struct TokenStream {
     }
 
     /// Consumes and returns the next token, or `null` at EOF.
-    pub fn nextOpt(*_): TokenError!Token? {
+    pub fn nextOpt(*_): !Token? {
         if (_.off >= _.buf.len) return null;
         return try _.nextToken();
     }
 
     /// Consumes and returns the next token, or returns `UnexpectedEof`.
-    pub fn nextToken(*_): TokenError!Token {
+    pub fn nextToken(*_): !Token {
         if (_.off >= _.buf.len) {
             return _.fail("unexpected end of input", TokenError.UnexpectedEof);
         }
@@ -177,7 +177,7 @@ pub struct TokenStream {
     }
 
     /// Expects and consumes a specific punctuator.
-    pub fn expectPunct(*_, s: []const u8): TokenError!Token {
+    pub fn expectPunct(*_, s: []const u8): !Token {
         const tok = try _.nextToken();
         if (!tok.isPunct(s)) {
             _.last_error_pos = tok.pos;
@@ -188,7 +188,7 @@ pub struct TokenStream {
     }
 
     /// Expects and consumes a specific keyword/name.
-    pub fn expectKeyword(*_, s: []const u8): TokenError!Token {
+    pub fn expectKeyword(*_, s: []const u8): !Token {
         const tok = try _.nextToken();
         if (!tok.isName(s)) {
             _.last_error_pos = tok.pos;
@@ -199,7 +199,7 @@ pub struct TokenStream {
     }
 
     /// Expects and consumes any `Name` token.
-    pub fn expectName(*_): TokenError!Token {
+    pub fn expectName(*_): !Token {
         const tok = try _.nextToken();
         if (tok.kind != .Name) {
             _.last_error_pos = tok.pos;
@@ -209,7 +209,7 @@ pub struct TokenStream {
         return tok;
     }
 
-    fn takeToken(*_): TokenError!Kind {
+    fn takeToken(*_): !Kind {
         const b = _.buf[_.off];
         switch (b) {
             '!', '$', '(', ')', ':', '=', '@', '[', ']', '{', '|', '}' => {
@@ -247,7 +247,7 @@ pub struct TokenStream {
         }
     }
 
-    fn scanNumber(*_): TokenError!Kind {
+    fn scanNumber(*_): !Kind {
         const start = _.off;
         let real_idx: usize? = null;
         let exp_idx: usize? = null;
@@ -300,7 +300,7 @@ pub struct TokenStream {
         return .IntValue;
     }
 
-    fn scanString(*_): TokenError!Kind {
+    fn scanString(*_): !Kind {
         // Consume opening quote
         _.off += 1;
         _.position.column += 1;
@@ -327,7 +327,7 @@ pub struct TokenStream {
                         return _.fail("incomplete unicode escape", TokenError.InvalidEscape);
                     }
                     for (k of 1..5) {
-                        if (!isHexDigit(_.buf[_.off + k])) {
+                        if (!isHexDigit(_.buf[_.off + @as(usize, @intCast(k))])) {
                             return _.fail("invalid unicode escape hex digit", TokenError.InvalidEscape);
                         }
                     }
@@ -347,7 +347,7 @@ pub struct TokenStream {
         return _.fail("unterminated string literal", TokenError.UnterminatedString);
     }
 
-    fn scanBlockString(*_): TokenError!Kind {
+    fn scanBlockString(*_): !Kind {
         // Consume opening `"""`
         _.off += 3;
         _.position.column += 3;

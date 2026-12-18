@@ -2,7 +2,7 @@
 // 1:1 port of `gix-hash/src/oid.rs` and `gix-hash/src/verify.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Kind,
     Ordering,
@@ -41,16 +41,16 @@ pub struct HexDisplay {
     }
 
     /// Appends the formatted hex string to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         let tmp = Kind.hexBuf();
         const encoded = _.inner.hexToBuf(&tmp);
         const n = if (_.hex_len < encoded.len) _.hex_len else encoded.len;
         appendBytes(out, encoded[0..n]);
     }
 
-    /// Returns a newly allocated `Vec<u8>` containing the hex text.
-    pub fn toVec(): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    /// Returns a newly allocated `CpVec<u8>` containing the hex text.
+    pub fn toVec(): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         _.formatDisplay(&out);
         return out;
     }
@@ -166,7 +166,7 @@ pub struct Oid {
     }
 
     /// Appends this `Oid` in lowercase hex to `out`.
-    pub fn writeHexTo(out: *Vec<u8>) {
+    pub fn writeHexTo(out: *CpVec<u8>) {
         let hex = Kind.hexBuf();
         const written = _.hexToBuf(&hex);
         appendBytes(out, written);
@@ -227,7 +227,7 @@ pub struct Oid {
     }
 
     /// Writes Debug representation (`Sha1(...)` or `Sha256(...)`) to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         switch (_.kind()) {
             Kind.Sha1 => appendBytes(out, "Sha1("),
             Kind.Sha256 => appendBytes(out, "Sha256("),
@@ -237,7 +237,7 @@ pub struct Oid {
     }
 
     /// Writes Display representation (lowercase hex) to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         _.writeHexTo(out);
     }
 }

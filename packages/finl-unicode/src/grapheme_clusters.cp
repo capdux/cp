@@ -1,7 +1,7 @@
 // finl-unicode/src/grapheme_clusters.cp — UAX #29 Extended Grapheme Cluster segmentation state machine.
 // Ported 1:1 from crates.io/finl_unicode@1.5.1 (`src/grapheme_clusters.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { lookupGpValue } from "./gp_data.cp";
 
 pub const GP_EXTEND: u8 = 0x01;
@@ -384,9 +384,9 @@ pub fn countGraphemes(input: []const u8): usize {
     return count;
 }
 
-pub fn collectGraphemes(input: []const u8): Vec<[]const u8> {
+pub fn collectGraphemes(input: []const u8): CpVec<[]const u8> {
     let it = Graphemes.new(input);
-    let out = Vec<[]const u8>.new();
+    let out = CpVec<[]const u8>.new();
     while (g := it.next()) {
         out.push(g);
     }

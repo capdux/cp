@@ -1,7 +1,7 @@
 // packages/gix-utils/src/progress.cp — Progress counters and I/O wrappers (mirrors gix_utils::progress)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Byte size wrapper (`gix_utils::progress::bytesize::ByteSize`).
 pub struct ByteSize {
@@ -97,10 +97,10 @@ pub struct ProgressReader {
 
 /// Wrapper passing every write's byte count into a `ProgressCounter`.
 pub struct ProgressWriter {
-    pub out: *Vec<u8>;
+    pub out: *CpVec<u8>;
     pub progress: *ProgressCounter;
 
-    pub static fn new(out: *Vec<u8>, progress: *ProgressCounter): ProgressWriter {
+    pub static fn new(out: *CpVec<u8>, progress: *ProgressCounter): ProgressWriter {
         return ProgressWriter { out: out, progress: progress };
     }
 

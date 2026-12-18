@@ -2,7 +2,7 @@
 // 1:1 port of `gix-hash/src/object_id.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Kind,
     Ordering,
@@ -217,15 +217,19 @@ pub struct ObjectId {
     }
 
     /// Appends this `ObjectId` in lowercase hex to `out`.
-    pub fn writeHexTo(out: *Vec<u8>) {
+    pub fn writeHexTo(out: *CpVec<u8>) {
         let hex = Kind.hexBuf();
         const written = _.hexToBuf(&hex);
         appendBytes(out, written);
     }
 
-    /// Returns a newly allocated `Vec<u8>` containing the full lowercase hex string.
-    pub fn toHexVec(): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    pub fn toHexInto(out: *[64]u8): []const u8 {
+        return _.hexToBuf(out);
+    }
+
+    /// Returns a newly allocated `CpVec<u8>` containing the full lowercase hex string.
+    pub fn toHexVec(): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         _.writeHexTo(&out);
         return out;
     }
@@ -268,7 +272,7 @@ pub struct ObjectId {
     }
 
     /// Writes Debug representation (`Sha1(...)` or `Sha256(...)`) to `out`.
-    pub fn formatDebug(out: *Vec<u8>) {
+    pub fn formatDebug(out: *CpVec<u8>) {
         switch (_.kind_val) {
             Kind.Sha1 => appendBytes(out, "Sha1("),
             Kind.Sha256 => appendBytes(out, "Sha256("),
@@ -278,7 +282,7 @@ pub struct ObjectId {
     }
 
     /// Writes Display representation (lowercase hex) to `out`.
-    pub fn formatDisplay(out: *Vec<u8>) {
+    pub fn formatDisplay(out: *CpVec<u8>) {
         _.writeHexTo(out);
     }
 }

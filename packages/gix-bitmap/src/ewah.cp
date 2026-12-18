@@ -143,7 +143,7 @@ pub struct EwahVec {
 }
 
 pub struct DecodedEwah { pub bitmap: EwahVec, pub rest: []const u8 }
-pub union DecodeResult { ok: DecodedEwah, err: EwahError }
+pub union(enum) DecodeResult { ok: DecodedEwah, err: EwahError }
 
 pub fn decode(alloc: std.mem.Allocator, data: []const u8): DecodeResult {
     const num_bits_res = decodeU32(data) ?? return DecodeResult { err: EwahError.EofReadingNumBits };

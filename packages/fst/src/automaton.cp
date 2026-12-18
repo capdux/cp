@@ -400,6 +400,16 @@ pub struct Automaton {
         };
     }
 
+    pub static fn withPrefix(prefix: []const u8): Automaton {
+        return Automaton {
+            kind: .StartsWith,
+            slice: prefix,
+            min_len: 0,
+            max_len: 0,
+            lev: null,
+        };
+    }
+
     pub static fn subsequence(subseq: []const u8): Automaton {
         return Automaton {
             kind: .Subsequence,

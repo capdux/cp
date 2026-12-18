@@ -54,7 +54,7 @@ export class Noop {
     fn inCommonWithRemote(_: auto, alloc: std.mem.Allocator, id: ObjectId, graph: &mut Graph): !bool;
 }
 
-export union Negotiator {
+export union(enum) Negotiator {
     Noop: Noop,
     Consecutive: Consecutive,
     Skipping: Skipping,

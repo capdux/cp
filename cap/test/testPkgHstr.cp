@@ -93,7 +93,8 @@ test("hstr: ASCII case conversion (stack & heap paths) and CachedAtom", () => {
     defer long_a.deinit();
     const long_low = try long_a.toAsciiLowercaseIn(&store);
     defer long_low.deinit();
-    expect(long_low.startsWith("abcdefghijklmnopqrstuvwxyz")).toBe(true);
+    let low_ibuf: [7]u8 = undefined;
+    expect(std.mem.startsWith(u8, long_low.asStr(&low_ibuf), "abcdefghijklmnopqrstuvwxyz")).toBe(true);
 
     let cache = CachedAtom.init();
     defer cache.deinit();

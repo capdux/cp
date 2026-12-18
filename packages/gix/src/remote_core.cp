@@ -721,6 +721,15 @@ pub enum SchemePermission {
 }
 
 /// Detect the transport URL scheme of a Git remote URL (supports SCP-like `user@host:path` and local paths).
+pub struct ParsedGitUrl {
+    pub scheme: UrlScheme,
+    pub raw: []const u8,
+}
+
+pub fn parseGitUrl(raw_url: []const u8) -> ParsedGitUrl {
+    return ParsedGitUrl{ scheme: detectUrlScheme(raw_url), raw: raw_url };
+}
+
 pub fn detectUrlScheme(raw_url: []const u8) -> UrlScheme {
     const u = trimAsciiWhitespace(raw_url);
     if (startsWith(u, "https://") or startsWith(u, "HTTPS://")) return UrlScheme.Https;

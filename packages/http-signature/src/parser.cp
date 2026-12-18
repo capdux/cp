@@ -140,13 +140,13 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
 
     let state: ParseState = if (from_sig_hdr) .Params else .New;
     let substate: ParamsState = .Name;
-    let scheme_buf: std.ArrayListUnmanaged(u8) = .{};
+    let scheme_buf: std.ArrayListUnmanaged(u8) = .empty;
     defer scheme_buf.deinit(alloc);
     if (from_sig_hdr) try scheme_buf.appendSlice(alloc, "Signature");
 
-    let tmp_name: std.ArrayListUnmanaged(u8) = .{};
+    let tmp_name: std.ArrayListUnmanaged(u8) = .empty;
     defer tmp_name.deinit(alloc);
-    let tmp_val: std.ArrayListUnmanaged(u8) = .{};
+    let tmp_val: std.ArrayListUnmanaged(u8) = .empty;
     defer tmp_val.deinit(alloc);
 
     let raw = RawParams {};
@@ -228,7 +228,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
 
     * = validateAlgorithm(raw_alg) catch return error.InvalidParams;
 
-    let hdr_list: std.ArrayListUnmanaged([]u8) = .{};
+    let hdr_list: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (item of hdr_list.items) alloc.free(item);
         hdr_list.deinit(alloc);
@@ -246,7 +246,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
         }
     }
 
-    let signing: std.ArrayListUnmanaged(u8) = .{};
+    let signing: std.ArrayListUnmanaged(u8) = .empty;
     errdefer signing.deinit(alloc);
 
     for (i of 0..hdr_list.items.len) {
@@ -296,7 +296,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
         if (i + 1 < hdr_list.items.len) try signing.append(alloc, '\n');
     }
 
-    const now_sec: i64 = opts.now_sec ?? @as(i64, @intCast(std.time.timestamp()));
+    const now_sec: i64 = opts.now_sec ?? @as(i64, @intCast(std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).toSeconds()));
     if (date_hdr := (request.getHeader("x-date") ?? request.getHeader("date"))) {
         if (parsed_ts := parseRfc1123(date_hdr)) {
             const diff = now_sec - parsed_ts;

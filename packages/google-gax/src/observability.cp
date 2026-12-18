@@ -93,7 +93,7 @@ pub struct SpanRecord {
     pub ended: bool = false;
     pub errorMessage: string = "";
     pub attemptNumber: u32 = 1;
-    pub attrs: std.ArrayListUnmanaged(SpanAttr) = .{},
+    pub attrs: std.ArrayListUnmanaged(SpanAttr) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.attrs.deinit(alloc);
@@ -106,14 +106,14 @@ pub struct SpanRecord {
 }
 
 /// RPC & Attempt OpenTelemetry tracer (`TracerHelper` in `observability/TracerHelper.js`).
-pub class TracerHelper {
+pub struct TracerHelper {
     pub enabled: bool;
     pub spans: std.ArrayListUnmanaged(SpanRecord);
 
     pub static fn init(enabled: bool): TracerHelper {
         return TracerHelper{
             enabled: enabled,
-            spans: .{},
+            spans: .empty,
         };
     }
 
@@ -174,7 +174,7 @@ pub struct ObsLogRecord {
 }
 
 /// Structured GAX observability logger (`LoggerHelper`).
-pub class GaxLogger {
+pub struct GaxLogger {
     pub minSeverity: ObsSeverity;
     pub enabled: bool;
     pub records: std.ArrayListUnmanaged(ObsLogRecord);
@@ -183,7 +183,7 @@ pub class GaxLogger {
         return GaxLogger{
             minSeverity: minSeverity,
             enabled: enabled,
-            records: .{},
+            records: .empty,
         };
     }
 

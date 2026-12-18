@@ -46,12 +46,12 @@ fn inspectUtf8Prefix(bytes: []const u8): Utf8PrefixResult {
 
 /// Incremental UTF-8 decoder over arbitrary byte chunks.
 pub struct Utf8Stream {
-    pub buffer: std.ArrayListUnmanaged(u8) = .{};
+    pub buffer: std.ArrayListUnmanaged(u8) = .empty;
     pub terminated: bool = false;
 
     pub static fn init(): Utf8Stream {
         return Utf8Stream {
-            buffer: .{},
+            buffer: .empty,
             terminated: false,
         };
     }

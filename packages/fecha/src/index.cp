@@ -1,7 +1,7 @@
 // Source: npm/fecha@4.2.3 (https://github.com/taylorhakes/fecha, MIT) | Upstream LOC: 524 -> CP LOC: 489 (93.3%)
 const std = @import("std");
 
-pub enum FechaError { InvalidDate, InvalidFormat, DuplicateField, MissingRequiredField, OutOfMemory }
+pub error FechaError { InvalidDate, InvalidFormat, DuplicateField, MissingRequiredField, OutOfMemory }
 pub type Days = [7][]const u8;
 pub type Months = [12][]const u8;
 pub type DoFnType = fn(allocator: std.mem.Allocator, dayOfMonth: u8) -> ![]u8;
@@ -105,7 +105,7 @@ pub fn pad(allocator: std.mem.Allocator, val: i64, width: usize) -> ![]u8 {
 }
 
 pub fn regexEscape(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (c of str) {
         if (std.mem.indexOfScalar(u8, "|\\{()[^$+*?.-", c) != null) try out.append(allocator, '\\');
@@ -259,7 +259,7 @@ pub fn format(allocator: std.mem.Allocator, dateObj: Date, mask: []const u8, i18
     if (!dateObj.isValid()) return FechaError.InvalidDate;
     const resolved = resolveMask(mask);
     const combined = assignI18n(globalI18n, i18n);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < resolved.len) {
@@ -425,7 +425,7 @@ pub fn parse(allocator: std.mem.Allocator, dateStr: []const u8, fmt: []const u8,
     if (dateStr.len > 1000) return null;
     const resolved = resolveMask(fmt);
     const combined = assignI18n(globalI18n, i18n);
-    let segments: std.ArrayListUnmanaged(ParseSegment) = .{};
+    let segments: std.ArrayListUnmanaged(ParseSegment) = .empty;
     defer segments.deinit(allocator);
     let specified: [10]bool = [false; 10];
     let required: [10]bool = [false; 10];

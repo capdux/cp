@@ -106,7 +106,7 @@ test("emath: Rect, rotateBb, intersectsRay, subtract", () => {
 
     // Subtract a hole from the middle of a 100x100 square
     const big = Rect.fromMinSize(pos2(0.0, 0.0), vec2(100.0, 100.0));
-    const hole = [Rect.fromMinSize(pos2(25.0, 25.0), vec2(50.0, 50.0))];
+    const hole: [1]Rect = [Rect.fromMinSize(pos2(25.0, 25.0), vec2(50.0, 50.0))];
     let parts = big.subtract(std.heap.page_allocator, &hole);
     defer parts.deinit(std.heap.page_allocator);
     let total_area: f32 = 0.0;
@@ -193,7 +193,7 @@ test("emath: RectTransform, TSTransform, Easing, History, Numeric, OrderedFloat,
     expect(almostEqual(remapF32(5.0, 0.0, 10.0, 100.0, 200.0), 150.0, 1e-4)).toBe(true);
     expect(almostEqual(remapClampF32(15.0, 0.0, 10.0, 100.0, 200.0), 200.0, 1e-4)).toBe(true);
     expect(almostEqual(normalizedAngle(3.0 * std.math.pi), std.math.pi, 1e-4)).toBe(true);
-    expect(roundUiF32(1.4) == 1.0).toBe(true);
+    expect(roundUiF32(1.4) == 45.0 / 32.0).toBe(true);
     expect(roundPosToPixels(pos2(1.2, 2.7), 2.0).eq(pos2(1.0, 2.5))).toBe(true);
     expect(bestInRangeF64(0.83, 1.354) == 1.0).toBe(true);
     expect(almostEqual(bestInRangeF32(0.37, 0.48), 0.4, 1e-5)).toBe(true);

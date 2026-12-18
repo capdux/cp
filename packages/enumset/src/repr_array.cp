@@ -115,7 +115,7 @@ pub struct ArrayRepr4 {
     pub fn trailingZeros(): usize {
         for (i of 0..4) {
             if (_.words[i] != 0) {
-                return i * 64 + @as(usize, @intCast(@ctz(_.words[i])));
+                return @as(usize, @intCast(i)) * 64 + @as(usize, @intCast(@ctz(_.words[i])));
             }
         }
         return BIT_WIDTH;

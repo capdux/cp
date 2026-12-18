@@ -70,7 +70,7 @@ pub fn parseResumeRangeHeader(header: string): u64? {
 /// Build the initial resumable upload session URI (`https://storage.googleapis.com/upload/storage/v1/b/<bucket>/o?uploadType=resumable&name=<object>`).
 pub fn buildUploadInitUrl(alloc: std.mem.Allocator, cfg: ResumableUploadConfig, host: string): []u8! {
     const baseHost = if (host.len > 0) host else "storage.googleapis.com";
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     const head = try std.fmt.allocPrint(
         alloc,
@@ -130,7 +130,7 @@ pub struct ChunkPlan {
 }
 
 /// Stateful Google Cloud Resumable Upload controller (`ResumableUpload` in `src/resumableUpload.js`).
-pub class ResumableUploadSession {
+pub struct ResumableUploadSession {
     pub config: ResumableUploadConfig;
     pub state: UploadState;
     pub uploadUri: string;

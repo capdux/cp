@@ -59,11 +59,11 @@ pub struct QuotaWindow {
 }
 
 /// Multi-quota client-side tracker keyed by quota metric name.
-pub class ApiQuotaTracker {
+pub struct ApiQuotaTracker {
     pub windows: std.ArrayListUnmanaged(QuotaWindow);
 
     pub static fn init(): ApiQuotaTracker {
-        return ApiQuotaTracker{ windows: .{} };
+        return ApiQuotaTracker{ windows: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

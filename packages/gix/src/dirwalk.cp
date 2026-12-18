@@ -166,11 +166,15 @@ pub struct DirWalkOptions {
     }
 
     pub static fn defaults() -> DirWalkOptions {
-        return DirWalkOptions.fromFsCaps(FsCapabilities.defaults());
+        return DirWalkOptions.fromFsCaps(FsCapabilities.defaultPosix());
+    }
+
+    static fn copyVal(v: DirWalkOptions) -> DirWalkOptions {
+        return v;
     }
 
     pub fn emptyPatternsMatchPrefix(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.empty_patterns_match_prefix = toggle;
         return out;
     }
@@ -181,7 +185,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn recurseRepositories(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.recurse_repositories = toggle;
         return out;
     }
@@ -192,7 +196,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn emitPruned(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.emit_pruned = toggle;
         return out;
     }
@@ -203,7 +207,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn emitIgnored(value: EmissionMode?) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.emit_ignored = value;
         return out;
     }
@@ -214,7 +218,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn forDeletion(value: ForDeletionMode?) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.for_deletion = value;
         return out;
     }
@@ -225,7 +229,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn emitTracked(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.emit_tracked = toggle;
         return out;
     }
@@ -236,7 +240,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn emitUntracked(mode: EmissionMode) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.emit_untracked = mode;
         return out;
     }
@@ -247,7 +251,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn emitEmptyDirectories(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.emit_empty_directories = toggle;
         return out;
     }
@@ -258,7 +262,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn classifyUntrackedBareRepositories(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.classify_untracked_bare_repositories = toggle;
         return out;
     }
@@ -269,7 +273,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn emitCollapsed(value: CollapsedEntriesEmissionMode?) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.emit_collapsed = value;
         return out;
     }
@@ -280,7 +284,7 @@ pub struct DirWalkOptions {
     }
 
     pub fn symlinksToDirectoriesAreIgnoredLikeDirectories(toggle: bool) -> DirWalkOptions {
-        let out = _.*;
+        let out = DirWalkOptions.copyVal(_);
         out.symlinks_to_directories_are_ignored_like_directories = toggle;
         return out;
     }

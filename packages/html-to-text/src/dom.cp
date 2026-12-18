@@ -19,8 +19,8 @@ pub struct DomNode {
     pub kind: DomNodeKind,
     pub name: []u8 = "",
     pub data: []u8 = "",
-    pub attrs: std.ArrayListUnmanaged(HtmlAttr) = .{},
-    pub children: std.ArrayListUnmanaged(*DomNode) = .{},
+    pub attrs: std.ArrayListUnmanaged(HtmlAttr) = .empty,
+    pub children: std.ArrayListUnmanaged(*DomNode) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) alloc.free(_.name);
@@ -143,7 +143,7 @@ pub fn parseHtml(alloc: std.mem.Allocator, html: []const u8, decode_entities: bo
         alloc.destroy(root);
     }
 
-    let stack: std.ArrayListUnmanaged(*DomNode) = .{};
+    let stack: std.ArrayListUnmanaged(*DomNode) = .empty;
     defer stack.deinit(alloc);
     try stack.append(alloc, root);
 
@@ -326,7 +326,7 @@ pub fn findBaseElements(
     base_opts: BaseElementsOptions,
     max_bases: usize?,
 ): (std.ArrayListUnmanaged(*DomNode)) ! HtmlToTextError {
-    let out: std.ArrayListUnmanaged(*DomNode) = .{};
+    let out: std.ArrayListUnmanaged(*DomNode) = .empty;
     errdefer out.deinit(alloc);
     for (sel of base_opts.selectors) {
         try collectMatching(alloc, doc, sel, &out);

@@ -349,7 +349,13 @@ fn renderList(
 
                 let li_child = cn.first_child;
                 while (li_child != NO_NODE) {
-                    convertNode(alloc, tree, li_child, depth + 2, opts, false, false, *item_buf)?;
+                    const lcn = tree.nodes.items[li_child as usize];
+                    if (lcn.kind == NodeKind.Element && !isHiddenNode(tree, li_child) && (strEq(lcn.tag, "ul") || strEq(lcn.tag, "ol"))) {
+                        ensureNewLine(alloc, *item_buf)?;
+                        renderList(alloc, tree, li_child, depth + 2, opts, strEq(lcn.tag, "ol"), *item_buf)?;
+                    } else {
+                        convertNode(alloc, tree, li_child, depth + 2, opts, false, false, *item_buf)?;
+                    }
                     li_child = tree.nodes.items[li_child as usize].next_sibling;
                 }
 

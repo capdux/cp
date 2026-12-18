@@ -503,8 +503,8 @@ pub fn copyJsonValue(alloc: std.mem.Allocator, jv: *const JsonValue, opts: CopyO
 pub fn copyJsonString(alloc: std.mem.Allocator, json_src: []const u8, opts: CopyOptions): !*CopyValue {
     let arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    let parser = JsonParser.init(arena.allocator(), json_src, .{});
-    const parsed = try parser.parse();
+    let parser = JsonParser.init(arena.allocator(), json_src);
+    const parsed = try parser.parseValue();
     return try copyJsonValue(alloc, &parsed, opts);
 }
 

@@ -234,6 +234,13 @@ pub struct GlobWalkerBuilder {
         opts.case_insensitive = _.case_insensitive_val;
 
         let ov = GlobOverride.withOptions(opts);
+        let owned_rules = std.ArrayList([]u8).empty;
+        errdefer {
+            for (k of 0..owned_rules.items.len) {
+                _.alloc.free(owned_rules.items[k]);
+            }
+            owned_rules.deinit(_.alloc);
+        }
         for (i of 0.._.patterns.items.len) {
             const raw_pat = _.patterns.items[i];
             if (raw_pat.len == 0) {
@@ -250,29 +257,32 @@ pub struct GlobWalkerBuilder {
             const anchored = body[0] == '/' or has_slash;
 
             if (anchored) {
-                let rule_buf: [512]u8 = undefined;
                 const rule = if (is_neg)
-                    try std.fmt.bufPrint(&rule_buf, "!{s}", .{clean_body})
+                    try std.fmt.allocPrint(_.alloc, "!{s}", .{clean_body})
                 else
-                    clean_body;
+                    try _.alloc.dupe(u8, clean_body);
+                errdefer _.alloc.free(rule);
+                try owned_rules.append(_.alloc, rule);
                 if (!ov.add(rule)) {
                     return error.TooManyPatterns;
                 }
             } else {
                 // Unanchored gitignore pattern matches at any depth (`pat` and `**/pat`).
-                let r1_buf: [512]u8 = undefined;
                 const r1 = if (is_neg)
-                    try std.fmt.bufPrint(&r1_buf, "!{s}", .{clean_body})
+                    try std.fmt.allocPrint(_.alloc, "!{s}", .{clean_body})
                 else
-                    clean_body;
+                    try _.alloc.dupe(u8, clean_body);
+                errdefer _.alloc.free(r1);
+                try owned_rules.append(_.alloc, r1);
                 if (!ov.add(r1)) {
                     return error.TooManyPatterns;
                 }
-                let r2_buf: [512]u8 = undefined;
                 const r2 = if (is_neg)
-                    try std.fmt.bufPrint(&r2_buf, "!**/{s}", .{clean_body})
+                    try std.fmt.allocPrint(_.alloc, "!**/{s}", .{clean_body})
                 else
-                    try std.fmt.bufPrint(&r2_buf, "**/{s}", .{clean_body});
+                    try std.fmt.allocPrint(_.alloc, "**/{s}", .{clean_body});
+                errdefer _.alloc.free(r2);
+                try owned_rules.append(_.alloc, r2);
                 if (!ov.add(r2)) {
                     return error.TooManyPatterns;
                 }
@@ -283,6 +293,7 @@ pub struct GlobWalkerBuilder {
             alloc: _.alloc,
             root: try _.alloc.dupe(u8, _.root),
             override_rules: ov,
+            owned_rules: owned_rules,
             min_depth_val: _.min_depth_val,
             max_depth_val: _.max_depth_val,
             follow_links_val: _.follow_links_val,
@@ -306,6 +317,7 @@ pub struct GlobWalker {
     alloc: std.mem.Allocator,
     root: []u8,
     override_rules: GlobOverride,
+    owned_rules: std.ArrayList([]u8),
     min_depth_val: usize,
     max_depth_val: usize,
     follow_links_val: bool,
@@ -318,6 +330,10 @@ pub struct GlobWalker {
     /// Releases all memory owned by this walker and any unconsumed entries.
     pub fn deinit(*_) {
         _.alloc.free(_.root);
+        for (k of 0.._.owned_rules.items.len) {
+            _.alloc.free(_.owned_rules.items[k]);
+        }
+        _.owned_rules.deinit(_.alloc);
         for (i of 0.._.entries.items.len) {
             _.entries.items[i].deinit(_.alloc);
         }

@@ -1,7 +1,7 @@
 // packages/generator/src/gen_impl.cp — Core Generator, LocalGenerator, Gn factory, and coroutine scheduler
 // Ported 1:1 from crates.io/generator@0.8.13 (src/gen_impl.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Stack,
     StackUsage,
@@ -291,18 +291,18 @@ pub struct Generator<A, T> {
         _.has_body = false;
     }
 
-    /// Drains all remaining yielded values from this generator into a `Vec<T>`.
-    pub fn collect(*_): Vec<T> {
-        let out = Vec<T>.new();
+    /// Drains all remaining yielded values from this generator into a `CpVec<T>`.
+    pub fn collect(*_): CpVec<T> {
+        let out = CpVec<T>.new();
         while (val := _.next()) {
             out.push(val);
         }
         return out;
     }
 
-    /// Drains at most `limit` yielded values from this generator into a `Vec<T>`.
-    pub fn take(*_, limit: usize): Vec<T> {
-        let out = Vec<T>.new();
+    /// Drains at most `limit` yielded values from this generator into a `CpVec<T>`.
+    pub fn take(*_, limit: usize): CpVec<T> {
+        let out = CpVec<T>.new();
         let n: usize = 0;
         while (n < limit) {
             const val = _.next() ?? break;
@@ -384,13 +384,13 @@ fn noopStep(s: *Scope<i64, i64>): bool {
 
 /// Cooperative round-robin scheduler for driving multiple `Generator<i64, i64>` tasks.
 pub struct GeneratorScheduler {
-    pub tasks: Vec<LocalGenerator>;
+    pub tasks: CpVec<LocalGenerator>;
     pub total_steps: usize;
     pub completed_tasks: usize;
 
     pub static fn new(): GeneratorScheduler {
         return GeneratorScheduler {
-            tasks: Vec<LocalGenerator>.new(),
+            tasks: CpVec<LocalGenerator>.new(),
             total_steps: 0,
             completed_tasks: 0,
         };
@@ -415,8 +415,8 @@ pub struct GeneratorScheduler {
     }
 
     /// Runs one round-robin pass across all active tasks, collecting emitted values.
-    pub fn stepRound(*_): Vec<i64> {
-        let outputs = Vec<i64>.new();
+    pub fn stepRound(*_): CpVec<i64> {
+        let outputs = CpVec<i64>.new();
         let i: usize = 0;
         const n = _.tasks.len;
         while (i < n) {
@@ -438,8 +438,8 @@ pub struct GeneratorScheduler {
     }
 
     /// Runs all tasks to completion in round-robin order and returns all yielded values.
-    pub fn runAll(*_): Vec<i64> {
-        let all = Vec<i64>.new();
+    pub fn runAll(*_): CpVec<i64> {
+        let all = CpVec<i64>.new();
         while (true) {
             let batch = _.stepRound();
             const count = batch.len;

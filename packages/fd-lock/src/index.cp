@@ -111,14 +111,14 @@ pub fn RwLock(comptime T: type): type {
         }
 
         /// Locks with shared read access, blocking until acquired.
-        pub fn read(): LockError!RwLockReadGuard(T) {
+        pub fn read(*_): LockError!RwLockReadGuard(T) {
             const g = try _.lock.read();
             return RwLockReadGuard(T).init(g);
         }
 
         /// Attempts to acquire shared read access without blocking.
         /// Returns `LockError.WouldBlock` if an exclusive lock is already held.
-        pub fn tryRead(): LockError!RwLockReadGuard(T) {
+        pub fn tryRead(*_): LockError!RwLockReadGuard(T) {
             const g = try _.lock.tryRead();
             return RwLockReadGuard(T).init(g);
         }
@@ -161,30 +161,30 @@ pub fn RwLock(comptime T: type): type {
 pub fn RwLockReadGuard(comptime T: type): type {
     return struct {
         const Self = @This();
-        guard: SysReadGuard(T),
+        inner_lock: SysReadGuard(T),
 
-        pub static fn init(sys_guard: SysReadGuard(T)): Self {
-            return Self{ guard: sys_guard };
+        pub static fn init(raw: SysReadGuard(T)): Self {
+            return Self{ inner_lock: raw };
         }
 
         /// Returns a read-only pointer to the protected inner handle.
         pub fn deref(): *const T {
-            return _.guard.deref();
+            return SysReadGuard(T).deref(&_.inner_lock);
         }
 
         /// Returns true if the guard still holds the advisory lock.
         pub fn isLocked(): bool {
-            return _.guard.isLocked();
+            return _.inner_lock.isLocked();
         }
 
         /// Explicitly releases the advisory lock, returning any OS error.
         pub fn unlock(*_): LockError!void {
-            try _.guard.unlock();
+            try _.inner_lock.unlock();
         }
 
         /// Releases the advisory lock if still held (safe to call in `defer`).
         pub fn deinit(*_) {
-            _.guard.deinit();
+            SysReadGuard(T).deinit(&_.inner_lock);
         }
     };
 }
@@ -193,35 +193,35 @@ pub fn RwLockReadGuard(comptime T: type): type {
 pub fn RwLockWriteGuard(comptime T: type): type {
     return struct {
         const Self = @This();
-        guard: SysWriteGuard(T),
+        inner_lock: SysWriteGuard(T),
 
-        pub static fn init(sys_guard: SysWriteGuard(T)): Self {
-            return Self{ guard: sys_guard };
+        pub static fn init(raw: SysWriteGuard(T)): Self {
+            return Self{ inner_lock: raw };
         }
 
         /// Returns a read-only pointer to the protected inner handle.
         pub fn deref(): *const T {
-            return _.guard.deref();
+            return SysWriteGuard(T).deref(&_.inner_lock);
         }
 
         /// Returns a mutable pointer to the protected inner handle.
         pub fn derefMut(): *T {
-            return _.guard.derefMut();
+            return SysWriteGuard(T).derefMut(&_.inner_lock);
         }
 
         /// Returns true if the guard still holds the advisory lock.
         pub fn isLocked(): bool {
-            return _.guard.isLocked();
+            return _.inner_lock.isLocked();
         }
 
         /// Explicitly releases the advisory lock, returning any OS error.
         pub fn unlock(*_): LockError!void {
-            try _.guard.unlock();
+            try _.inner_lock.unlock();
         }
 
         /// Releases the advisory lock if still held (safe to call in `defer`).
         pub fn deinit(*_) {
-            _.guard.deinit();
+            SysWriteGuard(T).deinit(&_.inner_lock);
         }
     };
 }

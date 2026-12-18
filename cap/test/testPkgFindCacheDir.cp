@@ -1,7 +1,7 @@
 // Tests for find-cache-dir (npm/find-cache-dir@6.0.0)
 const std = @import("std");
 import { test, expect } from "cap:test";
-import { exists } from "cap:fs";
+import { exists, mkdir, writeFileSync, remove, rmdir } from "cap:fs";
 import { FindCacheDirOptions, findCacheDirectory, isWritable } from "find-cache-dir";
 
 test("find-cache-dir: respects CACHE_DIR env override and ignores boolean strings", () => {
@@ -26,11 +26,22 @@ test("find-cache-dir: respects CACHE_DIR env override and ignores boolean string
 test("find-cache-dir: locates nearest package.json and creates node_modules/.cache/<name>", () => {
     const base = "/tmp/cp_fcd_proj_test";
     const sub = "/tmp/cp_fcd_proj_test/packages/app/src";
-    std.fs.cwd().makePath(sub) catch {};
-    defer std.fs.cwd().deleteTree(base) catch {};
+    mkdir("/tmp/cp_fcd_proj_test");
+    mkdir("/tmp/cp_fcd_proj_test/packages");
+    mkdir("/tmp/cp_fcd_proj_test/packages/app");
+    mkdir(sub);
+    defer {
+        rmdir("/tmp/cp_fcd_proj_test/node_modules/.cache/babel-loader");
+        rmdir("/tmp/cp_fcd_proj_test/node_modules/.cache");
+        rmdir("/tmp/cp_fcd_proj_test/node_modules");
+        remove("/tmp/cp_fcd_proj_test/package.json");
+        rmdir(sub);
+        rmdir("/tmp/cp_fcd_proj_test/packages/app");
+        rmdir("/tmp/cp_fcd_proj_test/packages");
+        rmdir(base);
+    }
 
-    const pkg_file = try std.fs.cwd().createFile("/tmp/cp_fcd_proj_test/package.json", .{});
-    pkg_file.close();
+    writeFileSync("/tmp/cp_fcd_proj_test/package.json", "{}");
 
     let out: [1024]u8 = undefined;
     const res = findCacheDirectory(FindCacheDirOptions {
@@ -47,12 +58,19 @@ test("find-cache-dir: locates nearest package.json and creates node_modules/.cac
 
 test("find-cache-dir: supports files common path prefix resolution", () => {
     const base = "/tmp/cp_fcd_files_test";
-    std.fs.cwd().makePath("/tmp/cp_fcd_files_test/a/b") catch {};
-    std.fs.cwd().makePath("/tmp/cp_fcd_files_test/a/c") catch {};
-    defer std.fs.cwd().deleteTree(base) catch {};
+    mkdir("/tmp/cp_fcd_files_test");
+    mkdir("/tmp/cp_fcd_files_test/a");
+    mkdir("/tmp/cp_fcd_files_test/a/b");
+    mkdir("/tmp/cp_fcd_files_test/a/c");
+    defer {
+        remove("/tmp/cp_fcd_files_test/package.json");
+        rmdir("/tmp/cp_fcd_files_test/a/b");
+        rmdir("/tmp/cp_fcd_files_test/a/c");
+        rmdir("/tmp/cp_fcd_files_test/a");
+        rmdir(base);
+    }
 
-    const pkg_file = try std.fs.cwd().createFile("/tmp/cp_fcd_files_test/package.json", .{});
-    pkg_file.close();
+    writeFileSync("/tmp/cp_fcd_files_test/package.json", "{}");
 
     const files: [2][]const u8 = ["a/b/foo.js", "a/c/bar.js"];
     let out: [1024]u8 = undefined;

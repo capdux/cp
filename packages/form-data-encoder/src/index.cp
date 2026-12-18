@@ -30,7 +30,7 @@ pub fn createDefaultBoundary(allocator: std.mem.Allocator, seed: u64) -> ![]u8 {
     return try std.fmt.allocPrint(allocator, "form-data-encoder-{s}", .{suffix});
 }
 pub fn escapeName(allocator: std.mem.Allocator, name: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < name.len) {
@@ -47,7 +47,7 @@ pub fn escapeName(allocator: std.mem.Allocator, name: []const u8) -> ![]u8 {
     return try out.toOwnedSlice(allocator);
 }
 pub fn normalizeValue(allocator: std.mem.Allocator, value: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < value.len) {
@@ -129,8 +129,8 @@ pub struct FormEntry {
     pub value: FormValue,
 }
 pub struct FormData {
-    pub items: std.ArrayListUnmanaged(FormEntry) = .{},
-    pub static fn init() -> FormData { return FormData { items: .{} }; }
+    pub items: std.ArrayListUnmanaged(FormEntry) = .empty,
+    pub static fn init() -> FormData { return FormData { items: .empty }; }
     pub fn deinit(*_, allocator: std.mem.Allocator) { _.items.deinit(allocator); }
     pub fn append(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8) -> !void {
         try _.items.append(allocator, FormEntry {
@@ -162,7 +162,7 @@ pub struct FormData {
     }
     pub fn entries() -> []const FormEntry { return _.items.items; }
     pub fn getAll(allocator: std.mem.Allocator, name: []const u8) -> ![]FormValue {
-        let matched: std.ArrayListUnmanaged(FormValue) = .{};
+        let matched: std.ArrayListUnmanaged(FormValue) = .empty;
         errdefer matched.deinit(allocator);
         let i: usize = 0;
         while (i < _.items.items.len) {
@@ -254,7 +254,7 @@ pub struct FormDataEncoder {
         allocator.free(_.form_entries);
     }
     pub fn getFieldHeader(allocator: std.mem.Allocator, name: []const u8, value: FormValue, normalized_text_len: usize) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         const escaped_name = try escapeName(allocator, name);
         defer allocator.free(escaped_name);
@@ -315,7 +315,7 @@ pub struct FormDataEncoder {
         return total + _.footer.len;
     }
     pub fn encodeAll(allocator: std.mem.Allocator) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         let i: usize = 0;
         while (i < _.form_entries.len) {
@@ -341,7 +341,7 @@ pub struct FormDataEncoder {
         return try out.toOwnedSlice(allocator);
     }
     pub fn values(allocator: std.mem.Allocator) -> ![][]u8 {
-        let parts: std.ArrayListUnmanaged([]u8) = .{};
+        let parts: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer freeChunks(allocator, parts.items);
         let i: usize = 0;
         while (i < _.form_entries.len) {
@@ -366,7 +366,7 @@ pub struct FormDataEncoder {
     pub fn encode(allocator: std.mem.Allocator) -> ![][]u8 {
         const raw_parts = try _.values(allocator);
         defer freeChunks(allocator, raw_parts);
-        let chunks: std.ArrayListUnmanaged([]u8) = .{};
+        let chunks: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer freeChunks(allocator, chunks.items);
         let i: usize = 0;
         while (i < raw_parts.len) {

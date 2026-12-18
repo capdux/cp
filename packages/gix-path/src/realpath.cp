@@ -1,7 +1,7 @@
 // packages/gix-path/src/realpath.cp — Symlink-resolving realpath without requiring leaf existence (mirrors gix_path::realpath)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { isSymlink, readLink } from "gix-fs";
 import { CowPath, PathErrorKind } from "./convert.cp";
 import { isAbsolute, isNativeSeparator } from "./util.cp";
@@ -12,7 +12,7 @@ pub const MAX_SYMLINKS: u8 = 32;
 /// Maximum number of component symlink checks before aborting (`MAX_SYMLINK_CHECKS`).
 pub const MAX_SYMLINK_CHECKS: usize = 2048;
 
-fn splitIntoOwnedQueue(alloc: std.mem.Allocator, path: []const u8, out: *Vec<string>) {
+fn splitIntoOwnedQueue(alloc: std.mem.Allocator, path: []const u8, out: *CpVec<string>) {
     let start: usize = 0;
     for (i of 0..path.len + 1) {
         if (i == path.len or isNativeSeparator(path[i])) {
@@ -26,7 +26,7 @@ fn splitIntoOwnedQueue(alloc: std.mem.Allocator, path: []const u8, out: *Vec<str
 }
 
 fn renderStack(alloc: std.mem.Allocator, has_root: bool, parts: []const string): string {
-    let buf: Vec<u8> = Vec.new();
+    let buf: CpVec<u8> = CpVec<u8>.new();
     defer buf.deinit();
     if (has_root) buf.push('/');
     for (i of 0..parts.len) {
@@ -37,7 +37,7 @@ fn renderStack(alloc: std.mem.Allocator, has_root: bool, parts: []const string):
     return alloc.dupe(u8, buf.asSlice()) catch "";
 }
 
-fn freeStringVec(alloc: std.mem.Allocator, v: *Vec<string>) {
+fn freeStringVec(alloc: std.mem.Allocator, v: *CpVec<string>) {
     for (i of 0..v.len) {
         if (s := v.get(i)) alloc.free(s);
     }
@@ -52,7 +52,7 @@ pub fn realpathOpts(alloc: std.mem.Allocator, path: []const u8, cwd: []const u8,
         return CowPath.fail(PathErrorKind.EmptyPath);
     }
 
-    let real_parts: Vec<string> = Vec.new();
+    let real_parts: CpVec<string> = CpVec<string>.new();
     defer freeStringVec(alloc, &real_parts);
     let has_root = false;
 
@@ -64,10 +64,10 @@ pub fn realpathOpts(alloc: std.mem.Allocator, path: []const u8, cwd: []const u8,
     }
 
     // Queue of remaining components (stored in reverse so pop() yields next component)
-    let pending: Vec<string> = Vec.new();
+    let pending: CpVec<string> = CpVec<string>.new();
     defer freeStringVec(alloc, &pending);
 
-    let initial: Vec<string> = Vec.new();
+    let initial: CpVec<string> = CpVec<string>.new();
     splitIntoOwnedQueue(alloc, path, &initial);
     let idx = initial.len;
     while (idx > 0) {
@@ -124,7 +124,7 @@ pub fn realpathOpts(alloc: std.mem.Allocator, path: []const u8, cwd: []const u8,
             }
 
             // Prepend target components in front of remaining pending components
-            let tparts: Vec<string> = Vec.new();
+            let tparts: CpVec<string> = CpVec<string>.new();
             splitIntoOwnedQueue(alloc, target, &tparts);
             let ti = tparts.len;
             while (ti > 0) {
@@ -144,7 +144,9 @@ pub fn realpath(alloc: std.mem.Allocator, path: []const u8): CowPath {
     if (isAbsolute(path)) {
         return realpathOpts(alloc, path, "/", MAX_SYMLINKS);
     }
-    const cwd = std.process.getCwdAlloc(alloc) catch return CowPath.fail(PathErrorKind.Io);
+    let buf: [4096]u8 = undefined;
+    if (std.c.getcwd(&buf, buf.len) == null) return CowPath.fail(PathErrorKind.Io);
+    const cwd = alloc.dupe(u8, std.mem.sliceTo(&buf, 0)) catch return CowPath.fail(PathErrorKind.Io);
     defer alloc.free(cwd);
     return realpathOpts(alloc, path, cwd, MAX_SYMLINKS);
 }

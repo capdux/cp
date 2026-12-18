@@ -1,12 +1,12 @@
 // packages/gix-fs/src/stack.cp — Path component stack with cached leading directories (mirrors gix_fs::Stack)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { FsErrorKind } from "./permissions.cp";
 
 /// Validate and split a Git-style relative path into normal components (rejecting leading `/`, `.`, `..`).
 pub struct NormalComponentsResult {
-    pub components: Vec<string> = Vec.new();
+    pub components: CpVec<string> = CpVec<string>.new();
     pub err: FsErrorKind = FsErrorKind.None;
 
     pub fn isOk(): bool { return _.err == FsErrorKind.None; }
@@ -16,7 +16,7 @@ pub struct NormalComponentsResult {
 /// Split `path` into normal relative components (`gix_fs::stack::ToNormalPathComponents`).
 /// Rejects absolute paths, `.`, and `..` components.
 pub fn toNormalPathComponents(path: string): NormalComponentsResult {
-    let out: Vec<string> = Vec.new();
+    let out: CpVec<string> = CpVec<string>.new();
     if (path.len == 0) return NormalComponentsResult { components: out };
     if (path[0] == '/' or path[0] == '\\') {
         return NormalComponentsResult { components: out, err: FsErrorKind.Validation };
@@ -56,22 +56,22 @@ pub struct StackDelegate {
 pub struct Stack {
     alloc: std.mem.Allocator = std.heap.page_allocator;
     root_path: string = "";
-    current_buf: Vec<u8> = Vec.new();
-    relative_buf: Vec<u8> = Vec.new();
-    rel_parts: Vec<string> = Vec.new();
+    current_buf: CpVec<u8> = CpVec<u8>.new();
+    relative_buf: CpVec<u8> = CpVec<u8>.new();
+    rel_parts: CpVec<string> = CpVec<string>.new();
     valid_components: usize = 0;
     current_is_directory: bool = true;
 
     pub static fn new(alloc: std.mem.Allocator, root_dir: string): Stack {
-        let cur: Vec<u8> = Vec.new();
+        let cur: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..root_dir.len) cur.push(root_dir[i]);
         const root_dup = alloc.dupe(u8, root_dir) catch "";
         return Stack {
             alloc: alloc,
             root_path: root_dup,
             current_buf: cur,
-            relative_buf: Vec.new(),
-            rel_parts: Vec.new(),
+            relative_buf: .{},
+            rel_parts: .{},
             valid_components: 0,
             current_is_directory: true,
         };

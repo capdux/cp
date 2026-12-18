@@ -441,7 +441,7 @@ pub struct IndexFile {
         while (search_lo < search_hi) {
             const mid = search_lo + (search_hi - search_lo) / 2;
             const cur = _.oidSliceAtIndex(mid) ?? return PrefixLookupOutcome.notFound();
-            const cmp = prefix.cmpOid(cur);
+            const cmp = prefix.cmpOid(Oid.fromBytesUnchecked(cur));
             if (cmp == Ordering.Greater) {
                 // prefix > cur => cur < prefix
                 search_lo = mid + 1;
@@ -452,13 +452,13 @@ pub struct IndexFile {
 
         if (search_lo >= hi) return PrefixLookupOutcome.notFound();
         const first_slice = _.oidSliceAtIndex(search_lo) ?? return PrefixLookupOutcome.notFound();
-        if (prefix.cmpOid(first_slice) != Ordering.Equal) {
+        if (prefix.cmpOid(Oid.fromBytesUnchecked(first_slice)) != Ordering.Equal) {
             return PrefixLookupOutcome.notFound();
         }
         // Check if the next entry also matches the prefix => Ambiguous
         if (search_lo + 1 < hi) {
             const next_slice = _.oidSliceAtIndex(search_lo + 1) ?? return PrefixLookupOutcome.unique(search_lo);
-            if (prefix.cmpOid(next_slice) == Ordering.Equal) {
+            if (prefix.cmpOid(Oid.fromBytesUnchecked(next_slice)) == Ordering.Equal) {
                 return PrefixLookupOutcome.ambiguous();
             }
         }

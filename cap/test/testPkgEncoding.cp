@@ -1,7 +1,7 @@
 // Tests for encoding (npm/encoding@0.1.14)
 const std = @import("std");
 import { test, expect } from "cap:test";
-import { checkEncoding, convert } from "encoding";
+import { checkEncoding, convert } from "../../packages/encoding/src/index.cp";
 
 test("encoding: checkEncoding normalizes charset aliases", () => {
     const alloc = std.testing.allocator;

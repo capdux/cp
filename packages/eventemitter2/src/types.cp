@@ -77,35 +77,35 @@ pub const EventPayload = union(enum) {
     }
 
     pub fn isNone(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .none => true,
             else => false,
         };
     }
 
     pub fn asInt(): i64? {
-        return switch (_.*) {
+        return switch (_) {
             .int_val => |v| v,
             else => null,
         };
     }
 
     pub fn asStr(): ([]const u8)? {
-        return switch (_.*) {
+        return switch (_) {
             .str_val => |s| s,
             else => null,
         };
     }
 
     pub fn asBool(): bool? {
-        return switch (_.*) {
+        return switch (_) {
             .bool_val => |b| b,
             else => null,
         };
     }
 
     pub fn eql(other: EventPayload): bool {
-        return switch (_.*) {
+        return switch (_) {
             .none => switch (other) { .none => true, else => false },
             .int_val => |a| switch (other) { .int_val => |b| a == b, else => false },
             .uint_val => |a| switch (other) { .uint_val => |b| a == b, else => false },
@@ -223,7 +223,7 @@ pub struct EventMapping {
 
 pub struct EmitAsyncResult {
     alloc: std.mem.Allocator,
-    outcomes: std.ArrayListUnmanaged(AsyncOutcome) = .{},
+    outcomes: std.ArrayListUnmanaged(AsyncOutcome) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator): EmitAsyncResult {
         return EmitAsyncResult { alloc: alloc };

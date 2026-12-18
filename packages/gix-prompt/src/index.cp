@@ -19,9 +19,9 @@ pub { Mode, Options, PromptEnv, PromptError, parseGitBoolean, unix };
 
 fn runAskpass(allocator: std.mem.Allocator, askpass: []const u8, prompt: []const u8): ([]u8)? {
     if (builtin.os.tag == .windows) return null;
-    const prog_z = allocator.dupeZ(u8, askpass) catch return null;
+    const prog_z = allocator.dupeSentinel(u8, askpass, 0) catch return null;
     defer allocator.free(prog_z);
-    const arg_z = allocator.dupeZ(u8, prompt) catch return null;
+    const arg_z = allocator.dupeSentinel(u8, prompt, 0) catch return null;
     defer allocator.free(arg_z);
 
     let fds: [2]c_int = .{ -1, -1 };

@@ -74,7 +74,7 @@ fn appendMember(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), ch: 
 fn classSource(alloc: std.mem.Allocator, pattern: []const u8, i: usize, end: usize): ![]u8 {
     const last = end - 1;
     let j = i + 1;
-    let body: std.ArrayListUnmanaged(u8) = .{};
+    let body: std.ArrayListUnmanaged(u8) = .empty;
     defer body.deinit(alloc);
     let members: usize = 0;
     const negate = j < last && (pattern[j] == '!' || pattern[j] == '^');
@@ -107,13 +107,13 @@ fn classSource(alloc: std.mem.Allocator, pattern: []const u8, i: usize, end: usi
         j += 1;
     }
     if (!negate && members == 1) {
-        let single: std.ArrayListUnmanaged(u8) = .{};
+        let single: std.ArrayListUnmanaged(u8) = .empty;
         errdefer single.deinit(alloc);
         try appendLiteral(alloc, &single, pattern[last - 1]);
         return try single.toOwnedSlice(alloc);
     }
     if (members == 0) return try alloc.dupe(u8, if (negate) "[^/]" else "[]");
-    let res: std.ArrayListUnmanaged(u8) = .{};
+    let res: std.ArrayListUnmanaged(u8) = .empty;
     errdefer res.deinit(alloc);
     try res.appendSlice(alloc, if (negate) "[^" else "[");
     try res.appendSlice(alloc, body.items);
@@ -140,7 +140,7 @@ fn groupEnd(pattern: []const u8, start_i: usize): usize? {
 }
 
 fn splitAlts(alloc: std.mem.Allocator, body: []const u8): ![][]const u8 {
-    let alts: std.ArrayListUnmanaged([]const u8) = .{};
+    let alts: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer alts.deinit(alloc);
     let depth: usize = 0;
     let start_idx: usize = 0;
@@ -168,7 +168,7 @@ fn isExtglobPrefix(code: u8): bool {
 }
 
 fn altsSource(alloc: std.mem.Allocator, alts: []const []const u8, extglob: bool, nodot: bool, tail: []const u8, seg_start: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..alts.len) {
         if (i > 0) try out.append(alloc, '|');
@@ -183,7 +183,7 @@ fn extglobSource(alloc: std.mem.Allocator, kind: u8, alts: []const []const u8, e
     const guard: []const u8 = if (nodot && seg_start) NODOT else "";
     const body = try altsSource(alloc, alts, extglob, nodot, tail, seg_start);
     defer alloc.free(body);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (kind == '?' || kind == '@') {
         try out.appendSlice(alloc, "(?:");
@@ -229,7 +229,7 @@ fn extglobSource(alloc: std.mem.Allocator, kind: u8, alts: []const []const u8, e
 }
 
 fn compile(alloc: std.mem.Allocator, pattern: []const u8, extglob: bool, nodot: bool, tail: []const u8, seg_start: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     let start = seg_start;
@@ -241,7 +241,7 @@ fn compile(alloc: std.mem.Allocator, pattern: []const u8, extglob: bool, nodot: 
                 defer alloc.free(after);
                 const alts = try splitAlts(alloc, pattern[i + 2 .. end - 1]);
                 defer alloc.free(alts);
-                let combined_tail: std.ArrayListUnmanaged(u8) = .{};
+                let combined_tail: std.ArrayListUnmanaged(u8) = .empty;
                 defer combined_tail.deinit(alloc);
                 try combined_tail.appendSlice(alloc, after);
                 try combined_tail.appendSlice(alloc, tail);
@@ -318,7 +318,7 @@ fn closingBrace(pattern: []const u8, open: usize): usize? {
 }
 
 fn commaSplit(alloc: std.mem.Allocator, body: []const u8): !([][]const u8)? {
-    let parts: std.ArrayListUnmanaged([]const u8) = .{};
+    let parts: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer parts.deinit(alloc);
     let depth: usize = 0;
     let start_idx: usize = 0;
@@ -355,7 +355,7 @@ fn rangeOf(alloc: std.mem.Allocator, body: []const u8, max: usize): !([][]u8)? {
         if (step_val == 0) step_val = 1;
     }
 
-    let out: std.ArrayListUnmanaged([]u8) = .{};
+    let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer { for (item of out.items) alloc.free(item); out.deinit(alloc); }
 
     if (p1.len == 1 && p2.len == 1 && isAlpha(p1[0]) && isAlpha(p2[0])) {
@@ -442,7 +442,7 @@ fn expandInto(alloc: std.mem.Allocator, pattern: []const u8, out: *std.ArrayList
 }
 
 pub fn expandBraces(alloc: std.mem.Allocator, pattern: []const u8, max: usize): ![][]u8 {
-    let out: std.ArrayListUnmanaged([]u8) = .{};
+    let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer { for (item of out.items) alloc.free(item); out.deinit(alloc); }
     try expandInto(alloc, pattern, &out, max);
     return try out.toOwnedSlice(alloc);
@@ -460,7 +460,7 @@ pub fn toRegex(alloc: std.mem.Allocator, pattern: []const u8, opts: ToRegexOptio
         if (expanded.len == 1) {
             body = try compile(alloc, expanded[0], extglob, nodot, "", true);
         } else {
-            let buf: std.ArrayListUnmanaged(u8) = .{};
+            let buf: std.ArrayListUnmanaged(u8) = .empty;
             errdefer buf.deinit(alloc);
             try buf.appendSlice(alloc, "(?:");
             let seen_count: usize = 0;

@@ -94,18 +94,18 @@ fn findEolStart(input: []const u8, start: usize): usize? {
 ///   empty   = end-of-line
 pub fn parseLine(input: []const u8): LineParseResult {
     if (input.len == 0) {
-        return .{ .incomplete = {} };
+        return .incomplete;
     }
 
     // Empty line
     if (input[0] == '\n' or input[0] == '\r') {
         const after_eol = matchEndOfLine(input, 0) orelse {
-            return .{ .incomplete = {} };
+            return .incomplete;
         };
         return .{
             .ok = .{
                 .rest = input[after_eol..],
-                .line = .{ .empty = {} },
+                .line = .empty,
             },
         };
     }
@@ -113,10 +113,10 @@ pub fn parseLine(input: []const u8): LineParseResult {
     // Comment line: ':' *any-char end-of-line
     if (input[0] == ':') {
         const eol_pos = findEolStart(input, 1) orelse {
-            return .{ .incomplete = {} };
+            return .incomplete;
         };
         const after_eol = matchEndOfLine(input, eol_pos) orelse {
-            return .{ .incomplete = {} };
+            return .incomplete;
         };
         return .{
             .ok = .{
@@ -132,7 +132,7 @@ pub fn parseLine(input: []const u8): LineParseResult {
         i += 1;
     }
     if (i >= input.len) {
-        return .{ .incomplete = {} };
+        return .incomplete;
     }
 
     const name = input[0..i];
@@ -142,10 +142,10 @@ pub fn parseLine(input: []const u8): LineParseResult {
             val_start += 1;
         }
         const eol_pos = findEolStart(input, val_start) orelse {
-            return .{ .incomplete = {} };
+            return .incomplete;
         };
         const after_eol = matchEndOfLine(input, eol_pos) orelse {
-            return .{ .incomplete = {} };
+            return .incomplete;
         };
         return .{
             .ok = .{
@@ -157,7 +157,7 @@ pub fn parseLine(input: []const u8): LineParseResult {
 
     // Field with no colon
     const after_eol = matchEndOfLine(input, i) orelse {
-        return .{ .incomplete = {} };
+        return .incomplete;
     };
     return .{
         .ok = .{

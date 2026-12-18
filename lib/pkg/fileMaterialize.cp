@@ -74,13 +74,13 @@ fn fmStartsWith(s: []const u8, prefix: []const u8): bool {
     return fmBytesEql(s[0..prefix.len], prefix);
 }
 
-fn fmAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn fmAppendByte(out: []u8, pos: *usize, b: u8): FileMaterializeError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn fmAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn fmAppendBytes(out: []u8, pos: *usize, src: []const u8): FileMaterializeError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -90,7 +90,7 @@ fn fmAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn fmAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn fmAppendU64(out: []u8, pos: *usize, val: u64): FileMaterializeError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -509,7 +509,7 @@ fn fmArenaPut(arena: []u8, pos: *usize, s: []const u8): FileMaterializeError!Fil
     };
 }
 
-fn fmEmitOp(out_ops: []FileMatOp, count: *usize, op: FileMatOp)! {
+fn fmEmitOp(out_ops: []FileMatOp, count: *usize, op: FileMatOp): FileMaterializeError!void {
     if (count.* >= out_ops.len) return err.CapacityExceeded;
     out_ops[count.*] = op;
     count.* += 1;

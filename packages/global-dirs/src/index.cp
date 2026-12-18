@@ -3,6 +3,7 @@ const std = @import("std");
 import { Ini } from "cap:ini";
 import { eqIgnoreCase, endsWith } from "cap:ascii";
 import { indexOfBytes } from "cap:bin";
+import { exists, readFileSync } from "cap:fs";
 
 pub struct GlobalDirsEnv {
     pub npm_config_prefix: ([]const u8)? = null,
@@ -36,13 +37,12 @@ fn join2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
     return try std.fs.path.join(alloc, &parts);
 }
 fn pathExists(p: []const u8): bool {
-    * = std.fs.cwd().statFile(p) catch return false;
-    return true;
+    return exists(p);
 }
 
 pub fn readRc(alloc: std.mem.Allocator, file_path: []const u8): ([]u8)? {
-    const content = std.fs.cwd().readFileAlloc(alloc, file_path, 256 * 1024) catch return null;
-    defer alloc.free(content);
+    if (!exists(file_path)) return null;
+    const content = readFileSync(file_path);
     const val = Ini.parse(content).getGlobal("prefix") ?? return null;
     const trimmed = std.mem.trim(u8, val, " \t\r\n\"'");
     return if (trimmed.len > 0) (alloc.dupe(u8, trimmed) catch null) else null;

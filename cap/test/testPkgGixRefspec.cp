@@ -1,6 +1,6 @@
 // cap/test/testPkgGixRefspec.cp — Comprehensive tests for gix-refspec package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     ByteBuf,
     Operation,
@@ -90,7 +90,7 @@ test("gix-refspec: parse push specs, delete, all-matching, and error cases", () 
 test("gix-refspec: expandPrefixes for partial names", () => {
     const res = parse("main", Operation.Fetch);
     expect(res.isOk()).toBe(true);
-    let prefixes: Vec<ByteBuf> = Vec.new();
+    let prefixes: CpVec<ByteBuf> = CpVec<ByteBuf>.new();
     res.value.expandPrefixes(&prefixes);
     const sl = prefixes.asSlice();
     expect(sl.len == 6).toBe(true);

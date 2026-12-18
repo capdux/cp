@@ -209,7 +209,7 @@ export class DelayedKey {
     fn clone(alloc: std.mem.Allocator): !DelayedKey;
 }
 
-export union DriverApplyOutcome {
+export union(enum) DriverApplyOutcome {
     unchanged: void,
     buffer: []u8,
     delayed: DelayedKey,
@@ -300,13 +300,13 @@ export class DoubleBuffers {
     fn swap(_: auto);
 }
 
-export union ToGitOutcome {
+export union(enum) ToGitOutcome {
     unchanged: void,
     buffer: []u8,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export union ToWorktreeOutcome {
+export union(enum) ToWorktreeOutcome {
     unchanged: void,
     buffer: []u8,
     delayed: DelayedKey,

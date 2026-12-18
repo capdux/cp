@@ -55,22 +55,22 @@ fn writeBeU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64): !v
     try out.appendSlice(alloc, &buf);
 }
 
-pub union IndexResult {
+pub union(enum) IndexResult {
     ok: Index,
     err: ChunkError,
 }
 
-pub union OffsetRangeResult {
+pub union(enum) OffsetRangeResult {
     ok: OffsetRange,
     err: ChunkError,
 }
 
-pub union UsizeRangeResult {
+pub union(enum) UsizeRangeResult {
     ok: UsizeRange,
     err: ChunkError,
 }
 
-pub union DataSliceResult {
+pub union(enum) DataSliceResult {
     ok: []const u8,
     err: ChunkError,
 }

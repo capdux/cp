@@ -36,7 +36,7 @@ import {
 import { writeAttribute, readAttribute } from "./attribute_io.cp";
 
 /// Whether a header stores scanlines or tiles (with tile dimensions & level mode).
-pub union BlockDescription {
+pub union(enum) BlockDescription {
     scan_lines: void,
     tiles: TileDescription,
 
@@ -275,12 +275,10 @@ pub struct LayerAttributes {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (v := &_.layer_name) {
-            if (t := v.*) {
-                let mut_t = t;
-                mut_t.deinit(allocator);
-                v.* = null;
-            }
+        if (t := _.layer_name) {
+            let mut_t = t;
+            mut_t.deinit(allocator);
+            _.layer_name = null;
         }
         if (t := _.owner) { let m = t; m.deinit(allocator); _.owner = null; }
         if (t := _.comments) { let m = t; m.deinit(allocator); _.comments = null; }

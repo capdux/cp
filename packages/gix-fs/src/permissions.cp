@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+import { stat } from "cap:sys";
 
 /// Classified filesystem error kinds used across `gix-fs`.
 pub enum FsErrorKind {
@@ -98,17 +99,12 @@ pub fn setSharedRepositoryPermissions(alloc: std.mem.Allocator, path: string, po
     if (policy.kind == SharedPermissionsKind.Umask or builtin.os.tag == .windows) {
         return FsErrorKind.None;
     }
-    const zpath = alloc.dupeZ(u8, path) catch return FsErrorKind.Other;
-    defer alloc.free(zpath);
-
-    let st: std.posix.Stat = undefined;
-    const rc = std.posix.system.stat(zpath.ptr, &st);
-    if (rc != 0) {
-        return mapErrno(std.posix.errno(rc));
-    }
-    const cur_mode: u32 = @intCast(st.mode);
+    const st = stat(path) catch return FsErrorKind.NotFound;
+    const cur_mode: u32 = st.mode;
     const adjusted = adjustSharedRepositoryPermissions(cur_mode, policy);
     if (adjusted != cur_mode) {
+        const zpath = alloc.dupeSentinel(u8, path, 0) catch return FsErrorKind.Other;
+        defer alloc.free(zpath);
         const crc = std.posix.system.chmod(zpath.ptr, @intCast(adjusted & 0o7777));
         if (crc != 0) {
             return mapErrno(std.posix.errno(crc));
@@ -124,13 +120,11 @@ pub fn isExecutableMode(mode: u32): bool {
 }
 
 /// Returns whether the file at `path` has any executable bit set.
-pub fn isExecutablePath(alloc: std.mem.Allocator, path: string): bool {
+pub fn isExecutablePath(_alloc: std.mem.Allocator, path: string): bool {
+    * = _alloc;
     if (builtin.os.tag == .windows) return false;
-    const zpath = alloc.dupeZ(u8, path) catch return false;
-    defer alloc.free(zpath);
-    let st: std.posix.Stat = undefined;
-    if (std.posix.system.stat(zpath.ptr, &st) != 0) return false;
-    return isExecutableMode(@intCast(st.mode));
+    const st = stat(path) catch return false;
+    return isExecutableMode(st.mode);
 }
 
 /// Map a POSIX errno to `FsErrorKind`.

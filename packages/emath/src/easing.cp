@@ -87,7 +87,7 @@ pub enum Easing {
     }
 
     /// All 22 built-in easing curves (`Easing::ALL`).
-    pub const ALL: [22]Easing = [
+    pub const ALL: [22]Easing = [22]Easing{
         Easing.Linear,
         Easing.QuadraticIn,
         Easing.QuadraticOut,
@@ -110,7 +110,7 @@ pub enum Easing {
         Easing.BounceIn,
         Easing.BounceOut,
         Easing.BounceInOut,
-    ];
+    };
 
     /// Upstream alias for `eval(t)` (`Easing::apply`).
     pub fn apply(t: f32): f32 {
@@ -181,9 +181,10 @@ pub enum Easing {
 
     /// Parse an easing curve by its canonical name, returning `null` if unknown.
     pub static fn fromName(s: []const u8): Easing? {
+        const all = Easing.ALL;
         let i: usize = 0;
-        while (i < Easing.ALL.len) {
-            const e = Easing.ALL[i];
+        while (i < all.len) {
+            const e = all[i];
             if (std.mem.eql(u8, e.name(), s)) return e;
             i += 1;
         }

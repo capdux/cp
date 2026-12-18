@@ -86,19 +86,21 @@ pub struct PE {
             const dirs = opt.data_directories;
 
             if (dd := dirs.getExportTable()) {
-                export_data = ExportData.parse(allocator, bytes, dd, sections.items, file_alignment, opts) catch |e| blk: {
-                    if (permissive) break :blk null;
-                    return e;
-                };
+                if (permissive) {
+                    export_data = ExportData.parse(allocator, bytes, dd, sections.items, file_alignment, opts) catch null;
+                } else {
+                    export_data = try ExportData.parse(allocator, bytes, dd, sections.items, file_alignment, opts);
+                }
                 if (ed := export_data) {
                     name = ed.name;
                 }
             }
             if (dd := dirs.getImportTable()) {
-                import_data = ImportData.parse(allocator, bytes, dd, sections.items, file_alignment, is_64, opts) catch |e| blk: {
-                    if (permissive) break :blk null;
-                    return e;
-                };
+                if (permissive) {
+                    import_data = ImportData.parse(allocator, bytes, dd, sections.items, file_alignment, is_64, opts) catch null;
+                } else {
+                    import_data = try ImportData.parse(allocator, bytes, dd, sections.items, file_alignment, is_64, opts);
+                }
             }
             if (dd := dirs.getBaseRelocationTable()) {
                 base_relocations = BaseRelocations.parse(allocator, bytes, dd, sections.items, file_alignment, opts) catch null;

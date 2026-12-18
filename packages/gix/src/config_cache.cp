@@ -323,6 +323,10 @@ pub struct FsCapabilities {
         };
     }
 
+    pub static fn defaults() -> FsCapabilities {
+        return FsCapabilities.defaultPosix();
+    }
+
     pub static fn fromConfigFlags(flags: *const RepoConfigFlags) -> FsCapabilities {
         return FsCapabilities{
             precompose_unicode: flags.precompose_unicode,

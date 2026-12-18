@@ -22,7 +22,7 @@ test("generate-function: generate indented add function", () => {
     try g.lineFmt("return n + %d", args[0..]);
     try g.line("}");
 
-    const src = try g.toString();
+    const src = g.toString();
     defer alloc.free(src);
     expect(std.mem.eql(u8, src, "function add(n) {\n  return n + 42\n}")).toBe(true);
 });

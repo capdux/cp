@@ -125,7 +125,7 @@ pub struct RectAlign {
     }
 
     /// The 12 most common menu positions as an array, for use with `RectAlign.findBestAlign`.
-    pub const MENU_ALIGNS: [12]RectAlign = [
+    pub const MENU_ALIGNS: [12]RectAlign = [12]RectAlign{
         RectAlign.BOTTOM_START,
         RectAlign.BOTTOM_END,
         RectAlign.TOP_START,
@@ -138,7 +138,7 @@ pub struct RectAlign {
         RectAlign.RIGHT,
         RectAlign.BOTTOM,
         RectAlign.LEFT,
-    ];
+    };
 
     /// Getter for parent alignment (`RectAlign::parent`).
     pub fn parentAlign(): Align2 {

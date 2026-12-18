@@ -5,7 +5,7 @@ import { Capability, Context, ContextOptions, Credentials } from "./protocol.cp"
 import { Program, ProgramKind } from "./program.cp";
 
 /// The action to perform by a credential helper.
-pub union Action {
+pub union(enum) Action {
     get: Context,
     store: []u8,
     erase: []u8,

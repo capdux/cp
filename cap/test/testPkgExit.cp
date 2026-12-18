@@ -9,7 +9,7 @@ test("exit: drains all already-empty streams and exits immediately", () => {
     ];
     let slice: []ExitStream = streams[0..];
     let state = ExitState{};
-    const exited = exitWithStreams(0, &slice, &state);
+    const exited = exitWithStreams(0, slice, &state);
     expect(exited).toBe(true);
     expect(state.exited).toBe(true);
     expect(state.exit_code).toBe(0);
@@ -25,7 +25,7 @@ test("exit: flushes buffered streams, blocks further writes, preserves exit code
     ];
     let slice: []ExitStream = streams[0..];
     let state = ExitState{};
-    const exited = exitWithStreams(42, &slice, &state);
+    const exited = exitWithStreams(42, slice, &state);
     expect(exited).toBe(true);
     expect(state.exit_code).toBe(42);
     expect(state.drain_count).toBe(2);
@@ -40,7 +40,7 @@ test("exit: empty stream list exits cleanly", () => {
     let streams: [0]ExitStream = [];
     let slice: []ExitStream = streams[0..];
     let state = ExitState{};
-    const exited = exitWithStreams(7, &slice, &state);
+    const exited = exitWithStreams(7, slice, &state);
     expect(exited).toBe(true);
     expect(state.exit_code).toBe(7);
     expect(state.total_streams).toBe(0);

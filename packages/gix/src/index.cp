@@ -544,6 +544,7 @@ export {
     matchRefSpecs,
     UrlScheme,
     SchemePermission,
+    parseGitUrl,
     detectUrlScheme,
     fileUrlToPath,
     checkSchemePermission,

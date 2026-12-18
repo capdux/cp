@@ -186,7 +186,7 @@ pub enum ExtraFlags {
 pub fn defaultHostOs(): FileSystemType {
     const builtin = @import("builtin");
     switch (builtin.os.tag) {
-        .linux | .freebsd | .dragonfly | .netbsd | .openbsd | .solaris => return .Unix,
+        .linux | .freebsd | .dragonfly | .netbsd | .openbsd | .illumos => return .Unix,
         .macos => return .Apple,
         .windows => return .Tops20OrNTFS,
         else => return .Unknown,
@@ -220,13 +220,13 @@ pub struct GzBuilder {
     /// Configure the `mtime` field in the gzip header.
     pub fn mtime(*_, mtime_sec: u32): *GzBuilder {
         _.mtime_val = mtime_sec;
-        return *_;
+        return _;
     }
 
     /// Configure the `extra` field in the gzip header.
     pub fn extra(*_, data: []const u8): *GzBuilder {
         _.extra_bytes = data;
-        return *_;
+        return _;
     }
 
     /// Configure the `filename` field in the gzip header.
@@ -238,7 +238,7 @@ pub struct GzBuilder {
             }
         }
         _.filename_bytes = name;
-        return *_;
+        return _;
     }
 
     /// Configure the `comment` field in the gzip header.
@@ -250,21 +250,21 @@ pub struct GzBuilder {
             }
         }
         _.comment_bytes = text;
-        return *_;
+        return _;
     }
 
     /// Configure the `os` field in the gzip header.
     /// Defaults to the host OS if not set explicitly.
     pub fn os(*_, fs_type: FileSystemType): *GzBuilder {
         _.os_val = fs_type;
-        return *_;
+        return _;
     }
 
     /// Configure the `xfl` field in the gzip header.
     /// The default is `ExtraFlags.Default`.
     pub fn xfl(*_, flags: ExtraFlags): *GzBuilder {
         _.xfl_val = flags;
-        return *_;
+        return _;
     }
 
     /// Transforms this builder into a raw gzip header byte slice, setting `XFL` to `lvl`.

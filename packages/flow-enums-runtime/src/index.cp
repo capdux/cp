@@ -10,7 +10,7 @@ pub struct EnumEntry {
 
 // FlowEnum represents an immutable Flow Enum with O(1) reverse map lookup
 // (for explicit-value enums) or direct identity lookup (for Mirrored enums).
-pub class FlowEnum {
+pub struct FlowEnum {
     allocator: std.mem.Allocator,
     mirrored: bool,
     names: std.ArrayList([]const u8),

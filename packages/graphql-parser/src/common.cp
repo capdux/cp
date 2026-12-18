@@ -5,7 +5,7 @@ import { Pos } from "./position.cp";
 import { Token, Kind, TokenStream, TokenError } from "./tokenizer.cp";
 
 /// Parse error set returned by both query and schema parsers.
-pub enum ParseError {
+pub err ParseError {
     UnexpectedEof,
     UnexpectedToken,
     UnterminatedString,
@@ -17,14 +17,15 @@ pub enum ParseError {
 }
 
 /// Maps a tokenizer error into `ParseError`.
-pub fn mapTokenErr(err: TokenError): ParseError {
+pub fn mapTokenErr(err: anyerror): ParseError {
     return switch (err) {
-        .UnexpectedEof => ParseError.UnexpectedEof,
-        .UnexpectedToken => ParseError.UnexpectedToken,
-        .UnterminatedString => ParseError.UnterminatedString,
-        .InvalidNumber => ParseError.InvalidNumber,
-        .InvalidEscape => ParseError.InvalidEscape,
-        .RecursionLimitExceeded => ParseError.RecursionLimitExceeded,
+        error.UnexpectedEof => ParseError.UnexpectedEof,
+        error.UnexpectedToken => ParseError.UnexpectedToken,
+        error.UnterminatedString => ParseError.UnterminatedString,
+        error.InvalidNumber => ParseError.InvalidNumber,
+        error.InvalidEscape => ParseError.InvalidEscape,
+        error.RecursionLimitExceeded => ParseError.RecursionLimitExceeded,
+        else => ParseError.UnexpectedToken,
     };
 }
 
@@ -85,7 +86,7 @@ pub union(enum) Type {
 }
 
 /// Unescapes a quoted GraphQL string literal (including surrounding quotes).
-pub fn unquoteString(allocator: std.mem.Allocator, raw: []const u8): ParseError![]u8 {
+pub fn unquoteString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (raw.len < 2 or raw[0] != '"' or raw[raw.len - 1] != '"') {
         return ParseError.UnterminatedString;
     }
@@ -130,7 +131,7 @@ pub fn unquoteString(allocator: std.mem.Allocator, raw: []const u8): ParseError!
 }
 
 /// Unquotes and dedents a GraphQL triple-quoted block string (`"""..."""`) per GraphQL spec.
-pub fn unquoteBlockString(allocator: std.mem.Allocator, raw: []const u8): ParseError![]u8 {
+pub fn unquoteBlockString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (raw.len < 6) return ParseError.UnterminatedString;
     const inner = raw[3 .. raw.len - 3];
 
@@ -214,7 +215,7 @@ fn isBlankLine(s: []const u8): bool {
 }
 
 /// Parses a GraphQL string or block string token into an unquoted string slice.
-pub fn parseStringToken(allocator: std.mem.Allocator, tok: Token): ParseError![]const u8 {
+pub fn parseStringToken(allocator: std.mem.Allocator, tok: Token): ![]const u8 {
     if (tok.kind == .StringValue) {
         return unquoteString(allocator, tok.value);
     }
@@ -225,7 +226,7 @@ pub fn parseStringToken(allocator: std.mem.Allocator, tok: Token): ParseError![]
 }
 
 /// Parses a GraphQL `Value` (or constant value if `const_only == true`).
-pub fn parseValue(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): ParseError!Value {
+pub fn parseValue(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): !Value {
     ts.enterRecursion() catch |e| return mapTokenErr(e);
     defer ts.leaveRecursion();
 
@@ -287,7 +288,7 @@ pub fn parseValue(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bo
 }
 
 /// Parses optional `(arg: value, ...)` arguments list.
-pub fn parseArguments(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): ParseError![]Argument {
+pub fn parseArguments(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): ![]Argument {
     if (!ts.eatPunct("(")) return allocator.alloc(Argument, 0) catch return ParseError.OutOfMemory;
     let args = std.ArrayList(Argument).empty;
     errdefer args.deinit(allocator);
@@ -301,7 +302,7 @@ pub fn parseArguments(allocator: std.mem.Allocator, ts: *TokenStream, const_only
 }
 
 /// Parses zero or more `@directive(args...)` directives.
-pub fn parseDirectives(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): ParseError![]Directive {
+pub fn parseDirectives(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): ![]Directive {
     let dirs = std.ArrayList(Directive).empty;
     errdefer dirs.deinit(allocator);
     while (true) {
@@ -320,14 +321,14 @@ pub fn parseDirectives(allocator: std.mem.Allocator, ts: *TokenStream, const_onl
     return dirs.toOwnedSlice(allocator) catch return ParseError.OutOfMemory;
 }
 
-fn boxType(allocator: std.mem.Allocator, ty: Type): ParseError![]const Type {
+fn boxType(allocator: std.mem.Allocator, ty: Type): ![]const Type {
     let list = std.ArrayList(Type).empty;
     list.append(allocator, ty) catch return ParseError.OutOfMemory;
     return list.toOwnedSlice(allocator) catch return ParseError.OutOfMemory;
 }
 
 /// Parses a GraphQL type reference (`Name`, `[Type]`, `Type!`).
-pub fn parseType(allocator: std.mem.Allocator, ts: *TokenStream): ParseError!Type {
+pub fn parseType(allocator: std.mem.Allocator, ts: *TokenStream): !Type {
     ts.enterRecursion() catch |e| return mapTokenErr(e);
     defer ts.leaveRecursion();
 
@@ -350,13 +351,13 @@ pub fn parseType(allocator: std.mem.Allocator, ts: *TokenStream): ParseError!Typ
 }
 
 /// Parses an optional `= DefaultValue` clause.
-pub fn parseDefaultValue(allocator: std.mem.Allocator, ts: *TokenStream): ParseError!Value? {
+pub fn parseDefaultValue(allocator: std.mem.Allocator, ts: *TokenStream): !Value? {
     if (!ts.eatPunct("=")) return null;
     return try parseValue(allocator, ts, true);
 }
 
 /// Parses an optional leading description string (quoted or block string).
-pub fn parseOptionalDescription(allocator: std.mem.Allocator, ts: *TokenStream): ParseError!([]const u8)? {
+pub fn parseOptionalDescription(allocator: std.mem.Allocator, ts: *TokenStream): !([]const u8)? {
     const next_opt = ts.peek() catch |e| return mapTokenErr(e);
     const tok = next_opt orelse return null;
     if (tok.kind == .StringValue or tok.kind == .BlockString) {

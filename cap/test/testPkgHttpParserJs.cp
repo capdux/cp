@@ -40,7 +40,7 @@ struct Capture {
             .last_upgrade = false,
             .last_keep_alive = false,
             .last_header_pairs = 0,
-            .body = .{},
+            .body = .empty,
         };
     }
 

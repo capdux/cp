@@ -26,7 +26,7 @@ pub struct EncodedCredentials {
 }
 
 /// Complete credentials obtained from a credential helper or cascade.
-pub union Credentials {
+pub union(enum) Credentials {
     username_password: UsernamePasswordCredentials,
     encoded: EncodedCredentials,
 
@@ -54,7 +54,7 @@ pub union Credentials {
 }
 
 /// A credential protocol capability announced by a caller or helper.
-pub union Capability {
+pub union(enum) Capability {
     authtype: void,
     unsupported: []u8,
 
@@ -66,21 +66,21 @@ pub union Capability {
     }
 
     pub fn clone(allocator: std.mem.Allocator): Capability! {
-        return switch (_.*) {
+        return switch (_) {
             .authtype => Capability { .authtype = {} },
             .unsupported => |name| Capability { .unsupported = try allocator.dupe(u8, name) },
         };
     }
 
     pub fn isAuthtype(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .authtype => true,
             .unsupported => false,
         };
     }
 
     pub fn eql(other: Capability): bool {
-        return switch (_.*) {
+        return switch (_) {
             .authtype => switch (other) {
                 .authtype => true,
                 .unsupported => false,

@@ -58,14 +58,14 @@ pub fn rotateLines(lines: []Line, center: Point, degrees: f64) {
 
 pub fn areSamePoints(p1: Point, p2: Point): bool { return p1.x == p2.x && p1.y == p2.y; }
 
-fn edgeLessThan(_ctx: {}, e1: EdgeEntry, e2: EdgeEntry): bool {
+fn edgeLessThan(_ctx: void, e1: EdgeEntry, e2: EdgeEntry): bool {
     * = _ctx;
     if (e1.ymin != e2.ymin) { return e1.ymin < e2.ymin; }
     if (e1.x != e2.x) { return e1.x < e2.x; }
     return e1.ymax < e2.ymax;
 }
 
-fn activeEdgeLessThan(_ctx: {}, ae1: ActiveEdgeEntry, ae2: ActiveEdgeEntry): bool {
+fn activeEdgeLessThan(_ctx: void, ae1: ActiveEdgeEntry, ae2: ActiveEdgeEntry): bool {
     * = _ctx;
     return ae1.edge.x < ae2.edge.x;
 }

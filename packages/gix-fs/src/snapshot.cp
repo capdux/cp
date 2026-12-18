@@ -1,15 +1,13 @@
 // packages/gix-fs/src/snapshot.cp — Modification-time tracked file snapshots (mirrors gix_fs::snapshot)
 
 const std = @import("std");
+import { stat } from "cap:sys";
 
 /// Read the modification time (nanoseconds since UNIX epoch) of `path`, or `null` if absent.
-pub fn fileMtimeNanos(alloc: std.mem.Allocator, path: string): i128? {
-    const zpath = alloc.dupeZ(u8, path) catch return null;
-    defer alloc.free(zpath);
-    let st: std.posix.Stat = undefined;
-    if (std.posix.system.stat(zpath.ptr, &st) != 0) return null;
-    const mtime = st.mtime();
-    return @as(i128, mtime.sec) * 1_000_000_000 + @as(i128, mtime.nsec);
+pub fn fileMtimeNanos(_alloc: std.mem.Allocator, path: string): i128? {
+    * = _alloc;
+    const st = stat(path) catch return null;
+    return @as(i128, st.mtime) * 1_000_000_000 + @as(i128, st.mtime_ns);
 }
 
 /// A value paired with the file modification timestamp at which it was loaded (`gix_fs::FileSnapshot<T>`).

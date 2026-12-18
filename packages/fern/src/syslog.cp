@@ -228,10 +228,15 @@ pub struct SyslogOutput {
 
     /// Attach a custom sink callback for emitted syslog lines.
     pub fn withEmitter(ctx: *anyopaque, callback: SyslogEmitFn): SyslogOutput {
-        let next = _.*;
-        next.emit_ctx = ctx;
-        next.emit_fn = callback;
-        return next;
+        return SyslogOutput {
+            alloc: _.alloc,
+            format_kind: _.format_kind,
+            fmt3164: _.fmt3164,
+            fmt5424: _.fmt5424,
+            emit_ctx: ctx,
+            emit_fn: callback,
+            captured: _.captured,
+        };
     }
 
     /// Format and emit `record`.

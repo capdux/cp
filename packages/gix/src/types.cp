@@ -782,7 +782,12 @@ pub struct InterruptFlag {
 // ---------------------------------------------------------------------------
 
 pub fn envVar(name: []const u8) -> ([]const u8)? {
-    return std.posix.getenv(name);
+    if (name.len >= 511) return null;
+    let buf: [512]u8 = undefined;
+    @memcpy(buf[0..name.len], name);
+    buf[name.len] = 0;
+    const raw = std.c.getenv(buf[0..name.len :0].ptr) orelse return null;
+    return std.mem.span(raw);
 }
 
 pub fn envVarBool(name: []const u8) -> bool? {
@@ -890,10 +895,8 @@ pub fn parseShallowFile(allocator: std.mem.Allocator, data: []const u8) -> Shall
         pos = if (line_end < data.len) line_end + 1 else data.len;
         if (line.len == 0 or line[0] == '#') continue;
         const decoded = ObjectId.fromHex(line);
-        if (decoded.isOk()) {
-            if (oid := decoded.id) {
-                * = out.add(allocator, oid);
-            }
+        if (decoded.ok) {
+            * = out.add(allocator, decoded.value);
         }
     }
     return out;
@@ -958,6 +961,15 @@ pub struct ConfigKV {
     pub key: []u8,
     pub value: []u8,
     pub source_rank: u8,
+
+    pub fn deinit(*_, allocator: std.mem.Allocator) {
+        if (_.section.len > 0) allocator.free(_.section);
+        if (s := _.subsection) {
+            if (s.len > 0) allocator.free(s);
+        }
+        if (_.key.len > 0) allocator.free(_.key);
+        if (_.value.len > 0) allocator.free(_.value);
+    }
 }
 
 /// Core configuration flags cached on `Repository` / `ThreadSafeRepository`.
@@ -1358,6 +1370,15 @@ pub struct Repository {
         };
     }
 
+    pub fn commonDir() -> []const u8 {
+        if (c := _.common_dir) return c;
+        return _.git_dir;
+    }
+
+    pub fn isBare() -> bool {
+        return _.work_dir == null;
+    }
+
     pub fn intoSync(*_) -> ThreadSafeRepository {
         _.freelist.deinit(_.allocator);
         _.owns_backing = false;
@@ -1488,18 +1509,94 @@ pub struct Id {
 // ---------------------------------------------------------------------------
 
 pub fn fsReadFileSync(allocator: std.mem.Allocator, path: []const u8) -> anyerror![]u8 {
-    return std.fs.cwd().readFileAlloc(allocator, path, 64 * 1024 * 1024);
+    const zpath = try allocator.dupeSentinel(u8, path, 0);
+    defer allocator.free(zpath);
+    const fd = std.c.open(zpath.ptr, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
+    if (fd < 0) return error.FileNotFound;
+    defer * = std.c.close(fd);
+    let out: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer out.deinit(allocator);
+    let buf: [4096]u8 = undefined;
+    while (true) {
+        const n = std.c.read(fd, &buf, buf.len);
+        if (n < 0) return error.IoError;
+        if (n == 0) break;
+        try out.appendSlice(allocator, buf[0..@as(usize, @intCast(n))]);
+    }
+    return try out.toOwnedSlice(allocator);
 }
 
 pub fn fsWriteFileSync(path: []const u8, content: []const u8) -> anyerror!void {
-    return std.fs.cwd().writeFile(.{ .sub_path = path, .data = content });
+    const zpath = try std.heap.page_allocator.dupeSentinel(u8, path, 0);
+    defer std.heap.page_allocator.free(zpath);
+    const fd = std.c.open(zpath.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o666));
+    if (fd < 0) return error.IoError;
+    defer * = std.c.close(fd);
+    let written: usize = 0;
+    while (written < content.len) {
+        const n = std.c.write(fd, content.ptr + written, content.len - written);
+        if (n <= 0) return error.IoError;
+        written += @as(usize, @intCast(n));
+    }
 }
 
 pub fn fsMkdir(path: []const u8) -> anyerror!void {
-    return std.fs.cwd().makePath(path);
+    if (path.len == 0) return;
+    let i: usize = 1;
+    while (i <= path.len) {
+        if (i == path.len || path[i] == '/') {
+            const sub = path[0..i];
+            if (sub.len > 0) {
+                const zsub = try std.heap.page_allocator.dupeSentinel(u8, sub, 0);
+                defer std.heap.page_allocator.free(zsub);
+                * = std.c.mkdir(zsub.ptr, @as(std.c.mode_t, 0o755));
+            }
+        }
+        i += 1;
+    }
+}
+
+pub fn fsIsDirectory(path: []const u8) -> bool {
+    const z = std.heap.page_allocator.dupeSentinel(u8, path, 0) catch return false;
+    defer std.heap.page_allocator.free(z);
+    const d = std.c.opendir(z.ptr);
+    if (d == null) return false;
+    * = std.c.closedir(d.?);
+    return true;
 }
 
 pub fn fsRemove(path: []const u8) -> anyerror!void {
-    return std.fs.cwd().deleteFile(path);
+    const zpath = try std.heap.page_allocator.dupeSentinel(u8, path, 0);
+    defer std.heap.page_allocator.free(zpath);
+    if (std.c.unlink(zpath.ptr) != 0) return error.FileNotFound;
+}
+
+pub fn fsDeleteTree(allocator: std.mem.Allocator, path: []const u8) {
+    const zpath = allocator.dupeSentinel(u8, path, 0) catch return;
+    defer allocator.free(zpath);
+    const dir = std.c.opendir(zpath.ptr);
+    if (dir == null) {
+        * = std.c.unlink(zpath.ptr);
+        return;
+    }
+    while (entry := std.c.readdir(dir.?)) {
+        let name_len: usize = 0;
+        while (name_len < 256 && entry.name[name_len] != 0) name_len += 1;
+        if (name_len == 0) continue;
+        const name = entry.name[0..name_len];
+        if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+        const child = std.fmt.allocPrint(allocator, "{s}/{s}", .{ path, name }) catch continue;
+        defer allocator.free(child);
+        if (entry.type == 4) {
+            fsDeleteTree(allocator, child);
+        } else {
+            if (zc := allocator.dupeSentinel(u8, child, 0) catch null) {
+                * = std.c.unlink(zc.ptr);
+                allocator.free(zc);
+            }
+        }
+    }
+    * = std.c.closedir(dir.?);
+    * = std.c.rmdir(zpath.ptr);
 }
 

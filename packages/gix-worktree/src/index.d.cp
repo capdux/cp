@@ -182,7 +182,7 @@ export class PathBlobMapping {
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export union AttrValue {
+export union(enum) AttrValue {
     set: void,
     unset: void,
     unspecified: void,

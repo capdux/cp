@@ -138,7 +138,7 @@ pub struct HttpRequest {
     pub method: []const u8 = "GET",
     pub url: []const u8 = "/",
     pub http_version: []const u8 = "1.1",
-    pub headers: std.ArrayListUnmanaged(HeaderEntry) = .{},
+    pub headers: std.ArrayListUnmanaged(HeaderEntry) = .empty,
 
     pub static fn init(method: []const u8, url: []const u8): HttpRequest {
         return HttpRequest { method: method, url: url };
@@ -205,7 +205,7 @@ pub fn formatRfc1123(alloc: std.mem.Allocator, epoch_sec: i64): ![]u8 {
     let year: i64 = 1970;
     while (days < 0) {
         year -= 1;
-        days += if (isLeapYear(year)) 366 else 365;
+        days += if (isLeapYear(year)) @as(i64, 366) else @as(i64, 365);
     }
     while (true) {
         const yd: i64 = if (isLeapYear(year)) 366 else 365;
@@ -228,7 +228,7 @@ pub fn formatRfc1123(alloc: std.mem.Allocator, epoch_sec: i64): ![]u8 {
 
 fn parseMonthName(s: []const u8): usize? {
     for (i of 0..12) {
-        if (eqIgnoreCase(s, MONTHS[i])) return i;
+        if (eqIgnoreCase(s, MONTHS[i])) return @as(usize, @intCast(i));
     }
     return null;
 }
@@ -256,10 +256,10 @@ pub fn parseRfc1123(date_str: []const u8): i64? {
     let total_days: i64 = 0;
     if (year >= 1970) {
         let y: i64 = 1970;
-        while (y < year) { total_days += if (isLeapYear(y)) 366 else 365; y += 1; }
+        while (y < year) { total_days += if (isLeapYear(y)) @as(i64, 366) else @as(i64, 365); y += 1; }
     } else {
         let y: i64 = year;
-        while (y < 1970) { total_days -= if (isLeapYear(y)) 366 else 365; y += 1; }
+        while (y < 1970) { total_days -= if (isLeapYear(y)) @as(i64, 366) else @as(i64, 365); y += 1; }
     }
     for (m of 0..month) total_days += daysInMonth(year, m);
     total_days += day - 1;
@@ -276,7 +276,7 @@ pub fn sshKeyFingerprint(alloc: std.mem.Allocator, ssh_key_blob: []const u8, use
     }
     let digest: [16]u8 = undefined;
     md5Raw(&digest, ssh_key_blob);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..16) {
         if (i > 0) try out.append(alloc, ':');

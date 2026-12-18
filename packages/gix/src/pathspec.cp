@@ -72,7 +72,7 @@ pub fn normalizeRelativePath(allocator: std.mem.Allocator, raw: []const u8) -> (
 }
 
 pub fn stripWorkdirPrefix(path: []const u8, workdir: []const u8) -> ([]const u8)? {
-    const trimmed_wd = std.mem.trimRight(u8, workdir, "/\\");
+    const trimmed_wd = std.mem.trimEnd(u8, workdir, "/\\");
     if (!startsWith(path, trimmed_wd)) return null;
     if (path.len == trimmed_wd.len) return "";
     if (path[trimmed_wd.len] != '/' and path[trimmed_wd.len] != '\\') return null;

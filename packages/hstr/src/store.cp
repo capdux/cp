@@ -62,7 +62,7 @@ pub struct AtomEntry {
         return _.data.len;
     }
 
-    pub fn toTagged(): TaggedValue {
+    pub fn toTagged(*_): TaggedValue {
         const addr: usize = unsafe { @intFromPtr(_) };
         return TaggedValue.newPtr(addr);
     }

@@ -22,7 +22,7 @@ pub fn drainAndExit(exit_code: u8, streams: *[]ExitStream, ctx: *ExitXContext): 
 pub fn exitDefaultStdio(exit_code: u8, ctx: *ExitXContext): bool {
     let pair: [2]ExitStream = [ctx.stdout, ctx.stderr];
     let slice: []ExitStream = pair[0..];
-    const done = drainAndExit(exit_code, &slice, ctx);
+    const done = drainAndExit(exit_code, slice, ctx);
     ctx.stdout = pair[0];
     ctx.stderr = pair[1];
     return done;

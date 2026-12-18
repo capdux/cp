@@ -53,7 +53,7 @@ pub struct Acknowledgement {
     /// Parse an `Acknowledgement` from a server response line (`ready`, `NAK`, `ACK <oid> [common|ready]`).
     /// Mirrors `Acknowledgement::from_line`.
     pub static fn fromLine(line: []const u8): AckParseResult {
-        const trimmed = std.mem.trimRight(u8, line, " \t\r\n");
+        const trimmed = std.mem.trimEnd(u8, line, " \t\r\n");
         let it = std.mem.splitScalar(u8, trimmed, ' ');
         const first = it.next() ?? {
             return AckParseResult { ok: false, err: ProtocolError.unknownLine(line) };
@@ -114,7 +114,7 @@ pub struct ShallowUpdateParseResult {
 /// Parse a `ShallowUpdate` (`shallow <oid>` or `unshallow <oid>`) from a server response line.
 /// Mirrors `fetch::response::shallow_update_from_line`.
 pub fn shallowUpdateFromLine(line: []const u8): ShallowUpdateParseResult {
-    const trimmed = std.mem.trimRight(u8, line, " \t\r\n");
+    const trimmed = std.mem.trimEnd(u8, line, " \t\r\n");
     const sp_opt = std.mem.indexOfScalar(u8, trimmed, ' ');
     if (sp_opt == null) {
         return ShallowUpdateParseResult { ok: false, err: ProtocolError.unknownLine(line) };
@@ -161,7 +161,7 @@ pub struct WantedRef {
     /// Parse `<hex-oid> <ref-path>` into a `WantedRef`.
     /// Mirrors `WantedRef::from_line`.
     pub static fn fromLine(alloc: std.mem.Allocator, line: []const u8): WantedRefParseResult {
-        const trimmed = std.mem.trimRight(u8, line, " \t\r\n");
+        const trimmed = std.mem.trimEnd(u8, line, " \t\r\n");
         const sp_opt = std.mem.indexOfScalar(u8, trimmed, ' ');
         if (sp_opt == null) {
             return WantedRefParseResult { ok: false, err: ProtocolError.unknownLine(line) };
@@ -456,7 +456,7 @@ pub struct Response {
                         };
                     }
 
-                    const header = std.mem.trimRight(u8, line_buf.items, " \t\r\n");
+                    const header = std.mem.trimEnd(u8, line_buf.items, " \t\r\n");
                     if (std.mem.eql(u8, header, "acknowledgments")) {
                         while (true) {
                             line_buf.clearRetainingCapacity();

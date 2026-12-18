@@ -40,7 +40,7 @@ pub struct Subchannel {
 }
 
 /// Multi-subchannel gRPC Channel Pool with PickFirst / RoundRobin / LeastActive load balancing.
-pub class GrpcChannelPool {
+pub struct GrpcChannelPool {
     pub policy: LoadBalancePolicy;
     pub subchannels: std.ArrayListUnmanaged(Subchannel);
     pub rrCursor: usize;
@@ -49,7 +49,7 @@ pub class GrpcChannelPool {
     pub static fn init(policy: LoadBalancePolicy): GrpcChannelPool {
         return GrpcChannelPool{
             policy: policy,
-            subchannels: .{},
+            subchannels: .empty,
             rrCursor: 0,
             nextId: 1,
         };
@@ -153,7 +153,7 @@ pub class GrpcChannelPool {
 pub struct GrpcHttp2RequestHeaders {
     pub path: []u8 = "",
     pub timeoutHeader: []u8 = "",
-    pub headers: std.ArrayListUnmanaged(KeyValueParam) = .{},
+    pub headers: std.ArrayListUnmanaged(KeyValueParam) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) alloc.free(_.path);

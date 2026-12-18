@@ -1,7 +1,7 @@
 // packages/generator/src/combinators.cp — Higher-level generator pipelines, adapters, and stack diagnostics
 // Extends crates.io/generator@0.8.13 core primitives with ergonomic pure-CP iterator/coroutine combinators
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Generator, Gn, DEFAULT_STACK_SIZE } from "./gen_impl.cp";
 import { Scope } from "./scope.cp";
 import { Stack, StackUsage, WORD_SIZE } from "./stack.cp";
@@ -61,8 +61,8 @@ pub struct RangeGenerator {
         return ((diff + neg_step - 1) / neg_step) as usize;
     }
 
-    pub fn collect(*_): Vec<i64> {
-        let out = Vec<i64>.new();
+    pub fn collect(*_): CpVec<i64> {
+        let out = CpVec<i64>.new();
         while (v := _.next()) {
             out.push(v);
         }
@@ -96,8 +96,8 @@ pub struct MapGenerator<A> {
         return _.inner.isDone();
     }
 
-    pub fn collect(*_): Vec<i64> {
-        let out = Vec<i64>.new();
+    pub fn collect(*_): CpVec<i64> {
+        let out = CpVec<i64>.new();
         while (v := _.next()) {
             out.push(v);
         }
@@ -138,8 +138,8 @@ pub struct FilterGenerator<A> {
         return _.inner.isDone();
     }
 
-    pub fn collect(*_): Vec<i64> {
-        let out = Vec<i64>.new();
+    pub fn collect(*_): CpVec<i64> {
+        let out = CpVec<i64>.new();
         while (v := _.next()) {
             out.push(v);
         }
@@ -180,8 +180,8 @@ pub struct ChainGenerator<A, T> {
         return _.on_second && _.second.isDone();
     }
 
-    pub fn collect(*_): Vec<T> {
-        let out = Vec<T>.new();
+    pub fn collect(*_): CpVec<T> {
+        let out = CpVec<T>.new();
         while (v := _.next()) {
             out.push(v);
         }
@@ -284,7 +284,7 @@ pub struct EnumerateGenerator<A, T> {
 
 /// Bi-directional producer/consumer channel connecting a sender and receiver generator.
 pub struct GeneratorPipe<T> {
-    pub queue: Vec<T>;
+    pub queue: CpVec<T>;
     pub head: usize;
     pub closed: bool;
     pub total_sent: usize;
@@ -292,7 +292,7 @@ pub struct GeneratorPipe<T> {
 
     pub static fn new(): GeneratorPipe<T> {
         return GeneratorPipe<T> {
-            queue: Vec<T>.new(),
+            queue: CpVec<T>.new(),
             head: 0,
             closed: false,
             total_sent: 0,

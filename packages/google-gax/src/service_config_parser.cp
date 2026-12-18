@@ -25,7 +25,7 @@ pub struct ServiceMethodRule {
 /// 1) exact `(service, method)` match
 /// 2) service-level `(service, "")` match
 /// 3) global default `("", "")` match
-pub class ServiceConfigResolver {
+pub struct ServiceConfigResolver {
     pub rules: std.ArrayListUnmanaged(ServiceMethodRule);
     pub loadBalancingPolicy: string;
     pub retryThrottlingMaxTokens: f64;
@@ -33,7 +33,7 @@ pub class ServiceConfigResolver {
 
     pub static fn init(): ServiceConfigResolver {
         return ServiceConfigResolver{
-            rules: .{},
+            rules: .empty,
             loadBalancingPolicy: "pick_first",
             retryThrottlingMaxTokens: 10.0,
             retryThrottlingTokenRatio: 0.1,

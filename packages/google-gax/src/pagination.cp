@@ -14,7 +14,7 @@ pub struct PageDescriptor {
 
 /// Single page response payload received from a paginated RPC.
 pub struct PageResponse {
-    pub items: std.ArrayListUnmanaged(string) = .{},
+    pub items: std.ArrayListUnmanaged(string) = .empty,
     pub nextPageToken: string = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -31,7 +31,7 @@ pub struct PageRequestState {
 }
 
 /// Accumulates resources across multiple pages up to `maxResults` (`ResourceCollector`).
-pub class ResourceCollector {
+pub struct ResourceCollector {
     pub maxResults: usize;
     pub resources: std.ArrayListUnmanaged(string);
     pub pagesCollected: usize;
@@ -41,7 +41,7 @@ pub class ResourceCollector {
     pub static fn init(maxResults: usize): ResourceCollector {
         return ResourceCollector{
             maxResults: maxResults,
-            resources: .{},
+            resources: .empty,
             pagesCollected: 0,
             lastNextPageToken: "",
             exhausted: false,
@@ -86,7 +86,7 @@ pub class ResourceCollector {
 }
 
 /// Paged RPC driver managing auto-pagination, page size clamping, and page token progression (`PagedApiCaller`).
-pub class PagedApiCaller {
+pub struct PagedApiCaller {
     pub descriptor: PageDescriptor;
     pub state: PageRequestState;
     pub autoPaginate: bool;

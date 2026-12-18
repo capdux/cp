@@ -421,39 +421,14 @@ pub fn writeBundleToDirectory(
     idx_name.pushSlice(".idx");
 
     if (directory.len > 0 && !fsExists(directory)) {
-        fsMkdir(directory) catch {};
+        fsMkdir(directory);
     }
 
     const pack_path = joinPath(directory, pack_name.asSlice());
     const idx_path = joinPath(directory, idx_name.asSlice());
 
-    fsWriteFileSync(pack_path, pack_bytes) catch {
-        freeBytes(pack_path);
-        freeBytes(idx_path);
-        return BundleWriteOutcome{
-            ok: false,
-            pack_checksum: idx_res.pack_checksum,
-            index_checksum: idx_res.index_checksum,
-            num_objects: idx_res.num_objects,
-            pack_path: dupBytes(""),
-            index_path: dupBytes(""),
-            err: PackError.fail(PackErrorKind.Io, "Failed to write .pack file to directory"),
-        };
-    };
-
-    fsWriteFileSync(idx_path, idx_res.index_bytes) catch {
-        freeBytes(pack_path);
-        freeBytes(idx_path);
-        return BundleWriteOutcome{
-            ok: false,
-            pack_checksum: idx_res.pack_checksum,
-            index_checksum: idx_res.index_checksum,
-            num_objects: idx_res.num_objects,
-            pack_path: dupBytes(""),
-            index_path: dupBytes(""),
-            err: PackError.fail(PackErrorKind.Io, "Failed to write .idx file to directory"),
-        };
-    };
+    fsWriteFileSync(pack_path, pack_bytes);
+    fsWriteFileSync(idx_path, idx_res.index_bytes);
 
     return BundleWriteOutcome{
         ok: true,

@@ -3,6 +3,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 import { exists, remove } from "cap:fs";
+import { fstat, FD } from "cap:sys";
 import { nextU64 } from "gix-utils";
 import { FsErrorKind, mapErrno, joinPath } from "./permissions.cp";
 import { symlinkCreate, symlinkRemove, isSymlink, lstatExists } from "./symlink.cp";
@@ -105,28 +106,29 @@ fn probeFileMode(alloc: std.mem.Allocator, root: string): bool? {
     const test_path = joinPath(alloc, root, name);
     defer alloc.free(test_path);
 
-    const zpath = alloc.dupeZ(u8, test_path) catch return null;
+    const zpath = alloc.dupeSentinel(u8, test_path, 0) catch return null;
     defer alloc.free(zpath);
 
-    const fd = std.posix.openZ(
-        zpath,
+    const fd = std.c.open(
+        zpath.ptr,
         .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true },
-        0o777,
-    ) catch return null;
+        @as(std.c.mode_t, 0o777),
+    );
+    if (fd < 0) return null;
     defer {
-        std.posix.close(fd);
+        * = std.c.close(fd);
         if (exists(test_path)) remove(test_path);
     }
 
-    const st1 = std.posix.fstat(fd) catch return null;
-    const old_mode: u32 = @intCast(st1.mode);
+    const st1 = fstat(FD { raw: fd }) catch return null;
+    const old_mode: u32 = st1.mode;
     const is_exec = (old_mode & 0o100) == 0o100;
     const toggled: u32 = old_mode ^ 0o100;
 
     const rc = std.posix.system.fchmod(fd, @intCast(toggled & 0o7777));
     if (rc != 0) return false;
-    const st2 = std.posix.fstat(fd) catch return null;
-    const flipped = (@as(u32, @intCast(st2.mode)) & 0o7777) == (toggled & 0o7777);
+    const st2 = fstat(FD { raw: fd }) catch return null;
+    const flipped = (st2.mode & 0o7777) == (toggled & 0o7777);
     return is_exec and flipped;
 }
 
@@ -155,23 +157,24 @@ fn probeIgnoreCase(alloc: std.mem.Allocator, dir: string, mode: ProbeMode): bool
     defer alloc.free(lower_existing);
     if (exists(lower_existing)) return false;
 
-    const zfirst = alloc.dupeZ(u8, lower_existing) catch return null;
+    const zfirst = alloc.dupeSentinel(u8, lower_existing, 0) catch return null;
     defer alloc.free(zfirst);
-    const fd1 = std.posix.openZ(zfirst, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, 0o666) catch return null;
-    std.posix.close(fd1);
+    const fd1 = std.c.open(zfirst.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, @as(std.c.mode_t, 0o666));
+    if (fd1 < 0) return null;
+    * = std.c.close(fd1);
     defer {
         if (exists(lower_existing)) remove(lower_existing);
     }
 
-    const zsecond = alloc.dupeZ(u8, mixed_existing) catch return null;
+    const zsecond = alloc.dupeSentinel(u8, mixed_existing, 0) catch return null;
     defer alloc.free(zsecond);
-    const rc2 = std.posix.system.open(zsecond.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, 0o666);
+    const rc2 = std.c.open(zsecond.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, @as(std.c.mode_t, 0o666));
     if (rc2 < 0) {
         const e = std.posix.errno(rc2);
         if (e == .EXIST) return true;
         return null;
     }
-    std.posix.close(@intCast(rc2));
+    * = std.c.close(rc2);
     if (exists(mixed_existing)) remove(mixed_existing);
     return false;
 }
@@ -188,10 +191,11 @@ fn probePrecomposeUnicode(alloc: std.mem.Allocator, root: string): bool? {
     const dec_path = joinPath(alloc, root, dec_name);
     defer alloc.free(dec_path);
 
-    const zpre = alloc.dupeZ(u8, pre_path) catch return null;
+    const zpre = alloc.dupeSentinel(u8, pre_path, 0) catch return null;
     defer alloc.free(zpre);
-    const fd = std.posix.openZ(zpre, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, 0o666) catch return null;
-    std.posix.close(fd);
+    const fd = std.c.open(zpre.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, @as(std.c.mode_t, 0o666));
+    if (fd < 0) return null;
+    * = std.c.close(fd);
     defer {
         if (exists(pre_path)) remove(pre_path);
     }

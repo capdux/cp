@@ -168,40 +168,40 @@ pub struct ByteWriter {
         return slice;
     }
 
-    pub fn writeU8(*_, endian: Endian, n: u8): ! EndiError {
+    pub fn writeU8(*_, endian: Endian, n: u8): void ! EndiError {
         endian.writeU8(_.reserve(1)?, n);
     }
-    pub fn writeU16(*_, endian: Endian, n: u16): ! EndiError {
+    pub fn writeU16(*_, endian: Endian, n: u16): void ! EndiError {
         endian.writeU16(_.reserve(2)?, n);
     }
-    pub fn writeU32(*_, endian: Endian, n: u32): ! EndiError {
+    pub fn writeU32(*_, endian: Endian, n: u32): void ! EndiError {
         endian.writeU32(_.reserve(4)?, n);
     }
-    pub fn writeU64(*_, endian: Endian, n: u64): ! EndiError {
+    pub fn writeU64(*_, endian: Endian, n: u64): void ! EndiError {
         endian.writeU64(_.reserve(8)?, n);
     }
-    pub fn writeU128(*_, endian: Endian, n: u128): ! EndiError {
+    pub fn writeU128(*_, endian: Endian, n: u128): void ! EndiError {
         endian.writeU128(_.reserve(16)?, n);
     }
-    pub fn writeI8(*_, endian: Endian, n: i8): ! EndiError {
+    pub fn writeI8(*_, endian: Endian, n: i8): void ! EndiError {
         endian.writeI8(_.reserve(1)?, n);
     }
-    pub fn writeI16(*_, endian: Endian, n: i16): ! EndiError {
+    pub fn writeI16(*_, endian: Endian, n: i16): void ! EndiError {
         endian.writeI16(_.reserve(2)?, n);
     }
-    pub fn writeI32(*_, endian: Endian, n: i32): ! EndiError {
+    pub fn writeI32(*_, endian: Endian, n: i32): void ! EndiError {
         endian.writeI32(_.reserve(4)?, n);
     }
-    pub fn writeI64(*_, endian: Endian, n: i64): ! EndiError {
+    pub fn writeI64(*_, endian: Endian, n: i64): void ! EndiError {
         endian.writeI64(_.reserve(8)?, n);
     }
-    pub fn writeI128(*_, endian: Endian, n: i128): ! EndiError {
+    pub fn writeI128(*_, endian: Endian, n: i128): void ! EndiError {
         endian.writeI128(_.reserve(16)?, n);
     }
-    pub fn writeF32(*_, endian: Endian, n: f32): ! EndiError {
+    pub fn writeF32(*_, endian: Endian, n: f32): void ! EndiError {
         endian.writeF32(_.reserve(4)?, n);
     }
-    pub fn writeF64(*_, endian: Endian, n: f64): ! EndiError {
+    pub fn writeF64(*_, endian: Endian, n: f64): void ! EndiError {
         endian.writeF64(_.reserve(8)?, n);
     }
 }

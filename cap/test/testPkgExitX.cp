@@ -9,7 +9,7 @@ test("exit-x: drains custom streams and records exit hook", () => {
     ];
     let slice: []ExitXStream = streams[0..];
     let ctx = ExitXContext{};
-    const done = drainAndExit(5, &slice, &ctx);
+    const done = drainAndExit(5, slice, &ctx);
     expect(done).toBe(true);
     expect(ctx.state.exit_code).toBe(5);
     expect(ctx.state.drain_count).toBe(2);
@@ -35,5 +35,5 @@ test("exit-x: exitWithHook preserves non-zero exit code", () => {
     let streams: [1]ExitXStream = [ExitXStream{ buffer_size: 16 }];
     let slice: []ExitXStream = streams[0..];
     let ctx = ExitXContext{};
-    expect(exitWithHook(42, &slice, &ctx)).toBe(42);
+    expect(exitWithHook(42, slice, &ctx)).toBe(42);
 });

@@ -46,14 +46,14 @@ pub struct ProtoFieldDesc {
 }
 
 /// Message descriptor (`protobuf.Type` in `src/protobuf.js`).
-pub class ProtoMessageDesc {
+pub struct ProtoMessageDesc {
     pub fullName: string;
     pub fields: std.ArrayListUnmanaged(ProtoFieldDesc);
 
     pub static fn init(fullName: string): ProtoMessageDesc {
         return ProtoMessageDesc{
             fullName: fullName,
-            fields: .{},
+            fields: .empty,
         };
     }
 
@@ -111,7 +111,7 @@ pub struct ProtoMethodDesc {
 }
 
 /// Service descriptor (`protobuf.Service`).
-pub class ProtoServiceDesc {
+pub struct ProtoServiceDesc {
     pub fullName: string;
     pub defaultHost: string;
     pub oauthScopes: std.ArrayListUnmanaged(string);
@@ -121,8 +121,8 @@ pub class ProtoServiceDesc {
         return ProtoServiceDesc{
             fullName: fullName,
             defaultHost: defaultHost,
-            oauthScopes: .{},
-            methods: .{},
+            oauthScopes: .empty,
+            methods: .empty,
         };
     }
 
@@ -150,14 +150,14 @@ pub class ProtoServiceDesc {
 }
 
 /// Root Protobuf descriptor pool (`protobuf.Root` in `src/protobuf.js`).
-pub class ProtoDescriptorPool {
+pub struct ProtoDescriptorPool {
     pub messages: std.ArrayListUnmanaged(ProtoMessageDesc);
     pub services: std.ArrayListUnmanaged(ProtoServiceDesc);
 
     pub static fn init(): ProtoDescriptorPool {
         return ProtoDescriptorPool{
-            messages: .{},
-            services: .{},
+            messages: .empty,
+            services: .empty,
         };
     }
 

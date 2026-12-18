@@ -81,13 +81,13 @@ export struct FileVerifyOutcome {
 }
 
 /// Result of verifying a file's trailing checksum.
-export union ChecksumVerifyResult {
+export union(enum) ChecksumVerifyResult {
     ok: ObjectId,
     err: CommitGraphError,
 }
 
 /// Result of traversing and verifying a single commit-graph `File`.
-export union FileVerifyResult {
+export union(enum) FileVerifyResult {
     ok: FileVerifyOutcome,
     err: CommitGraphError,
 }
@@ -127,10 +127,10 @@ export fn verifySplitChainFilenameHash(path_str: []const u8, expected: Oid): Com
     }
     const hex = base[prefix.len..(base.len - suffix.len)];
     const decoded = ObjectId.fromHex(hex);
-    if (decoded.err != HashErrorKind.None) {
+    if (!decoded.ok) {
         return CommitGraphError.FilenameChecksumMismatch;
     }
-    if (!decoded.id.asOid().eql(expected)) {
+    if (!decoded.value.asOid().eql(expected)) {
         return CommitGraphError.FilenameChecksumMismatch;
     }
     return CommitGraphError.None;

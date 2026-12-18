@@ -6,6 +6,9 @@ pub const BLACK: u8 = 1;
 pub const RBTreeError = error{ EmptyNode, OutOfMemory };
 
 pub fn defaultCompare(comptime K: type, a: K, b: K) -> i32 {
+    if (K == []const u8 or K == []u8) {
+        return switch (std.mem.order(u8, a, b)) { .lt => -1, .eq => 0, .gt => 1 };
+    }
     if (a < b) return -1;
     if (a > b) return 1;
     return 0;
@@ -120,14 +123,13 @@ fn fixDoubleBlack(
                 s = try RBNode<K, V>.cloneNode(node_alloc, s);
                 p.right = s;
                 let z = try RBNode<K, V>.cloneNode(node_alloc, s.right.?);
+                z._color = BLACK;
                 s.right = z;
                 p.right = s.left;
                 s.left = p;
-                s.right = z;
                 s._color = p._color;
                 n._color = BLACK;
                 p._color = BLACK;
-                z._color = BLACK;
                 RBNode<K, V>.recount(p);
                 RBNode<K, V>.recount(s);
                 if (i > 1) {
@@ -145,7 +147,6 @@ fn fixDoubleBlack(
                 s = try RBNode<K, V>.cloneNode(node_alloc, s);
                 p.right = s;
                 let z = try RBNode<K, V>.cloneNode(node_alloc, s.left.?);
-                s.left = z;
                 p.right = z.left;
                 s.left = z.right;
                 z.left = p;
@@ -157,15 +158,15 @@ fn fixDoubleBlack(
                 RBNode<K, V>.recount(p);
                 RBNode<K, V>.recount(s);
                 RBNode<K, V>.recount(z);
+                stack.items[iu - 1] = z;
                 if (i > 1) {
                     let pp = stack.items[iu - 2];
                     if (pp.left != null and pp.left.? == p) {
-                        pp.left = z;
+                        pp.left = stack.items[iu - 1];
                     } else {
-                        pp.right = z;
+                        pp.right = stack.items[iu - 1];
                     }
                 }
-                stack.items[iu - 1] = z;
                 return;
             }
             if (s._color == BLACK) {
@@ -214,14 +215,13 @@ fn fixDoubleBlack(
                 s = try RBNode<K, V>.cloneNode(node_alloc, s);
                 p.left = s;
                 let z = try RBNode<K, V>.cloneNode(node_alloc, s.left.?);
+                z._color = BLACK;
                 s.left = z;
                 p.left = s.right;
                 s.right = p;
-                s.left = z;
                 s._color = p._color;
                 n._color = BLACK;
                 p._color = BLACK;
-                z._color = BLACK;
                 RBNode<K, V>.recount(p);
                 RBNode<K, V>.recount(s);
                 if (i > 1) {
@@ -239,7 +239,6 @@ fn fixDoubleBlack(
                 s = try RBNode<K, V>.cloneNode(node_alloc, s);
                 p.left = s;
                 let z = try RBNode<K, V>.cloneNode(node_alloc, s.right.?);
-                s.right = z;
                 p.left = z.right;
                 s.right = z.left;
                 z.right = p;
@@ -251,15 +250,15 @@ fn fixDoubleBlack(
                 RBNode<K, V>.recount(p);
                 RBNode<K, V>.recount(s);
                 RBNode<K, V>.recount(z);
+                stack.items[iu - 1] = z;
                 if (i > 1) {
                     let pp = stack.items[iu - 2];
                     if (pp.right != null and pp.right.? == p) {
-                        pp.right = z;
+                        pp.right = stack.items[iu - 1];
                     } else {
-                        pp.left = z;
+                        pp.left = stack.items[iu - 1];
                     }
                 }
-                stack.items[iu - 1] = z;
                 return;
             }
             if (s._color == BLACK) {
@@ -350,7 +349,7 @@ pub struct RedBlackTree<K, V> {
 
     /// Collect all keys in sorted order into an owned slice (mirrors `tree.keys`).
     pub fn keys(out_alloc: std.mem.Allocator) -> ![]K {
-        let out: std.ArrayListUnmanaged(K) = .{};
+        let out: std.ArrayListUnmanaged(K) = .empty;
         errdefer out.deinit(out_alloc);
         let it = try _.begin(out_alloc);
         defer it.deinit();
@@ -363,7 +362,7 @@ pub struct RedBlackTree<K, V> {
 
     /// Collect all values in key-sorted order into an owned slice (mirrors `tree.values`).
     pub fn values(out_alloc: std.mem.Allocator) -> ![]V {
-        let out: std.ArrayListUnmanaged(V) = .{};
+        let out: std.ArrayListUnmanaged(V) = .empty;
         errdefer out.deinit(out_alloc);
         let it = try _.begin(out_alloc);
         defer it.deinit();
@@ -380,9 +379,9 @@ pub struct RedBlackTree<K, V> {
         const cmp = _._compare;
         const alloc = _.allocator;
 
-        let n_stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let n_stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         defer n_stack.deinit(alloc);
-        let d_stack: std.ArrayListUnmanaged(i32) = .{};
+        let d_stack: std.ArrayListUnmanaged(i32) = .empty;
         defer d_stack.deinit(alloc);
 
         // Find point to insert new node at
@@ -601,7 +600,7 @@ pub struct RedBlackTree<K, V> {
 
     /// Return an iterator positioned at the first (smallest) element in the tree (mirrors `tree.begin`).
     pub fn begin(stack_alloc: std.mem.Allocator) -> !RedBlackTreeIterator<K, V> {
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         while (n := cur) {
@@ -613,7 +612,7 @@ pub struct RedBlackTree<K, V> {
 
     /// Return an iterator positioned at the last (largest) element in the tree (mirrors `tree.end`).
     pub fn end(stack_alloc: std.mem.Allocator) -> !RedBlackTreeIterator<K, V> {
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         while (n := cur) {
@@ -625,7 +624,7 @@ pub struct RedBlackTree<K, V> {
 
     /// Return an iterator positioned at the `idx`-th element in sorted order (mirrors `tree.at(idx)`).
     pub fn at(stack_alloc: std.mem.Allocator, idx_in: i64) -> !RedBlackTreeIterator<K, V> {
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         if (idx_in < 0 or _.root == null) {
             return RedBlackTreeIterator<K, V>.init(_, stack_alloc, stack);
@@ -661,7 +660,7 @@ pub struct RedBlackTree<K, V> {
     /// Find the first item with key `>= k` (mirrors `tree.ge(key)`).
     pub fn ge(stack_alloc: std.mem.Allocator, k: K) -> !RedBlackTreeIterator<K, V> {
         const cmp = _._compare;
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         let last_ptr: usize = 0;
@@ -684,7 +683,7 @@ pub struct RedBlackTree<K, V> {
     /// Find the first item with key `> k` (mirrors `tree.gt(key)`).
     pub fn gt(stack_alloc: std.mem.Allocator, k: K) -> !RedBlackTreeIterator<K, V> {
         const cmp = _._compare;
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         let last_ptr: usize = 0;
@@ -707,7 +706,7 @@ pub struct RedBlackTree<K, V> {
     /// Find the last item with key `< k` (mirrors `tree.lt(key)`).
     pub fn lt(stack_alloc: std.mem.Allocator, k: K) -> !RedBlackTreeIterator<K, V> {
         const cmp = _._compare;
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         let last_ptr: usize = 0;
@@ -730,7 +729,7 @@ pub struct RedBlackTree<K, V> {
     /// Find the last item with key `<= k` (mirrors `tree.le(key)`).
     pub fn le(stack_alloc: std.mem.Allocator, k: K) -> !RedBlackTreeIterator<K, V> {
         const cmp = _._compare;
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         let last_ptr: usize = 0;
@@ -753,7 +752,7 @@ pub struct RedBlackTree<K, V> {
     /// Find an iterator pointing to `k` if it exists, or an invalid iterator otherwise (mirrors `tree.find(key)`).
     pub fn find(stack_alloc: std.mem.Allocator, k: K) -> !RedBlackTreeIterator<K, V> {
         const cmp = _._compare;
-        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer stack.deinit(stack_alloc);
         let cur = _.root;
         while (n := cur) {
@@ -815,7 +814,7 @@ pub struct RedBlackTreeIterator<K, V> {
     pub fn node() -> (*RBNode<K, V>)? { return if (_._stack.items.len > 0) _._stack.items[_._stack.items.len - 1] else null; }
 
     pub fn clone() -> !RedBlackTreeIterator<K, V> {
-        let copy_stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let copy_stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         errdefer copy_stack.deinit(_.stack_allocator);
         try copy_stack.appendSlice(_.stack_allocator, _._stack.items);
         return RedBlackTreeIterator<K, V>.init(_.tree, _.stack_allocator, copy_stack);
@@ -825,7 +824,7 @@ pub struct RedBlackTreeIterator<K, V> {
         const stack = _._stack.items;
         if (stack.len == 0) return _.tree;
         const alloc = _.tree.allocator;
-        let cstack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let cstack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         defer cstack.deinit(_.stack_allocator);
         try cstack.resize(_.stack_allocator, stack.len);
 
@@ -941,20 +940,20 @@ pub struct RedBlackTreeIterator<K, V> {
         const stack = _._stack.items;
         if (stack.len == 0) return RBTreeError.EmptyNode;
         const alloc = _.tree.allocator;
-        let cstack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
+        let cstack: std.ArrayListUnmanaged(*RBNode<K, V>) = .empty;
         defer cstack.deinit(_.stack_allocator);
         try cstack.resize(_.stack_allocator, stack.len);
 
         const last = stack[stack.len - 1];
-        cstack.items[cstack.items.len - 1] = try RBNode<K, V>.create(alloc, last._color, last.key, new_val, last.left, last.right, last._count);
+        cstack.items[cstack.items.len - 1] = RBNode<K, V>.create(alloc, last._color, last.key, new_val, last.left, last.right, last._count) catch return RBTreeError.OutOfMemory;
         let ci: i64 = @as(i64, @intCast(stack.len)) - 2;
         while (ci >= 0) {
             const cu: usize = @as(usize, @intCast(ci));
             const cur = stack[cu];
             if (cur.left != null and cur.left.? == stack[cu + 1]) {
-                cstack.items[cu] = try RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cstack.items[cu + 1], cur.right, cur._count);
+                cstack.items[cu] = RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cstack.items[cu + 1], cur.right, cur._count) catch return RBTreeError.OutOfMemory;
             } else {
-                cstack.items[cu] = try RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cur.left, cstack.items[cu + 1], cur._count);
+                cstack.items[cu] = RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cur.left, cstack.items[cu + 1], cur._count) catch return RBTreeError.OutOfMemory;
             }
             ci -= 1;
         }

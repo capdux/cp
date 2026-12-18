@@ -18,14 +18,14 @@ pub struct PageCursorToken {
 pub fn encodePageCursor(alloc: std.mem.Allocator, offset: u64, pageSize: u32): []u8! {
     const raw = try std.fmt.allocPrint(alloc, "v1:{d}:{d}", .{ offset, pageSize });
     defer alloc.free(raw);
-    return Base64.encode(alloc, raw);
+    return Base64.encodeAlloc(alloc, raw);
 }
 
 /// Decode an opaque base64 page token string back to `PageCursorToken`.
 pub fn decodePageCursor(alloc: std.mem.Allocator, tokenB64: string): PageCursorToken! {
     const s = trim(tokenB64);
     if (s.len == 0) return PageCursorToken{};
-    const raw = Base64.decode(alloc, s) catch return PageCursorToken{};
+    const raw = Base64.decodeAlloc(alloc, s) catch return PageCursorToken{};
     defer alloc.free(raw);
 
     let it = std.mem.splitScalar(u8, raw, ':');
@@ -44,7 +44,7 @@ pub fn decodePageCursor(alloc: std.mem.Allocator, tokenB64: string): PageCursorT
 }
 
 /// Deduplicating multi-page resource aggregator (`paginationCalls/resourceCollector.js` extension).
-pub class DeduplicatingPageMerger {
+pub struct DeduplicatingPageMerger {
     pub items: std.ArrayListUnmanaged(string);
     pub duplicatesSkipped: usize;
     pub pagesMerged: usize;
@@ -52,7 +52,7 @@ pub class DeduplicatingPageMerger {
 
     pub static fn init(maxItems: usize): DeduplicatingPageMerger {
         return DeduplicatingPageMerger{
-            items: .{},
+            items: .empty,
             duplicatesSkipped: 0,
             pagesMerged: 0,
             maxItems: maxItems,
@@ -92,7 +92,7 @@ pub class DeduplicatingPageMerger {
 }
 
 /// Prefetch ring/queue buffering upcoming pages for smooth async iteration (`listAsync`).
-pub class PagePrefetchBuffer {
+pub struct PagePrefetchBuffer {
     pub queuedItems: std.ArrayListUnmanaged(string);
     pub prefetchThreshold: usize;
     pub exhausted: bool;
@@ -100,7 +100,7 @@ pub class PagePrefetchBuffer {
 
     pub static fn init(prefetchThreshold: usize): PagePrefetchBuffer {
         return PagePrefetchBuffer{
-            queuedItems: .{},
+            queuedItems: .empty,
             prefetchThreshold: if (prefetchThreshold > 0) prefetchThreshold else 10,
             exhausted: false,
             totalConsumed: 0,

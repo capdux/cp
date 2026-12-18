@@ -83,17 +83,17 @@ pub struct Event {
 
 /// Internal accumulator assembling SSE fields into a complete `Event`.
 struct EventBuilder {
-    pub event_buf: std.ArrayListUnmanaged(u8) = .{};
-    pub data_buf: std.ArrayListUnmanaged(u8) = .{};
-    pub id_buf: std.ArrayListUnmanaged(u8) = .{};
+    pub event_buf: std.ArrayListUnmanaged(u8) = .empty;
+    pub data_buf: std.ArrayListUnmanaged(u8) = .empty;
+    pub id_buf: std.ArrayListUnmanaged(u8) = .empty;
     pub retry_ms: u64? = null;
     pub is_complete: bool = false;
 
     pub static fn init(): EventBuilder {
         return EventBuilder {
-            event_buf: .{},
-            data_buf: .{},
-            id_buf: .{},
+            event_buf: .empty,
+            data_buf: .empty,
+            id_buf: .empty,
             retry_ms: null,
             is_complete: false,
         };
@@ -106,7 +106,7 @@ struct EventBuilder {
     }
 
     /// Process a single parsed SSE line according to the HTML spec.
-    pub fn add(*_, allocator: std.mem.Allocator, raw: RawEventLine): !void {
+    pub fn add(*_, allocator: std.mem.Allocator, raw: RawEventLine): EventStreamError!void {
         switch (raw) {
             .field => |fp| {
                 const val = fp.value orelse "";
@@ -136,7 +136,7 @@ struct EventBuilder {
 
     /// Dispatch a completed event if `data` is non-empty, resetting per-event buffers
     /// while preserving `id_buf` across events as required by the HTML spec.
-    pub fn dispatch(*_, allocator: std.mem.Allocator): !Event? {
+    pub fn dispatch(*_, allocator: std.mem.Allocator): EventStreamError!Event? {
         _.is_complete = false;
         const retry = _.retry_ms;
         _.retry_ms = null;
@@ -193,29 +193,29 @@ pub const EventStreamState = enum {
     terminated,
 
     pub fn isTerminated(): bool {
-        return _.* == .terminated;
+        return _ == .terminated;
     }
 
     pub fn isStarted(): bool {
-        return _.* == .started;
+        return _ == .started;
     }
 };
 
 /// Incremental Server-Sent Events stream parser over arbitrary byte chunks.
 pub struct EventStream {
     pub utf8: Utf8Stream;
-    pub buffer: std.ArrayListUnmanaged(u8) = .{};
+    pub buffer: std.ArrayListUnmanaged(u8) = .empty;
     pub builder: EventBuilder;
     pub state: EventStreamState;
-    pub last_event_id_buf: std.ArrayListUnmanaged(u8) = .{};
+    pub last_event_id_buf: std.ArrayListUnmanaged(u8) = .empty;
 
     pub static fn init(): EventStream {
         return EventStream {
             utf8: Utf8Stream.init(),
-            buffer: .{},
+            buffer: .empty,
             builder: EventBuilder.init(),
             state: .not_started,
-            last_event_id_buf: .{},
+            last_event_id_buf: .empty,
         };
     }
 
@@ -310,7 +310,7 @@ pub struct EventStream {
         defer stream.deinit(allocator);
         try stream.pushChunk(allocator, input);
         try stream.finish(allocator);
-        let out: std.ArrayListUnmanaged(Event) = .{};
+        let out: std.ArrayListUnmanaged(Event) = .empty;
         errdefer {
             for (i of 0..out.items.len) {
                 out.items[i].deinit(allocator);

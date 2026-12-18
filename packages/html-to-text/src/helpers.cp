@@ -20,7 +20,7 @@ pub fn trimCharacterEnd(str: []const u8, ch: u8): []const u8 {
 /// Convert a positive 1-based number to a letter sequence (1 -> a, 26 -> z, 27 -> aa).
 pub fn numberToLetterSequence(alloc: std.mem.Allocator, num: usize, base_char: u8, base: usize): ([]u8) ! HtmlToTextError {
     if (num == 0 || base == 0) return alloc.dupe(u8, "");
-    let digits: std.ArrayListUnmanaged(u8) = .{};
+    let digits: std.ArrayListUnmanaged(u8) = .empty;
     defer digits.deinit(alloc);
     let n = num;
     while (n > 0) {
@@ -43,7 +43,7 @@ pub fn numberToRoman(alloc: std.mem.Allocator, num: usize): ([]u8) ! HtmlToTextE
     if (num == 0 || num >= 4000) {
         return std.fmt.allocPrint(alloc, "{d}", .{ num });
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let n = num;
     let place: usize = 0;
@@ -182,7 +182,7 @@ pub fn applyEncodeRules(alloc: std.mem.Allocator, src: []const u8, rules: []cons
     let current = try alloc.dupe(u8, src);
     for (rule of rules) {
         if (rule.from.len == 0) continue;
-        let next: std.ArrayListUnmanaged(u8) = .{};
+        let next: std.ArrayListUnmanaged(u8) = .empty;
         errdefer next.deinit(alloc);
         let pos: usize = 0;
         while (pos < current.len) {

@@ -87,7 +87,7 @@ pub fn parseNotePathToOid(allocator: std.mem.Allocator, path: []const u8) -> Obj
         if (!buf.append(allocator, ch)) return null;
     }
     const decoded = ObjectId.fromHex(buf.slice());
-    if (decoded.isOk()) return decoded.id;
+    if (decoded.ok) return decoded.value;
     return null;
 }
 

@@ -325,7 +325,7 @@ pub fn resolveRelativeSubmoduleUrl(
         return SubmodulePathRes{ path: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
     }
     if (remote.len() > 0 and isDirSep(remote.slice()[remote.len() - 1])) {
-        remote.buf.len -= 1;
+        remote.len_val -= 1;
     }
 
     const colon_pos = findByte(remote.slice(), ':');
@@ -354,9 +354,9 @@ pub fn resolveRelativeSubmoduleUrl(
         if (startsWithDotDotSlash(url)) {
             url = url[3..];
             if (sep := rfindDirSep(remote.slice())) {
-                remote.buf.len = sep;
+                remote.len_val = sep;
             } else if (cp := rfindByte(remote.slice(), ':')) {
-                remote.buf.len = cp;
+                remote.len_val = cp;
                 colonsep = true;
             } else if (relative or eqBytes(remote.slice(), ".")) {
                 return SubmodulePathRes{
@@ -377,7 +377,7 @@ pub fn resolveRelativeSubmoduleUrl(
     * = remote.append(allocator, if (colonsep) ':' else '/');
     * = remote.appendSlice(allocator, url);
     if (endsWith(url, "/") and remote.len() > 0) {
-        remote.buf.len -= 1;
+        remote.len_val -= 1;
     }
 
     let final_slice = remote.slice();

@@ -21,7 +21,7 @@ pub enum AdcSourceKind {
 
 /// Base64URL encode without trailing `=` padding (RFC 7515 / JWT).
 pub fn base64UrlEncode(alloc: std.mem.Allocator, input: []const u8): []u8! {
-    const stdB64 = try Base64.encode(alloc, input);
+    const stdB64 = try Base64.encodeAlloc(alloc, input);
     defer alloc.free(stdB64);
 
     let len = stdB64.len;
@@ -67,7 +67,7 @@ pub fn base64UrlDecode(alloc: std.mem.Allocator, input: string): []u8! {
         buf[input.len + p] = '=';
         p += 1;
     }
-    return Base64.decode(alloc, buf);
+    return Base64.decodeAlloc(alloc, buf);
 }
 
 /// Google Service Account JSON key metadata.

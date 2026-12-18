@@ -28,7 +28,7 @@ pub enum StreamState {
 }
 
 /// Buffered streaming call proxy (`StreamProxy` in `streamingCalls/streaming.js`).
-pub class StreamProxy {
+pub struct StreamProxy {
     pub streamType: StreamType;
     pub state: StreamState;
     pub corked: bool;
@@ -42,8 +42,8 @@ pub class StreamProxy {
             streamType: streamType,
             state: StreamState.Init,
             corked: true,
-            outboundQueue: .{},
-            inboundQueue: .{},
+            outboundQueue: .empty,
+            inboundQueue: .empty,
             lastStatus: Status.OK,
             retryAttempts: 0,
         };
@@ -98,7 +98,7 @@ pub class StreamProxy {
 
 /// Incremental JSON array streaming parser (`StreamArrayParser` in `src/streamArrayParser.js`).
 /// Splits an arbitrary chunked JSON array `[ { ... }, { ... } ]` into individual complete JSON object slices.
-pub class StreamArrayParser {
+pub struct StreamArrayParser {
     pub buf: std.ArrayListUnmanaged(u8);
     pub depth: i32;
     pub inString: bool;
@@ -109,7 +109,7 @@ pub class StreamArrayParser {
 
     pub static fn init(): StreamArrayParser {
         return StreamArrayParser{
-            buf: .{},
+            buf: .empty,
             depth: 0,
             inString: false,
             escaped: false,
@@ -125,7 +125,7 @@ pub class StreamArrayParser {
 
     /// Feed a chunk of bytes and extract any complete top-level JSON objects from the array.
     pub fn feed(*_, alloc: std.mem.Allocator, chunk: []const u8): std.ArrayListUnmanaged([]u8)! {
-        let emitted: std.ArrayListUnmanaged([]u8) = .{};
+        let emitted: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
             let k: usize = 0;
             while (k < emitted.items.len) {

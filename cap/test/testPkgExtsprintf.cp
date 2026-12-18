@@ -85,7 +85,7 @@ test("extsprintf: error cases", () => {
         err_msg = null;
     }
 
-    const a_null: [1]FormatArg = [FormatArg { .null_val = {} }];
+    const a_null: [1]FormatArg = [FormatArg.null_val];
     const res2 = sprintf(alloc, "%s", &a_null);
     expect(res2 == error.NullOrUndefinedString).toBe(true);
 

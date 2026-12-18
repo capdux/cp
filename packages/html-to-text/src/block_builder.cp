@@ -22,7 +22,7 @@ pub enum StackItemKind {
 pub struct StackItem {
     pub kind: StackItemKind,
     pub inline_builder: InlineTextBuilder,
-    pub raw_text: std.ArrayListUnmanaged(u8) = .{},
+    pub raw_text: std.ArrayListUnmanaged(u8) = .empty,
     pub leading_line_breaks: usize = 0,
     pub trailing_line_breaks: usize = 0,
     pub stashed_line_breaks: usize = 0,
@@ -34,7 +34,7 @@ pub struct StackItem {
     pub max_prefix_length: usize = 0,
     pub inter_row_line_breaks: usize = 1,
     // Table fields
-    pub rows: std.ArrayListUnmanaged(TableRowData) = .{},
+    pub rows: std.ArrayListUnmanaged(TableRowData) = .empty,
     pub current_row: TableRowData = TableRowData {},
     pub cell_colspan: usize = 1,
     pub cell_rowspan: usize = 1,
@@ -74,8 +74,8 @@ pub struct BlockTextBuilder {
     pub alloc: std.mem.Allocator,
     pub options: *const Options,
     pub whitespace_processor: WhitespaceProcessor,
-    pub stack: std.ArrayListUnmanaged(StackItem) = .{},
-    pub word_transforms: std.ArrayListUnmanaged(WordTransform) = .{},
+    pub stack: std.ArrayListUnmanaged(StackItem) = .empty,
+    pub word_transforms: std.ArrayListUnmanaged(WordTransform) = .empty,
     pub default_max_line_length: usize,
 
     pub static fn init(alloc: std.mem.Allocator, options: *const Options): BlockTextBuilder ! HtmlToTextError {
@@ -243,7 +243,7 @@ pub struct BlockTextBuilder {
             src = std.mem.trim(u8, src, "\n");
         }
         if (src.len == 0) return _.alloc.dupe(u8, "");
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(_.alloc);
         let it = std.mem.splitScalar(u8, src, '\n');
         let first = true;
@@ -319,7 +319,7 @@ pub struct BlockTextBuilder {
         let item = _.stack.pop().?;
         defer item.deinit(_.alloc);
         try BlockTextBuilder.flushInlineItem(_.alloc, &item);
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         defer out.deinit(_.alloc);
         const body = item.raw_text.items;
         let it = std.mem.splitScalar(u8, body, '\n');
@@ -399,7 +399,7 @@ pub struct BlockTextBuilder {
     }
 
     /// Finalize root stack item and return the resulting plain text string.
-    pub fn toString(*_): ([]u8) ! HtmlToTextError {
+    pub fn buildString(*_): ([]u8) ! HtmlToTextError {
         try BlockTextBuilder.flushInlineItem(_.alloc, &_.stack.items[0]);
         return _.alloc.dupe(u8, _.stack.items[0].raw_text.items);
     }

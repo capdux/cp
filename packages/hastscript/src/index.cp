@@ -290,7 +290,7 @@ pub fn serializeStyle(alloc: std.mem.Allocator, entries: []const StyleEntry): []
 
 pub fn adjustTagName(alloc: std.mem.Allocator, raw_tag: []const u8, case_sensitive: []const []const u8): struct { name: []const u8, owned: bool }! {
     let lower = try alloc.dupe(u8, raw_tag);
-    for (i of 0..lower.len) lower[i] = toLower(lower[i]);
+    for (i of 0..lower.len) lower[i] = std.ascii.toLower(lower[i]);
     for (i of 0..case_sensitive.len) {
         if (eqIgnoreCase(lower, case_sensitive[i])) {
             alloc.free(lower);

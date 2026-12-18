@@ -279,9 +279,9 @@ pub fn patternMatchingRelativePath(
     is_dir: bool?,
     case: Case,
 ): Match? {
-    const stripped = stripBaseHandleRecomputeBasenamePos(list.base, relative_path, basename_pos, case) ?? return null;
-    const rel = stripped.relative_path;
-    const base_pos = stripped.basename_start_pos;
+    const stripped = list.stripBase(relative_path, basename_pos, case) ?? return null;
+    const rel = stripped.path;
+    const base_pos = stripped.basename_pos;
 
     let i: usize = list.patterns.items.len;
     while (i > 0) {
@@ -292,7 +292,7 @@ pub fn patternMatchingRelativePath(
             base_pos,
             is_dir,
             case,
-            WildmatchMode.NO_MATCH_SLASH_LITERAL,
+            WildmatchMode.noMatchSlashLiteral(),
         )) {
             let src_slice: ([]const u8)? = null;
             if (s := list.source) {
@@ -329,9 +329,9 @@ pub fn patternIdxMatchingRelativePath(
     is_dir: bool?,
     case: Case,
 ): usize? {
-    const stripped = stripBaseHandleRecomputeBasenamePos(list.base, relative_path, basename_pos, case) ?? return null;
-    const rel = stripped.relative_path;
-    const base_pos = stripped.basename_start_pos;
+    const stripped = list.stripBase(relative_path, basename_pos, case) ?? return null;
+    const rel = stripped.path;
+    const base_pos = stripped.basename_pos;
 
     let i: usize = list.patterns.items.len;
     while (i > 0) {
@@ -342,7 +342,7 @@ pub fn patternIdxMatchingRelativePath(
             base_pos,
             is_dir,
             case,
-            WildmatchMode.NO_MATCH_SLASH_LITERAL,
+            WildmatchMode.noMatchSlashLiteral(),
         )) {
             return i;
         }

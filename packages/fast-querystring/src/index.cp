@@ -22,7 +22,7 @@ fn appendHexByte(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
 pub fn encodeString(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
     const len = str.len;
     if (len == 0) return try allocator.alloc(u8, 0);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let lastPos: usize = 0;
     let i: usize = 0;
@@ -65,7 +65,7 @@ fn hexVal(ch: u8) -> (u8)? {
 }
 
 pub fn fastDecode(allocator: std.mem.Allocator, input: []const u8) -> !([]u8)? {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < input.len) {
@@ -89,7 +89,7 @@ fn decodePart(allocator: std.mem.Allocator, raw: []const u8, hasPlus: bool, shou
     let owned = try allocator.dupe(u8, raw);
     errdefer allocator.free(owned);
     if (hasPlus) {
-        for (*b of owned) if (b.* == '+') b.* = ' ';
+        for (i of 0..owned.len) if (owned[i] == '+') owned[i] = ' ';
     }
     if (shouldDecode) {
         if (d := try fastDecode(allocator, owned)) {
@@ -116,9 +116,9 @@ pub struct ParsedEntry {
 pub struct ParsedQuery {
     pub entries: std.ArrayListUnmanaged(ParsedEntry),
 
-    pub static fn init() -> ParsedQuery { return ParsedQuery{ .entries = .{} }; }
+    pub static fn init() -> ParsedQuery { return ParsedQuery{ .entries = .empty }; }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (*e of _.entries.items) e.deinit(allocator);
+        for (i of 0.._.entries.items.len) _.entries.items[i].deinit(allocator);
         _.entries.deinit(allocator);
     }
     pub fn len() -> usize { return _.entries.items.len; }
@@ -140,7 +140,7 @@ pub struct ParsedQuery {
                 return;
             }
         }
-        let vals: std.ArrayListUnmanaged([]u8) = .{};
+        let vals: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer vals.deinit(allocator);
         try vals.append(allocator, value);
         try _.entries.append(allocator, ParsedEntry{ .key = key, .values = vals });
@@ -240,7 +240,7 @@ pub fn getAsPrimitive(allocator: std.mem.Allocator, value: PrimitiveValue) -> ![
 }
 
 pub fn stringify(allocator: std.mem.Allocator, entries: []const QueryInputEntry) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     for (entry of entries) {

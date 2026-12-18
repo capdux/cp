@@ -1,7 +1,7 @@
 // packages/gix-path/src/env_windows_discovery.cp — Windows Git installation candidate discovery (mirrors gix_path::env::windows/mod.rs + registry.rs)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { isWindowsAbsolute, eqlIgnoreAsciiCase } from "./util.cp";
 import { toUnixSeparators } from "./convert.cp";
 
@@ -43,11 +43,11 @@ pub struct WindowsEnvSnapshot {
 
 /// Owned list of candidate paths returned by Windows discovery functions.
 pub struct CandidatePaths {
-    pub items: Vec<string> = Vec.new();
+    pub items: CpVec<string> = CpVec<string>.new();
     alloc: std.mem.Allocator = std.heap.page_allocator;
 
     pub static fn init(alloc: std.mem.Allocator): CandidatePaths {
-        return CandidatePaths { items: Vec.new(), alloc: alloc };
+        return CandidatePaths { items: .{}, alloc: alloc };
     }
 
     pub fn pushUnique(*_, path: string) {

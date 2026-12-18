@@ -1,6 +1,6 @@
 // Type definitions for CP
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { exists, readFileSync, writeFileSync, remove } from "cap:fs";
 import { ObjectId, Ordering } from "gix-hash";
 export enum ShallowErrorKind {

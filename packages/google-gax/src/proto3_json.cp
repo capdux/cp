@@ -61,11 +61,11 @@ pub struct P3Field {
 }
 
 /// Proto3-JSON object container supporting canonical serialization & field lookup.
-pub class Proto3JsonObject {
+pub struct Proto3JsonObject {
     pub fields: std.ArrayListUnmanaged(P3Field);
 
     pub static fn init(): Proto3JsonObject {
-        return Proto3JsonObject{ fields: .{} };
+        return Proto3JsonObject{ fields: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -132,7 +132,7 @@ pub class Proto3JsonObject {
 
     /// Serialize to canonical Proto3-JSON string respecting `Proto3JsonOptions`.
     pub fn stringify(alloc: std.mem.Allocator, opts: Proto3JsonOptions): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.append(alloc, '{');
 
@@ -206,7 +206,7 @@ pub class Proto3JsonObject {
                 },
                 P3Kind.String => try appendEscapedJsonString(alloc, &out, f.strVal),
                 P3Kind.Bytes => {
-                    const b64 = try Base64.encode(alloc, f.bytesVal);
+                    const b64 = try Base64.encodeAlloc(alloc, f.bytesVal);
                     defer alloc.free(b64);
                     try appendEscapedJsonString(alloc, &out, b64);
                 },
@@ -271,7 +271,7 @@ pub fn parseProto3Bytes(alloc: std.mem.Allocator, b64Raw: string): []u8! {
     if (s.len >= 2 && s[0] == '"' && s[s.len - 1] == '"') {
         s = s[1 .. s.len - 1];
     }
-    return Base64.decode(alloc, s);
+    return Base64.decodeAlloc(alloc, s);
 }
 
 /// Parse a Proto3-JSON `float`/`double` representation (including `"NaN"`, `"Infinity"`, `"-Infinity"`).

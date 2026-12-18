@@ -1,13 +1,13 @@
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub struct QuoteCow {
     pub is_owned: bool;
     pub borrowed: []const u8;
-    pub owned: Vec<u8>;
+    pub owned: CpVec<u8>;
 
-    pub static fn fromBorrowed(slice: []const u8): QuoteCow { return QuoteCow{ is_owned: false, borrowed: slice, owned: Vec.new() }; }
-    pub static fn fromOwned(buf: Vec<u8>): QuoteCow { return QuoteCow{ is_owned: true, borrowed: "", owned: buf }; }
+    pub static fn fromBorrowed(slice: []const u8): QuoteCow { return QuoteCow{ is_owned: false, borrowed: slice, owned: .{} }; }
+    pub static fn fromOwned(buf: CpVec<u8>): QuoteCow { return QuoteCow{ is_owned: true, borrowed: "", owned: buf }; }
     pub fn asSlice(): []const u8 { return if (_.is_owned) _.owned.asSlice() else _.borrowed; }
     pub fn isBorrowed(): bool { return !_.is_owned; }
     pub fn isOwned(): bool { return _.is_owned; }
@@ -52,7 +52,7 @@ pub struct UndoResult {
     pub fn deinit(*_) { _.value.deinit(); }
 }
 
-fn appendBytes(out: *Vec<u8>, bytes: []const u8) {
+fn appendBytes(out: *CpVec<u8>, bytes: []const u8) {
     for (b of bytes) out.push(b);
 }
 
@@ -70,7 +70,7 @@ pub fn quote(input: []const u8): QuoteCow {
     }
     if (allSafe) return QuoteCow.fromBorrowed(input);
 
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     out.push('"');
     for (b of input) {
         switch (b) {
@@ -83,7 +83,7 @@ pub fn quote(input: []const u8): QuoteCow {
             '\r' => appendBytes(&out, "\\r"),
             '"' => appendBytes(&out, "\\\""),
             '\\' => appendBytes(&out, "\\\\"),
-            ' '...'~' => out.push(b),
+            0x20...0x21, 0x23...0x5b, 0x5d...0x7e => out.push(b),
             else => {
                 out.push('\\');
                 out.push('0' + ((b >> 6) & 0x03));
@@ -96,7 +96,7 @@ pub fn quote(input: []const u8): QuoteCow {
     return QuoteCow.fromOwned(out);
 }
 
-fn undoFail(out: *Vec<u8>, kind: UndoErrorKind, msg: string, input: []const u8, bad: u8): UndoResult {
+fn undoFail(out: *CpVec<u8>, kind: UndoErrorKind, msg: string, input: []const u8, bad: u8): UndoResult {
     out.deinit();
     return UndoResult.fromErr(UndoError.create(kind, msg, input, bad));
 }
@@ -107,7 +107,7 @@ pub fn undo(input: []const u8): UndoResult {
 
     let remaining = input[1..];
     let consumed: usize = 1;
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
 
     while (true) {
         const position = std.mem.indexOfAny(u8, remaining, "\"\\") ?? return undoFail(&out, UndoErrorKind.MissingClosingQuote, "Missing closing quote in quoted string", input, 0);

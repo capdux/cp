@@ -58,7 +58,22 @@ pub struct PoolOptions {
     /// Normalizes options identically to upstream `new PoolOptions(opts)`:
     /// ensures `max >= 1`, `min <= max`, `priority_range >= 1`, and positive `num_tests_per_eviction_run`.
     pub fn normalized(): PoolOptions {
-        let out = _.*;
+        let out = PoolOptions {
+            max: _.max,
+            min: _.min,
+            max_waiting_clients: _.max_waiting_clients,
+            test_on_borrow: _.test_on_borrow,
+            test_on_return: _.test_on_return,
+            acquire_timeout_ms: _.acquire_timeout_ms,
+            destroy_timeout_ms: _.destroy_timeout_ms,
+            priority_range: _.priority_range,
+            fifo: _.fifo,
+            autostart: _.autostart,
+            eviction_run_interval_ms: _.eviction_run_interval_ms,
+            num_tests_per_eviction_run: _.num_tests_per_eviction_run,
+            soft_idle_timeout_ms: _.soft_idle_timeout_ms,
+            idle_timeout_ms: _.idle_timeout_ms,
+        };
         if (out.max < 1) out.max = 1;
         if (out.min > out.max) out.min = out.max;
         if (out.priority_range < 1) out.priority_range = 1;

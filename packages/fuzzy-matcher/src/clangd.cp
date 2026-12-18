@@ -201,7 +201,7 @@ fn buildGraph(
             let match_match_score: ScoreType = AWFUL_SCORE;
             let miss_match_score: ScoreType = AWFUL_SCORE;
             if (allowMatch(pat_ch, line_ch, case_sensitive)) {
-                const bonus = matchBonus(
+                const match_bonus = matchBonus(
                     pat_idx,
                     pat_ch,
                     pat_prev_ch,
@@ -210,8 +210,17 @@ fn buildGraph(
                     line_prev_ch,
                     Action.Match,
                 );
-                match_match_score = pre_match.match_score + bonus;
-                miss_match_score = pre_match.miss_score + bonus;
+                const miss_bonus = matchBonus(
+                    pat_idx,
+                    pat_ch,
+                    pat_prev_ch,
+                    line_idx,
+                    line_ch,
+                    line_prev_ch,
+                    Action.Miss,
+                );
+                match_match_score = pre_match.match_score + match_bonus;
+                miss_match_score = pre_match.miss_score + miss_bonus;
             }
 
             let match_score: ScoreType = miss_match_score;
@@ -291,7 +300,7 @@ pub struct ClangdMatcher {
         const dp = try buildGraph(allocator, choice_chars, pattern_chars, false, case_sensitive);
         defer allocator.free(dp.cells);
 
-        let indices_rev: std.ArrayListUnmanaged(IndexType) = .{};
+        let indices_rev: std.ArrayListUnmanaged(IndexType) = .empty;
         errdefer indices_rev.deinit(allocator);
         try indices_rev.ensureTotalCapacity(allocator, num_pattern_chars);
 

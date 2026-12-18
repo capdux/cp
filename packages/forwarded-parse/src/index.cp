@@ -88,7 +88,7 @@ pub struct ForwardedList {
     pub fn len(): usize { return _.items.len; }
 }
 
-pub union ParseResult {
+pub union(enum) ParseResult {
     ok: ForwardedList,
     fail: ParseError,
 }
@@ -251,7 +251,7 @@ pub fn parseDetailed(allocator: std.mem.Allocator, header: []const u8) -> !Parse
 }
 
 pub fn parse(allocator: std.mem.Allocator, header: []const u8) -> ParseErr!ForwardedList {
-    const res = try parseDetailed(allocator, header);
+    const res = parseDetailed(allocator, header) catch return ParseErr.OutOfMemory;
     switch (res) {
         .ok => |list| return list,
         .fail => |errInfo| {

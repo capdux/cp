@@ -15,7 +15,7 @@ pub struct RoutingParameterRule {
 
 /// Extracted dynamic routing parameter result.
 pub struct RoutingExtractionResult {
-    pub params: std.ArrayListUnmanaged(KeyValueParam) = .{},
+    pub params: std.ArrayListUnmanaged(KeyValueParam) = .empty,
     pub encodedHeader: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -95,11 +95,11 @@ fn trimTrailingSlash(s: string): string {
 }
 
 /// AIP-4222 Dynamic Routing Rule evaluator (`last-match-wins` per routing header key).
-pub class DynamicRoutingExtractor {
+pub struct DynamicRoutingExtractor {
     pub rules: std.ArrayListUnmanaged(RoutingParameterRule);
 
     pub static fn init(): DynamicRoutingExtractor {
-        return DynamicRoutingExtractor{ rules: .{} };
+        return DynamicRoutingExtractor{ rules: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -157,7 +157,7 @@ fn upsertParam(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(KeyValueP
 
 /// Parse query string `?a=1&b=2` into `KeyValueParam` entries.
 pub fn parseQueryString(alloc: std.mem.Allocator, qsIn: string): std.ArrayListUnmanaged(KeyValueParam)! {
-    let out: std.ArrayListUnmanaged(KeyValueParam) = .{};
+    let out: std.ArrayListUnmanaged(KeyValueParam) = .empty;
     errdefer out.deinit(alloc);
     let qs = trim(qsIn);
     if (qs.len > 0 && qs[0] == '?') qs = qs[1..];
@@ -177,7 +177,7 @@ pub fn parseQueryString(alloc: std.mem.Allocator, qsIn: string): std.ArrayListUn
 
 /// Encode `KeyValueParam` slice into an HTTP query string (`a=1&b=2`).
 pub fn encodeQueryString(alloc: std.mem.Allocator, params: []const KeyValueParam): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < params.len) {

@@ -1,7 +1,7 @@
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
-fn pushHexEscape(scratch: *Vec<u8>, b: u8) {
+fn pushHexEscape(scratch: *CpVec<u8>, b: u8) {
     const hex = "0123456789abcdef";
     scratch.push('\\');
     scratch.push('x');
@@ -9,7 +9,7 @@ fn pushHexEscape(scratch: *Vec<u8>, b: u8) {
     scratch.push(hex[@as(usize, @intCast(b & 0x0f))]);
 }
 
-fn pushDebugByte(scratch: *Vec<u8>, b: u8) {
+fn pushDebugByte(scratch: *CpVec<u8>, b: u8) {
     switch (b) {
         '\t' => { scratch.push('\\'); scratch.push('t'); },
         '\r' => { scratch.push('\\'); scratch.push('r'); },
@@ -17,12 +17,12 @@ fn pushDebugByte(scratch: *Vec<u8>, b: u8) {
         '\\' => { scratch.push('\\'); scratch.push('\\'); },
         '"' => { scratch.push('\\'); scratch.push('"'); },
         0 => { scratch.push('\\'); scratch.push('0'); },
-        0x20...0x7e => scratch.push(b),
+        0x20...0x21, 0x23...0x5b, 0x5d...0x7e => scratch.push(b),
         else => pushHexEscape(scratch, b),
     }
 }
 
-fn writeBstrDebug(scratch: *Vec<u8>, input: []const u8) {
+fn writeBstrDebug(scratch: *CpVec<u8>, input: []const u8) {
     scratch.push('"');
     let i: usize = 0;
     while (i < input.len) {
@@ -44,7 +44,7 @@ fn writeBstrDebug(scratch: *Vec<u8>, input: []const u8) {
     scratch.push('"');
 }
 
-pub fn forDisplay(input: []const u8, scratch: *Vec<u8>): []const u8 {
+pub fn forDisplay(input: []const u8, scratch: *CpVec<u8>): []const u8 {
     scratch.clear();
     writeBstrDebug(scratch, input);
     const dbg = scratch.asSlice();
@@ -54,6 +54,6 @@ pub fn forDisplay(input: []const u8, scratch: *Vec<u8>): []const u8 {
     return dbg;
 }
 
-pub fn for_display(input: []const u8, scratch: *Vec<u8>): []const u8 {
+pub fn for_display(input: []const u8, scratch: *CpVec<u8>): []const u8 {
     return forDisplay(input, scratch);
 }

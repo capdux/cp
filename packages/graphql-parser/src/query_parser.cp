@@ -29,12 +29,12 @@ import {
 } from "./query_ast.cp";
 
 /// Parses a GraphQL query document using the default recursion limit (50).
-pub fn parseQuery(allocator: std.mem.Allocator, src: []const u8): ParseError!QueryDocument {
+pub fn parseQuery(allocator: std.mem.Allocator, src: []const u8): !QueryDocument {
     return parseQueryWithLimit(allocator, src, 50);
 }
 
 /// Parses a GraphQL query document with an explicit recursion limit.
-pub fn parseQueryWithLimit(allocator: std.mem.Allocator, src: []const u8, recursion_limit: usize): ParseError!QueryDocument {
+pub fn parseQueryWithLimit(allocator: std.mem.Allocator, src: []const u8, recursion_limit: usize): !QueryDocument {
     let arena = allocator.create(std.heap.ArenaAllocator) catch return ParseError.OutOfMemory;
     arena.* = std.heap.ArenaAllocator.init(allocator);
     errdefer {
@@ -63,7 +63,7 @@ pub fn parseQueryWithLimit(allocator: std.mem.Allocator, src: []const u8, recurs
     };
 }
 
-fn parseDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!QueryDefinition {
+fn parseDefinition(aa: std.mem.Allocator, ts: *TokenStream): !QueryDefinition {
     const next_opt = ts.peek() catch |e| return mapTokenErr(e);
     const tok = next_opt orelse return ParseError.UnexpectedEof;
 
@@ -82,7 +82,7 @@ fn parseDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!QueryDef
     return ParseError.UnexpectedToken;
 }
 
-fn parseOperationDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!OperationDefinition {
+fn parseOperationDefinition(aa: std.mem.Allocator, ts: *TokenStream): !OperationDefinition {
     const kw = ts.nextToken() catch |e| return mapTokenErr(e);
 
     let name: ([]const u8)? = null;
@@ -131,7 +131,7 @@ fn parseOperationDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError
     };
 }
 
-fn parseVariableDefinitions(aa: std.mem.Allocator, ts: *TokenStream): ParseError![]VariableDefinition {
+fn parseVariableDefinitions(aa: std.mem.Allocator, ts: *TokenStream): ![]VariableDefinition {
     if (!ts.eatPunct("(")) return aa.alloc(VariableDefinition, 0) catch return ParseError.OutOfMemory;
     let vars = std.ArrayList(VariableDefinition).empty;
     while (!ts.eatPunct(")")) {
@@ -150,7 +150,7 @@ fn parseVariableDefinitions(aa: std.mem.Allocator, ts: *TokenStream): ParseError
     return vars.toOwnedSlice(aa) catch return ParseError.OutOfMemory;
 }
 
-fn parseFragmentDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!FragmentDefinition {
+fn parseFragmentDefinition(aa: std.mem.Allocator, ts: *TokenStream): !FragmentDefinition {
     const kw = ts.expectKeyword("fragment") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     if (std.mem.eql(u8, name_tok.value, "on")) return ParseError.UnexpectedToken;
@@ -166,13 +166,13 @@ fn parseFragmentDefinition(aa: std.mem.Allocator, ts: *TokenStream): ParseError!
     };
 }
 
-fn parseTypeCondition(ts: *TokenStream): ParseError!TypeCondition {
+fn parseTypeCondition(ts: *TokenStream): !TypeCondition {
     * = ts.expectKeyword("on") catch |e| return mapTokenErr(e);
     const name_tok = ts.expectName() catch |e| return mapTokenErr(e);
     return TypeCondition{ .On = name_tok.value };
 }
 
-fn parseSelectionSet(aa: std.mem.Allocator, ts: *TokenStream): ParseError!SelectionSet {
+fn parseSelectionSet(aa: std.mem.Allocator, ts: *TokenStream): !SelectionSet {
     ts.enterRecursion() catch |e| return mapTokenErr(e);
     defer ts.leaveRecursion();
 
@@ -197,7 +197,7 @@ fn parseSelectionSet(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Select
     };
 }
 
-fn parseSelection(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Selection {
+fn parseSelection(aa: std.mem.Allocator, ts: *TokenStream): !Selection {
     const next_opt = ts.peek() catch |e| return mapTokenErr(e);
     const tok = next_opt orelse return ParseError.UnexpectedEof;
 
@@ -208,7 +208,7 @@ fn parseSelection(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Selection
     return Selection{ .Field = field };
 }
 
-fn parseField(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Field {
+fn parseField(aa: std.mem.Allocator, ts: *TokenStream): !Field {
     const first = ts.expectName() catch |e| return mapTokenErr(e);
     let alias: ([]const u8)? = null;
     let name: []const u8 = first.value;
@@ -243,7 +243,7 @@ fn parseField(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Field {
     };
 }
 
-fn parseFragmentSpreadOrInline(aa: std.mem.Allocator, ts: *TokenStream): ParseError!Selection {
+fn parseFragmentSpreadOrInline(aa: std.mem.Allocator, ts: *TokenStream): !Selection {
     const spread_tok = ts.expectPunct("...") catch |e| return mapTokenErr(e);
     const peek_opt = ts.peek() catch |e| return mapTokenErr(e);
     const next = peek_opt orelse return ParseError.UnexpectedEof;

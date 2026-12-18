@@ -92,6 +92,7 @@ test("expect-test: formatPatch, locateEnd, Patchwork, and ExpectFile", () => {
     const ef = ExpectFile.new(tmp_path);
     try ef.writeData("snapshot line 1\nsnapshot line 2\n");
     try ef.assertEq(alloc, "snapshot line 1\nsnapshot line 2\n");
-    const io = std.Io.Threaded.init_single_threaded.io();
+    let threaded = std.Io.Threaded.init_single_threaded;
+    const io = threaded.io();
     std.Io.Dir.deleteFile(.cwd(), io, tmp_path) catch {};
 });

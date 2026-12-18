@@ -218,8 +218,10 @@ pub struct IndexFile {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (e of _.entries.sliceMut()) {
-            e.deinit(allocator);
+        let i: usize = 0;
+        while (i < _.entries.len()) {
+            _.entries.ptr[i].deinit(allocator);
+            i += 1;
         }
         _.entries.deinit(allocator);
     }

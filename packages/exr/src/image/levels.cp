@@ -58,7 +58,7 @@ pub struct RipMaps {
 }
 
 /// Resolution pyramid for a single channel: either singular, mipmaps, or ripmaps.
-pub union Levels {
+pub union(enum) Levels {
     singular: LevelData,
     mip_maps: struct {
         rounding_mode: RoundingMode,

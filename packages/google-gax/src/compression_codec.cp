@@ -60,7 +60,7 @@ pub struct CompressionPolicy {
 }
 
 /// Tracks wire compression ratio and total bytes saved across RPC frames.
-pub class CompressionStats {
+pub struct CompressionStats {
     pub framesCompressed: u64;
     pub framesUncompressed: u64;
     pub rawBytesTotal: u64;

@@ -86,7 +86,8 @@ test("ego-tree: descendants, traverse, cloneSubtree, extendTree, map, and forEac
     // Extend with another tree
     let sub = try Tree(i32).new(alloc, 90);
     defer sub.deinit(alloc);
-    * = try sub.rootMut().append(alloc, 91);
+    let sub_root = sub.rootMut();
+    * = try sub_root.append(alloc, 91);
     * = try r1.appendSubtree(alloc, &sub);
     expect(t1.root().lastChild().?.value()).toBe(90);
     expect(t1.root().lastChild().?.firstChild().?.value()).toBe(91);

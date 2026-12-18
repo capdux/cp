@@ -332,7 +332,7 @@ pub struct Url {
         original = original[pathEnd..];
 
         let hasQuery: bool = false;
-        let queryList: std.ArrayListUnmanaged(QueryPair) = .{};
+        let queryList: std.ArrayListUnmanaged(QueryPair) = .empty;
 
         if (original.len > 0 && original[0] == '?') {
             hasQuery = true;
@@ -479,7 +479,7 @@ pub struct Url {
 
     /// Serialize this URL into a newly allocated byte slice (including password).
     pub fn toBString(allocator: std.mem.Allocator): ([]const u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
 
         if (_.scheme.isRemoteHelperForm()) {
             if (_.scheme.kind == SchemeKind.Helper) {
@@ -549,7 +549,7 @@ pub struct Url {
     }
 
     fn serializeAlternative(allocator: std.mem.Allocator): ([]const u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         const needsBrackets = _.hostNeedsBrackets();
 
         if (u := _.user) {
@@ -573,7 +573,7 @@ pub struct Url {
     }
 
     fn serializeCanonical(allocator: std.mem.Allocator): ([]const u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         out.appendSlice(allocator, _.scheme.asStr()) catch return UrlError.OutOfMemory;
         out.appendSlice(allocator, "://") catch return UrlError.OutOfMemory;
 

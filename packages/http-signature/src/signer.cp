@@ -46,7 +46,7 @@ fn appendIntParam(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), pr
 }
 
 pub fn formatAuthz(alloc: std.mem.Allocator, initial_prefix: []const u8, params: AuthzParams): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let pfx: []const u8 = initial_prefix;
     try appendStrParam(alloc, &out, &pfx, "keyId", params.key_id);
@@ -91,8 +91,8 @@ pub struct RequestSigner {
     pub key_id: []u8,
     pub key: []u8,
     pub opaque_val: ([]u8)? = null,
-    pub headers: std.ArrayListUnmanaged([]u8) = .{},
-    pub lines: std.ArrayListUnmanaged([]u8) = .{},
+    pub headers: std.ArrayListUnmanaged([]u8) = .empty,
+    pub lines: std.ArrayListUnmanaged([]u8) = .empty,
     pub created: i64? = null,
     pub expires: i64? = null,
 
@@ -144,7 +144,7 @@ pub struct RequestSigner {
 
     pub fn buildSigningString(alloc: std.mem.Allocator): ![]u8 {
         if (_.lines.items.len == 0) return error.EmptyHeaders;
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         for (i of 0.._.lines.items.len) {
             if (i > 0) try out.append(alloc, '\n');
@@ -161,7 +161,7 @@ pub struct RequestSigner {
         defer alloc.free(sig);
         const alg_str = try _.alg.formatLower(alloc);
         defer alloc.free(alg_str);
-        let hdrs_joined: std.ArrayListUnmanaged(u8) = .{};
+        let hdrs_joined: std.ArrayListUnmanaged(u8) = .empty;
         defer hdrs_joined.deinit(alloc);
         for (i of 0.._.headers.items.len) {
             if (i > 0) try hdrs_joined.append(alloc, ' ');
@@ -201,7 +201,7 @@ pub fn signRequest(alloc: std.mem.Allocator, request: *HttpRequest, opts: SignOp
     const spec = try validateAlgorithm(opts.algorithm);
     if (spec.key_algo != .hmac) return error.UnsupportedAlgorithm;
 
-    const now_sec: i64 = opts.now_sec ?? @as(i64, @intCast(std.time.timestamp()));
+    const now_sec: i64 = opts.now_sec ?? @as(i64, @intCast(std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).toSeconds()));
     if (!request.hasHeader("date")) {
         const date_str = try formatRfc1123(alloc, now_sec);
         defer alloc.free(date_str);
@@ -216,7 +216,7 @@ pub fn signRequest(alloc: std.mem.Allocator, request: *HttpRequest, opts: SignOp
     defer alloc.free(alg_lower);
     params.algorithm = alg_lower;
 
-    let signing: std.ArrayListUnmanaged(u8) = .{};
+    let signing: std.ArrayListUnmanaged(u8) = .empty;
     defer signing.deinit(alloc);
 
     for (i of 0..hdrs.len) {
@@ -275,7 +275,7 @@ pub fn signRequest(alloc: std.mem.Allocator, request: *HttpRequest, opts: SignOp
     defer alloc.free(sig);
     params.signature = sig;
 
-    let joined_hdrs: std.ArrayListUnmanaged(u8) = .{};
+    let joined_hdrs: std.ArrayListUnmanaged(u8) = .empty;
     defer joined_hdrs.deinit(alloc);
     if (opts.headers != null) {
         for (i of 0..hdrs.len) {

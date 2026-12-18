@@ -104,18 +104,18 @@ pub fn Node(comptime T: type): type {
 
 /// Immutable reference to a node within a `Tree(T)`.
 pub fn NodeRef(comptime T: type): type {
-    const TreeT = Tree(T);
-    const NodeT = Node(T);
     return struct {
+        const TreeT = Tree(T);
+        const NodeT = Node(T);
         pub node_id: NodeId;
-        pub owner_tree: *const TreeT;
+        pub owner_tree: TreeT;
         pub node_ptr: *const NodeT;
 
         pub fn id(): NodeId {
             return _.node_id;
         }
 
-        pub fn tree(): *const TreeT {
+        pub fn tree(): TreeT {
             return _.owner_tree;
         }
 
@@ -129,7 +129,7 @@ pub fn NodeRef(comptime T: type): type {
 
         pub fn eql(other: @This()): bool {
             return _.node_id.eql(other.node_id)
-                and _.owner_tree == other.owner_tree
+                and _.owner_tree.vec.items.ptr == other.owner_tree.vec.items.ptr
                 and _.node_ptr == other.node_ptr;
         }
 
@@ -198,22 +198,22 @@ pub fn NodeRef(comptime T: type): type {
 
         /// Returns an iterator emitting Open/Close edges over this subtree.
         pub fn traverse(): Traverse(@This()) {
-            return Traverse(@This()).init(_.*);
+            return Traverse(@This()).init(_);
         }
 
         /// Returns a pre-order iterator over this node and all descendants.
         pub fn descendants(): Descendants(@This()) {
-            return Descendants(@This()).init(_.*);
+            return Descendants(@This()).init(_);
         }
     };
 }
 
 /// Mutable handle to a node within a `Tree(T)`.
 pub fn NodeMut(comptime T: type): type {
-    const TreeT = Tree(T);
-    const NodeT = Node(T);
-    const RefT = NodeRef(T);
     return struct {
+        const TreeT = Tree(T);
+        const NodeT = Node(T);
+        const RefT = NodeRef(T);
         pub node_id: NodeId;
         pub owner_tree: *TreeT;
 
@@ -659,7 +659,7 @@ pub fn NodeMut(comptime T: type): type {
             if (!_.hasChildren()) {
                 return;
             }
-            let ids: std.ArrayListUnmanaged(NodeId) = .{};
+            let ids: std.ArrayListUnmanaged(NodeId) = .empty;
             defer ids.deinit(allocator);
 
             let it = _.asRef().children();
@@ -726,15 +726,15 @@ pub fn NodeMut(comptime T: type): type {
 
 /// Vec-backed ID-tree always containing at least a root node.
 pub fn Tree(comptime T: type): type {
-    const NodeT = Node(T);
-    const RefT = NodeRef(T);
-    const MutT = NodeMut(T);
     return struct {
-        pub vec: std.ArrayListUnmanaged(NodeT) = .{};
+        const NodeT = Node(T);
+        const RefT = NodeRef(T);
+        const MutT = NodeMut(T);
+        pub vec: std.ArrayListUnmanaged(NodeT) = .empty;
 
         /// Creates a tree with a root node.
         pub static fn new(allocator: std.mem.Allocator, root_val: T): !@This() {
-            let list: std.ArrayListUnmanaged(NodeT) = .{};
+            let list: std.ArrayListUnmanaged(NodeT) = .empty;
             errdefer list.deinit(allocator);
             try list.append(allocator, NodeT.init(root_val));
             return .{ .vec = list };
@@ -760,7 +760,7 @@ pub fn Tree(comptime T: type): type {
 
         /// Clone the tree's arena and structure.
         pub fn clone(allocator: std.mem.Allocator): !@This() {
-            let list: std.ArrayListUnmanaged(NodeT) = .{};
+            let list: std.ArrayListUnmanaged(NodeT) = .empty;
             errdefer list.deinit(allocator);
             try list.appendSlice(allocator, _.vec.items);
             return .{ .vec = list };
@@ -832,7 +832,7 @@ pub fn Tree(comptime T: type): type {
             return _.getUncheckedMut(id);
         }
 
-        fn offsetNodeId(id: NodeId, offset: usize): NodeId {
+        static fn offsetNodeId(id: NodeId, offset: usize): NodeId {
             return NodeId.fromIndex(id.toIndex() + offset);
         }
 
@@ -902,7 +902,7 @@ pub fn Tree(comptime T: type): type {
 
         /// Format the tree with Unicode box-drawing characters (matching `Display for Tree`).
         pub fn formatTreeAlloc(allocator: std.mem.Allocator): ![]u8 {
-            let out: std.ArrayListUnmanaged(u8) = .{};
+            let out: std.ArrayListUnmanaged(u8) = .empty;
             errdefer out.deinit(allocator);
             let indent = Indentation.new(true);
             defer indent.deinit(allocator);
@@ -931,7 +931,7 @@ pub fn Tree(comptime T: type): type {
 
         /// Format the tree in alternate Debug style: `Tree { a => { b, c } }`.
         pub fn formatDebugAlloc(allocator: std.mem.Allocator): ![]u8 {
-            let out: std.ArrayListUnmanaged(u8) = .{};
+            let out: std.ArrayListUnmanaged(u8) = .empty;
             errdefer out.deinit(allocator);
             try out.appendSlice(allocator, "Tree {");
             let it = _.root().traverse();
@@ -961,7 +961,7 @@ pub fn Tree(comptime T: type): type {
             return try out.toOwnedSlice(allocator);
         }
 
-        fn appendFormattedVal(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: T): !void {
+        static fn appendFormattedVal(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: T): !void {
             if (T == []const u8 or T == []u8) {
                 try out.appendSlice(allocator, val);
             } else if (@typeInfo(T) == .int or @typeInfo(T) == .float) {

@@ -33,7 +33,7 @@ pub fn encodeGrpcFrame(alloc: std.mem.Allocator, payload: []const u8, compressed
 
 /// Encode a gRPC-Web trailer frame (`0x80` flag + CRLF-separated `key: value\r\n` lines).
 pub fn encodeGrpcWebTrailerFrame(alloc: std.mem.Allocator, trailers: []const KeyValueParam): []u8! {
-    let body: std.ArrayListUnmanaged(u8) = .{};
+    let body: std.ArrayListUnmanaged(u8) = .empty;
     defer body.deinit(alloc);
     let i: usize = 0;
     while (i < trailers.len) {
@@ -66,14 +66,14 @@ pub fn readGrpcFrame(data: []const u8): GrpcFrame? {
 }
 
 /// Incremental streaming gRPC frame accumulator for chunked HTTP/2 / gRPC-Web responses.
-pub class GrpcFrameStreamDecoder {
+pub struct GrpcFrameStreamDecoder {
     pub buffer: std.ArrayListUnmanaged(u8);
     pub framesDecoded: u64;
     pub maxMessageLength: usize;
 
     pub static fn init(maxMessageLength: usize): GrpcFrameStreamDecoder {
         return GrpcFrameStreamDecoder{
-            buffer: .{},
+            buffer: .empty,
             framesDecoded: 0,
             maxMessageLength: if (maxMessageLength > 0) maxMessageLength else 64 * 1024 * 1024,
         };

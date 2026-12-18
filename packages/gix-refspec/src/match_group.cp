@@ -1,5 +1,5 @@
 // Refspec `MatchGroup`, `Matcher`, `Needle`, `Mapping`, and outcome validation.
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     ByteBuf,
     Operation,
@@ -47,7 +47,7 @@ pub enum SourceKind {
 /// The source (or left-hand) side of a mapping (`gix_refspec::match_group::SourceRef`).
 pub struct SourceRef {
     pub kind: SourceKind;
-    pub value: Vec<u8>;
+    pub value: CpVec<u8>;
 
     pub static fn fullName(name: []const u8): SourceRef {
         return SourceRef {
@@ -88,7 +88,7 @@ pub struct Mapping {
     pub item_index: usize?;
     pub lhs: SourceRef;
     pub has_rhs: bool;
-    pub rhs: Vec<u8>;
+    pub rhs: CpVec<u8>;
     pub spec_index: usize;
 
     pub fn rhsSlice(): ([]const u8)? {
@@ -149,8 +149,8 @@ pub struct Needle {
         return Needle { kind: NeedleKind.FullName, name: v, asterisk_pos: 0 };
     }
 
-    pub fn toBStringReplace(has_capture: bool, captured: []const u8): Vec<u8> {
-        let out: Vec<u8> = Vec.new();
+    pub fn toBStringReplace(has_capture: bool, captured: []const u8): CpVec<u8> {
+        let out: CpVec<u8> = CpVec<u8>.new();
         if (_.kind == NeedleKind.FullName) {
             appendBytes(&out, _.name);
         } else if (_.kind == NeedleKind.PartialName) {
@@ -170,7 +170,7 @@ pub struct Needle {
         return out;
     }
 
-    pub fn toBString(): Vec<u8> {
+    pub fn toBString(): CpVec<u8> {
         return _.toBStringReplace(false, "");
     }
 }
@@ -224,7 +224,7 @@ fn matchNeedle(n: Needle, item: Item): NeedleMatch {
 pub struct MatchStep {
     pub matched: bool;
     pub has_mapped: bool;
-    pub mapped: Vec<u8>;
+    pub mapped: CpVec<u8>;
 
     pub fn deinit(*_) {
         _.mapped.deinit();
@@ -232,10 +232,10 @@ pub struct MatchStep {
 }
 
 fn matchPair(hasFrom: bool, fromNeedle: Needle, hasTo: bool, toNeedle: Needle, item: Item): MatchStep {
-    if (!hasFrom) return MatchStep { matched: false, has_mapped: false, mapped: Vec.new() };
+    if (!hasFrom) return MatchStep { matched: false, has_mapped: false, mapped: .{} };
     const m = matchNeedle(fromNeedle, item);
-    if (!m.matched) return MatchStep { matched: false, has_mapped: false, mapped: Vec.new() };
-    if (!hasTo) return MatchStep { matched: true, has_mapped: false, mapped: Vec.new() };
+    if (!m.matched) return MatchStep { matched: false, has_mapped: false, mapped: .{} };
+    if (!hasTo) return MatchStep { matched: true, has_mapped: false, mapped: .{} };
     const captured = if (m.has_glob) item.full_ref_name[m.glob_start..m.glob_end] else "";
     return MatchStep {
         matched: true,
@@ -311,9 +311,9 @@ pub struct Matcher {
 
 /// Validation issue: multiple distinct sources try to write the same destination ref.
 pub struct ConflictIssue {
-    pub destination_full_ref_name: Vec<u8>;
-    pub sources: Vec<SourceRef>;
-    pub specs: Vec<ByteBuf>;
+    pub destination_full_ref_name: CpVec<u8>;
+    pub sources: CpVec<SourceRef>;
+    pub specs: CpVec<ByteBuf>;
 
     pub fn deinit(*_) {
         _.destination_full_ref_name.deinit();
@@ -338,7 +338,7 @@ pub struct ConflictIssue {
 
 /// Fix applied during validation: a mapping with a partial destination was removed.
 pub struct ValidationFix {
-    pub name: Vec<u8>;
+    pub name: CpVec<u8>;
     pub spec: RefSpec;
 
     pub fn deinit(*_) {
@@ -349,7 +349,7 @@ pub struct ValidationFix {
 
 /// Error returned when `MatchOutcome.validated()` discovers conflicts.
 pub struct ValidationError {
-    pub issues: Vec<ConflictIssue>;
+    pub issues: CpVec<ConflictIssue>;
 
     pub fn deinit(*_) {
         let sl = _.issues.asSlice();
@@ -366,8 +366,8 @@ pub struct ValidationError {
 /// Result of `MatchOutcome.validated()`.
 pub struct ValidationResult {
     pub ok: bool;
-    pub mappings: Vec<Mapping>;
-    pub fixes: Vec<ValidationFix>;
+    pub mappings: CpVec<Mapping>;
+    pub fixes: CpVec<ValidationFix>;
     pub err: ValidationError;
 
     pub fn isOk(): bool { return _.ok; }
@@ -397,14 +397,14 @@ pub struct ValidationResult {
 
 /// Outcome of `MatchGroup.matchLhs` or `MatchGroup.matchRhs`.
 pub struct MatchOutcome {
-    pub specs: Vec<RefSpecRef>;
-    pub mappings: Vec<Mapping>;
+    pub specs: CpVec<RefSpecRef>;
+    pub mappings: CpVec<Mapping>;
 
     pub fn validated(): ValidationResult {
         const mapSlice = _.mappings.asSlice();
         const specSlice = _.specs.asSlice();
 
-        let uniqueDsts: Vec<[]const u8> = Vec.new();
+        let uniqueDsts: CpVec<[]const u8> = CpVec<[]const u8>.new();
         defer uniqueDsts.deinit();
 
         for (m of mapSlice) {
@@ -421,10 +421,10 @@ pub struct MatchOutcome {
             }
         }
 
-        let issues: Vec<ConflictIssue> = Vec.new();
+        let issues: CpVec<ConflictIssue> = CpVec<ConflictIssue>.new();
         for (dst of uniqueDsts.asSlice()) {
-            let sources: Vec<SourceRef> = Vec.new();
-            let specStrs: Vec<ByteBuf> = Vec.new();
+            let sources: CpVec<SourceRef> = CpVec<SourceRef>.new();
+            let specStrs: CpVec<ByteBuf> = CpVec<ByteBuf>.new();
 
             for (m of mapSlice) {
                 if (m.has_rhs && bytesEq(m.rhs.asSlice(), dst)) {
@@ -471,14 +471,14 @@ pub struct MatchOutcome {
         if (issues.asSlice().len > 0) {
             return ValidationResult {
                 ok: false,
-                mappings: Vec.new(),
-                fixes: Vec.new(),
+                mappings: .{},
+                fixes: .{},
                 err: ValidationError { issues: issues },
             };
         }
 
-        let kept: Vec<Mapping> = Vec.new();
-        let fixes: Vec<ValidationFix> = Vec.new();
+        let kept: CpVec<Mapping> = CpVec<Mapping>.new();
+        let fixes: CpVec<ValidationFix> = CpVec<ValidationFix>.new();
         for (m of mapSlice) {
             if (m.has_rhs) {
                 const dst = m.rhs.asSlice();
@@ -526,7 +526,7 @@ fn freeMappingVal(m: Mapping) {
     mut_m.deinit();
 }
 
-fn pushUniqueMapping(out: *Vec<Mapping>, candidate: Mapping) {
+fn pushUniqueMapping(out: *CpVec<Mapping>, candidate: Mapping) {
     for (existing of out.asSlice()) {
         if (existing.sameEndpoints(candidate)) {
             freeMappingVal(candidate);
@@ -536,8 +536,8 @@ fn pushUniqueMapping(out: *Vec<Mapping>, candidate: Mapping) {
     out.push(candidate);
 }
 
-fn applyNegations(out: *Vec<Mapping>, specSlice: []const RefSpecRef, matcherSlice: []const Matcher, checkActive: bool): Vec<Mapping> {
-    let finalMappings: Vec<Mapping> = Vec.new();
+fn applyNegations(out: *CpVec<Mapping>, specSlice: []const RefSpecRef, matcherSlice: []const Matcher, checkActive: bool): CpVec<Mapping> {
+    let finalMappings: CpVec<Mapping> = CpVec<Mapping>.new();
     const curSlice = out.asSlice();
     let mIdx: usize = 0;
     while (mIdx < curSlice.len) {
@@ -568,22 +568,22 @@ fn applyNegations(out: *Vec<Mapping>, specSlice: []const RefSpecRef, matcherSlic
     return finalMappings;
 }
 
-fn cloneSpecs(specSlice: []const RefSpecRef): Vec<RefSpecRef> {
-    let copy: Vec<RefSpecRef> = Vec.new();
+fn cloneSpecs(specSlice: []const RefSpecRef): CpVec<RefSpecRef> {
+    let copy: CpVec<RefSpecRef> = CpVec<RefSpecRef>.new();
     for (s of specSlice) copy.push(s);
     return copy;
 }
 
 /// Match a list of refspecs in order while handling negation, conflicts, and one-to-many mappings.
 pub struct MatchGroup {
-    pub specs: Vec<RefSpecRef>;
+    pub specs: CpVec<RefSpecRef>;
 
     pub static fn empty(): MatchGroup {
-        return MatchGroup { specs: Vec.new() };
+        return MatchGroup { specs: .{} };
     }
 
     pub static fn fromFetchSpecs(inputSpecs: []const RefSpecRef): MatchGroup {
-        let specs: Vec<RefSpecRef> = Vec.new();
+        let specs: CpVec<RefSpecRef> = CpVec<RefSpecRef>.new();
         for (s of inputSpecs) {
             if (s.op == Operation.Fetch) specs.push(s);
         }
@@ -595,7 +595,7 @@ pub struct MatchGroup {
     }
 
     pub static fn fromPushSpecs(inputSpecs: []const RefSpecRef): MatchGroup {
-        let specs: Vec<RefSpecRef> = Vec.new();
+        let specs: CpVec<RefSpecRef> = CpVec<RefSpecRef>.new();
         for (s of inputSpecs) {
             if (s.op == Operation.Push) specs.push(s);
         }
@@ -608,15 +608,15 @@ pub struct MatchGroup {
 
     pub fn matchLhs(items: []const Item): MatchOutcome {
         const specSlice = _.specs.asSlice();
-        let out: Vec<Mapping> = Vec.new();
-        let matchers: Vec<Matcher> = Vec.new();
+        let out: CpVec<Mapping> = CpVec<Mapping>.new();
+        let matchers: CpVec<Matcher> = CpVec<Matcher>.new();
         defer matchers.deinit();
 
         let idx: usize = 0;
         while (idx < specSlice.len) {
             let m = Matcher.fromSpec(specSlice[idx]);
             if (m.has_lhs && m.lhs.kind == NeedleKind.Object) {
-                const rhsVec = if (m.has_rhs) m.rhs.toBString() else Vec.new();
+                const rhsVec = if (m.has_rhs) m.rhs.toBString() else CpVec<u8>.new();
                 pushUniqueMapping(&out, Mapping {
                     item_index: null,
                     lhs: SourceRef.objectId(m.lhs.name),
@@ -672,8 +672,8 @@ pub struct MatchGroup {
 
     pub fn matchRhs(items: []const Item): MatchOutcome {
         const specSlice = _.specs.asSlice();
-        let out: Vec<Mapping> = Vec.new();
-        let matchers: Vec<Matcher> = Vec.new();
+        let out: CpVec<Mapping> = CpVec<Mapping>.new();
+        let matchers: CpVec<Matcher> = CpVec<Matcher>.new();
         defer matchers.deinit();
 
         for (sp of specSlice) matchers.push(Matcher.forReverseMapping(sp));

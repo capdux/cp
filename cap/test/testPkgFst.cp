@@ -78,7 +78,7 @@ test("fst: Map build, get, getKey inverse lookup, and prefix/subsequence/Levensh
     expect(std.mem.eql(u8, inv, "bandana")).toBe(true);
 
     // Prefix search ("band") -> band, bandana
-    let ps = try map.search(Automaton.startsWith("band")).intoStream(alloc);
+    let ps = try map.search(Automaton.withPrefix("band")).intoStream(alloc);
     defer ps.deinit();
     const p1 = (try ps.next()).?;
     expect(std.mem.eql(u8, p1.key, "band") && p1.value == 3).toBe(true);

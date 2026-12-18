@@ -44,7 +44,7 @@ pub enum LockBackend {
 pub fn activeBackend(): LockBackend {
     const tag = @import("builtin").os.tag;
     if (tag == .windows) return .WindowsLockFileEx;
-    if (tag == .solaris || tag == .illumos) return .UnixFcntl;
+    if (tag == .illumos) return .UnixFcntl;
     if (tag == .linux || tag == .macos || tag == .freebsd || tag == .openbsd || tag == .netbsd || tag == .dragonfly) {
         return .UnixFlock;
     }
@@ -236,12 +236,12 @@ pub fn SysRwLock(comptime T: type): type {
             return extractRawFd(T, _.inner);
         }
 
-        pub fn read(): LockError!SysReadGuard(T) {
+        pub fn read(*_): LockError!SysReadGuard(T) {
             try compatibleUnixLock(_.rawFd(), .LockShared);
             return SysReadGuard(T).init(_);
         }
 
-        pub fn tryRead(): LockError!SysReadGuard(T) {
+        pub fn tryRead(*_): LockError!SysReadGuard(T) {
             try compatibleUnixLock(_.rawFd(), .NonBlockingLockShared);
             return SysReadGuard(T).init(_);
         }

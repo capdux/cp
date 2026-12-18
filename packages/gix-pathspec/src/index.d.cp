@@ -32,7 +32,7 @@ export class Defaults {
     fn eql(other: Defaults): bool;
 }
 
-export union AttrState {
+export union(enum) AttrState {
     Set: void,
     Unset: void,
     Unspecified: void,

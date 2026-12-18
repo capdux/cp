@@ -248,7 +248,7 @@ pub fn tintColorTowards(color: Color32, target: Color32): Color32 {
         g /= 2;
         b /= 2;
     } else if (a < 170) {
-        const div: u8 = @intCast((2 * 255) / @as(i32, a));
+        const div: u8 = @intCast((2 * 255) / @as(u32, a));
         r = r / 2 + target.r() / div;
         g = g / 2 + target.g() / div;
         b = b / 2 + target.b() / div;

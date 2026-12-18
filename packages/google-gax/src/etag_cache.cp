@@ -43,7 +43,7 @@ pub struct CachedEtagEntry {
 }
 
 /// Bounded LRU-evicting HTTP ETag response cache for Google REST fallback calls.
-pub class EtagResponseCache {
+pub struct EtagResponseCache {
     pub entries: std.ArrayListUnmanaged(CachedEtagEntry);
     pub maxEntries: usize;
     pub totalHits: u64;
@@ -52,7 +52,7 @@ pub class EtagResponseCache {
 
     pub static fn init(maxEntries: usize): EtagResponseCache {
         return EtagResponseCache{
-            entries: .{},
+            entries: .empty,
             maxEntries: if (maxEntries > 0) maxEntries else 128,
             totalHits: 0,
             totalMisses: 0,

@@ -127,13 +127,13 @@ export struct Parent {
 }
 
 /// Result of parsing or opening a single `File`.
-export union FileResult {
+export union(enum) FileResult {
     ok: File,
     err: CommitGraphError,
 }
 
 /// Result of checking a commit count against `MAX_COMMITS`.
-export union CommitCountResult {
+export union(enum) CommitCountResult {
     ok: u32,
     err: CommitGraphError,
 }

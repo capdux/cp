@@ -2,8 +2,8 @@
 // Ported 1:1 from `gix-discover/src/path.rs`.
 
 const std = @import("std");
+import { fstat, FD } from "cap:sys";
 import { fileName, parentDir, isAbsolute } from "gix-path";
-import { joinPath } from "gix-fs";
 import {
     DOT_GIT_DIR,
     MODULES,
@@ -13,6 +13,22 @@ import {
     trimAsciiEnd,
     parseGitdir,
 } from "./parse.cp";
+
+export fn joinPath(alloc: std.mem.Allocator, base: []const u8, child: []const u8): ([]u8)? {
+    if (base.len == 0) return alloc.dupe(u8, child) catch null;
+    if (child.len == 0) return alloc.dupe(u8, base) catch null;
+    const has_sep = base[base.len - 1] == '/' || base[base.len - 1] == '\\';
+    const total = base.len + child.len + (if (has_sep) @as(usize, 0) else @as(usize, 1));
+    let buf = alloc.alloc(u8, total) catch return null;
+    @memcpy(buf[0..base.len], base);
+    let pos = base.len;
+    if (!has_sep) {
+        buf[pos] = '/';
+        pos += 1;
+    }
+    @memcpy(buf[pos..total], child);
+    return buf;
+}
 
 /// The kind of repository inferred exclusively from its `git_dir` path components.
 /// Mirrors `gix_discover::path::RepositoryKind`.
@@ -26,7 +42,7 @@ export enum RepositoryKind {
 }
 
 /// Optional path-reading result distinguishing missing file (`missing`) from error (`err`).
-export union OptionalPathResult {
+export union(enum) OptionalPathResult {
     found: []u8,
     missing: void,
     err: DiscoverError,
@@ -34,16 +50,20 @@ export union OptionalPathResult {
 
 /// Read a regular file with a 64 KiB safety cap.
 export fn readRegularFileWithLimit(alloc: std.mem.Allocator, path_str: []const u8): PathBufResult {
-    const fd = std.posix.open(path_str, .{ .ACCMODE = .RDONLY }, 0) catch |e| {
-        if (e == error.FileNotFound || e == error.NotDir) {
+    const zpath = alloc.dupeSentinel(u8, path_str, 0) catch return PathBufResult { err: DiscoverError.OutOfMemory };
+    defer alloc.free(zpath);
+    const fd = std.c.open(zpath.ptr, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
+    if (fd < 0) {
+        const e = std.posix.errno(fd);
+        if (e == .NOENT || e == .NOTDIR) {
             return PathBufResult { err: DiscoverError.NotFound };
         }
         return PathBufResult { err: DiscoverError.IoError };
-    };
-    defer std.posix.close(fd);
+    }
+    defer * = std.c.close(fd);
 
-    const st = std.posix.fstat(fd) catch return PathBufResult { err: DiscoverError.IoError };
-    if (st.size < 0 || @as(usize, @intCast(st.size)) > MAX_GITFILE_SIZE) {
+    const st = fstat(FD { raw: fd }) catch return PathBufResult { err: DiscoverError.IoError };
+    if (st.size > MAX_GITFILE_SIZE) {
         return PathBufResult { err: DiscoverError.FileTooLarge };
     }
 
@@ -52,7 +72,9 @@ export fn readRegularFileWithLimit(alloc: std.mem.Allocator, path_str: []const u
 
     let buf: [4096]u8 = undefined;
     while (true) {
-        const n = std.posix.read(fd, &buf) catch return PathBufResult { err: DiscoverError.IoError };
+        const n_raw = std.c.read(fd, &buf, buf.len);
+        if (n_raw < 0) return PathBufResult { err: DiscoverError.IoError };
+        const n: usize = @intCast(n_raw);
         if (n == 0) break;
         if (out.items.len + n > MAX_GITFILE_SIZE) {
             out.deinit(alloc);

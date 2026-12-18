@@ -1,7 +1,7 @@
 // packages/generator/src/stack.cp — Stack allocation, guard pages, overflow protection, and usage tracking
 // Ported 1:1 from crates.io/generator@0.8.13 (src/stack/mod.rs, unix.rs, windows.rs, overflow_*.rs, windows_bindings.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Default OS page size in bytes (4 KiB standard page).
 pub const DEFAULT_PAGE_SIZE: usize = 4096;
@@ -326,7 +326,7 @@ pub const SIGBUS: i32 = 7;
 
 /// Low-level OS stack backing buffer with guard metadata and sentinel tracking.
 pub struct SysStack {
-    pub words: Vec<usize>;
+    pub words: CpVec<usize>;
     pub region: VirtualMemoryRegion;
     pub requested_words: usize;
     pub exact_tracking: bool;
@@ -341,7 +341,7 @@ pub struct SysStack {
         const actual_words = bytes / WORD_SIZE;
         let region = VirtualMemoryRegion.create(bytes, pageSize(), StackPlatform.UnixMmap);
 
-        let buf = Vec<usize>.withCapacity(actual_words);
+        let buf = CpVec<usize>.withCapacity(actual_words);
         let i: usize = 0;
         while (i < actual_words) {
             if (exact || i < SAMPLE_SENTINEL_WORDS) {
@@ -623,7 +623,7 @@ pub struct StackFuncMeta {
 
 /// Pool of reusable stacks to avoid repeated OS mmap/VirtualAlloc overhead.
 pub struct StackPool {
-    pub cached: Vec<Stack>;
+    pub cached: CpVec<Stack>;
     pub max_cached: usize;
     pub default_words: usize;
     pub hits: usize;
@@ -631,7 +631,7 @@ pub struct StackPool {
 
     pub static fn new(max_cached: usize, default_words: usize): StackPool {
         return StackPool {
-            cached: Vec<Stack>.new(),
+            cached: CpVec<Stack>.new(),
             max_cached: max_cached,
             default_words: if (default_words == 0) { DEFAULT_STACK_WORDS } else { default_words },
             hits: 0,

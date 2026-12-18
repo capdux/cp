@@ -3,7 +3,7 @@ import { strEq } from "cap:ascii";
 
 /// Splits a namespaced event name by a (possibly multi-byte) delimiter.
 pub fn splitNamespace(alloc: std.mem.Allocator, event: []const u8, delimiter: []const u8): !std.ArrayListUnmanaged([]const u8) {
-    let segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer segs.deinit(alloc);
     if (delimiter.len == 0) {
         try segs.append(alloc, event);
@@ -18,7 +18,7 @@ pub fn splitNamespace(alloc: std.mem.Allocator, event: []const u8, delimiter: []
 
 /// Joins namespace segments using `delimiter`.
 pub fn joinNamespace(alloc: std.mem.Allocator, segs: []const []const u8, delimiter: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..segs.len) {
         if (i > 0) try out.appendSlice(alloc, delimiter);
@@ -47,8 +47,8 @@ fn appendUniqueIds(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u64), 
 /// Recursive node in the EventEmitter2 hierarchical wildcard listener tree.
 pub struct TreeNode {
     segment: []u8,
-    children: std.ArrayListUnmanaged(*TreeNode) = .{},
-    listeners: std.ArrayListUnmanaged(u64) = .{},
+    children: std.ArrayListUnmanaged(*TreeNode) = .empty,
+    listeners: std.ArrayListUnmanaged(u64) = .empty,
 
     pub static fn create(alloc: std.mem.Allocator, seg: []const u8): !*TreeNode {
         let node = try alloc.create(TreeNode);
@@ -56,8 +56,8 @@ pub struct TreeNode {
         const dup_seg = try alloc.dupe(u8, seg);
         node.* = TreeNode {
             segment: dup_seg,
-            children: .{},
-            listeners: .{},
+            children: .empty,
+            listeners: .empty,
         };
         return node;
     }
@@ -279,7 +279,7 @@ pub struct ListenerTree {
 
     /// Collects all active event name strings stored in the tree (mirrors `collectTreeEvents`).
     pub fn collectEvents(alloc: std.mem.Allocator, delimiter: []const u8, out: *std.ArrayListUnmanaged([]u8)): !void {
-        let path: std.ArrayListUnmanaged([]const u8) = .{};
+        let path: std.ArrayListUnmanaged([]const u8) = .empty;
         defer path.deinit(alloc);
         try _.collectNode(alloc, _.root, delimiter, &path, out, true);
     }

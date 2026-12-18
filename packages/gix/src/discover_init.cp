@@ -108,23 +108,34 @@ pub struct CreatedRepoPaths {
 }
 
 fn diPathExists(abs_path: []const u8) -> bool {
-    let ok = true;
-    std.fs.accessAbsolute(abs_path, .{}) catch { ok = false; };
-    return ok;
+    const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch return false;
+    defer std.heap.page_allocator.free(z);
+    return std.c.access(z.ptr, 0) == 0;
 }
 
 fn diDirExists(abs_path: []const u8) -> bool {
-    let d = std.fs.openDirAbsolute(abs_path, .{}) catch return false;
-    d.close();
+    const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch return false;
+    defer std.heap.page_allocator.free(z);
+    const d = std.c.opendir(z.ptr);
+    if (d == null) return false;
+    * = std.c.closedir(d.?);
     return true;
 }
 
 fn diDirIsEmpty(abs_path: []const u8) -> bool {
-    let d = std.fs.openDirAbsolute(abs_path, .{ iterate: true }) catch return true;
-    defer d.close();
-    let it = d.iterate();
-    const first = it.next() catch return false;
-    return first == null;
+    const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch return true;
+    defer std.heap.page_allocator.free(z);
+    const d = std.c.opendir(z.ptr);
+    if (d == null) return true;
+    defer * = std.c.closedir(d.?);
+    while (entry := std.c.readdir(d.?)) {
+        let name_len: usize = 0;
+        while (name_len < 256 && entry.name[name_len] != 0) name_len += 1;
+        const name = entry.name[0..name_len];
+        if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+        return false;
+    }
+    return true;
 }
 
 fn diMakePathRecursive(allocator: std.mem.Allocator, abs_path: []const u8) -> GixError {
@@ -135,22 +146,33 @@ fn diMakePathRecursive(allocator: std.mem.Allocator, abs_path: []const u8) -> Gi
             if (perr.isErr()) return perr;
         }
     }
-    std.fs.makeDirAbsolute(abs_path) catch {
-        if (!diDirExists(abs_path)) {
-            return GixError.withDetail(GixErrorKind.Io, "failed to create directory", abs_path);
-        }
-    };
+    const z = allocator.dupeSentinel(u8, abs_path, 0) catch return GixError.make(GixErrorKind.OutOfMemory, "oom");
+    defer allocator.free(z);
+    * = std.c.mkdir(z.ptr, @as(std.c.mode_t, 0o755));
+    if (!diDirExists(abs_path)) {
+        return GixError.withDetail(GixErrorKind.IoError, "failed to create directory", abs_path);
+    }
     return GixError.ok();
 }
 
 fn diWriteFile(abs_path: []const u8, data: []const u8) -> GixError {
-    let f = std.fs.createFileAbsolute(abs_path, .{ truncate: true }) catch {
-        return GixError.withDetail(GixErrorKind.Io, "failed to create file", abs_path);
+    const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch {
+        return GixError.withDetail(GixErrorKind.IoError, "failed to create file", abs_path);
     };
-    defer f.close();
-    f.writeAll(data) catch {
-        return GixError.withDetail(GixErrorKind.Io, "failed to write file", abs_path);
-    };
+    defer std.heap.page_allocator.free(z);
+    const fd = std.c.open(z.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o666));
+    if (fd < 0) {
+        return GixError.withDetail(GixErrorKind.IoError, "failed to create file", abs_path);
+    }
+    defer * = std.c.close(fd);
+    let written: usize = 0;
+    while (written < data.len) {
+        const n = std.c.write(fd, data.ptr + written, data.len - written);
+        if (n <= 0) {
+            return GixError.withDetail(GixErrorKind.IoError, "failed to write file", abs_path);
+        }
+        written += @as(usize, @intCast(n));
+    }
     return GixError.ok();
 }
 
@@ -164,7 +186,10 @@ pub fn probeFsCapabilities(allocator: std.mem.Allocator, dir_path: []const u8) -
 
     if (diWriteFile(probe_upper, "").isOk()) {
         caps.ignore_case = diPathExists(probe_lower);
-        std.fs.deleteFileAbsolute(probe_upper) catch {};
+        if (zu := allocator.dupeSentinel(u8, probe_upper, 0) catch null) {
+            * = std.c.unlink(zu.ptr);
+            allocator.free(zu);
+        }
     }
     return caps;
 }
@@ -330,7 +355,7 @@ pub fn initRepositoryOpts(
     }
     let paths = disk_res.paths orelse return InitRepoRes{
         repo: null,
-        err: GixError.make(GixErrorKind.Io, "failed to create repository paths"),
+        err: GixError.make(GixErrorKind.IoError, "failed to create repository paths"),
     };
     defer paths.deinit(allocator);
 

@@ -216,7 +216,7 @@ pub fn parseWwwAuthenticateHeaders(alloc: std.mem.Allocator, raw_headers: []cons
     let auth = AuthenticationRequired.init();
     let it = std.mem.splitScalar(u8, raw_headers, '\n');
     while (raw_line := it.next()) {
-        const line = std.mem.trimRight(u8, raw_line, "\r");
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
         if (colon := std.mem.indexOfScalar(u8, line, ':')) {
             const name = std.mem.trim(u8, line[0..colon], " \t");
             if (std.ascii.eqlIgnoreCase(name, "www-authenticate")) {
@@ -234,7 +234,7 @@ pub fn parseWwwAuthenticateHeaders(alloc: std.mem.Allocator, raw_headers: []cons
 pub fn findHeaderValue(raw_headers: []const u8, target_name: []const u8): ([]const u8)? {
     let it = std.mem.splitScalar(u8, raw_headers, '\n');
     while (raw_line := it.next()) {
-        const line = std.mem.trimRight(u8, raw_line, "\r");
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
         if (colon := std.mem.indexOfScalar(u8, line, ':')) {
             const name = std.mem.trim(u8, line[0..colon], " \t");
             if (std.ascii.eqlIgnoreCase(name, target_name)) {

@@ -14,7 +14,7 @@ pub struct BundleDescriptor {
 
 /// Compute a deterministic discriminator key from ordered field values (`computeBundleId` in `bundlingUtils.js`).
 pub fn computeBundleId(alloc: std.mem.Allocator, values: []const string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.append(alloc, '[');
     let i: usize = 0;
@@ -39,7 +39,7 @@ pub struct BundledItem {
 }
 
 /// Batch container accumulating elements up to threshold/limit (`Task` in `bundlingCalls/task.js`).
-pub class BundleTask {
+pub struct BundleTask {
     pub bundleId: string;
     pub items: std.ArrayListUnmanaged(BundledItem);
     pub totalElements: usize;
@@ -50,7 +50,7 @@ pub class BundleTask {
     pub static fn init(bundleId: string, nowMs: u64): BundleTask {
         return BundleTask{
             bundleId: bundleId,
-            items: .{},
+            items: .empty,
             totalElements: 0,
             totalBytes: 0,
             createdAtMs: nowMs,
@@ -112,7 +112,7 @@ pub class BundleTask {
 
     /// Split a flat array of subresponses back into per-caller slices matching item `elementCount`.
     pub fn splitSubresponses(alloc: std.mem.Allocator, allResponses: []const string): std.ArrayListUnmanaged([]const string)! {
-        let out: std.ArrayListUnmanaged([]const string) = .{};
+        let out: std.ArrayListUnmanaged([]const string) = .empty;
         errdefer out.deinit(alloc);
         let offset: usize = 0;
         let i: usize = 0;
@@ -140,7 +140,7 @@ pub enum ScheduleOutcome {
 }
 
 /// Multi-key bundling scheduler (`BundleExecutor` in `bundlingCalls/bundleExecutor.js`).
-pub class BundleExecutor {
+pub struct BundleExecutor {
     pub options: BundleOptions;
     pub tasks: std.ArrayListUnmanaged(BundleTask);
     pub flushedCount: u64;
@@ -149,7 +149,7 @@ pub class BundleExecutor {
     pub static fn init(opts: BundleOptions): BundleExecutor {
         return BundleExecutor{
             options: opts,
-            tasks: .{},
+            tasks: .empty,
             flushedCount: 0,
             nextReqId: 1,
         };

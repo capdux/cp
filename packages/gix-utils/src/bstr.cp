@@ -1,9 +1,9 @@
 // packages/gix-utils/src/bstr.cp — Byte-string conversion utilities (mirrors gix_utils::bstr)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
-/// Borrowed byte-string view bridging `string`, `[]const u8`, and `Vec<u8>`.
+/// Borrowed byte-string view bridging `string`, `[]const u8`, and `CpVec<u8>`.
 pub struct BStrView {
     pub bytes: []const u8 = "";
 
@@ -15,7 +15,7 @@ pub struct BStrView {
         return BStrView { bytes: s };
     }
 
-    pub static fn fromVec(v: *const Vec<u8>): BStrView {
+    pub static fn fromVec(v: *const CpVec<u8>): BStrView {
         return BStrView { bytes: v.asSlice() };
     }
 

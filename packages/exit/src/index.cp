@@ -25,17 +25,17 @@ pub struct ExitState {
     pub exited: bool = false,
 }
 
-pub fn exitWithStreams(exit_code: u8, streams: *[]ExitStream, state: *ExitState): bool {
+pub fn exitWithStreams(exit_code: u8, streams: []ExitStream, state: *ExitState): bool {
     state.exit_code = exit_code;
     state.drain_count = 0;
-    state.total_streams = streams.*.len;
+    state.total_streams = streams.len;
     state.exited = false;
-    for (i of 0..streams.*.len) {
-        if (streams.*[i].buffer_size == 0) { streams.*[i].drained = true; } else { streams.*[i].flush(); }
+    for (i of 0..streams.len) {
+        if (streams[i].buffer_size == 0) { streams[i].drained = true; } else { streams[i].flush(); }
         state.drain_count += 1;
-        streams.*[i].writable = false;
+        streams[i].writable = false;
     }
-    if (state.drain_count == streams.*.len) { state.exited = true; }
+    if (state.drain_count == streams.len) { state.exited = true; }
     return state.exited;
 }
 

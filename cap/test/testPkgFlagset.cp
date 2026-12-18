@@ -85,7 +85,7 @@ test("flagset: overlapping/implied flags validation (tryNew, newTruncated) and i
     expect(s.isEmpty()).toBe(true);
     let collected = drained.collect();
     defer collected.deinit();
-    expect(collected.len() == 2).toBe(true);
+    expect(collected.len == 2).toBe(true);
     expect(collected.asSlice()[0].bits == 0b0001).toBe(true);
     expect(collected.asSlice()[1].bits == 0b0010).toBe(true);
 
@@ -93,7 +93,7 @@ test("flagset: overlapping/implied flags validation (tryNew, newTruncated) and i
     let biter = FlagSet.newUnchecked(0b10101).iterBits();
     let bits_v = biter.collect();
     defer bits_v.deinit();
-    expect(bits_v.len() == 3).toBe(true);
+    expect(bits_v.len == 3).toBe(true);
     expect(bits_v.asSlice()[0] == 1).toBe(true);
     expect(bits_v.asSlice()[1] == 4).toBe(true);
     expect(bits_v.asSlice()[2] == 16).toBe(true);
@@ -101,7 +101,7 @@ test("flagset: overlapping/implied flags validation (tryNew, newTruncated) and i
     // formatDebug
     let dbg = FlagSet.newUnchecked(0b0101).formatDebug(schema);
     defer dbg.deinit();
-    expect(dbg.len() > 0).toBe(true);
+    expect(dbg.len > 0).toBe(true);
 });
 
 test("flagset: fixed-width FlagSet8, FlagSet16, FlagSet32, FlagSet64", () => {

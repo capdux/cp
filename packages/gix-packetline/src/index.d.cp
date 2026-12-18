@@ -26,7 +26,7 @@ export class TextRef {
     fn isEmpty(): bool;
 }
 
-export union BandRef {
+export union(enum) BandRef {
     Data: &[]u8,
     Progress: &[]u8,
     Error: &[]u8,
@@ -36,7 +36,7 @@ export union BandRef {
     fn eql(other: BandRef): bool;
 }
 
-export union PacketLineRef {
+export union(enum) PacketLineRef {
     Data: &[]u8,
     Flush: void,
     Delimiter: void,
@@ -57,7 +57,7 @@ export union PacketLineRef {
     fn tagName(): &[]u8;
 }
 
-export union PacketLineOwned {
+export union(enum) PacketLineOwned {
     Data: []u8,
     Flush: void,
     Delimiter: void,
@@ -67,7 +67,7 @@ export union PacketLineOwned {
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export union Stream {
+export union(enum) Stream {
     Complete: struct {
         line: PacketLineRef,
         bytes_consumed: usize,
@@ -79,7 +79,7 @@ export union Stream {
     fn isIncomplete(): bool;
 }
 
-export union PacketLineOrWantedSize {
+export union(enum) PacketLineOrWantedSize {
     Line: PacketLineRef,
     Wanted: u16,
 }

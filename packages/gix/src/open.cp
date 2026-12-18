@@ -3,7 +3,8 @@
 // Ported from `src/open/{mod,options,permissions,repository}.rs`, `src/discover.rs`, `src/create.rs`, and `src/init.rs`.
 
 const std = @import("std");
-import { exists as fsExists, isDirectory as fsIsDirectory } from "cap:fs";
+import { exists as fsExists } from "cap:fs";
+import { fsIsDirectory } from "./types.cp";
 import { fsMkdir, fsReadFileSync, fsWriteFileSync } from "./types.cp";
 import { Kind as HashKind } from "gix-hash";
 import { Trust, Permission } from "gix-sec";
@@ -212,6 +213,10 @@ pub struct OpenOptions {
         return opts;
     }
 
+    pub static fn defaults() -> OpenOptions {
+        return OpenOptions.default();
+    }
+
     pub fn withStrictConfig(strict: bool) -> OpenOptions {
         let out = _.*;
         out.strict_config = strict;
@@ -284,6 +289,10 @@ pub struct CreateOptions {
             destination_must_be_empty: false,
             open_options: OpenOptions.default(),
         };
+    }
+
+    pub static fn defaults() -> CreateOptions {
+        return CreateOptions.withWorktree();
     }
 
     pub fn withObjectHash(hash: HashKind) -> CreateOptions {
@@ -684,6 +693,10 @@ pub fn openOpts(allocator: std.mem.Allocator, path: []const u8, opts: OpenOption
 
 pub fn open(allocator: std.mem.Allocator, path: []const u8) -> RepoResult {
     return openOpts(allocator, path, OpenOptions.default());
+}
+
+pub fn openRepositoryWithOptions(allocator: std.mem.Allocator, path: []const u8, opts: OpenOptions) -> RepoResult {
+    return openOpts(allocator, path, opts);
 }
 
 pub fn openThreadSafeOpts(allocator: std.mem.Allocator, path: []const u8, opts: OpenOptions) -> ThreadSafeRepoResult {

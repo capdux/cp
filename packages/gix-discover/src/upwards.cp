@@ -2,6 +2,7 @@
 // Ported 1:1 from `gix-discover/src/upwards/mod.rs`, `types.rs`, and `util.rs`.
 
 const std = @import("std");
+import { stat } from "cap:sys";
 import { Trust } from "gix-sec";
 import {
     fileName,
@@ -13,9 +14,9 @@ import {
     realpathOpts,
     MAX_SYMLINKS,
 } from "gix-path";
-import { joinPath, currentDir } from "gix-fs";
+import { currentDir } from "gix-fs";
 import { DOT_GIT_DIR, DiscoverError } from "./parse.cp";
-import { joinOrAbs } from "./path.cp";
+import { joinPath, joinOrAbs } from "./path.cp";
 import {
     RepoKind,
     RepoPath,
@@ -27,7 +28,7 @@ import { isGitWithCwd, isGitWithMetadata } from "./is.cp";
 
 /// How discovery determines and validates repository trust.
 /// Mirrors `gix_discover::upwards::TrustPolicy`.
-export union TrustPolicy {
+export union(enum) TrustPolicy {
     required: Trust,
     assume: Trust,
 
@@ -69,7 +70,7 @@ export struct DiscoverOutcome {
 }
 
 /// Result of `upwards()` / `upwardsOpts()`.
-export union DiscoverResult {
+export union(enum) DiscoverResult {
     ok: DiscoverOutcome,
     err: DiscoverError,
 }
@@ -94,10 +95,10 @@ export fn parseCeilingDirs(alloc: std.mem.Allocator, raw: []const u8): std.Array
         if (!isAbsolute(entry)) continue;
 
         if (should_normalize) {
-            if (rp := realpath(alloc, entry)) {
-                let rp_mut = rp;
+            let rp_mut = realpath(alloc, entry);
+            if (rp_mut.isOk()) {
                 defer rp_mut.deinit();
-                const dup = alloc.dupe(u8, rp_mut.slice()) catch continue;
+                const dup = alloc.dupe(u8, rp_mut.asSlice()) catch continue;
                 out.append(alloc, dup) catch alloc.free(dup);
                 continue;
             }
@@ -173,9 +174,10 @@ export fn findCeilingHeight(
     }
     let eff_search: []const u8 = search_dir;
     if (!isAbsolute(search_dir)) {
-        let rp = realpathOpts(alloc, search_dir, cwd, MAX_SYMLINKS) orelse return null;
+        let rp = realpathOpts(alloc, search_dir, cwd, MAX_SYMLINKS);
+        if (!rp.isOk()) return null;
         defer rp.deinit();
-        const dup = alloc.dupe(u8, rp.slice()) catch return null;
+        const dup = alloc.dupe(u8, rp.asSlice()) catch return null;
         search_owned = dup;
         eff_search = dup;
     }
@@ -189,13 +191,13 @@ export fn findCeilingHeight(
         defer {
             if (p := eff_ceil_owned) alloc.free(p);
         }
-        let eff_ceil: []const u8 = norm1.slice();
+        let eff_ceil: []const u8 = norm1.asSlice();
         if (!isAbsolute(eff_ceil)) {
             const joined = joinPath(alloc, cwd, eff_ceil) orelse continue;
             defer alloc.free(joined);
             let norm2 = normalize(alloc, joined, cwd) orelse continue;
             defer norm2.deinit();
-            eff_ceil_owned = alloc.dupe(u8, norm2.slice()) catch continue;
+            eff_ceil_owned = alloc.dupe(u8, norm2.asSlice()) catch continue;
             eff_ceil = eff_ceil_owned.?;
         }
 
@@ -216,7 +218,7 @@ export fn findCeilingHeight(
 /// Return the Unix device ID (`st_dev`) for `path_str`.
 export fn deviceIdOfPath(path_str: []const u8): u64? {
     const eff = if (path_str.len == 0) "." else path_str;
-    const st = std.posix.stat(eff) catch return null;
+    const st = stat(eff) catch return null;
     return @as(u64, @intCast(st.dev));
 }
 
@@ -232,14 +234,15 @@ fn pathContainsParentDir(p: []const u8): bool {
 }
 
 fn resolvedForParentTraversal(alloc: std.mem.Allocator, directory: []const u8, cwd: []const u8): ([]u8)? {
-    let resolved_cow = realpathOpts(alloc, directory, cwd, MAX_SYMLINKS) orelse return null;
+    let resolved_cow = realpathOpts(alloc, directory, cwd, MAX_SYMLINKS);
+    if (!resolved_cow.isOk()) return null;
     defer resolved_cow.deinit();
-    const resolved = resolved_cow.slice();
+    const resolved = resolved_cow.asSlice();
     const abs = joinOrAbs(alloc, cwd, directory) orelse return null;
     defer alloc.free(abs);
     let cleaned = normalizeAndClean(alloc, abs, cwd) orelse return null;
     defer cleaned.deinit();
-    if (std.mem.eql(u8, cleaned.slice(), resolved)) return null;
+    if (std.mem.eql(u8, cleaned.asSlice(), resolved)) return null;
     return alloc.dupe(u8, resolved) catch null;
 }
 
@@ -270,7 +273,7 @@ export fn upwardsOptsWithTrust(
     trust_ctx: *anyopaque,
     trust_fn: TrustFromPathFn,
 ): DiscoverResult {
-    let owned_cwd: ([]u8)? = null;
+    let owned_cwd: ([]const u8)? = null;
     defer {
         if (c := owned_cwd) alloc.free(c);
     }
@@ -285,13 +288,13 @@ export fn upwardsOptsWithTrust(
 
     let logical_cow = normalize(alloc, directory, cwd) orelse return DiscoverResult { err: DiscoverError.PathEscapesRoot };
     defer logical_cow.deinit();
-    const logical = alloc.dupe(u8, logical_cow.slice()) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+    const logical = alloc.dupe(u8, logical_cow.asSlice()) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
     defer alloc.free(logical);
 
     const dir_to_access = joinOrAbs(alloc, cwd, directory) orelse return DiscoverResult { err: DiscoverError.OutOfMemory };
     defer alloc.free(dir_to_access);
 
-    const start_st = std.posix.stat(dir_to_access) catch return DiscoverResult { err: DiscoverError.NotFound };
+    const start_st = stat(dir_to_access) catch return DiscoverResult { err: DiscoverError.NotFound };
     if ((start_st.mode & std.posix.S.IFMT) != std.posix.S.IFDIR) {
         return DiscoverResult { err: DiscoverError.NotADirectory };
     }
@@ -463,7 +466,7 @@ export fn upwardsOptsWithTrust(
             }
             let norm = normalize(alloc, current, cwd) orelse return DiscoverResult { err: DiscoverError.PathEscapesRoot };
             defer norm.deinit();
-            const next_cur = alloc.dupe(u8, norm.slice()) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+            const next_cur = alloc.dupe(u8, norm.asSlice()) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
             alloc.free(current);
             current = next_cur;
         }

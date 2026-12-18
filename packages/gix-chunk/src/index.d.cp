@@ -38,22 +38,22 @@ export class Entry {
 }
 
 export fn sizeForEntries(num_entries: usize): usize;
-export union IndexResult {
+export union(enum) IndexResult {
     ok: Index,
     err: ChunkError,
 }
 
-export union OffsetRangeResult {
+export union(enum) OffsetRangeResult {
     ok: OffsetRange,
     err: ChunkError,
 }
 
-export union UsizeRangeResult {
+export union(enum) UsizeRangeResult {
     ok: UsizeRange,
     err: ChunkError,
 }
 
-export union DataSliceResult {
+export union(enum) DataSliceResult {
     ok: &[]u8,
     err: ChunkError,
 }

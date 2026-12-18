@@ -77,14 +77,14 @@ pub fn buildPadding(alloc: std.mem.Allocator, meta: BlockHashMeta, total_bytes: 
 /// Stateful pending-block accumulator matching `BlockHash` framing semantics.
 pub const BlockHashAccumulator = struct {
     pub meta: BlockHashMeta,
-    pub pending: [128]u8 = [0; 128],
+    pub pending: [128]u8 = std.mem.zeroes([128]u8),
     pub pending_len: usize = 0,
     pub total_bytes: u64 = 0,
 
     pub static fn init(meta: BlockHashMeta): BlockHashAccumulator {
         return BlockHashAccumulator {
             meta: meta,
-            pending: [0; 128],
+            pending: std.mem.zeroes([128]u8),
             pending_len: 0,
             total_bytes: 0,
         };

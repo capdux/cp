@@ -71,10 +71,14 @@ test("fax: Group 3 decode mixed line and fill bits before EOL", () => {
     let bits = std.ArrayList(u8).empty;
     defer bits.deinit(alloc);
     try bits.appendSlice(alloc, &eol);
-    try bits.appendSlice(alloc, &[4]u8{ 1, 0, 1, 1 });
-    try bits.appendSlice(alloc, &[3]u8{ 0, 1, 1 });
-    try bits.appendSlice(alloc, &[5]u8{ 1, 0, 0, 1, 1 });
-    try bits.appendSlice(alloc, &[3]u8{ 0, 0, 0 }); // 3 fill bits
+    const b_w4: [4]u8 = [1, 0, 1, 1];
+    const b_b4: [3]u8 = [0, 1, 1];
+    const b_w8: [5]u8 = [1, 0, 0, 1, 1];
+    const b_fill: [3]u8 = [0, 0, 0];
+    try bits.appendSlice(alloc, &b_w4);
+    try bits.appendSlice(alloc, &b_b4);
+    try bits.appendSlice(alloc, &b_w8);
+    try bits.appendSlice(alloc, &b_fill); // 3 fill bits
     try bits.appendSlice(alloc, &eol);
     for (k of 0..5) {
         * = k;

@@ -18,7 +18,7 @@ pub enum AuditLogType {
 /// `google.iam.v1.AuditLogConfig` entry.
 pub struct AuditLogConfig {
     pub logType: AuditLogType = AuditLogType.AdminRead;
-    pub exemptedMembers: std.ArrayListUnmanaged(string) = .{},
+    pub exemptedMembers: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.exemptedMembers.deinit(alloc);
@@ -59,16 +59,16 @@ pub struct ResourcePolicyRecord {
 }
 
 /// Full in-memory `google.iam.v1.IAMPolicy` manager (`src/iamService.js`).
-pub class IamPolicyManager {
+pub struct IamPolicyManager {
     pub records: std.ArrayListUnmanaged(ResourcePolicyRecord);
     pub rolePerms: std.ArrayListUnmanaged(RolePermissionDef);
     pub auditConfigs: std.ArrayListUnmanaged(AuditLogConfig);
 
     pub static fn init(): IamPolicyManager {
         return IamPolicyManager{
-            records: .{},
-            rolePerms: .{},
-            auditConfigs: .{},
+            records: .empty,
+            rolePerms: .empty,
+            auditConfigs: .empty,
         };
     }
 
@@ -152,7 +152,7 @@ pub class IamPolicyManager {
         member: string,
         requested: []const string,
     ): std.ArrayListUnmanaged(string)! {
-        let granted: std.ArrayListUnmanaged(string) = .{};
+        let granted: std.ArrayListUnmanaged(string) = .empty;
         errdefer granted.deinit(alloc);
 
         const idx = _.findRecordIndex(resource) orelse return granted;

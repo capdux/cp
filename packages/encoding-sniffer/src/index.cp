@@ -118,11 +118,11 @@ pub const Chars = struct {
 /// Byte sequences used while sniffing and parsing metadata.
 /// Mirrors `STRINGS` from `encoding-sniffer@1.0.2`.
 pub const STRINGS = struct {
-    pub const UTF8_BOM: [3]u8 = [0xef, 0xbb, 0xbf];
-    pub const UTF16LE_BOM: [2]u8 = [0xff, 0xfe];
-    pub const UTF16BE_BOM: [2]u8 = [0xfe, 0xff];
-    pub const UTF16LE_XML_PREFIX: [6]u8 = [0x3c, 0x00, 0x3f, 0x00, 0x78, 0x00];
-    pub const UTF16BE_XML_PREFIX: [6]u8 = [0x00, 0x3c, 0x00, 0x3f, 0x00, 0x78];
+    pub const UTF8_BOM: [3]u8 = [3]u8{ 0xef, 0xbb, 0xbf };
+    pub const UTF16LE_BOM: [2]u8 = [2]u8{ 0xff, 0xfe };
+    pub const UTF16BE_BOM: [2]u8 = [2]u8{ 0xfe, 0xff };
+    pub const UTF16LE_XML_PREFIX: [6]u8 = [6]u8{ 0x3c, 0x00, 0x3f, 0x00, 0x78, 0x00 };
+    pub const UTF16BE_XML_PREFIX: [6]u8 = [6]u8{ 0x00, 0x3c, 0x00, 0x3f, 0x00, 0x78 };
     pub const XML_DECLARATION: []const u8 = "<?xml";
     pub const ENCODING: []const u8 = "encoding";
     pub const META: []const u8 = "meta";
@@ -546,11 +546,14 @@ pub struct Sniffer {
     }
 
     fn stateBegin(*_, c: u8) {
-        if (c == STRINGS.UTF16BE_BOM[0]) {
+        const bom16be = STRINGS.UTF16BE_BOM;
+        const bom16le = STRINGS.UTF16LE_BOM;
+        const bom8 = STRINGS.UTF8_BOM;
+        if (c == bom16be[0]) {
             _.state = .BOM16BE;
-        } else if (c == STRINGS.UTF16LE_BOM[0]) {
+        } else if (c == bom16le[0]) {
             _.state = .BOM16LE;
-        } else if (c == STRINGS.UTF8_BOM[0]) {
+        } else if (c == bom8[0]) {
             _.section_index = 1;
             _.state = .BOM8;
         } else if (c == Chars.NIL) {
@@ -599,7 +602,8 @@ pub struct Sniffer {
     }
 
     fn stateBOM16LE(*_, c: u8) {
-        if (c == STRINGS.UTF16LE_BOM[1]) {
+        const bom16le = STRINGS.UTF16LE_BOM;
+        if (c == bom16le[1]) {
             _.setResult("utf-16le", .BOM);
         } else {
             _.state = .BeforeTag;
@@ -608,7 +612,8 @@ pub struct Sniffer {
     }
 
     fn stateBOM16BE(*_, c: u8) {
-        if (c == STRINGS.UTF16BE_BOM[1]) {
+        const bom16be = STRINGS.UTF16BE_BOM;
+        if (c == bom16be[1]) {
             _.setResult("utf-16be", .BOM);
         } else {
             _.state = .BeforeTag;
@@ -631,7 +636,8 @@ pub struct Sniffer {
 
     fn stateBeforeTagName(*_, c: u8) {
         if (isAsciiAlpha(c)) {
-            if ((c | 0x20) == STRINGS.META[0]) {
+            const s_meta = STRINGS.META;
+            if ((c | 0x20) == s_meta[0]) {
                 _.section_index = 1;
                 _.state = .TagNameMeta;
             } else {
@@ -725,12 +731,14 @@ pub struct Sniffer {
 
         if (_.in_meta_tag) {
             const lower = c | 0x20;
-            if (lower == STRINGS.HTTP_EQUIV[0]) {
+            const s_http_equiv = STRINGS.HTTP_EQUIV;
+            if (lower == s_http_equiv[0]) {
                 _.section_index = 1;
                 _.state = .MetaAttribHttpEquiv;
                 return;
             }
-            if (lower == STRINGS.CHARSET[0]) {
+            const s_charset = STRINGS.CHARSET;
+            if (lower == s_charset[0]) {
                 _.section_index = 1;
                 _.state = .MetaAttribC;
                 return;
@@ -758,10 +766,12 @@ pub struct Sniffer {
 
     fn stateMetaAttribC(*_, c: u8) {
         const lower = c | 0x20;
-        if (lower == STRINGS.CHARSET[1]) {
+        const s_charset = STRINGS.CHARSET;
+        const s_content = STRINGS.CONTENT;
+        if (lower == s_charset[1]) {
             _.section_index = 2;
             _.state = .MetaAttribCharset;
-        } else if (lower == STRINGS.CONTENT[1]) {
+        } else if (lower == s_content[1]) {
             _.section_index = 2;
             _.state = .MetaAttribContent;
         } else {
@@ -918,7 +928,8 @@ pub struct Sniffer {
                 return true;
             }
         } else {
-            _.section_index = if (c == STRINGS.CHARSET[0]) 1 else 0;
+            const s_charset = STRINGS.CHARSET;
+            _.section_index = if (c == s_charset[0]) 1 else 0;
         }
         return false;
     }
@@ -1046,7 +1057,8 @@ pub struct Sniffer {
         } else if (c == Chars.GT) {
             _.state = .BeforeTag;
         } else {
-            _.section_index = if (c == STRINGS.ENCODING[0]) 1 else 0;
+            const s_encoding = STRINGS.ENCODING;
+            _.section_index = if (c == s_encoding[0]) 1 else 0;
         }
     }
 
@@ -1348,7 +1360,7 @@ pub struct DecodeStream {
         }
 
         try _.ensureDecoder();
-        if (*decoder_ptr := &_.decoder) {
+        if (*decoder_ptr := _.decoder) {
             const decoded = try decoder_ptr.decode(_.alloc, chunk, true);
             defer _.alloc.free(decoded);
             if (decoded.len > 0) {
@@ -1361,7 +1373,7 @@ pub struct DecodeStream {
         if (_.decoder != null) return;
 
         _.decoder = TextDecoder.init(_.sniffer.encoding);
-        if (*decoder_ptr := &_.decoder) {
+        if (*decoder_ptr := _.decoder) {
             for (buf of _.buffers.items) {
                 const decoded = try decoder_ptr.decode(_.alloc, buf, true);
                 defer _.alloc.free(decoded);
@@ -1379,7 +1391,7 @@ pub struct DecodeStream {
     /// Mirrors `DecodeStream._flush(callback)`.
     pub fn flush(*_): ![]u8 {
         try _.ensureDecoder();
-        if (*decoder_ptr := &_.decoder) {
+        if (*decoder_ptr := _.decoder) {
             const empty_slice: []const u8 = "";
             const decoded = try decoder_ptr.decode(_.alloc, empty_slice, false);
             defer _.alloc.free(decoded);

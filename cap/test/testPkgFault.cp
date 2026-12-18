@@ -28,7 +28,7 @@ test("fault: formats printf placeholders and error variants", () => {
     const extra_args: [3]FaultArg = [
         FaultArg { .str = "a" },
         FaultArg { .boolean = true },
-        FaultArg { .null_val = {} },
+        FaultArg.null_val,
     ];
     let e2 = try typeFault.format(alloc, "100%% %s", &extra_args);
     defer e2.deinit(alloc);

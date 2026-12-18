@@ -186,7 +186,7 @@ test("fontdb: load synthetic TTF faces and CSS Fonts Level 4 query matching", ()
 
     // Generic monospace family mapping
     try db.setMonospaceFamily("JetBrains Mono");
-    const fam_mono: [1]Family = [ Family { .monospace = {} } ];
+    const fam_mono: [1]Family = [ Family.monospace ];
     const mono_id = db.query(Query { families: &fam_mono });
     expect(mono_id != null);
     const mono_face = db.face(mono_id.?).?;

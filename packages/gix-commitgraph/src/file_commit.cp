@@ -23,7 +23,7 @@ fn readBeU64(b: []const u8): u64 {
 }
 
 /// Decoded inline parent edge from a CDAT entry.
-export union ParentEdge {
+export union(enum) ParentEdge {
     none: void,
     graph_position: Position,
     extra_edge_index: u32,
@@ -40,7 +40,7 @@ export union ParentEdge {
 }
 
 /// Decoded entry from the EDGE chunk.
-export union ExtraEdge {
+export union(enum) ExtraEdge {
     internal: Position,
     last: Position,
 
@@ -53,25 +53,25 @@ export union ExtraEdge {
 }
 
 /// Result of fetching a parent position.
-export union ParentPositionResult {
+export union(enum) ParentPositionResult {
     ok: Position,
     err: CommitGraphError,
 }
 
 /// Result of fetching `parent1()`.
-export union Parent1Result {
+export union(enum) Parent1Result {
     ok: Position?,
     err: CommitGraphError,
 }
 
 /// Result of fetching `correctedCommitDate()`.
-export union CorrectedDateResult {
+export union(enum) CorrectedDateResult {
     ok: u64?,
     err: CommitGraphError,
 }
 
 /// State machine for `Parents` iterator.
-export union ParentIteratorState {
+export union(enum) ParentIteratorState {
     first: void,
     second: void,
     extra: []const u8,

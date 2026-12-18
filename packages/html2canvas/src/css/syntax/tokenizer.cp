@@ -127,7 +127,7 @@ pub fn isLetter(c: u32): bool {
 }
 
 pub fn isNonASCIICodePoint(c: u32): bool {
-    return c >= 0x0080;
+    return c >= 0x0080 && c != EOF_CP;
 }
 
 pub fn isWhiteSpace(c: u32): bool {

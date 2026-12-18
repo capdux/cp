@@ -1,11 +1,11 @@
 // RLP decoding primitives, strict canonical validation, and streaming `Rlp` list decoder.
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Header, BufCursor, DecodeError, DecodeResult } from "./types.cp";
 
 pub type ByteSlice = []const u8;
-pub type ByteVec = Vec<u8>;
-pub type U64Vec = Vec<u64>;
+pub type ByteVec = CpVec<u8>;
+pub type U64Vec = CpVec<u64>;
 pub type OptBytes = ([]const u8)?;
 pub type OptU64 = u64?;
 pub type OptU32 = u32?;
@@ -167,12 +167,12 @@ pub fn decodeBool(cursor: *BufCursor): DecodeResult<bool> {
 
 pub fn decodeU256Be(cursor: *BufCursor): DecodeResult<ByteVec> {
     const hr = decodeHeader(cursor);
-    if (!hr.isOk()) return DecodeResult<ByteVec>.fromErr(hr.err, Vec.new());
-    if (hr.value.list) return DecodeResult<ByteVec>.fromErr(DecodeError.unexpectedList(), Vec.new());
-    if (hr.value.payload_length > 32) return DecodeResult<ByteVec>.fromErr(DecodeError.overflow(), Vec.new());
+    if (!hr.isOk()) return DecodeResult<ByteVec>.fromErr(hr.err, CpVec<u8>.new());
+    if (hr.value.list) return DecodeResult<ByteVec>.fromErr(DecodeError.unexpectedList(), CpVec<u8>.new());
+    if (hr.value.payload_length > 32) return DecodeResult<ByteVec>.fromErr(DecodeError.overflow(), CpVec<u8>.new());
     const slice = cursor.takeSlice(hr.value.payload_length);
-    if (slice.len > 0 && slice[0] == 0) return DecodeResult<ByteVec>.fromErr(DecodeError.leadingZero(), Vec.new());
-    let out: Vec<u8> = Vec.new();
+    if (slice.len > 0 && slice[0] == 0) return DecodeResult<ByteVec>.fromErr(DecodeError.leadingZero(), CpVec<u8>.new());
+    let out: CpVec<u8> = CpVec<u8>.new();
     const pad: usize = @as(usize, 32) - slice.len;
     let i: usize = 0;
     while (i < pad) { out.push(0); i += 1; }
@@ -182,15 +182,15 @@ pub fn decodeU256Be(cursor: *BufCursor): DecodeResult<ByteVec> {
 
 pub fn decodeListU64(cursor: *BufCursor): DecodeResult<U64Vec> {
     const hr = decodeHeader(cursor);
-    if (!hr.isOk()) return DecodeResult<U64Vec>.fromErr(hr.err, Vec.new());
-    if (!hr.value.list) return DecodeResult<U64Vec>.fromErr(DecodeError.unexpectedString(), Vec.new());
+    if (!hr.isOk()) return DecodeResult<U64Vec>.fromErr(hr.err, CpVec<u64>.new());
+    if (!hr.value.list) return DecodeResult<U64Vec>.fromErr(DecodeError.unexpectedString(), CpVec<u64>.new());
     let sub = BufCursor.create(cursor.takeSlice(hr.value.payload_length));
-    let items: Vec<u64> = Vec.new();
+    let items: CpVec<u64> = CpVec<u64>.new();
     while (sub.hasRemaining()) {
         const elem = decodeU64(&sub);
         if (!elem.isOk()) {
             items.deinit();
-            return DecodeResult<U64Vec>.fromErr(elem.err, Vec.new());
+            return DecodeResult<U64Vec>.fromErr(elem.err, CpVec<u64>.new());
         }
         items.push(elem.value);
     }

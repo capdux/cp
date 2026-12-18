@@ -41,7 +41,7 @@ pub fn hexNibble(c: u8): u8? {
 }
 
 /// Parse an exact-length hex string (with optional `0x` or `0X` prefix) into `dst`.
-pub fn parseHexInto(input: string, dst: []u8): !FixedHashError {
+pub fn parseHexInto(input: string, dst: []u8): FixedHashError!void {
     let s: string = input;
     if (s.len >= 2 and s[0] == '0' and (s[1] == 'x' or s[1] == 'X')) {
         s = s[2..];
@@ -212,7 +212,7 @@ pub struct Unstructured {
         return if (_.pos <= _.data.len) _.data.len - _.pos else 0;
     }
 
-    pub fn fillBuffer(*_, dst: []u8): !FixedHashError {
+    pub fn fillBuffer(*_, dst: []u8): FixedHashError!void {
         if (_.remaining() < dst.len) {
             return FixedHashError.NotEnoughData;
         }

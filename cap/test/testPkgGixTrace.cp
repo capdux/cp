@@ -22,14 +22,14 @@ import {
     coarse,
     detail,
     infoEvent,
-    init,
+    init as traceInit,
     isInitialized,
     resetGlobalInit,
     EnvFilter,
     JsonPrinter,
     JsonPrinterConfig,
 } from "gix-trace";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 const std = @import("std");
 
@@ -130,7 +130,7 @@ test("gix-trace: ForestLayer nested spans, events, pretty tree output, and filte
     arena.closeSpanWithDuration(slow, 5_000_000, CpuTime.zero());
 
     const fp = FilteredPretty.init(1_000_000, "gix::");
-    let fbuf = Vec<u8>.init();
+    let fbuf = CpVec<u8>.new();
     defer fbuf.deinit();
     fp.formatArena(&arena, &fbuf);
     expect(std.mem.indexOf(u8, fbuf.asSlice(), "heavy") != null).toBe(true);
@@ -145,8 +145,8 @@ test("gix-trace: ForestLayer nested spans, events, pretty tree output, and filte
     // Global init idempotency
     resetGlobalInit();
     expect(!isInitialized()).toBe(true);
-    expect(init()).toBe(true);
-    expect(init()).toBe(false);
+    expect(traceInit()).toBe(true);
+    expect(traceInit()).toBe(false);
     expect(isInitialized()).toBe(true);
 
     // EnvFilter parsing & target specificity
@@ -157,13 +157,13 @@ test("gix-trace: ForestLayer nested spans, events, pretty tree output, and filte
     expect(ef.allowsSpan(Level.Coarse, "gix::secret::key")).toBe(false);
 
     // JsonPrinter tree & Chrome Trace output
-    let jbuf = Vec<u8>.init();
+    let jbuf = CpVec<u8>.new();
     defer jbuf.deinit();
     JsonPrinter.init().formatArena(&arena, &jbuf);
     expect(std.mem.indexOf(u8, jbuf.asSlice(), "\"kind\":\"span\"") != null).toBe(true);
     expect(std.mem.indexOf(u8, jbuf.asSlice(), "\"heavy\"") != null).toBe(true);
 
-    let cbuf = Vec<u8>.init();
+    let cbuf = CpVec<u8>.new();
     defer cbuf.deinit();
     JsonPrinter.withConfig(JsonPrinterConfig.chromeTrace(10, 20)).formatArena(&arena, &cbuf);
     expect(std.mem.indexOf(u8, cbuf.asSlice(), "\"traceEvents\"") != null).toBe(true);

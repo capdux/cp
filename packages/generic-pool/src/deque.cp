@@ -155,11 +155,11 @@ pub struct DoublyLinkedList<T> {
         _.count = 0;
     }
 
-    pub fn iterator(): DoublyLinkedListIterator<T> {
+    pub fn iterator(*_): DoublyLinkedListIterator<T> {
         return DoublyLinkedListIterator<T>.init(_, false);
     }
 
-    pub fn reverseIterator(): DoublyLinkedListIterator<T> {
+    pub fn reverseIterator(*_): DoublyLinkedListIterator<T> {
         return DoublyLinkedListIterator<T>.init(_, true);
     }
 }
@@ -265,11 +265,11 @@ pub struct Deque<T> {
         _.list.clear();
     }
 
-    pub fn iterator(): DoublyLinkedListIterator<T> {
+    pub fn iterator(*_): DoublyLinkedListIterator<T> {
         return _.list.iterator();
     }
 
-    pub fn reverseIterator(): DoublyLinkedListIterator<T> {
+    pub fn reverseIterator(*_): DoublyLinkedListIterator<T> {
         return _.list.reverseIterator();
     }
 }

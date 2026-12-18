@@ -8,7 +8,7 @@ pub enum Color {
 
     /// Logical negation (`!color`), switching between Black and White.
     pub fn invert(): Color {
-        return switch (_.*) {
+        return switch (_) {
             .Black => Color.White,
             .White => Color.Black,
         };
@@ -38,7 +38,7 @@ pub struct Bits {
 }
 
 /// CCITT Group 4 2D coding modes.
-pub union Mode {
+pub union(enum) Mode {
     Pass: void,
     Horizontal: void,
     Vertical: i8,
@@ -46,7 +46,7 @@ pub union Mode {
     EOF: void,
 
     pub fn eql(other: Mode): bool {
-        return switch (_.*) {
+        return switch (_) {
             .Pass => switch (other) { .Pass => true, else => false },
             .Horizontal => switch (other) { .Horizontal => true, else => false },
             .Vertical => |a| switch (other) { .Vertical => |b| a == b, else => false },
@@ -175,12 +175,19 @@ pub struct ByteReader {
 
     /// Consume `bits` from the input (saturating at 0 if fewer remain).
     pub fn consume(*_, bits: u8) {
-        if (bits >= _.valid) {
-            _.valid = 0;
-        } else {
-            _.valid -= bits;
+        let rem = bits;
+        while (rem > 0) {
+            if (rem >= _.valid) {
+                rem -= _.valid;
+                _.valid = 0;
+                _.fill();
+                if (_.valid == 0) break;
+            } else {
+                _.valid -= rem;
+                rem = 0;
+                _.fill();
+            }
         }
-        _.fill();
     }
 
     /// Assert that the next `bits.len` bits match `bits.data`.

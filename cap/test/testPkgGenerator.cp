@@ -191,21 +191,21 @@ test("generator: combinators (Range, Map, Filter, Chain, Pipe, Scheduler)", () =
     let rng = RangeGenerator.new(0, 10, 2);
     let rvals = rng.collect();
     defer rvals.deinit();
-    expect(rvals.len() == 5).toBe(true);
+    expect(rvals.len == 5).toBe(true);
     expect(rvals.get(4) == 8).toBe(true);
 
     let mg = MapGenerator<i64>.new(makeCounter5Generator(), doubleVal);
     defer mg.deinit();
     let mvals = mg.collect();
     defer mvals.deinit();
-    expect(mvals.len() == 5).toBe(true);
+    expect(mvals.len == 5).toBe(true);
     expect(mvals.get(3) == 6).toBe(true);
 
     let fg = FilterGenerator<i64>.new(makeCounter5Generator(), isEven);
     defer fg.deinit();
     let fvals = fg.collect();
     defer fvals.deinit();
-    expect(fvals.len() == 3).toBe(true);
+    expect(fvals.len == 3).toBe(true);
 
     let pipe = GeneratorPipe<i64>.new();
     defer pipe.deinit();
@@ -221,6 +221,6 @@ test("generator: combinators (Range, Map, Filter, Chain, Pipe, Scheduler)", () =
     * = sched.spawn(Gn.newScoped(fibStep));
     let out = sched.runAll();
     defer out.deinit();
-    expect(out.len() == 11).toBe(true);
+    expect(out.len == 11).toBe(true);
     expect(errorName(Error.StackErr) == "StackErr").toBe(true);
 });

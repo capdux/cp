@@ -41,12 +41,12 @@ pub fn parseGoogUploadStatus(raw: string): GoogUploadStatus {
 pub fn encodeCrc32cBase64(alloc: std.mem.Allocator, crcVal: u32): []u8! {
     let raw: [4]u8 = undefined;
     writeU32BE(&raw, 0, crcVal);
-    return Base64.encode(alloc, &raw);
+    return Base64.encodeAlloc(alloc, &raw);
 }
 
 /// Decode a base64 big-endian 4-byte GCS CRC32C checksum back to `u32`.
 pub fn decodeCrc32cBase64(alloc: std.mem.Allocator, b64: string): u32?! {
-    const raw = Base64.decode(alloc, trim(b64)) catch return null;
+    const raw = Base64.decodeAlloc(alloc, trim(b64)) catch return null;
     defer alloc.free(raw);
     if (raw.len != 4) return null;
     return readU32BE(raw, 0) ?? 0;
@@ -75,7 +75,7 @@ pub fn parseGoogHashHeader(header: string): GoogHashHeader {
 
 /// Format an `x-goog-hash` header from optional CRC32C and MD5 base64 digests.
 pub fn formatGoogHashHeader(alloc: std.mem.Allocator, crc32cB64: string, md5B64: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (crc32cB64.len > 0) {
         try out.appendSlice(alloc, "crc32c=");
@@ -146,7 +146,7 @@ pub struct UploadCheckpoint {
 }
 
 /// In-memory byte source mimicking `resumableSourceFromFile.js` chunked slice reader.
-pub class ResumableByteSource {
+pub struct ResumableByteSource {
     pub data: []const u8;
     pub contentType: string;
 
@@ -177,7 +177,7 @@ pub class ResumableByteSource {
 
 /// Build HTTP headers for starting a resumable upload session (`POST uploadType=resumable`).
 pub fn buildStartSessionHeaders(alloc: std.mem.Allocator, cfg: ResumableUploadConfig): std.ArrayListUnmanaged(KeyValueParam)! {
-    let hdrs: std.ArrayListUnmanaged(KeyValueParam) = .{};
+    let hdrs: std.ArrayListUnmanaged(KeyValueParam) = .empty;
     errdefer hdrs.deinit(alloc);
     try hdrs.append(alloc, KeyValueParam{ key: HDR_UPLOAD_PROTOCOL, value: "resumable" });
     try hdrs.append(alloc, KeyValueParam{ key: HDR_UPLOAD_COMMAND, value: "start" });
@@ -197,7 +197,7 @@ pub fn buildMultipartRelatedBody(
     contentType: string,
     mediaBytes: []const u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     try out.appendSlice(alloc, "--");
@@ -217,7 +217,7 @@ pub fn buildMultipartRelatedBody(
 }
 
 /// High-level chunked upload driver coordinating `ResumableByteSource`, retries, and checkpoints.
-pub class ResumableUploadDriver {
+pub struct ResumableUploadDriver {
     pub config: ResumableUploadConfig;
     pub state: UploadState;
     pub uploadUri: string;

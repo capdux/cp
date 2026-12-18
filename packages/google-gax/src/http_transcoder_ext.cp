@@ -8,11 +8,11 @@ import { KeyValueParam, HttpMethod, HttpRule, TranscodedRequest, transcodeReques
 import { Status, statusFromHttpCode } from "./status.cp";
 
 /// Multi-binding `google.api.HttpRule` matcher supporting primary + `additionalBindings`.
-pub class HttpRuleMatcher {
+pub struct HttpRuleMatcher {
     pub rules: std.ArrayListUnmanaged(HttpRule);
 
     pub static fn init(): HttpRuleMatcher {
-        return HttpRuleMatcher{ rules: .{} };
+        return HttpRuleMatcher{ rules: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -60,7 +60,7 @@ pub fn buildFallbackRestRequest(
     let tr = (try transcodeRequest(alloc, rule, fields)) orelse return null;
     defer tr.deinit(alloc);
 
-    let urlBuf: std.ArrayListUnmanaged(u8) = .{};
+    let urlBuf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer urlBuf.deinit(alloc);
     try urlBuf.appendSlice(alloc, "https://");
     try urlBuf.appendSlice(alloc, baseEndpoint);
@@ -96,7 +96,7 @@ pub fn parseRetryAfterMs(headerVal: string): u64? {
 
 /// Encode a flat list of key-value parameters as a JSON object string (escaping quotes & backslashes).
 pub fn encodeFieldsAsJsonObject(alloc: std.mem.Allocator, fields: []const KeyValueParam): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.append(alloc, '{');
     let i: usize = 0;

@@ -137,27 +137,31 @@ fn tryCreateExclusive(
         }
     }
 
-    const flags: std.posix.O = if (open_rw)
+    const zlock = alloc.dupeSentinel(u8, lock_path, 0) catch return LockError.OutOfMemory;
+    defer alloc.free(zlock);
+    const flags: std.c.O = if (open_rw)
         .{ .ACCMODE = .RDWR, .CREAT = true, .EXCL = true }
     else
         .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true };
 
-    const fd = std.posix.open(lock_path, flags, DEFAULT_LOCK_MODE) catch (e) {
-        if (e == error.PathAlreadyExists) return LockError.AlreadyLocked;
-        if (e == error.AccessDenied) return LockError.PermissionDenied;
-        if (e == error.FileNotFound or e == error.NotDir) return LockError.NotFound;
+    const fd = std.c.open(zlock.ptr, flags, @as(std.c.mode_t, DEFAULT_LOCK_MODE));
+    if (fd < 0) {
+        const e = std.posix.errno(fd);
+        if (e == .EXIST) return LockError.AlreadyLocked;
+        if (e == .ACCES or e == .PERM) return LockError.PermissionDenied;
+        if (e == .NOENT or e == .NOTDIR) return LockError.NotFound;
         return LockError.IoError;
-    };
+    }
 
     const perm_err = setSharedRepositoryPermissions(alloc, lock_path, shared_perms);
     if (perm_err != FsErrorKind.None) {
-        std.posix.close(fd);
-        std.posix.unlink(lock_path) catch {};
+        * = std.c.close(fd);
+        * = std.c.unlink(zlock.ptr);
         return LockError.PermissionDenied;
     }
 
     if (!open_rw) {
-        std.posix.close(fd);
+        * = std.c.close(fd);
         return -1;
     }
     return fd;
@@ -197,7 +201,12 @@ pub fn acquireRaw(
             if (e == LockError.AlreadyLocked and mode.kind == FailKind.AfterDurationWithBackoff) {
                 if (wait := bounded.next()) {
                     attempts += 1;
-                    std.Thread.sleep(wait.asNanos());
+                    const ns = wait.asNanos();
+                    const req: std.c.timespec = .{
+                        .sec = @intCast(ns / 1_000_000_000),
+                        .nsec = @intCast(ns % 1_000_000_000),
+                    };
+                    * = std.c.nanosleep(&req, null);
                     continue;
                 }
             }
@@ -207,8 +216,11 @@ pub fn acquireRaw(
         let b_copy: ([]u8)? = null;
         if (b := boundary_directory) {
             b_copy = alloc.dupe(u8, b) catch {
-                if (fd >= 0) std.posix.close(fd);
-                std.posix.unlink(lock_owned) catch {};
+                if (fd >= 0) * = std.c.close(fd);
+                if (zl := alloc.dupeSentinel(u8, lock_owned, 0) catch null) {
+                    * = std.c.unlink(zl.ptr);
+                    alloc.free(zl);
+                }
                 alloc.free(lock_owned);
                 alloc.free(res_owned);
                 return LockError.OutOfMemory;
@@ -225,7 +237,10 @@ pub fn acquireRaw(
 }
 
 pub fn cleanupLockPath(alloc: std.mem.Allocator, lock_path: string, boundary_dir: ([]const u8)?) {
-    std.posix.unlink(lock_path) catch {};
+    if (zl := alloc.dupeSentinel(u8, lock_path, 0) catch null) {
+        * = std.c.unlink(zl.ptr);
+        alloc.free(zl);
+    }
     if (bdir := boundary_dir) {
         if (p := parentPath(lock_path)) {
             if (p.len > 0) * = emptyUpwardUntilBoundary(alloc, p, bdir);

@@ -23,13 +23,13 @@ pub fn createDefaultBackoffSettings(): BackoffSettings {
 }
 
 /// Retry policy pairing retryable gRPC status codes with `BackoffSettings` (`RetryOptions`).
-pub class RetryOptions {
+pub struct RetryOptions {
     pub retryCodes: std.ArrayListUnmanaged(Status);
     pub backoffSettings: BackoffSettings;
 
     pub static fn init(backoff: BackoffSettings): RetryOptions {
         return RetryOptions{
-            retryCodes: .{},
+            retryCodes: .empty,
             backoffSettings: backoff,
         };
     }
@@ -130,7 +130,7 @@ pub struct RetryDecision {
 }
 
 /// Stateful exponential backoff & deadline retry controller (`normalCalls/retries.js`).
-pub class RetryExecutor {
+pub struct RetryExecutor {
     pub backoff: BackoffSettings;
     pub startTimeMs: u64;
     pub currentDelayMs: u64;
@@ -234,7 +234,7 @@ pub enum OngoingCallState {
     Failed = 4,
 }
 
-pub class OngoingCall {
+pub struct OngoingCall {
     pub id: u64;
     pub state: OngoingCallState;
     pub deadlineMs: u64;
@@ -291,14 +291,14 @@ pub struct MethodConfigEntry {
 }
 
 /// Registry mapping RPC method names to resolved `CallSettings` (`constructSettings`).
-pub class ClientSettingsMap {
+pub struct ClientSettingsMap {
     pub names: std.ArrayListUnmanaged(string);
     pub settings: std.ArrayListUnmanaged(CallSettings);
 
     pub static fn init(): ClientSettingsMap {
         return ClientSettingsMap{
-            names: .{},
-            settings: .{},
+            names: .empty,
+            settings: .empty,
         };
     }
 

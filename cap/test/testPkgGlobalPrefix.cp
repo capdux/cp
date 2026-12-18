@@ -1,6 +1,7 @@
 // Tests for global-prefix (npm/global-prefix@4.0.0)
 const std = @import("std");
 import { test, expect } from "cap:test";
+import { mkdir, writeFileSync, remove, rmdir } from "cap:fs";
 import { PrefixEnv, parseNpmrcPrefix, tryConfigPath, getPrefix } from "global-prefix";
 
 test("global-prefix: PREFIX env takes precedence", () => {
@@ -73,11 +74,13 @@ test("global-prefix: win32 / msys fallback", () => {
 
 test("global-prefix: reads ~/.npmrc file", () => {
     const alloc = std.testing.allocator;
-    let tmp = std.testing.tmpDir({});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile({ sub_path: ".npmrc", data: "prefix=/tmp/my-npm-global\n" });
-    const home_path = try tmp.dir.realpathAlloc(alloc, ".");
-    defer alloc.free(home_path);
+    const home_path = "/tmp/cp_test_global_prefix_75b";
+    mkdir(home_path);
+    writeFileSync("/tmp/cp_test_global_prefix_75b/.npmrc", "prefix=/tmp/my-npm-global\n");
+    defer {
+        remove("/tmp/cp_test_global_prefix_75b/.npmrc");
+        rmdir(home_path);
+    }
 
     const env = PrefixEnv {
         home: home_path,

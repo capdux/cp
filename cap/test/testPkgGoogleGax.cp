@@ -1,4 +1,5 @@
 // cap/test/testPkgGoogleGax.cp — Comprehensive tests for google-gax@6.18.0
+const std = @import("std");
 import { test, expect_eq } from "cap:test";
 import {
     VERSION,
@@ -98,7 +99,7 @@ import {
     resolveEmulatorOrProd,
 } from "../../packages/google-gax/src/index.cp";
 
-test("google-gax status, GoogleError, RpcStatusMessage, and REST error parsing") {
+test("google-gax status, GoogleError, RpcStatusMessage, and REST error parsing", () => {
     const alloc = std.heap.page_allocator;
     expect_eq(VERSION, "6.18.0");
     expect_eq(statusFromHttpCode(429) == Status.RESOURCE_EXHAUSTED, true);
@@ -128,9 +129,9 @@ test("google-gax status, GoogleError, RpcStatusMessage, and REST error parsing")
     expect_eq(try warns.warnOnce(alloc, "DEPRECATION_1", "deprecated"), true);
     expect_eq(try warns.warnOnce(alloc, "DEPRECATION_1", "deprecated"), false);
     expect_eq(warns.count(), 1);
-}
+});
 
-test("google-gax PathTemplate, transcoding, dynamic routing, and resource patterns") {
+test("google-gax PathTemplate, transcoding, dynamic routing, and resource patterns", () => {
     const alloc = std.heap.page_allocator;
     let pt = try PathTemplate.parse(alloc, "projects/{project}/locations/{location}/topics/{topic}");
     defer pt.deinit(alloc);
@@ -144,7 +145,7 @@ test("google-gax PathTemplate, transcoding, dynamic routing, and resource patter
     defer alloc.free(rendered);
     expect_eq(rendered, "projects/my-proj/locations/us-central1/topics/events");
 
-    let fields: std.ArrayListUnmanaged(KeyValueParam) = .{};
+    let fields: std.ArrayListUnmanaged(KeyValueParam) = .empty;
     defer fields.deinit(alloc);
     try fields.append(alloc, KeyValueParam{ key: "name", value: "projects/p1/topics/t1" });
     try fields.append(alloc, KeyValueParam{ key: "pageSize", value: "50" });
@@ -171,20 +172,20 @@ test("google-gax PathTemplate, transcoding, dynamic routing, and resource patter
     expect_eq(bq.valid, true);
     expect_eq(bq.datasetId, "analytics");
     expect_eq(bq.tableId, "events");
-}
+});
 
-test("google-gax pagination, bundling, LRO, streaming, protobuf, and resumable upload") {
+test("google-gax pagination, bundling, LRO, streaming, protobuf, and resumable upload", () => {
     const alloc = std.heap.page_allocator;
 
     // Pagination + cursor
     let col = ResourceCollector.init(3);
     defer col.deinit(alloc);
-    let p1: std.ArrayListUnmanaged(string) = .{};
+    let p1: std.ArrayListUnmanaged(string) = .empty;
     defer p1.deinit(alloc);
     try p1.append(alloc, "a");
     try p1.append(alloc, "b");
     expect_eq(try col.pushPage(alloc, p1.items, "tok2"), true);
-    let p2: std.ArrayListUnmanaged(string) = .{};
+    let p2: std.ArrayListUnmanaged(string) = .empty;
     defer p2.deinit(alloc);
     try p2.append(alloc, "c");
     try p2.append(alloc, "d");
@@ -266,9 +267,9 @@ test("google-gax pagination, bundling, LRO, streaming, protobuf, and resumable u
     expect_eq(ru.committedOffset, 262144);
     expect_eq(ru.handleChunkResponse(200, "", 100), false);
     expect_eq(crc32c("123456789"), 0xe3069283);
-}
+});
 
-test("google-gax observability, pipeline, IAM, interceptors, channel pool, and emulators") {
+test("google-gax observability, pipeline, IAM, interceptors, channel pool, and emulators", () => {
     const alloc = std.heap.page_allocator;
 
     const tp = parseTraceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
@@ -286,7 +287,7 @@ test("google-gax observability, pipeline, IAM, interceptors, channel pool, and e
     let pipe = ApiCallPipeline.init("pubsub.googleapis.com", 443, settingsMap.get("Publish").?);
     defer pipe.deinit(alloc);
     let creds = CredentialsProvider.withToken(OAuth2Token{ accessToken: "tok", expiresAtMs: 999999 }, "googleapis.com");
-    let atts: std.ArrayListUnmanaged(AttemptResult) = .{};
+    let atts: std.ArrayListUnmanaged(AttemptResult) = .empty;
     defer atts.deinit(alloc);
     try atts.append(alloc, AttemptResult{ status: Status.UNAVAILABLE, errorMessage: "transient", latencyMs: 10 });
     try atts.append(alloc, AttemptResult{ status: Status.OK, responsePayload: "ok", latencyMs: 15 });
@@ -331,4 +332,4 @@ test("google-gax observability, pipeline, IAM, interceptors, channel pool, and e
     expect_eq(emu.isEmulator, true);
     expect_eq(emu.port, 8085);
     expect_eq(emu.useTls, false);
-}
+});

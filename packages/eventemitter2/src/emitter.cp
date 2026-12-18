@@ -45,10 +45,10 @@ pub struct EventEmitter2 {
     current_event: []const u8 = "",
     next_id: u64 = 1,
     tree: ListenerTree,
-    entries: std.ArrayListUnmanaged(ListenerEntry) = .{},
-    any_listeners: std.ArrayListUnmanaged(AnyListenerEntry) = .{},
-    waiters: std.ArrayListUnmanaged(WaitForEntry) = .{},
-    leak_warnings: std.ArrayListUnmanaged(MemoryLeakWarning) = .{},
+    entries: std.ArrayListUnmanaged(ListenerEntry) = .empty,
+    any_listeners: std.ArrayListUnmanaged(AnyListenerEntry) = .empty,
+    waiters: std.ArrayListUnmanaged(WaitForEntry) = .empty,
+    leak_warnings: std.ArrayListUnmanaged(MemoryLeakWarning) = .empty,
     observers: ObserverManager,
 
     pub static fn init(alloc: std.mem.Allocator, opts: EmitterOptions): !EventEmitter2 {
@@ -344,7 +344,7 @@ pub struct EventEmitter2 {
     /// Removes all listeners for `event`, or all listeners across the emitter if `event == null`.
     pub fn removeAllListeners(*_, event: ([]const u8)?): !void {
         if (ev := event) {
-            let removed_ids: std.ArrayListUnmanaged(u64) = .{};
+            let removed_ids: std.ArrayListUnmanaged(u64) = .empty;
             defer removed_ids.deinit(_.alloc);
             if (_.wildcard) {
                 let segs = try splitNamespace(_.alloc, ev, _.delimiter);
@@ -406,7 +406,7 @@ pub struct EventEmitter2 {
     /// Returns `true` if at least one listener was invoked, or `EmitterError.UnhandledError`
     /// if `"error"` was emitted with no listeners and `ignore_errors == false`.
     pub fn emit(*_, event: []const u8, payload: EventPayload): !bool {
-        let matched_ids: std.ArrayListUnmanaged(u64) = .{};
+        let matched_ids: std.ArrayListUnmanaged(u64) = .empty;
         defer matched_ids.deinit(_.alloc);
         try _.collectMatchingIds(event, &matched_ids);
 
@@ -417,7 +417,7 @@ pub struct EventEmitter2 {
         let invoked: bool = false;
 
         // Snapshot `onAny` listeners before invoking.
-        let any_snap: std.ArrayListUnmanaged(AnyListenerEntry) = .{};
+        let any_snap: std.ArrayListUnmanaged(AnyListenerEntry) = .empty;
         defer any_snap.deinit(_.alloc);
         try any_snap.appendSlice(_.alloc, _.any_listeners.items);
 
@@ -428,7 +428,7 @@ pub struct EventEmitter2 {
         }
 
         // Invoke matched listeners in registration order, updating TTL for `once`/`many`.
-        let to_remove: std.ArrayListUnmanaged(u64) = .{};
+        let to_remove: std.ArrayListUnmanaged(u64) = .empty;
         defer to_remove.deinit(_.alloc);
 
         for (lid of matched_ids.items) {
@@ -469,7 +469,7 @@ pub struct EventEmitter2 {
         let result = EmitAsyncResult.init(_.alloc);
         errdefer result.deinit();
 
-        let matched_ids: std.ArrayListUnmanaged(u64) = .{};
+        let matched_ids: std.ArrayListUnmanaged(u64) = .empty;
         defer matched_ids.deinit(_.alloc);
         try _.collectMatchingIds(event, &matched_ids);
 
@@ -483,7 +483,7 @@ pub struct EventEmitter2 {
             try result.outcomes.append(_.alloc, AsyncOutcome { .ok = .none });
         }
 
-        let to_remove: std.ArrayListUnmanaged(u64) = .{};
+        let to_remove: std.ArrayListUnmanaged(u64) = .empty;
         defer to_remove.deinit(_.alloc);
 
         for (lid of matched_ids.items) {
@@ -518,14 +518,14 @@ pub struct EventEmitter2 {
 
     /// Returns all active listener entries matching `event` (or all listeners if `event == null`).
     pub fn listeners(alloc: std.mem.Allocator, event: ([]const u8)?): !std.ArrayListUnmanaged(ListenerEntry) {
-        let ids: std.ArrayListUnmanaged(u64) = .{};
+        let ids: std.ArrayListUnmanaged(u64) = .empty;
         defer ids.deinit(alloc);
         if (ev := event) {
             try _.collectMatchingIds(ev, &ids);
         } else {
             try _.tree.collectAllListenerIds(&ids);
         }
-        let out: std.ArrayListUnmanaged(ListenerEntry) = .{};
+        let out: std.ArrayListUnmanaged(ListenerEntry) = .empty;
         errdefer out.deinit(alloc);
         for (lid of ids.items) {
             if (idx := _.findEntryIdx(lid)) {
@@ -539,7 +539,7 @@ pub struct EventEmitter2 {
 
     /// Returns all active event names registered on this emitter.
     pub fn eventNames(alloc: std.mem.Allocator): !std.ArrayListUnmanaged([]u8) {
-        let out: std.ArrayListUnmanaged([]u8) = .{};
+        let out: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
             for (s of out.items) alloc.free(s);
             out.deinit(alloc);
@@ -550,7 +550,7 @@ pub struct EventEmitter2 {
 
     /// Returns the number of active listeners matching `event`.
     pub fn listenerCount(event: []const u8): !usize {
-        let ids: std.ArrayListUnmanaged(u64) = .{};
+        let ids: std.ArrayListUnmanaged(u64) = .empty;
         defer ids.deinit(_.alloc);
         try _.collectMatchingIds(event, &ids);
         let count: usize = 0;
@@ -643,7 +643,7 @@ pub struct EventEmitter2 {
     pub fn stopListeningTo(*_, target: *EventEmitter2, event: ([]const u8)?): !bool {
         const target_raw: (*anyopaque)? = unsafe { @ptrCast(target) };
         const idx = _.observers.findTargetIndex(target_raw) orelse return false;
-        let removed_ids: std.ArrayListUnmanaged(u64) = .{};
+        let removed_ids: std.ArrayListUnmanaged(u64) = .empty;
         defer removed_ids.deinit(_.alloc);
         try _.observers.observers.items[idx].removeBindingsForEvent(event, &removed_ids);
         for (rid of removed_ids.items) {

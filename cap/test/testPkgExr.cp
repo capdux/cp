@@ -101,8 +101,8 @@ import {
     DeepRgbaImage,
     ReadConfig,
     ChannelRequest,
-    read,
-    write,
+    read as exrRead,
+    write as exrWrite,
     writeFlatImageToBuffer,
     writeRgbaF32ToBuffer,
     writeRgbF32ToBuffer,
@@ -288,19 +288,19 @@ test("Full EXR RGBA image write/read round-trip across scanline, tiled, and mult
     }
 
     // ZIP16 lossless F32 round-trip
-    const exr_zip = write().withCompression(.zip16).withSampleType(.f32).rgbaToBuffer(alloc, size, pixels) catch @panic("wzip");
+    const exr_zip = exrWrite().withCompression(.zip16).withSampleType(.f32).rgbaToBuffer(alloc, size, pixels) catch @panic("wzip");
     defer alloc.free(exr_zip);
 
-    let decoded = read().pedantic().firstRgbaLayerFromSlice(alloc, exr_zip) catch @panic("rzip");
+    let decoded = exrRead().pedantic().firstRgbaLayerFromSlice(alloc, exr_zip) catch @panic("rzip");
     defer decoded.deinit(alloc);
     expect(decoded.width() == 12 && decoded.height() == 10).toBe(true);
     expect(decoded.getPixel(5, 4).approxEql(pixels[4 * 12 + 5], 1e-6)).toBe(true);
 
     // Tiled PIZ F16 round-trip
-    const exr_tiled = write().withEncoding(Encoding.tiled(Vec2Usize.new(8, 8), .piz)).withSampleType(.f16).rgbaToBuffer(alloc, size, pixels) catch @panic("wtiled");
+    const exr_tiled = exrWrite().withEncoding(Encoding.tiled(Vec2Usize.new(8, 8), .piz)).withSampleType(.f16).rgbaToBuffer(alloc, size, pixels) catch @panic("wtiled");
     defer alloc.free(exr_tiled);
 
-    let decoded_tiled = read().pedantic().firstRgbaLayerFromSlice(alloc, exr_tiled) catch @panic("rtiled");
+    let decoded_tiled = exrRead().pedantic().firstRgbaLayerFromSlice(alloc, exr_tiled) catch @panic("rtiled");
     defer decoded_tiled.deinit(alloc);
     expect(decoded_tiled.getPixel(11, 9).approxEql(pixels[9 * 12 + 11], 0.01)).toBe(true);
 
@@ -309,7 +309,7 @@ test("Full EXR RGBA image write/read round-trip across scanline, tiled, and mult
         ChannelRequest.requiredChannel("R"),
         ChannelRequest.optionalChannel("Z", 99.0),
     ];
-    let extracted = read().specificChannelsFromSlice(alloc, exr_zip, &reqs) catch @panic("spec");
+    let extracted = exrRead().specificChannelsFromSlice(alloc, exr_zip, &reqs) catch @panic("spec");
     defer extracted.deinit(alloc);
     expect(extracted.channelCount() == 2).toBe(true);
     expect(extracted.channels[0].found_in_file).toBe(true);
@@ -317,7 +317,7 @@ test("Full EXR RGBA image write/read round-trip across scanline, tiled, and mult
     expect(extracted.sampleAt(1, 0, 0) == 99.0).toBe(true);
 
     // Metadata validation report
-    let meta = read().metaDataFromSlice(alloc, exr_zip) catch @panic("meta");
+    let meta = exrRead().metaDataFromSlice(alloc, exr_zip) catch @panic("meta");
     defer meta.deinit(alloc);
     let report = validateMetaDataDetailed(alloc, meta) catch @panic("val");
     defer report.deinit(alloc);

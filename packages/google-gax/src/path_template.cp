@@ -27,7 +27,7 @@ pub struct PathBinding {
 }
 
 /// Compiled Google API `PathTemplate` (`src/pathTemplate.js`).
-pub class PathTemplate {
+pub struct PathTemplate {
     pub raw: string;
     pub segments: std.ArrayListUnmanaged(TemplateSegment);
     pub bindingCount: usize;
@@ -35,7 +35,7 @@ pub class PathTemplate {
     pub static fn parse(alloc: std.mem.Allocator, template: string): PathTemplate! {
         let pt = PathTemplate{
             raw: template,
-            segments: .{},
+            segments: .empty,
             bindingCount: 0,
         };
         errdefer pt.deinit(alloc);
@@ -94,7 +94,7 @@ pub class PathTemplate {
         if (path.len > 0 && path[0] == '/') path = path[1..];
         if (path.len > 0 && path[path.len - 1] == '/') path = path[0 .. path.len - 1];
 
-        let parts: std.ArrayListUnmanaged(string) = .{};
+        let parts: std.ArrayListUnmanaged(string) = .empty;
         defer parts.deinit(alloc);
         if (path.len > 0) {
             let it = std.mem.splitScalar(u8, path, '/');
@@ -103,7 +103,7 @@ pub class PathTemplate {
             }
         }
 
-        let bindings: std.ArrayListUnmanaged(PathBinding) = .{};
+        let bindings: std.ArrayListUnmanaged(PathBinding) = .empty;
         errdefer bindings.deinit(alloc);
 
         const ok = try _.matchRecursive(alloc, parts.items, 0, 0, &bindings);
@@ -178,7 +178,7 @@ pub class PathTemplate {
 
     /// Render a concrete resource path by substituting `bindings` (`render()`).
     pub fn render(alloc: std.mem.Allocator, bindings: []const PathBinding): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         let i: usize = 0;
@@ -204,7 +204,7 @@ pub class PathTemplate {
 
     /// Return the list of variable names declared in this template (`inspect()`).
     pub fn variableNames(alloc: std.mem.Allocator): std.ArrayListUnmanaged(string)! {
-        let out: std.ArrayListUnmanaged(string) = .{};
+        let out: std.ArrayListUnmanaged(string) = .empty;
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.segments.items.len) {

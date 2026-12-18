@@ -29,7 +29,7 @@ test("for-in: iterates object entries and supports early stop", () => {
     const alloc = arena.allocator();
 
     let parser = JsonParser.init(alloc, "{\"a\":10,\"b\":20,\"c\":30}");
-    const obj = try parser.parse();
+    const obj = try parser.parseValue();
 
     let full = CollectState {};
     const visited_all = forIn(obj, collectCb, &full);

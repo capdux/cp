@@ -436,9 +436,9 @@ test("gix-pack: MultiIndexFile (MIDX), Bundle write/open, MultiPackBundle, and P
         &interrupt,
     );
     defer {
-        if (bw.pack_path.len > 0 && fsExists(bw.pack_path)) fsRemove(bw.pack_path) catch {};
-        if (bw.index_path.len > 0 && fsExists(bw.index_path)) fsRemove(bw.index_path) catch {};
-        if (fsExists(tmp_dir)) fsRmdir(tmp_dir) catch {};
+        if (bw.pack_path.len > 0 && fsExists(bw.pack_path)) fsRemove(bw.pack_path);
+        if (bw.index_path.len > 0 && fsExists(bw.index_path)) fsRemove(bw.index_path);
+        if (fsExists(tmp_dir)) fsRmdir(tmp_dir);
         bw.deinit();
     }
     expect(bw.ok).toBe(true);

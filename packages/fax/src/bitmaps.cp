@@ -26,7 +26,7 @@ pub struct RunLeaf {
     pub lut: []const RunPair?,
 }
 
-pub union RunPrefixEntry {
+pub union(enum) RunPrefixEntry {
     Value: RunPair,
     Leaf: RunLeaf,
 }

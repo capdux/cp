@@ -1,7 +1,7 @@
 // packages/generator/src/rt.cp — Generator runtime context management and thread-local context stack
 // Ported 1:1 from crates.io/generator@0.8.13 (src/rt.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { RegContext } from "./reg_context.cp";
 
 /// Run-state constants stored in the low bits of `Context.ref_state`.
@@ -261,12 +261,12 @@ pub struct Context {
 /// Thread-local active context stack managing nested generators and coroutines.
 /// Mirrors upstream `generator::rt::ContextStack`.
 pub struct ContextStack {
-    pub frames: Vec<Context>;
+    pub frames: CpVec<Context>;
     pub next_id: usize;
 
     /// Initializes a new context stack with the thread root context at index 0.
     pub static fn new(): ContextStack {
-        let frames = Vec<Context>.new();
+        let frames = CpVec<Context>.new();
         frames.push(Context.root());
         return ContextStack {
             frames: frames,

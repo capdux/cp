@@ -94,72 +94,72 @@ pub fn hasCustomSequence(comptime T: type): bool {
 
 /// Computes `base ^ exp` at compile time for array cardinality.
 fn comptimePow(comptime base: usize, comptime exp: usize): usize {
-    comptime {
-        let acc: usize = 1;
-        let i: usize = 0;
-        while (i < exp) {
-            acc = acc * base;
-            i += 1;
-        }
-        return acc;
+    comptime let acc: usize = 1;
+    comptime let i: usize = 0;
+    inline while (i < exp) {
+        acc = acc * base;
+        i += 1;
     }
+    return acc;
 }
 
 /// Returns the total number of distinct values (cardinality) of finite type `T`.
 pub fn cardinality(comptime T: type): usize {
-    comptime {
-        if (hasCustomSequence(T)) {
-            return T.CARDINALITY;
-        }
-        if (T == bool) return 2;
-        if (T == void) return 1;
+    if (comptime hasCustomSequence(T)) {
+        return T.CARDINALITY;
+    }
+    if (T == bool) return 2;
+    if (T == void) return 1;
 
-        const info = @typeInfo(T);
-        switch (info) {
-            .int => |int_info| {
-                if (int_info.bits > 16) {
-                    @compileError("enum-iterator: integer cardinality supported up to 16 bits");
-                }
-                return comptimePow(2, int_info.bits);
-            },
-            .@"enum" => |enum_info| {
-                return enum_info.fields.len;
-            },
-            .optional => |opt_info| {
-                return cardinality(opt_info.child) + 1;
-            },
-            .array => |arr_info| {
-                return comptimePow(cardinality(arr_info.child), arr_info.len);
-            },
-            .@"struct" => |struct_info| {
-                let prod: usize = 1;
-                for (f of struct_info.fields) {
-                    prod = prod * cardinality(f.type);
-                }
-                return prod;
-            },
-            .@"union" => |union_info| {
-                if (union_info.tag_type == null) {
-                    @compileError("enum-iterator: untagged unions are not supported");
-                }
-                let sum: usize = 0;
-                for (f of union_info.fields) {
-                    sum = sum + cardinality(f.type);
-                }
-                return sum;
-            },
-            else => @compileError("enum-iterator: unsupported type for Sequence"),
-        }
+    const info = @typeInfo(T);
+    switch (info) {
+        .int => |int_info| {
+            if (int_info.bits > 16) {
+                @compileError("enum-iterator: integer cardinality supported up to 16 bits");
+            }
+            return comptime comptimePow(2, int_info.bits);
+        },
+        .@"enum" => |enum_info| {
+            return enum_info.field_names.len;
+        },
+        .optional => |opt_info| {
+            return comptime cardinality(opt_info.child) + 1;
+        },
+        .array => |arr_info| {
+            return comptime comptimePow(cardinality(arr_info.child), arr_info.len);
+        },
+        .@"struct" => |struct_info| {
+            comptime let prod: usize = 1;
+            comptime let idx: usize = 0;
+            inline while (idx < struct_info.field_types.len) {
+                prod = prod * comptime cardinality(struct_info.field_types[idx]);
+                idx += 1;
+            }
+            return prod;
+        },
+        .@"union" => |union_info| {
+            if (union_info.tag_type == null) {
+                @compileError("enum-iterator: untagged unions are not supported");
+            }
+            comptime let sum: usize = 0;
+            comptime let idx: usize = 0;
+            inline while (idx < union_info.field_types.len) {
+                sum = sum + comptime cardinality(union_info.field_types[idx]);
+                idx += 1;
+            }
+            return sum;
+        },
+        else => @compileError("enum-iterator: unsupported type for Sequence"),
     }
 }
 
 /// Returns the first value of type `T`, or `null` if `T` is uninhabited (cardinality 0).
 pub fn first(comptime T: type): T? {
-    if (hasCustomSequence(T)) {
+    if (comptime hasCustomSequence(T)) {
         return T.seqFirst();
     }
     if (T == bool) return false;
-    if (T == void) return {};
+    if (T == void) return std.mem.zeroes(void);
 
     const info = @typeInfo(T);
     switch (info) {
@@ -167,8 +167,8 @@ pub fn first(comptime T: type): T? {
             return std.math.minInt(T);
         },
         .@"enum" => |enum_info| {
-            if (enum_info.fields.len == 0) return null;
-            return @enumFromInt(enum_info.fields[0].value);
+            if (enum_info.field_values.len == 0) return null;
+            return @enumFromInt(enum_info.field_values[0]);
         },
         .optional => {
             return @as(T, null);
@@ -187,17 +187,25 @@ pub fn first(comptime T: type): T? {
         },
         .@"struct" => |struct_info| {
             let out: T = undefined;
-            inline for (f of struct_info.fields) {
-                const fv = first(f.type) orelse return null;
-                @field(out, f.name) = fv;
+            comptime let idx: usize = 0;
+            inline while (idx < struct_info.field_names.len) {
+                const fname = struct_info.field_names[idx];
+                const ftype = struct_info.field_types[idx];
+                const fv = first(ftype) orelse return null;
+                @field(out, fname) = fv;
+                idx += 1;
             }
             return out;
         },
         .@"union" => |union_info| {
-            inline for (f of union_info.fields) {
-                if (fv := first(f.type)) {
-                    return @unionInit(T, f.name, fv);
+            comptime let idx: usize = 0;
+            inline while (idx < union_info.field_names.len) {
+                const fname = union_info.field_names[idx];
+                const ftype = union_info.field_types[idx];
+                if (fv := first(ftype)) {
+                    return @unionInit(T, fname, fv);
                 }
+                idx += 1;
             }
             return null;
         },
@@ -207,11 +215,11 @@ pub fn first(comptime T: type): T? {
 
 /// Returns the last value of type `T`, or `null` if `T` is uninhabited (cardinality 0).
 pub fn last(comptime T: type): T? {
-    if (hasCustomSequence(T)) {
+    if (comptime hasCustomSequence(T)) {
         return T.seqLast();
     }
     if (T == bool) return true;
-    if (T == void) return {};
+    if (T == void) return std.mem.zeroes(void);
 
     const info = @typeInfo(T);
     switch (info) {
@@ -219,8 +227,8 @@ pub fn last(comptime T: type): T? {
             return std.math.maxInt(T);
         },
         .@"enum" => |enum_info| {
-            if (enum_info.fields.len == 0) return null;
-            return @enumFromInt(enum_info.fields[enum_info.fields.len - 1].value);
+            if (enum_info.field_values.len == 0) return null;
+            return @enumFromInt(enum_info.field_values[enum_info.field_values.len - 1]);
         },
         .optional => |opt_info| {
             const inner_last = last(opt_info.child);
@@ -240,20 +248,25 @@ pub fn last(comptime T: type): T? {
         },
         .@"struct" => |struct_info| {
             let out: T = undefined;
-            inline for (f of struct_info.fields) {
-                const fv = last(f.type) orelse return null;
-                @field(out, f.name) = fv;
+            comptime let idx: usize = 0;
+            inline while (idx < struct_info.field_names.len) {
+                const fname = struct_info.field_names[idx];
+                const ftype = struct_info.field_types[idx];
+                const fv = last(ftype) orelse return null;
+                @field(out, fname) = fv;
+                idx += 1;
             }
             return out;
         },
         .@"union" => |union_info| {
-            const n = union_info.fields.len;
+            const n = union_info.field_names.len;
             comptime let idx: usize = n;
             inline while (idx > 0) {
                 idx -= 1;
-                const f = union_info.fields[idx];
-                if (fv := last(f.type)) {
-                    return @unionInit(T, f.name, fv);
+                const fname = union_info.field_names[idx];
+                const ftype = union_info.field_types[idx];
+                if (fv := last(ftype)) {
+                    return @unionInit(T, fname, fv);
                 }
             }
             return null;
@@ -264,7 +277,7 @@ pub fn last(comptime T: type): T? {
 
 /// Returns the next value after `x` in sequence order, or `null` if `x` is the last value.
 pub fn next(comptime T: type, x: T): T? {
-    if (hasCustomSequence(T)) {
+    if (comptime hasCustomSequence(T)) {
         return T.seqNext(x);
     }
     if (T == bool) {
@@ -280,13 +293,13 @@ pub fn next(comptime T: type, x: T): T? {
             return @as(T, x + 1);
         },
         .@"enum" => |enum_info| {
-            if (enum_info.fields.len == 0) return null;
+            if (enum_info.field_values.len == 0) return null;
             const cur_int = @intFromEnum(x);
             comptime let i: usize = 0;
-            inline for (f of enum_info.fields) {
-                if (cur_int == f.value) {
-                    if (i + 1 < enum_info.fields.len) {
-                        return @enumFromInt(enum_info.fields[i + 1].value);
+            inline while (i < enum_info.field_values.len) {
+                if (cur_int == enum_info.field_values[i]) {
+                    if (i + 1 < enum_info.field_values.len) {
+                        return @enumFromInt(enum_info.field_values[i + 1]);
                     }
                     return null;
                 }
@@ -323,7 +336,7 @@ pub fn next(comptime T: type, x: T): T? {
             return null;
         },
         .@"struct" => |struct_info| {
-            const n = struct_info.fields.len;
+            const n = struct_info.field_names.len;
             if (n == 0) return null;
             let out: T = undefined;
             out = x;
@@ -331,14 +344,15 @@ pub fn next(comptime T: type, x: T): T? {
             comptime let idx: usize = n;
             inline while (idx > 0) {
                 idx -= 1;
-                const f = struct_info.fields[idx];
+                const fname = struct_info.field_names[idx];
+                const ftype = struct_info.field_types[idx];
                 if (carry) {
-                    if (nxt := next(f.type, @field(out, f.name))) {
-                        @field(out, f.name) = nxt;
+                    if (nxt := next(ftype, @field(out, fname))) {
+                        @field(out, fname) = nxt;
                         carry = false;
                     } else {
-                        const reset_val = first(f.type) orelse return null;
-                        @field(out, f.name) = reset_val;
+                        const reset_val = first(ftype) orelse return null;
+                        @field(out, fname) = reset_val;
                     }
                 }
             }
@@ -349,19 +363,22 @@ pub fn next(comptime T: type, x: T): T? {
             const TagType = union_info.tag_type.?;
             const cur_tag: TagType = std.meta.activeTag(x);
             comptime let i: usize = 0;
-            inline for (f of union_info.fields) {
-                const f_tag = @field(TagType, f.name);
+            inline while (i < union_info.field_names.len) {
+                const fname = union_info.field_names[i];
+                const ftype = union_info.field_types[i];
+                const f_tag = @field(TagType, fname);
                 if (cur_tag == f_tag) {
-                    const payload = @field(x, f.name);
-                    if (nxt_payload := next(f.type, payload)) {
-                        return @unionInit(T, f.name, nxt_payload);
+                    const payload = @field(x, fname);
+                    if (nxt_payload := next(ftype, payload)) {
+                        return @unionInit(T, fname, nxt_payload);
                     }
                     // Advance to first inhabited subsequent variant
                     comptime let j: usize = i + 1;
-                    inline while (j < union_info.fields.len) {
-                        const nf = union_info.fields[j];
-                        if (nf_first := first(nf.type)) {
-                            return @unionInit(T, nf.name, nf_first);
+                    inline while (j < union_info.field_names.len) {
+                        const nfname = union_info.field_names[j];
+                        const nftype = union_info.field_types[j];
+                        if (nf_first := first(nftype)) {
+                            return @unionInit(T, nfname, nf_first);
                         }
                         j += 1;
                     }
@@ -377,7 +394,7 @@ pub fn next(comptime T: type, x: T): T? {
 
 /// Returns the previous value before `x` in sequence order, or `null` if `x` is the first value.
 pub fn previous(comptime T: type, x: T): T? {
-    if (hasCustomSequence(T)) {
+    if (comptime hasCustomSequence(T)) {
         return T.seqPrevious(x);
     }
     if (T == bool) {
@@ -393,13 +410,13 @@ pub fn previous(comptime T: type, x: T): T? {
             return @as(T, x - 1);
         },
         .@"enum" => |enum_info| {
-            if (enum_info.fields.len == 0) return null;
+            if (enum_info.field_values.len == 0) return null;
             const cur_int = @intFromEnum(x);
             comptime let i: usize = 0;
-            inline for (f of enum_info.fields) {
-                if (cur_int == f.value) {
+            inline while (i < enum_info.field_values.len) {
+                if (cur_int == enum_info.field_values[i]) {
                     if (i > 0) {
-                        return @enumFromInt(enum_info.fields[i - 1].value);
+                        return @enumFromInt(enum_info.field_values[i - 1]);
                     }
                     return null;
                 }
@@ -433,7 +450,7 @@ pub fn previous(comptime T: type, x: T): T? {
             return null;
         },
         .@"struct" => |struct_info| {
-            const n = struct_info.fields.len;
+            const n = struct_info.field_names.len;
             if (n == 0) return null;
             let out: T = undefined;
             out = x;
@@ -441,14 +458,15 @@ pub fn previous(comptime T: type, x: T): T? {
             comptime let idx: usize = n;
             inline while (idx > 0) {
                 idx -= 1;
-                const f = struct_info.fields[idx];
+                const fname = struct_info.field_names[idx];
+                const ftype = struct_info.field_types[idx];
                 if (carry) {
-                    if (prv := previous(f.type, @field(out, f.name))) {
-                        @field(out, f.name) = prv;
+                    if (prv := previous(ftype, @field(out, fname))) {
+                        @field(out, fname) = prv;
                         carry = false;
                     } else {
-                        const reset_val = last(f.type) orelse return null;
-                        @field(out, f.name) = reset_val;
+                        const reset_val = last(ftype) orelse return null;
+                        @field(out, fname) = reset_val;
                     }
                 }
             }
@@ -459,20 +477,23 @@ pub fn previous(comptime T: type, x: T): T? {
             const TagType = union_info.tag_type.?;
             const cur_tag: TagType = std.meta.activeTag(x);
             comptime let i: usize = 0;
-            inline for (f of union_info.fields) {
-                const f_tag = @field(TagType, f.name);
+            inline while (i < union_info.field_names.len) {
+                const fname = union_info.field_names[i];
+                const ftype = union_info.field_types[i];
+                const f_tag = @field(TagType, fname);
                 if (cur_tag == f_tag) {
-                    const payload = @field(x, f.name);
-                    if (prv_payload := previous(f.type, payload)) {
-                        return @unionInit(T, f.name, prv_payload);
+                    const payload = @field(x, fname);
+                    if (prv_payload := previous(ftype, payload)) {
+                        return @unionInit(T, fname, prv_payload);
                     }
                     // Step back to last inhabited preceding variant
                     comptime let j: usize = i;
                     inline while (j > 0) {
                         j -= 1;
-                        const pf = union_info.fields[j];
-                        if (pf_last := last(pf.type)) {
-                            return @unionInit(T, pf.name, pf_last);
+                        const pfname = union_info.field_names[j];
+                        const pftype = union_info.field_types[j];
+                        if (pf_last := last(pftype)) {
+                            return @unionInit(T, pfname, pf_last);
                         }
                     }
                     return null;

@@ -8,7 +8,7 @@ import { SliceReader, BufferWriter } from "../io.cp";
 import { SampleType } from "../meta/attribute.cp";
 
 /// A single dynamically-typed OpenEXR pixel sample (`F16`, `F32`, or `U32`).
-pub union Sample {
+pub union(enum) Sample {
     f16_val: F16,
     f32_val: f32,
     u32_val: u32,

@@ -2,7 +2,7 @@
 // 1:1 port of `gix-hash/src/io.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Kind, HashErrorKind, appendBytes } from "./kind.cp";
 import { ObjectId } from "./objectId.cp";
 import { Hasher, hasher } from "./hasher.cp";
@@ -103,15 +103,15 @@ pub fn bytes(
 }
 
 /// A utility that automatically computes a hash digest while writing bytes
-/// into an inner `Vec<u8>` buffer.
+/// into an inner `CpVec<u8>` buffer.
 /// Mirrors `gix_hash::io::Write<T>`.
 pub struct HashWriter {
     pub hash: Hasher;
-    pub inner: Vec<u8>;
+    pub inner: CpVec<u8>;
 
     /// Creates a new `HashWriter` hashing all written bytes with `object_hash`.
     pub static fn new(object_hash: Kind): HashWriter {
-        let buf: Vec<u8> = Vec.new();
+        let buf: CpVec<u8> = CpVec<u8>.new();
         return HashWriter {
             hash: hasher(object_hash),
             inner: buf,

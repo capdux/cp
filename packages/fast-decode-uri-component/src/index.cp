@@ -45,7 +45,7 @@ pub fn decodeURIComponent(allocator: std.mem.Allocator, uri: []const u8) -> !([]
     if (first_pct == null) { return try allocator.dupe(u8, uri); }
 
     const length = uri.len;
-    let decoded: std.ArrayListUnmanaged(u8) = .{};
+    let decoded: std.ArrayListUnmanaged(u8) = .empty;
     errdefer decoded.deinit(allocator);
 
     let last: usize = 0;

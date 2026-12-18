@@ -1,6 +1,6 @@
 // cap/test/testPkgGixActor.cp — Tests for gix-actor package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     ActorErrorKind,
     Time,
@@ -24,7 +24,7 @@ test("gix-actor: IdentityRef parsing, trimming, and serialization", () => {
     expect(std.mem.eql(u8, trimmed.name, "Taylor Example")).toBe(true);
     expect(std.mem.eql(u8, trimmed.email, "taylor@example.com")).toBe(true);
 
-    let out = Vec<u8>.new();
+    let out = CpVec<u8>.new();
     defer out.deinit();
     const werr = trimmed.writeTo(&out);
     expect(werr.isOk()).toBe(true);
@@ -54,7 +54,7 @@ test("gix-actor: SignatureRef parsing, timezone offsets, and roundtrip", () => {
     expect(owned_res.ok).toBe(true);
     defer owned_res.value.deinit();
 
-    let out = Vec<u8>.new();
+    let out = CpVec<u8>.new();
     defer out.deinit();
     const err = owned_res.value.writeTo(&out);
     expect(err.isOk()).toBe(true);

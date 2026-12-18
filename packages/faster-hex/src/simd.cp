@@ -174,27 +174,27 @@ pub fn simdCheckWithCase(src: []const u8, check_case: CheckCase): bool {
 
     if (len < 32) {
         const a: @Vector(16, u8) = src[0..16].*;
-        const b: @Vector(16, u8) = src[(len - 16)..len].*;
+        const b: @Vector(16, u8) = src[(len - 16)..][0..16].*;
         return simdValidVec16(a, check_case) && simdValidVec16(b, check_case);
     }
 
     if (len <= 64) {
         // Two overlapping 32-byte vectors cover 32..=64 bytes (SHA-1/SHA-256) without a loop.
         const a: @Vector(32, u8) = src[0..32].*;
-        const b: @Vector(32, u8) = src[(len - 32)..len].*;
+        const b: @Vector(32, u8) = src[(len - 32)..][0..32].*;
         return simdValidVec32(a, check_case) && simdValidVec32(b, check_case);
     }
 
     let pos: usize = 0;
     while (pos + 32 <= len) {
-        const blk: @Vector(32, u8) = src[pos..(pos + 32)].*;
+        const blk: @Vector(32, u8) = src[pos..][0..32].*;
         if (!simdValidVec32(blk, check_case)) {
             return false;
         }
         pos += 32;
     }
     if (pos < len) {
-        const tail: @Vector(32, u8) = src[(len - 32)..len].*;
+        const tail: @Vector(32, u8) = src[(len - 32)..][0..32].*;
         return simdValidVec32(tail, check_case);
     }
     return true;
@@ -276,7 +276,7 @@ pub fn simdDecodeShortChecked(src: []const u8, dst: []u8, check_case: CheckCase)
         packNibbles16To8(a_nib, dst[0..8]);
         return true;
     }
-    const b_in: @Vector(16, u8) = src[(src_len - 16)..src_len].*;
+    const b_in: @Vector(16, u8) = src[(src_len - 16)..][0..16].*;
     const b_nib = simdDecodeNibbles16(b_in, check_case);
     if (!nibblesAllValid16(a_nib | b_nib)) {
         return false;
@@ -293,8 +293,8 @@ pub fn simdDecodeBoundedChecked(src: []const u8, dst: []u8, check_case: CheckCas
     const dst_len = dst.len;
     const a_nib = simdDecodeNibbles16(src[0..16].*, check_case);
     const b_nib = simdDecodeNibbles16(src[16..32].*, check_case);
-    const c_nib = simdDecodeNibbles16(src[(src_len - 32)..(src_len - 16)].*, check_case);
-    const d_nib = simdDecodeNibbles16(src[(src_len - 16)..src_len].*, check_case);
+    const c_nib = simdDecodeNibbles16(src[(src_len - 32)..][0..16].*, check_case);
+    const d_nib = simdDecodeNibbles16(src[(src_len - 16)..][0..16].*, check_case);
     const combined = (a_nib | b_nib) | (c_nib | d_nib);
     if (!nibblesAllValid16(combined)) {
         return false;
@@ -359,13 +359,13 @@ pub fn simdDecodeUncheckedSlice(src: []const u8, dst: []u8) {
     let s_pos: usize = 0;
     let d_pos: usize = 0;
     while (s_pos + 16 <= src_len) {
-        const nib = simdDecodeNibbles16(src[s_pos..(s_pos + 16)].*, CheckCase.None);
+        const nib = simdDecodeNibbles16(src[s_pos..][0..16].*, CheckCase.None);
         packNibbles16To8(nib, dst[d_pos..(d_pos + 8)]);
         s_pos += 16;
         d_pos += 8;
     }
     if (s_pos < src_len) {
-        const nib = simdDecodeNibbles16(src[(src_len - 16)..src_len].*, CheckCase.None);
+        const nib = simdDecodeNibbles16(src[(src_len - 16)..][0..16].*, CheckCase.None);
         packNibbles16To8(nib, dst[(dst_len - 8)..dst_len]);
     }
 }

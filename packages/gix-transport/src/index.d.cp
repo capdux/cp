@@ -23,7 +23,7 @@ export enum MessageKindTag {
     Text
 }
 
-export union MessageKind {
+export union(enum) MessageKind {
     Flush: void,
     Delimiter: void,
     ResponseEnd: void,

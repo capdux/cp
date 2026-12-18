@@ -80,11 +80,11 @@ pub struct ComputeOperation {
 }
 
 /// In-memory Compute Engine Operations poller & store.
-pub class ComputeOperationsClient {
+pub struct ComputeOperationsClient {
     pub ops: std.ArrayListUnmanaged(ComputeOperation);
 
     pub static fn init(): ComputeOperationsClient {
-        return ComputeOperationsClient{ ops: .{} };
+        return ComputeOperationsClient{ ops: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

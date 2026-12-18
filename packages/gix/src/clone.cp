@@ -39,7 +39,7 @@ import {
     ShallowMode,
     RefMapOptions,
     FetchOutcome,
-    TagsMode,
+    FetchTags,
 } from "./remote_fetch.cp";
 import {
     ReferenceEdit,
@@ -822,7 +822,7 @@ pub struct CloneRefSpecPlan {
     pub fetch_specs: GixList<[]u8>,
     pub persist_specs_in_config: bool,
     pub configure_upstream: bool,
-    pub tags_mode: TagsMode,
+    pub tags_mode: FetchTags,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeBytes(allocator, _.remote_name);
@@ -857,7 +857,7 @@ pub fn computeCloneRefSpecPlan(
             fetch_specs: specs,
             persist_specs_in_config: false,
             configure_upstream: false,
-            tags_mode: TagsMode.None,
+            tags_mode: FetchTags.None,
         };
     }
 
@@ -874,7 +874,7 @@ pub fn computeCloneRefSpecPlan(
             fetch_specs: specs,
             persist_specs_in_config: false,
             configure_upstream: false,
-            tags_mode: TagsMode.Included,
+            tags_mode: FetchTags.Included,
         };
     }
 
@@ -896,7 +896,7 @@ pub fn computeCloneRefSpecPlan(
             fetch_specs: specs,
             persist_specs_in_config: true,
             configure_upstream: true,
-            tags_mode: TagsMode.Included,
+            tags_mode: FetchTags.Included,
         };
     }
 
@@ -916,7 +916,7 @@ pub fn computeCloneRefSpecPlan(
         fetch_specs: specs,
         persist_specs_in_config: true,
         configure_upstream: true,
-        tags_mode: TagsMode.Included,
+        tags_mode: FetchTags.Included,
     };
 }
 

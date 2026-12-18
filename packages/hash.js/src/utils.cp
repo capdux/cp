@@ -103,9 +103,9 @@ pub fn join32(alloc: std.mem.Allocator, msg: []const u8, start: usize, end: usiz
     for (i of 0..count) {
         const off = start + i * 4;
         out[i] = if (endian == Endian.big) {
-            readU32BE(msg, off)
+            readU32BE(msg, off) ?? 0
         } else {
-            readU32LE(msg, off)
+            readU32LE(msg, off) ?? 0
         };
     }
     return out;

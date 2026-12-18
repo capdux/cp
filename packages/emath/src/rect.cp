@@ -622,7 +622,7 @@ pub struct Rect {
     /// Return the non-overlapping parts of `self` outside all rectangles in `others`
     /// (`Rect::subtract`). Cuts into horizontal bands and merges adjacent bands sharing the same x-range.
     pub fn subtract(allocator: std.mem.Allocator, others: []const Rect): std.ArrayListUnmanaged(Rect) {
-        let clipped: std.ArrayListUnmanaged(Rect) = .{};
+        let clipped: std.ArrayListUnmanaged(Rect) = .empty;
         defer clipped.deinit(allocator);
         let i: usize = 0;
         while (i < others.len) {
@@ -633,7 +633,7 @@ pub struct Rect {
             i += 1;
         }
 
-        let ys: std.ArrayListUnmanaged(f32) = .{};
+        let ys: std.ArrayListUnmanaged(f32) = .empty;
         defer ys.deinit(allocator);
         ys.append(allocator, _.min.y) catch {};
         ys.append(allocator, _.max.y) catch {};
@@ -658,7 +658,7 @@ pub struct Rect {
         }
 
         // Deduplicate ys in place
-        let unique_ys: std.ArrayListUnmanaged(f32) = .{};
+        let unique_ys: std.ArrayListUnmanaged(f32) = .empty;
         defer unique_ys.deinit(allocator);
         i = 0;
         while (i < ys.items.len) {
@@ -668,8 +668,8 @@ pub struct Rect {
             i += 1;
         }
 
-        let parts: std.ArrayListUnmanaged(Rect) = .{};
-        let open: std.ArrayListUnmanaged(Rect) = .{};
+        let parts: std.ArrayListUnmanaged(Rect) = .empty;
+        let open: std.ArrayListUnmanaged(Rect) = .empty;
         defer open.deinit(allocator);
 
         if (unique_ys.items.len < 2) {
@@ -681,7 +681,7 @@ pub struct Rect {
             const top_y = unique_ys.items[b];
             const bot_y = unique_ys.items[b + 1];
 
-            let cuts: std.ArrayListUnmanaged(Rangef) = .{};
+            let cuts: std.ArrayListUnmanaged(Rangef) = .empty;
             defer cuts.deinit(allocator);
             i = 0;
             while (i < clipped.items.len) {
@@ -705,7 +705,7 @@ pub struct Rect {
                 i += 1;
             }
 
-            let in_band: std.ArrayListUnmanaged(Rangef) = .{};
+            let in_band: std.ArrayListUnmanaged(Rangef) = .empty;
             defer in_band.deinit(allocator);
             let x_cur = _.min.x;
             i = 0;
@@ -723,7 +723,7 @@ pub struct Rect {
                 in_band.append(allocator, Rangef.init(x_cur, _.max.x)) catch {};
             }
 
-            let still_open: std.ArrayListUnmanaged(Rect) = .{};
+            let still_open: std.ArrayListUnmanaged(Rect) = .empty;
             i = 0;
             while (i < in_band.items.len) {
                 const xr = in_band.items[i];

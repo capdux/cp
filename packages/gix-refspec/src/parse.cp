@@ -1,5 +1,5 @@
 // Refspec parser (`gix_refspec::parse`).
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Operation, Mode, bytesEq, rfindByte, looksLikeObjectHash, isValidPartialRefName } from "./types.cp";
 import { RefSpecRef } from "./spec.cp";
 
@@ -54,7 +54,7 @@ struct SideCheck {
 }
 
 fn validatePartialNameWithSingleGlob(spec: []const u8): bool {
-    let buf: Vec<u8> = Vec.new();
+    let buf: CpVec<u8> = CpVec<u8>.new();
     defer buf.deinit();
     for (b of spec) buf.push(if (b == '*') 'a' else b);
     return isValidPartialRefName(buf.asSlice());

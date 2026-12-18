@@ -125,8 +125,8 @@ pub fn mapErrnoToFsLockError(err_code: i32): FsLockError {
 pub fn mapFdLockError(err: LockError): FsLockError {
     return switch (err) {
         LockError.WouldBlock => FsLockError.WouldBlock,
-        LockError.InvalidDescriptor => FsLockError.InvalidDescriptor,
-        LockError.AccessDenied => FsLockError.AccessDenied,
+        LockError.BadFileDescriptor => FsLockError.InvalidDescriptor,
+        LockError.PermissionDenied => FsLockError.AccessDenied,
         LockError.Interrupted => FsLockError.Interrupted,
         LockError.Unsupported => FsLockError.Unsupported,
         else => FsLockError.IoFailure,

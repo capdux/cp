@@ -320,11 +320,9 @@ pub struct ConnectionState {
             alloc.free(_.path);
             _.path = &.{};
         }
-        if (vh := &_.virtual_host) {
-            if (v := vh.*) {
-                let mut_v = v;
-                mut_v.deinit(alloc);
-            }
+        if (v := _.virtual_host) {
+            let mut_v = v;
+            mut_v.deinit(alloc);
             _.virtual_host = null;
         }
         if (custom := _.custom_url) {
@@ -373,7 +371,7 @@ pub fn GitConnection(comptime R: type, comptime W: type): type {
             return Self {
                 alloc: alloc,
                 writer: writer,
-                line_provider: StreamingPeekableIter(R).init(alloc, reader, &V1_STOP_DELIMITERS, trace),
+                line_provider: StreamingPeekableIter(R).init(alloc, reader, &V1_STOP_DELIMITERS, trace) catch unreachable,
                 state: state,
             };
         }

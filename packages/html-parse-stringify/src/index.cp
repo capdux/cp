@@ -23,7 +23,7 @@ pub struct ASTNode {
     pub content: []const u8,
     pub comment: []const u8,
 
-    fn createEmpty(alloc: std.mem.Allocator, nt: NodeType): !*ASTNode {
+    static fn createEmpty(alloc: std.mem.Allocator, nt: NodeType): !*ASTNode {
         let node = try alloc.create(ASTNode);
         node.* = ASTNode { .node_type = nt, .name = "", .void_element = false, .attrs = .empty, .children = .empty, .content = "", .comment = "" };
         return node;

@@ -98,7 +98,7 @@ pub fn getValue(alloc: std.mem.Allocator, target: std.json.Value, path: []const 
         return if (isValidKey(path, target, options)) direct else options.default_value;
     }
     const sep: []const u8 = if (options.separator.len > 0) options.separator else ".";
-    let segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
     defer segs.deinit(alloc);
     let it = std.mem.splitSequence(u8, path, sep);
     while (seg := it.next()) {

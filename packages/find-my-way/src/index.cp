@@ -529,21 +529,22 @@ pub struct Router {
     /// Removes a registered route matching `(method, path, constraints)`.
     pub fn off(*_, method: []const u8, path: []const u8, constraints: []const ConstraintPair): !bool {
         const root = _.trees.get(method) ?? return false;
+        // Remove matching pointers from _.routes BEFORE removeRouteInTree frees the RouteHandlers
+        let i: usize = 0;
+        while (i < _.routes.items.len) {
+            const r = _.routes.items[i];
+            if (std.mem.eql(u8, r.method, method) &&
+                std.mem.eql(u8, r.path, path) &&
+                r.matchesConstraintPairs(constraints)) {
+                * = _.routes.orderedRemove(i);
+            } else {
+                i += 1;
+            }
+        }
         let removed_any = false;
         try removeRouteInTree(root, path, constraints, &_.constrainer, &removed_any);
         if (removed_any) {
             _.compiled.valid = false;
-            let i: usize = 0;
-            while (i < _.routes.items.len) {
-                const r = _.routes.items[i];
-                if (std.mem.eql(u8, r.method, method) &&
-                    std.mem.eql(u8, r.path, path) &&
-                    r.matchesConstraintPairs(constraints)) {
-                    * = _.routes.orderedRemove(i);
-                } else {
-                    i += 1;
-                }
-            }
         }
         return removed_any;
     }

@@ -34,7 +34,7 @@ fn memFindFn(raw_ctx: *anyopaque, id: Oid, buf: *std.ArrayList(u8), alloc: std.m
 }
 
 fn makeTestId(hex: []const u8): ObjectId {
-    return ObjectId.fromHex(hex).id;
+    return ObjectId.fromHex(hex).value;
 }
 
 fn markSeen(_ctx: *anyopaque, val: *u32) {

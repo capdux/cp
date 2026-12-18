@@ -67,6 +67,11 @@ pub struct ByteBufferWriter {
         return _.buf.items;
     }
 
+    /// Alias for `items()`.
+    pub fn asSlice(): []const u8 {
+        return _.buf.items;
+    }
+
     /// Return the current byte length.
     pub fn len(): usize {
         return _.buf.items.len;
@@ -126,8 +131,9 @@ fn prefixedAndSuffixedToWrite(
     prefix: []const u8,
     data: []const u8,
     suffix: []const u8,
-    out: anytype,
+    out_raw: anytype,
 ): PacketLineError!usize {
+    const out = if (comptime @typeInfo(@TypeOf(out_raw)) == .pointer and @typeInfo(@typeInfo(@TypeOf(out_raw)).pointer.child) == .pointer) out_raw.* else out_raw;
     const payload_len = prefix.len + data.len + suffix.len;
     if (payload_len > MAX_DATA_LEN) {
         return PacketLineError.DataLengthLimitExceeded;
@@ -150,19 +156,22 @@ fn prefixedAndSuffixedToWrite(
 }
 
 /// Write a `response-end` (`0002`) packet line to `out`. Returns `4`.
-pub fn responseEndToWrite(out: anytype): PacketLineError!usize {
+pub fn responseEndToWrite(out_raw: anytype): PacketLineError!usize {
+    const out = if (comptime @typeInfo(@TypeOf(out_raw)) == .pointer and @typeInfo(@typeInfo(@TypeOf(out_raw)).pointer.child) == .pointer) out_raw.* else out_raw;
     try out.writeAll(RESPONSE_END_LINE);
     return U16_HEX_BYTES;
 }
 
 /// Write a `delimiter` (`0001`) packet line to `out`. Returns `4`.
-pub fn delimToWrite(out: anytype): PacketLineError!usize {
+pub fn delimToWrite(out_raw: anytype): PacketLineError!usize {
+    const out = if (comptime @typeInfo(@TypeOf(out_raw)) == .pointer and @typeInfo(@typeInfo(@TypeOf(out_raw)).pointer.child) == .pointer) out_raw.* else out_raw;
     try out.writeAll(DELIMITER_LINE);
     return U16_HEX_BYTES;
 }
 
 /// Write a `flush` (`0000`) packet line to `out`. Returns `4`.
-pub fn flushToWrite(out: anytype): PacketLineError!usize {
+pub fn flushToWrite(out_raw: anytype): PacketLineError!usize {
+    const out = if (comptime @typeInfo(@TypeOf(out_raw)) == .pointer and @typeInfo(@typeInfo(@TypeOf(out_raw)).pointer.child) == .pointer) out_raw.* else out_raw;
     try out.writeAll(FLUSH_LINE);
     return U16_HEX_BYTES;
 }

@@ -235,7 +235,7 @@ pub fn parseScp(allocator: std.mem.Allocator, input: []const u8, colon: usize): 
     }
 
     // Escape literal '%' in SCP host as "%25" before passing to ParsedUrl.
-    let escBuf: std.ArrayListUnmanaged(u8) = .{};
+    let escBuf: std.ArrayListUnmanaged(u8) = .empty;
     escBuf.appendSlice(allocator, "ssh://") catch return UrlError.OutOfMemory;
     let hi: usize = 0;
     while (hi < rawHost.len) {

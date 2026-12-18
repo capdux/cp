@@ -31,7 +31,7 @@ pub struct EnumMap<K, V> {
 
     /// Creates an `EnumMap<K, V>` where every variant is initialized to `default_val`.
     pub static fn init(default_val: V): EnumMap<K, V> {
-        const N = enumLen(K);
+        const N = comptime enumLen(K);
         return EnumMap<K, V> {
             array: [default_val; N],
         };

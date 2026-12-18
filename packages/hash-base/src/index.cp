@@ -36,7 +36,7 @@ pub fn toBuffer(alloc: std.mem.Allocator, data: []const u8, encoding: Encoding):
         return out;
     }
     if (encoding == Encoding.Base64) {
-        return decodeAlloc(alloc, data, Base64Variant.standard) catch return HashBaseError.InvalidBase64;
+        return decodeAlloc(alloc, data, Base64Variant.Standard) catch return HashBaseError.InvalidBase64;
     }
     return HashBaseError.InvalidEncoding;
 }
@@ -57,7 +57,7 @@ pub fn encodeDigest(alloc: std.mem.Allocator, raw: []const u8, encoding: Encodin
         return out;
     }
     if (encoding == Encoding.Base64) {
-        return encodeAlloc(alloc, raw, Base64Variant.standard) catch return HashBaseError.OutOfMemory;
+        return encodeAlloc(alloc, raw, Base64Variant.Standard) catch return HashBaseError.OutOfMemory;
     }
     return HashBaseError.InvalidEncoding;
 }

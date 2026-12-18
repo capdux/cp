@@ -65,7 +65,7 @@ pub struct CompressedDeepTileBlock {
 }
 
 /// Tagged union of all four OpenEXR compressed block variants.
-pub union CompressedBlock {
+pub union(enum) CompressedBlock {
     scan_line: CompressedScanLineBlock,
     tile: CompressedTileBlock,
     deep_scan_line: CompressedDeepScanLineBlock,

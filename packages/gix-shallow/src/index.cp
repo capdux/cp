@@ -1,7 +1,7 @@
 // Source: crates.io/gix-shallow@0.16.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 132 -> CP LOC: 147 (111.4%)
 // Read and write Git shallow boundary files. 1:1 port of `crates.io/gix-shallow@0.16.0`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { exists, readFileSync, writeFileSync, remove } from "cap:fs";
 import { ObjectId, Ordering } from "gix-hash";
 
@@ -40,15 +40,15 @@ pub struct Update {
 pub struct ReadResult {
     pub ok: bool = true;
     pub has_commits: bool = false;
-    pub commits: Vec<ObjectId> = Vec.new();
+    pub commits: CpVec<ObjectId> = CpVec<ObjectId>.new();
     pub err_kind: ShallowErrorKind = ShallowErrorKind.None;
 
-    pub fn deinit() {
+    pub fn deinit(*_) {
         _.commits.deinit();
     }
 }
 
-fn sortObjectIds(list: *Vec<ObjectId>) {
+fn sortObjectIds(list: *CpVec<ObjectId>) {
     const n = list.len;
     if (n <= 1) return;
     let i: usize = 1;
@@ -71,7 +71,7 @@ fn sortObjectIds(list: *Vec<ObjectId>) {
 
 /// Parse shallow commits from raw file bytes (one hex-encoded object ID per line).
 pub fn readFromBytes(buf: []const u8): ReadResult {
-    let commits: Vec<ObjectId> = Vec.new();
+    let commits: CpVec<ObjectId> = CpVec<ObjectId>.new();
     let start: usize = 0;
     let i: usize = 0;
     while (i <= buf.len) {
@@ -83,7 +83,7 @@ pub fn readFromBytes(buf: []const u8): ReadResult {
                 const decoded = ObjectId.fromHex(buf[start..end]);
                 if (!decoded.ok) {
                     commits.deinit();
-                    return ReadResult { ok: false, has_commits: false, commits: Vec.new(), err_kind: ShallowErrorKind.CorruptHex };
+                    return ReadResult { ok: false, has_commits: false, commits: .{}, err_kind: ShallowErrorKind.CorruptHex };
                 }
                 commits.push(decoded.value);
             }
@@ -99,21 +99,21 @@ pub fn readFromBytes(buf: []const u8): ReadResult {
 /// Return a sorted list of shallow commits as read from `shallow_file`.
 pub fn read(shallow_file: string): ReadResult {
     if (!exists(shallow_file)) {
-        return ReadResult { ok: true, has_commits: false, commits: Vec.new(), err_kind: ShallowErrorKind.None };
+        return ReadResult { ok: true, has_commits: false, commits: .{}, err_kind: ShallowErrorKind.None };
     }
     return readFromBytes(readFileSync(shallow_file));
 }
 
 /// Apply `updates` to `shallow_commits` and return the resulting sorted list.
-pub fn applyUpdates(shallow_commits: []const ObjectId, updates: []const Update): Vec<ObjectId> {
-    let out: Vec<ObjectId> = Vec.new();
+pub fn applyUpdates(shallow_commits: []const ObjectId, updates: []const Update): CpVec<ObjectId> {
+    let out: CpVec<ObjectId> = CpVec<ObjectId>.new();
     for (i of 0..shallow_commits.len) out.push(shallow_commits[i]);
     for (u_idx of 0..updates.len) {
         const upd = updates[u_idx];
         switch (upd.kind) {
             UpdateKind.Shallow => out.push(upd.id),
             UpdateKind.Unshallow => {
-                let kept: Vec<ObjectId> = Vec.new();
+                let kept: CpVec<ObjectId> = CpVec<ObjectId>.new();
                 for (k of 0..out.len) {
                     const oid = out.get(k).?;
                     if (!oid.eql(upd.id)) kept.push(oid);
@@ -136,7 +136,7 @@ pub fn write(shallow_file: string, shallow_commits: []const ObjectId, updates: [
         if (exists(shallow_file)) remove(shallow_file);
         return ShallowErrorKind.None;
     }
-    let buf: Vec<u8> = Vec.new();
+    let buf: CpVec<u8> = CpVec<u8>.new();
     defer buf.deinit();
     for (i of 0..commits.len) {
         commits.get(i).?.writeHexTo(&buf);

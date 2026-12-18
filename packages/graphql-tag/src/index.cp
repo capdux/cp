@@ -5,7 +5,7 @@ import {
     GQL_TOK_LBRACE, GQL_TOK_RBRACE, GQL_TOK_LPAREN, GQL_TOK_RPAREN,
     GQL_TOK_SPREAD, GQL_TOK_COLON, GQL_OP_NONE, GQL_OP_QUERY,
     GQL_OP_MUTATION, GQL_OP_SUBSCRIPTION,
-} from "graphql";
+} from "../../graphql/src/index.cp";
 
 pub const GqlTagError = error{ InvalidDocument, MultipleUnnamedOperations, OperationNotFound, OutOfMemory };
 pub const DefKind = enum { operation, fragment, other };
@@ -201,7 +201,7 @@ fn parseDefinitions(allocator: std.mem.Allocator, body: []const u8): ![]Definiti
 pub struct GqlTagContext {
     allocator: std.mem.Allocator,
     doc_cache: std.StringHashMapUnmanaged(DocumentNode),
-    fragment_source_map: std.StringHashMapUnmanaged(std.StringHashMapUnmanaged(void)),
+    fragment_source_map: std.StringHashMapUnmanaged(std.StringHashMapUnmanaged(u8)),
     pub print_fragment_warnings: bool = true,
     pub experimental_fragment_variables: bool = false,
     pub fragment_warnings: usize = 0,
@@ -247,7 +247,7 @@ pub struct GqlTagContext {
     pub fn cacheSize(): usize { return _.doc_cache.count(); }
 
     fn processFragments(*_, raw_defs: []DefinitionNode): !struct { defs: []DefinitionNode, warnings: usize } {
-        let seen_keys: std.StringHashMapUnmanaged(void) = .empty;
+        let seen_keys: std.StringHashMapUnmanaged(u8) = .empty;
         defer {
             let sit = seen_keys.iterator();
             while (e := sit.next()) _.allocator.free(e.key_ptr.*);
@@ -272,18 +272,18 @@ pub struct GqlTagContext {
                             _.fragment_warnings += 1;
                         }
                         const owned_sk = try _.allocator.dupe(u8, source_key);
-                        try set_ptr.put(_.allocator, owned_sk, {});
+                        try set_ptr.put(_.allocator, owned_sk, 0);
                     }
                 } else {
-                    let new_set: std.StringHashMapUnmanaged(void) = .empty;
+                    let new_set: std.StringHashMapUnmanaged(u8) = .empty;
                     const owned_sk = try _.allocator.dupe(u8, source_key);
-                    try new_set.put(_.allocator, owned_sk, {});
+                    try new_set.put(_.allocator, owned_sk, 0);
                     const owned_fn = try _.allocator.dupe(u8, fname);
                     try _.fragment_source_map.put(_.allocator, owned_fn, new_set);
                 }
 
                 if (!seen_keys.contains(source_key)) {
-                    try seen_keys.put(_.allocator, source_key, {});
+                    try seen_keys.put(_.allocator, source_key, 0);
                     try kept.append(_.allocator, def);
                 } else {
                     _.allocator.free(source_key);
@@ -370,7 +370,7 @@ pub struct GqlTagContext {
         }
         if (root_idx == null) return GqlTagError.OperationNotFound;
 
-        let all_refs: std.StringHashMapUnmanaged(void) = .empty;
+        let all_refs: std.StringHashMapUnmanaged(u8) = .empty;
         defer all_refs.deinit(_.allocator);
         let queue: std.ArrayListUnmanaged([]const u8) = .empty;
         defer queue.deinit(_.allocator);
@@ -381,7 +381,7 @@ pub struct GqlTagContext {
         while (queue.items.len > 0) {
             const ref_name = queue.orderedRemove(0);
             if (all_refs.contains(ref_name)) continue;
-            try all_refs.put(_.allocator, ref_name, {});
+            try all_refs.put(_.allocator, ref_name, 0);
             for (j of 0..doc.definitions.len) {
                 const d = doc.definitions[j];
                 if (d.name != null && std.mem.eql(u8, d.name.?, ref_name)) {

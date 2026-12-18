@@ -1,6 +1,6 @@
 // cap/test/testPkgGixHash.cp — Comprehensive tests for gix-hash package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     Kind,
     Ordering,

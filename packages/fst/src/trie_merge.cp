@@ -179,7 +179,7 @@ pub fn filterMapByAutomaton(alloc: std.mem.Allocator, src: FstMap, aut: Automato
 
 /// Builds a new `FstMap` by extracting all entries with `prefix` and stripping `prefix` from each key.
 pub fn stripPrefixMap(alloc: std.mem.Allocator, src: FstMap, prefix: []const u8): !FstMap {
-    let st = try src.search(Automaton.startsWith(prefix)).intoStream(alloc);
+    let st = try src.search(Automaton.withPrefix(prefix)).intoStream(alloc);
     defer st.deinit();
     let builder = try MapBuilder.memory(alloc);
     defer builder.deinit();

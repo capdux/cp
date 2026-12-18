@@ -54,11 +54,11 @@ pub struct InterceptedCallContext {
 }
 
 /// Ordered chain of client RPC interceptors.
-pub class InterceptorChain {
+pub struct InterceptorChain {
     pub rules: std.ArrayListUnmanaged(InterceptorRule);
 
     pub static fn init(): InterceptorChain {
-        return InterceptorChain{ rules: .{} };
+        return InterceptorChain{ rules: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

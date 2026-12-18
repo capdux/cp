@@ -95,13 +95,11 @@ pub fn parseCommitData(allocator: std.mem.Allocator, data: []const u8) -> Parsed
 
         if (startsWith(line, "tree ")) {
             const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[5..]));
-            if (decoded.isOk()) tree_id = decoded.id;
+            if (decoded.ok) tree_id = decoded.value;
         } else if (startsWith(line, "parent ")) {
             const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[7..]));
-            if (decoded.isOk()) {
-                if (pid := decoded.id) {
-                    * = parents.append(allocator, pid);
-                }
+            if (decoded.ok) {
+                * = parents.append(allocator, decoded.value);
             }
         } else if (startsWith(line, "author ")) {
             author = ActorSignature.parse(line[7..]);
@@ -214,21 +212,21 @@ pub struct CommitMessage {
 
     pub fn summary() -> []const u8 {
         if (nl := std.mem.indexOfScalar(u8, _.raw, '\n')) {
-            return std.mem.trimRight(u8, _.raw[0..nl], "\r");
+            return std.mem.trimEnd(u8, _.raw[0..nl], "\r");
         }
-        return std.mem.trimRight(u8, _.raw, "\r");
+        return std.mem.trimEnd(u8, _.raw, "\r");
     }
 
     pub fn body() -> ([]const u8)? {
         const nl = std.mem.indexOfScalar(u8, _.raw, '\n') orelse return null;
-        const rest = std.mem.trimLeft(u8, _.raw[nl + 1 ..], "\r\n");
+        const rest = std.mem.trimStart(u8, _.raw[nl + 1 ..], "\r\n");
         if (rest.len == 0) return null;
         return rest;
     }
 
     pub fn trailers(allocator: std.mem.Allocator) -> GixList<Trailer> {
         let out = GixList<Trailer>.empty();
-        const trimmed = std.mem.trimRight(u8, _.raw, " \t\r\n");
+        const trimmed = std.mem.trimEnd(u8, _.raw, " \t\r\n");
         if (trimmed.len == 0) return out;
 
         // Find last paragraph
@@ -243,7 +241,7 @@ pub struct CommitMessage {
             while (end < para.len and para[end] != '\n') {
                 end += 1;
             }
-            const line = std.mem.trimRight(u8, para[pos..end], "\r");
+            const line = std.mem.trimEnd(u8, para[pos..end], "\r");
             pos = if (end < para.len) end + 1 else para.len;
             if (colon := std.mem.indexOfScalar(u8, line, ':')) {
                 if (colon > 0) {
@@ -287,7 +285,7 @@ pub struct Commit {
             if (line.len == 0) break;
             if (startsWith(line, "tree ")) {
                 const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[5..]));
-                if (decoded.isOk()) return decoded.id;
+                if (decoded.ok) return decoded.value;
             }
             pos = if (end < _.data.len) end + 1 else _.data.len;
         }
@@ -321,10 +319,8 @@ pub struct Commit {
             if (line.len == 0) break;
             if (startsWith(line, "parent ")) {
                 const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[7..]));
-                if (decoded.isOk()) {
-                    if (pid := decoded.id) {
-                        * = out.append(allocator, pid);
-                    }
+                if (decoded.ok) {
+                    * = out.append(allocator, decoded.value);
                 }
             }
             pos = if (end < _.data.len) end + 1 else _.data.len;
@@ -343,7 +339,7 @@ pub struct Commit {
             if (line.len == 0) break;
             if (startsWith(line, "parent ")) {
                 const decoded = ObjectId.fromHex(trimAsciiWhitespace(line[7..]));
-                if (decoded.isOk()) return decoded.id;
+                if (decoded.ok) return decoded.value;
             }
             pos = if (end < _.data.len) end + 1 else _.data.len;
         }

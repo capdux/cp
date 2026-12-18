@@ -1,7 +1,8 @@
 // packages/gix-fs/src/read_dir.cp — Precompose-aware readDir and Git-sorted WalkDir (mirrors read_dir/walkdir/precompose)
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
+import { lstat } from "cap:sys";
 import { precompose, precomposePath } from "gix-utils";
 import { FsErrorKind, joinPath } from "./permissions.cp";
 
@@ -13,13 +14,17 @@ pub enum EntryKind {
     Other,
 }
 
-fn mapKind(k: std.fs.File.Kind): EntryKind {
-    return switch (k) {
-        .file => EntryKind.File,
-        .directory => EntryKind.Directory,
-        .sym_link => EntryKind.Symlink,
-        else => EntryKind.Other,
-    };
+fn mapDirentType(d_type: u8, full_path: string): EntryKind {
+    if (d_type == 8) return EntryKind.File;
+    if (d_type == 4) return EntryKind.Directory;
+    if (d_type == 10) return EntryKind.Symlink;
+    if (st := lstat(full_path) catch null) {
+        const m = st.mode & 0o170000;
+        if (m == 0o100000) return EntryKind.File;
+        if (m == 0o040000) return EntryKind.Directory;
+        if (m == 0o120000) return EntryKind.Symlink;
+    }
+    return EntryKind.Other;
 }
 
 /// Directory entry with optional Unicode precomposition (`gix_fs::precompose::DirEntry`).
@@ -42,7 +47,7 @@ pub struct DirEntry {
 
 /// Result of `readDir` or `WalkDir.collect()`.
 pub struct DirEntries {
-    pub entries: Vec<DirEntry> = Vec.new();
+    pub entries: CpVec<DirEntry> = CpVec<DirEntry>.new();
     pub err: FsErrorKind = FsErrorKind.None;
 
     pub fn isOk(): bool { return _.err == FsErrorKind.None; }
@@ -50,7 +55,7 @@ pub struct DirEntries {
 
     pub fn deinit(*_) {
         for (i of 0.._.entries.len) {
-            if (e := _.entries.getPtr(i)) e.deinit();
+            if (e := _.entries.getMut(i)) e.deinit();
         }
         _.entries.deinit();
     }
@@ -70,7 +75,7 @@ pub fn gitCompareDirEntry(a_name: string, a_is_dir: bool, b_name: string, b_is_d
     return 0;
 }
 
-fn sortEntriesGitOrder(entries: *Vec<DirEntry>) {
+fn sortEntriesGitOrder(entries: *CpVec<DirEntry>) {
     // Insertion sort (stable, fast for typical directory sizes)
     if (entries.len <= 1) return;
     for (i of 1..entries.len) {
@@ -91,29 +96,36 @@ fn sortEntriesGitOrder(entries: *Vec<DirEntry>) {
 
 /// List direct children of `dir_path`, optionally precomposing Unicode names (`gix_fs::read_dir`).
 pub fn readDir(alloc: std.mem.Allocator, dir_path: string, precompose_unicode: bool): DirEntries {
-    let dir = std.fs.openDirAbsolute(dir_path, .{ .iterate = true }) catch {
-        return DirEntries { err: FsErrorKind.NotFound };
+    const zdir = alloc.dupeSentinel(u8, dir_path, 0) catch {
+        return DirEntries { err: FsErrorKind.Other };
     };
-    defer dir.close();
+    const dir = std.c.opendir(zdir.ptr);
+    alloc.free(zdir);
+    if (dir == null) {
+        return DirEntries { err: FsErrorKind.NotFound };
+    }
+    defer * = std.c.closedir(dir.?);
 
-    let out: Vec<DirEntry> = Vec.new();
-    let it = dir.iterate();
-    while (true) {
-        const entry_opt = it.next() catch {
-            return DirEntries { entries: out, err: FsErrorKind.Other };
-        };
-        const entry = entry_opt orelse break;
+    let out: CpVec<DirEntry> = CpVec<DirEntry>.new();
+    while (entry := std.c.readdir(dir.?)) {
+        let name_len: usize = 0;
+        while (name_len < 256 && entry.name[name_len] != 0) {
+            name_len += 1;
+        }
+        if (name_len == 0) continue;
+        const entry_name = entry.name[0..name_len];
+        if (std.mem.eql(u8, entry_name, ".") || std.mem.eql(u8, entry_name, "..")) continue;
 
         let final_name: string = "";
         if (precompose_unicode) {
-            let pc = precompose(alloc, entry.name);
+            let pc = precompose(alloc, entry_name);
             defer pc.deinit();
             final_name = alloc.dupe(u8, pc.text) catch "";
         } else {
-            final_name = alloc.dupe(u8, entry.name) catch "";
+            final_name = alloc.dupe(u8, entry_name) catch "";
         }
 
-        const raw_full = joinPath(alloc, dir_path, entry.name);
+        const raw_full = joinPath(alloc, dir_path, entry_name);
         let final_full: string = raw_full;
         if (precompose_unicode) {
             let pcp = precomposePath(alloc, raw_full);
@@ -127,7 +139,7 @@ pub fn readDir(alloc: std.mem.Allocator, dir_path: string, precompose_unicode: b
         out.push(DirEntry {
             full_path: final_full,
             name: final_name,
-            kind: mapKind(entry.kind),
+            kind: mapDirentType(entry.type, raw_full),
             depth: 1,
             alloc: alloc,
         });
@@ -169,7 +181,7 @@ pub struct WalkDir {
     pub fn minDepth(*_, min: usize) { _.min_depth = min; }
     pub fn maxDepth(*_, max: usize) { _.max_depth = max; }
 
-    fn walkRec(dir_path: string, depth: usize, out: *Vec<DirEntry>): FsErrorKind {
+    fn walkRec(dir_path: string, depth: usize, out: *CpVec<DirEntry>): FsErrorKind {
         if (depth >= _.max_depth) return FsErrorKind.None;
         let children = readDir(_.alloc, dir_path, _.precompose_unicode);
         if (!children.isOk()) {
@@ -197,7 +209,7 @@ pub struct WalkDir {
                 if (sub_err != FsErrorKind.None) {
                     // free remaining unmoved entries
                     for (k of (i + 1)..children.entries.len) {
-                        if (rem := children.entries.getPtr(k)) rem.deinit();
+                        if (rem := children.entries.getMut(k)) rem.deinit();
                     }
                     children.entries.deinit();
                     return sub_err;
@@ -210,7 +222,7 @@ pub struct WalkDir {
 
     /// Collect all matching entries in traversal order.
     pub fn collect(): DirEntries {
-        let out: Vec<DirEntry> = Vec.new();
+        let out: CpVec<DirEntry> = CpVec<DirEntry>.new();
         if (_.min_depth == 0) {
             const root_dup = _.alloc.dupe(u8, _.root) catch "";
             const name_dup = _.alloc.dupe(u8, _.root) catch "";

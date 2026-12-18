@@ -5,7 +5,7 @@ const std = @import("std");
 
 /// gRPC Retry Throttling token bucket (`retryThrottling` in gRFC A6):
 /// Prevents retry storms by throttling retries once token balance drops to `<= maxTokens / 2`.
-pub class RetryThrottleBucket {
+pub struct RetryThrottleBucket {
     pub maxTokens: f64;
     pub tokenRatio: f64;
     pub tokens: f64;

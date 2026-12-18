@@ -69,7 +69,7 @@ pub struct ApiCallOutcome {
 /// - `EndpointHealthTracker` circuit-breaker
 /// - `RetryExecutor` exponential backoff & jitter
 /// - `TracerHelper`, `GaxLogger`, and `RpcLatencyHistogram` observability
-pub class ApiCallPipeline {
+pub struct ApiCallPipeline {
     pub endpoint: string;
     pub port: u16;
     pub defaultSettings: CallSettings;

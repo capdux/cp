@@ -60,13 +60,13 @@ export fn Commit(comptime T: type): type {
 }
 
 /// Result of parsing a timestamp.
-export union TimestampResult {
+export union(enum) TimestampResult {
     ok: SecondsSinceUnixEpoch,
     err: RevwalkError,
 }
 
 /// Result of parsing a corrected commit date.
-export union CorrectedDateResult {
+export union(enum) CorrectedDateResult {
     ok: u64?,
     err: RevwalkError,
 }
@@ -78,13 +78,13 @@ export struct GenerationAndTimestamp {
 }
 
 /// Result of `LazyCommit.generationAndTimestamp()`.
-export union GenerationAndTimestampResult {
+export union(enum) GenerationAndTimestampResult {
     ok: GenerationAndTimestamp,
     err: RevwalkError,
 }
 
 /// Result of yielding a parent `ObjectId`.
-export union ParentIdResult {
+export union(enum) ParentIdResult {
     ok: ObjectId,
     err: RevwalkError,
 }
@@ -95,7 +95,7 @@ export struct CacheEntry {
     pub pos: CommitGraphPosition,
 }
 
-export union LazyBacking {
+export union(enum) LazyBacking {
     raw_bytes: []const u8,
     commit_graph: CacheEntry,
 }
@@ -144,7 +144,7 @@ export struct GraphParentsIter {
     pub inner: CommitGraphParents,
 }
 
-export union ParentsBacking {
+export union(enum) ParentsBacking {
     raw: RawParentsIter,
     graph: GraphParentsIter,
 }
@@ -172,11 +172,11 @@ export struct Parents {
                     if (std.mem.startsWith(u8, line, "parent ")) {
                         const hex = line[7..];
                         const decoded = ObjectId.fromHex(hex);
-                        if (decoded.err != HashErrorKind.None) {
+                        if (!decoded.ok) {
                             r.done = true;
                             return ParentIdResult { err: RevwalkError.CorruptCommit };
                         }
-                        return ParentIdResult { ok: decoded.id };
+                        return ParentIdResult { ok: decoded.value };
                     }
                     // After tree/parent headers come author/committer -> no more parents.
                     r.done = true;

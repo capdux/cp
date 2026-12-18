@@ -3,7 +3,7 @@ const std = @import("std");
 import { test, expect } from "cap:test";
 import { FD } from "cap:sys";
 import {
-    RwLock,
+    RwLock as FdRwLock,
     FdLock,
     LockError,
     LockMode,
@@ -30,8 +30,8 @@ test("fd-lock: RwLock shared read allows multiple readers, blocks exclusive writ
     let f2 = try openLockFile(TEST_LOCK_PATH, true);
     defer f2.deinit();
 
-    let l1 = RwLock(FD).new(f1.asFd());
-    let l2 = RwLock(FD).new(f2.asFd());
+    let l1 = FdRwLock(FD).new(f1.asFd());
+    let l2 = FdRwLock(FD).new(f2.asFd());
 
     // Acquire shared read lock on l1
     let r1 = try l1.tryRead();
@@ -105,7 +105,7 @@ test("fd-lock: FdLock convert upgrade/downgrade and uncontended probe", () => {
 });
 
 test("fd-lock: intoInner, invalid fd, backend metadata, Windows/Unsupported parity", () => {
-    let raw_lock = RwLock(i32).init(-1);
+    let raw_lock = FdRwLock(i32).init(-1);
     let bad_fd = false;
     * = raw_lock.tryRead() catch |e| {
         if (e == LockError.BadFileDescriptor) bad_fd = true;

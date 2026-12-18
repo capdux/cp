@@ -25,7 +25,7 @@ pub fn forwardTrampoline(ctx: (*anyopaque)?, _: []const u8, payload: EventPayloa
 pub struct TargetObserver {
     alloc: std.mem.Allocator,
     target_ptr: (*anyopaque)?,
-    bindings: std.ArrayListUnmanaged(*ForwardBinding) = .{},
+    bindings: std.ArrayListUnmanaged(*ForwardBinding) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator, target_ptr: (*anyopaque)?): TargetObserver {
         return TargetObserver {
@@ -96,7 +96,7 @@ pub struct TargetObserver {
 /// Manages all `TargetObserver` instances for an `EventEmitter2` (mirrors `listenTo` / `stopListeningTo`).
 pub struct ObserverManager {
     alloc: std.mem.Allocator,
-    observers: std.ArrayListUnmanaged(TargetObserver) = .{},
+    observers: std.ArrayListUnmanaged(TargetObserver) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator): ObserverManager {
         return ObserverManager { alloc: alloc };

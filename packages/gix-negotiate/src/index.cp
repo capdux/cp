@@ -137,7 +137,7 @@ pub struct Noop {
 }
 
 /// Unified negotiator delegating to `Noop`, `Consecutive`, or `Skipping`.
-pub union Negotiator {
+pub union(enum) Negotiator {
     Noop: Noop,
     Consecutive: Consecutive,
     Skipping: Skipping,
