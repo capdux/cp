@@ -360,11 +360,11 @@ pub struct A2aRoutePolicyEngine {
 
         let h_idx_s: []usize = healthy_idx[0..];
         let h_sc_s: []f32 = healthy_score[0..];
-        sortCandidatesDesc(*h_idx_s, *h_sc_s, healthy_count);
+        sortCandidatesDesc(h_idx_s, h_sc_s, healthy_count);
 
         let d_idx_s: []usize = degraded_idx[0..];
         let d_sc_s: []f32 = degraded_score[0..];
-        sortCandidatesDesc(*d_idx_s, *d_sc_s, degraded_count);
+        sortCandidatesDesc(d_idx_s, d_sc_s, degraded_count);
 
         plan.status = RouteRejectKind.ok;
         routed_ok += 1;

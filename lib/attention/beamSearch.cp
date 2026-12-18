@@ -482,7 +482,7 @@ pub struct BeamSearchDecoder {
                         rank_score: rank_sc,
                         valid: true,
                     };
-                    insertExpandCandSorted(*group_cands_s, *group_cand_count, cand_cap, rec);
+                    insertExpandCandSorted(group_cands_s, *group_cand_count, cand_cap, rec);
                 }
             }
 
@@ -653,7 +653,7 @@ pub struct BeamSearchDecoder {
                 const x: f32 = beam_logits[row_start + v];
                 if (!isFiniteF32(x)) continue;
                 const lp: f32 = ((x as f64) - lse) as f32;
-                insertTopKCand(*out_row, *k_count, top_k, BeamCandidate{
+                insertTopKCand(out_row, *k_count, top_k, BeamCandidate{
                     token_id: v as u32,
                     log_prob: lp,
                 });

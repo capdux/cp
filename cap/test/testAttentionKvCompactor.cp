@@ -58,7 +58,7 @@ test("kvCompactor: three-zone classification & in-place compaction preserves chr
 
     let evicted: [8]u64 = [0; 8];
     let evicted_s: []u64 = evicted[0..];
-    const rep = comp.compactToBudget(*evicted_s);
+    const rep = comp.compactToBudget(evicted_s);
 
     expect_eq(rep.before_len, 10 as usize);
     expect_eq(rep.after_len, 6 as usize);
@@ -142,7 +142,7 @@ test("kvCompactor: @fma EMA score accumulation & heavy-hitter turnover across de
 
     let ev: [2]u64 = [0; 2];
     let ev_s: []u64 = ev[0..];
-    const rep = comp.compactToBudget(*ev_s);
+    const rep = comp.compactToBudget(ev_s);
     expect_eq(rep.evicted_count, 1 as usize);
     expect_eq(ev[0], 2 as u64);
     expect_eq(comp.findByPosId(1) != null, true);
@@ -200,7 +200,7 @@ test("kvCompactor: undersized out_evicted_pos truncation & within-budget idempot
     // 8 active, budget 3 -> 5 evicted, but output buffer only holds 2
     let small_buf: [2]u64 = [999, 999];
     let small_s: []u64 = small_buf[0..];
-    const rep1 = comp.compactToBudget(*small_s);
+    const rep1 = comp.compactToBudget(small_s);
     expect_eq(rep1.before_len, 8 as usize);
     expect_eq(rep1.after_len, 3 as usize);
     expect_eq(rep1.evicted_count, 5 as usize);
@@ -208,7 +208,7 @@ test("kvCompactor: undersized out_evicted_pos truncation & within-budget idempot
     expect_eq(comp.stats().total_compactions, 1 as u64);
 
     // Second compaction when already within budget must be a no-op
-    const rep2 = comp.compactToBudget(*small_s);
+    const rep2 = comp.compactToBudget(small_s);
     expect_eq(rep2.before_len, 3 as usize);
     expect_eq(rep2.after_len, 3 as usize);
     expect_eq(rep2.evicted_count, 0 as usize);
@@ -380,7 +380,7 @@ test("kvCompactor: empty-pool guard, 600-token streaming stress & reset recovery
     // Empty pool compaction & empty attention update are safe no-ops
     let ev_buf: [64]u64 = [0; 64];
     let ev_s: []u64 = ev_buf[0..];
-    const empty_rep = comp.compactToBudget(*ev_s);
+    const empty_rep = comp.compactToBudget(ev_s);
     expect_eq(empty_rep.before_len, 0 as usize);
     expect_eq(empty_rep.after_len, 0 as usize);
     expect_eq(empty_rep.evicted_count, 0 as usize);
@@ -404,7 +404,7 @@ test("kvCompactor: empty-pool guard, 600-token streaming stress & reset recovery
                 weights_buf[j] = if (slot.pos_id % 50 == 0 && slot.pos_id >= 50) 1.5 else 0.01;
             }
             expect_eq(comp.updateAttentionStep(weights_buf[0..cur_n]), true);
-            const rep = comp.compactToBudget(*ev_s);
+            const rep = comp.compactToBudget(ev_s);
             expect_eq(rep.after_len, 32 as usize);
             expect_eq(rep.sink_kept, 4 as usize);
             expect_eq(rep.heavy_kept, 12 as usize);
@@ -413,7 +413,7 @@ test("kvCompactor: empty-pool guard, 600-token streaming stress & reset recovery
     }
 
     // Final compact to exact budget 32
-    * = comp.compactToBudget(*ev_s);
+    * = comp.compactToBudget(ev_s);
     expect_eq(comp.len(), 32 as usize);
 
     // Verify invariants: sinks 0..3 permanently retained & active slots strictly sorted by pos_id

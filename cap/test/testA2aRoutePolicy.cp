@@ -22,7 +22,7 @@ const CAP_CODE: u64 = 1 << 0;
 const CAP_SQL: u64 = 1 << 1;
 const CAP_VISION: u64 = 1 << 2;
 
-test("A2aRoutePolicy: 64-bit capability bitmask filtering & no_matching_capability rejection") {
+test("A2aRoutePolicy: 64-bit capability bitmask filtering & no_matching_capability rejection", () => {
     let eng = A2aRoutePolicyEngine.init();
     const idx_code = eng.upsertTarget("coder", CAP_CODE, 500, 200, 9800, 16) ?? 99;
     const idx_full = eng.upsertTarget("multimodal", CAP_CODE | CAP_SQL | CAP_VISION, 1200, 400, 9900, 16) ?? 99;
@@ -45,9 +45,9 @@ test("A2aRoutePolicy: 64-bit capability bitmask filtering & no_matching_capabili
     });
     expect_eq(p2.status, RouteRejectKind.no_matching_capability);
     expect_eq(p2.filtered_by_cap, @as(usize, 2));
-}
+});
 
-test("A2aRoutePolicy: four policy goals & ordered deduplicated fallback chain") {
+test("A2aRoutePolicy: four policy goals & ordered deduplicated fallback chain", () => {
     let eng = A2aRoutePolicyEngine.init();
     // 0: fast (lat=80ms, cost=900, rel=9600)
     const i_fast = eng.upsertTarget("fast", CAP_CODE, 900, 80, 9600, 32) ?? 99;
@@ -89,9 +89,9 @@ test("A2aRoutePolicy: four policy goals & ordered deduplicated fallback chain") 
     expect_eq(p_bal.primary_index, i_bal);
     expect_true(p_bal.primary_score > 0.0);
     expect_true(p_bal.fallback_count <= A2A_ROUTE_MAX_FALLBACKS);
-}
+});
 
-test("A2aRoutePolicy: cost budget, latency SLA & reliability floor rejection gates") {
+test("A2aRoutePolicy: cost budget, latency SLA & reliability floor rejection gates", () => {
     let eng = A2aRoutePolicyEngine.init();
     * = eng.upsertTarget("a1", CAP_SQL, 1000, 400, 9500, 16);
     * = eng.upsertTarget("a2", CAP_SQL, 1500, 350, 9800, 16);
@@ -122,9 +122,9 @@ test("A2aRoutePolicy: cost budget, latency SLA & reliability floor rejection gat
     });
     expect_eq(p_rel.status, RouteRejectKind.all_unavailable);
     expect_eq(p_rel.filtered_by_sla, @as(usize, 2));
-}
+});
 
-test("A2aRoutePolicy: concurrency saturation skips full targets") {
+test("A2aRoutePolicy: concurrency saturation skips full targets", () => {
     let eng = A2aRoutePolicyEngine.init();
     const i1 = eng.upsertTarget("fast-full", CAP_CODE, 300, 50, 9900, 4) ?? 99;
     const i2 = eng.upsertTarget("backup-free", CAP_CODE, 400, 120, 9800, 8) ?? 99;
@@ -141,9 +141,9 @@ test("A2aRoutePolicy: concurrency saturation skips full targets") {
     expect_eq(p.primary_index, i2);
     expect_eq(p.filtered_by_state, @as(usize, 1));
     expect_eq(p.fallback_count, @as(usize, 0));
-}
+});
 
-test("A2aRoutePolicy: circuit_open/draining isolation & graceful degraded fallback") {
+test("A2aRoutePolicy: circuit_open/draining isolation & graceful degraded fallback", () => {
     let eng = A2aRoutePolicyEngine.init();
     * = eng.upsertTarget("t-open", CAP_CODE, 200, 100, 9900, 16);
     * = eng.upsertTarget("t-drain", CAP_CODE, 200, 100, 9900, 16);
@@ -177,9 +177,9 @@ test("A2aRoutePolicy: circuit_open/draining isolation & graceful degraded fallba
     expect_eq(st.routed_ok, @as(u64, 1));
     expect_eq(st.routed_degraded, @as(u64, 1));
     expect_eq(st.rejected_count, @as(u64, 1));
-}
+});
 
-test("A2aRoutePolicy: dynamic metric updates reroute live & cap.a2a facade parity") {
+test("A2aRoutePolicy: dynamic metric updates reroute live & cap.a2a facade parity", () => {
     let eng = cap.a2a.A2aRoutePolicyEngine.init();
     const i1 = eng.upsertTarget("worker-1", CAP_CODE, 300, 100, 9900, 16) ?? 99;
     const i2 = eng.upsertTarget("worker-2", CAP_CODE, 300, 300, 9900, 16) ?? 99;
@@ -201,4 +201,4 @@ test("A2aRoutePolicy: dynamic metric updates reroute live & cap.a2a facade parit
         expect_true(false);
     }
     expect_eq(eng.stats().target_count, @as(usize, 2));
-}
+});

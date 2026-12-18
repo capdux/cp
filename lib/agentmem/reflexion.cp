@@ -54,7 +54,7 @@ pub struct ReflexionConfig {
     posterior_weight: f32 = 0.15,
     recency_weight: f32 = 0.10,
 
-    pub fn defaults(): ReflexionConfig {
+    pub static fn defaults(): ReflexionConfig {
         return ReflexionConfig{};
     }
 
@@ -226,7 +226,7 @@ pub struct ReflexionBank {
     }
 
     /// Initializes a `ReflexionBank` with custom `config`, or `null` if `config` is invalid.
-    pub fn initWithConfig(config: ReflexionConfig): ReflexionBank? {
+    pub static fn initWithConfig(config: ReflexionConfig): ReflexionBank? {
         if (!config.isValid()) return null;
         return ReflexionBank{
             cfg: config,

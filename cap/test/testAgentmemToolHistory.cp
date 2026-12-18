@@ -44,7 +44,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("ToolHistory: record outputs, FNV-1a hashing, preview truncation & lookup") {
+test("ToolHistory: record outputs, FNV-1a hashing, preview truncation & lookup", () => {
     let store = ToolHistoryStore.init();
     expect_eq(store.len(), @as(usize, 0));
     expect_eq(store.activeTokens(), @as(u64, 0));
@@ -97,9 +97,9 @@ test("ToolHistory: record outputs, FNV-1a hashing, preview truncation & lookup")
     expect_true(missing == null);
     const zero_ref = store.getEntry(TOOL_HISTORY_NO_REF);
     expect_true(zero_ref == null);
-}
+});
 
-test("ToolHistory: budget-driven oldest-first compaction protects pinned & recent calls") {
+test("ToolHistory: budget-driven oldest-first compaction protects pinned & recent calls", () => {
     let cfg = ToolHistoryConfig.defaults();
     cfg.keep_recent_full = 2;
     cfg.keep_errors_full = true;
@@ -166,9 +166,9 @@ test("ToolHistory: budget-driven oldest-first compaction protects pinned & recen
     } else {
         expect_true(false);
     }
-}
+});
 
-test("ToolHistory: keep_errors_full protection toggle (protected vs compactable)") {
+test("ToolHistory: keep_errors_full protection toggle (protected vs compactable)", () => {
     // 1. keep_errors_full = true: error entry is skipped during compaction
     let cfg_keep = ToolHistoryConfig.defaults();
     cfg_keep.keep_recent_full = 1;
@@ -217,9 +217,9 @@ test("ToolHistory: keep_errors_full protection toggle (protected vs compactable)
     } else {
         expect_true(false);
     }
-}
+});
 
-test("ToolHistory: dynamic pinRef / unpinRef / removeRef lifecycle & guards") {
+test("ToolHistory: dynamic pinRef / unpinRef / removeRef lifecycle & guards", () => {
     let cfg = ToolHistoryConfig.defaults();
     cfg.keep_recent_full = 0;
     cfg.stub_tokens = 10;
@@ -258,9 +258,9 @@ test("ToolHistory: dynamic pinRef / unpinRef / removeRef lifecycle & guards") {
     expect_true(store.removeRef(r1));
     expect_true(!store.removeRef(r1));
     expect_eq(store.len(), @as(usize, 1));
-}
+});
 
-test("ToolHistory: zero-alloc renderEntry / renderAll & small-buffer guard") {
+test("ToolHistory: zero-alloc renderEntry / renderAll & small-buffer guard", () => {
     let cfg = ToolHistoryConfig.defaults();
     cfg.keep_recent_full = 1;
     cfg.stub_tokens = 12;
@@ -276,22 +276,22 @@ test("ToolHistory: zero-alloc renderEntry / renderAll & small-buffer guard") {
     let buf_s: []u8 = buf[0..];
 
     // 1. Compacted entry renders exact stub
-    const n1 = store.renderEntry(r1, *buf_s) ?? 0;
+    const n1 = store.renderEntry(r1, buf_s) ?? 0;
     expect_true(n1 > 0);
     expect_true(bytesEq(buf[0..n1], "[ref#1: read_file, 15B, ok]"));
 
     // 2. Pinned entry renders with `, pinned]` + preview
-    const n2 = store.renderEntry(r2, *buf_s) ?? 0;
+    const n2 = store.renderEntry(r2, buf_s) ?? 0;
     expect_true(n2 > 0);
     expect_true(bytesEq(buf[0..n2], "[ref#2: spec_doc, 14B, ok, pinned] pinned content"));
 
     // 3. Full entry renders with preview
-    const n3 = store.renderEntry(r3, *buf_s) ?? 0;
+    const n3 = store.renderEntry(r3, buf_s) ?? 0;
     expect_true(n3 > 0);
     expect_true(bytesEq(buf[0..n3], "[ref#3: run_cmd, 6B, ok] exit 0"));
 
     // 4. renderAll renders all 3 in chronological order separated by newlines
-    const n_all = store.renderAll(*buf_s) ?? 0;
+    const n_all = store.renderAll(buf_s) ?? 0;
     expect_true(n_all > 0);
     expect_true(containsSubstr(buf[0..n_all], "[ref#1: read_file, 15B, ok]\n"));
     expect_true(containsSubstr(buf[0..n_all], "[ref#2: spec_doc, 14B, ok, pinned] pinned content\n"));
@@ -300,11 +300,11 @@ test("ToolHistory: zero-alloc renderEntry / renderAll & small-buffer guard") {
     // 5. Undersized buffer cleanly returns null
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(store.renderEntry(r1, *tiny_s) == null);
-    expect_true(store.renderAll(*tiny_s) == null);
-}
+    expect_true(store.renderEntry(r1, tiny_s) == null);
+    expect_true(store.renderAll(tiny_s) == null);
+});
 
-test("ToolHistory: 64-entry capacity overflow eviction & all-pinned refusal") {
+test("ToolHistory: 64-entry capacity overflow eviction & all-pinned refusal", () => {
     let cfg = ToolHistoryConfig.defaults();
     cfg.keep_recent_full = 2;
     cfg.stub_tokens = 10;
@@ -343,9 +343,9 @@ test("ToolHistory: 64-entry capacity overflow eviction & all-pinned refusal") {
     expect_true(pinned_store.recordOutput("overflow", "y", 10, false, false) == null);
     expect_eq(pinned_store.len(), TOOL_HISTORY_MAX_ENTRIES);
     expect_eq(pinned_store.stats().evicted_total, @as(u64, 0));
-}
+});
 
-test("ToolHistory: global telemetry stats (savings_bps) & cap.agentmem facade parity") {
+test("ToolHistory: global telemetry stats (savings_bps) & cap.agentmem facade parity", () => {
     let cfg = cap.agentmem.ToolHistoryConfig.defaults();
     cfg.keep_recent_full = 1;
     cfg.stub_tokens = 20;
@@ -384,4 +384,4 @@ test("ToolHistory: global telemetry stats (savings_bps) & cap.agentmem facade pa
     expect_eq(st_after.total_entries, @as(usize, 0));
     expect_eq(st_after.active_tokens, @as(u64, 0));
     expect_eq(st_after.savings_bps, @as(u32, 0));
-}
+});

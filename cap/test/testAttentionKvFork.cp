@@ -18,7 +18,7 @@ import {
     KvForkManager,
 } from "cap:attention";
 
-test("KvFork: Best-of-4 zero-copy forking, refcounts & memorySavingsPermille") {
+test("KvFork: Best-of-4 zero-copy forking, refcounts & memorySavingsPermille", () => {
     let mgr = KvForkManager.init(64) ?? return;
     expect_eq(mgr.createSequence(1), KvForkOpStatus.ok);
 
@@ -47,9 +47,9 @@ test("KvFork: Best-of-4 zero-copy forking, refcounts & memorySavingsPermille") {
     expect_eq(st.phys_used, 4 as usize);
     expect_eq(st.total_logical_refs, 16 as usize);
     expect_eq(st.total_forks, 3 as u64);
-}
+});
 
-test("KvFork: Copy-on-Write split vs exclusive in-place write & stale-hash invalidation") {
+test("KvFork: Copy-on-Write split vs exclusive in-place write & stale-hash invalidation", () => {
     let mgr = KvForkManager.init(16) ?? return;
     * = mgr.createSequence(1);
     const b0 = mgr.appendBlock(1, 0xAAAA);
@@ -89,9 +89,9 @@ test("KvFork: Copy-on-Write split vs exclusive in-place write & stale-hash inval
     expect_eq(b3.status, KvForkOpStatus.ok);
     expect_true(!b3.reused_by_hash);
     expect_true(b3.phys_block != b1.phys_block);
-}
+});
 
-test("KvFork: content-hash zero-copy prefix deduplication & sealBlockHash") {
+test("KvFork: content-hash zero-copy prefix deduplication & sealBlockHash", () => {
     let mgr = KvForkManager.init(32) ?? return;
     * = mgr.createSequence(10);
     * = mgr.createSequence(20);
@@ -113,9 +113,9 @@ test("KvFork: content-hash zero-copy prefix deduplication & sealBlockHash") {
     expect_eq(c2.phys_block, a2.phys_block);
     expect_eq(mgr.stats().phys_used, 2 as usize);
     expect_eq(mgr.stats().total_hash_dedups, 2 as u64);
-}
+});
 
-test("KvFork: Tree-of-Thoughts multi-level branching & zero-leak full release") {
+test("KvFork: Tree-of-Thoughts multi-level branching & zero-leak full release", () => {
     let mgr = KvForkManager.init(64) ?? return;
 
     // Root sequence 1 (3 blocks)
@@ -156,9 +156,9 @@ test("KvFork: Tree-of-Thoughts multi-level branching & zero-leak full release") 
     expect_eq(st.phys_used, 0 as usize);
     expect_eq(st.phys_free, 64 as usize);
     expect_eq(st.total_releases, 7 as u64);
-}
+});
 
-test("KvFork: physical block pool OOM atomic safety during CoW") {
+test("KvFork: physical block pool OOM atomic safety during CoW", () => {
     let mgr = KvForkManager.init(2) ?? return;
     * = mgr.createSequence(1);
     const b0 = mgr.appendBlock(1, 0x11);
@@ -184,9 +184,9 @@ test("KvFork: physical block pool OOM atomic safety during CoW") {
     const ok_write = mgr.prepareWriteBlock(2, 0);
     expect_eq(ok_write.status, KvForkOpStatus.ok);
     expect_true(!ok_write.copied);
-}
+});
 
-test("KvFork: invalid args, duplicate seq, 32-seq / 32-block limits & OOB guards") {
+test("KvFork: invalid args, duplicate seq, 32-seq / 32-block limits & OOB guards", () => {
     expect_true(KvForkManager.init(0) == null);
     expect_true(KvForkManager.init(KV_FORK_MAX_PHYS_BLOCKS + 1) == null);
 
@@ -212,9 +212,9 @@ test("KvFork: invalid args, duplicate seq, 32-seq / 32-block limits & OOB guards
         expect_eq(mgr.createSequence(sid), KvForkOpStatus.ok);
     }
     expect_eq(mgr.createSequence(99), KvForkOpStatus.seq_capacity_full);
-}
+});
 
-test("KvFork: cap.attention namespace facade parity") {
+test("KvFork: cap.attention namespace facade parity", () => {
     let mgr = cap.attention.KvForkManager.init(32) ?? return;
     expect_eq(mgr.createSequence(1), cap.attention.KvForkOpStatus.ok);
     * = mgr.appendBlock(1, 0x5555);
@@ -222,4 +222,4 @@ test("KvFork: cap.attention namespace facade parity") {
     expect_eq(mgr.memorySavingsPermille(), 500 as u16);
     expect_true(mgr.prepareWriteBlock(2, 0).copied);
     expect_eq(mgr.memorySavingsPermille(), 0 as u16);
-}
+});

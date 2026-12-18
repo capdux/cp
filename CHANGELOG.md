@@ -558,3 +558,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 79a)
 - `packages/@cap/agent-eval-suite/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentEvalSuite.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 AI Agent 离线/在线评测基准、对数空间精确无偏 `Pass@k` 与版本回归门禁包 `@cap/agent-eval-suite`（2,158 行：6 类确定性断言与工具序列匹配、`Pass`/`Warn`/`BlockRelease` 回归阻断与逐用例明细、Markdown Scorecard 导出、RFC 8878 Zstd `"EVL1"` 归档实测 **8.30x** 节省 87.95%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 67b — AI Agent/A2A/Attention 驼峰核心单元测试 32/32 全绿)
+- `lib/a2a/{gossipHealth,handoffGate,routePolicy}.cp`、`lib/agent/evalJudge.cp`、`lib/agentmem/{goalTree,loopGuard,playbook,reflexion,scratchpad,toolHistory}.cp`、`lib/attention/{beamSearch,cacheAware,flashDecode,kvCompactor,quantAwq,quantKivi,rmsNorm}.cp`（17 个标准库文件）与 29 个 `test{A2a,Agent,Attention}*.cp`：补齐 5 处 `static` 方法修饰、修复 4 处 `*usize` 游标回写解引用 `pos.*`、清理 10 处切片实参多余 `*` 并对齐全部测试语法，核心 AI 驼峰测试矩阵从首跑 **3/32 (9.4%) → 32/32 (100% PASS, 29.3s)**。

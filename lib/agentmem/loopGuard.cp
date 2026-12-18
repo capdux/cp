@@ -139,12 +139,13 @@ fn sameCallSig(a: TrajectoryStep, b: TrajectoryStep): bool {
 }
 
 fn appendStr(out_buf: *[]u8, pos: *usize, s: []const u8): bool {
-    if (pos + s.len > out_buf.len) return false;
+    const p: usize = pos.*;
+    if (p + s.len > out_buf.len) return false;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
-        out_buf[pos + i] = s[i];
+        out_buf[p + i] = s[i];
     }
-    pos += s.len;
+    pos.* = p + s.len;
     return true;
 }
 
@@ -161,12 +162,13 @@ fn appendU64(out_buf: *[]u8, pos: *usize, val: u64): bool {
             v = v / 10;
         }
     }
-    if (pos + n > out_buf.len) return false;
+    const p: usize = pos.*;
+    if (p + n > out_buf.len) return false;
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        out_buf[pos + i] = tmp[n - 1 - i];
+        out_buf[p + i] = tmp[n - 1 - i];
     }
-    pos += n;
+    pos.* = p + n;
     return true;
 }
 

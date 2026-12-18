@@ -304,7 +304,7 @@ test("evalJudge: multi-model tournament, descending leaderboard & buffer truncat
 
     let full_ranks: [8]EloRankEntry = [EloRankEntry {}; 8];
     let full_s: []EloRankEntry = full_ranks[0..];
-    const written: usize = arena.leaderboard(*full_s);
+    const written: usize = arena.leaderboard(full_s);
     expect_eq(written, 4 as usize);
 
     // Expected order: Model 2 (2 wins, >1530) > Model 4 (1500) ~= Model 1 (~1500, 1 win) > Model 3 (<1470)
@@ -321,7 +321,7 @@ test("evalJudge: multi-model tournament, descending leaderboard & buffer truncat
     // Undersized output slice returns top-2 cleanly without OOB
     let top2: [2]EloRankEntry = [EloRankEntry {}; 2];
     let top2_s: []EloRankEntry = top2[0..];
-    expect_eq(arena.leaderboard(*top2_s), 2 as usize);
+    expect_eq(arena.leaderboard(top2_s), 2 as usize);
     expect_eq(top2[0].model_id, 2 as u32);
 });
 

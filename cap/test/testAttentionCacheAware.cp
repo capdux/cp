@@ -19,7 +19,7 @@ import {
     CacheAwareRouter,
 } from "cap:attention";
 
-test("CacheAware: contiguous longest shared prefix affinity routing & partial mismatch") {
+test("CacheAware: contiguous longest shared prefix affinity routing & partial mismatch", () => {
     let router = CacheAwareRouter.init();
     * = router.registerReplica(1, 16);
     * = router.registerReplica(2, 16);
@@ -47,9 +47,9 @@ test("CacheAware: contiguous longest shared prefix affinity routing & partial mi
     const p4: [3]u64 = [101, 888, 103];
     const rep1 = router.getReplica(1) ?? ReplicaNodeState{};
     expect_eq(rep1.matchedPrefixBlocks(p4[0..]), 1 as usize);
-}
+});
 
-test("CacheAware: overload diversion prevents hot-prefix cascade & hotspot fallback") {
+test("CacheAware: overload diversion prevents hot-prefix cascade & hotspot fallback", () => {
     let router = CacheAwareRouter.init();
     * = router.registerReplica(1, 16);
     * = router.registerReplica(2, 16);
@@ -78,9 +78,9 @@ test("CacheAware: overload diversion prevents hot-prefix cascade & hotspot fallb
     const st = router.stats();
     expect_eq(st.overload_diversions, 1 as u64);
     expect_eq(st.hotspot_fallbacks, 1 as u64);
-}
+});
 
-test("CacheAware: health failover, queue saturation & completeRequest underflow protection") {
+test("CacheAware: health failover, queue saturation & completeRequest underflow protection", () => {
     let router = CacheAwareRouter.init();
     * = router.registerReplica(1, 2);
     * = router.registerReplica(2, 2);
@@ -110,9 +110,9 @@ test("CacheAware: health failover, queue saturation & completeRequest underflow 
     expect_eq(r2.active_requests, 0 as u32);
     expect_eq(r2.kv_util_bps, 0 as u32);
     expect_eq(router.stats().rejected_routes, 2 as u64);
-}
+});
 
-test("CacheAware: 64-slot per-replica LRU eviction & touch refresh") {
+test("CacheAware: 64-slot per-replica LRU eviction & touch refresh", () => {
     let router = CacheAwareRouter.init();
     * = router.registerReplica(1, 128);
 
@@ -136,9 +136,9 @@ test("CacheAware: 64-slot per-replica LRU eviction & touch refresh") {
     expect_true(rep.hasBlock(1));
     expect_eq(rep.hasBlock(2), false);
     expect_true(rep.hasBlock(999));
-}
+});
 
-test("CacheAware: empty prompt routing & telemetry counters accuracy") {
+test("CacheAware: empty prompt routing & telemetry counters accuracy", () => {
     let router = CacheAwareRouter.init();
     * = router.registerReplica(10, 8);
     * = router.registerReplica(20, 8);
@@ -161,9 +161,9 @@ test("CacheAware: empty prompt routing & telemetry counters accuracy") {
     expect_eq(st.cache_hit_routes, 1 as u64);
     expect_eq(st.total_matched_blocks, 3 as u64);
     expect_eq(st.total_prompt_blocks, 6 as u64);
-}
+});
 
-test("CacheAware: 16-replica capacity saturation, invalid guards & cap.attention facade parity") {
+test("CacheAware: 16-replica capacity saturation, invalid guards & cap.attention facade parity", () => {
     let bad_cfg = CacheRouteConfig.defaults();
     bad_cfg.overload_kv_bps = CACHE_ROUTE_BPS_SCALE + 1;
     expect_true(CacheAwareRouter.initWithConfig(bad_cfg) == null);
@@ -189,4 +189,4 @@ test("CacheAware: 16-replica capacity saturation, invalid guards & cap.attention
     expect_true(router.removeReplica(8));
     expect_eq(router.stats().replica_count, CACHE_ROUTE_MAX_REPLICAS - 1);
     expect_true(router.registerReplica(88, 32) != null);
-}
+});

@@ -228,7 +228,7 @@ pub struct GoalTree {
             goal_hash: goal_hash,
         };
         let dst: []u8 = node.name_buf[0..];
-        node.name_len = copyNameBytes(*dst, name);
+        node.name_len = copyNameBytes(dst, name);
 
         _.nodes[idx] = node;
         _.root_idx = @as(u16, @intCast(idx));
@@ -295,7 +295,7 @@ pub struct GoalTree {
             goal_hash: goal_hash,
         };
         let dst: []u8 = node.name_buf[0..];
-        node.name_len = copyNameBytes(*dst, name);
+        node.name_len = copyNameBytes(dst, name);
 
         _.nodes[idx] = node;
         _.node_count += 1;

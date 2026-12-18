@@ -41,7 +41,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("HandoffGate: normal multi-hop chain, ownership tracking & visit counts") {
+test("HandoffGate: normal multi-hop chain, ownership tracking & visit counts", () => {
     // Reject invalid initial agent ID 0
     expect_true(HandoffGate.init(HANDOFF_GATE_NO_AGENT) == null);
 
@@ -85,9 +85,9 @@ test("HandoffGate: normal multi-hop chain, ownership tracking & visit counts") {
     expect_true(bytesEq(formatHandoffReason(HandoffReason.specialist_escalation), "specialist_escalation"));
     expect_true(bytesEq(formatHandoffDecision(HandoffDecisionKind.ping_pong_loop), "ping_pong_loop"));
     expect_true(bytesEq(formatHandoffHopState(HandoffHopState.rolled_back), "rolled_back"));
-}
+});
 
-test("HandoffGate: self_handoff, capability_mismatch & direct ping_pong_loop guards") {
+test("HandoffGate: self_handoff, capability_mismatch & direct ping_pong_loop guards", () => {
     let gate = HandoffGate.init(1) ?? return;
 
     // 1. Invalid target ID 0
@@ -113,9 +113,9 @@ test("HandoffGate: self_handoff, capability_mismatch & direct ping_pong_loop gua
     expect_true(!d_pp.allowed);
     expect_eq(d_pp.kind, HandoffDecisionKind.ping_pong_loop);
     expect_eq(gate.currentOwner(), @as(u32, 2));
-}
+});
 
-test("HandoffGate: per-agent revisit_limit_exceeded across indirect 3-node cycles") {
+test("HandoffGate: per-agent revisit_limit_exceeded across indirect 3-node cycles", () => {
     let cfg = HandoffGateConfig.defaults();
     cfg.max_revisits_per_agent = 2; // each agent may appear at most 2 times in active chain
     cfg.max_depth = 10;
@@ -138,9 +138,9 @@ test("HandoffGate: per-agent revisit_limit_exceeded across indirect 3-node cycle
     expect_eq(d_rev.kind, HandoffDecisionKind.revisit_limit_exceeded);
     expect_eq(d_rev.target_visits, @as(u8, 2));
     expect_eq(gate.currentOwner(), @as(u32, 3));
-}
+});
 
-test("HandoffGate: max_depth_exceeded & 16-hop audit capacity guard") {
+test("HandoffGate: max_depth_exceeded & 16-hop audit capacity guard", () => {
     // 1. Custom max_depth = 3
     let cfg3 = HandoffGateConfig.defaults();
     cfg3.max_depth = 3;
@@ -167,9 +167,9 @@ test("HandoffGate: max_depth_exceeded & 16-hop audit capacity guard") {
     const d_full = g16.requestHandoff(999, 1, 0, 99, HandoffReason.fallback_recovery, 1000);
     expect_true(!d_full.allowed);
     expect_eq(d_full.kind, HandoffDecisionKind.history_full);
-}
+});
 
-test("HandoffGate: safe failure rollback restores previous owner & preserves audit history") {
+test("HandoffGate: safe failure rollback restores previous owner & preserves audit history", () => {
     let gate = HandoffGate.init(1) ?? return;
 
     // Rollback at origin is a safe no-op
@@ -206,9 +206,9 @@ test("HandoffGate: safe failure rollback restores previous owner & preserves aud
     expect_eq(gate.currentOwner(), @as(u32, 3));
     expect_eq(gate.activeDepth(), @as(usize, 2));
     expect_eq(gate.historyLen(), @as(usize, 3)); // 2 committed + 1 rolled_back audit preserved
-}
+});
 
-test("HandoffGate: zero-alloc formatTrace, telemetry stats & cap.a2a facade parity") {
+test("HandoffGate: zero-alloc formatTrace, telemetry stats & cap.a2a facade parity", () => {
     let gate = cap.a2a.HandoffGate.init(1) ?? return;
     * = gate.requestHandoff(2, 0b11, 0b01, 0x1, cap.a2a.HandoffReason.specialist_escalation, 100);
     * = gate.requestHandoff(9, 0b11, 0b01, 0x2, cap.a2a.HandoffReason.load_shed, 200);
@@ -220,7 +220,7 @@ test("HandoffGate: zero-alloc formatTrace, telemetry stats & cap.a2a facade pari
 
     let trace_buf: [512]u8 = [0; 512];
     let trace_s: []u8 = trace_buf[0..];
-    const n = gate.formatTrace(*trace_s) ?? 0;
+    const n = gate.formatTrace(trace_s) ?? 0;
     expect_true(n > 0);
     expect_true(containsSubstr(trace_buf[0..n], "origin=#1 owner=#3 depth=2 hops=3 |"));
     expect_true(containsSubstr(trace_buf[0..n], "#1->#2(specialist_escalation,committed)"));
@@ -230,7 +230,7 @@ test("HandoffGate: zero-alloc formatTrace, telemetry stats & cap.a2a facade pari
     // Undersized buffer returns null cleanly
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(gate.formatTrace(*tiny_s) == null);
+    expect_true(gate.formatTrace(tiny_s) == null);
 
     const st = gate.stats();
     expect_eq(st.origin_agent_id, @as(u32, 1));
@@ -243,4 +243,4 @@ test("HandoffGate: zero-alloc formatTrace, telemetry stats & cap.a2a facade pari
     expect_eq(st.blocked_self_count, @as(u64, 1));
     expect_eq(st.blocked_ping_pong_count, @as(u64, 1));
     expect_eq(st.blocked_capability_count, @as(u64, 1));
-}
+});

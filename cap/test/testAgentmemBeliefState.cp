@@ -31,7 +31,7 @@ fn absF32(x: f32): f32 {
     return if (x < 0.0) (0.0 - x) else x;
 }
 
-test("BeliefState: log-odds reinforcement math & corroborating observations") {
+test("BeliefState: log-odds reinforcement math & corroborating observations", () => {
     // Positive evidence with high trust monotonically increases confidence without exceeding 1.0
     const r1: f32 = beliefLogOddsReinforce(0.60, 0.80, 0.90);
     expect_true(r1 > 0.60 && r1 < 1.0);
@@ -65,9 +65,9 @@ test("BeliefState: log-odds reinforcement math & corroborating observations") {
     expect_eq(best.observation_count, 2 as u32);
     expect_eq(best.status, BeliefStatus.active);
     expect_eq(store.stats().reinforce_events, 1 as u64);
-}
+});
 
-test("BeliefState: three-way contradiction arbitration (supersede / retain / contest)") {
+test("BeliefState: three-way contradiction arbitration (supersede / retain / contest)", () => {
     let cfg = BeliefRevisionConfig.defaults();
     cfg.contest_margin = 0.12;
     let store = BeliefStateStore.init(cfg) orelse {
@@ -107,13 +107,13 @@ test("BeliefState: three-way contradiction arbitration (supersede / retain / con
 
     let contested_buf: [4]BeliefRecord = [BeliefRecord{}; 4];
     let contested_s: []BeliefRecord = contested_buf[0..];
-    const n_c: usize = store.queryContested(2, 20, *contested_s);
+    const n_c: usize = store.queryContested(2, 20, contested_s);
     expect_eq(n_c, 2 as usize);
     expect_eq(contested_buf[0].status, BeliefStatus.contested);
     expect_eq(contested_buf[1].status, BeliefStatus.contested);
-}
+});
 
-test("BeliefState: half-life time decay enables fresh evidence to replace stale beliefs") {
+test("BeliefState: half-life time decay enables fresh evidence to replace stale beliefs", () => {
     // Exact half-life math: after 1 half-life confidence halves; after huge time floors at min_confidence
     expect_true(absF32(beliefHalfLifeDecay(0.80, 1000, 1000, 0.05) - 0.40) < 0.0001);
     expect_true(absF32(beliefHalfLifeDecay(0.80, 2000, 1000, 0.05) - 0.20) < 0.0001);
@@ -145,9 +145,9 @@ test("BeliefState: half-life time decay enables fresh evidence to replace stale 
     expect_eq(swept, 1 as usize);
     const after_decay = store.queryBestBelief(7, 1) orelse { expect_true(false); return; };
     expect_true(absF32(after_decay.confidence - 0.375) < 0.001);
-}
+});
 
-test("BeliefState: corroboration breaks contested tie & retract promotes sole survivor") {
+test("BeliefState: corroboration breaks contested tie & retract promotes sole survivor", () => {
     let cfg = BeliefRevisionConfig.defaults();
     cfg.contest_margin = 0.15;
     let store = BeliefStateStore.init(cfg) orelse {
@@ -184,9 +184,9 @@ test("BeliefState: corroboration breaks contested tie & retract promotes sole su
     // Retracting survivor leaves no live belief
     expect_true(store.retract(b2.belief_id, 2300));
     expect_true(store.queryBestBelief(20, 2) == null);
-}
+});
 
-test("BeliefState: epistemic entropy, contradiction ratio & zero-heap conflict audit log") {
+test("BeliefState: epistemic entropy, contradiction ratio & zero-heap conflict audit log", () => {
     let store = BeliefStateStore.init(BeliefRevisionConfig.defaults()) orelse {
         expect_true(false);
         return;
@@ -214,16 +214,16 @@ test("BeliefState: epistemic entropy, contradiction ratio & zero-heap conflict a
     * = store.observe(2, 1, 0x0C, 0.96, 0.98, 2100);
     let audits: [8]BeliefConflictAudit = [BeliefConflictAudit{}; 8];
     let audits_s: []BeliefConflictAudit = audits[0..];
-    const n_aud: usize = store.recentConflicts(*audits_s);
+    const n_aud: usize = store.recentConflicts(audits_s);
     expect_eq(n_aud, 2 as usize);
     expect_eq(audits[0].action, BeliefRevisionAction.marked_contested);
     expect_eq(audits[0].timestamp_ms, 2050 as u64);
     expect_eq(audits[1].action, BeliefRevisionAction.superseded_old);
     expect_eq(audits[1].timestamp_ms, 2100 as u64);
     expect_eq(audits[1].incoming_object_hash, 0x0C as u64);
-}
+});
 
-test("BeliefState: subject queries, capacity limit, malformed guards & cap.agentmem facade") {
+test("BeliefState: subject queries, capacity limit, malformed guards & cap.agentmem facade", () => {
     // Invalid configs rejected
     let bad_cfg1 = BeliefRevisionConfig.defaults();
     bad_cfg1.contest_margin = -0.1;
@@ -258,8 +258,8 @@ test("BeliefState: subject queries, capacity limit, malformed guards & cap.agent
 
     let buf: [8]BeliefRecord = [BeliefRecord{}; 8];
     let buf_s: []BeliefRecord = buf[0..];
-    expect_eq(store.queryBySubject(42, false, *buf_s), 2 as usize);
-    expect_eq(store.queryBySubject(42, true, *buf_s), 3 as usize);
+    expect_eq(store.queryBySubject(42, false, buf_s), 2 as usize);
+    expect_eq(store.queryBySubject(42, true, buf_s), 3 as usize);
 
     // Clear and fill to BELIEF_MAX_RECORDS -> 129th returns rejected_full
     store.clear();
@@ -277,4 +277,4 @@ test("BeliefState: subject queries, capacity limit, malformed guards & cap.agent
     expect_eq(cap.agentmem.BELIEF_MAX_AUDIT_ENTRIES, BELIEF_MAX_AUDIT_ENTRIES);
     const w_fac: f32 = cap.agentmem.beliefEffectiveWeight(0.80, 1.0, 0, 1000, 0.05);
     expect_true(absF32(w_fac - beliefEffectiveWeight(0.80, 1.0, 0, 1000, 0.05)) < 0.000001);
-}
+});

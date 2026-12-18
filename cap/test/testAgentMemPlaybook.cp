@@ -37,7 +37,7 @@ const PRE_GIT: u64 = 1 << 0;
 const PRE_DOCKER: u64 = 1 << 1;
 const PRE_K8S: u64 = 1 << 2;
 
-test("Playbook: registration, multi-step SOP authoring & 12-step boundary") {
+test("Playbook: registration, multi-step SOP authoring & 12-step boundary", () => {
     let store = PlaybookMemoryStore.init();
 
     // Reject empty name or zero intent_mask
@@ -72,9 +72,9 @@ test("Playbook: registration, multi-step SOP authoring & 12-step boundary") {
         expect_true(store.addStep(id, "extra_step", "ok", true, 1000));
     }
     expect_true(!store.addStep(id, "overflow_step", "denied", true, 1000));
-}
+});
 
-test("Playbook: @popCount intent coverage & hard precondition gating") {
+test("Playbook: @popCount intent coverage & hard precondition gating", () => {
     let store = PlaybookMemoryStore.init();
 
     // Playbook 1: covers BUILD | TEST | DEPLOY, requires GIT | DOCKER | K8S
@@ -92,7 +92,7 @@ test("Playbook: @popCount intent coverage & hard precondition gating") {
         required_intent_mask: INT_BUILD | INT_TEST | INT_DEPLOY,
         available_preconditions: PRE_GIT | PRE_DOCKER,
     };
-    const n = store.matchTopK(q, *out_s);
+    const n = store.matchTopK(q, out_s);
     expect_eq(n, @as(usize, 2));
     // p_docker has 3/3 intent overlap vs p_build 1/3 -> p_docker ranks first
     expect_eq(out[0].playbook_id, p_docker);
@@ -100,9 +100,9 @@ test("Playbook: @popCount intent coverage & hard precondition gating") {
     expect_eq(out[1].playbook_id, p_build);
     expect_eq(out[1].intent_overlap, @as(u32, 1));
     * = p_k8s;
-}
+});
 
-test("Playbook: Bayesian Laplace-smoothed reliability scoring & Top-K ranking") {
+test("Playbook: Bayesian Laplace-smoothed reliability scoring & Top-K ranking", () => {
     let store = PlaybookMemoryStore.init();
     const p_proven = store.registerPlaybook("proven_sop", INT_BUILD | INT_TEST, PRE_GIT, 1000) ?? 0;
     const p_fresh = store.registerPlaybook("fresh_sop", INT_BUILD | INT_TEST, PRE_GIT, 1000) ?? 0;
@@ -129,7 +129,7 @@ test("Playbook: Bayesian Laplace-smoothed reliability scoring & Top-K ranking") 
         required_intent_mask: INT_BUILD | INT_TEST,
         available_preconditions: PRE_GIT,
     };
-    const n = store.matchTopK(q, *out_s);
+    const n = store.matchTopK(q, out_s);
     expect_eq(n, @as(usize, 3));
     expect_eq(out[0].playbook_id, p_proven);
     expect_eq(out[0].success_rate_bps, @as(u16, 9000));
@@ -137,9 +137,9 @@ test("Playbook: Bayesian Laplace-smoothed reliability scoring & Top-K ranking") 
     expect_eq(out[2].playbook_id, p_shaky);
     expect_true(out[0].score > out[1].score);
     expect_true(out[1].score > out[2].score);
-}
+});
 
-test("Playbook: automatic active -> degraded -> deprecated & recovery back to active") {
+test("Playbook: automatic active -> degraded -> deprecated & recovery back to active", () => {
     let store = PlaybookMemoryStore.init();
     const id = store.registerPlaybook("flaky_deploy", INT_DEPLOY, PRE_DOCKER, 1000) ?? 0;
 
@@ -166,9 +166,9 @@ test("Playbook: automatic active -> degraded -> deprecated & recovery back to ac
     const d1 = store.recordExecution(id2, false, 200, 2200) ?? PlaybookStatus.draft;
     // 0/3 -> (0+1)/(3+2) = 2000 bps < 2500 -> immediately deprecated
     expect_true(d1 == PlaybookStatus.deprecated);
-}
+});
 
-test("Playbook: EWMA latency gating & min_success_rate_bps filter") {
+test("Playbook: EWMA latency gating & min_success_rate_bps filter", () => {
     let store = PlaybookMemoryStore.init();
     const fast_id = store.registerPlaybook("fast_sop", INT_TEST, 0, 1000) ?? 0;
     const slow_id = store.registerPlaybook("slow_sop", INT_TEST, 0, 1000) ?? 0;
@@ -194,12 +194,12 @@ test("Playbook: EWMA latency gating & min_success_rate_bps filter") {
         max_latency_ms: 500,
         min_success_rate_bps: 7000, // (2+1)/(2+2) = 7500 bps passes
     };
-    const n = store.matchTopK(q, *out_s);
+    const n = store.matchTopK(q, out_s);
     expect_eq(n, @as(usize, 1));
     expect_eq(out[0].playbook_id, fast_id);
-}
+});
 
-test("Playbook: explicit deprecate, include_degraded toggle & stats telemetry") {
+test("Playbook: explicit deprecate, include_degraded toggle & stats telemetry", () => {
     let store = PlaybookMemoryStore.init();
     const id_a = store.registerPlaybook("sop_a", INT_DEPLOY, 0, 1000) ?? 0;
     const id_b = store.registerPlaybook("sop_b", INT_DEPLOY, 0, 1000) ?? 0;
@@ -219,12 +219,12 @@ test("Playbook: explicit deprecate, include_degraded toggle & stats telemetry") 
 
     // Default include_degraded = false -> only id_a matched
     const q_strict = PlaybookQuery{ required_intent_mask: INT_DEPLOY, include_degraded: false };
-    expect_eq(store.matchTopK(q_strict, *out_s), @as(usize, 1));
+    expect_eq(store.matchTopK(q_strict, out_s), @as(usize, 1));
     expect_eq(out[0].playbook_id, id_a);
 
     // include_degraded = true -> id_a and id_b matched (id_c still excluded)
     const q_relaxed = PlaybookQuery{ required_intent_mask: INT_DEPLOY, include_degraded: true };
-    expect_eq(store.matchTopK(q_relaxed, *out_s), @as(usize, 2));
+    expect_eq(store.matchTopK(q_relaxed, out_s), @as(usize, 2));
 
     const st = store.stats();
     expect_eq(st.total_playbooks, @as(usize, 3));
@@ -233,9 +233,9 @@ test("Playbook: explicit deprecate, include_degraded toggle & stats telemetry") 
     expect_eq(st.deprecated_count, @as(usize, 1));
     expect_eq(st.total_executions, @as(u64, 3));
     expect_eq(st.total_successes, @as(u64, 1));
-}
+});
 
-test("Playbook: 32-entry full capacity boundary & cap.agentmem facade parity") {
+test("Playbook: 32-entry full capacity boundary & cap.agentmem facade parity", () => {
     let store = PlaybookMemoryStore.init();
     let i: usize = 0;
     while (i < PLAYBOOK_MAX_ENTRIES) : (i += 1) {
@@ -249,4 +249,4 @@ test("Playbook: 32-entry full capacity boundary & cap.agentmem facade parity") {
     // `cap.agentmem` facade parity
     expect_eq(cap.agentmem.PLAYBOOK_MAX_ENTRIES, @as(usize, 32));
     expect_eq(cap.agentmem.PLAYBOOK_MAX_STEPS, @as(usize, 12));
-}
+});

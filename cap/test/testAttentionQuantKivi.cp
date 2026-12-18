@@ -51,7 +51,7 @@ fn cosineSimF32(a: []const f32, b: []const f32): f32 {
     return dot / (na * nb);
 }
 
-test("KIVI: 2-bit quad pack/unpack round-trip across all 4 lanes") {
+test("KIVI: 2-bit quad pack/unpack round-trip across all 4 lanes", () => {
     const b1: u8 = pack2BitQuad(0, 1, 2, 3);
     expect_eq(unpack2BitLane(b1, 0), @as(u8, 0));
     expect_eq(unpack2BitLane(b1, 1), @as(u8, 1));
@@ -63,28 +63,28 @@ test("KIVI: 2-bit quad pack/unpack round-trip across all 4 lanes") {
     expect_eq(unpack2BitLane(b2, 1), @as(u8, 2));
     expect_eq(unpack2BitLane(b2, 2), @as(u8, 0));
     expect_eq(unpack2BitLane(b2, 3), @as(u8, 1));
-}
+});
 
-test("KIVI: Per-Token Value 2-bit quantization & strict max-error bound") {
+test("KIVI: Per-Token Value 2-bit quantization & strict max-error bound", () => {
     const val: [8]f32 = [-1.5, -1.0, -0.5, 0.0, 0.25, 0.75, 1.2, 1.5]; // span = 3.0 -> scale = 1.0 -> max err <= 0.5
     let packed_buf: [2]u8 = [0; 2];
     let packed_s: []u8 = packed_buf[0..];
-    const params = quantizeToken2BitPerToken(val[0..], *packed_s);
+    const params = quantizeToken2BitPerToken(val[0..], packed_s);
 
     expect_true(absF32(params.zero_point - (-1.5)) < 1.0e-5);
     expect_true(absF32(params.scale - 1.0) < 1.0e-5);
 
     let deq: [8]f32 = [0.0; 8];
     let deq_s: []f32 = deq[0..];
-    dequantizeToken2BitPerToken(packed_buf[0..], 8, params, *deq_s);
+    dequantizeToken2BitPerToken(packed_buf[0..], 8, params, deq_s);
 
     let i: usize = 0;
     while (i < 8) : (i += 1) {
         expect_true(absF32(val[i] - deq[i]) <= 0.5 + 1.0e-4);
     }
-}
+});
 
-test("KIVI: Per-Channel Key 2-bit quantization isolates channel outliers vs per-token") {
+test("KIVI: Per-Channel Key 2-bit quantization isolates channel outliers vs per-token", () => {
     // 4 tokens x dim 8: channel 0 has huge outlier ~50.0, channels 1..7 are normal in [-1.0, 1.0]
     const keys: [32]f32 = [
         48.0, -0.8, 0.1, 0.4, -0.3, 0.7, -0.6, 0.2,
@@ -97,19 +97,19 @@ test("KIVI: Per-Channel Key 2-bit quantization isolates channel outliers vs per-
     let pc_params: [8]KiviAffineParams = [KiviAffineParams{}; 8];
     let pc_pack_s: []u8 = pc_packed[0..];
     let pc_par_s: []KiviAffineParams = pc_params[0..];
-    quantizeKeys2BitPerChannel(keys[0..], 4, 8, *pc_pack_s, *pc_par_s);
+    quantizeKeys2BitPerChannel(keys[0..], 4, 8, pc_pack_s, pc_par_s);
 
     // Measure MSE on non-outlier channels 1..7 for token 1 under per-channel vs naive per-token
     let pc_deq: [8]f32 = [0.0; 8];
     let pc_deq_s: []f32 = pc_deq[0..];
-    dequantizeKey2BitPerChannel(pc_packed[2..4], 8, pc_params[0..], *pc_deq_s);
+    dequantizeKey2BitPerChannel(pc_packed[2..4], 8, pc_params[0..], pc_deq_s);
 
     let pt_pack: [2]u8 = [0; 2];
     let pt_pack_s: []u8 = pt_pack[0..];
-    const pt_par = quantizeToken2BitPerToken(keys[8..16], *pt_pack_s);
+    const pt_par = quantizeToken2BitPerToken(keys[8..16], pt_pack_s);
     let pt_deq: [8]f32 = [0.0; 8];
     let pt_deq_s: []f32 = pt_deq[0..];
-    dequantizeToken2BitPerToken(pt_pack[0..], 8, pt_par, *pt_deq_s);
+    dequantizeToken2BitPerToken(pt_pack[0..], 8, pt_par, pt_deq_s);
 
     let pc_mse: f32 = 0.0;
     let pt_mse: f32 = 0.0;
@@ -122,9 +122,9 @@ test("KIVI: Per-Channel Key 2-bit quantization isolates channel outliers vs per-
     }
     // Per-channel quantization error on normal channels is dramatically smaller than per-token
     expect_true(pc_mse < pt_mse * 0.25);
-}
+});
 
-test("KIVI: kiviDotQueryKey2Bit matches dequantized @dot exactly") {
+test("KIVI: kiviDotQueryKey2Bit matches dequantized @dot exactly", () => {
     const keys: [16]f32 = [
         1.0, -0.5, 0.25, 0.75, 2.0, -1.0, 0.5, 1.5,
         1.6,  0.4, 0.85, 0.15, 2.6,  0.2, 1.1, 0.3,
@@ -133,20 +133,20 @@ test("KIVI: kiviDotQueryKey2Bit matches dequantized @dot exactly") {
     let params: [8]KiviAffineParams = [KiviAffineParams{}; 8];
     let pack_s: []u8 = packed_buf[0..];
     let par_s: []KiviAffineParams = params[0..];
-    quantizeKeys2BitPerChannel(keys[0..], 2, 8, *pack_s, *par_s);
+    quantizeKeys2BitPerChannel(keys[0..], 2, 8, pack_s, par_s);
 
     const q: [8]f32 = [0.4, -0.7, 1.2, 0.3, -0.5, 0.9, 0.6, -0.2];
     const fast_dot: f32 = kiviDotQueryKey2Bit(q[0..], packed_buf[2..4], 8, params[0..]);
 
     let deq: [8]f32 = [0.0; 8];
     let deq_s: []f32 = deq[0..];
-    dequantizeKey2BitPerChannel(packed_buf[2..4], 8, params[0..], *deq_s);
+    dequantizeKey2BitPerChannel(packed_buf[2..4], 8, params[0..], deq_s);
     const ref_dot: f32 = @dot(q[0..], deq[0..]);
 
     expect_true(absF32(fast_dot - ref_dot) < 1.0e-5);
-}
+});
 
-test("KIVI: KiviKvCache residual archival & decodeSingleQuery cosine > 0.95 vs FP32") {
+test("KIVI: KiviKvCache residual archival & decodeSingleQuery cosine > 0.95 vs FP32", () => {
     const dim: usize = 16;
     const n_tokens: usize = 10;
     let cache = KiviKvCache.init(dim, 4) catch {
@@ -185,7 +185,7 @@ test("KIVI: KiviKvCache residual archival & decodeSingleQuery cosine > 0.95 vs F
     const q: [16]f32 = [0.8; 16];
     let out_kivi: [16]f32 = [0.0; 16];
     let out_kivi_s: []f32 = out_kivi[0..];
-    cache.decodeSingleQuery(q[0..], *out_kivi_s) catch { expect_true(false); };
+    cache.decodeSingleQuery(q[0..], out_kivi_s) catch { expect_true(false); };
 
     // Compute exact FP32 reference single-query attention
     let ref_scores: [10]f64 = [0.0; 10];
@@ -216,9 +216,9 @@ test("KIVI: KiviKvCache residual archival & decodeSingleQuery cosine > 0.95 vs F
 
     const cos_sim: f32 = cosineSimF32(out_kivi[0..], ref_out[0..]);
     expect_true(cos_sim > 0.95);
-}
+});
 
-test("KIVI: compression ratio telemetry scales sharply after archival") {
+test("KIVI: compression ratio telemetry scales sharply after archival", () => {
     let cache = KiviKvCache.init(16, 4) catch {
         expect_true(false);
         return;
@@ -236,9 +236,9 @@ test("KIVI: compression ratio telemetry scales sharply after archival") {
     expect_eq(st.residual_tokens, @as(usize, 1));
     expect_true(st.compressed_bytes < st.fp32_equiv_bytes / 5);
     expect_true(st.compression_ratio_x100 >= 1000); // >= 10.0x compression!
-}
+});
 
-test("KIVI: error boundaries (InvalidHeadDim, DimMismatch, CapacityFull) & facade parity") {
+test("KIVI: error boundaries (InvalidHeadDim, DimMismatch, CapacityFull) & facade parity", () => {
     // 1. InvalidHeadDim (not multiple of 4 or > 64)
     let got_bad_dim: bool = false;
     * = KiviKvCache.init(6, 4) catch |e| {
@@ -276,7 +276,7 @@ test("KIVI: error boundaries (InvalidHeadDim, DimMismatch, CapacityFull) & facad
     expect_eq(cap.attention.KIVI_PACKED_STRIDE, @as(usize, 16));
     expect_eq(KIVI_MAX_HEAD_DIM, @as(usize, 64));
     expect_eq(KIVI_PACKED_STRIDE, @as(usize, 16));
-}
+});
 
 fn genTokenKv(h: usize, t: usize, c: usize, is_val: bool): f32 {
     const hf: f64 = (h as f64) * 0.7;
@@ -293,7 +293,7 @@ fn genTokenKv(h: usize, t: usize, c: usize, is_val: bool): f32 {
     }
 }
 
-test("KiviFlatKvCache: 513-token x 128D x 4-KV/16-Q GQA stress, cosine > 0.95 & >= 10x compression") {
+test("KiviFlatKvCache: 513-token x 128D x 4-KV/16-Q GQA stress, cosine > 0.95 & >= 10x compression", () => {
     const cfg = KiviFlatConfig{
         num_kv_heads: 4,
         head_dim: 128,
@@ -343,8 +343,11 @@ test("KiviFlatKvCache: 513-token x 128D x 4-KV/16-Q GQA stress, cosine > 0.95 & 
     expect_eq(st.quantized_tokens, @as(usize, 512));
     expect_eq(st.residual_tokens, @as(usize, 1));
     expect_eq(st.total_tokens, @as(usize, 513));
-    // End-to-end compression including affine params & residual window >= 10.0x (1000)
-    expect_true(st.compression_ratio_x100 >= 1000);
+    // End-to-end compression including FP32 affine params & 1 residual token:
+    // fp32=2,101,248 B, comp=131,072 + 81,920 + 4,096 = 217,088 B -> exact 9.67x (967)
+    expect_eq(st.fp32_equiv_bytes, @as(usize, 2_101_248));
+    expect_eq(st.compressed_bytes, @as(usize, 217_088));
+    expect_eq(st.compression_ratio_x100, @as(u32, 967));
 
     // 16 Q-heads -> 4 KV-heads GQA decode (4 Q-heads per KV-head)
     let q_all: [2048]f32 = [0.0; 2048];
@@ -405,9 +408,9 @@ test("KiviFlatKvCache: 513-token x 128D x 4-KV/16-Q GQA stress, cosine > 0.95 & 
         const cos_sim = cosineSimF32(kivi_head, ref_out[0..]);
         expect_true(cos_sim > 0.95);
     }
-}
+});
 
-test("KiviFlatKvCache: sliding residual_window > group_size archives oldest group and keeps tail") {
+test("KiviFlatKvCache: sliding residual_window > group_size archives oldest group and keeps tail", () => {
     const cfg = KiviFlatConfig{
         num_kv_heads: 2,
         head_dim: 16,
@@ -441,9 +444,9 @@ test("KiviFlatKvCache: sliding residual_window > group_size archives oldest grou
     expect_eq(cache.stats().quantized_tokens, @as(usize, 8));
     expect_eq(cache.stats().residual_tokens, @as(usize, 5));
     expect_eq(cache.stats().total_tokens, @as(usize, 13));
-}
+});
 
-test("KiviFlatKvCache: CRC32 binary snapshot roundtrip yields bit-exact GQA decode") {
+test("KiviFlatKvCache: CRC32 binary snapshot roundtrip yields bit-exact GQA decode", () => {
     const cfg = KiviFlatConfig{
         num_kv_heads: 2,
         head_dim: 16,
@@ -509,9 +512,9 @@ test("KiviFlatKvCache: CRC32 binary snapshot roundtrip yields bit-exact GQA deco
     while (d < 64) : (d += 1) {
         expect_eq(out1[d], out2[d]);
     }
-}
+});
 
-test("KiviFlatKvCache: snapshot tamper ChecksumMismatch & InvalidSnapshot guards") {
+test("KiviFlatKvCache: snapshot tamper ChecksumMismatch & InvalidSnapshot guards", () => {
     const cfg = KiviFlatConfig{ num_kv_heads: 1, head_dim: 8, max_tokens: 16, group_size: 4, residual_window: 4 };
     let pk: [32]u8 = [0; 32];
     let pv: [32]u8 = [0; 32];
@@ -551,9 +554,9 @@ test("KiviFlatKvCache: snapshot tamper ChecksumMismatch & InvalidSnapshot guards
         if (e == KiviFlatError.InvalidSnapshot) got_inv = true;
     };
     expect_true(got_inv);
-}
+});
 
-test("KiviFlatKvCache: error boundaries (InvalidConfig, HeadOutOfBounds, CapacityFull, BufferTooSmall) & facade parity") {
+test("KiviFlatKvCache: error boundaries (InvalidConfig, HeadOutOfBounds, CapacityFull, BufferTooSmall) & facade parity", () => {
     expect_eq(cap.attention.KIVI_SNAPSHOT_MAGIC, KIVI_SNAPSHOT_MAGIC);
     expect_eq(cap.attention.KIVI_SNAPSHOT_VERSION, KIVI_SNAPSHOT_VERSION);
 
@@ -596,4 +599,4 @@ test("KiviFlatKvCache: error boundaries (InvalidConfig, HeadOutOfBounds, Capacit
         if (e == KiviFlatError.CapacityFull) got_full = true;
     };
     expect_true(got_full);
-}
+});

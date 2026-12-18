@@ -469,7 +469,7 @@ pub fn evaluateAwqQuantError(
 
     let r: usize = 0;
     while (r < rows) : (r += 1) {
-        if (!awqDequantizeRow(packed_weights, groups, channel_scales, r, rows, cols, group_size, *row_scratch)) {
+        if (!awqDequantizeRow(packed_weights, groups, channel_scales, r, rows, cols, group_size, row_scratch)) {
             return null;
         }
         const orig_row = orig_weights[r * cols .. (r + 1) * cols];

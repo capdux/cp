@@ -419,7 +419,7 @@ pub struct ArenaEloTable {
     }
 
     /// Returns default Arena Elo table (`k_factor = 32.0, initial_elo = 1500.0`).
-    fn defaults(): ArenaEloTable {
+    static fn defaults(): ArenaEloTable {
         return ArenaEloTable {};
     }
 

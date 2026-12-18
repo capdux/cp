@@ -19,7 +19,7 @@ import {
     ChunkedBatchScheduler,
 } from "cap:attention";
 
-test("batchSched: chunked prefill slicing (128+128+44), TTFT tracking, decode & auto KV release") {
+test("batchSched: chunked prefill slicing (128+128+44), TTFT tracking, decode & auto KV release", () => {
     let cfg = BatchSchedConfig.defaults();
     cfg.max_batch_tokens = 256;
     cfg.chunk_size = 128;
@@ -74,9 +74,9 @@ test("batchSched: chunked prefill slicing (128+128+44), TTFT tracking, decode & 
     expect_eq(st.total_completed, @as(u64, 1));
     expect_eq(st.total_prefill_tokens, @as(u64, 300));
     expect_eq(st.total_decode_tokens, @as(u64, 2));
-}
+});
 
-test("batchSched: decode protection preempts lowest-priority latest-arriving sequence on KV exhaustion") {
+test("batchSched: decode protection preempts lowest-priority latest-arriving sequence on KV exhaustion", () => {
     let cfg = BatchSchedConfig.defaults();
     cfg.max_batch_tokens = 128;
     cfg.chunk_size = 64;
@@ -114,9 +114,9 @@ test("batchSched: decode protection preempts lowest-priority latest-arriving seq
     } else {
         expect_true(false);
     }
-}
+});
 
-test("batchSched: preempted requests resume ahead of waiting requests once KV blocks free") {
+test("batchSched: preempted requests resume ahead of waiting requests once KV blocks free", () => {
     let cfg = BatchSchedConfig.defaults();
     cfg.max_batch_tokens = 128;
     cfg.chunk_size = 64;
@@ -147,9 +147,9 @@ test("batchSched: preempted requests resume ahead of waiting requests once KV bl
     expect_true(plan.items[0].is_resume_from_preempt);
     expect_eq(plan.items[1].req_id, @as(u64, 3));
     expect_eq(plan.items[1].is_resume_from_preempt, false);
-}
+});
 
-test("batchSched: TTFT deadline urgency boosts imminent waiting requests ahead of non-urgent ones") {
+test("batchSched: TTFT deadline urgency boosts imminent waiting requests ahead of non-urgent ones", () => {
     let cfg = BatchSchedConfig.defaults();
     cfg.max_batch_tokens = 64;
     cfg.chunk_size = 64;
@@ -168,9 +168,9 @@ test("batchSched: TTFT deadline urgency boosts imminent waiting requests ahead o
     sched.scheduleStep(1000, *plan);
     expect_eq(plan.item_count, @as(usize, 1));
     expect_eq(plan.items[0].req_id, @as(u64, 20));
-}
+});
 
-test("batchSched: Sarathi mixed decode + chunked prefill respects exact max_batch_tokens budget") {
+test("batchSched: Sarathi mixed decode + chunked prefill respects exact max_batch_tokens budget", () => {
     let cfg = BatchSchedConfig.defaults();
     cfg.max_batch_tokens = 65; // 1 decode token + 64 chunked prefill tokens!
     cfg.chunk_size = 128;
@@ -196,9 +196,9 @@ test("batchSched: Sarathi mixed decode + chunked prefill respects exact max_batc
     expect_eq(plan.items[0].tokens_scheduled, @as(u32, 1));
     expect_eq(plan.items[1].req_id, @as(u64, 2));
     expect_eq(plan.items[1].tokens_scheduled, @as(u32, 64));
-}
+});
 
-test("batchSched: abort KV reclamation, early EOS, reapTerminal reuse, and 64-slot capacity guards") {
+test("batchSched: abort KV reclamation, early EOS, reapTerminal reuse, and 64-slot capacity guards", () => {
     // Invalid configs rejected
     let bad_cfg = BatchSchedConfig.defaults();
     bad_cfg.max_batch_tokens = 0;
@@ -236,9 +236,9 @@ test("batchSched: abort KV reclamation, early EOS, reapTerminal reuse, and 64-sl
     // Reap aborted slot #1 -> allows submitting req 999
     expect_eq(sched.reapTerminal(), @as(usize, 1));
     expect_true(sched.submitRequest(999, 16, 5, 1, 10, 0));
-}
+});
 
-test("batchSched: telemetry snapshot, early EOS release, reset, and cap.attention facade parity") {
+test("batchSched: telemetry snapshot, early EOS release, reset, and cap.attention facade parity", () => {
     let cfg = cap.attention.BatchSchedConfig.defaults();
     cfg.total_kv_blocks = 16;
     let sched = cap.attention.ChunkedBatchScheduler.init(cfg) ?? return;
@@ -261,4 +261,4 @@ test("batchSched: telemetry snapshot, early EOS release, reset, and cap.attentio
     expect_eq(st2.active_slots, @as(usize, 0));
     expect_eq(st2.total_steps, @as(u64, 0));
     expect_eq(st2.total_completed, @as(u64, 0));
-}
+});

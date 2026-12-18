@@ -19,7 +19,7 @@ import {
     SwarmBudgetLedger,
 } from "cap:a2a";
 
-test("SwarmBudget: hierarchical spawning, atomic ancestor charging & remainingBudget") {
+test("SwarmBudget: hierarchical spawning, atomic ancestor charging & remainingBudget", () => {
     let ledger = SwarmBudgetLedger.init(1, SwarmBudgetLimits{
         max_tokens: 10000,
         max_cost_micros: 500_000,
@@ -57,9 +57,9 @@ test("SwarmBudget: hierarchical spawning, atomic ancestor charging & remainingBu
     expect_eq(rem3.remaining_tool_calls, 4 as u32);
     expect_true(rem3.has_deadline);
     expect_eq(rem3.remaining_ms, 80_000 as u64);
-}
+});
 
-test("SwarmBudget: parent reservation isolation & unused-quota refund on completeAgent") {
+test("SwarmBudget: parent reservation isolation & unused-quota refund on completeAgent", () => {
     let ledger = SwarmBudgetLedger.init(1, SwarmBudgetLimits{
         max_tokens: 1000,
         max_cost_micros: 100_000,
@@ -98,9 +98,9 @@ test("SwarmBudget: parent reservation isolation & unused-quota refund on complet
         max_tool_calls: 5,
         reserve_from_parent: true,
     }), SwarmSpawnStatus.ok);
-}
+});
 
-test("SwarmBudget: ancestor budget breach cascades halted_budget without partial charge") {
+test("SwarmBudget: ancestor budget breach cascades halted_budget without partial charge", () => {
     let ledger = SwarmBudgetLedger.init(1, SwarmBudgetLimits{
         max_tokens: 1000,
         max_cost_micros: 100_000,
@@ -131,9 +131,9 @@ test("SwarmBudget: ancestor budget breach cascades halted_budget without partial
     expect_eq((ledger.getAgent(4) ?? SwarmAgentNode{}).state, SwarmAgentState.halted_budget);
     // Root(1) remains active and unaffected
     expect_eq((ledger.getAgent(1) ?? SwarmAgentNode{}).state, SwarmAgentState.active);
-}
+});
 
-test("SwarmBudget: deadline monotonic tightening & cascading halted_deadline") {
+test("SwarmBudget: deadline monotonic tightening & cascading halted_deadline", () => {
     let ledger = SwarmBudgetLedger.init(1, SwarmBudgetLimits{
         max_tokens: 5000,
         max_cost_micros: 500_000,
@@ -168,9 +168,9 @@ test("SwarmBudget: deadline monotonic tightening & cascading halted_deadline") {
     expect_eq(dl.allowed, false);
     expect_eq(dl.violation, SwarmBudgetViolation.deadline_exceeded);
     expect_eq((ledger.getAgent(3) ?? SwarmAgentNode{}).state, SwarmAgentState.halted_deadline);
-}
+});
 
-test("SwarmBudget: cost & tool-call limits + 64-node deep chain iterative stress") {
+test("SwarmBudget: cost & tool-call limits + 64-node deep chain iterative stress", () => {
     // Cost limit & tool limit enforcement
     let g = SwarmBudgetLedger.init(1, SwarmBudgetLimits{
         max_tokens: 100_000,
@@ -206,9 +206,9 @@ test("SwarmBudget: cost & tool-call limits + 64-node deep chain iterative stress
     expect_true(deep.charge(SWARM_BUDGET_MAX_NODES as u64, 777, 123, 1, 500).allowed);
     expect_eq((deep.getAgent(1) ?? SwarmAgentNode{}).used_tokens, 777 as u64);
     expect_eq(deep.stats().root_used_tokens, 777 as u64);
-}
+});
 
-test("SwarmBudget: invalid IDs, telemetry stats & cap.a2a namespace facade parity") {
+test("SwarmBudget: invalid IDs, telemetry stats & cap.a2a namespace facade parity", () => {
     expect_true(cap.a2a.SwarmBudgetLedger.init(0, SwarmBudgetLimits{}) == null);
     let ledger = cap.a2a.SwarmBudgetLedger.init(10, SwarmBudgetLimits{
         max_tokens: 1000,
@@ -230,4 +230,4 @@ test("SwarmBudget: invalid IDs, telemetry stats & cap.a2a namespace facade parit
     expect_eq(st.node_count, 1 as usize);
     expect_eq(st.halted_budget_agents, 1 as usize);
     expect_eq(st.total_charges_denied, 2 as u64);
-}
+});

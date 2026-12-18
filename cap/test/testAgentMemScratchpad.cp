@@ -50,7 +50,7 @@ fn indexOfSubstr(haystack: []const u8, needle: []const u8): usize? {
     return null;
 }
 
-test("AgentScratchpad: full ReAct trajectory, parent links, pinning, truncation & facade parity") {
+test("AgentScratchpad: full ReAct trajectory, parent links, pinning, truncation & facade parity", () => {
     let pad = AgentScratchpad.init();
     expect_eq(pad.len(), @as(usize, 0));
 
@@ -128,9 +128,9 @@ test("AgentScratchpad: full ReAct trajectory, parent links, pinning, truncation 
     expect_eq(facade_pad.len(), @as(usize, 0));
     * = facade_pad.appendStep(cap.agentmem.ScratchStepKind.thought, "init", "hello", 5, 10);
     expect_eq(facade_pad.len(), @as(usize, 1));
-}
+});
 
-test("AgentScratchpad: checkpoint save, nested branch rollback & retry telemetry") {
+test("AgentScratchpad: checkpoint save, nested branch rollback & retry telemetry", () => {
     let pad = AgentScratchpad.init();
     const s1 = pad.appendStep(ScratchStepKind.milestone, "start", "Baseline passing", 20, 100) ?? 0;
     const cp1 = pad.saveCheckpoint("baseline") ?? 0;
@@ -186,9 +186,9 @@ test("AgentScratchpad: checkpoint save, nested branch rollback & retry telemetry
     expect_eq(st.total_rolled_back_steps, @as(u64, 3));
     expect_eq(st.total_appended, @as(u64, 4));
     expect_eq(st.checkpoint_count, @as(usize, 1));
-}
+});
 
-test("AgentScratchpad: sliding-window repeated action loop detection") {
+test("AgentScratchpad: sliding-window repeated action loop detection", () => {
     let pad = AgentScratchpad.init();
     expect_eq(pad.detectRepeatedAction("grep", 5), @as(usize, 0));
 
@@ -214,9 +214,9 @@ test("AgentScratchpad: sliding-window repeated action loop detection") {
     // Edge cases: window_size == 0 or empty tag
     expect_eq(pad.detectRepeatedAction("grep", 0), @as(usize, 0));
     expect_eq(pad.detectRepeatedAction("", 10), @as(usize, 0));
-}
+});
 
-test("AgentScratchpad: token-budget priority rendering preserves pinned & milestone + recent steps") {
+test("AgentScratchpad: token-budget priority rendering preserves pinned & milestone + recent steps", () => {
     let pad = AgentScratchpad.init();
 
     // 1. Pinned initial thought (20 tok)
@@ -240,7 +240,7 @@ test("AgentScratchpad: token-budget priority rendering preserves pinned & milest
     //   Chronological output: s1, omit(2), s4, omit(1), s6.
     let buf: [1024]u8 = [0; 1024];
     let buf_s: []u8 = buf[0..];
-    const rep = pad.renderWithinTokenBudget(85, *buf_s);
+    const rep = pad.renderWithinTokenBudget(85, buf_s);
 
     expect_eq(rep.rendered_steps, @as(usize, 3));
     expect_eq(rep.omitted_steps, @as(usize, 3));
@@ -265,15 +265,15 @@ test("AgentScratchpad: token-budget priority rendering preserves pinned & milest
     const p6 = indexOfSubstr(rendered, "[Action:patch]") ?? 9999;
     expect_true(p1 < p4);
     expect_true(p4 < p6);
-}
+});
 
-test("AgentScratchpad: empty render, zero token budget & insufficient output buffer guards") {
+test("AgentScratchpad: empty render, zero token budget & insufficient output buffer guards", () => {
     let pad = AgentScratchpad.init();
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
 
     // Empty scratchpad render
-    const rep_empty = pad.renderWithinTokenBudget(1000, *buf_s);
+    const rep_empty = pad.renderWithinTokenBudget(1000, buf_s);
     expect_eq(rep_empty.bytes_written, @as(usize, 0));
     expect_eq(rep_empty.rendered_steps, @as(usize, 0));
     expect_eq(rep_empty.omitted_steps, @as(usize, 0));
@@ -284,7 +284,7 @@ test("AgentScratchpad: empty render, zero token budget & insufficient output buf
     * = pad.appendStep(ScratchStepKind.action, "run", "Second step content here", 20, 200);
 
     // Zero token budget omits both positive-token steps and emits trailing omission marker
-    const rep_zero = pad.renderWithinTokenBudget(0, *buf_s);
+    const rep_zero = pad.renderWithinTokenBudget(0, buf_s);
     expect_eq(rep_zero.rendered_steps, @as(usize, 0));
     expect_eq(rep_zero.omitted_steps, @as(usize, 2));
     expect_true(rep_zero.truncated_by_budget);
@@ -294,13 +294,13 @@ test("AgentScratchpad: empty render, zero token budget & insufficient output buf
     // Tiny output buffer triggers truncated_by_buffer without partial corrupt line
     let tiny: [36]u8 = [0; 36];
     let tiny_s: []u8 = tiny[0..];
-    const rep_tiny = pad.renderWithinTokenBudget(1000, *tiny_s);
+    const rep_tiny = pad.renderWithinTokenBudget(1000, tiny_s);
     expect_eq(rep_tiny.rendered_steps, @as(usize, 1));
     expect_true(rep_tiny.truncated_by_buffer);
     expect_true(bytesEq(tiny[0..rep_tiny.bytes_written], "[Thought] First step content here\n"));
-}
+});
 
-test("AgentScratchpad: 64-step & 8-checkpoint capacity overflow boundaries") {
+test("AgentScratchpad: 64-step & 8-checkpoint capacity overflow boundaries", () => {
     let pad = AgentScratchpad.init();
 
     // Fill all 64 step slots
@@ -329,9 +329,9 @@ test("AgentScratchpad: 64-step & 8-checkpoint capacity overflow boundaries") {
     const overflow_cp = pad.saveCheckpoint("overflow_cp");
     expect_true(overflow_cp == null);
     expect_eq(pad.stats().checkpoint_count, SCRATCHPAD_MAX_CHECKPOINTS);
-}
+});
 
-test("AgentScratchpad: global stats accounting and clean clear() reset") {
+test("AgentScratchpad: global stats accounting and clean clear() reset", () => {
     let pad = AgentScratchpad.init();
 
     const s1 = pad.appendStep(ScratchStepKind.thought, "", "t1", 10, 100) ?? 0;
@@ -367,4 +367,4 @@ test("AgentScratchpad: global stats accounting and clean clear() reset") {
     // Post-clear step IDs restart cleanly at 1
     const fresh_id = pad.appendStep(ScratchStepKind.thought, "", "fresh", 5, 1) ?? 0;
     expect_eq(fresh_id, @as(u32, 1));
-}
+});

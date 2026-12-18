@@ -38,7 +38,7 @@ pub struct CacheRouteConfig {
     overload_kv_bps: u32 = 8500,
     overload_penalty: f32 = 0.65,
 
-    pub fn defaults(): CacheRouteConfig {
+    pub static fn defaults(): CacheRouteConfig {
         return CacheRouteConfig{};
     }
 

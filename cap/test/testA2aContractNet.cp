@@ -23,7 +23,7 @@ const CAP_CODE: u64 = 1 << 0;
 const CAP_SQL: u64 = 1 << 1;
 const CAP_GPU: u64 = 1 << 2;
 
-test("contractNet: multi-objective utility scoring selects optimal winner and completes cleanly") {
+test("contractNet: multi-objective utility scoring selects optimal winner and completes cleanly", () => {
     let broker = ContractNetBroker.init();
     expect_true(broker.openCfp(100, CAP_CODE | CAP_SQL, 1000, 2000, 1000, 5000));
 
@@ -52,9 +52,9 @@ test("contractNet: multi-objective utility scoring selects optimal winner and co
         expect_true(false);
     }
     expect_eq(broker.stats().total_completed, @as(u64, 1));
-}
+});
 
-test("contractNet: strict bid validation rejects invalid, late, under-capable, over-budget & duplicate bids") {
+test("contractNet: strict bid validation rejects invalid, late, under-capable, over-budget & duplicate bids", () => {
     let broker = ContractNetBroker.init();
     expect_true(broker.openCfp(200, CAP_CODE | CAP_GPU, 500, 1000, 1000, 5000));
 
@@ -77,9 +77,9 @@ test("contractNet: strict bid validation rejects invalid, late, under-capable, o
     const st = broker.stats();
     expect_eq(st.total_bids_accepted, @as(u64, 1));
     expect_eq(st.total_invalid_bids_rejected, @as(u64, 9));
-}
+});
 
-test("contractNet: multi-hop runner-up fallback chain recovers without re-broadcasting CFP") {
+test("contractNet: multi-hop runner-up fallback chain recovers without re-broadcasting CFP", () => {
     let broker = ContractNetBroker.init();
     expect_true(broker.openCfp(300, CAP_SQL, 1000, 1000, 1000, 3000));
 
@@ -117,9 +117,9 @@ test("contractNet: multi-hop runner-up fallback chain recovers without re-broadc
     } else {
         expect_true(false);
     }
-}
+});
 
-test("contractNet: exhausting all runner-up candidates transitions auction to failed_no_bids") {
+test("contractNet: exhausting all runner-up candidates transitions auction to failed_no_bids", () => {
     let broker = ContractNetBroker.init();
     expect_true(broker.openCfp(400, CAP_CODE, 500, 500, 1000, 3000));
     * = broker.submitBid(400, 1, CAP_CODE, 100, 100, 9000, 9000, 100);
@@ -133,9 +133,9 @@ test("contractNet: exhausting all runner-up candidates transitions auction to fa
     expect_eq(fb.awarded, false);
     expect_true(fb.state == CnpAuctionState.failed_no_bids);
     expect_eq(broker.stats().total_no_bids_or_failed, @as(u64, 1));
-}
+});
 
-test("contractNet: reapExpired handles no-bid expiry, auto-award, and exec timeout -> fallback") {
+test("contractNet: reapExpired handles no-bid expiry, auto-award, and exec timeout -> fallback", () => {
     let broker = ContractNetBroker.init();
 
     // CFP 501: open with 0 bids, bid_deadline=1000
@@ -159,9 +159,9 @@ test("contractNet: reapExpired handles no-bid expiry, auto-award, and exec timeo
     const fb = broker.fallbackToRunnerUp(503, 2500, 1300);
     expect_true(fb.awarded);
     expect_eq(fb.winner_worker_id, @as(u64, 22));
-}
+});
 
-test("contractNet: 16-bid cap, 32-auction cap, cancelCfp, and purgeTerminal slot reuse") {
+test("contractNet: 16-bid cap, 32-auction cap, cancelCfp, and purgeTerminal slot reuse", () => {
     let broker = ContractNetBroker.init();
     expect_true(broker.openCfp(1, CAP_CODE, 1000, 1000, 2000, 5000));
 
@@ -188,9 +188,9 @@ test("contractNet: 16-bid cap, 32-auction cap, cancelCfp, and purgeTerminal slot
     // Purge cancelled CFP 1 -> allows opening CFP 999
     expect_eq(broker.purgeTerminal(), @as(usize, 1));
     expect_true(broker.openCfp(999, CAP_CODE, 500, 500, 1000, 2000));
-}
+});
 
-test("contractNet: custom weights flip winner, reset, and cap.a2a facade parity") {
+test("contractNet: custom weights flip winner, reset, and cap.a2a facade parity", () => {
     // Pure latency-focused broker
     const lat_weights = cap.a2a.CnpScoreWeights{
         cost_weight: 0,
@@ -215,4 +215,4 @@ test("contractNet: custom weights flip winner, reset, and cap.a2a facade parity"
     const st = broker.stats();
     expect_eq(st.active_auctions, @as(usize, 0));
     expect_eq(st.total_cfps, @as(u64, 0));
-}
+});

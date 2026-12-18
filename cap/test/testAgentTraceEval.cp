@@ -256,11 +256,11 @@ test("traceEval: evaluateTraceBatch & TraceSuiteAccumulator compute pass_rate_bp
     // Undersized output buffer rejected
     let small_out: [2]TraceAssertionReport = [TraceAssertionReport{}; 2];
     let small_s: []TraceAssertionReport = small_out[0..];
-    expect_eq(evaluateTraceBatch(contracts[0..], trace[0..], *small_s) == null, true);
+    expect_eq(evaluateTraceBatch(contracts[0..], trace[0..], small_s) == null, true);
 
     let reports: [4]TraceAssertionReport = [TraceAssertionReport{}; 4];
     let reports_s: []TraceAssertionReport = reports[0..];
-    const n = evaluateTraceBatch(contracts[0..], trace[0..], *reports_s) ?? 0;
+    const n = evaluateTraceBatch(contracts[0..], trace[0..], reports_s) ?? 0;
     expect_eq(n, 4 as usize);
 
     let suite = TraceSuiteAccumulator.init();

@@ -25,7 +25,7 @@ fn absF32(x: f32): f32 {
     return if (x < 0.0) -x else x;
 }
 
-test("TokenMerge: bipartite soft matching, prefix protection & size conservation") {
+test("TokenMerge: bipartite soft matching, prefix protection & size conservation", () => {
     // 5 tokens, dim=4:
     //   0: CLS [0, 0, 0, 1] (protected)
     //   1 (A0): [1, 0, 0, 0]   2 (B0): [0.99, 0.14, 0, 0]  (near duplicate)
@@ -51,9 +51,9 @@ test("TokenMerge: bipartite soft matching, prefix protection & size conservation
         5,
         4,
         TokenMergeConfig.make(2, 1, 0.90),
-        *ot_s,
-        *os_s,
-        *mm_s,
+        ot_s,
+        os_s,
+        mm_s,
     );
 
     expect_eq(rep.status, TokenMergeStatus.ok);
@@ -75,9 +75,9 @@ test("TokenMerge: bipartite soft matching, prefix protection & size conservation
     expect_eq(mmap[3], mmap[4]);
     const total_size = out_sizes[0] + out_sizes[1] + out_sizes[2];
     expect_true(absF32(total_size - 5.0) < 0.0001);
-}
+});
 
-test("TokenMerge: weighted average & many-to-one fusion accuracy") {
+test("TokenMerge: weighted average & many-to-one fusion accuracy", () => {
     // 4 tokens, dim=2, protect_prefix=0:
     //   A0 (idx 0, w=3.0): [1.0, 0.0]
     //   B0 (idx 1, w=1.0): [1.0, 0.2]
@@ -104,9 +104,9 @@ test("TokenMerge: weighted average & many-to-one fusion accuracy") {
         4,
         2,
         TokenMergeConfig.make(2, 0, 0.90),
-        *ot_s,
-        *os_s,
-        *mm_s,
+        ot_s,
+        os_s,
+        mm_s,
     );
 
     expect_eq(rep.status, TokenMergeStatus.ok);
@@ -120,9 +120,9 @@ test("TokenMerge: weighted average & many-to-one fusion accuracy") {
     // Weighted average y = (3*0 + 1*0.2 + 2*0) / 6 = 0.2 / 6 = 0.033333...
     expect_true(absF32(out_toks[b0_slot * 2] - 1.0) < 0.0001);
     expect_true(absF32(out_toks[b0_slot * 2 + 1] - (0.2 / 6.0)) < 0.0001);
-}
+});
 
-test("TokenMerge: min_similarity threshold blocks dissimilar merges") {
+test("TokenMerge: min_similarity threshold blocks dissimilar merges", () => {
     // 4 orthogonal tokens -> max cosine similarity between A and B is 0.0
     const toks: [16]f32 = [
         1.0, 0.0, 0.0, 0.0,
@@ -144,32 +144,32 @@ test("TokenMerge: min_similarity threshold blocks dissimilar merges") {
         4,
         4,
         TokenMergeConfig.make(2, 0, 0.85),
-        *ot_s,
-        *os_s,
-        *mm_s,
+        ot_s,
+        os_s,
+        mm_s,
     );
     expect_eq(rep.status, TokenMergeStatus.ok);
     expect_eq(rep.merged_pairs, @as(usize, 0));
     expect_eq(rep.output_tokens, @as(usize, 4));
     expect_eq(rep.compression_permille, @as(u32, 0));
-}
+});
 
-test("TokenMerge: proportional attention log(size) bias & invalid size rejection") {
+test("TokenMerge: proportional attention log(size) bias & invalid size rejection", () => {
     const sizes: [3]f32 = [1.0, 2.0, 3.0];
     let bias: [3]f32 = [0.0; 3];
     let b_s: []f32 = bias[0..];
-    expect_true(computeProportionalLogBias(sizes[0..], *b_s));
+    expect_true(computeProportionalLogBias(sizes[0..], b_s));
     expect_true(absF32(bias[0]) < 0.00001);               // ln(1) = 0
     expect_true(absF32(bias[1] - 0.693147) < 0.0005);     // ln(2)
     expect_true(absF32(bias[2] - 1.098612) < 0.0005);     // ln(3)
 
     const bad_sizes: [2]f32 = [1.0, 0.0];
-    expect_true(!computeProportionalLogBias(bad_sizes[0..], *b_s));
+    expect_true(!computeProportionalLogBias(bad_sizes[0..], b_s));
     const empty: [0]f32 = [];
-    expect_true(!computeProportionalLogBias(empty[0..], *b_s));
-}
+    expect_true(!computeProportionalLogBias(empty[0..], b_s));
+});
 
-test("TokenMerge: unmergeTokensF32 inverse projection & bounds validation") {
+test("TokenMerge: unmergeTokensF32 inverse projection & bounds validation", () => {
     const toks: [8]f32 = [
         0.0, 1.0, // CLS
         1.0, 0.0, // A0
@@ -190,16 +190,16 @@ test("TokenMerge: unmergeTokensF32 inverse projection & bounds validation") {
         4,
         2,
         TokenMergeConfig.make(1, 1, 0.8),
-        *m_s,
-        *os_s,
-        *mm_s,
+        m_s,
+        os_s,
+        mm_s,
     );
     expect_eq(rep.output_tokens, @as(usize, 3));
 
     let restored: [8]f32 = [0.0; 8];
     let r_s: []f32 = restored[0..];
     expect_eq(
-        unmergeTokensF32(merged[0 .. rep.output_tokens * 2], mmap[0..], 4, rep.output_tokens, 2, *r_s),
+        unmergeTokensF32(merged[0 .. rep.output_tokens * 2], mmap[0..], 4, rep.output_tokens, 2, r_s),
         TokenMergeStatus.ok,
     );
 
@@ -214,12 +214,12 @@ test("TokenMerge: unmergeTokensF32 inverse projection & bounds validation") {
     // Out-of-bounds merge_map index rejected cleanly
     let bad_map: [4]usize = [0, 1, 99, 2];
     expect_eq(
-        unmergeTokensF32(merged[0 .. rep.output_tokens * 2], bad_map[0..], 4, rep.output_tokens, 2, *r_s),
+        unmergeTokensF32(merged[0 .. rep.output_tokens * 2], bad_map[0..], 4, rep.output_tokens, 2, r_s),
         TokenMergeStatus.invalid_input,
     );
-}
+});
 
-test("TokenMerge: boundary guards (r=0, NaN, buffer_too_small) & cap.attention facade parity") {
+test("TokenMerge: boundary guards (r=0, NaN, buffer_too_small) & cap.attention facade parity", () => {
     const zero: f32 = 0.0;
     const nan_val: f32 = zero / zero;
 
@@ -240,9 +240,9 @@ test("TokenMerge: boundary guards (r=0, NaN, buffer_too_small) & cap.attention f
         2,
         2,
         cap.attention.TokenMergeConfig.make(0, 0, -1.0),
-        *ot_s,
-        *os_s,
-        *mm_s,
+        ot_s,
+        os_s,
+        mm_s,
     );
     expect_eq(id_rep.status, TokenMergeStatus.ok);
     expect_eq(id_rep.output_tokens, @as(usize, 2));
@@ -251,7 +251,7 @@ test("TokenMerge: boundary guards (r=0, NaN, buffer_too_small) & cap.attention f
 
     // NaN input rejected
     expect_eq(
-        mergeTokensF32(nan_toks[0..], empty_sizes[0..], 2, 2, TokenMergeConfig.make(1, 0, -1.0), *ot_s, *os_s, *mm_s).status,
+        mergeTokensF32(nan_toks[0..], empty_sizes[0..], 2, 2, TokenMergeConfig.make(1, 0, -1.0), ot_s, os_s, mm_s).status,
         TokenMergeStatus.invalid_input,
     );
 
@@ -259,11 +259,11 @@ test("TokenMerge: boundary guards (r=0, NaN, buffer_too_small) & cap.attention f
     let tiny_t: [1]f32 = [0.0];
     let tiny_s: []f32 = tiny_t[0..];
     expect_eq(
-        mergeTokensF32(toks[0..], empty_sizes[0..], 2, 2, TokenMergeConfig.make(0, 0, -1.0), *tiny_s, *os_s, *mm_s).status,
+        mergeTokensF32(toks[0..], empty_sizes[0..], 2, 2, TokenMergeConfig.make(0, 0, -1.0), tiny_s, os_s, mm_s).status,
         TokenMergeStatus.buffer_too_small,
     );
 
     expect_eq(TOME_MAX_TOKENS, @as(usize, 256));
     expect_eq(TOME_MAX_DIM, @as(usize, 64));
     expect_eq(TOME_PERMILLE_SCALE, @as(u32, 1000));
-}
+});

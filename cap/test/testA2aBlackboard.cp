@@ -35,7 +35,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("Blackboard: optimistic CAS create-if-absent, conflict feedback & retry convergence") {
+test("Blackboard: optimistic CAS create-if-absent, conflict feedback & retry convergence", () => {
     let bb = SharedBlackboard.init();
 
     // Agent 101 creates key with expected_version = 0 -> version 1
@@ -71,9 +71,9 @@ test("Blackboard: optimistic CAS create-if-absent, conflict feedback & retry con
     const st = bb.stats();
     expect_eq(st.cas_successes, 2 as u64);
     expect_eq(st.cas_conflicts, 3 as u64);
-}
+});
 
-test("Blackboard: exclusive lease acquisition, blocking other agents, renewal & auto-expiry") {
+test("Blackboard: exclusive lease acquisition, blocking other agents, renewal & auto-expiry", () => {
     let bb = SharedBlackboard.init();
     * = bb.put("doc/readme", "init", 1, BLACKBOARD_NO_TTL, 1000);
 
@@ -112,9 +112,9 @@ test("Blackboard: exclusive lease acquisition, blocking other agents, renewal & 
     expect_eq(bb.put("doc/readme", "edited-by-3", 3, BLACKBOARD_NO_TTL, 2250).status, BlackboardOpStatus.ok);
 
     expect_eq(bb.stats().lease_denials, 5 as u64);
-}
+});
 
-test("Blackboard: TTL expiration, lazy eviction & proactive sweepExpired reclamation") {
+test("Blackboard: TTL expiration, lazy eviction & proactive sweepExpired reclamation", () => {
     let bb = SharedBlackboard.init();
     * = bb.put("ephemeral/a", "temp1", 10, 500, 1000); // expires at 1500
     * = bb.put("ephemeral/b", "temp2", 10, 1000, 1000); // expires at 2000
@@ -135,9 +135,9 @@ test("Blackboard: TTL expiration, lazy eviction & proactive sweepExpired reclama
     expect_eq(bb.stats().active_keys, 1 as usize);
     expect_eq(bb.stats().expired_swept, 2 as u64);
     expect_true(bb.get("persist/c", 2500) != null);
-}
+});
 
-test("Blackboard: prefix-filtered incremental pollChanges & ring-wrap lag detection") {
+test("Blackboard: prefix-filtered incremental pollChanges & ring-wrap lag detection", () => {
     let bb = SharedBlackboard.init();
     * = bb.put("plan/1", "a", 1, BLACKBOARD_NO_TTL, 100); // seq 1
     * = bb.put("code/1", "b", 1, BLACKBOARD_NO_TTL, 110); // seq 2
@@ -148,7 +148,7 @@ test("Blackboard: prefix-filtered incremental pollChanges & ring-wrap lag detect
     let evs_s: []BlackboardEvent = evs[0..];
 
     // Poll only "plan/" prefix from seq 0
-    const p1 = bb.pollChanges("plan/", 0, *evs_s);
+    const p1 = bb.pollChanges("plan/", 0, evs_s);
     expect_eq(p1.count, 3 as usize);
     expect_eq(p1.lagged, false);
     expect_eq(p1.latest_seq, 4 as u64);
@@ -160,7 +160,7 @@ test("Blackboard: prefix-filtered incremental pollChanges & ring-wrap lag detect
     expect_eq(evs[2].seq, 4 as u64);
 
     // Incremental poll from seq 3 yields only seq 4
-    const p2 = bb.pollChanges("plan/", 3, *evs_s);
+    const p2 = bb.pollChanges("plan/", 3, evs_s);
     expect_eq(p2.count, 1 as usize);
     expect_eq(evs[0].seq, 4 as u64);
 
@@ -169,13 +169,13 @@ test("Blackboard: prefix-filtered incremental pollChanges & ring-wrap lag detect
     while (step < BLACKBOARD_EVENT_RING_CAP + 20) : (step += 1) {
         * = bb.put("tick/counter", "x", 1, BLACKBOARD_NO_TTL, (200 + step) as u64);
     }
-    const p_lag = bb.pollChanges("tick/", 0, *evs_s);
+    const p_lag = bb.pollChanges("tick/", 0, evs_s);
     expect_true(p_lag.lagged);
     expect_true(p_lag.oldest_available_seq > 1);
     expect_eq(p_lag.count, 8 as usize); // capped by out_events.len
-}
+});
 
-test("Blackboard: listKeysByPrefix snapshot, deleteKey & clear() reset") {
+test("Blackboard: listKeysByPrefix snapshot, deleteKey & clear() reset", () => {
     let bb = SharedBlackboard.init();
     * = bb.put("agent/a/state", "idle", 1, BLACKBOARD_NO_TTL, 100);
     * = bb.put("agent/b/state", "busy", 2, BLACKBOARD_NO_TTL, 110);
@@ -183,19 +183,19 @@ test("Blackboard: listKeysByPrefix snapshot, deleteKey & clear() reset") {
 
     let list_buf: [8]BlackboardEntry = [BlackboardEntry{}; 8];
     let list_s: []BlackboardEntry = list_buf[0..];
-    expect_eq(bb.listKeysByPrefix("agent/", 150, *list_s), 2 as usize);
-    expect_eq(bb.listKeysByPrefix("", 150, *list_s), 3 as usize);
+    expect_eq(bb.listKeysByPrefix("agent/", 150, list_s), 2 as usize);
+    expect_eq(bb.listKeysByPrefix("", 150, list_s), 3 as usize);
 
     expect_eq(bb.deleteKey("agent/a/state", 1, 200).status, BlackboardOpStatus.ok);
     expect_eq(bb.deleteKey("agent/a/state", 1, 210).status, BlackboardOpStatus.not_found);
-    expect_eq(bb.listKeysByPrefix("agent/", 220, *list_s), 1 as usize);
+    expect_eq(bb.listKeysByPrefix("agent/", 220, list_s), 1 as usize);
 
     bb.clear();
     expect_eq(bb.stats().active_keys, 0 as usize);
     expect_eq(bb.stats().current_seq, 0 as u64);
-}
+});
 
-test("Blackboard: 64-slot table limit, invalid inputs & cap.a2a facade parity") {
+test("Blackboard: 64-slot table limit, invalid inputs & cap.a2a facade parity", () => {
     let bb = SharedBlackboard.init();
 
     // Invalid writer / key / value guards
@@ -220,4 +220,4 @@ test("Blackboard: 64-slot table limit, invalid inputs & cap.a2a facade parity") 
     expect_eq(cap.a2a.BLACKBOARD_MAX_ENTRIES, BLACKBOARD_MAX_ENTRIES);
     expect_eq(cap.a2a.BLACKBOARD_EVENT_RING_CAP, BLACKBOARD_EVENT_RING_CAP);
     expect_eq(cap.a2a.BLACKBOARD_NO_OWNER, BLACKBOARD_NO_OWNER);
-}
+});

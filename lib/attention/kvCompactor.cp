@@ -77,7 +77,7 @@ pub struct KvCompactorConfig {
     auto_compact_on_full: bool = true;
 
     /// Returns default production configuration (`sink=4, heavy=16, recent=16, ema_decay=0.9`).
-    fn defaults(): KvCompactorConfig {
+    static fn defaults(): KvCompactorConfig {
         return KvCompactorConfig {};
     }
 
@@ -304,7 +304,7 @@ pub struct KvCacheCompactor {
             }
             let empty_out: [0]u64 = [];
             let empty_s: []u64 = empty_out[0..];
-            * = _.compactToBudget(*empty_s);
+            * = _.compactToBudget(empty_s);
             if (_.active_len >= KV_COMPACTOR_MAX_SLOTS) {
                 if (!_.evictOneWeakestNonSink()) {
                     return false;

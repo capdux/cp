@@ -111,7 +111,7 @@ test("flashDecode: single partition matches f64 reference SDPA & exact LSE", () 
 
     let ref_out: [8]f32 = [0.0; 8];
     let ref_s: []f32 = ref_out[0..];
-    const ref_lse: f64 = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.0, *ref_s);
+    const ref_lse: f64 = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.0, ref_s);
 
     expect_true(absF64(part.lse - ref_lse) < 1.0e-5);
     const out_view = part.outputSlice();
@@ -145,14 +145,14 @@ test("flashDecode: Split-K (1/2/4/7/16 splits) matches full single-pass SDPA wit
 
     let ref_out: [16]f32 = [0.0; 16];
     let ref_s: []f32 = ref_out[0..];
-    * = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.0, *ref_s);
+    * = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.0, ref_s);
 
     const split_counts: [5]usize = [1, 2, 4, 7, 16];
     let si: usize = 0;
     while (si < 5) : (si += 1) {
         let out_vec: [16]f32 = [0.0; 16];
         let out_s: []f32 = out_vec[0..];
-        expect_true(flashDecodeSplitK(q[0..], k[0..], v[0..], num_kv, head_dim, split_counts[si], 0.0, *out_s));
+        expect_true(flashDecodeSplitK(q[0..], k[0..], v[0..], num_kv, head_dim, split_counts[si], 0.0, out_s));
 
         let d: usize = 0;
         while (d < head_dim) : (d += 1) {
@@ -183,7 +183,7 @@ test("flashDecode: non-uniform split boundaries & arbitrary partition order inva
 
     let ref_out: [12]f32 = [0.0; 12];
     let ref_s: []f32 = ref_out[0..];
-    const ref_lse: f64 = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.25, *ref_s);
+    const ref_lse: f64 = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.25, ref_s);
 
     // Non-uniform split lengths: [3, 11, 1, 14] (sum = 29)
     const lens: [4]usize = [3, 11, 1, 14];
@@ -200,7 +200,7 @@ test("flashDecode: non-uniform split boundaries & arbitrary partition order inva
     // Forward merge
     let out_fwd: [12]f32 = [0.0; 12];
     let out_fwd_s: []f32 = out_fwd[0..];
-    if (stats_fwd := mergeFlashDecodePartialsWithStats(parts[0..], head_dim, *out_fwd_s)) {
+    if (stats_fwd := mergeFlashDecodePartialsWithStats(parts[0..], head_dim, out_fwd_s)) {
         expect_eq(stats_fwd.active_partitions, 4);
         expect_eq(stats_fwd.skipped_empty, 0);
         expect_eq(stats_fwd.total_kv, 29);
@@ -213,7 +213,7 @@ test("flashDecode: non-uniform split boundaries & arbitrary partition order inva
     const permuted: [4]FlashDecodePartial = [parts[2], parts[0], parts[3], parts[1]];
     let out_perm: [12]f32 = [0.0; 12];
     let out_perm_s: []f32 = out_perm[0..];
-    expect_true(mergeFlashDecodePartials(permuted[0..], head_dim, *out_perm_s));
+    expect_true(mergeFlashDecodePartials(permuted[0..], head_dim, out_perm_s));
 
     let d: usize = 0;
     while (d < head_dim) : (d += 1) {
@@ -246,7 +246,7 @@ test("flashDecode: empty partitions skipped cleanly & num_splits > num_kv works"
 
     let ref_out: [4]f32 = [0.0; 4];
     let ref_s: []f32 = ref_out[0..];
-    * = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.0, *ref_s);
+    * = referenceSdpaF64(q[0..], k[0..], v[0..], num_kv, head_dim, 0.0, ref_s);
 
     // Interleave empty partitions at indices 0, 2, 4
     let parts: [5]FlashDecodePartial = [FlashDecodePartial.empty(); 5];
@@ -259,7 +259,7 @@ test("flashDecode: empty partitions skipped cleanly & num_splits > num_kv works"
 
     let out_merged: [4]f32 = [0.0; 4];
     let out_merged_s: []f32 = out_merged[0..];
-    if (stats := mergeFlashDecodePartialsWithStats(parts[0..], head_dim, *out_merged_s)) {
+    if (stats := mergeFlashDecodePartialsWithStats(parts[0..], head_dim, out_merged_s)) {
         expect_eq(stats.active_partitions, 2);
         expect_eq(stats.skipped_empty, 3);
         expect_eq(stats.total_kv, 5);
@@ -270,7 +270,7 @@ test("flashDecode: empty partitions skipped cleanly & num_splits > num_kv works"
     // End-to-end oversplit: num_splits = 12 > num_kv = 5
     let out_over: [4]f32 = [0.0; 4];
     let out_over_s: []f32 = out_over[0..];
-    expect_true(flashDecodeSplitK(q[0..], k[0..], v[0..], num_kv, head_dim, 12, 0.0, *out_over_s));
+    expect_true(flashDecodeSplitK(q[0..], k[0..], v[0..], num_kv, head_dim, 12, 0.0, out_over_s));
 
     let d: usize = 0;
     while (d < head_dim) : (d += 1) {
@@ -304,7 +304,7 @@ test("flashDecode: extreme +600 and -600 logits remain finite and accurate witho
 
     let out_hi: [4]f32 = [0.0; 4];
     let out_hi_s: []f32 = out_hi[0..];
-    expect_true(flashDecodeSplitK(q[0..], k_hi[0..], v_all[0..], num_kv, head_dim, 2, 1.0, *out_hi_s));
+    expect_true(flashDecodeSplitK(q[0..], k_hi[0..], v_all[0..], num_kv, head_dim, 2, 1.0, out_hi_s));
 
     // Small logits: [-601.0, -600.0, -601.0, -600.0] -> exact same relative weights!
     const k_lo: [16]f32 = [
@@ -315,7 +315,7 @@ test("flashDecode: extreme +600 and -600 logits remain finite and accurate witho
     ];
     let out_lo: [4]f32 = [0.0; 4];
     let out_lo_s: []f32 = out_lo[0..];
-    expect_true(flashDecodeSplitK(q[0..], k_lo[0..], v_all[0..], num_kv, head_dim, 3, 1.0, *out_lo_s));
+    expect_true(flashDecodeSplitK(q[0..], k_lo[0..], v_all[0..], num_kv, head_dim, 3, 1.0, out_lo_s));
 
     const w_small: f64 = 1.0 / (1.0 + std.math.e);
     const w_big: f64 = std.math.e / (1.0 + std.math.e);
@@ -370,7 +370,7 @@ test("flashDecode: flashDecodeSplitKGqa matches per-head reference SDPA for 6Q/2
         head_dim,
         num_splits,
         0.0,
-        *out_s,
+        out_s,
     ));
 
     // Verify each query head against its mapped KV head (group_size = 3)
@@ -387,7 +387,7 @@ test("flashDecode: flashDecodeSplitKGqa matches per-head reference SDPA for 6Q/2
             num_kv,
             head_dim,
             0.0,
-            *ref_hs,
+            ref_hs,
         );
 
         let d: usize = 0;
@@ -411,43 +411,43 @@ test("flashDecode: boundary guards reject invalid dims, splits, buffers, NaN/Inf
     // head_dim == 0 & head_dim > FLASH_DECODE_MAX_HEAD_DIM
     expect_true(!flashDecodePartition(q[0..], k[0..], v[0..], 2, 0, 0.0, *part));
     expect_true(!flashDecodePartition(q[0..], k[0..], v[0..], 2, FLASH_DECODE_MAX_HEAD_DIM + 1, 0.0, *part));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 0, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, FLASH_DECODE_MAX_HEAD_DIM + 1, 2, 0.0, *out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 0, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, FLASH_DECODE_MAX_HEAD_DIM + 1, 2, 0.0, out_s));
 
     // num_kv == 0, num_splits == 0, num_splits > FLASH_DECODE_MAX_SPLITS
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 0, 4, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 0, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, FLASH_DECODE_MAX_SPLITS + 1, 0.0, *out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 0, 4, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 0, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, FLASH_DECODE_MAX_SPLITS + 1, 0.0, out_s));
 
     // Undersized buffers
     let short_out: [2]f32 = [0.0; 2];
     let short_out_s: []f32 = short_out[0..];
-    expect_true(!flashDecodeSplitK(q[0..2], k[0..], v[0..], 2, 4, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..4], v[0..], 2, 4, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..4], 2, 4, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 2, 0.0, *short_out_s));
+    expect_true(!flashDecodeSplitK(q[0..2], k[0..], v[0..], 2, 4, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..4], v[0..], 2, 4, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..4], 2, 4, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 2, 0.0, short_out_s));
 
     // NaN / Inf inputs
     const nan_val: f32 = std.math.nan(f32);
     const inf_val: f32 = std.math.inf(f32);
     const q_nan: [4]f32 = [nan_val, 0.0, 0.0, 0.0];
     const k_inf: [8]f32 = [inf_val, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-    expect_true(!flashDecodeSplitK(q_nan[0..], k[0..], v[0..], 2, 4, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k_inf[0..], v[0..], 2, 4, 2, 0.0, *out_s));
-    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 2, nan_val, *out_s));
+    expect_true(!flashDecodeSplitK(q_nan[0..], k[0..], v[0..], 2, 4, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k_inf[0..], v[0..], 2, 4, 2, 0.0, out_s));
+    expect_true(!flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 2, nan_val, out_s));
 
     // All-empty partials merge fails; mismatched head_dim merge fails
     const all_empty: [2]FlashDecodePartial = [FlashDecodePartial.empty(), FlashDecodePartial.empty()];
-    expect_true(!mergeFlashDecodePartials(all_empty[0..], 4, *out_s));
+    expect_true(!mergeFlashDecodePartials(all_empty[0..], 4, out_s));
     expect_true(flashDecodePartition(q[0..], k[0..], v[0..], 2, 4, 0.0, *part));
     const single_arr: [1]FlashDecodePartial = [part];
-    expect_true(!mergeFlashDecodePartials(single_arr[0..], 2, *out_s));
+    expect_true(!mergeFlashDecodePartials(single_arr[0..], 2, out_s));
 
     // GQA indivisible heads rejected
-    expect_true(!flashDecodeSplitKGqa(q[0..], k[0..], v[0..], 5, 2, 2, 4, 2, 0.0, *out_s));
+    expect_true(!flashDecodeSplitKGqa(q[0..], k[0..], v[0..], 5, 2, 2, 4, 2, 0.0, out_s));
 
     // cap.attention facade sanity check
-    expect_true(cap.attention.flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 2, 0.0, *out_s));
+    expect_true(cap.attention.flashDecodeSplitK(q[0..], k[0..], v[0..], 2, 4, 2, 0.0, out_s));
     expect_true(absF32(out[0] - 3.0) < 1.0e-5);
     expect_true(absF32(out[3] - 6.0) < 1.0e-5);
 });

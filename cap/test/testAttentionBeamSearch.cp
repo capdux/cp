@@ -31,7 +31,7 @@ fn absF32(x: f32): f32 {
     return if (x < 0.0) (0.0 - x) else x;
 }
 
-test("BeamSearch: standard beam search recovers global optimum over greedy trap + stepFromLogits") {
+test("BeamSearch: standard beam search recovers global optimum over greedy trap + stepFromLogits", () => {
     let cfg = BeamSearchConfig.defaults();
     cfg.beam_width = 2;
     cfg.max_seq_len = 16;
@@ -124,9 +124,9 @@ test("BeamSearch: standard beam search recovers global optimum over greedy trap 
     expect_eq(final_best.tokens[1], 20 as u32);
     expect_eq(final_best.tokens[2], 21 as u32);
     expect_eq(final_best.tokens[3], 3 as u32);
-}
+});
 
-test("BeamSearch: Google NMT length penalty exact formula and short-vs-long reranking") {
+test("BeamSearch: Google NMT length penalty exact formula and short-vs-long reranking", () => {
     // Exact Google NMT formula: ((5 + len) / 6)^alpha
     expect_true(absF32(beamLengthPenalty(1, 0.6) - 1.0) < 1e-6);
     expect_true(absF32(beamLengthPenalty(10, 0.0) - 1.0) < 1e-6);
@@ -208,9 +208,9 @@ test("BeamSearch: Google NMT length penalty exact formula and short-vs-long rera
     };
     expect_eq(best_b.len, 5 as usize);
     expect_true(best_b.normalized_score > -1.0);
-}
+});
 
-test("BeamSearch: no_repeat_ngram_size blocks repeated unigrams, bigrams and trigrams") {
+test("BeamSearch: no_repeat_ngram_size blocks repeated unigrams, bigrams and trigrams", () => {
     const hist: [5]u32 = [10, 20, 30, 10, 20];
     expect_eq(beamHasRepeatedNgram(hist[0..], 30, 0), false);
     expect_eq(beamHasRepeatedNgram(hist[0..], 10, 1), true);
@@ -261,9 +261,9 @@ test("BeamSearch: no_repeat_ngram_size blocks repeated unigrams, bigrams and tri
 
     const st = decoder.stats();
     expect_eq(st.blocked_ngram_count, 1 as usize);
-}
+});
 
-test("BeamSearch: Diverse Beam Search multi-group Hamming penalty enforces inter-group diversity") {
+test("BeamSearch: Diverse Beam Search multi-group Hamming penalty enforces inter-group diversity", () => {
     let cfg = BeamSearchConfig.defaults();
     cfg.beam_width = 4;
     cfg.num_groups = 2; // 2 groups x 2 beams per group
@@ -323,9 +323,9 @@ test("BeamSearch: Diverse Beam Search multi-group Hamming penalty enforces inter
 
     const st = decoder.stats();
     expect_true(st.diversity_penalties_applied >= 2);
-}
+});
 
-test("BeamSearch: EOS archiving, min_len guard, early_stopping & topHypotheses extraction") {
+test("BeamSearch: EOS archiving, min_len guard, early_stopping & topHypotheses extraction", () => {
     let cfg = BeamSearchConfig.defaults();
     cfg.beam_width = 2;
     cfg.max_seq_len = 10;
@@ -372,18 +372,18 @@ test("BeamSearch: EOS archiving, min_len guard, early_stopping & topHypotheses e
     // Extract top hypotheses & verify descending order
     let out_hyps: [4]BeamHypothesis = [BeamHypothesis.empty(); 4];
     let out_s: []BeamHypothesis = out_hyps[0..];
-    const n_fin: usize = decoder.finishedHypotheses(*out_s);
+    const n_fin: usize = decoder.finishedHypotheses(out_s);
     expect_eq(n_fin, 2 as usize);
     expect_true(out_hyps[0].normalized_score >= out_hyps[1].normalized_score);
     expect_eq(out_hyps[0].tokens[1], 10 as u32);
     expect_eq(out_hyps[1].tokens[1], 11 as u32);
 
-    const n_top: usize = decoder.topHypotheses(*out_s);
+    const n_top: usize = decoder.topHypotheses(out_s);
     expect_true(n_top >= 2);
     expect_eq(out_hyps[0].finished, true);
-}
+});
 
-test("BeamSearch: max_seq_len termination, active-beam fallback & zero-alloc reset reuse") {
+test("BeamSearch: max_seq_len termination, active-beam fallback & zero-alloc reset reuse", () => {
     let cfg = BeamSearchConfig.defaults();
     cfg.beam_width = 2;
     cfg.max_seq_len = 3;
@@ -429,9 +429,9 @@ test("BeamSearch: max_seq_len termination, active-beam fallback & zero-alloc res
     expect_eq(decoder.stats().finished_count, 0 as usize);
     expect_eq(decoder.stats().reached_max_len, false);
     expect_eq(decoder.activeCount(), 1 as usize);
-}
+});
 
-test("BeamSearch: malformed config, NaN/Inf candidates, truncated slices & cap.attention facade") {
+test("BeamSearch: malformed config, NaN/Inf candidates, truncated slices & cap.attention facade", () => {
     const prompt: [1]u32 = [1];
 
     // Invalid beam_width = 0 and > BEAM_MAX_WIDTH
@@ -513,4 +513,4 @@ test("BeamSearch: malformed config, NaN/Inf candidates, truncated slices & cap.a
     expect_eq(cap.attention.BEAM_MAX_FINISHED, BEAM_MAX_FINISHED);
     const facade_pen: f32 = cap.attention.beamLengthPenalty(7, 1.0);
     expect_true(absF32(facade_pen - 2.0) < 1e-5);
-}
+});

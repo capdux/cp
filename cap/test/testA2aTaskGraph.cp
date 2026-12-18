@@ -36,13 +36,13 @@ test("taskGraph: diamond DAG priority wave dispatch & completed_ok rollup", () =
     let wave_s: []u64 = wave[0..];
 
     // Wave 1: only task 1 is ready
-    expect_eq(dag.collectReadyTasks(4, *wave_s), 1 as usize);
+    expect_eq(dag.collectReadyTasks(4, wave_s), 1 as usize);
     expect_eq(wave[0], 1 as u64);
     expect_eq(dag.markRunning(1), TaskGraphOpStatus.ok);
     expect_eq(dag.markSucceeded(1), TaskGraphOpStatus.ok);
 
     // Wave 2: tasks 3 (prio 80) and 2 (prio 50) become ready in descending priority order
-    expect_eq(dag.collectReadyTasks(4, *wave_s), 2 as usize);
+    expect_eq(dag.collectReadyTasks(4, wave_s), 2 as usize);
     expect_eq(wave[0], 3 as u64);
     expect_eq(wave[1], 2 as u64);
     expect_eq(dag.markRunning(3), TaskGraphOpStatus.ok);
@@ -53,7 +53,7 @@ test("taskGraph: diamond DAG priority wave dispatch & completed_ok rollup", () =
     expect_eq(dag.markSucceeded(2), TaskGraphOpStatus.ok);
 
     // Wave 3: task 4 is now ready
-    expect_eq(dag.collectReadyTasks(4, *wave_s), 1 as usize);
+    expect_eq(dag.collectReadyTasks(4, wave_s), 1 as usize);
     expect_eq(wave[0], 4 as u64);
     expect_eq(dag.markRunning(4), TaskGraphOpStatus.ok);
     expect_eq(dag.markSucceeded(4), TaskGraphOpStatus.ok);
@@ -74,21 +74,21 @@ test("taskGraph: concurrency-bounded collectReadyTasks respects in-flight runnin
     let wave_s: []u64 = wave[0..];
 
     // max_concurrency == 0 dispatches nothing
-    expect_eq(dag.collectReadyTasks(0, *wave_s), 0 as usize);
+    expect_eq(dag.collectReadyTasks(0, wave_s), 0 as usize);
 
     // max_concurrency == 2 picks top 2: [20, 30]
-    expect_eq(dag.collectReadyTasks(2, *wave_s), 2 as usize);
+    expect_eq(dag.collectReadyTasks(2, wave_s), 2 as usize);
     expect_eq(wave[0], 20 as u64);
     expect_eq(wave[1], 30 as u64);
 
     // Start task 20 -> 1 running, so max_concurrency=2 only allows 1 more ready task (30)
     expect_eq(dag.markRunning(20), TaskGraphOpStatus.ok);
-    expect_eq(dag.collectReadyTasks(2, *wave_s), 1 as usize);
+    expect_eq(dag.collectReadyTasks(2, wave_s), 1 as usize);
     expect_eq(wave[0], 30 as u64);
 
     // Start task 30 -> 2 running == max_concurrency -> 0 more dispatched
     expect_eq(dag.markRunning(30), TaskGraphOpStatus.ok);
-    expect_eq(dag.collectReadyTasks(2, *wave_s), 0 as usize);
+    expect_eq(dag.collectReadyTasks(2, wave_s), 0 as usize);
 });
 
 test("taskGraph: iterative failure propagation cascade & completed_partial / failed status", () => {

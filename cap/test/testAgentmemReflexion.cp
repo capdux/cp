@@ -41,7 +41,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("Reflexion: multi-signal Top-K recall ranking (domain + error + action + posterior)") {
+test("Reflexion: multi-signal Top-K recall ranking (domain + error + action + posterior)", () => {
     const DOM_SQL: u64 = 1 << 0;
     const DOM_FS: u64 = 1 << 1;
     const DOM_NET: u64 = 1 << 2;
@@ -84,7 +84,7 @@ test("Reflexion: multi-signal Top-K recall ranking (domain + error + action + po
         0xAA11,
         2000,
         2,
-        *hits_s,
+        hits_s,
     );
 
     expect_eq(n, 2 as usize);
@@ -95,9 +95,9 @@ test("Reflexion: multi-signal Top-K recall ranking (domain + error + action + po
     expect_eq(hits[1].lesson_id, id2);
     expect_true(hits[0].score > hits[1].score);
     * = id3;
-}
+});
 
-test("Reflexion: closed-loop Bayesian feedback, auto-deprecation & recovery") {
+test("Reflexion: closed-loop Bayesian feedback, auto-deprecation & recovery", () => {
     let bank = ReflexionBank.init();
     const id = bank.recordLesson(1, ReflexionErrorKind.tool_failure, 0x10, "Retry with smaller batch.", 1000) ?? return;
 
@@ -114,21 +114,21 @@ test("Reflexion: closed-loop Bayesian feedback, auto-deprecation & recovery") {
     // Deprecated lesson is excluded from active recall
     let hits: [4]ReflexionRecallHit = [ReflexionRecallHit{}; 4];
     let hits_s: []ReflexionRecallHit = hits[0..];
-    expect_eq(bank.recallLessons(1, ReflexionErrorKind.tool_failure, 0x10, 1400, 4, *hits_s), 0 as usize);
+    expect_eq(bank.recallLessons(1, ReflexionErrorKind.tool_failure, 0x10, 1400, 4, hits_s), 0 as usize);
 
     // Positive feedback raises posterior back >= 3500 bps -> auto-reactivated!
     // After 2 helps: (2+1)/(2+3+2) = 3/7 = 4285 bps >= 3500
     * = bank.recordFeedback(id, true, 1500);
     expect_eq(bank.recordFeedback(id, true, 1600) ?? ReflexionStatus.retired, ReflexionStatus.active);
-    expect_eq(bank.recallLessons(1, ReflexionErrorKind.tool_failure, 0x10, 1700, 4, *hits_s), 1 as usize);
+    expect_eq(bank.recallLessons(1, ReflexionErrorKind.tool_failure, 0x10, 1700, 4, hits_s), 1 as usize);
 
     const st = bank.stats();
     expect_eq(st.total_auto_deprecations, 1 as u64);
     expect_eq(st.total_helped_feedback, 2 as u64);
     expect_eq(st.total_failed_feedback, 3 as u64);
-}
+});
 
-test("Reflexion: 64-slot capacity saturation & priority eviction (retired > deprecated > weak active)") {
+test("Reflexion: 64-slot capacity saturation & priority eviction (retired > deprecated > weak active)", () => {
     let bank = ReflexionBank.init();
     let ids: [REFLEXION_MAX_LESSONS]u32 = [0; REFLEXION_MAX_LESSONS];
 
@@ -159,9 +159,9 @@ test("Reflexion: 64-slot capacity saturation & priority eviction (retired > depr
     * = bank.recordLesson(1, ReflexionErrorKind.logic_error, 1001, "Fresh lesson 3", 3002);
     expect_true(bank.getLesson(ids[0]) == null);
     expect_eq(bank.stats().total_evictions, 3 as u64);
-}
+});
 
-test("Reflexion: recency half-life decay & monotonic clock rollback safety") {
+test("Reflexion: recency half-life decay & monotonic clock rollback safety", () => {
     let cfg = ReflexionConfig.defaults();
     cfg.half_life_ms = 1000;
     let bank = ReflexionBank.initWithConfig(cfg) ?? return;
@@ -171,45 +171,45 @@ test("Reflexion: recency half-life decay & monotonic clock rollback safety") {
 
     let hits: [2]ReflexionRecallHit = [ReflexionRecallHit{}; 2];
     let hits_s: []ReflexionRecallHit = hits[0..];
-    const n = bank.recallLessons(1, ReflexionErrorKind.timeout, 0, 10000, 2, *hits_s);
+    const n = bank.recallLessons(1, ReflexionErrorKind.timeout, 0, 10000, 2, hits_s);
     expect_eq(n, 2 as usize);
     expect_eq(hits[0].lesson_id, fresh_id);
     expect_eq(hits[1].lesson_id, old_id);
     expect_true(hits[0].score > hits[1].score);
 
     // Clock rollback (now_ms < last_used_ms) must not underflow or produce NaN
-    const n_back = bank.recallLessons(1, ReflexionErrorKind.timeout, 0, 500, 2, *hits_s);
+    const n_back = bank.recallLessons(1, ReflexionErrorKind.timeout, 0, 500, 2, hits_s);
     expect_eq(n_back, 2 as usize);
     expect_true(hits[0].score > 0.0);
-}
+});
 
-test("Reflexion: zero-alloc LLM Prompt injection block formatting & tiny buffer guard") {
+test("Reflexion: zero-alloc LLM Prompt injection block formatting & tiny buffer guard", () => {
     let bank = ReflexionBank.init();
     const id1 = bank.recordLesson(1, ReflexionErrorKind.permission_denied, 0x55, "Check file ACL before writing.", 1000) ?? return;
     * = bank.recordFeedback(id1, true, 1100); // eff = 2/3 = 66%
 
     let hits: [2]ReflexionRecallHit = [ReflexionRecallHit{}; 2];
     let hits_s: []ReflexionRecallHit = hits[0..];
-    const n = bank.recallLessons(1, ReflexionErrorKind.permission_denied, 0x55, 1200, 2, *hits_s);
+    const n = bank.recallLessons(1, ReflexionErrorKind.permission_denied, 0x55, 1200, 2, hits_s);
     expect_eq(n, 1 as usize);
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const written = formatLessonsPromptBlock(hits[0..n], *buf_s) ?? 0;
+    const written = formatLessonsPromptBlock(hits[0..n], buf_s) ?? 0;
     expect_true(written > 0);
     expect_true(containsSubstr(buf[0..written], "[Reflexion Lessons]\n"));
     expect_true(containsSubstr(buf[0..written], "1. (#1, eff=66%) Check file ACL before writing.\n"));
 
     // Empty hits slice writes 0 bytes cleanly
-    expect_eq(formatLessonsPromptBlock(hits[0..0], *buf_s) ?? 99, 0 as usize);
+    expect_eq(formatLessonsPromptBlock(hits[0..0], buf_s) ?? 99, 0 as usize);
 
     // Tiny buffer returns null safely
     let tiny: [12]u8 = [0; 12];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatLessonsPromptBlock(hits[0..n], *tiny_s) == null);
-}
+    expect_true(formatLessonsPromptBlock(hits[0..n], tiny_s) == null);
+});
 
-test("Reflexion: invalid config/text guards & cap.agentmem namespace facade parity") {
+test("Reflexion: invalid config/text guards & cap.agentmem namespace facade parity", () => {
     let bad_cfg = ReflexionConfig.defaults();
     bad_cfg.half_life_ms = 0;
     expect_true(ReflexionBank.initWithConfig(bad_cfg) == null);
@@ -229,4 +229,4 @@ test("Reflexion: invalid config/text guards & cap.agentmem namespace facade pari
     expect_true(bank.retireLesson(ok_id));
     expect_eq(bank.recordFeedback(ok_id, true, 300) ?? ReflexionStatus.active, ReflexionStatus.retired);
     expect_eq(REFLEXION_BPS_SCALE, 10000 as u32);
-}
+});

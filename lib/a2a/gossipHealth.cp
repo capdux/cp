@@ -137,7 +137,7 @@ pub struct GossipHealthMachine {
 
     /// Initializes the state machine with the local agent node (`agent_id` must be non-zero).
     /// Automatically enqueues the local node's initial `alive` announcement for piggyback gossip.
-    pub fn init(
+    pub static fn init(
         local_agent_id: u64,
         capabilities: u64,
         now_ms: u64,

@@ -50,21 +50,21 @@ test("quantAwq: computeAwqChannelScales computes mean(|x|)^alpha with zero-chann
     let scales: [4]f32 = [0.0; 4];
     let scales_s: []f32 = scales[0..];
 
-    expect_true(computeAwqChannelScales(acts[0..], 2, 4, 0.5, *scales_s));
+    expect_true(computeAwqChannelScales(acts[0..], 2, 4, 0.5, scales_s));
     expect_true(approxEqF32(scales[0], 10.0, 1.0e-4));
     expect_true(approxEqF32(scales[1], 0.5, 1.0e-4));
     expect_true(approxEqF32(scales[2], 2.0, 1.0e-4));
     expect_true(approxEqF32(scales[3], 1.0, 1.0e-4));
 
     // alpha = 0.0 -> all scales equal 1.0
-    expect_true(computeAwqChannelScales(acts[0..], 2, 4, 0.0, *scales_s));
+    expect_true(computeAwqChannelScales(acts[0..], 2, 4, 0.0, scales_s));
     let j: usize = 0;
     while (j < 4) : (j += 1) {
         expect_true(approxEqF32(scales[j], 1.0, 1.0e-5));
     }
 
     // alpha = 1.0 -> mean(|x|) directly
-    expect_true(computeAwqChannelScales(acts[0..], 2, 4, 1.0, *scales_s));
+    expect_true(computeAwqChannelScales(acts[0..], 2, 4, 1.0, scales_s));
     expect_true(approxEqF32(scales[0], 100.0, 1.0e-3));
     expect_true(approxEqF32(scales[1], 0.25, 1.0e-4));
 });
@@ -97,28 +97,28 @@ test("quantAwq: AWQ channel scaling strictly outperforms naive RTN on salient ac
     let rtn_packed_s: []u8 = rtn_packed[0..];
     let rtn_groups: [2]AwqGroupMeta = [AwqGroupMeta{}; 2];
     let rtn_groups_s: []AwqGroupMeta = rtn_groups[0..];
-    expect_true(awqQuantizeMatrix(weights[0..], ones[0..], 2, 16, 16, *rtn_packed_s, *rtn_groups_s));
+    expect_true(awqQuantizeMatrix(weights[0..], ones[0..], 2, 16, 16, rtn_packed_s, rtn_groups_s));
 
     let scratch: [16]f32 = [0.0; 16];
     let scratch_s: []f32 = scratch[0..];
     let y_rtn: [2]f32 = [0.0; 2];
     let y_rtn_s: []f32 = y_rtn[0..];
-    expect_true(awqGemvF32(rtn_packed[0..], rtn_groups[0..], ones[0..], x[0..], 2, 16, 16, *scratch_s, *y_rtn_s));
+    expect_true(awqGemvF32(rtn_packed[0..], rtn_groups[0..], ones[0..], x[0..], 2, 16, 16, scratch_s, y_rtn_s));
 
     // 2. AWQ (activation-aware scales, alpha=0.5)
     let awq_scales: [16]f32 = [1.0; 16];
     let awq_scales_s: []f32 = awq_scales[0..];
-    expect_true(computeAwqChannelScales(x[0..], 1, 16, 0.5, *awq_scales_s));
+    expect_true(computeAwqChannelScales(x[0..], 1, 16, 0.5, awq_scales_s));
 
     let awq_packed: [16]u8 = [0; 16];
     let awq_packed_s: []u8 = awq_packed[0..];
     let awq_groups: [2]AwqGroupMeta = [AwqGroupMeta{}; 2];
     let awq_groups_s: []AwqGroupMeta = awq_groups[0..];
-    expect_true(awqQuantizeMatrix(weights[0..], awq_scales[0..], 2, 16, 16, *awq_packed_s, *awq_groups_s));
+    expect_true(awqQuantizeMatrix(weights[0..], awq_scales[0..], 2, 16, 16, awq_packed_s, awq_groups_s));
 
     let y_awq: [2]f32 = [0.0; 2];
     let y_awq_s: []f32 = y_awq[0..];
-    expect_true(awqGemvF32(awq_packed[0..], awq_groups[0..], awq_scales[0..], x[0..], 2, 16, 16, *scratch_s, *y_awq_s));
+    expect_true(awqGemvF32(awq_packed[0..], awq_groups[0..], awq_scales[0..], x[0..], 2, 16, 16, scratch_s, y_awq_s));
 
     const err_rtn = absF32(y_rtn[0] - ref_y0) + absF32(y_rtn[1] - ref_y1);
     const err_awq = absF32(y_awq[0] - ref_y0) + absF32(y_awq[1] - ref_y1);
@@ -151,20 +151,20 @@ test("quantAwq: fused awqGemvF32 matches awqDequantizeRow + @dot across multi-gr
     let packed_s: []u8 = q_packed[0..];
     let groups: [9]AwqGroupMeta = [AwqGroupMeta{}; 9];
     let groups_s: []AwqGroupMeta = groups[0..];
-    expect_true(awqQuantizeMatrix(weights[0..], scales[0..], 3, 40, 16, *packed_s, *groups_s));
+    expect_true(awqQuantizeMatrix(weights[0..], scales[0..], 3, 40, 16, packed_s, groups_s));
 
     let scratch: [40]f32 = [0.0; 40];
     let scratch_s: []f32 = scratch[0..];
     let y_gemv: [3]f32 = [0.0; 3];
     let y_gemv_s: []f32 = y_gemv[0..];
-    expect_true(awqGemvF32(q_packed[0..], groups[0..], scales[0..], x[0..], 3, 40, 16, *scratch_s, *y_gemv_s));
+    expect_true(awqGemvF32(q_packed[0..], groups[0..], scales[0..], x[0..], 3, 40, 16, scratch_s, y_gemv_s));
 
     // Compare each row against explicit dequantize + @dot
     let deq_row: [40]f32 = [0.0; 40];
     let deq_s: []f32 = deq_row[0..];
     let r: usize = 0;
     while (r < 3) : (r += 1) {
-        expect_true(awqDequantizeRow(q_packed[0..], groups[0..], scales[0..], r, 3, 40, 16, *deq_s));
+        expect_true(awqDequantizeRow(q_packed[0..], groups[0..], scales[0..], r, 3, 40, 16, deq_s));
         const expected: f32 = @dot(deq_row[0..], x[0..]);
         expect_true(approxEqF32(y_gemv[r], expected, 1.0e-3));
     }
@@ -185,11 +185,11 @@ test("quantAwq: evaluateAwqQuantError reports accurate MSE, max_abs_err & high c
     let packed_s: []u8 = q_packed[0..];
     let groups: [8]AwqGroupMeta = [AwqGroupMeta{}; 8]; // group_size=8 -> 2 groups/row
     let groups_s: []AwqGroupMeta = groups[0..];
-    expect_true(awqQuantizeMatrix(weights[0..], scales[0..], 4, 16, 8, *packed_s, *groups_s));
+    expect_true(awqQuantizeMatrix(weights[0..], scales[0..], 4, 16, 8, packed_s, groups_s));
 
     let row_scratch: [16]f32 = [0.0; 16];
     let row_s: []f32 = row_scratch[0..];
-    if (stats := evaluateAwqQuantError(weights[0..], q_packed[0..], groups[0..], scales[0..], 4, 16, 8, *row_s)) {
+    if (stats := evaluateAwqQuantError(weights[0..], q_packed[0..], groups[0..], scales[0..], 4, 16, 8, row_s)) {
         expect_eq(stats.rows, 4 as usize);
         expect_eq(stats.cols, 16 as usize);
         expect_true(stats.mse < 0.01);
@@ -219,7 +219,7 @@ test("quantAwq: all-zero and constant weight groups quantize and multiply withou
     let packed_s: []u8 = q_packed[0..];
     let groups: [3]AwqGroupMeta = [AwqGroupMeta{}; 3];
     let groups_s: []AwqGroupMeta = groups[0..];
-    expect_true(awqQuantizeMatrix(weights[0..], scales[0..], 3, 8, 8, *packed_s, *groups_s));
+    expect_true(awqQuantizeMatrix(weights[0..], scales[0..], 3, 8, 8, packed_s, groups_s));
     expect_true(approxEqF32(groups[0].scale, 0.0, 1.0e-6));
     expect_eq(groups[0].zero_point, 0 as u8);
 
@@ -228,7 +228,7 @@ test("quantAwq: all-zero and constant weight groups quantize and multiply withou
     let scratch_s: []f32 = scratch[0..];
     let y: [3]f32 = [0.0; 3];
     let y_s: []f32 = y[0..];
-    expect_true(awqGemvF32(q_packed[0..], groups[0..], scales[0..], x[0..], 3, 8, 8, *scratch_s, *y_s));
+    expect_true(awqGemvF32(q_packed[0..], groups[0..], scales[0..], x[0..], 3, 8, 8, scratch_s, y_s));
 
     expect_true(approxEqF32(y[0], 0.0, 1.0e-5));
     expect_true(approxEqF32(y[1], -16.0, 0.1));
@@ -245,7 +245,7 @@ test("quantAwq: NaN and Inf activations and weights are sanitized cleanly", () =
     const dirty_acts: [4]f32 = [nan_v, 4.0, inf_v, 9.0];
     let scales: [4]f32 = [0.0; 4];
     let scales_s: []f32 = scales[0..];
-    expect_true(computeAwqChannelScales(dirty_acts[0..], 1, 4, 0.5, *scales_s));
+    expect_true(computeAwqChannelScales(dirty_acts[0..], 1, 4, 0.5, scales_s));
     expect_true(approxEqF32(scales[0], 1.0, 1.0e-5)); // NaN -> 0 -> neutral 1.0
     expect_true(approxEqF32(scales[1], 2.0, 1.0e-5));
     expect_true(approxEqF32(scales[2], 1.0, 1.0e-5)); // Inf -> 0 -> neutral 1.0
@@ -256,14 +256,14 @@ test("quantAwq: NaN and Inf activations and weights are sanitized cleanly", () =
     let packed_s: []u8 = q_packed[0..];
     let groups: [1]AwqGroupMeta = [AwqGroupMeta{}];
     let groups_s: []AwqGroupMeta = groups[0..];
-    expect_true(awqQuantizeMatrix(dirty_w[0..], scales[0..], 1, 4, 4, *packed_s, *groups_s));
+    expect_true(awqQuantizeMatrix(dirty_w[0..], scales[0..], 1, 4, 4, packed_s, groups_s));
 
     const dirty_x: [4]f32 = [inf_v, 2.0, nan_v, 1.0];
     let scratch: [4]f32 = [0.0; 4];
     let scratch_s: []f32 = scratch[0..];
     let y: [1]f32 = [0.0];
     let y_s: []f32 = y[0..];
-    expect_true(awqGemvF32(q_packed[0..], groups[0..], scales[0..], dirty_x[0..], 1, 4, 4, *scratch_s, *y_s));
+    expect_true(awqGemvF32(q_packed[0..], groups[0..], scales[0..], dirty_x[0..], 1, 4, 4, scratch_s, y_s));
     expect_true(isFiniteF32(y[0]));
     // Expected ~ 1.0*2.0 + (-1.0)*1.0 = 1.0
     expect_true(approxEqF32(y[0], 1.0, 0.2));
@@ -285,25 +285,25 @@ test("quantAwq: boundary guards reject invalid group_size, odd cols, bad alpha &
     let y2_s: []f32 = y2[0..];
 
     // Invalid alpha
-    expect_eq(computeAwqChannelScales(w8[0..], 2, 4, -0.1, *sc4_s), false);
-    expect_eq(computeAwqChannelScales(w8[0..], 2, 4, 1.1, *sc4_s), false);
-    expect_eq(computeAwqChannelScales(w8[0..], 2, 4, std.math.nan(f32), *sc4_s), false);
+    expect_eq(computeAwqChannelScales(w8[0..], 2, 4, -0.1, sc4_s), false);
+    expect_eq(computeAwqChannelScales(w8[0..], 2, 4, 1.1, sc4_s), false);
+    expect_eq(computeAwqChannelScales(w8[0..], 2, 4, std.math.nan(f32), sc4_s), false);
 
     // Invalid group_size == 0, odd cols == 3, rows == 0
-    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 2, 4, 0, *p4_s, *g2_s), false);
-    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 2, 3, 2, *p4_s, *g2_s), false);
-    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 0, 4, 4, *p4_s, *g2_s), false);
+    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 2, 4, 0, p4_s, g2_s), false);
+    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 2, 3, 2, p4_s, g2_s), false);
+    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 0, 4, 4, p4_s, g2_s), false);
 
     // Undersized packed buffer
     let p1: [1]u8 = [0];
     let p1_s: []u8 = p1[0..];
-    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 2, 4, 4, *p1_s, *g2_s), false);
+    expect_eq(awqQuantizeMatrix(w8[0..], s4[0..], 2, 4, 4, p1_s, g2_s), false);
 
     // Valid quantize + dynamic cap.attention.awqGemvF32 facade
-    expect_true(cap.attention.awqQuantizeMatrix(w8[0..], s4[0..], 2, 4, 4, *p4_s, *g2_s));
-    expect_true(cap.attention.awqGemvF32(p4[0..], g2[0..], s4[0..], s4[0..], 2, 4, 4, *sc4_s, *y2_s));
+    expect_true(cap.attention.awqQuantizeMatrix(w8[0..], s4[0..], 2, 4, 4, p4_s, g2_s));
+    expect_true(cap.attention.awqGemvF32(p4[0..], g2[0..], s4[0..], s4[0..], 2, 4, 4, sc4_s, y2_s));
     expect_true(approxEqF32(y2[0], 4.0, 0.2));
 
     // Out-of-range row_idx in awqDequantizeRow
-    expect_eq(awqDequantizeRow(p4[0..], g2[0..], s4[0..], 2, 2, 4, 4, *sc4_s), false);
+    expect_eq(awqDequantizeRow(p4[0..], g2[0..], s4[0..], 2, 2, 4, 4, sc4_s), false);
 });

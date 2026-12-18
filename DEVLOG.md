@@ -588,3 +588,8 @@
 
 - **思路**：补齐多租户 Agent 持续质量守卫底座，交付 `@cap/agent-eval-suite`（2,158 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现多租户/全局共享基准集、6 类确定性断言与工具序列匹配、对数空间精确无偏 `Pass@k` 估计器、`Pass`/`Warn`/`BlockRelease` 版本回归门禁、Markdown Scorecard 导出与 RFC 8878 Zstd `"EVL1"` 归档（90 条 trial 实测 **8.30x**，节省 87.95%）。
 - **验证**：`cap test -m cap/test/testCapAgentEvalSuite.cp` **5/5 PASS**（958ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 67b) — 核心 AI 驼峰单元测试 (`testA2a*` / `testAgent*` / `testAttention*`) 32/32 全绿
+
+- **思路**：全量扫荡 32 个核心 AI 驼峰测试套件（首跑仅 **3/32 = 9.38%**），系统性修复 17 个 AI 标准库文件（5 处 `static` 方法缺失、4 处 `*usize` 游标回写 `pos.*`、10 处内部切片实参多余 `*`）与 29 个测试套件（143 处旧 `test("...") {`、234 处多余切片 `*`），零断言弱化。
+- **验证**：32 个核心 AI 套件联合真机跑测 **32/32 PASS**（29.3s），已提交推送。

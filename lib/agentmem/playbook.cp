@@ -189,7 +189,7 @@ pub struct PlaybookMemoryStore {
             last_used_ms: now_ms,
         };
         let name_dst: []u8 = entry.name_buf[0..];
-        entry.name_len = copyTruncated(name, *name_dst);
+        entry.name_len = copyTruncated(name, name_dst);
         entries[slot] = entry;
         return id;
     }
@@ -215,9 +215,9 @@ pub struct PlaybookMemoryStore {
                     timeout_ms: timeout_ms,
                 };
                 let tn_dst: []u8 = step.tool_name_buf[0..];
-                step.tool_name_len = copyTruncated(tool_name, *tn_dst);
+                step.tool_name_len = copyTruncated(tool_name, tn_dst);
                 let out_dst: []u8 = step.expected_outcome_buf[0..];
-                step.expected_outcome_len = copyTruncated(expected_outcome, *out_dst);
+                step.expected_outcome_len = copyTruncated(expected_outcome, out_dst);
 
                 const idx: usize = entries[i].step_count;
                 entries[i].steps[idx] = step;

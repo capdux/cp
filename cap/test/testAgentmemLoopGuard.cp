@@ -41,7 +41,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("LoopGuard: exact repetition loop detection & distinct-args non-false-positive") {
+test("LoopGuard: exact repetition loop detection & distinct-args non-false-positive", () => {
     let guard = AgentLoopGuard.init();
     const h1 = hashTrajectoryBytes("{\"file\":\"a.cp\"}");
     const h2 = hashTrajectoryBytes("{\"file\":\"b.cp\"}");
@@ -65,9 +65,9 @@ test("LoopGuard: exact repetition loop detection & distinct-args non-false-posit
     expect_eq(d3.offending_tool_id, @as(u32, 20));
     expect_true(guard.isToolForbidden(20));
     expect_eq(guard.toolCooldownRemaining(20), @as(u32, 3));
-}
+});
 
-test("LoopGuard: period-2 (A-B-A-B) & period-3 (A-B-C-A-B-C) oscillation detection") {
+test("LoopGuard: period-2 (A-B-A-B) & period-3 (A-B-C-A-B-C) oscillation detection", () => {
     let cfg = LoopGuardConfig.defaults();
     cfg.auto_cooldown_on_loop = false; // isolate oscillation detection from cooldown
     cfg.stall_limit = 20;
@@ -98,9 +98,9 @@ test("LoopGuard: period-2 (A-B-A-B) & period-3 (A-B-C-A-B-C) oscillation detecti
     expect_eq(d_osc3.reason, LoopTriggerReason.cycle_3_oscillation);
     expect_eq(d_osc3.cycle_period, @as(u8, 3));
     expect_eq(g3.stats().oscillation_3_triggers, @as(u32, 1));
-}
+});
 
-test("LoopGuard: consecutive failures & no-progress stall escalation to human") {
+test("LoopGuard: consecutive failures & no-progress stall escalation to human", () => {
     let cfg = LoopGuardConfig.defaults();
     cfg.consecutive_fail_limit = 2;
     cfg.stall_limit = 3;
@@ -134,9 +134,9 @@ test("LoopGuard: consecutive failures & no-progress stall escalation to human") 
     const ds5 = guard.recordStep(14, 205, 5, true, false, 50);
     expect_eq(ds5.action, LoopAction.escalate_human);
     expect_eq(ds5.reason, LoopTriggerReason.stalled_progress);
-}
+});
 
-test("LoopGuard: tool temporary cooldown blacklist enforcement, decay & clear") {
+test("LoopGuard: tool temporary cooldown blacklist enforcement, decay & clear", () => {
     let guard = AgentLoopGuard.init();
     expect_true(guard.forbidTool(7, 2));
     expect_true(guard.isToolForbidden(7));
@@ -161,9 +161,9 @@ test("LoopGuard: tool temporary cooldown blacklist enforcement, decay & clear") 
     expect_true(guard.forbidTool(9, 5));
     expect_true(guard.clearToolCooldown(9));
     expect_true(!guard.isToolForbidden(9));
-}
+});
 
-test("LoopGuard: hard max-step & token budget aborts + circular ring wrap-around") {
+test("LoopGuard: hard max-step & token budget aborts + circular ring wrap-around", () => {
     // 1. Token budget hard abort
     let cfg_tok = LoopGuardConfig.defaults();
     cfg_tok.max_tokens = 1_000;
@@ -198,9 +198,9 @@ test("LoopGuard: hard max-step & token budget aborts + circular ring wrap-around
         expect_eq(s0.step_num, @as(u32, 7)); // 70 - 64 + 1 = 7
     }
     expect_true(g_ring.getRecentStep(LOOP_GUARD_MAX_STEPS) == null);
-}
+});
 
-test("LoopGuard: zero-heap stats, audit summary formatting & cap.agentmem facade parity") {
+test("LoopGuard: zero-heap stats, audit summary formatting & cap.agentmem facade parity", () => {
     let guard = cap.agentmem.AgentLoopGuard.init();
     const h = cap.agentmem.hashTrajectoryBytes("{\"cmd\":\"ls\"}");
     * = guard.recordStep(1, h, 1, true, true, 200);
@@ -217,7 +217,7 @@ test("LoopGuard: zero-heap stats, audit summary formatting & cap.agentmem facade
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const n = guard.formatAuditSummary(*buf_s) ?? 0;
+    const n = guard.formatAuditSummary(buf_s) ?? 0;
     const summary = buf[0..n];
     expect_true(containsSubstr(summary, "steps=3"));
     expect_true(containsSubstr(summary, "tokens=600"));
@@ -228,9 +228,9 @@ test("LoopGuard: zero-heap stats, audit summary formatting & cap.agentmem facade
     // Tiny buffer returns null cleanly
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(guard.formatAuditSummary(*tiny_s) == null);
+    expect_true(guard.formatAuditSummary(tiny_s) == null);
 
     expect_true(bytesEq(formatLoopAction(LoopAction.abort_loop), "abort_loop"));
     expect_true(bytesEq(formatLoopReason(LoopTriggerReason.cycle_2_oscillation), "cycle_2_oscillation"));
     expect_eq(LOOP_GUARD_MAX_COOLDOWNS, @as(usize, 32));
-}
+});

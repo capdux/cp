@@ -40,7 +40,7 @@ fn l2NormSqF32(v: []const f32): f32 {
     return @dot(v, v);
 }
 
-test("M-RoPE: Qwen2-VL config validation & inv_freqs spectrum") {
+test("M-RoPE: Qwen2-VL config validation & inv_freqs spectrum", () => {
     const qwen = MropeConfig.qwen2VlDefaults();
     expect_eq(qwen.head_dim, @as(usize, 128));
     expect_eq(qwen.section_t, @as(usize, 16));
@@ -62,7 +62,7 @@ test("M-RoPE: Qwen2-VL config validation & inv_freqs spectrum") {
     let inv_buf: [64]f32 = [0.0; 64];
     let inv_s: []f32 = inv_buf[0..];
     let ok: bool = true;
-    computeMropeInvFreqs(qwen, *inv_s) catch {
+    computeMropeInvFreqs(qwen, inv_s) catch {
         ok = false;
     };
     expect_true(ok);
@@ -71,9 +71,9 @@ test("M-RoPE: Qwen2-VL config validation & inv_freqs spectrum") {
     expect_true(inv_buf[1] < inv_buf[0]);
     expect_true(inv_buf[31] < inv_buf[1]);
     expect_true(inv_buf[63] > 0.0 && inv_buf[63] < inv_buf[31]);
-}
+});
 
-test("M-RoPE: 1D text degeneration (pos_t==pos_h==pos_w) matches standard 1D RoPE") {
+test("M-RoPE: 1D text degeneration (pos_t==pos_h==pos_w) matches standard 1D RoPE", () => {
     const head_dim: usize = 12;
     const pos_val: usize = 7;
     const cfg_contig = MropeConfig{
@@ -95,7 +95,7 @@ test("M-RoPE: 1D text degeneration (pos_t==pos_h==pos_w) matches standard 1D RoP
 
     let inv_buf: [6]f32 = [0.0; 6];
     let inv_s: []f32 = inv_buf[0..];
-    computeMropeInvFreqs(cfg_contig, *inv_s) catch {
+    computeMropeInvFreqs(cfg_contig, inv_s) catch {
         expect_true(false);
     };
 
@@ -105,11 +105,11 @@ test("M-RoPE: 1D text degeneration (pos_t==pos_h==pos_w) matches standard 1D RoP
     let sin_tbl: [48]f64 = [0.0; 48];
     let cos_s: []f64 = cos_tbl[0..];
     let sin_s: []f64 = sin_tbl[0..];
-    expect_true(ropePrecomputeTables(rope_cfg, 8, *cos_s, *sin_s));
+    expect_true(ropePrecomputeTables(rope_cfg, 8, cos_s, sin_s));
 
     let ref_vec: [12]f64 = [0.5, -1.2, 0.3, 0.9, -0.4, 1.5, 0.8, -0.6, 1.1, -0.2, 0.7, -1.3];
     let ref_s: []f64 = ref_vec[0..];
-    expect_true(ropeApplyInPlace(*ref_s, pos_val, head_dim, cos_tbl[0..], sin_tbl[0..]));
+    expect_true(ropeApplyInPlace(ref_s, pos_val, head_dim, cos_tbl[0..], sin_tbl[0..]));
 
     // M-RoPE contiguous & interleaved at textPos(7)
     let v_contig: [12]f32 = [0.5, -1.2, 0.3, 0.9, -0.4, 1.5, 0.8, -0.6, 1.1, -0.2, 0.7, -1.3];
@@ -118,10 +118,10 @@ test("M-RoPE: 1D text degeneration (pos_t==pos_h==pos_w) matches standard 1D RoP
     let vi_s: []f32 = v_inter[0..];
 
     const p1d = MropePos3d.textPos(pos_val as i32);
-    applyMropeHeadInPlaceF32(*vc_s, p1d, inv_buf[0..], cfg_contig) catch {
+    applyMropeHeadInPlaceF32(vc_s, p1d, inv_buf[0..], cfg_contig) catch {
         expect_true(false);
     };
-    applyMropeHeadInPlaceF32(*vi_s, p1d, inv_buf[0..], cfg_inter) catch {
+    applyMropeHeadInPlaceF32(vi_s, p1d, inv_buf[0..], cfg_inter) catch {
         expect_true(false);
     };
 
@@ -130,9 +130,9 @@ test("M-RoPE: 1D text degeneration (pos_t==pos_h==pos_w) matches standard 1D RoP
         expect_true(approxEq(v_contig[i], ref_vec[i] as f32, 1.0e-5));
         expect_true(approxEq(v_inter[i], ref_vec[i] as f32, 1.0e-5));
     }
-}
+});
 
-test("M-RoPE: 2D image grid position builder & spatial translation relativity") {
+test("M-RoPE: 2D image grid position builder & spatial translation relativity", () => {
     let builder = MropePosBuilder.init();
     builder.appendTextTokens(3) catch {
         expect_true(false);
@@ -186,7 +186,7 @@ test("M-RoPE: 2D image grid position builder & spatial translation relativity") 
     const cfg = MropeConfig{ head_dim: 12, section_t: 2, section_h: 2, section_w: 2, theta: 10000.0 };
     let inv_buf: [6]f32 = [0.0; 6];
     let inv_s: []f32 = inv_buf[0..];
-    computeMropeInvFreqs(cfg, *inv_s) catch {
+    computeMropeInvFreqs(cfg, inv_s) catch {
         expect_true(false);
     };
 
@@ -199,17 +199,17 @@ test("M-RoPE: 2D image grid position builder & spatial translation relativity") 
     let q2_s: []f32 = q2[0..];
     let k2_s: []f32 = k2[0..];
 
-    applyMropeHeadInPlaceF32(*q1_s, MropePos3d.visionPos(3, 2, 4), inv_buf[0..], cfg) catch { expect_true(false); };
-    applyMropeHeadInPlaceF32(*k1_s, MropePos3d.visionPos(3, 1, 2), inv_buf[0..], cfg) catch { expect_true(false); };
-    applyMropeHeadInPlaceF32(*q2_s, MropePos3d.visionPos(3, 7, 11), inv_buf[0..], cfg) catch { expect_true(false); };
-    applyMropeHeadInPlaceF32(*k2_s, MropePos3d.visionPos(3, 6, 9), inv_buf[0..], cfg) catch { expect_true(false); };
+    applyMropeHeadInPlaceF32(q1_s, MropePos3d.visionPos(3, 2, 4), inv_buf[0..], cfg) catch { expect_true(false); };
+    applyMropeHeadInPlaceF32(k1_s, MropePos3d.visionPos(3, 1, 2), inv_buf[0..], cfg) catch { expect_true(false); };
+    applyMropeHeadInPlaceF32(q2_s, MropePos3d.visionPos(3, 7, 11), inv_buf[0..], cfg) catch { expect_true(false); };
+    applyMropeHeadInPlaceF32(k2_s, MropePos3d.visionPos(3, 6, 9), inv_buf[0..], cfg) catch { expect_true(false); };
 
     const dot1: f32 = dotF32(q1[0..], k1[0..]);
     const dot2: f32 = dotF32(q2[0..], k2[0..]);
     expect_true(approxEq(dot1, dot2, 1.0e-4));
-}
+});
 
-test("M-RoPE: 3D video spatiotemporal grid & post-video text offset continuity") {
+test("M-RoPE: 3D video spatiotemporal grid & post-video text offset continuity", () => {
     let builder = MropePosBuilder.init();
     builder.appendTextTokens(2) catch { expect_true(false); };
     // Video grid: T=2 frames, H=2, W=3 -> 12 tokens, base=2, span=max(2,2,3)=3 -> next=5
@@ -242,9 +242,9 @@ test("M-RoPE: 3D video spatiotemporal grid & post-video text offset continuity")
         expect_true(false);
     }
     expect_true(builder.getPos(16) == null);
-}
+});
 
-test("M-RoPE: strict L2 norm conservation across single-head, multi-head GQA & sequence") {
+test("M-RoPE: strict L2 norm conservation across single-head, multi-head GQA & sequence", () => {
     const cfg = MropeConfig{
         head_dim: 8,
         section_t: 1,
@@ -255,7 +255,7 @@ test("M-RoPE: strict L2 norm conservation across single-head, multi-head GQA & s
     };
     let inv_buf: [4]f32 = [0.0; 4];
     let inv_s: []f32 = inv_buf[0..];
-    computeMropeInvFreqs(cfg, *inv_s) catch { expect_true(false); };
+    computeMropeInvFreqs(cfg, inv_s) catch { expect_true(false); };
 
     // Build a 3-token multimodal sequence: [text(0), vision(1, 2, 3), text(4)]
     const positions: [3]MropePos3d = [
@@ -283,7 +283,7 @@ test("M-RoPE: strict L2 norm conservation across single-head, multi-head GQA & s
 
     // Apply full sequence kernel
     let seq_s: []f32 = seq_buf[0..];
-    applyMropeSequenceInPlaceF32(*seq_s, 3, 2, positions[0..], inv_buf[0..], cfg) catch {
+    applyMropeSequenceInPlaceF32(seq_s, 3, 2, positions[0..], inv_buf[0..], cfg) catch {
         expect_true(false);
     };
 
@@ -292,7 +292,7 @@ test("M-RoPE: strict L2 norm conservation across single-head, multi-head GQA & s
     while (t < 3) : (t += 1) {
         const tok_off: usize = t * 16;
         let tok_s: []f32 = ref_seq[tok_off .. tok_off + 16];
-        applyMropeMultiHeadInPlaceF32(*tok_s, 2, positions[t], inv_buf[0..], cfg) catch {
+        applyMropeMultiHeadInPlaceF32(tok_s, 2, positions[t], inv_buf[0..], cfg) catch {
             expect_true(false);
         };
     }
@@ -308,9 +308,9 @@ test("M-RoPE: strict L2 norm conservation across single-head, multi-head GQA & s
         const norm_after: f32 = l2NormSqF32(seq_buf[off .. off + 8]);
         expect_true(approxEq(norms_before[h_chk], norm_after, 1.0e-4));
     }
-}
+});
 
-test("M-RoPE: interleaved layout vs contiguous layout frequency-axis binding") {
+test("M-RoPE: interleaved layout vs contiguous layout frequency-axis binding", () => {
     // head_dim = 12 (6 pairs), sections (1, 2, 3):
     //   Contiguous order:  [T, H, H, W, W, W]
     //   Interleaved order: [T, H, W, H, W, W]
@@ -333,7 +333,7 @@ test("M-RoPE: interleaved layout vs contiguous layout frequency-axis binding") {
 
     let inv_buf: [6]f32 = [0.0; 6];
     let inv_s: []f32 = inv_buf[0..];
-    computeMropeInvFreqs(cfg_inter, *inv_s) catch { expect_true(false); };
+    computeMropeInvFreqs(cfg_inter, inv_s) catch { expect_true(false); };
 
     // Use unit-first-half vector [1,1,1,1,1,1, 0,0,0,0,0,0] so after rotation:
     //   vec[i] = cos(coord_i * inv_freqs[i]), vec[i+6] = sin(coord_i * inv_freqs[i])
@@ -343,8 +343,8 @@ test("M-RoPE: interleaved layout vs contiguous layout frequency-axis binding") {
     let vi_s: []f32 = v_i[0..];
 
     const pos = MropePos3d.visionPos(2, 5, 9);
-    applyMropeHeadInPlaceF32(*vc_s, pos, inv_buf[0..], cfg_contig) catch { expect_true(false); };
-    applyMropeHeadInPlaceF32(*vi_s, pos, inv_buf[0..], cfg_inter) catch { expect_true(false); };
+    applyMropeHeadInPlaceF32(vc_s, pos, inv_buf[0..], cfg_contig) catch { expect_true(false); };
+    applyMropeHeadInPlaceF32(vi_s, pos, inv_buf[0..], cfg_inter) catch { expect_true(false); };
 
     // Pair 0 is T in both, Pair 1 is H in both -> identical
     expect_true(approxEq(v_c[0], v_i[0], 1.0e-6));
@@ -362,15 +362,15 @@ test("M-RoPE: interleaved layout vs contiguous layout frequency-axis binding") {
     const exp_i3: f32 = @cos(5.0 * (inv_buf[3] as f64)) as f32;
     expect_true(approxEq(v_c[3], exp_c3, 1.0e-5));
     expect_true(approxEq(v_i[3], exp_i3, 1.0e-5));
-}
+});
 
-test("M-RoPE: error boundaries (InvalidHeadDim, InvalidSections, DimMismatch, SequenceOverflow) & facade parity") {
+test("M-RoPE: error boundaries (InvalidHeadDim, InvalidSections, DimMismatch, SequenceOverflow) & facade parity", () => {
     // 1. InvalidHeadDim (odd & exceeding MROPE_MAX_HEAD_DIM)
     let inv_buf: [8]f32 = [0.0; 8];
     let inv_s: []f32 = inv_buf[0..];
     const bad_dim_cfg = MropeConfig{ head_dim: MROPE_MAX_HEAD_DIM + 2, section_t: 40, section_h: 40, section_w: 49 };
     let got_invalid_dim: bool = false;
-    computeMropeInvFreqs(bad_dim_cfg, *inv_s) catch |e| {
+    computeMropeInvFreqs(bad_dim_cfg, inv_s) catch |e| {
         got_invalid_dim = (e == MropeError.InvalidHeadDim);
     };
     expect_true(got_invalid_dim);
@@ -378,18 +378,18 @@ test("M-RoPE: error boundaries (InvalidHeadDim, InvalidSections, DimMismatch, Se
     // 2. InvalidSections
     const bad_sec_cfg = MropeConfig{ head_dim: 8, section_t: 2, section_h: 2, section_w: 2 };
     let got_invalid_sec: bool = false;
-    computeMropeInvFreqs(bad_sec_cfg, *inv_s) catch |e| {
+    computeMropeInvFreqs(bad_sec_cfg, inv_s) catch |e| {
         got_invalid_sec = (e == MropeError.InvalidSections);
     };
     expect_true(got_invalid_sec);
 
     // 3. DimMismatch on head_vec
     const ok_cfg = MropeConfig{ head_dim: 8, section_t: 1, section_h: 1, section_w: 2 };
-    computeMropeInvFreqs(ok_cfg, *inv_s) catch { expect_true(false); };
+    computeMropeInvFreqs(ok_cfg, inv_s) catch { expect_true(false); };
     let wrong_head: [6]f32 = [0.0; 6];
     let wh_s: []f32 = wrong_head[0..];
     let got_dim_mismatch: bool = false;
-    applyMropeHeadInPlaceF32(*wh_s, MropePos3d.textPos(1), inv_buf[0..], ok_cfg) catch |e| {
+    applyMropeHeadInPlaceF32(wh_s, MropePos3d.textPos(1), inv_buf[0..], ok_cfg) catch |e| {
         got_dim_mismatch = (e == MropeError.DimMismatch);
     };
     expect_true(got_dim_mismatch);
@@ -408,4 +408,4 @@ test("M-RoPE: error boundaries (InvalidHeadDim, InvalidSections, DimMismatch, Se
     const f_cfg = cap.attention.MropeConfig.qwen2VlDefaults();
     expect_true(f_cfg.isValid());
     expect_eq(f_cfg.head_dim, @as(usize, 128));
-}
+});

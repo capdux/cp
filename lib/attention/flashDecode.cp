@@ -468,7 +468,7 @@ pub fn flashDecodeSplitKGqa(
             head_dim,
             num_splits,
             scale,
-            *out_slice,
+            out_slice,
         )) {
             return false;
         }

@@ -21,7 +21,7 @@ import {
     GossipHealthMachine,
 } from "cap:a2a";
 
-test("GossipHealth: SWIM incarnation conflict resolution & equal-incarnation dead > suspect > alive") {
+test("GossipHealth: SWIM incarnation conflict resolution & equal-incarnation dead > suspect > alive", () => {
     let node = GossipHealthMachine.init(1, 0b001, 1000, GossipConfig{}) ?? return;
 
     expect_true(gossipStateRank(GossipMemberState.dead) > gossipStateRank(GossipMemberState.suspect));
@@ -96,9 +96,9 @@ test("GossipHealth: SWIM incarnation conflict resolution & equal-incarnation dea
         incarnation: 1,
         capabilities: 0b110,
     }, 1800), GossipApplyOutcome.ignored_stale);
-}
+});
 
-test("GossipHealth: local self-refutation on suspect rumor & two-node round-trip convergence") {
+test("GossipHealth: local self-refutation on suspect rumor & two-node round-trip convergence", () => {
     let node_a = GossipHealthMachine.init(10, 0x0F, 1000, GossipConfig{ retransmit_limit: 3 }) ?? return;
     let node_b = GossipHealthMachine.init(20, 0xF0, 1000, GossipConfig{ retransmit_limit: 3 }) ?? return;
 
@@ -162,9 +162,9 @@ test("GossipHealth: local self-refutation on suspect rumor & two-node round-trip
         incarnation: 3,
     }, 2400), GossipApplyOutcome.ignored_stale);
     expect_eq(node_a.localMember().incarnation, 6 as u64);
-}
+});
 
-test("GossipHealth: bounded piggyback queue priority (least tx_count, newest seq) & budget retirement") {
+test("GossipHealth: bounded piggyback queue priority (least tx_count, newest seq) & budget retirement", () => {
     let node = GossipHealthMachine.init(1, 0b1, 1000, GossipConfig{ retransmit_limit: 2 }) ?? return;
 
     // Drain initial self announcement (2 rounds)
@@ -214,9 +214,9 @@ test("GossipHealth: bounded piggyback queue priority (least tx_count, newest seq
     expect_eq(node.buildGossipBatch(2, out4_slice), 1 as usize);
     expect_eq(out4[0].agent_id, 3 as u64);
     expect_eq(node.stats().pending_disseminations, 0 as usize);
-}
+});
 
-test("GossipHealth: suspect timeout reapSuspects, clock-skew safety & purgeDead reclamation") {
+test("GossipHealth: suspect timeout reapSuspects, clock-skew safety & purgeDead reclamation", () => {
     let node = GossipHealthMachine.init(1, 0b1, 1000, GossipConfig{
         suspect_timeout_ms: 5000,
         retransmit_limit: 2,
@@ -256,9 +256,9 @@ test("GossipHealth: suspect timeout reapSuspects, clock-skew safety & purgeDead 
     expect_true(node.getMember(2) == null);
     expect_true(node.getMember(3) != null);
     expect_eq(node.stats().member_count, 2 as usize);
-}
+});
 
-test("GossipHealth: Fisher-Yates shuffled round-robin selectProbeTarget uniform coverage") {
+test("GossipHealth: Fisher-Yates shuffled round-robin selectProbeTarget uniform coverage", () => {
     let node = GossipHealthMachine.init(1, 0b1, 1000, GossipConfig{
         prng_seed: 0x1234_5678_9ABC_DEF0,
     }) ?? return;
@@ -302,9 +302,9 @@ test("GossipHealth: Fisher-Yates shuffled round-robin selectProbeTarget uniform 
     // Next probe starts a fresh shuffled round and still returns a valid probeable peer
     const next_t = node.selectProbeTarget() ?? 0;
     expect_true(next_t == 11 || next_t == 12 || next_t == 14 || next_t == 15);
-}
+});
 
-test("GossipHealth: capability bitmask broadcast, filtering & 64-member capacity/invalid-id guards") {
+test("GossipHealth: capability bitmask broadcast, filtering & 64-member capacity/invalid-id guards", () => {
     // agent_id == 0 is rejected at init
     expect_true(GossipHealthMachine.init(0, 0, 1000, GossipConfig{}) == null);
 
@@ -342,9 +342,9 @@ test("GossipHealth: capability bitmask broadcast, filtering & 64-member capacity
 
     // 65th distinct agent returns capacity_full
     expect_eq(node.upsertPeer(999, CAP_LLM, 1400), GossipApplyOutcome.capacity_full);
-}
+});
 
-test("GossipHealth: telemetry stats snapshot & cap.a2a namespace facade parity") {
+test("GossipHealth: telemetry stats snapshot & cap.a2a namespace facade parity", () => {
     let node = cap.a2a.GossipHealthMachine.init(100, 0xAA, 5000, cap.a2a.GossipConfig{
         suspect_timeout_ms: 1000,
         retransmit_limit: 2,
@@ -379,4 +379,4 @@ test("GossipHealth: telemetry stats snapshot & cap.a2a namespace facade parity")
     expect_eq(st.total_self_refutations, 1 as u64);
     expect_eq(st.total_suspects_reaped, 1 as u64);
     expect_eq(st.total_gossip_sent, sent as u64);
-}
+});

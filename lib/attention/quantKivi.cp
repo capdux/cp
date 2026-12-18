@@ -285,7 +285,7 @@ pub struct KiviKvCache {
             }
 
             let vp_dst: []u8 = q_vals[dst_tok][0..packed_stride];
-            q_val_params[dst_tok] = quantizeToken2BitPerToken(res_vals[r][0..head_dim], *vp_dst);
+            q_val_params[dst_tok] = quantizeToken2BitPerToken(res_vals[r][0..head_dim], vp_dst);
         }
 
         quantized_count += residual_count;

@@ -33,7 +33,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("goalTree: AND operator progress_bps rollup and any-child failure propagation") {
+test("goalTree: AND operator progress_bps rollup and any-child failure propagation", () => {
     let tree = GoalTree.init();
     const root = tree.setRoot("build_and_verify", 0x100, GoalOperator.op_and, 100, 0) ?? return;
     const c1 = tree.addChild(root, "compile", 0x101, GoalOperator.leaf, 30, 0) ?? return;
@@ -68,9 +68,9 @@ test("goalTree: AND operator progress_bps rollup and any-child failure propagati
     expect_true(t2.markFailed(a2));
     expect_true(t2.rootStatus() == GoalStatus.failed);
     expect_true(t2.pickNextActionable() == null);
-}
+});
 
-test("goalTree: OR operator fallback, auto-skip of unstarted branches, and all-failed") {
+test("goalTree: OR operator fallback, auto-skip of unstarted branches, and all-failed", () => {
     let tree = GoalTree.init();
     const root = tree.setRoot("fetch_data", 0x300, GoalOperator.op_or, 100, 0) ?? return;
     const primary = tree.addChild(root, "query_cache", 0x301, GoalOperator.leaf, 90, 0) ?? return;
@@ -110,9 +110,9 @@ test("goalTree: OR operator fallback, auto-skip of unstarted branches, and all-f
     expect_true(t_fail.rootStatus() == GoalStatus.pending);
     expect_true(t_fail.markFailed(f2));
     expect_true(t_fail.rootStatus() == GoalStatus.failed);
-}
+});
 
-test("goalTree: SEQ operator strict gating, blocked rejection, and ordered unlocking") {
+test("goalTree: SEQ operator strict gating, blocked rejection, and ordered unlocking", () => {
     let tree = GoalTree.init();
     const root = tree.setRoot("deploy_pipeline", 0x400, GoalOperator.op_seq, 100, 0) ?? return;
     const s1 = tree.addChild(root, "prepare", 0x401, GoalOperator.leaf, 10, 0) ?? return;
@@ -147,9 +147,9 @@ test("goalTree: SEQ operator strict gating, blocked rejection, and ordered unloc
     expect_true(tree.markAchieved(s3));
     expect_eq(tree.rootProgressBps(), GOAL_PROGRESS_FULL_BPS);
     expect_true(tree.rootStatus() == GoalStatus.achieved);
-}
+});
 
-test("goalTree: retryNode recovers failed leaf and re-activates failed ancestor chain up to max_retries") {
+test("goalTree: retryNode recovers failed leaf and re-activates failed ancestor chain up to max_retries", () => {
     let tree = GoalTree.init();
     const root = tree.setRoot("reliable_job", 0x500, GoalOperator.op_and, 100, 0) ?? return;
     const flaky = tree.addChild(root, "call_api", 0x501, GoalOperator.leaf, 80, 2) ?? return;
@@ -177,9 +177,9 @@ test("goalTree: retryNode recovers failed leaf and re-activates failed ancestor 
     } else {
         expect_true(false);
     }
-}
+});
 
-test("goalTree: nested HTN plan (SEQ -> AND + OR) with collectActionable priority order") {
+test("goalTree: nested HTN plan (SEQ -> AND + OR) with collectActionable priority order", () => {
     let tree = GoalTree.init();
     const root = tree.setRoot("agent_mission", 0x600, GoalOperator.op_seq, 100, 0) ?? return;
     const phase1 = tree.addChild(root, "gather_context", 0x601, GoalOperator.op_and, 90, 0) ?? return;
@@ -192,7 +192,7 @@ test("goalTree: nested HTN plan (SEQ -> AND + OR) with collectActionable priorit
     // While phase1 is running, phase2 is blocked -> only p1_high (80) and p1_low (20) are actionable
     let act: [8]u32 = [0; 8];
     let act_s: []u32 = act[0..];
-    const n1 = tree.collectActionable(*act_s);
+    const n1 = tree.collectActionable(act_s);
     expect_eq(n1, @as(usize, 2));
     expect_eq(act[0], p1_high);
     expect_eq(act[1], p1_low);
@@ -203,7 +203,7 @@ test("goalTree: nested HTN plan (SEQ -> AND + OR) with collectActionable priorit
     expect_true(tree.markAchieved(p1_low));
     expect_eq(tree.rootProgressBps(), @as(u16, 5000));
 
-    const n2 = tree.collectActionable(*act_s);
+    const n2 = tree.collectActionable(act_s);
     expect_eq(n2, @as(usize, 2));
     expect_eq(act[0], p2_fast);
     expect_eq(act[1], p2_full);
@@ -217,9 +217,9 @@ test("goalTree: nested HTN plan (SEQ -> AND + OR) with collectActionable priorit
     } else {
         expect_true(false);
     }
-}
+});
 
-test("goalTree: depth (16), capacity (64), leaf-parent, and invalid input boundary guards") {
+test("goalTree: depth (16), capacity (64), leaf-parent, and invalid input boundary guards", () => {
     let tree = GoalTree.init();
     // Empty name rejected
     expect_true(tree.setRoot("", 1, GoalOperator.op_and, 1, 0) == null);
@@ -248,9 +248,9 @@ test("goalTree: depth (16), capacity (64), leaf-parent, and invalid input bounda
     expect_eq(tree.stats().total_nodes, GOAL_TREE_MAX_NODES);
     // 65th node rejected
     expect_true(tree.addChild(root, "overflow", 8, GoalOperator.leaf, 1, 0) == null);
-}
+});
 
-test("goalTree: zero-heap stats snapshot, reset, and cap.agentmem facade parity") {
+test("goalTree: zero-heap stats snapshot, reset, and cap.agentmem facade parity", () => {
     let tree = cap.agentmem.GoalTree.init();
     const root = tree.setRoot("mission", 0x999, cap.agentmem.GoalOperator.op_or, 100, 0) ?? return;
     const c1 = tree.addChild(root, "opt_a", 0x99A, cap.agentmem.GoalOperator.leaf, 50, 1) ?? return;
@@ -290,4 +290,4 @@ test("goalTree: zero-heap stats snapshot, reset, and cap.agentmem facade parity"
     expect_true(tree.rootId() == null);
     expect_eq(tree.stats().total_nodes, @as(usize, 0));
     expect_eq(tree.stats().total_transitions, @as(u64, 0));
-}
+});

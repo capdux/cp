@@ -48,7 +48,7 @@ test("skillBank: L2-normalized @dot recall and neutral 0.5 Laplace reliability f
     const q: [4]f32 = [0.9, 0.1, 0.0, 0.0];
     let hits: [4]SkillRecallHit = [SkillRecallHit{}; 4];
     let hits_s: []SkillRecallHit = hits[0..];
-    const n = bank.retrieveSkills(q[0..], 0b0001, SkillRetrievalConfig.defaults(), *hits_s);
+    const n = bank.retrieveSkills(q[0..], 0b0001, SkillRetrievalConfig.defaults(), hits_s);
     expect_eq(n, 2);
     expect_eq(hits[0].skill_id, 10);
     expect_eq(hits[1].skill_id, 20);
@@ -99,7 +99,7 @@ test("skillBank: recordExecution updates Bayesian reliability, avg_latency_ms an
     // Skill 2 must outrank Skill 1 despite identical intent vectors
     let hits: [4]SkillRecallHit = [SkillRecallHit{}; 4];
     let hits_s: []SkillRecallHit = hits[0..];
-    const n = bank.retrieveSkills(same_intent[0..], 0, SkillRetrievalConfig.defaults(), *hits_s);
+    const n = bank.retrieveSkills(same_intent[0..], 0, SkillRetrievalConfig.defaults(), hits_s);
     expect_eq(n, 2);
     expect_eq(hits[0].skill_id, 2);
     expect_eq(hits[1].skill_id, 1);
@@ -128,7 +128,7 @@ test("skillBank: tool_mask strictly filters unexecutable skills & @popCount rewa
     const avail: u64 = 0b0111;
     let hits: [4]SkillRecallHit = [SkillRecallHit{}; 4];
     let hits_s: []SkillRecallHit = hits[0..];
-    const n = bank.retrieveSkills(v[0..], avail, SkillRetrievalConfig.defaults(), *hits_s);
+    const n = bank.retrieveSkills(v[0..], avail, SkillRetrievalConfig.defaults(), hits_s);
 
     // Skill 13 must be filtered out; remaining 3 ordered by @popCount tool overlap: 12 (2/3) > 11 (1/3) > 10 (0/3)
     expect_eq(n, 3);
@@ -200,7 +200,7 @@ test("skillBank: Top-K truncation, skill_id tie-breaking and min_cosine filterin
     };
     let top2: [2]SkillRecallHit = [SkillRecallHit{}; 2];
     let top2_s: []SkillRecallHit = top2[0..];
-    const n = bank.retrieveSkills(v_pos[0..], 0, cfg, *top2_s);
+    const n = bank.retrieveSkills(v_pos[0..], 0, cfg, top2_s);
     expect_eq(n, 2);
     expect_eq(top2[0].skill_id, 10);
     expect_eq(top2[1].skill_id, 20);
@@ -267,6 +267,6 @@ test("skillBank: boundary guards reject invalid dims, zero/NaN vectors, dup IDs 
     // Invalid query vector returns 0 safely
     let hits: [2]SkillRecallHit = [SkillRecallHit{}; 2];
     let hits_s: []SkillRecallHit = hits[0..];
-    expect_eq(bank.retrieveSkills(zero[0..], 0b0010, SkillRetrievalConfig.defaults(), *hits_s), 0);
-    expect_eq(bank.retrieveSkills(good[0..], 0b0010, SkillRetrievalConfig.defaults(), *hits_s), 1);
+    expect_eq(bank.retrieveSkills(zero[0..], 0b0010, SkillRetrievalConfig.defaults(), hits_s), 0);
+    expect_eq(bank.retrieveSkills(good[0..], 0b0010, SkillRetrievalConfig.defaults(), hits_s), 1);
 });

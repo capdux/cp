@@ -201,14 +201,14 @@ pub fn qkRmsNormHeadsInPlaceF32(
     while (h < num_q_heads) : (h += 1) {
         const off = h * head_dim;
         let head_s: []f32 = q[off .. off + head_dim];
-        * = rmsNormInPlaceF32(*head_s, q_weight, eps)?;
+        * = rmsNormInPlaceF32(head_s, q_weight, eps)?;
     }
 
     h = 0;
     while (h < num_kv_heads) : (h += 1) {
         const off = h * head_dim;
         let head_s: []f32 = k[off .. off + head_dim];
-        * = rmsNormInPlaceF32(*head_s, k_weight, eps)?;
+        * = rmsNormInPlaceF32(head_s, k_weight, eps)?;
     }
 
     return num_q_heads + num_kv_heads;
@@ -234,7 +234,7 @@ pub fn batchRmsNormF32(
     while (r < rows) : (r += 1) {
         const off = r * dim;
         let out_row: []f32 = out_rows[off .. off + dim];
-        * = rmsNormF32(x_rows[off .. off + dim], weight, eps, *out_row)?;
+        * = rmsNormF32(x_rows[off .. off + dim], weight, eps, out_row)?;
     }
     return rows;
 }

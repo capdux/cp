@@ -62,7 +62,7 @@ test("factLedger: conflict auto-superseding chain & queryCurrentFacts", () => {
     // queryCurrentFacts at t=350 returns only fact 3
     let out: [4]BiTemporalFact = [BiTemporalFact {}; 4];
     let out_s: []BiTemporalFact = out[0..];
-    const n = ledger.queryCurrentFacts(SUB, 350, *out_s);
+    const n = ledger.queryCurrentFacts(SUB, 350, out_s);
     expect_eq(n, 1 as usize);
     expect_eq(out[0].fact_id, 3 as u64);
     expect_eq(out[0].object_hash, 0x33 as u64);
@@ -81,18 +81,18 @@ test("factLedger: bi-temporal queryAsOf time-travel across belief transitions", 
     let out_s: []BiTemporalFact = out[0..];
 
     // Before anything was recorded (t=500): 0 facts
-    expect_eq(ledger.queryAsOf(SUB, 500, 500, *out_s), 0 as usize);
+    expect_eq(ledger.queryAsOf(SUB, 500, 500, out_s), 0 as usize);
 
     // At tx=1500, valid=1500 -> believed 0xA1
-    expect_eq(ledger.queryAsOf(SUB, 1500, 1500, *out_s), 1 as usize);
+    expect_eq(ledger.queryAsOf(SUB, 1500, 1500, out_s), 1 as usize);
     expect_eq(out[0].object_hash, 0xA1 as u64);
 
     // At tx=2500, valid=2500 -> believed 0xB2
-    expect_eq(ledger.queryAsOf(SUB, 2500, 2500, *out_s), 1 as usize);
+    expect_eq(ledger.queryAsOf(SUB, 2500, 2500, out_s), 1 as usize);
     expect_eq(out[0].object_hash, 0xB2 as u64);
 
     // At tx=3500, valid=3500 -> believed 0xC3
-    expect_eq(ledger.queryAsOf(SUB, 3500, 3500, *out_s), 1 as usize);
+    expect_eq(ledger.queryAsOf(SUB, 3500, 3500, out_s), 1 as usize);
     expect_eq(out[0].object_hash, 0xC3 as u64);
 });
 
@@ -113,11 +113,11 @@ test("factLedger: retroactive correction preserves pre-correction belief in As-O
     let out_s: []BiTemporalFact = out[0..];
 
     // What did agent believe at tx=200 (before correction) about valid_at=150? -> 0x01 (Free)
-    expect_eq(ledger.queryAsOf(SUB, 150, 200, *out_s), 1 as usize);
+    expect_eq(ledger.queryAsOf(SUB, 150, 200, out_s), 1 as usize);
     expect_eq(out[0].object_hash, 0x01 as u64);
 
     // What does agent believe at tx=350 (after correction) about valid_at=150? -> 0x02 (Pro)
-    expect_eq(ledger.queryAsOf(SUB, 150, 350, *out_s), 1 as usize);
+    expect_eq(ledger.queryAsOf(SUB, 150, 350, out_s), 1 as usize);
     expect_eq(out[0].object_hash, 0x02 as u64);
 });
 
@@ -146,7 +146,7 @@ test("factLedger: identical fact reinforcement & multi-predicate isolation", () 
 
     let out: [4]BiTemporalFact = [BiTemporalFact {}; 4];
     let out_s: []BiTemporalFact = out[0..];
-    expect_eq(ledger.queryCurrentFacts(SUB, 200, *out_s), 2 as usize);
+    expect_eq(ledger.queryCurrentFacts(SUB, 200, out_s), 2 as usize);
 });
 
 test("factLedger: explicit retractFact & boundary guards (not found, already closed, tx time)", () => {
@@ -165,10 +165,10 @@ test("factLedger: explicit retractFact & boundary guards (not found, already clo
     let out: [4]BiTemporalFact = [BiTemporalFact {}; 4];
     let out_s: []BiTemporalFact = out[0..];
     // Not in current facts anymore
-    expect_eq(ledger.queryCurrentFacts(5, 300, *out_s), 0 as usize);
+    expect_eq(ledger.queryCurrentFacts(5, 300, out_s), 0 as usize);
     // Still visible in As-Of before retraction (tx=200), gone at/after retraction (tx=250)
-    expect_eq(ledger.queryAsOf(5, 150, 200, *out_s), 1 as usize);
-    expect_eq(ledger.queryAsOf(5, 150, 250, *out_s), 0 as usize);
+    expect_eq(ledger.queryAsOf(5, 150, 200, out_s), 1 as usize);
+    expect_eq(ledger.queryAsOf(5, 150, 250, out_s), 0 as usize);
 });
 
 test("factLedger: tracePredicateHistory chronological audit trail", () => {
@@ -181,7 +181,7 @@ test("factLedger: tracePredicateHistory chronological audit trail", () => {
 
     let hist: [8]BiTemporalFact = [BiTemporalFact {}; 8];
     let hist_s: []BiTemporalFact = hist[0..];
-    const n = ledger.tracePredicateHistory(10, 20, *hist_s);
+    const n = ledger.tracePredicateHistory(10, 20, hist_s);
     expect_eq(n, 3 as usize);
     expect_eq(hist[0].fact_id, r1.fact_id);
     expect_eq(hist[0].status, FactStatus.superseded);
@@ -204,10 +204,10 @@ test("factLedger: bounded valid-time window [valid_from, valid_to) half-open sem
 
     let out: [2]BiTemporalFact = [BiTemporalFact {}; 2];
     let out_s: []BiTemporalFact = out[0..];
-    expect_eq(ledger.queryCurrentFacts(55, 999, *out_s), 0 as usize);
-    expect_eq(ledger.queryCurrentFacts(55, 1000, *out_s), 1 as usize);
-    expect_eq(ledger.queryCurrentFacts(55, 1999, *out_s), 1 as usize);
-    expect_eq(ledger.queryCurrentFacts(55, 2000, *out_s), 0 as usize);
+    expect_eq(ledger.queryCurrentFacts(55, 999, out_s), 0 as usize);
+    expect_eq(ledger.queryCurrentFacts(55, 1000, out_s), 1 as usize);
+    expect_eq(ledger.queryCurrentFacts(55, 1999, out_s), 1 as usize);
+    expect_eq(ledger.queryCurrentFacts(55, 2000, out_s), 0 as usize);
 });
 
 test("factLedger: boundary guards (invalid range, confidence > 10000, 256-cap atomic, clear)", () => {
