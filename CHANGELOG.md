@@ -570,3 +570,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 68b — 101 个 RustRefSuite 黄金对标套件 100% PASS)
 - `lib/conf/value.cp`、`lib/jwt/claims.cp`、`lib/pack/gzip.cp` 与 `cap/test/test{DnsWire,TextDiff}RustRefSuite.cp`：修复 `ConfValue.getPath`/`clone` 值拷贝 `_.*`、`JwtHeader`/`JwtClaims.parseJson` 静态调用、`gzip.cp` 默认参数字面量消除跨模块隐式常量依赖，全仓库 **101/101 `test*RustRefSuite.cp` 黄金对标套件 100% PASS**（首跑 95/101 = 94.1%，132.0s）。
+
+### 新增 (Added — 2026-12-18 Batch 81a)
+- `packages/@cap/agent-context-router/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentContextRouter.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 Prompt Prefix Cache 命中规划、精确+3-gram Jaccard 语义响应缓存与自适应上下文裁剪包 `@cap/agent-context-router`（1,736 行：SHA-256 前缀指纹稳定/漂移检测、租户+模型物理隔离语义缓存与 TTL/LRU 驱逐、工具输出头尾保留自适应裁剪、RFC 8878 Zstd `"CTX1"` 归档实测 **11.1x** 体积缩减 91.01%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

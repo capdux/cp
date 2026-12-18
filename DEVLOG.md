@@ -603,3 +603,8 @@
 
 - **思路**：对全仓库 101 个对标 Rust 参考实现的黄金套件执行真机全量验证（首跑 **95/101 = 94.06%**），仅精准修复 3 个标准库文件（`lib/conf/value.cp` 值拷贝 `_.*`、`lib/jwt/claims.cp` 静态调用、`lib/pack/gzip.cp` 默认参数字面量）与 2 个测试套件即达成全绿。
 - **验证**：101 个黄金套件联合真机跑测 **101/101 PASS**（132.0s），已提交推送。
+
+## 2026-12-18 (Batch 81a) — `@cap/agent-context-router` 多租户 Prefix/语义缓存与上下文裁剪包交付
+
+- **思路**：直击多租户大模型 Token 成本与长上下文延迟瓶颈，交付 `@cap/agent-context-router`（1,736 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 SHA-256 Prefix Cache 复用规划与漂移检测、按 `(tenant_id, model_id)` 隔离的精确+3-gram Jaccard 语义缓存与 TTL/LRU 驱逐、工具输出头尾截断自适应上下文裁剪，以及 RFC 8878 Zstd `"CTX1"` 归档（20 条缓存实测 **11.1x**，缩减 91.01%）。
+- **验证**：`cap test -m cap/test/testCapAgentContextRouter.cp` **5/5 PASS**（1,015ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

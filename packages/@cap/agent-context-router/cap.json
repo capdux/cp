@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-context-router",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant LLM prompt prefix cache planner, exact + 3-gram Jaccard semantic response cache with TTL/LRU, adaptive token-budget context compactor, and RFC 8878 Zstd (CTX1) lossless archive/restore",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
