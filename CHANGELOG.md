@@ -609,3 +609,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 87a)
 - `packages/@cap/agent-tenant-quota/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentTenantQuota.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 5 维硬配额总控闸门 `@cap/agent-tenant-quota`（1,503 行：并发槽位租约与僵尸超时回收、60s RPM、热/温内存与存储配额、UTC 跨天日预算自动重置、集群过载 `Enterprise > Pro > Free` 分级泄流保护、RFC 8878 Zstd `"QTA1"` 50 租户归档实测 **7.03x** 缩减 85.78%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 88a)
+- `cap/test/testCapAgentQuotaMemoryTelemetryE2E.cp`：新增配额反压 + `TieredMemoryPool` Zstd 压缩释放水位（实测 `34,632B -> 1,500B` **95.67% RAM 节省 / 23.09x**）+ 集群过载优先级保护 + 遥测审计联动 E2E 验收测试（3/3 场景 1,397ms PASS，`"QTA1"` 5.80x / `"TEL1"` 4.30x / `"AUD1"` 2.90x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 88a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-tenant-quota` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.5% 压缩，`@cap=2230`）。

@@ -653,3 +653,8 @@
 
 - **思路**：补齐 Capdux 单机万级租户托管的硬性资源隔离闸门，交付 `@cap/agent-tenant-quota`（1,503 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），统一管控并发槽位租约（带僵尸回收）、60s RPM、热/温内存、存储配额与 UTC 跨天日预算，内置集群过载 `Enterprise > Pro > Free` 分级保护与 RFC 8878 Zstd `"QTA1"` 归档（50 租户实测 **7.03x**，缩减 85.78%）。
 - **验证**：`cap test -m cap/test/testCapAgentTenantQuota.cp` **5/5 PASS**（977ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 88a) — 配额反压 + 内存分级释放 + 遥测审计 E2E (`testCapAgentQuotaMemoryTelemetryE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-tenant-quota` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `TenantQuotaHub`、`TieredMemoryPool`、`TelemetryHub` 与 `AuditTrailHub`，实弹验证内存满载拦截 → Zstd 压缩释放 95.67% RAM → 重新准入、集群过载分级泄流 + 僵尸租约回收 + SHA-256 脱敏审计及 `"QTA1"`/`"TEL1"`/`"AUD1"` 跨实例无损恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentQuotaMemoryTelemetryE2E.cp` **3/3 PASS**（1,397ms，**0 bytes leaked**），已提交推送。
