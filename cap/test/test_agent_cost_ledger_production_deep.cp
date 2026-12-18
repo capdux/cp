@@ -16,7 +16,7 @@ import {
     computeUsageCostMicroUsd,
     computeCacheSavingsMicroUsd,
     CostLedger,
-} from "../../lib/agent/index.cp";
+} from "@agent/billing";
 
 fn testFixedPointMicroUsdPrecision()! {
     // $3.00/MTok input, $15.00/MTok output, $0.30/MTok cache read, $3.75/MTok cache write

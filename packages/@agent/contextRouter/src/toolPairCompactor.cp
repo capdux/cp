@@ -1,5 +1,5 @@
-// Origin: Pure-CP Stdlib (Zero-Alloc AI Agent Context Compactor & Atomic Tool-Pair Guard) | Created: 2026-11-22
-// Pure CP zero-heap-allocation conversation context compaction planner for multi-turn AI Agents:
+// Origin: Losslessly merged from lib/agent/compactor.cp + lib/agent/budget.cp (ContextWindowAdvisor) | 2026-12-18
+// Pure CP zero-heap-allocation conversation context compaction planner & atomic tool-pair guard:
 //   - Models 6 conversation roles (`system | user | assistant | tool_call | tool_result | summary_anchor`)
 //     with `token_count`, atomic `group_id`, `pinned` protection, and `importance_bps`
 //   - Enforces strict atomic tool-pair integrity: never splits a `tool_call` from its matching `tool_result`
@@ -7,18 +7,11 @@
 //   - Two-stage compaction (`planContextCompaction`): preserves `pinned` + last `min_recent_turns` turns,
 //     then evicts lowest `(recency + importance)` middle-history units and emits exact summary span bounds
 //   - Detects & flags orphan tool messages (`validateToolPairIntegrity` / `markOrphanToolMessages`)
+//   - Advises when an AI Agent must trigger compaction (`ContextWindowAdvisor`)
 
-// ============================================================================
-// 1. Constants & Public Enums
-// ============================================================================
-
-/// Maximum conversation messages planned in a single zero-alloc compaction pass.
 pub const COMPACTOR_MAX_MESSAGES: usize = 128;
-
-/// Sentinel `group_id` indicating a standalone message not bound to a multi-message atomic group.
 pub const COMPACTOR_NO_GROUP: u32 = 0;
 
-/// Semantic role of a message inside an AI Agent conversation history.
 pub enum CompactMessageRole {
     system,
     user,
@@ -28,14 +21,12 @@ pub enum CompactMessageRole {
     summary_anchor,
 }
 
-/// Per-message compaction disposition emitted by `planContextCompaction`.
 pub enum CompactionAction {
     keep,
     summarize_drop,
     drop,
 }
 
-/// Aggregate outcome status of `planContextCompaction`.
 pub enum CompactionStatus {
     within_budget,
     compacted,
@@ -43,7 +34,6 @@ pub enum CompactionStatus {
     budget_tight_best_effort,
 }
 
-/// Specific tool-pair integrity violation detected by `validateToolPairIntegrity`.
 pub enum ToolPairIssueKind {
     none,
     orphan_tool_call,
@@ -51,60 +41,51 @@ pub enum ToolPairIssueKind {
     missing_group_id,
 }
 
-// ============================================================================
-// 2. Public Data Models
-// ============================================================================
-
-/// Lightweight descriptor for one conversation message in the compaction window.
 pub struct CompactMessage {
-    msg_id: u32 = 0;
-    role: CompactMessageRole = CompactMessageRole.user;
-    token_count: u32 = 0;
-    group_id: u32 = COMPACTOR_NO_GROUP;
-    pinned: bool = false;
-    importance_bps: u16 = 5000;
+    pub msg_id: u32 = 0;
+    pub role: CompactMessageRole = CompactMessageRole.user;
+    pub token_count: u32 = 0;
+    pub group_id: u32 = COMPACTOR_NO_GROUP;
+    pub pinned: bool = false;
+    pub importance_bps: u16 = 5000;
 }
 
-/// Tuning parameters for two-stage conversation context compaction.
 pub struct CompactionConfig {
-    max_tokens: u32 = 32768;
-    target_tokens: u32 = 24576;
-    summary_reserve_tokens: u32 = 512;
-    min_recent_turns: usize = 2;
-    recency_weight_bps: u16 = 6000;
-    importance_weight_bps: u16 = 4000;
-    drop_instead_of_summarize_below_bps: u16 = 1500;
+    pub max_tokens: u32 = 32768;
+    pub target_tokens: u32 = 24576;
+    pub summary_reserve_tokens: u32 = 512;
+    pub min_recent_turns: usize = 2;
+    pub recency_weight_bps: u16 = 6000;
+    pub importance_weight_bps: u16 = 4000;
+    pub drop_instead_of_summarize_below_bps: u16 = 1500;
 }
 
-/// Diagnostic report produced by `validateToolPairIntegrity`.
 pub struct ToolPairIntegrityReport {
-    valid: bool = true;
-    total_tool_calls: usize = 0;
-    total_tool_results: usize = 0;
-    orphan_tool_calls: usize = 0;
-    orphan_tool_results: usize = 0;
-    missing_group_id_count: usize = 0;
-    first_issue_index: usize = 0;
-    first_issue_kind: ToolPairIssueKind = ToolPairIssueKind.none;
+    pub valid: bool = true;
+    pub total_tool_calls: usize = 0;
+    pub total_tool_results: usize = 0;
+    pub orphan_tool_calls: usize = 0;
+    pub orphan_tool_results: usize = 0;
+    pub missing_group_id_count: usize = 0;
+    pub first_issue_index: usize = 0;
+    pub first_issue_kind: ToolPairIssueKind = ToolPairIssueKind.none;
 }
 
-/// Zero-alloc compaction execution plan returned by `planContextCompaction`.
 pub struct CompactionPlan {
-    status: CompactionStatus = CompactionStatus.within_budget;
-    message_count: usize = 0;
-    actions: [COMPACTOR_MAX_MESSAGES]CompactionAction = [CompactionAction.keep; COMPACTOR_MAX_MESSAGES];
-    original_tokens: u32 = 0;
-    kept_tokens: u32 = 0;
-    saved_tokens: u32 = 0;
-    kept_count: usize = 0;
-    summarized_count: usize = 0;
-    dropped_count: usize = 0;
-    has_summary_span: bool = false;
-    summary_start_idx: usize = 0;
-    summary_end_idx: usize = 0;
+    pub status: CompactionStatus = CompactionStatus.within_budget;
+    pub message_count: usize = 0;
+    pub actions: [COMPACTOR_MAX_MESSAGES]CompactionAction = [CompactionAction.keep; COMPACTOR_MAX_MESSAGES];
+    pub original_tokens: u32 = 0;
+    pub kept_tokens: u32 = 0;
+    pub saved_tokens: u32 = 0;
+    pub kept_count: usize = 0;
+    pub summarized_count: usize = 0;
+    pub dropped_count: usize = 0;
+    pub has_summary_span: bool = false;
+    pub summary_start_idx: usize = 0;
+    pub summary_end_idx: usize = 0;
 
-    /// Returns the planned `CompactionAction` for message `idx`, or `null` if out of range.
-    fn actionAt(idx: usize): CompactionAction? {
+    pub fn actionAt(idx: usize): CompactionAction? {
         if (idx >= _.message_count) {
             return null;
         }
@@ -112,12 +93,6 @@ pub struct CompactionPlan {
     }
 }
 
-// ============================================================================
-// 3. Tool-Pair Integrity Validation & Orphan Detection
-// ============================================================================
-
-/// Validates that every `tool_call` has a matching subsequent `tool_result` with the same non-zero
-/// `group_id`, and every `tool_result` has a preceding `tool_call` with the same non-zero `group_id`.
 pub fn validateToolPairIntegrity(messages: []const CompactMessage): ToolPairIntegrityReport {
     const n: usize = if (messages.len <= COMPACTOR_MAX_MESSAGES) messages.len else COMPACTOR_MAX_MESSAGES;
     let rep = ToolPairIntegrityReport{ valid: true };
@@ -136,7 +111,6 @@ pub fn validateToolPairIntegrity(messages: []const CompactMessage): ToolPairInte
                 }
                 continue;
             }
-            // Look ahead for at least one matching tool_result with the same group_id.
             let found_result: bool = false;
             let j: usize = i + 1;
             while (j < n) : (j += 1) {
@@ -164,7 +138,6 @@ pub fn validateToolPairIntegrity(messages: []const CompactMessage): ToolPairInte
                 }
                 continue;
             }
-            // Look behind for a preceding tool_call with the same group_id.
             let found_call: bool = false;
             let j: usize = 0;
             while (j < i) : (j += 1) {
@@ -187,8 +160,6 @@ pub fn validateToolPairIntegrity(messages: []const CompactMessage): ToolPairInte
     return rep;
 }
 
-/// Marks orphan `tool_call` / `tool_result` messages (or those missing `group_id`) as `true`
-/// in caller-owned `out_is_orphan`, returning the total number of flagged orphan messages.
 pub fn markOrphanToolMessages(
     messages: []const CompactMessage,
     out_is_orphan: *[]bool,
@@ -247,10 +218,6 @@ pub fn markOrphanToolMessages(
     return flagged;
 }
 
-// ============================================================================
-// 4. Two-Stage Atomic-Group Context Compaction Planner
-// ============================================================================
-
 struct AtomicUnit {
     group_id: u32 = COMPACTOR_NO_GROUP;
     total_tokens: u32 = 0;
@@ -271,8 +238,6 @@ fn saturatingAddU32(a: u32, b: u32): u32 {
     return sum as u32;
 }
 
-/// Plans a zero-allocation conversation compaction preserving `pinned` messages, the most recent
-/// `min_recent_turns` turns, and atomic `group_id` tool-call/tool-result integrity.
 pub fn planContextCompaction(
     messages: []const CompactMessage,
     cfg: CompactionConfig,
@@ -287,7 +252,6 @@ pub fn planContextCompaction(
         return plan;
     }
 
-    // 1. Group messages into indivisible AtomicUnits keyed by non-zero `group_id`.
     let units: [COMPACTOR_MAX_MESSAGES]AtomicUnit = [AtomicUnit{}; COMPACTOR_MAX_MESSAGES];
     let msg_to_unit: [COMPACTOR_MAX_MESSAGES]usize = [0; COMPACTOR_MAX_MESSAGES];
     let unit_count: usize = 0;
@@ -341,7 +305,6 @@ pub fn planContextCompaction(
 
     plan.original_tokens = original_tokens;
 
-    // Fast path: already within hard max_tokens budget.
     if (original_tokens <= cfg.max_tokens) {
         plan.status = CompactionStatus.within_budget;
         plan.kept_tokens = original_tokens;
@@ -350,7 +313,6 @@ pub fn planContextCompaction(
         return plan;
     }
 
-    // Compute total tokens locked by pinned atomic units.
     let pinned_tokens: u32 = 0;
     let u_p: usize = 0;
     while (u_p < unit_count) : (u_p += 1) {
@@ -359,8 +321,6 @@ pub fn planContextCompaction(
         }
     }
 
-    // 2. Stage 1 protection: mark the last `min_recent_turns` turns as protected
-    //    (expanding to whole atomic units so tool_call/tool_result pairs are never split).
     if (cfg.min_recent_turns > 0) {
         let user_turns_seen: usize = 0;
         let cutoff_idx: usize = 0;
@@ -381,7 +341,6 @@ pub fn planContextCompaction(
         }
     }
 
-    // 3. Compute recency + importance retention score for every atomic unit.
     const w_rec: u64 = cfg.recency_weight_bps as u64;
     const w_imp: u64 = cfg.importance_weight_bps as u64;
     const w_sum: u64 = if (w_rec + w_imp > 0) (w_rec + w_imp) else 1;
@@ -394,8 +353,6 @@ pub fn planContextCompaction(
         units[u_s].score = blended as u32;
     }
 
-    // 4. Stage 2 greedy eviction of lowest-score evictable middle-history units
-    //    until `kept_tokens + summary_reserve <= eff_target`.
     const eff_target: u32 = if (cfg.target_tokens > 0 && cfg.target_tokens <= cfg.max_tokens) cfg.target_tokens else cfg.max_tokens;
     let cur_kept_tokens: u32 = original_tokens;
     let has_summarized_any: bool = false;
@@ -406,7 +363,6 @@ pub fn planContextCompaction(
             break;
         }
 
-        // Find lowest-scoring non-evicted, non-pinned, non-recent unit (tie-break by earliest max_idx).
         let best_u: usize? = null;
         let u_k: usize = 0;
         while (u_k < unit_count) : (u_k += 1) {
@@ -441,7 +397,6 @@ pub fn planContextCompaction(
         }
     }
 
-    // 5. Materialize per-message actions, summary span bounds, and final status.
     let m_idx: usize = 0;
     while (m_idx < n) : (m_idx += 1) {
         const u_id = msg_to_unit[m_idx];
@@ -478,4 +433,93 @@ pub fn planContextCompaction(
     }
 
     return plan;
+}
+
+// ============================================================================
+// ContextWindowAdvisor (losslessly merged from lib/agent/budget.cp)
+// ============================================================================
+
+pub enum ContextStatus {
+    Ok,
+    CompactSoon,
+    MustCompact,
+    Overflow,
+}
+
+pub struct ContextReport {
+    pub status: ContextStatus,
+    pub used_tokens: u64,
+    pub effective_limit: u64,
+    pub headroom_tokens: u64,
+    pub utilization_pct: u8,
+}
+
+pub struct ContextWindowAdvisor {
+    pub max_context_tokens: u64,
+    pub reserved_output_tokens: u64,
+    pub compact_soon_pct: u8,
+    pub must_compact_pct: u8,
+
+    pub static fn init(
+        max_context_tokens: u64,
+        reserved_output_tokens: u64,
+        compact_soon_pct: u8,
+        must_compact_pct: u8,
+    ): ContextWindowAdvisor? {
+        if (
+            max_context_tokens <= reserved_output_tokens ||
+            compact_soon_pct == 0 ||
+            compact_soon_pct >= must_compact_pct ||
+            must_compact_pct > 100
+        ) {
+            return null;
+        }
+        return ContextWindowAdvisor {
+            max_context_tokens: max_context_tokens,
+            reserved_output_tokens: reserved_output_tokens,
+            compact_soon_pct: compact_soon_pct,
+            must_compact_pct: must_compact_pct,
+        };
+    }
+
+    pub fn evaluate(used_tokens: u64): ContextReport {
+        const eff = _.max_context_tokens - _.reserved_output_tokens;
+        if (used_tokens > eff) {
+            return ContextReport {
+                status: ContextStatus.Overflow,
+                used_tokens: used_tokens,
+                effective_limit: eff,
+                headroom_tokens: 0,
+                utilization_pct: 100,
+            };
+        }
+        const headroom = eff - used_tokens;
+        const pct_u64 = if (used_tokens <= 0xFFFFFFFFFFFFFFFF / 100)
+            (used_tokens * 100) / eff
+        else
+            used_tokens / (eff / 100);
+        const pct: u8 = if (pct_u64 > 100) 100 else (pct_u64 as u8);
+
+        let st = ContextStatus.Ok;
+        if (pct >= _.must_compact_pct) {
+            st = ContextStatus.MustCompact;
+        } else if (pct >= _.compact_soon_pct) {
+            st = ContextStatus.CompactSoon;
+        }
+        return ContextReport {
+            status: st,
+            used_tokens: used_tokens,
+            effective_limit: eff,
+            headroom_tokens: headroom,
+            utilization_pct: pct,
+        };
+    }
+
+    pub fn canFitAdditional(used_tokens: u64, incoming_tokens: u64): bool {
+        const eff = _.max_context_tokens - _.reserved_output_tokens;
+        if (used_tokens > eff) {
+            return false;
+        }
+        return incoming_tokens <= (eff - used_tokens);
+    }
 }

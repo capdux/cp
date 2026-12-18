@@ -22,7 +22,7 @@ import {
     evaluateTraceContract,
     evaluateTraceBatch,
     TraceSuiteAccumulator,
-} from "cap:agent";
+} from "@agent/eval";
 
 // ============================================================================
 // Test 1: exact_sequence Mode
@@ -291,9 +291,9 @@ test("traceEval: empty expected, empty trace, capacity caps, 128-step overflow &
     const one_step: [1]TraceToolStep = [TraceToolStep{ tool_id_hash: traceToolHash("x") }];
 
     // Empty expected set: exact_sequence passes only on empty trace; ordered_subsequence passes on any
-    const empty_exact = cap.agent.TraceContract.init(TraceMatchMode.exact_sequence);
-    expect_true(cap.agent.evaluateTraceContract(empty_exact, empty_steps[0..]).passed);
-    expect_eq(cap.agent.evaluateTraceContract(empty_exact, one_step[0..]).fail_reason, TraceFailReason.sequence_mismatch);
+    const empty_exact = TraceContract.init(TraceMatchMode.exact_sequence);
+    expect_true(evaluateTraceContract(empty_exact, empty_steps[0..]).passed);
+    expect_eq(evaluateTraceContract(empty_exact, one_step[0..]).fail_reason, TraceFailReason.sequence_mismatch);
 
     const empty_sub = TraceContract.init(TraceMatchMode.ordered_subsequence);
     expect_true(evaluateTraceContract(empty_sub, empty_steps[0..]).passed);

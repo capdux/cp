@@ -13,7 +13,7 @@ import {
     ContextSectionAlloc,
     ContextBudgetSummary,
     allocateContextBudget,
-} from "../../lib/agent/index.cp";
+} from "@agent/contextRouter";
 
 fn testAbundantBudgetFullSatisfaction()! {
     const reqs: [3]ContextSectionRequest = [

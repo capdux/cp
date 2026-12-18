@@ -20,7 +20,7 @@ import {
     BudgetTreeStatus,
     BudgetTreeLimits,
     AgentBudgetTree,
-} from "cap:agent";
+} from "@agent/billing";
 
 // ============================================================================
 // Test 1: 3-Level Delegation & Iterative Spend Bubbling (self vs subtree)
@@ -245,7 +245,7 @@ fn testUnlimitedDimensions()! {
 // ============================================================================
 
 fn testCapacitySaturationAndStats()! {
-    let tree = cap.agent.AgentBudgetTree.init(BudgetTreeLimits{});
+    let tree = AgentBudgetTree.init(BudgetTreeLimits{});
 
     // Root occupies slot 0; spawn 63 children to reach BUDGET_TREE_MAX_NODES (64)
     let i: usize = 1;

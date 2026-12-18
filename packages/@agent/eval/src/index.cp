@@ -2156,3 +2156,77 @@ pub struct EvalSuiteHub {
         };
     }
 }
+
+// ============================================================================
+// Re-exported Evaluation Submodules (Lossless Merge from lib/agent/*)
+// ============================================================================
+
+export {
+    exactMatchNormalized,
+    tokenOverlapF1,
+    TextF1Result,
+    scoreToolTrajectory,
+    TrajectoryScore,
+} from "./textMetrics.cp";
+
+export {
+    WilsonInterval,
+    computeWilsonInterval95,
+    AbVerdictKind,
+    AbEvalGateConfig,
+    AbArmStats,
+    AbComparisonReport,
+    AgentAbEvaluator,
+} from "./abEval.cp";
+
+export {
+    EvalGateThresholds,
+    EvalCaseResult,
+    EvalGateInput,
+    EvalGateVerdict,
+    EvalGateReport,
+    evaluateAgentGate,
+    compareWithBaselineGate,
+    renderEvalGateSummary,
+} from "./evalGate.cp";
+
+export {
+    EVAL_JUDGE_MAX_RUBRIC_DIMS,
+    EVAL_JUDGE_MAX_MODELS,
+    EVAL_JUDGE_DEFAULT_ELO,
+    EVAL_JUDGE_DEFAULT_K,
+    RawJudgePick,
+    PairwiseOutcome,
+    InconsistentPolicy,
+    PairwiseVerdict,
+    PairwiseSummary,
+    resolvePairwiseSwap,
+    PairwiseJudgeAggregator,
+    RubricDimSpec,
+    RubricVerdictKind,
+    RubricEvalResult,
+    RubricScorer,
+    EloModelEntry,
+    EloMatchUpdate,
+    EloRankEntry,
+    ArenaEloTable,
+} from "./evalJudge.cp";
+
+export {
+    TRACE_EVAL_MAX_EXPECTED,
+    TRACE_EVAL_MAX_FORBIDDEN,
+    TRACE_EVAL_MAX_STEPS,
+    TRACE_EVAL_BPS_DENOM,
+    traceToolHash,
+    TraceMatchMode,
+    TraceFailReason,
+    TraceToolStep,
+    TraceStep,
+    TraceExpectedTool,
+    TraceContract,
+    TraceAssertionReport,
+    TraceSuiteSummary,
+    evaluateTraceContract,
+    evaluateTraceBatch,
+    TraceSuiteAccumulator,
+} from "./traceEval.cp";

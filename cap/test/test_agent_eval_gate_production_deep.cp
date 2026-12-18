@@ -18,7 +18,7 @@ import {
     evaluateAgentGate,
     compareWithBaselineGate,
     renderEvalGateSummary,
-} from "cap:agent";
+} from "@agent/eval";
 
 // ============================================================================
 // Test 1: All-Passing Suite & Exact Unsorted P50 / P95 / Max Latency
@@ -52,7 +52,7 @@ fn testPassingSuiteAndExactP95()! {
         max_pass_rate_drop: 0.02,
     };
 
-    const report: EvalGateReport = cap.agent.evaluateAgentGate(cases[0..], thresholds, scratch_s) ?? return error.EvalFailed;
+    const report: EvalGateReport = evaluateAgentGate(cases[0..], thresholds, scratch_s) ?? return error.EvalFailed;
     expect_eq(report.isPassed(), true);
     expect_eq(report.total_cases, 20);
     expect_eq(report.passed_cases, 19);

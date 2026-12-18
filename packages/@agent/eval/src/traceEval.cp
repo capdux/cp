@@ -1,13 +1,11 @@
-// Origin: Pure-CP Stdlib (AI-Native Zero-Alloc Agent Trajectory Contract Assertion & CI Suite Verifier) | Created: 2026-11-22
-// 100% pure CP zero-heap-allocation AI Agent tool-call trajectory contract verifier and CI regression gate:
-//   - Compact `TraceToolStep` events (`tool_id_hash`, `args_hash`, `succeeded`, `latency_ms`, `tokens_used`).
+// @agent/eval/traceEval — Zero-Alloc Agent Trajectory Contract Assertion & CI Suite Verifier.
+// Ported losslessly from `lib/agent/traceEval.cp`:
+//   - Compact `TraceToolStep` / `TraceStep` events (`tool_id_hash`, `args_hash`, `succeeded`, `latency_ms`, `tokens_used`).
 //   - 4 trajectory matching modes: `exact_sequence`, `ordered_subsequence`, `unordered_subset`, `any_of`.
 //   - Forbidden tool blacklist enforcement (`forbidden_tool_invoked`), optional strict `args_hash` checks,
 //     and hard budgets for max steps, total latency (ms), and total tokens.
 //   - Batch assertion runner (`evaluateTraceBatch`) and multi-case CI gate accumulator (`TraceSuiteAccumulator`
 //     with `pass_rate_bps` & `meetsMinPassRate`).
-//   - Full boundary guards: empty expected sets, empty actual traces, zero-budget unlimited semantics,
-//     and step-limit overflow protection.
 
 // ============================================================================
 // Constants & Hash Utility
@@ -55,33 +53,36 @@ pub enum TraceFailReason {
 
 /// Single observed tool invocation step in an Agent execution trajectory.
 pub struct TraceToolStep {
-    tool_id_hash: u64 = 0;
-    args_hash: u64 = 0;
-    succeeded: bool = true;
-    latency_ms: u32 = 0;
-    tokens_used: u32 = 0;
+    pub tool_id_hash: u64 = 0;
+    pub args_hash: u64 = 0;
+    pub succeeded: bool = true;
+    pub latency_ms: u32 = 0;
+    pub tokens_used: u32 = 0;
 }
+
+/// Concise alias for `TraceToolStep`.
+pub const TraceStep = TraceToolStep;
 
 /// Single expected tool milestone within a `TraceContract`.
 pub struct TraceExpectedTool {
-    tool_id_hash: u64 = 0;
-    require_args_hash: bool = false;
-    expected_args_hash: u64 = 0;
-    require_success: bool = true;
+    pub tool_id_hash: u64 = 0;
+    pub require_args_hash: bool = false;
+    pub expected_args_hash: u64 = 0;
+    pub require_success: bool = true;
 }
 
 /// Declarative zero-alloc assertion contract for an Agent tool-call trajectory.
 pub struct TraceContract {
-    mode: TraceMatchMode = TraceMatchMode.ordered_subsequence;
-    expected: [32]TraceExpectedTool = [TraceExpectedTool{}; 32];
-    expected_count: usize = 0;
-    forbidden_tools: [32]u64 = [0; 32];
-    forbidden_count: usize = 0;
-    max_steps: usize = 0;
-    max_total_latency_ms: u64 = 0;
-    max_total_tokens: u64 = 0;
+    pub mode: TraceMatchMode = TraceMatchMode.ordered_subsequence;
+    pub expected: [32]TraceExpectedTool = [TraceExpectedTool{}; 32];
+    pub expected_count: usize = 0;
+    pub forbidden_tools: [32]u64 = [0; 32];
+    pub forbidden_count: usize = 0;
+    pub max_steps: usize = 0;
+    pub max_total_latency_ms: u64 = 0;
+    pub max_total_tokens: u64 = 0;
 
-    static fn init(mode: TraceMatchMode): TraceContract {
+    pub static fn init(mode: TraceMatchMode): TraceContract {
         return TraceContract{
             mode: mode,
         };
@@ -89,7 +90,7 @@ pub struct TraceContract {
 
     /// Appends an expected tool (requiring `succeeded == true`, any `args_hash`).
     /// Returns `false` if the 32-item expected table is full.
-    fn addExpected(*_, tool_id_hash: u64): bool {
+    pub fn addExpected(*_, tool_id_hash: u64): bool {
         if (_.expected_count >= TRACE_EVAL_MAX_EXPECTED) {
             return false;
         }
@@ -105,7 +106,7 @@ pub struct TraceContract {
 
     /// Appends an expected tool requiring a specific `args_hash` fingerprint.
     /// Returns `false` if the 32-item expected table is full.
-    fn addExpectedWithArgs(
+    pub fn addExpectedWithArgs(
         *_,
         tool_id_hash: u64,
         expected_args_hash: u64,
@@ -125,7 +126,7 @@ pub struct TraceContract {
     }
 
     /// Adds a forbidden tool hash to the blacklist. Returns `false` if the 32-item blacklist is full.
-    fn addForbidden(*_, tool_id_hash: u64): bool {
+    pub fn addForbidden(*_, tool_id_hash: u64): bool {
         if (_.forbidden_count >= TRACE_EVAL_MAX_FORBIDDEN) {
             return false;
         }
@@ -135,7 +136,7 @@ pub struct TraceContract {
     }
 
     /// Configures hard regression budgets (`0` disables the corresponding budget check).
-    fn setBudgets(*_, max_steps: usize, max_total_latency_ms: u64, max_total_tokens: u64) {
+    pub fn setBudgets(*_, max_steps: usize, max_total_latency_ms: u64, max_total_tokens: u64) {
         _.max_steps = max_steps;
         _.max_total_latency_ms = max_total_latency_ms;
         _.max_total_tokens = max_total_tokens;
@@ -144,30 +145,30 @@ pub struct TraceContract {
 
 /// Detailed pass/fail assertion report for a single trajectory evaluation.
 pub struct TraceAssertionReport {
-    passed: bool = false;
-    fail_reason: TraceFailReason = TraceFailReason.none;
-    total_steps: usize = 0;
-    succeeded_steps: usize = 0;
-    failed_steps: usize = 0;
-    matched_expected: usize = 0;
-    expected_total: usize = 0;
-    total_latency_ms: u64 = 0;
-    total_tokens: u64 = 0;
-    offending_step_idx: usize = 0;
-    offending_tool_hash: u64 = 0;
+    pub passed: bool = false;
+    pub fail_reason: TraceFailReason = TraceFailReason.none;
+    pub total_steps: usize = 0;
+    pub succeeded_steps: usize = 0;
+    pub failed_steps: usize = 0;
+    pub matched_expected: usize = 0;
+    pub expected_total: usize = 0;
+    pub total_latency_ms: u64 = 0;
+    pub total_tokens: u64 = 0;
+    pub offending_step_idx: usize = 0;
+    pub offending_tool_hash: u64 = 0;
 }
 
 /// Aggregate CI suite summary produced by `TraceSuiteAccumulator`.
 pub struct TraceSuiteSummary {
-    total_cases: usize = 0;
-    passed_cases: usize = 0;
-    failed_cases: usize = 0;
-    pass_rate_bps: u32 = 0;
-    forbidden_failures: usize = 0;
-    budget_failures: usize = 0;
-    contract_failures: usize = 0;
-    total_latency_ms: u64 = 0;
-    total_tokens: u64 = 0;
+    pub total_cases: usize = 0;
+    pub passed_cases: usize = 0;
+    pub failed_cases: usize = 0;
+    pub pass_rate_bps: u32 = 0;
+    pub forbidden_failures: usize = 0;
+    pub budget_failures: usize = 0;
+    pub contract_failures: usize = 0;
+    pub total_latency_ms: u64 = 0;
+    pub total_tokens: u64 = 0;
 }
 
 // ============================================================================
@@ -469,20 +470,20 @@ pub fn evaluateTraceBatch(
 
 /// Zero-heap-allocation multi-case CI regression suite accumulator.
 pub struct TraceSuiteAccumulator {
-    total_cases: usize = 0;
-    passed_cases: usize = 0;
-    failed_cases: usize = 0;
-    forbidden_failures: usize = 0;
-    budget_failures: usize = 0;
-    contract_failures: usize = 0;
-    total_latency_ms: u64 = 0;
-    total_tokens: u64 = 0;
+    pub total_cases: usize = 0;
+    pub passed_cases: usize = 0;
+    pub failed_cases: usize = 0;
+    pub forbidden_failures: usize = 0;
+    pub budget_failures: usize = 0;
+    pub contract_failures: usize = 0;
+    pub total_latency_ms: u64 = 0;
+    pub total_tokens: u64 = 0;
 
-    static fn init(): TraceSuiteAccumulator {
+    pub static fn init(): TraceSuiteAccumulator {
         return TraceSuiteAccumulator{};
     }
 
-    fn reset(*_) {
+    pub fn reset(*_) {
         _.total_cases = 0;
         _.passed_cases = 0;
         _.failed_cases = 0;
@@ -494,7 +495,7 @@ pub struct TraceSuiteAccumulator {
     }
 
     /// Records a single `TraceAssertionReport` into the suite accumulator.
-    fn record(*_, report: TraceAssertionReport) {
+    pub fn record(*_, report: TraceAssertionReport) {
         _.total_cases += 1;
         _.total_latency_ms += report.total_latency_ms;
         _.total_tokens += report.total_tokens;
@@ -517,7 +518,7 @@ pub struct TraceSuiteAccumulator {
     }
 
     /// Current suite pass rate in basis points (`0..=10_000`). Returns `0` when empty.
-    fn passRateBps(): u32 {
+    pub fn passRateBps(): u32 {
         if (_.total_cases == 0) {
             return 0;
         }
@@ -525,7 +526,7 @@ pub struct TraceSuiteAccumulator {
     }
 
     /// Returns `true` iff `total_cases > 0`, `min_pass_rate_bps <= 10_000`, and `passRateBps() >= min_pass_rate_bps`.
-    fn meetsMinPassRate(min_pass_rate_bps: u32): bool {
+    pub fn meetsMinPassRate(min_pass_rate_bps: u32): bool {
         if (_.total_cases == 0 || min_pass_rate_bps > TRACE_EVAL_BPS_DENOM) {
             return false;
         }
@@ -533,7 +534,7 @@ pub struct TraceSuiteAccumulator {
     }
 
     /// Returns a complete `TraceSuiteSummary` snapshot.
-    fn summary(): TraceSuiteSummary {
+    pub fn summary(): TraceSuiteSummary {
         return TraceSuiteSummary{
             total_cases: _.total_cases,
             passed_cases: _.passed_cases,

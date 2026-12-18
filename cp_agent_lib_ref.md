@@ -213,7 +213,7 @@
 | `cap:catalog` | CatalogRef, isCatalogProtocol, isValidCatalogName, parseCatalogRef, formatCatalo | 吸收自 Bun install/lockfile/Ca… |
 | `cap:byterange` | ByteRange, RangeStatus, RangeResult, RawRangeKind, RawRange, MultiRangeResult, P | 吸收自 Bun runtime/server/Rang… |
 | `cap:keyframes` | VendorPrefix, KeyframesNameKind, KeyframesName, SelectorKind, KeyframeSelector,  | 吸收自 Bun css/rules/keyframes… |
-| `cap:agent` | `BudgetStatus`, `ModelPricing`, `BudgetLimits` 等 | 纯 CP 零分配 AI Agent 统一运行时聚合主包… |
+| `cap:agent` | `LlmProviderKind`, `LlmRequestConfig`, `LlmDeltaCallback` 等 | 纯 CP 零分配单 Agent 认知与流式执行内核（3… |
 | `cap:doc` | `PdfDocument`, `PdfPage`, `PageSize` 等 | 统一文档/办公/出版/日程/联系人/订阅与零堆 RFC… |
 | `cap:ml` | `svm.cp`, `knn.cp`, `dtree.cp`, `logreg.cp`, `naivebayes.cp`, `lasso.cp`, `isoto | 统一经典机器学习、聚类、图排序、统计优化、稠密矩阵、语… |
 | `cap:media` | `AudioError`, `WavAudio`, `WavFloatAudio` 等 | 统一音视频、容器、字幕、音色库（DLS/SF2）、芯片… |

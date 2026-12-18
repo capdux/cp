@@ -1528,3 +1528,36 @@ pub struct SkillSandbox {
         };
     }
 }
+
+export {
+    isSensitiveEnvKey,
+    filterEnvIndices,
+} from "./envFilter.cp";
+
+export {
+    MAX_SANDBOX_RULES,
+    MAX_RULE_ID_LEN,
+    MAX_SCOPE_PATTERN_LEN,
+    MAX_NORMALIZED_PATH_LEN,
+    CapabilityKind,
+    RiskTier,
+    PolicyAction,
+    SandboxRule,
+    SandboxRequest,
+    SandboxPolicyDecision,
+    SandboxAuditStats,
+    matchScopePattern,
+    ToolSandboxPolicy,
+} from "./toolPolicy.cp";
+
+export {
+    SKILL_NO_DEP,
+    SkillStatus,
+    SkillDescriptor,
+    SkillQuery,
+    SkillMatch,
+    SkillRegistryStats,
+    skillTagHash,
+    SkillRegistry,
+} from "./skillMatcher.cp";
+

@@ -15,12 +15,14 @@ import {
     TurnStopReason,
     TurnStepEntry,
     AgentTurnRunner,
+} from "cap:agent";
+import {
     EvalGateThresholds,
     EvalCaseResult,
     EvalGateVerdict,
     evaluateAgentGate,
     renderEvalGateSummary,
-} from "cap:agent";
+} from "@agent/eval";
 import {
     RagDocMeta,
     RagSearchHit,

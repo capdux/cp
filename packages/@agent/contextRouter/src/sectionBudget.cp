@@ -1,33 +1,30 @@
-// Origin: Pure-CP Stdlib (AI Context Window Multi-Section Token Budget Allocator) | Created: 2026-11-22
+// Origin: Losslessly merged from lib/agent/ctxBudget.cp | 2026-12-18
 // Zero-heap-allocation two-phase priority + weighted water-filling token budget allocator for
 // assembling multi-source LLM prompts (system, tools, RAG docs, memory, history) within a hard window.
 
-/// Token budget request for a single prompt context section.
 pub struct ContextSectionRequest {
-    section_id: u16 = 0;
-    priority: u8 = 0;
-    min_tokens: u32 = 0;
-    desired_tokens: u32 = 0;
-    weight: u32 = 1;
+    pub section_id: u16 = 0;
+    pub priority: u8 = 0;
+    pub min_tokens: u32 = 0;
+    pub desired_tokens: u32 = 0;
+    pub weight: u32 = 1;
 }
 
-/// Resolved token allocation result for a single context section.
 pub struct ContextSectionAlloc {
-    section_id: u16 = 0;
-    allocated_tokens: u32 = 0;
-    truncated_tokens: u32 = 0;
-    fully_satisfied: bool = false;
+    pub section_id: u16 = 0;
+    pub allocated_tokens: u32 = 0;
+    pub truncated_tokens: u32 = 0;
+    pub fully_satisfied: bool = false;
 }
 
-/// Overall budget accounting summary returned by `allocateContextBudget`.
 pub struct ContextBudgetSummary {
-    total_budget: u32 = 0;
-    reserved_output: u32 = 0;
-    usable_input_budget: u32 = 0;
-    total_allocated: u32 = 0;
-    total_truncated: u32 = 0;
-    unallocated_slack: u32 = 0;
-    min_floors_met: bool = true;
+    pub total_budget: u32 = 0;
+    pub reserved_output: u32 = 0;
+    pub usable_input_budget: u32 = 0;
+    pub total_allocated: u32 = 0;
+    pub total_truncated: u32 = 0;
+    pub unallocated_slack: u32 = 0;
+    pub min_floors_met: bool = true;
 }
 
 fn effectiveMin(req: ContextSectionRequest): u32 {
@@ -38,7 +35,6 @@ fn effectiveWeight(req: ContextSectionRequest): u32 {
     return if (req.weight == 0) 1 else req.weight;
 }
 
-/// Finds the highest `priority` strictly below `upper_exclusive` (pass `256` for initial call).
 fn findNextPriority(requests: []const ContextSectionRequest, upper_exclusive: u16): u16? {
     let found = false;
     let best: u16 = 0;
@@ -56,10 +52,6 @@ fn findNextPriority(requests: []const ContextSectionRequest, upper_exclusive: u1
     return best;
 }
 
-/// Allocates `usable_input_budget = total_window - reserved_output` across `requests` in two phases:
-///   1. Priority-descending guaranteed floor allocation (`min_tokens`, clamped to `desired_tokens`).
-///   2. Priority-descending, intra-tier weighted water-filling up to `desired_tokens` with zero slack waste.
-/// Returns `null` if `reserved_output > total_window` or `out_allocs.len < requests.len`.
 pub fn allocateContextBudget(
     total_window: u32,
     reserved_output: u32,
@@ -95,7 +87,6 @@ pub fn allocateContextBudget(
     let remaining: u32 = usable;
     let min_floors_met = true;
 
-    // Phase 1: Satisfy min_tokens floors in descending priority order.
     let p1_bound: u16 = 256;
     while (true) {
         if (next_p := findNextPriority(requests, p1_bound)) {
@@ -122,7 +113,6 @@ pub fn allocateContextBudget(
         }
     }
 
-    // Phase 2: Priority-descending weighted water-filling for remaining budget.
     let p2_bound: u16 = 256;
     while (remaining > 0) {
         if (next_p := findNextPriority(requests, p2_bound)) {
@@ -180,7 +170,6 @@ pub fn allocateContextBudget(
 
                 remaining -= distributed;
 
-                // Distribute integer-division remainder one token at a time by highest weight.
                 if (distributed == 0 && remaining > 0) {
                     while (remaining > 0) {
                         let best_idx: usize? = null;
@@ -210,7 +199,6 @@ pub fn allocateContextBudget(
         }
     }
 
-    // Phase 3: Finalize per-section truncation flags and aggregate summary.
     let total_allocated: u64 = 0;
     let total_truncated: u64 = 0;
     let s: usize = 0;

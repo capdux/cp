@@ -26,14 +26,14 @@ import {
     ToolGovToolSnapshot,
     ToolGovernorStats,
     AgentToolGovernor,
-} from "cap:agent";
+} from "@agent/rateShield";
 
 // ============================================================================
 // Test 1: Concurrency Semaphore Enforcement & Release Recovery
 // ============================================================================
 
 fn testConcurrencySemaphoreAndRelease()! {
-    let gov = cap.agent.AgentToolGovernor.init();
+    let gov = AgentToolGovernor.init();
     expect_eq(gov.registerTool(ToolGovPolicy{
         tool_id: 1,
         max_concurrency: 2,

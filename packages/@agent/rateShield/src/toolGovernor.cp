@@ -1,9 +1,6 @@
-// Origin: Pure-CP Stdlib (AI Agent Tool Execution Governor: Concurrency, Sliding-Window Rate/Cost, Dedupe & Circuit Breaker) | Created: 2026-11-22
-// 100% Pure CP zero-heap-allocation multi-dimensional AI Agent tool call governance engine:
-//   - Per-tool policy registry (max_concurrency, sliding-window rate & micro-USD cost limits, dedupe window, failure breaker)
-//   - Strict ordered admission pipeline (`acquireToolCall`): registration -> breaker -> dedupe -> concurrency -> rate/cost
-//   - Lease-tracked completion feedback (`releaseToolCall`): concurrency release, actual-cost reconciliation & closed/open/half_open transitions
-//   - Full boundary guards: invalid policies, double-release prevention, monotonic clock-rollback protection & fixed-pool safety
+// Origin: Losslessly ported from `lib/agent/governor.cp` & `lib/agent/budget.cp` into `@agent/rateShield`
+// Zero-heap-allocation AI Agent tool execution governor (concurrency, sliding-window rate/cost,
+// dedupe window, per-tool circuit breaker) + `LoopGuard` infinite tool-call loop detector.
 
 // ============================================================================
 // Constants
@@ -24,8 +21,21 @@ pub const TOOL_GOV_MAX_ACTIVE_LEASES: usize = 64;
 /// Sentinel lease ID representing an invalid / unissued lease handle.
 pub const TOOL_GOV_INVALID_LEASE: u64 = 0;
 
+const FNV1A_OFFSET_BASIS: u64 = 0xCBF29CE484222325;
+const FNV1A_PRIME: u64 = 0x00000100000001B3;
+
+fn fnv1a64(data: []const u8): u64 {
+    let h: u64 = FNV1A_OFFSET_BASIS;
+    let i: usize = 0;
+    while (i < data.len) {
+        h = (h ^ (data[i] as u64)) *% FNV1A_PRIME;
+        i += 1;
+    }
+    return h;
+}
+
 // ============================================================================
-// 1. Enums, Policies & Telemetry Structs
+// 1. Tool Governor Enums, Policies & Telemetry Structs
 // ============================================================================
 
 /// Per-tool failure circuit breaker state.
@@ -56,31 +66,22 @@ pub enum ToolReleaseStatus: u8 {
 
 /// Multi-dimensional governance policy for a single tool.
 pub struct ToolGovPolicy {
-    tool_id: u32 = 0;
-    /// Maximum concurrent in-flight calls allowed (`> 0`).
-    max_concurrency: u32 = 4;
-    /// Maximum calls allowed per sliding window (`1..=TOOL_GOV_MAX_WINDOW_EVENTS`).
-    max_calls_per_window: u32 = 32;
-    /// Sliding window duration in milliseconds (`> 0`).
-    window_ms: u64 = 60_000;
-    /// Short-window duplicate argument suppression duration (`0` disables dedupe).
-    dedupe_window_ms: u64 = 5_000;
-    /// Consecutive failures required to trip the circuit breaker (`0` disables breaker).
-    failure_trip_threshold: u32 = 3;
-    /// Cooldown duration in milliseconds before `open -> half_open` probe (`> 0` when breaker enabled).
-    cooldown_ms: u64 = 30_000;
-    /// Maximum cost in micro-USD per sliding window (`0` disables cost cap).
-    max_cost_micro_usd_per_window: u64 = 0;
+    pub tool_id: u32 = 0,
+    pub max_concurrency: u32 = 4,
+    pub max_calls_per_window: u32 = 32,
+    pub window_ms: u64 = 60_000,
+    pub dedupe_window_ms: u64 = 5_000,
+    pub failure_trip_threshold: u32 = 3,
+    pub cooldown_ms: u64 = 30_000,
+    pub max_cost_micro_usd_per_window: u64 = 0,
 
-    /// Returns production defaults for `tool_id`.
-    static fn defaults(tool_id: u32): ToolGovPolicy {
+    pub static fn defaults(tool_id: u32): ToolGovPolicy {
         return ToolGovPolicy{
             tool_id: tool_id,
         };
     }
 
-    /// Validates all policy parameters.
-    fn isValid(): bool {
+    pub fn isValid(): bool {
         if (_.max_concurrency == 0) return false;
         if (_.max_calls_per_window == 0 || (_.max_calls_per_window as usize) > TOOL_GOV_MAX_WINDOW_EVENTS) {
             return false;
@@ -93,53 +94,53 @@ pub struct ToolGovPolicy {
 
 /// Opaque lease handle issued on an allowed `acquireToolCall` and returned to `releaseToolCall`.
 pub struct ToolLeaseHandle {
-    lease_id: u64 = TOOL_GOV_INVALID_LEASE;
-    tool_id: u32 = 0;
-    slot_idx: u16 = 0;
-    is_probe: bool = false;
+    pub lease_id: u64 = TOOL_GOV_INVALID_LEASE,
+    pub tool_id: u32 = 0,
+    pub slot_idx: u16 = 0,
+    pub is_probe: bool = false,
 
-    fn isValid(): bool {
+    pub fn isValid(): bool {
         return _.lease_id != TOOL_GOV_INVALID_LEASE;
     }
 }
 
 /// Full admission decision returned by `acquireToolCall(...)`.
 pub struct ToolAcquireDecision {
-    kind: ToolGovDecisionKind = ToolGovDecisionKind.reject_unknown_tool;
-    lease: ToolLeaseHandle = ToolLeaseHandle{};
-    breaker_state: ToolBreakerState = ToolBreakerState.closed;
-    active_concurrency: u32 = 0;
-    window_calls_used: u32 = 0;
-    window_cost_used_micro_usd: u64 = 0;
+    pub kind: ToolGovDecisionKind = ToolGovDecisionKind.reject_unknown_tool,
+    pub lease: ToolLeaseHandle = ToolLeaseHandle{},
+    pub breaker_state: ToolBreakerState = ToolBreakerState.closed,
+    pub active_concurrency: u32 = 0,
+    pub window_calls_used: u32 = 0,
+    pub window_cost_used_micro_usd: u64 = 0,
 }
 
 /// Point-in-time state snapshot for a single governed tool.
 pub struct ToolGovToolSnapshot {
-    tool_id: u32 = 0;
-    breaker_state: ToolBreakerState = ToolBreakerState.closed;
-    active_concurrency: u32 = 0;
-    consecutive_failures: u32 = 0;
-    window_calls_used: u32 = 0;
-    window_cost_used_micro_usd: u64 = 0;
-    total_allowed: u64 = 0;
-    total_rejected: u64 = 0;
-    total_trips: u64 = 0;
+    pub tool_id: u32 = 0,
+    pub breaker_state: ToolBreakerState = ToolBreakerState.closed,
+    pub active_concurrency: u32 = 0,
+    pub consecutive_failures: u32 = 0,
+    pub window_calls_used: u32 = 0,
+    pub window_cost_used_micro_usd: u64 = 0,
+    pub total_allowed: u64 = 0,
+    pub total_rejected: u64 = 0,
+    pub total_trips: u64 = 0,
 }
 
 /// Global telemetry statistics across all governed tools.
 pub struct ToolGovernorStats {
-    registered_tools: usize = 0;
-    active_leases: usize = 0;
-    total_acquires: u64 = 0;
-    total_allowed: u64 = 0;
-    total_releases: u64 = 0;
-    rejected_unknown: u64 = 0;
-    rejected_circuit_open: u64 = 0;
-    rejected_duplicate: u64 = 0;
-    rejected_concurrency: u64 = 0;
-    rejected_rate_limit: u64 = 0;
-    rejected_cost_limit: u64 = 0;
-    duplicate_release_rejects: u64 = 0;
+    pub registered_tools: usize = 0,
+    pub active_leases: usize = 0,
+    pub total_acquires: u64 = 0,
+    pub total_allowed: u64 = 0,
+    pub total_releases: u64 = 0,
+    pub rejected_unknown: u64 = 0,
+    pub rejected_circuit_open: u64 = 0,
+    pub rejected_duplicate: u64 = 0,
+    pub rejected_concurrency: u64 = 0,
+    pub rejected_rate_limit: u64 = 0,
+    pub rejected_cost_limit: u64 = 0,
+    pub duplicate_release_rejects: u64 = 0,
 }
 
 // ============================================================================
@@ -147,39 +148,39 @@ pub struct ToolGovernorStats {
 // ============================================================================
 
 struct WindowCallEvent {
-    active: bool = false;
-    ts_ms: u64 = 0;
-    cost_micro_usd: u64 = 0;
-    lease_id: u64 = 0;
+    active: bool = false,
+    ts_ms: u64 = 0,
+    cost_micro_usd: u64 = 0,
+    lease_id: u64 = 0,
 }
 
 struct DedupeSlot {
-    active: bool = false;
-    tool_id: u32 = 0;
-    args_hash: u64 = 0;
-    expires_at_ms: u64 = 0;
+    active: bool = false,
+    tool_id: u32 = 0,
+    args_hash: u64 = 0,
+    expires_at_ms: u64 = 0,
 }
 
 struct ActiveLeaseSlot {
-    active: bool = false;
-    lease_id: u64 = 0;
-    tool_slot: u16 = 0;
-    win_event_idx: u16 = 0;
-    is_probe: bool = false;
+    active: bool = false,
+    lease_id: u64 = 0,
+    tool_slot: u16 = 0,
+    win_event_idx: u16 = 0,
+    is_probe: bool = false,
 }
 
 struct ToolGovSlot {
-    active: bool = false;
-    policy: ToolGovPolicy = ToolGovPolicy{};
-    breaker_state: ToolBreakerState = ToolBreakerState.closed;
-    open_until_ms: u64 = 0;
-    half_open_probe_inflight: bool = false;
-    consecutive_failures: u32 = 0;
-    active_concurrency: u32 = 0;
-    total_allowed: u64 = 0;
-    total_rejected: u64 = 0;
-    total_trips: u64 = 0;
-    events: [TOOL_GOV_MAX_WINDOW_EVENTS]WindowCallEvent = [WindowCallEvent{}; TOOL_GOV_MAX_WINDOW_EVENTS];
+    active: bool = false,
+    policy: ToolGovPolicy = ToolGovPolicy{},
+    breaker_state: ToolBreakerState = ToolBreakerState.closed,
+    open_until_ms: u64 = 0,
+    half_open_probe_inflight: bool = false,
+    consecutive_failures: u32 = 0,
+    active_concurrency: u32 = 0,
+    total_allowed: u64 = 0,
+    total_rejected: u64 = 0,
+    total_trips: u64 = 0,
+    events: [TOOL_GOV_MAX_WINDOW_EVENTS]WindowCallEvent = [WindowCallEvent{}; TOOL_GOV_MAX_WINDOW_EVENTS],
 }
 
 // ============================================================================
@@ -188,27 +189,26 @@ struct ToolGovSlot {
 
 /// Zero-heap-allocation AI Agent tool execution governor.
 pub struct AgentToolGovernor {
-    tools: [TOOL_GOV_MAX_TOOLS]ToolGovSlot = [ToolGovSlot{}; TOOL_GOV_MAX_TOOLS];
-    tool_count: usize = 0;
-    dedupe: [TOOL_GOV_MAX_DEDUPE_ENTRIES]DedupeSlot = [DedupeSlot{}; TOOL_GOV_MAX_DEDUPE_ENTRIES];
-    dedupe_cursor: usize = 0;
-    leases: [TOOL_GOV_MAX_ACTIVE_LEASES]ActiveLeaseSlot = [ActiveLeaseSlot{}; TOOL_GOV_MAX_ACTIVE_LEASES];
-    active_leases: usize = 0;
-    next_lease_id: u64 = 1;
-    last_now_ms: u64 = 0;
-    total_acquires: u64 = 0;
-    total_allowed: u64 = 0;
-    total_releases: u64 = 0;
-    rejected_unknown: u64 = 0;
-    rejected_circuit_open: u64 = 0;
-    rejected_duplicate: u64 = 0;
-    rejected_concurrency: u64 = 0;
-    rejected_rate_limit: u64 = 0;
-    rejected_cost_limit: u64 = 0;
-    duplicate_release_rejects: u64 = 0;
+    tools: [TOOL_GOV_MAX_TOOLS]ToolGovSlot = [ToolGovSlot{}; TOOL_GOV_MAX_TOOLS],
+    tool_count: usize = 0,
+    dedupe: [TOOL_GOV_MAX_DEDUPE_ENTRIES]DedupeSlot = [DedupeSlot{}; TOOL_GOV_MAX_DEDUPE_ENTRIES],
+    dedupe_cursor: usize = 0,
+    leases: [TOOL_GOV_MAX_ACTIVE_LEASES]ActiveLeaseSlot = [ActiveLeaseSlot{}; TOOL_GOV_MAX_ACTIVE_LEASES],
+    active_leases: usize = 0,
+    next_lease_id: u64 = 1,
+    last_now_ms: u64 = 0,
+    total_acquires: u64 = 0,
+    total_allowed: u64 = 0,
+    total_releases: u64 = 0,
+    rejected_unknown: u64 = 0,
+    rejected_circuit_open: u64 = 0,
+    rejected_duplicate: u64 = 0,
+    rejected_concurrency: u64 = 0,
+    rejected_rate_limit: u64 = 0,
+    rejected_cost_limit: u64 = 0,
+    duplicate_release_rejects: u64 = 0,
 
-    /// Creates an empty `AgentToolGovernor`.
-    static fn init(): AgentToolGovernor {
+    pub static fn init(): AgentToolGovernor {
         return AgentToolGovernor{};
     }
 
@@ -229,7 +229,6 @@ pub struct AgentToolGovernor {
         return null;
     }
 
-    /// Sweeps expired sliding-window events for `t_idx` and returns `(calls_used, cost_used)`.
     fn pruneAndSumWindow(*_, t_idx: usize, eff_now_ms: u64): [2]u64 {
         const win_ms: u64 = _.tools[t_idx].policy.window_ms;
         let calls: u64 = 0;
@@ -250,7 +249,8 @@ pub struct AgentToolGovernor {
         return out;
     }
 
-    fn isDuplicateInWindow(tool_id: u32, args_hash: u64, eff_now_ms: u64): bool {
+    /// Returns `true` if `(tool_id, args_hash)` has an active non-expired dedupe record at `eff_now_ms`.
+    pub fn isDuplicateInWindow(tool_id: u32, args_hash: u64, eff_now_ms: u64): bool {
         let i: usize = 0;
         while (i < TOOL_GOV_MAX_DEDUPE_ENTRIES) : (i += 1) {
             const d = _.dedupe[i];
@@ -261,8 +261,8 @@ pub struct AgentToolGovernor {
         return false;
     }
 
-    fn recordDedupe(*_, tool_id: u32, args_hash: u64, expires_at_ms: u64) {
-        // Prefer an inactive or already-expired slot before ring overwrite.
+    /// Records a dedupe entry for `(tool_id, args_hash)` expiring at `expires_at_ms`.
+    pub fn recordDedupe(*_, tool_id: u32, args_hash: u64, expires_at_ms: u64) {
         let target: usize = TOOL_GOV_MAX_DEDUPE_ENTRIES;
         let i: usize = 0;
         while (i < TOOL_GOV_MAX_DEDUPE_ENTRIES) : (i += 1) {
@@ -283,9 +283,7 @@ pub struct AgentToolGovernor {
         };
     }
 
-    /// Registers a governance policy for `policy.tool_id`.
-    /// Returns `false` if `policy` is invalid, `tool_id` is already registered, or tool table is full.
-    fn registerTool(*_, policy: ToolGovPolicy): bool {
+    pub fn registerTool(*_, policy: ToolGovPolicy): bool {
         if (!policy.isValid()) return false;
         if (_.findToolSlot(policy.tool_id) != null) return false;
         if (_.tool_count >= TOOL_GOV_MAX_TOOLS) return false;
@@ -299,14 +297,7 @@ pub struct AgentToolGovernor {
         return true;
     }
 
-    /// Evaluates a tool call request through the ordered governance pipeline:
-    ///   1) Tool registration
-    ///   2) Circuit breaker (`closed` / `open` -> cooldown `half_open` single probe)
-    ///   3) Short-window duplicate `(tool_id, args_hash)` suppression
-    ///   4) Concurrency semaphore (`max_concurrency`)
-    ///   5) Sliding-window call rate & micro-USD cost cap
-    /// On approval, reserves concurrency & window quota and issues a `ToolLeaseHandle`.
-    fn acquireToolCall(
+    pub fn acquireToolCall(
         *_,
         tool_id: u32,
         args_hash: u64,
@@ -316,7 +307,6 @@ pub struct AgentToolGovernor {
         const eff_now: u64 = _.monotonicNow(now_ms);
         _.total_acquires += 1;
 
-        // 1) Registration check
         const t_opt = _.findToolSlot(tool_id);
         if (t_opt == null) {
             _.rejected_unknown += 1;
@@ -326,12 +316,10 @@ pub struct AgentToolGovernor {
         }
         const t_idx: usize = t_opt ?? 0;
 
-        // Refresh sliding window accounting up front for accurate telemetry
         const win_pair = _.pruneAndSumWindow(t_idx, eff_now);
         const calls_used: u32 = win_pair[0] as u32;
         const cost_used: u64 = win_pair[1];
 
-        // 2) Circuit breaker check (auto-transition open -> half_open once cooldown expires)
         if (_.tools[t_idx].breaker_state == ToolBreakerState.open) {
             if (eff_now >= _.tools[t_idx].open_until_ms) {
                 _.tools[t_idx].breaker_state = ToolBreakerState.half_open;
@@ -366,7 +354,6 @@ pub struct AgentToolGovernor {
 
         const pol = _.tools[t_idx].policy;
 
-        // 3) Duplicate argument short-window suppression
         if (pol.dedupe_window_ms > 0 && _.isDuplicateInWindow(tool_id, args_hash, eff_now)) {
             _.tools[t_idx].total_rejected += 1;
             _.rejected_duplicate += 1;
@@ -379,7 +366,6 @@ pub struct AgentToolGovernor {
             };
         }
 
-        // 4) Concurrency semaphore check
         if (_.tools[t_idx].active_concurrency >= pol.max_concurrency) {
             _.tools[t_idx].total_rejected += 1;
             _.rejected_concurrency += 1;
@@ -392,7 +378,6 @@ pub struct AgentToolGovernor {
             };
         }
 
-        // 5) Sliding-window rate limit & cost cap checks
         if (calls_used >= pol.max_calls_per_window) {
             _.tools[t_idx].total_rejected += 1;
             _.rejected_rate_limit += 1;
@@ -419,7 +404,6 @@ pub struct AgentToolGovernor {
             };
         }
 
-        // Allocate lease slot & window event slot
         let lease_slot: usize = TOOL_GOV_MAX_ACTIVE_LEASES;
         let l: usize = 0;
         while (l < TOOL_GOV_MAX_ACTIVE_LEASES) : (l += 1) {
@@ -459,7 +443,6 @@ pub struct AgentToolGovernor {
             };
         }
 
-        // Commit admission
         const lid: u64 = _.next_lease_id;
         _.next_lease_id += 1;
 
@@ -503,9 +486,7 @@ pub struct AgentToolGovernor {
         };
     }
 
-    /// Completes an in-flight tool call lease, releasing concurrency, reconciling actual cost,
-    /// and advancing the failure circuit breaker state machine.
-    fn releaseToolCall(
+    pub fn releaseToolCall(
         *_,
         lease: ToolLeaseHandle,
         succeeded: bool,
@@ -528,7 +509,6 @@ pub struct AgentToolGovernor {
         const ev_idx: usize = _.leases[l_idx].win_event_idx as usize;
         const was_probe: bool = _.leases[l_idx].is_probe;
 
-        // Release lease & concurrency slot
         _.leases[l_idx].active = false;
         _.leases[l_idx].lease_id = TOOL_GOV_INVALID_LEASE;
         if (_.active_leases > 0) {
@@ -538,7 +518,6 @@ pub struct AgentToolGovernor {
             if (_.tools[t_idx].active_concurrency > 0) {
                 _.tools[t_idx].active_concurrency -= 1;
             }
-            // Reconcile estimated cost -> actual cost if event still matches this lease
             if (ev_idx < TOOL_GOV_MAX_WINDOW_EVENTS &&
                 _.tools[t_idx].events[ev_idx].active &&
                 _.tools[t_idx].events[ev_idx].lease_id == lease.lease_id)
@@ -570,8 +549,7 @@ pub struct AgentToolGovernor {
         return ToolReleaseStatus.ok;
     }
 
-    /// Returns a point-in-time snapshot for `tool_id`, or `null` if unregistered.
-    fn getToolSnapshot(*_, tool_id: u32, now_ms: u64): ToolGovToolSnapshot? {
+    pub fn getToolSnapshot(*_, tool_id: u32, now_ms: u64): ToolGovToolSnapshot? {
         const eff_now: u64 = _.monotonicNow(now_ms);
         const t_opt = _.findToolSlot(tool_id);
         if (t_opt == null) return null;
@@ -591,8 +569,7 @@ pub struct AgentToolGovernor {
         };
     }
 
-    /// Returns global governance telemetry counters.
-    fn stats(): ToolGovernorStats {
+    pub fn stats(): ToolGovernorStats {
         return ToolGovernorStats{
             registered_tools: _.tool_count,
             active_leases: _.active_leases,
@@ -607,5 +584,122 @@ pub struct AgentToolGovernor {
             rejected_cost_limit: _.rejected_cost_limit,
             duplicate_release_rejects: _.duplicate_release_rejects,
         };
+    }
+}
+
+// ============================================================================
+// 4. LoopGuard (Consecutive Repeat & Ping-Pong Tool-Call Loop Detector)
+// ============================================================================
+
+/// Action returned by `LoopGuard.recordAndCheck`.
+pub enum LoopAction {
+    Allow,
+    RepeatLoop,
+    PingPongLoop,
+}
+
+/// Compact 128-bit signature of a tool invocation `(tool_hash, args_hash)`.
+pub struct CallSignature {
+    pub tool_hash: u64 = 0,
+    pub args_hash: u64 = 0,
+
+    /// Computes a deterministic FNV-1a signature from `tool_name` and serialized `args`.
+    pub static fn fromBytes(tool_name: []const u8, args: []const u8): CallSignature {
+        return CallSignature {
+            tool_hash: fnv1a64(tool_name),
+            args_hash: fnv1a64(args),
+        };
+    }
+
+    pub fn eql(other: CallSignature): bool {
+        return _.tool_hash == other.tool_hash && _.args_hash == other.args_hash;
+    }
+}
+
+/// Zero-alloc fixed ring-buffer detector for consecutive repeat loops (`A-A-A`) and ping-pong deadlocks (`A-B-A-B`).
+pub struct LoopGuard {
+    pub ring: []CallSignature,
+    pub write_pos: usize,
+    pub count: usize,
+    pub max_consecutive_repeats: usize,
+    pub max_ping_pong_cycles: usize,
+
+    pub static fn init(
+        ring_buf: *[]CallSignature,
+        max_consecutive_repeats: usize,
+        max_ping_pong_cycles: usize,
+    ): LoopGuard? {
+        if (
+            max_consecutive_repeats < 2 ||
+            max_ping_pong_cycles < 2 ||
+            ring_buf.len < max_consecutive_repeats ||
+            ring_buf.len < max_ping_pong_cycles * 2
+        ) {
+            return null;
+        }
+        return LoopGuard {
+            ring: ring_buf,
+            write_pos: 0,
+            count: 0,
+            max_consecutive_repeats: max_consecutive_repeats,
+            max_ping_pong_cycles: max_ping_pong_cycles,
+        };
+    }
+
+    pub fn reset(*_) {
+        _.write_pos = 0;
+        _.count = 0;
+    }
+
+    fn recentAt(ago: usize): CallSignature {
+        const cap = _.ring.len;
+        const idx = (_.write_pos + cap - 1 - ago) % cap;
+        return _.ring[idx];
+    }
+
+    pub fn recordAndCheck(*_, sig: CallSignature): LoopAction {
+        _.ring[_.write_pos] = sig;
+        _.write_pos = (_.write_pos + 1) % _.ring.len;
+        if (_.count < _.ring.len) {
+            _.count += 1;
+        }
+
+        if (_.count >= _.max_consecutive_repeats) {
+            let all_same: bool = true;
+            let k: usize = 1;
+            while (k < _.max_consecutive_repeats) {
+                if (!_.recentAt(k).eql(sig)) {
+                    all_same = false;
+                    break;
+                }
+                k += 1;
+            }
+            if (all_same) {
+                return LoopAction.RepeatLoop;
+            }
+        }
+
+        const pp_len = _.max_ping_pong_cycles * 2;
+        if (_.count >= pp_len) {
+            const sig_b = _.recentAt(0);
+            const sig_a = _.recentAt(1);
+            if (!sig_a.eql(sig_b)) {
+                let is_pp: bool = true;
+                let k: usize = 2;
+                while (k < pp_len) {
+                    const expected = if ((k & 1) == 0) sig_b else sig_a;
+                    if (!_.recentAt(k).eql(expected)) {
+                        is_pp = false;
+                        break;
+                    }
+                    k += 1;
+                }
+                if (is_pp) {
+                    return LoopAction.PingPongLoop;
+                }
+            }
+        }
+
+        return LoopAction.Allow;
     }
 }

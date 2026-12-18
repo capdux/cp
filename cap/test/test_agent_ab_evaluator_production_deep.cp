@@ -18,7 +18,7 @@ import {
     AbComparisonReport,
     computeWilsonInterval95,
     AgentAbEvaluator,
-} from "cap:agent";
+} from "@agent/eval";
 
 fn approxEq(actual: f64, expected: f64, tol: f64): bool {
     const diff: f64 = if (actual >= expected) (actual - expected) else (expected - actual);
@@ -30,7 +30,7 @@ fn approxEq(actual: f64, expected: f64, tol: f64): bool {
 // ============================================================================
 
 fn testLowSamplesAndReset()! {
-    let ev = cap.agent.AgentAbEvaluator.init();
+    let ev = AgentAbEvaluator.init();
     const cfg = AbEvalGateConfig.defaults();
     expect_eq(cfg.isValid(), true);
     expect_eq(cfg.min_paired_samples, 20);

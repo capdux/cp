@@ -1769,3 +1769,16 @@ pub struct GuardrailHub {
         };
     }
 }
+
+export {
+    GuardAction,
+    GuardReason,
+    GuardRule,
+    GuardVerdict,
+    GuardConfig,
+    JsonDepthReport,
+    findControlCharAnomaly,
+    inspectJsonPayloadDepth,
+    evaluateGuardrails,
+} from "./jsonGuard.cp";
+

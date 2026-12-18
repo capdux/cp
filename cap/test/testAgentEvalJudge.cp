@@ -32,7 +32,7 @@ import {
     EloMatchUpdate,
     EloRankEntry,
     ArenaEloTable,
-} from "cap:agent";
+} from "@agent/eval";
 
 fn approxEqF64(a: f64, b: f64, eps: f64): bool {
     const diff: f64 = if (a > b) (a - b) else (b - a);

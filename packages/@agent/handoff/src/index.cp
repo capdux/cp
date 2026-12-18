@@ -4259,3 +4259,21 @@ pub struct HandoffBusHub {
         return report;
     }
 }
+
+export {
+    FanOutTaskState,
+    FanOutStatus,
+    FanOutSlot,
+    FanOutSummary,
+    FanOutAggregator,
+} from "./fanOut.cp";
+
+export {
+    AgentVote,
+    VoteConsensusStatus,
+    ConsensusResult,
+    BordaResult,
+    resolveConsensus,
+    resolveBordaRanking,
+} from "./borda.cp";
+

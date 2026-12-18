@@ -1,11 +1,6 @@
-// Origin: Pure-CP Stdlib (AI Agent Skill Registry & Capability Matcher) | Created: 2026-11-22
-// Pure CP zero-allocation AI Agent Skill / Plugin registry and capability matcher providing:
-// - Fixed-slot skill registration, deduplication (ID & name), lifecycle management, and lookup
-// - Bitmask capability matching (`required_caps` / `preferred_caps`), tag filtering, and
-//   priority/cost-weighted deterministic Top-K ranking
-// - Dependency graph validation and deterministic topological activation order (`resolveActivationOrder`)
-//   with missing-dependency, self-cycle, and cycle rejection
-// - Per-skill concurrency quota tracking (`tryAcquire` / `release`) and aggregate `SkillRegistryStats`
+// Origin: Losslessly ported from `lib/agent/skills.cp` into `@agent/skillSandbox`
+// Zero-allocation fixed-pool Skill / Plugin registry, capability/tag Top-K matcher (`matchTopK`),
+// deterministic topological dependency resolver, and per-skill concurrency admission (`tryAcquire`/`release`).
 
 /// Sentinel value indicating an unused dependency slot on `SkillDescriptor`.
 pub const SKILL_NO_DEP: u32 = 0xFFFFFFFF;
@@ -18,52 +13,50 @@ pub enum SkillStatus {
 }
 
 /// Fixed-layout descriptor for a registered agent skill/plugin.
-/// `max_concurrency == 0` means unlimited concurrency; unused tag hashes are `0`;
-/// unused dependency slots are `SKILL_NO_DEP`.
 pub struct SkillDescriptor {
-    id: u32 = 0,
-    name: string = "",
-    version: u32 = 1,
-    capability_mask: u64 = 0,
-    priority: i32 = 0,
-    cost_units: u32 = 0,
-    max_concurrency: u32 = 0,
-    in_flight: u32 = 0,
-    tag_hash_0: u64 = 0,
-    tag_hash_1: u64 = 0,
-    tag_hash_2: u64 = 0,
-    dep_0: u32 = SKILL_NO_DEP,
-    dep_1: u32 = SKILL_NO_DEP,
-    dep_2: u32 = SKILL_NO_DEP,
-    dep_3: u32 = SKILL_NO_DEP,
-    status: SkillStatus = SkillStatus.Active,
-    occupied: bool = false,
+    pub id: u32 = 0,
+    pub name: string = "",
+    pub version: u32 = 1,
+    pub capability_mask: u64 = 0,
+    pub priority: i32 = 0,
+    pub cost_units: u32 = 0,
+    pub max_concurrency: u32 = 0,
+    pub in_flight: u32 = 0,
+    pub tag_hash_0: u64 = 0,
+    pub tag_hash_1: u64 = 0,
+    pub tag_hash_2: u64 = 0,
+    pub dep_0: u32 = SKILL_NO_DEP,
+    pub dep_1: u32 = SKILL_NO_DEP,
+    pub dep_2: u32 = SKILL_NO_DEP,
+    pub dep_3: u32 = SKILL_NO_DEP,
+    pub status: SkillStatus = SkillStatus.Active,
+    pub occupied: bool = false,
 }
 
 /// Query criteria for capability, tag, cost, and concurrency-aware skill matching.
 pub struct SkillQuery {
-    required_caps: u64 = 0,
-    preferred_caps: u64 = 0,
-    required_tag_hash: u64 = 0,
-    max_cost_units: u32 = 0,
-    require_available_slot: bool = false,
-    include_deprecated: bool = false,
+    pub required_caps: u64 = 0,
+    pub preferred_caps: u64 = 0,
+    pub required_tag_hash: u64 = 0,
+    pub max_cost_units: u32 = 0,
+    pub require_available_slot: bool = false,
+    pub include_deprecated: bool = false,
 }
 
 /// Ranked candidate result emitted by `SkillRegistry.matchTopK`.
 pub struct SkillMatch {
-    skill_id: u32 = 0,
-    slot_index: usize = 0,
-    score: i64 = 0,
+    pub skill_id: u32 = 0,
+    pub slot_index: usize = 0,
+    pub score: i64 = 0,
 }
 
 /// Aggregate health and utilization snapshot of a `SkillRegistry`.
 pub struct SkillRegistryStats {
-    total_registered: usize = 0,
-    active_count: usize = 0,
-    disabled_count: usize = 0,
-    deprecated_count: usize = 0,
-    total_in_flight: u64 = 0,
+    pub total_registered: usize = 0,
+    pub active_count: usize = 0,
+    pub disabled_count: usize = 0,
+    pub deprecated_count: usize = 0,
+    pub total_in_flight: u64 = 0,
 }
 
 // ============================================================================
@@ -134,9 +127,8 @@ pub fn skillTagHash(tag: string): u64 {
 
 /// Zero-allocation fixed-pool Skill / Plugin registry, capability matcher, and dependency resolver.
 pub struct SkillRegistry {
-    slots: *[]SkillDescriptor,
+    pub slots: *[]SkillDescriptor,
 
-    /// Initializes a registry over caller-provided `slots`, marking all slots unoccupied.
     pub static fn init(slots: *[]SkillDescriptor): SkillRegistry {
         let i: usize = 0;
         while (i < slots.len) : (i += 1) {
@@ -168,9 +160,6 @@ pub struct SkillRegistry {
         return null;
     }
 
-    /// Registers a new skill descriptor into the first free slot.
-    /// Rejects empty name, sentinel ID (`SKILL_NO_DEP`), duplicate ID or name, and full pool.
-    /// Returns the assigned slot index, or `null` on rejection.
     pub fn register(*_, desc: SkillDescriptor): usize? {
         if (desc.name.len == 0 || desc.id == SKILL_NO_DEP) {
             return null;
@@ -207,7 +196,6 @@ pub struct SkillRegistry {
         return null;
     }
 
-    /// Unregisters a skill by ID. Refuses to unregister if `in_flight > 0` or ID not found.
     pub fn unregister(*_, skill_id: u32): bool {
         if (idx := _.findSlotById(skill_id)) {
             if (_.slots[idx].in_flight > 0) {
@@ -219,7 +207,6 @@ pub struct SkillRegistry {
         return false;
     }
 
-    /// Updates the lifecycle status (`Active`, `Disabled`, `Deprecated`) of a registered skill.
     pub fn setStatus(*_, skill_id: u32, status: SkillStatus): bool {
         if (idx := _.findSlotById(skill_id)) {
             _.slots[idx].status = status;
@@ -228,17 +215,14 @@ pub struct SkillRegistry {
         return false;
     }
 
-    /// Convenience helper to enable a skill (`SkillStatus.Active`).
     pub fn enable(*_, skill_id: u32): bool {
         return _.setStatus(skill_id, SkillStatus.Active);
     }
 
-    /// Convenience helper to disable a skill (`SkillStatus.Disabled`).
     pub fn disable(*_, skill_id: u32): bool {
         return _.setStatus(skill_id, SkillStatus.Disabled);
     }
 
-    /// Looks up a copy of a registered skill by ID.
     pub fn findById(skill_id: u32): SkillDescriptor? {
         if (idx := _.findSlotById(skill_id)) {
             return _.slots[idx];
@@ -246,7 +230,6 @@ pub struct SkillRegistry {
         return null;
     }
 
-    /// Looks up a copy of a registered skill by name.
     pub fn findByName(name: string): SkillDescriptor? {
         if (idx := _.findSlotByName(name)) {
             return _.slots[idx];
@@ -254,8 +237,6 @@ pub struct SkillRegistry {
         return null;
     }
 
-    /// Acquires one concurrency slot for `skill_id`.
-    /// Fails if skill is not registered, is `Disabled`, or is at `max_concurrency`.
     pub fn tryAcquire(*_, skill_id: u32): bool {
         if (idx := _.findSlotById(skill_id)) {
             if (_.slots[idx].status == SkillStatus.Disabled) {
@@ -271,7 +252,6 @@ pub struct SkillRegistry {
         return false;
     }
 
-    /// Releases one concurrency slot for `skill_id`. Returns `false` if unknown or `in_flight == 0`.
     pub fn release(*_, skill_id: u32): bool {
         if (idx := _.findSlotById(skill_id)) {
             if (_.slots[idx].in_flight == 0) {
@@ -283,10 +263,6 @@ pub struct SkillRegistry {
         return false;
     }
 
-    /// Matches and ranks up to `top_k` skills satisfying `query` by composite score:
-    /// `popcount(caps & preferred_caps) * 1000 + priority * 10 - cost_units - deprecated_penalty`.
-    /// Ties break deterministically by smaller `skill_id`.
-    /// Returns the number of matches written into `out_matches`.
     pub fn matchTopK(query: SkillQuery, out_matches: *[]SkillMatch, top_k: usize): usize {
         const limit: usize = if (top_k < out_matches.len) top_k else out_matches.len;
         if (limit == 0) {
@@ -333,7 +309,6 @@ pub struct SkillRegistry {
                 score: score,
             };
 
-            // Insert into sorted descending top-K buffer
             let pos: usize = count;
             if (count < limit) {
                 count += 1;
@@ -362,11 +337,6 @@ pub struct SkillRegistry {
         return count;
     }
 
-    /// Validates all skill dependencies and computes a deterministic topological activation order
-    /// (dependencies strictly precede dependents; ties break by smallest `skill_id`).
-    /// Scratch buffers `indeg_s` and `done_flags_s` must have length `>= slots.len`.
-    /// Returns the number of skill IDs written to `out_order`, or `null` on missing dependency,
-    /// self-dependency, dependency cycle, or insufficient buffer capacity.
     pub fn resolveActivationOrder(
         include_disabled: bool,
         out_order: *[]u32,
@@ -378,14 +348,13 @@ pub struct SkillRegistry {
             return null;
         }
 
-        // 1. Identify participating skills and initialize in-degrees
         let participant_count: usize = 0;
         let i: usize = 0;
         while (i < cap_slots) : (i += 1) {
             const s = _.slots[i];
             const active = s.occupied && (include_disabled || s.status != SkillStatus.Disabled);
             indeg_s[i] = 0;
-            done_flags_s[i] = if (active) 0 else 2; // 0=pending, 1=emitted, 2=excluded
+            done_flags_s[i] = if (active) 0 else 2;
             if (active) {
                 participant_count += 1;
             }
@@ -398,7 +367,6 @@ pub struct SkillRegistry {
             return 0;
         }
 
-        // 2. Validate every declared dependency and populate in-degrees
         i = 0;
         while (i < cap_slots) : (i += 1) {
             if (done_flags_s[i] != 0) {
@@ -412,9 +380,8 @@ pub struct SkillRegistry {
                     continue;
                 }
                 if (dep_id == s.id) {
-                    return null; // Self-cycle
+                    return null;
                 }
-                // Deduplicate repeated dependency ID on the same descriptor
                 let dup: bool = false;
                 let prev_d: usize = 0;
                 while (prev_d < d) : (prev_d += 1) {
@@ -427,19 +394,17 @@ pub struct SkillRegistry {
                     continue;
                 }
 
-                // Dependency must exist and be participating
                 if (dep_slot := _.findSlotById(dep_id)) {
                     if (done_flags_s[dep_slot] != 0) {
-                        return null; // Dependency is disabled/excluded
+                        return null;
                     }
                     indeg_s[i] += 1;
                 } else {
-                    return null; // Missing dependency
+                    return null;
                 }
             }
         }
 
-        // 3. Deterministic Kahn topological emission (pick smallest skill_id among ready nodes)
         let emitted: usize = 0;
         while (emitted < participant_count) {
             let best_slot: usize = 0;
@@ -459,14 +424,13 @@ pub struct SkillRegistry {
             }
 
             if (!found) {
-                return null; // Dependency cycle detected
+                return null;
             }
 
             done_flags_s[best_slot] = 1;
             out_order[emitted] = best_id;
             emitted += 1;
 
-            // Decrement in-degree of all pending skills depending on `best_id`
             let u_idx: usize = 0;
             while (u_idx < cap_slots) : (u_idx += 1) {
                 if (done_flags_s[u_idx] == 0 && hasDepId(_.slots[u_idx], best_id)) {
@@ -480,7 +444,6 @@ pub struct SkillRegistry {
         return emitted;
     }
 
-    /// Computes aggregate registry counts and total in-flight executions.
     pub fn stats(): SkillRegistryStats {
         let st = SkillRegistryStats{};
         let i: usize = 0;

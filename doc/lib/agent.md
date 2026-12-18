@@ -1,6 +1,45 @@
 # `cap:agent` — AI Agent 核心运行时标准库
 
-`cap:agent` 是 CP 标准库面向生产级 AI Agent 运行时的统一聚合主包，100% 纯 CP 零堆分配实现，当前包含执行预算/护栏（`budget.cp`）、多智能体任务图 DAG 调度器（`dag.cp`）、评测基准与轨迹打分（`eval.cp`）、ReAct 执行状态机与确定性检查点（`react.cp`）、LLM 流式 SSE 解析与遥测（`sse.cp`）、多模型网关路由与限流故障转移（`modelRouter.cp`）、输入/输出安全护栏与策略引擎（`guardrail.cp`）、连续批处理与前缀缓存亲和调度器（`scheduler.cp`）、工具调用参数 JSON Schema 校验器（`toolSchema.cp`）、词表 Logits 采样器（`sampler.cp`）、推测解码校验与自适应草稿步长控制（`speculative.cp`）以及束搜索解码器（`beam.cp`）十二个子模块。
+`cap:agent` 是 CP 标准库内置的**单 Agent 认知与流式执行内核**（100% 纯 CP 零堆分配，共 **33 个文件**：`index.cp` + 32 个核心子模块），专注于单 Agent 推理、流式解码、工具调用与单机 Actor 原语。
+
+多租户企业级治理、计费、安全护栏、评测门禁、路由与上下文压缩等平台能力已全部无损归口至独立的 **`@agent/*` 生态域（40 个纯 CP 零 FFI 平台包）**，实现“内核精简聚焦、平台能力按需组合”的清晰架构分层。
+
+---
+
+## 架构分层：`cap:agent` vs `@agent/*`
+
+### 1. `cap:agent` — 内置单 Agent 认知与流式内核（33 文件）
+
+| 能力域 | 内置子模块（`lib/agent/*.cp`） | 核心职责 |
+| :--- | :--- | :--- |
+| **LLM 通信与流式解码** | `httpLlm`, `llmStream`, `sse`, `providers`, `profiles`, `models`, `retry` | OpenAI（含 `/v1/responses`）/Anthropic/DeepSeek/Ollama/Gemini 流式客户端、SSE 增量解析、供应商池、便携 `AgentProfile`、模型能力目录与自适应重试 |
+| **推理采样与连续批处理** | `sampler`, `speculative`, `beam`, `scheduler` | Top-K/Top-P/Min-P Logits 采样、推测解码校验与自适应草稿步长、束搜索、vLLM/SGLang 风格连续批处理与前缀缓存亲和调度（`BatchScheduler`） |
+| **认知规划与状态机** | `turnRunner`, `react`, `planner`, `reflection`, `thoughtTree`, `dag`, `workflow` | 端到端回合编排、ReAct 检查点、Plan-Execute-Replan 任务树、Reflexion 自我反思、Tree-of-Thoughts 思维树、任务图 DAG 与工作流 FSM |
+| **工具调用与并行调度** | `builtinTools`, `toolCall`, `toolRouter`, `toolSchema`, `toolStream`, `toolBatch`, `toolPar` | 五大内置编码工具与 `ToolRegistry`、流式 Tool-Call Delta 拼装、SIMD 语义工具路由、零分配 JSON Schema 校验、批合并去重与读写锁并发波次规划 |
+| **会话与单机 Actor 原语** | `agentRuntime`, `compressedStore`, `sessionCodec`, `mailbox`, `supervisor`, `workSteal`, `liveness` | 双模休眠唤醒运行时、Zstd 温池 + SQLite/外部回调持久化、会话二进制编解码、多优先级信箱、OTP 容错监督树、Work-Stealing 池与心跳存活监视 |
+
+### 2. `@agent/*` — 40 个纯 CP 多租户 AI Agent 平台套件（25 个原 `lib/agent/` 模块无损归口映射）
+
+以下 25 个面向多租户平台治理、评测、路由与上下文压缩的模块已从 `lib/agent/` 无损合并至对应的 `@agent/*` 套件（新增 18 个子模块，完整保留 28+ 项高价值零分配能力）。**何时选型**：单进程/嵌入式单 Agent 循环直接 `import { ... } from "cap:agent"`；需要多租户隔离、Zstd 冷休眠归档、合规审计、计费或分布式治理时，直接按需引入对应的 `@agent/*` 包：
+
+| 原 `lib/agent/` 模块 | 归口 `@agent/*` 包 | 新增/对应核心能力 |
+| :--- | :--- | :--- |
+| `guardrail.cp` | `@agent/guardrail` | `jsonGuard.cp`：`inspectJsonPayloadDepth`、`evaluateGuardrails`、`findControlCharAnomaly` + 多租户可逆 PII 脱敏与输出 DLP |
+| `handoff.cp`, `consensus.cp` | `@agent/handoff` | `fanOut.cp`：`FanOutAggregator`；`borda.cp`：`resolveConsensus`、`resolveBordaRanking` + 防环交接总线与 CAS 黑板 |
+| `budgetTree.cp`, `costLedger.cp` | `@agent/billing` | `budgetTree.cp`：`AgentBudgetTree`、级联止损、`CostLedger`、`topSpenders` + 微美元复式预付费账本与发票 |
+| `governor.cp`, `budget.cp`（循环护栏） | `@agent/rateShield` | `toolGovernor.cp`：`AgentToolGovernor`、`ToolGovPolicy`、`LoopGuard`、`CallSignature` + 双维 RPM/TPM 与抗 429 多 Key 路由 |
+| `toolCache.cp` | `@agent/toolCache` | `sideEffect.cp`：`ToolSideEffectMode`、`isSideEffectCacheable` + 硬字节 LRU/SWR/Singleflight 工具缓存 |
+| `sandbox.cp`, `sandboxPol.cp`, `skills.cp` | `@agent/skillSandbox` | `envFilter.cp`：`isSensitiveEnvKey`/`filterEnvIndices`；`toolPolicy.cp`：`ToolSandboxPolicy`；`skillMatcher.cp`：`SkillRegistry` |
+| `eval.cp`, `abEval.cp`, `evalGate.cp`, `evalJudge.cp`, `traceEval.cp` | `@agent/eval` | `textMetrics.cp`、`abEval.cp`（`AgentAbEvaluator`/`computeWilsonInterval95`）、`evalGate.cp`（`evaluateAgentGate`）、`evalJudge.cp`（`PairwiseJudgeAggregator`/`RubricScorer`/`ArenaEloTable`）、`traceEval.cp`（`TraceContract`/`evaluateTraceContract`） |
+| `tracer.cp` | `@agent/telemetry` | `rollup.cp`：`TraceRollup`、`TraceRollupBuilder`、`buildTraceRollup` + OTLP/JSON 与多维 SLA 告警 |
+| `compactor.cp`, `cachePlan.cp`, `ctxBudget.cp`, `budget.cp`（窗口顾问） | `@agent/contextRouter` | `toolPairCompactor.cp`（`validateToolPairIntegrity`/`planContextCompaction`/`ContextWindowAdvisor`）、`cacheBreakpoints.cp`（`planPromptCacheBreakpoints`）、`sectionBudget.cp`（`allocateContextBudget`） |
+| `modelRouter.cp` | `@agent/modelRouter` | 多租户 Pareto 成本/延迟/质量路由、数据驻留合规边界与自动级联降级 |
+| `quota.cp`, `budget.cp`（配额） | `@agent/quota` | 5 维硬配额原子准入、TTL 僵尸租约回收与 `Enterprise > Pro > Free` 过载卸载 |
+| `hitl.cp` | `@agent/approval` | 通配符风险策略、M-of-N Quorum 多签审批与一次性常量时间执行授权核销 |
+| `replay.cp` | `@agent/replay` | 确定性飞行记录器、时间旅行游标、离线工具桩与 DP LCS 轨迹 Diff |
+| `journal.cp` | `@agent/saga` | 持久化幂等执行日志、非确定性分叉拦截与严格 LIFO 逆序 Saga 补偿 |
+
+> **注**：下文保留原各子模块的算法原理与 API 速查参考；标有上述归口包的模块请改为从对应 `@agent/*` 包导入（详见 [AGENT_PLATFORM_ARCHITECTURE_zh.md](file:///data/dev/cp/doc/AGENT_PLATFORM_ARCHITECTURE_zh.md) 与 [CAPDUX_AGENT_INTEGRATION_zh.md](file:///data/dev/cp/doc/CAPDUX_AGENT_INTEGRATION_zh.md)）。
 
 ---
 

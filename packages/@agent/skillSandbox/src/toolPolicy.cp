@@ -1,16 +1,11 @@
-// Origin: Pure-CP Stdlib (Zero-Alloc AI Agent Tool Sandbox & Capability Policy Engine) | Created: 2026-11-22
-// Pure CP zero-heap-allocation capability authorization, path-boundary enforcement,
-// human-approval gate, and per-session quota policy engine for AI Agent tool calls:
-//   - Capabilities: fs_read, fs_write, net_egress, exec_cmd, env_read, secret_access, mcp_tool
-//   - Deterministic evaluation: path traversal hard-block -> explicit deny overrides allow ->
-//     highest-priority matching rule -> default-deny closed posture
-//   - Zero-alloc path normalization rejecting `..`, NUL bytes, and root-prefix escapes
-//   - Per-rule session call quotas, human-approval gating, and zero-alloc audit statistics
+// Origin: Losslessly ported from `lib/agent/sandboxPol.cp` into `@agent/skillSandbox`
+// Zero-heap-allocation AI Agent tool capability sandbox, scope pattern matcher,
+// human-approval gate, and per-rule session quota policy engine.
 
 const std = @import("std");
 
 // ============================================================================
-// Constants & Internal Helpers
+// Constants & Helpers
 // ============================================================================
 
 pub const MAX_SANDBOX_RULES: usize = 32;
@@ -85,11 +80,12 @@ fn endsWithBytes(s: []const u8, suffix: []const u8, ignore_case: bool): bool {
     return true;
 }
 
-fn matchScopePattern(pattern: []const u8, target: []const u8, cap: CapabilityKind): bool {
+/// Matches `target` against glob `pattern` (`*`, `*.example.com`, `/workspace/*`, or exact)
+/// using case-insensitive matching for `CapabilityKind.net_egress`.
+pub fn matchScopePattern(pattern: []const u8, target: []const u8, cap: CapabilityKind): bool {
     if (pattern.len == 0) {
         return false;
     }
-    // Wildcard matches everything
     if (pattern.len == 1 && pattern[0] == 42) { // '*'
         return true;
     }
@@ -97,7 +93,7 @@ fn matchScopePattern(pattern: []const u8, target: []const u8, cap: CapabilityKin
 
     // Leading wildcard subdomain pattern: "*.example.com"
     if (pattern.len >= 3 && pattern[0] == 42 && pattern[1] == 46) { // "*."
-        const suffix = pattern[1..]; // ".example.com"
+        const suffix = pattern[1..];
         return target.len > suffix.len && endsWithBytes(target, suffix, ci);
     }
 
@@ -107,7 +103,6 @@ fn matchScopePattern(pattern: []const u8, target: []const u8, cap: CapabilityKin
         if (startsWithBytes(target, prefix, ci)) {
             return true;
         }
-        // Allow "/workspace/*" to also match exact directory "/workspace"
         if (prefix.len >= 2 && prefix[prefix.len - 1] == 47) { // ends with '/'
             const bare = prefix[0 .. prefix.len - 1];
             return if (ci) eqlIgnoreCaseAscii(target, bare) else std.mem.eql(u8, target, bare);
@@ -115,7 +110,6 @@ fn matchScopePattern(pattern: []const u8, target: []const u8, cap: CapabilityKin
         return false;
     }
 
-    // Exact match
     return if (ci) eqlIgnoreCaseAscii(target, pattern) else std.mem.eql(u8, target, pattern);
 }
 
@@ -152,30 +146,27 @@ pub enum PolicyAction {
 
 /// Fixed-size inline sandbox authorization rule with optional per-session call quota.
 pub struct SandboxRule {
-    rule_id_buf: [48]u8 = [0; 48];
-    rule_id_len: usize = 0;
-    capability: CapabilityKind = CapabilityKind.fs_read;
-    scope_buf: [128]u8 = undefined;
-    scope_len: usize = 0;
-    risk_tier: RiskTier = RiskTier.low;
-    action: PolicyAction = PolicyAction.deny;
-    max_calls: u32 = 0;
-    used_calls: u32 = 0;
-    priority: u16 = 0;
-    occupied: bool = false;
+    pub rule_id_buf: [48]u8 = [0; 48],
+    pub rule_id_len: usize = 0,
+    pub capability: CapabilityKind = CapabilityKind.fs_read,
+    pub scope_buf: [128]u8 = undefined,
+    pub scope_len: usize = 0,
+    pub risk_tier: RiskTier = RiskTier.low,
+    pub action: PolicyAction = PolicyAction.deny,
+    pub max_calls: u32 = 0,
+    pub used_calls: u32 = 0,
+    pub priority: u16 = 0,
+    pub occupied: bool = false,
 
-    /// Returns the rule ID as a borrowed byte slice.
-    fn ruleIdSlice(): []const u8 {
+    pub fn ruleIdSlice(): []const u8 {
         return _.rule_id_buf[0.._.rule_id_len];
     }
 
-    /// Returns the scope pattern as a borrowed byte slice.
-    fn scopePatternSlice(): []const u8 {
+    pub fn scopePatternSlice(): []const u8 {
         return _.scope_buf[0.._.scope_len];
     }
 
-    /// Returns remaining session quota (0 if unlimited or exhausted).
-    fn remainingQuota(): u32 {
+    pub fn remainingQuota(): u32 {
         if (_.max_calls == 0 || _.used_calls >= _.max_calls) {
             return 0;
         }
@@ -185,40 +176,39 @@ pub struct SandboxRule {
 
 /// Incoming tool invocation request submitted to `ToolSandboxPolicy.evaluate`.
 pub struct SandboxRequest {
-    tool_name: []const u8 = "";
-    capability: CapabilityKind = CapabilityKind.fs_read;
-    target: []const u8 = "";
-    cost_units: u32 = 1;
-    human_approved: bool = false;
+    pub tool_name: []const u8 = "",
+    pub capability: CapabilityKind = CapabilityKind.fs_read,
+    pub target: []const u8 = "",
+    pub cost_units: u32 = 1,
+    pub human_approved: bool = false,
 }
 
 /// Deterministic evaluation verdict returned by `ToolSandboxPolicy.evaluate`.
 pub struct SandboxPolicyDecision {
-    action: PolicyAction = PolicyAction.deny;
-    matched: bool = false;
-    rule_id_buf: [48]u8 = [0; 48];
-    rule_id_len: usize = 0;
-    risk_tier: RiskTier = RiskTier.low;
-    path_violation: bool = false;
-    quota_exceeded: bool = false;
-    has_quota: bool = false;
-    remaining_quota: u32 = 0;
+    pub action: PolicyAction = PolicyAction.deny,
+    pub matched: bool = false,
+    pub rule_id_buf: [48]u8 = [0; 48],
+    pub rule_id_len: usize = 0,
+    pub risk_tier: RiskTier = RiskTier.low,
+    pub path_violation: bool = false,
+    pub quota_exceeded: bool = false,
+    pub has_quota: bool = false,
+    pub remaining_quota: u32 = 0,
 
-    /// Returns the matched rule ID as a borrowed byte slice (empty on default-deny or path violation).
-    fn ruleIdSlice(): []const u8 {
+    pub fn ruleIdSlice(): []const u8 {
         return _.rule_id_buf[0.._.rule_id_len];
     }
 }
 
 /// Zero-allocation audit telemetry counters for `ToolSandboxPolicy`.
 pub struct SandboxAuditStats {
-    total_checks: u64 = 0;
-    allowed: u64 = 0;
-    denied: u64 = 0;
-    approval_required: u64 = 0;
-    audit_only_allowed: u64 = 0;
-    path_violations: u64 = 0;
-    quota_exceeded: u64 = 0;
+    pub total_checks: u64 = 0,
+    pub allowed: u64 = 0,
+    pub denied: u64 = 0,
+    pub approval_required: u64 = 0,
+    pub audit_only_allowed: u64 = 0,
+    pub path_violations: u64 = 0,
+    pub quota_exceeded: u64 = 0,
 }
 
 // ============================================================================
@@ -226,20 +216,14 @@ pub struct SandboxAuditStats {
 // ============================================================================
 
 /// Zero-heap-allocation AI Agent tool capability sandbox and approval gate engine.
-/// Evaluates rules with strict security precedence:
-///   1. Path traversal / NUL / root-escape hard block (for `fs_read` / `fs_write`)
-///   2. Explicit `deny` overrides all `allow` / `require_approval` / `audit_only` rules
-///   3. Highest-priority matching rule
-///   4. Default-deny closed posture when no rule matches
 pub struct ToolSandboxPolicy {
-    rules: [32]SandboxRule = [SandboxRule{}; 32];
-    rule_count: usize = 0;
-    allowed_root_buf: [128]u8 = undefined;
-    allowed_root_len: usize = 0;
-    audit: SandboxAuditStats = SandboxAuditStats{};
+    pub rules: [32]SandboxRule = [SandboxRule{}; 32],
+    pub rule_count: usize = 0,
+    pub allowed_root_buf: [128]u8 = undefined,
+    pub allowed_root_len: usize = 0,
+    pub audit: SandboxAuditStats = SandboxAuditStats{},
 
-    /// Initializes an empty default-deny sandbox policy with no global filesystem root restriction.
-    static fn init(): ToolSandboxPolicy {
+    pub static fn init(): ToolSandboxPolicy {
         return ToolSandboxPolicy{
             rules: [SandboxRule{}; 32],
             rule_count: 0,
@@ -249,10 +233,7 @@ pub struct ToolSandboxPolicy {
         };
     }
 
-    /// Configures a global authorized filesystem root prefix (e.g., `"/workspace"`).
-    /// All `fs_read` / `fs_write` targets must reside inside this normalized root.
-    /// Returns `false` if `root_path` is invalid, contains `..`/NUL, or exceeds buffer limits.
-    fn set_allowed_root(*_, root_path: []const u8): bool {
+    pub fn set_allowed_root(*_, root_path: []const u8): bool {
         if (root_path.len == 0 || root_path.len > 128) {
             return false;
         }
@@ -267,15 +248,10 @@ pub struct ToolSandboxPolicy {
         return true;
     }
 
-    /// Pure zero-alloc path normalizer:
-    /// - Rejects empty paths, NUL (`0x00`) bytes, and any `..` parent traversal segments
-    /// - Collapses duplicate separators (`/` or `\`) and `.` segments into canonical `/`-delimited form
-    /// Returns normalized length written into `out_norm`, or `null` on violation / overflow.
-    static fn normalize_path_raw(path: []const u8, out_norm: *[]u8): usize? {
+    pub static fn normalize_path_raw(path: []const u8, out_norm: *[]u8): usize? {
         if (path.len == 0 || out_norm.len == 0) {
             return null;
         }
-        // Reject NUL bytes anywhere in path
         let k: usize = 0;
         while (k < path.len) : (k += 1) {
             if (path[k] == 0) {
@@ -300,16 +276,13 @@ pub struct ToolSandboxPolicy {
             while (i < path.len && path[i] != 47 && path[i] != 92) : (i += 1) {}
             const seg = path[seg_start..i];
 
-            // Hard-reject parent directory traversal ("..")
             if (seg.len == 2 && seg[0] == 46 && seg[1] == 46) {
                 return null;
             }
-            // Skip current-directory no-op (".")
             if (seg.len == 1 && seg[0] == 46) {
                 continue;
             }
 
-            // Emit separator if needed
             if (out_len > 0 && out_norm[out_len - 1] != 47) {
                 if (out_len >= out_norm.len) {
                     return null;
@@ -328,7 +301,6 @@ pub struct ToolSandboxPolicy {
         }
 
         if (out_len == 0) {
-            // Path consisted solely of "."
             if (out_norm.len < 1) {
                 return null;
             }
@@ -338,10 +310,7 @@ pub struct ToolSandboxPolicy {
         return out_len;
     }
 
-    /// Normalizes `path` into `out_norm` and enforces `allowed_root` containment if configured.
-    /// Returns normalized byte length, or `null` if path is malformed, traverses `..`,
-    /// contains NUL bytes, or escapes `allowed_root`.
-    fn normalize_and_check_path(path: []const u8, out_norm: *[]u8): usize? {
+    pub fn normalize_and_check_path(path: []const u8, out_norm: *[]u8): usize? {
         const n = ToolSandboxPolicy.normalize_path_raw(path, out_norm) ?? return null;
         if (_.allowed_root_len > 0) {
             const root = _.allowed_root_buf[0.._.allowed_root_len];
@@ -354,7 +323,6 @@ pub struct ToolSandboxPolicy {
                 if (norm.len < root.len || !startsWithBytes(norm, root, false)) {
                     return null;
                 }
-                // Guard against sibling prefix escape (e.g. "/workspace_evil" vs "/workspace")
                 if (norm.len > root.len && norm[root.len] != 47) {
                     return null;
                 }
@@ -363,8 +331,7 @@ pub struct ToolSandboxPolicy {
         return n;
     }
 
-    /// Finds an existing rule index by `rule_id`, or `null` if absent.
-    fn find_rule(rule_id: []const u8): usize? {
+    pub fn find_rule(rule_id: []const u8): usize? {
         let i: usize = 0;
         while (i < _.rule_count) : (i += 1) {
             if (_.rules[i].occupied && std.mem.eql(u8, _.rules[i].ruleIdSlice(), rule_id)) {
@@ -374,9 +341,7 @@ pub struct ToolSandboxPolicy {
         return null;
     }
 
-    /// Registers a new sandbox rule with ID deduplication and fixed capacity (32) enforcement.
-    /// Returns the assigned rule index, or `null` on invalid fields, duplicate ID, or full table.
-    fn add_rule(
+    pub fn add_rule(
         *_,
         rule_id: []const u8,
         capability: CapabilityKind,
@@ -419,15 +384,12 @@ pub struct ToolSandboxPolicy {
         return idx;
     }
 
-    /// Evaluates `req` deterministically against registered rules, enforcing path safety,
-    /// explicit-deny precedence, human-approval gating, session quotas, and audit telemetry.
-    fn evaluate(*_, req: SandboxRequest): SandboxPolicyDecision {
+    pub fn evaluate(*_, req: SandboxRequest): SandboxPolicyDecision {
         _.audit.total_checks += 1;
 
         let norm_buf: [256]u8 = undefined;
         let effective_target: []const u8 = req.target;
 
-        // 1. Hard path boundary & traversal check for filesystem capabilities
         if (req.capability == CapabilityKind.fs_read || req.capability == CapabilityKind.fs_write) {
             let norm_s: []u8 = norm_buf[0..];
             if (n := _.normalize_and_check_path(req.target, norm_s)) {
@@ -444,7 +406,6 @@ pub struct ToolSandboxPolicy {
             }
         }
 
-        // 2. Scan all matching rules: explicit deny ALWAYS overrides allow/approval/audit_only
         let best_deny_idx: usize? = null;
         let best_deny_prio: u16 = 0;
         let best_other_idx: usize? = null;
@@ -472,7 +433,6 @@ pub struct ToolSandboxPolicy {
             }
         }
 
-        // Explicit deny wins unconditionally
         if (d_idx := best_deny_idx) {
             _.audit.denied += 1;
             let verdict = SandboxPolicyDecision{
@@ -487,7 +447,6 @@ pub struct ToolSandboxPolicy {
             return verdict;
         }
 
-        // 3. Default-deny closed posture when no rule matches
         let m_idx: usize = 0;
         if (idx := best_other_idx) {
             m_idx = idx;
@@ -510,14 +469,12 @@ pub struct ToolSandboxPolicy {
         let dst: []u8 = verdict.rule_id_buf[0..];
         verdict.rule_id_len = copyBytes(dst, _.rules[m_idx].ruleIdSlice());
 
-        // 4. Human approval gate check (does not consume quota while pending approval)
         if (_.rules[m_idx].action == PolicyAction.require_approval && !req.human_approved) {
             _.audit.approval_required += 1;
             verdict.action = PolicyAction.require_approval;
             return verdict;
         }
 
-        // 5. Per-session quota check & deduction
         if (_.rules[m_idx].max_calls > 0) {
             const cost: u32 = if (req.cost_units == 0) 1 else req.cost_units;
             const rem: u32 = _.rules[m_idx].remainingQuota();
@@ -533,7 +490,6 @@ pub struct ToolSandboxPolicy {
             verdict.remaining_quota = _.rules[m_idx].remainingQuota();
         }
 
-        // 6. Final allow / audit_only verdict
         if (_.rules[m_idx].action == PolicyAction.audit_only) {
             _.audit.allowed += 1;
             _.audit.audit_only_allowed += 1;
@@ -546,16 +502,14 @@ pub struct ToolSandboxPolicy {
         return verdict;
     }
 
-    /// Resets per-session `used_calls` counters across all rules without removing rules.
-    fn reset_session_quotas(*_) {
+    pub fn reset_session_quotas(*_) {
         let i: usize = 0;
         while (i < _.rule_count) : (i += 1) {
             _.rules[i].used_calls = 0;
         }
     }
 
-    /// Returns a snapshot of zero-allocation audit telemetry counters.
-    fn stats(): SandboxAuditStats {
+    pub fn stats(): SandboxAuditStats {
         return _.audit;
     }
 }

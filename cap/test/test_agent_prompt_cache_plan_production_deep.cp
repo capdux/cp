@@ -15,7 +15,7 @@ import {
     CachePlanResult,
     planPromptCacheBreakpoints,
     computePrefixMatchTokens,
-} from "../../lib/agent/index.cp";
+} from "@agent/contextRouter";
 
 fn testMultiSegmentBreakpointsAndMaxCap()! {
     const blocks: [5]PromptBlockDesc = [

@@ -1734,3 +1734,44 @@ pub struct ContextRouterHub {
         };
     }
 }
+
+// ============================================================================
+// 6. Losslessly Merged Context Engineering Submodules
+//    (Atomic Tool-Pair Compactor, ContextWindowAdvisor, Prompt-Cache Breakpoints,
+//     Multi-Section Water-Filling Token Budget Allocator)
+// ============================================================================
+
+export {
+    COMPACTOR_MAX_MESSAGES,
+    COMPACTOR_NO_GROUP,
+    CompactMessageRole,
+    CompactionAction,
+    CompactionStatus,
+    ToolPairIssueKind,
+    CompactMessage,
+    CompactionConfig,
+    ToolPairIntegrityReport,
+    CompactionPlan,
+    validateToolPairIntegrity,
+    markOrphanToolMessages,
+    planContextCompaction,
+    ContextStatus,
+    ContextReport,
+    ContextWindowAdvisor,
+} from "./toolPairCompactor.cp";
+
+export {
+    PromptBlockKind,
+    PromptBlockDesc,
+    CachePlanConfig,
+    CachePlanResult,
+    planPromptCacheBreakpoints,
+    computePrefixMatchTokens,
+} from "./cacheBreakpoints.cp";
+
+export {
+    ContextSectionRequest,
+    ContextSectionAlloc,
+    ContextBudgetSummary,
+    allocateContextBudget,
+} from "./sectionBudget.cp";

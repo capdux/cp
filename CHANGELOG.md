@@ -271,3 +271,8 @@
 ### 修改 (Changed — 2026-12-18 Batch 86b + 140a — 7 大不变量 CI 门禁与 86 套 Agent 平台冷缓存全量回归 86/86)
 - `scripts/verify_ecosystem_integrity.py`：新增 **Check 7 (`Bilingual Docs Portal & Zero Broken Links`)**，升级为 7 大不变量 CI 门禁（11 份核心文档、522 链接 **0 死链**、207/207 标准库双语索引 100% 覆写）。
 - `cap/test/testCapAgentArtifactPipelineE2E.cp`：修复 L655 轮换密钥误调 `putSecret` 为 `rotateSecret`；新版 Release `cpc`（含 7 项全新 `sema` 检查）对全部 **86 套 Agent 平台单测与 E2E（510 CP 模块、冷缓存全量转译）达成 86/86 100% 零误伤 PASS**（`DebugAllocator` **0 bytes leaked**）。
+
+### 重构 (Refactored — 2026-12-18 — `@agent/*` 独立生态域启用与 `lib/agent/` 无损去重归口 Phase 1–2)
+- **Phase 1（`897eefd01`）**：在 `cpc/src/resolver.rs`、`cap/src/{brief,search}.zig` 与 `GEMINI.md` 启用独立 `@agent/*` 包作用域，并将全部 40 个纯 CP 零 FFI 多租户 AI Agent 平台套件迁移至 `packages/@agent/<camelCase>`（去除 `agent-` 前缀与连字符，如 `@agent/gateway`、`@agent/guardrail`、`@agent/contextRouter`、`@agent/skillSandbox` 等）。
+- **Phase 2（`lib/agent/` 无损去重归口）**：将 `lib/agent/` 中 25 个与 `@agent/*` 重叠的多租户治理/评测/路由/上下文压缩模块（-10,156 LOC，-39.0%）无损归口至 `@agent/*`，在 9 个目标包中新增 18 个子模块完整保留 28+ 项高价值能力（含 `AgentBudgetTree`、`FanOutAggregator`、`resolveBordaRanking`、`AgentToolGovernor`、`LoopGuard`、`AgentAbEvaluator`/`computeWilsonInterval95`、`ArenaEloTable`/`RubricScorer`、`TraceContract`、`evaluateAgentGate`、`validateToolPairIntegrity`、`planPromptCacheBreakpoints`、`allocateContextBudget`、`ContextWindowAdvisor`、`ToolSandboxPolicy`、`SkillRegistry`、`TraceRollup` 等）；`cap:agent` 精简聚焦为 **33 文件单 Agent 认知与流式内核**（含 vLLM 连续批处理 `scheduler.cp`）。
+- **文档与手册同步**：更新 `doc/lib/agent.md`（补充 `cap:agent` vs `@agent/*` 架构分层与 25 模块无损归口映射表，0 死链）、`cp_lib_ref.md`（刷新 `cap:agent` 及 9 个升级 `@agent/*` 套件条目）并重新生成 `cp_agent_lib_ref.md`（57,763 B < 64 KB）。

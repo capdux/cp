@@ -1,8 +1,7 @@
-// Origin: Pure-CP Stdlib (AI Prompt-Cache Breakpoint Planner & Prefix Stability Optimizer) | Created: 2026-11-22
+// Origin: Losslessly merged from lib/agent/cachePlan.cp | 2026-12-18
 // Zero-heap-allocation multi-turn LLM Prompt-Cache breakpoint planner and prefix stability analyzer
 // modeled after Anthropic / OpenAI Prefix Caching economics (write overhead vs multi-turn read savings).
 
-/// Semantic role of a prompt segment in an LLM request.
 pub enum PromptBlockKind {
     SystemPrompt,
     ToolDefs,
@@ -12,37 +11,29 @@ pub enum PromptBlockKind {
     CurrentUser,
 }
 
-/// Metadata descriptor for a single ordered prompt block.
 pub struct PromptBlockDesc {
-    index: u16 = 0;
-    kind: PromptBlockKind = PromptBlockKind.SystemPrompt;
-    tokens: u32 = 0;
-    content_hash: u64 = 0;
-    volatile_flag: bool = false;
+    pub index: u16 = 0;
+    pub kind: PromptBlockKind = PromptBlockKind.SystemPrompt;
+    pub tokens: u32 = 0;
+    pub content_hash: u64 = 0;
+    pub volatile_flag: bool = false;
 }
 
-/// Economic and structural configuration for Prompt-Cache breakpoint planning.
 pub struct CachePlanConfig {
-    max_breakpoints: u8 = 4;
-    min_cacheable_tokens: u32 = 1024;
-    expected_future_turns: u32 = 3;
-    write_overhead_pct: u32 = 25;
-    read_discount_pct: u32 = 90;
+    pub max_breakpoints: u8 = 4;
+    pub min_cacheable_tokens: u32 = 1024;
+    pub expected_future_turns: u32 = 3;
+    pub write_overhead_pct: u32 = 25;
+    pub read_discount_pct: u32 = 90;
 }
 
-/// Planned cache breakpoint summary and net token-equivalent savings estimate.
 pub struct CachePlanResult {
-    breakpoint_count: usize = 0;
-    cached_prefix_tokens: u32 = 0;
-    estimated_net_savings_tokens: i64 = 0;
-    worth_caching: bool = false;
+    pub breakpoint_count: usize = 0;
+    pub cached_prefix_tokens: u32 = 0;
+    pub estimated_net_savings_tokens: i64 = 0;
+    pub worth_caching: bool = false;
 }
 
-/// Identifies the longest stable non-volatile prefix in `blocks`, evaluates multi-turn caching
-/// net savings against `cfg.write_overhead_pct` and `cfg.read_discount_pct`, and places up to
-/// `min(cfg.max_breakpoints, out_breakpoint_indices.len)` semantic breakpoints into
-/// `out_breakpoint_indices`.
-/// Returns `null` if `cfg.max_breakpoints == 0` or `cfg.read_discount_pct > 100`.
 pub fn planPromptCacheBreakpoints(
     blocks: []const PromptBlockDesc,
     cfg: CachePlanConfig,
@@ -60,7 +51,6 @@ pub fn planPromptCacheBreakpoints(
         };
     }
 
-    // 1. Identify longest contiguous stable prefix (stop at first volatile block or CurrentUser).
     let stable_end: usize = 0;
     let stable_tokens_u64: u64 = 0;
     while (stable_end < blocks.len) : (stable_end += 1) {
@@ -82,8 +72,6 @@ pub fn planPromptCacheBreakpoints(
         };
     }
 
-    // 2. Evaluate net token-equivalent savings:
-    //    net = (T * read_discount_pct * expected_future_turns) / 100 - (T * write_overhead_pct) / 100
     const write_extra_u: u64 = (stable_tokens * u64(cfg.write_overhead_pct)) / 100;
     const read_savings_u: u64 = (stable_tokens * u64(cfg.read_discount_pct) * u64(cfg.expected_future_turns)) / 100;
     const net_savings: i64 = i64(read_savings_u) - i64(write_extra_u);
@@ -97,8 +85,6 @@ pub fn planPromptCacheBreakpoints(
         };
     }
 
-    // 3. Place semantic breakpoints up to max_breakpoints, always reserving the last slot for
-    //    the final stable block so the entire stable prefix is cached.
     const cfg_cap: usize = usize(cfg.max_breakpoints);
     const cap: usize = if (cfg_cap < out_breakpoint_indices.len) cfg_cap else out_breakpoint_indices.len;
 
@@ -131,7 +117,6 @@ pub fn planPromptCacheBreakpoints(
         }
     }
 
-    // Always place the final breakpoint at the end of the stable prefix.
     out_breakpoint_indices[bp_count] = blocks[stable_end - 1].index;
     bp_count += 1;
 
@@ -143,8 +128,6 @@ pub fn planPromptCacheBreakpoints(
     };
 }
 
-/// Computes the exact matching prefix token count between two consecutive turns,
-/// terminating immediately at the first block whose `content_hash`, `kind`, or `tokens` diverges.
 pub fn computePrefixMatchTokens(
     prev_blocks: []const PromptBlockDesc,
     curr_blocks: []const PromptBlockDesc,

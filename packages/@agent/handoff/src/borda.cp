@@ -1,20 +1,17 @@
-// Origin: Pure-CP Stdlib (AI Multi-Agent Self-Consistency, Weighted Consensus & Quorum Arbiter) | Created: 2026-11-22
-// Pure CP zero-allocation multi-agent consensus and voting arbiter providing:
-// - Wang et al. (2023) Self-Consistency majority & confidence-weighted voting (`resolveConsensus`)
-// - Quorum threshold enforcement, tie detection, and Shannon disagreement entropy (in bits)
-// - Weighted and equal-weight Borda count ranking aggregation (`resolveBordaRanking`)
-// - Defensive guards against NaN/Inf, invalid confidence/weights/quorum, duplicate ranks & small buffers
+// Origin: Losslessly ported from `lib/agent/consensus.cp` into `@agent/handoff`
+// Pure CP zero-allocation multi-agent self-consistency consensus & Borda count ranking arbiter.
 
 /// A single agent's vote for a candidate answer.
 pub struct AgentVote {
-    answer_hash: u64 = 0,
-    answer_index: usize = 0,
-    confidence: f64 = 1.0,
-    agent_weight: f64 = 1.0,
+    pub answer_hash: u64 = 0,
+    pub answer_index: usize = 0,
+    pub confidence: f64 = 1.0,
+    pub agent_weight: f64 = 1.0,
 }
 
-/// Outcome status of multi-agent consensus resolution.
-pub enum ConsensusStatus {
+/// Outcome status of stateless multi-agent vote consensus resolution
+/// (named `VoteConsensusStatus` to avoid colliding with `ConsensusStatus` in `@agent/handoff`).
+pub enum VoteConsensusStatus {
     Reached,
     NoQuorum,
     TieUnresolved,
@@ -23,21 +20,21 @@ pub enum ConsensusStatus {
 
 /// Detailed result of `resolveConsensus`.
 pub struct ConsensusResult {
-    status: ConsensusStatus = ConsensusStatus.Empty,
-    winner_hash: u64 = 0,
-    winner_index: usize = 0,
-    winner_weight: f64 = 0.0,
-    total_weight: f64 = 0.0,
-    agreement_ratio: f64 = 0.0,
-    disagreement_entropy: f64 = 0.0,
-    unique_answers: usize = 0,
+    pub status: VoteConsensusStatus = VoteConsensusStatus.Empty,
+    pub winner_hash: u64 = 0,
+    pub winner_index: usize = 0,
+    pub winner_weight: f64 = 0.0,
+    pub total_weight: f64 = 0.0,
+    pub agreement_ratio: f64 = 0.0,
+    pub disagreement_entropy: f64 = 0.0,
+    pub unique_answers: usize = 0,
 }
 
 /// Result of Borda count ranking aggregation.
 pub struct BordaResult {
-    winner_candidate: usize = 0,
-    winner_points: f64 = 0.0,
-    is_tie: bool = false,
+    pub winner_candidate: usize = 0,
+    pub winner_points: f64 = 0.0,
+    pub is_tie: bool = false,
 }
 
 // ============================================================================
@@ -53,8 +50,6 @@ fn absF64(x: f64): f64 {
 }
 
 /// Pure-CP IEEE-754 full-precision `log2(x)` for `x > 0.0`.
-/// Reduces `x` into `[1.0, 2.0)` and evaluates `ln(m)` via the rapidly converging
-/// `atanh` series `2 * sum_{k=0}^{12} y^(2k+1) / (2k+1)` where `y = (m-1)/(m+1)`.
 fn log2F64(x: f64): f64 {
     if (x <= 0.0 || x == 1.0) {
         return 0.0;
@@ -97,8 +92,6 @@ fn log2F64(x: f64): f64 {
 /// `agent_weight * confidence` (`use_confidence_weight == true`), computes the winning
 /// agreement ratio and Shannon disagreement entropy (in bits), and enforces `quorum_ratio`
 /// and strict unique-winner tie detection.
-/// Returns `null` on invalid `quorum_ratio` (not in `[0, 1]`), invalid vote fields
-/// (`NaN`/Inf, `confidence` outside `[0, 1]`, `agent_weight <= 0`), or insufficient scratch buffers.
 pub fn resolveConsensus(
     votes: []const AgentVote,
     quorum_ratio: f64,
@@ -113,7 +106,7 @@ pub fn resolveConsensus(
 
     if (votes.len == 0) {
         return ConsensusResult{
-            status: ConsensusStatus.Empty,
+            status: VoteConsensusStatus.Empty,
             winner_hash: 0,
             winner_index: 0,
             winner_weight: 0.0,
@@ -166,7 +159,7 @@ pub fn resolveConsensus(
 
     if (total_weight <= 0.0) {
         return ConsensusResult{
-            status: ConsensusStatus.NoQuorum,
+            status: VoteConsensusStatus.NoQuorum,
             winner_hash: unique_hashes_s[0],
             winner_index: unique_first_idx_s[0],
             winner_weight: 0.0,
@@ -214,11 +207,11 @@ pub fn resolveConsensus(
     }
 
     const agreement_ratio = max_w / total_weight;
-    let status = ConsensusStatus.Reached;
+    let status = VoteConsensusStatus.Reached;
     if (top_count > 1) {
-        status = ConsensusStatus.TieUnresolved;
+        status = VoteConsensusStatus.TieUnresolved;
     } else if (agreement_ratio + 1.0e-12 < quorum_ratio) {
-        status = ConsensusStatus.NoQuorum;
+        status = VoteConsensusStatus.NoQuorum;
     }
 
     return ConsensusResult{
@@ -234,12 +227,6 @@ pub fn resolveConsensus(
 }
 
 /// Aggregates multi-agent candidate rankings via weighted or equal-weight Borda count.
-/// `rankings_flat` is a row-major `[n_voters][n_candidates]` permutation table where
-/// rank `0` receives `(n_candidates - 1) * weight` points down to `0` for last place.
-/// Pass an empty `voter_weights` slice for equal weights (`1.0` per voter).
-/// Writes per-candidate totals into `points_out[0..n_candidates]` and returns `BordaResult`,
-/// or `null` on invalid dimensions, out-of-range/duplicate candidate IDs, invalid weights,
-/// or insufficient `points_out` capacity.
 pub fn resolveBordaRanking(
     rankings_flat: []const usize,
     n_voters: usize,

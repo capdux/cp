@@ -1,4 +1,6 @@
-// Origin: Pure-CP Stdlib (AI Agent Input/Output Guardrails, Secret Scanner & Policy Engine) | Created: 2026-11-22
+// Origin: Losslessly ported from `lib/agent/guardrail.cp` into `@agent/guardrail`
+// Zero-allocation JSON payload nesting/balance guard, control-character anomaly detector,
+// and lightweight weighted pattern guardrail evaluator.
 
 fn satAddU32(a: u32, b: u32): u32 {
     if (a > 0xFFFFFFFF - b) {
@@ -74,7 +76,9 @@ fn countUpperAlnumFrom(text: string, start: usize): usize {
     return i - start;
 }
 
-fn findControlCharAnomaly(text: string): usize? {
+/// Scans `text` for NUL (`0x00`), DEL (`0x7F`), or disallowed ASCII control characters
+/// (`< 0x20` excluding TAB, LF, CR). Returns the byte offset of the first anomaly, or `null`.
+pub fn findControlCharAnomaly(text: string): usize? {
     let i: usize = 0;
     while (i < text.len) {
         const b = text[i];
@@ -149,32 +153,32 @@ pub enum GuardReason {
 
 /// Custom pattern rule evaluated by `evaluateGuardrails`.
 pub struct GuardRule {
-    id: u32,
-    pattern: string,
-    case_insensitive: bool,
-    action: GuardAction,
-    weight: u16,
+    pub id: u32,
+    pub pattern: string,
+    pub case_insensitive: bool,
+    pub action: GuardAction,
+    pub weight: u16,
 }
 
 /// Result of evaluating input/output text against built-in and custom guardrails.
 pub struct GuardVerdict {
-    action: GuardAction,
-    reason: GuardReason,
-    matched_rule_id: u32,
-    risk_score: u32,
-    match_offset: usize,
+    pub action: GuardAction,
+    pub reason: GuardReason,
+    pub matched_rule_id: u32,
+    pub risk_score: u32,
+    pub match_offset: usize,
 }
 
 /// Configuration for `evaluateGuardrails` (`0` disables `max_bytes` / `max_json_depth` / risk thresholds).
 pub struct GuardConfig {
-    max_bytes: usize,
-    max_json_depth: u16,
-    block_secret_leaks: bool,
-    warn_risk_threshold: u32,
-    block_risk_threshold: u32,
+    pub max_bytes: usize,
+    pub max_json_depth: u16,
+    pub block_secret_leaks: bool,
+    pub warn_risk_threshold: u32,
+    pub block_risk_threshold: u32,
 
     /// Returns production-safe default guardrail limits.
-    static fn default(): GuardConfig {
+    pub static fn default(): GuardConfig {
         return GuardConfig {
             max_bytes: 65536,
             max_json_depth: 32,
@@ -187,9 +191,9 @@ pub struct GuardConfig {
 
 /// Structural depth and balance report returned by `inspectJsonPayloadDepth`.
 pub struct JsonDepthReport {
-    valid_balance: bool,
-    max_depth: u16,
-    string_count: u32,
+    pub valid_balance: bool,
+    pub max_depth: u16,
+    pub string_count: u32,
 }
 
 /// Zero-allocation structural pre-check for JSON tool payloads.

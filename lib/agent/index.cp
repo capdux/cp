@@ -1,38 +1,12 @@
 // Origin: Pure-CP Stdlib (Unified AI Agent Runtime Exports for cap:agent) | Created: 2026-11-22
 
 export {
-    BudgetStatus,
-    ModelPricing,
-    BudgetLimits,
-    AgentBudget,
-    LoopAction,
-    CallSignature,
-    LoopGuard,
-    CircuitState,
-    ToolCircuitBreaker,
-    ContextStatus,
-    ContextReport,
-    ContextWindowAdvisor,
-} from "./budget.cp";
-
-export {
     TaskState,
     DagTask,
     DagEdge,
     DagSummary,
     AgentDag,
 } from "./dag.cp";
-
-export {
-    passAtK,
-    exactMatchNormalized,
-    TextF1Result,
-    tokenOverlapF1,
-    TrajectoryScore,
-    scoreToolTrajectory,
-    EvalSummary,
-    summarizeEvalRun,
-} from "./eval.cp";
 
 export {
     CHECKPOINT_MAGIC,
@@ -52,23 +26,6 @@ export {
     StreamTelemetry,
     extractJsonStringField,
 } from "./sse.cp";
-
-export {
-    ModelRoutePolicy,
-    ModelEndpoint,
-    ModelRouter,
-} from "./modelRouter.cp";
-
-export {
-    GuardAction,
-    GuardReason,
-    GuardRule,
-    GuardVerdict,
-    GuardConfig,
-    evaluateGuardrails,
-    JsonDepthReport,
-    inspectJsonPayloadDepth,
-} from "./guardrail.cp";
 
 export {
     ReqState,
@@ -114,54 +71,6 @@ export {
 } from "./beam.cp";
 
 export {
-    AgentVote,
-    ConsensusStatus,
-    ConsensusResult,
-    resolveConsensus,
-    BordaResult,
-    resolveBordaRanking,
-} from "./consensus.cp";
-
-export {
-    ApprovalState,
-    ActionRisk,
-    ApprovalRequest,
-    HitlPolicy,
-    HitlQueue,
-} from "./hitl.cp";
-
-export {
-    PathAccessMode,
-    SandboxDecision,
-    PathRule,
-    CommandPolicy,
-    checkPathSandbox,
-    checkCommandSandbox,
-    isSensitiveEnvKey,
-    filterEnvIndices,
-} from "./sandbox.cp";
-
-export {
-    NO_PARENT_SPAN,
-    AgentSpanKind,
-    AgentSpanStatus,
-    AgentSpan,
-    TraceRollup,
-    AgentTracer,
-} from "./tracer.cp";
-
-export {
-    SKILL_NO_DEP,
-    SkillStatus,
-    SkillDescriptor,
-    SkillQuery,
-    SkillMatch,
-    SkillRegistryStats,
-    skillTagHash,
-    SkillRegistry,
-} from "./skills.cp";
-
-export {
     LlmErrorClass,
     RetryDecisionKind,
     RetryDecision,
@@ -171,24 +80,6 @@ export {
     parseRetryAfterMs,
     decideLlmRetry,
 } from "./retry.cp";
-
-export {
-    ToolCacheKey,
-    computeToolCacheKey,
-    ToolSideEffectMode,
-    ToolCacheEntry,
-    ToolCacheStats,
-    ToolCallCache,
-} from "./toolCache.cp";
-
-export {
-    QuotaRejectReason,
-    TenantQuotaConfig,
-    QuotaDecision,
-    TenantQuotaStats,
-    TenantQuotaSlot,
-    LlmQuotaLimiter,
-} from "./quota.cp";
 
 export {
     ToolStreamState,
@@ -208,16 +99,6 @@ export {
 } from "./workflow.cp";
 
 export {
-    ModelRateCard,
-    UsageEvent,
-    AgentCostSummary,
-    TopSpender,
-    computeUsageCostMicroUsd,
-    computeCacheSavingsMicroUsd,
-    CostLedger,
-} from "./costLedger.cp";
-
-export {
     FailureCategory,
     ReflectionAction,
     AttemptRecord,
@@ -234,22 +115,6 @@ export {
     callsConflict,
     planToolWaves,
 } from "./toolPar.cp";
-
-export {
-    PromptBlockKind,
-    PromptBlockDesc,
-    CachePlanConfig,
-    CachePlanResult,
-    planPromptCacheBreakpoints,
-    computePrefixMatchTokens,
-} from "./cachePlan.cp";
-
-export {
-    ContextSectionRequest,
-    ContextSectionAlloc,
-    ContextBudgetSummary,
-    allocateContextBudget,
-} from "./ctxBudget.cp";
 
 export {
     AgentHealthState,
@@ -277,20 +142,6 @@ export {
 } from "./workSteal.cp";
 
 export {
-    HandoffStatus,
-    HandoffRecord,
-    HandoffRouter,
-    BlackboardWriteStatus,
-    BlackboardEntry,
-    AgentBlackboard,
-    FanOutTaskState,
-    FanOutStatus,
-    FanOutSlot,
-    FanOutSummary,
-    FanOutAggregator,
-} from "./handoff.cp";
-
-export {
     TurnRunnerConfig,
     TurnStopReason,
     TurnStepKind,
@@ -298,16 +149,6 @@ export {
     TurnOutcome,
     AgentTurnRunner,
 } from "./turnRunner.cp";
-
-export {
-    EvalGateThresholds,
-    EvalCaseResult,
-    EvalGateVerdict,
-    EvalGateReport,
-    evaluateAgentGate,
-    compareWithBaselineGate,
-    renderEvalGateSummary,
-} from "./evalGate.cp";
 
 export {
     LlmProviderWire,
@@ -319,20 +160,6 @@ export {
     parseGeminiSseData,
     LlmDeltaParser,
 } from "./llmStream.cp";
-
-export {
-    computeReplayArgsHash,
-    ReplayEntryKind,
-    ReplayMatchMode,
-    ReplayFrame,
-    ReplayCassette,
-    ReplayStats,
-    ReplayPlayer,
-    ReplayDiffKind,
-    ReplayStepDiff,
-    ReplayDiffSummary,
-    diffReplayTrajectories,
-} from "./replay.cp";
 
 export {
     RoutableToolEntry,
@@ -380,21 +207,6 @@ export {
 } from "./thoughtTree.cp";
 
 export {
-    MAX_SANDBOX_RULES,
-    MAX_RULE_ID_LEN,
-    MAX_SCOPE_PATTERN_LEN,
-    MAX_NORMALIZED_PATH_LEN,
-    CapabilityKind,
-    RiskTier,
-    PolicyAction,
-    SandboxRule,
-    SandboxRequest,
-    SandboxPolicyDecision,
-    SandboxAuditStats,
-    ToolSandboxPolicy,
-} from "./sandboxPol.cp";
-
-export {
     SUPERVISOR_MAX_CHILDREN,
     SUPERVISOR_MAX_RESTART_HISTORY,
     AgentSupervisorStrategy,
@@ -429,27 +241,6 @@ export {
 } from "./providers.cp";
 
 export {
-    AbVerdictKind,
-    AbEvalGateConfig,
-    AbArmStats,
-    AbComparisonReport,
-    computeWilsonInterval95,
-    AgentAbEvaluator,
-} from "./abEval.cp";
-
-export {
-    DURABLE_JOURNAL_MAX_STEPS,
-    DURABLE_RESULT_MAX_LEN,
-    DurableStepKind,
-    DurableStepOutcome,
-    DurableReplayAction,
-    DurableStepEntry,
-    DurableStepDecision,
-    DurableJournalStats,
-    DurableExecutionJournal,
-} from "./journal.cp";
-
-export {
     TOOL_CALL_MAX_SLOTS,
     TOOL_CALL_ID_MAX_LEN,
     TOOL_CALL_NAME_MAX_LEN,
@@ -463,94 +254,6 @@ export {
     ToolCallStreamReport,
     ToolCallAssembler,
 } from "./toolCall.cp";
-
-export {
-    COMPACTOR_MAX_MESSAGES,
-    COMPACTOR_NO_GROUP,
-    CompactMessageRole,
-    CompactionAction,
-    CompactionStatus,
-    ToolPairIssueKind,
-    CompactMessage,
-    CompactionConfig,
-    ToolPairIntegrityReport,
-    CompactionPlan,
-    validateToolPairIntegrity,
-    markOrphanToolMessages,
-    planContextCompaction,
-} from "./compactor.cp";
-
-export {
-    BUDGET_TREE_MAX_NODES,
-    BUDGET_TREE_NO_PARENT,
-    BudgetNodeState,
-    BudgetAllocationMode,
-    BudgetExceededDimension,
-    BudgetTreeStatus,
-    BudgetTreeLimits,
-    BudgetTreeNode,
-    BudgetSpawnResult,
-    BudgetSpendResult,
-    BudgetTreeStats,
-    AgentBudgetTree,
-} from "./budgetTree.cp";
-
-export {
-    TOOL_GOV_MAX_TOOLS,
-    TOOL_GOV_MAX_WINDOW_EVENTS,
-    TOOL_GOV_MAX_DEDUPE_ENTRIES,
-    TOOL_GOV_MAX_ACTIVE_LEASES,
-    TOOL_GOV_INVALID_LEASE,
-    ToolBreakerState,
-    ToolGovDecisionKind,
-    ToolReleaseStatus,
-    ToolGovPolicy,
-    ToolLeaseHandle,
-    ToolAcquireDecision,
-    ToolGovToolSnapshot,
-    ToolGovernorStats,
-    AgentToolGovernor,
-} from "./governor.cp";
-
-export {
-    EVAL_JUDGE_MAX_RUBRIC_DIMS,
-    EVAL_JUDGE_MAX_MODELS,
-    EVAL_JUDGE_DEFAULT_ELO,
-    EVAL_JUDGE_DEFAULT_K,
-    RawJudgePick,
-    PairwiseOutcome,
-    InconsistentPolicy,
-    PairwiseVerdict,
-    PairwiseSummary,
-    resolvePairwiseSwap,
-    PairwiseJudgeAggregator,
-    RubricDimSpec,
-    RubricVerdictKind,
-    RubricEvalResult,
-    RubricScorer,
-    EloModelEntry,
-    EloMatchUpdate,
-    EloRankEntry,
-    ArenaEloTable,
-} from "./evalJudge.cp";
-
-export {
-    TRACE_EVAL_MAX_EXPECTED,
-    TRACE_EVAL_MAX_FORBIDDEN,
-    TRACE_EVAL_MAX_STEPS,
-    TRACE_EVAL_BPS_DENOM,
-    traceToolHash,
-    TraceMatchMode,
-    TraceFailReason,
-    TraceToolStep,
-    TraceExpectedTool,
-    TraceContract,
-    TraceAssertionReport,
-    TraceSuiteSummary,
-    evaluateTraceContract,
-    evaluateTraceBatch,
-    TraceSuiteAccumulator,
-} from "./traceEval.cp";
 
 export {
     HTTP_LLM_READ_BUF_SIZE,

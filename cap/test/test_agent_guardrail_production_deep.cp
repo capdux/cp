@@ -10,7 +10,7 @@ import {
     evaluateGuardrails,
     JsonDepthReport,
     inspectJsonPayloadDepth,
-} from "cap:agent";
+} from "@agent/guardrail";
 
 test("1. Benign inputs, empty text, and empty ruleset are allowed cleanly", () => {
     const empty_rules: [0]GuardRule = [];

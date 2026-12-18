@@ -7,12 +7,12 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import {
     AgentVote,
-    ConsensusStatus,
+    VoteConsensusStatus,
     ConsensusResult,
     resolveConsensus,
     BordaResult,
     resolveBordaRanking,
-} from "cap:agent";
+} from "@agent/handoff";
 
 fn approxEqual(a: f64, b: f64, eps: f64): bool {
     const d = a - b;
@@ -37,7 +37,7 @@ fn testFiveWayMajorityAndUnanimousZeroEntropy()! {
     ];
 
     if (res := resolveConsensus(votes_3_2[0..], 0.5, false, h_s, w_s, idx_s)) {
-        expect_eq(res.status == ConsensusStatus.Reached, true);
+        expect_eq(res.status == VoteConsensusStatus.Reached, true);
         expect_eq(res.winner_hash, 101);
         expect_eq(res.winner_index, 0);
         expect_eq(approxEqual(res.winner_weight, 3.0, 1.0e-12), true);
@@ -59,7 +59,7 @@ fn testFiveWayMajorityAndUnanimousZeroEntropy()! {
         AgentVote{ answer_hash: 777, answer_index: 14, confidence: 0.85, agent_weight: 1.0 },
     ];
     if (res2 := resolveConsensus(votes_unanimous[0..], 0.8, true, h_s, w_s, idx_s)) {
-        expect_eq(res2.status == ConsensusStatus.Reached, true);
+        expect_eq(res2.status == VoteConsensusStatus.Reached, true);
         expect_eq(res2.winner_hash, 777);
         expect_eq(res2.winner_index, 10);
         expect_eq(res2.unique_answers, 1);
@@ -89,7 +89,7 @@ fn testHighConfidenceExpertOutweighsLowConfidenceMajority()! {
     ];
 
     if (res := resolveConsensus(votes[0..], 0.6, true, h_s, w_s, idx_s)) {
-        expect_eq(res.status == ConsensusStatus.Reached, true);
+        expect_eq(res.status == VoteConsensusStatus.Reached, true);
         expect_eq(res.winner_hash, 20);
         expect_eq(res.winner_index, 3);
         expect_eq(approxEqual(res.winner_weight, 1.9, 1.0e-12), true);
@@ -117,7 +117,7 @@ fn testQuorumFailureAndTieDetection()! {
         AgentVote{ answer_hash: 2, answer_index: 4, confidence: 1.0, agent_weight: 1.0 },
     ];
     if (res := resolveConsensus(votes_no_quorum[0..], 0.7, false, h_s, w_s, idx_s)) {
-        expect_eq(res.status == ConsensusStatus.NoQuorum, true);
+        expect_eq(res.status == VoteConsensusStatus.NoQuorum, true);
         expect_eq(res.winner_hash, 1);
         expect_eq(approxEqual(res.agreement_ratio, 0.6, 1.0e-12), true);
     } else {
@@ -132,7 +132,7 @@ fn testQuorumFailureAndTieDetection()! {
         AgentVote{ answer_hash: 22, answer_index: 3, confidence: 0.8, agent_weight: 1.0 },
     ];
     if (res_t := resolveConsensus(votes_tie[0..], 0.4, true, h_s, w_s, idx_s)) {
-        expect_eq(res_t.status == ConsensusStatus.TieUnresolved, true);
+        expect_eq(res_t.status == VoteConsensusStatus.TieUnresolved, true);
         expect_eq(approxEqual(res_t.agreement_ratio, 0.5, 1.0e-12), true);
         expect_eq(approxEqual(res_t.disagreement_entropy, 1.0, 1.0e-12), true);
     } else {
@@ -201,10 +201,10 @@ fn testDefensiveGuardsEmptyNanInvalidAndNamespace()! {
     let w_s: []f64 = w_arr[0..];
     let idx_s: []usize = idx_arr[0..];
 
-    // 1. Empty votes -> ConsensusStatus.Empty
+    // 1. Empty votes -> VoteConsensusStatus.Empty
     const empty_votes: []const AgentVote = [];
     if (re := resolveConsensus(empty_votes, 0.5, true, h_s, w_s, idx_s)) {
-        expect_eq(re.status == ConsensusStatus.Empty, true);
+        expect_eq(re.status == VoteConsensusStatus.Empty, true);
         expect_eq(re.unique_answers, 0);
     } else {
         expect_eq(true, false);
@@ -244,9 +244,9 @@ fn testDefensiveGuardsEmptyNanInvalidAndNamespace()! {
     expect_eq(resolveBordaRanking(oor_ballot[0..], 1, 3, empty_w, pts) == null, true);
     expect_eq(resolveBordaRanking(ok_ballot[0..], 1, 3, nan_w[0..], pts) == null, true);
 
-    // 6. Namespace access via `cap.agent.*`
-    if (rn := cap.agent.resolveConsensus(two_distinct[0..], 0.5, true, h_s, w_s, idx_s)) {
-        expect_eq(rn.status == cap.agent.ConsensusStatus.Reached, true);
+    // 6. Namespace access via `*`
+    if (rn := resolveConsensus(two_distinct[0..], 0.5, true, h_s, w_s, idx_s)) {
+        expect_eq(rn.status == VoteConsensusStatus.Reached, true);
         expect_eq(rn.winner_hash, 1);
     } else {
         expect_eq(true, false);

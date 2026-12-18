@@ -32,6 +32,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { TraceRollup, TraceRollupBuilder } from "./rollup.cp";
 
 pub const TEL_MAGIC: []const u8 = "TEL1";
 pub const TEL_VERSION: u8 = 1;
@@ -1807,3 +1808,38 @@ pub struct TelemetryHub {
         };
     }
 }
+
+// ============================================================================
+// 6. Lightweight TraceRollup Integration & Submodule Re-exports
+// ============================================================================
+
+/// Builds a lightweight `TraceRollup` summary directly from a slice of `SpanRecord`s
+/// (for example, `list.items` returned by `TelemetryHub.getTraceSpans`).
+pub fn buildTraceRollup(spans: []const SpanRecord): TraceRollup {
+    let builder = TraceRollupBuilder.init();
+    let i: usize = 0;
+    while (i < spans.len) : (i += 1) {
+        const sp = spans[i];
+        const is_err = sp.status != .Ok;
+        const is_llm = sp.kind == .LlmCall;
+        const is_tool = sp.kind == .ToolExec;
+        const start_i64: i64 = sp.start_ms as i64;
+        const end_i64: i64 = (sp.start_ms + sp.duration_ms) as i64;
+        builder.addSpan(
+            is_err,
+            is_llm,
+            is_tool,
+            sp.input_tokens,
+            sp.output_tokens,
+            sp.cost_micros,
+            start_i64,
+            end_i64,
+        );
+    }
+    return builder.build();
+}
+
+export {
+    TraceRollup,
+    TraceRollupBuilder,
+} from "./rollup.cp";

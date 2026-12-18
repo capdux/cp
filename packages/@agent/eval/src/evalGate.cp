@@ -1,5 +1,5 @@
-// Origin: Pure-CP Stdlib (AI Agent Automated CI Evaluation Gate & Baseline Regression Comparator) | Created: 2026-11-22
-// Pure CP zero-heap-allocation evaluation gate for production AI Agent CI pipelines:
+// @agent/eval/evalGate — Zero-Alloc Multi-Metric CI Evaluation Gate & Baseline Regression Comparator.
+// Ported losslessly from `lib/agent/evalGate.cp`:
 //   - Single-pass aggregation of pass rate, average micro-USD cost, tool error rate & exact P50/P95/max latency
 //   - Multi-dimensional SLA verdict (`PassRateBelowMin`, `LatencySlaViolated`, `CostSlaViolated`, `ToolErrorRateExceeded`)
 //   - Baseline regression detection (`compareWithBaselineGate` -> `BaselineRegression`)
@@ -66,22 +66,25 @@ fn nearestRankIndex(len: usize, pct: usize): usize {
 /// CI gate SLA thresholds for evaluating an AI Agent benchmark suite.
 /// `max_p95_latency_ms == 0` and `max_avg_cost_micro_usd == 0` disable those respective checks.
 pub struct EvalGateThresholds {
-    min_pass_rate: f64 = 0.90;
-    max_p95_latency_ms: u64 = 0;
-    max_avg_cost_micro_usd: u64 = 0;
-    max_tool_error_rate: f64 = 1.0;
-    max_pass_rate_drop: f64 = 0.02;
+    pub min_pass_rate: f64 = 0.90;
+    pub max_p95_latency_ms: u64 = 0;
+    pub max_avg_cost_micro_usd: u64 = 0;
+    pub max_tool_error_rate: f64 = 1.0;
+    pub max_pass_rate_drop: f64 = 0.02;
 }
 
 /// Single benchmark case execution result fed into `evaluateAgentGate`.
 pub struct EvalCaseResult {
-    case_id: u32 = 0;
-    passed: bool = false;
-    latency_ms: u64 = 0;
-    cost_micro_usd: u64 = 0;
-    tool_calls: u32 = 0;
-    tool_errors: u32 = 0;
+    pub case_id: u32 = 0;
+    pub passed: bool = false;
+    pub latency_ms: u64 = 0;
+    pub cost_micro_usd: u64 = 0;
+    pub tool_calls: u32 = 0;
+    pub tool_errors: u32 = 0;
 }
+
+/// Alias for `EvalCaseResult` for ergonomic CI gate input usage.
+pub const EvalGateInput = EvalCaseResult;
 
 /// Deterministic CI gate decision returned inside `EvalGateReport`.
 pub enum EvalGateVerdict {
@@ -95,25 +98,25 @@ pub enum EvalGateVerdict {
 
 /// Complete aggregated CI gate report produced by `evaluateAgentGate` or `compareWithBaselineGate`.
 pub struct EvalGateReport {
-    verdict: EvalGateVerdict = EvalGateVerdict.Passed;
-    total_cases: usize = 0;
-    passed_cases: usize = 0;
-    failed_cases: usize = 0;
-    pass_rate: f64 = 0.0;
-    baseline_pass_rate: f64 = 0.0;
-    pass_rate_delta: f64 = 0.0;
-    has_baseline: bool = false;
-    p50_latency_ms: u64 = 0;
-    p95_latency_ms: u64 = 0;
-    max_latency_ms: u64 = 0;
-    total_cost_micro_usd: u64 = 0;
-    avg_cost_micro_usd: u64 = 0;
-    total_tool_calls: u64 = 0;
-    total_tool_errors: u64 = 0;
-    tool_error_rate: f64 = 0.0;
+    pub verdict: EvalGateVerdict = EvalGateVerdict.Passed;
+    pub total_cases: usize = 0;
+    pub passed_cases: usize = 0;
+    pub failed_cases: usize = 0;
+    pub pass_rate: f64 = 0.0;
+    pub baseline_pass_rate: f64 = 0.0;
+    pub pass_rate_delta: f64 = 0.0;
+    pub has_baseline: bool = false;
+    pub p50_latency_ms: u64 = 0;
+    pub p95_latency_ms: u64 = 0;
+    pub max_latency_ms: u64 = 0;
+    pub total_cost_micro_usd: u64 = 0;
+    pub avg_cost_micro_usd: u64 = 0;
+    pub total_tool_calls: u64 = 0;
+    pub total_tool_errors: u64 = 0;
+    pub tool_error_rate: f64 = 0.0;
 
     /// Returns `true` iff the CI gate verdict is `EvalGateVerdict.Passed`.
-    fn isPassed(): bool {
+    pub fn isPassed(): bool {
         return _.verdict == EvalGateVerdict.Passed;
     }
 }

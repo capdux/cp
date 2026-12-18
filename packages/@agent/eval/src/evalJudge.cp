@@ -1,14 +1,6 @@
-// Origin: Pure-CP Stdlib (Zero-Alloc AI Agent Eval Judge: Position-Bias Pairwise Mitigation, Rubric Scorer & Arena Elo Table) | Created: 2026-11-22
-// Pure CP zero-heap-allocation automated evaluation judge & aggregator for AI Agents and LLMs:
-//   1. Position-Bias Mitigated Pairwise Judge (`resolvePairwiseSwap` & `PairwiseJudgeAggregator`):
-//      Combines forward (A vs B) and reversed (B vs A) verdicts to isolate position bias,
-//      computes `position_bias_bps`, and applies configurable inconsistency policies.
-//   2. Multi-Dimension Weighted Rubric Scorer (`RubricScorer`):
-//      Fixed-capacity weighted criteria (`weight_bps`) with mandatory `hard_gate_min_score`
-//      guardrails and hardware `@fma` score accumulation.
-//   3. Multi-Model Arena Elo Leaderboard (`ArenaEloTable`):
-//      Standard Logistic expected win-rate Elo updates with configurable K-factor, weighted
-//      verdict ingestion, and deterministic descending leaderboard ranking.
+// @agent/eval/evalJudge — Zero-Alloc AI Agent Eval Judge: Position-Bias Pairwise Mitigation,
+// Multi-Dimension Weighted Rubric Scorer with Hard-Gate Floor Veto, & Multi-Model Arena Elo Table.
+// Ported losslessly from `lib/agent/evalJudge.cp`.
 
 const std = @import("std");
 
@@ -53,24 +45,24 @@ pub enum InconsistentPolicy {
 
 /// Resolved verdict from a swapped `(A vs B)` + `(B vs A)` judge pair.
 pub struct PairwiseVerdict {
-    outcome: PairwiseOutcome = PairwiseOutcome.consistent_tie;
-    score_a: f64 = 0.5;
-    score_b: f64 = 0.5;
-    effective_weight: f64 = 1.0;
-    first_slot_bias: bool = false;
-    second_slot_bias: bool = false;
+    pub outcome: PairwiseOutcome = PairwiseOutcome.consistent_tie;
+    pub score_a: f64 = 0.5;
+    pub score_b: f64 = 0.5;
+    pub effective_weight: f64 = 1.0;
+    pub first_slot_bias: bool = false;
+    pub second_slot_bias: bool = false;
 }
 
 /// Aggregate pairwise evaluation statistics including position-bias rate in basis points.
 pub struct PairwiseSummary {
-    total_pairs: u64 = 0;
-    consistent_a_wins: u64 = 0;
-    consistent_b_wins: u64 = 0;
-    consistent_ties: u64 = 0;
-    inconsistent_count: u64 = 0;
-    first_slot_bias_count: u64 = 0;
-    second_slot_bias_count: u64 = 0;
-    position_bias_bps: u32 = 0;
+    pub total_pairs: u64 = 0;
+    pub consistent_a_wins: u64 = 0;
+    pub consistent_b_wins: u64 = 0;
+    pub consistent_ties: u64 = 0;
+    pub inconsistent_count: u64 = 0;
+    pub first_slot_bias_count: u64 = 0;
+    pub second_slot_bias_count: u64 = 0;
+    pub position_bias_bps: u32 = 0;
 }
 
 /// Resolves forward `(A vs B)` and reverse `(B vs A)` judge picks into a position-bias
@@ -133,23 +125,23 @@ pub fn resolvePairwiseSwap(
 
 /// Stateful aggregator tracking pairwise swap consistency and position-bias rate (`position_bias_bps`).
 pub struct PairwiseJudgeAggregator {
-    policy: InconsistentPolicy = InconsistentPolicy.downweight_tie;
-    total_pairs: u64 = 0;
-    consistent_a_wins: u64 = 0;
-    consistent_b_wins: u64 = 0;
-    consistent_ties: u64 = 0;
-    inconsistent_count: u64 = 0;
-    first_slot_bias_count: u64 = 0;
-    second_slot_bias_count: u64 = 0;
+    pub policy: InconsistentPolicy = InconsistentPolicy.downweight_tie;
+    pub total_pairs: u64 = 0;
+    pub consistent_a_wins: u64 = 0;
+    pub consistent_b_wins: u64 = 0;
+    pub consistent_ties: u64 = 0;
+    pub inconsistent_count: u64 = 0;
+    pub first_slot_bias_count: u64 = 0;
+    pub second_slot_bias_count: u64 = 0;
 
-    static fn init(policy: InconsistentPolicy): PairwiseJudgeAggregator {
+    pub static fn init(policy: InconsistentPolicy): PairwiseJudgeAggregator {
         return PairwiseJudgeAggregator {
             policy: policy,
         };
     }
 
     /// Records a forward `(A vs B)` and reverse `(B vs A)` judge pair and returns its resolved verdict.
-    fn recordSwap(*_, forward_ab: RawJudgePick, reverse_ba: RawJudgePick): PairwiseVerdict {
+    pub fn recordSwap(*_, forward_ab: RawJudgePick, reverse_ba: RawJudgePick): PairwiseVerdict {
         const verdict = resolvePairwiseSwap(forward_ab, reverse_ba, _.policy);
         _.total_pairs += 1;
         if (verdict.outcome == PairwiseOutcome.consistent_a_win) {
@@ -171,7 +163,7 @@ pub struct PairwiseJudgeAggregator {
     }
 
     /// Returns aggregate summary including `position_bias_bps` (`0..=10000`).
-    fn summary(): PairwiseSummary {
+    pub fn summary(): PairwiseSummary {
         const bias_bps: u32 = if (_.total_pairs == 0) {
             0
         } else {
@@ -190,7 +182,7 @@ pub struct PairwiseJudgeAggregator {
     }
 
     /// Resets all counters while keeping the configured inconsistency policy.
-    fn reset(*_) {
+    pub fn reset(*_) {
         _.total_pairs = 0;
         _.consistent_a_wins = 0;
         _.consistent_b_wins = 0;
@@ -207,15 +199,15 @@ pub struct PairwiseJudgeAggregator {
 
 /// Specification for a single weighted rubric dimension.
 pub struct RubricDimSpec {
-    dim_id: u32 = 0;
-    weight_bps: u32 = 0;
-    min_score: f64 = 0.0;
-    max_score: f64 = 1.0;
-    has_hard_gate: bool = false;
-    hard_gate_min_score: f64 = 0.0;
+    pub dim_id: u32 = 0;
+    pub weight_bps: u32 = 0;
+    pub min_score: f64 = 0.0;
+    pub max_score: f64 = 1.0;
+    pub has_hard_gate: bool = false;
+    pub hard_gate_min_score: f64 = 0.0;
 
     /// Validates non-zero weight, finite strictly increasing score bounds, and hard-gate range.
-    fn isValid(): bool {
+    pub fn isValid(): bool {
         if (_.weight_bps == 0) {
             return false;
         }
@@ -244,23 +236,23 @@ pub enum RubricVerdictKind {
 
 /// Detailed result of evaluating a candidate response against a multi-dimension rubric.
 pub struct RubricEvalResult {
-    verdict: RubricVerdictKind = RubricVerdictKind.invalid_input;
-    weighted_score: f64 = 0.0;
-    total_weight_bps: u64 = 0;
-    failed_hard_gate_count: usize = 0;
-    first_failed_dim_id: u32 = 0;
-    passed_all_hard_gates: bool = false;
+    pub verdict: RubricVerdictKind = RubricVerdictKind.invalid_input;
+    pub weighted_score: f64 = 0.0;
+    pub total_weight_bps: u64 = 0;
+    pub failed_hard_gate_count: usize = 0;
+    pub first_failed_dim_id: u32 = 0;
+    pub passed_all_hard_gates: bool = false;
 }
 
 /// Fixed-capacity weighted multi-dimension rubric scorer (`EVAL_JUDGE_MAX_RUBRIC_DIMS = 16`).
 pub struct RubricScorer {
-    dims: [EVAL_JUDGE_MAX_RUBRIC_DIMS]RubricDimSpec = [RubricDimSpec {}; EVAL_JUDGE_MAX_RUBRIC_DIMS];
-    dim_count: usize = 0;
-    total_weight_bps: u64 = 0;
-    pass_threshold: f64 = 0.7;
+    pub dims: [EVAL_JUDGE_MAX_RUBRIC_DIMS]RubricDimSpec = [RubricDimSpec {}; EVAL_JUDGE_MAX_RUBRIC_DIMS];
+    pub dim_count: usize = 0;
+    pub total_weight_bps: u64 = 0;
+    pub pass_threshold: f64 = 0.7;
 
     /// Creates a rubric scorer with normalized `pass_threshold ∈ [0.0, 1.0]`.
-    static fn init(pass_threshold: f64): RubricScorer? {
+    pub static fn init(pass_threshold: f64): RubricScorer? {
         if (!isFiniteF64(pass_threshold) || pass_threshold < 0.0 || pass_threshold > 1.0) {
             return null;
         }
@@ -270,7 +262,7 @@ pub struct RubricScorer {
     }
 
     /// Registers a validated rubric dimension. Rejects invalid specs, duplicate `dim_id`, or full table.
-    fn addDimension(*_, spec: RubricDimSpec): bool {
+    pub fn addDimension(*_, spec: RubricDimSpec): bool {
         if (!spec.isValid() || _.dim_count >= EVAL_JUDGE_MAX_RUBRIC_DIMS) {
             return false;
         }
@@ -286,17 +278,17 @@ pub struct RubricScorer {
         return true;
     }
 
-    fn dimCount(): usize {
+    pub fn dimCount(): usize {
         return _.dim_count;
     }
 
-    fn totalWeightBps(): u64 {
+    pub fn totalWeightBps(): u64 {
         return _.total_weight_bps;
     }
 
     /// Evaluates per-dimension raw scores (matching registration order) against weights and hard gates.
     /// Any NaN/Inf/out-of-bounds score or length mismatch returns `RubricVerdictKind.invalid_input`.
-    fn evaluate(scores: []const f64): RubricEvalResult {
+    pub fn evaluate(scores: []const f64): RubricEvalResult {
         if (_.dim_count == 0 || _.total_weight_bps == 0 || scores.len != _.dim_count) {
             return RubricEvalResult {};
         }
@@ -351,34 +343,34 @@ pub struct RubricScorer {
 
 /// Rating and match record for a single candidate Agent/model in `ArenaEloTable`.
 pub struct EloModelEntry {
-    model_id: u32 = 0;
-    elo: f64 = EVAL_JUDGE_DEFAULT_ELO;
-    wins: u64 = 0;
-    losses: u64 = 0;
-    ties: u64 = 0;
-    matches: u64 = 0;
-    occupied: bool = false;
+    pub model_id: u32 = 0;
+    pub elo: f64 = EVAL_JUDGE_DEFAULT_ELO;
+    pub wins: u64 = 0;
+    pub losses: u64 = 0;
+    pub ties: u64 = 0;
+    pub matches: u64 = 0;
+    pub occupied: bool = false;
 }
 
 /// Delta report returned after recording a pairwise match in `ArenaEloTable`.
 pub struct EloMatchUpdate {
-    applied: bool = false;
-    expected_a: f64 = 0.5;
-    delta_a: f64 = 0.0;
-    delta_b: f64 = 0.0;
-    new_elo_a: f64 = 0.0;
-    new_elo_b: f64 = 0.0;
+    pub applied: bool = false;
+    pub expected_a: f64 = 0.5;
+    pub delta_a: f64 = 0.0;
+    pub delta_b: f64 = 0.0;
+    pub new_elo_a: f64 = 0.0;
+    pub new_elo_b: f64 = 0.0;
 }
 
 /// Ranked leaderboard row produced by `ArenaEloTable.leaderboard`.
 pub struct EloRankEntry {
-    rank: usize = 0;
-    model_id: u32 = 0;
-    elo: f64 = 0.0;
-    wins: u64 = 0;
-    losses: u64 = 0;
-    ties: u64 = 0;
-    matches: u64 = 0;
+    pub rank: usize = 0;
+    pub model_id: u32 = 0;
+    pub elo: f64 = 0.0;
+    pub wins: u64 = 0;
+    pub losses: u64 = 0;
+    pub ties: u64 = 0;
+    pub matches: u64 = 0;
 }
 
 fn isHigherRanked(a: EloModelEntry, b: EloModelEntry): bool {
@@ -399,13 +391,13 @@ fn isHigherRanked(a: EloModelEntry, b: EloModelEntry): bool {
 
 /// Zero-heap-allocation multi-model Elo rating table (`EVAL_JUDGE_MAX_MODELS = 32`).
 pub struct ArenaEloTable {
-    models: [EVAL_JUDGE_MAX_MODELS]EloModelEntry = [EloModelEntry {}; EVAL_JUDGE_MAX_MODELS];
-    model_count: usize = 0;
-    k_factor: f64 = EVAL_JUDGE_DEFAULT_K;
-    initial_elo: f64 = EVAL_JUDGE_DEFAULT_ELO;
+    pub models: [EVAL_JUDGE_MAX_MODELS]EloModelEntry = [EloModelEntry {}; EVAL_JUDGE_MAX_MODELS];
+    pub model_count: usize = 0;
+    pub k_factor: f64 = EVAL_JUDGE_DEFAULT_K;
+    pub initial_elo: f64 = EVAL_JUDGE_DEFAULT_ELO;
 
     /// Initializes an Arena Elo table with validated `k_factor ∈ (0.0, 256.0]` and `initial_elo >= 0.0`.
-    static fn init(k_factor: f64, initial_elo: f64): ArenaEloTable? {
+    pub static fn init(k_factor: f64, initial_elo: f64): ArenaEloTable? {
         if (!isFiniteF64(k_factor) || k_factor <= 0.0 || k_factor > 256.0) {
             return null;
         }
@@ -419,7 +411,7 @@ pub struct ArenaEloTable {
     }
 
     /// Returns default Arena Elo table (`k_factor = 32.0, initial_elo = 1500.0`).
-    static fn defaults(): ArenaEloTable {
+    pub static fn defaults(): ArenaEloTable {
         return ArenaEloTable {};
     }
 
@@ -435,7 +427,7 @@ pub struct ArenaEloTable {
 
     /// Registers a new candidate model ID at `initial_elo`.
     /// Returns `false` if already registered or table is full (`EVAL_JUDGE_MAX_MODELS`).
-    fn registerModel(*_, model_id: u32): bool {
+    pub fn registerModel(*_, model_id: u32): bool {
         if (_.model_count >= EVAL_JUDGE_MAX_MODELS) {
             return false;
         }
@@ -451,11 +443,11 @@ pub struct ArenaEloTable {
         return true;
     }
 
-    fn modelCount(): usize {
+    pub fn modelCount(): usize {
         return _.model_count;
     }
 
-    fn getModel(model_id: u32): EloModelEntry? {
+    pub fn getModel(model_id: u32): EloModelEntry? {
         if (idx := _.findSlot(model_id)) {
             return _.models[idx];
         }
@@ -463,7 +455,7 @@ pub struct ArenaEloTable {
     }
 
     /// Computes standard Logistic expected win probability for rating `elo_a` vs `elo_b`.
-    static fn expectedScore(elo_a: f64, elo_b: f64): f64 {
+    pub static fn expectedScore(elo_a: f64, elo_b: f64): f64 {
         const exp_val: f64 = (elo_b - elo_a) / 400.0;
         return 1.0 / (1.0 + std.math.pow(f64, 10.0, exp_val));
     }
@@ -471,7 +463,7 @@ pub struct ArenaEloTable {
     /// Applies a single weighted match update between `model_a` and `model_b`.
     /// Rejects unregistered models, self-matches, non-finite/out-of-range `score_a ∉ [0, 1]`,
     /// or negative/non-finite `weight`. A zero `weight` safely returns `applied = false`.
-    fn recordMatch(*_, model_a: u32, model_b: u32, score_a: f64, weight: f64): EloMatchUpdate {
+    pub fn recordMatch(*_, model_a: u32, model_b: u32, score_a: f64, weight: f64): EloMatchUpdate {
         if (model_a == model_b) {
             return EloMatchUpdate {};
         }
@@ -519,13 +511,13 @@ pub struct ArenaEloTable {
     }
 
     /// Convenience helper feeding a position-bias mitigated `PairwiseVerdict` directly into Elo.
-    fn recordPairwiseVerdict(*_, model_a: u32, model_b: u32, verdict: PairwiseVerdict): EloMatchUpdate {
+    pub fn recordPairwiseVerdict(*_, model_a: u32, model_b: u32, verdict: PairwiseVerdict): EloMatchUpdate {
         return _.recordMatch(model_a, model_b, verdict.score_a, verdict.effective_weight);
     }
 
     /// Outputs deterministic descending Elo leaderboard into `out_ranks` (zero heap allocation)
     /// and returns the number of rank entries written.
-    fn leaderboard(out_ranks: *[]EloRankEntry): usize {
+    pub fn leaderboard(out_ranks: *[]EloRankEntry): usize {
         const n: usize = _.model_count;
         if (n == 0 || out_ranks.len == 0) {
             return 0;

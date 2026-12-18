@@ -1,8 +1,8 @@
-// Origin: Pure-CP Stdlib (AI-Native Zero-Alloc Paired A/B Eval & Statistical Significance Gate) | Created: 2026-11-22
-// Pure CP zero-heap-allocation Paired A/B Evaluation & Statistical Significance Release Gate for AI Agents:
+// @agent/eval/abEval — Zero-Alloc Paired A/B Evaluation & Statistical Significance Release Gate.
+// Ported losslessly from `lib/agent/abEval.cp`:
 //   - Streaming O(1)-memory Welford online mean & unbiased variance for Arm A (baseline) and Arm B (candidate)
 //   - Two-sample Welch t-statistic with deterministic zero-variance degeneration handling
-//   - Exact Wilson Score 95% confidence interval (`computeWilsonInterval95`) clamped to `[0.0, 1.0]`
+//   - Exact Wilson Score 95% confidence interval (`computeWilsonInterval95` & `WilsonInterval`) clamped to `[0.0, 1.0]`
 //   - Latency & micro-USD cost regression guardrails in basis points (`bps`, 100 bps = 1%)
 //   - Strict NaN/Inf rejection on ingestion & deterministic 5-way release verdict (`AbVerdictKind`)
 
@@ -58,6 +58,22 @@ fn computeDeltaBps(base_mean: f64, cand_mean: f64): i64 {
 // 1. Public Enums, Configuration & Report Models
 // ============================================================================
 
+/// Structured representation of a two-sided Wilson confidence interval `[lo, hi]`.
+pub struct WilsonInterval {
+    pub lo: f64 = 0.0;
+    pub hi: f64 = 0.0;
+
+    /// Computes the exact two-sided 95% Wilson Score confidence interval for
+    /// `passes` successes out of `total` trials, clamped to `[0.0, 1.0]`.
+    pub static fn compute95(passes: u64, total: u64): WilsonInterval {
+        const ci = computeWilsonInterval95(passes, total);
+        return WilsonInterval {
+            lo: ci[0],
+            hi: ci[1],
+        };
+    }
+}
+
 /// Deterministic release gate decision for a paired A/B AI Agent evaluation.
 pub enum AbVerdictKind {
     inconclusive_low_samples,
@@ -69,16 +85,16 @@ pub enum AbVerdictKind {
 
 /// Statistical significance and latency/cost regression thresholds for `AgentAbEvaluator.evaluate`.
 pub struct AbEvalGateConfig {
-    min_paired_samples: usize = 20;
-    min_score_lift_f64: f64 = 0.02;
-    z_threshold_f64: f64 = 1.96;
-    max_latency_regression_bps: u16 = 1500;
-    max_cost_regression_bps: u16 = 1500;
+    pub min_paired_samples: usize = 20;
+    pub min_score_lift_f64: f64 = 0.02;
+    pub z_threshold_f64: f64 = 1.96;
+    pub max_latency_regression_bps: u16 = 1500;
+    pub max_cost_regression_bps: u16 = 1500;
 
     /// Returns production-default 95% confidence gate thresholds
     /// (`min_paired_samples = 20`, `min_score_lift_f64 = 0.02`, `z_threshold_f64 = 1.96`,
     /// `max_latency_regression_bps = 1500`, `max_cost_regression_bps = 1500`).
-    static fn defaults(): AbEvalGateConfig {
+    pub static fn defaults(): AbEvalGateConfig {
         return AbEvalGateConfig{};
     }
 
@@ -86,7 +102,7 @@ pub struct AbEvalGateConfig {
     /// - `min_paired_samples >= 2` (required for unbiased sample variance)
     /// - `min_score_lift_f64` is finite and `>= 0.0`
     /// - `z_threshold_f64` is finite and `> 0.0`
-    fn isValid(): bool {
+    pub fn isValid(): bool {
         if (_.min_paired_samples < 2) return false;
         if (!isFiniteF64(_.min_score_lift_f64) || _.min_score_lift_f64 < 0.0) return false;
         if (!isFiniteF64(_.z_threshold_f64) || _.z_threshold_f64 <= 0.0) return false;
@@ -96,29 +112,29 @@ pub struct AbEvalGateConfig {
 
 /// Aggregated statistics for a single evaluation arm (Arm A baseline or Arm B candidate).
 pub struct AbArmStats {
-    count: u64 = 0;
-    passes: u64 = 0;
-    mean_score: f64 = 0.0;
-    variance_score: f64 = 0.0;
-    wilson_lo_95: f64 = 0.0;
-    wilson_hi_95: f64 = 0.0;
-    mean_latency_ms: f64 = 0.0;
-    mean_cost_micro_usd: f64 = 0.0;
+    pub count: u64 = 0;
+    pub passes: u64 = 0;
+    pub mean_score: f64 = 0.0;
+    pub variance_score: f64 = 0.0;
+    pub wilson_lo_95: f64 = 0.0;
+    pub wilson_hi_95: f64 = 0.0;
+    pub mean_latency_ms: f64 = 0.0;
+    pub mean_cost_micro_usd: f64 = 0.0;
 }
 
 /// Complete paired A/B comparison report produced by `AgentAbEvaluator.evaluate`.
 pub struct AbComparisonReport {
-    paired_samples: u64 = 0;
-    b_wins: u64 = 0;
-    a_wins: u64 = 0;
-    ties: u64 = 0;
-    score_delta_mean: f64 = 0.0;
-    welch_t_stat: f64 = 0.0;
-    latency_delta_bps: i64 = 0;
-    cost_delta_bps: i64 = 0;
-    arm_a: AbArmStats = AbArmStats{};
-    arm_b: AbArmStats = AbArmStats{};
-    verdict: AbVerdictKind = AbVerdictKind.inconclusive_low_samples;
+    pub paired_samples: u64 = 0;
+    pub b_wins: u64 = 0;
+    pub a_wins: u64 = 0;
+    pub ties: u64 = 0;
+    pub score_delta_mean: f64 = 0.0;
+    pub welch_t_stat: f64 = 0.0;
+    pub latency_delta_bps: i64 = 0;
+    pub cost_delta_bps: i64 = 0;
+    pub arm_a: AbArmStats = AbArmStats{};
+    pub arm_b: AbArmStats = AbArmStats{};
+    pub verdict: AbVerdictKind = AbVerdictKind.inconclusive_low_samples;
 }
 
 // ============================================================================
@@ -160,30 +176,30 @@ pub fn computeWilsonInterval95(passes: u64, total: u64): [2]f64 {
 /// O(1)-memory streaming paired A/B evaluator using Welford's online algorithm.
 /// Supports millions of paired samples with zero dynamic heap allocation.
 pub struct AgentAbEvaluator {
-    paired_samples: u64 = 0;
-    b_wins: u64 = 0;
-    a_wins: u64 = 0;
-    ties: u64 = 0;
+    pub paired_samples: u64 = 0;
+    pub b_wins: u64 = 0;
+    pub a_wins: u64 = 0;
+    pub ties: u64 = 0;
 
-    passes_a: u64 = 0;
-    score_mean_a: f64 = 0.0;
-    score_m2_a: f64 = 0.0;
-    latency_mean_a: f64 = 0.0;
-    cost_mean_a: f64 = 0.0;
+    pub passes_a: u64 = 0;
+    pub score_mean_a: f64 = 0.0;
+    pub score_m2_a: f64 = 0.0;
+    pub latency_mean_a: f64 = 0.0;
+    pub cost_mean_a: f64 = 0.0;
 
-    passes_b: u64 = 0;
-    score_mean_b: f64 = 0.0;
-    score_m2_b: f64 = 0.0;
-    latency_mean_b: f64 = 0.0;
-    cost_mean_b: f64 = 0.0;
+    pub passes_b: u64 = 0;
+    pub score_mean_b: f64 = 0.0;
+    pub score_m2_b: f64 = 0.0;
+    pub latency_mean_b: f64 = 0.0;
+    pub cost_mean_b: f64 = 0.0;
 
     /// Creates a fresh zero-initialized `AgentAbEvaluator`.
-    static fn init(): AgentAbEvaluator {
+    pub static fn init(): AgentAbEvaluator {
         return AgentAbEvaluator{};
     }
 
     /// Resets all accumulated paired statistics back to zero.
-    fn reset(*_) {
+    pub fn reset(*_) {
         _.paired_samples = 0;
         _.b_wins = 0;
         _.a_wins = 0;
@@ -204,7 +220,7 @@ pub struct AgentAbEvaluator {
 
     /// Records a single paired evaluation observation for baseline Arm A and candidate Arm B.
     /// Rejects `NaN` or `Inf` scores without mutating state and returns `false`.
-    fn record_pair(
+    pub fn record_pair(
         *_,
         score_a: f64,
         pass_a: bool,
@@ -265,7 +281,7 @@ pub struct AgentAbEvaluator {
     /// Evaluates accumulated paired samples against `cfg` and returns a complete
     /// `AbComparisonReport` with Welch's t-statistic, Wilson 95% CIs, latency/cost
     /// regression basis points, and deterministic `AbVerdictKind`.
-    fn evaluate(cfg: AbEvalGateConfig): AbComparisonReport {
+    pub fn evaluate(cfg: AbEvalGateConfig): AbComparisonReport {
         const n: u64 = _.paired_samples;
 
         let var_a: f64 = 0.0;

@@ -3406,3 +3406,9 @@ pub struct ToolCacheEngine {
         };
     }
 }
+
+export {
+    ToolSideEffectMode,
+    isSideEffectCacheable,
+} from "./sideEffect.cp";
+

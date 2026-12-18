@@ -1,18 +1,9 @@
-// Origin: Pure-CP Stdlib (AI Agent Eval: Pass@k, Token-F1, Tool Trajectory & Latency Percentiles) | Created: 2026-11-22
+// @agent/eval/textMetrics — Zero-allocation normalized Exact-Match, SQuAD-style
+// multiset Token-Overlap F1, and Tool-Call Trajectory LCS/Set scoring.
+// Ported losslessly from `lib/agent/eval.cp`.
 
 const FNV1A_OFFSET_BASIS: u64 = 0xCBF29CE484222325;
 const FNV1A_PRIME: u64 = 0x00000100000001B3;
-
-fn isNaN(x: f64): bool {
-    return x != x;
-}
-
-fn satAddU64(a: u64, b: u64): u64 {
-    if (a > 0xFFFFFFFFFFFFFFFF - b) {
-        return 0xFFFFFFFFFFFFFFFF;
-    }
-    return a + b;
-}
 
 fn isTokenByte(b: u8): bool {
     if (b >= 0x80) {
@@ -77,46 +68,6 @@ fn heapSortU64(arr: *[]u64, len: usize) {
     }
 }
 
-fn siftDownF64(arr: *[]f64, start: usize, end: usize) {
-    let root: usize = start;
-    while (root * 2 + 1 < end) {
-        const left = root * 2 + 1;
-        let swap_idx = root;
-        if (arr[swap_idx] < arr[left]) {
-            swap_idx = left;
-        }
-        if (left + 1 < end && arr[swap_idx] < arr[left + 1]) {
-            swap_idx = left + 1;
-        }
-        if (swap_idx == root) {
-            return;
-        }
-        const tmp = arr[root];
-        arr[root] = arr[swap_idx];
-        arr[swap_idx] = tmp;
-        root = swap_idx;
-    }
-}
-
-fn heapSortF64(arr: *[]f64, len: usize) {
-    if (len < 2) {
-        return;
-    }
-    let start: usize = len / 2;
-    while (start > 0) {
-        start -= 1;
-        siftDownF64(arr, start, len);
-    }
-    let end: usize = len;
-    while (end > 1) {
-        end -= 1;
-        const tmp = arr[end];
-        arr[end] = arr[0];
-        arr[0] = tmp;
-        siftDownF64(arr, 0, end);
-    }
-}
-
 fn tokenizeHashes(text: string, out_hashes: *[]u64): usize? {
     let count: usize = 0;
     let i: usize = 0;
@@ -142,39 +93,6 @@ fn tokenizeHashes(text: string, out_hashes: *[]u64): usize? {
     }
 
     return count;
-}
-
-/// Unbiased HumanEval Pass@k estimator: `1 - C(n - c, k) / C(n, k)`.
-/// Uses overflow-free multiplicative ratios over `i in 0..k`.
-/// Returns `null` if `k == 0`, `n < k`, or `c > n`.
-pub fn passAtK(n: usize, c: usize, k: usize): f64? {
-    if (k == 0 || n < k || c > n) {
-        return null;
-    }
-    if (c == 0) {
-        return 0.0;
-    }
-    if (n - c < k) {
-        return 1.0;
-    }
-
-    let prod: f64 = 1.0;
-    let i: usize = 0;
-    while (i < k) {
-        const num = (n - c - i) as f64;
-        const den = (n - i) as f64;
-        prod *= num / den;
-        i += 1;
-    }
-
-    const res = 1.0 - prod;
-    if (res < 0.0) {
-        return 0.0;
-    }
-    if (res > 1.0) {
-        return 1.0;
-    }
-    return res;
 }
 
 /// Zero-allocation normalized exact-match comparator (ASCII case-insensitive,
@@ -218,9 +136,9 @@ pub fn exactMatchNormalized(pred: string, gold: string): bool {
 
 /// Token-level precision, recall, and F1 score returned by `tokenOverlapF1`.
 pub struct TextF1Result {
-    precision: f64,
-    recall: f64,
-    f1: f64,
+    pub precision: f64,
+    pub recall: f64,
+    pub f1: f64,
 }
 
 /// Zero-allocation multiset token-overlap F1 (SQuAD semantics: ASCII case-insensitive,
@@ -290,11 +208,11 @@ pub fn tokenOverlapF1(
 
 /// Tool-use trajectory evaluation metrics returned by `scoreToolTrajectory`.
 pub struct TrajectoryScore {
-    exact_order_match: bool,
-    order_lcs_ratio: f64,
-    set_precision: f64,
-    set_recall: f64,
-    set_f1: f64,
+    pub exact_order_match: bool,
+    pub order_lcs_ratio: f64,
+    pub set_precision: f64,
+    pub set_recall: f64,
+    pub set_f1: f64,
 }
 
 /// Evaluates an agent's actual tool-call ID sequence against an expected sequence:
@@ -440,106 +358,5 @@ pub fn scoreToolTrajectory(
         set_precision: set_precision,
         set_recall: set_recall,
         set_f1: set_f1,
-    };
-}
-
-/// Aggregate benchmark summary returned by `summarizeEvalRun`.
-pub struct EvalSummary {
-    total_cases: usize,
-    passed_cases: usize,
-    pass_rate: f64,
-    mean_score: f64,
-    p50_ms: f64,
-    p95_ms: f64,
-    p99_ms: f64,
-    total_cost_micro_usd: u64,
-}
-
-fn percentileLinear(sorted: []const f64, len: usize, q: f64): f64 {
-    if (len == 1) {
-        return sorted[0];
-    }
-    const pos = q * ((len - 1) as f64);
-    const lo = pos as usize;
-    const hi = if (lo + 1 < len) (lo + 1) else lo;
-    const frac = pos - (lo as f64);
-    return sorted[lo] + (sorted[hi] - sorted[lo]) * frac;
-}
-
-/// Summarizes an evaluation run with pass rate, mean score, linear-interpolated P50/P95/P99 latencies,
-/// and saturating total micro-USD cost.
-/// - `passed`: if `passed.len == scores.len`, uses `passed[i] != 0`; if `passed.len == 0`, falls back to `scores[i] >= pass_threshold`.
-/// - `costs_micro_usd`: may be empty (`len == 0`) or match `scores.len`.
-/// Returns `null` on empty `scores`, length mismatch, insufficient `lat_scratch`, `NaN` values, or negative latencies.
-pub fn summarizeEvalRun(
-    scores: []const f64,
-    passed: []const u8,
-    latencies_ms: []const f64,
-    costs_micro_usd: []const u64,
-    pass_threshold: f64,
-    lat_scratch: *[]f64,
-): EvalSummary? {
-    const n = scores.len;
-    if (n == 0) {
-        return null;
-    }
-    if (latencies_ms.len != n) {
-        return null;
-    }
-    if (passed.len != 0 && passed.len != n) {
-        return null;
-    }
-    if (costs_micro_usd.len != 0 && costs_micro_usd.len != n) {
-        return null;
-    }
-    if (lat_scratch.len < n) {
-        return null;
-    }
-    if (isNaN(pass_threshold)) {
-        return null;
-    }
-
-    let score_sum: f64 = 0.0;
-    let passed_cases: usize = 0;
-    let total_cost: u64 = 0;
-
-    let i: usize = 0;
-    while (i < n) {
-        const sc = scores[i];
-        const lat = latencies_ms[i];
-        if (isNaN(sc) || isNaN(lat) || lat < 0.0) {
-            return null;
-        }
-        score_sum += sc;
-        lat_scratch[i] = lat;
-
-        if (passed.len == n) {
-            if (passed[i] != 0) {
-                passed_cases += 1;
-            }
-        } else {
-            if (sc >= pass_threshold) {
-                passed_cases += 1;
-            }
-        }
-
-        if (costs_micro_usd.len == n) {
-            total_cost = satAddU64(total_cost, costs_micro_usd[i]);
-        }
-        i += 1;
-    }
-
-    heapSortF64(lat_scratch, n);
-
-    const sorted_view: []const f64 = lat_scratch[0..n];
-    return EvalSummary {
-        total_cases: n,
-        passed_cases: passed_cases,
-        pass_rate: (passed_cases as f64) / (n as f64),
-        mean_score: score_sum / (n as f64),
-        p50_ms: percentileLinear(sorted_view, n, 0.50),
-        p95_ms: percentileLinear(sorted_view, n, 0.95),
-        p99_ms: percentileLinear(sorted_view, n, 0.99),
-        total_cost_micro_usd: total_cost,
     };
 }

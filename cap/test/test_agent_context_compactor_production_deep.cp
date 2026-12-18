@@ -23,7 +23,7 @@ import {
     validateToolPairIntegrity,
     markOrphanToolMessages,
     planContextCompaction,
-} from "cap:agent";
+} from "@agent/contextRouter";
 
 // ============================================================================
 // Test 1: Within-Budget Fast Path & Empty Slice Boundary
@@ -301,7 +301,7 @@ fn testCapacityCapAndNamespaceAccess()! {
         };
     }
 
-    const plan = cap.agent.planContextCompaction(big[0..], CompactionConfig{
+    const plan = planContextCompaction(big[0..], CompactionConfig{
         max_tokens: 4000,
         target_tokens: 3000,
         summary_reserve_tokens: 200,

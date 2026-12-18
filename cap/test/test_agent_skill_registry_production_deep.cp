@@ -15,7 +15,7 @@ import {
     SkillRegistryStats,
     skillTagHash,
     SkillRegistry,
-} from "cap:agent";
+} from "@agent/skillSandbox";
 
 fn testRegistrationDedupLifecycleAndLookup()! {
     let slots_arr: [3]SkillDescriptor = undefined;
@@ -183,11 +183,11 @@ fn testCycleSelfCycleAndMissingDependencyRejection()! {
 }
 
 fn testConcurrencyQuotaAcquireReleaseAndNamespace()! {
-    let slots_arr: [4]cap.agent.SkillDescriptor = undefined;
-    let slots: []cap.agent.SkillDescriptor = slots_arr[0..];
-    let reg = cap.agent.SkillRegistry.init(slots);
+    let slots_arr: [4]SkillDescriptor = undefined;
+    let slots: []SkillDescriptor = slots_arr[0..];
+    let reg = SkillRegistry.init(slots);
 
-    * = reg.register(cap.agent.SkillDescriptor{
+    * = reg.register(SkillDescriptor{
         id: 7, name: "browser_nav", capability_mask: 0x01, max_concurrency: 2,
     });
 
@@ -200,9 +200,9 @@ fn testConcurrencyQuotaAcquireReleaseAndNamespace()! {
     expect_eq(reg.unregister(7), false);
 
     // Match with require_available_slot = true skips saturated skill
-    let matches_arr: [2]cap.agent.SkillMatch = undefined;
-    let matches: []cap.agent.SkillMatch = matches_arr[0..];
-    const q = cap.agent.SkillQuery{ required_caps: 0x01, require_available_slot: true };
+    let matches_arr: [2]SkillMatch = undefined;
+    let matches: []SkillMatch = matches_arr[0..];
+    const q = SkillQuery{ required_caps: 0x01, require_available_slot: true };
     expect_eq(reg.matchTopK(q, matches, 2), 0);
 
     // Stats report 2 in-flight

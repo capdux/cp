@@ -20,14 +20,14 @@ import {
     SandboxPolicyDecision,
     SandboxAuditStats,
     ToolSandboxPolicy,
-} from "cap:agent";
+} from "@agent/skillSandbox";
 
 // ============================================================================
 // Test 1: Default-Deny Closed Posture & Priority Ordering
 // ============================================================================
 
 fn testDefaultDenyAndPriorityOrdering()! {
-    let policy = cap.agent.ToolSandboxPolicy.init();
+    let policy = ToolSandboxPolicy.init();
 
     // Empty policy must default-deny all requests
     const d0: SandboxPolicyDecision = policy.evaluate(SandboxRequest{
