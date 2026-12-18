@@ -652,8 +652,8 @@ test("Scenario 2: Quota, WORM Immutability, Token Forgery/Expiry/Rotation, TTL S
         expect(tenant_mismatch);
 
         // 4. Rotate signing secret via SecretsBroker -> legacy tok_v1 immediately fails, tok_v2 passes
-        const rot_meta = broker.putSecret(tenant_a, "vault_hmac_key", key_v2, t0_u64 + 300)?;
-        expect_eq(rot_meta.version, 2 as u32);
+        const rot_meta = broker.rotateSecret(tenant_a, "vault_hmac_key", key_v2, t0_u64 + 300, 0)?;
+        expect_eq(rot_meta.new_version, 2 as u32);
         vault.rotateSigningSecret(key_v2)?;
 
         let old_tok_invalid = false;
@@ -715,7 +715,7 @@ test("Scenario 2: Quota, WORM Immutability, Token Forgery/Expiry/Rotation, TTL S
             summary: "Rotated signing secret using bearer sk-proj-1234567890abcdefghijklmnop and swept expired blobs",
         })?;
 
-        const aud_ev = audit.getEvent(tenant_a, 2)?;
+        const aud_ev = audit.getEvent(tenant_a, 1)?;
         expect(containsSubstr(aud_ev.summary, REDACTED_MARKER));
         expect(!containsSubstr(aud_ev.summary, "sk-proj-1234567890"));
 

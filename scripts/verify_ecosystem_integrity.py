@@ -2,7 +2,7 @@
 """
 CP Ecosystem Integrity CI Gate (`scripts/verify_ecosystem_integrity.py`)
 
-Fast (<1s), read-only full-repository integrity gate checking 6 core invariants
+Fast (<1s), read-only full-repository integrity gate checking 7 core invariants
 without invoking `cap test -m` (zero contention with `.cap/test-mod/`):
 
   1. Stdlib Docs & Manual 100% Coverage:
@@ -24,6 +24,12 @@ without invoking `cap test -m` (zero contention with `.cap/test-mod/`):
   6. `SESSION.md` Zero-Omission Health:
      Executes `scripts/sync_session_audit.py --check` and enforces
      `missing_tickets=0` and `missing_user_turns=0`.
+  7. Bilingual Docs Portal & Zero Broken Links:
+     Every relative Markdown link across `doc/INDEX{,_zh}.md`, the 4-piece
+     bilingual AI Agent Platform docs (`AGENT_PLATFORM_{ARCHITECTURE,BENCHMARK,QUICKSTART}{,_zh}.md`,
+     `CAPDUX_AGENT_INTEGRATION{,_zh}.md`), and root `README.md` (plus `README_zh.md`
+     if present) resolves to an existing path (0 broken links), and both
+     `doc/INDEX.md` and `doc/INDEX_zh.md` index 100% of `lib/*` modules (`doc/lib/<mod>.md`).
 
 Usage:
   python3 scripts/verify_ecosystem_integrity.py
@@ -58,6 +64,25 @@ SESSION_AUDIT_SCRIPT = ROOT / "scripts" / "sync_session_audit.py"
 
 AGENT_LIB_REF_MAX_BYTES = 64 * 1024  # 64 KB hard ceiling
 EXCLUDED_CPC_DRIFT_FILES = {"dcp.rs"}
+
+BILINGUAL_DOCS_REQUIRED: tuple[str, ...] = (
+    "README.md",
+    "doc/INDEX.md",
+    "doc/INDEX_zh.md",
+    "doc/AGENT_PLATFORM_ARCHITECTURE.md",
+    "doc/AGENT_PLATFORM_ARCHITECTURE_zh.md",
+    "doc/AGENT_PLATFORM_BENCHMARK.md",
+    "doc/AGENT_PLATFORM_BENCHMARK_zh.md",
+    "doc/AGENT_PLATFORM_QUICKSTART.md",
+    "doc/AGENT_PLATFORM_QUICKSTART_zh.md",
+    "doc/CAPDUX_AGENT_INTEGRATION.md",
+    "doc/CAPDUX_AGENT_INTEGRATION_zh.md",
+)
+BILINGUAL_DOCS_OPTIONAL: tuple[str, ...] = ("README_zh.md",)
+
+_MD_LINK_OR_CODE_RE = re.compile(
+    r"!?\[(?:[^\[\]`]|`[^`\n]*`)*\]\(([^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\)|`+[^`\n]*`+"
+)
 
 # Canonical 40 pure-CP zero-FFI multi-tenant Agent platform, CapCode, CapSurf & CapRead core packages
 AGENT_PLATFORM_40_PACKAGES: tuple[str, ...] = (
@@ -455,6 +480,114 @@ def check_6_session_audit() -> dict[str, Any]:
     }
 
 
+def _iter_markdown_links(text: str) -> list[tuple[int, str]]:
+    links: list[tuple[int, str]] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    for lineno, line in enumerate(text.splitlines(), 1):
+        fm = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if fm:
+            tok = fm.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = tok[0]
+                fence_len = len(tok)
+                continue
+            elif tok[0] == fence_char and len(tok) >= fence_len:
+                in_fence = False
+                continue
+        if in_fence:
+            continue
+        for m in _MD_LINK_OR_CODE_RE.finditer(line):
+            url = m.group(1)
+            if url is not None:
+                links.append((lineno, url))
+    return links
+
+
+def check_7_bilingual_docs_portal() -> dict[str, Any]:
+    missing_docs: list[str] = []
+    target_files: list[Path] = []
+
+    for rel in BILINGUAL_DOCS_REQUIRED:
+        p = ROOT / rel
+        if p.is_file():
+            target_files.append(p)
+        else:
+            missing_docs.append(rel)
+
+    for rel in BILINGUAL_DOCS_OPTIONAL:
+        p = ROOT / rel
+        if p.is_file():
+            target_files.append(p)
+
+    checked_links = 0
+    broken_links: list[dict[str, Any]] = []
+    doc_texts: dict[str, str] = {}
+
+    for doc_path in target_files:
+        rel_doc = doc_path.relative_to(ROOT).as_posix()
+        text = doc_path.read_text(encoding="utf-8")
+        doc_texts[rel_doc] = text
+        for lineno, raw_url in _iter_markdown_links(text):
+            raw = raw_url.strip()
+            if raw.startswith("<") and raw.endswith(">"):
+                raw = raw[1:-1]
+            if not raw or raw.startswith(
+                ("#", "http://", "https://", "mailto:", "tel:", "data:", "javascript:")
+            ):
+                continue
+            target_part = raw.split("#", 1)[0].split("?", 1)[0]
+            if not target_part:
+                continue
+            checked_links += 1
+            resolved = (doc_path.parent / target_part).resolve()
+            if not resolved.exists():
+                broken_links.append({"file": rel_doc, "line": lineno, "target": raw})
+
+    modules = sorted(
+        d.name
+        for d in LIB_DIR.iterdir()
+        if d.is_dir() and not d.name.startswith("_") and not d.name.startswith(".")
+    )
+
+    def _find_missing_stdlib(index_rel: str) -> list[str]:
+        txt = doc_texts.get(index_rel, "")
+        if not txt:
+            return list(modules)
+        return [
+            mod
+            for mod in modules
+            if not re.search(rf"\((?:\./)?lib/{re.escape(mod)}\.md(?:[#?][^)]*)?\)", txt)
+        ]
+
+    missing_in_index_en = _find_missing_stdlib("doc/INDEX.md")
+    missing_in_index_zh = _find_missing_stdlib("doc/INDEX_zh.md")
+
+    ok = (
+        len(modules) > 0
+        and not missing_docs
+        and not broken_links
+        and not missing_in_index_en
+        and not missing_in_index_zh
+    )
+    return {
+        "id": "bilingual_docs_portal",
+        "name": "Bilingual Docs Portal & Zero Broken Links",
+        "ok": ok,
+        "scanned_files": len(target_files),
+        "checked_links": checked_links,
+        "broken_links": broken_links,
+        "missing_docs": missing_docs,
+        "stdlib_total": len(modules),
+        "index_en_indexed": len(modules) - len(missing_in_index_en),
+        "index_zh_indexed": len(modules) - len(missing_in_index_zh),
+        "missing_in_index_en": missing_in_index_en,
+        "missing_in_index_zh": missing_in_index_zh,
+    }
+
+
 def run_all_checks() -> dict[str, Any]:
     t0 = time.perf_counter()
     lib_ref_text = LIB_REF_PATH.read_text(encoding="utf-8") if LIB_REF_PATH.is_file() else ""
@@ -468,6 +601,7 @@ def run_all_checks() -> dict[str, Any]:
         check_4_cpc_dual_track(),
         check_5_agent_lib_ref(),
         check_6_session_audit(),
+        check_7_bilingual_docs_portal(),
     ]
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     all_ok = all(c["ok"] for c in checks)
@@ -518,6 +652,14 @@ def _print_human_report(report: dict[str, Any]) -> None:
             detail = (
                 f"tickets={chk.get('tickets_total')} (missing={chk.get('missing_tickets')}), "
                 f"user_turns={chk.get('user_turns_total')} (missing={chk.get('missing_user_turns')})"
+            )
+        elif cid == "bilingual_docs_portal":
+            detail = (
+                f"files={chk['scanned_files']}, "
+                f"links={chk['checked_links']}, "
+                f"broken={len(chk['broken_links'])}, "
+                f"index_en={chk['index_en_indexed']}/{chk['stdlib_total']}, "
+                f"index_zh={chk['index_zh_indexed']}/{chk['stdlib_total']}"
             )
         else:
             detail = ""

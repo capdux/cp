@@ -267,3 +267,7 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 139a — `cpc/src/sema/` 7 大静态安全检查加固，负向编译门禁达成 44/44 100% PASS)
 - `cpc/src/sema/{mod,safety,stmt_expr,decl,coerce}.rs`（已 100% 同步 `cpc_dev/src` 并原子部署 Release `/root/.cap/bin/cpc`）：一次性攻克 7 项编译期静态安全检查缺口——未确定初始化标量读取 (`E0200`)、只读借用调用容器变异方法 (`E0201`)、块级 NLL 活跃借用期间容器变异冲突 (`E0202`)、NLL 借用存活期 move RAII 所有者 (`E0202`)、`@parallel`/`spawn` 闭包修改外层捕获变量 (`E0209`)、`?` 跨具名错误枚举缺 `from` 声明 (`E0220`) 及 Result/Optional `switch` 穷尽性检查 (`E0221`)；实测 `verify_negative_compiler_tests.py` **44/44 (100% PASS，0 panic，help=100%，suggestion=79.5%)**，46/46 正向回归零误伤。
+
+### 修改 (Changed — 2026-12-18 Batch 86b + 140a — 7 大不变量 CI 门禁与 86 套 Agent 平台冷缓存全量回归 86/86)
+- `scripts/verify_ecosystem_integrity.py`：新增 **Check 7 (`Bilingual Docs Portal & Zero Broken Links`)**，升级为 7 大不变量 CI 门禁（11 份核心文档、522 链接 **0 死链**、207/207 标准库双语索引 100% 覆写）。
+- `cap/test/testCapAgentArtifactPipelineE2E.cp`：修复 L655 轮换密钥误调 `putSecret` 为 `rotateSecret`；新版 Release `cpc`（含 7 项全新 `sema` 检查）对全部 **86 套 Agent 平台单测与 E2E（510 CP 模块、冷缓存全量转译）达成 86/86 100% 零误伤 PASS**（`DebugAllocator` **0 bytes leaked**）。

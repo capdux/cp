@@ -321,3 +321,8 @@
 
 - **思路**：针对 Batch 81b 审计暴露的 7 项真实静态检查缺口，坚持“保守精确、零正向误伤”原则，在 `cpc/src/sema/` 实现标量未初始化数据流、只读借用容器变异拦截、块级 NLL 借用冲突/移动分析、`@parallel` 捕获变异拦截、`?` 跨错误类型 `from` 校验及 Result/Optional `switch` 穷尽性检查，全部附带三段式 AI-First 诊断建议。
 - **验证**：`diff -rq cpc/src cpc_dev/src` 零差异，Release `cpc` 原子部署生效，`verify_negative_compiler_tests.py` **44/44 (100% PASS, 0 panic)**，46/46 正向回归 100% PASS，已提交推送。
+
+## 2026-12-18 (Batch 86b + 140a) — 7 大不变量 CI 门禁与 86 套 Agent 平台冷缓存全量回归 86/86
+
+- **思路**：将双语文档门户 0 死链与 207/207 标准库索引校验固化为 `verify_ecosystem_integrity.py` Check 7；同时清缓存使用加固后新版 Release `cpc` 冷量复验全部 86 套 Agent 平台测试（510 模块），验证零 `sema` 误伤并顺手修复 `testCapAgentArtifactPipelineE2E.cp:655` 密钥轮换调用。
+- **验证**：86/86 套件 **100% PASS（0 bytes leaked）**，`verify_ecosystem_integrity.py` **7/7 PASS（exit 0）**，已提交推送。
