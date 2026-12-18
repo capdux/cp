@@ -101,3 +101,8 @@
 
 - **思路**：补齐 CapClaw（OpenClaw 主动型晨报/监控/延迟提醒）与 Capdux 万级休眠 Actor 的定时唤醒调度底座，交付 `@cap/agent-cron-scheduler`（3,355 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 5 段 POSIX Cron 解析与精确历法推进、确定性防惊群抖动打散、错失触发三策略、租约防重入与超时回收、失败熔断进 DLQ 重放，以及 RFC 8878 Zstd `"CRN1"` 归档（实测 19.5× / 节省 94.87%）。
 - **验证**：`cap test -m cap/test/testCapAgentCronScheduler.cp` **5/5 PASS**（1,234ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 107a) — CapClaw 主动定时唤醒 7 包全栈 E2E (`testCapClawProactiveCronE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-cron-scheduler` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证多租户 `0 9 * * *` 防惊群晨报推送、错失 `CoalesceOne` 补发、租约超时回收与失败熔断 DLQ 重放、以及 `"CRN1"`/`"CHR1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文架构总览至 26 包 / 18 套 E2E（82,416 行）。
+- **验证**：`cap test -m cap/test/testCapClawProactiveCronE2E.cp` **3/3 PASS**（1,359ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,949 B（-88.1%），已提交推送。

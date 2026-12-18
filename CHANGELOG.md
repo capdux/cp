@@ -87,3 +87,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 106a)
 - `packages/@cap/agent-cron-scheduler/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentCronScheduler.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户主动心跳、5 段 POSIX Cron 解析与防惊群定时唤醒调度引擎 `@cap/agent-cron-scheduler`（3,355 行生产源码 + 686 行单元测试：闰年/跨年/时区偏移与预设宏精确历法推进、FNV-1a64 + SplitMix64 确定性防惊群抖动打散、错失触发 `Skip`/`CoalesceOne`/`FireAll` 三策略与 `OneShot` 自动完结、租户并发上限 + 租约防重入/续约/超时回收 + 连续失败熔断入 DLQ 重放、RFC 8878 Zstd `"CRN1"` 归档实测 **19.5× / 节省 94.87%** [`21,483 B -> 1,104 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 107a)
+- `cap/test/testCapClawProactiveCronE2E.cp`（1,132 行）：新增 7 包串联 CapClaw 主动定时唤醒全栈 E2E 验收测试（串联 `@cap/agent-cron-scheduler` + `@cap/agent-channel-router` + `@cap/agent-billing-ledger` + `@cap/agent-rate-shield` + `@cap/agent-telemetry-hub` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,359ms PASS，涵盖多租户 `0 9 * * *` 防惊群晨报推送 + 预授权/限流/分块投递/OTLP 导出、错失 `CoalesceOne` + 租约超时回收 + 熔断入 DLQ 重放 + SHA-256 审计链、以及 `"CRN1"`/`"CHR1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 107a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-cron-scheduler` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,949 B / 276 行，-88.1%，`@cap=2238`），同步升级中英文架构总览至 **26 个纯 CP 零 FFI 套件 / 18 套全栈 E2E（总计 82,416 行）**。
