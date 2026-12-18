@@ -608,3 +608,8 @@
 
 - **思路**：直击多租户大模型 Token 成本与长上下文延迟瓶颈，交付 `@cap/agent-context-router`（1,736 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 SHA-256 Prefix Cache 复用规划与漂移检测、按 `(tenant_id, model_id)` 隔离的精确+3-gram Jaccard 语义缓存与 TTL/LRU 驱逐、工具输出头尾截断自适应上下文裁剪，以及 RFC 8878 Zstd `"CTX1"` 归档（20 条缓存实测 **11.1x**，缩减 91.01%）。
 - **验证**：`cap test -m cap/test/testCapAgentContextRouter.cp` **5/5 PASS**（1,015ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 82a) — 多租户大模型成本与上下文优化 E2E (`testCapAgentCostOptimizationE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-context-router` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `ContextRouterHub`、`UsageLedger`、`TieredMemoryPool` 与 `AuditTrailHub`，实弹验证长上下文裁剪 + Prefix Cache 对齐 + 精确/语义缓存省钱 + 跨租户隔离 + `"CTX1"`/`"AUD1"` 三态休眠跨实例续命中闭环。
+- **验证**：`cap test -m cap/test/testCapAgentCostOptimizationE2E.cp` **3/3 PASS**（1,282ms，**0 bytes leaked**），已提交推送。

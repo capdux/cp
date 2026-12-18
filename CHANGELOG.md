@@ -573,3 +573,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 81a)
 - `packages/@cap/agent-context-router/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentContextRouter.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 Prompt Prefix Cache 命中规划、精确+3-gram Jaccard 语义响应缓存与自适应上下文裁剪包 `@cap/agent-context-router`（1,736 行：SHA-256 前缀指纹稳定/漂移检测、租户+模型物理隔离语义缓存与 TTL/LRU 驱逐、工具输出头尾保留自适应裁剪、RFC 8878 Zstd `"CTX1"` 归档实测 **11.1x** 体积缩减 91.01%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 82a)
+- `cap/test/testCapAgentCostOptimizationE2E.cp`：新增多租户大模型成本与上下文优化全链路 E2E 验收测试（串联 `@cap/agent-context-router` + `@cap/usage-ledger` + `@cap/agent-memory-sync` + `@cap/agent-audit-trail`，3/3 场景 1,282ms PASS，`"CTX1"` 4.05x / `"AUD1"` 3.54x / 端到端 `"AMS1"` 3.31x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 82a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-context-router` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.4% 压缩，`@cap=2227`）。
