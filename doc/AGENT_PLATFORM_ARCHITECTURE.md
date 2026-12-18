@@ -1,7 +1,7 @@
 # CP Multi-Tenant AI Agent Platform Architecture Guide
 
-> **Status**: Production-Verified (All 27 Pure-CP Packages Registered in `packages/registry.json` & Verified with `DebugAllocator` 0 Bytes Leaked)
-> **Scope**: 27 Pure-CP, Zero-FFI `@cap/*` Infrastructure Packages (**54,524 LOC** production source + **15,122 LOC** unit tests + **17,896 LOC** full-stack E2E suites = **87,542 LOC** total)
+> **Status**: Production-Verified (All 28 Pure-CP Packages Registered in `packages/registry.json` & Verified with `DebugAllocator` 0 Bytes Leaked)
+> **Scope**: 28 Pure-CP, Zero-FFI `@cap/*` Infrastructure Packages (**58,785 LOC** production source + **15,808 LOC** unit tests + **19,199 LOC** full-stack E2E suites = **93,792 LOC** total)
 > **Chinese Version**: [AGENT_PLATFORM_ARCHITECTURE_zh.md](./AGENT_PLATFORM_ARCHITECTURE_zh.md)
 
 ---
@@ -14,7 +14,7 @@ Every package in this platform adheres to four strict systems-engineering invari
 
 1. **100% Pure CP, Zero FFI, Zero GC**: No C/C++ runtime bindings, no Python/Node.js sidecars, no Redis/Postgres/Pinecone prerequisites for core state. All cryptography (`HKDF-SHA256`, `HMAC-SHA256`, `ChaCha20-Poly1305`), compression (RFC 8878 Zstd via `cap:pack`), tokenization, BM25, Int8 quantized vector search, and JSON-RPC framing run natively in compiled Zig/CP code.
 2. **Deterministic RAII (`~init()` / `deinit()`) & Zero-Leak Verification**: Every stateful hub, session, archive, and token vault provides deterministic destruction and is continuously verified under `std.heap.DebugAllocator(.{})` with strict `deinit() == .ok` (**0 bytes leaked**).
-3. **Uniform Self-Verifying Zstd Hibernation Frames**: 23 packages emit compact, cross-instance-portable RFC 8878 Zstd archives with 4-byte ASCII magic headers (`"AMS1"`, `"APG1"`, `"AUD1"`, `"BLG1"`, `"CHR1"`, `"CPS1"`, `"CRA1"`, `"CRN1"`, `"CSN1"`, `"CTX1"`, `"CWK1"`, `"EVL1"`, `"GRD1"`, `"HRN1"`, `"MCP1"`, `"PRM1"`, `"QTA1"`, `"RAG1"`, `"RSH1"`, `"SEC1"`, `"SKL1"`, `"SRP1"`, `"TEL1"`, `"WHK1"`) plus dual FNV-1a checksums, enabling **0B idle RAM hibernation** and lossless cross-node wakeup.
+3. **Uniform Self-Verifying Zstd Hibernation Frames**: 24 packages emit compact, cross-instance-portable RFC 8878 Zstd archives with 4-byte ASCII magic headers (`"AMS1"`, `"APG1"`, `"AUD1"`, `"BLG1"`, `"CHR1"`, `"CPS1"`, `"CRA1"`, `"CRN1"`, `"CSN1"`, `"CTX1"`, `"CWK1"`, `"EVL1"`, `"GRD1"`, `"HNB1"`, `"HRN1"`, `"MCP1"`, `"PRM1"`, `"QTA1"`, `"RAG1"`, `"RSH1"`, `"SEC1"`, `"SKL1"`, `"SRP1"`, `"TEL1"`, `"WHK1"`) plus dual FNV-1a checksums, enabling **0B idle RAM hibernation** and lossless cross-node wakeup.
 4. **Strict Multi-Tenant Isolation by Construction**: Every lookup, cache key, DEK derivation (`HKDF-SHA256` with length-delimited domain separation), hash chain, path jail, egress route, and quota lease is cryptographically or structurally scoped to `tenant_id`.
 
 ---
@@ -49,7 +49,8 @@ flowchart TD
         BLG["@cap/agent-billing-ledger (3,499 LOC)"]
     end
 
-    subgraph L4["Layer 4: Orchestration, Coding & Platform Governance (19,506 LOC)"]
+    subgraph L4["Layer 4: Orchestration, Coding & Platform Governance (23,767 LOC)"]
+        HNB["@cap/agent-handoff-bus (4,261 LOC)"]
         HRN["@cap/harness-orchestrator (1,972 LOC)"]
         CWK["@cap/code-workspace (1,784 LOC)"]
         CSN["@cap/code-session (1,745 LOC)"]
@@ -84,6 +85,12 @@ flowchart TD
     APG --> AUD
     APG --> MEM
     GRD --> HRN
+    HNB --> HRN
+    HNB --> APG
+    HNB --> CWK
+    HNB --> SRP
+    HNB --> AUD
+    HNB --> MEM
     HRN --> CWK
     HRN --> CSN
     HRN --> MCP
@@ -120,13 +127,13 @@ flowchart TD
 
 ### Data & Control Flow Highlights
 - **Inbound, Proactive Wakeup & Human-in-the-Loop Approval Path**: External webhooks & IM/Web channels (Telegram/Discord/Slack/WhatsApp/WebChat/Email/HTTP) enter `@cap/agent-gateway` (constant-time HMAC-SHA256 verification, token-bucket rate limit, idempotency ring) and `@cap/agent-channel-router` (multi-tenant DM Pairing/Allowlist isolation, zero-allocation slash commands & `/reset` session rotation, sliding-window dedup, UTF-8 + Markdown ``` code-fence smart chunking, exponential backoff outbound queue & DLQ replay), while `@cap/agent-cron-scheduler` drives proactive multi-tenant 5-field POSIX Cron (`0 9 * * *`), Interval heartbeat, and OneShot reminder wakeups with deterministic anti-thundering-herd jitter, `CoalesceOne`/`FireAll` misfire compensation, exclusive run leases, timeout reclaim, and `CircuitOpen` DLQ replay -> `@cap/agent-tenant-quota` 5D admission gate -> `@cap/agent-guardrail-kit` prompt-injection scoring & reversible PII masking -> high-risk code patch, treasury, or shell actions pass through `@cap/agent-approval-gate` (wildcard policy router, 2-of-3 Quorum voting, anti-self-approval/role allowlist/single-veto safety, one-time `apg_grant_*` payload-bound execution verification, Markdown IM approval cards & `"APG1"` 0B wait-state hibernation).
-- **Reasoning & Context Path**: `@cap/harness-orchestrator` executes multi-step DAGs with Critique/HITL loops, pulling shared/private context via `@cap/agent-rag-index` (BM25 + Int8 vector RRF), optimizing prompt prefixes & semantic cache via `@cap/agent-context-router`, and governing tools/skills via `@cap/agent-mcp-hub` and `@cap/agent-skill-sandbox`.
+- **Reasoning, Swarm Collaboration & Context Path**: `@cap/agent-handoff-bus` coordinates multi-agent coding swarms (`Planner -> Coder -> Reviewer -> SecurityAuditor`) via capability-based load-aware routing, cycle-safe hop chains (`HandoffCycleDetected`/`MaxHopsExceeded`), lease timeout reclamation, optimistic-CAS shared blackboards (`VersionConflict`), weighted `SuperMajority`/`Unanimous` consensus voting with deadlock early-stop, and `"HNB1"` 0B hibernation; `@cap/harness-orchestrator` executes multi-step DAGs with Critique/HITL loops, pulling shared/private context via `@cap/agent-rag-index` (BM25 + Int8 vector RRF), optimizing prompt prefixes & semantic cache via `@cap/agent-context-router`, and governing tools/skills via `@cap/agent-mcp-hub` and `@cap/agent-skill-sandbox`.
 - **Zero-Trust Egress & Anti-429 Path**: `@cap/agent-rate-shield` enforces dual-dimension fixed-point RPM/TPM limits, BYOK/shared multi-key failover, `Retry-After`/`x-ratelimit-*` cooldown calibration, AIMD concurrency control, and retry-storm budgets; `@cap/agent-secrets-broker` issues short-lived HMAC-SHA256 scoped capability tokens; `@cap/oauth-vault` isolates per-tenant OAuth tokens; `@cap/agent-egress-relay` encapsulates upstream LLM calls in `"CRLY"` ChaCha20-Poly1305 AEAD frames routed over tenant BYO-Edge relays.
 - **Observability, Replay, Billing & Hibernation Path**: `@cap/usage-ledger` meters 128-bit micro-USD costs while `@cap/agent-billing-ledger` powers full SaaS double-entry prepaid accounting, Prompt Cache 90% discount catalogs, pre-authorization Hold/Settle anti-overselling, LowBalance/Overdraft/CreditExhausted webhook alerts, Markdown/JSON invoicing, and `"BLG1"` Zstd ledger archives; `@cap/agent-session-replay` captures deterministic flight trajectories, time-travel cursors, counterfactual forks, offline tool stubs, and DP LCS trajectory diffs (`"SRP1"` Zstd archives) feeding directly into `@cap/agent-eval-suite` `Pass@k` regression gates; `@cap/agent-telemetry-hub` tracks OTLP spans and exact P50/P95/P99 SLAs, dispatching Critical alerts through SSRF-hardened `@cap/agent-webhook-sink`; `@cap/agent-audit-trail` seals every security event into a tamper-evident SHA-256 hash chain; `@cap/agent-memory-sync` compresses idle tenant state from Hot RAM to Warm Zstd and Cold `"AMS1"` frames.
 
 ---
 
-## 3. Complete Package Inventory & Code Scale (27 Packages)
+## 3. Complete Package Inventory & Code Scale (28 Packages)
 
 All line counts below are measured directly from `packages/@cap/*/src/index.cp` and `cap/test/testCap*.cp` via `wc -l`.
 
@@ -162,10 +169,11 @@ All line counts below are measured directly from `packages/@cap/*/src/index.cp` 
 | `@cap/usage-ledger` | 1,368 | 128-bit micro-USD token metering & budget circuit breaker | Overflow-safe 128-bit micro-USD arithmetic, per-tenant & per-model rollups, sliding-window/monthly quota enforcement, RFC 4180 CSV & JSON invoice export | Zstd `exportZstdSnapshot` (XXH64): **>= 5.00x** verified on structured ledger telemetry | `cap/test/testCapUsageLedger.cp` (393 LOC, PASS) |
 | `@cap/agent-billing-ledger` | 3,499 | Commercial SaaS double-entry micro-USD billing ledger & invoicing engine | Exact 64-bit integer micro-USD metering (`i128` half-up rounding), Prompt Cache 90% discount `PricingCatalog`, idempotent `topUp`/`holdEstimate`/`settleHold`/`releaseHold`/`refund`, `LowBalance`/`OverdraftActive`/`CreditExhausted` alerts, FNV-1a64 tamper-evident chain, period `BillingStatement` + Markdown/RFC 8259 JSON invoices | `"BLG1"`: **6.02x** (**-83.4%** size reduction, dual FNV-1a64 single-bit tamper check) | `cap/test/testCapAgentBillingLedger.cp` (675 LOC, 5/5 PASS) |
 
-### 3.4 Layer 4: Orchestration, Coding & Platform Governance (19,506 LOC)
+### 3.4 Layer 4: Orchestration, Coding & Platform Governance (23,767 LOC)
 
 | Package | LOC | Positioning | Core Capabilities | Zstd Archive Magic & Measured Ratio | Unit Test Suite |
 | :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/agent-handoff-bus` | 4,261 | Multi-tenant AI Agent swarm handoff bus, CAS shared blackboard & weighted consensus voting engine | Capability directory & load/weight-aware routing, cycle-safe hop chains (`HandoffCycleDetected`, `MaxHopsExceeded`), lease lifecycle & timeout reclamation (`reclaimExpiredHandoffs`), optimistic-CAS `(tenant_id, namespace, key)` blackboard (`VersionConflict`, TTL sweep & FNV-1a64 history log), `Majority`/`SuperMajority`/`Unanimous`/`WeightedQuorum` voting with deadlock early-stop & swarm Markdown summary renderer | `"HNB1"`: **5.10x** (**-80.4%** size reduction, dual FNV-1a64 single-bit tamper check, 0B swarm hibernation) | `cap/test/testCapAgentHandoffBus.cp` (686 LOC, 5/5 PASS) |
 | `@cap/harness-orchestrator` | 1,972 | Multi-tenant DAG/Critique/Verify orchestration engine | DAG topology & live cycle detection, parallel Fan-Out dispatch, Critique review loop with HITL auto-escalation, hard step/token/cost budget circuit breakers, crash-resumable checkpoints | `"HRN1"`: **4.90x** (**-79.6%** size) | `cap/test/testCapHarnessOrchestrator.cp` (780 LOC, 5/5 PASS) |
 | `@cap/code-workspace` | 1,784 | Multi-tenant coding agent workspace & RepoMap engine | `TenantPathJail` traversal & sensitive-file defense, per-tenant file/byte quotas, Unified Diff & `SEARCH-REPLACE` atomic rollback patching, zero-FFI multi-language RepoMap extraction | `"CWK1"`: **6.56x** unit, **6.12x** E2E | `cap/test/testCapCodeWorkspace.cp` (492 LOC, 5/5 PASS) |
 | `@cap/code-session` | 1,745 | Multi-tenant session tree, LSP cache & model router | Tree-structured conversation `fork`/`rewind` with token-budget pruning, content-hash invalidated LSP diagnostic cache, multi-provider model router with 3-strike circuit breaker | `"CSN1"`: **5.43x** unit, **4.29x** E2E | `cap/test/testCapCodeSession.cp` (593 LOC, 5/5 PASS) |
@@ -177,7 +185,7 @@ All line counts below are measured directly from `packages/@cap/*/src/index.cp` 
 | `@cap/agent-telemetry-hub` | 1,809 | Multi-tenant OTLP trace, SLA & alerting engine | Bounded ring distributed Trace/Span trees, pure-CP in-place heapsort exact P50/P95/P99 percentiles, global/tenant SLA alert rules, OTLP/JSON export | `"TEL1"`: **-82.24%** (100 spans) | `cap/test/testCapAgentTelemetryHub.cp` (653 LOC, 5/5 PASS) |
 | `@cap/agent-tenant-quota` | 1,503 | Multi-tenant 5-dimensional hard quota admission gate | Concurrent run leases with zombie reaper, 60s RPM sliding window, hot/warm memory & storage quotas, UTC daily budget reset, cluster overload `Enterprise > Pro > Free` shedding | `"QTA1"`: **7.03x** (50 tenants, **-85.78%** size) | `cap/test/testCapAgentTenantQuota.cp` (494 LOC, 5/5 PASS) |
 
-**Totals**: **27 packages** | **54,524 LOC** production source | **15,122 LOC** unit tests | **100% Pure CP, Zero FFI, Zero GC**.
+**Totals**: **28 packages** | **58,785 LOC** production source | **15,808 LOC** unit tests | **100% Pure CP, Zero FFI, Zero GC**.
 
 ---
 
@@ -185,7 +193,7 @@ All line counts below are measured directly from `packages/@cap/*/src/index.cp` 
 
 Every E2E suite below binds 4–7 `@cap/*` packages together inside a **single `std.heap.DebugAllocator(.{})`** instance and strictly asserts `gpa.deinit() == .ok` (**0 bytes leaked**), including cross-instance Zstd hibernation and lossless restore.
 
-### 4.1 The 15 Core Platform E2E Acceptance Suites
+### 4.1 The 16 Core Platform E2E Acceptance Suites
 
 | # | E2E Suite & LOC | Integrated Packages | Verified End-to-End Closed Loop | Verified Result & Command |
 | :-: | :--- | :--- | :--- | :--- |
@@ -204,10 +212,11 @@ Every E2E suite below binds 4–7 `@cap/*` packages together inside a **single `
 | **13** | `testCapClawOmnichannelE2E.cp` (1,188 LOC) | `agent-channel-router`, `agent-guardrail-kit`, `agent-billing-ledger`, `agent-rate-shield`, `agent-session-replay`, `agent-audit-trail`, `agent-memory-sync` | Multi-tenant Telegram/Discord inbound -> `Pairing` code issue/redeem & cross-tenant isolation -> `GuardrailHub` reversible PII masking & injection defense -> `holdEstimate` + `RateShieldHub.acquire` -> `FlightRecorder` trajectory -> UTF-8 Chinese + Markdown ``` fence-aware smart chunking (Discord 2000B / Telegram 4096B) -> `enqueueChunkedOutbound` + `pollDueDeliveries` + `ackDelivery` + exact micro-USD `settleHold`; `/reset` session rotation + sliding-window `DuplicateMessage` guard + exponential backoff -> DLQ -> `replayDeadLetter` + SHA-256 `AuditTrailHub` auto-redaction; `"CHR1"` + `"BLG1"` + `"SRP1"` + `"AUD1"` via `"AMS1"` cold hibernation, cross-tenant guard & single-bit `ChecksumMismatch` tamper check | **3/3 PASS** (12,475ms, **0B leaked**) `cap test -m cap/test/testCapClawOmnichannelE2E.cp` |
 | **14** | `testCapClawProactiveCronE2E.cp` (1,132 LOC) | `agent-cron-scheduler`, `agent-channel-router`, `agent-billing-ledger`, `agent-rate-shield`, `agent-telemetry-hub`, `agent-audit-trail`, `agent-memory-sync` | Multi-tenant `0 9 * * *` morning briefing registration with deterministic anti-thundering-herd jitter spread -> `pollDueRuns` exclusive leases -> `BillingLedgerHub.holdEstimate` + `RateShieldHub.acquire` -> `ChannelRouterHub.enqueueChunkedOutbound` (Telegram/Discord proactive push) + `pollDueDeliveries`/`ackDelivery` -> `completeRun` + `settleHold` + `TelemetryHub` latency spans & OTLP/JSON export; node offline `CoalesceOne` misfire catch-up + `reclaimExpiredLeases` timeout recovery + consecutive failure `CircuitOpen` DLQ -> `listDeadLetters` + `replayDeadLetter` recovery + SHA-256 `AuditTrailHub` auto-redaction; `"CRN1"` + `"CHR1"` + `"BLG1"` + `"AUD1"` via `"AMS1"` cold hibernation, cross-tenant guard & single-bit `ChecksumMismatch` tamper check | **3/3 PASS** (1,359ms, **0B leaked**) `cap test -m cap/test/testCapClawProactiveCronE2E.cp` |
 | **15** | `testCapAgentApprovalPipelineE2E.cp` (1,060 LOC) | `agent-approval-gate`, `agent-channel-router`, `agent-guardrail-kit`, `code-workspace`, `agent-session-replay`, `agent-audit-trail`, `agent-memory-sync` | CapCode high-risk patch/release -> `GuardrailHub` injection scan -> `ApprovalGateHub.evaluateAction` hits `RequireApproval` (2-of-3 Quorum) -> `submitApproval` + `renderTicketCardMarkdown` -> `ChannelRouterHub.enqueueChunkedOutbound` to Slack/Telegram -> blocks `SelfApprovalForbidden`/`ApproverNotAuthorized`/`DuplicateVote`, then 2 authorized approvers sign off -> `consumeExecutionGrant` (enforces `PayloadHashMismatch` & `GrantAlreadyConsumed` anti-replay) -> `CodeWorkspaceHub` PathJail patch + `FlightRecorder` chain; `rm -rf /` `AutoDeny` + single-veto treasury rejection + `expireDueTickets` sweep + `AuditTrailHub` SHA-256 auto-redacted chain; 1/2-quorum wait-state 0B hibernation (`"APG1"` + `"CHR1"` + `"SRP1"` + `"AUD1"` via `"AMS1"`), cross-tenant guard & single-bit `ChecksumMismatch` check -> cold restore -> 2nd approver casts final vote & consumes execution grant | **3/3 PASS** (1,422ms, **0B leaked**) `cap test -m cap/test/testCapAgentApprovalPipelineE2E.cp` |
+| **16** | `testCapSwarmCollaborationE2E.cp` (1,303 LOC) | `agent-handoff-bus`, `harness-orchestrator`, `agent-approval-gate`, `code-workspace`, `agent-session-replay`, `agent-audit-trail`, `agent-memory-sync` | 4-role coding swarm (`Planner -> Coder -> Reviewer -> SecurityAuditor`) via `HandoffBusHub` capability routing + `HarnessOrchestrator` DAG + `Blackboard` CAS (`VersionConflict` guard & retry) + weighted `SuperMajority` consensus (`SecurityAuditor` weight=2 casts decisive vote) -> `ApprovalGateHub` execution grant -> `CodeWorkspaceHub` PathJail patch + `FlightRecorder` chain; swarm safety guardrails: `A -> B -> A` `HandoffCycleDetected` + `MaxHopsExceeded` + `reclaimExpiredHandoffs` capacity recovery + `Unanimous` `Deadlocked` early-stop + `AuditTrailHub` SHA-256 redacted chain; multi-tenant `"HNB1"` + `"HRN1"` + `"APG1"` + `"AUD1"` via `TieredMemoryPool` (`"AMS1"`) -> cross-tenant `TenantMismatch` & single-bit `ChecksumMismatch` -> lossless cold restore to fresh instances | **3/3 PASS** (1,536ms, **0B leaked**) `cap test -m cap/test/testCapSwarmCollaborationE2E.cp` |
 
 ### 4.2 Additional Pillar E2E Suites (CapCode, Harness & CapClaw Skills)
 
-In addition to the 15 platform loops above, 3 pillar-specific E2E suites bring the total full-stack E2E matrix to **19 suites (17,896 LOC, 100% PASS, 0 bytes leaked)**:
+In addition to the 16 platform loops above, 3 pillar-specific E2E suites bring the total full-stack E2E matrix to **20 suites (19,199 LOC, 100% PASS, 0 bytes leaked)**:
 
 | Pillar Suite & LOC | Integrated Packages | Verified Closed Loop | Verification Command |
 | :--- | :--- | :--- | :--- |
@@ -237,7 +246,8 @@ cap test -m \
   cap/test/testCapAgentCommercialBillingE2E.cp \
   cap/test/testCapClawOmnichannelE2E.cp \
   cap/test/testCapClawProactiveCronE2E.cp \
-  cap/test/testCapAgentApprovalPipelineE2E.cp
+  cap/test/testCapAgentApprovalPipelineE2E.cp \
+  cap/test/testCapSwarmCollaborationE2E.cp
 ```
 
 ---

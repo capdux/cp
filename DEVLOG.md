@@ -126,3 +126,8 @@
 
 - **思路**：补齐 Capdux 多智能体团队协同（Planner/Coder/Reviewer/SecurityAuditor）的通信与共识底座，交付 `@cap/agent-handoff-bus`（4,261 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现能力目录择优交接路由与防环/最大跳数拦截、CAS 乐观并发共享黑板与变更历史、加权多策略共识投票与死锁早停，以及 RFC 8878 Zstd `"HNB1"` 归档（实测 5.10× / 节省 80.4%）。
 - **验证**：`cap test -m cap/test/testCapAgentHandoffBus.cp` **5/5 PASS**（1,276ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 111a) — 多智能体蜂群协同 7 包全栈 E2E (`testCapSwarmCollaborationE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-handoff-bus` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 4 角色编程蜂群交接路由、CAS 黑板冲突重试、加权 `SuperMajority` 共识与 HITL 执行授权、防环/最大跳数/死锁早停审计，以及 `"HNB1"`/`"HRN1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文架构总览至 28 包 / 20 套 E2E（93,792 行）。
+- **验证**：`cap test -m cap/test/testCapSwarmCollaborationE2E.cp` **3/3 PASS**（1,536ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,999 B（-88.3%），已提交推送。

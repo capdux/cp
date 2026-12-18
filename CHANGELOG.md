@@ -108,3 +108,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 110a)
 - `packages/@cap/agent-handoff-bus/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentHandoffBus.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户多智能体蜂群交接总线、乐观并发黑板与加权共识投票引擎 `@cap/agent-handoff-bus`（4,261 行生产源码 + 686 行单元测试：能力目录负载均衡路由与 `Draining` 摘流、环路检测 `HandoffCycleDetected` / 最大跳数拦截 `MaxHopsExceeded` / 租约超时回收、CAS 乐观锁共享黑板与变更历史、加权 `Majority`/`SuperMajority`/`Unanimous` 共识投票与早停死锁判定、RFC 8878 Zstd `"HNB1"` 归档实测 **5.10× / 节省 80.4%** [`7,710 B -> 1,509 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 111a)
+- `cap/test/testCapSwarmCollaborationE2E.cp`（1,303 行）：新增 7 包串联多智能体蜂群协同全栈 E2E 验收测试（串联 `@cap/agent-handoff-bus` + `@cap/harness-orchestrator` + `@cap/agent-approval-gate` + `@cap/code-workspace` + `@cap/agent-session-replay` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,536ms PASS，涵盖 4 角色编程蜂群交接路由 + CAS 黑板冲突重试 + 加权 `SuperMajority` 共识 + HITL 执行授权 + PathJail 补丁 + 飞行录制、防环/最大跳数/租约超时回收/死锁早停/审计链，以及 `"HNB1"`/`"HRN1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 111a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-handoff-bus` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,999 B / 276 行，-88.3%，`@cap=2240`），同步升级中英文架构总览至 **28 个纯 CP 零 FFI 套件 / 20 套全栈 E2E（总计 93,792 行）**。
