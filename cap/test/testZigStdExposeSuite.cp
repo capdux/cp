@@ -70,15 +70,17 @@ fn runCase1Tz(): void! {
 
     // 4. Reject path traversal & empty zone name
     let bad_traversal = false;
-    * = loadZone(alloc, "../etc/passwd") catch {
+    const tz_trav = loadZone(alloc, "../etc/passwd") catch null;
+    if (tz_trav == null) {
         bad_traversal = true;
-    };
+    }
     expect_eq(bad_traversal, true);
 
     let bad_empty = false;
-    * = loadZone(alloc, "") catch {
+    const tz_empty = loadZone(alloc, "") catch null;
+    if (tz_empty == null) {
         bad_empty = true;
-    };
+    }
     expect_eq(bad_empty, true);
 
     // 5. Idempotent double deinit

@@ -232,23 +232,29 @@ pub fn tsHoltWintersForecast(
     }
 
     // Initialize level from first season average and trend from average slope across first two seasons
+    const pf: f64 = @as(f64, @floatFromInt(p));
     let sum_first: f64 = 0.0;
     let trend_sum: f64 = 0.0;
     i = 0;
     while (i < p) : (i += 1) {
         sum_first += data[i];
-        trend_sum += (data[i + p] - data[i]) / @as(f64, @floatFromInt(p));
+        trend_sum += (data[i + p] - data[i]) / pf;
     }
-    let level: f64 = sum_first / @as(f64, @floatFromInt(p));
-    let trend: f64 = trend_sum / @as(f64, @floatFromInt(p));
+    const level_mid: f64 = sum_first / pf;
+    let trend: f64 = trend_sum / pf;
+    const half_p: f64 = @as(f64, @floatFromInt(p - 1)) * 0.5;
+    // Advance level to end of first season (t = p - 1) so filtering from t = p has zero phase lag
+    let level: f64 = level_mid + trend * half_p;
 
-    // Initialize seasonal indices from first season
+    // Initialize detrended seasonal indices from first season
     i = 0;
     while (i < p) : (i += 1) {
+        const base_i: f64 = level_mid + trend * (@as(f64, @floatFromInt(i)) - half_p);
         if (params.mode == TsSeasonalMode.additive) {
-            season_work[i] = data[i] - level;
+            season_work[i] = data[i] - base_i;
         } else {
-            season_work[i] = data[i] / level;
+            const safe_base: f64 = if (absF64(base_i) > 1.0e-12) base_i else level_mid;
+            season_work[i] = data[i] / safe_base;
         }
     }
 
@@ -435,7 +441,7 @@ pub fn computeAcfF32Simd(
         centered_work[i] = data[i] - mean;
     }
 
-    const c_all: []const f32 = centered_work.*[0..data.len];
+    const c_all: []const f32 = centered_work[0..data.len];
     const denom: f32 = @dot(c_all, c_all);
     if (denom <= 1.0e-18) {
         let lag: usize = 0;
@@ -723,7 +729,7 @@ pub struct KalmanFilterN {
         }
 
         // x_new = F * x
-        matvecF64(f_mat, _.x, 1.0, 0.0, *sc.vec_a) catch return TimeSeriesError.DimensionMismatch;
+        matvecF64(f_mat, _.x, 1.0, 0.0, sc.vec_a) catch return TimeSeriesError.DimensionMismatch;
         let i: usize = 0;
         while (i < n) : (i += 1) _.x[i] = sc.vec_a[i];
 
@@ -731,14 +737,14 @@ pub struct KalmanFilterN {
         const p_view: MatrixViewF64 = MatrixViewF64.init(_.p, n, n) catch return TimeSeriesError.DimensionMismatch;
         let ma: MatrixMutF64 = MatrixMutF64.init(sc.mat_a, n, n) catch return TimeSeriesError.BufferTooSmall;
         let mb: MatrixMutF64 = MatrixMutF64.init(sc.mat_b, n, n) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(f_mat, p_view, 1.0, 0.0, *ma, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(f_mat, p_view, 1.0, 0.0, *ma, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         // mb = F^T
         transposeMatrixF64(f_mat, *mb) catch return TimeSeriesError.DimensionMismatch;
 
         // P = (F * P) * F^T + Q
         let mp: MatrixMutF64 = MatrixMutF64.init(_.p, n, n) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(ma.asView(), mb.asView(), 1.0, 0.0, *mp, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(ma.asView(), mb.asView(), 1.0, 0.0, *mp, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
         i = 0;
         while (i < n * n) : (i += 1) {
             _.p[i] += q_mat.data[i];
@@ -771,7 +777,7 @@ pub struct KalmanFilterN {
         }
 
         // 1. Innovation y = z - H * x  (stored in sc.vec_a[0..m])
-        matvecF64(h_mat, _.x, 1.0, 0.0, *sc.vec_a) catch return TimeSeriesError.DimensionMismatch;
+        matvecF64(h_mat, _.x, 1.0, 0.0, sc.vec_a) catch return TimeSeriesError.DimensionMismatch;
         let i: usize = 0;
         while (i < m) : (i += 1) sc.vec_a[i] = z[i] - sc.vec_a[i];
 
@@ -780,21 +786,21 @@ pub struct KalmanFilterN {
         transposeMatrixF64(h_mat, *ht) catch return TimeSeriesError.DimensionMismatch;
         const p_view: MatrixViewF64 = MatrixViewF64.init(_.p, n, n) catch return TimeSeriesError.DimensionMismatch;
         let pht: MatrixMutF64 = MatrixMutF64.init(sc.mat_a, n, m) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(p_view, ht.asView(), 1.0, 0.0, *pht, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(p_view, ht.asView(), 1.0, 0.0, *pht, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         // 3. Innovation covariance S (m x m) = H * (P * H^T) + R  (stored in sc.mat_c)
         let s_mat: MatrixMutF64 = MatrixMutF64.init(sc.mat_c, m, m) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(h_mat, pht.asView(), 1.0, 0.0, *s_mat, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(h_mat, pht.asView(), 1.0, 0.0, *s_mat, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
         i = 0;
         while (i < m * m) : (i += 1) s_mat.data[i] += r_mat.data[i];
 
         // 4. Invert S -> s_inv (m x m) in sc.mat_d
-        * = luDecomposeInPlace(*s_mat, *sc.piv) catch return TimeSeriesError.SingularSystem;
+        * = luDecomposeInPlace(*s_mat, sc.piv) catch return TimeSeriesError.SingularSystem;
         let s_inv: MatrixMutF64 = MatrixMutF64.init(sc.mat_d, m, m) catch return TimeSeriesError.BufferTooSmall;
-        luInvert(s_mat.asView(), sc.piv, *s_inv, *sc.vec_b) catch return TimeSeriesError.SingularSystem;
+        luInvert(s_mat.asView(), sc.piv, *s_inv, sc.vec_b) catch return TimeSeriesError.SingularSystem;
 
         // 5. Mahalanobis distance squared: d^2 = y^T * S^{-1} * y
-        matvecF64(s_inv.asView(), sc.vec_a[0..m], 1.0, 0.0, *sc.vec_b) catch return TimeSeriesError.DimensionMismatch;
+        matvecF64(s_inv.asView(), sc.vec_a[0..m], 1.0, 0.0, sc.vec_b) catch return TimeSeriesError.DimensionMismatch;
         let mahal_sq: f64 = 0.0;
         i = 0;
         while (i < m) : (i += 1) mahal_sq += sc.vec_a[i] * sc.vec_b[i];
@@ -805,23 +811,23 @@ pub struct KalmanFilterN {
 
         // 6. Kalman gain K (n x m) = (P * H^T) * S^{-1}  (stored in sc.mat_b)
         let k_mat: MatrixMutF64 = MatrixMutF64.init(sc.mat_b, n, m) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(pht.asView(), s_inv.asView(), 1.0, 0.0, *k_mat, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(pht.asView(), s_inv.asView(), 1.0, 0.0, *k_mat, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         // 7. State update: x <- x + K * y
-        matvecF64(k_mat.asView(), sc.vec_a[0..m], 1.0, 0.0, *sc.vec_b) catch return TimeSeriesError.DimensionMismatch;
+        matvecF64(k_mat.asView(), sc.vec_a[0..m], 1.0, 0.0, sc.vec_b) catch return TimeSeriesError.DimensionMismatch;
         i = 0;
         while (i < n) : (i += 1) _.x[i] += sc.vec_b[i];
 
         // 8. Joseph-form covariance update:
         //    ikh (n x n) = I - K * H   (stored in sc.mat_c)
         let ikh: MatrixMutF64 = MatrixMutF64.init(sc.mat_c, n, n) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(k_mat.asView(), h_mat, -1.0, 0.0, *ikh, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(k_mat.asView(), h_mat, -1.0, 0.0, *ikh, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
         i = 0;
         while (i < n) : (i += 1) ikh.set(i, i, ikh.at(i, i) + 1.0);
 
         //    t1 (n x n) = ikh * P  (stored in sc.mat_a)
         let t1: MatrixMutF64 = MatrixMutF64.init(sc.mat_a, n, n) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(ikh.asView(), p_view, 1.0, 0.0, *t1, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(ikh.asView(), p_view, 1.0, 0.0, *t1, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         //    ikh_t (n x n) = ikh^T (stored in sc.mat_d)
         let ikh_t: MatrixMutF64 = MatrixMutF64.init(sc.mat_d, n, n) catch return TimeSeriesError.BufferTooSmall;
@@ -829,18 +835,18 @@ pub struct KalmanFilterN {
 
         //    P <- t1 * ikh_t
         let mp: MatrixMutF64 = MatrixMutF64.init(_.p, n, n) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(t1.asView(), ikh_t.asView(), 1.0, 0.0, *mp, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(t1.asView(), ikh_t.asView(), 1.0, 0.0, *mp, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         //    kr (n x m) = K * R (stored in sc.mat_a)
         let kr: MatrixMutF64 = MatrixMutF64.init(sc.mat_a, n, m) catch return TimeSeriesError.BufferTooSmall;
-        matmulF64(k_mat.asView(), r_mat, 1.0, 0.0, *kr, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(k_mat.asView(), r_mat, 1.0, 0.0, *kr, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         //    kt (m x n) = K^T (stored in sc.mat_d)
         let kt: MatrixMutF64 = MatrixMutF64.init(sc.mat_d, m, n) catch return TimeSeriesError.BufferTooSmall;
         transposeMatrixF64(k_mat.asView(), *kt) catch return TimeSeriesError.DimensionMismatch;
 
         //    P <- P + kr * kt
-        matmulF64(kr.asView(), kt.asView(), 1.0, 1.0, *mp, *sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
+        matmulF64(kr.asView(), kt.asView(), 1.0, 1.0, *mp, sc.bt_work) catch return TimeSeriesError.DimensionMismatch;
 
         return KalmanUpdateInfo{ mahalanobis_sq: mahal_sq, gated_rejected: false };
     }
@@ -870,18 +876,37 @@ pub fn detectAnomaliesZScore(
             out_flags[i] = AnomalyFlag.normal;
             continue;
         }
-        // Compute mean & std strictly over prior window [i - window .. i)
+        // Compute mean & std strictly over prior window [i - window .. i),
+        // masking previously flagged anomalies when enough normal samples exist to avoid spike masking.
         let mean: f64 = 0.0;
         let m2: f64 = 0.0;
+        let used: usize = 0;
         let k: usize = 0;
         while (k < window) : (k += 1) {
-            const x: f64 = data[i - window + k];
-            const kf: f64 = @as(f64, @floatFromInt(k + 1));
+            const idx_w: usize = i - window + k;
+            if (out_flags[idx_w] != AnomalyFlag.normal) continue;
+            const x: f64 = data[idx_w];
+            used += 1;
+            const kf: f64 = @as(f64, @floatFromInt(used));
             const d: f64 = x - mean;
             mean += d / kf;
             m2 += d * (x - mean);
         }
-        const std_dev: f64 = std.math.sqrt(m2 / @as(f64, @floatFromInt(window - 1)));
+        if (used < 3) {
+            mean = 0.0;
+            m2 = 0.0;
+            used = 0;
+            k = 0;
+            while (k < window) : (k += 1) {
+                const x: f64 = data[i - window + k];
+                used += 1;
+                const kf: f64 = @as(f64, @floatFromInt(used));
+                const d: f64 = x - mean;
+                mean += d / kf;
+                m2 += d * (x - mean);
+            }
+        }
+        const std_dev: f64 = std.math.sqrt(m2 / @as(f64, @floatFromInt(used - 1)));
         if (std_dev <= 1.0e-12) {
             out_flags[i] = AnomalyFlag.normal;
             continue;
@@ -938,14 +963,14 @@ pub fn detectAnomaliesMad(
         sort_work[i] = data[i];
     }
     sortF64InPlace(sort_work, n);
-    const med: f64 = medianSorted(sort_work.*, n);
+    const med: f64 = medianSorted(sort_work, n);
 
     i = 0;
     while (i < n) : (i += 1) {
         sort_work[i] = absF64(data[i] - med);
     }
     sortF64InPlace(sort_work, n);
-    const mad: f64 = medianSorted(sort_work.*, n);
+    const mad: f64 = medianSorted(sort_work, n);
 
     let count: usize = 0;
     const scale: f64 = if (mad > 1.0e-12) (0.6744897501960817 / mad) else 0.0;

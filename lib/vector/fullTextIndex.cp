@@ -1794,7 +1794,7 @@ pub struct FullTextIndex {
     ): usize ! FullTextError {
         try validateQueryScratch(doc_count, scratch);
         zeroQueryArrays(doc_count, scratch);
-        evalFuzzyInto(term, max_edits, 1.0, *scratch.scores, *scratch.doc_mask, *scratch.matched_terms_cnt);
+        evalFuzzyInto(term, max_edits, 1.0, scratch.scores, scratch.doc_mask, scratch.matched_terms_cnt);
         return collectTopKHits(scratch.scores, scratch.doc_mask, scratch.matched_terms_cnt, out_hits);
     }
 
@@ -2610,7 +2610,8 @@ fn alignUtf8Forward(text: []const u8, off: usize): usize {
 }
 
 fn alignUtf8Backward(text: []const u8, off: usize): usize {
-    let i: usize = if (off > text.len) text.len else off;
+    if (off >= text.len) return text.len;
+    let i: usize = off;
     while (i > 0 && isUtf8Continuation(text[i])) : (i -= 1) {}
     return i;
 }
@@ -2637,7 +2638,7 @@ pub fn extractBestSnippet(
     let qi: usize = 0;
     while (qi < q_count) : (qi += 1) {
         let q_slice: []u8 = q_norms[qi][0..FT_MAX_TOKEN_BYTES];
-        q_lens[qi] = normalizeSingleTerm(query_terms[qi], enable_stemming, *q_slice);
+        q_lens[qi] = normalizeSingleTerm(query_terms[qi], enable_stemming, q_slice);
     }
 
     // Scan text for all matching token spans (ASCII/Latin words + CJK unigrams & 2-grams)

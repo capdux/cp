@@ -150,7 +150,7 @@ const VEC_MULTI: [60]u8 = [
 // ============================================================================
 // Test 1: xxHash64 Reference & Empty / Short / RLE Zstd Frames (CLI Level 1/3)
 // ============================================================================
-test("ZstdDecode: xxHash64 + empty, short Raw & RLE frames from /usr/bin/zstd") {
+test("ZstdDecode: xxHash64 + empty, short Raw & RLE frames from /usr/bin/zstd", () => {
     // Official xxHash64("", seed=0) = 0xEF46DB3751D8E999 -> low 32 bits = 0x51D8E999
     expect_eq(xxhash64Zstd(""), 0xEF46DB3751D8E999);
 
@@ -164,26 +164,26 @@ test("ZstdDecode: xxHash64 + empty, short Raw & RLE frames from /usr/bin/zstd") 
     expect_true(info_e.has_content_checksum);
     expect_true(info_e.single_segment);
     expect_eq(info_e.content_size, 0);
-    const n_e: usize = zstdDecompressInto(VEC_EMPTY[0..], *out_s, *ws) catch { expect_true(false); return; };
+    const n_e: usize = zstdDecompressInto(VEC_EMPTY[0..], out_s, *ws) catch { expect_true(false); return; };
     expect_eq(n_e, 0);
 
     // 2. Short Raw frame
-    const n_s: usize = zstdDecompressInto(VEC_SHORT[0..], *out_s, *ws) catch { expect_true(false); return; };
+    const n_s: usize = zstdDecompressInto(VEC_SHORT[0..], out_s, *ws) catch { expect_true(false); return; };
     expect_true(bytesEq(out[0..n_s], "Hello, CP RFC 8878 Zstandard!"));
 
     // 3. RLE 512 x 'A'
-    const n_r: usize = zstdDecompressInto(VEC_RLE[0..], *out_s, *ws) catch { expect_true(false); return; };
+    const n_r: usize = zstdDecompressInto(VEC_RLE[0..], out_s, *ws) catch { expect_true(false); return; };
     expect_eq(n_r, 512);
     let i: usize = 0;
     while (i < 512) : (i += 1) expect_eq(out[i], 'A');
     * = ZSTD_DEC_MAGIC;
     * = ZSTD_MAX_BLOCK_BYTES;
-}
+});
 
 // ============================================================================
 // Test 2: Repetitive JSON Compressed Blocks (CLI Level 3 & Level 19 + Repeat Offsets)
 // ============================================================================
-test("ZstdDecode: repetitive JSON compressed blocks (CLI Level 3 & Level 19)") {
+test("ZstdDecode: repetitive JSON compressed blocks (CLI Level 3 & Level 19)", () => {
     let lit_buf: [8192]u8 = [0; 8192];
     let ws: ZstdWorkspace = ZstdWorkspace.init(lit_buf[0..]);
     let out3: [4096]u8 = [0; 4096];
@@ -191,8 +191,8 @@ test("ZstdDecode: repetitive JSON compressed blocks (CLI Level 3 & Level 19)") {
     let o3_s: []u8 = out3[0..];
     let o19_s: []u8 = out19[0..];
 
-    const n3: usize = zstdDecompressInto(VEC_JSON_L3[0..], *o3_s, *ws) catch { expect_true(false); return; };
-    const n19: usize = zstdDecompressInto(VEC_JSON_L19[0..], *o19_s, *ws) catch { expect_true(false); return; };
+    const n3: usize = zstdDecompressInto(VEC_JSON_L3[0..], o3_s, *ws) catch { expect_true(false); return; };
+    const n19: usize = zstdDecompressInto(VEC_JSON_L19[0..], o19_s, *ws) catch { expect_true(false); return; };
 
     const line: []const u8 = "{\"id\":1001,\"lang\":\"cp\",\"engine\":\"zstd\",\"features\":[\"fse\",\"huffman\",\"xxhash64\",\"zero_heap\"]}\n";
     expect_eq(n3, line.len * 24);
@@ -200,32 +200,32 @@ test("ZstdDecode: repetitive JSON compressed blocks (CLI Level 3 & Level 19)") {
     expect_true(bytesEq(out3[0..n3], out19[0..n19]));
     expect_true(bytesEq(out3[0..line.len], line));
     expect_true(bytesEq(out3[n3 - line.len..n3], line));
-}
+});
 
 // ============================================================================
 // Test 3: 1-Stream & 4-Stream Huffman Compressed Literals (CLI Level 3 & 19)
 // ============================================================================
-test("ZstdDecode: 1-stream & 4-stream Huffman compressed literals (CRC32 + xxHash64 verified)") {
+test("ZstdDecode: 1-stream & 4-stream Huffman compressed literals (CRC32 + xxHash64 verified)", () => {
     let lit_buf: [8192]u8 = [0; 8192];
     let ws: ZstdWorkspace = ZstdWorkspace.init(lit_buf[0..]);
     let out: [4096]u8 = [0; 4096];
     let out_s: []u8 = out[0..];
 
     // 1-stream Huffman (level 19, 570 bytes)
-    const n1: usize = zstdDecompressInto(VEC_HUFF1_L19[0..], *out_s, *ws) catch { expect_true(false); return; };
+    const n1: usize = zstdDecompressInto(VEC_HUFF1_L19[0..], out_s, *ws) catch { expect_true(false); return; };
     expect_eq(n1, 570);
     expect_eq(crc32Ieee(out[0..n1]), 0x9D64CB6C);
 
     // 4-stream Huffman (level 3, 600 bytes)
-    const n4: usize = zstdDecompressInto(VEC_FOUR_STREAM[0..], *out_s, *ws) catch { expect_true(false); return; };
+    const n4: usize = zstdDecompressInto(VEC_FOUR_STREAM[0..], out_s, *ws) catch { expect_true(false); return; };
     expect_eq(n4, 600);
     expect_eq(crc32Ieee(out[0..n4]), 0x85D1AAB1);
-}
+});
 
 // ============================================================================
 // Test 4: Skippable Frame + Concatenated Multi-Frame + Allocator Wrapper + Tamper Guard
 // ============================================================================
-test("ZstdDecode: skippable + multi-frame stream, zstdDecompress wrapper & checksum tamper guard") {
+test("ZstdDecode: skippable + multi-frame stream, zstdDecompress wrapper & checksum tamper guard", () => {
     let lit_buf: [4096]u8 = [0; 4096];
     let ws: ZstdWorkspace = ZstdWorkspace.init(lit_buf[0..]);
     let out: [256]u8 = [0; 256];
@@ -236,7 +236,7 @@ test("ZstdDecode: skippable + multi-frame stream, zstdDecompress wrapper & check
     expect_true(info_sk.is_skippable);
     expect_eq(info_sk.skippable_payload_bytes, 8);
 
-    const nm: usize = zstdDecompressInto(VEC_MULTI[0..], *out_s, *ws) catch { expect_true(false); return; };
+    const nm: usize = zstdDecompressInto(VEC_MULTI[0..], out_s, *ws) catch { expect_true(false); return; };
     expect_true(bytesEq(out[0..nm], "FrameOne-FrameTwo!"));
 
     // Convenience allocator wrapper `zstdDecompress`
@@ -250,16 +250,16 @@ test("ZstdDecode: skippable + multi-frame stream, zstdDecompress wrapper & check
     let tampered: [42]u8 = VEC_SHORT;
     tampered[41] ^= 0x01;
     let got_cksum_err: bool = false;
-    * = zstdDecompressInto(tampered[0..], *out_s, *ws) catch |e| {
+    * = zstdDecompressInto(tampered[0..], out_s, *ws) catch |e| {
         if (e == ZstdDecodeError.ChecksumMismatch) got_cksum_err = true;
     };
     expect_true(got_cksum_err);
-}
+});
 
 // ============================================================================
 // Test 5: 1,000-Iteration Deterministic Malformed Input Fuzzing (Zero Crash)
 // ============================================================================
-test("ZstdDecode Fuzz (1,000 iters): malformed headers/FSE/Huffman/sequences zero-crash guard") {
+test("ZstdDecode Fuzz (1,000 iters): malformed headers/FSE/Huffman/sequences zero-crash guard", () => {
     let lit_buf: [8192]u8 = [0; 8192];
     let ws: ZstdWorkspace = ZstdWorkspace.init(lit_buf[0..]);
     let out: [4096]u8 = [0; 4096];
@@ -279,16 +279,16 @@ test("ZstdDecode Fuzz (1,000 iters): malformed headers/FSE/Huffman/sequences zer
             if (mode == 0) {
                 const pos: usize = @as(usize, @intCast(xorshift64(*rng) % base_len));
                 fuzz_buf[pos] ^= @as(u8, @intCast((xorshift64(*rng) & 0xFF) | 1));
-                * = zstdDecompressInto(fuzz_buf[0..base_len], *out_s, *ws) catch 0;
+                * = zstdDecompressInto(fuzz_buf[0..base_len], out_s, *ws) catch 0;
             } else if (mode == 1) {
                 const trunc: usize = @as(usize, @intCast(xorshift64(*rng) % base_len));
-                * = zstdDecompressInto(fuzz_buf[0..trunc], *out_s, *ws) catch 0;
+                * = zstdDecompressInto(fuzz_buf[0..trunc], out_s, *ws) catch 0;
             } else {
                 const p1: usize = @as(usize, @intCast(xorshift64(*rng) % base_len));
                 const p2: usize = @as(usize, @intCast(xorshift64(*rng) % base_len));
                 fuzz_buf[p1] = @as(u8, @intCast(xorshift64(*rng) & 0xFF));
                 fuzz_buf[p2] = @as(u8, @intCast(xorshift64(*rng) & 0xFF));
-                * = zstdDecompressInto(fuzz_buf[0..base_len], *out_s, *ws) catch 0;
+                * = zstdDecompressInto(fuzz_buf[0..base_len], out_s, *ws) catch 0;
             }
         } else {
             // Pure random bytes with periodic valid magic prefix
@@ -301,8 +301,8 @@ test("ZstdDecode Fuzz (1,000 iters): malformed headers/FSE/Huffman/sequences zer
                 fuzz_buf[2] = 0x2F;
                 fuzz_buf[3] = 0xFD;
             }
-            * = zstdDecompressInto(fuzz_buf[0..len], *out_s, *ws) catch 0;
+            * = zstdDecompressInto(fuzz_buf[0..len], out_s, *ws) catch 0;
         }
     }
     expect_eq(iter, 1000);
-}
+});

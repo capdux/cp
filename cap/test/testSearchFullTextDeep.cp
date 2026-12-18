@@ -69,7 +69,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
 // ============================================================================
 // Test 1: Multilingual Tokenizer, Stopwords, Porter-Lite Stemmer & CJK 2-grams
 // ============================================================================
-test("FullTextIndex: multilingual tokenizer, Porter-lite stemming & CJK bigrams") {
+test("FullTextIndex: multilingual tokenizer, Porter-lite stemming & CJK bigrams", () => {
     // Verify stopword & CJK classification
     expect_true(isEnglishStopword("the"));
     expect_true(isEnglishStopword("with"));
@@ -81,32 +81,32 @@ test("FullTextIndex: multilingual tokenizer, Porter-lite stemming & CJK bigrams"
     let w1: [16]u8 = [0; 16];
     @memcpy(w1[0..7], "running");
     let w1_s: []u8 = w1[0..];
-    const l1: usize = porterLiteStemInPlace(*w1_s, 7);
+    const l1: usize = porterLiteStemInPlace(w1_s, 7);
     expect_true(strEq(w1[0..l1], "run"));
 
     let w2: [16]u8 = [0; 16];
     @memcpy(w2[0..9], "searching");
     let w2_s: []u8 = w2[0..];
-    const l2: usize = porterLiteStemInPlace(*w2_s, 9);
+    const l2: usize = porterLiteStemInPlace(w2_s, 9);
     expect_true(strEq(w2[0..l2], "search"));
 
     let w3: [16]u8 = [0; 16];
     @memcpy(w3[0..7], "studies");
     let w3_s: []u8 = w3[0..];
-    const l3: usize = porterLiteStemInPlace(*w3_s, 7);
+    const l3: usize = porterLiteStemInPlace(w3_s, 7);
     expect_true(strEq(w3[0..l3], "studi"));
 
     let w4: [16]u8 = [0; 16];
     @memcpy(w4[0..7], "indexed");
     let w4_s: []u8 = w4[0..];
-    const l4: usize = porterLiteStemInPlace(*w4_s, 7);
+    const l4: usize = porterLiteStemInPlace(w4_s, 7);
     expect_true(strEq(w4[0..l4], "index"));
 
     // Mixed English + CJK + punctuation tokenization
     const sample: []const u8 = "The Engines are searching: 搜索引擎!";
     let spans: [64]FtTokenSpan = [FtTokenSpan{}; 64];
     let spans_s: []FtTokenSpan = spans[0..];
-    const cnt: usize = tokenizeText(sample, true, true, true, *spans_s);
+    const cnt: usize = tokenizeText(sample, true, true, true, spans_s);
 
     // Expect: "engin", "search", then CJK unigrams & 2-grams for 搜/索/引/擎 (4 unigrams + 3 bigrams = 7) => total 9
     expect_eq(cnt, 9);
@@ -119,12 +119,12 @@ test("FullTextIndex: multilingual tokenizer, Porter-lite stemming & CJK bigrams"
     expect_true(spans[4].is_bigram);
     expect_true(strEq(spans[8].text(), "引擎"));
     expect_true(spans[8].is_bigram);
-}
+});
 
 // ============================================================================
 // Test 2: Exact Multi-Field BM25F Formula Verification (error < 1e-6)
 // ============================================================================
-test("FullTextIndex: exact multi-field BM25F formula parity (< 1e-6)") {
+test("FullTextIndex: exact multi-field BM25F formula parity (< 1e-6)", () => {
     let field_specs: [3]FullTextFieldSpec = [
         FullTextFieldSpec{ weight: 3.0, b: 0.50 }, // title
         FullTextFieldSpec{ weight: 1.0, b: 0.75 }, // body
@@ -208,7 +208,7 @@ test("FullTextIndex: exact multi-field BM25F formula parity (< 1e-6)") {
 
     let hits: [4]FtHit = [FtHit{}; 4];
     let hits_s: []FtHit = hits[0..];
-    const n: usize = idx.searchQuery("alpha", *scratch, *hits_s) catch {
+    const n: usize = idx.searchQuery("alpha", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -218,12 +218,12 @@ test("FullTextIndex: exact multi-field BM25F formula parity (< 1e-6)") {
     expect_true(absDiffF64(hits[0].score, expected_s10) < 1.0e-6);
     expect_true(absDiffF64(hits[1].score, expected_s20) < 1.0e-6);
     expect_true(hits[0].score > hits[1].score);
-}
+});
 
 // ============================================================================
 // Test 3: Boolean Queries (AND / OR / NOT / Parentheses Precedence / Errors)
 // ============================================================================
-test("FullTextIndex: boolean AND/OR/NOT, parentheses precedence & malformed query guard") {
+test("FullTextIndex: boolean AND/OR/NOT, parentheses precedence & malformed query guard", () => {
     let field_specs: [2]FullTextFieldSpec = [
         FullTextFieldSpec{ weight: 2.0, b: 0.75 },
         FullTextFieldSpec{ weight: 1.0, b: 0.75 },
@@ -284,7 +284,7 @@ test("FullTextIndex: boolean AND/OR/NOT, parentheses precedence & malformed quer
     let hits_s: []FtHit = hits[0..];
 
     // (rust OR zig) AND NOT (python OR legacy) -> docs 1 and 4 (doc 2 excluded by legacy, doc 3 by python/legacy)
-    const n1: usize = idx.searchQuery("(rust OR zig) AND NOT (python OR legacy)", *scratch, *hits_s) catch {
+    const n1: usize = idx.searchQuery("(rust OR zig) AND NOT (python OR legacy)", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -292,7 +292,7 @@ test("FullTextIndex: boolean AND/OR/NOT, parentheses precedence & malformed quer
     expect_true((hits[0].doc_id == 1 && hits[1].doc_id == 4) || (hits[0].doc_id == 4 && hits[1].doc_id == 1));
 
     // Precedence check: `go OR rust AND zig` parses as `go OR (rust AND zig)` -> docs 4 and 5 (NOT doc 1)
-    const n2: usize = idx.searchQuery("go OR rust AND zig", *scratch, *hits_s) catch {
+    const n2: usize = idx.searchQuery("go OR rust AND zig", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -300,7 +300,7 @@ test("FullTextIndex: boolean AND/OR/NOT, parentheses precedence & malformed quer
     expect_true((hits[0].doc_id == 4 && hits[1].doc_id == 5) || (hits[0].doc_id == 5 && hits[1].doc_id == 4));
 
     // Unary + and - syntax: `+native -legacy` -> only doc 1
-    const n3: usize = idx.searchQuery("+native -legacy", *scratch, *hits_s) catch {
+    const n3: usize = idx.searchQuery("+native -legacy", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -309,22 +309,22 @@ test("FullTextIndex: boolean AND/OR/NOT, parentheses precedence & malformed quer
 
     // Malformed queries (unclosed parenthesis / unclosed quote) must return InvalidQuery
     let got_bad_paren: bool = false;
-    * = idx.searchQuery("(rust AND zig", *scratch, *hits_s) catch |e| {
+    * = idx.searchQuery("(rust AND zig", *scratch, hits_s) catch |e| {
         if (e == FullTextError.InvalidQuery) got_bad_paren = true;
     };
     expect_true(got_bad_paren);
 
     let got_bad_quote: bool = false;
-    * = idx.searchQuery("\"unterminated phrase", *scratch, *hits_s) catch |e| {
+    * = idx.searchQuery("\"unterminated phrase", *scratch, hits_s) catch |e| {
         if (e == FullTextError.InvalidQuery) got_bad_quote = true;
     };
     expect_true(got_bad_quote);
-}
+});
 
 // ============================================================================
 // Test 4: Exact Phrase & Proximity Slop Sliding Window ("quick brown fox"~slop)
 // ============================================================================
-test("FullTextIndex: positional phrase & slop proximity matching") {
+test("FullTextIndex: positional phrase & slop proximity matching", () => {
     let field_specs: [2]FullTextFieldSpec = [
         FullTextFieldSpec{ weight: 2.0, b: 0.75 },
         FullTextFieldSpec{ weight: 1.0, b: 0.75 },
@@ -391,7 +391,7 @@ test("FullTextIndex: positional phrase & slop proximity matching") {
     let hits_s: []FtHit = hits[0..];
 
     // Exact phrase slop=0: only Doc 101
-    const n0: usize = idx.searchQuery("\"quick brown fox\"", *scratch, *hits_s) catch {
+    const n0: usize = idx.searchQuery("\"quick brown fox\"", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -399,14 +399,14 @@ test("FullTextIndex: positional phrase & slop proximity matching") {
     expect_eq(hits[0].doc_id, 101);
 
     // Slop=1: Docs 101 and 102
-    const n1: usize = idx.searchQuery("\"quick brown fox\"~1", *scratch, *hits_s) catch {
+    const n1: usize = idx.searchQuery("\"quick brown fox\"~1", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
     expect_eq(n1, 2);
 
     // Slop=2: Docs 101, 102, 103, 105 (still excludes cross-field Doc 104)
-    const n2: usize = idx.searchQuery("\"quick brown fox\"~2", *scratch, *hits_s) catch {
+    const n2: usize = idx.searchQuery("\"quick brown fox\"~2", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -415,12 +415,12 @@ test("FullTextIndex: positional phrase & slop proximity matching") {
     while (i < n2) : (i += 1) {
         expect_true(hits[i].doc_id != 104);
     }
-}
+});
 
 // ============================================================================
 // Test 5: Prefix Matching & Damerau-Levenshtein Fuzzy Correction
 // ============================================================================
-test("FullTextIndex: prefix wildcard & Damerau-Levenshtein fuzzy correction") {
+test("FullTextIndex: prefix wildcard & Damerau-Levenshtein fuzzy correction", () => {
     // Direct edit distance unit checks
     expect_eq(damerauLevenshteinBounded("algorithm", "algorithm", 2), 0);
     expect_eq(damerauLevenshteinBounded("algoritmh", "algorithm", 2), 1); // adjacent transposition
@@ -487,7 +487,7 @@ test("FullTextIndex: prefix wildcard & Damerau-Levenshtein fuzzy correction") {
     let hits_s: []FtHit = hits[0..];
 
     // Prefix query `comp*` matches docs 1, 2, 3 (excludes doc 4)
-    const np: usize = idx.searchQuery("comp*", *scratch, *hits_s) catch {
+    const np: usize = idx.searchQuery("comp*", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -498,7 +498,7 @@ test("FullTextIndex: prefix wildcard & Damerau-Levenshtein fuzzy correction") {
     }
 
     // Fuzzy query with adjacent transposition typo `algoritmh~1` -> matches doc 1
-    const nf1: usize = idx.searchQuery("algoritmh~1", *scratch, *hits_s) catch {
+    const nf1: usize = idx.searchQuery("algoritmh~1", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -506,18 +506,18 @@ test("FullTextIndex: prefix wildcard & Damerau-Levenshtein fuzzy correction") {
     expect_eq(hits[0].doc_id, 1);
 
     // Fuzzy query with 2 edits `qautnum~2` -> matches "quantum" in doc 1
-    const nf2: usize = idx.searchFuzzy("qautnum", 2, *scratch, *hits_s) catch {
+    const nf2: usize = idx.searchFuzzy("qautnum", 2, *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
     expect_eq(nf2, 1);
     expect_eq(hits[0].doc_id, 1);
-}
+});
 
 // ============================================================================
 // Test 6: Soft-Deletion Tombstone & Dense-Window <mark> Snippet Highlighter
 // ============================================================================
-test("FullTextIndex: tombstone soft deletion & dense-window snippet highlighting") {
+test("FullTextIndex: tombstone soft deletion & dense-window snippet highlighting", () => {
     let field_specs: [2]FullTextFieldSpec = [
         FullTextFieldSpec{ weight: 2.0, b: 0.75 },
         FullTextFieldSpec{ weight: 1.0, b: 0.75 },
@@ -580,7 +580,7 @@ test("FullTextIndex: tombstone soft deletion & dense-window snippet highlighting
 
     let hits: [4]FtHit = [FtHit{}; 4];
     let hits_s: []FtHit = hits[0..];
-    const n: usize = idx.searchQuery("bm25f", *scratch, *hits_s) catch {
+    const n: usize = idx.searchQuery("bm25f", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -595,7 +595,7 @@ test("FullTextIndex: tombstone soft deletion & dense-window snippet highlighting
     const qterms: [3][]const u8 = ["bm25f", "phrase", "fuzzy"];
     let snip_buf: [256]u8 = [0; 256];
     let snip_s: []u8 = snip_buf[0..];
-    const slen: usize = extractBestSnippet(long_doc, qterms[0..], 80, "<mark>", "</mark>", true, *snip_s) catch {
+    const slen: usize = extractBestSnippet(long_doc, qterms[0..], 80, "<mark>", "</mark>", true, snip_s) catch {
         expect_true(false);
         return;
     };
@@ -609,19 +609,19 @@ test("FullTextIndex: tombstone soft deletion & dense-window snippet highlighting
     const cjk_q: [2][]const u8 = ["搜索", "引擎"];
     let cjk_buf: [256]u8 = [0; 256];
     let cjk_s: []u8 = cjk_buf[0..];
-    const clen: usize = extractBestSnippet(cjk_doc, cjk_q[0..], 64, "<mark>", "</mark>", false, *cjk_s) catch {
+    const clen: usize = extractBestSnippet(cjk_doc, cjk_q[0..], 64, "<mark>", "</mark>", false, cjk_s) catch {
         expect_true(false);
         return;
     };
     const cjk_snip: []const u8 = cjk_buf[0..clen];
     expect_true(containsSubstr(cjk_snip, "<mark>搜索引擎</mark>"));
     expect_true(!containsSubstr(cjk_snip, "<mark><mark>"));
-}
+});
 
 // ============================================================================
 // Test 7: >200-Doc Scale, CJK+EN Corpus & CRC32 Snapshot Round-Trip / Tamper Guard
 // ============================================================================
-test("FullTextIndex: 220-doc scale, CJK+EN retrieval & CRC32 snapshot round-trip") {
+test("FullTextIndex: 220-doc scale, CJK+EN retrieval & CRC32 snapshot round-trip", () => {
     const N_DOCS: usize = 220;
     const N_FIELDS: usize = 2;
     const N_TERMS: usize = 512;
@@ -713,7 +713,7 @@ test("FullTextIndex: 220-doc scale, CJK+EN retrieval & CRC32 snapshot round-trip
     // Query before snapshot
     let hits_before: [4]FtHit = [FtHit{}; 4];
     let hb_s: []FtHit = hits_before[0..];
-    const nb: usize = idx.searchQuery("搜索引擎 AND bm25f", *scratch, *hb_s) catch {
+    const nb: usize = idx.searchQuery("搜索引擎 AND bm25f", *scratch, hb_s) catch {
         expect_true(false);
         return;
     };
@@ -725,7 +725,7 @@ test("FullTextIndex: 220-doc scale, CJK+EN retrieval & CRC32 snapshot round-trip
     let snap_buf: [131072]u8 = [0; 131072];
     expect_true(need_bytes <= snap_buf.len);
     let snap_s: []u8 = snap_buf[0..];
-    const written: usize = idx.serializeSnapshot(*snap_s) catch {
+    const written: usize = idx.serializeSnapshot(snap_s) catch {
         expect_true(false);
         return;
     };
@@ -766,7 +766,7 @@ test("FullTextIndex: 220-doc scale, CJK+EN retrieval & CRC32 snapshot round-trip
 
     let hits_after: [4]FtHit = [FtHit{}; 4];
     let ha_s: []FtHit = hits_after[0..];
-    const na: usize = reloaded.searchQuery("搜索引擎 AND bm25f", *scratch, *ha_s) catch {
+    const na: usize = reloaded.searchQuery("搜索引擎 AND bm25f", *scratch, ha_s) catch {
         expect_true(false);
         return;
     };
@@ -791,4 +791,4 @@ test("FullTextIndex: 220-doc scale, CJK+EN retrieval & CRC32 snapshot round-trip
 
     * = FT_SNAPSHOT_MAGIC;
     * = FT_SNAPSHOT_VERSION;
-}
+});

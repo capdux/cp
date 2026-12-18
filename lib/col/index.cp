@@ -39,4 +39,6 @@ export {
     RingDeque,
     SmallVec,
     BinaryHeap,
+    SliceListError,
+    SliceList,
 } from "../collections/index.cp";

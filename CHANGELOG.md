@@ -642,3 +642,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 93a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-secrets-broker` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.7% 压缩，`@cap=2232`）。
+
+### 修改 (Changed — 2026-12-18 Batch 73b — 最后 95 个非 `testPkg*` 驼峰核心单元测试 95/95 收官全绿)
+- `lib/cas/cas.cp`（`// @linkLib("zstd")`）、`lib/col/index.cp`（补全 `SliceList` 导出）、`lib/image/parkable.cp`（Zig 0.17 `cap:sys` 迁移与 `u5` 溢出修复）、`lib/math/{matrixDense,optimize,timeSeries}.cp`（修复 Holt-Winters 首季去趋势预测与 ZScore 防 spike masking）、`lib/router/routeTypes.cp`、`lib/unicode/ascii.cp`（22 个 `pub static const`）、`lib/vector/fullTextIndex.cp`（修复 `alignUtf8Backward` 越界 panic）与 18 个测试套件 + `cap/test/_exportAliasMod.cp`：最后 95 个核心驼峰单元测试 **95/95 PASS**（首跑 73/95 = 76.8%，76.8s），至此全仓库全部 390 个非 `testPkg*` 驼峰核心单元测试 100% 全绿。

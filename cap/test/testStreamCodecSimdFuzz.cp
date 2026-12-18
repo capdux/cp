@@ -16,6 +16,7 @@ import {
     H265RtpDepacketizer,
     decodeEbmlVint,
     WebmDemuxIter,
+    WebmDemuxTrackInfo,
     parseVp8FrameHeader,
     parseVp9FrameHeader,
     Av1ObuIter,
@@ -59,7 +60,7 @@ fn xorshift64(state: *u64): u64 {
 // ============================================================================
 // Test 1: H.264/H.265 SIMD Annex-B & EBSP + 1,200-Iter Fuzz
 // ============================================================================
-test("Fuzz 1/5 (1,200 iters): H.264/H.265 AnnexB, AVCC, EBSP, SPS & RTP Depacketizers") {
+test("Fuzz 1/5 (1,200 iters): H.264/H.265 AnnexB, AVCC, EBSP, SPS & RTP Depacketizers", () => {
     // Quick SIMD correctness check: long non-zero payload (>40 bytes) + 00 00 03 escape + Annex-B start codes
     let stream: [80]u8 = [0xAA; 80];
     stream[0] = 0x00;
@@ -120,8 +121,8 @@ test("Fuzz 1/5 (1,200 iters): H.264/H.265 AnnexB, AVCC, EBSP, SPS & RTP Depacket
         }
 
         * = ebspToRbsp(slice, rbsp_out[0..]) catch 0;
-        * = parseH264Sps(slice) catch {};
-        * = parseH265SpsBasic(slice) catch {};
+        * = parseH264Sps(slice, rbsp_out[0..]) catch {};
+        * = parseH265SpsBasic(slice, rbsp_out[0..]) catch {};
         * = h264_dep.pushPacket(slice) catch false;
         * = h265_dep.pushPacket(slice) catch false;
         if ((iter % 16) == 0) {
@@ -130,16 +131,17 @@ test("Fuzz 1/5 (1,200 iters): H.264/H.265 AnnexB, AVCC, EBSP, SPS & RTP Depacket
         }
     }
     expect_eq(iter, 1200);
-}
+});
 
 // ============================================================================
 // Test 2: WebM / VP8 / VP9 / AV1 OBU + VP8 RTP Depacketizer (1,200 iters)
 // ============================================================================
-test("Fuzz 2/5 (1,200 iters): WebM/EBML, VP8/VP9/AV1 OBU & VP8 RTP Depacketizer") {
+test("Fuzz 2/5 (1,200 iters): WebM/EBML, VP8/VP9/AV1 OBU & VP8 RTP Depacketizer", () => {
     let rng: u64 = 0x2030405060708092;
     let buf: [256]u8 = [0; 256];
     let vp8_out: [512]u8 = [0; 512];
-    let vp8_dep = Vp8RtpDepacketizer.init(vp8_out[0..]);
+    let vp8_dep = Vp8RtpDepacketizer.init(vp8_out[0..]) catch unreachable;
+    let webm_tracks: [8]WebmDemuxTrackInfo = [WebmDemuxTrackInfo{}; 8];
 
     let iter: usize = 0;
     while (iter < 1200) : (iter += 1) {
@@ -151,7 +153,7 @@ test("Fuzz 2/5 (1,200 iters): WebM/EBML, VP8/VP9/AV1 OBU & VP8 RTP Depacketizer"
         const slice: []const u8 = buf[0..len];
 
         * = decodeEbmlVint(slice) catch {};
-        if (demux_opt := WebmDemuxIter.init(slice) catch null) {
+        if (demux_opt := WebmDemuxIter.init(slice, webm_tracks[0..]) catch null) {
             let dm = demux_opt;
             let guard: usize = 0;
             while (guard < 64) : (guard += 1) {
@@ -175,12 +177,12 @@ test("Fuzz 2/5 (1,200 iters): WebM/EBML, VP8/VP9/AV1 OBU & VP8 RTP Depacketizer"
         if ((iter % 16) == 0) vp8_dep.reset();
     }
     expect_eq(iter, 1200);
-}
+});
 
 // ============================================================================
 // Test 3: SCTP / PR-SCTP / DCEP Wire Chunks & CRC32c (1,200 iters)
 // ============================================================================
-test("Fuzz 3/5 (1,200 iters): SCTP CommonHeader, CRC32c, WireChunkIter, SACK/FwdTSN & DCEP") {
+test("Fuzz 3/5 (1,200 iters): SCTP CommonHeader, CRC32c, WireChunkIter, SACK/FwdTSN & DCEP", () => {
     let rng: u64 = 0x30405060708090A3;
     let buf: [256]u8 = [0; 256];
     let gaps: [16]GapAckBlock = [GapAckBlock{}; 16];
@@ -199,7 +201,7 @@ test("Fuzz 3/5 (1,200 iters): SCTP CommonHeader, CRC32c, WireChunkIter, SACK/Fwd
         * = SctpCommonHeader.decode(slice) catch {};
         * = verifySctpPacketCrc32c(slice) catch false;
 
-        if (it_opt := SctpWireChunkIter.init(slice) catch null) {
+        if (it_opt := SctpWireChunkIter.fromPacket(slice) catch null) {
             let it = it_opt;
             let guard: usize = 0;
             while (guard < 64) : (guard += 1) {
@@ -215,12 +217,12 @@ test("Fuzz 3/5 (1,200 iters): SCTP CommonHeader, CRC32c, WireChunkIter, SACK/Fwd
         * = decodeDcepOpen(slice) catch {};
     }
     expect_eq(iter, 1200);
-}
+});
 
 // ============================================================================
 // Test 4: Audio Full-Stack (WAV, ADTS/AAC ASC, Opus, MP3/Xing) (1,200 iters)
 // ============================================================================
-test("Fuzz 4/5 (1,200 iters): WAV, ADTS/AAC ASC, Opus frames & MP3/Xing parsers") {
+test("Fuzz 4/5 (1,200 iters): WAV, ADTS/AAC ASC, Opus frames & MP3/Xing parsers", () => {
     let rng: u64 = 0x405060708090A0B4;
     let buf: [256]u8 = [0; 256];
     let cues: [8]WavCuePoint = [WavCuePoint{}; 8];
@@ -258,7 +260,7 @@ test("Fuzz 4/5 (1,200 iters): WAV, ADTS/AAC ASC, Opus frames & MP3/Xing parsers"
         let adts = AdtsFrameIter.init(slice);
         let guard: usize = 0;
         while (guard < 32) : (guard += 1) {
-            const nxt = adts.next() catch break;
+            const nxt = adts.next();
             if (nxt == null) break;
         }
         * = decodeAudioSpecificConfig(slice) catch {};
@@ -268,21 +270,21 @@ test("Fuzz 4/5 (1,200 iters): WAV, ADTS/AAC ASC, Opus frames & MP3/Xing parsers"
         let mp3 = Mp3StreamIter.init(slice);
         guard = 0;
         while (guard < 32) : (guard += 1) {
-            const fopt = mp3.next() catch break;
+            const fopt = mp3.next();
             if (fr := fopt) {
-                * = parseMp3XingHeader(fr.frame_bytes, fr.header) catch {};
+                * = parseMp3XingHeader(fr.data, fr.header) catch {};
             } else {
                 break;
             }
         }
     }
     expect_eq(iter, 1200);
-}
+});
 
 // ============================================================================
 // Test 5: JPEG SIMD 8x8 DCT + Image Probe & Malformed Encode Fuzz (1,200 iters)
 // ============================================================================
-test("Fuzz 5/5 (1,200 iters): JPEG SIMD DCT encodeInto & image probe malformed guard") {
+test("Fuzz 5/5 (1,200 iters): JPEG SIMD DCT encodeInto & image probe malformed guard", () => {
     let rng: u64 = 0x5060708090A0B0C5;
     let pix: [256]u8 = [0; 256];
     let out_jpg: [2048]u8 = [0; 2048];
@@ -335,4 +337,4 @@ test("Fuzz 5/5 (1,200 iters): JPEG SIMD DCT encodeInto & image probe malformed g
         * = jpegEncodeInto(pix[0..len], w, h, q, out_jpg[0..out_cap]) catch {};
     }
     expect_eq(iter, 1200);
-}
+});

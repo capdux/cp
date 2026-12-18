@@ -8,11 +8,19 @@ pub enum Mode {
     Stretch,
 }
 
-@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default, ToString]
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Default]
 pub enum Dim {
     Auto,
     Length(f32),
     Percent(f32),
+
+    pub fn toString(): string {
+        return @tagName(_.*);
+    }
+
+    pub fn fmt_debug(): string {
+        return @tagName(_.*);
+    }
 }
 
 @[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default, ToString]

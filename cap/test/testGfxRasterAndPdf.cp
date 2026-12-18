@@ -235,7 +235,7 @@ fn buildMinimalTestTtf(alloc: std.mem.Allocator): ([]u8) ! anyerror {
     return buf;
 }
 
-test("Canvas2D: AA circle, rounded rect, Xiaolin Wu diagonal line, polygon & strokeRect") {
+test("Canvas2D: AA circle, rounded rect, Xiaolin Wu diagonal line, polygon & strokeRect", () => {
     const alloc = std.testing.allocator;
     let canvas = Canvas2D.init(alloc, 64, 64) catch { expect_true(false); return; };
     defer canvas.deinit();
@@ -315,9 +315,9 @@ test("Canvas2D: AA circle, rounded rect, Xiaolin Wu diagonal line, polygon & str
     expect_eq(canvas.pixel(20, 20).a, @as(u8, 0));
     expect_eq(canvas.pixel(10, 10).a, @as(u8, 128));
     expect_eq(canvas.pixel(15, 10).a, @as(u8, 128));
-}
+});
 
-test("Canvas2D: Porter-Duff source-over alpha blending & clip rect") {
+test("Canvas2D: Porter-Duff source-over alpha blending & clip rect", () => {
     const alloc = std.testing.allocator;
     let canvas = Canvas2D.init(alloc, 32, 32) catch { expect_true(false); return; };
     defer canvas.deinit();
@@ -347,9 +347,9 @@ test("Canvas2D: Porter-Duff source-over alpha blending & clip rect") {
     canvas.resetClip();
     canvas.fillRect(0.0, 0.0, 4.0, 4.0, ColorRgba.rgb(0, 255, 0));
     expect_eq(canvas.pixel(2, 2).g, @as(u8, 255));
-}
+});
 
-test("GlyphRasterizer & TextShaper: quadratic Bezier outline, TTF glyph, fallback 8x8 & kerning") {
+test("GlyphRasterizer & TextShaper: quadratic Bezier outline, TTF glyph, fallback 8x8 & kerning", () => {
     const alloc = std.testing.allocator;
     const rast = GlyphRasterizer.init();
 
@@ -424,9 +424,9 @@ test("GlyphRasterizer & TextShaper: quadratic Bezier outline, TTF glyph, fallbac
         }
     }
     expect_true(drawn_pixels > 30);
-}
+});
 
-test("PdfDocument: clickable link annotations & embedded TrueType subset font with xref validation") {
+test("PdfDocument: clickable link annotations & embedded TrueType subset font with xref validation", () => {
     const alloc = std.testing.allocator;
     const ttf_bytes = buildMinimalTestTtf(alloc) catch { expect_true(false); return; };
     defer alloc.free(ttf_bytes);
@@ -489,4 +489,4 @@ test("PdfDocument: clickable link annotations & embedded TrueType subset font wi
     expect_true(containsBytes(pdf_bytes, "/Length1 "));
     // Raw TTF bytes are embedded verbatim inside the FontFile2 stream
     expect_true(containsBytes(pdf_bytes, ttf_bytes));
-}
+});

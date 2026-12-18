@@ -358,15 +358,15 @@ pub struct RoutePatternEngine {
     /// 返回与 Bun `route_types.cp` 一致的人类可读错误提示
     static fn diagnosticMessage(e: RoutePatternError): []const u8 {
         return switch (e) {
-            .NonAsciiRoute => "Route name must be plaintext",
-            .EmptyRoute => "Route pattern cannot be empty",
-            .CatchAllMustBeAtTheEnd => "Catch-all route must be at the end of the path",
-            .InvalidCatchAllRoute => "Invalid catch-all route, e.g. should be [...param]",
-            .InvalidOptionalCatchAllRoute => "Invalid optional catch-all route, e.g. should be [[...param]]",
-            .InvalidRoutePattern => "Invalid route pattern",
-            .MissingParamName => "Route parameter name cannot be empty",
-            .PatternMissingClosingBracket => "Route parameter is missing closing ']'",
-            .TooManyParams => "Route exceeds maximum supported parameter count",
+            RoutePatternError.NonAsciiRoute => "Route name must be plaintext",
+            RoutePatternError.EmptyRoute => "Route pattern cannot be empty",
+            RoutePatternError.CatchAllMustBeAtTheEnd => "Catch-all route must be at the end of the path",
+            RoutePatternError.InvalidCatchAllRoute => "Invalid catch-all route, e.g. should be [...param]",
+            RoutePatternError.InvalidOptionalCatchAllRoute => "Invalid optional catch-all route, e.g. should be [[...param]]",
+            RoutePatternError.InvalidRoutePattern => "Invalid route pattern",
+            RoutePatternError.MissingParamName => "Route parameter name cannot be empty",
+            RoutePatternError.PatternMissingClosingBracket => "Route parameter is missing closing ']'",
+            RoutePatternError.TooManyParams => "Route exceeds maximum supported parameter count",
         };
     }
 }

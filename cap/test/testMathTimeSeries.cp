@@ -58,7 +58,7 @@ fn nextPseudoGaussian(rng: *u64): f64 {
 // ============================================================================
 // Test 1: Additive & Multiplicative Holt-Winters + Holt + Eval Metrics
 // ============================================================================
-test("TimeSeries: additive & multiplicative Holt-Winters forecast accuracy & metrics") {
+test("TimeSeries: additive & multiplicative Holt-Winters forecast accuracy & metrics", () => {
     const P: usize = 12;
     const TRAIN: usize = 48; // 4 full seasons
     const HORIZON: usize = 12;
@@ -94,8 +94,8 @@ test("TimeSeries: additive & multiplicative Holt-Winters forecast accuracy & met
         y_add_train[0..],
         TsHoltWintersParams{ alpha: 0.4, beta: 0.2, gamma: 0.3, period: P, mode: TsSeasonalMode.additive },
         HORIZON,
-        *sw_s,
-        *fc_s,
+        sw_s,
+        fc_s,
     ) catch { expect_true(false); return; };
 
     const m_add: TsForecastMetrics = evalForecastMetrics(y_add_test[0..], fc[0..]) catch {
@@ -110,8 +110,8 @@ test("TimeSeries: additive & multiplicative Holt-Winters forecast accuracy & met
         y_mul_train[0..],
         TsHoltWintersParams{ alpha: 0.4, beta: 0.2, gamma: 0.3, period: P, mode: TsSeasonalMode.multiplicative },
         HORIZON,
-        *sw_s,
-        *fc_s,
+        sw_s,
+        fc_s,
     ) catch { expect_true(false); return; };
 
     const m_mul: TsForecastMetrics = evalForecastMetrics(y_mul_test[0..], fc[0..]) catch {
@@ -127,15 +127,15 @@ test("TimeSeries: additive & multiplicative Holt-Winters forecast accuracy & met
     while (i < 20) : (i += 1) lin[i] = 10.0 + 2.5 * @as(f64, @floatFromInt(i));
     let hfc: [4]f64 = [0.0; 4];
     let hfc_s: []f64 = hfc[0..];
-    * = doubleExpSmoothHolt(lin[0..], 0.5, 0.3, 4, *hfc_s) catch { expect_true(false); return; };
+    * = doubleExpSmoothHolt(lin[0..], 0.5, 0.3, 4, hfc_s) catch { expect_true(false); return; };
     expect_true(absF64(hfc[0] - 60.0) < 1.0e-6);
     expect_true(absF64(hfc[3] - 67.5) < 1.0e-6);
-}
+});
 
 // ============================================================================
 // Test 2: Centered Seasonal Decomposition Exact Identity (< 1e-10)
 // ============================================================================
-test("TimeSeries: decomposeSeasonalAdditive exact conservation (trend + seasonal + residual == y)") {
+test("TimeSeries: decomposeSeasonalAdditive exact conservation (trend + seasonal + residual == y)", () => {
     const N: usize = 48;
     const P: usize = 12;
     let y: [48]f64 = [0.0; 48];
@@ -154,7 +154,7 @@ test("TimeSeries: decomposeSeasonalAdditive exact conservation (trend + seasonal
     let re_s: []f64 = re[0..];
     let sw_s: []f64 = sw[0..];
 
-    * = decomposeSeasonalAdditive(y[0..], P, *tr_s, *se_s, *re_s, *sw_s) catch {
+    * = decomposeSeasonalAdditive(y[0..], P, tr_s, se_s, re_s, sw_s) catch {
         expect_true(false);
         return;
     };
@@ -173,12 +173,12 @@ test("TimeSeries: decomposeSeasonalAdditive exact conservation (trend + seasonal
     i = 0;
     while (i < P) : (i += 1) s_sum += se[i];
     expect_true(absF64(s_sum) < 1.0e-10);
-}
+});
 
 // ============================================================================
 // Test 3: SIMD ACF Parity (< 1e-4) & Levinson-Durbin AR(2) Parameter Recovery
 // ============================================================================
-test("TimeSeries: SIMD ACF parity (< 1e-4) & Levinson-Durbin AR(2) recovery (< 0.05)") {
+test("TimeSeries: SIMD ACF parity (< 1e-4) & Levinson-Durbin AR(2) recovery (< 0.05)", () => {
     const N: usize = 1000;
     let x64: [1000]f64 = [0.0; 1000];
     let x32: [1000]f32 = [0.0; 1000];
@@ -212,8 +212,8 @@ test("TimeSeries: SIMD ACF parity (< 1e-4) & Levinson-Durbin AR(2) recovery (< 0
     let acf32_s: []f32 = acf32[0..];
     let c32_s: []f32 = centered32[0..];
 
-    * = computeAcfF64(x64[0..], 16, *acf64_s) catch { expect_true(false); return; };
-    * = computeAcfF32Simd(x32[0..], 16, *c32_s, *acf32_s) catch { expect_true(false); return; };
+    * = computeAcfF64(x64[0..], 16, acf64_s) catch { expect_true(false); return; };
+    * = computeAcfF32Simd(x32[0..], 16, c32_s, acf32_s) catch { expect_true(false); return; };
 
     let lag: usize = 0;
     while (lag <= 16) : (lag += 1) {
@@ -228,7 +228,7 @@ test("TimeSeries: SIMD ACF parity (< 1e-4) & Levinson-Durbin AR(2) recovery (< 0
     let pacf_s: []f64 = pacf[0..];
     let pw_s: []f64 = prev_w[0..];
 
-    const fit = levinsonDurbinAr(acf64[0..], gamma0, mean, 3, *ar_s, *pacf_s, *pw_s) catch {
+    const fit = levinsonDurbinAr(acf64[0..], gamma0, mean, 3, ar_s, pacf_s, pw_s) catch {
         expect_true(false);
         return;
     };
@@ -240,14 +240,14 @@ test("TimeSeries: SIMD ACF parity (< 1e-4) & Levinson-Durbin AR(2) recovery (< 0
     // Multi-step forecast sanity
     let fc: [5]f64 = [0.0; 5];
     let fc_s: []f64 = fc[0..];
-    * = forecastArModel(x64[0..], ar[0..2], mean, 5, *fc_s) catch { expect_true(false); return; };
+    * = forecastArModel(x64[0..], ar[0..2], mean, 5, fc_s) catch { expect_true(false); return; };
     expect_true(!std.math.isNan(fc[4]));
-}
+});
 
 // ============================================================================
 // Test 4: Kalman1dFilter Noisy Trajectory Denoising (> 40% RMSE Reduction)
 // ============================================================================
-test("TimeSeries: Kalman1dFilter reduces noisy trajectory RMSE by > 40%") {
+test("TimeSeries: Kalman1dFilter reduces noisy trajectory RMSE by > 40%", () => {
     const N: usize = 200;
     const dt: f64 = 0.1;
     let rng: u64 = 0x5566778899AABBCD;
@@ -278,12 +278,12 @@ test("TimeSeries: Kalman1dFilter reduces noisy trajectory RMSE by > 40%") {
     const raw_rmse: f64 = std.math.sqrt(raw_se / @as(f64, @floatFromInt(N)));
     const kf_rmse: f64 = std.math.sqrt(kf_se / @as(f64, @floatFromInt(N)));
     expect_true(kf_rmse < raw_rmse * 0.60); // > 40% RMSE reduction
-}
+});
 
 // ============================================================================
 // Test 5: 4-State N-D KalmanFilterN (Joseph Covariance + Mahalanobis Gating)
 // ============================================================================
-test("TimeSeries: 4-state KalmanFilterN Joseph covariance stability & Mahalanobis outlier gating") {
+test("TimeSeries: 4-state KalmanFilterN Joseph covariance stability & Mahalanobis outlier gating", () => {
     let x_state: [4]f64 = [0.0, 0.0, 1.0, 0.5]; // [x, y, vx, vy]
     let p_cov: [16]f64 = [
         4.0, 0.0, 0.0, 0.0,
@@ -369,12 +369,12 @@ test("TimeSeries: 4-state KalmanFilterN Joseph covariance stability & Mahalanobi
     // Verify Joseph-form covariance remains symmetric and strictly positive on diagonal
     expect_true(kf.p[0] > 0.0 && kf.p[5] > 0.0 && kf.p[10] > 0.0 && kf.p[15] > 0.0);
     expect_true(absF64(kf.p[0 * 4 + 2] - kf.p[2 * 4 + 0]) < 1.0e-12);
-}
+});
 
 // ============================================================================
 // Test 6: Robust MAD Anomaly Detection & CUSUM Online Step Changepoint Detection
 // ============================================================================
-test("TimeSeries: Robust MAD outlier detection & CUSUM step changepoint localization") {
+test("TimeSeries: Robust MAD outlier detection & CUSUM step changepoint localization", () => {
     // 40-point baseline around 100.0 with 3 extreme spikes (masked for naive global Z-score, caught by MAD)
     let data: [40]f64 = [100.0; 40];
     let i: usize = 0;
@@ -390,7 +390,7 @@ test("TimeSeries: Robust MAD outlier detection & CUSUM step changepoint localiza
     let sw_s: []f64 = sw[0..];
     let fl_s: []AnomalyFlag = flags[0..];
 
-    const n_mad: usize = detectAnomaliesMad(data[0..], 3.5, *sw_s, *fl_s) catch {
+    const n_mad: usize = detectAnomaliesMad(data[0..], 3.5, sw_s, fl_s) catch {
         expect_true(false);
         return;
     };
@@ -402,7 +402,7 @@ test("TimeSeries: Robust MAD outlier detection & CUSUM step changepoint localiza
     // Rolling Z-score also catches isolated spike
     let zflags: [40]AnomalyFlag = [AnomalyFlag.normal; 40];
     let zf_s: []AnomalyFlag = zflags[0..];
-    const n_z: usize = detectAnomaliesZScore(data[0..], 8, 3.0, *zf_s) catch {
+    const n_z: usize = detectAnomaliesZScore(data[0..], 8, 3.0, zf_s) catch {
         expect_true(false);
         return;
     };
@@ -426,12 +426,12 @@ test("TimeSeries: Robust MAD outlier detection & CUSUM step changepoint localiza
         }
     }
     expect_true(alarm_idx >= 51 && alarm_idx <= 55);
-}
+});
 
 // ============================================================================
 // Test 7: 1,000-Point Welford Stability & Defensive Error Guards
 // ============================================================================
-test("TimeSeries: 1,000-point high-baseline Welford stability & error guards") {
+test("TimeSeries: 1,000-point high-baseline Welford stability & error guards", () => {
     let series: [1000]f64 = [0.0; 1000];
     let rmean: [1000]f64 = [0.0; 1000];
     let rstd: [1000]f64 = [0.0; 1000];
@@ -440,15 +440,16 @@ test("TimeSeries: 1,000-point high-baseline Welford stability & error guards") {
     // High-offset baseline (1e9 + alternating +/-1) would suffer catastrophic cancellation with naive E[X^2]-E[X]^2
     let i: usize = 0;
     while (i < 1000) : (i += 1) {
-        series[i] = 1.0e9 + (if ((i % 2) == 0) 1.0 else -1.0);
+        const delta: f64 = if ((i % 2) == 0) 1.0 else -1.0;
+        series[i] = 1.0e9 + delta;
     }
     let rm_s: []f64 = rmean[0..];
     let rs_s: []f64 = rstd[0..];
     let ew_s: []f64 = ewma[0..];
 
-    * = rollingMeanF64(series[0..], 20, *rm_s) catch { expect_true(false); return; };
-    * = rollingStdF64(series[0..], 20, *rs_s) catch { expect_true(false); return; };
-    * = ewmaSmoothF64(series[0..], 0.2, *ew_s) catch { expect_true(false); return; };
+    * = rollingMeanF64(series[0..], 20, rm_s) catch { expect_true(false); return; };
+    * = rollingStdF64(series[0..], 20, rs_s) catch { expect_true(false); return; };
+    * = ewmaSmoothF64(series[0..], 0.2, ew_s) catch { expect_true(false); return; };
 
     // Exact sample std of ten +1s and ten -1s is sqrt(20/19) = 1.025978352
     const expected_std: f64 = std.math.sqrt(20.0 / 19.0);
@@ -457,15 +458,15 @@ test("TimeSeries: 1,000-point high-baseline Welford stability & error guards") {
 
     // Defensive error guards: window=0, invalid alpha, NaN input
     let got_bad_w: bool = false;
-    * = rollingMeanF64(series[0..10], 0, *rm_s) catch |e| {
+    * = rollingMeanF64(series[0..10], 0, rm_s) catch |e| {
         if (e == TimeSeriesError.InvalidParameter) got_bad_w = true;
     };
     expect_true(got_bad_w);
 
     let bad_nan: [4]f64 = [1.0, std.math.nan(f64), 3.0, 4.0];
     let got_nan: bool = false;
-    * = ewmaSmoothF64(bad_nan[0..], 0.5, *ew_s) catch |e| {
+    * = ewmaSmoothF64(bad_nan[0..], 0.5, ew_s) catch |e| {
         if (e == TimeSeriesError.NonFiniteInput) got_nan = true;
     };
     expect_true(got_nan);
-}
+});

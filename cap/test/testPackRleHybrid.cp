@@ -50,7 +50,7 @@ test("rleHybrid: pure RLE wire format & extreme compression ratio", () => {
     let buf: [32]u8 = [0; 32];
     let buf_s: []u8 = buf[0..];
 
-    const enc = encodeHybridRleU32(vals[0..], 6, *buf_s);
+    const enc = encodeHybridRleU32(vals[0..], 6, buf_s);
     expect_eq(enc.status, HybridRleStatus.ok);
     expect_eq(enc.rle_runs, 1 as usize);
     expect_eq(enc.bitpack_groups, 0 as usize);
@@ -62,7 +62,7 @@ test("rleHybrid: pure RLE wire format & extreme compression ratio", () => {
 
     let out: [200]u32 = [0; 200];
     let out_s: []u32 = out[0..];
-    const dec_res = decodeHybridRleU32(buf[0..enc.bytes_written], 6, 200, *out_s);
+    const dec_res = decodeHybridRleU32(buf[0..enc.bytes_written], 6, 200, out_s);
     expect_eq(dec_res.status, HybridRleStatus.ok);
     expect_eq(dec_res.values_decoded, 200 as usize);
     expect_eq(dec_res.bytes_consumed, 3 as usize);
@@ -94,7 +94,7 @@ test("rleHybrid: automatic Hybrid RLE <-> Bit-Packed switching & lossless round-
 
     let enc_buf: [64]u8 = [0; 64];
     let enc_s: []u8 = enc_buf[0..];
-    const enc = encodeHybridRleU32(src[0..], 3, *enc_s);
+    const enc = encodeHybridRleU32(src[0..], 3, enc_s);
     expect_eq(enc.status, HybridRleStatus.ok);
     expect_eq(enc.rle_runs, 2 as usize);
     expect_eq(enc.bitpack_groups, 1 as usize);
@@ -103,7 +103,7 @@ test("rleHybrid: automatic Hybrid RLE <-> Bit-Packed switching & lossless round-
 
     let out: [36]u32 = [0; 36];
     let out_s: []u32 = out[0..];
-    const res = decodeHybridRleU32(enc_buf[0..enc.bytes_written], 3, 36, *out_s);
+    const res = decodeHybridRleU32(enc_buf[0..enc.bytes_written], 3, 36, out_s);
     expect_eq(res.status, HybridRleStatus.ok);
     expect_eq(res.values_decoded, 36 as usize);
     expect_eq(res.bytes_consumed, enc.bytes_written);
@@ -118,12 +118,12 @@ test("rleHybrid: full bit-width matrix (0, 1, 3, 5, 7, 8, 13, 16, 24, 31, 32)", 
     const zeros: [100]u32 = [0; 100];
     let z_buf: [16]u8 = [0; 16];
     let z_s: []u8 = z_buf[0..];
-    const z_enc = encodeHybridRleU32(zeros[0..], 0, *z_s);
+    const z_enc = encodeHybridRleU32(zeros[0..], 0, z_s);
     expect_eq(z_enc.status, HybridRleStatus.ok);
     expect_eq(z_enc.bytes_written, 2 as usize);
     let z_out: [100]u32 = [7; 100];
     let z_out_s: []u32 = z_out[0..];
-    const z_dec = decodeHybridRleU32(z_buf[0..z_enc.bytes_written], 0, 100, *z_out_s);
+    const z_dec = decodeHybridRleU32(z_buf[0..z_enc.bytes_written], 0, 100, z_out_s);
     expect_eq(z_dec.status, HybridRleStatus.ok);
     expect_eq(z_out[0], 0 as u32);
     expect_eq(z_out[99], 0 as u32);
@@ -150,12 +150,12 @@ test("rleHybrid: full bit-width matrix (0, 1, 3, 5, 7, 8, 13, 16, 24, 31, 32)", 
         }
 
         let enc_s: []u8 = enc_buf[0..];
-        const enc = encodeHybridRleU32(src[0..], bw, *enc_s);
+        const enc = encodeHybridRleU32(src[0..], bw, enc_s);
         expect_eq(enc.status, HybridRleStatus.ok);
         expect_eq(enc.bytes_written <= hybridMaxEncodedSize(24, bw), true);
 
         let dst_s: []u32 = dst[0..];
-        const dec_r = decodeHybridRleU32(enc_buf[0..enc.bytes_written], bw, 24, *dst_s);
+        const dec_r = decodeHybridRleU32(enc_buf[0..enc.bytes_written], bw, 24, dst_s);
         expect_eq(dec_r.status, HybridRleStatus.ok);
         expect_eq(dec_r.values_decoded, 24 as usize);
         k = 0;
@@ -180,11 +180,11 @@ test("rleHybrid: non-multiple-of-8 tail lengths (1, 5, 11, 19)", () => {
     while (li < 4) : (li += 1) {
         const n: usize = lens[li];
         let enc_s: []u8 = enc_buf[0..];
-        const enc = encodeHybridRleU32(src[0..n], 10, *enc_s);
+        const enc = encodeHybridRleU32(src[0..n], 10, enc_s);
         expect_eq(enc.status, HybridRleStatus.ok);
 
         let dst_s: []u32 = dst[0..n];
-        const dec_r = decodeHybridRleU32(enc_buf[0..enc.bytes_written], 10, n, *dst_s);
+        const dec_r = decodeHybridRleU32(enc_buf[0..enc.bytes_written], 10, n, dst_s);
         expect_eq(dec_r.status, HybridRleStatus.ok);
         expect_eq(dec_r.values_decoded, n);
         let k: usize = 0;
@@ -210,7 +210,7 @@ test("rleHybrid: streaming HybridRleDecoder.nextBatch across mixed RLE & Bit-Pac
 
     let enc_buf: [128]u8 = [0; 128];
     let enc_s: []u8 = enc_buf[0..];
-    const enc = encodeHybridRleU32(src[0..], 4, *enc_s);
+    const enc = encodeHybridRleU32(src[0..], 4, enc_s);
     expect_eq(enc.status, HybridRleStatus.ok);
 
     // Decode in prime-sized batches of 5 to cross every run & group boundary
@@ -221,7 +221,7 @@ test("rleHybrid: streaming HybridRleDecoder.nextBatch across mixed RLE & Bit-Pac
 
     while (!decoder.isDone()) {
         let b_s: []u32 = batch[0..];
-        const r = decoder.nextBatch(*b_s);
+        const r = decoder.nextBatch(b_s);
         expect_eq(r.status, HybridRleStatus.ok);
         expect_eq(r.values_decoded > 0, true);
         let k: usize = 0;
@@ -246,34 +246,34 @@ test("rleHybrid: encode/decode boundary guards (bit_width > 32, value OOB, empty
     let buf_s: []u8 = buf[0..];
 
     // bit_width > 32
-    expect_eq(encodeHybridRleU32(vals[0..], 33, *buf_s).status, HybridRleStatus.invalid_bit_width);
+    expect_eq(encodeHybridRleU32(vals[0..], 33, buf_s).status, HybridRleStatus.invalid_bit_width);
     expect_eq(HybridRleDecoder.init(buf[0..], 33, 4) == null, true);
 
     // value_out_of_range (8 >= 2^3)
-    expect_eq(encodeHybridRleU32(vals[0..], 3, *buf_s).status, HybridRleStatus.value_out_of_range);
+    expect_eq(encodeHybridRleU32(vals[0..], 3, buf_s).status, HybridRleStatus.value_out_of_range);
     // non-zero value with bit_width == 0
-    expect_eq(encodeHybridRleU32(vals[0..], 0, *buf_s).status, HybridRleStatus.value_out_of_range);
+    expect_eq(encodeHybridRleU32(vals[0..], 0, buf_s).status, HybridRleStatus.value_out_of_range);
 
     // Empty input / expected_count == 0
     const empty_v: [0]u32 = [];
-    const e_empty = encodeHybridRleU32(empty_v[0..], 4, *buf_s);
+    const e_empty = encodeHybridRleU32(empty_v[0..], 4, buf_s);
     expect_eq(e_empty.status, HybridRleStatus.ok);
     expect_eq(e_empty.bytes_written, 0 as usize);
 
     let out_v: [4]u32 = [0; 4];
     let out_s: []u32 = out_v[0..];
-    expect_eq(decodeHybridRleU32(buf[0..0], 4, 0, *out_s).status, HybridRleStatus.ok);
+    expect_eq(decodeHybridRleU32(buf[0..0], 4, 0, out_s).status, HybridRleStatus.ok);
 
     // Undersized encode buffer & decode buffer
     let tiny_enc: [1]u8 = [0; 1];
     let tiny_enc_s: []u8 = tiny_enc[0..];
-    expect_eq(encodeHybridRleU32(vals[0..], 4, *tiny_enc_s).status, HybridRleStatus.buffer_too_small);
+    expect_eq(encodeHybridRleU32(vals[0..], 4, tiny_enc_s).status, HybridRleStatus.buffer_too_small);
 
-    const enc_ok = encodeHybridRleU32(vals[0..], 4, *buf_s);
+    const enc_ok = encodeHybridRleU32(vals[0..], 4, buf_s);
     expect_eq(enc_ok.status, HybridRleStatus.ok);
     let tiny_out: [2]u32 = [0; 2];
     let tiny_out_s: []u32 = tiny_out[0..];
-    expect_eq(decodeHybridRleU32(buf[0..enc_ok.bytes_written], 4, 4, *tiny_out_s).status, HybridRleStatus.buffer_too_small);
+    expect_eq(decodeHybridRleU32(buf[0..enc_ok.bytes_written], 4, 4, tiny_out_s).status, HybridRleStatus.buffer_too_small);
 });
 
 test("rleHybrid: malformed stream guards (bad varint, zero header, truncated payload, excess count)", () => {
@@ -282,31 +282,31 @@ test("rleHybrid: malformed stream guards (bad varint, zero header, truncated pay
 
     // 1. Unterminated varint (continuation bit set on final byte)
     const bad_varint1: [2]u8 = [0x80, 0x80];
-    expect_eq(decodeHybridRleU32(bad_varint1[0..], 4, 4, *out_s).status, HybridRleStatus.malformed_varint);
+    expect_eq(decodeHybridRleU32(bad_varint1[0..], 4, 4, out_s).status, HybridRleStatus.malformed_varint);
 
     // 2. Overflowing 5-byte varint (high nibble non-zero in 5th byte)
     const bad_varint2: [5]u8 = [0x81, 0x80, 0x80, 0x80, 0x10];
-    expect_eq(decodeHybridRleU32(bad_varint2[0..], 4, 4, *out_s).status, HybridRleStatus.malformed_varint);
+    expect_eq(decodeHybridRleU32(bad_varint2[0..], 4, 4, out_s).status, HybridRleStatus.malformed_varint);
 
     // 3. Zero-length RLE header (0x00) and zero-group Bit-Packed header (0x01)
     const zero_rle: [2]u8 = [0x00, 0x05];
     const zero_bp: [2]u8 = [0x01, 0x05];
-    expect_eq(decodeHybridRleU32(zero_rle[0..], 4, 4, *out_s).status, HybridRleStatus.zero_run_header);
-    expect_eq(decodeHybridRleU32(zero_bp[0..], 4, 4, *out_s).status, HybridRleStatus.zero_run_header);
+    expect_eq(decodeHybridRleU32(zero_rle[0..], 4, 4, out_s).status, HybridRleStatus.zero_run_header);
+    expect_eq(decodeHybridRleU32(zero_bp[0..], 4, 4, out_s).status, HybridRleStatus.zero_run_header);
 
     // 4. Truncated RLE value payload (header says 8 values, bit_width=16 needs 2B value, only 1B present)
     const trunc_rle: [2]u8 = [0x10, 0x01];
-    expect_eq(decodeHybridRleU32(trunc_rle[0..], 16, 8, *out_s).status, HybridRleStatus.truncated_stream);
+    expect_eq(decodeHybridRleU32(trunc_rle[0..], 16, 8, out_s).status, HybridRleStatus.truncated_stream);
 
     // 5. RLE value out of bit_width range (header says 8 values, bit_width=3, value=0xFF)
     const oob_rle: [2]u8 = [0x10, 0xFF];
-    expect_eq(decodeHybridRleU32(oob_rle[0..], 3, 8, *out_s).status, HybridRleStatus.value_out_of_range);
+    expect_eq(decodeHybridRleU32(oob_rle[0..], 3, 8, out_s).status, HybridRleStatus.value_out_of_range);
 
     // 6. Truncated Bit-Packed payload (header 0x03 = 1 group, bit_width=4 needs 4B, only 2B present)
     const trunc_bp: [3]u8 = [0x03, 0x12, 0x34];
-    expect_eq(decodeHybridRleU32(trunc_bp[0..], 4, 8, *out_s).status, HybridRleStatus.truncated_stream);
+    expect_eq(decodeHybridRleU32(trunc_bp[0..], 4, 8, out_s).status, HybridRleStatus.truncated_stream);
 
     // 7. Excess expected_count exceeding encoded stream count
     const valid_rle_4: [2]u8 = [0x08, 0x03]; // RLE run of 4 values == 3
-    expect_eq(decodeHybridRleU32(valid_rle_4[0..], 4, 10, *out_s).status, HybridRleStatus.truncated_stream);
+    expect_eq(decodeHybridRleU32(valid_rle_4[0..], 4, 10, out_s).status, HybridRleStatus.truncated_stream);
 });

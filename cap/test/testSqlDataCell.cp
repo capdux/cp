@@ -38,7 +38,8 @@ test("SqlDataCell typed constructors and zero-copy accessors", () => {
 
     const raw_bytes: [3]u8 = [0xDE, 0xAD, 0xBE];
     const c_bytea = SqlDataCell.fromBytea(raw_bytes[0..]);
-    expect(c_bytea.asSlice()?.len).toBe(3);
+    const bytea_s = c_bytea.asSlice()?;
+    expect(bytea_s.len).toBe(3);
 
     const c_raw = SqlDataCell.fromRaw(raw_bytes[0..]);
     expect(c_raw.tag == SqlDataCellTag.Raw).toBe(true);

@@ -64,7 +64,7 @@ fn bytesEqual(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("lz4 block lossless round-trip across edge cases and large buffers") {
+test("lz4 block lossless round-trip across edge cases and large buffers", () => {
     const alloc = std.testing.allocator;
 
     // 1. Empty buffer
@@ -143,9 +143,9 @@ test("lz4 block lossless round-trip across edge cases and large buffers") {
         if (badRes.len > 0) alloc.free(badRes);
         expect_true(failed);
     }
-}
+});
 
-test("reference-counted locks and snapshot leases block parking until released") {
+test("reference-counted locks and snapshot leases block parking until released", () => {
     const alloc = std.testing.allocator;
     let policy = ParkableImagePolicy.immediate();
     policy.minSizeToPark = 1024;
@@ -212,9 +212,9 @@ test("reference-counted locks and snapshot leases block parking until released")
         }
     };
     expect_true(underflowed);
-}
+});
 
-test("minimum size boundary and empty image handling") {
+test("minimum size boundary and empty image handling", () => {
     const alloc = std.testing.allocator;
     let policy = ParkableImagePolicy.immediate();
     policy.minSizeToPark = 1024;
@@ -244,9 +244,9 @@ test("minimum size boundary and empty image handling") {
     expect_eq(mgr.parkImage(exactId) catch unreachable, ParkOutcome.Parked);
     expect_eq(mgr.residentRegistryCount(), 0);
     expect_eq(mgr.parkedRegistryCount(), 1);
-}
+});
 
-test("LRU memory budget auto-eviction respects recency and skips locked images") {
+test("LRU memory budget auto-eviction respects recency and skips locked images", () => {
     const alloc = std.testing.allocator;
     let policy = ParkableImagePolicy.immediate();
     policy.minSizeToPark = 1024;
@@ -309,9 +309,9 @@ test("LRU memory budget auto-eviction respects recency and skips locked images")
     const v3 = mgr.lock(id3) catch unreachable;
     expect_true(bytesEqual(v3, buf3));
     mgr.unlock(id3) catch unreachable;
-}
+});
 
-test("disk pool spill/reload, zero-rewrite re-park backup, and capacity reclamation") {
+test("disk pool spill/reload, zero-rewrite re-park backup, and capacity reclamation", () => {
     const alloc = std.testing.allocator;
     let policy = ParkableImagePolicy.immediate();
     policy.minSizeToPark = 1024;
@@ -370,9 +370,9 @@ test("disk pool spill/reload, zero-rewrite re-park backup, and capacity reclamat
     const restoredB = mgr.lock(idB) catch unreachable;
     expect_true(bytesEqual(restoredB, bufB));
     mgr.unlock(idB) catch unreachable;
-}
+});
 
-test("filesystem-backed disk pool real spill and reload round-trip") {
+test("filesystem-backed disk pool real spill and reload round-trip", () => {
     const alloc = std.testing.allocator;
     const spillDir = "/tmp/cp_test_parkable_fs_pool";
     let policy = ParkableImagePolicy.immediate();
@@ -404,9 +404,9 @@ test("filesystem-backed disk pool real spill and reload round-trip") {
     const stAfter = mgr.stats();
     expect_eq(stAfter.diskReloadCount, 1);
     expect_eq(stAfter.unparkCount, 1);
-}
+});
 
-test("deadline scheduling and multi-image interleaved workload telemetry") {
+test("deadline scheduling and multi-image interleaved workload telemetry", () => {
     const alloc = std.testing.allocator;
     let policy = ParkableImagePolicy.default();
     policy.minSizeToPark = 1024;
@@ -474,4 +474,4 @@ test("deadline scheduling and multi-image interleaved workload telemetry") {
     expect_eq(mgrDiag.imageCount, 10);
     expect_eq(mgrDiag.parkedCount, 10);
     expect_eq(mgrDiag.residentCount, 0);
-}
+});

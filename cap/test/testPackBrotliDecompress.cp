@@ -114,7 +114,7 @@ const EXP_UTF8: []const u8 = "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c\x
 const EXP_LGWIN10: []const u8 = "Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! Small window (WBITS=10, 1008 bytes) sliding window test! ";
 const EXP_MULTI: []const u8 = "Meta-Block #1: alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta Meta-Block #2: epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta epsilon zeta eta theta ";
 
-fn assertSliceEq(actual: []const u8, expected: []const u8) {
+fn assertSliceEq(actual: []const u8, expected: []const u8): void! {
     expect_eq(actual.len, expected.len);
     expect(std.mem.eql(u8, actual, expected));
 }
@@ -150,11 +150,11 @@ test("brotli: short & uncompressed q=0 vectors", () => {
 
     const d_short = brotliDecompress(alloc, BR_SHORT[0..]) catch unreachable;
     defer alloc.free(d_short);
-    assertSliceEq(d_short, EXP_SHORT);
+    try assertSliceEq(d_short, EXP_SHORT);
 
     const d_q0 = brotliDecompress(alloc, BR_Q0[0..]) catch unreachable;
     defer alloc.free(d_q0);
-    assertSliceEq(d_q0, EXP_Q0);
+    try assertSliceEq(d_q0, EXP_Q0);
 });
 
 test("brotli: HTML q=11 text mode (static dictionary + transforms + UTF8 context)", () => {
@@ -162,7 +162,7 @@ test("brotli: HTML q=11 text mode (static dictionary + transforms + UTF8 context
 
     const d_html = Brotli.decompress(alloc, BR_HTML_Q11[0..]) catch unreachable;
     defer alloc.free(d_html);
-    assertSliceEq(d_html, EXP_HTML);
+    try assertSliceEq(d_html, EXP_HTML);
 });
 
 test("brotli: JSON q=4 and q=6 (LZ77 + complex Huffman + context maps)", () => {
@@ -170,11 +170,11 @@ test("brotli: JSON q=4 and q=6 (LZ77 + complex Huffman + context maps)", () => {
 
     const d_j4 = brotliDecompress(alloc, BR_JSON_Q4[0..]) catch unreachable;
     defer alloc.free(d_j4);
-    assertSliceEq(d_j4, EXP_JSON);
+    try assertSliceEq(d_j4, EXP_JSON);
 
     const d_j6 = brotliDecompress(alloc, BR_JSON_Q6[0..]) catch unreachable;
     defer alloc.free(d_j6);
-    assertSliceEq(d_j6, EXP_JSON);
+    try assertSliceEq(d_j6, EXP_JSON);
 });
 
 test("brotli: overlapping LZ77 copy q=11 & UTF-8 multibyte text q=9", () => {
@@ -182,11 +182,11 @@ test("brotli: overlapping LZ77 copy q=11 & UTF-8 multibyte text q=9", () => {
 
     const d_ov = brotliDecompress(alloc, BR_OVERLAP_Q11[0..]) catch unreachable;
     defer alloc.free(d_ov);
-    assertSliceEq(d_ov, EXP_OVERLAP);
+    try assertSliceEq(d_ov, EXP_OVERLAP);
 
     const d_utf8 = brotliDecompress(alloc, BR_UTF8_Q9[0..]) catch unreachable;
     defer alloc.free(d_utf8);
-    assertSliceEq(d_utf8, EXP_UTF8);
+    try assertSliceEq(d_utf8, EXP_UTF8);
 });
 
 test("brotli: WBITS=10 small window & multi-meta-block stream", () => {
@@ -194,11 +194,11 @@ test("brotli: WBITS=10 small window & multi-meta-block stream", () => {
 
     const d_w10 = brotliDecompress(alloc, BR_LGWIN10_Q5[0..]) catch unreachable;
     defer alloc.free(d_w10);
-    assertSliceEq(d_w10, EXP_LGWIN10);
+    try assertSliceEq(d_w10, EXP_LGWIN10);
 
     const d_multi = brotliDecompress(alloc, BR_MULTI_META[0..]) catch unreachable;
     defer alloc.free(d_multi);
-    assertSliceEq(d_multi, EXP_MULTI);
+    try assertSliceEq(d_multi, EXP_MULTI);
 });
 
 test("brotli: metadata skip block (MNIBBLES=3) + uncompressed block", () => {
@@ -223,7 +223,7 @@ test("brotli: metadata skip block (MNIBBLES=3) + uncompressed block", () => {
     ];
     const decoded = brotliDecompress(alloc, meta_stream[0..]) catch unreachable;
     defer alloc.free(decoded);
-    assertSliceEq(decoded, "OK!");
+    try assertSliceEq(decoded, "OK!");
 });
 
 fn isBrotliErr(res: []u8 ! BrotliError, expected: BrotliError): bool {
@@ -241,16 +241,16 @@ test("brotli: brotliDecompressInto external zero-output-heap slice", () => {
     let out_buf: [2048]u8 = [0; 2048];
     let out_slice: []u8 = out_buf[0..];
 
-    const n_html = brotliDecompressInto(BR_HTML_Q11[0..], &out_slice) catch unreachable;
-    assertSliceEq(out_buf[0..n_html], EXP_HTML);
+    const n_html = brotliDecompressInto(BR_HTML_Q11[0..], out_slice) catch unreachable;
+    try assertSliceEq(out_buf[0..n_html], EXP_HTML);
 
-    const n_json = Brotli.decompressInto(BR_JSON_Q6[0..], &out_slice) catch unreachable;
-    assertSliceEq(out_buf[0..n_json], EXP_JSON);
+    const n_json = Brotli.decompressInto(BR_JSON_Q6[0..], out_slice) catch unreachable;
+    try assertSliceEq(out_buf[0..n_json], EXP_JSON);
 
     // Buffer too small check
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
-    expect(isBrotliIntoErr(brotliDecompressInto(BR_HTML_Q11[0..], &tiny_s), BrotliError.OutputBufferTooSmall));
+    expect(isBrotliIntoErr(brotliDecompressInto(BR_HTML_Q11[0..], tiny_s), BrotliError.OutputBufferTooSmall));
 });
 
 test("brotli: error handling & resource limits", () => {
@@ -287,20 +287,20 @@ test("brotli: c_allocator & testing.allocator HTML range_idx=3/4 + error-unwind 
     // 1. Exact CapSurf HTML vector with c_allocator (exercises RFC 7932 §5 range_idx 3/4 LUT)
     const out_c = brotliDecompress(c_alloc, BR_CAPSURF_HTML[0..]) catch unreachable;
     defer c_alloc.free(out_c);
-    assertSliceEq(out_c, EXP_CAPSURF_HTML);
+    try assertSliceEq(out_c, EXP_CAPSURF_HTML);
 
     // 2. Same vector & multi-tree vectors with testing.allocator (verifies zero memory leaks)
     const out_t = brotliDecompress(t_alloc, BR_CAPSURF_HTML[0..]) catch unreachable;
     defer t_alloc.free(out_t);
-    assertSliceEq(out_t, EXP_CAPSURF_HTML);
+    try assertSliceEq(out_t, EXP_CAPSURF_HTML);
 
     const html_c = brotliDecompress(c_alloc, BR_HTML_Q11[0..]) catch unreachable;
     defer c_alloc.free(html_c);
-    assertSliceEq(html_c, EXP_HTML);
+    try assertSliceEq(html_c, EXP_HTML);
 
     const json_t = brotliDecompress(t_alloc, BR_JSON_Q6[0..]) catch unreachable;
     defer t_alloc.free(json_t);
-    assertSliceEq(json_t, EXP_JSON);
+    try assertSliceEq(json_t, EXP_JSON);
 
     // 3. Truncated mid-stream after prefix trees are built: must unwind cleanly with 0 double-free & 0 leaks
     let cut: usize = 36;

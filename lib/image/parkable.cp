@@ -4,6 +4,7 @@
 // Modeled after moli-parkable-image (policy, registry, image, manager).
 
 const std = @import("std");
+import { mkdirAll, writeFile, readFile, unlink } from "cap:sys";
 
 // ============================================================================
 // Constants & Error Types
@@ -17,13 +18,20 @@ pub const LZ4_MIN_MATCH: usize = 4;
 pub const LZ4_LAST_LITERALS: usize = 5;
 pub const LZ4_MFLIMIT: usize = 12;
 pub const LZ4_MAX_OFFSET: usize = 65535;
-const LZ4_HASH_LOG: u5 = 12;
+const LZ4_HASH_LOG: u6 = 12;
+const LZ4_HASH_SHIFT: u5 = 20;
 const LZ4_HASH_SIZE: usize = 4096;
+
+fn emptyMutU8(): []u8 {
+    unsafe {
+        return @constCast(@as([]const u8, ""));
+    }
+}
 
 pub const CODEC_RAW: u8 = 0;
 pub const CODEC_LZ4: u8 = 1;
 
-pub enum ParkableImageError {
+pub err ParkableImageError {
     OutOfMemory,
     ImageNotFound,
     ImageLocked,
@@ -89,7 +97,7 @@ fn readU32LE(buf: []const u8, off: usize): u32 {
 
 fn lz4Hash4(seq: u32): usize {
     const prod: u32 = seq *% 2654435761;
-    return @as(usize, prod >> (32 - LZ4_HASH_LOG));
+    return @as(usize, prod >> LZ4_HASH_SHIFT);
 }
 
 fn appendByte(alloc: std.mem.Allocator, out: *std.ArrayList(u8), b: u8): void ! ParkableImageError {
@@ -314,8 +322,8 @@ pub fn lz4DecompressBlock(alloc: std.mem.Allocator, src: []const u8, expectedLen
 struct DiskExtentEntry {
     id: u64 = 0;
     size: usize = 0;
-    memData: []u8 = &.{};
-    filePath: []u8 = &.{};
+    memData: []u8 = emptyMutU8();
+    filePath: []u8 = emptyMutU8();
 }
 
 /// Abstract disk storage pool for spilling parked images off RAM.
@@ -324,7 +332,7 @@ struct DiskExtentEntry {
 pub struct ParkableDiskPool {
     alloc: std.mem.Allocator;
     backend: DiskBackendKind = DiskBackendKind.Memory;
-    baseDir: []u8 = &.{};
+    baseDir: []u8 = emptyMutU8();
     capacityBytes: usize = 0;
     usedBytes: usize = 0;
     nextExtentId: u64 = 1;
@@ -338,7 +346,7 @@ pub struct ParkableDiskPool {
         return ParkableDiskPool{
             alloc: alloc,
             backend: DiskBackendKind.Memory,
-            baseDir: &.{},
+            baseDir: emptyMutU8(),
             capacityBytes: capacityBytes,
             usedBytes: 0,
             nextExtentId: 1,
@@ -353,7 +361,7 @@ pub struct ParkableDiskPool {
     pub static fn initFilesystem(alloc: std.mem.Allocator, baseDir: []const u8, capacityBytes: usize): ParkableDiskPool ! ParkableImageError {
         const dirCopy = alloc.dupe(u8, baseDir) catch return ParkableImageError.OutOfMemory;
         errdefer alloc.free(dirCopy);
-        std.fs.cwd().makePath(dirCopy) catch return ParkableImageError.DiskIoError;
+        mkdirAll(dirCopy, 0o755) catch return ParkableImageError.DiskIoError;
         return ParkableDiskPool{
             alloc: alloc,
             backend: DiskBackendKind.Filesystem,
@@ -376,7 +384,7 @@ pub struct ParkableDiskPool {
                 _.alloc.free(e.memData);
             }
             if (e.filePath.len > 0) {
-                std.fs.cwd().deleteFile(e.filePath) catch {};
+                unlink(e.filePath) catch {};
                 _.alloc.free(e.filePath);
             }
             i += 1;
@@ -384,7 +392,7 @@ pub struct ParkableDiskPool {
         _.extents.deinit(_.alloc);
         if (_.baseDir.len > 0) {
             _.alloc.free(_.baseDir);
-            _.baseDir = &.{};
+            _.baseDir = emptyMutU8();
         }
         _.usedBytes = 0;
     }
@@ -434,7 +442,7 @@ pub struct ParkableDiskPool {
                 id: eid,
                 size: data.len,
                 memData: copy,
-                filePath: &.{},
+                filePath: emptyMutU8(),
             }) catch return ParkableImageError.OutOfMemory;
             _.usedBytes += data.len;
             _.writeCount += 1;
@@ -442,19 +450,14 @@ pub struct ParkableDiskPool {
         } else {
             const path = std.fmt.allocPrint(_.alloc, "{s}/parkable_{d}.bin", .{ _.baseDir, eid }) catch return ParkableImageError.OutOfMemory;
             errdefer _.alloc.free(path);
-            const file = std.fs.cwd().createFile(path, .{ .truncate = true }) catch {
-                _.disabled = true;
-                return ParkableImageError.DiskIoError;
-            };
-            defer file.close();
-            file.writeAll(data) catch {
+            writeFile(path, data, 0o644) catch {
                 _.disabled = true;
                 return ParkableImageError.DiskIoError;
             };
             _.extents.append(_.alloc, DiskExtentEntry{
                 id: eid,
                 size: data.len,
-                memData: &.{},
+                memData: emptyMutU8(),
                 filePath: path,
             }) catch return ParkableImageError.OutOfMemory;
             _.usedBytes += data.len;
@@ -473,12 +476,11 @@ pub struct ParkableDiskPool {
                 if (_.backend == DiskBackendKind.Memory) {
                     return _.alloc.dupe(u8, e.memData) catch return ParkableImageError.OutOfMemory;
                 } else {
-                    const file = std.fs.cwd().openFile(e.filePath, .{}) catch return ParkableImageError.DiskIoError;
-                    defer file.close();
-                    const buf = _.alloc.alloc(u8, e.size) catch return ParkableImageError.OutOfMemory;
-                    errdefer _.alloc.free(buf);
-                    const n = file.readAll(buf) catch return ParkableImageError.DiskIoError;
-                    if (n != e.size) return ParkableImageError.CorruptedData;
+                    const buf = readFile(_.alloc, e.filePath) catch return ParkableImageError.DiskIoError;
+                    if (buf.len != e.size) {
+                        _.alloc.free(buf);
+                        return ParkableImageError.CorruptedData;
+                    }
                     return buf;
                 }
             }
@@ -502,7 +504,7 @@ pub struct ParkableDiskPool {
                     _.alloc.free(e.memData);
                 }
                 if (e.filePath.len > 0) {
-                    std.fs.cwd().deleteFile(e.filePath) catch {};
+                    unlink(e.filePath) catch {};
                     _.alloc.free(e.filePath);
                 }
                 return true;
@@ -636,8 +638,8 @@ pub struct ParkableImage {
     pub diskSpillCount: u64 = 0;
     pub diskReloadCount: u64 = 0;
 
-    rawBytes: []u8 = &.{};
-    compressedBytes: []u8 = &.{};
+    rawBytes: []u8 = emptyMutU8();
+    compressedBytes: []u8 = emptyMutU8();
     compressedCodec: u8 = CODEC_RAW;
     diskExtentId: u64 = 0;
     diskExtentSize: usize = 0;
@@ -656,7 +658,7 @@ pub struct ParkableImage {
         const copy = if (bytes.len > 0)
             (alloc.dupe(u8, bytes) catch return ParkableImageError.OutOfMemory)
         else
-            &.{};
+            emptyMutU8();
         return ParkableImage{
             alloc: alloc,
             id: id,
@@ -672,7 +674,7 @@ pub struct ParkableImage {
             diskSpillCount: 0,
             diskReloadCount: 0,
             rawBytes: copy,
-            compressedBytes: &.{},
+            compressedBytes: emptyMutU8(),
             compressedCodec: CODEC_RAW,
             diskExtentId: 0,
             diskExtentSize: 0,
@@ -683,11 +685,11 @@ pub struct ParkableImage {
     pub fn deinit(*_) {
         if (_.rawBytes.len > 0) {
             _.alloc.free(_.rawBytes);
-            _.rawBytes = &.{};
+            _.rawBytes = emptyMutU8();
         }
         if (_.compressedBytes.len > 0) {
             _.alloc.free(_.compressedBytes);
-            _.compressedBytes = &.{};
+            _.compressedBytes = emptyMutU8();
         }
         _.diskExtentId = 0;
         _.diskExtentSize = 0;
@@ -821,7 +823,7 @@ pub struct ParkableImage {
         }
 
         _.alloc.free(_.rawBytes);
-        _.rawBytes = &.{};
+        _.rawBytes = emptyMutU8();
         _.state = ParkableImageState.Parked;
         _.parkCount += 1;
         return ParkOutcome.Parked;
@@ -841,7 +843,7 @@ pub struct ParkableImage {
         }
 
         _.alloc.free(_.compressedBytes);
-        _.compressedBytes = &.{};
+        _.compressedBytes = emptyMutU8();
         _.compressedCodec = CODEC_RAW;
         _.rawBytes = restored;
         _.state = ParkableImageState.Unparked;
@@ -866,11 +868,11 @@ pub struct ParkableImage {
         if (_.diskExtentId != 0) {
             if (_.rawBytes.len > 0) {
                 _.alloc.free(_.rawBytes);
-                _.rawBytes = &.{};
+                _.rawBytes = emptyMutU8();
             }
             if (_.compressedBytes.len > 0) {
                 _.alloc.free(_.compressedBytes);
-                _.compressedBytes = &.{};
+                _.compressedBytes = emptyMutU8();
             }
             _.state = ParkableImageState.OnDisk;
             _.parkCount += 1;
@@ -899,7 +901,7 @@ pub struct ParkableImage {
         _.diskExtentId = extentId;
         _.diskExtentSize = _.rawBytes.len;
         _.alloc.free(_.rawBytes);
-        _.rawBytes = &.{};
+        _.rawBytes = emptyMutU8();
         _.state = ParkableImageState.OnDisk;
         _.parkCount += 1;
         _.diskSpillCount += 1;
@@ -1270,7 +1272,7 @@ pub struct ParkableImageManager {
     /// Copies a byte range `[offset, offset + maxLen)` from `id`, temporarily locking it.
     pub fn readRange(*_, id: u64, offset: usize, maxLen: usize, outAlloc: std.mem.Allocator): []u8 ! ParkableImageError {
         let snap = _.snapshot(id)?;
-        defer snap.release(*_);
+        defer snap.release(_);
         const sub = snap.readRange(offset, maxLen);
         return outAlloc.dupe(u8, sub) catch return ParkableImageError.OutOfMemory;
     }

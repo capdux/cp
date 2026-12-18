@@ -690,9 +690,9 @@ pub fn approxGradientCentral(
     while (i < x.len) : (i += 1) {
         const orig: f64 = x[i];
         x[i] = orig + eps;
-        const fp: f64 = f_fn(x.*);
+        const fp: f64 = f_fn(x);
         x[i] = orig - eps;
-        const fm: f64 = f_fn(x.*);
+        const fm: f64 = f_fn(x);
         x[i] = orig;
         if (!isFinite(fp) || !isFinite(fm)) {
             return OptError.NonFiniteValue;
@@ -726,7 +726,7 @@ pub fn armijoBacktrackingLineSearch(
         while (i < x.len) : (i += 1) {
             x_trial[i] = x[i] + alpha * dir[i];
         }
-        const f_try: f64 = f_fn(x_trial.*[0..x.len]);
+        const f_try: f64 = f_fn(x_trial[0..x.len]);
         out_evals.* += 1;
         if (isFinite(f_try) && f_try <= f0 + c1 * alpha * g_dot_d) {
             return alpha;
@@ -765,14 +765,14 @@ pub fn minimizeConjugateGradient(
         return OptError.WorkBufferTooSmall;
     }
 
-    let g: []f64 = work.*[0..n];
-    let g_prev: []f64 = work.*[n..(2 * n)];
-    let dir: []f64 = work.*[(2 * n)..(3 * n)];
-    let x_trial: []f64 = work.*[(3 * n)..(4 * n)];
+    let g: []f64 = work[0..n];
+    let g_prev: []f64 = work[n..(2 * n)];
+    let dir: []f64 = work[(2 * n)..(3 * n)];
+    let x_trial: []f64 = work[(3 * n)..(4 * n)];
 
-    let f_val: f64 = f_fn(x.*);
+    let f_val: f64 = f_fn(x);
     if (!isFinite(f_val)) return OptError.NonFiniteValue;
-    grad_fn(x.*, *g);
+    grad_fn(x, g);
     let evals: usize = 1;
 
     let idx0: usize = 0;
@@ -805,7 +805,7 @@ pub fn minimizeConjugateGradient(
 
         const alpha: f64 = armijoBacktrackingLineSearch(
             f_fn,
-            x.*,
+            x,
             dir,
             f_val,
             g_dot_d,
@@ -813,7 +813,7 @@ pub fn minimizeConjugateGradient(
             1.0e-4,
             0.5,
             40,
-            *x_trial,
+            x_trial,
             *evals,
         );
         if (alpha == 0.0) {
@@ -827,11 +827,11 @@ pub fn minimizeConjugateGradient(
             };
         }
 
-        copySliceF64(*g_prev, g);
+        copySliceF64(g_prev, g);
         copySliceF64(x, x_trial);
-        f_val = f_fn(x.*);
+        f_val = f_fn(x);
         evals += 1;
-        grad_fn(x.*, *g);
+        grad_fn(x, g);
 
         g_norm = normInfSlice(g);
         if (g_norm <= tol_grad) {
@@ -906,19 +906,19 @@ pub fn minimizeLbfgs(
     }
 
     // Partition caller workspace cleanly.
-    let g: []f64 = work.*[0..n];
-    let g_prev: []f64 = work.*[n..(2 * n)];
-    let q_dir: []f64 = work.*[(2 * n)..(3 * n)];
-    let x_prev: []f64 = work.*[(3 * n)..(4 * n)];
-    let x_trial: []f64 = work.*[(4 * n)..(5 * n)];
+    let g: []f64 = work[0..n];
+    let g_prev: []f64 = work[n..(2 * n)];
+    let q_dir: []f64 = work[(2 * n)..(3 * n)];
+    let x_prev: []f64 = work[(3 * n)..(4 * n)];
+    let x_trial: []f64 = work[(4 * n)..(5 * n)];
     const s_base: usize = n * 5;
     const y_base: usize = s_base + history_m * n;
     const rho_base: usize = y_base + history_m * n;
     const alpha_base: usize = rho_base + history_m;
 
-    let f_val: f64 = f_fn(x.*);
+    let f_val: f64 = f_fn(x);
     if (!isFinite(f_val)) return OptError.NonFiniteValue;
-    grad_fn(x.*, *g);
+    grad_fn(x, g);
     let evals: usize = 1;
 
     let g_norm: f64 = normInfSlice(g);
@@ -939,7 +939,7 @@ pub fn minimizeLbfgs(
     let iter: usize = 0;
     while (iter < max_iters) : (iter += 1) {
         // Two-Loop Recursion: compute q_dir = -H_k * g
-        copySliceF64(*q_dir, g);
+        copySliceF64(q_dir, g);
 
         if (hist_count > 0) {
             // Backward loop: newest to oldest
@@ -948,13 +948,13 @@ pub fn minimizeLbfgs(
                 const slot: usize = (hist_head + history_m - 1 - step_b) % history_m;
                 const s_off: usize = s_base + slot * n;
                 const y_off: usize = y_base + slot * n;
-                const s_dot_q: f64 = dotSlice(work.*[s_off..(s_off + n)], q_dir);
-                const a_i: f64 = work.*[rho_base + slot] * s_dot_q;
+                const s_dot_q: f64 = dotSlice(work[s_off..(s_off + n)], q_dir);
+                const a_i: f64 = work[rho_base + slot] * s_dot_q;
                 work[alpha_base + slot] = a_i;
 
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    q_dir[k] -= a_i * work.*[y_off + k];
+                    q_dir[k] -= a_i * work[y_off + k];
                 }
             }
 
@@ -962,8 +962,8 @@ pub fn minimizeLbfgs(
             const newest: usize = (hist_head + history_m - 1) % history_m;
             const s_new_off: usize = s_base + newest * n;
             const y_new_off: usize = y_base + newest * n;
-            const sy: f64 = dotSlice(work.*[s_new_off..(s_new_off + n)], work.*[y_new_off..(y_new_off + n)]);
-            const yy: f64 = dotSlice(work.*[y_new_off..(y_new_off + n)], work.*[y_new_off..(y_new_off + n)]);
+            const sy: f64 = dotSlice(work[s_new_off..(s_new_off + n)], work[y_new_off..(y_new_off + n)]);
+            const yy: f64 = dotSlice(work[y_new_off..(y_new_off + n)], work[y_new_off..(y_new_off + n)]);
             const gamma: f64 = if (yy > 1.0e-30 && sy > 0.0) sy / yy else 1.0;
 
             let k_sc: usize = 0;
@@ -977,13 +977,13 @@ pub fn minimizeLbfgs(
                 const slot: usize = (hist_head + history_m - hist_count + step_f) % history_m;
                 const s_off: usize = s_base + slot * n;
                 const y_off: usize = y_base + slot * n;
-                const y_dot_r: f64 = dotSlice(work.*[y_off..(y_off + n)], q_dir);
-                const beta_i: f64 = work.*[rho_base + slot] * y_dot_r;
-                const diff: f64 = work.*[alpha_base + slot] - beta_i;
+                const y_dot_r: f64 = dotSlice(work[y_off..(y_off + n)], q_dir);
+                const beta_i: f64 = work[rho_base + slot] * y_dot_r;
+                const diff: f64 = work[alpha_base + slot] - beta_i;
 
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    q_dir[k] += work.*[s_off + k] * diff;
+                    q_dir[k] += work[s_off + k] * diff;
                 }
             }
         }
@@ -1012,7 +1012,7 @@ pub fn minimizeLbfgs(
 
         const alpha: f64 = armijoBacktrackingLineSearch(
             f_fn,
-            x.*,
+            x,
             q_dir,
             f_val,
             g_dot_d,
@@ -1020,7 +1020,7 @@ pub fn minimizeLbfgs(
             1.0e-4,
             0.5,
             40,
-            *x_trial,
+            x_trial,
             *evals,
         );
         if (alpha == 0.0) {
@@ -1034,12 +1034,12 @@ pub fn minimizeLbfgs(
             };
         }
 
-        copySliceF64(*x_prev, x.*);
-        copySliceF64(*g_prev, g);
+        copySliceF64(x_prev, x);
+        copySliceF64(g_prev, g);
         copySliceF64(x, x_trial);
-        f_val = f_fn(x.*);
+        f_val = f_fn(x);
         evals += 1;
-        grad_fn(x.*, *g);
+        grad_fn(x, g);
 
         g_norm = normInfSlice(g);
         if (g_norm <= tol_grad) {
@@ -1136,7 +1136,7 @@ pub fn minimizeNelderMead(
         if (v > 0) {
             work[v_off + (v - 1)] += init_step;
         }
-        const fv: f64 = f_fn(work.*[v_off..(v_off + n)]);
+        const fv: f64 = f_fn(work[v_off..(v_off + n)]);
         evals += 1;
         if (!isFinite(fv)) return OptError.NonFiniteValue;
         work[fvals_base + v] = fv;
@@ -1151,10 +1151,10 @@ pub fn minimizeNelderMead(
         let worst_idx: usize = 0;
         let v_i: usize = 1;
         while (v_i < nv) : (v_i += 1) {
-            if (work.*[fvals_base + v_i] < work.*[fvals_base + best_idx]) {
+            if (work[fvals_base + v_i] < work[fvals_base + best_idx]) {
                 best_idx = v_i;
             }
-            if (work.*[fvals_base + v_i] > work.*[fvals_base + worst_idx]) {
+            if (work[fvals_base + v_i] > work[fvals_base + worst_idx]) {
                 worst_idx = v_i;
             }
         }
@@ -1162,14 +1162,14 @@ pub fn minimizeNelderMead(
         let v_j: usize = 0;
         while (v_j < nv) : (v_j += 1) {
             if (v_j == worst_idx) continue;
-            if (work.*[fvals_base + v_j] > work.*[fvals_base + second_worst_idx]) {
+            if (work[fvals_base + v_j] > work[fvals_base + second_worst_idx]) {
                 second_worst_idx = v_j;
             }
         }
 
-        const f_best: f64 = work.*[fvals_base + best_idx];
-        const f_worst: f64 = work.*[fvals_base + worst_idx];
-        const f_second: f64 = work.*[fvals_base + second_worst_idx];
+        const f_best: f64 = work[fvals_base + best_idx];
+        const f_worst: f64 = work[fvals_base + worst_idx];
+        const f_second: f64 = work[fvals_base + second_worst_idx];
         const spread: f64 = f_worst - f_best;
 
         if (spread <= tol_f) {
@@ -1182,14 +1182,14 @@ pub fn minimizeNelderMead(
                 const d_off: usize = simp_base + vd * n;
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    const diff: f64 = absF64(work.*[d_off + k] - work.*[b_off + k]);
+                    const diff: f64 = absF64(work[d_off + k] - work[b_off + k]);
                     if (diff > max_dist) max_dist = diff;
                 }
             }
             if (max_dist <= std.math.sqrt(tol_f) || spread <= tol_f * 0.01) {
                 let k_out: usize = 0;
                 while (k_out < n) : (k_out += 1) {
-                    x[k_out] = work.*[b_off + k_out];
+                    x[k_out] = work[b_off + k_out];
                 }
                 return OptSummary{
                     status: OptStatus.converged,
@@ -1210,7 +1210,7 @@ pub fn minimizeNelderMead(
             let vc: usize = 0;
             while (vc < nv) : (vc += 1) {
                 if (vc == worst_idx) continue;
-                sum += work.*[simp_base + vc * n + kc];
+                sum += work[simp_base + vc * n + kc];
             }
             work[cent_base + kc] = sum * inv_n;
         }
@@ -1220,36 +1220,36 @@ pub fn minimizeNelderMead(
         // 1. Reflection: xr = centroid + 1.0 * (centroid - x_worst)
         let kr: usize = 0;
         while (kr < n) : (kr += 1) {
-            work[xr_base + kr] = work.*[cent_base + kr] + (work.*[cent_base + kr] - work.*[w_off + kr]);
+            work[xr_base + kr] = work[cent_base + kr] + (work[cent_base + kr] - work[w_off + kr]);
         }
-        const f_r: f64 = f_fn(work.*[xr_base..(xr_base + n)]);
+        const f_r: f64 = f_fn(work[xr_base..(xr_base + n)]);
         evals += 1;
 
         if (f_r < f_best) {
             // 2. Expansion: xe = centroid + 2.0 * (xr - centroid)
             let ke: usize = 0;
             while (ke < n) : (ke += 1) {
-                work[xe_base + ke] = work.*[cent_base + ke] + 2.0 * (work.*[xr_base + ke] - work.*[cent_base + ke]);
+                work[xe_base + ke] = work[cent_base + ke] + 2.0 * (work[xr_base + ke] - work[cent_base + ke]);
             }
-            const f_e: f64 = f_fn(work.*[xe_base..(xe_base + n)]);
+            const f_e: f64 = f_fn(work[xe_base..(xe_base + n)]);
             evals += 1;
             if (f_e < f_r) {
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    work[w_off + k] = work.*[xe_base + k];
+                    work[w_off + k] = work[xe_base + k];
                 }
                 work[fvals_base + worst_idx] = f_e;
             } else {
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    work[w_off + k] = work.*[xr_base + k];
+                    work[w_off + k] = work[xr_base + k];
                 }
                 work[fvals_base + worst_idx] = f_r;
             }
         } else if (f_r < f_second) {
             let k: usize = 0;
             while (k < n) : (k += 1) {
-                work[w_off + k] = work.*[xr_base + k];
+                work[w_off + k] = work[xr_base + k];
             }
             work[fvals_base + worst_idx] = f_r;
         } else {
@@ -1258,14 +1258,14 @@ pub fn minimizeNelderMead(
             if (f_r < f_worst) {
                 let kco: usize = 0;
                 while (kco < n) : (kco += 1) {
-                    work[xc_base + kco] = work.*[cent_base + kco] + 0.5 * (work.*[xr_base + kco] - work.*[cent_base + kco]);
+                    work[xc_base + kco] = work[cent_base + kco] + 0.5 * (work[xr_base + kco] - work[cent_base + kco]);
                 }
-                const f_c: f64 = f_fn(work.*[xc_base..(xc_base + n)]);
+                const f_c: f64 = f_fn(work[xc_base..(xc_base + n)]);
                 evals += 1;
                 if (f_c <= f_r) {
                     let k: usize = 0;
                     while (k < n) : (k += 1) {
-                        work[w_off + k] = work.*[xc_base + k];
+                        work[w_off + k] = work[xc_base + k];
                     }
                     work[fvals_base + worst_idx] = f_c;
                     contracted = true;
@@ -1273,14 +1273,14 @@ pub fn minimizeNelderMead(
             } else {
                 let kci: usize = 0;
                 while (kci < n) : (kci += 1) {
-                    work[xc_base + kci] = work.*[cent_base + kci] + 0.5 * (work.*[w_off + kci] - work.*[cent_base + kci]);
+                    work[xc_base + kci] = work[cent_base + kci] + 0.5 * (work[w_off + kci] - work[cent_base + kci]);
                 }
-                const f_c: f64 = f_fn(work.*[xc_base..(xc_base + n)]);
+                const f_c: f64 = f_fn(work[xc_base..(xc_base + n)]);
                 evals += 1;
                 if (f_c < f_worst) {
                     let k: usize = 0;
                     while (k < n) : (k += 1) {
-                        work[w_off + k] = work.*[xc_base + k];
+                        work[w_off + k] = work[xc_base + k];
                     }
                     work[fvals_base + worst_idx] = f_c;
                     contracted = true;
@@ -1296,9 +1296,9 @@ pub fn minimizeNelderMead(
                     const s_off: usize = simp_base + vs * n;
                     let k: usize = 0;
                     while (k < n) : (k += 1) {
-                        work[s_off + k] = work.*[b_off + k] + 0.5 * (work.*[s_off + k] - work.*[b_off + k]);
+                        work[s_off + k] = work[b_off + k] + 0.5 * (work[s_off + k] - work[b_off + k]);
                     }
-                    work[fvals_base + vs] = f_fn(work.*[s_off..(s_off + n)]);
+                    work[fvals_base + vs] = f_fn(work[s_off..(s_off + n)]);
                     evals += 1;
                 }
             }
@@ -1309,12 +1309,12 @@ pub fn minimizeNelderMead(
     const final_b_off: usize = simp_base + best_idx * n;
     let k_fin: usize = 0;
     while (k_fin < n) : (k_fin += 1) {
-        x[k_fin] = work.*[final_b_off + k_fin];
+        x[k_fin] = work[final_b_off + k_fin];
     }
     return OptSummary{
         status: OptStatus.max_iters_reached,
         x_best: x[0],
-        objective: work.*[fvals_base + best_idx],
+        objective: work[fvals_base + best_idx],
         grad_norm: 0.0,
         iterations: iter,
         func_evals: evals,

@@ -502,7 +502,7 @@ pub fn luInvert(
         while (r < n) : (r += 1) {
             rhs[r] = if (r == col) 1.0 else 0.0;
         }
-        try denseLuSolve(lu, piv, rhs, *sol);
+        try denseLuSolve(lu, piv, rhs, sol);
         r = 0;
         while (r < n) : (r += 1) {
             inv_out.set(r, col, sol[r]);

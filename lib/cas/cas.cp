@@ -1,4 +1,5 @@
 // Source: Absorbed from /data/dev/caprepo/src/cas.cp | Synced: 2026-12-03
+// @linkLib("zstd")
 // Reference: _ref/fossil/src/schema.c, _ref/fossil/src/content.c, _ref/fossil/src/blob.c (Fossil SQLite CAS & Compression)
 // CapRepo Content-Addressable Storage (CAS) & SQLite WAL Storage Kernel (Pure CP)
 

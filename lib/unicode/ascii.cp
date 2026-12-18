@@ -4,28 +4,28 @@
 /// Standard 7-bit ASCII C0 & DEL control codepoint constants (`u21`).
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiControlCode {
-    static const NUL: u21 = 0x00;
-    static const SOH: u21 = 0x01;
-    static const STX: u21 = 0x02;
-    static const ETX: u21 = 0x03;
-    static const EOT: u21 = 0x04;
-    static const ENQ: u21 = 0x05;
-    static const ACK: u21 = 0x06;
-    static const BEL: u21 = 0x07;
-    static const BS: u21 = 0x08;
-    static const HT: u21 = 0x09;
-    static const LF: u21 = 0x0A;
-    static const VT: u21 = 0x0B;
-    static const FF: u21 = 0x0C;
-    static const CR: u21 = 0x0D;
-    static const SO: u21 = 0x0E;
-    static const SI: u21 = 0x0F;
-    static const ESC: u21 = 0x1B;
-    static const FS: u21 = 0x1C;
-    static const GS: u21 = 0x1D;
-    static const RS: u21 = 0x1E;
-    static const US: u21 = 0x1F;
-    static const DEL: u21 = 0x7F;
+    pub static const NUL: u21 = 0x00;
+    pub static const SOH: u21 = 0x01;
+    pub static const STX: u21 = 0x02;
+    pub static const ETX: u21 = 0x03;
+    pub static const EOT: u21 = 0x04;
+    pub static const ENQ: u21 = 0x05;
+    pub static const ACK: u21 = 0x06;
+    pub static const BEL: u21 = 0x07;
+    pub static const BS: u21 = 0x08;
+    pub static const HT: u21 = 0x09;
+    pub static const LF: u21 = 0x0A;
+    pub static const VT: u21 = 0x0B;
+    pub static const FF: u21 = 0x0C;
+    pub static const CR: u21 = 0x0D;
+    pub static const SO: u21 = 0x0E;
+    pub static const SI: u21 = 0x0F;
+    pub static const ESC: u21 = 0x1B;
+    pub static const FS: u21 = 0x1C;
+    pub static const GS: u21 = 0x1D;
+    pub static const RS: u21 = 0x1E;
+    pub static const US: u21 = 0x1F;
+    pub static const DEL: u21 = 0x7F;
 }
 
 /// Returns whether the Unicode codepoint is a 7-bit ASCII character (`0x00..=0x7F`).

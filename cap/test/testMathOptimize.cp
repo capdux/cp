@@ -99,7 +99,7 @@ fn nonSmoothL1Val(x: []const f64): f64 {
     return dx + 2.0 * dy + 0.1 * (dx * dx + dy * dy);
 }
 
-test("Brent1D: minimization & root-finding < 1e-10 accuracy") {
+test("Brent1D: minimization & root-finding < 1e-10 accuracy", () => {
     const m = brentMinimize1d(poly1d, 0.0, 3.0, 1.0e-11, 100) catch {
         expect_true(false);
         return;
@@ -119,9 +119,9 @@ test("Brent1D: minimization & root-finding < 1e-10 accuracy") {
         return;
     };
     expect_true(absDiff(r2, 2.0945514815423265) < 1.0e-11);
-}
+});
 
-test("SimplexLP: Wyndor Glass production resource-allocation optimal solution") {
+test("SimplexLP: Wyndor Glass production resource-allocation optimal solution", () => {
     // min -3*x0 - 5*x1 s.t. x0 <= 4, 2*x1 <= 12, 3*x0 + 2*x1 <= 18, x >= 0
     // Optimal: x = [2.0, 6.0], obj = -36.0
     const c: [2]f64 = [-3.0, -5.0];
@@ -146,9 +146,9 @@ test("SimplexLP: Wyndor Glass production resource-allocation optimal solution") 
         b[0..],
         2,
         3,
-        *x_s,
-        *tab_s,
-        *bas_s,
+        x_s,
+        tab_s,
+        bas_s,
         100,
     ) catch {
         expect_true(false);
@@ -158,9 +158,9 @@ test("SimplexLP: Wyndor Glass production resource-allocation optimal solution") 
     expect_true(absDiff(res.objective, -36.0) < 1.0e-9);
     expect_true(absDiff(x_out[0], 2.0) < 1.0e-9);
     expect_true(absDiff(x_out[1], 6.0) < 1.0e-9);
-}
+});
 
-test("SimplexLP: Two-Phase negative RHS feasibility & optimal recovery") {
+test("SimplexLP: Two-Phase negative RHS feasibility & optimal recovery", () => {
     // min 2*x0 + 3*x1
     // s.t. -x0 - x1 <= -4   (x0 + x1 >= 4)
     //      -2*x0 - x1 <= -6 (2*x0 + x1 >= 6)
@@ -188,9 +188,9 @@ test("SimplexLP: Two-Phase negative RHS feasibility & optimal recovery") {
         b[0..],
         2,
         4,
-        *x_s,
-        *tab_s,
-        *bas_s,
+        x_s,
+        tab_s,
+        bas_s,
         200,
     ) catch {
         expect_true(false);
@@ -200,9 +200,9 @@ test("SimplexLP: Two-Phase negative RHS feasibility & optimal recovery") {
     expect_true(absDiff(res.objective, 8.0) < 1.0e-8);
     expect_true(absDiff(x_out[0], 4.0) < 1.0e-8);
     expect_true(absDiff(x_out[1], 0.0) < 1.0e-8);
-}
+});
 
-test("SimplexLP: exact infeasible & unbounded classification") {
+test("SimplexLP: exact infeasible & unbounded classification", () => {
     // 1. Infeasible: x0 + x1 <= 2 and x0 + x1 >= 5 (-x0 - x1 <= -5)
     const c1: [2]f64 = [1.0, 1.0];
     const a1: [4]f64 = [
@@ -223,9 +223,9 @@ test("SimplexLP: exact infeasible & unbounded classification") {
         b1[0..],
         2,
         2,
-        *x1_s,
-        *tab1_s,
-        *bas1_s,
+        x1_s,
+        tab1_s,
+        bas1_s,
         100,
     ) catch {
         expect_true(false);
@@ -247,18 +247,18 @@ test("SimplexLP: exact infeasible & unbounded classification") {
         b2[0..],
         2,
         2,
-        *x1_s,
-        *tab1_s,
-        *bas1_s,
+        x1_s,
+        tab1_s,
+        bas1_s,
         100,
     ) catch {
         expect_true(false);
         return;
     };
     expect_true(r_unb.status == LpStatus.unbounded);
-}
+});
 
-test("L-BFGS: 2D & 10D coupled Rosenbrock convergence < 1e-6 & central-diff gradient") {
+test("L-BFGS: 2D & 10D coupled Rosenbrock convergence < 1e-6 & central-diff gradient", () => {
     // Verify central finite-difference gradient matches analytical gradient
     let probe: [2]f64 = [-1.2, 1.0];
     let probe_s: []f64 = probe[0..];
@@ -266,11 +266,11 @@ test("L-BFGS: 2D & 10D coupled Rosenbrock convergence < 1e-6 & central-diff grad
     let g_ana: [2]f64 = [0.0; 2];
     let g_num_s: []f64 = g_num[0..];
     let g_ana_s: []f64 = g_ana[0..];
-    approxGradientCentral(rosenbrockVal, *probe_s, 1.0e-6, *g_num_s) catch {
+    approxGradientCentral(rosenbrockVal, probe_s, 1.0e-6, g_num_s) catch {
         expect_true(false);
         return;
     };
-    rosenbrockGrad(probe[0..], *g_ana_s);
+    rosenbrockGrad(probe[0..], g_ana_s);
     expect_true(absDiff(g_num[0], g_ana[0]) < 1.0e-5);
     expect_true(absDiff(g_num[1], g_ana[1]) < 1.0e-5);
 
@@ -279,7 +279,7 @@ test("L-BFGS: 2D & 10D coupled Rosenbrock convergence < 1e-6 & central-diff grad
     let x2_s: []f64 = x2[0..];
     let w2: [64]f64 = [0.0; 64]; // >= lbfgsWorkRequiredLen(2, 8) = 58
     let w2_s: []f64 = w2[0..];
-    const s2 = cap.math.minimizeLbfgs(rosenbrockVal, rosenbrockGrad, *x2_s, 8, 1.0e-8, 300, *w2_s) catch {
+    const s2 = cap.math.minimizeLbfgs(rosenbrockVal, rosenbrockGrad, x2_s, 8, 1.0e-8, 300, w2_s) catch {
         expect_true(false);
         return;
     };
@@ -296,7 +296,7 @@ test("L-BFGS: 2D & 10D coupled Rosenbrock convergence < 1e-6 & central-diff grad
     let w10: [280]f64 = [0.0; 280];
     let w10_s: []f64 = w10[0..];
 
-    const s10 = minimizeLbfgs(rosenbrockVal, rosenbrockGrad, *x10_s, 10, 1.0e-7, 1000, *w10_s) catch {
+    const s10 = minimizeLbfgs(rosenbrockVal, rosenbrockGrad, x10_s, 10, 1.0e-7, 1000, w10_s) catch {
         expect_true(false);
         return;
     };
@@ -306,16 +306,16 @@ test("L-BFGS: 2D & 10D coupled Rosenbrock convergence < 1e-6 & central-diff grad
     while (idx < 10) : (idx += 1) {
         expect_true(absDiff(x10[idx], 1.0) < 1.0e-6);
     }
-}
+});
 
-test("CG-PR+: 16D ill-conditioned quadratic fast convergence") {
+test("CG-PR+: 16D ill-conditioned quadratic fast convergence", () => {
     let x16: [16]f64 = [5.0; 16];
     let x16_s: []f64 = x16[0..];
     expect_eq(cgWorkRequiredLen(16), @as(usize, 64));
     let work: [64]f64 = [0.0; 64];
     let work_s: []f64 = work[0..];
 
-    const sum = minimizeConjugateGradient(illCondQuadVal, illCondQuadGrad, *x16_s, 1.0e-8, 300, *work_s) catch {
+    const sum = minimizeConjugateGradient(illCondQuadVal, illCondQuadGrad, x16_s, 1.0e-8, 300, work_s) catch {
         expect_true(false);
         return;
     };
@@ -328,9 +328,9 @@ test("CG-PR+: 16D ill-conditioned quadratic fast convergence") {
         const target: f64 = @as(f64, @floatFromInt(i)) * 0.5 - 3.0;
         expect_true(absDiff(x16[i], target) < 1.0e-6);
     }
-}
+});
 
-test("Nelder-Mead: non-smooth black-box optimization & OptError guards") {
+test("Nelder-Mead: non-smooth black-box optimization & OptError guards", () => {
     let x: [2]f64 = [-2.0, 4.0];
     let x_s: []f64 = x[0..];
     // req = 3*2 + 3 + 8 = 17
@@ -338,7 +338,7 @@ test("Nelder-Mead: non-smooth black-box optimization & OptError guards") {
     let work: [24]f64 = [0.0; 24];
     let work_s: []f64 = work[0..];
 
-    const nm = minimizeNelderMead(nonSmoothL1Val, *x_s, 1.0, 1.0e-9, 500, *work_s) catch {
+    const nm = minimizeNelderMead(nonSmoothL1Val, x_s, 1.0, 1.0e-9, 500, work_s) catch {
         expect_true(false);
         return;
     };
@@ -357,8 +357,8 @@ test("Nelder-Mead: non-smooth black-box optimization & OptError guards") {
     let tiny_w: [4]f64 = [0.0; 4];
     let tiny_w_s: []f64 = tiny_w[0..];
     let got_small_buf: bool = false;
-    * = minimizeLbfgs(rosenbrockVal, rosenbrockGrad, *x_s, 5, 1.0e-6, 50, *tiny_w_s) catch |e| {
+    * = minimizeLbfgs(rosenbrockVal, rosenbrockGrad, x_s, 5, 1.0e-6, 50, tiny_w_s) catch |e| {
         got_small_buf = (e == OptError.WorkBufferTooSmall);
     };
     expect_true(got_small_buf);
-}
+});

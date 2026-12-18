@@ -57,7 +57,7 @@ fn xorshift64(state: *u64): u64 {
 // ============================================================================
 // Test 1: OOXML Office Suite SIMD + 1,500-Iteration Fuzz
 // ============================================================================
-test("Fuzz 1/4 (1,500 iters): OOXML XLSX/DOCX/PPTX XML parsers & formula evaluator") {
+test("Fuzz 1/4 (1,500 iters): OOXML XLSX/DOCX/PPTX XML parsers & formula evaluator", () => {
     let rng: u64 = 0x1122334455667789;
     let buf: [256]u8 = [0; 256];
     let shared_strs: [16][]const u8 = [""; 16];
@@ -130,12 +130,12 @@ test("Fuzz 1/4 (1,500 iters): OOXML XLSX/DOCX/PPTX XML parsers & formula evaluat
         ) catch {};
     }
     expect_eq(iter, 1500);
-}
+});
 
 // ============================================================================
 // Test 2: LSM Storage Engine WAL & SSTable 1,000-Iteration Fuzz
 // ============================================================================
-test("Fuzz 2/4 (1,000 iters): LsmWalCodec.recoverLog & SstReader.open corruption guard") {
+test("Fuzz 2/4 (1,000 iters): LsmWalCodec.recoverLog & SstReader.open corruption guard", () => {
     // Build a real small SSTable template to mutate/truncate
     let tpl_sst: [2048]u8 = [0; 2048];
     let idx_w: [512]u8 = [0; 512];
@@ -143,7 +143,7 @@ test("Fuzz 2/4 (1,000 iters): LsmWalCodec.recoverLog & SstReader.open corruption
     let ts_s: []u8 = tpl_sst[0..];
     let iw_s: []u8 = idx_w[0..];
     let bw_s: []u8 = blm_w[0..];
-    let b = SstBuilder.init(SstBuilderConfig{ expected_keys: 16 }, *ts_s, *iw_s, *bw_s) catch {
+    let b = SstBuilder.init(SstBuilderConfig{ expected_keys: 16 }, ts_s, iw_s, bw_s) catch {
         expect_true(false);
         return;
     };
@@ -166,29 +166,29 @@ test("Fuzz 2/4 (1,000 iters): LsmWalCodec.recoverLog & SstReader.open corruption
         while (j < len) : (j += 1) buf[j] = @as(u8, @intCast(xorshift64(*rng) & 0xFF));
 
         // 1. Fuzz WAL recovery
-        * = LsmWalCodec.recoverLog(buf[0..len], *recs_s);
+        * = LsmWalCodec.recoverLog(buf[0..len], recs_s);
 
         // 2. Fuzz SSTable open & lookup (half random, half mutated valid SSTable)
         if ((iter % 2) == 0) {
             const p: usize = @as(usize, @intCast(xorshift64(*rng) % tpl_len));
             tpl_sst[p] ^= 0x3C;
             if (r := SstReader.open(tpl_sst[0..tpl_len]) catch null) {
-                * = r.getAt("alpha", 10, *sk_s) catch {};
+                * = r.getAt("alpha", 10, sk_s) catch {};
             }
             tpl_sst[p] ^= 0x3C; // restore
         } else {
             if (r := SstReader.open(buf[0..len]) catch null) {
-                * = r.getAt("alpha", 10, *sk_s) catch {};
+                * = r.getAt("alpha", 10, sk_s) catch {};
             }
         }
     }
     expect_eq(iter, 1000);
-}
+});
 
 // ============================================================================
 // Test 3: WebRTC STUN / ICE / SDP & SRTP/SRTCP 1,500-Iteration Fuzz
 // ============================================================================
-test("Fuzz 3/4 (1,500 iters): WebRTC STUN/ICE/SDP & SRTP/SRTCP unprotect guard") {
+test("Fuzz 3/4 (1,500 iters): WebRTC STUN/ICE/SDP & SRTP/SRTCP unprotect guard", () => {
     let rng: u64 = 0x33445566778899AB;
     let buf: [256]u8 = [0; 256];
     let codecs: [16]SdpCodecSpec = [SdpCodecSpec{}; 16];
@@ -222,12 +222,12 @@ test("Fuzz 3/4 (1,500 iters): WebRTC STUN/ICE/SDP & SRTP/SRTCP unprotect guard")
         * = srtp.unprotectRtcp(slice, plain_out[0..]) catch 0;
     }
     expect_eq(iter, 1500);
-}
+});
 
 // ============================================================================
 // Test 4: Brotli Zero-Crash Decompression 1,000-Iteration Fuzz
 // ============================================================================
-test("Fuzz 4/4 (1,000 iters): brotliDecompressInto malformed stream zero-crash guard") {
+test("Fuzz 4/4 (1,000 iters): brotliDecompressInto malformed stream zero-crash guard", () => {
     let rng: u64 = 0x445566778899AABC;
     let buf: [192]u8 = [0; 192];
     let out: [1024]u8 = [0; 1024];
@@ -238,7 +238,7 @@ test("Fuzz 4/4 (1,000 iters): brotliDecompressInto malformed stream zero-crash g
         const len: usize = @as(usize, @intCast(xorshift64(*rng) % 192));
         let j: usize = 0;
         while (j < len) : (j += 1) buf[j] = @as(u8, @intCast(xorshift64(*rng) & 0xFF));
-        * = brotliDecompressInto(buf[0..len], *out_s) catch 0;
+        * = brotliDecompressInto(buf[0..len], out_s) catch 0;
     }
     expect_eq(iter, 1000);
-}
+});

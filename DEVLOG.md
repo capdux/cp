@@ -688,3 +688,8 @@
 
 - **思路**：将 `@cap/agent-secrets-broker` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `SecretsBroker`、`EgressRelayHub`、`WebhookSinkHub`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证短期令牌持证解封 → `"CRLY"` 隧道 + Webhook 验签 + 脱敏审计、零停机轮换与 O(1) 吊销，以及零明文 `"SEC1"`/`"AMS1"` 跨实例恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentZeroTrustE2E.cp` **3/3 PASS**（1,224ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 73b) — 最后 95 个非 `testPkg*` 驼峰核心单元测试 (95/95) 收官全绿
+
+- **思路**：收官全仓库最后 95 个非 `testPkg*` 驼峰核心单元测试（首跑 73/95 = 76.8%），根治 9 个标准库真实缺陷（含 `lib/image/parkable.cp` Zig 0.17 迁移与 `u5` 溢出、`lib/math/timeSeries.cp` Holt-Winters 首季去趋势与 ZScore 防 spike masking、`lib/vector/fullTextIndex.cp` `alignUtf8Backward` 越界 panic、`lib/cas/cas.cp` `zstd` 链接等）并对齐 18 个测试套件。
+- **验证**：95 个核心套件联合真机跑测 **95/95 PASS**（76.8s），全部 390 个非 `testPkg*` 驼峰核心单元测试 100% 全绿，已提交推送。

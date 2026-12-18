@@ -48,7 +48,7 @@ fn absF64(x: f64): f64 {
 // ============================================================================
 // Test 1: 64x64 SIMD F32 GEMM, GEMV & Gram Matrix Parity (< 1e-4)
 // ============================================================================
-test("MatrixDense: 64x64 SIMD F32 GEMM, GEMV & Gram matrix scalar parity (< 1e-4)") {
+test("MatrixDense: 64x64 SIMD F32 GEMM, GEMV & Gram matrix scalar parity (< 1e-4)", () => {
     const N: usize = 64;
     let a_data: [4096]f32 = [0.0; 4096];
     let b_data: [4096]f32 = [0.0; 4096];
@@ -72,7 +72,7 @@ test("MatrixDense: 64x64 SIMD F32 GEMM, GEMV & Gram matrix scalar parity (< 1e-4
     let mc: MatrixMutF32 = MatrixMutF32.init(c_data[0..], N, N) catch { expect_true(false); return; };
     let bt_s: []f32 = bt_work[0..];
 
-    * = matmulF32Simd(va, vb, 1.5, 0.5, *mc, *bt_s) catch { expect_true(false); return; };
+    * = matmulF32Simd(va, vb, 1.5, 0.5, *mc, bt_s) catch { expect_true(false); return; };
 
     // Compare against naive scalar reference across all 64x64 entries
     let max_err: f64 = 0.0;
@@ -98,7 +98,7 @@ test("MatrixDense: 64x64 SIMD F32 GEMM, GEMV & Gram matrix scalar parity (< 1e-4
     let y_s: []f32 = y_vec[0..];
     i = 0;
     while (i < N) : (i += 1) x_vec[i] = (@as(f64, @floatFromInt(i)) * 0.02) as f32;
-    * = matvecF32Simd(va, x_vec[0..], 1.0, 0.0, *y_s) catch { expect_true(false); return; };
+    * = matvecF32Simd(va, x_vec[0..], 1.0, 0.0, y_s) catch { expect_true(false); return; };
     let ref_y0: f64 = 0.0;
     i = 0;
     while (i < N) : (i += 1) ref_y0 += @as(f64, a_data[i]) * @as(f64, x_vec[i]);
@@ -107,15 +107,15 @@ test("MatrixDense: 64x64 SIMD F32 GEMM, GEMV & Gram matrix scalar parity (< 1e-4
     // Gram matrix A^T * A symmetry & norm check
     let gram_data: [4096]f32 = [0.0; 4096];
     let mg: MatrixMutF32 = MatrixMutF32.init(gram_data[0..], N, N) catch { expect_true(false); return; };
-    * = gramMatrixF32Simd(va, *mg, *bt_s) catch { expect_true(false); return; };
+    * = gramMatrixF32Simd(va, *mg, bt_s) catch { expect_true(false); return; };
     expect_true(absF64(@as(f64, mg.at(3, 17)) - @as(f64, mg.at(17, 3))) < 1.0e-6);
     expect_true(frobeniusNormF32(va) > 1.0);
-}
+});
 
 // ============================================================================
 // Test 2: Partial-Pivoting LU Solve, Determinant & Inverse (||A*A^-1 - I||_F < 1e-9)
 // ============================================================================
-test("MatrixDense: LU partial-pivoting solve, determinant & inverse (||A*A^-1 - I||_F < 1e-9)") {
+test("MatrixDense: LU partial-pivoting solve, determinant & inverse (||A*A^-1 - I||_F < 1e-9)", () => {
     const N: usize = 4;
     const orig_data: [16]f64 = [
         0.0,  2.0,  1.0, -1.0,
@@ -130,7 +130,7 @@ test("MatrixDense: LU partial-pivoting solve, determinant & inverse (||A*A^-1 - 
     const va: MatrixViewF64 = MatrixViewF64.init(orig_data[0..], N, N) catch { expect_true(false); return; };
     let mlu: MatrixMutF64 = MatrixMutF64.init(lu_data[0..], N, N) catch { expect_true(false); return; };
 
-    const lu_res: LuFactorResult = luDecomposeInPlace(*mlu, *piv_s) catch { expect_true(false); return; };
+    const lu_res: LuFactorResult = luDecomposeInPlace(*mlu, piv_s) catch { expect_true(false); return; };
     expect_true(lu_res.swaps >= 1); // row 0 has 0 pivot, forcing partial pivot swap
 
     // Solve A * x = b where true x = [1, -2, 3, 4]
@@ -146,7 +146,7 @@ test("MatrixDense: LU partial-pivoting solve, determinant & inverse (||A*A^-1 - 
 
     let x_sol: [4]f64 = [0.0; 4];
     let x_s: []f64 = x_sol[0..];
-    * = denseLuSolve(mlu.asView(), piv[0..], b_vec[0..], *x_s) catch { expect_true(false); return; };
+    * = denseLuSolve(mlu.asView(), piv[0..], b_vec[0..], x_s) catch { expect_true(false); return; };
     r = 0;
     while (r < N) : (r += 1) {
         expect_true(absF64(x_sol[r] - x_true[r]) < 1.0e-11);
@@ -160,7 +160,7 @@ test("MatrixDense: LU partial-pivoting solve, determinant & inverse (||A*A^-1 - 
     let col_work: [8]f64 = [0.0; 8];
     let minv: MatrixMutF64 = MatrixMutF64.init(inv_data[0..], N, N) catch { expect_true(false); return; };
     let cw_s: []f64 = col_work[0..];
-    * = luInvert(mlu.asView(), piv[0..], *minv, *cw_s) catch { expect_true(false); return; };
+    * = luInvert(mlu.asView(), piv[0..], *minv, cw_s) catch { expect_true(false); return; };
 
     let prod_data: [16]f64 = [0.0; 16];
     let eye_data: [16]f64 = [0.0; 16];
@@ -169,16 +169,16 @@ test("MatrixDense: LU partial-pivoting solve, determinant & inverse (||A*A^-1 - 
     let meye: MatrixMutF64 = MatrixMutF64.init(eye_data[0..], N, N) catch { expect_true(false); return; };
     let bt_s: []f64 = bt_w[0..];
     * = matrixIdentityF64(*meye) catch { expect_true(false); return; };
-    * = matmulF64(va, minv.asView(), 1.0, 0.0, *mprod, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(va, minv.asView(), 1.0, 0.0, *mprod, bt_s) catch { expect_true(false); return; };
 
     const inv_err: f64 = matrixDiffFrobeniusF64(mprod.asView(), meye.asView()) catch { expect_true(false); return; };
     expect_true(inv_err < 1.0e-9);
-}
+});
 
 // ============================================================================
 // Test 3: Cholesky Factorization (A = L*L^T), logDet & Non-SPD Rejection
 // ============================================================================
-test("MatrixDense: Cholesky A=L*L^T, solve, logDet & non-SPD rejection") {
+test("MatrixDense: Cholesky A=L*L^T, solve, logDet & non-SPD rejection", () => {
     const N: usize = 4;
     // Construct SPD matrix A = [[10,2,1,0.5], [2,8,1.5,1], [1,1.5,9,2], [0.5,1,2,7]]
     const spd_orig: [16]f64 = [
@@ -199,7 +199,7 @@ test("MatrixDense: Cholesky A=L*L^T, solve, logDet & non-SPD rejection") {
     let mrecon: MatrixMutF64 = MatrixMutF64.init(recon_data[0..], N, N) catch { expect_true(false); return; };
     let bt_s: []f64 = bt_w[0..];
     * = transposeMatrixF64(ml.asView(), *mlt) catch { expect_true(false); return; };
-    * = matmulF64(ml.asView(), mlt.asView(), 1.0, 0.0, *mrecon, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(ml.asView(), mlt.asView(), 1.0, 0.0, *mrecon, bt_s) catch { expect_true(false); return; };
 
     const va: MatrixViewF64 = MatrixViewF64.init(spd_orig[0..], N, N) catch { expect_true(false); return; };
     const chol_err: f64 = matrixDiffFrobeniusF64(mrecon.asView(), va) catch { expect_true(false); return; };
@@ -209,7 +209,7 @@ test("MatrixDense: Cholesky A=L*L^T, solve, logDet & non-SPD rejection") {
     const b: [4]f64 = [13.5, 12.5, 13.5, 10.5];
     let x: [4]f64 = [0.0; 4];
     let x_s: []f64 = x[0..];
-    * = denseCholeskySolve(ml.asView(), b[0..], *x_s) catch { expect_true(false); return; };
+    * = denseCholeskySolve(ml.asView(), b[0..], x_s) catch { expect_true(false); return; };
     // Solution must be [1, 1, 1, 1] since b = row sums of A
     let i: usize = 0;
     while (i < N) : (i += 1) expect_true(absF64(x[i] - 1.0) < 1.0e-11);
@@ -219,7 +219,7 @@ test("MatrixDense: Cholesky A=L*L^T, solve, logDet & non-SPD rejection") {
     let piv: [4]usize = [0; 4];
     let mlu: MatrixMutF64 = MatrixMutF64.init(lu_copy[0..], N, N) catch { expect_true(false); return; };
     let piv_s: []usize = piv[0..];
-    const lres: LuFactorResult = luDecomposeInPlace(*mlu, *piv_s) catch { expect_true(false); return; };
+    const lres: LuFactorResult = luDecomposeInPlace(*mlu, piv_s) catch { expect_true(false); return; };
     const lu_det: f64 = denseLuDeterminant(mlu.asView(), lres.sign) catch { expect_true(false); return; };
     expect_true(absF64(log_det - std.math.log(f64, std.math.e, lu_det)) < 1.0e-10);
 
@@ -231,12 +231,12 @@ test("MatrixDense: Cholesky A=L*L^T, solve, logDet & non-SPD rejection") {
         if (e == MatrixError.NotPositiveDefinite) got_non_spd = true;
     };
     expect_true(got_non_spd);
-}
+});
 
 // ============================================================================
 // Test 4: Householder QR Orthogonality & Overdetermined Least Squares
 // ============================================================================
-test("MatrixDense: Householder QR orthogonality (||Q^T*Q-I|| < 1e-10) & least squares") {
+test("MatrixDense: Householder QR orthogonality (||Q^T*Q-I|| < 1e-10) & least squares", () => {
     const M: usize = 6;
     const N: usize = 3;
     // Polynomial design matrix [1, t, t^2] for t = 0..5
@@ -257,7 +257,7 @@ test("MatrixDense: Householder QR orthogonality (||Q^T*Q-I|| < 1e-10) & least sq
     let mr: MatrixMutF64 = MatrixMutF64.init(r_data[0..], M, N) catch { expect_true(false); return; };
     let vw_s: []f64 = v_work[0..];
 
-    * = qrDecomposeHouseholder(va, *mq, *mr, *vw_s) catch { expect_true(false); return; };
+    * = qrDecomposeHouseholder(va, *mq, *mr, vw_s) catch { expect_true(false); return; };
 
     // Verify ||Q^T * Q - I||_F < 1e-10
     let qt_data: [36]f64 = [0.0; 36];
@@ -270,14 +270,14 @@ test("MatrixDense: Householder QR orthogonality (||Q^T*Q-I|| < 1e-10) & least sq
     let bt_s: []f64 = bt_w[0..];
     * = matrixIdentityF64(*meye) catch { expect_true(false); return; };
     * = transposeMatrixF64(mq.asView(), *mqt) catch { expect_true(false); return; };
-    * = matmulF64(mqt.asView(), mq.asView(), 1.0, 0.0, *mqtq, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(mqt.asView(), mq.asView(), 1.0, 0.0, *mqtq, bt_s) catch { expect_true(false); return; };
     const ortho_err: f64 = matrixDiffFrobeniusF64(mqtq.asView(), meye.asView()) catch { expect_true(false); return; };
     expect_true(ortho_err < 1.0e-10);
 
     // Verify ||Q * R - A||_F < 1e-10
     let qr_data: [18]f64 = [0.0; 18];
     let mqr: MatrixMutF64 = MatrixMutF64.init(qr_data[0..], M, N) catch { expect_true(false); return; };
-    * = matmulF64(mq.asView(), mr.asView(), 1.0, 0.0, *mqr, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(mq.asView(), mr.asView(), 1.0, 0.0, *mqr, bt_s) catch { expect_true(false); return; };
     const recon_err: f64 = matrixDiffFrobeniusF64(mqr.asView(), va) catch { expect_true(false); return; };
     expect_true(recon_err < 1.0e-10);
 
@@ -287,7 +287,7 @@ test("MatrixDense: Householder QR orthogonality (||Q^T*Q-I|| < 1e-10) & least sq
     let qtb: [6]f64 = [0.0; 6];
     let x_s: []f64 = x[0..];
     let qtb_s: []f64 = qtb[0..];
-    * = denseQrSolveLeastSquares(mq.asView(), mr.asView(), b[0..], *x_s, *qtb_s) catch {
+    * = denseQrSolveLeastSquares(mq.asView(), mr.asView(), b[0..], x_s, qtb_s) catch {
         expect_true(false);
         return;
     };
@@ -307,12 +307,12 @@ test("MatrixDense: Householder QR orthogonality (||Q^T*Q-I|| < 1e-10) & least sq
         norm_eq_sq += g * g;
     }
     expect_true(std.math.sqrt(norm_eq_sq) < 1.0e-10);
-}
+});
 
 // ============================================================================
 // Test 5: Symmetric Cyclic Jacobi Eigenvalue Decomposition (||A*V - V*L|| < 1e-9)
 // ============================================================================
-test("MatrixDense: symmetric Jacobi eigendecomposition (A*V = V*Lambda, V^T*V = I)") {
+test("MatrixDense: symmetric Jacobi eigendecomposition (A*V = V*Lambda, V^T*V = I)", () => {
     const N: usize = 5;
     const sym_data: [25]f64 = [
          6.0, -2.0,  1.0,  0.5, -0.2,
@@ -330,7 +330,7 @@ test("MatrixDense: symmetric Jacobi eigendecomposition (A*V = V*Lambda, V^T*V = 
     let mevecs: MatrixMutF64 = MatrixMutF64.init(evecs_data[0..], N, N) catch { expect_true(false); return; };
     let maw: MatrixMutF64 = MatrixMutF64.init(a_work_data[0..], N, N) catch { expect_true(false); return; };
 
-    const eres: EigenJacobiResult = eigenSymmetricJacobi(va, 64, 1.0e-13, *evals_s, *mevecs, *maw) catch {
+    const eres: EigenJacobiResult = eigenSymmetricJacobi(va, 64, 1.0e-13, evals_s, *mevecs, *maw) catch {
         expect_true(false);
         return;
     };
@@ -353,7 +353,7 @@ test("MatrixDense: symmetric Jacobi eigendecomposition (A*V = V*Lambda, V^T*V = 
     let mav: MatrixMutF64 = MatrixMutF64.init(av_data[0..], N, N) catch { expect_true(false); return; };
     let mvl: MatrixMutF64 = MatrixMutF64.init(vl_data[0..], N, N) catch { expect_true(false); return; };
     let bt_s: []f64 = bt_w[0..];
-    * = matmulF64(va, mevecs.asView(), 1.0, 0.0, *mav, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(va, mevecs.asView(), 1.0, 0.0, *mav, bt_s) catch { expect_true(false); return; };
 
     let r: usize = 0;
     while (r < N) : (r += 1) {
@@ -364,12 +364,12 @@ test("MatrixDense: symmetric Jacobi eigendecomposition (A*V = V*Lambda, V^T*V = 
     }
     const eig_err: f64 = matrixDiffFrobeniusF64(mav.asView(), mvl.asView()) catch { expect_true(false); return; };
     expect_true(eig_err < 1.0e-9);
-}
+});
 
 // ============================================================================
 // Test 6: One-Sided Jacobi Thin SVD (||U*S*V^T - A|| < 1e-8), Cond & Pseudoinverse
 // ============================================================================
-test("MatrixDense: One-Sided Jacobi Thin SVD reconstruction (< 1e-8), cond & pinv") {
+test("MatrixDense: One-Sided Jacobi Thin SVD reconstruction (< 1e-8), cond & pinv", () => {
     const M: usize = 6;
     const N: usize = 4;
     const a_data: [24]f64 = [
@@ -389,7 +389,7 @@ test("MatrixDense: One-Sided Jacobi Thin SVD reconstruction (< 1e-8), cond & pin
     let s_s: []f64 = s_data[0..];
     let mv: MatrixMutF64 = MatrixMutF64.init(v_data[0..], N, N) catch { expect_true(false); return; };
 
-    const sres: SvdThinResult = svdThin(va, 64, 1.0e-13, *mu, *s_s, *mv) catch { expect_true(false); return; };
+    const sres: SvdThinResult = svdThin(va, 64, 1.0e-13, *mu, s_s, *mv) catch { expect_true(false); return; };
     expect_true(sres.converged);
     expect_eq(sres.rank, 4);
     expect_true(svdCondNumber(s_data[0..]) > 1.0 && svdCondNumber(s_data[0..]) < 100.0);
@@ -410,7 +410,7 @@ test("MatrixDense: One-Sided Jacobi Thin SVD reconstruction (< 1e-8), cond & pin
         while (c < N) : (c += 1) mus.set(r, c, mu.at(r, c) * s_data[c]);
     }
     * = transposeMatrixF64(mv.asView(), *mvt) catch { expect_true(false); return; };
-    * = matmulF64(mus.asView(), mvt.asView(), 1.0, 0.0, *mrecon, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(mus.asView(), mvt.asView(), 1.0, 0.0, *mrecon, bt_s) catch { expect_true(false); return; };
 
     const svd_err: f64 = matrixDiffFrobeniusF64(mrecon.asView(), va) catch { expect_true(false); return; };
     expect_true(svd_err < 1.0e-8);
@@ -425,16 +425,16 @@ test("MatrixDense: One-Sided Jacobi Thin SVD reconstruction (< 1e-8), cond & pin
     let mpa: MatrixMutF64 = MatrixMutF64.init(pa_data[0..], N, N) catch { expect_true(false); return; };
     let meye: MatrixMutF64 = MatrixMutF64.init(eye_data[0..], N, N) catch { expect_true(false); return; };
     * = matrixIdentityF64(*meye) catch { expect_true(false); return; };
-    * = matmulF64(mpinv.asView(), va, 1.0, 0.0, *mpa, *bt_s) catch { expect_true(false); return; };
+    * = matmulF64(mpinv.asView(), va, 1.0, 0.0, *mpa, bt_s) catch { expect_true(false); return; };
 
     const pinv_err: f64 = matrixDiffFrobeniusF64(mpa.asView(), meye.asView()) catch { expect_true(false); return; };
     expect_true(pinv_err < 1.0e-9);
-}
+});
 
 // ============================================================================
 // Test 7: Matrix Power (A^k) & Defensive Error Guards (Singular, Mismatch, Small)
 // ============================================================================
-test("MatrixDense: binary matrixPowerF64 & singular/mismatch/buffer defensive guards") {
+test("MatrixDense: binary matrixPowerF64 & singular/mismatch/buffer defensive guards", () => {
     // Fibonacci matrix [[1, 1], [1, 0]]^10 => [[89, 55], [55, 34]]
     const fib: [4]f64 = [1.0, 1.0, 1.0, 0.0];
     let out_d: [4]f64 = [0.0; 4];
@@ -448,7 +448,7 @@ test("MatrixDense: binary matrixPowerF64 & singular/mismatch/buffer defensive gu
     let mp: MatrixMutF64 = MatrixMutF64.init(p_d[0..], 2, 2) catch { expect_true(false); return; };
     let bt_s: []f64 = bt[0..];
 
-    * = matrixPowerF64(vfib, 10, *mout, *mb, *mp, *bt_s) catch { expect_true(false); return; };
+    * = matrixPowerF64(vfib, 10, *mout, *mb, *mp, bt_s) catch { expect_true(false); return; };
     expect_true(absF64(mout.at(0, 0) - 89.0) < 1.0e-12);
     expect_true(absF64(mout.at(0, 1) - 55.0) < 1.0e-12);
     expect_true(absF64(mout.at(1, 1) - 34.0) < 1.0e-12);
@@ -459,7 +459,7 @@ test("MatrixDense: binary matrixPowerF64 & singular/mismatch/buffer defensive gu
     let msing: MatrixMutF64 = MatrixMutF64.init(sing_d[0..], 2, 2) catch { expect_true(false); return; };
     let piv_s: []usize = piv[0..];
     let got_sing: bool = false;
-    * = luDecomposeInPlace(*msing, *piv_s) catch |e| {
+    * = luDecomposeInPlace(*msing, piv_s) catch |e| {
         if (e == MatrixError.SingularMatrix) got_sing = true;
     };
     expect_true(got_sing);
@@ -475,8 +475,8 @@ test("MatrixDense: binary matrixPowerF64 & singular/mismatch/buffer defensive gu
 
     // Dimension mismatch in matmul -> DimensionMismatch
     let got_dim: bool = false;
-    * = matmulF64(vrect, vrect, 1.0, 0.0, *mout, *bt_s) catch |e| {
+    * = matmulF64(vrect, vrect, 1.0, 0.0, *mout, bt_s) catch |e| {
         if (e == MatrixError.DimensionMismatch) got_dim = true;
     };
     expect_true(got_dim);
-}
+});

@@ -194,7 +194,7 @@ fn buildCompositeTestTtf(alloc: std.mem.Allocator): ([]u8) ! anyerror {
     return buf;
 }
 
-test("Path2D: FillRule NonZero vs EvenOdd hollow squares & Bezier curves") {
+test("Path2D: FillRule NonZero vs EvenOdd hollow squares & Bezier curves", () => {
     const alloc = std.testing.allocator;
     let canvas = Canvas2D.init(alloc, 64, 64) catch { expect_true(false); return; };
     defer canvas.deinit();
@@ -251,9 +251,9 @@ test("Path2D: FillRule NonZero vs EvenOdd hollow squares & Bezier curves") {
         }
     }
     expect_true(aa_count > 4);
-}
+});
 
-test("StrokeStyle: LineCap (Butt/Round/Square), LineJoin (Miter/Round/Bevel) & DashPattern") {
+test("StrokeStyle: LineCap (Butt/Round/Square), LineJoin (Miter/Round/Bevel) & DashPattern", () => {
     const alloc = std.testing.allocator;
     let canvas = Canvas2D.init(alloc, 64, 64) catch { expect_true(false); return; };
     defer canvas.deinit();
@@ -271,19 +271,20 @@ test("StrokeStyle: LineCap (Butt/Round/Square), LineJoin (Miter/Round/Bevel) & D
     expect_eq(canvas.pixel(32, 32).a, @as(u8, 255));
     expect_eq(canvas.pixel(17, 32).a, @as(u8, 0));
 
-    // Square: extends to x = 15, including square corner (16, 28)
+    // Square: extends to x = 15, including square corner (15, 27) and (16, 28)
     canvas.clear(ColorRgba.transparent());
     let s_sq = StrokeStyle{ line_width: 10.0, line_cap: LineCap.Square };
     strokePath(&canvas, &seg, s_sq, ColorRgba.white()) catch { expect_true(false); return; };
     expect_eq(canvas.pixel(17, 32).a, @as(u8, 255));
     expect_eq(canvas.pixel(16, 28).a, @as(u8, 255));
+    expect_eq(canvas.pixel(15, 27).a, @as(u8, 255));
 
-    // Round: extends to x = 15 at centerline (17, 32), but corner (16, 28) is outside radius 5 (dist=5.66)
+    // Round: extends to x = 15 at centerline (17, 32), but corner (15, 27) is strictly outside radius 5 (closest corner dist=5.66)
     canvas.clear(ColorRgba.transparent());
     let s_rnd = StrokeStyle{ line_width: 10.0, line_cap: LineCap.Round };
     strokePath(&canvas, &seg, s_rnd, ColorRgba.white()) catch { expect_true(false); return; };
     expect_eq(canvas.pixel(17, 32).a, @as(u8, 255));
-    expect_eq(canvas.pixel(16, 28).a, @as(u8, 0));
+    expect_eq(canvas.pixel(15, 27).a, @as(u8, 0));
 
     // 2. LineJoin comparison on sharp chevron (14, 52) -> (32, 18) -> (50, 52), width = 8
     let chevron = Path2D.init();
@@ -371,9 +372,9 @@ test("StrokeStyle: LineCap (Butt/Round/Square), LineJoin (Miter/Round/Bevel) & D
     expect_eq(canvas.pixel(16, 32).a, @as(u8, 255));
     expect_eq(canvas.pixel(24, 32).a, @as(u8, 0));
     expect_eq(canvas.pixel(32, 32).a, @as(u8, 255));
-}
+});
 
-test("Brush: Linear, Radial, Conic gradients & SpreadMethod (Pad/Repeat/Reflect)") {
+test("Brush: Linear, Radial, Conic gradients & SpreadMethod (Pad/Repeat/Reflect)", () => {
     const alloc = std.testing.allocator;
     let canvas = Canvas2D.init(alloc, 64, 64) catch { expect_true(false); return; };
     defer canvas.deinit();
@@ -429,9 +430,9 @@ test("Brush: Linear, Radial, Conic gradients & SpreadMethod (Pad/Repeat/Reflect)
     const c_left = conic_brush.sample(14.0, 32.0); // angle = PI => t = 0.5 => Green
     expect_true(c_right.r > 240 && c_right.g < 15);
     expect_true(c_left.g > 240 && c_left.r < 15);
-}
+});
 
-test("BoxShadow Gaussian blur, Clip stack (16 levels) & BlendMode pixel math") {
+test("BoxShadow Gaussian blur, Clip stack (16 levels) & BlendMode pixel math", () => {
     const alloc = std.testing.allocator;
     let canvas = Canvas2D.init(alloc, 80, 80) catch { expect_true(false); return; };
     defer canvas.deinit();
@@ -534,9 +535,9 @@ test("BoxShadow Gaussian blur, Clip stack (16 levels) & BlendMode pixel math") {
     expect_true(absDiffU8(p_ovr.g, 157) <= 3);
     expect_true(absDiffU8(p_ovr.b, 39) <= 3);
     canvas.setBlendMode(BlendMode.Normal);
-}
+});
 
-test("TrueType Composite Glyph extraction & rasterization + TextShaper.wrapText") {
+test("TrueType Composite Glyph extraction & rasterization + TextShaper.wrapText", () => {
     const alloc = std.testing.allocator;
 
     // 1. Synthetic TrueType Composite Glyphs (gid 2: 2 components w/ XY offset + XY scale; gid 3: 2x2 affine)
@@ -618,4 +619,4 @@ test("TrueType Composite Glyph extraction & rasterization + TextShaper.wrapText"
     expect_true(std.mem.eql(u8, w_multi.lines.items[0].slice(multi), "Line1"));
     expect_true(std.mem.eql(u8, w_multi.lines.items[1].slice(multi), "Line2"));
     expect_true(std.mem.eql(u8, w_multi.lines.items[2].slice(multi), "Line3"));
-}
+});

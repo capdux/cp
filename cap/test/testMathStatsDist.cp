@@ -50,7 +50,7 @@ fn absDiff(a: f64, b: f64): f64 {
     return if (d < 0.0) -d else d;
 }
 
-test("SpecialFunctions: logGamma, erf/erfc, normalInvCdf, incomplete Gamma & Beta reference accuracy") {
+test("SpecialFunctions: logGamma, erf/erfc, normalInvCdf, incomplete Gamma & Beta reference accuracy", () => {
     // logGamma reference values
     expect_true(absDiff(logGamma(1.0), 0.0) < 1.0e-12);
     expect_true(absDiff(logGamma(0.5), 0.5 * std.math.log(f64, std.math.e, 3.14159265358979323846)) < 1.0e-12);
@@ -76,9 +76,9 @@ test("SpecialFunctions: logGamma, erf/erfc, normalInvCdf, incomplete Gamma & Bet
     // Incomplete beta exact polynomial: I_x(2, 3) = x^2 * (6 - 8x + 3x^2) => at x=0.4 => 0.5248
     expect_true(absDiff(regularizedIncompleteBeta(2.0, 3.0, 0.4), 0.5248) < 1.0e-12);
     expect_true(absDiff(regularizedIncompleteBeta(3.0, 2.0, 0.6), 1.0 - 0.5248) < 1.0e-12);
-}
+});
 
-test("Distributions: Normal, Student-t, Chi-Square, F, Beta & Poisson CDF/PPF round-trip < 1e-6") {
+test("Distributions: Normal, Student-t, Chi-Square, F, Beta & Poisson CDF/PPF round-trip < 1e-6", () => {
     // 1. Normal
     const npdf = normalPdf(10.0, 10.0, 2.5) catch 0.0;
     expect_true(absDiff(npdf, 1.0 / (2.5 * 2.5066282746310005)) < 1.0e-10);
@@ -123,9 +123,9 @@ test("Distributions: Normal, Student-t, Chi-Square, F, Beta & Poisson CDF/PPF ro
     }
     const pcdf3 = poissonCdf(3, 2.5) catch 0.0;
     expect_true(absDiff(sum_pmf, pcdf3) < 1.0e-11);
-}
+});
 
-test("HypothesisTests: describeSample, one-sample t-test & Welch two-sample t-test benchmarks") {
+test("HypothesisTests: describeSample, one-sample t-test & Welch two-sample t-test benchmarks", () => {
     // 1. Descriptive stats
     const s_arr: [8]f64 = [2.3, 2.9, 3.1, 2.7, 3.4, 2.8, 3.0, 3.2];
     const desc = describeSample(s_arr[0..]) catch {
@@ -162,9 +162,9 @@ test("HypothesisTests: describeSample, one-sample t-test & Welch two-sample t-te
     expect_true(absDiff(tw.df, 18.137) < 0.05);
     expect_true(absDiff(tw.p_value_two_tailed, 0.1413) < 0.002);
     expect_true(tw.ci95_low < 0.0 && tw.ci95_high > 0.0);
-}
+});
 
-test("HypothesisTests: chi-square goodness-of-fit & Pearson correlation test") {
+test("HypothesisTests: chi-square goodness-of-fit & Pearson correlation test", () => {
     // 1. Fair vs biased 6-sided die
     const expected: [6]f64 = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0];
     const fair_obs: [6]f64 = [98.0, 103.0, 97.0, 102.0, 99.0, 101.0];
@@ -195,9 +195,9 @@ test("HypothesisTests: chi-square goodness-of-fit & Pearson correlation test") {
     expect_true(corr.r > 0.998);
     expect_true(corr.t_stat > 40.0);
     expect_true(corr.p_value < 1.0e-8);
-}
+});
 
-test("Regression: simple OLS exact & noisy fit") {
+test("Regression: simple OLS exact & noisy fit", () => {
     const x: [10]f64 = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0];
     const y_exact: [10]f64 = [5.5, 8.0, 10.5, 13.0, 15.5, 18.0, 20.5, 23.0, 25.5, 28.0];
 
@@ -221,9 +221,9 @@ test("Regression: simple OLS exact & noisy fit") {
     expect_true(r_noisy.r_squared > 0.999);
     expect_true(r_noisy.std_err_slope > 0.0);
     expect_true(r_noisy.p_value_slope < 1.0e-8);
-}
+});
 
-test("Regression: 1000-sample multivariate OLS & Ridge collinearity stabilization") {
+test("Regression: 1000-sample multivariate OLS & Ridge collinearity stabilization", () => {
     // Ground truth: y = 1.5 + 2.5*x0 - 1.2*x1 + 0.8*x2 + 3.1*x3 + tiny deterministic noise
     const N: usize = 1000;
     const F: usize = 4;
@@ -287,9 +287,9 @@ test("Regression: 1000-sample multivariate OLS & Ridge collinearity stabilizatio
         return;
     };
     expect_true(ridge_m.r_squared > 0.99);
-}
+});
 
-test("StatsDistError: boundary guards & cap.math facade parity") {
+test("StatsDistError: boundary guards & cap.math facade parity", () => {
     expect_eq(STATS_MAX_FEATURES, @as(usize, 16));
 
     const empty: [0]f64 = [];
@@ -328,4 +328,4 @@ test("StatsDistError: boundary guards & cap.math facade parity") {
     expect_true(got_bad_param);
 
     expect_true(absDiff(cap.math.studentTCdf(0.0, 10.0) catch -1.0, 0.5) < 1.0e-12);
-}
+});
