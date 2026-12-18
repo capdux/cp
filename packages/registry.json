@@ -46314,5 +46314,12 @@
     "path": "packages/@cap/agent-rbac-policy",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-state-machine": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent durable execution engine with deterministic step replay log, strict LIFO Saga compensating transactions, external signal & timer suspension/wakeup, Markdown workflow diagnostics, and RFC 8878 Zstd (STM1) cold archive",
+    "path": "packages/@cap/agent-state-machine",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

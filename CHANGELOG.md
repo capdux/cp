@@ -225,3 +225,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 134a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-rbac-policy` 纳入 38 包 CI 完整性门禁与中英文全景架构文档（总计 **38 个纯 CP 零 FFI 套件 / 33 套 E2E / 145,469 行**），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 新增 (Added — 2026-12-18 Batch 135a — 第 39 包：持久化 Saga 补偿事务与长程工作流引擎 `@cap/agent-state-machine`)
+- `packages/@cap/agent-state-machine/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentStateMachine.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,508 B / -89.2%]）：新增 100% 纯 CP 零 FFI 多租户持久化 Saga 补偿事务与长程工作流状态机 `@cap/agent-state-machine`（3,506 行生产源码 + 699 行单元测试：幂等步骤日志与重启 `ReplayedHit` 零重跑回放、`StepInputMismatch` 非确定性分叉拦截、严格 LIFO 逆序 Saga 补偿与有界重试、外部信号 FIFO 缓冲与定时挂起/批量唤醒、RFC 8878 Zstd `"STM1"` 归档实测 **5.84× / 节省 82.88%** [`5,075 B -> 869 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
