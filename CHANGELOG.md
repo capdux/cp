@@ -510,3 +510,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 70a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-memory-sync` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.1% 压缩，`@cap=2220`）。
+
+### 新增 (Added — 2026-12-18 Batch 71a)
+- `packages/@cap/harness-orchestrator/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapHarnessOrchestrator.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户长程规划 / Fan-Out / Critique-Verify / HITL 通用 Agent Harness 编排引擎 `@cap/harness-orchestrator`（1,972 行：DAG 实时环检测与并行 Fan-Out 派发、Critique `Approve`/`Revise`/`Reject` 闭环与超限自动 HITL 升级、步数/Token/成本硬预算熔断与断点保留、RFC 8878 Zstd `"HRN1"` 双校验检查点实测 **4.90x** 压缩率、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

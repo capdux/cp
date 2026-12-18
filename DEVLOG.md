@@ -533,3 +533,8 @@
 
 - **思路**：将 `@cap/agent-memory-sync` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时固化 `testCpcMonolithicCollisionFix.cp` 永久回归守卫，防止跨模块同名冲突与 `ErrorUnion(Optional)` `?` 冒泡回退。
 - **验证**：默认合并模式 `cpc` 退出码 `0`，模块化 `cap test -m` **2/2 PASS**（1,143ms），已提交推送。
+
+## 2026-12-18 (Batch 71a) — `@cap/harness-orchestrator` 纯 CP 多租户 DAG/Critique/Verify 编排引擎交付
+
+- **思路**：补齐 Capdux 三大 Agent 支柱中的通用长程研究/编排层，交付 `@cap/harness-orchestrator`（1,972 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成多租户 DAG 拓扑与实时环检测、并行 Fan-Out 派发、Critique 评审闭环与超限 HITL 自动升级、步数/Token/成本硬预算熔断，以及基于 `cap:pack` Zstd 的 `"HRN1"` 自校验断点续跑归档（实测 **4.90x**，体积节省 79.6%）。
+- **验证**：`cap test -m cap/test/testCapHarnessOrchestrator.cp` **5/5 PASS**（964ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

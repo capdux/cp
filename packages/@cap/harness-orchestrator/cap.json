@@ -1,0 +1,7 @@
+{
+  "name": "@cap/harness-orchestrator",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant long-horizon Agent Harness orchestration engine with DAG planning, parallel Fan-Out, Critique & Verify loop, HITL escalation, hard step/token/cost budget breakers, and RFC 8878 Zstd (HRN1) checkpoint/resume",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
