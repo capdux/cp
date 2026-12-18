@@ -1120,3 +1120,10 @@ git status --porcelain cpc_dev/src
 1. **`sync_cpc.sh` 与 `cap test -m` 扫测互斥调度铁律**：当某路子智能体正在执行大批量 `cap test -m` 回归扫测时，严禁同时在另一路运行 `bash scripts/sync_cpc.sh` 覆盖 `/root/.cap/bin/cpc`；将编译器热修部署安排在扫测批次间隙，扫测期间另一路优先配对纯 CP `@cap/*` 套件构建、全栈 E2E 或文档同步任务，实现真正的零冲突双路满载并行。
 2. **高吞吐单日热日志日内滚动归档（`>300 行` 即滚）**：单日高吞吐交付超 50 批次时，即使仍在同一日期内，`CHANGELOG.md` 与 `DEVLOG.md` 也会迅速膨胀至 600–700 行；每 3 小时审计一旦超过 300 行，立即按批次边界无损滚动归档旧批次至 `CHANGELOG_H.md` / `DEVLOG_H.md`（热文件仅留最近 ~15 批次 / ~70 行），将每次日志读写的 Token 消耗压低 **85%+**。
 
+
+### 6.45 第 44 轮 3 小时效率与 Token 审计固化（2026-12-18 17:23）
+> 过去 3 小时产出（零返工、零冲突双路持续满载）：完成 `testPkg[A-R]*` 4 大批次 **1,018/1,018 (100% PASS)**（Batch 74b–77b，根治多处 UAF/密码学公式/标准库 Bug 并落地 `lib/col/cpVec.cp`）+ 10 个纯 CP 零 FFI Agent 平台包（累计 **33 包 / 120,023 行**，含 `@cap/agent-sdk` 统一门面、`@cap/agent-browser-kit`、`@cap/agent-doc-chunker` 及 50 租户 1,420 B/租户真机基准报告）+ 全仓 **207/207 标准库文档 0 缺口** + 永久化 6 大不变量 CI 门禁脚本 `scripts/verify_ecosystem_integrity.py`。
+1. **里程碑收口一键 6 大不变量门禁**：凡完成新包、标准库或文档里程碑，直接运行 `python3 scripts/verify_ecosystem_integrity.py`（~2.2s），单条指令核验 207 标准库覆盖、Agent 平台包齐备、`registry.json` 健康、`cpc/src` vs `cpc_dev/src` 零漂移、`cp_agent_lib_ref.md` <64KB 与 `SESSION.md` 零遗漏，彻底消灭人工逐项排查的 Token 损耗。
+2. **大批量扫测纯相对路径清单交接**：数百文件级 `testPkg*` 扫测子智能体统一将纯相对路径（不含 `M `/`?? ` 前缀）输出至 `temp/batch*_modified_files.txt`，主智能体单条命令精准 `git add`，与并行构建子智能体及历史预存脏文件 100% 物理隔离。
+
+
