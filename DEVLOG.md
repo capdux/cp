@@ -558,3 +558,8 @@
 
 - **思路**：补齐多租户 Agent 平台统一工具治理层，交付 `@cap/agent-mcp-hub`（2,235 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），全局共享只读 MCP Schema 池供 1,000+ 租户零拷贝引用，内置三级风险/HITL/限流门禁、标准 JSON-RPC 2.0 `tools/list`/`tools/call` 编解码与 Zstd `"MCP1"` 快照（实测 **14.59x**，节省 93.15%），并同步将 `@cap/agent-audit-trail` 索引至 `cp_lib_ref.md`/`cp_agent_lib_ref.md`。
 - **验证**：`cap test -m cap/test/testCapAgentMcpHub.cp` **5/5 PASS**（1,130ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 75a) — 企业级安全治理 5 组件 E2E 验收 (`testCapAgentGovernanceE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-mcp-hub` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `McpHub`、`AuditTrailHub`、`HarnessOrchestrator`、`TieredMemoryPool` 与 `UsageLedger`，验证三级风险门禁 + 自动脱敏 SHA-256 审计链 + 预算/HITL 联动 + `"MCP1"`/`"AUD1"`/`"AMS1"` 跨实例休眠唤醒验签闭环。
+- **验证**：`cap test -m cap/test/testCapAgentGovernanceE2E.cp` **3/3 PASS**（1,116ms，**0 bytes leaked**），已提交推送。

@@ -531,3 +531,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 74a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-audit-trail` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.2% 压缩）。
+
+### 新增 (Added — 2026-12-18 Batch 75a)
+- `cap/test/testCapAgentGovernanceE2E.cp`：新增企业级多租户 Agent 安全治理全链路集成测试（串联 `@cap/agent-mcp-hub` + `@cap/agent-audit-trail` + `@cap/harness-orchestrator` + `@cap/agent-memory-sync` + `@cap/usage-ledger`，3/3 场景 1,116ms PASS，`"AUD1"` 3.76x / 端到端 `"AMS1"` 2.62x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 75a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-mcp-hub` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.2% 压缩，`@cap=2223`）。
