@@ -337,8 +337,8 @@ pub struct ConfValue {
 
     /// Recursive dot/index path query (e.g. `"server.tls.port"` or `"products.0.name"`).
     pub fn getPath(path: []const u8): ConfValue? {
-        if (path.len == 0) return _;
-        let cur = _;
+        if (path.len == 0) return _.*;
+        let cur: ConfValue = _.*;
         let iter = std.mem.splitScalar(u8, path, '.');
         while (seg := iter.next()) {
             if (seg.len == 0) continue;
@@ -364,7 +364,7 @@ pub struct ConfValue {
 
     pub fn clone(allocator: std.mem.Allocator): ConfValue! {
         return switch (_.tag) {
-            .Null, .Bool, .Int, .Float => _,
+            .Null, .Bool, .Int, .Float => _.*,
             .String => ConfValue.makeString(try allocator.dupe(u8, _.str_val)),
             .DateTime => {
                 let dt = _.dt_val;

@@ -43,9 +43,11 @@ fn runTestAllRecordTypesAndCompression(): void! {
         DnsQuestion{ name: "www.example.com", qtype: 1, qclass: 1 },
     ];
     let txt_chunks: [2][]const u8 = ["v=spf1 ", "~all"];
+    const ipv4_addr: [4]u8 = [93, 184, 216, 34];
+    const ipv6_addr: [16]u8 = [0x26, 0x06, 0x28, 0x00, 0x02, 0x20, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 1];
     let answers: [8]DnsResourceRecord = [
-        DnsResourceRecord{ name: "www.example.com", rtype: 1, rclass: 1, ttl: 300, rdata: DnsRdata{ a: [93, 184, 216, 34] } },
-        DnsResourceRecord{ name: "www.example.com", rtype: 28, rclass: 1, ttl: 300, rdata: DnsRdata{ aaaa: [0x26, 0x06, 0x28, 0x00, 0x02, 0x20, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 1] } },
+        DnsResourceRecord{ name: "www.example.com", rtype: 1, rclass: 1, ttl: 300, rdata: DnsRdata{ a: ipv4_addr } },
+        DnsResourceRecord{ name: "www.example.com", rtype: 28, rclass: 1, ttl: 300, rdata: DnsRdata{ aaaa: ipv6_addr } },
         DnsResourceRecord{ name: "alias.example.com", rtype: 5, rclass: 1, ttl: 60, rdata: DnsRdata{ cname: "www.example.com" } },
         DnsResourceRecord{ name: "example.com", rtype: 15, rclass: 1, ttl: 600, rdata: DnsRdata{ mx: MxData{ preference: 10, exchange: "mail.example.com" } } },
         DnsResourceRecord{ name: "example.com", rtype: 16, rclass: 1, ttl: 120, rdata: DnsRdata{ txt: txt_chunks[0..] } },

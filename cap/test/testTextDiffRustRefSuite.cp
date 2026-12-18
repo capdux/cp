@@ -137,19 +137,11 @@ fn checkMyersBoundaries(alloc: std.mem.Allocator): u32 {
     {
         let a_big: [64]u8 = ['A'; 64];
         let b_big: [64]u8 = ['B'; 64];
-        let got_too_large = false;
-        * = diffBytesWithMaxSteps(alloc, a_big[0..], b_big[0..], 10) catch |e| {
-            if (e == DiffError.DiffTooLarge) got_too_large = true;
-        };
-        if (!got_too_large) return 21;
+        if (!expectByteDiffTooLarge(alloc, a_big[0..], b_big[0..], 10)) return 21;
 
         let la: [20]string = ["old"; 20];
         let lb: [20]string = ["new"; 20];
-        let got_line_too_large = false;
-        * = diffLines(alloc, la[0..], lb[0..], DiffOptions{ max_edit_steps: 5 }) catch |e| {
-            if (e == DiffError.DiffTooLarge) got_line_too_large = true;
-        };
-        if (!got_line_too_large) return 22;
+        if (!expectLineDiffTooLarge(alloc, la[0..], lb[0..], 5)) return 22;
     }
 
     // 6. Comma disparity & splitLines
@@ -163,6 +155,20 @@ fn checkMyersBoundaries(alloc: std.mem.Allocator): u32 {
     }
 
     return 0;
+}
+
+fn expectByteDiffTooLarge(alloc: std.mem.Allocator, a: []const u8, b: []const u8, max_steps: usize): bool {
+    let res = diffBytesWithMaxSteps(alloc, a, b, max_steps) catch |e| {
+        return e == DiffError.DiffTooLarge;
+    };
+    return res.editDistance() == 0 && false;
+}
+
+fn expectLineDiffTooLarge(alloc: std.mem.Allocator, la: []const string, lb: []const string, max_steps: usize): bool {
+    let res = diffLines(alloc, la, lb, DiffOptions{ max_edit_steps: max_steps }) catch |e| {
+        return e == DiffError.DiffTooLarge;
+    };
+    return res.items.len == 0 && false;
 }
 
 fn checkUnifiedDiffRoundtripAndGuards(alloc: std.mem.Allocator): u32 {

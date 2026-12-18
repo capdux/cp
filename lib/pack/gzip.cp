@@ -1411,7 +1411,7 @@ pub class ZlibStreamCompressor {
     len: usize = 0,
     is_active: bool = false,
 
-    pub static fn create(window_bits: i32 = WINDOW_BITS_GZIP, level: i32 = 6): (*ZlibStreamCompressor)? {
+    pub static fn create(window_bits: i32 = 31, level: i32 = 6): (*ZlibStreamCompressor)? {
         const raw: [*]u8 = @alloc(@sizeOf(ZlibStreamCompressor));
         let comp: *ZlibStreamCompressor = unsafe { @ptrCast(@alignCast(raw)) };
         const init_cap: usize = 1024;
@@ -1465,7 +1465,7 @@ pub class ZlibStreamDecompressor {
     len: usize = 0,
     is_active: bool = false,
 
-    pub static fn create(window_bits: i32 = WINDOW_BITS_AUTO): (*ZlibStreamDecompressor)? {
+    pub static fn create(window_bits: i32 = 47): (*ZlibStreamDecompressor)? {
         const raw: [*]u8 = @alloc(@sizeOf(ZlibStreamDecompressor));
         let decomp: *ZlibStreamDecompressor = unsafe { @ptrCast(@alignCast(raw)) };
         const init_cap: usize = 1024;
@@ -1514,13 +1514,13 @@ pub class ZlibStreamDecompressor {
 }
 
 pub class GzipStream {
-    pub static fn create(level: i32 = 6, window_bits: i32 = WINDOW_BITS_GZIP): (*ZlibStreamCompressor)? {
+    pub static fn create(level: i32 = 6, window_bits: i32 = 31): (*ZlibStreamCompressor)? {
         return ZlibStreamCompressor.create(window_bits, level);
     }
 }
 
 pub class GunzipStream {
-    pub static fn create(window_bits: i32 = WINDOW_BITS_AUTO): (*ZlibStreamDecompressor)? {
+    pub static fn create(window_bits: i32 = 47): (*ZlibStreamDecompressor)? {
         return ZlibStreamDecompressor.create(window_bits);
     }
 }

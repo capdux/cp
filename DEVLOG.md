@@ -598,3 +598,8 @@
 
 - **思路**：将 `@cap/agent-eval-suite` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `EvalSuiteHub`、`PromptRegistry`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证 Canary 在线 `Pass@k` 评测 → `BlockRelease` 自动触发回滚 → 自动脱敏 SHA-256 审计落盘 → `"EVL1"`/`"PRM1"`/`"AUD1"` 三包休眠跨实例恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentPlatformReleaseGateE2E.cp` **3/3 PASS**（1,326ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 68b) — 全仓库 101 个 `test*RustRefSuite.cp` 黄金对标套件 100% PASS
+
+- **思路**：对全仓库 101 个对标 Rust 参考实现的黄金套件执行真机全量验证（首跑 **95/101 = 94.06%**），仅精准修复 3 个标准库文件（`lib/conf/value.cp` 值拷贝 `_.*`、`lib/jwt/claims.cp` 静态调用、`lib/pack/gzip.cp` 默认参数字面量）与 2 个测试套件即达成全绿。
+- **验证**：101 个黄金套件联合真机跑测 **101/101 PASS**（132.0s），已提交推送。

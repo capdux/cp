@@ -567,3 +567,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 80a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-eval-suite` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.4% 压缩，`@cap=2226`）。
+
+### 修改 (Changed — 2026-12-18 Batch 68b — 101 个 RustRefSuite 黄金对标套件 100% PASS)
+- `lib/conf/value.cp`、`lib/jwt/claims.cp`、`lib/pack/gzip.cp` 与 `cap/test/test{DnsWire,TextDiff}RustRefSuite.cp`：修复 `ConfValue.getPath`/`clone` 值拷贝 `_.*`、`JwtHeader`/`JwtClaims.parseJson` 静态调用、`gzip.cp` 默认参数字面量消除跨模块隐式常量依赖，全仓库 **101/101 `test*RustRefSuite.cp` 黄金对标套件 100% PASS**（首跑 95/101 = 94.1%，132.0s）。

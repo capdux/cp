@@ -644,7 +644,7 @@ pub fn verifyJwtHmac(
     const h_json = decodeBase64UrlStrict(parts.header_b64, header_buf) orelse return JwtError.InvalidBase64Url;
     const p_json = decodeBase64UrlStrict(parts.payload_b64, payload_buf) orelse return JwtError.InvalidBase64Url;
 
-    const hdr = (JwtHeader { alg: null, typ: null, kid: null }).parseJson(h_json);
+    const hdr = JwtHeader.parseJson(h_json);
     if (hdr.isNoneAlg()) {
         if (!cfg.allow_none_alg) return JwtError.NoneAlgorithmForbidden;
     } else {
@@ -682,7 +682,7 @@ pub fn verifyJwtHmac(
         }
     }
 
-    const claims = (JwtClaims { iss: null, sub: null, aud: null, jti: null, exp: null, nbf: null, iat: null }).parseJson(p_json);
+    const claims = JwtClaims.parseJson(p_json);
     if (cfg.validate_exp) {
         if (e := claims.exp) {
             if (now_unix_sec >= e + cfg.leeway_sec) return JwtError.TokenExpired;
