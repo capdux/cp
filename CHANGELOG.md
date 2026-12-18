@@ -216,3 +216,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 78b — `testPkg[S-Z]*` 330/330 收官，全仓 `testPkg*.cp` 1,348/1,348 100% 大满贯！)
 - `lib/path/{path,windows}.cp`、`lib/pkg/winShimCodec.cp`、`lib/web/streams/{pipe,readable}.cp`、`packages/taffy/src/{grid,flexbox}.cp` 与生态包/测试源码（共 305 文件）：将最后 330 套 `cap/test/testPkg[S-Z]*.cp` 从基线 `210/330 (63.64%)` 全面拉升至 **330/330 PASS (100%)**（联合复验 `348.6s`，零断言弱化），正式达成全仓 **1,348 / 1,348 `testPkg*.cp` (100% PASS) 历史大满贯**；根治 `taffy` Grid/Flexbox 71/71 官方夹具、`lib/web/streams` 背压与跨次填充、`tiny-skia` `PathBuilder.finish()` 双重释放段错误、`twoway` Crochemore-Perrin 周期、`utf8-zero`/`wbuf`/`yaml-rust2`/`virtue` 真实缺陷，并完成 Zig 0.17 SOA `@typeInfo` 与 `CpVec<T>` 全面迁移。
+
+### 新增 (Added — 2026-12-18 Batch 133a — 第 38 包：企业级零信任 RBAC/ABAC 与最小权限委托引擎 `@cap/agent-rbac-policy`)
+- `packages/@cap/agent-rbac-policy/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentRbacPolicy.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,482 B / -89.1%]）：新增 100% 纯 CP 零 FFI 多租户企业级 RBAC + ABAC + Agent 最小权限限时委托授权引擎 `@cap/agent-rbac-policy`（3,926 行生产源码 + 789 行单元测试：层级角色继承与写时 `CyclicRoleInheritance` 防环、13 算子 ABAC 条件与 `ExplicitDeny` 压倒 `Allow`、严格子集委托防提权 `PrivilegeEscalationDenied` + 深度/TTL 钳制 + 级联吊销、RFC 8878 Zstd `"RBP1"` 归档实测 **5.12× / 节省 80.47%** [`3,000 B -> 586 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

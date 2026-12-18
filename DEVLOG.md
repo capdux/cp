@@ -251,3 +251,8 @@
 
 - **思路**：对最后 330 套 `cap/test/testPkg[S-Z]*.cp`（基线 210/330 = 63.64%）开展系统性收官修复，根治 `taffy` Grid/Flexbox 71/71 官方夹具、`lib/web/streams` `pipe`/`readable` 规范 bug、`tiny-skia` 双重释放段错误、`twoway`/`utf8-zero`/`wbuf`/`yaml-rust2`/`virtue` 核心算法缺陷及 ~45 个包的 Zig 0.17 SOA 反射与 `CpVec<T>` 适配。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[S-Z]*.cp` 联合验收 **330/330 PASS**（`348.6s`，0 Failed），305 文件已精准提交推送；Batch 74b–78b 全部 **1,348 / 1,348 `testPkg*.cp` 100% 全绿大满贯**！
+
+## 2026-12-18 (Batch 133a) — `@cap/agent-rbac-policy` 企业级零信任 RBAC/ABAC 与最小权限委托引擎交付（第 38 包）
+
+- **思路**：补齐 Capdux/CapClaw/CapCode 企业多成员组织的零信任权限治理底座，交付 `@cap/agent-rbac-policy`（3,926 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现层级角色继承防环、13 算子 ABAC 条件与 `ExplicitDeny` 优先裁决、严格子集委托防提权与级联吊销，以及 RFC 8878 Zstd `"RBP1"` 归档（实测 5.12× / 节省 80.47%）。
+- **验证**：`cap test -m cap/test/testCapAgentRbacPolicy.cp` **5/5 PASS**（924ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,482 B / -89.1%），已提交推送。

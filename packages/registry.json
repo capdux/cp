@@ -46307,5 +46307,12 @@
     "path": "packages/@cap/agent-model-router",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-rbac-policy": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant enterprise RBAC + ABAC + Agent least-privilege time-bounded delegation authorization engine with wildcard permission subsumption, cyclic role inheritance detection, explicit-deny precedence, explainable DecisionTrace, and RFC 8878 Zstd (RBP1) cold archive",
+    "path": "packages/@cap/agent-rbac-policy",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }
