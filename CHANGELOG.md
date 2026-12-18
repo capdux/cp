@@ -666,3 +666,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 98a)
 - `packages/@cap/agent-rate-shield/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentRateShield.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 LLM 上游限流与多密钥池抗 429 路由护盾包 `@cap/agent-rate-shield`（2,526 行生产源码 + 661 行单元测试：RPM/TPM 双维 Token-Bucket 限流与预扣/精确对账、BYOK/共享多 Key 池权重故障转移与 429 自动冷却、`Retry-After` / `1m30s` 限流头解析与本地水位校准、AIMD 自适应并发控制 + 三态熔断器 + 重试预算防风暴、RFC 8878 Zstd `"RSH1"` 归档实测节省 **94.71%** [`15,711 B -> 832 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 99a)
+- `cap/test/testCapAgentRateShieldE2E.cp`（920 行）：新增 6 包串联多租户 LLM 抗 429 限流全栈 E2E 验收测试（串联 `@cap/agent-rate-shield` + `@cap/agent-tenant-quota` + `@cap/agent-egress-relay` + `@cap/agent-telemetry-hub` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,132ms PASS，涵盖 BYOK 路由 + AEAD 出站中继 + Token 精确对账、429 主 Key 冷却故障转移 + AIMD 收缩 + 熔断/重试预算防风暴 + 审计留痕、`"RSH1"`/`"QTA1"`/`"AUD1"` 休眠冷恢复，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 99a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-rate-shield` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.8%，`@cap=2234`），同步升级中英文架构总览至 22 个纯 CP 零 FFI 套件与 14 套全栈 E2E（总计 62,086 行）。

@@ -718,3 +718,8 @@
 
 - **思路**：补齐 `@cap/agent-tenant-quota` 与 `@cap/agent-egress-relay` 之间的上游抗 429 与多密钥池调度防线，交付 `@cap/agent-rate-shield`（2,526 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 `(provider, keyId)` 与 `(tenantId, provider)` 双层 RPM/TPM 限流与预扣对账、BYOK/共享多 Key 池权重故障转移、`Retry-After`/`x-ratelimit-reset-*` 头解析与水位校准、AIMD 并发控制 + 三态熔断器 + 重试预算，以及 RFC 8878 Zstd `"RSH1"` 归档（实测节省 94.71%）。
 - **验证**：`cap test -m cap/test/testCapAgentRateShield.cp` **5/5 PASS**（1,069ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 99a) — 多租户抗 429 限流全栈 E2E (`testCapAgentRateShieldE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-rate-shield` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 6 大套件实弹验证租户配额准入、BYOK 隔离与 AEAD 出站中继、429 自动冷却故障转移与 AIMD/熔断/重试预算防风暴、以及 `"RSH1"`/`"QTA1"`/`"AUD1"` 写入 `TieredMemoryPool` 休眠冷恢复全链路，并同步刷新中英文全景架构文档至 22 包 / 14 套 E2E。
+- **验证**：`cap test -m cap/test/testCapAgentRateShieldE2E.cp` **3/3 PASS**（1,132ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,841 B（-87.8%），已提交推送。
