@@ -508,3 +508,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 `@cap/code-workspace`、`@cap/code-session`、`@cap/oauth-vault`、`@cap/agent-egress-relay` 与 `@cap/usage-ledger`，端到端验证多租户路径沙箱/RepoMap 预算裁剪、多模型 3-strike 熔断降级与 BYO-Edge `"CRLY"` 加密隧道、会话树 `fork` + Unified Diff 原子回滚 + LSP 诊断缓存失效，以及 Workspace (`"CWK1"` **6.12x**) + SessionTree (`"CSN1"` **4.29x**) 休眠唤醒与预算拦截闭环。
 - **验证**：`cap test -m cap/test/testCapCodeE2E.cp` **4/4 PASS**（1,324ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 67a) — 三轨规范手册 `cp_lib_ref.md` / `cp_agent_lib_ref.md` 同步刷新
+
+- **思路**：严格遵循三轨解耦规范（零读写 `cp_ref.md`/`cp_agent_ref.md`），将新交付的 5 个多租户 Agent / CapCode 包（`@cap/agent-gateway`、`@cap/agent-scheduler`、`@cap/agent-egress-relay`、`@cap/code-workspace`、`@cap/code-session`）真实导出 API 补齐至 `cp_lib_ref.md` 并运行 `scripts/gen_agent_lib_ref.py` 自动刷新 `cp_agent_lib_ref.md`。
+- **验证**：5/5 包同时命中 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`（276 行，-87.0% 压缩），已提交推送。

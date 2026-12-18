@@ -492,3 +492,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 66a)
 - `cap/test/testCapCodeE2E.cp`：新增 CapCode 云端多租户编程智能体 5 大纯 CP 零 FFI 核心包全链路端到端集成验收测试（串联 `@cap/code-workspace` + `@cap/code-session` + `@cap/oauth-vault` + `@cap/agent-egress-relay` + `@cap/usage-ledger`，4/4 场景 1,324ms PASS，Workspace `"CWK1"` **6.12x** / SessionTree `"CSN1"` **4.29x**，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 67a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 5 个纯 CP 零 FFI 多租户 Agent / CapCode 核心包（`@cap/agent-gateway`、`@cap/agent-scheduler`、`@cap/agent-egress-relay`、`@cap/code-workspace`、`@cap/code-session`）完整高密度 API 契约，并通过 `scripts/gen_agent_lib_ref.py` 刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.0% 压缩，`stdlib=213, @web=34, @cap=2219`）。
