@@ -636,3 +636,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 92a)
 - `packages/@cap/agent-secrets-broker/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSecretsBroker.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户密钥信封托管、零停机双版本轮换与短期能力令牌签发包 `@cap/agent-secrets-broker`（1,810 行：HKDF-SHA256 租户域分离 DEK/TokenKey 派生 + ChaCha20-Poly1305 AEAD 信封加密、`std.crypto.secureZero` 清零、宽限期双版本轮换与过期清理、O(1) 租户级 Epoch 吊销、RFC 8878 Zstd `"SEC1"` 零明文归档实测净省 26.03%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 93a)
+- `cap/test/testCapAgentZeroTrustE2E.cp`：新增多租户 Agent 零信任密钥治理全栈 E2E 验收测试（串联 `@cap/agent-secrets-broker` + `@cap/agent-egress-relay` + `@cap/agent-webhook-sink` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,224ms PASS，`"SEC1"` 及全部 `"AMS1"` 冷帧零明文泄露，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 93a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-secrets-broker` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.7% 压缩，`@cap=2232`）。

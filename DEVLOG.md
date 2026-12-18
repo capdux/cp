@@ -683,3 +683,8 @@
 
 - **思路**：补齐多租户 Agent 零信任凭证治理底座，交付 `@cap/agent-secrets-broker`（1,810 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），采用 HKDF-SHA256 按租户域分离派生密钥 + ChaCha20-Poly1305 AEAD 信封加密与 `secureZero` 销毁，支持宽限期零停机双版本轮换、防注入 HMAC-SHA256 短期能力令牌与 O(1) 租户级吊销，以及 `"SEC1"` 零明文归档。
 - **验证**：`cap test -m cap/test/testCapAgentSecretsBroker.cp` **5/5 PASS**（882ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 93a) — 零信任密钥治理全栈 E2E (`testCapAgentZeroTrustE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-secrets-broker` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `SecretsBroker`、`EgressRelayHub`、`WebhookSinkHub`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证短期令牌持证解封 → `"CRLY"` 隧道 + Webhook 验签 + 脱敏审计、零停机轮换与 O(1) 吊销，以及零明文 `"SEC1"`/`"AMS1"` 跨实例恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentZeroTrustE2E.cp` **3/3 PASS**（1,224ms，**0 bytes leaked**），已提交推送。
