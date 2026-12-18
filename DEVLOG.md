@@ -106,3 +106,8 @@
 
 - **思路**：补齐 `@cap/agent-cron-scheduler` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证多租户 `0 9 * * *` 防惊群晨报推送、错失 `CoalesceOne` 补发、租约超时回收与失败熔断 DLQ 重放、以及 `"CRN1"`/`"CHR1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文架构总览至 26 包 / 18 套 E2E（82,416 行）。
 - **验证**：`cap test -m cap/test/testCapClawProactiveCronE2E.cp` **3/3 PASS**（1,359ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,949 B（-88.1%），已提交推送。
+
+## 2026-12-18 (Batch 108a) — `@cap/agent-approval-gate` 多租户人工审批门禁与 Quorum 签批工作流引擎交付
+
+- **思路**：同时服务 CapCode 高危 Shell/补丁操作与 CapClaw 高危外部工具调用，交付 `@cap/agent-approval-gate`（3,345 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现通配符/优先级策略路由、多人 Quorum 签批（防自批/防刷票/角色鉴权/一票否决）、一次性负载防篡改执行令牌核销、Markdown 审批卡片渲染，以及支持审批等待期 0B 休眠的 RFC 8878 Zstd `"APG1"` 归档（实测 8.39× / 节省 88.1%）。
+- **验证**：`cap test -m cap/test/testCapAgentApprovalGate.cp` **5/5 PASS**（2,063ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
