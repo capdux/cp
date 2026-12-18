@@ -258,3 +258,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 83b — 40 包中英文快速上手指南升级)
 - `doc/AGENT_PLATFORM_QUICKSTART.md`、`doc/AGENT_PLATFORM_QUICKSTART_zh.md`（各 746 行，+421 行）：全面升级至 **40 包 / 35 套 E2E / 155,995 行**体系，顶部新增双语导览表，并在原有 4 范例基础上新增 3 套核对自真实源码的实战范例（CapSurf 浏览器智能体 `@cap/agent-browser-kit`、CapRead 可验证知识库+时序记忆图谱 `@cap/agent-doc-chunker`+`@cap/agent-memory-graph`、Durable Saga 长程工作流 `@cap/agent-state-machine`）。
+
+### 新增 (Added — 2026-12-18 Batch 84b — 四大下游生态接入与迁移作战手册)
+- `doc/CAPDUX_AGENT_INTEGRATION.md`、`doc/CAPDUX_AGENT_INTEGRATION_zh.md`（各 287 行）：新增面向 **Capdux / CapClaw / CapCode / CapSurf+CapRead** 四大下游生态项目的中英文接入与迁移作战手册，完整映射全部 40/40 纯 CP 零 FFI 套件、BEAM 0B 休眠 `ExternalStoreHooks` & `"SDK1"` 协议、16 GB 单机百万租户三态内存规划与双 CI 门禁上线前清单。
