@@ -255,3 +255,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 82b — 恢复 7 个历史误修负向编译期测试夹具)
 - `cap/test/{test_for_paren_fail,test_json_diag_fail,test_json_error,test_let_mut_fail,test_pipe_capture_fail,test_trait_class_fail_readonly_mutate,test_trait_class_fail_use_after_move_self}.cp`：按 `0884b35d0^` 原始意图恢复 7 个负向编译期测试夹具，`verify_negative_compiler_tests.py` 通过率由 `30/44` 提升至 **37/44（84.09%，0 panic，`= help:` 100%，`= suggestion:` 75.7%）**。
+
+### 修改 (Changed — 2026-12-18 Batch 83b — 40 包中英文快速上手指南升级)
+- `doc/AGENT_PLATFORM_QUICKSTART.md`、`doc/AGENT_PLATFORM_QUICKSTART_zh.md`（各 746 行，+421 行）：全面升级至 **40 包 / 35 套 E2E / 155,995 行**体系，顶部新增双语导览表，并在原有 4 范例基础上新增 3 套核对自真实源码的实战范例（CapSurf 浏览器智能体 `@cap/agent-browser-kit`、CapRead 可验证知识库+时序记忆图谱 `@cap/agent-doc-chunker`+`@cap/agent-memory-graph`、Durable Saga 长程工作流 `@cap/agent-state-machine`）。
