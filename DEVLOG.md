@@ -186,3 +186,8 @@
 
 - **思路**：打通 CapSurf 无头浏览器与 Capdux/CapClaw 的 Browser-Use 赛道，交付 `@cap/agent-browser-kit`（3,856 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 DOM/AX 树极致压缩与隐藏注入剔除（Token 压降 ≥85%）、抗 SSRF/元数据 IP 策略引擎、敏感表单保护、多租户多 Tab/历史与防死循环状态机，以及 RFC 8878 Zstd `"BRK1"` 归档（实测 17.05× / 节省 94.14%）。
 - **验证**：`cap test -m cap/test/testCapAgentBrowserKit.cp` **5/5 PASS**（1,222ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,336 B / -88.7%），已提交推送。
+
+## 2026-12-18 (Batch 122a) — CapSurf Browser-Use 7 包全栈 E2E (`testCapSurfBrowserUseE2E.cp`) 与 32 包 CI 门禁升级
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证 CapSurf Browser-Use 导航/AX 树压缩与隐藏注入剔除、抗 SSRF 与敏感表单 HITL 2-of-2 审批、以及 `"BRK1"`/`"AVT1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并将 `@cap/agent-browser-kit` 纳入 `scripts/verify_ecosystem_integrity.py`（32/32）与中英文架构总览（115,152 行）。
+- **验证**：`cap test -m cap/test/testCapSurfBrowserUseE2E.cp` **3/3 PASS**（2,266ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。

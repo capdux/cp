@@ -159,3 +159,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 121a — CapSurf Browser-Use 套件 `@cap/agent-browser-kit`)
 - `packages/@cap/agent-browser-kit/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentBrowserKit.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,336 B / -88.7%]）：新增衔接 CapSurf 无头浏览器与 Capdux/CapClaw Browser-Use 赛道的 100% 纯 CP 零 FFI 浏览器智能体套件 `@cap/agent-browser-kit`（3,856 行生产源码 + 748 行单元测试：DOM/AX 树极致压缩与不可见节点隐藏注入剔除、抗 SSRF/云元数据/危险协议 URL 策略、敏感表单保护、多租户多 Tab/历史状态机与 `ActionLoopDetected` 防死循环、RFC 8878 Zstd `"BRK1"` 归档实测 **17.05× / 节省 94.14%** [`14,581 B -> 855 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 122a — CapSurf Browser-Use 7 包全栈 E2E 与 32 包 CI 门禁升级)
+- `cap/test/testCapSurfBrowserUseE2E.cp`（1,354 行）：新增 7 包串联 CapSurf Browser-Use 全栈 E2E 验收测试（串联 `@cap/agent-browser-kit` + `@cap/agent-guardrail-kit` + `@cap/agent-approval-gate` + `@cap/agent-artifact-vault` + `@cap/agent-billing-ledger` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，**3/3 PASS**，`2,266ms`，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 122a)
+- `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-browser-kit` 纳入 32 包 CI 完整性门禁与中英文全景架构文档（总计 **32 个纯 CP 零 FFI 套件 / 115,152 行**），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
