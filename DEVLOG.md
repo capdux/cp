@@ -156,3 +156,8 @@
 
 - **思路**：对 `cap/test/testPkg[I-M]*.cp`（240 文件，基线 168/240 = 70.0%）开展错误聚类批量修复，根治 7 个核心标准库真实 Bug（含 `isolatedPlan` peer hash 自抵消、`lockPackageStore` 60B 线长对齐、`lib/json/value.cp` 补全与 `lib/path/posix.cp` 静态化），完成 6 个 Rust 迁移包至 `CpVec` 与 20+ 生态包 Zig 0.17 深度适配，修复 `lalrpop`/`jsdoc-type-pratt-parser`/`linked-hash-set`/`micromap` 真实运行时 Bug。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[I-M]*.cp` 联合验收 **240/240 PASS**（`188.7s`，0 Failed），196 文件已精准提交推送（`testPkg[A-M]*` 累计 **782/782 全绿**）。
+
+## 2026-12-18 (Batch 116a) — 30 包全栈收官压测 (`testCapAgentPlatform30PkgCapstoneE2E.cp`) 与中英文内存基准报告
+
+- **思路**：用单一 `DebugAllocator` 对 10 大核心引擎（Channel/Guardrail/Quota/Billing/RateShield/ToolCache/ApprovalGate/ArtifactVault/AuditTrail/MemorySync）执行跨层全链路实测与 50 租户 × 10 魔数 Zstd 冷休眠实测，沉淀 100% 真实数据的中英文基准报告（`doc/AGENT_PLATFORM_BENCHMARK{,_zh}.md`），用硬指标验证单机百万级休眠多租户容量。
+- **验证**：`cap test -m cap/test/testCapAgentPlatform30PkgCapstoneE2E.cp` **3/3 PASS**（`2,411ms`，**0 bytes leaked**；单租户冷态 **1,420 B**，1 GB 外推 **756,156 休眠租户**），已提交推送。

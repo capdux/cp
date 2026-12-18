@@ -135,3 +135,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 76b — `testPkg[I-M]*` 240 套生态包集成测试 240/240 全绿收官)
 - 7 个标准库文件（`lib/pkg/{isolatedPlan,lockPackageStore,isolatedInstaller,lockArenaBuf,managerExec}.cp`、`lib/path/posix.cp`、`lib/json/value.cp`）、189 个生态包与测试文件（共 196 文件）：将 `cap/test/testPkg[I-M]*.cp` 从基线 `168/240 (70.0%)` 全面拉升至 **240/240 PASS (100%)**（联合复验 `188.7s`，零断言弱化）；根治 `isolatedPlan` peer hash 异或自抵消、`lockPackageStore` 60B 线长对齐、`lalrpop` 默认归约表掩盖错误项、`linked-hash-set`/`micromap` 悬空指针与 `jsdoc-type-pratt-parser` 优先级缺陷，并完成 6 个 Rust 迁移包至 `CpVec` 与 Zig 0.17 深度适配（`testPkg[A-M]*` 累计 **782/782 全绿**）。
+
+### 新增 (Added — 2026-12-18 Batch 116a — 30 包收官全栈压测与中英文内存基准报告)
+- `cap/test/testCapAgentPlatform30PkgCapstoneE2E.cp`、`doc/AGENT_PLATFORM_BENCHMARK.md`、`doc/AGENT_PLATFORM_BENCHMARK_zh.md`：新增 10 包跨层统一业务流 + 50 租户 × 10 魔数 Zstd 冷归档休眠实测基准 + 全链路零信任安全回归收官套件（**3/3 PASS**，`2,411ms`，单一 `DebugAllocator` **0 bytes leaked**）与中英文真机实测基准报告：10 包完整业务流耗时 **7.22 ms**，50 租户 × 10 种冷帧实测压降 **73.31%**（`266,097 B -> 71,032 B`，**3.74×**；8 个集群引擎综合 **10.37×**），单租户平均冷态仅 **1,420 B (1.39 KiB)**，1 GB 内存外推承载 **756,156 个休眠租户**（16 GB 外推 **1,209 万+**）。
