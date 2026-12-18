@@ -176,3 +176,8 @@
 
 - **思路**：扫描全部 207 个 `lib/*` 标准库模块，检出 `cp_lib_ref.md` 主表 2 项遗漏（`cap:bidi`/`cap:task`）、`doc/lib/*.md` 10 项缺失及 `cap:col`/`cap:pack`/`cap:harness` 近期新增导出未同步，一次性全部核对源码补齐并刷新 `cp_agent_lib_ref.md`。
 - **验证**：复检 `cp_lib_ref.md` 0/207 缺失、`doc/lib/<mod>.md` 0/207 缺失，`cp_agent_lib_ref.md` 57,312 B（-88.6%），已提交推送。
+
+## 2026-12-18 (Batch 120a) — 永久化生态完整性 CI 门禁 (`scripts/verify_ecosystem_integrity.py`) 落地
+
+- **思路**：将标准库文档覆写、31 个纯 CP Agent 平台包齐备、`registry.json` 健康、`cpc/src` vs `cpc_dev/src` 双轨 SHA-256 零漂移、`cp_agent_lib_ref.md` 体积阈值与 `SESSION.md` 零遗漏固化为一键秒级 CI 门禁脚本，防止后续演进回归。
+- **验证**：`python3 scripts/verify_ecosystem_integrity.py` 与 `--json` 均实测 **6/6 PASS（0 缺口，2.16s，exit 0）**，已提交推送。

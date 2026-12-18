@@ -153,3 +153,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 119a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/lib/{col,pack,harness}.md`：补齐 `cap:bidi`/`cap:task` 主表收录，同步 `cap:col`（`CpVec<T>`/`SliceList`）、`cap:pack`（纯 CP Zstd 1..=6 档位与共享字典）与 `cap:harness`（`runner.cp`）最新真实导出签名，自动刷新 `cp_agent_lib_ref.md`（57,312 B / 278 行，-88.6%，`stdlib=215, @web=34, @cap=2243`），实现全仓 207 个标准库 **0 缺口**。
+
+### 新增 (Added — 2026-12-18 Batch 120a — 全仓 6 大不变量永久化 CI 完整性门禁脚本)
+- `scripts/verify_ecosystem_integrity.py`：新增秒级只读生态完整性门禁脚本（支持 `--json` 与严格退出码），一次性验收 6 大全局不变量并实测 **6/6 PASS（0 缺口，2.16s，退出码 0）**：207/207 标准库文档与 `cp_lib_ref.md` 覆写、31/31 纯 CP Agent 平台包齐备、127/127 `@cap/*` 目录与 2,607 条 `registry.json` 健康、62/62 `cpc/src` 与 `cpc_dev/src` SHA-256 零漂移、`cp_agent_lib_ref.md` 55.97 KB (<64 KB) 及 `SESSION.md` 零遗漏。
