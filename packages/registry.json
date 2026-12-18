@@ -46230,5 +46230,40 @@
     "path": "packages/@cap/agent-sdk",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-gateway": {
+    "version": "0.1.0",
+    "description": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, per-tenant token-bucket rate limiting, sticky actor session routing, and Zstd-compressed offline dead-letter queue",
+    "path": "packages/@cap/agent-gateway",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/agent-scheduler": {
+    "version": "0.1.0",
+    "description": "Pure-CP multi-tenant Agent Cron, Heartbeat & Delayed-Job Scheduler with 16-byte bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, deterministic FNV-1a anti-thundering-herd jitter, missed-window coalescing, and Zstd-compressed hibernation checkpoints",
+    "path": "packages/@cap/agent-scheduler",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/agent-egress-relay": {
+    "version": "0.1.0",
+    "description": "Pure-CP multi-tenant BYO-Edge LLM Egress Relay & Anti-Ban Control Plane with ChaCha20-Poly1305 AEAD binary tunnel framing, strict tenant isolation, EWMA latency & health scoring, 3-strike circuit breaker, automatic failover (EdgeNode -> ByoProxy -> DirectFallback), and Zstd-compressed relay audit logs",
+    "path": "packages/@cap/agent-egress-relay",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/oauth-vault": {
+    "version": "1.0.0",
+    "description": "Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + ChaCha20-Poly1305 encrypted token vault for user-owned LLM subscriptions (OpenAI/ChatGPT, Anthropic, Google Gemini, GitHub Copilot)",
+    "path": "packages/@cap/oauth-vault",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "@cap/usage-ledger": {
+    "version": "1.0.0",
+    "description": "Pure-CP multi-tenant LLM usage metering and billing ledger with 128-bit micro-USD pricing, sliding-window and monthly quota rollups, RFC 4180 CSV/JSON invoice export, and Zstd 0B-hibernation snapshot persistence",
+    "path": "packages/@cap/usage-ledger",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
   }
 }

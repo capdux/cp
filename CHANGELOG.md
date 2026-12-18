@@ -141,3 +141,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 117a — 多租户 Agent 平台顶层统一门面 SDK `@cap/agent-sdk`)
 - `packages/@cap/agent-sdk/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSdk.cp`（已注册至 `packages/registry.json` 并同步刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,065 B / -88.6%]）：新增单次导入开箱即用的顶层统一门面 SDK `@cap/agent-sdk`（2,309 行纯 CP 零 FFI + 560 行测试），一键编排 8 大核心引擎，提供 `provisionTenant`、9 步零信任透明流水线 `executeAgentTurn`、双态 `"SDK1"` Zstd 休眠冷恢复 `hibernateTenant`/`restoreTenant` 及 `renderPlatformHealthMarkdown` 面板，**4/4 PASS**（1,546ms，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 新增 (Added — 2026-12-18 Batch 118a — 31 包一致性零缺口收口与中英文 5 分钟快速上手指南)
+- `doc/AGENT_PLATFORM_QUICKSTART.md`、`doc/AGENT_PLATFORM_QUICKSTART_zh.md`（各 325 行）、`packages/@cap/{oauth-vault,usage-ledger}/{README.md,README_zh.md}`：新增覆盖本地独立运行、Capdux 0B 休眠 Actor、CapClaw 主动晨报 Bot 与 CapCode 多智能体编程蜂群 4 大实战范例的中英文快速上手指南，并补齐早期 2 包缺失文档。
+
+### 修改 (Changed — 2026-12-18 Batch 118a)
+- `packages/registry.json`、`cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补全 5 个早期包注册条目与 2 个手册条目，全量 31 个纯 CP 零 FFI Agent 平台包静态一致性审计达成 **31/31（0 issues，总计 109,194 行）**；架构总览同步纳入顶层门面 `@cap/agent-sdk`、旗舰压轴套件 `testCapAgentPlatform30PkgCapstoneE2E.cp` 与基准/快速上手交叉链接。

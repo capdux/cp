@@ -166,3 +166,8 @@
 
 - **思路**：为降低 Capdux / CapClaw / CapCode 与第三方 CP 开发者接入 30 个底层引擎的复杂度，交付单次导入开箱即用的顶层统一门面 `@cap/agent-sdk`（2,309 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），一键串联 8 大核心引擎与 `"SDK1"` Zstd 双态休眠冷恢复包，同步刷新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`（57,065 B / -88.6%）。
 - **验证**：`cap test -m cap/test/testCapAgentSdk.cp` **4/4 PASS**（`1,546ms`，单一 `DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 118a) — 31 包零缺口静态一致性审计、架构总览升级与 5 分钟快速上手指南
+
+- **思路**：对全部 31 个纯 CP 零 FFI Agent 平台包开展自动化静态一致性审计，检出并一次性补齐早期 11 项注册表/文档/手册缺口（31/31 零问题，109,194 行），升级中英文全景架构文档纳入 `@cap/agent-sdk` 与基准报告交叉链接，并撰写 4 场景真实核对 API 的中英文 5 分钟开发者快速上手指南（`doc/AGENT_PLATFORM_QUICKSTART{,_zh}.md`）。
+- **验证**：自动化一致性脚本 `31/31 packages checked, 0 issues`，`registry.json` 合法性校验通过，已提交推送。
