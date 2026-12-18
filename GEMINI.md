@@ -1113,3 +1113,10 @@ git status --porcelain cpc_dev/src
 ### 6.43 第 42 轮 3 小时效率与 Token 审计固化（2026-12-14 00:40）
 > 过去 3 小时产出（按需响应期，0 子智能体、0 重启、极低 Token 消耗）：完成 2 项 `capdux_agy` P0 跨 AGY 工单零返工闭环（`602f3ccc2` 修复 `lib/crypto/tlsServer.cp` FD 泄漏与 PQ TLS 1.3 SNI 截断；`b70935ba5` 修复 `cpc/src/parser/types.rs` 函数指针括号返回类型误降级为 `void`）。
 1. **TLS/OpenSSL FFI 封装防御基线**：OpenSSL `SSL_set_fd` 默认 `BIO_NOCLOSE`，`close()` 必须在 `SSL_free` 后显式 `std.c.close(fd)` 并置 `fd = -1` 保证幂等；TLS ClientHello `MSG_PEEK` 缓冲一律 ≥ **8192B** 以完整容纳后量子 X25519MLKEM768 握手包。
+
+
+### 6.44 第 43 轮 3 小时效率与 Token 审计固化（2026-12-18 14:23）
+> 过去 3 小时产出（2 路零冲突子智能体持续并行）：完成 7 项 `cpc` 编译器修复（含 2 项 `capclaw_agy` P0 结单）+ 全仓 1,403/1,403 深度矩阵 & 390/390 非 `testPkg*` 驼峰核心单元测试 100% 全绿 + 10+ 个纯 CP 零 FFI 多租户 Agent 套件（累计 23 包 / 15 套零泄漏 E2E，含 `@cap/agent-rate-shield`、`@cap/agent-session-replay` 与中英文全景架构文档）。
+1. **`sync_cpc.sh` 与 `cap test -m` 扫测互斥调度铁律**：当某路子智能体正在执行大批量 `cap test -m` 回归扫测时，严禁同时在另一路运行 `bash scripts/sync_cpc.sh` 覆盖 `/root/.cap/bin/cpc`；将编译器热修部署安排在扫测批次间隙，扫测期间另一路优先配对纯 CP `@cap/*` 套件构建、全栈 E2E 或文档同步任务，实现真正的零冲突双路满载并行。
+2. **高吞吐单日热日志日内滚动归档（`>300 行` 即滚）**：单日高吞吐交付超 50 批次时，即使仍在同一日期内，`CHANGELOG.md` 与 `DEVLOG.md` 也会迅速膨胀至 600–700 行；每 3 小时审计一旦超过 300 行，立即按批次边界无损滚动归档旧批次至 `CHANGELOG_H.md` / `DEVLOG_H.md`（热文件仅留最近 ~15 批次 / ~70 行），将每次日志读写的 Token 消耗压低 **85%+**。
+
