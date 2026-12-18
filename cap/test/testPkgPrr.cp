@@ -36,7 +36,7 @@ test("prr: flag parsing, single property, options struct, and batch object", () 
     expect(foo2.writable).toBe(false);
 
     let parser = JsonParser.init(alloc, "{\"x\":1,\"y\":2}");
-    const batch = try parser.parse();
+    const batch = try parser.parseValue();
     * = try prrMany(&store, batch, "ce");
     expect(store.get("x").?.value.asNumber().?).toBe(1.0);
     expect(store.get("x").?.configurable).toBe(true);

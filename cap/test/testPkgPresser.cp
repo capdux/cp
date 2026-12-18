@@ -56,7 +56,7 @@ test("presser: Layout and alignment utilities", () => {
     expect(padded.size == 8).toBe(true);
     expect(padded.alignment == 4).toBe(true);
 
-    const aligned = lay.alignmentTo(16) orelse unreachable;
+    const aligned = lay.alignTo(16) orelse unreachable;
     expect(aligned.alignment == 16).toBe(true);
     expect(Layout.fromSizeAlign(10, 3) == null).toBe(true);
 

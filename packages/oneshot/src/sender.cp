@@ -61,7 +61,7 @@ pub fn Sender(comptime T: type): type {
                 const cur = ch.state.load(.acquire);
                 if (cur == EMPTY) {
                     if (ch.state.cmpxchgWeak(EMPTY, MESSAGE, .acq_rel, .acquire) == null) {
-                        return SendResult(T){ .ok = {} };
+                        return .ok;
                     }
                     continue;
                 }
@@ -72,7 +72,7 @@ pub fn Sender(comptime T: type): type {
                         // Publish MESSAGE before unparking so receiver sees MESSAGE immediately.
                         ch.state.store(MESSAGE, .release);
                         w.unpark();
-                        return SendResult(T){ .ok = {} };
+                        return .ok;
                     }
                     continue;
                 }

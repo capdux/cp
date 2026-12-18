@@ -20,18 +20,20 @@ pub const PollState = enum(u8) {
     ready_shutdown,
 };
 
+fn Ptr(comptime T: type): type { return *T; }
+
 /// Connection to a Netlink socket coordinating requests, framing, and unsolicited events.
 pub fn Connection(comptime I: type, comptime S: type): type {
     return struct {
         const Self = @This();
         pub const Msg = NetlinkMessage(I);
         pub const RespChan = UnboundedChannel(Msg);
-        pub const Req = Request(I, *RespChan);
+        pub const Req = Request(I, Ptr(RespChan));
         pub const ReqChan = UnboundedChannel(Req);
         pub const Unsolicited = UnsolicitedItem(I);
         pub const UnsolicitedChan = UnboundedChannel(Unsolicited);
         pub const Framed = NetlinkFramed(I, S);
-        pub const Proto = Protocol(I, *RespChan);
+        pub const Proto = Protocol(I, Ptr(RespChan));
 
         allocator: std.mem.Allocator,
         socket: Framed,

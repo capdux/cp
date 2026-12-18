@@ -1,6 +1,6 @@
 // Type definitions for CP
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 export enum QoiErrorKind {
     None,
     InvalidMagic,

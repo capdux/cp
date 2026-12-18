@@ -77,7 +77,7 @@ pub fn resolveGlslBuiltInVar(name: []const u8, stage: ShaderStage) -> GlslBuiltI
         return GlslBuiltInVarInfo{ built_in: BuiltIn.BaseInstance, scalar: i32_s, vec_size: 1, is_input: true, is_output: false, stage_mask: 1 << 0 };
     }
     if (glslEq(name, "gl_DrawID")) {
-        return GlslBuiltInVarInfo{ built_in: BuiltIn.DrawID, scalar: i32_s, vec_size: 1, is_input: true, is_output: false, stage_mask: 1 << 0 };
+        return GlslBuiltInVarInfo{ built_in: BuiltIn.DrawIndex, scalar: i32_s, vec_size: 1, is_input: true, is_output: false, stage_mask: 1 << 0 };
     }
     if (glslEq(name, "gl_ViewIndex")) {
         return GlslBuiltInVarInfo{ built_in: BuiltIn.ViewIndex, scalar: i32_s, vec_size: 1, is_input: true, is_output: false, stage_mask: (1 << 0) | (1 << 1) };

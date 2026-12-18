@@ -28,7 +28,7 @@ pub fn sanitizeBinTarget(allocator: std.mem.Allocator, target: []const u8): ![]u
 }
 
 fn normalizeObject(allocator: std.mem.Allocator, pkg: *std.json.ObjectMap, orig: std.json.ObjectMap): !void {
-    let clean = std.json.ObjectMap.init(allocator);
+    let clean: std.json.ObjectMap = .empty;
     let it = orig.iterator();
     while (entry := it.next()) {
         const val = entry.value_ptr.*;
@@ -37,12 +37,12 @@ fn normalizeObject(allocator: std.mem.Allocator, pkg: *std.json.ObjectMap, orig:
         if (base.len == 0) { allocator.free(base); continue; }
         const bin_target = try sanitizeBinTarget(allocator, val.string);
         if (bin_target.len == 0) { allocator.free(base); allocator.free(bin_target); continue; }
-        try clean.put(base, std.json.Value{ .string = bin_target });
+        try clean.put(allocator, base, std.json.Value{ .string = bin_target });
     }
     if (clean.count() > 0) {
-        try pkg.put("bin", std.json.Value{ .object = clean });
+        try pkg.put(allocator, "bin", std.json.Value{ .object = clean });
     } else {
-        clean.deinit();
+        clean.deinit(allocator);
         * = pkg.orderedRemove("bin");
     }
 }
@@ -54,16 +54,16 @@ pub fn normalize(allocator: std.mem.Allocator, pkg: *std.json.ObjectMap): !void 
         .string => |s| {
             const name_val = pkg.get("name") orelse { * = pkg.orderedRemove("bin"); return; };
             if (s.len == 0 or name_val != .string or name_val.string.len == 0) { * = pkg.orderedRemove("bin"); return; }
-            let orig = std.json.ObjectMap.init(allocator);
-            defer orig.deinit();
-            try orig.put(name_val.string, std.json.Value{ .string = s });
+            let orig: std.json.ObjectMap = .empty;
+            defer orig.deinit(allocator);
+            try orig.put(allocator, name_val.string, std.json.Value{ .string = s });
             try normalizeObject(allocator, pkg, orig);
         },
         .array => |arr| {
-            let orig = std.json.ObjectMap.init(allocator);
-            defer orig.deinit();
+            let orig: std.json.ObjectMap = .empty;
+            defer orig.deinit(allocator);
             for (item of arr.items) {
-                if (item == .string) try orig.put(PosixPath.basename(item.string, null), item);
+                if (item == .string) try orig.put(allocator, PosixPath.basename(item.string, null), item);
             }
             try normalizeObject(allocator, pkg, orig);
         },

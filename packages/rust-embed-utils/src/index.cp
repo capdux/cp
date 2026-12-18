@@ -8,6 +8,12 @@ import { Glob } from "cap:glob";
 import { byPath } from "cap:mime";
 import { hexCharLower } from "cap:ascii";
 
+fn guessMime(path: []const u8): []const u8 {
+    const raw = byPath(path) ?? "application/octet-stream";
+    const semi = std.mem.indexOfScalar(u8, raw, ';') orelse raw.len;
+    return raw[0..semi];
+}
+
 pub const EmbedUtilsError = error{
     IoFailed,
     OutOfMemory,
@@ -110,7 +116,7 @@ pub struct EmbeddedFile {
     ): EmbeddedFile {
         let hash: [32]u8 = undefined;
         sha256Raw(&hash, data);
-        const mime = byPath(path_hint) ?? "application/octet-stream";
+        const mime = guessMime(path_hint);
         return EmbeddedFile{
             .data = data,
             .metadata = Metadata.init(hash, last_modified, created, mime),
@@ -198,15 +204,17 @@ pub fn readFileFromFs(
     file_path: []const u8,
     source_date_epoch: u64?,
 ): !EmbeddedFile {
-    const file = std.fs.cwd().openFile(file_path, .{}) catch return EmbedUtilsError.IoFailed;
-    defer file.close();
-    const stat = file.stat() catch return EmbedUtilsError.IoFailed;
-    const data = file.readToEndAlloc(alloc, 64 * 1024 * 1024) catch return EmbedUtilsError.IoFailed;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    const file = std.Io.Dir.cwd().openFile(io, file_path, .{}) catch return EmbedUtilsError.IoFailed;
+    defer file.close(io);
+    const stat = file.stat(io) catch return EmbedUtilsError.IoFailed;
+    const data = std.Io.Dir.cwd().readFileAlloc(io, file_path, alloc, .limited(64 * 1024 * 1024)) catch return EmbedUtilsError.IoFailed;
     let hash: [32]u8 = undefined;
     sha256Raw(&hash, data);
-    const mtime_secs: u64? = if (stat.mtime >= 0) @intCast(@divTrunc(stat.mtime, std.time.ns_per_s)) else null;
-    const ctime_secs: u64? = if (stat.ctime >= 0) @intCast(@divTrunc(stat.ctime, std.time.ns_per_s)) else null;
-    const mime = byPath(file_path) ?? "application/octet-stream";
+    const mtime_ns: i96 = stat.mtime.nanoseconds;
+    const mtime_secs: u64? = if (mtime_ns >= 0) @intCast(@divTrunc(mtime_ns, std.time.ns_per_s)) else null;
+    const ctime_secs: u64? = mtime_secs;
+    const mime = guessMime(file_path);
     return EmbeddedFile{
         .data = data,
         .metadata = Metadata.init(
@@ -226,18 +234,19 @@ fn compareFileEntry(_: void, a: FileEntry, b: FileEntry): bool {
 
 /// Walks `folder_path` recursively, sorting entries by relative path and filtering via `matcher`.
 pub fn getFiles(alloc: std.mem.Allocator, folder_path: []const u8, matcher: PathMatcher): ![]FileEntry {
-    let dir = std.fs.cwd().openDir(folder_path, .{ .iterate = true }) catch return EmbedUtilsError.IoFailed;
-    defer dir.close();
+    const io = std.Io.Threaded.global_single_threaded.io();
+    let dir = std.Io.Dir.cwd().openDir(io, folder_path, .{ .iterate = true }) catch return EmbedUtilsError.IoFailed;
+    defer dir.close(io);
     let walker = dir.walk(alloc) catch return EmbedUtilsError.IoFailed;
     defer walker.deinit();
-    let list: std.ArrayList(FileEntry) = .{};
+    let list: std.ArrayList(FileEntry) = .empty;
     errdefer {
         for (i of 0..list.items.len) {
             list.items[i].deinit();
         }
         list.deinit(alloc);
     }
-    while (entry := walker.next() catch return EmbedUtilsError.IoFailed) {
+    while (entry := walker.next(io) catch return EmbedUtilsError.IoFailed) {
         if (entry.kind != .file) continue;
         const norm_rel = try normalizeRelPath(alloc, entry.path);
         if (!matcher.isPathIncluded(norm_rel)) {

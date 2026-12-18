@@ -227,7 +227,7 @@ pub struct CounterWithExemplar {
     }
 
     /// Return the latest exemplar if present.
-    pub fn getExemplar(*_): (*const Exemplar)? {
+    pub fn getExemplar(): (*const Exemplar)? {
         if (_.exemplar != null) {
             return &_.exemplar.?;
         }

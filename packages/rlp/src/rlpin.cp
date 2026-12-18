@@ -169,7 +169,7 @@ pub struct Rlp {
             const cnt = try _.itemCount();
             return Prototype { .list = cnt };
         } else {
-            return Prototype { .null_val = {} };
+            return .null_val;
         }
     }
 

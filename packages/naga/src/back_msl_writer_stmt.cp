@@ -44,7 +44,7 @@ pub struct MslCodeBuffer {
 
     pub static fn init() -> MslCodeBuffer {
         return MslCodeBuffer{
-            out: .{},
+            out: .empty,
             indent_level: 0,
         };
     }
@@ -288,7 +288,7 @@ pub fn mslBuiltInAttribute(bi: BuiltIn, is_output: bool) -> string? {
         .ViewIndex => "[[amplification_id]]",
         .BaseInstance => "[[base_instance]]",
         .BaseVertex => "[[base_vertex]]",
-        .ClipDistance => "[[clip_distance]]",
+        .ClipDistances => "[[clip_distance]]",
         .CullDistance => null,
         .InstanceIndex => "[[instance_id]]",
         .PointSize => "[[point_size]]",
@@ -775,7 +775,7 @@ pub fn formatMslResourceAttribute(
     kind_prefix: string,
     slot_index: u32,
 ) -> []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.appendSlice(allocator, "[[");
     try out.appendSlice(allocator, kind_prefix);

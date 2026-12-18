@@ -18,7 +18,7 @@ pub enum CopyFormat {
 pub struct CopyResponseMeta {
     pub overallFormat: CopyFormat = CopyFormat.Text;
     pub columnCount: u16 = 0;
-    pub columnFormats: std.ArrayListUnmanaged(CopyFormat) = .{},
+    pub columnFormats: std.ArrayListUnmanaged(CopyFormat) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.columnFormats.deinit(alloc);
@@ -43,7 +43,7 @@ pub fn parseCopyResponse(alloc: std.mem.Allocator, payload: []const u8): CopyRes
 
 /// Encode a single text-mode COPY row (tab-delimited, `\N` for NULL, escaped special chars, trailing `\n`).
 pub fn encodeCopyTextRow(alloc: std.mem.Allocator, fields: []const string?): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < fields.len) {
@@ -72,7 +72,7 @@ pub fn encodeCopyTextRow(alloc: std.mem.Allocator, fields: []const string?): []u
 
 /// Decode a single text-mode COPY row into optional unescaped strings.
 pub fn decodeCopyTextRow(alloc: std.mem.Allocator, lineIn: string): std.ArrayListUnmanaged(([]u8)?)! {
-    let out: std.ArrayListUnmanaged(([]u8)?) = .{};
+    let out: std.ArrayListUnmanaged(([]u8)?) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
@@ -92,7 +92,7 @@ pub fn decodeCopyTextRow(alloc: std.mem.Allocator, lineIn: string): std.ArrayLis
             try out.append(alloc, null);
             continue;
         }
-        let buf: std.ArrayListUnmanaged(u8) = .{};
+        let buf: std.ArrayListUnmanaged(u8) = .empty;
         errdefer buf.deinit(alloc);
         let i: usize = 0;
         while (i < raw.len) {
@@ -155,7 +155,7 @@ pub fn writeCopyBinaryTrailer(alloc: std.mem.Allocator, out: *std.ArrayListUnman
 }
 
 /// Stateful COPY IN stream session helper wrapping `WireWriter`.
-pub class CopyInSession {
+pub struct CopyInSession {
     pub format: CopyFormat;
     pub rowsWritten: u64;
     pub bytesWritten: u64;
@@ -198,7 +198,7 @@ pub struct HostEndpoint {
 }
 
 /// Multi-host round-robin / failover selector with exponential backoff.
-pub class HostFailoverSelector {
+pub struct HostFailoverSelector {
     pub endpoints: std.ArrayListUnmanaged(HostEndpoint);
     pub currentIdx: usize;
     pub attemptCount: u32;

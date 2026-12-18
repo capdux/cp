@@ -4,6 +4,7 @@
 // Source: /data/dev/capsurf/vendor/parley/fontique/src/family.rs, /data/dev/capsurf/vendor/parley/fontique/src/family_name.rs, /data/dev/capsurf/vendor/parley/fontique/src/source.rs, /data/dev/capsurf/vendor/parley/fontique/src/source_cache.rs, /data/dev/capsurf/vendor/parley/fontique/src/fallback.rs, /data/dev/capsurf/vendor/parley/fontique/src/font.rs, /data/dev/capsurf/vendor/parley/fontique/src/generic.rs, /data/dev/capsurf/vendor/parley/fontique/src/scan.rs, /data/dev/capsurf/vendor/parley/fontique/src/collection/mod.rs, /data/dev/capsurf/vendor/parley/fontique/src/collection/query.rs
 // 1:1 pure CP port of fontique core collection, source cache, font scanning, and query engine.
 
+import { readFileSync } from "cap:fs";
 import {
     findSfntTableAt,
 } from "cap:gfx";
@@ -90,28 +91,9 @@ pub const FONTIQUE_GENERIC_FAMILY_COUNT: usize = 7;
 
 fn fcLoadFileBytes(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize): ([]u8)? {
     if (path.len == 0 || path.len >= 4095) return null;
-    let path_buf: [4096]u8 = undefined;
-    @memcpy(path_buf[0..path.len], path);
-    path_buf[path.len] = 0;
-    const path_z: [*:0]const u8 = unsafe { @ptrCast(&path_buf) };
-
-    const fp = std.c.fopen(path_z, "rb") ?? return null;
-    defer * = std.c.fclose(fp);
-
-    if (std.c.fseek(fp, 0, std.c.SEEK.END) != 0) return null;
-    const size_l = std.c.ftell(fp);
-    if (size_l <= 0) return null;
-    const size = size_l as usize;
-    if (size > max_bytes) return null;
-    if (std.c.fseek(fp, 0, std.c.SEEK.SET) != 0) return null;
-
-    const buf = alloc.alloc(u8, size) catch return null;
-    const nread = std.c.fread(buf.ptr, 1, size, fp);
-    if (nread != size) {
-        alloc.free(buf);
-        return null;
-    }
-    return buf;
+    const data = readFileSync(path);
+    if (data.len == 0 || data.len > max_bytes) return null;
+    return alloc.dupe(u8, data) catch return null;
 }
 
 // ============================================================================

@@ -21,7 +21,7 @@ pub struct WalTupleCol {
 
 /// Decoded `pgoutput` TupleData (`int16 ncols` + columns).
 pub struct WalTuple {
-    pub columns: std.ArrayListUnmanaged(WalTupleCol) = .{},
+    pub columns: std.ArrayListUnmanaged(WalTupleCol) = .empty,
     pub bytesConsumed: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -139,7 +139,7 @@ pub fn parseWalDelete(alloc: std.mem.Allocator, payload: []const u8): WalDelete?
 /// Decoded `pgoutput` Truncate ('T') message.
 pub struct WalTruncate {
     pub options: u8 = 0;
-    pub relationIds: std.ArrayListUnmanaged(u32) = .{},
+    pub relationIds: std.ArrayListUnmanaged(u32) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.relationIds.deinit(alloc);
@@ -203,7 +203,7 @@ pub struct SubscriptionEntry {
 }
 
 /// Relation cache + subscription dispatcher (`Subscribe` in `src/subscribe.js`).
-pub class SubscribeRouter {
+pub struct SubscribeRouter {
     pub relations: std.ArrayListUnmanaged(WalRelation);
     pub subscriptions: std.ArrayListUnmanaged(SubscriptionEntry);
     pub lastAppliedLsn: u64;
@@ -211,8 +211,8 @@ pub class SubscribeRouter {
 
     pub static fn init(): SubscribeRouter {
         return SubscribeRouter{
-            relations: .{},
-            subscriptions: .{},
+            relations: .empty,
+            subscriptions: .empty,
             lastAppliedLsn: 0,
             nextSubId: 1,
         };

@@ -314,7 +314,7 @@ pub struct TraceEvent {
 }
 
 /// Transaction / Savepoint tracker (`sql.begin()` & `sql.savepoint()` in `src/index.js`).
-pub class TransactionScope {
+pub struct TransactionScope {
     pub connIdx: usize;
     pub isolation: string;
     pub savepointDepth: usize;
@@ -367,7 +367,7 @@ pub class TransactionScope {
 }
 
 /// Top-level Postgres.js `Sql` client (`src/index.js`).
-pub class SqlClient {
+pub struct SqlClient {
     pub options: PostgresOptions;
     pub pool: Pool;
     pub traces: std.ArrayListUnmanaged(TraceEvent);
@@ -378,7 +378,7 @@ pub class SqlClient {
         return SqlClient{
             options: opts,
             pool: Pool.init(opts),
-            traces: .{},
+            traces: .empty,
             tracingEnabled: false,
         };
     }
@@ -387,7 +387,7 @@ pub class SqlClient {
         return SqlClient{
             options: opts,
             pool: Pool.init(opts),
-            traces: .{},
+            traces: .empty,
             tracingEnabled: false,
         };
     }

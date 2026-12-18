@@ -77,7 +77,7 @@ pub struct KobjectUevent {
             .devpath = dp,
             .subsystem = sub,
             .seqnum = seqnum,
-            .props = .{},
+            .props = .empty,
         };
     }
 
@@ -159,7 +159,7 @@ pub struct KobjectUevent {
         let subsystem_slice: []const u8 = "";
         let seqnum: u64 = 0;
 
-        let props: std.ArrayListUnmanaged(UeventProp) = .{};
+        let props: std.ArrayListUnmanaged(UeventProp) = .empty;
         errdefer {
             let k: usize = 0;
             while (k < props.items.len) {

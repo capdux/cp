@@ -1789,7 +1789,7 @@ pub struct TupleVariationData {
     /// Create an iterator over all `TupleVariation`s in this store.
     pub fn tuples(): TupleVariationIter {
         return TupleVariationIter {
-            parent: _,
+            parent: _.*,
             headerIter: TupleVariationHeaderIter.new(_.headerData, _.len(), _.axisCount),
             dataOffset: 0,
         };
@@ -1798,7 +1798,7 @@ pub struct TupleVariationData {
     /// Create an iterator over only active `(TupleVariation, Fixed)` pairs at `coords`.
     pub fn activeTuplesAt(coords: []const F2Dot14, cachedScalars: []const Fixed): ActiveTupleVariationIter {
         return ActiveTupleVariationIter {
-            parent: _,
+            parent: _.*,
             headerIter: TupleVariationHeaderIter.new(_.headerData, _.len(), _.axisCount),
             coords: coords,
             cachedScalars: cachedScalars,

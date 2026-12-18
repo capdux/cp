@@ -54,9 +54,9 @@ test("object-treeify: custom sortFn and lines output", () => {
 
 test("object-treeify: circular reference detection and assertCondition", () => {
     const alloc = std.testing.allocator;
-    let map = std.json.ObjectMap.init(alloc);
-    defer map.deinit();
-    try map.put("self", std.json.Value { .null = {} });
+    let map: std.json.ObjectMap = .empty;
+    defer map.deinit(alloc);
+    try map.put(alloc, "self", .null);
     const root = std.json.Value { .object = map };
     map.values()[0] = root;
 

@@ -65,7 +65,7 @@ test("proto-list: splice, root fallback, keys, snapshot", () => {
     * = try p.push(try makeLayer1(alloc, "baz", "qux"));
 
     const repl = [try makeLayer1(alloc, "bar", "bar")];
-    const removed = try p.splice(alloc, 1, 1, &repl);
+    const removed = try p.splice(alloc, 1, 1, repl);
     defer {
         for (i of 0..removed.len) {
             let m = removed[i];

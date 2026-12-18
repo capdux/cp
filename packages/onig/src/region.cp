@@ -1,7 +1,7 @@
 // packages/onig/src/region.cp — Capture group Region and CaptureTreeNode hierarchy
 // Ported 1:1 from crates.io/onig@6.5.3 (src/region.rs & src/tree.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TraverseCallbackAt } from "./flags.cp";
 
 /// Sentinel index representing an unmatched capture group (`ONIG_REGION_NOTPOS = -1`).
@@ -57,14 +57,14 @@ pub struct CaptureTreeNode {
     pub group: usize;
     pub start: usize;
     pub end: usize;
-    pub child_indices: Vec<usize>;
+    pub child_indices: CpVec<usize>;
 
     pub static fn new(group: usize, start: usize, end: usize): CaptureTreeNode {
         return CaptureTreeNode {
             group: group,
             start: start,
             end: end,
-            child_indices: Vec<usize>.new(),
+            child_indices: CpVec<usize>.new(),
         };
     }
 
@@ -91,10 +91,10 @@ pub struct CaptureTreeNode {
 
 /// Arena storing a `CaptureTreeNode` hierarchy for capture-history inspection.
 pub struct CaptureTree {
-    pub nodes: Vec<CaptureTreeNode>;
+    pub nodes: CpVec<CaptureTreeNode>;
 
     pub static fn new(): CaptureTree {
-        return CaptureTree { nodes: Vec<CaptureTreeNode>.new() };
+        return CaptureTree { nodes: CpVec<CaptureTreeNode>.new() };
     }
 
     pub fn deinit(*_) {
@@ -141,14 +141,14 @@ pub struct CaptureTree {
 
 /// Represents a set of capture groups found in a search or match (mirrors `onig::Region`).
 pub struct Region {
-    pub beg: Vec<i64>;
-    pub end: Vec<i64>;
+    pub beg: CpVec<i64>;
+    pub end: CpVec<i64>;
 
     /// Creates a new empty `Region` (mirrors `Region::new()`).
     pub static fn new(): Region {
         return Region {
-            beg: Vec<i64>.new(),
-            end: Vec<i64>.new(),
+            beg: CpVec<i64>.new(),
+            end: CpVec<i64>.new(),
         };
     }
 

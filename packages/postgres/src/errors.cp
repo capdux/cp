@@ -112,7 +112,7 @@ pub struct PostgresError {
 
     /// Format a human-readable diagnostic summary of this error.
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, _.name);
         if (_.code.len > 0) {

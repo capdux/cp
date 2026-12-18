@@ -144,7 +144,7 @@ test("naga compaction bitset, remapping, and call graph", () => {
     expect(imap.tryAdjust(70).?).toBe(1);
     expect(imap.tryAdjust(6) == null).toBe(true);
 
-    let ranges: std.ArrayListUnmanaged(CompactEmitRange) = .{};
+    let ranges: std.ArrayListUnmanaged(CompactEmitRange) = .empty;
     defer ranges.deinit(alloc);
     const n_ranges = compactEmitRange(alloc, 0, 80, &imap, &ranges) catch unreachable;
     expect(n_ranges).toBe(1);
@@ -157,7 +157,7 @@ test("naga compaction bitset, remapping, and call graph", () => {
     ];
     expect(verifyCallGraphAcyclic(alloc, 3, &edges) catch unreachable).toBe(true);
 
-    let order: std.ArrayListUnmanaged(u32) = .{};
+    let order: std.ArrayListUnmanaged(u32) = .empty;
     defer order.deinit(alloc);
     expect(topologicalSortFunctions(alloc, 3, &edges, &order) catch unreachable).toBe(true);
     expect(order.items[0]).toBe(2);
@@ -187,7 +187,7 @@ test("naga expression, math, atomic, and handle validation", () => {
     expect(validateMathCall(MathFunction.Cross, 2, f32_s, false, 2).isOk()).toBe(false);
     expect(validateCastOp(i32_s, false, ScalarKind.Float, 4).isOk()).toBe(true);
 
-    const rw_storage = AddressSpace{ .Storage = StorageAccess.LOAD.unionWith(StorageAccess.STORE) };
+    const rw_storage = AddressSpace{ .Storage = .{ .access = StorageAccess.LOAD.unionWith(StorageAccess.STORE) } };
     expect(validateAtomicOp(AtomicFunction.Add, rw_storage, u32_s, u32_s).isOk()).toBe(true);
     expect(validateSubgroupOp(SubgroupOperation.Add, CollectiveOperation.Reduce, f32_s, false).isOk()).toBe(true);
 

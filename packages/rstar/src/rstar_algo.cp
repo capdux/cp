@@ -19,16 +19,16 @@ pub struct SplitEntry2 {
 /// where insertion sort is optimal and allocation-free).
 pub fn sortSplitEntries(entries: *[]SplitEntry2) {
     let i: usize = 1;
-    while (i < entries.*.len) {
-        const key = entries.*[i];
+    while (i < entries.len) {
+        const key = entries[i];
         let j: usize = i;
-        while (j > 0 and (entries.*[j - 1].sort_key > key.sort_key or
-            (entries.*[j - 1].sort_key == key.sort_key and entries.*[j - 1].tie_key > key.tie_key)))
+        while (j > 0 and (entries[j - 1].sort_key > key.sort_key or
+            (entries[j - 1].sort_key == key.sort_key and entries[j - 1].tie_key > key.tie_key)))
         {
-            entries.*[j] = entries.*[j - 1];
+            entries[j] = entries[j - 1];
             j -= 1;
         }
-        entries.*[j] = key;
+        entries[j] = key;
         i += 1;
     }
 }
@@ -128,27 +128,27 @@ pub fn computeRStarSplit2(
             for (k of 0..n) {
                 let item = entries[k];
                 if (by_upper == 0) {
-                    item.sort_key = entries[k].env.lower.nth(axis);
-                    item.tie_key = entries[k].env.upper.nth(axis);
+                    item.sort_key = entries[k].env.lower.nth(@intCast(axis));
+                    item.tie_key = entries[k].env.upper.nth(@intCast(axis));
                 } else {
-                    item.sort_key = entries[k].env.upper.nth(axis);
-                    item.tie_key = entries[k].env.lower.nth(axis);
+                    item.sort_key = entries[k].env.upper.nth(@intCast(axis));
+                    item.tie_key = entries[k].env.lower.nth(@intCast(axis));
                 }
-                work_ptr.*[k] = item;
+                work_ptr[k] = item;
             }
             sortSplitEntries(work_ptr);
 
             let split = min_size;
             while (split <= max_split) {
-                const g1 = mergedEnvelopeOfEntries(work_ptr.*[0..n], 0, split);
-                const g2 = mergedEnvelopeOfEntries(work_ptr.*[0..n], split, n);
+                const g1 = mergedEnvelopeOfEntries(work_ptr[0..n], 0, split);
+                const g2 = mergedEnvelopeOfEntries(work_ptr[0..n], split, n);
                 margin_sum += g1.margin() + g2.margin();
                 split += 1;
             }
         }
         if (margin_sum < best_margin_sum) {
             best_margin_sum = margin_sum;
-            best_axis = axis;
+            best_axis = @intCast(axis);
         }
     }
 
@@ -168,14 +168,14 @@ pub fn computeRStarSplit2(
                 item.sort_key = entries[k].env.upper.nth(best_axis);
                 item.tie_key = entries[k].env.lower.nth(best_axis);
             }
-            work_ptr.*[k] = item;
+            work_ptr[k] = item;
         }
         sortSplitEntries(work_ptr);
 
         let split = min_size;
         while (split <= max_split) {
-            const g1 = mergedEnvelopeOfEntries(work_ptr.*[0..n], 0, split);
-            const g2 = mergedEnvelopeOfEntries(work_ptr.*[0..n], split, n);
+            const g1 = mergedEnvelopeOfEntries(work_ptr[0..n], 0, split);
+            const g2 = mergedEnvelopeOfEntries(work_ptr[0..n], split, n);
             const overlap = g1.intersectionArea(g2);
             const area = g1.area() + g2.area();
             if (overlap < best_overlap or (overlap == best_overlap and area < best_area)) {
@@ -198,7 +198,7 @@ pub fn computeRStarSplit2(
             item.sort_key = entries[k].env.upper.nth(best_axis);
             item.tie_key = entries[k].env.lower.nth(best_axis);
         }
-        work_ptr.*[k] = item;
+        work_ptr[k] = item;
     }
     sortSplitEntries(work_ptr);
 
@@ -233,7 +233,7 @@ pub fn splitLeafNode2(
         };
     }
 
-    const plan = computeRStarSplit2(entries, &work, params.min_size);
+    const plan = computeRStarSplit2(entries, work, params.min_size);
     const old_items = try allocator.dupe(T, pool.nodes.items[node_id].items.items);
     defer allocator.free(old_items);
 
@@ -276,7 +276,7 @@ pub fn splitParentNode2(
         };
     }
 
-    const plan = computeRStarSplit2(entries, &work, params.min_size);
+    const plan = computeRStarSplit2(entries, work, params.min_size);
     const old_children = try allocator.dupe(usize, pool.nodes.items[node_id].children.items);
     defer allocator.free(old_children);
 
@@ -322,7 +322,7 @@ pub fn extractFarthestLeafItems2(
             tie_key: @floatFromInt(i),
         };
     }
-    sortSplitEntries(&entries);
+    sortSplitEntries(entries);
 
     const old_items = try allocator.dupe(T, pool.nodes.items[node_id].items.items);
     defer allocator.free(old_items);

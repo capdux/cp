@@ -91,8 +91,8 @@ fn stripTrailingCommas(s: []const u8): []const u8 {
 struct SrcsetParser {
     input: []const u8,
     pos: usize = 0,
-    candidates: std.ArrayListUnmanaged(SrcsetCandidate) = .{},
-    descriptors: std.ArrayListUnmanaged([]const u8) = .{},
+    candidates: std.ArrayListUnmanaged(SrcsetCandidate) = .empty,
+    descriptors: std.ArrayListUnmanaged([]const u8) = .empty,
 
     /// Collects a sequence of space characters or U+002C COMMA characters.
     fn skipCommasOrSpaces(*_) {

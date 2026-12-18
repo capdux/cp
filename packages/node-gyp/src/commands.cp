@@ -13,7 +13,7 @@ pub struct BuildPlan {
     pub targetArch: string = "x64";
     pub jobs: usize = 1;
     pub solutionFile: string = "";
-    pub args: std.ArrayListUnmanaged(string) = .{},
+    pub args: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.args.deinit(alloc);
@@ -115,7 +115,7 @@ pub struct ShasumEntry {
 
 /// Parse Node.js `SHASUMS256.txt` lines (`downloadShasums` in `lib/install.js`).
 pub fn parseShasums256(alloc: std.mem.Allocator, content: string): std.ArrayListUnmanaged(ShasumEntry)! {
-    let entries: std.ArrayListUnmanaged(ShasumEntry) = .{};
+    let entries: std.ArrayListUnmanaged(ShasumEntry) = .empty;
     errdefer entries.deinit(alloc);
 
     let lines = std.mem.splitScalar(u8, content, '\n');
@@ -187,7 +187,7 @@ pub fn planInstall(
 
 /// Filter installed version directories for `node-gyp list` (`lib/list.js`).
 pub fn filterInstalledVersions(alloc: std.mem.Allocator, dirEntries: []const string): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < dirEntries.len) {
@@ -216,7 +216,7 @@ pub fn cleanTargetDir(): string {
 
 /// Sequence of sub-commands executed by `node-gyp rebuild` (`lib/rebuild.js`).
 pub fn rebuildSequence(alloc: std.mem.Allocator): std.ArrayListUnmanaged(string)! {
-    let seq: std.ArrayListUnmanaged(string) = .{};
+    let seq: std.ArrayListUnmanaged(string) = .empty;
     errdefer seq.deinit(alloc);
     try seq.append(alloc, "clean");
     try seq.append(alloc, "configure");

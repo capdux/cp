@@ -49,7 +49,7 @@ fn trimWs(s: []const u8): []const u8 {
 
 /// Normalizes Windows backslashes (`\` or `\\`) to forward slashes `/`.
 pub fn fixPath(alloc: std.mem.Allocator, raw: []const u8): anyerror![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < raw.len) {
@@ -121,9 +121,9 @@ pub fn rectifyPath(
         };
     }
 
-    let parts: std.ArrayListUnmanaged([]const u8) = .{};
+    let parts: std.ArrayListUnmanaged([]const u8) = .empty;
     defer parts.deinit(alloc);
-    let pkgs: std.ArrayListUnmanaged([]const u8) = .{};
+    let pkgs: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer pkgs.deinit(alloc);
 
     const before = raw_path[0..first_pos.?];
@@ -157,7 +157,7 @@ pub fn rectifyPath(
     }
     try parts.append(alloc, rest);
 
-    let joined: std.ArrayListUnmanaged(u8) = .{};
+    let joined: std.ArrayListUnmanaged(u8) = .empty;
     errdefer joined.deinit(alloc);
     for (idx of 0..parts.items.len) {
         if (idx > 0) try joined.append(alloc, '/');
@@ -177,7 +177,7 @@ pub struct ParsedError {
     wrapper: []const u8 = "",
     stack: ([]const u8)? = null,
     err_type: ([]const u8)? = null,
-    trace: std.ArrayListUnmanaged(TraceItem) = .{},
+    trace: std.ArrayListUnmanaged(TraceItem) = .empty,
 
     pub static fn init(backing: std.mem.Allocator, input: ErrorInput): anyerror!ParsedError {
         let pe = ParsedError {
@@ -221,7 +221,7 @@ pub struct ParsedError {
 
     fn parseStack(*_, stack_text: []const u8): anyerror!void {
         const alloc = _.arena.allocator();
-        let msg_lines: std.ArrayListUnmanaged([]const u8) = .{};
+        let msg_lines: std.ArrayListUnmanaged([]const u8) = .empty;
         let reached_trace = false;
         let lines_it = std.mem.splitScalar(u8, stack_text, '\n');
 
@@ -247,12 +247,12 @@ pub struct ParsedError {
         }
 
         if (msg_lines.items.len > 0) {
-            let buf: std.ArrayListUnmanaged(u8) = .{};
+            let buf: std.ArrayListUnmanaged(u8) = .empty;
             for (idx of 0..msg_lines.items.len) {
                 if (idx > 0) try buf.append(alloc, '\n');
                 try buf.appendSlice(alloc, msg_lines.items[idx]);
             }
-            let extracted = buf.items;
+            let extracted: []const u8 = buf.items;
             if (std.mem.startsWith(u8, extracted, _.kind)) {
                 extracted = extracted[_.kind.len..];
                 if (std.mem.startsWith(u8, extracted, ":")) {

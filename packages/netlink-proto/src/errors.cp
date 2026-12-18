@@ -92,7 +92,7 @@ pub const NetlinkProtoError = union(enum) {
     socket_io: SocketIoError,
 
     pub static fn connectionClosed(): NetlinkProtoError {
-        return .{ .connection_closed = {} };
+        return .connection_closed;
     }
 
     pub static fn fromErrorMessage(msg: ErrorMessage): NetlinkProtoError {

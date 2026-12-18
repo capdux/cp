@@ -42,8 +42,8 @@ pub struct NamedParam {
 /// Result of rewriting a `:name` SQL template into PostgreSQL `$1, $2` positional syntax.
 pub struct RewrittenNamedQuery {
     pub sql: []u8 = "";
-    pub values: std.ArrayListUnmanaged(PgValue) = .{},
-    pub missingNames: std.ArrayListUnmanaged(string) = .{},
+    pub values: std.ArrayListUnmanaged(PgValue) = .empty,
+    pub missingNames: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.sql.len > 0) alloc.free(_.sql);
@@ -58,10 +58,10 @@ pub fn rewriteNamedParams(alloc: std.mem.Allocator, sql: string, bindings: []con
     let out = RewrittenNamedQuery{};
     errdefer out.deinit(alloc);
 
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
 
-    let assignedNames: std.ArrayListUnmanaged(string) = .{};
+    let assignedNames: std.ArrayListUnmanaged(string) = .empty;
     defer assignedNames.deinit(alloc);
 
     let i: usize = 0;
@@ -182,7 +182,7 @@ pub fn resultScalar(res: QueryResult): PgValue? {
 
 /// Pluck a single column across all rows of a `QueryResult`.
 pub fn resultPluckColumn(alloc: std.mem.Allocator, res: QueryResult, colName: string): std.ArrayListUnmanaged(PgValue)! {
-    let out: std.ArrayListUnmanaged(PgValue) = .{};
+    let out: std.ArrayListUnmanaged(PgValue) = .empty;
     errdefer out.deinit(alloc);
     const colIdx = res.columnIndex(colName) orelse return out;
     let r: usize = 0;
@@ -203,7 +203,7 @@ pub enum CursorPhase {
     Closed = 3,
 }
 
-pub class QueryCursor {
+pub struct QueryCursor {
     pub portalName: string;
     pub batchSize: u32;
     pub phase: CursorPhase;

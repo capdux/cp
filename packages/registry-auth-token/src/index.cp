@@ -43,20 +43,20 @@ fn lookupEntry(entries: []const KvEntry, key: []const u8): ([]const u8)? {
 }
 
 pub fn parseNpmrc(alloc: std.mem.Allocator, content: []const u8): ![]KvEntry {
-    let doc = try IniDoc.parse(alloc, content, .{});
-    defer doc.deinit();
     let list: std.ArrayList(KvEntry) = .empty;
     errdefer {
         for (item of list.items) { alloc.free(item.key); alloc.free(item.value); }
         list.deinit(alloc);
     }
-    for (line of doc.lines.items) {
-        if (line.kind == .pair) {
-            const k = try alloc.dupe(u8, std.mem.trim(u8, line.key, " \t"));
-            errdefer alloc.free(k);
-            const v = try alloc.dupe(u8, std.mem.trim(u8, line.value, " \t\"'"));
-            try list.append(alloc, KvEntry { key: k, value: v });
-        }
+    let it = std.mem.splitScalar(u8, content, '\n');
+    while (raw_line := it.next()) {
+        const trimmed = std.mem.trim(u8, raw_line, " \t\r");
+        if (trimmed.len == 0 || trimmed[0] == '#' || trimmed[0] == ';') continue;
+        const eq = std.mem.indexOfScalar(u8, trimmed, '=') orelse continue;
+        const k = try alloc.dupe(u8, std.mem.trim(u8, trimmed[0..eq], " \t"));
+        errdefer alloc.free(k);
+        const v = try alloc.dupe(u8, std.mem.trim(u8, trimmed[eq + 1 ..], " \t\"'"));
+        try list.append(alloc, KvEntry { key: k, value: v });
     }
     return list.toOwnedSlice(alloc);
 }
@@ -97,11 +97,11 @@ fn getAuthInfoForUrl(alloc: std.mem.Allocator, reg_url: []const u8, npmrc: []con
         const user = raw_user.?;
         if (pass_b64 := try replaceEnvVar(alloc, raw_pass.?, env)) {
             defer alloc.free(pass_b64);
-            const pass = try decodeAlloc(alloc, pass_b64, Base64Variant.standard);
+            const pass = try decodeAlloc(alloc, pass_b64, Base64Variant.Standard);
             errdefer alloc.free(pass);
             const combined = try std.mem.concat(alloc, u8, &.{ user, ":", pass });
             defer alloc.free(combined);
-            const tok = try encodeAlloc(alloc, combined, Base64Variant.standard);
+            const tok = try encodeAlloc(alloc, combined, Base64Variant.Standard);
             errdefer alloc.free(tok);
             const user_copy = try alloc.dupe(u8, user);
             return AuthToken { token: tok, kind: .Basic, username: user_copy, password: pass };

@@ -30,7 +30,7 @@ pub struct Buffer {
     pub static fn init(allocator: std.mem.Allocator): Buffer {
         return .{
             .allocator = allocator,
-            .data = .{},
+            .data = .empty,
         };
     }
 
@@ -235,7 +235,7 @@ pub struct Groups {
     pub static fn empty(allocator: std.mem.Allocator): Groups {
         return .{
             .allocator = allocator,
-            .groups = .{},
+            .groups = .empty,
         };
     }
 

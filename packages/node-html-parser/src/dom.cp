@@ -32,16 +32,16 @@ pub fn decodeEntitiesAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     }
     let buf = try alloc.alloc(u8, input.len * 4 + 16);
     defer alloc.free(buf);
-    const n = decodeHtmlEntities(input, buf);
-    return try alloc.dupe(u8, buf[0..n]);
+    const decoded = decodeHtmlEntities(input, buf);
+    return try alloc.dupe(u8, decoded);
 }
 
 /// Encode HTML entities (`&`, `<`, `>`, `"`, `'`) using `packages/he` into an allocated slice.
 pub fn encodeEntitiesAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     let buf = try alloc.alloc(u8, input.len * 6 + 16);
     defer alloc.free(buf);
-    const n = escapeHtml(input, buf);
-    return try alloc.dupe(u8, buf[0..n]);
+    const encoded = escapeHtml(input, buf);
+    return try alloc.dupe(u8, encoded);
 }
 
 /// Trim whitespace except a single leading/trailing non-newline space (mirrors `text.ts:trimText`).
@@ -66,7 +66,7 @@ pub fn trimText(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
     }
     const has_leading = sp > 0 and std.ascii.isWhitespace(text[sp - 1]) and text[sp - 1] != '\r' and text[sp - 1] != '\n';
     const has_trailing = end_pos + 1 < text.len and std.ascii.isWhitespace(text[end_pos + 1]) and text[end_pos + 1] != '\r' and text[end_pos + 1] != '\n';
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (has_leading) try out.append(alloc, ' ');
     try out.appendSlice(alloc, text[sp..(end_pos + 1)]);
@@ -93,7 +93,7 @@ pub fn isWhitespaceText(raw: []const u8): bool {
 
 /// CSS class list mirroring `DOMTokenList` in `src/nodes/html.ts`.
 pub struct DOMTokenList {
-    items: std.ArrayListUnmanaged([]const u8) = .{},
+    items: std.ArrayListUnmanaged([]const u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.items.deinit(alloc);
@@ -169,7 +169,7 @@ pub struct DOMTokenList {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         for (i of 0.._.items.items.len) {
             if (i > 0) try out.append(alloc, ' ');
@@ -181,7 +181,7 @@ pub struct DOMTokenList {
 
 /// Parse raw HTML attributes string into an array of decoded `Attribute` entries.
 pub fn parseRawAttributes(alloc: std.mem.Allocator, raw: []const u8): !std.ArrayListUnmanaged(Attribute) {
-    let attrs: std.ArrayListUnmanaged(Attribute) = .{};
+    let attrs: std.ArrayListUnmanaged(Attribute) = .empty;
     let i: usize = 0;
     while (i < raw.len) {
         while (i < raw.len and (std.ascii.isWhitespace(raw[i]) or raw[i] == '/')) i += 1;
@@ -235,9 +235,9 @@ pub struct Node {
     pub raw_text_buf: []const u8 = "",
     pub id_val: []const u8 = "",
     pub class_list: DOMTokenList = DOMTokenList {},
-    pub attrs: std.ArrayListUnmanaged(Attribute) = .{},
+    pub attrs: std.ArrayListUnmanaged(Attribute) = .empty,
     pub attrs_parsed: bool = false,
-    pub child_nodes: std.ArrayListUnmanaged(*Node) = .{},
+    pub child_nodes: std.ArrayListUnmanaged(*Node) = .empty,
     pub parent_node: (*Node)? = null,
     pub range: Range = Range {},
     pub void_tag: VoidTag = VoidTag {},
@@ -367,7 +367,7 @@ pub struct Node {
     }
 
     fn syncRawAttrs(*_, arena: std.mem.Allocator): !void {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         for (i of 0.._.attrs.items.len) {
             if (i > 0) try out.append(arena, ' ');
             const a = _.attrs.items[i];
@@ -421,7 +421,7 @@ pub struct Node {
         if (_.node_type == .TEXT_NODE) return try alloc.dupe(u8, _.raw_text_buf);
         if (_.node_type == .COMMENT_NODE) return try alloc.dupe(u8, "");
         if (std.ascii.eqlIgnoreCase(_.raw_tag_name, "br")) return try alloc.dupe(u8, "\n");
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try _.collectRawText(alloc, &out);
         return try out.toOwnedSlice(alloc);
@@ -453,7 +453,7 @@ pub struct Node {
         if (_.node_type == .COMMENT_NODE) return try alloc.dupe(u8, "");
         if (isRawTextElement(_.raw_tag_name)) return try _.rawText(alloc);
         if (std.ascii.eqlIgnoreCase(_.raw_tag_name, "br")) return try alloc.dupe(u8, "\n");
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try _.collectDecodedText(alloc, &out);
         return try out.toOwnedSlice(alloc);
@@ -490,16 +490,16 @@ pub struct Node {
 
     /// Structured text with block-level line breaks (mirrors `HTMLElement.structuredText`).
     pub fn structuredText(alloc: std.mem.Allocator): ![]u8 {
-        let blocks: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u8)) = .{};
+        let blocks: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u8)) = .empty;
         defer {
             for (i of 0..blocks.items.len) blocks.items[i].deinit(alloc);
             blocks.deinit(alloc);
         }
-        try blocks.append(alloc, .{});
+        try blocks.append(alloc, .empty);
         let pending_ws = false;
         try _.collectStructured(alloc, &blocks, &pending_ws);
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         for (i of 0..blocks.items.len) {
             const trimmed = std.mem.trim(u8, blocks.items[i].items, " \t\r\n");
@@ -528,14 +528,14 @@ pub struct Node {
         if (_.node_type == .ELEMENT_NODE) {
             const is_blk = isBlockElement(_.raw_tag_name);
             if (is_blk and blocks.items[blocks.items.len - 1].items.len > 0) {
-                try blocks.append(alloc, .{});
+                try blocks.append(alloc, .empty);
                 pending_ws.* = false;
             }
             for (child of _.child_nodes.items) {
                 try child.collectStructured(alloc, blocks, pending_ws);
             }
             if (is_blk and blocks.items[blocks.items.len - 1].items.len > 0) {
-                try blocks.append(alloc, .{});
+                try blocks.append(alloc, .empty);
                 pending_ws.* = false;
             }
         } else if (_.node_type == .TEXT_NODE) {
@@ -558,7 +558,7 @@ pub struct Node {
 
     /// Serialize children to HTML (mirrors `HTMLElement.innerHTML`).
     pub fn innerHTML(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         for (child of _.child_nodes.items) {
             try child.writeHtml(alloc, &out);
@@ -568,7 +568,7 @@ pub struct Node {
 
     /// Serialize this node and its subtree to HTML (mirrors `outerHTML` / `toString`).
     pub fn outerHTML(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try _.writeHtml(alloc, &out);
         return try out.toOwnedSlice(alloc);
@@ -652,7 +652,7 @@ pub struct Node {
     pub fn nextSibling(): (*Node)? {
         const p = _.parent_node orelse return null;
         for (i of 0..p.child_nodes.items.len) {
-            if (p.child_nodes.items[i] == _) {
+            if (unsafe { @intFromPtr(p.child_nodes.items[i]) == @intFromPtr(_) }) {
                 return if (i + 1 < p.child_nodes.items.len) p.child_nodes.items[i + 1] else null;
             }
         }
@@ -662,7 +662,7 @@ pub struct Node {
     pub fn previousSibling(): (*Node)? {
         const p = _.parent_node orelse return null;
         for (i of 0..p.child_nodes.items.len) {
-            if (p.child_nodes.items[i] == _) {
+            if (unsafe { @intFromPtr(p.child_nodes.items[i]) == @intFromPtr(_) }) {
                 return if (i > 0) p.child_nodes.items[i - 1] else null;
             }
         }
@@ -701,7 +701,7 @@ pub struct Node {
     }
 
     /// Find the first descendant element with matching `id` attribute.
-    pub fn getElementById(id: []const u8): (*Node)? {
+    pub fn getElementById(*_, id: []const u8): (*Node)? {
         if (_.node_type == .ELEMENT_NODE and _.id_val.len > 0 and std.mem.eql(u8, _.id_val, id)) {
             return _;
         }
@@ -713,7 +713,7 @@ pub struct Node {
 
     /// Collect all descendant elements matching `tag` (case-insensitive, or `*` for all).
     pub fn getElementsByTagName(alloc: std.mem.Allocator, tag: []const u8): ![]*Node {
-        let out: std.ArrayListUnmanaged(*Node) = .{};
+        let out: std.ArrayListUnmanaged(*Node) = .empty;
         errdefer out.deinit(alloc);
         try _.collectByTag(alloc, tag, &out);
         return try out.toOwnedSlice(alloc);
@@ -733,7 +733,7 @@ pub struct Node {
 
     /// Collect all descendant elements containing all space-separated `class_names`.
     pub fn getElementsByClassName(alloc: std.mem.Allocator, class_names: []const u8): ![]*Node {
-        let out: std.ArrayListUnmanaged(*Node) = .{};
+        let out: std.ArrayListUnmanaged(*Node) = .empty;
         errdefer out.deinit(alloc);
         try _.collectByClass(alloc, class_names, &out);
         return try out.toOwnedSlice(alloc);

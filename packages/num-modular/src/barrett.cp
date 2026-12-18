@@ -138,7 +138,7 @@ pub struct Normalized2by1DivisorU32 {
 
     pub static fn new(d_in: u32): Normalized2by1DivisorU32 {
         return Normalized2by1DivisorU32 {
-            d_in: d_in,
+            divisor: d_in,
             m: Normalized2by1DivisorU32.invertWord(d_in),
         };
     }
@@ -239,7 +239,7 @@ pub struct Normalized2by1DivisorU64 {
 
     pub static fn new(d_in: u64): Normalized2by1DivisorU64 {
         return Normalized2by1DivisorU64 {
-            d_in: d_in,
+            divisor: d_in,
             m: Normalized2by1DivisorU64.invertWord(d_in),
         };
     }

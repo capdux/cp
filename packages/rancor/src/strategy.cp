@@ -114,7 +114,7 @@ pub enum SourceKind {
 
 /// General-purpose `rancor::Error` type.
 /// Behaves like `BoxedError` when constructed with an allocator, or `Failure` in zero-cost mode.
-pub union RancorError {
+pub const RancorError = union(enum) {
     boxed: BoxedError,
     failure: Failure,
 
@@ -162,12 +162,12 @@ pub union RancorError {
 
     /// Release resources if boxed; no-op for `Failure`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        switch (_.*) {
+        switch (_) {
             .boxed => |*b| b.deinit(alloc),
             .failure => {},
         }
     }
-}
+};
 
 /// Polymorphic `Trace` adapter for adding context to any rancor error type `E`.
 pub fn Trace(comptime E: type): type {

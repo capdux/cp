@@ -33,7 +33,8 @@ test("1. robust-predicates — orient2d & orient2dfast (basic + Shewchuk near-co
     expect(orient2dfast(0.0, 0.0, 1.0, 0.0, 0.0, 1.0) < 0.0).toBe(true);
 
     // Near-collinear catastrophic cancellation test (triggers orient2dadapt)
-    const p = 1.0e-16;
+    // Note: ulp(2.0) = 2^-51 ≈ 4.44e-16, so 1e-16 rounds to 2.0 in IEEE 754 f64; use 1e-15 (~2 ulp).
+    const p: f64 = 1.0e-15;
     expect(orient2d(0.0, 0.0, 1.0, 1.0, 2.0, 2.0 + p) < 0.0).toBe(true);
     expect(orient2d(0.0, 0.0, 1.0, 1.0, 2.0, 2.0 - p) > 0.0).toBe(true);
     expect(orient2d(0.5, 0.5, 12.0, 12.0, 24.0, 24.0)).toEqual(0.0);

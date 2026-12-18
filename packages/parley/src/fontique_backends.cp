@@ -6,6 +6,7 @@
 // Uses builtin.os.tag + @cfg(os(...)) + standard C directory/file APIs for zero-dependency
 // cross-platform compilation without linking external OS C libraries.
 
+import { readFileSync } from "cap:fs";
 import {
     GenericFamily,
     FontStyle,
@@ -64,28 +65,9 @@ fn bkTrimWhitespace(s: []const u8): []const u8 {
 
 fn bkReadTextFile(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize): ([]u8)? {
     if (path.len == 0 || path.len >= 4095) return null;
-    let path_buf: [4096]u8 = undefined;
-    @memcpy(path_buf[0..path.len], path);
-    path_buf[path.len] = 0;
-    const path_z: [*:0]const u8 = unsafe { @ptrCast(&path_buf) };
-
-    const fp = std.c.fopen(path_z, "rb") ?? return null;
-    defer * = std.c.fclose(fp);
-
-    if (std.c.fseek(fp, 0, std.c.SEEK.END) != 0) return null;
-    const size_l = std.c.ftell(fp);
-    if (size_l <= 0) return null;
-    const size = size_l as usize;
-    if (size > max_bytes) return null;
-    if (std.c.fseek(fp, 0, std.c.SEEK.SET) != 0) return null;
-
-    const buf = alloc.alloc(u8, size) catch return null;
-    const nread = std.c.fread(buf.ptr, 1, size, fp);
-    if (nread != size) {
-        alloc.free(buf);
-        return null;
-    }
-    return buf;
+    const data = readFileSync(path);
+    if (data.len == 0 || data.len > max_bytes) return null;
+    return alloc.dupe(u8, data) catch return null;
 }
 
 fn bkGetEnvCopy(alloc: std.mem.Allocator, name_z: [*:0]const u8): ([]u8)? {

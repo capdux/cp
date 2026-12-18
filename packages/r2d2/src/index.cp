@@ -32,7 +32,7 @@ import { Config, Builder } from "./config.cp";
 let global_connection_id: std.atomic.Value(u64) = std.atomic.Value(u64).init(1);
 
 /// Error set returned by r2d2 pool operations.
-pub enum PoolError {
+pub error PoolError {
     TimedOut,
     InvalidConfig,
     ConnectFailed,
@@ -42,11 +42,11 @@ pub enum PoolError {
 
 /// Descriptive error struct mirroring upstream `r2d2::Error`.
 pub struct Error {
-    kind: PoolError = .TimedOut;
+    kind: PoolError = PoolError.TimedOut;
     detail_msg: ([]const u8)? = null;
 
     pub static fn timedOut(detail_in: ([]const u8)?): Error {
-        return .{ .kind = .TimedOut, .detail_msg = detail_in };
+        return .{ .kind = PoolError.TimedOut, .detail_msg = detail_in };
     }
 
     pub static fn fromKind(kind: PoolError, detail_in: ([]const u8)?): Error {
@@ -55,11 +55,11 @@ pub struct Error {
 
     pub fn description(): []const u8 {
         return switch (_.kind) {
-            .TimedOut => "timed out waiting for connection",
-            .InvalidConfig => "invalid pool configuration",
-            .ConnectFailed => "failed to establish connection",
-            .PoolClosed => "connection pool is closed",
-            .OutOfMemory => "out of memory",
+            PoolError.TimedOut => "timed out waiting for connection",
+            PoolError.InvalidConfig => "invalid pool configuration",
+            PoolError.ConnectFailed => "failed to establish connection",
+            PoolError.PoolClosed => "connection pool is closed",
+            PoolError.OutOfMemory => "out of memory",
         };
     }
 
@@ -88,6 +88,7 @@ pub fn Conn(comptime C: type): type {
     };
 }
 
+
 /// Internal idle connection entry tracking idle start time.
 pub fn IdleConn(comptime C: type): type {
     return struct {
@@ -96,10 +97,10 @@ pub fn IdleConn(comptime C: type): type {
     };
 }
 
+
 /// Smart handle wrapping a checked-out connection. Call `deinit()` (or `release()`) to return it to the pool.
-pub fn PooledConnection(comptime M: type): type {
+pub fn PooledConnectionWithPool(comptime M: type, comptime PoolT: type): type {
     const C = M.Connection;
-    const PoolT = Pool(M);
     return struct {
         pool: *PoolT;
         checkout_ns: i64;
@@ -145,6 +146,7 @@ pub fn PooledConnection(comptime M: type): type {
     };
 }
 
+
 /// Generic, thread-safe connection pool parameterized by a connection manager `M`.
 ///
 /// `M` must declare:
@@ -159,10 +161,10 @@ pub fn Pool(comptime M: type): type {
     const ConnT = Conn(C);
     const IdleConnT = IdleConn(C);
     const ConfigT = Config(C, E);
-    const PooledT = PooledConnection(M);
 
     return struct {
         const Self = @This();
+        const PooledT = PooledConnectionWithPool(M, Self);
 
         allocator: std.mem.Allocator;
         config: ConfigT;
@@ -207,8 +209,9 @@ pub fn Pool(comptime M: type): type {
 
         /// Closes the pool, releases all idle connections, and frees pool memory.
         pub fn deinit(*_) {
+            const alloc = _.allocator;
             let to_release = std.ArrayList(ConnT).empty;
-            defer to_release.deinit(_.allocator);
+            defer to_release.deinit(alloc);
 
             _.mutex.lock();
             _.closed = true;
@@ -229,8 +232,7 @@ pub fn Pool(comptime M: type): type {
                 c.extensions.deinit();
             }
 
-            _.conns.deinit(_.allocator);
-            const alloc = _.allocator;
+            _.conns.deinit(alloc);
             alloc.destroy(_);
         }
 
@@ -254,7 +256,8 @@ pub fn Pool(comptime M: type): type {
                 const added = _.tryCreateConnection();
                 if (!added) {
                     if (WallClock.nowUnixNs() >= deadline_ns) return PoolError.TimedOut;
-                    std.Thread.sleep(1 * std.time.ns_per_ms);
+                    let ts: std.os.linux.timespec = .{ .sec = 0, .nsec = 1_000_000 };
+                    * = std.os.linux.nanosleep(&ts, null);
                 }
             }
         }
@@ -429,14 +432,17 @@ pub fn Pool(comptime M: type): type {
                 return false;
             };
 
-            _.config.connection_customizer.onAcquire(&raw_conn) catch |err| {
-                _.config.error_handler.handleError(err);
-                _.mutex.lock();
-                _.pending_conns -|= 1;
-                _.last_error = @errorName(err);
-                _.mutex.unlock();
-                return false;
-            };
+            switch (_.config.connection_customizer.onAcquire(&raw_conn)) {
+                .ok => {},
+                .err => |err| {
+                    _.config.error_handler.handleError(err);
+                    _.mutex.lock();
+                    _.pending_conns -|= 1;
+                    _.last_error = @errorName(err);
+                    _.mutex.unlock();
+                    return false;
+                },
+            }
 
             const id = global_connection_id.fetchAdd(1, .monotonic);
             _.config.event_handler.handleAcquire(AcquireEvent.init(id));
@@ -517,4 +523,9 @@ pub fn Pool(comptime M: type): type {
             return e;
         }
     };
+}
+
+
+pub fn PooledConnection(comptime M: type): type {
+    return PooledConnectionWithPool(M, Pool(M));
 }

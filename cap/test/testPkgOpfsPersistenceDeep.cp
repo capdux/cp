@@ -26,6 +26,17 @@ import {
     freeEntries,
 } from "cap:web/opfs";
 
+fn deleteTreeAbs(path: []const u8) {
+    const io = std.Io.Threaded.global_single_threaded.io();
+    if (path.len > 1 and path[0] == '/') {
+        let root = std.Io.Dir.openDirAbsolute(io, "/", .{}) catch return;
+        defer root.close(io);
+        root.deleteTree(io, path[1..]) catch {};
+    } else {
+        std.Io.Dir.cwd().deleteTree(io, path) catch {};
+    }
+}
+
 fn strEq(a: []const u8, b: []const u8): bool {
     return std.mem.eql(u8, a, b);
 }
@@ -39,25 +50,28 @@ fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8 {
 }
 
 fn writeRawFile(path: []const u8, bytes: []const u8) {
-    let f = std.fs.createFileAbsolute(path, .{ .truncate = true }) catch unreachable;
-    defer f.close();
+    const io = std.Io.Threaded.global_single_threaded.io();
+    let f = std.Io.Dir.createFileAbsolute(io, path, .{ .truncate = true }) catch unreachable;
+    defer f.close(io);
     if (bytes.len > 0) {
-        f.writeAll(bytes) catch unreachable;
+        f.writeStreamingAll(io, bytes) catch unreachable;
     }
 }
 
 fn fileExists(path: []const u8): bool {
-    * = std.fs.cwd().statFile(path) catch return false;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    * = std.Io.Dir.cwd().statFile(io, path, .{}) catch return false;
     return true;
 }
 
 fn countDirEntries(dir_path: []const u8): usize {
-    let dir = std.fs.openDirAbsolute(dir_path, .{ .iterate = true }) catch return 0;
-    defer dir.close();
+    const io = std.Io.Threaded.global_single_threaded.io();
+    let dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch return 0;
+    defer dir.close(io);
     let count: usize = 0;
     let it = dir.iterate();
     while (true) {
-        const entry = it.next() catch break;
+        const entry = it.next(io) catch break;
         if (entry == null) break;
         count += 1;
     }
@@ -70,8 +84,8 @@ fn countDirEntries(dir_path: []const u8): usize {
 test("opfs-deep: catalog.meta atomic persistence, full restart recovery, and corruption detection", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_deep_catalog_restart";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    deleteTreeAbs(base);
+    defer deleteTreeAbs(base);
 
     const origin = "https://persist.example.com:8443";
     let origin_root_saved: []u8 = "";
@@ -168,9 +182,8 @@ test("opfs-deep: catalog.meta atomic persistence, full restart recovery, and cor
     const cat_path = joinPath2(alloc, origin_root_saved, CATALOG_FILE_NAME);
     defer alloc.free(cat_path);
 
-    let orig_file = std.fs.openFileAbsolute(cat_path, .{}) catch unreachable;
-    const orig_bytes = orig_file.readToEndAlloc(alloc, 1024 * 1024) catch unreachable;
-    orig_file.close();
+    const io_r = std.Io.Threaded.global_single_threaded.io();
+    const orig_bytes = std.Io.Dir.cwd().readFileAlloc(io_r, cat_path, alloc, .limited(1024 * 1024)) catch unreachable;
     defer alloc.free(orig_bytes);
 
     // 1) Bad magic
@@ -232,8 +245,8 @@ test("opfs-deep: catalog.meta atomic persistence, full restart recovery, and cor
 test("opfs-deep: crash recovery cleans staging/tmp/orphan blobs, repairs missing entries, recalculates quota", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_deep_crash_recovery";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    deleteTreeAbs(base);
+    defer deleteTreeAbs(base);
 
     const origin = "https://recover.example.com";
     let origin_root_saved: []u8 = "";
@@ -290,7 +303,7 @@ test("opfs-deep: crash recovery cleans staging/tmp/orphan blobs, repairs missing
     defer alloc.free(stg_dir);
     writeRawFile(stg1, "uncommitted bytes");
     writeRawFile(stg2, "more uncommitted");
-    std.fs.makeDirAbsolute(stg_dir) catch unreachable;
+    std.Io.Dir.createDirAbsolute(std.Io.Threaded.global_single_threaded.io(), stg_dir, .default_dir) catch unreachable;
 
     // 2) Stray `.tmp` files in `origin_root`
     const stray_cat_tmp = joinPath2(alloc, origin_root_saved, CATALOG_TMP_NAME);
@@ -311,7 +324,7 @@ test("opfs-deep: crash recovery cleans staging/tmp/orphan blobs, repairs missing
     // 4) Delete doomed.txt's backing blob to simulate missing backing file
     const doomed_blob = formatBackingPath(alloc, blobs_root_saved, doomed_backing_id) catch unreachable;
     defer alloc.free(doomed_blob);
-    std.fs.deleteFileAbsolute(doomed_blob) catch unreachable;
+    std.Io.Dir.deleteFileAbsolute(std.Io.Threaded.global_single_threaded.io(), doomed_blob) catch unreachable;
 
     // 5) Mutate keep.txt's backing blob on disk to 20 bytes (simulating in-place sync crash before catalog flush)
     const keep_blob = formatBackingPath(alloc, blobs_root_saved, resized_backing_id) catch unreachable;
@@ -365,8 +378,8 @@ test("opfs-deep: crash recovery cleans staging/tmp/orphan blobs, repairs missing
 test("opfs-deep: atomic move() and moveTo() with overwrite, directory rejection, lock enforcement, and restart persistence", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_deep_move";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    deleteTreeAbs(base);
+    defer deleteTreeAbs(base);
 
     const origin = "https://move.example.com";
 
@@ -478,8 +491,8 @@ test("opfs-deep: atomic move() and moveTo() with overwrite, directory rejection,
 test("opfs-deep: cross-handle SyncAccessHandle exclusive lock conflict and ReadOnly shared concurrency", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_deep_locks";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    deleteTreeAbs(base);
+    defer deleteTreeAbs(base);
 
     const origin = "https://locks.example.com";
 

@@ -121,7 +121,7 @@ pub fn NumOrd(comptime T: type) -> type {
 /// in total numeric order.
 pub fn sortNums(comptime T: type, items: []T) {
     const Ctx = struct {
-        fn lessThan(_: void, a: T, b: T) -> bool {
+        static fn lessThan(_: void, a: T, b: T) -> bool {
             return numTotalCmp(a, b) == Ordering.Less;
         }
     };

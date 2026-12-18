@@ -460,7 +460,7 @@ pub fn decodeUuidBinary(alloc: std.mem.Allocator, bytes: []const u8): []u8! {
 
 /// Parse a 1D PostgreSQL text array literal (`{foo,"bar\"baz",NULL}`) into optional strings.
 pub fn parsePgTextArray(alloc: std.mem.Allocator, raw: string): std.ArrayListUnmanaged(([]u8)?)! {
-    let out: std.ArrayListUnmanaged(([]u8)?) = .{};
+    let out: std.ArrayListUnmanaged(([]u8)?) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
@@ -479,7 +479,7 @@ pub fn parsePgTextArray(alloc: std.mem.Allocator, raw: string): std.ArrayListUnm
     while (i < inner.len) {
         if (inner[i] == '"') {
             i += 1;
-            let buf: std.ArrayListUnmanaged(u8) = .{};
+            let buf: std.ArrayListUnmanaged(u8) = .empty;
             errdefer buf.deinit(alloc);
             while (i < inner.len) {
                 if (inner[i] == '\\' && i + 1 < inner.len) {
@@ -512,7 +512,7 @@ pub fn parsePgTextArray(alloc: std.mem.Allocator, raw: string): std.ArrayListUnm
 
 /// Convert `snake_case` column name to `camelCase` (`postgres.toCamel`).
 pub fn toCamel(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let upperNext = false;
     let i: usize = 0;
@@ -534,7 +534,7 @@ pub fn toCamel(alloc: std.mem.Allocator, input: string): []u8! {
 
 /// Convert `camelCase` JS property name to `snake_case` SQL column (`postgres.fromCamel`).
 pub fn fromCamel(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {

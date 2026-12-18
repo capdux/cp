@@ -1,7 +1,7 @@
 // packages/onig/src/flags.cp — RegexOptions, SearchOptions, SyntaxOperator, SyntaxBehavior, Error, and metadata utilities
 // Ported 1:1 from crates.io/onig@6.5.3 (src/flags.rs & src/utils.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Regex parsing and compilation option flags (mirrors `onig::RegexOptions`).
 pub const REGEX_OPTION_NONE: u32 = 0;
@@ -200,10 +200,10 @@ pub struct CodePointRange {
 /// Registered custom Unicode property entry (mirrors `define_user_property`).
 pub struct UserProperty {
     pub name: string;
-    pub ranges: Vec<CodePointRange>;
+    pub ranges: CpVec<CodePointRange>;
 
     pub static fn create(name: string, ranges: []const CodePointRange): UserProperty {
-        let v = Vec<CodePointRange>.withCapacity(ranges.len);
+        let v = CpVec<CodePointRange>.withCapacity(ranges.len);
         let i: usize = 0;
         while (i < ranges.len) {
             v.push(ranges[i]);

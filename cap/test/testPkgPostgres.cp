@@ -62,7 +62,7 @@ import {
     SqlClient,
 } from "../../packages/postgres/src/index.cp";
 
-test("postgres types, codecs, bytea, uuid, arrays, and case transforms") {
+test("postgres types, codecs, bytea, uuid, arrays, and case transforms", () => {
     const alloc = std.heap.page_allocator;
     expect_eq(VERSION, "4.2.0");
 
@@ -116,26 +116,26 @@ test("postgres types, codecs, bytea, uuid, arrays, and case transforms") {
     const t2 = PgTime.fromMicros(t.toMicros());
     expect_eq(t2.hour, 14);
     expect_eq(t2.microsecond, 123456);
-}
+});
 
-test("postgres SQL builder, named params, upsert, and URL/pgpass parsing") {
+test("postgres SQL builder, named params, upsert, and URL/pgpass parsing", () => {
     const alloc = std.heap.page_allocator;
     const esc = try escapeIdentifier(alloc, "public.user\"tbl");
     defer alloc.free(esc);
     expect_eq(esc, "\"public\".\"user\"\"tbl\"");
 
-    let cols: std.ArrayListUnmanaged(ColumnValue) = .{};
+    let cols: std.ArrayListUnmanaged(ColumnValue) = .empty;
     defer cols.deinit(alloc);
     try cols.append(alloc, ColumnValue{ column: "id", value: PgValue.fromInt4(7) });
     try cols.append(alloc, ColumnValue{ column: "name", value: PgValue.fromText("Alice") });
 
-    let conflict: std.ArrayListUnmanaged(string) = .{};
+    let conflict: std.ArrayListUnmanaged(string) = .empty;
     defer conflict.deinit(alloc);
     try conflict.append(alloc, "id");
-    let upd: std.ArrayListUnmanaged(string) = .{};
+    let upd: std.ArrayListUnmanaged(string) = .empty;
     defer upd.deinit(alloc);
     try upd.append(alloc, "name");
-    let ret: std.ArrayListUnmanaged(string) = .{};
+    let ret: std.ArrayListUnmanaged(string) = .empty;
     defer ret.deinit(alloc);
     try ret.append(alloc, "id");
 
@@ -144,7 +144,7 @@ test("postgres SQL builder, named params, upsert, and URL/pgpass parsing") {
     expect_eq(std.mem.indexOf(u8, up.sql, "ON CONFLICT (\"id\") DO UPDATE SET \"name\" = EXCLUDED.\"name\" RETURNING \"id\"") != null, true);
     expect_eq(up.params.items.len, 2);
 
-    let named: std.ArrayListUnmanaged(NamedParam) = .{};
+    let named: std.ArrayListUnmanaged(NamedParam) = .empty;
     defer named.deinit(alloc);
     try named.append(alloc, NamedParam{ name: "id", value: PgValue.fromInt4(9) });
     let rw = try rewriteNamedParams(alloc, "SELECT :id::int4, :id", named.items);
@@ -171,9 +171,9 @@ test("postgres SQL builder, named params, upsert, and URL/pgpass parsing") {
     const dsnOpts = parseLibpqConnString("host=127.0.0.1 port=5434 dbname=testdb user=pg");
     expect_eq(dsnOpts.port, 5434);
     expect_eq(dsnOpts.database, "testdb");
-}
+});
 
-test("postgres wire protocol, startup handshake, connection query, COPY, and replication") {
+test("postgres wire protocol, startup handshake, connection query, COPY, and replication", () => {
     const alloc = std.heap.page_allocator;
 
     // 1. Startup handshake loopback
@@ -206,11 +206,11 @@ test("postgres wire protocol, startup handshake, connection query, COPY, and rep
     let conn = Connection.init(1, 1000, 100);
     defer conn.deinit(alloc);
 
-    let segs: std.ArrayListUnmanaged(string) = .{};
+    let segs: std.ArrayListUnmanaged(string) = .empty;
     defer segs.deinit(alloc);
     try segs.append(alloc, "SELECT id, name FROM users WHERE id = ");
     try segs.append(alloc, "");
-    let vals: std.ArrayListUnmanaged(PgValue) = .{};
+    let vals: std.ArrayListUnmanaged(PgValue) = .empty;
     defer vals.deinit(alloc);
     try vals.append(alloc, PgValue.fromInt4(1));
 
@@ -219,14 +219,14 @@ test("postgres wire protocol, startup handshake, connection query, COPY, and rep
     * = try conn.sendQuery(alloc, bq, QueryOpts{ prepare: true }, 1001);
 
     be.clear();
-    let cols: std.ArrayListUnmanaged(ColumnMeta) = .{};
+    let cols: std.ArrayListUnmanaged(ColumnMeta) = .empty;
     defer cols.deinit(alloc);
     try cols.append(alloc, ColumnMeta{ name: "id", typeOid: OID_INT4, format: WireFormat.Text });
     try cols.append(alloc, ColumnMeta{ name: "name", typeOid: OID_TEXT, format: WireFormat.Text });
     try be.writeParseComplete(alloc);
     try be.writeBindComplete(alloc);
     try be.writeRowDescription(alloc, cols.items);
-    let rowCells: std.ArrayListUnmanaged(([]const u8)?) = .{};
+    let rowCells: std.ArrayListUnmanaged(([]const u8)?) = .empty;
     defer rowCells.deinit(alloc);
     try rowCells.append(alloc, "1");
     try rowCells.append(alloc, "Alice");
@@ -249,7 +249,7 @@ test("postgres wire protocol, startup handshake, connection query, COPY, and rep
     expect_eq(finished.result.getCell(0, "name").?.bytesVal, "Alice");
 
     // 3. COPY text row roundtrip
-    let cfields: std.ArrayListUnmanaged(string?) = .{};
+    let cfields: std.ArrayListUnmanaged(string?) = .empty;
     defer cfields.deinit(alloc);
     try cfields.append(alloc, "a\tb");
     try cfields.append(alloc, null);
@@ -287,4 +287,4 @@ test("postgres wire protocol, startup handshake, connection query, COPY, and rep
     expect_eq(sp, "SAVEPOINT sp_1");
     client.end(alloc);
     expect_eq(client.poolStats().ending, true);
-}
+});

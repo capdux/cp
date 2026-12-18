@@ -161,7 +161,7 @@ pub struct Ipv4RoutingTable {
     entries: std.ArrayListUnmanaged(Ipv4RouteEntry);
 
     pub static fn init(allocator: std.mem.Allocator): Ipv4RoutingTable {
-        return .{ .allocator = allocator, .entries = .{} };
+        return .{ .allocator = allocator, .entries = .empty };
     }
 
     pub fn deinit(*_) {

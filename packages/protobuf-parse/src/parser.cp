@@ -115,7 +115,7 @@ pub struct Parser {
         return _;
     }
 
-    pub fn addSource(*_: Parser, path: []const u8, content: []const u8): *Parser! {
+    pub fn addSource(*_: Parser, path: []const u8, content: []const u8): !*Parser {
         try _.in_memory_sources.append(_.allocator, OwnedProtoSource{
             .path = try _.allocator.dupe(u8, path),
             .content = try _.allocator.dupe(u8, content),

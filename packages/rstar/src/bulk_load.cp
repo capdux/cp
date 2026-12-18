@@ -42,7 +42,7 @@ pub struct BulkItem2<T> {
 
 fn lessByX(comptime T: type): *const fn (void, BulkItem2<T>, BulkItem2<T>) bool {
     const S = struct {
-        fn cmp(_: void, a: BulkItem2<T>, b: BulkItem2<T>): bool {
+        static fn cmp(_: void, a: BulkItem2<T>, b: BulkItem2<T>): bool {
             return a.cx < b.cx;
         }
     };
@@ -51,7 +51,7 @@ fn lessByX(comptime T: type): *const fn (void, BulkItem2<T>, BulkItem2<T>) bool 
 
 fn lessByY(comptime T: type): *const fn (void, BulkItem2<T>, BulkItem2<T>) bool {
     const S = struct {
-        fn cmp(_: void, a: BulkItem2<T>, b: BulkItem2<T>): bool {
+        static fn cmp(_: void, a: BulkItem2<T>, b: BulkItem2<T>): bool {
             return a.cy < b.cy;
         }
     };
@@ -81,9 +81,9 @@ pub fn buildBulkSubtree2(
 
     // Sort items along the current axis (X for axis==0, Y for axis==1)
     if (axis == 0) {
-        std.mem.sort(BulkItem2(T), items, {}, lessByX(T));
+        std.mem.sort(BulkItem2(T), items, {}, lessByX(T).*);
     } else {
-        std.mem.sort(BulkItem2(T), items, {}, lessByY(T));
+        std.mem.sort(BulkItem2(T), items, {}, lessByY(T).*);
     }
 
     const parent_id = try pool.allocNode(allocator, .Parent);

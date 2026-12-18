@@ -71,7 +71,7 @@ pub fn validateNetlinkDatagram(datagram: []const u8): WireValidationReport {
             report.is_valid = false;
             break;
         }
-        const nl_len = std.mem.readInt(u32, datagram[pos..pos + 4], .little);
+        const nl_len = std.mem.readInt(u32, datagram[pos..][0..4], .little);
         if (nl_len < NLMSG_HDRLEN) {
             report.is_valid = false;
             break;

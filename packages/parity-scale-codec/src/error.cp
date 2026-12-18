@@ -122,7 +122,7 @@ pub struct ScaleError {
     /// Format this error with tab-indented causal chain, matching Parity's `Display` impl:
     /// `"final type:\n\twrap cause:\n\t\troot cause\n"`.
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         if (_.depth == 0) {

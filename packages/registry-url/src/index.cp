@@ -16,16 +16,17 @@ pub fn registryUrl(
     const env_reg = npm_config_registry orelse npm_config_registry_upper;
     if (env_reg != null && (scope == null || scope.?.len == 0)) return try normalize(alloc, env_reg.?);
     const content = npmrc_content orelse return try normalize(alloc, env_reg orelse DEFAULT_URL);
-    let doc = try IniDoc.parse(alloc, content, .{});
-    defer doc.deinit();
     let scoped_url: ([]const u8)? = null;
     let base_url: ([]const u8)? = null;
     const scope_key = if (scope != null && scope.?.len > 0) try std.mem.concat(alloc, u8, &.{ scope.?, ":registry" }) else null;
     defer if (k := scope_key) alloc.free(k);
-    for (line of doc.lines.items) {
-        if (line.kind != .pair) continue;
-        const k = std.mem.trim(u8, line.key, " \t");
-        const v = std.mem.trim(u8, line.value, " \t\"'");
+    let it = std.mem.splitScalar(u8, content, '\n');
+    while (raw_line := it.next()) {
+        const trimmed = std.mem.trim(u8, raw_line, " \t\r");
+        if (trimmed.len == 0 || trimmed[0] == '#' || trimmed[0] == ';') continue;
+        const eq = std.mem.indexOfScalar(u8, trimmed, '=') orelse continue;
+        const k = std.mem.trim(u8, trimmed[0..eq], " \t");
+        const v = std.mem.trim(u8, trimmed[eq + 1 ..], " \t\"'");
         if (scope_key != null && std.mem.eql(u8, k, scope_key.?)) scoped_url = v else if (std.mem.eql(u8, k, "registry")) base_url = v;
     }
     return try normalize(alloc, scoped_url orelse env_reg orelse base_url orelse DEFAULT_URL);

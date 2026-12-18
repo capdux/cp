@@ -2,7 +2,7 @@
 // 1:1 port of `rapidhash/src/collections.rs` (`RapidHashMap`, `RapidHashSet`, `HashMapExt`, `HashSetExt`).
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { SeedableState } from "./hasher.cp";
 
 /// Entry state for open-addressed linear-probing `RapidHashMap` / `RapidHashSet`.
@@ -30,7 +30,7 @@ struct U64MapSlot<V> {
 
 /// Fast Rapidhash-backed open-addressed string map mirroring `RapidHashMap<String, V>` + `HashMapExt`.
 pub struct RapidHashMap<V> {
-    pub slots: Vec<MapSlot<V> > = Vec<MapSlot<V> >.init();
+    pub slots: CpVec<MapSlot<V> > = CpVec<MapSlot<V> >.new();
     pub count: usize = 0;
     pub tombstones: usize = 0;
     pub hasher_state: SeedableState = SeedableState.fixedFast();
@@ -39,7 +39,7 @@ pub struct RapidHashMap<V> {
     pub static fn init(allocator: std.mem.Allocator): RapidHashMap<V> {
         * = allocator;
         return RapidHashMap<V> {
-            slots: Vec<MapSlot<V> >.init(),
+            slots: CpVec<MapSlot<V> >.new(),
             count: 0,
             tombstones: 0,
             hasher_state: SeedableState.fixedFast(),
@@ -49,7 +49,7 @@ pub struct RapidHashMap<V> {
     /// Create a new `RapidHashMap` with a custom `SeedableState`.
     pub static fn withHasher(state: SeedableState): RapidHashMap<V> {
         return RapidHashMap<V> {
-            slots: Vec<MapSlot<V> >.init(),
+            slots: CpVec<MapSlot<V> >.new(),
             count: 0,
             tombstones: 0,
             hasher_state: state,
@@ -85,7 +85,7 @@ pub struct RapidHashMap<V> {
 
     fn growTo(*_, new_cap: usize) {
         const cap = if (new_cap < 16) @as(usize, 16) else new_cap;
-        let new_slots = Vec<MapSlot<V> >.init();
+        let new_slots = CpVec<MapSlot<V> >.new();
         let i: usize = 0;
         while (i < cap) {
             new_slots.push(MapSlot<V> {
@@ -263,14 +263,14 @@ pub struct RapidHashSet {
 
 /// Fast Rapidhash-backed integer-keyed map mirroring `RapidHashMap<u64, V>` + `HashMapExt`.
 pub struct RapidHashMapU64<V> {
-    pub slots: Vec<U64MapSlot<V> > = Vec<U64MapSlot<V> >.init();
+    pub slots: CpVec<U64MapSlot<V> > = CpVec<U64MapSlot<V> >.new();
     pub count: usize = 0;
     pub tombstones: usize = 0;
     pub hasher_state: SeedableState = SeedableState.fixedFast();
 
     pub static fn init(): RapidHashMapU64<V> {
         return RapidHashMapU64<V> {
-            slots: Vec<U64MapSlot<V> >.init(),
+            slots: CpVec<U64MapSlot<V> >.new(),
             count: 0,
             tombstones: 0,
             hasher_state: SeedableState.fixedFast(),
@@ -279,7 +279,7 @@ pub struct RapidHashMapU64<V> {
 
     pub static fn withHasher(state: SeedableState): RapidHashMapU64<V> {
         return RapidHashMapU64<V> {
-            slots: Vec<U64MapSlot<V> >.init(),
+            slots: CpVec<U64MapSlot<V> >.new(),
             count: 0,
             tombstones: 0,
             hasher_state: state,
@@ -287,7 +287,7 @@ pub struct RapidHashMapU64<V> {
     }
 
     pub static fn withCapacity(cap: usize): RapidHashMapU64<V> {
-        let m = RapidHashMapU64<V>.init();
+        let m = RapidHashMapU64<V>.new();
         if (cap > 0) {
             m.growTo(nextPowerOfTwo(cap * 2));
         }
@@ -314,7 +314,7 @@ pub struct RapidHashMapU64<V> {
 
     fn growTo(*_, new_cap: usize) {
         const cap = if (new_cap < 16) @as(usize, 16) else new_cap;
-        let new_slots = Vec<U64MapSlot<V> >.init();
+        let new_slots = CpVec<U64MapSlot<V> >.new();
         let i: usize = 0;
         while (i < cap) {
             new_slots.push(U64MapSlot<V> {
@@ -449,7 +449,7 @@ pub struct RapidHashSetU64 {
     pub inner: RapidHashMapU64<u8>;
 
     pub static fn init(): RapidHashSetU64 {
-        return RapidHashSetU64 { inner: RapidHashMapU64<u8>.init() };
+        return RapidHashSetU64 { inner: RapidHashMapU64<u8>.new() };
     }
 
     pub static fn withCapacity(cap: usize): RapidHashSetU64 {

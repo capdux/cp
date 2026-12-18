@@ -112,7 +112,7 @@ pub fn NetlinkFramed(comptime I: type, comptime S: type): type {
         pub fn pollNext(*_): PollNext {
             while (true) {
                 const decoded = Codec.decode(_.allocator, &_.reader, &_.stats) catch {
-                    return .{ .closed = {} };
+                    return .closed;
                 };
                 if (msg := decoded) {
                     return .{ .ready = .{ .message = msg, .addr = _.in_addr } };
@@ -120,26 +120,26 @@ pub fn NetlinkFramed(comptime I: type, comptime S: type): type {
 
                 _.reader.clear();
                 _.reader.reserve(INITIAL_READER_CAPACITY) catch {
-                    return .{ .closed = {} };
+                    return .closed;
                 };
 
                 switch (_.socket.pollRecvFrom(&_.reader.storage, _.allocator)) {
                     .ready => |addr| {
                         _.in_addr = addr;
                     },
-                    .pending => return .{ .pending = {} },
+                    .pending => return .pending,
                     .overrun => {
                         let hdr = NetlinkHeader.default();
                         hdr.length = @intCast(NETLINK_HEADER_LEN);
                         hdr.message_type = NLMSG_OVERRUN;
                         const empty = _.allocator.alloc(u8, 0) catch {
-                            return .{ .closed = {} };
+                            return .closed;
                         };
                         const msg = Msg.init(hdr, .{ .overrun = empty });
                         return .{ .ready = .{ .message = msg, .addr = SocketAddr.kernelUnicast() } };
                     },
-                    .closed => return .{ .closed = {} },
-                    .err => return .{ .closed = {} },
+                    .closed => return .closed,
+                    .err => return .closed,
                 }
             }
         }
@@ -149,7 +149,7 @@ pub fn NetlinkFramed(comptime I: type, comptime S: type): type {
             if (!_.flushed) {
                 return _.pollFlush();
             }
-            return .{ .ready = {} };
+            return .ready;
         }
 
         /// Encode a message into the outgoing datagram buffer targeting `addr`.
@@ -162,7 +162,7 @@ pub fn NetlinkFramed(comptime I: type, comptime S: type): type {
         /// Flush the encoded outgoing datagram buffer to the underlying socket.
         pub fn pollFlush(*_): PollFlushResult {
             if (_.flushed) {
-                return .{ .ready = {} };
+                return .ready;
             }
             const data = _.writer.asSlice();
             switch (_.socket.pollSendTo(data, _.out_addr)) {
@@ -173,13 +173,13 @@ pub fn NetlinkFramed(comptime I: type, comptime S: type): type {
                     if (!wrote_all) {
                         return .{ .err = 5 }; // EIO
                     }
-                    return .{ .ready = {} };
+                    return .ready;
                 },
-                .pending => return .{ .pending = {} },
+                .pending => return .pending,
                 .closed => {
                     _.writer.clear();
                     _.flushed = true;
-                    return .{ .closed = {} };
+                    return .closed;
                 },
                 .err => |code| {
                     _.writer.clear();

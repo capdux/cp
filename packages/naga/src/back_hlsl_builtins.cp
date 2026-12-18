@@ -135,7 +135,7 @@ pub fn hlslBuiltInSemantic(bi: BuiltIn) -> string? {
     return switch (bi) {
         .Position => "SV_Position",
         .ViewIndex => "SV_ViewID",
-        .ClipDistance => "SV_ClipDistance",
+        .ClipDistances => "SV_ClipDistance",
         .CullDistance => "SV_CullDistance",
         .InstanceIndex => "SV_InstanceID",
         .VertexIndex => "SV_VertexID",
@@ -375,7 +375,7 @@ pub fn formatHlslRegisterBinding(
     reg_index: u32,
     space_index: u32,
 ) -> []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.appendSlice(allocator, "register(");
     try out.append(allocator, reg_kind);

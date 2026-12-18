@@ -12,7 +12,7 @@ pub struct AbortSignal {
     pub onabort: AbortListener? = null,
     pub onabort_ctx: usize = 0,
     pub timeout_ms: u64? = null,
-    listeners: std.ArrayListUnmanaged(AbortListenerEntry) = .{},
+    listeners: std.ArrayListUnmanaged(AbortListenerEntry) = .empty,
 
     pub static fn init(): AbortSignal { return AbortSignal {}; }
     pub fn deinit(*_, alloc: std.mem.Allocator) { _.listeners.deinit(alloc); }

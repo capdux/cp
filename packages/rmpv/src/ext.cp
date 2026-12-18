@@ -361,7 +361,7 @@ pub fn fromValue(comptime T: type, val: Value): ExtError!T {
             return try fromValue(opt_info.child, val);
         },
         .pointer => |ptr_info| {
-            if (ptr_info.size == .slice && ptr_info.child == u8 && ptr_info.is_const) {
+            if (ptr_info.size == .slice && ptr_info.child == u8) {
                 return val.asStr() ?? return ExtError.TypeMismatch;
             }
             return ExtError.TypeMismatch;

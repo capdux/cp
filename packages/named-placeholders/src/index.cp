@@ -46,9 +46,9 @@ fn findNextParam(query: []const u8, start_pos: usize): ParamMatch? {
 }
 
 pub fn parse(alloc: std.mem.Allocator, query: []const u8): !ParseResult {
-    let parts: std.ArrayListUnmanaged([]const u8) = .{};
+    let parts: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer parts.deinit(alloc);
-    let tokens: std.ArrayListUnmanaged([]const u8) = .{};
+    let tokens: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer { for (i of 0..tokens.items.len) alloc.free(tokens.items[i]); tokens.deinit(alloc); }
 
     let curpos: usize = 0;
@@ -98,7 +98,7 @@ fn noTrailingColon(s: []const u8): []const u8 {
 }
 fn joinTree(alloc: std.mem.Allocator, parsed: ParseResult, placeholder: []const u8): ![]const u8 {
     if (parsed.tokens.len == 0) return try alloc.dupe(u8, parsed.parts[0]);
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
     try buf.appendSlice(alloc, noTrailingColon(parsed.parts[0]));
     for (i of 1..parsed.parts.len) {
@@ -146,7 +146,7 @@ pub struct Compiler {
         };
     }
 
-    pub fn deinit() {
+    pub fn deinit(*_) {
         let it = _.cache.iterator();
         while (entry := it.next()) {
             _.alloc.free(entry.key_ptr.*);
@@ -156,7 +156,7 @@ pub struct Compiler {
         }
         _.cache.deinit(_.alloc);
     }
-    pub fn compile(alloc: std.mem.Allocator, query: []const u8, params: ([]const Param)?): !CompileResult {
+    pub fn compile(*_, alloc: std.mem.Allocator, query: []const u8, params: ([]const Param)?): !CompileResult {
         if (_.enable_cache) {
             if (cached := _.cache.get(query)) return try toArrayParams(alloc, cached.sql, cached.tokens, params);
         }
@@ -183,9 +183,9 @@ pub fn toNumbered(alloc: std.mem.Allocator, query: []const u8, params: []const P
     }
     let p_indexes: std.StringHashMapUnmanaged(usize) = .{};
     defer p_indexes.deinit(alloc);
-    let var_names: std.ArrayListUnmanaged([]const u8) = .{};
+    let var_names: std.ArrayListUnmanaged([]const u8) = .empty;
     defer var_names.deinit(alloc);
-    let qs: std.ArrayListUnmanaged(u8) = .{};
+    let qs: std.ArrayListUnmanaged(u8) = .empty;
     errdefer qs.deinit(alloc);
     for (i of 0..parsed.parts.len) {
         try qs.appendSlice(alloc, parsed.parts[i]);

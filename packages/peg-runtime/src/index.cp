@@ -20,11 +20,11 @@ pub fn RuleResult(comptime T: type): type {
         }
 
         pub static fn fail(): @This() {
-            return .{ .failed = {} };
+            return .{ .failed = @as(void, undefined) };
         }
 
         pub fn isMatched(): bool {
-            return switch (_.*) {
+            return switch (_) {
                 .matched => true,
                 .failed => false,
             };
@@ -64,10 +64,10 @@ pub struct LineCol {
 
 /// A sorted, deduplicated set of literals or rule names that failed to match.
 pub struct ExpectedSet {
-    pub items: std.ArrayListUnmanaged([]const u8) = .{};
+    pub items: std.ArrayListUnmanaged([]const u8) = .empty;
 
     pub static fn init(): ExpectedSet {
-        return ExpectedSet { items: .{} };
+        return ExpectedSet { items: .empty };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -136,7 +136,7 @@ pub struct ExpectedSet {
         if (_.items.items.len == 1) {
             return try allocator.dupe(u8, _.items.items[0]);
         }
-        let buf: std.ArrayListUnmanaged(u8) = .{};
+        let buf: std.ArrayListUnmanaged(u8) = .empty;
         errdefer buf.deinit(allocator);
         try buf.appendSlice(allocator, "one of ");
         try buf.appendSlice(allocator, _.items.items[0]);
@@ -298,7 +298,7 @@ pub struct StrInput {
     pub fn parseStringLiteral(pos: usize, literal: []const u8): RuleResult(void) {
         const l = literal.len;
         if (_.data.len >= pos + l and std.mem.eql(u8, _.data[pos..pos + l], literal)) {
-            return RuleResult(void).ok(pos + l, {});
+            return RuleResult(void).ok(pos + l, @as(void, undefined));
         }
         return RuleResult(void).fail();
     }
@@ -339,7 +339,7 @@ pub struct ByteSliceInput {
     pub fn parseStringLiteral(pos: usize, literal: []const u8): RuleResult(void) {
         const l = literal.len;
         if (_.data.len >= pos + l and std.mem.eql(u8, _.data[pos..pos + l], literal)) {
-            return RuleResult(void).ok(pos + l, {});
+            return RuleResult(void).ok(pos + l, @as(void, undefined));
         }
         return RuleResult(void).fail();
     }

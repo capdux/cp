@@ -247,9 +247,9 @@ fn baseParse(
         if (cur < attrs_end) {
             if (std.ascii.isWhitespace(data[cur])) {
                 raw_attrs_sep = data[cur];
-                raw_attrs = std.mem.trimRight(u8, data[(cur + 1)..attrs_end], " \t\r\n");
+                raw_attrs = std.mem.trimEnd(u8, data[(cur + 1)..attrs_end], " \t\r\n");
             } else {
-                raw_attrs = std.mem.trimRight(u8, data[cur..attrs_end], " \t\r\n");
+                raw_attrs = std.mem.trimEnd(u8, data[cur..attrs_end], " \t\r\n");
             }
         }
 
@@ -354,7 +354,7 @@ pub fn parse(allocator: std.mem.Allocator, data: []const u8, options: ParseOptio
     errdefer arena.deinit();
     const a = arena.allocator();
 
-    let stack: std.ArrayListUnmanaged(*Node) = .{};
+    let stack: std.ArrayListUnmanaged(*Node) = .empty;
     const root = try baseParse(a, data, options, &stack);
 
     while (stack.items.len > 1) {
@@ -383,7 +383,7 @@ pub fn valid(allocator: std.mem.Allocator, data: []const u8, options: ParseOptio
     defer arena.deinit();
     const a = arena.allocator();
 
-    let stack: std.ArrayListUnmanaged(*Node) = .{};
+    let stack: std.ArrayListUnmanaged(*Node) = .empty;
     * = try baseParse(a, data, options, &stack);
     return stack.items.len == 1;
 }

@@ -1,7 +1,7 @@
 // packages/onig/src/pattern.cp — std::str::pattern::Searcher adapter, CaptureNamesIter, UserPropertyRegistry, and regex escaping
 // Ported 1:1 from crates.io/onig@6.5.3 (src/pattern.rs, src/names.rs, src/utils.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { Region, RegionPos } from "./region.cp";
 import { Regex } from "./regex.cp";
 import { CaptureNameEntry } from "./engine.cp";
@@ -52,7 +52,7 @@ pub struct SearchStep {
 /// (mirrors `onig::pattern::RegexSearcher` in `src/pattern.rs`).
 pub struct RegexSearcher {
     pub haystack: string;
-    pub matches: Vec<RegionPos>;
+    pub matches: CpVec<RegionPos>;
     pub match_idx: usize;
     pub cursor: usize;
     pub finished: bool;
@@ -158,10 +158,10 @@ pub struct CaptureNamesIter {
 
 /// Registry for user-defined Unicode character properties (mirrors `define_user_property` in `src/utils.rs`).
 pub struct UserPropertyRegistry {
-    pub props: Vec<UserProperty>;
+    pub props: CpVec<UserProperty>;
 
     pub static fn new(): UserPropertyRegistry {
-        return UserPropertyRegistry { props: Vec<UserProperty>.new() };
+        return UserPropertyRegistry { props: CpVec<UserProperty>.new() };
     }
 
     pub fn deinit(*_) {
@@ -210,8 +210,8 @@ pub fn isRegexMetaChar(b: u8): bool {
 }
 
 /// Escapes all regex metacharacters in `literal` so it matches verbatim in Oniguruma syntax.
-pub fn escapeRegexLiteral(literal: string): Vec<u8> {
-    let out = Vec<u8>.withCapacity(literal.len);
+pub fn escapeRegexLiteral(literal: string): CpVec<u8> {
+    let out = CpVec<u8>.withCapacity(literal.len);
     let i: usize = 0;
     while (i < literal.len) {
         const b = literal[i];
@@ -226,10 +226,10 @@ pub fn escapeRegexLiteral(literal: string): Vec<u8> {
 
 /// Multi-pattern regex set supporting matching a haystack against multiple compiled `Regex` patterns.
 pub struct RegexSet {
-    pub patterns: Vec<Regex>;
+    pub patterns: CpVec<Regex>;
 
     pub static fn new(): RegexSet {
-        return RegexSet { patterns: Vec<Regex>.new() };
+        return RegexSet { patterns: CpVec<Regex>.new() };
     }
 
     pub fn deinit(*_) {
@@ -269,8 +269,8 @@ pub struct RegexSet {
     }
 
     /// Returns the indices of all patterns in the set that match `text`.
-    pub fn matchingIndices(text: string): Vec<usize> {
-        let out = Vec<usize>.new();
+    pub fn matchingIndices(text: string): CpVec<usize> {
+        let out = CpVec<usize>.new();
         let i: usize = 0;
         while (i < _.patterns.len) {
             if (re := _.patterns.get(i)) {

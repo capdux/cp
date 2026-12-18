@@ -189,7 +189,7 @@ pub fn parseNewFamilyResponse(allocator: std.mem.Allocator, payload: []const u8)
     const hdrsize = (try genl.attrs.getU32(CtrlAttr.HDRSIZE)) orelse 0;
     const maxattr = (try genl.attrs.getU32(CtrlAttr.MAXATTR)) orelse 0;
 
-    let mcast_groups: std.ArrayListUnmanaged(GenlMcastGroup) = .{};
+    let mcast_groups: std.ArrayListUnmanaged(GenlMcastGroup) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < mcast_groups.items.len) {

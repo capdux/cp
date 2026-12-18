@@ -55,12 +55,12 @@ pub struct PrettyError {
     use_colors: bool = true,
     max_items: usize = 50,
     style: PrettyStyle,
-    packages_to_skip: std.ArrayListUnmanaged([]const u8) = .{},
-    paths_to_skip: std.ArrayListUnmanaged([]const u8) = .{},
-    aliases: std.ArrayListUnmanaged(AliasRule) = .{},
-    skip_callbacks: std.ArrayListUnmanaged(*const fn (*const TraceItem, usize) bool) = .{},
-    filter_callbacks: std.ArrayListUnmanaged(*const fn (std.mem.Allocator, *TraceItem, usize) void) = .{},
-    parsed_error_filters: std.ArrayListUnmanaged(*const fn (*ParsedError) void) = .{},
+    packages_to_skip: std.ArrayListUnmanaged([]const u8) = .empty,
+    paths_to_skip: std.ArrayListUnmanaged([]const u8) = .empty,
+    aliases: std.ArrayListUnmanaged(AliasRule) = .empty,
+    skip_callbacks: std.ArrayListUnmanaged(*const fn (*const TraceItem, usize) bool) = .empty,
+    filter_callbacks: std.ArrayListUnmanaged(*const fn (std.mem.Allocator, *TraceItem, usize) void) = .empty,
+    parsed_error_filters: std.ArrayListUnmanaged(*const fn (*ParsedError) void) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator): PrettyError {
         return PrettyError {
@@ -284,7 +284,7 @@ pub struct PrettyError {
             cb(pe);
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(_.alloc);
 
         // Header line: [margin] [wrapper ] [kind][: ] [message]

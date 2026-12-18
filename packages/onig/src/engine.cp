@@ -3,7 +3,7 @@
 // quantifiers (*,+,?,{m,n}, non-greedy *?,+?,??), alternation (|), groups ((...), (?:...), (?<name>...), (?P<name>...)),
 // anchors (^,$), case-insensitive matching, and exact capture group regions.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     RegexOptions,
     SearchOptions,
@@ -53,14 +53,14 @@ pub struct ByteRange {
 /// Compiled `[...]` or `[^...]` character class.
 pub struct CompiledCharClass {
     pub negated: bool;
-    pub ranges: Vec<ByteRange>;
+    pub ranges: CpVec<ByteRange>;
     /// Optional shorthand flags inside class (bit 0=\d, 1=\w, 2=\s).
     pub shorthand_mask: u8;
 
     pub static fn new(negated: bool): CompiledCharClass {
         return CompiledCharClass {
             negated: negated,
-            ranges: Vec<ByteRange>.new(),
+            ranges: CpVec<ByteRange>.new(),
             shorthand_mask: 0,
         };
     }
@@ -111,20 +111,20 @@ pub struct CompiledProgram {
     pub pattern: string;
     pub options: RegexOptions;
     pub syntax: Syntax;
-    pub code: Vec<Inst>;
-    pub classes: Vec<CompiledCharClass>;
+    pub code: CpVec<Inst>;
+    pub classes: CpVec<CompiledCharClass>;
     pub capture_count: usize; // includes group 0
-    pub named_groups: Vec<CaptureNameEntry>;
+    pub named_groups: CpVec<CaptureNameEntry>;
 
     pub static fn empty(pattern: string, options: RegexOptions, syntax: Syntax): CompiledProgram {
         return CompiledProgram {
             pattern: pattern,
             options: options,
             syntax: syntax,
-            code: Vec<Inst>.new(),
-            classes: Vec<CompiledCharClass>.new(),
+            code: CpVec<Inst>.new(),
+            classes: CpVec<CompiledCharClass>.new(),
             capture_count: 1,
-            named_groups: Vec<CaptureNameEntry>.new(),
+            named_groups: CpVec<CaptureNameEntry>.new(),
         };
     }
 
@@ -322,11 +322,11 @@ struct Compiler {
                 const t2 = if (lazy) { atom_start } else { atom_end + 1 };
                 * = _.emit(OpCode.Split, 0, t1, t2);
             } else { // '*'
-                const jmp_pc = _.emit(OpCode.Jump, 0, atom_start, 0);
-                const after_loop = jmp_pc + 1;
-                const t1 = if (lazy) { after_loop + 1 } else { atom_start + 1 };
-                const t2 = if (lazy) { atom_start + 1 } else { after_loop + 1 };
+                const after_loop = atom_end + 2;
+                const t1 = if (lazy) { after_loop } else { atom_start + 1 };
+                const t2 = if (lazy) { atom_start + 1 } else { after_loop };
                 _.insertSplitAt(atom_start, t1, t2);
+                * = _.emit(OpCode.Jump, 0, atom_start, 0);
             }
         } else if (q == 123) { // '{m,n}'
             _.parseIntervalQuantifier(atom_start, atom_end);
@@ -376,7 +376,7 @@ struct Compiler {
         }
 
         // Snapshot atom bytecode [atom_start..atom_end]
-        let atom_copy = Vec<Inst>.new();
+        let atom_copy = CpVec<Inst>.new();
         defer atom_copy.deinit();
         let k = atom_start;
         while (k < atom_end) {
@@ -424,7 +424,7 @@ struct Compiler {
         }
     }
 
-    fn emitCopiedAtom(*_, atom: Vec<Inst>) {
+    fn emitCopiedAtom(*_, atom: CpVec<Inst>) {
         const base = _.prog.code.len;
         let i: usize = 0;
         while (i < atom.len) {
@@ -666,7 +666,7 @@ pub fn vmMatchAt(
     region: *Region,
 ): bool {
     const num_slots = prog.capture_count * 2;
-    let slots = Vec<i64>.withCapacity(num_slots);
+    let slots = CpVec<i64>.withCapacity(num_slots);
     defer slots.deinit();
     let si: usize = 0;
     while (si < num_slots) {
@@ -674,7 +674,7 @@ pub fn vmMatchAt(
         si += 1;
     }
 
-    let stack = Vec<VmFrame>.withCapacity(64);
+    let stack = CpVec<VmFrame>.withCapacity(64);
     defer stack.deinit();
     stack.push(VmFrame { pc: 0, sp: start_pos, saved_slot: 0, saved_prev: REGION_NOTPOS, is_restore: false });
 

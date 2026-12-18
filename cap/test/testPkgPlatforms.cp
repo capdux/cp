@@ -19,58 +19,58 @@ import {
 } from "platforms";
 
 test("platforms: lookup known Tier 1/2/3 targets and verify no duplicate triples", () => {
-    try expect.eq(ALL.len, @as(usize, 346));
+    expect(ALL.len).toBe(@as(usize, 346));
 
     const linux = find("x86_64-unknown-linux-gnu") ?? return error.NotFound;
-    try expect.eq(linux.target_arch, Arch.X86_64);
-    try expect.eq(linux.target_os, Os.Linux);
-    try expect.eq(linux.target_env, Env.Gnu);
-    try expect.eq(linux.target_endian, Endian.Little);
-    try expect.eq(linux.target_pointer_width, PointerWidth.U64);
-    try expect.eq(linux.tier, Tier.One);
+    expect(linux.target_arch).toBe(Arch.X86_64);
+    expect(linux.target_os).toBe(Os.Linux);
+    expect(linux.target_env).toBe(Env.Gnu);
+    expect(linux.target_endian).toBe(Endian.Little);
+    expect(linux.target_pointer_width).toBe(PointerWidth.U64);
+    expect(linux.tier).toBe(Tier.One);
 
     const mac = find("aarch64-apple-darwin") ?? return error.NotFound;
-    try expect.eq(mac.target_arch, Arch.AArch64);
-    try expect.eq(mac.target_os, Os.MacOS);
-    try expect.eq(mac.target_env, Env.None);
-    try expect.eq(mac.tier, Tier.One);
+    expect(mac.target_arch).toBe(Arch.AArch64);
+    expect(mac.target_os).toBe(Os.MacOS);
+    expect(mac.target_env).toBe(Env.None);
+    expect(mac.tier).toBe(Tier.One);
 
     const wasm = find("wasm32-unknown-unknown") ?? return error.NotFound;
-    try expect.eq(wasm.target_arch, Arch.Wasm32);
-    try expect.eq(wasm.target_pointer_width, PointerWidth.U32);
-    try expect.eq(wasm.tier, Tier.Two);
+    expect(wasm.target_arch).toBe(Arch.Wasm32);
+    expect(wasm.target_pointer_width).toBe(PointerWidth.U32);
+    expect(wasm.tier).toBe(Tier.Two);
 
-    try expect.eq(find("not-a-real-target-triple"), @as(Platform?, null));
+    expect(find("not-a-real-target-triple") == null).toBe(true);
 
-    try expect.eq(countByTier(Tier.One) > 0, true);
-    try expect.eq(countByArch(Arch.X86_64) > 10, true);
-    try expect.eq(countByOs(Os.Linux) > 20, true);
+    expect(countByTier(Tier.One) > 0).toBe(true);
+    expect(countByArch(Arch.X86_64) > 10).toBe(true);
+    expect(countByOs(Os.Linux) > 20).toBe(true);
 });
 
 test("platforms: Arch, Os, Env, Endian, PointerWidth, Tier string & numeric roundtrips", () => {
-    try expect.strEq(Arch.AArch64.asStr(), "aarch64");
-    try expect.eq(try Arch.fromStr("riscv64"), Arch.Riscv64);
-    try expect.error(PlatformError.InvalidValue, Arch.fromStr("unknown_arch"));
+    expect(std.mem.eql(u8, Arch.AArch64.asStr(), "aarch64")).toBe(true);
+    expect(try Arch.fromStr("riscv64")).toBe(Arch.Riscv64);
+    expect(Arch.fromStr("unknown_arch") == PlatformError.InvalidValue).toBe(true);
 
-    try expect.strEq(Os.MacOS.asStr(), "macos");
-    try expect.eq(try Os.fromStr("linux"), Os.Linux);
-    try expect.eq(try Os.fromStr("windows"), Os.Windows);
+    expect(std.mem.eql(u8, Os.MacOS.asStr(), "macos")).toBe(true);
+    expect(try Os.fromStr("linux")).toBe(Os.Linux);
+    expect(try Os.fromStr("windows")).toBe(Os.Windows);
 
-    try expect.strEq(Env.Musl.asStr(), "musl");
-    try expect.eq(try Env.fromStr(""), Env.None);
-    try expect.eq(try Env.fromStr("msvc"), Env.Msvc);
+    expect(std.mem.eql(u8, Env.Musl.asStr(), "musl")).toBe(true);
+    expect(try Env.fromStr("")).toBe(Env.None);
+    expect(try Env.fromStr("msvc")).toBe(Env.Msvc);
 
-    try expect.strEq(Endian.Little.asStr(), "little");
-    try expect.eq(try Endian.fromStr("big"), Endian.Big);
+    expect(std.mem.eql(u8, Endian.Little.asStr(), "little")).toBe(true);
+    expect(try Endian.fromStr("big")).toBe(Endian.Big);
 
-    try expect.eq(PointerWidth.U64.toU8(), @as(u8, 64));
-    try expect.eq(try PointerWidth.fromU8(32), PointerWidth.U32);
-    try expect.eq(try PointerWidth.fromStr("16"), PointerWidth.U16);
+    expect(PointerWidth.U64.toU8()).toBe(@as(u8, 64));
+    expect(try PointerWidth.fromU8(32)).toBe(PointerWidth.U32);
+    expect(try PointerWidth.fromStr("16")).toBe(PointerWidth.U16);
 
-    try expect.eq(Tier.One.toUsize(), @as(usize, 1));
-    try expect.strEq(Tier.Two.asStr(), "tier2");
-    try expect.eq(try Tier.fromUsize(3), Tier.Three);
-    try expect.eq(try Tier.fromStr("tier1"), Tier.One);
+    expect(Tier.One.toUsize()).toBe(@as(usize, 1));
+    expect(std.mem.eql(u8, Tier.Two.asStr(), "tier2")).toBe(true);
+    expect(try Tier.fromUsize(3)).toBe(Tier.Three);
+    expect(try Tier.fromStr("tier1")).toBe(Tier.One);
 });
 
 test("platforms: PlatformReq glob matching (exact, prefix, suffix, contains, universal)", () => {
@@ -79,40 +79,40 @@ test("platforms: PlatformReq glob matching (exact, prefix, suffix, contains, uni
     let it1 = exact.matchingPlatforms();
     let count1: usize = 0;
     while (p := it1.next()) {
-        try expect.strEq(p.target_triple, "x86_64-unknown-linux-gnu");
+        expect(std.mem.eql(u8, p.target_triple, "x86_64-unknown-linux-gnu")).toBe(true);
         count1 += 1;
     }
-    try expect.eq(count1, @as(usize, 1));
+    expect(count1).toBe(@as(usize, 1));
 
     // Prefix glob
     const prefix = try PlatformReq.fromStr("wasm32-*");
     let it2 = prefix.matchingPlatforms();
     let count2: usize = 0;
     while (p := it2.next()) {
-        try expect.eq(std.mem.startsWith(u8, p.target_triple, "wasm32-"), true);
+        expect(std.mem.startsWith(u8, p.target_triple, "wasm32-")).toBe(true);
         count2 += 1;
     }
-    try expect.eq(count2 >= 5, true);
+    expect(count2 >= 5).toBe(true);
 
     // Suffix glob
     const suffix = try PlatformReq.fromStr("*-musl");
     let it3 = suffix.matchingPlatforms();
     let count3: usize = 0;
     while (p := it3.next()) {
-        try expect.eq(std.mem.endsWith(u8, p.target_triple, "-musl"), true);
+        expect(std.mem.endsWith(u8, p.target_triple, "-musl")).toBe(true);
         count3 += 1;
     }
-    try expect.eq(count3 >= 5, true);
+    expect(count3 >= 5).toBe(true);
 
     // Contains glob
     const contains = try PlatformReq.fromStr("*windows*");
     let it4 = contains.matchingPlatforms();
     let count4: usize = 0;
     while (p := it4.next()) {
-        try expect.eq(std.mem.indexOf(u8, p.target_triple, "windows") != null, true);
+        expect(std.mem.indexOf(u8, p.target_triple, "windows") != null).toBe(true);
         count4 += 1;
     }
-    try expect.eq(count4 >= 5, true);
+    expect(count4 >= 5).toBe(true);
 
     // Universal glob
     const all_req = try PlatformReq.fromStr("*");
@@ -122,9 +122,9 @@ test("platforms: PlatformReq glob matching (exact, prefix, suffix, contains, uni
         * = p;
         count5 += 1;
     }
-    try expect.eq(count5, ALL.len);
+    expect(count5).toBe(ALL.len);
 
     // Invalid requirements
-    try expect.error(PlatformError.InvalidPlatformReq, PlatformReq.fromStr(""));
-    try expect.error(PlatformError.InvalidPlatformReq, PlatformReq.fromStr("no-such-platform-*"));
+    expect(PlatformReq.fromStr("") == PlatformError.InvalidPlatformReq).toBe(true);
+    expect(PlatformReq.fromStr("no-such-platform-*") == PlatformError.InvalidPlatformReq).toBe(true);
 });

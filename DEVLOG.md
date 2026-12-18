@@ -191,3 +191,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证 CapSurf Browser-Use 导航/AX 树压缩与隐藏注入剔除、抗 SSRF 与敏感表单 HITL 2-of-2 审批、以及 `"BRK1"`/`"AVT1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并将 `@cap/agent-browser-kit` 纳入 `scripts/verify_ecosystem_integrity.py`（32/32）与中英文架构总览（115,152 行）。
 - **验证**：`cap test -m cap/test/testCapSurfBrowserUseE2E.cp` **3/3 PASS**（2,266ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 77b) — `testPkg[N-R]*` 236 套生态包集成测试 236/236 (100% PASS) 收官（`A-R` 累计 1,018/1,018）
+
+- **思路**：对 `cap/test/testPkg[N-R]*.cp`（236 文件，基线 162/236 = 68.6%）开展批量聚类修复，根治 `lib/pkg/patchApply.cp` 多 hunk 偏移、`p521` RFC 9380 SSWU 数学公式、`onig` `*` 量词跳转、`r2d2` `Pool.deinit()` UAF 段错误与 `Rolldown`/`Rspack` `TasksMax=128` 线程池限流，并完成 3 个 Rust 迁移包至 `CpVec` 与 Zig 0.17 `std.Io`/`ObjectMap`/`union(enum)` 深度适配。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[N-R]*.cp` 联合验收 **236/236 PASS**（`337.4s`，0 Failed），188 文件已精准提交推送（`testPkg[A-R]*` 累计 **1,018/1,018 全绿**，仅剩最后 `S-Z` 330 套冲刺大满贯）。

@@ -31,9 +31,9 @@ pub const Combinator = enum {
 pub struct SimpleSelector {
     pub tag: ([]const u8)? = null,
     pub id: ([]const u8)? = null,
-    pub classes: std.ArrayListUnmanaged([]const u8) = .{},
-    pub attrs: std.ArrayListUnmanaged(AttrFilter) = .{},
-    pub pseudos: std.ArrayListUnmanaged([]const u8) = .{},
+    pub classes: std.ArrayListUnmanaged([]const u8) = .empty,
+    pub attrs: std.ArrayListUnmanaged(AttrFilter) = .empty,
+    pub pseudos: std.ArrayListUnmanaged([]const u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.classes.deinit(alloc);
@@ -132,7 +132,7 @@ fn isDelim(c: u8): bool {
 }
 
 fn parseComplex(alloc: std.mem.Allocator, raw: []const u8): !std.ArrayListUnmanaged(ComplexSelectorPart) {
-    let parts: std.ArrayListUnmanaged(ComplexSelectorPart) = .{};
+    let parts: std.ArrayListUnmanaged(ComplexSelectorPart) = .empty;
     errdefer {
         for (i of 0..parts.items.len) parts.items[i].simple.deinit(alloc);
         parts.deinit(alloc);
@@ -309,7 +309,7 @@ fn matchPartsAt(alloc: std.mem.Allocator, node: *const Node, parts: []const Comp
 
 /// Split selector list on top-level commas (ignoring commas inside `[...]` or `(...)`).
 fn splitSelectorList(alloc: std.mem.Allocator, selector: []const u8): !std.ArrayListUnmanaged([]const u8) {
-    let list: std.ArrayListUnmanaged([]const u8) = .{};
+    let list: std.ArrayListUnmanaged([]const u8) = .empty;
     let start: usize = 0;
     let b_depth: usize = 0;
     let p_depth: usize = 0;
@@ -373,7 +373,7 @@ pub fn querySelector(alloc: std.mem.Allocator, root: *Node, selector: []const u8
 
 /// Find all descendant elements of `root` matching CSS `selector` in document order.
 pub fn querySelectorAll(alloc: std.mem.Allocator, root: *Node, selector: []const u8): ![]*Node {
-    let out: std.ArrayListUnmanaged(*Node) = .{};
+    let out: std.ArrayListUnmanaged(*Node) = .empty;
     errdefer out.deinit(alloc);
     try collectQueryAll(alloc, root, selector, &out);
     return try out.toOwnedSlice(alloc);

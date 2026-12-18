@@ -166,12 +166,12 @@ pub struct GlyphVariationData {
         touchedScratch: *[]bool,
     ): void! {
         const n = origPoints.len;
-        if (outDeltas.*.len < n || iupScratch.*.len < n || touchedScratch.*.len < n) {
+        if (outDeltas.len < n || iupScratch.len < n || touchedScratch.len < n) {
             return ReadError.MalformedData;
         }
         let i: usize = 0;
         while (i < n) {
-            outDeltas.*[i] = PointI32.new(0, 0);
+            outDeltas[i] = PointI32.new(0, 0);
             i += 1;
         }
 
@@ -187,37 +187,37 @@ pub struct GlyphVariationData {
                     const idx: usize = @as(usize, d.position);
                     if (idx < n) {
                         const scaled = d.applyScalar(scalar);
-                        outDeltas.*[idx].x = outDeltas.*[idx].x +% scaled.x;
-                        outDeltas.*[idx].y = outDeltas.*[idx].y +% scaled.y;
+                        outDeltas[idx].x = outDeltas[idx].x +% scaled.x;
+                        outDeltas[idx].y = outDeltas[idx].y +% scaled.y;
                     }
                 }
             } else {
                 // Sparse tuple: collect explicit deltas, run IUP per contour, then accumulate.
                 i = 0;
                 while (i < n) {
-                    iupScratch.*[i] = PointI32.new(0, 0);
-                    touchedScratch.*[i] = false;
+                    iupScratch[i] = PointI32.new(0, 0);
+                    touchedScratch[i] = false;
                     i += 1;
                 }
                 let deltaIter = tuple.deltas(true);
                 while (d := deltaIter.next()) {
                     const idx: usize = @as(usize, d.position);
                     if (idx < n) {
-                        iupScratch.*[idx] = d.applyScalar(scalar);
-                        touchedScratch.*[idx] = true;
+                        iupScratch[idx] = d.applyScalar(scalar);
+                        touchedScratch[idx] = true;
                     }
                 }
-                let iupSub = iupScratch.*[0..n];
+                let iupSub = iupScratch[0..n];
                 IupInterpolator.interpolateContours(
                     origPoints,
                     contourEnds,
-                    touchedScratch.*[0..n],
-                    &iupSub,
+                    touchedScratch[0..n],
+                    iupSub,
                 );
                 i = 0;
                 while (i < n) {
-                    outDeltas.*[i].x = outDeltas.*[i].x +% iupScratch.*[i].x;
-                    outDeltas.*[i].y = outDeltas.*[i].y +% iupScratch.*[i].y;
+                    outDeltas[i].x = outDeltas[i].x +% iupScratch[i].x;
+                    outDeltas[i].y = outDeltas[i].y +% iupScratch[i].y;
                     i += 1;
                 }
             }
@@ -234,8 +234,8 @@ pub struct GlyphVariationData {
         outDeltas: *[]PointI32,
     ) {
         let i: usize = 0;
-        while (i < outDeltas.*.len) {
-            outDeltas.*[i] = PointI32.new(0, 0);
+        while (i < outDeltas.len) {
+            outDeltas[i] = PointI32.new(0, 0);
             i += 1;
         }
         let iter = _.inner.activeTuplesAt(coords, cachedScalars);
@@ -243,10 +243,10 @@ pub struct GlyphVariationData {
             let deltaIter = active.tuple.deltas(true);
             while (d := deltaIter.next()) {
                 const idx: usize = @as(usize, d.position);
-                if (idx < outDeltas.*.len) {
+                if (idx < outDeltas.len) {
                     const scaled = d.applyScalar(active.scalar);
-                    outDeltas.*[idx].x = outDeltas.*[idx].x +% scaled.x;
-                    outDeltas.*[idx].y = outDeltas.*[idx].y +% scaled.y;
+                    outDeltas[idx].x = outDeltas[idx].x +% scaled.x;
+                    outDeltas[idx].y = outDeltas[idx].y +% scaled.y;
                 }
             }
         }
@@ -361,34 +361,34 @@ pub struct Gvar {
     pub fn computeScalars(coords: []const F2Dot14, out: *[]Fixed): usize {
         const st = _.sharedTuples() catch {
             let k: usize = 0;
-            while (k < out.*.len) {
-                out.*[k] = NOT_COMPUTED;
+            while (k < out.len) {
+                out[k] = NOT_COMPUTED;
                 k += 1;
             }
             return 0;
         };
         const stLen = st.len();
-        const count = if (out.*.len < stLen) out.*.len else stLen;
+        const count = if (out.len < stLen) out.len else stLen;
         let i: usize = 0;
         while (i < count) {
             const t = st.get(i) orelse {
                 let k = i;
-                while (k < out.*.len) {
-                    out.*[k] = NOT_COMPUTED;
+                while (k < out.len) {
+                    out[k] = NOT_COMPUTED;
                     k += 1;
                 }
                 return i;
             };
             if (s := computeScalar(t, null, null, coords)) {
-                out.*[i] = s;
+                out[i] = s;
             } else {
-                out.*[i] = Fixed.ZERO;
+                out[i] = Fixed.ZERO;
             }
             i += 1;
         }
         let k = count;
-        while (k < out.*.len) {
-            out.*[k] = NOT_COMPUTED;
+        while (k < out.len) {
+            out[k] = NOT_COMPUTED;
             k += 1;
         }
         return count;
@@ -439,15 +439,15 @@ pub struct IupInterpolator {
         const abs2 = contourStart + p2Rel;
         const orig1 = origPoints[abs1];
         const orig2 = origPoints[abs2];
-        const d1 = deltas.*[abs1];
-        const d2 = deltas.*[abs2];
+        const d1 = deltas[abs1];
+        const d2 = deltas[abs2];
 
         let cur = (p1Rel + 1) % contourLen;
         while (cur != p2Rel) {
             const absCur = contourStart + cur;
             const origCur = origPoints[absCur];
-            deltas.*[absCur].x = IupInterpolator.interpolateCoord(origCur.x, orig1.x, orig2.x, d1.x, d2.x);
-            deltas.*[absCur].y = IupInterpolator.interpolateCoord(origCur.y, orig1.y, orig2.y, d1.y, d2.y);
+            deltas[absCur].x = IupInterpolator.interpolateCoord(origCur.x, orig1.x, orig2.x, d1.x, d2.x);
+            deltas[absCur].y = IupInterpolator.interpolateCoord(origCur.y, orig1.y, orig2.y, d1.y, d2.y);
             cur = (cur + 1) % contourLen;
         }
     }
@@ -491,11 +491,11 @@ pub struct IupInterpolator {
 
         if (touchedCount == 1) {
             // Only one touched point in the contour: shift all points in the contour by its delta.
-            const shift = deltas.*[contourStart + first];
+            const shift = deltas[contourStart + first];
             let k: usize = 0;
             while (k < contourLen) {
                 if (k != first) {
-                    deltas.*[contourStart + k] = shift;
+                    deltas[contourStart + k] = shift;
                 }
                 k += 1;
             }

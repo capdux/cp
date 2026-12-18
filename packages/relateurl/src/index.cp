@@ -56,7 +56,7 @@ pub struct RelateUrl {
         errdefer arena.deinit();
         const a = arena.allocator();
 
-        const opts = try mergeOptions(a, options_patch, Options {});
+        const opts = mergeOptions(a, options_patch, Options {}) catch return RelateError.OutOfMemory;
         const from_copy: ([]const u8)? = if (f := from_url) try a.dupe(u8, f) else null;
         const parsed_from = try parseFromUrl(a, from_copy, opts, null);
 
@@ -91,9 +91,9 @@ pub struct RelateUrl {
         defer work.deinit();
         const wa = work.allocator();
 
-        const opts = try mergeOptions(wa, options_patch, _.options);
+        const opts = mergeOptions(wa, options_patch, _.options) catch return RelateError.OutOfMemory;
         const eff_from_str = from_url orelse opts.site;
-        const from_obj_opt = try parseFromUrl(wa, eff_from_str, opts, _.from);
+        const from_obj_opt = parseFromUrl(wa, eff_from_str, opts, _.from) catch return RelateError.OutOfMemory;
 
         const from_obj = from_obj_opt orelse return RelateError.FromNotDefined;
         if (from_obj.href.len == 0) {
@@ -103,13 +103,13 @@ pub struct RelateUrl {
             return RelateError.FromNotAbsolute;
         }
 
-        let to_obj = try parseToUrl(wa, to_url, opts);
+        let to_obj = parseToUrl(wa, to_url, opts) catch return RelateError.OutOfMemory;
         if (!to_obj.valid) {
-            return try alloc.dupe(u8, to_obj.href);
+            return alloc.dupe(u8, to_obj.href) catch return RelateError.OutOfMemory;
         }
 
-        try relateUrlObj(wa, from_obj, &to_obj, opts);
-        return try formatUrl(alloc, to_obj, opts);
+        relateUrlObj(wa, from_obj, &to_obj, opts) catch return RelateError.OutOfMemory;
+        return formatUrl(alloc, to_obj, opts) catch return RelateError.OutOfMemory;
     }
 
     /// One-shot static helper matching `RelateUrl.relate(from, to, options)`.
@@ -119,7 +119,7 @@ pub struct RelateUrl {
         to_url: []const u8,
         options_patch: OptionsPatch?,
     ): RelateError![]u8 {
-        let inst = try RelateUrl.init(alloc, null, null);
+        let inst = RelateUrl.init(alloc, null, null) catch return RelateError.OutOfMemory;
         defer inst.deinit();
         return inst.relateFrom(alloc, from_url, to_url, options_patch);
     }

@@ -152,7 +152,7 @@ pub struct NfnlBatch {
         return .{
             .allocator = allocator,
             .subsys_id = subsys_id,
-            .messages = .{},
+            .messages = .empty,
             .next_seq = start_seq,
         };
     }

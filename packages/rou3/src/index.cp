@@ -43,7 +43,7 @@ pub struct RouteParams {
     pub static fn init(allocator: std.mem.Allocator) -> RouteParams {
         return RouteParams{
             .allocator = allocator,
-            .entries = .{},
+            .entries = .empty,
         };
     }
     pub fn deinit(*_) {
@@ -129,7 +129,7 @@ pub struct SegmentMatcher {
         const src = try allocator.dupe(u8, "");
         return SegmentMatcher{
             .source = src,
-            .tokens = .{},
+            .tokens = .empty,
             .rank = 0.0,
             .is_plain = true,
             .in_place = null,
@@ -337,13 +337,13 @@ pub struct Node {
         const key_copy = try allocator.dupe(u8, key);
         node.* = Node{
             .key = key_copy,
-            .static_children = .{},
+            .static_children = .empty,
             .param = null,
             .wildcard = null,
             .suffix = null,
             .has_suffix = false,
             .has_regex_param = false,
-            .methods = .{},
+            .methods = .empty,
         };
         return node;
     }
@@ -376,7 +376,8 @@ pub struct Node {
             _.methods.items[m].entries.deinit(allocator);
         }
         _.methods.deinit(allocator);
-        allocator.destroy();
+        const self_ptr = _;
+        allocator.destroy(self_ptr);
     }
     pub fn getStaticChild(seg: []const u8) -> *Node? {
         for (i of 0.._.static_children.items.len) {
@@ -424,7 +425,7 @@ pub struct Node {
         }
         const m_copy = try allocator.dupe(u8, method);
         errdefer allocator.free(m_copy);
-        let list: std.ArrayListUnmanaged(MethodData) = .{};
+        let list: std.ArrayListUnmanaged(MethodData) = .empty;
         errdefer list.deinit(allocator);
         try list.append(allocator, entry);
         try _.methods.append(allocator, MethodBucket{ .method = m_copy, .entries = list, });
@@ -451,7 +452,7 @@ pub struct RouterContext {
         return RouterContext{
             .allocator = allocator,
             .root = root,
-            .static_map = .{},
+            .static_map = .empty,
             .next_variant_token = 1,
         };
     }
@@ -525,7 +526,7 @@ pub fn toGroupName(allocator: std.mem.Allocator, name: []const u8) -> ![]u8 {
         }
     }
     if (is_simple) return try allocator.dupe(u8, name);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.appendSlice(allocator, ESCAPED_GROUP_PREFIX);
     for (i of 0..name.len) {
@@ -543,7 +544,7 @@ pub fn fromGroupName(allocator: std.mem.Allocator, key: []const u8) -> ![]u8 {
     if (key.len == 0 || key[0] != '_') return try allocator.dupe(u8, key);
     if (std.mem.startsWith(u8, key, ESCAPED_GROUP_PREFIX)) {
         const rest = key[ESCAPED_GROUP_PREFIX.len..];
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         let i: usize = 0;
         while (i < rest.len) {
@@ -584,7 +585,7 @@ pub fn encodeLiteral(allocator: std.mem.Allocator, text: []const u8) -> ![]u8 {
     }
     if (!needs) return try allocator.dupe(u8, text);
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (i of 0..text.len) {
         const c = text[i];
@@ -607,7 +608,7 @@ pub fn absolutePattern(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 
 }
 pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
     if (std.mem.indexOf(u8, path, "/.") == null) return try allocator.dupe(u8, path);
-    let parts: std.ArrayListUnmanaged([]const u8) = .{};
+    let parts: std.ArrayListUnmanaged([]const u8) = .empty;
     defer parts.deinit(allocator);
     let start: usize = 0;
     let last_seg: []const u8 = "";
@@ -628,7 +629,7 @@ pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
     }
     if (std.mem.eql(u8, last_seg, ".") || std.mem.eql(u8, last_seg, "..")) try parts.append(allocator, "");
     if (parts.items.len == 0 || (parts.items.len == 1 && parts.items[0].len == 0)) return try allocator.dupe(u8, "/");
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (p of 0..parts.items.len) {
         if (p > 0) try out.append(allocator, '/');
@@ -638,7 +639,7 @@ pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
     return try out.toOwnedSlice(allocator);
 }
 pub fn splitPath(allocator: std.mem.Allocator, path: []const u8) -> ![][]const u8 {
-    let segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer segs.deinit(allocator);
     if (path.len == 0) return try segs.toOwnedSlice(allocator);
     const start_offset: usize = if (path[0] == '/') 1 else 0;
@@ -677,7 +678,7 @@ fn freeStringSlice(allocator: std.mem.Allocator, list: [][]u8) {
 }
 fn encodeEscapes(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
     if (std.mem.indexOfScalar(u8, path, '\\') == null) return try allocator.dupe(u8, path);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < path.len) {
@@ -697,7 +698,7 @@ fn encodeEscapes(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
 }
 fn decodeEscapes(allocator: std.mem.Allocator, segment: []const u8, prefix: []const u8) -> ![]u8 {
     if (std.mem.indexOfScalar(u8, segment, ESCAPE_SENTINEL) == null) return try allocator.dupe(u8, segment);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < segment.len) {
@@ -784,7 +785,7 @@ fn isPlainTextSegment(seg: []const u8) -> bool {
     return true;
 }
 pub fn dotSegments(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
-    let raw: std.ArrayListUnmanaged([]const u8) = .{};
+    let raw: std.ArrayListUnmanaged([]const u8) = .empty;
     defer raw.deinit(allocator);
     let has_dot = false;
     let start: usize = 0;
@@ -799,7 +800,7 @@ pub fn dotSegments(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
         i += 1;
     }
     if (!has_dot) return try allocator.dupe(u8, path);
-    let out_segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let out_segs: std.ArrayListUnmanaged([]const u8) = .empty;
     defer out_segs.deinit(allocator);
     try out_segs.append(allocator, raw.items[0]);
     let prev_was_dot = false;
@@ -822,7 +823,7 @@ pub fn dotSegments(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
         idx += 1;
     }
     if (prev_was_dot) try out_segs.append(allocator, "");
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (k of 0..out_segs.items.len) {
         if (k > 0) try out.append(allocator, '/');
@@ -861,7 +862,7 @@ fn isValidParamName(name: []const u8) -> bool {
     return true;
 }
 fn compileSegmentMatcher(allocator: std.mem.Allocator, segment: []const u8, unnamed_start: usize, next_unnamed_out: *usize) -> !SegmentMatcher {
-    let tokens: std.ArrayListUnmanaged(SegToken) = .{};
+    let tokens: std.ArrayListUnmanaged(SegToken) = .empty;
     errdefer {
         for (k of 0..tokens.items.len) {
             allocator.free(tokens.items[k].name);
@@ -873,7 +874,7 @@ fn compileSegmentMatcher(allocator: std.mem.Allocator, segment: []const u8, unna
     let literal_chars: usize = 0;
     let constraint_score: usize = 0;
     let is_plain = true;
-    let lit_buf: std.ArrayListUnmanaged(u8) = .{};
+    let lit_buf: std.ArrayListUnmanaged(u8) = .empty;
     defer lit_buf.deinit(allocator);
     let i: usize = 0;
     while (i < segment.len) {
@@ -1085,7 +1086,7 @@ fn expandFirstGroup(allocator: std.mem.Allocator, path: []const u8) -> !([][]u8)
     const is_opt = (close + 1 < path.len) && (path[close + 1] == '?');
     if (close + 1 < path.len && (path[close + 1] == '+' || path[close + 1] == '*')) return Rou3Error.MisplacedModifier;
     const post = if (is_opt) path[close + 2 ..] else path[close + 1 ..];
-    let results: std.ArrayListUnmanaged([]u8) = .{};
+    let results: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (k of 0..results.items.len) { allocator.free(results.items[k]); }
         results.deinit(allocator);
@@ -1102,7 +1103,7 @@ fn expandFirstGroup(allocator: std.mem.Allocator, path: []const u8) -> !([][]u8)
 }
 fn rewriteStarGroups(allocator: std.mem.Allocator, path: []const u8) -> ![]u8 {
     if (std.mem.indexOf(u8, path, "(.*)") == null) return try allocator.dupe(u8, path);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < path.len) {
@@ -1142,7 +1143,7 @@ fn expandSegmentModifiers(allocator: std.mem.Allocator, segments: []const []u8) 
                 if (!isValidParamName(param_name)) {
                     if (last != '?') return Rou3Error.MisplacedModifier;
                 }
-                let variants: std.ArrayListUnmanaged([]u8) = .{};
+                let variants: std.ArrayListUnmanaged([]u8) = .empty;
                 errdefer {
                     let k: usize = 0;
                     while (k < variants.items.len) {
@@ -1171,7 +1172,7 @@ fn expandSegmentModifiers(allocator: std.mem.Allocator, segments: []const []u8) 
     return null;
 }
 fn joinSegmentsExcept(allocator: std.mem.Allocator, segments: []const []u8, skip_idx: usize) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (i of 0..segments.len) {
         if (i != skip_idx) {
@@ -1183,7 +1184,7 @@ fn joinSegmentsExcept(allocator: std.mem.Allocator, segments: []const []u8, skip
     return try out.toOwnedSlice(allocator);
 }
 fn joinSegmentsReplace(allocator: std.mem.Allocator, segments: []const []u8, rep_idx: usize, replacement: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < segments.len) {
@@ -1195,7 +1196,7 @@ fn joinSegmentsReplace(allocator: std.mem.Allocator, segments: []const []u8, rep
     return try out.toOwnedSlice(allocator);
 }
 fn joinSegmentsAll(allocator: std.mem.Allocator, segments: []const []u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (i of 0..segments.len) {
         try out.append(allocator, '/');
@@ -1243,21 +1244,21 @@ fn addExpanded(ctx: *RouterContext, method: []const u8, path: []const u8, data: 
 fn insertSegments(ctx: *RouterContext, method: []const u8, segments: []const []u8, data: []const u8, route_id: []const u8, variant_tok: u64) -> !void {
     let node: *Node = ctx.root;
     let unnamed_idx: usize = 0;
-    let params_map: std.ArrayListUnmanaged(ParamMapEntry) = .{};
+    let params_map: std.ArrayListUnmanaged(ParamMapEntry) = .empty;
     errdefer {
         for (k of 0..params_map.items.len) { params_map.items[k].deinit(ctx.allocator); }
         params_map.deinit(ctx.allocator);
     }
-    let seen_names: std.ArrayListUnmanaged([]const u8) = .{};
+    let seen_names: std.ArrayListUnmanaged([]const u8) = .empty;
     defer seen_names.deinit(ctx.allocator);
-    let trail: std.ArrayListUnmanaged(*Node) = .{};
+    let trail: std.ArrayListUnmanaged(*Node) = .empty;
     defer trail.deinit(ctx.allocator);
-    let suffix_edges: std.ArrayListUnmanaged([]u8) = .{};
+    let suffix_edges: std.ArrayListUnmanaged([]u8) = .empty;
     defer {
         for (k of 0..suffix_edges.items.len) { ctx.allocator.free(suffix_edges.items[k]); }
         suffix_edges.deinit(ctx.allocator);
     }
-    let suffix_is_param: std.ArrayListUnmanaged(bool) = .{};
+    let suffix_is_param: std.ArrayListUnmanaged(bool) = .empty;
     defer suffix_is_param.deinit(ctx.allocator);
     let in_suffix = false;
     let wildcard_index: usize = 0;
@@ -1403,7 +1404,7 @@ fn insertSegments(ctx: *RouterContext, method: []const u8, segments: []const []u
     }
 }
 fn buildEncodedStaticKey(allocator: std.mem.Allocator, segments: []const []u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (i of 0..segments.len) {
         try out.append(allocator, '/');
@@ -1466,7 +1467,7 @@ fn buildMatchParams(allocator: std.mem.Allocator, segments: []const []const u8, 
     return params;
 }
 fn joinConstSegments(allocator: std.mem.Allocator, segs: []const []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (i of 0..segs.len) {
         if (i > 0) try out.append(allocator, '/');
@@ -1668,7 +1669,7 @@ pub fn findRoute(ctx: *const RouterContext, method: []const u8, path: []const u8
     defer ctx.allocator.free(segments);
     let hit: *const MethodData? = null;
     if (ctx.root.has_suffix) {
-        let all: std.ArrayListUnmanaged(*const MethodData) = .{};
+        let all: std.ArrayListUnmanaged(*const MethodData) = .empty;
         defer all.deinit(ctx.allocator);
         try collectAllMatches(ctx.allocator, ctx.root, method, segments, 0, &all);
         if (all.items.len > 0) hit = all.items[all.items.len - 1];
@@ -1697,10 +1698,10 @@ pub fn findAllRoutes(ctx: *const RouterContext, method: []const u8, path: []cons
     if (trailing_slash) work_path = work_path[0 .. work_path.len - 1];
     const segments = try splitPath(ctx.allocator, work_path);
     defer ctx.allocator.free(segments);
-    let raw_matches: std.ArrayListUnmanaged(*const MethodData) = .{};
+    let raw_matches: std.ArrayListUnmanaged(*const MethodData) = .empty;
     defer raw_matches.deinit(ctx.allocator);
     try collectAllMatches(ctx.allocator, ctx.root, method, segments, 0, &raw_matches);
-    let seen_tokens: std.ArrayListUnmanaged(u64) = .{};
+    let seen_tokens: std.ArrayListUnmanaged(u64) = .empty;
     defer seen_tokens.deinit(ctx.allocator);
     let idx: usize = raw_matches.items.len;
     while (idx > 0) {
@@ -1714,7 +1715,7 @@ pub fn findAllRoutes(ctx: *const RouterContext, method: []const u8, path: []cons
             }
         }
     }
-    let results: std.ArrayListUnmanaged(MatchedRoute) = .{};
+    let results: std.ArrayListUnmanaged(MatchedRoute) = .empty;
     errdefer {
         for (k of 0..results.items.len) { results.items[k].deinit(); }
         results.deinit(ctx.allocator);
@@ -1889,11 +1890,11 @@ pub struct RouteShape {
     pub suffix: std.ArrayListUnmanaged(ShapeAtom),
     pub static fn init() -> RouteShape {
         return RouteShape{
-            .prefix = .{},
+            .prefix = .empty,
             .has_wildcard = false,
             .wildcard_min = 0,
             .wildcard_allows_empty = true,
-            .suffix = .{},
+            .suffix = .empty,
         };
     }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -1920,7 +1921,7 @@ pub struct RouteShape {
             const s_idx = pos - (total_len - _.suffix.items.len);
             return _.suffix.items[s_idx];
         }
-        const empty_text: std.ArrayListUnmanaged(u8) = .{};
+        const empty_text: std.ArrayListUnmanaged(u8) = .empty;
         return ShapeAtom{
             .kind = if (_.wildcard_allows_empty) ShapeAtomKind.any_segment else ShapeAtomKind.any_non_empty,
             .text = empty_text.items,
@@ -1935,12 +1936,12 @@ fn routeToShapes(allocator: std.mem.Allocator, pattern: []const u8) -> ![]RouteS
     let tmp = try createRouter(allocator);
     defer tmp.deinit();
     try addRoute(&tmp, "", pattern, "1");
-    let shapes: std.ArrayListUnmanaged(RouteShape) = .{};
+    let shapes: std.ArrayListUnmanaged(RouteShape) = .empty;
     errdefer {
         for (k of 0..shapes.items.len) { shapes.items[k].deinit(allocator); }
         shapes.deinit(allocator);
     }
-    let edges: std.ArrayListUnmanaged(ShapeAtom) = .{};
+    let edges: std.ArrayListUnmanaged(ShapeAtom) = .empty;
     defer {
         for (k of 0..edges.items.len) { edges.items[k].deinit(allocator); }
         edges.deinit(allocator);
@@ -1975,7 +1976,7 @@ fn collectShapesFromNode(allocator: std.mem.Allocator, node: *const Node, edges:
             for (i of 0..list.len) { try out.append(allocator, try computeShapeForEntry(allocator, edges.items, &list[i], true, null)); }
         }
         if (wc.suffix != null) {
-            let suf_edges: std.ArrayListUnmanaged(ShapeAtom) = .{};
+            let suf_edges: std.ArrayListUnmanaged(ShapeAtom) = .empty;
             defer {
                 for (k of 0..suf_edges.items.len) { suf_edges.items[k].deinit(allocator); }
                 suf_edges.deinit(allocator);
@@ -2163,11 +2164,11 @@ pub fn findOverlappingRoutes(ctx: *const RouterContext, method: []const u8, patt
     defer ctx.allocator.free(upper_method);
     const query_shapes = try routeToShapes(ctx.allocator, pattern);
     defer freeRouteShapes(ctx.allocator, query_shapes);
-    let out: std.ArrayListUnmanaged(MatchedRoute) = .{};
+    let out: std.ArrayListUnmanaged(MatchedRoute) = .empty;
     errdefer out.deinit(ctx.allocator);
-    let seen_tokens: std.ArrayListUnmanaged(u64) = .{};
+    let seen_tokens: std.ArrayListUnmanaged(u64) = .empty;
     defer seen_tokens.deinit(ctx.allocator);
-    let edges: std.ArrayListUnmanaged(ShapeAtom) = .{};
+    let edges: std.ArrayListUnmanaged(ShapeAtom) = .empty;
     defer {
         for (k of 0..edges.items.len) { edges.items[k].deinit(ctx.allocator); }
         edges.deinit(ctx.allocator);
@@ -2180,7 +2181,7 @@ fn collectOverlappingNode(allocator: std.mem.Allocator, node: *const Node, metho
         const wc = node.wildcard.?;
         try collectOverlappingEntries(allocator, wc, method, query_shapes, edges.items, true, null, seen_tokens, out);
         if (wc.suffix != null) {
-            let suf_edges: std.ArrayListUnmanaged(ShapeAtom) = .{};
+            let suf_edges: std.ArrayListUnmanaged(ShapeAtom) = .empty;
             defer {
                 for (k of 0..suf_edges.items.len) { suf_edges.items[k].deinit(allocator); }
                 suf_edges.deinit(allocator);
@@ -2247,7 +2248,7 @@ pub fn routeNodeKeys(allocator: std.mem.Allocator, pattern: []const u8) -> ![][]
     let tmp = try createRouter(allocator);
     defer tmp.deinit();
     try addRoute(&tmp, "", pattern, "1");
-    let keys: std.ArrayListUnmanaged([]u8) = .{};
+    let keys: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (k of 0..keys.items.len) { allocator.free(keys.items[k]); }
         keys.deinit(allocator);
@@ -2330,7 +2331,7 @@ pub fn routeToRegExp(allocator: std.mem.Allocator, route: []const u8) -> ![]u8 {
     defer allocator.free(escaped);
     const segments = try splitRouteOwned(allocator, escaped);
     defer freeStringSlice(allocator, segments);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.append(allocator, '^');
     if (segments.len == 0) {
@@ -2481,7 +2482,7 @@ pub fn regExpToRoute(allocator: std.mem.Allocator, regexp_src: []const u8) -> ![
         body = body[0 .. body.len - 2];
     }
     if (body.len == 0) return try allocator.dupe(u8, "/");
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let i: usize = 0;
     while (i < body.len) {

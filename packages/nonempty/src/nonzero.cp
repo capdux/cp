@@ -8,7 +8,7 @@ import { NonEmpty, NonZeroUsize, Ordering } from "./core.cp";
 /// cannot return zero, using `NonZeroUsize`.
 ///
 /// *Experimental* — 1:1 port of `nonempty::nonzero::NonEmpty<T>`.
-export class NonZeroNonEmpty<T> {
+export struct NonZeroNonEmpty<T> {
     pub inner: NonEmpty<T>,
 
     /// Wrap a `NonEmpty<T>` into a `NonZeroNonEmpty<T>` (`From<super::NonEmpty<T>>`).

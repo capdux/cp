@@ -165,7 +165,7 @@ pub fn Channel(comptime T: type): type {
                 _.writeWaker(ReceiverWaker.fromTask(task_waker));
                 const prev = _.state.cmpxchgStrong(EMPTY, RECEIVING, .acq_rel, .acquire);
                 if (prev == null) {
-                    return PollResult(T){ .pending = {} };
+                    return .pending;
                 }
                 // State changed while we were installing the waker!
                 _.dropWaker();
@@ -178,7 +178,7 @@ pub fn Channel(comptime T: type): type {
                 if (observed == DISCONNECTED) {
                     return PollResult(T){ .ready = RecvResult(T){ .err = RecvError.init() } };
                 }
-                return PollResult(T){ .pending = {} };
+                return .pending;
             }
 
             if (state == RECEIVING) {
@@ -188,7 +188,7 @@ pub fn Channel(comptime T: type): type {
                     _.writeWaker(ReceiverWaker.fromTask(task_waker));
                     const prev2 = _.state.cmpxchgStrong(EMPTY, RECEIVING, .acq_rel, .acquire);
                     if (prev2 == null) {
-                        return PollResult(T){ .pending = {} };
+                        return .pending;
                     }
                     _.dropWaker();
                     const obs2 = prev2.?;
@@ -217,7 +217,7 @@ pub fn Channel(comptime T: type): type {
                 if (observed == DISCONNECTED) {
                     return PollResult(T){ .ready = RecvResult(T){ .err = RecvError.init() } };
                 }
-                return PollResult(T){ .pending = {} };
+                return .pending;
             }
 
             if (state == UNPARKING) {

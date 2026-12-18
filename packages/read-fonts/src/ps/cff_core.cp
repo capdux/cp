@@ -1308,29 +1308,29 @@ pub struct BlendState {
         _.storeIndex = vsIndex;
         _.scalarCount = 0;
         if (!_.hasStore || _.ivsData.len < 8) { return PsError.MissingBlendState; }
-        const fmt = readBeU16(_.ivsData[0..2]);
+        const fmt = std.mem.readInt(u16, _.ivsData[0..2], .big);
         if (fmt != 1) { return PsError.InvalidBlend; }
-        const regionListOff = @as(usize, readBeU32(_.ivsData[2..6]));
-        const dataCount = readBeU16(_.ivsData[6..8]);
+        const regionListOff = @as(usize, std.mem.readInt(u32, _.ivsData[2..6], .big));
+        const dataCount = std.mem.readInt(u16, _.ivsData[6..8], .big);
         if (vsIndex >= dataCount) { return PsError.InvalidBlend; }
         const offEntryPos = 8 + @as(usize, vsIndex) * 4;
         if (offEntryPos + 4 > _.ivsData.len) { return PsError.OutOfBounds; }
-        const varDataOff = @as(usize, readBeU32(_.ivsData[offEntryPos..(offEntryPos + 4)]));
+        const varDataOff = @as(usize, std.mem.readInt(u32, _.ivsData[offEntryPos..][0..4], .big));
         if (varDataOff == 0 || varDataOff + 6 > _.ivsData.len) { return PsError.InvalidBlend; }
-        const regionIndexCount = @as(usize, readBeU16(_.ivsData[(varDataOff + 4)..(varDataOff + 6)]));
+        const regionIndexCount = @as(usize, std.mem.readInt(u16, _.ivsData[varDataOff + 4..][0..2], .big));
         if (regionIndexCount > MAX_BLEND_SCALARS) { return PsError.InvalidBlend; }
         const regionIndicesStart = varDataOff + 6;
         if (regionIndicesStart + regionIndexCount * 2 > _.ivsData.len) { return PsError.OutOfBounds; }
         if (regionListOff + 4 > _.ivsData.len) { return PsError.OutOfBounds; }
-        const axisCount = @as(usize, readBeU16(_.ivsData[regionListOff..(regionListOff + 2)]));
-        const totalRegions = @as(usize, readBeU16(_.ivsData[(regionListOff + 2)..(regionListOff + 4)]));
+        const axisCount = @as(usize, std.mem.readInt(u16, _.ivsData[regionListOff..][0..2], .big));
+        const totalRegions = @as(usize, std.mem.readInt(u16, _.ivsData[regionListOff + 2..][0..2], .big));
         const regionByteLen = axisCount * 6;
         const regionsStart = regionListOff + 4;
 
         let i: usize = 0;
         while (i < regionIndexCount) {
             const rPos = regionIndicesStart + i * 2;
-            const regIdx = @as(usize, readBeU16(_.ivsData[rPos..(rPos + 2)]));
+            const regIdx = @as(usize, std.mem.readInt(u16, _.ivsData[rPos..][0..2], .big));
             if (regIdx >= totalRegions) { return PsError.InvalidBlend; }
             const regBase = regionsStart + regIdx * regionByteLen;
             if (regBase + regionByteLen > _.ivsData.len) { return PsError.OutOfBounds; }
@@ -1338,9 +1338,9 @@ pub struct BlendState {
             let a: usize = 0;
             while (a < axisCount) {
                 const tOff = regBase + a * 6;
-                const startBits: i16 = @bitCast(readBeU16(_.ivsData[tOff..(tOff + 2)]));
-                const peakBits: i16 = @bitCast(readBeU16(_.ivsData[(tOff + 2)..(tOff + 4)]));
-                const endBits: i16 = @bitCast(readBeU16(_.ivsData[(tOff + 4)..(tOff + 6)]));
+                const startBits: i16 = @bitCast(std.mem.readInt(u16, _.ivsData[tOff..][0..2], .big));
+                const peakBits: i16 = @bitCast(std.mem.readInt(u16, _.ivsData[tOff + 2..][0..2], .big));
+                const endBits: i16 = @bitCast(std.mem.readInt(u16, _.ivsData[tOff + 4..][0..2], .big));
                 const coord = if (a < _.coords.len) _.coords[a] else F2Dot14.fromBits(0);
                 const triple = BlendAxisTriple {
                     start: F2Dot14.fromBits(startBits),

@@ -141,7 +141,7 @@ pub fn decodeNumericBinary(alloc: std.mem.Allocator, data: []const u8): []u8! {
     if (sign == NUMERIC_PINF) return alloc.dupe(u8, "Infinity");
     if (sign == NUMERIC_NINF) return alloc.dupe(u8, "-Infinity");
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (sign == NUMERIC_NEG) try out.append(alloc, '-');
 
@@ -288,7 +288,7 @@ pub struct BinaryArrayView {
     pub elemOid: u32 = 0;
     pub dimLen: u32 = 0;
     pub lowerBound: i32 = 1;
-    pub elements: std.ArrayListUnmanaged(([]const u8)?) = .{},
+    pub elements: std.ArrayListUnmanaged(([]const u8)?) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.elements.deinit(alloc);
@@ -345,11 +345,11 @@ pub struct CustomTypeEntry {
     pub isBinary: bool = false;
 }
 
-pub class CustomTypeRegistry {
+pub struct CustomTypeRegistry {
     pub entries: std.ArrayListUnmanaged(CustomTypeEntry);
 
     pub static fn init(): CustomTypeRegistry {
-        return CustomTypeRegistry{ entries: .{} };
+        return CustomTypeRegistry{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

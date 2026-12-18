@@ -16,16 +16,16 @@ pub struct SplitEntry3 {
 
 fn sortSplitEntries3(entries: *[]SplitEntry3) {
     let i: usize = 1;
-    while (i < entries.*.len) {
-        const key = entries.*[i];
+    while (i < entries.len) {
+        const key = entries[i];
         let j: usize = i;
-        while (j > 0 and (entries.*[j - 1].sort_key > key.sort_key or
-            (entries.*[j - 1].sort_key == key.sort_key and entries.*[j - 1].tie_key > key.tie_key)))
+        while (j > 0 and (entries[j - 1].sort_key > key.sort_key or
+            (entries[j - 1].sort_key == key.sort_key and entries[j - 1].tie_key > key.tie_key)))
         {
-            entries.*[j] = entries.*[j - 1];
+            entries[j] = entries[j - 1];
             j -= 1;
         }
-        entries.*[j] = key;
+        entries[j] = key;
         i += 1;
     }
 }
@@ -51,25 +51,25 @@ pub fn computeRStarSplit3(entries: []const SplitEntry3, work_ptr: *[]SplitEntry3
             for (k of 0..n) {
                 let item = entries[k];
                 if (by_upper == 0) {
-                    item.sort_key = entries[k].env.lower.nth(axis);
-                    item.tie_key = entries[k].env.upper.nth(axis);
+                    item.sort_key = entries[k].env.lower.nth(@intCast(axis));
+                    item.tie_key = entries[k].env.upper.nth(@intCast(axis));
                 } else {
-                    item.sort_key = entries[k].env.upper.nth(axis);
-                    item.tie_key = entries[k].env.lower.nth(axis);
+                    item.sort_key = entries[k].env.upper.nth(@intCast(axis));
+                    item.tie_key = entries[k].env.lower.nth(@intCast(axis));
                 }
-                work_ptr.*[k] = item;
+                work_ptr[k] = item;
             }
             sortSplitEntries3(work_ptr);
             let s = min_size;
             while (s <= max_split) {
-                margin_sum += mergedEnvelope3(work_ptr.*[0..n], 0, s).margin() +
-                    mergedEnvelope3(work_ptr.*[0..n], s, n).margin();
+                margin_sum += mergedEnvelope3(work_ptr[0..n], 0, s).margin() +
+                    mergedEnvelope3(work_ptr[0..n], s, n).margin();
                 s += 1;
             }
         }
         if (margin_sum < best_margin_sum) {
             best_margin_sum = margin_sum;
-            best_axis = axis;
+            best_axis = @intCast(axis);
         }
     }
 
@@ -87,13 +87,13 @@ pub fn computeRStarSplit3(entries: []const SplitEntry3, work_ptr: *[]SplitEntry3
                 item.sort_key = entries[k].env.upper.nth(best_axis);
                 item.tie_key = entries[k].env.lower.nth(best_axis);
             }
-            work_ptr.*[k] = item;
+            work_ptr[k] = item;
         }
         sortSplitEntries3(work_ptr);
         let s = min_size;
         while (s <= max_split) {
-            const g1 = mergedEnvelope3(work_ptr.*[0..n], 0, s);
-            const g2 = mergedEnvelope3(work_ptr.*[0..n], s, n);
+            const g1 = mergedEnvelope3(work_ptr[0..n], 0, s);
+            const g2 = mergedEnvelope3(work_ptr[0..n], s, n);
             const ov = g1.intersectionVolume(g2);
             const vol = g1.volume() + g2.volume();
             if (ov < best_overlap or (ov == best_overlap and vol < best_vol)) {
@@ -115,7 +115,7 @@ pub fn computeRStarSplit3(entries: []const SplitEntry3, work_ptr: *[]SplitEntry3
             item.sort_key = entries[k].env.upper.nth(best_axis);
             item.tie_key = entries[k].env.lower.nth(best_axis);
         }
-        work_ptr.*[k] = item;
+        work_ptr[k] = item;
     }
     sortSplitEntries3(work_ptr);
     return best_split;
@@ -201,7 +201,7 @@ pub struct RTree3<T> {
                 tie_key: 0.0,
             };
         }
-        const split_idx = computeRStarSplit3(entries, &work, _.params.min_size);
+        const split_idx = computeRStarSplit3(entries, work, _.params.min_size);
         const old_items = try _.allocator.dupe(T, _.pool.nodes.items[node_id].items.items);
         defer _.allocator.free(old_items);
 
@@ -233,7 +233,7 @@ pub struct RTree3<T> {
                 tie_key: 0.0,
             };
         }
-        const split_idx = computeRStarSplit3(entries, &work, _.params.min_size);
+        const split_idx = computeRStarSplit3(entries, work, _.params.min_size);
         const old_children = try _.allocator.dupe(usize, _.pool.nodes.items[node_id].children.items);
         defer _.allocator.free(old_children);
 

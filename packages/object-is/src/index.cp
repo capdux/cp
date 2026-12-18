@@ -22,11 +22,11 @@ pub const JsValue = union(enum) {
     symbol_id: u64,
     object_id: u64,
 
-    pub static fn undef(): JsValue { return JsValue{ .undefined_val = {} }; }
-    pub static fn nullVal(): JsValue { return JsValue{ .null_val = {} }; }
+    pub static fn undef(): JsValue { return .undefined_val; }
+    pub static fn nullVal(): JsValue { return .null_val; }
     pub static fn fromBool(v: bool): JsValue { return JsValue{ .bool_val = v }; }
     pub static fn fromNumber(v: f64): JsValue { return JsValue{ .number_val = v }; }
-    pub static fn fromString(v: []const u8): JsValue { return JsValue{ .string_val = v }; }
+    pub static fn fromStr(v: []const u8): JsValue { return JsValue{ .string_val = v }; }
     pub static fn fromBigInt(v: i128): JsValue { return JsValue{ .bigint_val = v }; }
     pub static fn fromSymbol(id: u64): JsValue { return JsValue{ .symbol_id = id }; }
     pub static fn fromObject(id: u64): JsValue { return JsValue{ .object_id = id }; }

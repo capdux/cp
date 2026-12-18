@@ -1182,7 +1182,7 @@ pub struct SimpleGlyph {
     /// with all transient markers cleared.
     pub fn readPointsFast(points: *[]PointI32, flags: *[]PointFlags): void! {
         const nPoints = _.numPoints();
-        if (points.*.len != nPoints || flags.*.len != nPoints) {
+        if (points.len != nPoints || flags.len != nPoints) {
             return ReadError.MalformedData;
         }
         if (nPoints == 0) {
@@ -1214,12 +1214,12 @@ pub struct SimpleGlyph {
                 }
                 let j: usize = 0;
                 while (j < count) {
-                    flags.*[i + j] = PointFlags.fromRawBits(flagBits);
+                    flags[i + j] = PointFlags.fromRawBits(flagBits);
                     j += 1;
                 }
                 i += count;
             } else {
-                flags.*[i] = PointFlags.fromRawBits(flagBits);
+                flags[i] = PointFlags.fromRawBits(flagBits);
                 i += 1;
             }
         }
@@ -1228,7 +1228,7 @@ pub struct SimpleGlyph {
         let x: i32 = 0;
         i = 0;
         while (i < nPoints) {
-            const flag = SimpleGlyphFlags.fromBits(flags.*[i].bits);
+            const flag = SimpleGlyphFlags.fromBits(flags[i].bits);
             let delta: i32 = 0;
             if (flag.isXShort()) {
                 if (pos >= gd.len) return ReadError.OutOfBounds;
@@ -1243,7 +1243,7 @@ pub struct SimpleGlyph {
                 pos += 2;
             }
             x = x +% delta;
-            points.*[i].x = x;
+            points[i].x = x;
             i += 1;
         }
 
@@ -1251,7 +1251,7 @@ pub struct SimpleGlyph {
         let y: i32 = 0;
         i = 0;
         while (i < nPoints) {
-            const flag = SimpleGlyphFlags.fromBits(flags.*[i].bits);
+            const flag = SimpleGlyphFlags.fromBits(flags[i].bits);
             let delta: i32 = 0;
             if (flag.isYShort()) {
                 if (pos >= gd.len) return ReadError.OutOfBounds;
@@ -1266,8 +1266,8 @@ pub struct SimpleGlyph {
                 pos += 2;
             }
             y = y +% delta;
-            points.*[i].y = y;
-            flags.*[i].bits &= PointFlags.CURVE_MASK;
+            points[i].y = y;
+            flags[i].bits &= PointFlags.CURVE_MASK;
             i += 1;
         }
     }

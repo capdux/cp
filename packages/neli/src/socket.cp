@@ -71,9 +71,9 @@ pub struct NlSocket {
             .pid = pid orelse 1000,
             .groups = g_copy,
             .config = NlSocketConfig.defaultConfig(),
-            .rx_queue = .{},
+            .rx_queue = .empty,
             .rx_head = 0,
-            .tx_queue = .{},
+            .tx_queue = .empty,
             .tx_head = 0,
             .closed = false,
         };

@@ -37,7 +37,7 @@ pub fn daysInMonth(year: i32, month: u8): u8 {
 
 /// Howard Hinnant's exact civil-date to days-since-Unix-epoch (1970-01-01) conversion.
 pub fn daysFromCivil(year_in: i32, month: u8, day: u8): i64 {
-    const y: i64 = @as(i64, year_in) - @as(i64, if (month <= 2) 1 else 0);
+    const y: i64 = @as(i64, year_in) - (if (month <= 2) @as(i64, 1) else @as(i64, 0));
     const era: i64 = @divFloor(if (y >= 0) y else y - 399, 400);
     const yoe: i64 = y - era * 400; // [0, 399]
     const m: i64 = @as(i64, month);
@@ -73,7 +73,7 @@ pub struct NaiveDate {
         const mp: i64 = @divTrunc(5 * doy + 2, 153);
         const d: i64 = doy - @divTrunc(153 * mp + 2, 5) + 1;
         const m: i64 = mp + (if (mp < 10) @as(i64, 3) else @as(i64, -9));
-        const final_y: i64 = y + @as(i64, if (m <= 2) 1 else 0);
+        const final_y: i64 = y + (if (m <= 2) @as(i64, 1) else @as(i64, 0));
         return NaiveDate {
             year: @intCast(final_y),
             month: @intCast(m),

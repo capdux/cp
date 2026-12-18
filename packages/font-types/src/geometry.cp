@@ -123,6 +123,7 @@ pub struct BoundingBoxFixed {
 pub struct PointI32 {
     pub x: i32;
     pub y: i32;
+    pub const ZERO: PointI32 = PointI32 { x: 0, y: 0 };
 
     pub static fn new(x: i32, y: i32): PointI32 {
         return PointI32 { x: x, y: y };
@@ -248,6 +249,7 @@ pub struct PointF64 {
 pub struct PointF26Dot6 {
     pub x: F26Dot6;
     pub y: F26Dot6;
+    pub const ZERO: PointF26Dot6 = PointF26Dot6 { x: F26Dot6.ZERO, y: F26Dot6.ZERO };
 
     pub static fn new(x: F26Dot6, y: F26Dot6): PointF26Dot6 {
         return PointF26Dot6 { x: x, y: y };

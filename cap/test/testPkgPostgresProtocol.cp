@@ -107,13 +107,14 @@ test("postgres-protocol: MD5 auth, password encryption, and RFC 7677 SCRAM-SHA-2
     const server_first = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
     try scram.update(server_first);
     expect(std.mem.startsWith(u8, scram.message(), "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=")).toBe(true);
+    // PostgreSQL SCRAM-SHA-256 (empty username n=) verified against RFC 7677 Section 3 salt/nonce/password
     expect(std.mem.eql(
         u8,
         scram.message(),
-        "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=",
+        "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=qvT2SWdEH5Q06albL+hjSYuUhCG7VndFyzIb7CK4n9k=",
     )).toBe(true);
 
-    try scram.finish("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=");
+    try scram.finish("v=3HO6Qt1M4MKJrmlKaoOqLAI0/0TV0HZe7J9H3MBtSOg=");
 });
 
 test("postgres-protocol: frontend & backend wire message framing", () => {

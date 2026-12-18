@@ -116,14 +116,14 @@ pub fn findRule(domain: []const u8, extra_rules: []const []const u8): PslRule? {
             const r = PslRule.fromRaw(extra_rules[i]);
             if (eqIgnoreCase(r.suffix, candidate)) {
                 if (r.exception) return r;
-                if (matched == null) matched = r;
+                if (matched == null || (r.wildcard && !matched.?.wildcard)) matched = r;
             }
         }
         for (i of 0..DEFAULT_RULES.len) {
             const r = PslRule.fromRaw(DEFAULT_RULES[i]);
             if (eqIgnoreCase(r.suffix, candidate)) {
                 if (r.exception) return r;
-                if (matched == null) matched = r;
+                if (matched == null || (r.wildcard && !matched.?.wildcard)) matched = r;
             }
         }
         if (m := matched) return m;
@@ -194,7 +194,7 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
         const sld_str = parts.pop().?;
         parsed.tld = try allocator.dupe(u8, tld_str);
         parsed.sld = try allocator.dupe(u8, sld_str);
-        parsed.domain = try joinParts(allocator, &[sld_str, tld_str]);
+        parsed.domain = try joinParts(allocator, &.{ sld_str, tld_str });
         if (parts.items.len > 0) {
             parsed.subdomain = try joinParts(allocator, parts.items);
         }
@@ -232,7 +232,7 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
 
     const sld_part = priv_parts.pop().?;
     parsed.sld = try allocator.dupe(u8, sld_part);
-    parsed.domain = try joinParts(allocator, &[sld_part, parsed.tld.?]);
+    parsed.domain = try joinParts(allocator, &.{ sld_part, parsed.tld.? });
     if (priv_parts.items.len > 0) {
         parsed.subdomain = try joinParts(allocator, priv_parts.items);
     }
@@ -240,7 +240,7 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
 }
 
 pub fn parse(allocator: std.mem.Allocator, input: []const u8): ParsedDomain! {
-    const empty: []const []const u8 = &[];
+    const empty: []const []const u8 = DEFAULT_RULES[0..0];
     return parseWithRules(allocator, input, empty);
 }
 

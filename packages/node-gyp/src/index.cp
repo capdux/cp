@@ -185,7 +185,7 @@ pub struct TodoItem {
 }
 
 /// Core `Gyp` runner class (`lib/node-gyp.js`).
-pub class Gyp {
+pub struct Gyp {
     pub version: string;
     pub opts: GypOpts;
     pub logger: Logger;
@@ -197,8 +197,8 @@ pub class Gyp {
             version: VERSION,
             opts: GypOpts{},
             logger: Logger.init(),
-            todo: .{},
-            remainArgs: .{},
+            todo: .empty,
+            remainArgs: .empty,
         };
     }
 

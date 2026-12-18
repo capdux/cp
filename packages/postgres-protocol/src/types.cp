@@ -383,19 +383,19 @@ pub fn arrayFromSql(buf: []const u8): !Array {
 
 // ======================== Range ========================
 
-pub union RangeBound {
+pub const RangeBound = union(enum) {
     Inclusive: []const u8,
     Exclusive: []const u8,
     Unbounded: void,
-}
+};
 
-pub union Range {
+pub const Range = union(enum) {
     Empty: void,
     Nonempty: struct {
         lower: RangeBound,
         upper: RangeBound,
     },
-}
+};
 
 pub fn emptyRangeToSql(buf: *ByteBuf): !void {
     try buf.putU8(RANGE_EMPTY);
@@ -447,10 +447,10 @@ pub fn rangeFromSql(buf: []const u8): !Range {
 
     if (tag == RANGE_EMPTY) {
         if (!cursor.isEmpty()) return error.InvalidBufferSize;
-        return Range { Empty: {} };
+        return .Empty;
     }
 
-    let lower: RangeBound = RangeBound { Unbounded: {} };
+    let lower: RangeBound = .Unbounded;
     if ((tag & RANGE_LOWER_UNBOUNDED) == 0) {
         const len = try cursor.readI32();
         if (len < 0) return error.InvalidRange;
@@ -462,7 +462,7 @@ pub fn rangeFromSql(buf: []const u8): !Range {
         }
     }
 
-    let upper: RangeBound = RangeBound { Unbounded: {} };
+    let upper: RangeBound = .Unbounded;
     if ((tag & RANGE_UPPER_UNBOUNDED) == 0) {
         const len = try cursor.readI32();
         if (len < 0) return error.InvalidRange;
@@ -585,10 +585,10 @@ pub fn pathFromSql(buf: []const u8): !Path {
 
 // ======================== Network (Inet) ========================
 
-pub union IpAddr {
+pub const IpAddr = union(enum) {
     V4: [4]u8,
     V6: [16]u8,
-}
+};
 
 pub struct Inet {
     pub addr_val: IpAddr,

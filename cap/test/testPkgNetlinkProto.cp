@@ -46,7 +46,7 @@ test("netlink-proto: NetlinkProtoError formatting and source", () => {
     defer allocator.free(s2);
     expect(std.mem.indexOf(u8, s2, "test") != null);
 
-    let nl_err = NetlinkProtoError.fromErrorMessage(ErrorMessage.initAck(""));
+    let nl_err = NetlinkProtoError.fromErrorMessage(try ErrorMessage.initAck(allocator, ""));
     defer nl_err.deinit(allocator);
     expect(nl_err.isNetlinkError());
     const s3 = try nl_err.formatAlloc(allocator);
@@ -63,7 +63,7 @@ test("netlink-proto: NetlinkCodec encode & decode multiple datagrams", () => {
     defer buf.deinit();
     let stats: CodecStats = .{};
 
-    let m1 = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 18, "abcd") });
+    let m1 = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 18, "abcd") });
     defer m1.deinit(allocator);
     m1.header.sequence_number = 7;
 
@@ -102,9 +102,9 @@ test("netlink-proto: Protocol state machine flags, explicit expectation, and mul
 
     // Send 2 messages with explicit expectation [true, false]
     let msgs = try allocator.alloc(Msg, 2);
-    msgs[0] = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 18, "req1") });
+    msgs[0] = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 18, "req1") });
     msgs[0].header.flags = NLM_F_REQUEST;
-    msgs[1] = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 18, "req2") });
+    msgs[1] = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 18, "req2") });
     msgs[1].header.flags = NLM_F_REQUEST;
 
     let exp = try allocator.alloc(bool, 2);
@@ -123,7 +123,7 @@ test("netlink-proto: Protocol state machine flags, explicit expectation, and mul
     expect(!proto.containsPending(2, 0));
 
     // Reply for seq=1 closes pending request
-    let resp_msg = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 16, "ok") });
+    let resp_msg = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 16, "ok") });
     resp_msg.header.sequence_number = 1;
     try proto.handleMessage(resp_msg, SocketAddr.kernelUnicast());
     expect(proto.pendingCount() == 0);
@@ -135,7 +135,7 @@ test("netlink-proto: Protocol state machine flags, explicit expectation, and mul
     expect(popped.metadata == 42);
 
     // Unsolicited message for seq=99 goes to incoming_requests
-    let unsol = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 16, "ev") });
+    let unsol = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 16, "ev") });
     unsol.header.sequence_number = 99;
     try proto.handleMessage(unsol, SocketAddr.kernelUnicast());
     expect(proto.incomingRequestCount() == 1);
@@ -149,7 +149,7 @@ test("netlink-proto: Connection end-to-end request/response, unsolicited, and EN
     defer bundle.connection.deinit();
 
     // Submit request via ConnectionHandle
-    let req = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 18, "link") });
+    let req = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 18, "link") });
     req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
     let stream = try bundle.handle.request(req, SocketAddr.kernelUnicast());
     defer stream.deinit(allocator);
@@ -166,7 +166,7 @@ test("netlink-proto: Connection end-to-end request/response, unsolicited, and EN
     expect(sent_msg.header.sequence_number == 1);
 
     // Inject multipart reply + ACK from kernel
-    let part1 = Msg.fromPayload(.{ .inner = try RawInnerMessage.initOwned(allocator, 16, "eth0") });
+    let part1 = Msg.fromPayload(.{ .inner = try RawInnerMessage.init(allocator, 16, "eth0") });
     defer part1.deinit(allocator);
     part1.header.sequence_number = 1;
     part1.header.flags = NLM_F_MULTIPART;
@@ -174,7 +174,7 @@ test("netlink-proto: Connection end-to-end request/response, unsolicited, and EN
     defer allocator.free(part1_bytes);
     try bundle.connection.socketMut().pushIncoming(part1_bytes, SocketAddr.kernelUnicast());
 
-    let ack = Msg.fromPayload(.{ .err = ErrorMessage.initAck("") });
+    let ack = Msg.fromPayload(.{ .err = try ErrorMessage.initAck(allocator, "") });
     defer ack.deinit(allocator);
     ack.header.sequence_number = 1;
     const ack_bytes = try ack.toBytes(allocator);
@@ -204,7 +204,7 @@ test("netlink-proto: Connection end-to-end request/response, unsolicited, and EN
     // Explicitly verify NETLINK_AUDIT constant & ReplyExpectation
     expect(NETLINK_AUDIT == 9);
     const exp_item = ExpectedMessage(RawInnerMessage){
-        .message = Msg.fromPayload(.{ .noop = {} }),
+        .message = Msg.fromPayload(.noop),
         .expectation = .not_expected,
     };
     expect(!exp_item.expectation.isExpected());

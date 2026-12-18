@@ -146,7 +146,7 @@ export fn detect_granularity() -> usize {
 
 fn is_unix() -> bool {
     return switch (builtin.os.tag) {
-        .linux, .macos, .freebsd, .netbsd, .openbsd, .dragonfly, .haiku, .illumos, .aix => true,
+        .linux, .macos, .freebsd, .netbsd, .openbsd, .dragonfly, .haiku, .illumos => true,
         else => false,
     };
 }

@@ -59,7 +59,7 @@ test("psl: get, isValid, validation errors, .local, and custom rules", () => {
     expect(validate("bad$char.com").? == PslErrorCode.LABEL_INVALID_CHARS).toBe(true);
 
     // Custom extra rules
-    const extra: []const []const u8 = &["corp.internal"];
+    const extra: []const []const u8 = &.{ "corp.internal" };
     let p5 = try parseWithRules(alloc, "api.team.corp.internal", extra);
     defer p5.deinit();
     expect(p5.listed).toBe(true);

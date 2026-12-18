@@ -101,10 +101,10 @@ pub struct LinkHeader {
 
 pub struct LinkMessage {
     header: LinkHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub static fn init(): LinkMessage {
-        return .{ .header = .{}, .attributes = .{} };
+        return .{ .header = .{}, .attributes = .empty };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -176,10 +176,10 @@ pub struct RouteHeader {
 
 pub struct RouteMessage {
     header: RouteHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub static fn init(): RouteMessage {
-        return .{ .header = .{}, .attributes = .{} };
+        return .{ .header = .{}, .attributes = .empty };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -258,7 +258,7 @@ pub struct TcHeader {
 
 pub struct TcMessage {
     header: TcHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -282,7 +282,7 @@ pub struct TcMessage {
 
 pub struct TcActionMessage {
     family: AddressFamily = .unspec;
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);

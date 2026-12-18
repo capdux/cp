@@ -69,7 +69,7 @@ pub fn buildOrderLimitClause(
     limit: u64?,
     offset: u64?,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     if (orderBy.len > 0) {
@@ -125,7 +125,7 @@ pub fn buildCloseCursorSql(alloc: std.mem.Allocator, cursorName: string): []u8! 
 
 /// Pipelined batch encoder (`sql.batch` / `batch()` in `src/connection.js`).
 /// Packs multiple extended queries into one wire buffer with a single trailing `Sync`.
-pub class QueryBatchPipeline {
+pub struct QueryBatchPipeline {
     pub writer: WireWriter;
     pub queryCount: usize;
 
@@ -147,8 +147,8 @@ pub class QueryBatchPipeline {
 
     pub fn addPrepared(*_, alloc: std.mem.Allocator, stmtName: string, sql: string, paramOids: []const u32): void! {
         try _.writer.writeParse(alloc, stmtName, sql, paramOids);
-        let emptyFmts: std.ArrayListUnmanaged(u16) = .{};
-        let emptyParams: std.ArrayListUnmanaged(([]const u8)?) = .{};
+        let emptyFmts: std.ArrayListUnmanaged(u16) = .empty;
+        let emptyParams: std.ArrayListUnmanaged(([]const u8)?) = .empty;
         defer emptyFmts.deinit(alloc);
         defer emptyParams.deinit(alloc);
         try _.writer.writeBind(alloc, "", stmtName, emptyFmts.items, emptyParams.items, emptyFmts.items);
@@ -172,7 +172,7 @@ pub struct SlowQueryRecord {
     pub rowCount: usize = 0;
 }
 
-pub class QueryDiagnostics {
+pub struct QueryDiagnostics {
     pub slowThresholdMs: u64;
     pub totalQueries: u64;
     pub failedQueries: u64;

@@ -48,7 +48,7 @@ pub struct AddrLabelHeader {
 
 pub struct AddrLabelMessage {
     header: AddrLabelHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -96,7 +96,7 @@ pub struct NsidHeader {
 
 pub struct NsidMessage {
     header: NsidHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -155,7 +155,7 @@ pub struct PrefixHeader {
 
 pub struct PrefixMessage {
     header: PrefixHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -211,7 +211,7 @@ pub struct NeighbourHeader {
 
 pub struct NeighbourMessage {
     header: NeighbourHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -253,7 +253,7 @@ pub struct NeighbourTableHeader {
 
 pub struct NeighbourTableMessage {
     header: NeighbourTableHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -315,7 +315,7 @@ pub struct RuleHeader {
 
 pub struct RuleMessage {
     header: RuleHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);
@@ -365,7 +365,7 @@ pub struct StatsHeader {
 
 pub struct StatsMessage {
     header: StatsHeader = .{};
-    attributes: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    attributes: std.ArrayListUnmanaged(RawRouteNla) = .empty;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         freeRawNlas(allocator, &_.attributes);

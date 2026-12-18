@@ -107,7 +107,7 @@ pub fn utilToBase(alloc: std.mem.Allocator, value: u64, base: u6, reserved: isiz
         if (value < biggest) {
             let result_len: usize = 0;
             if (reserved < 0) {
-                result_len = i;
+                result_len = @intCast(i);
             } else {
                 const res_u: usize = reserved as usize;
                 if (res_u < i) return try alloc.alloc(u8, 0);
@@ -115,7 +115,7 @@ pub fn utilToBase(alloc: std.mem.Allocator, value: u64, base: u6, reserved: isiz
             }
             let ret = try alloc.alloc(u8, result_len);
             @memset(ret, 0);
-            let j: usize = i;
+            let j: usize = @intCast(i);
             while (j > 0) {
                 j -= 1;
                 const shift: u6 = (j * (base as usize)) as u6;

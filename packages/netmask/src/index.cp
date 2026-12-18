@@ -144,7 +144,7 @@ pub fn bigint2ip6(allocator: std.mem.Allocator, nInput: u128) -> ![]u8 {
         i += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let segBuf: [4]u8 = undefined;
     i = 0;

@@ -109,8 +109,9 @@ test("oneshot: cross-thread blocking recv unparked by background sender", () => 
         tx: Sender(u64),
     };
     const worker = struct {
-        fn run(ctx: *ThreadCtx) {
-            std.Thread.sleep(5 * std.time.ns_per_ms);
+        static fn run(ctx: *ThreadCtx) {
+            let ts: std.os.linux.timespec = .{ .sec = 0, .nsec = 5_000_000 };
+            * = std.os.linux.nanosleep(&ts, null);
             * = ctx.tx.send(123456789);
         }
     };

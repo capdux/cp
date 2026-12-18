@@ -14,7 +14,7 @@
 // - Full validation of magic bytes, dimensions (<= 400Mp), channel count, color space,
 //   buffer bounds, and 8-byte end-of-stream padding marker.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ============================================================================
 // Constants (mirrors `src/consts.rs`)
@@ -794,7 +794,7 @@ pub struct SizeResult {
 /// Call `deinit()` to free the owned byte vector.
 pub struct EncodeVecResult {
     pub ok: bool = false;
-    pub data: Vec<u8> = Vec<u8>.init();
+    pub data: CpVec<u8> = CpVec<u8>.new();
     pub err: QoiError = QoiError.ok();
 
     /// Releases the encoded byte vector.
@@ -808,7 +808,7 @@ pub struct EncodeVecResult {
 pub struct DecodeVecResult {
     pub ok: bool = false;
     pub header: Header = Header.default();
-    pub data: Vec<u8> = Vec<u8>.init();
+    pub data: CpVec<u8> = CpVec<u8>.new();
     pub err: QoiError = QoiError.ok();
 
     /// Releases the decoded pixel byte vector.
@@ -1014,19 +1014,21 @@ pub struct Encoder {
         };
     }
 
-    /// Encodes the image into a newly allocated `Vec<u8>`.
+    /// Encodes the image into a newly allocated `CpVec<u8>`.
     ///
     /// Mirrors `Encoder::encode_to_vec`.
     pub fn encodeToVec(): EncodeVecResult {
         const max_len = _.requiredBufLen();
-        let out = Vec<u8>.withCapacity(max_len);
-        out.resize(max_len, 0);
+        let out = CpVec<u8>.withCapacity(max_len);
+        out.reserve(max_len);
+        out.len = max_len;
+        @memset(out.data[0..max_len], 0);
         const res = _.encodeToBuf(out.asMutSlice());
         if (!res.ok) {
             out.deinit();
             return EncodeVecResult {
                 ok: false,
-                data: Vec<u8>.init(),
+                data: CpVec<u8>.new(),
                 err: res.err,
             };
         }
@@ -1051,7 +1053,7 @@ pub fn encodeToBuf(buf: []u8, data: []const u8, width: u32, height: u32): SizeRe
     return enc_res.encoder.encodeToBuf(buf);
 }
 
-/// Encode raw pixels into a newly allocated `Vec<u8>`.
+/// Encode raw pixels into a newly allocated `CpVec<u8>`.
 ///
 /// Mirrors `qoi::encode_to_vec`.
 pub fn encodeToVec(data: []const u8, width: u32, height: u32): EncodeVecResult {
@@ -1059,7 +1061,7 @@ pub fn encodeToVec(data: []const u8, width: u32, height: u32): EncodeVecResult {
     if (!enc_res.ok) {
         return EncodeVecResult {
             ok: false,
-            data: Vec<u8>.init(),
+            data: CpVec<u8>.new(),
             err: enc_res.err,
         };
     }
@@ -1348,20 +1350,22 @@ pub struct Decoder {
         };
     }
 
-    /// Decodes the image into a newly allocated `Vec<u8>`.
+    /// Decodes the image into a newly allocated `CpVec<u8>`.
     ///
     /// Mirrors `Decoder::decode_to_vec`.
     pub fn decodeToVec(*_): DecodeVecResult {
         const required = _.requiredBufLen();
-        let out = Vec<u8>.withCapacity(required);
-        out.resize(required, 0);
+        let out = CpVec<u8>.withCapacity(required);
+        out.reserve(required);
+        out.len = required;
+        @memset(out.data[0..required], 0);
         const res = _.decodeToBuf(out.asMutSlice());
         if (!res.ok) {
             out.deinit();
             return DecodeVecResult {
                 ok: false,
                 header: _.hdr,
-                data: Vec<u8>.init(),
+                data: CpVec<u8>.new(),
                 err: res.err,
             };
         }
@@ -1408,7 +1412,7 @@ pub fn decodeToBuf(buf: []u8, data: []const u8): HeaderResult {
     };
 }
 
-/// Decode a QOI image into a newly allocated `Vec<u8>`, returning both `Header` and pixels.
+/// Decode a QOI image into a newly allocated `CpVec<u8>`, returning both `Header` and pixels.
 ///
 /// Mirrors `qoi::decode_to_vec`.
 pub fn decodeToVec(data: []const u8): DecodeVecResult {
@@ -1417,7 +1421,7 @@ pub fn decodeToVec(data: []const u8): DecodeVecResult {
         return DecodeVecResult {
             ok: false,
             header: Header.default(),
-            data: Vec<u8>.init(),
+            data: CpVec<u8>.new(),
             err: dec_res.err,
         };
     }

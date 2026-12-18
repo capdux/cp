@@ -1,6 +1,7 @@
 // Integration tests for @cap/rolldown — native Rust Rolldown bundler (zero Node.js)
 
 const std = @import("std");
+extern fn setenv(name: [*:0]const u8, val: [*:0]const u8, overwrite: c_int): c_int;
 import { test, expect } from "cap:test";
 import { version, bundleEntry } from "@cap/rolldown";
 
@@ -9,6 +10,10 @@ fn testIo(): std.Io {
 }
 
 test("1. @cap/rolldown — version & multi-module ES bundle in-process", () => {
+    unsafe {
+        * = setenv("RAYON_NUM_THREADS", "4", 0);
+        * = setenv("TOKIO_WORKER_THREADS", "2", 0);
+    }
     const ver = version();
     expect(std.mem.startsWith(u8, ver, "rolldown-")).toBe(true);
 

@@ -83,9 +83,9 @@ test("rstar: bulkLoad, dual-tree spatial join, Line2/Rectangle2/CachedEnvelope &
     // Bulk load 64 points with data
     let pts: [64]PointWithData<usize> = undefined;
     for (i of 0..64) {
-        const x: f64 = @floatFromInt(i % 8);
-        const y: f64 = @floatFromInt(i / 8);
-        pts[i] = PointWithData(usize).new(Point2.new(x, y), i);
+        const x: f64 = @floatFromInt(@rem(i, 8));
+        const y: f64 = @floatFromInt(@divTrunc(i, 8));
+        pts[i] = PointWithData(usize).new(Point2.new(x, y), @intCast(i));
     }
     let bulk = try RTree2(PointWithData(usize)).bulkLoad(alloc, &pts);
     defer bulk.deinit();
@@ -115,9 +115,9 @@ test("rstar: bulkLoad, dual-tree spatial join, Line2/Rectangle2/CachedEnvelope &
     let tree3 = RTree3(PointObject3).init(alloc);
     defer tree3.deinit();
     for (i of 0..27) {
-        const x: f64 = @floatFromInt(i % 3);
-        const y: f64 = @floatFromInt((i / 3) % 3);
-        const z: f64 = @floatFromInt(i / 9);
+        const x: f64 = @floatFromInt(@rem(i, 3));
+        const y: f64 = @floatFromInt(@rem(@divTrunc(i, 3), 3));
+        const z: f64 = @floatFromInt(@divTrunc(i, 9));
         try tree3.insert(PointObject3.new(x, y, z));
     }
     expect(tree3.size()).toBe(27);

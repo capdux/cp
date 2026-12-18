@@ -176,7 +176,7 @@ pub fn computeStructLayout(
         alignment: LayoutAlignment.one(),
         is_sized: true,
         trailing_padding: 0,
-        members: .{},
+        members: .empty,
     };
     errdefer out.deinit(allocator);
 
@@ -247,7 +247,7 @@ pub fn validateArrayStrideForSpace(stride: u32, elem_align: u32, space: AddressS
     if (elem_align == 0 or (stride % elem_align) != 0) {
         return LayoutCheckError.MisalignedMemberOffset;
     }
-    if (space == AddressSpace.Uniform and (stride % 16) != 0) {
+    if (space == .Uniform and (stride % 16) != 0) {
         return LayoutCheckError.UniformArrayStrideNotMultipleOf16;
     }
     return LayoutCheckError.Ok;

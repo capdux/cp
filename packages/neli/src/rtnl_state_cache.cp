@@ -95,9 +95,9 @@ pub struct RtnlStateCache {
     pub static fn init(allocator: std.mem.Allocator): RtnlStateCache {
         return .{
             .allocator = allocator,
-            .links = .{},
-            .addrs = .{},
-            .routes = .{},
+            .links = .empty,
+            .addrs = .empty,
+            .routes = .empty,
             .events_applied = 0,
         };
     }

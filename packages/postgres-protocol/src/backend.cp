@@ -413,7 +413,7 @@ pub struct RowDescriptionBody {
 
 /// Decoded PostgreSQL backend message union covering all 31 standard v3.0 message variants.
 /// Mirrors `postgres_protocol::message::backend::Message`.
-pub union Message {
+pub const Message = union(enum) {
     AuthenticationOk: void,
     AuthenticationKerberosV5: void,
     AuthenticationCleartextPassword: void,
@@ -445,7 +445,7 @@ pub union Message {
     PortalSuspended: void,
     ReadyForQuery: ReadyForQueryBody,
     RowDescription: RowDescriptionBody,
-}
+};
 
 /// Result of `parseMessage`: the parsed `Message` and total bytes consumed from the input buffer.
 pub struct ParsedMessage {
@@ -466,15 +466,15 @@ pub fn parseMessage(buf: []const u8): !ParsedMessage? {
     const msg: Message = switch (hdr.msg_tag) {
         PARSE_COMPLETE_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { ParseComplete: {} };
+            break :blk .ParseComplete;
         },
         BIND_COMPLETE_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { BindComplete: {} };
+            break :blk .BindComplete;
         },
         CLOSE_COMPLETE_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { CloseComplete: {} };
+            break :blk .CloseComplete;
         },
         NOTIFICATION_RESPONSE_TAG => blk: {
             const pid = try cursor.readI32();
@@ -491,7 +491,7 @@ pub fn parseMessage(buf: []const u8): !ParsedMessage? {
         },
         COPY_DONE_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { CopyDone: {} };
+            break :blk .CopyDone;
         },
         COMMAND_COMPLETE_TAG => blk: {
             const tag_s = try cursor.readCstr();
@@ -528,7 +528,7 @@ pub fn parseMessage(buf: []const u8): !ParsedMessage? {
         },
         EMPTY_QUERY_RESPONSE_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { EmptyQueryResponse: {} };
+            break :blk .EmptyQueryResponse;
         },
         BACKEND_KEY_DATA_TAG => blk: {
             const pid = try cursor.readI32();
@@ -538,15 +538,15 @@ pub fn parseMessage(buf: []const u8): !ParsedMessage? {
         },
         NO_DATA_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { NoData: {} };
+            break :blk .NoData;
         },
         NOTICE_RESPONSE_TAG => Message { NoticeResponse: NoticeResponseBody { raw: cursor.rest() } },
         AUTHENTICATION_TAG => blk: {
             const auth_tag = try cursor.readI32();
             const auth_msg: Message = switch (auth_tag) {
-                0 => Message { AuthenticationOk: {} },
-                2 => Message { AuthenticationKerberosV5: {} },
-                3 => Message { AuthenticationCleartextPassword: {} },
+                0 => .AuthenticationOk,
+                2 => .AuthenticationKerberosV5,
+                3 => .AuthenticationCleartextPassword,
                 5 => b5: {
                     const s = try cursor.readBytes(4);
                     if (!cursor.isEmpty()) return error.InvalidMessageLength;
@@ -557,10 +557,10 @@ pub fn parseMessage(buf: []const u8): !ParsedMessage? {
                         },
                     };
                 },
-                6 => Message { AuthenticationScmCredential: {} },
-                7 => Message { AuthenticationGss: {} },
+                6 => .AuthenticationScmCredential,
+                7 => .AuthenticationGss,
                 8 => Message { AuthenticationGssContinue: AuthenticationGssContinueBody { raw: cursor.rest() } },
-                9 => Message { AuthenticationSspi: {} },
+                9 => .AuthenticationSspi,
                 10 => Message { AuthenticationSasl: AuthenticationSaslBody { raw: cursor.rest() } },
                 11 => Message { AuthenticationSaslContinue: AuthenticationSaslContinueBody { raw: cursor.rest() } },
                 12 => Message { AuthenticationSaslFinal: AuthenticationSaslFinalBody { raw: cursor.rest() } },
@@ -570,7 +570,7 @@ pub fn parseMessage(buf: []const u8): !ParsedMessage? {
         },
         PORTAL_SUSPENDED_TAG => blk: {
             if (!cursor.isEmpty()) return error.InvalidMessageLength;
-            break :blk Message { PortalSuspended: {} };
+            break :blk .PortalSuspended;
         },
         PARAMETER_STATUS_TAG => blk: {
             const pname = try cursor.readCstr();

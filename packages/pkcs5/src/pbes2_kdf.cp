@@ -321,11 +321,8 @@ pub struct ScryptParams {
             if (@as(usize, kl) != out.len) return Pkcs5Error.AlgorithmParametersInvalid;
         }
         const ln = try _.logN();
-        const params_res = ScryptCoreParams.new(ln, _.block_size, _.parallelization, out.len);
-        if (params_res.err != ScryptError.None) {
-            return Pkcs5Error.InvalidScryptParams;
-        }
-        const rc = scryptDerive(password, _.salt.asBytes(), params_res.params, out);
+        const params = ScryptCoreParams.new(ln, _.block_size, _.parallelization) orelse return Pkcs5Error.InvalidScryptParams;
+        const rc = scryptDerive(password, _.salt.asBytes(), params, out);
         if (rc != ScryptError.None) {
             return Pkcs5Error.Cryptographic;
         }

@@ -46,7 +46,9 @@ pub fn ConnectionCustomizer(comptime C: type, comptime E: type): type {
         }
 
         pub fn onAcquire(conn: *C): E!void {
-            if (cb := _.on_acquire_fn) return cb(_.ctx, conn);
+            if (cb := _.on_acquire_fn) {
+                try cb(_.ctx, conn);
+            }
         }
 
         pub fn onRelease(conn: C) {

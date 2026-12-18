@@ -41,7 +41,7 @@ pub fn UnboundedChannel(comptime T: type): type {
             let ch = try allocator.create(Self);
             ch.* = .{
                 .allocator = allocator,
-                .queue = .{},
+                .queue = .empty,
                 .head = 0,
                 .closed = false,
                 .ref_count = 1,
@@ -131,6 +131,8 @@ pub fn ResponseStream(comptime I: type): type {
     };
 }
 
+fn Ptr(comptime T: type): type { return *T; }
+
 /// A handle to submit requests to a `Connection`.
 pub fn ConnectionHandle(comptime I: type): type {
     return struct {
@@ -138,7 +140,7 @@ pub fn ConnectionHandle(comptime I: type): type {
         pub const Msg = NetlinkMessage(I);
         pub const RespChan = UnboundedChannel(Msg);
         pub const RespStream = ResponseStream(I);
-        pub const Req = Request(I, *RespChan);
+        pub const Req = Request(I, Ptr(RespChan));
         pub const ReqChan = UnboundedChannel(Req);
         pub const ExpMsg = ExpectedMessage(I);
 
@@ -177,7 +179,7 @@ pub fn ConnectionHandle(comptime I: type): type {
                 .metadata = resp_ch,
                 .messages = owned,
                 .destination = destination,
-                .expect_response = .{ .from_flags = {} },
+                .expect_response = .from_flags,
             };
             try _.requests_tx.send(req);
             return RespStream.init(resp_ch);

@@ -74,25 +74,36 @@ test("rust-embed-utils: normalizeRelPath and parseSourceDateEpoch", () => {
 
 test("rust-embed-utils: readFileFromFs and getFiles on temp directory", () => {
     const alloc = std.testing.allocator;
+    const io = std.Io.Threaded.global_single_threaded.io();
     const tmp_root = "/tmp/cp_test_rust_embed_utils";
-    std.fs.cwd().deleteTree(tmp_root) catch {};
-    try std.fs.cwd().makePath(tmp_root ++ "/sub");
-    defer std.fs.cwd().deleteTree(tmp_root) catch {};
+    {
+        let root_d = std.Io.Dir.openDirAbsolute(io, "/", .{}) catch unreachable;
+        defer root_d.close(io);
+        root_d.deleteTree(io, tmp_root[1..]) catch {};
+        try root_d.createDirPath(io, (tmp_root ++ "/sub")[1..]);
+    }
+    defer {
+        if (root_d2 := std.Io.Dir.openDirAbsolute(io, "/", .{}) catch null) {
+            let rd = root_d2;
+            defer rd.close(io);
+            rd.deleteTree(io, tmp_root[1..]) catch {};
+        }
+    }
 
     {
-        const f1 = try std.fs.cwd().createFile(tmp_root ++ "/index.html", .{});
-        defer f1.close();
-        try f1.writeAll("<h1>hi</h1>");
+        let f1 = try std.Io.Dir.createFileAbsolute(io, tmp_root ++ "/index.html", .{});
+        defer f1.close(io);
+        try f1.writeStreamingAll(io, "<h1>hi</h1>");
     }
     {
-        const f2 = try std.fs.cwd().createFile(tmp_root ++ "/sub/app.js", .{});
-        defer f2.close();
-        try f2.writeAll("console.log(1);");
+        let f2 = try std.Io.Dir.createFileAbsolute(io, tmp_root ++ "/sub/app.js", .{});
+        defer f2.close(io);
+        try f2.writeStreamingAll(io, "console.log(1);");
     }
     {
-        const f3 = try std.fs.cwd().createFile(tmp_root ++ "/sub/app.js.map", .{});
-        defer f3.close();
-        try f3.writeAll("{}");
+        let f3 = try std.Io.Dir.createFileAbsolute(io, tmp_root ++ "/sub/app.js.map", .{});
+        defer f3.close(io);
+        try f3.writeStreamingAll(io, "{}");
     }
 
     let ef = try readFileFromFs(alloc, tmp_root ++ "/index.html", 1712345678);

@@ -274,7 +274,7 @@ pub fn aes256GcmDecryptInPlace(
     const ct_len = buf.len - GCM_TAG_SIZE;
     let tag: [GCM_TAG_SIZE]u8 = undefined;
     @memcpy(&tag, buf[ct_len..buf.len]);
-    const ok = Aes256Gcm.decrypt(key, nonce, buf[0..ct_len], "", &tag, buf[0..ct_len]);
+    const ok = Aes256Gcm.decrypt(key, nonce, buf[0..ct_len], tag, "", buf[0..ct_len]);
     if (!ok) {
         aeadSecureZero(buf[0..ct_len]);
         return Pkcs5Error.Cryptographic;

@@ -231,6 +231,7 @@ pub struct OffsetBuffer {
 
         let to_off: usize = 0;
         let start_off = _.offset;
+        _.offset = 0;
         let i: usize = 0;
         while (to_off != n && i < _.buffers.items.len) {
             const buf = _.buffers.items[i];

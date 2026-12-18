@@ -108,8 +108,8 @@ pub struct MemorySocket {
             .allocator = allocator,
             .protocol = protocol,
             .local_addr = SocketAddr.init(0, 0),
-            .rx_queue = .{},
-            .tx_queue = .{},
+            .rx_queue = .empty,
+            .tx_queue = .empty,
             .rx_head = 0,
             .tx_head = 0,
             .inject_overrun = false,
@@ -231,14 +231,14 @@ pub struct MemorySocket {
     /// Poll for an incoming datagram, appending its bytes to `dst`.
     pub fn pollRecvFrom(*_, dst: *std.ArrayListUnmanaged(u8), dst_alloc: std.mem.Allocator): RecvResult {
         if (_.closed) {
-            return .{ .closed = {} };
+            return .closed;
         }
         if (_.inject_overrun) {
             _.inject_overrun = false;
-            return .{ .overrun = {} };
+            return .overrun;
         }
         if (_.rx_head >= _.rx_queue.items.len) {
-            return .{ .pending = {} };
+            return .pending;
         }
         let pkt = _.rx_queue.items[_.rx_head];
         _.rx_head += 1;
@@ -256,7 +256,7 @@ pub struct MemorySocket {
     /// Poll sending a datagram to `addr`.
     pub fn pollSendTo(*_, data: []const u8, addr: SocketAddr): SendResult {
         if (_.closed) {
-            return .{ .closed = {} };
+            return .closed;
         }
         const copy = _.allocator.dupe(u8, data) catch {
             return .{ .err = 12 }; // ENOMEM

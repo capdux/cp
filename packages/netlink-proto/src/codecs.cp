@@ -15,13 +15,13 @@ pub struct ByteBuffer {
     pub static fn init(allocator: std.mem.Allocator): ByteBuffer {
         return .{
             .allocator = allocator,
-            .storage = .{},
+            .storage = .empty,
             .offset = 0,
         };
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): ByteBuffer! {
-        let storage: std.ArrayListUnmanaged(u8) = .{};
+        let storage: std.ArrayListUnmanaged(u8) = .empty;
         try storage.ensureTotalCapacity(allocator, cap);
         return .{
             .allocator = allocator,
@@ -134,7 +134,7 @@ pub fn NetlinkCodec(comptime I: type): type {
 
         /// Decode the next NetlinkMessage from a datagram buffer.
         /// Returns null when the buffer is empty or cleared due to malformed framing.
-        pub fn decode(allocator: std.mem.Allocator, src: *ByteBuffer, stats: (*CodecStats)?): Msg?! {
+        pub static fn decode(allocator: std.mem.Allocator, src: *ByteBuffer, stats: (*CodecStats)?): Msg?! {
             while (true) {
                 if (src.isEmpty()) {
                     return null;
@@ -178,7 +178,7 @@ pub fn NetlinkCodec(comptime I: type): type {
         }
 
         /// Encode a NetlinkMessage into the tail of `buf`.
-        pub fn encode(msg: *const Msg, buf: *ByteBuffer, stats: (*CodecStats)?): void! {
+        pub static fn encode(msg: *const Msg, buf: *ByteBuffer, stats: (*CodecStats)?): void! {
             const msg_len = msg.bufferLen();
             const old_len = buf.len();
             const new_len = old_len + msg_len;

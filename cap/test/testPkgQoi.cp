@@ -1,6 +1,6 @@
 // cap/test/testPkgQoi.cp — Comprehensive tests for qoi package
 import { test, expect } from "cap:test";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     QOI_HEADER_SIZE,
     QOI_PADDING_SIZE,
@@ -80,7 +80,7 @@ test("qoi: RGB and RGBA encodeToVec -> decodeToVec full roundtrip (RUN, INDEX, D
     let enc = encodeToVec(pixels[0..32], 4, 2);
     defer enc.deinit();
     expect(enc.ok).toBe(true);
-    expect(enc.data.len() > QOI_HEADER_SIZE + QOI_PADDING_SIZE).toBe(true);
+    expect(enc.data.len > QOI_HEADER_SIZE + QOI_PADDING_SIZE).toBe(true);
 
     let decoded = decodeToVec(enc.data.asSlice());
     defer decoded.deinit();
@@ -106,9 +106,9 @@ test("qoi: RGB and RGBA encodeToVec -> decodeToVec full roundtrip (RUN, INDEX, D
 test("qoi: encodeToBuf, decodeToBuf, cross-channel decoding (RGB -> RGBA), and error handling", () => {
     const rgb: [6]u8 = [10, 20, 30, 40, 50, 60];
     const max_len = encodeMaxLen(2, 1, Channels.Rgb);
-    let enc_buf = Vec<u8>.withCapacity(max_len);
+    let enc_buf = CpVec<u8>.withCapacity(max_len);
     defer enc_buf.deinit();
-    enc_buf.resize(max_len, 0);
+    enc_buf.reserve(max_len); enc_buf.len = max_len; @memset(enc_buf.data[0..max_len], 0);
 
     const enc_res = encodeToBuf(enc_buf.asMutSlice(), rgb[0..6], 2, 1);
     expect(enc_res.ok).toBe(true);
@@ -127,7 +127,7 @@ test("qoi: encodeToBuf, decodeToBuf, cross-channel decoding (RGB -> RGBA), and e
     let rgba_out = dec_rgba.decodeToVec();
     defer rgba_out.deinit();
     expect(rgba_out.ok).toBe(true);
-    expect(rgba_out.data.len() == 8).toBe(true);
+    expect(rgba_out.data.len == 8).toBe(true);
     expect(rgba_out.data.asSlice()[3] == 255).toBe(true);
     expect(rgba_out.data.asSlice()[7] == 255).toBe(true);
 

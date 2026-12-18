@@ -18,7 +18,7 @@ import {
     writeU64BE,
 } from "cap:bin";
 
-pub enum NetlinkDecodeErr {
+pub error NetlinkDecodeErr {
     InvalidBufferLength,
     InvalidMacAddress,
     InvalidIpAddress,

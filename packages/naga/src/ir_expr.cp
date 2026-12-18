@@ -231,7 +231,7 @@ pub struct Override {
     /// Optional default initializer in `Module.global_expressions`.
     init: Handle(Expression)? = null,
 
-    fn toRef(handle: Handle(Override)): OverrideRef {
+    static fn toRef(handle: Handle(Override)): OverrideRef {
         return OverrideRef.fromU32(handle.raw());
     }
 

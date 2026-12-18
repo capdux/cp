@@ -21,7 +21,7 @@ pub fn deinitValue(alloc: std.mem.Allocator, val: *RcValue) {
 pub fn deinitObject(alloc: std.mem.Allocator, obj: *RcObject) {
     let it = obj.iterator();
     while (e := it.next()) { alloc.free(e.key_ptr.*); deinitValue(alloc, e.value_ptr); }
-    obj.deinit();
+    obj.deinit(alloc);
 }
 
 fn cloneValue(alloc: std.mem.Allocator, val: RcValue): !RcValue {
@@ -40,7 +40,7 @@ fn cloneValue(alloc: std.mem.Allocator, val: RcValue): !RcValue {
 }
 
 fn cloneObject(alloc: std.mem.Allocator, obj: *const RcObject): !RcObject {
-    let out = RcObject.init(alloc);
+    let out: RcObject = .empty;
     errdefer deinitObject(alloc, &out);
     let it = obj.iterator();
     while (e := it.next()) try putOwned(alloc, &out, e.key_ptr.*, try cloneValue(alloc, e.value_ptr.*));
@@ -51,7 +51,7 @@ fn putOwned(alloc: std.mem.Allocator, obj: *RcObject, key: []const u8, val: RcVa
     if (existing := obj.getPtr(key)) { deinitValue(alloc, existing); existing.* = val; return; }
     let k = try alloc.dupe(u8, key);
     errdefer alloc.free(k);
-    try obj.put(k, val);
+    try obj.put(alloc, k, val);
 }
 
 pub fn destr(alloc: std.mem.Allocator, raw: []const u8): !RcValue {
@@ -83,7 +83,7 @@ fn flattenInto(alloc: std.mem.Allocator, obj: *const RcObject, prefix: []const u
 }
 
 pub fn flatten(alloc: std.mem.Allocator, target: *const RcObject): !RcObject {
-    let out = RcObject.init(alloc); errdefer deinitObject(alloc, &out);
+    let out: RcObject = .empty; errdefer deinitObject(alloc, &out);
     try flattenInto(alloc, target, "", &out);
     return out;
 }
@@ -92,17 +92,17 @@ fn setPath(alloc: std.mem.Allocator, cur: *RcObject, path: []const u8, val: RcVa
         let seg = path[0..dot];
         if (isUnsafeKey(seg)) return;
         if (slot := cur.getPtr(seg)) {
-            if (slot.* != .object) { deinitValue(alloc, slot); slot.* = RcValue{ .object = RcObject.init(alloc) }; }
+            if (slot.* != .object) { deinitValue(alloc, slot); slot.* = RcValue{ .object = .empty }; }
             return setPath(alloc, &slot.object, path[dot + 1 ..], val);
         }
-        try putOwned(alloc, cur, seg, RcValue{ .object = RcObject.init(alloc) });
+        try putOwned(alloc, cur, seg, RcValue{ .object = .empty });
         return setPath(alloc, &cur.getPtr(seg).?.object, path[dot + 1 ..], val);
     }
     if (!isUnsafeKey(path)) try putOwned(alloc, cur, path, try cloneValue(alloc, val));
 }
 
 pub fn unflatten(alloc: std.mem.Allocator, target: *const RcObject): !RcObject {
-    let out = RcObject.init(alloc); errdefer deinitObject(alloc, &out);
+    let out: RcObject = .empty; errdefer deinitObject(alloc, &out);
     let it = target.iterator();
     while (e := it.next()) try setPath(alloc, &out, e.key_ptr.*, e.value_ptr.*);
     return out;
@@ -127,7 +127,7 @@ pub fn defu(alloc: std.mem.Allocator, source: *const RcObject, base: *const RcOb
 }
 
 pub fn parse(alloc: std.mem.Allocator, contents: []const u8, options: RCOptions): !RcObject {
-    let cfg = RcObject.init(alloc);
+    let cfg: RcObject = .empty;
     errdefer deinitObject(alloc, &cfg);
     let lines = std.mem.splitAny(u8, contents, "\r\n");
     while (raw_line := lines.next()) {
@@ -174,13 +174,14 @@ fn userDir(): []const u8 { return envOr("XDG_CONFIG_HOME", envOr("HOME", ".")); 
 fn joinPath(alloc: std.mem.Allocator, dir: []const u8, name: []const u8): ![]u8 {
     if (name.len > 0 && name[0] == '/') return alloc.dupe(u8, name);
     if (dir.len == 0 || std.mem.eql(u8, dir, ".")) return alloc.dupe(u8, name);
-    return std.fmt.allocPrint(alloc, if (dir[dir.len - 1] == '/') "{s}{s}" else "{s}/{s}", .{ dir, name });
+    if (dir[dir.len - 1] == '/') return std.fmt.allocPrint(alloc, "{s}{s}", .{ dir, name });
+    return std.fmt.allocPrint(alloc, "{s}/{s}", .{ dir, name });
 }
 pub fn userConfigDir(alloc: std.mem.Allocator): ![]u8 {
     if (ptr := std.c.getenv("XDG_CONFIG_HOME")) { let s = std.mem.span(ptr); if (s.len > 0) return alloc.dupe(u8, s); }
     return joinPath(alloc, envOr("HOME", "."), ".config");
 }
-pub fn parseFile(alloc: std.mem.Allocator, path: []const u8, o: RCOptions): !RcObject { return if (fs.exists(path)) parse(alloc, fs.readFileSync(path), o) else RcObject.init(alloc); }
+pub fn parseFile(alloc: std.mem.Allocator, path: []const u8, o: RCOptions): !RcObject { return if (fs.exists(path)) parse(alloc, fs.readFileSync(path), o) else .empty; }
 
 pub fn read(alloc: std.mem.Allocator, options: RCOptions): !RcObject {
     let o = withDefaults(options);

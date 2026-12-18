@@ -44,7 +44,7 @@ import {
     runNodeGypCli,
 } from "../../packages/node-gyp/src/index.cp";
 
-test("node-gyp semver, processRelease, logger, and proxy helpers") {
+test("node-gyp semver, processRelease, logger, and proxy helpers", () => {
     const alloc = std.heap.page_allocator;
     expect_eq(VERSION, "13.1.0");
 
@@ -78,9 +78,9 @@ test("node-gyp semver, processRelease, logger, and proxy helpers") {
     let certs = try parsePemCertBlocks(alloc, pem);
     defer certs.deinit(alloc);
     expect_eq(certs.items.len, 1);
-}
+});
 
-test("node-gyp PythonFinder and VisualStudioFinder") {
+test("node-gyp PythonFinder and VisualStudioFinder", () => {
     const alloc = std.heap.page_allocator;
     let logger = Logger.init();
     defer logger.deinit(alloc);
@@ -88,12 +88,12 @@ test("node-gyp PythonFinder and VisualStudioFinder") {
     let pf = PythonFinder.init("", "/usr/bin/python3", false);
     defer pf.deinit(alloc);
 
-    let cands: std.ArrayListUnmanaged(PythonCandidate) = .{};
+    let cands: std.ArrayListUnmanaged(PythonCandidate) = .empty;
     defer cands.deinit(alloc);
     try cands.append(alloc, PythonCandidate{ path: "/usr/bin/python2", versionStr: "2.7.18", source: PythonSource.PathLookup });
     try cands.append(alloc, PythonCandidate{ path: "/usr/bin/python3", versionStr: "3.11.6", source: PythonSource.EnvVar });
 
-    let pres = try pf.findPython(alloc, &logger, cands.items);
+    let pres = try pf.findPython(alloc, *logger, cands.items);
     defer pres.deinit(alloc);
     expect_eq(pres.found, true);
     expect_eq(pres.pythonPath, "/usr/bin/python3");
@@ -102,7 +102,7 @@ test("node-gyp PythonFinder and VisualStudioFinder") {
     expect_eq(majorToVsYear(17), 2022);
     expect_eq(yearToToolset(2022), "v143");
 
-    let sdks: std.ArrayListUnmanaged(string) = .{};
+    let sdks: std.ArrayListUnmanaged(string) = .empty;
     defer sdks.deinit(alloc);
     try sdks.append(alloc, "10.0.17763.0");
     try sdks.append(alloc, "10.0.22621.0");
@@ -124,13 +124,13 @@ test("node-gyp PythonFinder and VisualStudioFinder") {
 
     let vsf = VisualStudioFinder.init("v22.14.0", "", "");
     defer vsf.deinit(alloc);
-    const chosen = vsf.findVisualStudio(alloc, &logger, vsList.items);
+    const chosen = vsf.findVisualStudio(alloc, *logger, vsList.items);
     expect_eq(chosen != null, true);
     expect_eq(chosen.?.versionYear, 2022);
     expect_eq(chosen.?.toolset, "v143");
-}
+});
 
-test("node-gyp config.gypi, build plan, binding.gyp, shasums, and CLI runner") {
+test("node-gyp config.gypi, build plan, binding.gyp, shasums, and CLI runner", () => {
     const alloc = std.heap.page_allocator;
     let cfg = try createConfigGypi(alloc, CreateConfigGypiOpts{
         nodeDir: "/home/dev/.cache/node-gyp/22.14.0",
@@ -149,9 +149,9 @@ test("node-gyp config.gypi, build plan, binding.gyp, shasums, and CLI runner") {
     expect_eq(td != null, true);
     expect_eq(td.?.strVal, "Debug");
 
-    let emptyExtra: std.ArrayListUnmanaged(string) = .{};
+    let emptyExtra: std.ArrayListUnmanaged(string) = .empty;
     defer emptyExtra.deinit(alloc);
-    let bplan = try planBuild(alloc, reparsed, false, false, false, 4, "", "", emptyExtra.items);
+    let bplan = try planBuild(alloc, *reparsed, false, false, false, 4, "", "", emptyExtra.items);
     defer bplan.deinit(alloc);
     expect_eq(bplan.command, "make");
     expect_eq(bplan.buildType, "Debug");
@@ -176,7 +176,7 @@ test("node-gyp config.gypi, build plan, binding.gyp, shasums, and CLI runner") {
     expect_eq(targets.items[0].targetName, "addon");
     expect_eq(targets.items[0].sources.items.len, 2);
 
-    let argv: std.ArrayListUnmanaged(string) = .{};
+    let argv: std.ArrayListUnmanaged(string) = .empty;
     defer argv.deinit(alloc);
     try argv.append(alloc, "rebuild");
     try argv.append(alloc, "--debug");
@@ -190,4 +190,4 @@ test("node-gyp config.gypi, build plan, binding.gyp, shasums, and CLI runner") {
     expect_eq(std.mem.indexOf(u8, res.output, "rebuild->configure") != null, true);
     expect_eq(res.devDir, "/home/dev/.cache/node-gyp");
     expect_eq(normalizeNodeArch("aarch64"), "arm64");
-}
+});

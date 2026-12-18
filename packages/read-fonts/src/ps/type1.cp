@@ -157,6 +157,13 @@ pub struct EexecDecryptor {
         return EexecDecryptor.init(4);
     }
 
+    /// Encrypts a single plaintext byte and updates the 16-bit cipher state.
+    pub fn encryptByte(*_, plainByte: u8): u8 {
+        const cipher: u8 = plainByte ^ @as(u8, @intCast(_.state >> 8));
+        _.state = (@as(u16, cipher) +% _.state) *% TYPE1_C1 +% TYPE1_C2;
+        return cipher;
+    }
+
     /// Decrypts a single ciphertext byte and updates the 16-bit cipher state.
     pub fn decryptByte(*_, cipherByte: u8): u8 {
         const plain: u8 = cipherByte ^ @as(u8, @intCast(_.state >> 8));

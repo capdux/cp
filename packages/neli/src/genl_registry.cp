@@ -58,8 +58,8 @@ pub struct RegisteredFamily {
             .version = version,
             .hdrsize = 0,
             .maxattr = 0,
-            .ops = .{},
-            .mcast_groups = .{},
+            .ops = .empty,
+            .mcast_groups = .empty,
         };
     }
 
@@ -190,7 +190,7 @@ pub struct GenlFamilyRegistry {
     pub static fn init(allocator: std.mem.Allocator): GenlFamilyRegistry {
         return .{
             .allocator = allocator,
-            .families = .{},
+            .families = .empty,
             .next_id = 0x13,
             .next_mcast_id = 1,
         };

@@ -85,7 +85,7 @@ pub fn buildGetRoutesPacket(family: AddressFamily, seq: u32): RouteNetlinkPacket
 
 /// Build a `NetlinkMessage(RouteNetlinkMessage)` for `RTM_GETNEIGH` dump.
 pub fn buildGetNeighboursPacket(family: AddressFamily, seq: u32): RouteNetlinkPacket {
-    let nm = NeighbourMessage{ .header = .{ .family = family }, .attributes = .{} };
+    let nm = NeighbourMessage{ .header = .{ .family = family }, .attributes = .empty };
     let pkt = RouteNetlinkPacket.fromPayload(.{ .inner = .{ .get_neighbour = nm } });
     pkt.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
     pkt.header.sequence_number = seq;
@@ -95,7 +95,7 @@ pub fn buildGetNeighboursPacket(family: AddressFamily, seq: u32): RouteNetlinkPa
 
 /// Build a `NetlinkMessage(RouteNetlinkMessage)` for `RTM_GETRULE` dump.
 pub fn buildGetRulesPacket(family: AddressFamily, seq: u32): RouteNetlinkPacket {
-    let rm = RuleMessage{ .header = .{ .family = family }, .attributes = .{} };
+    let rm = RuleMessage{ .header = .{ .family = family }, .attributes = .empty };
     let pkt = RouteNetlinkPacket.fromPayload(.{ .inner = .{ .get_rule = rm } });
     pkt.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
     pkt.header.sequence_number = seq;
@@ -105,7 +105,7 @@ pub fn buildGetRulesPacket(family: AddressFamily, seq: u32): RouteNetlinkPacket 
 
 /// Build a `NetlinkMessage(RouteNetlinkMessage)` for `RTM_GETQDISC` dump.
 pub fn buildGetQdiscsPacket(ifindex: i32, seq: u32): RouteNetlinkPacket {
-    let tm = TcMessage{ .header = .{ .index = ifindex }, .attributes = .{} };
+    let tm = TcMessage{ .header = .{ .index = ifindex }, .attributes = .empty };
     let pkt = RouteNetlinkPacket.fromPayload(.{ .inner = .{ .get_qdisc = tm } });
     pkt.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
     pkt.header.sequence_number = seq;
@@ -115,7 +115,7 @@ pub fn buildGetQdiscsPacket(ifindex: i32, seq: u32): RouteNetlinkPacket {
 
 /// Build a `NetlinkMessage(RouteNetlinkMessage)` for `RTM_GETSTATS`.
 pub fn buildGetStatsPacket(ifindex: u32, filter_mask: u32, seq: u32): RouteNetlinkPacket {
-    let sm = StatsMessage{ .header = .{ .ifindex = ifindex, .filter_mask = filter_mask }, .attributes = .{} };
+    let sm = StatsMessage{ .header = .{ .ifindex = ifindex, .filter_mask = filter_mask }, .attributes = .empty };
     let pkt = RouteNetlinkPacket.fromPayload(.{ .inner = .{ .get_stats = sm } });
     pkt.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
     pkt.header.sequence_number = seq;

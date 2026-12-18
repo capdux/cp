@@ -304,12 +304,12 @@ pub struct VecOutput {
     pub static fn init(allocator: std.mem.Allocator): VecOutput {
         return VecOutput {
             allocator: allocator,
-            buf: .{},
+            buf: .empty,
         };
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): !VecOutput {
-        let list: std.ArrayListUnmanaged(u8) = .{};
+        let list: std.ArrayListUnmanaged(u8) = .empty;
         try list.ensureTotalCapacity(allocator, cap);
         return VecOutput {
             allocator: allocator,

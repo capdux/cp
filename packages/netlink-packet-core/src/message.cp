@@ -71,7 +71,7 @@ pub fn NetlinkPayload(comptime I: type): type {
         inner: I,
 
         pub fn messageType(): u16 {
-            switch (_.*) {
+            switch (_) {
                 .done => return NLMSG_DONE,
                 .err => return NLMSG_ERROR,
                 .noop => return NLMSG_NOOP,
@@ -85,7 +85,7 @@ pub fn NetlinkPayload(comptime I: type): type {
         }
 
         pub fn bufferLen(): usize {
-            switch (_.*) {
+            switch (_) {
                 .noop => return 0,
                 .done => |m| return m.bufferLen(),
                 .err => |m| return m.bufferLen(),
@@ -95,7 +95,7 @@ pub fn NetlinkPayload(comptime I: type): type {
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            switch (_.*) {
+            switch (_) {
                 .noop => {},
                 .done => |*m| m.deinit(allocator),
                 .err => |*m| m.deinit(allocator),
@@ -182,7 +182,7 @@ pub fn NetlinkMessage(comptime I: type): type {
             const bytes = nb.payload();
             const pay: Payload = switch (hdr.message_type) {
                 NLMSG_ERROR => .{ .err = try ErrorMessage.parseBytes(allocator, bytes) },
-                NLMSG_NOOP => .{ .noop = {} },
+                NLMSG_NOOP => .noop,
                 NLMSG_DONE => .{ .done = try DoneMessage.parseBytes(allocator, bytes) },
                 NLMSG_OVERRUN => .{ .overrun = try allocator.dupe(u8, bytes) },
                 else => .{ .inner = try I.deserialize(allocator, hdr, bytes) },

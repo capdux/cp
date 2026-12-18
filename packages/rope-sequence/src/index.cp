@@ -172,24 +172,24 @@ pub struct RopeSequence<T> {
     pub fn getDepth(): usize { return _.depth; }
 
     pub fn append(allocator: std.mem.Allocator, other: RopeSequence<T>): !RopeSequence<T> {
-        if (other.length == 0) return _.*;
+        if (other.length == 0) return _;
         if (_.length == 0) return other;
         const r = try appendNodes(T, allocator, _.root.?, other.root.?);
         return RopeSequence<T>{ root: r, length: r.length, depth: r.depth };
     }
 
     pub fn appendSlice(allocator: std.mem.Allocator, values: []const T): !RopeSequence<T> {
-        if (values.len == 0) return _.*;
+        if (values.len == 0) return _;
         return _.append(allocator, try RopeSequence<T>.from(allocator, values));
     }
 
     pub fn prepend(allocator: std.mem.Allocator, other: RopeSequence<T>): !RopeSequence<T> {
-        return if (other.length == 0) _.* else other.append(allocator, _.*);
+        return if (other.length == 0) _ else other.append(allocator, _);
     }
 
     pub fn prependSlice(allocator: std.mem.Allocator, values: []const T): !RopeSequence<T> {
-        if (values.len == 0) return _.*;
-        return (try RopeSequence<T>.from(allocator, values)).append(allocator, _.*);
+        if (values.len == 0) return _;
+        return (try RopeSequence<T>.from(allocator, values)).append(allocator, _);
     }
 
     pub fn slice(allocator: std.mem.Allocator, from_opt: usize?, to_opt: usize?): !RopeSequence<T> {

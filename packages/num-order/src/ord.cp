@@ -8,7 +8,7 @@ pub enum Ordering {
     Greater,
 
     pub fn reverse() -> Ordering {
-        return switch (_.*) {
+        return switch (_) {
             .Less => Ordering.Greater,
             .Equal => Ordering.Equal,
             .Greater => Ordering.Less,
@@ -36,7 +36,7 @@ pub enum Ordering {
     }
 
     pub fn toInt() -> i8 {
-        return switch (_.*) {
+        return switch (_) {
             .Less => -1,
             .Equal => 0,
             .Greater => 1,
@@ -52,7 +52,7 @@ pub enum Ordering {
     }
 
     pub fn toStd() -> std.math.Order {
-        return switch (_.*) {
+        return switch (_) {
             .Less => std.math.Order.lt,
             .Equal => std.math.Order.eq,
             .Greater => std.math.Order.gt,
@@ -418,7 +418,7 @@ pub const NumValue = union(enum) {
     }
 
     pub fn partialCmp(other: NumValue) -> Ordering? {
-        return switch (_.*) {
+        return switch (_) {
             .u8 => |a| cmpWithValue(a, other),
             .u16 => |a| cmpWithValue(a, other),
             .u32 => |a| cmpWithValue(a, other),
@@ -435,7 +435,7 @@ pub const NumValue = union(enum) {
     }
 
     pub fn totalCmp(other: NumValue) -> Ordering {
-        return switch (_.*) {
+        return switch (_) {
             .u8 => |a| totalCmpWithValue(a, other),
             .u16 => |a| totalCmpWithValue(a, other),
             .u32 => |a| totalCmpWithValue(a, other),

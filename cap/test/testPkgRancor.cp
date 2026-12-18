@@ -95,7 +95,7 @@ test("rancor: Strategy transparent wrapper, Outcome ResultExt, OptionExt, and Th
     expect(std.mem.eql(u8, none_res.unwrapErr().rootMessage(), NONE_ERROR_MESSAGE)).toBe(true);
     expect(std.mem.eql(u8, none_res.unwrapErr().traceText().?, "lookup key")).toBe(true);
 
-    let none_lazy = try optionIntoWithTrace(i32, BoxedError, alloc, null, "lazy ctx", lazyTraceLabel);
+    let none_lazy = try optionIntoWithTrace(i32, BoxedError, alloc, null, @as([]const u8, "lazy ctx"), lazyTraceLabel);
     defer none_lazy.deinitErr(alloc);
     expect(std.mem.eql(u8, none_lazy.unwrapErr().traceText().?, "lazy ctx")).toBe(true);
 

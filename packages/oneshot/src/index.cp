@@ -155,5 +155,5 @@ pub fn selectTwo(
             }
         },
     }
-    return SelectTwoResult(A, B){ .none = {} };
+    return .none;
 }

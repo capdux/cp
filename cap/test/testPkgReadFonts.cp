@@ -108,6 +108,8 @@ import {
     DictParser,
     CharStringEvaluator,
     CharStringSink,
+    CffIndex,
+    BlendState,
     CharStringCommandKind,
     AglGlyphName,
     EexecDecryptor,
@@ -345,7 +347,7 @@ test("read-fonts: SFNT FontRef, TableDirectory, head, maxp, hhea, hmtx & TTC Col
 
     const head = try font.head();
     expect(head.unitsPerEm() == 1000).toBe(true);
-    expect(head.isLongLoca()).toBe(true);
+    expect(head.usesLongLocaOffsets()).toBe(true);
     expect(head.xMin() == -50 && head.yMax() == 800).toBe(true);
 
     const maxp = try font.maxp();
@@ -470,10 +472,10 @@ test("read-fonts: name (UTF-16BE + MacRoman), post v2.0, and OS/2 v4", () => {
 
     const nameTable = try Name.read(FontData.new(nm.slice()));
     expect(nameTable.count() == 1).toBe(true);
-    const rec0 = nameTable.recordAt(0) orelse unreachable;
+    const rec0 = nameTable.nameRecord(0) orelse unreachable;
     expect(rec0.nameId.toU16() == 1).toBe(true);
-    const str0 = try nameTable.stringData(rec0);
-    const utf8 = try str0.toUtf8Alloc(alloc);
+    const str0 = try rec0.string(nameTable.stringData());
+    const utf8 = try str0.toUtf8(alloc);
     expect(std.mem.eql(u8, utf8, "CP")).toBe(true);
 
     // Post table v2.0 with 2 glyphs: gid 0 -> .notdef (index 0), gid 1 -> custom "myGlyph" (index 258)
@@ -505,7 +507,8 @@ test("read-fonts: name (UTF-16BE + MacRoman), post v2.0, and OS/2 v4", () => {
     try os2W.u16Be(alloc, 0);   // fsType
     let k: usize = 0;
     while (k < 11) { try os2W.i16Be(alloc, 0); k += 1; } // sub/sup/strike/sFamilyClass
-    try os2W.bytes(alloc, &[10]u8{ 2, 0, 5, 3, 0, 0, 0, 2, 0, 4 }); // panose
+    const panose: [10]u8 = [2, 0, 5, 3, 0, 0, 0, 2, 0, 4];
+    try os2W.bytes(alloc, &panose); // panose
     try os2W.u32Be(alloc, 1); try os2W.u32Be(alloc, 0); try os2W.u32Be(alloc, 0); try os2W.u32Be(alloc, 0); // ulUnicodeRange1..4
     try os2W.bytes(alloc, "GOOG"); // achVendID
     try os2W.u16Be(alloc, 0x0020); // fsSelection (BOLD)
@@ -526,8 +529,8 @@ test("read-fonts: name (UTF-16BE + MacRoman), post v2.0, and OS/2 v4", () => {
     const os2 = try Os2.read(FontData.new(os2W.slice()));
     expect(os2.version() == 4).toBe(true);
     expect(os2.usWeightClass() == 700).toBe(true);
-    expect(os2.sCapHeight() orelse 0 == 700).toBe(true);
-    expect(os2.sxHeight() orelse 0 == 500).toBe(true);
+    expect((os2.sCapHeight() orelse 0) == 700).toBe(true);
+    expect((os2.sxHeight() orelse 0) == 500).toBe(true);
     expect(os2.fsSelection().isBold()).toBe(true);
 });
 
@@ -597,31 +600,32 @@ test("read-fonts: loca/glyf simple & composite glyphs + GlyfOutlineLoader + Byte
     expect(glyph1.kind == GlyphKind.Composite).toBe(true);
     const comp1 = glyph1.asComposite() orelse unreachable;
     let compIt = comp1.components();
-    const c0 = (try compIt.next()) orelse unreachable;
+    const c0 = compIt.next() orelse unreachable;
     expect(c0.glyph.toU32() == 0).toBe(true);
 
     // Load unscaled outline for composite glyph 1 via GlyfOutlineLoader
-    let loader = GlyfOutlineLoader.new(loca, glyf, 1000, 2);
-    let bufs = OutlineBuffers.empty();
+    let loader = GlyfOutlineLoader.init(glyf, loca, null, null, null, null, null);
+    let bufs = OutlineBuffers.init();
     defer bufs.deinit(alloc);
-    const res = try loader.loadUnscaled(alloc, GlyphId.new(1), &bufs);
-    expect(res.pointCount == 3).toBe(true);
-    expect(bufs.unscaled.items[0].x == 20 && bufs.unscaled.items[0].y == 10).toBe(true);
-    expect(bufs.unscaled.items[1].x == 120 && bufs.unscaled.items[1].y == 10).toBe(true);
-    expect(bufs.unscaled.items[2].x == 70 && bufs.unscaled.items[2].y == 110).toBe(true);
+    const empty_coords: [0]F2Dot14 = [];
+    const res = try loader.loadUnscaled(GlyphId.new(1), empty_coords[0..], alloc, &bufs);
+    expect(res.points.len == 3).toBe(true);
+    expect(bufs.points.items[0].x == 20 && bufs.points.items[0].y == 10).toBe(true);
+    expect(bufs.points.items[1].x == 120 && bufs.points.items[1].y == 10).toBe(true);
+    expect(bufs.points.items[2].x == 70 && bufs.points.items[2].y == 110).toBe(true);
 
     // TrueType BytecodeDecoder: PUSHB[1] 42, SVTCA[y], IUP[y]
     const bc: [4]u8 = [0xB0, 42, 0x00, 0x30];
-    let decoder = BytecodeDecoder.new(&bc);
-    const ins0 = (try decoder.next()) orelse unreachable;
-    expect(ins0.opcode == Opcode.PUSHB000).toBe(true);
+    let decoder = BytecodeDecoder.new(&bc, 0);
+    const ins0 = (try decoder.decodeNext()) orelse unreachable;
+    expect(ins0.opcode.toByte() == Opcode.PUSHB000.toByte()).toBe(true);
     expect(ins0.inlineOperands.len() == 1).toBe(true);
     expect((ins0.inlineOperands.get(0) orelse 0) == 42).toBe(true);
-    const ins1 = (try decoder.next()) orelse unreachable;
-    expect(ins1.opcode == Opcode.SVTCA0).toBe(true);
-    const ins2 = (try decoder.next()) orelse unreachable;
-    expect(ins2.opcode == Opcode.IUP0).toBe(true);
-    expect((try decoder.next()) == null).toBe(true);
+    const ins1 = (try decoder.decodeNext()) orelse unreachable;
+    expect(ins1.opcode.toByte() == Opcode.SVTCA0.toByte()).toBe(true);
+    const ins2 = (try decoder.decodeNext()) orelse unreachable;
+    expect(ins2.opcode.toByte() == Opcode.IUP0.toByte()).toBe(true);
+    expect((try decoder.decodeNext()) == null).toBe(true);
 });
 
 test("read-fonts: fvar, avar coordinate normalization, and IupInterpolator", () => {
@@ -648,8 +652,8 @@ test("read-fonts: fvar, avar coordinate normalization, and IupInterpolator", () 
     try fv.u16Be(alloc, 256); // axisNameID
 
     const fvar = try Fvar.read(FontData.new(fv.slice()));
-    expect(fvar.axisCount() == 1).toBe(true);
-    const axis0 = fvar.axisAt(0) orelse unreachable;
+    expect(fvar.axisCount == 1).toBe(true);
+    const axis0 = try fvar.axis(0);
     expect(axis0.axisTag.eqlStr("wght")).toBe(true);
     expect(axis0.defaultValue.toI32() == 400).toBe(true);
 
@@ -666,9 +670,9 @@ test("read-fonts: fvar, avar coordinate normalization, and IupInterpolator", () 
     try av.i16Be(alloc, F2Dot14.fromF32(1.0).bits);  try av.i16Be(alloc, F2Dot14.fromF32(1.0).bits);
 
     const avar = try Avar.read(FontData.new(av.slice()));
-    expect(avar.axisCount() == 1).toBe(true);
-    const seg0 = avar.segmentMapAt(0) orelse unreachable;
-    const mapped = seg0.apply(Fixed.fromF32(0.5));
+    expect(avar.axisCount == 1).toBe(true);
+    const seg0 = avar.segmentMap(0) orelse unreachable;
+    const mapped = seg0.apply(Fixed.fromBits(32768));
     expect(mapped.toF32() > 0.24 && mapped.toF32() < 0.26).toBe(true);
 });
 
@@ -732,7 +736,7 @@ test("read-fonts: CPAL + COLR v0 color glyph layers", () => {
     try cp.u8Val(alloc, 255); try cp.u8Val(alloc, 0); try cp.u8Val(alloc, 0); try cp.u8Val(alloc, 255);
 
     const cpal = try Cpal.read(FontData.new(cp.slice()));
-    expect(cpal.numPalettes() == 1).toBe(true);
+    expect(cpal.numPalettes == 1).toBe(true);
     const red = cpal.colorRecord(0) orelse unreachable;
     expect(red.red == 255 && red.blue == 0 && red.alpha == 255).toBe(true);
 
@@ -750,8 +754,8 @@ test("read-fonts: CPAL + COLR v0 color glyph layers", () => {
     try cl.u16Be(alloc, 7); try cl.u16Be(alloc, 1);
 
     const colr = try Colr.read(FontData.new(cl.slice()));
-    expect(colr.version() == 0).toBe(true);
-    const bgr = colr.findBaseGlyphV0(GlyphId16.new(5)) orelse unreachable;
+    expect(colr.version == 0).toBe(true);
+    const bgr = colr.findV0BaseGlyph(GlyphId16.new(5)) orelse unreachable;
     expect(bgr.numLayers == 2).toBe(true);
     const l0 = colr.layerRecord(0) orelse unreachable;
     expect(l0.glyphId.raw == 6 && l0.paletteIndex == 0).toBe(true);
@@ -763,33 +767,33 @@ test("read-fonts: PostScript CFF Standard Strings, CharStringEvaluator, AGL, and
     const alloc = arena.allocator();
 
     expect(STANDARD_STRINGS.len == 391).toBe(true);
-    expect(std.mem.eql(u8, standardString(0) orelse "", ".notdef")).toBe(true);
-    expect(std.mem.eql(u8, standardString(34) orelse "", "A")).toBe(true);
+    expect(std.mem.eql(u8, standardString(StringId.new(0)) orelse "", ".notdef")).toBe(true);
+    expect(std.mem.eql(u8, standardString(StringId.new(34)) orelse "", "A")).toBe(true);
 
     // Type 2 CharString: 10 20 rmoveto (21), 100 hlineto (6), 50 vlineto (7), endchar (14)
     // In Type 2 encoding, small integers -107..+107 are encoded as byte = val + 139:
     // 10 -> 149, 20 -> 159, 100 -> 239, 50 -> 189
     const cs: [8]u8 = [149, 159, 21, 239, 6, 189, 7, 14];
-    let sink = CharStringSink.empty();
-    defer sink.deinit(alloc);
-    let eval = CharStringEvaluator.new(false);
-    * = try eval.evaluate(alloc, &cs, &sink);
-    expect(sink.commands.items.len >= 3).toBe(true);
-    expect(sink.commands.items[0].kind == CharStringCommandKind.MoveTo).toBe(true);
-    expect(sink.commands.items[0].x0 == 10.0 && sink.commands.items[0].y0 == 20.0).toBe(true);
-    expect(sink.commands.items[1].kind == CharStringCommandKind.LineTo).toBe(true);
-    expect(sink.commands.items[1].x0 == 110.0 && sink.commands.items[1].y0 == 20.0).toBe(true);
-    expect(sink.commands.items[2].kind == CharStringCommandKind.LineTo).toBe(true);
-    expect(sink.commands.items[2].x0 == 110.0 && sink.commands.items[2].y0 == 70.0).toBe(true);
+    let sink = CharStringSink.init(alloc);
+    defer sink.deinit();
+    let eval = CharStringEvaluator.new(false, CffIndex.empty(), CffIndex.empty(), BlendState.none());
+    * = try eval.evaluate(&cs, &sink);
+    expect(sink.list.items.len >= 3).toBe(true);
+    expect(sink.list.items[0].kind == CharStringCommandKind.MoveTo).toBe(true);
+    expect(sink.list.items[0].x0.toI32() == 10 && sink.list.items[0].y0.toI32() == 20).toBe(true);
+    expect(sink.list.items[1].kind == CharStringCommandKind.LineTo).toBe(true);
+    expect(sink.list.items[1].x0.toI32() == 110 && sink.list.items[1].y0.toI32() == 20).toBe(true);
+    expect(sink.list.items[2].kind == CharStringCommandKind.LineTo).toBe(true);
+    expect(sink.list.items[2].x0.toI32() == 110 && sink.list.items[2].y0.toI32() == 70).toBe(true);
 
     // Adobe Glyph List decoding
-    expect((AglGlyphName.toUnicode("A") orelse 0) == 0x0041).toBe(true);
-    expect((AglGlyphName.toUnicode("uni03A9") orelse 0) == 0x03A9).toBe(true);
-    expect((AglGlyphName.toUnicode("u1F600") orelse 0) == 0x1F600).toBe(true);
+    expect((AglGlyphName.new("A").toUnicode() orelse 0) == 0x0041).toBe(true);
+    expect((AglGlyphName.new("uni03A9").toUnicode() orelse 0) == 0x03A9).toBe(true);
+    expect((AglGlyphName.new("u1F600").toUnicode() orelse 0) == 0x1F600).toBe(true);
 
     // Type 1 Eexec encryption/decryption roundtrip
-    let enc = EexecDecryptor.new();
-    let decr = EexecDecryptor.new();
+    let enc = EexecDecryptor.defaultInit();
+    let decr = EexecDecryptor.defaultInit();
     const plain: [4]u8 = ['f', 'o', 'n', 't'];
     let cipher: [4]u8 = [0, 0, 0, 0];
     let out: [4]u8 = [0, 0, 0, 0];
@@ -864,7 +868,7 @@ test("read-fonts: IntSet, BitSet, SparseBitSet, RangeSet, and AAT kern Format 0"
 
     const kern = try Kern.read(FontData.new(kn.slice()));
     expect(kern.subtableCount() == 1).toBe(true);
-    const st0 = (try kern.subtableAt(0)) orelse unreachable;
+    const st0 = try kern.subtable(0);
     expect((st0.kerning(GlyphId16.new(1), GlyphId16.new(2)) orelse 0) == -50).toBe(true);
     expect(st0.kerning(GlyphId16.new(1), GlyphId16.new(3)) == null).toBe(true);
 });

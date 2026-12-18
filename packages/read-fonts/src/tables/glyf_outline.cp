@@ -891,8 +891,8 @@ pub struct GlyfOutlineLoader {
         }
         if (hasActiveCoords) {
             if (gv := _.gvar) {
-                let scalarSlice: []Fixed = &cachedScalars;
-                scalarCount = gv.computeScalars(coords, &scalarSlice);
+                let scalarSlice: []Fixed = cachedScalars[0..];
+                scalarCount = gv.computeScalars(coords, scalarSlice);
             }
         }
         const scalarsSlice: []const Fixed = cachedScalars[0..scalarCount];
@@ -1112,7 +1112,7 @@ pub struct GlyfOutlineLoader {
         if (nPoints > 0) {
             let ptSlice = buffers.unscaledPoints.items[0..nPoints];
             let flgSlice = buffers.tempFlags.items[0..nPoints];
-            simple.readPointsFast(&ptSlice, &flgSlice) catch return OutlineLoadError.OutOfBounds;
+            simple.readPointsFast(ptSlice, flgSlice) catch return OutlineLoadError.OutOfBounds;
         }
 
         // Initialize the 4 phantom points at indices [nPoints .. nPoints + 4].
@@ -1225,7 +1225,7 @@ pub struct GlyfOutlineLoader {
                 const maybeGvd = gv.glyphVariationData(gid) catch null;
                 if (gvd := maybeGvd) {
                     let cdSlice = compDeltas.items;
-                    gvd.computeCompositeDeltas(coords, cachedScalars, &cdSlice);
+                    gvd.computeCompositeDeltas(coords, cachedScalars, cdSlice);
                     outMetrics.appliedVariations = true;
                 }
             }

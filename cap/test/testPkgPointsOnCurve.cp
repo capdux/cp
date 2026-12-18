@@ -73,15 +73,8 @@ test("points-on-curve: curveToBezier with 3, 4, and <3 points", () => {
     const alloc = std.heap.page_allocator;
 
     const too_few: [2]Point = [Point.init(0.0, 0.0), Point.init(10.0, 10.0)];
-    let got_err = false;
-    if (res := curveToBezier(alloc, too_few[0..2], null)) {
-        alloc.free(res);
-    } else (err) {
-        if (err == CurveError.TooFewPoints) {
-            got_err = true;
-        }
-    }
-    expect(got_err).toBe(true);
+    const err_res = curveToBezier(alloc, too_few[0..2], null);
+    expect(err_res == CurveError.TooFewPoints).toBe(true);
 
     const three: [3]Point = [
         Point.init(0.0, 0.0),

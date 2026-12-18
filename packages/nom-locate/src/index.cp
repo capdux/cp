@@ -241,7 +241,7 @@ pub fn LocatedSpan(comptime X: type): type {
                 offset: 0,
                 line: 1,
                 fragment: program,
-                extra: {},
+                extra: @as(void, undefined),
             };
         }
 

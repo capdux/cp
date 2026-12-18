@@ -21,7 +21,7 @@ test("obuf: push, has, skip, take, copy, toChunks, toString, clone", () => {
 
     let cloned = try b.clone(5);
     defer cloned.deinit();
-    const s = try cloned.toString();
+    const s = try OffsetBuffer.toString(*cloned);
     defer alloc.free(s);
     expect(std.mem.eql(u8, s, "hello")).toBe(true);
 
@@ -32,15 +32,18 @@ test("obuf: push, has, skip, take, copy, toChunks, toString, clone", () => {
     let copy_buf: [6]u8 = undefined;
     try b.copy(&copy_buf, 0, 0, 6);
     expect(std.mem.eql(u8, &copy_buf, "llo wo")).toBe(true);
-    const bad_copy = b.copy(&copy_buf, 0, 1, 2);
-    expect(bad_copy == OffsetBufferError.UnsupportedOffset).toBe(true);
+    let got_unsupported = false;
+    b.copy(&copy_buf, 0, 1, 2) catch |e| {
+        got_unsupported = (e == OffsetBufferError.UnsupportedOffset);
+    };
+    expect(got_unsupported).toBe(true);
 
     const taken = try b.take(4);
     defer alloc.free(taken);
     expect(std.mem.eql(u8, taken, "llo ")).toBe(true);
     expect(b.size).toBe(5);
 
-    const rest = try b.toString();
+    const rest = try OffsetBuffer.toString(*b);
     defer alloc.free(rest);
     expect(std.mem.eql(u8, rest, "world")).toBe(true);
 });

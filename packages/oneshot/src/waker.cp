@@ -41,7 +41,7 @@ pub struct FlagWaker {
         return FlagWaker{};
     }
 
-    fn wakeCallback(raw: *anyopaque) {
+    static fn wakeCallback(raw: *anyopaque) {
         let self_ptr: *FlagWaker = unsafe { @ptrCast(@alignCast(raw)) };
         self_ptr.woken.store(1, .release);
         * = self_ptr.wake_count.fetchAdd(1, .acq_rel);
@@ -165,7 +165,7 @@ pub union(enum) ReceiverWaker {
 
     /// Construct an empty `ReceiverWaker`.
     pub static fn empty(): ReceiverWaker {
-        return ReceiverWaker{ .none = {} };
+        return .none;
     }
 
     /// Return true if a waker is present.

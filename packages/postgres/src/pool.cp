@@ -29,7 +29,7 @@ pub struct PoolStats {
 }
 
 /// PostgreSQL Connection Pool (`Pool` in `src/pool.js`).
-pub class Pool {
+pub struct Pool {
     pub options: PostgresOptions;
     pub connections: std.ArrayListUnmanaged(Connection);
     pub waiters: std.ArrayListUnmanaged(PoolWaiter);
@@ -41,8 +41,8 @@ pub class Pool {
     pub static fn init(opts: PostgresOptions): Pool {
         return Pool{
             options: opts,
-            connections: .{},
-            waiters: .{},
+            connections: .empty,
+            waiters: .empty,
             nextConnId: 1,
             nextRequestId: 1,
             ending: false,

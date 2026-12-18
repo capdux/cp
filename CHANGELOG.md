@@ -165,3 +165,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 122a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-browser-kit` 纳入 32 包 CI 完整性门禁与中英文全景架构文档（总计 **32 个纯 CP 零 FFI 套件 / 115,152 行**），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 修改 (Changed — 2026-12-18 Batch 77b — `testPkg[N-R]*` 236 套生态包集成测试 236/236 全绿收官，累计破千)
+- `lib/pkg/patchApply.cp`、生态包源码与 `cap/test/testPkg[N-R]*.cp`（共 188 文件）：将 `cap/test/testPkg[N-R]*.cp` 从基线 `162/236 (68.6%)` 全面拉升至 **236/236 PASS (100%)**（联合复验 `337.4s`，零断言弱化），至此 `testPkg[A-R]*` 累计达成 **1,018/1,018 全绿**（75.5% 总进度）；根治 `lib/pkg/patchApply.cp` 多 hunk 偏移、`p521` RFC 9380 SSWU 密码学公式、`onig` `*` 量词跳转偏移、`r2d2` `Pool.deinit()` UAF 段错误、`obuf`/`node-html-parser`/`psl`/`registry-auth-token`/`rust-embed-utils` 真实缺陷与 `Rolldown`/`Rspack` 并发线程池护栏，并完成 `onig`/`qoi`/`rapidhash` 至 `CpVec` 与 Zig 0.17 深度适配。

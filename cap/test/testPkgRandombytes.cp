@@ -41,14 +41,11 @@ test("randombytes: chunked generation above MAX_BYTES (65536)", () => {
 
 test("randombytes: rejects size exceeding MAX_UINT32", () => {
     const alloc = std.testing.allocator;
-    const res = randomBytes(alloc, MAX_UINT32 + 1);
-    let is_err = false;
+    const res = randomBytes(alloc, MAX_UINT32 + 1) catch null;
     if (ok := res) {
         freeBytes(alloc, ok);
-    } else {
-        is_err = true;
     }
-    expect(is_err).toBe(true);
+    expect(res == null).toBe(true);
 });
 
 test("randombytes: randomBytesInto fills stack buffer", () => {

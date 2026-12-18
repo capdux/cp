@@ -31,7 +31,7 @@ pub struct PgTypeMapping {
 }
 
 /// Dynamic OID cache populated from `pg_type` on connection startup (`fetchTypes`).
-pub class PgTypeCatalog {
+pub struct PgTypeCatalog {
     pub mappings: std.ArrayListUnmanaged(PgTypeMapping);
 
     pub static fn init(): PgTypeCatalog {
@@ -89,7 +89,7 @@ pub struct TableColumnInfo {
 }
 
 /// Table schema descriptor with column lookup helpers.
-pub class TableSchema {
+pub struct TableSchema {
     pub schemaName: string;
     pub tableName: string;
     pub columns: std.ArrayListUnmanaged(TableColumnInfo);
@@ -98,7 +98,7 @@ pub class TableSchema {
         return TableSchema{
             schemaName: schemaName,
             tableName: tableName,
-            columns: .{},
+            columns: .empty,
         };
     }
 
@@ -140,7 +140,7 @@ pub struct ListenChannel {
 }
 
 /// LISTEN / NOTIFY channel fan-out router (`src/index.js` `listen()`).
-pub class NotificationRouter {
+pub struct NotificationRouter {
     pub listeners: std.ArrayListUnmanaged(ListenChannel);
     pub nextId: u64;
     pub totalDelivered: u64;

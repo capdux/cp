@@ -97,9 +97,9 @@ test("onig: findAll, split, splitN, replace, and replaceAll with $1 expansion", 
     let parts = sep_re.split("one, two,  three");
     defer parts.deinit();
     expect(parts.len == 3).toBe(true);
-    expect(parts.get(0) == "one").toBe(true);
-    expect(parts.get(1) == "two").toBe(true);
-    expect(parts.get(2) == "three").toBe(true);
+    expect(parts.get(0).? == "one").toBe(true);
+    expect(parts.get(1).? == "two").toBe(true);
+    expect(parts.get(2).? == "three").toBe(true);
 
     let swap_re = Regex.new("(\\w+)=(\\d+)");
     defer swap_re.deinit();

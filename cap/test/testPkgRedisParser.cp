@@ -81,7 +81,7 @@ test("4. redis-parser — incremental chunked bulk strings and chunked arrays", 
     expect(std.mem.eql(u8, parser.replies.items[0].asString() ?? "", "hello world!")).toBe(true);
 
     // Chunked array across multiple execute calls
-    try parser.execute("*2\r\n$4\r\npa");
+    try parser.execute("*2\r\n$5\r\npa");
     try parser.execute("rt1\r\n$5\r\npart");
     try parser.execute("2\r\n");
     expect(parser.replies.items.len).toBe(2);

@@ -65,7 +65,7 @@ test("2. cap:task replaceLiteral + @cap/purgecss purgeCssPlugin + serveStatic SP
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_purge_serve/src", "*")?;
+    let pipe = VinylPipeline.src(alloc, &.{ "temp/test_pkg_purge_serve/src/*" })?;
     defer pipe.deinit();
 
     // 1. gulp-replace equivalent: replace empty href="" -> href="javascript:;"
@@ -73,7 +73,7 @@ test("2. cap:task replaceLiteral + @cap/purgecss purgeCssPlugin + serveStatic SP
     // 2. purgecss bundle hook
     pipe.usePlugin(purgeCssPlugin(), 1)?;
     const written = pipe.dest("temp/test_pkg_purge_serve/dist")?;
-    expect(written).toEqual(2);
+    expect(written.written_count).toEqual(2);
 
     const out_html = cwd.readFileAlloc(io, "temp/test_pkg_purge_serve/dist/app.html", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_html);

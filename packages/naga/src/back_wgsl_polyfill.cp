@@ -99,7 +99,7 @@ pub fn wgslBuiltInAttributeName(bi: BuiltIn) -> string? {
     return switch (bi) {
         .Position => "position",
         .ViewIndex => "view_index",
-        .ClipDistance => "clip_distances",
+        .ClipDistances => "clip_distances",
         .InstanceIndex => "instance_index",
         .VertexIndex => "vertex_index",
         .FragDepth => "frag_depth",

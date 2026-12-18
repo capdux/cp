@@ -68,7 +68,7 @@ pub enum Format {
     Binary,
 
     pub fn code(): i16 {
-        return switch (_.*) {
+        return switch (_) {
             .Text => 0,
             .Binary => 1,
         };
@@ -560,7 +560,7 @@ pub fn writeCompositeRecord(fields: []const CompositeValue, out: *ByteBuf): !voi
 }
 
 /// Dynamic SQL value union supporting roundtrip `toSql` / `fromSql` dispatch.
-pub union SqlValue {
+pub const SqlValue = union(enum) {
     Null: void,
     Bool: bool,
     Char: i8,
@@ -581,7 +581,7 @@ pub union SqlValue {
 
     /// Serializes this `SqlValue` into `out` according to `ty`.
     pub fn toSql(ty: Type, out: *ByteBuf): !IsNull {
-        return switch (_.*) {
+        return switch (_) {
             .Null => IsNull.Yes,
             .Bool => |v| boolToSqlChecked(v, ty, out),
             .Char => |v| charToSqlChecked(v, ty, out),
@@ -628,7 +628,7 @@ pub union SqlValue {
 
     /// Decodes a binary PostgreSQL payload into a `SqlValue` based on `ty`.
     pub static fn fromSql(ty: Type, raw: ([]const u8)?): !SqlValue {
-        const bytes = raw orelse return SqlValue { Null: {} };
+        const bytes = raw orelse return .Null;
         if (ty.eql(Type.BOOL)) return SqlValue { Bool: try boolFromSql(bytes) };
         if (ty.eql(Type.CHAR)) return SqlValue { Char: try charFromSql(bytes) };
         if (ty.eql(Type.INT2)) return SqlValue { Int2: try int2FromSql(bytes) };
@@ -649,4 +649,4 @@ pub union SqlValue {
         if (acceptsText(ty)) return SqlValue { Text: try textFromSqlChecked(ty, bytes) };
         return error.UnsupportedType;
     }
-}
+};

@@ -54,7 +54,7 @@ pub struct LogRecord {
 }
 
 /// Pure-CP port of `lib/log.js` Logger.
-pub class Logger {
+pub struct Logger {
     pub level: LogLevel;
     pub heading: string;
     pub paused: bool;
@@ -65,7 +65,7 @@ pub class Logger {
             level: LogLevel.Info,
             heading: "gyp",
             paused: false,
-            records: .{},
+            records: .empty,
         };
     }
 
@@ -129,7 +129,7 @@ pub class Logger {
     }
 
     pub fn formatRecord(alloc: std.mem.Allocator, rec: LogRecord): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, rec.heading);
         try out.append(alloc, ' ');
@@ -197,7 +197,7 @@ pub fn semverGte(a: SemverTriple, b: SemverTriple): bool {
 
 /// Normalize backslashes to forward slashes and ensure trailing slash (`lib/process-release.js`).
 pub fn normalizeUrlPath(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < input.len) {
@@ -215,7 +215,7 @@ pub fn normalizeUrlPath(alloc: std.mem.Allocator, input: string): []u8! {
 pub fn resolveLibUrl(alloc: std.mem.Allocator, name: string, defaultUrl: string, arch: string, major: u32): []u8! {
     const base = try normalizeUrlPath(alloc, defaultUrl);
     defer alloc.free(base);
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, base);
     if (major >= 4) {
@@ -380,7 +380,7 @@ pub struct DownloadConfig {
 
 /// Parse PEM certificate blocks from CA bundle text (`readCAFile`).
 pub fn parsePemCertBlocks(alloc: std.mem.Allocator, content: string): std.ArrayListUnmanaged(string)! {
-    let certs: std.ArrayListUnmanaged(string) = .{};
+    let certs: std.ArrayListUnmanaged(string) = .empty;
     errdefer certs.deinit(alloc);
     const beginMarker = "-----BEGIN CERTIFICATE-----";
     const endMarker = "-----END CERTIFICATE-----";

@@ -273,7 +273,7 @@ pub struct BridgeInfoCodec {
     items: std.ArrayListUnmanaged(RawRouteNla);
 
     pub static fn init(allocator: std.mem.Allocator): BridgeInfoCodec {
-        return .{ .allocator = allocator, .items = .{} };
+        return .{ .allocator = allocator, .items = .empty };
     }
 
     pub fn deinit(*_) {

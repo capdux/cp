@@ -252,6 +252,10 @@ pub struct Offset16 {
         return @as(u32, _.raw);
     }
 
+    pub fn toUsize(): usize {
+        return @as(usize, _.raw);
+    }
+
     pub fn toBeBytes(): [2]u8 {
         return writeBeU16(_.raw);
     }
@@ -288,6 +292,10 @@ pub struct Offset24 {
         return _.raw.toU32();
     }
 
+    pub fn toUsize(): usize {
+        return @as(usize, _.raw.toU32());
+    }
+
     pub fn toBeBytes(): [3]u8 {
         return _.raw.toBeBytes();
     }
@@ -322,6 +330,10 @@ pub struct Offset32 {
 
     pub fn toU32(): u32 {
         return _.raw;
+    }
+
+    pub fn toUsize(): usize {
+        return @as(usize, _.raw);
     }
 
     pub fn toBeBytes(): [4]u8 {

@@ -190,7 +190,7 @@ pub const AddressAttribute = union(enum) {
             IFA_LABEL => .{ .label = try allocator.dupe(u8, readCStringSafe(val)) },
             IFA_BROADCAST => blk: {
                 if (val.len < 4) return RouteDecodeErr.InvalidIpAddress;
-                break :blk .{ .broadcast = [val[0], val[1], val[2], val[3]] };
+                break :blk .{ .broadcast = .{ val[0], val[1], val[2], val[3] } };
             },
             IFA_ANYCAST => .{ .anycast = try RouteIpAddr.fromBytes(val) },
             IFA_CACHEINFO => .{ .cache_info = try AddressCacheInfo.parse(val) },
@@ -210,10 +210,10 @@ pub const AddressAttribute = union(enum) {
 /// Full RTNetlink Address message (`RTM_NEWADDR`, `RTM_DELADDR`, `RTM_GETADDR`).
 pub struct AddressMessage {
     header: AddressHeader = .{};
-    attributes: std.ArrayListUnmanaged(AddressAttribute) = .{};
+    attributes: std.ArrayListUnmanaged(AddressAttribute) = .empty;
 
     pub static fn init(): AddressMessage {
-        return .{ .header = .{}, .attributes = .{} };
+        return .{ .header = .{}, .attributes = .empty };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -251,13 +251,12 @@ pub struct AddressMessage {
         const hdr = try AddressHeader.parse(payload);
         let msg = AddressMessage{
             .header = hdr,
-            .attributes = .{},
+            .attributes = .empty,
         };
         errdefer msg.deinit(allocator);
 
         let iter = NlasIterator.init(payload[ADDRESS_HEADER_LEN..]);
-        while (nla_res := iter.next()) {
-            const nla = nla_res catch return RouteDecodeErr.InvalidAttribute;
+        while (nla := iter.next() catch return RouteDecodeErr.InvalidAttribute) {
             const attr = try AddressAttribute.parse(allocator, nla.kind(), nla.value());
             try msg.attributes.append(allocator, attr);
         }

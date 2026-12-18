@@ -151,7 +151,7 @@ pub fn decodeRawBuf(raw: []const u8, out_buf: []u8): NKeyError![]const u8 {
     }
     const dec_res = base32Decode(raw, out_buf);
     if (!dec_res.ok) return NKeyError.CodecFailure;
-    return verifyAndStripCrc(out_buf[0..dec_res.written]);
+    return verifyAndStripCrc(out_buf[0..dec_res.len]);
 }
 
 /// Encode `prefix || key || crc16` as unpadded Base32 into `out`. Returns number of written bytes.

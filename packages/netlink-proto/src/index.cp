@@ -25,10 +25,12 @@ pub fn ConnectionBundle(comptime I: type, comptime S: type): type {
     };
 }
 
+fn Ptr(comptime T: type): type { return *T; }
+
 /// Create a new Netlink connection backed by a custom socket `S`.
 pub fn fromSocket(comptime I: type, comptime S: type, allocator: std.mem.Allocator, socket: S): ConnectionBundle(I, S)! {
     const RespChan = UnboundedChannel(NetlinkMessage(I));
-    const ReqChan = UnboundedChannel(Request(I, *RespChan));
+    const ReqChan = UnboundedChannel(Request(I, Ptr(RespChan)));
     const UnsolChan = UnboundedChannel(UnsolicitedItem(I));
 
     const req_ch = try ReqChan.create(allocator);

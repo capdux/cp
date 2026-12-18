@@ -61,7 +61,7 @@ pub struct Nlmsghdr {
     nl_flags: NlmFFlags = NlmFFlags.empty();
     nl_seq: u32 = 0;
     nl_pid: u32 = 0;
-    nl_payload: NlPayload = .{ .empty = {} };
+    nl_payload: NlPayload = .empty;
 
     pub static fn init(
         nl_type: u16,
@@ -151,7 +151,7 @@ pub struct Nlmsghdr {
         reader.skipAlignPadding(@as(usize, nl_len));
 
         const payload: NlPayload = switch (nl_type) {
-            Nlmsg.NOOP => .{ .noop = {} },
+            Nlmsg.NOOP => .noop,
             Nlmsg.DONE => blk: {
                 let code: i32 = 0;
                 if (body.len >= 4) {
@@ -168,7 +168,7 @@ pub struct Nlmsghdr {
             },
             Nlmsg.OVERRUN => .{ .overrun = try Buffer.fromSlice(allocator, body) },
             else => if (body.len == 0)
-                .{ .empty = {} }
+                .empty
             else
                 .{ .payload = try Buffer.fromSlice(allocator, body) },
         };
@@ -186,7 +186,7 @@ pub struct Nlmsghdr {
 
 /// Deserialize a multi-message Netlink datagram buffer into a list of `Nlmsghdr`.
 pub fn parseAllMessages(allocator: std.mem.Allocator, datagram: []const u8): std.ArrayListUnmanaged(Nlmsghdr)! {
-    let out: std.ArrayListUnmanaged(Nlmsghdr) = .{};
+    let out: std.ArrayListUnmanaged(Nlmsghdr) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {

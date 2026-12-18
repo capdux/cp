@@ -61,14 +61,14 @@ test("1. ohash — compareStrings & deterministic serialize", () => {
     expect(try isEqual(alloc, obj_a, obj_b)).toBe(true);
 
     // Set, Map, Date, RegExp, Bytes
-    const set_items: [2]Value = [Value.fromString("z"), Value.fromString("a")];
+    const set_items: [2]Value = [Value.fromStr("z"), Value.fromStr("a")];
     const s_set = try serialize(alloc, Value.fromSet(&set_items));
     defer alloc.free(s_set);
     expect(std.mem.eql(u8, s_set, "Set['a','z']")).toBe(true);
 
     const map_items: [2]MapEntry = [
-        MapEntry { key: Value.fromString("k2"), value: Value.fromBool(false) },
-        MapEntry { key: Value.fromString("k1"), value: Value.fromBool(true) },
+        MapEntry { key: Value.fromStr("k2"), value: Value.fromBool(false) },
+        MapEntry { key: Value.fromStr("k1"), value: Value.fromBool(true) },
     ];
     const s_map = try serialize(alloc, Value.fromMap(&map_items));
     defer alloc.free(s_map);
@@ -95,10 +95,10 @@ test("2. ohash — digest, hash, objectHash & murmurHash", () => {
 
     const e1: [2]ObjectEntry = [
         ObjectEntry { key: "x", value: Value.fromInt(10) },
-        ObjectEntry { key: "y", value: Value.fromString("ok") },
+        ObjectEntry { key: "y", value: Value.fromStr("ok") },
     ];
     const e2: [2]ObjectEntry = [
-        ObjectEntry { key: "y", value: Value.fromString("ok") },
+        ObjectEntry { key: "y", value: Value.fromStr("ok") },
         ObjectEntry { key: "x", value: Value.fromInt(10) },
     ];
     const h1 = try hash(alloc, Value.fromObject(&e1));
@@ -124,12 +124,12 @@ test("3. ohash — structural diff (added, removed, changed, __proto__ ignored)"
 
     const old_entries: [3]ObjectEntry = [
         ObjectEntry { key: "keep", value: Value.fromInt(1) },
-        ObjectEntry { key: "change", value: Value.fromString("old") },
+        ObjectEntry { key: "change", value: Value.fromStr("old") },
         ObjectEntry { key: "drop", value: Value.fromBool(true) },
     ];
     const new_entries: [3]ObjectEntry = [
         ObjectEntry { key: "keep", value: Value.fromInt(1) },
-        ObjectEntry { key: "change", value: Value.fromString("new") },
+        ObjectEntry { key: "change", value: Value.fromStr("new") },
         ObjectEntry { key: "add", value: Value.fromInt(99) },
     ];
 

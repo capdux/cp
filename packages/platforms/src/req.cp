@@ -98,11 +98,11 @@ pub struct PlatformReq {
 
     /// Returns an iterator over all known platforms matching this requirement.
     pub fn matchingPlatforms(): MatchingPlatformsIter {
-        return MatchingPlatformsIter.init(_, &ALL);
+        return MatchingPlatformsIter.init(_.*, &ALL);
     }
 
     /// Returns an iterator over matching platforms from a custom slice.
     pub fn matchingIn(platforms: []const Platform): MatchingPlatformsIter {
-        return MatchingPlatformsIter.init(_, platforms);
+        return MatchingPlatformsIter.init(_.*, platforms);
     }
 }

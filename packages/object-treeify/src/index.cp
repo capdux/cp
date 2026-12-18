@@ -1,7 +1,8 @@
 // Source: npm/object-treeify@5.0.1 (https://github.com/blackflux/object-treeify, MIT) | Upstream LOC: 73 -> CP LOC: 84 (115.1%)
 const std = @import("std");
 pub const TreeifyError = error { AssertionFailed, InvalidOption };
-pub const RenderFn = *const fn (allocator: std.mem.Allocator, node: *const std.json.Value) std.mem.Allocator.Error!([]u8)?;
+pub type MaybeStr = ([]u8)?;
+pub const RenderFn = *const fn (allocator: std.mem.Allocator, node: *const std.json.Value) std.mem.Allocator.Error!MaybeStr;
 pub const SortFn = *const fn (a: []const u8, b: []const u8) i32;
 pub fn assertCondition(condition: bool, message: []const u8): TreeifyError!void { * = message; if (!condition) return TreeifyError.AssertionFailed; }
 pub struct TreeifyOptions {
@@ -23,11 +24,11 @@ pub fn defaultRenderFn(allocator: std.mem.Allocator, node: *const std.json.Value
     };
 }
 fn renderNode(f: RenderFn?, allocator: std.mem.Allocator, node: *const std.json.Value): std.mem.Allocator.Error!([]u8)? {
-    if (cb := f) return cb(allocator, node);
+    if (f != null) return f.?(allocator, node);
     return defaultRenderFn(allocator, node);
 }
 fn nodeId(v: *const std.json.Value): usize {
-    unsafe { return if (v.* == .object) @intFromPtr(v.object.unmanaged.entries.bytes) else @intFromPtr(v); }
+    unsafe { return if (v.* == .object) @intFromPtr(v.object.entries.bytes) else @intFromPtr(v); }
 }
 struct StackItem { depth: usize, key: []const u8, value: *const std.json.Value }
 fn pushObjectEntries(alloc: std.mem.Allocator, stack: *std.ArrayListUnmanaged(StackItem), obj: *const std.json.ObjectMap, depth: usize, sort_fn: SortFn?): !void {

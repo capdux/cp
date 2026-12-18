@@ -264,8 +264,8 @@ pub struct SpvRequirementTracker {
 
     pub static fn init(ver: SpvTargetVersion) -> SpvRequirementTracker {
         return SpvRequirementTracker{
-            capabilities: .{},
-            extensions: .{},
+            capabilities: .empty,
+            extensions: .empty,
             target_version: ver,
         };
     }

@@ -104,7 +104,7 @@ pub struct GlslTargetVersion {
     }
 
     pub fn formatVersionDirective(allocator: std.mem.Allocator) -> []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         try out.appendSlice(allocator, "#version ");
         let buf: [16]u8 = undefined;
@@ -174,7 +174,7 @@ pub fn glslBuiltInVarName(bi: BuiltIn, stage: ShaderStage) -> string? {
         .ViewIndex => "gl_ViewID_OVR",
         .BaseInstance => "gl_BaseInstance",
         .BaseVertex => "gl_BaseVertex",
-        .ClipDistance => "gl_ClipDistance",
+        .ClipDistances => "gl_ClipDistance",
         .CullDistance => "gl_CullDistance",
         .InstanceIndex => "gl_InstanceID",
         .PointSize => "gl_PointSize",

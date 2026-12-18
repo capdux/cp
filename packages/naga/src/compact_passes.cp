@@ -52,7 +52,7 @@ pub struct CompactBitSet {
 
     pub static fn init() -> CompactBitSet {
         return CompactBitSet{
-            words: .{},
+            words: .empty,
             bit_len: 0,
         };
     }
@@ -256,7 +256,7 @@ pub struct CompactIndexMap {
 
     pub static fn init() -> CompactIndexMap {
         return CompactIndexMap{
-            mapping: .{},
+            mapping: .empty,
             kept_count: 0,
         };
     }
@@ -511,7 +511,7 @@ pub struct FunctionCompactionPlan {
         return FunctionCompactionPlan{
             exprs_used: try CompactBitSet.initCapacity(allocator, num_exprs),
             locals_used: try CompactBitSet.initCapacity(allocator, num_locals),
-            worklist: .{},
+            worklist: .empty,
         };
     }
 
@@ -895,7 +895,7 @@ pub fn closeTypeReachability(
     child_pool: []const u32,
     plan: *ModuleCompactionPlan,
 ) -> usize! {
-    let queue: std.ArrayListUnmanaged(u32) = .{};
+    let queue: std.ArrayListUnmanaged(u32) = .empty;
     defer queue.deinit(allocator);
 
     let t: usize = 0;
@@ -1001,7 +1001,7 @@ pub struct GlobalExprCompactor {
     pub static fn init(allocator: std.mem.Allocator, count: usize) -> GlobalExprCompactor! {
         return GlobalExprCompactor{
             exprs_used: try CompactBitSet.initCapacity(allocator, count),
-            worklist: .{},
+            worklist: .empty,
         };
     }
 
@@ -1077,7 +1077,7 @@ pub fn traceReachableFunctions(
     edges: []const FunctionCallEdge,
     plan: *ModuleCompactionPlan,
 ) -> usize! {
-    let stack: std.ArrayListUnmanaged(u32) = .{};
+    let stack: std.ArrayListUnmanaged(u32) = .empty;
     defer stack.deinit(allocator);
 
     let count: usize = 0;
@@ -1113,9 +1113,9 @@ pub fn verifyCallGraphAcyclic(
     defer allocator.free(state);
     @memset(state, 0);
 
-    let stack_node: std.ArrayListUnmanaged(u32) = .{};
+    let stack_node: std.ArrayListUnmanaged(u32) = .empty;
     defer stack_node.deinit(allocator);
-    let stack_edge: std.ArrayListUnmanaged(usize) = .{};
+    let stack_edge: std.ArrayListUnmanaged(usize) = .empty;
     defer stack_edge.deinit(allocator);
 
     let start: usize = 0;
@@ -1155,7 +1155,7 @@ pub fn verifyCallGraphAcyclic(
                 }
             }
             if (!pushed) {
-                state[@intCast(cur)] = 2;
+                state[@as(usize, @intCast(cur))] = 2;
                 * = stack_node.pop();
                 * = stack_edge.pop();
             }
@@ -1185,7 +1185,7 @@ pub fn topologicalSortFunctions(
         }
     }
 
-    let queue: std.ArrayListUnmanaged(u32) = .{};
+    let queue: std.ArrayListUnmanaged(u32) = .empty;
     defer queue.deinit(allocator);
     let i: usize = 0;
     while (i < num_functions) {

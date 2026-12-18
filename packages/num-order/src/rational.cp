@@ -47,7 +47,7 @@ pub struct U256 {
     }
 
     pub fn shl(shift: u8) -> U256 {
-        if (shift == 0) return _.*;
+        if (shift == 0) return _;
         if (shift >= 255) return U256 { hi: 0, lo: 0 };
         if (shift >= 128) {
             const s: u7 = @intCast(shift - 128);

@@ -59,7 +59,7 @@ test("postgres-types: Type catalog OIDs, names, kinds, and custom types", () => 
     expect(Type.INT4_ARRAY.kind().isArray()).toBe(true);
     expect(Type.INT4_RANGE.kind().isRange()).toBe(true);
 
-    const custom = Type.new("mood", 99999, Kind { Simple: {} }, "public");
+    const custom = Type.new("mood", 99999, .Simple, "public");
     expect(custom.oid() == 99999).toBe(true);
     expect(std.mem.eql(u8, custom.schema(), "public")).toBe(true);
     expect(Format.Binary.code() == 1).toBe(true);
@@ -81,15 +81,17 @@ test("postgres-types: PgLsn, SpecialDate/SpecialTimestamp, and temporal codecs",
     buf.clear();
 
     // SpecialDate +/- infinity
-    * = try (SpecialDate { PosInfinity: {} }).toSql(Type.DATE, &buf);
+    const sd_pos: SpecialDate = .PosInfinity;
+    * = try sd_pos.toSql(Type.DATE, &buf);
     const sd = try SpecialDate.fromSql(Type.DATE, buf.asSlice());
-    expect(sd.eql(SpecialDate { PosInfinity: {} })).toBe(true);
+    expect(sd.eql(SpecialDate.PosInfinity)).toBe(true);
     buf.clear();
 
     // SpecialTimestamp -infinity
-    * = try (SpecialTimestamp { NegInfinity: {} }).toSql(Type.TIMESTAMPTZ, &buf);
+    const st_neg: SpecialTimestamp = .NegInfinity;
+    * = try st_neg.toSql(Type.TIMESTAMPTZ, &buf);
     const st = try SpecialTimestamp.fromSql(Type.TIMESTAMPTZ, buf.asSlice());
-    expect(st.eql(SpecialTimestamp { NegInfinity: {} })).toBe(true);
+    expect(st.eql(SpecialTimestamp.NegInfinity)).toBe(true);
     buf.clear();
 
     // NaiveDate: 2026-12-07 roundtrip
@@ -231,8 +233,8 @@ test("postgres-types: Arrays, Ranges, Multiranges, Composite records, and SqlVal
 
     // INT4MULTIRANGE
     const mr: [2]Int4Range = [Int4Range.closedOpen(1, 5), Int4Range.closedOpen(10, 20)];
-    * = try int4MultirangeToSql(alloc, &mr, Type.INT4MULTIRANGE, &buf);
-    const mr_dec = try int4MultirangeFromSql(alloc, Type.INT4MULTIRANGE, buf.asSlice());
+    * = try int4MultirangeToSql(alloc, &mr, Type.INT4MULTI_RANGE, &buf);
+    const mr_dec = try int4MultirangeFromSql(alloc, Type.INT4MULTI_RANGE, buf.asSlice());
     defer alloc.free(mr_dec);
     expect(mr_dec.len == 2).toBe(true);
     buf.clear();

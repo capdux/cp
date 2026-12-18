@@ -47,8 +47,8 @@ test("2. object-is — JsValue primitives, strings, objects & symbols", () => {
     expect(is(JsValue.fromNumber(std.math.nan(f64)), JsValue.fromNumber(std.math.nan(f64)))).toBe(true);
     expect(is(JsValue.fromNumber(42.0), JsValue.fromNumber(42.0))).toBe(true);
 
-    expect(is(JsValue.fromString("abc"), JsValue.fromString("abc"))).toBe(true);
-    expect(is(JsValue.fromString("abc"), JsValue.fromString("def"))).toBe(false);
+    expect(is(JsValue.fromStr("abc"), JsValue.fromStr("abc"))).toBe(true);
+    expect(is(JsValue.fromStr("abc"), JsValue.fromStr("def"))).toBe(false);
 
     expect(is(JsValue.fromBigInt(123456), JsValue.fromBigInt(123456))).toBe(true);
     expect(is(JsValue.fromSymbol(1), JsValue.fromSymbol(1))).toBe(true);
@@ -64,6 +64,6 @@ test("3. object-is — polyfill, shim & auto", () => {
 
     expect(poly(JsValue.fromNumber(-0.0), JsValue.fromNumber(0.0))).toBe(false);
     expect(shimmed(JsValue.fromNumber(std.math.nan(f64)), JsValue.fromNumber(std.math.nan(f64)))).toBe(true);
-    expect(autoFn(JsValue.fromString("x"), JsValue.fromString("x"))).toBe(true);
+    expect(autoFn(JsValue.fromStr("x"), JsValue.fromStr("x"))).toBe(true);
     expect(implementation(JsValue.fromBool(false), JsValue.fromBool(false))).toBe(true);
 });

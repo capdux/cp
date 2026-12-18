@@ -198,7 +198,8 @@ pub struct IrArena {
     /// (start-predicate optimization for fast skipping).
     pub fn requiredStartChar(): u32? {
         if (_.flags.noOpt or _.flags.icase) return null;
-        return findStartChar(_, _.root, 0);
+        const copy = _;
+        return findStartChar(&copy, _.root, 0);
     }
 }
 

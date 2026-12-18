@@ -150,7 +150,7 @@ test("prometheus-client: Registry, sub-registries, Family, Info, OpenMetrics & P
     let latency = try Histogram.init(alloc, &lat_b);
     defer latency.deinit();
     latency.observe(0.25);
-    try sub_lbl.*.registerWithUnit("request_duration", "Request latency", Unit { .seconds = {} }, MetricRef { .histogram = &latency });
+    try sub_lbl.*.registerWithUnit("request_duration", "Request latency", .seconds, MetricRef { .histogram = &latency });
 
     const info_lbls: [1]LabelPair = [ LabelPair.init("version", "1.2.3") ];
     let info = try Info.init(alloc, &info_lbls);

@@ -24,7 +24,7 @@ pub const TcpState = struct {
     pub const CLOSING: u8 = 11;
     pub const ALL_STATES_MASK: u32 = 0xFFFF;
 
-    pub fn name(state: u8): []const u8 {
+    pub static fn name(state: u8): []const u8 {
         return switch (state) {
             ESTABLISHED => "ESTABLISHED",
             SYN_SENT => "SYN_SENT",
@@ -94,7 +94,7 @@ pub struct InetDiagSockId {
             .src = src,
             .dst = dst,
             .ifindex = ifindex,
-            .cookie = [c0, c1],
+            .cookie = .{ c0, c1 },
         };
     }
 }

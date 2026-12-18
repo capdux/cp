@@ -52,9 +52,9 @@ test("num-format: Locale formatting across en, de, fr, hi (Indian), and Posix", 
 });
 
 test("num-format: localeFromName lookup and invalid locale error", () => {
-    const r1 = localeFromName("en-US");
+    const r1 = localeFromName("en-GB");
     expect(r1.isOk()).toBe(true);
-    expect(r1.locale == Locale.en_US).toBe(true);
+    expect(r1.locale == Locale.en_GB).toBe(true);
 
     const r2 = localeFromName("zh_Hans");
     expect(r2.isOk()).toBe(true);

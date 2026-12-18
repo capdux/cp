@@ -5,6 +5,7 @@
 // Lightweight fontique-compatible font registry, system font discovery, and fallback chain.
 // Reuses cap:gfx TrueType parsers (head/hhea/hmtx/OS2/cmap/name) for real metrics and glyphs.
 
+import { readFileSync } from "cap:fs";
 import {
     findSfntTable,
     parseTtfHead,
@@ -358,23 +359,10 @@ fn hasFontExtension(name: []const u8): bool {
 }
 
 fn readFileBytesC(alloc: std.mem.Allocator, path_z: [*:0]const u8, max_bytes: usize): ([]u8)? {
-    const fp = std.c.fopen(path_z, "rb") ?? return null;
-    defer * = std.c.fclose(fp);
-
-    if (std.c.fseek(fp, 0, std.c.SEEK.END) != 0) return null;
-    const size_l = std.c.ftell(fp);
-    if (size_l <= 0) return null;
-    const size = size_l as usize;
-    if (size > max_bytes) return null;
-    if (std.c.fseek(fp, 0, std.c.SEEK.SET) != 0) return null;
-
-    const buf = alloc.alloc(u8, size) catch return null;
-    const nread = std.c.fread(buf.ptr, 1, size, fp);
-    if (nread != size) {
-        alloc.free(buf);
-        return null;
-    }
-    return buf;
+    const path = std.mem.span(path_z);
+    const data = readFileSync(path);
+    if (data.len == 0 || data.len > max_bytes) return null;
+    return alloc.dupe(u8, data) catch return null;
 }
 
 fn extractAsciiFamilyName(ttf_bytes: []const u8, out_buf: *[128]u8): string? {

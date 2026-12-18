@@ -122,12 +122,12 @@ pub fn Protocol(comptime I: type, comptime M: type): type {
             return .{
                 .allocator = allocator,
                 .sequence_id = 0,
-                .pending_requests = .{},
-                .incoming_responses = .{},
+                .pending_requests = .empty,
+                .incoming_responses = .empty,
                 .incoming_responses_head = 0,
-                .incoming_requests = .{},
+                .incoming_requests = .empty,
                 .incoming_requests_head = 0,
-                .outgoing_messages = .{},
+                .outgoing_messages = .empty,
                 .outgoing_messages_head = 0,
             };
         }

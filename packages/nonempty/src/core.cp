@@ -31,7 +31,7 @@ export fn compareValues(comptime T: type, a: T, b: T): Ordering {
 }
 
 /// A `usize` statically guaranteed to be non-zero (`core::num::NonZeroUsize`).
-export class NonZeroUsize {
+export struct NonZeroUsize {
     pub value: usize,
 
     /// Minimum valid `NonZeroUsize` (`1`).
@@ -81,7 +81,7 @@ export class NonZeroUsize {
 /// Result of a binary search (`Result<usize, usize>`).
 /// If `found` is true, `index` is the position of a matching element (`Ok(index)`).
 /// If `found` is false, `index` is the insertion index preserving sort order (`Err(index)`).
-export class BinarySearchResult {
+export struct BinarySearchResult {
     pub found: bool,
     pub index: usize,
 
@@ -117,20 +117,20 @@ export class BinarySearchResult {
 }
 
 /// Result of `NonEmpty.splitFirst()`: guaranteed head pointer and tail slice.
-export class SplitFirstResult<T> {
+export struct SplitFirstResult<T> {
     pub head: *const T,
     pub tail: []const T,
 }
 
 /// Result of `NonEmpty.split()`: guaranteed first pointer, middle slice, and optional last pointer.
-export class SplitResult<T> {
+export struct SplitResult<T> {
     pub first: *const T,
     pub middle: []const T,
     pub last: (*const T)?,
 }
 
 /// Result of `NonEmpty.intoPair()`: owned head element and owned tail `ArrayList`.
-export class PairResult<T> {
+export struct PairResult<T> {
     pub head: T,
     pub tail: std.ArrayList(T),
 }
@@ -148,7 +148,7 @@ export enum SerializeError {
 }
 
 /// Double-ended, exact-size, fused immutable iterator over `NonEmpty<T>` (`nonempty::Iter`).
-export class Iter<T> {
+export struct Iter<T> {
     pub head: (*const T)?,
     pub tail: []const T,
 
@@ -196,7 +196,7 @@ export class Iter<T> {
 }
 
 /// Double-ended mutable iterator over `NonEmpty<T>` (`NonEmpty::iter_mut`).
-export class IterMut<T> {
+export struct IterMut<T> {
     pub head: (*T)?,
     pub tail: []T,
 
@@ -242,7 +242,7 @@ export class IterMut<T> {
 ///
 /// Guarantees at least one element (`head`) is always present, followed by
 /// zero or more elements in `tail`.
-export class NonEmpty<T> {
+export struct NonEmpty<T> {
     pub head: T,
     pub tail: std.ArrayList(T),
     pub alloc: std.mem.Allocator,

@@ -58,7 +58,7 @@ let CBRT: [CBRT_N + 2]f64 = undefined;
 
 // direct-mapped cache for opaque RGB -> cube-rooted LMS values and toe-corrected OKLab lightness
 const OKLAB_CACHE_BITS: u5 = 12;
-const OKLAB_CACHE_SHIFT: u5 = 32 - OKLAB_CACHE_BITS;
+const OKLAB_CACHE_SHIFT: u5 = 20;
 const OKLAB_CACHE_SIZE: usize = 4096;
 let OKLAB_CACHE_KEYS: [OKLAB_CACHE_SIZE]u32 = undefined;
 let OKLAB_CACHE_VALUES: [OKLAB_CACHE_SIZE * 4]f64 = undefined;
@@ -240,7 +240,7 @@ pub fn pixelmatch(
     const mask = mask_opt orelse return diff;
     if (diff == 0) return 0;
 
-    return try maxWindowDiff(allocator, mask, width, height, ws, first_diff_y.?, last_diff_y);
+    return maxWindowDiff(allocator, mask, width, height, ws, first_diff_y.?, last_diff_y) catch return PixelmatchError.OutOfMemory;
 }
 
 fn maxWindowDiff(

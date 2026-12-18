@@ -110,7 +110,7 @@ pub struct WgDeviceSummary {
             }
         }
 
-        let peers: std.ArrayListUnmanaged(WgPeerSummary) = .{};
+        let peers: std.ArrayListUnmanaged(WgPeerSummary) = .empty;
         errdefer peers.deinit(allocator);
 
         if (peers_opt := try genl.attrs.getNested(allocator, WgDeviceAttr.PEERS)) {

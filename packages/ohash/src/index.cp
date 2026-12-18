@@ -43,18 +43,18 @@ pub const Value = union(enum) {
     bytes: []const u8,
     array_buffer: []const u8,
     function_val: FunctionVal,
-    pub fn fromNull(): Value { return Value { null_val: {} }; }
-    pub fn fromUndefined(): Value { return Value { undefined_val: {} }; }
-    pub fn fromBool(v: bool): Value { return Value { boolean: v }; }
-    pub fn fromInt(v: i64): Value { return Value { int: v }; }
-    pub fn fromFloat(v: f64): Value { return Value { float: v }; }
-    pub fn fromBigInt(v: i128): Value { return Value { bigint: v }; }
-    pub fn fromString(v: []const u8): Value { return Value { string: v }; }
-    pub fn fromArray(v: []const Value): Value { return Value { array: v }; }
-    pub fn fromObject(v: []const ObjectEntry): Value { return Value { object: v }; }
-    pub fn fromSet(v: []const Value): Value { return Value { set: v }; }
-    pub fn fromMap(v: []const MapEntry): Value { return Value { map: v }; }
-    pub fn fromBytes(v: []const u8): Value { return Value { bytes: v }; }
+    pub static fn fromNull(): Value { return .null_val; }
+    pub static fn fromUndefined(): Value { return .undefined_val; }
+    pub static fn fromBool(v: bool): Value { return Value { boolean: v }; }
+    pub static fn fromInt(v: i64): Value { return Value { int: v }; }
+    pub static fn fromFloat(v: f64): Value { return Value { float: v }; }
+    pub static fn fromBigInt(v: i128): Value { return Value { bigint: v }; }
+    pub static fn fromStr(v: []const u8): Value { return Value { string: v }; }
+    pub static fn fromArray(v: []const Value): Value { return Value { array: v }; }
+    pub static fn fromObject(v: []const ObjectEntry): Value { return Value { object: v }; }
+    pub static fn fromSet(v: []const Value): Value { return Value { set: v }; }
+    pub static fn fromMap(v: []const MapEntry): Value { return Value { map: v }; }
+    pub static fn fromBytes(v: []const u8): Value { return Value { bytes: v }; }
 };
 /// Exact collation order from UnJS `ohash` (`dist/_chunks/is-equal.mjs`).
 const ASCII_ORDER: []const u8 = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz";
@@ -297,7 +297,7 @@ pub fn serialize(allocator: std.mem.Allocator, input: Value): ![]u8 {
 }
 /// Convenience helper: serialize a raw string (`'...'`).
 pub fn serializeString(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    return serialize(allocator, Value.fromString(input));
+    return serialize(allocator, Value.fromStr(input));
 }
 /// URL-safe Base64 alphabet without padding matching upstream `base64KeyStr`.
 const BASE64_URL_ALPHA: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";

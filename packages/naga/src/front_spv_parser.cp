@@ -174,7 +174,7 @@ pub struct SpvWordStream {
 
     /// Decode a NUL-terminated UTF-8 literal string embedded in SPIR-V operand words.
     pub fn decodeString(allocator: std.mem.Allocator, start_word: usize, max_words: usize) -> []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         let w_i: usize = 0;
         while (w_i < max_words and start_word + w_i < _.words.len) {

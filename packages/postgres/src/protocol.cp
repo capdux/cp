@@ -49,14 +49,14 @@ pub const BE_READY_FOR_QUERY: u8 = 'Z';
 pub const BE_ROW_DESCRIPTION: u8 = 'T';
 
 /// Big-endian PostgreSQL wire message writer (`Out` / `Writer` in `src/protocol.js`).
-pub class WireWriter {
+pub struct WireWriter {
     pub buf: std.ArrayListUnmanaged(u8);
     pub msgStart: usize;
     pub hasTag: bool;
 
     pub static fn init(): WireWriter {
         return WireWriter{
-            buf: .{},
+            buf: .empty,
             msgStart: 0,
             hasTag: false,
         };
@@ -327,7 +327,7 @@ pub struct ColumnMeta {
 
 /// Parse `RowDescription` ('T') payload into column metadata list.
 pub fn parseRowDescription(alloc: std.mem.Allocator, payload: []const u8): std.ArrayListUnmanaged(ColumnMeta)! {
-    let cols: std.ArrayListUnmanaged(ColumnMeta) = .{};
+    let cols: std.ArrayListUnmanaged(ColumnMeta) = .empty;
     errdefer cols.deinit(alloc);
     if (payload.len < 2) return cols;
     const count = usize((readU16BE(payload, 0) ?? 0));
@@ -363,7 +363,7 @@ pub fn parseRowDescription(alloc: std.mem.Allocator, payload: []const u8): std.A
 
 /// Parse `DataRow` ('D') payload into optional raw byte slices (`null` = SQL NULL).
 pub fn parseDataRow(alloc: std.mem.Allocator, payload: []const u8): std.ArrayListUnmanaged(([]const u8)?)! {
-    let cells: std.ArrayListUnmanaged(([]const u8)?) = .{};
+    let cells: std.ArrayListUnmanaged(([]const u8)?) = .empty;
     errdefer cells.deinit(alloc);
     if (payload.len < 2) return cells;
     const count = usize((readU16BE(payload, 0) ?? 0));

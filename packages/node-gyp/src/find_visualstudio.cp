@@ -117,7 +117,7 @@ pub struct VsRejectReason {
 }
 
 /// Pure-CP port of `VisualStudioFinder` (`lib/find-visualstudio.js`).
-pub class VisualStudioFinder {
+pub struct VisualStudioFinder {
     pub nodeSemver: SemverTriple;
     pub requestedYear: u32?;
     pub vcInstallDir: string;
@@ -128,7 +128,7 @@ pub class VisualStudioFinder {
             nodeSemver: parseSemver(nodeVersion),
             requestedYear: parseMsvsVersionOpt(msvsVersionOpt),
             vcInstallDir: trim(vcInstallDir),
-            rejectReasons: .{},
+            rejectReasons: .empty,
         };
     }
 
@@ -235,7 +235,7 @@ pub class VisualStudioFinder {
 
     /// Format troubleshooting summary when no valid Visual Studio installation is found.
     pub fn formatFailureSummary(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "Could not find any Visual Studio installation to use.\n");
         let i: usize = 0;

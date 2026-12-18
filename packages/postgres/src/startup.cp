@@ -6,7 +6,7 @@ const std = @import("std");
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { readU32BE } from "cap:bin";
 import { sha256 } from "cap:crypto";
-import { Base64 } from "cap:encoding";
+import { encodeStandardAlloc, decodeStandardAlloc } from "cap:base64";
 import { WireWriter, BackendFrame, BE_AUTH, BE_PARAM_STATUS, BE_BACKEND_KEY_DATA, BE_READY_FOR_QUERY, BE_ERROR_RESPONSE, parseParameterStatus, parseBackendKeyData, parseReadyForQuery, TxIndicator } from "./protocol.cp";
 import { PostgresError, Errors, parseErrorFields } from "./errors.cp";
 
@@ -245,7 +245,7 @@ pub fn scramHi(password: []const u8, salt: []const u8, iterations: u32): [32]u8 
 }
 
 /// SCRAM-SHA-256 client authentication state machine (`Auth` in `src/startup.js`).
-pub class ScramClient {
+pub struct ScramClient {
     pub clientNonce: string;
     pub clientFirstBare: []u8;
     pub serverSignature: [32]u8;
@@ -288,7 +288,7 @@ pub class ScramClient {
             }
         }
 
-        const saltBytes = try Base64.decode(alloc, saltB64);
+        const saltBytes = try decodeStandardAlloc(alloc, saltB64);
         defer alloc.free(saltBytes);
 
         const saltedPassword = scramHi(password, saltBytes, iterations);
@@ -306,7 +306,7 @@ pub class ScramClient {
         );
         defer alloc.free(authMessage);
 
-        const clientSig = hmac256Raw(&storedKey, authMessage);
+        const clientSig = hmac256Raw(storedKey, authMessage);
         _.serverSignature = hmac256Raw(&serverKey, authMessage);
 
         let clientProof: [32]u8 = undefined;
@@ -316,7 +316,7 @@ pub class ScramClient {
             i += 1;
         }
 
-        const proofB64 = try Base64.encode(alloc, &clientProof);
+        const proofB64 = try encodeStandardAlloc(alloc, &clientProof);
         defer alloc.free(proofB64);
 
         return std.fmt.allocPrint(alloc, "{s},p={s}", .{ clientFinalWithoutProof, proofB64 });
@@ -325,7 +325,7 @@ pub class ScramClient {
     /// Verify server-final-message (`v=<b64_server_sig>`).
     pub fn verifyServerFinal(*_, alloc: std.mem.Allocator, serverFinal: string): bool! {
         if (!std.mem.startsWith(u8, serverFinal, "v=")) return false;
-        const expectedB64 = try Base64.encode(alloc, &_.serverSignature);
+        const expectedB64 = try encodeStandardAlloc(alloc, &_.serverSignature);
         defer alloc.free(expectedB64);
         const ok = std.mem.eql(u8, serverFinal[2..], expectedB64);
         _.authenticated = ok;
@@ -343,7 +343,7 @@ pub enum StartupPhase {
 }
 
 /// Stateful PostgreSQL startup session processor.
-pub class StartupSession {
+pub struct StartupSession {
     pub options: PostgresOptions;
     pub phase: StartupPhase;
     pub processId: i32;

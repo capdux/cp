@@ -18,7 +18,7 @@ pub struct RouterReceiver {
         return .{
             .allocator = allocator,
             .seq = seq,
-            .messages = .{},
+            .messages = .empty,
             .head = 0,
             .completed = false,
         };
@@ -77,8 +77,8 @@ pub struct NlRouter {
             .allocator = allocator,
             .socket = sock,
             .next_seq = 1,
-            .pending = .{},
-            .multicast_queue = .{},
+            .pending = .empty,
+            .multicast_queue = .empty,
             .multicast_head = 0,
             .ack_enabled = true,
         };
@@ -223,7 +223,7 @@ pub struct NlRouter {
     pub fn requestGenlFamily(*_, family_name: []const u8): (*RouterReceiver)! {
         let req = try buildGetFamilyRequest(_.allocator, family_name, 0);
         const payload = req.nl_payload;
-        req.nl_payload = .{ .empty = {} };
+        req.nl_payload = .empty;
         return _.send(req.nl_type, req.nl_flags, payload);
     }
 }

@@ -236,7 +236,7 @@ pub const RouteIpAddr = union(enum) {
 
     pub static fn fromBytes(bytes: []const u8): RouteIpAddr! {
         if (bytes.len == 4) {
-            return .{ .v4 = [bytes[0], bytes[1], bytes[2], bytes[3]] };
+            return .{ .v4 = .{ bytes[0], bytes[1], bytes[2], bytes[3] } };
         }
         if (bytes.len == 16) {
             let out: [16]u8 = undefined;
@@ -282,7 +282,7 @@ pub struct RouteWireBuf {
     data: std.ArrayListUnmanaged(u8);
 
     pub static fn init(allocator: std.mem.Allocator): RouteWireBuf {
-        return .{ .allocator = allocator, .data = .{} };
+        return .{ .allocator = allocator, .data = .empty };
     }
 
     pub fn deinit(*_) {
@@ -423,7 +423,7 @@ pub struct RawRouteNla {
 
 /// Parse all NLAs from `payload` into a list of `RawRouteNla` using `netlink-packet-core::NlasIterator`.
 pub fn parseRawNlas(allocator: std.mem.Allocator, payload: []const u8): std.ArrayListUnmanaged(RawRouteNla)! {
-    let out: std.ArrayListUnmanaged(RawRouteNla) = .{};
+    let out: std.ArrayListUnmanaged(RawRouteNla) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
@@ -434,8 +434,7 @@ pub fn parseRawNlas(allocator: std.mem.Allocator, payload: []const u8): std.Arra
     }
 
     let iter = NlasIterator.init(payload);
-    while (nla_res := iter.next()) {
-        const nla = nla_res catch return RouteDecodeErr.InvalidAttribute;
+    while (nla := iter.next() catch return RouteDecodeErr.InvalidAttribute) {
         try out.append(allocator, try RawRouteNla.init(allocator, nla.kind(), nla.value()));
     }
     return out;
@@ -460,15 +459,15 @@ pub fn findRawNla(list: []const RawRouteNla, kind: u16): RawRouteNla? {
 }
 
 pub fn readU16LeSafe(b: []const u8): u16! {
-    return parseU16Le(b) catch RouteDecodeErr.BufferTooSmall;
+    return parseU16Le(b) catch return RouteDecodeErr.BufferTooSmall;
 }
 
 pub fn readU32LeSafe(b: []const u8): u32! {
-    return parseU32Le(b) catch RouteDecodeErr.BufferTooSmall;
+    return parseU32Le(b) catch return RouteDecodeErr.BufferTooSmall;
 }
 
 pub fn readI32LeSafe(b: []const u8): i32! {
-    return parseI32Le(b) catch RouteDecodeErr.BufferTooSmall;
+    return parseI32Le(b) catch return RouteDecodeErr.BufferTooSmall;
 }
 
 pub fn readU64LeSafe(b: []const u8): u64! {
@@ -477,5 +476,6 @@ pub fn readU64LeSafe(b: []const u8): u64! {
 }
 
 pub fn readCStringSafe(b: []const u8): []const u8 {
-    return parseString(b);
+    const end = std.mem.indexOfScalar(u8, b, 0) orelse b.len;
+    return b[0..end];
 }

@@ -53,7 +53,7 @@ pub fn isSupportedPythonVersion(sv: SemverTriple): bool {
 }
 
 /// Pure-CP port of `PythonFinder` (`lib/find-python.js`).
-pub class PythonFinder {
+pub struct PythonFinder {
     pub configPython: string;
     pub envPython: string;
     pub isWindows: bool;
@@ -66,7 +66,7 @@ pub class PythonFinder {
             envPython: trim(envPython),
             isWindows: isWindows,
             minVersion: SemverTriple{ major: MIN_PYTHON_MAJOR, minor: MIN_PYTHON_MINOR, patch: 0, valid: true },
-            failures: .{},
+            failures: .empty,
         };
     }
 
@@ -76,7 +76,7 @@ pub class PythonFinder {
 
     /// Return ordered default executable guesses by platform.
     pub fn defaultGuesses(alloc: std.mem.Allocator): std.ArrayListUnmanaged(string)! {
-        let out: std.ArrayListUnmanaged(string) = .{};
+        let out: std.ArrayListUnmanaged(string) = .empty;
         errdefer out.deinit(alloc);
         if (_.isWindows) {
             try out.append(alloc, "python3");
@@ -201,7 +201,7 @@ pub class PythonFinder {
 
     /// Format actionable error message matching node-gyp PythonFinder `fail()`.
     pub fn formatFailureReport(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "Could not find any Python installation to use (requires >= 3.8.0).\n");
         let i: usize = 0;

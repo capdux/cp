@@ -24,21 +24,21 @@ import {
 import { Type } from "./type_gen.cp";
 
 /// Bound for a 32-bit integer range (`INT4RANGE` / `DATERANGE`).
-pub union BoundI32 {
+pub const BoundI32 = union(enum) {
     Inclusive: i32,
     Exclusive: i32,
     Unbounded: void,
-}
+};
 
 /// Bound for a 64-bit integer range (`INT8RANGE` / `TSRANGE` / `TSTZRANGE`).
-pub union BoundI64 {
+pub const BoundI64 = union(enum) {
     Inclusive: i64,
     Exclusive: i64,
     Unbounded: void,
-}
+};
 
 /// Typed PostgreSQL `INT4RANGE` / `DATERANGE` value.
-pub union Int4Range {
+pub const Int4Range = union(enum) {
     Empty: void,
     Nonempty: struct {
         lower: BoundI32,
@@ -46,7 +46,7 @@ pub union Int4Range {
     },
 
     pub static fn empty(): Int4Range {
-        return Int4Range { Empty: {} };
+        return .Empty;
     }
 
     pub static fn closedOpen(lo: i32, hi: i32): Int4Range {
@@ -66,17 +66,17 @@ pub union Int4Range {
         if (!Int4Range.accepts(ty)) return error.WrongType;
         const r = try rangeFromSql(raw);
         return switch (r) {
-            .Empty => Int4Range { Empty: {} },
+            .Empty => .Empty,
             .Nonempty => |ne| blk: {
                 const lo: BoundI32 = switch (ne.lower) {
                     .Inclusive => |b| BoundI32 { Inclusive: try int4FromSql(b) },
                     .Exclusive => |b| BoundI32 { Exclusive: try int4FromSql(b) },
-                    .Unbounded => BoundI32 { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 const hi: BoundI32 = switch (ne.upper) {
                     .Inclusive => |b| BoundI32 { Inclusive: try int4FromSql(b) },
                     .Exclusive => |b| BoundI32 { Exclusive: try int4FromSql(b) },
-                    .Unbounded => BoundI32 { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 break :blk Int4Range { Nonempty: .{ .lower = lo, .upper = hi } };
             },
@@ -85,7 +85,7 @@ pub union Int4Range {
 
     pub fn toSql(ty: Type, out: *ByteBuf): !IsNull {
         if (!Int4Range.accepts(ty)) return error.WrongType;
-        switch (_.*) {
+        switch (_) {
             .Empty => try emptyRangeToSql(out),
             .Nonempty => |ne| {
                 let lo_buf: [4]u8 = undefined;
@@ -99,7 +99,7 @@ pub union Int4Range {
                         std.mem.writeInt(i32, &lo_buf, v, .big);
                         break :blk RangeBound { Exclusive: &lo_buf };
                     },
-                    .Unbounded => RangeBound { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 const hi_b: RangeBound = switch (ne.upper) {
                     .Inclusive => |v| blk: {
@@ -110,17 +110,17 @@ pub union Int4Range {
                         std.mem.writeInt(i32, &hi_buf, v, .big);
                         break :blk RangeBound { Exclusive: &hi_buf };
                     },
-                    .Unbounded => RangeBound { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 try rangeToSql(lo_b, hi_b, out);
             },
         }
         return IsNull.No;
     }
-}
+};
 
 /// Typed PostgreSQL `INT8RANGE` / `TSRANGE` / `TSTZRANGE` value.
-pub union Int8Range {
+pub const Int8Range = union(enum) {
     Empty: void,
     Nonempty: struct {
         lower: BoundI64,
@@ -128,7 +128,7 @@ pub union Int8Range {
     },
 
     pub static fn empty(): Int8Range {
-        return Int8Range { Empty: {} };
+        return .Empty;
     }
 
     pub static fn closedOpen(lo: i64, hi: i64): Int8Range {
@@ -148,17 +148,17 @@ pub union Int8Range {
         if (!Int8Range.accepts(ty)) return error.WrongType;
         const r = try rangeFromSql(raw);
         return switch (r) {
-            .Empty => Int8Range { Empty: {} },
+            .Empty => .Empty,
             .Nonempty => |ne| blk: {
                 const lo: BoundI64 = switch (ne.lower) {
                     .Inclusive => |b| BoundI64 { Inclusive: try int8FromSql(b) },
                     .Exclusive => |b| BoundI64 { Exclusive: try int8FromSql(b) },
-                    .Unbounded => BoundI64 { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 const hi: BoundI64 = switch (ne.upper) {
                     .Inclusive => |b| BoundI64 { Inclusive: try int8FromSql(b) },
                     .Exclusive => |b| BoundI64 { Exclusive: try int8FromSql(b) },
-                    .Unbounded => BoundI64 { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 break :blk Int8Range { Nonempty: .{ .lower = lo, .upper = hi } };
             },
@@ -167,7 +167,7 @@ pub union Int8Range {
 
     pub fn toSql(ty: Type, out: *ByteBuf): !IsNull {
         if (!Int8Range.accepts(ty)) return error.WrongType;
-        switch (_.*) {
+        switch (_) {
             .Empty => try emptyRangeToSql(out),
             .Nonempty => |ne| {
                 let lo_buf: [8]u8 = undefined;
@@ -181,7 +181,7 @@ pub union Int8Range {
                         std.mem.writeInt(i64, &lo_buf, v, .big);
                         break :blk RangeBound { Exclusive: &lo_buf };
                     },
-                    .Unbounded => RangeBound { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 const hi_b: RangeBound = switch (ne.upper) {
                     .Inclusive => |v| blk: {
@@ -192,20 +192,20 @@ pub union Int8Range {
                         std.mem.writeInt(i64, &hi_buf, v, .big);
                         break :blk RangeBound { Exclusive: &hi_buf };
                     },
-                    .Unbounded => RangeBound { Unbounded: {} },
+                    .Unbounded => .Unbounded,
                 };
                 try rangeToSql(lo_b, hi_b, out);
             },
         }
         return IsNull.No;
     }
-}
+};
 
 /// Encodes a PostgreSQL 14+ `INT4MULTIRANGE` (`i32 count | (i32 len | range_bytes)...`).
 pub fn int4MultirangeToSql(alloc: std.mem.Allocator, ranges: []const Int4Range, ty: Type, out: *ByteBuf): !IsNull {
-    if (!ty.eql(Type.INT4MULTIRANGE) and !ty.eql(Type.DATEMULTIRANGE)) return error.WrongType;
+    if (!ty.eql(Type.INT4MULTI_RANGE) and !ty.eql(Type.DATEMULTI_RANGE)) return error.WrongType;
     try out.putI32(try fromUsizeI32(ranges.len));
-    const elem_ty = if (ty.eql(Type.DATEMULTIRANGE)) Type.DATE_RANGE else Type.INT4_RANGE;
+    const elem_ty = if (ty.eql(Type.DATEMULTI_RANGE)) Type.DATE_RANGE else Type.INT4_RANGE;
     let tmp = ByteBuf.new(alloc);
     defer tmp.deinit();
     for (i of 0..ranges.len) {
@@ -219,8 +219,8 @@ pub fn int4MultirangeToSql(alloc: std.mem.Allocator, ranges: []const Int4Range, 
 
 /// Decodes a PostgreSQL 14+ `INT4MULTIRANGE` into an owned `[]Int4Range`.
 pub fn int4MultirangeFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![]Int4Range {
-    if (!ty.eql(Type.INT4MULTIRANGE) and !ty.eql(Type.DATEMULTIRANGE)) return error.WrongType;
-    const elem_ty = if (ty.eql(Type.DATEMULTIRANGE)) Type.DATE_RANGE else Type.INT4_RANGE;
+    if (!ty.eql(Type.INT4MULTI_RANGE) and !ty.eql(Type.DATEMULTI_RANGE)) return error.WrongType;
+    const elem_ty = if (ty.eql(Type.DATEMULTI_RANGE)) Type.DATE_RANGE else Type.INT4_RANGE;
     let cursor = ByteCursor.new(raw);
     const count = try cursor.readI32();
     if (count < 0) return error.InvalidMultirange;

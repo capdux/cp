@@ -186,8 +186,8 @@ pub fn mapToCurveSimpleSwu(u: FieldElement): AffinePoint {
     let tv6 = tv4.mul(tv2);
     // tv5 = A * tv2
     let tv5 = a.mul(tv2);
-    // tv2 = tv3^2 + tv5 * tv3
-    let tv2_b = tv3.square().add(tv5.mul(tv3));
+    // tv2 = tv3^2 + tv5 (so tv2 * tv3 = tv3^3 + A * tv4^2 * tv3)
+    let tv2_b = tv3.square().add(tv5);
     // tv2 = tv2 * tv3 + B * tv6  (gx1 numerator)
     let gx1_num = tv2_b.mul(tv3).add(b.mul(tv6));
 

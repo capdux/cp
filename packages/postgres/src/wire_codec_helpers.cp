@@ -13,7 +13,7 @@ pub const BE_COPY_BOTH_RESPONSE: u8 = 'W';
 
 /// Parsed `ParameterDescription` ('t') message listing expected parameter type OIDs.
 pub struct ParamDescription {
-    pub paramOids: std.ArrayListUnmanaged(u32) = .{},
+    pub paramOids: std.ArrayListUnmanaged(u32) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.paramOids.deinit(alloc);
@@ -36,7 +36,7 @@ pub fn parseParameterDescription(alloc: std.mem.Allocator, payload: []const u8):
 /// Parsed `NegotiateProtocolVersion` ('v') message.
 pub struct NegotiateProtocolMsg {
     pub newestMinorVersion: u32 = 0;
-    pub unrecognizedOptions: std.ArrayListUnmanaged(string) = .{},
+    pub unrecognizedOptions: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.unrecognizedOptions.deinit(alloc);
@@ -63,7 +63,7 @@ pub fn parseNegotiateProtocolVersion(alloc: std.mem.Allocator, payload: []const 
 
 /// Serialize `PostgresOptions` back to a canonical `postgres://` connection URI.
 pub fn formatPostgresUrl(alloc: std.mem.Allocator, opts: PostgresOptions, redactPassword: bool): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.appendSlice(alloc, "postgres://");
     if (opts.user.len > 0) {
@@ -109,11 +109,11 @@ pub fn formatPostgresUrl(alloc: std.mem.Allocator, opts: PostgresOptions, redact
 }
 
 /// Backend wire frame builder for deterministic protocol loopback and unit tests.
-pub class BackendFrameBuilder {
+pub struct BackendFrameBuilder {
     pub buf: std.ArrayListUnmanaged(u8);
 
     pub static fn init(): BackendFrameBuilder {
-        return BackendFrameBuilder{ buf: .{} };
+        return BackendFrameBuilder{ buf: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -142,7 +142,7 @@ pub class BackendFrameBuilder {
     }
 
     pub fn writeParamStatus(*_, alloc: std.mem.Allocator, name: string, value: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, name);
         try p.append(alloc, 0);
@@ -174,7 +174,7 @@ pub class BackendFrameBuilder {
     }
 
     pub fn writeRowDescription(*_, alloc: std.mem.Allocator, cols: []const ColumnMeta): void! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         let cnt: [2]u8 = undefined;
         writeU16BE(&cnt, 0, u16(cols.len));
@@ -201,7 +201,7 @@ pub class BackendFrameBuilder {
     }
 
     pub fn writeDataRow(*_, alloc: std.mem.Allocator, cells: []const ([]const u8)?): void! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         let cnt: [2]u8 = undefined;
         writeU16BE(&cnt, 0, u16(cells.len));
@@ -224,7 +224,7 @@ pub class BackendFrameBuilder {
     }
 
     pub fn writeCommandComplete(*_, alloc: std.mem.Allocator, tag: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.appendSlice(alloc, tag);
         try p.append(alloc, 0);
@@ -232,7 +232,7 @@ pub class BackendFrameBuilder {
     }
 
     pub fn writeErrorResponse(*_, alloc: std.mem.Allocator, severity: string, code: string, message: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         try p.append(alloc, 'S');
         try p.appendSlice(alloc, severity);
@@ -248,7 +248,7 @@ pub class BackendFrameBuilder {
     }
 
     pub fn writeNotification(*_, alloc: std.mem.Allocator, pid: i32, channel: string, payload: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .{};
+        let p: std.ArrayListUnmanaged(u8) = .empty;
         defer p.deinit(alloc);
         let pidBuf: [4]u8 = undefined;
         const pu: u32 = @bitCast(pid);
@@ -270,11 +270,11 @@ pub struct CancelEntry {
     pub cancelRequested: bool = false;
 }
 
-pub class CancelRegistry {
+pub struct CancelRegistry {
     pub entries: std.ArrayListUnmanaged(CancelEntry);
 
     pub static fn init(): CancelRegistry {
-        return CancelRegistry{ entries: .{} };
+        return CancelRegistry{ entries: .empty };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {

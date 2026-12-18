@@ -171,17 +171,17 @@ pub fn passwordScramSha256(alloc: std.mem.Allocator, password: []const u8, seed:
 
 /// Channel binding configuration for SCRAM-SHA-256 / SCRAM-SHA-256-PLUS.
 /// Mirrors `postgres_protocol::authentication::sasl::ChannelBinding`.
-pub union ChannelBinding {
+pub const ChannelBinding = union(enum) {
     Unsupported: void,
     Unrequested: void,
     TlsServerEndPoint: []const u8,
 
     pub static fn unsupported(): ChannelBinding {
-        return ChannelBinding { Unsupported: {} };
+        return .Unsupported;
     }
 
     pub static fn unrequested(): ChannelBinding {
-        return ChannelBinding { Unrequested: {} };
+        return .Unrequested;
     }
 
     pub static fn tlsServerEndPoint(data: []const u8): ChannelBinding {
@@ -195,7 +195,7 @@ pub union ChannelBinding {
             .TlsServerEndPoint => "p=tls-server-end-point,,",
         };
     }
-}
+};
 
 /// RFC 4013 SASLprep normalization helper for SCRAM-SHA-256 passwords.
 ///

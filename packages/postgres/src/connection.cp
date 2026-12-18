@@ -21,7 +21,7 @@ pub enum QueryPhase {
 
 /// A single decoded row of `PgValue` cells.
 pub struct PgRow {
-    pub values: std.ArrayListUnmanaged(PgValue) = .{},
+    pub values: std.ArrayListUnmanaged(PgValue) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.values.deinit(alloc);
@@ -29,7 +29,7 @@ pub struct PgRow {
 }
 
 /// Query result set matching `src/result.js` (`Result` array + `command`, `count`, `columns`).
-pub class QueryResult {
+pub struct QueryResult {
     pub command: string;
     pub count: usize;
     pub columns: std.ArrayListUnmanaged(ColumnMeta);
@@ -40,8 +40,8 @@ pub class QueryResult {
         return QueryResult{
             command: "",
             count: 0,
-            columns: .{},
-            rows: .{},
+            columns: .empty,
+            rows: .empty,
             stmtName: "",
         };
     }
@@ -87,7 +87,7 @@ pub struct CachedStatement {
 }
 
 /// Per-connection prepared statement LRU cache (`StatementCache`).
-pub class StatementCache {
+pub struct StatementCache {
     pub entries: std.ArrayListUnmanaged(CachedStatement);
     pub maxEntries: usize;
     pub nextId: u64;
@@ -95,7 +95,7 @@ pub class StatementCache {
 
     pub static fn init(maxEntries: usize): StatementCache {
         return StatementCache{
-            entries: .{},
+            entries: .empty,
             maxEntries: if (maxEntries > 0) maxEntries else 256,
             nextId: 1,
             seq: 0,
@@ -214,7 +214,7 @@ pub enum ConnState {
 }
 
 /// Pipelined PostgreSQL Connection state machine (`Connection` in `src/connection.js`).
-pub class Connection {
+pub struct Connection {
     pub id: u64;
     pub state: ConnState;
     pub txStatus: TxIndicator;
@@ -243,9 +243,9 @@ pub class Connection {
             maxPipeline: if (maxPipeline > 0) maxPipeline else 100,
             statements: StatementCache.init(256),
             writer: WireWriter.init(),
-            inflight: .{},
-            notifications: .{},
-            notices: .{},
+            inflight: .empty,
+            notifications: .empty,
+            notices: .empty,
             nextQueryId: 1,
             queriesExecuted: 0,
         };
@@ -296,9 +296,9 @@ pub class Connection {
                 try _.writer.writeSync(alloc);
             } else {
                 // Encode params
-                let encodedParams: std.ArrayListUnmanaged(([]const u8)?) = .{};
-                let ownedBufs: std.ArrayListUnmanaged([]u8) = .{};
-                let paramFormats: std.ArrayListUnmanaged(u16) = .{};
+                let encodedParams: std.ArrayListUnmanaged(([]const u8)?) = .empty;
+                let ownedBufs: std.ArrayListUnmanaged([]u8) = .empty;
+                let paramFormats: std.ArrayListUnmanaged(u16) = .empty;
                 defer {
                     let k: usize = 0;
                     while (k < ownedBufs.items.len) {
@@ -332,7 +332,7 @@ pub class Connection {
                     pi += 1;
                 }
 
-                let resFmts: std.ArrayListUnmanaged(u16) = .{};
+                let resFmts: std.ArrayListUnmanaged(u16) = .empty;
                 defer resFmts.deinit(alloc);
                 try _.writer.writeBind(alloc, "", stmtName, paramFormats.items, encodedParams.items, resFmts.items);
                 if (needParse) {

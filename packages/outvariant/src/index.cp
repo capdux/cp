@@ -95,11 +95,11 @@ pub struct InvariantError {
 
 pub type CustomErrorFactory = *const fn (std.mem.Allocator, []const u8) anyerror!InvariantError;
 
-pub fn invariant(alloc: std.mem.Allocator, pred: bool, msg: []const u8, pos: []const Positional, out_err: (*InvariantError?)?): OutvariantError!void {
-    if (!pred) { if (slot := out_err) slot.* = try InvariantError.init(alloc, msg, pos); return OutvariantError.InvariantViolation; }
+pub fn invariant(alloc: std.mem.Allocator, pred: bool, msg: []const u8, pos: []const Positional, out_err: (*(InvariantError?))?): OutvariantError!void {
+    if (!pred) { if (slot := out_err) slot.* = InvariantError.init(alloc, msg, pos) catch return OutvariantError.OutOfMemory; return OutvariantError.InvariantViolation; }
 }
 
-pub fn invariantAs(alloc: std.mem.Allocator, factory: CustomErrorFactory, pred: bool, msg: []const u8, pos: []const Positional, out_err: (*InvariantError?)?): anyerror!void {
+pub fn invariantAs(alloc: std.mem.Allocator, factory: CustomErrorFactory, pred: bool, msg: []const u8, pos: []const Positional, out_err: (*(InvariantError?))?): anyerror!void {
     if (!pred) {
         let formatted = try format(alloc, msg, pos); defer alloc.free(formatted);
         let err_val = try factory(alloc, formatted);

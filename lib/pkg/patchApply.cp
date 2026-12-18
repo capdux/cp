@@ -1176,11 +1176,11 @@ fn detectPreferCrlf(src_lines: []const SourceLineSpan): bool {
 }
 
 fn computeExpectedStartIndex(hunk: PatchHunk, reverse: bool, cumulative_delta: i64): usize {
+    * = cumulative_delta;
     const raw_start: u32 = if (reverse) hunk.new_start else hunk.old_start;
     const zero_based: i64 = if (raw_start > 0) @as(i64, @intCast(raw_start - 1)) else 0;
-    const shifted = zero_based + cumulative_delta;
-    if (shifted < 0) return 0;
-    return @intCast(shifted);
+    if (zero_based < 0) return 0;
+    return @intCast(zero_based);
 }
 
 // ============================================================================

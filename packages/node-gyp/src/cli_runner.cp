@@ -111,7 +111,7 @@ pub fn runNodeGypCli(
         };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     let executed: usize = 0;

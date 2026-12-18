@@ -15,7 +15,7 @@ pub struct MulticastFilter {
     pub static fn allowAll(allocator: std.mem.Allocator): MulticastFilter {
         return .{
             .allocator = allocator,
-            .allowed_types = .{},
+            .allowed_types = .empty,
             .allow_all = true,
         };
     }
@@ -23,7 +23,7 @@ pub struct MulticastFilter {
     pub static fn onlyTypes(allocator: std.mem.Allocator, types: []const u16): MulticastFilter! {
         let f = MulticastFilter{
             .allocator = allocator,
-            .allowed_types = .{},
+            .allowed_types = .empty,
             .allow_all = false,
         };
         errdefer f.deinit();
@@ -67,7 +67,7 @@ pub struct PacketRecorder {
     pub static fn init(allocator: std.mem.Allocator, max_frames: usize): PacketRecorder {
         return .{
             .allocator = allocator,
-            .frames = .{},
+            .frames = .empty,
             .max_frames = if (max_frames == 0) 256 else max_frames,
         };
     }

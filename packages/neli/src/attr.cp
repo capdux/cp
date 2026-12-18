@@ -233,7 +233,7 @@ pub struct AttrList {
     pub static fn init(allocator: std.mem.Allocator): AttrList {
         return .{
             .allocator = allocator,
-            .items = .{},
+            .items = .empty,
         };
     }
 

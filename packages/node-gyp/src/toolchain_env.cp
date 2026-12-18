@@ -95,7 +95,7 @@ pub struct GypDefine {
 
 /// Parse space-separated `GYP_DEFINES` string into key/value entries.
 pub fn parseGypDefines(alloc: std.mem.Allocator, raw: string): std.ArrayListUnmanaged(GypDefine)! {
-    let out: std.ArrayListUnmanaged(GypDefine) = .{};
+    let out: std.ArrayListUnmanaged(GypDefine) = .empty;
     errdefer out.deinit(alloc);
 
     let it = std.mem.tokenizeAny(u8, raw, " \t\r\n");
@@ -115,7 +115,7 @@ pub fn parseGypDefines(alloc: std.mem.Allocator, raw: string): std.ArrayListUnma
 
 /// Format `GYP_DEFINES` list back into canonical space-separated string.
 pub fn formatGypDefines(alloc: std.mem.Allocator, defs: []const GypDefine): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     while (i < defs.len) {
@@ -132,9 +132,9 @@ pub fn formatGypDefines(alloc: std.mem.Allocator, defs: []const GypDefine): []u8
 pub struct BindingGypTarget {
     pub targetName: string = "";
     pub targetType: string = "loadable_module";
-    pub sources: std.ArrayListUnmanaged(string) = .{},
-    pub includeDirs: std.ArrayListUnmanaged(string) = .{},
-    pub defines: std.ArrayListUnmanaged(string) = .{},
+    pub sources: std.ArrayListUnmanaged(string) = .empty,
+    pub includeDirs: std.ArrayListUnmanaged(string) = .empty,
+    pub defines: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.sources.deinit(alloc);
@@ -145,7 +145,7 @@ pub struct BindingGypTarget {
 
 /// Lightweight parser extracting target names and source files from `binding.gyp` text.
 pub fn parseBindingGypTargets(alloc: std.mem.Allocator, raw: string): std.ArrayListUnmanaged(BindingGypTarget)! {
-    let targets: std.ArrayListUnmanaged(BindingGypTarget) = .{};
+    let targets: std.ArrayListUnmanaged(BindingGypTarget) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < targets.items.len) {
@@ -278,7 +278,7 @@ fn collectQuotedItems(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(st
 
 /// Parse `vswhere.exe -format json` output into `VsInstallation` entries (`lib/find-visualstudio.js`).
 pub fn parseVsWhereJson(alloc: std.mem.Allocator, jsonText: string, isArm64Host: bool): std.ArrayListUnmanaged(VsInstallation)! {
-    let out: std.ArrayListUnmanaged(VsInstallation) = .{};
+    let out: std.ArrayListUnmanaged(VsInstallation) = .empty;
     errdefer out.deinit(alloc);
 
     let pos: usize = 0;
@@ -411,7 +411,7 @@ pub fn parseTarOctal(field: []const u8): u64 {
 
 /// Scan an in-memory POSIX ustar tar buffer and index entries filtered by `isValidTarEntry`.
 pub fn indexTarEntries(alloc: std.mem.Allocator, tarBytes: []const u8, stripCount: usize): std.ArrayListUnmanaged(TarEntryMeta)! {
-    let out: std.ArrayListUnmanaged(TarEntryMeta) = .{};
+    let out: std.ArrayListUnmanaged(TarEntryMeta) = .empty;
     errdefer out.deinit(alloc);
 
     let offset: usize = 0;
@@ -452,13 +452,13 @@ pub fn indexTarEntries(alloc: std.mem.Allocator, tarBytes: []const u8, stripCoun
 }
 
 /// Rollback ledger tracking files created during `node-gyp install` for atomic cleanup on error.
-pub class InstallRollbackLedger {
+pub struct InstallRollbackLedger {
     pub createdPaths: std.ArrayListUnmanaged(string);
     pub committed: bool;
 
     pub static fn init(): InstallRollbackLedger {
         return InstallRollbackLedger{
-            createdPaths: .{},
+            createdPaths: .empty,
             committed: false,
         };
     }

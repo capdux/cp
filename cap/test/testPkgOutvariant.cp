@@ -19,9 +19,9 @@ fn makeTypeError(alloc: std.mem.Allocator, msg: []const u8): anyerror!InvariantE
 
 test("1. outvariant — format with %s, %d, %i, %j, %o and escaped %%", () => {
     let alloc = std.testing.allocator;
-    let obj = std.json.ObjectMap.init(alloc);
-    defer obj.deinit();
-    try obj.put("ok", .{ .bool = true });
+    let obj: std.json.ObjectMap = .empty;
+    defer obj.deinit(alloc);
+    try obj.put(alloc, "ok", .{ .bool = true });
     let pos: [5]Positional = .{
         .{ .string = "Alice" },
         .{ .integer = 42 },

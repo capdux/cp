@@ -855,7 +855,7 @@ pub fn validateAtomicOp(
     value_scalar: Scalar,
 ) -> ExprValidResult {
     const space_ok = switch (ptr_space) {
-        .Storage => |acc| acc.contains(StorageAccess.LOAD) and acc.contains(StorageAccess.STORE),
+        .Storage => |acc| acc.access.contains(StorageAccess.LOAD) and acc.access.contains(StorageAccess.STORE),
         .WorkGroup => true,
         else => false,
     };

@@ -118,7 +118,7 @@ pub struct InterruptError {
     }
 }
 
-pub union AnyRedisError {
+pub const AnyRedisError = union(enum) {
     redis: RedisError,
     parser: ParserError,
     reply: ReplyError,
@@ -126,7 +126,7 @@ pub union AnyRedisError {
     interrupt: InterruptError,
 
     pub fn getName(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .redis => |e| e.getName(),
             .parser => |e| e.getName(),
             .reply => |e| e.getName(),
@@ -135,7 +135,7 @@ pub union AnyRedisError {
         };
     }
     pub fn getMessage(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .redis => |e| e.message,
             .parser => |e| e.message,
             .reply => |e| e.message,
@@ -145,19 +145,19 @@ pub union AnyRedisError {
     }
     pub fn isRedisError(): bool { return true; }
     pub fn isAbortError(): bool {
-        return switch (_.*) { .abort, .interrupt => true, else => false };
+        return switch (_) { .abort, .interrupt => true, else => false };
     }
     pub fn isParserError(): bool {
-        return switch (_.*) { .parser => true, else => false };
+        return switch (_) { .parser => true, else => false };
     }
     pub fn isReplyError(): bool {
-        return switch (_.*) { .reply => true, else => false };
+        return switch (_) { .reply => true, else => false };
     }
     pub fn isInterruptError(): bool {
-        return switch (_.*) { .interrupt => true, else => false };
+        return switch (_) { .interrupt => true, else => false };
     }
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        return switch (_.*) {
+        return switch (_) {
             .redis => |e| e.toString(allocator),
             .parser => |e| e.toString(allocator),
             .reply => |e| e.toString(allocator),
@@ -165,4 +165,4 @@ pub union AnyRedisError {
             .interrupt => |e| e.toString(allocator),
         };
     }
-}
+};

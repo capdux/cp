@@ -135,7 +135,7 @@ pub struct Queue {
 
     pub fn start(*_): QueueError!void {
         if (_.running) return QueueError.AlreadyStarted;
-        try _.startInternal();
+        _.startInternal() catch return QueueError.OutOfMemory;
     }
 
     pub fn stop(*_) { _.running = false; }

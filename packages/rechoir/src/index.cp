@@ -2,7 +2,7 @@
 // Prepare a runtime environment to require files with different extensions.
 
 const std = @import("std");
-import { Path } from "cap:path";
+import { PosixPath } from "cap:path";
 
 pub const RechoirError = error{ NoModuleLoader, UnableToLoad, OutOfMemory };
 pub type RegisterFn = fn([]const u8): bool;
@@ -56,7 +56,7 @@ pub fn getPossibleExtensions(allocator: std.mem.Allocator, long_ext: []const u8)
 }
 
 pub fn extension(allocator: std.mem.Allocator, input: []const u8): (std.ArrayListUnmanaged([]const u8))? ! {
-    const base = Path.basename(input, null);
+    const base = PosixPath.basename(input, null);
     const long_ext = getLongExtension(base) ?? return null;
     return try getPossibleExtensions(allocator, long_ext);
 }
@@ -121,7 +121,7 @@ pub fn prepare(
     };
     let path_buf: [4096]u8 = undefined;
     const path_parts: [1][]const u8 = [filepath];
-    const effective_cwd = cwd ?? Path.dirname(Path.resolve(&path_parts, &path_buf));
+    const effective_cwd = cwd ?? PosixPath.dirname(PosixPath.resolve(&path_parts, &path_buf));
     let attempts: std.ArrayListUnmanaged(Attempt) = .empty;
     errdefer attempts.deinit(allocator);
     let only_errors = true;

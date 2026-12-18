@@ -1,7 +1,7 @@
 // packages/onig/src/regex.cp — High-level Regex, Captures, FindMatches, FindCaptures, Splits, and Replacer
 // Ported 1:1 from crates.io/onig@6.5.3 (src/lib.rs, src/find.rs, src/names.rs, src/replace.rs, src/pattern.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     RegexOptions,
     SearchOptions,
@@ -84,8 +84,8 @@ pub struct Captures {
 
     /// Expands a replacement template string containing `$0`..`$9`, `${N}`, and `$$`
     /// using this `Captures` match (mirrors `onig::Captures::expand` / `Replacer`).
-    pub fn expand(template: string): Vec<u8> {
-        let out = Vec<u8>.withCapacity(template.len);
+    pub fn expand(template: string): CpVec<u8> {
+        let out = CpVec<u8>.withCapacity(template.len);
         let i: usize = 0;
         while (i < template.len) {
             if (template[i] == 36 && i + 1 < template.len) { // '$'
@@ -349,8 +349,8 @@ pub struct Regex {
     }
 
     /// Finds all non-overlapping matches in `text` and returns their `RegionPos` spans (`find_iter`).
-    pub fn findAll(text: string): Vec<RegionPos> {
-        let out = Vec<RegionPos>.new();
+    pub fn findAll(text: string): CpVec<RegionPos> {
+        let out = CpVec<RegionPos>.new();
         if (!_.valid) {
             return out;
         }
@@ -377,13 +377,13 @@ pub struct Regex {
     }
 
     /// Splits `text` by all matches of this regex (`Regex::split`).
-    pub fn split(text: string): Vec<string> {
+    pub fn split(text: string): CpVec<string> {
         return _.splitN(text, 0);
     }
 
     /// Splits `text` into at most `limit` pieces (`limit == 0` means unlimited, mirrors `Regex::splitn`).
-    pub fn splitN(text: string, limit: usize): Vec<string> {
-        let parts = Vec<string>.new();
+    pub fn splitN(text: string, limit: usize): CpVec<string> {
+        let parts = CpVec<string>.new();
         if (!_.valid) {
             parts.push(text);
             return parts;
@@ -409,18 +409,18 @@ pub struct Regex {
 
     /// Replaces the first match in `text` with `replacement` (supporting `$0`..`$9`, `${N}`, `$$`).
     /// Mirrors `Regex::replace`.
-    pub fn replace(text: string, replacement: string): Vec<u8> {
+    pub fn replace(text: string, replacement: string): CpVec<u8> {
         return _.replaceN(text, 1, replacement);
     }
 
     /// Replaces all non-overlapping matches in `text` with `replacement` (`Regex::replace_all`).
-    pub fn replaceAll(text: string, replacement: string): Vec<u8> {
+    pub fn replaceAll(text: string, replacement: string): CpVec<u8> {
         return _.replaceN(text, 0, replacement);
     }
 
     /// Replaces up to `limit` matches (`0` = unlimited) in `text` with `replacement` (`Regex::replacen`).
-    pub fn replaceN(text: string, limit: usize, replacement: string): Vec<u8> {
-        let out = Vec<u8>.withCapacity(text.len);
+    pub fn replaceN(text: string, limit: usize, replacement: string): CpVec<u8> {
+        let out = CpVec<u8>.withCapacity(text.len);
         if (!_.valid) {
             let k: usize = 0;
             while (k < text.len) {
@@ -488,7 +488,7 @@ pub struct Regex {
 
 /// Iterator over all non-overlapping match positions (`onig::FindMatches`).
 pub struct FindMatches {
-    pub matches: Vec<RegionPos>;
+    pub matches: CpVec<RegionPos>;
     pub index: usize;
 
     pub static fn collect(re: Regex, text: string): FindMatches {
@@ -530,9 +530,9 @@ pub struct Replacer {
         return Replacer { template: text, literal_only: true };
     }
 
-    pub fn apply(caps: Captures): Vec<u8> {
+    pub fn apply(caps: Captures): CpVec<u8> {
         if (_.literal_only) {
-            let out = Vec<u8>.withCapacity(_.template.len);
+            let out = CpVec<u8>.withCapacity(_.template.len);
             let i: usize = 0;
             while (i < _.template.len) {
                 out.push(_.template[i]);

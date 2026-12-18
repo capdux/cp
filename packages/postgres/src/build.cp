@@ -13,7 +13,7 @@ pub struct SqlIdentifier {
 
 /// Escape a PostgreSQL identifier with double quotes, doubling embedded `"` (`escapeIdentifiers`).
 pub fn escapeIdentifier(alloc: std.mem.Allocator, ident: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     // Support schema.table dotted identifiers
     let it = std.mem.splitScalar(u8, ident, '.');
@@ -38,7 +38,7 @@ pub fn escapeIdentifier(alloc: std.mem.Allocator, ident: string): []u8! {
 
 /// Escape a PostgreSQL single-quoted string literal (`'foo''bar'`).
 pub fn escapeLiteral(alloc: std.mem.Allocator, literal: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     try out.append(alloc, '\'');
     let i: usize = 0;
@@ -63,8 +63,8 @@ pub struct ColumnValue {
 /// Built SQL string + ordered bound parameter list (`build()` result).
 pub struct BuiltQuery {
     pub sql: []u8 = "";
-    pub params: std.ArrayListUnmanaged(PgValue) = .{},
-    pub paramOids: std.ArrayListUnmanaged(u32) = .{},
+    pub params: std.ArrayListUnmanaged(PgValue) = .empty,
+    pub paramOids: std.ArrayListUnmanaged(u32) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.sql.len > 0) alloc.free(_.sql);
@@ -74,16 +74,16 @@ pub struct BuiltQuery {
 }
 
 /// Incremental SQL query builder matching Postgres.js `Builder` (`src/build.js`).
-pub class SqlBuilder {
+pub struct SqlBuilder {
     pub sql: std.ArrayListUnmanaged(u8);
     pub params: std.ArrayListUnmanaged(PgValue);
     pub paramOids: std.ArrayListUnmanaged(u32);
 
     pub static fn init(): SqlBuilder {
         return SqlBuilder{
-            sql: .{},
-            params: .{},
-            paramOids: .{},
+            sql: .empty,
+            params: .empty,
+            paramOids: .empty,
         };
     }
 
@@ -227,8 +227,8 @@ pub class SqlBuilder {
             params: _.params,
             paramOids: _.paramOids,
         };
-        _.params = .{};
-        _.paramOids = .{};
+        _.params = .empty;
+        _.paramOids = .empty;
         return out;
     }
 }
@@ -268,7 +268,7 @@ pub fn detectSqlContext(prefix: string): SqlContext {
 
 /// Strip `--` line comments and `/* ... */` block comments from SQL (`comments()` in `src/build.js`).
 pub fn stripSqlComments(alloc: std.mem.Allocator, sql: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;
     let inSingle = false;

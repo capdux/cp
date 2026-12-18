@@ -81,7 +81,7 @@ pub fn exports(alloc: std.mem.Allocator, pkg_json: []const u8, entry: ([]const u
     if (exp == .null) return null;
     let shorthand = true;
     if (exp == .object) { let it = exp.object.iterator(); if (f := it.next()) { if (f.key_ptr.*.len > 0 and f.key_ptr.*[0] == '.') shorthand = false; } }
-    if (shorthand) { let w = std.json.ObjectMap.init(alloc); defer w.deinit(); try w.put(".", exp); return try walkMap(alloc, pkgName(p.value.object), w, entry ?? ".", o); }
+    if (shorthand) { let w: std.json.ObjectMap = .empty; defer w.deinit(alloc); try w.put(alloc, ".", exp); return try walkMap(alloc, pkgName(p.value.object), w, entry ?? ".", o); }
     return try walkMap(alloc, pkgName(p.value.object), exp.object, entry ?? ".", o);
 }
 pub fn imports(alloc: std.mem.Allocator, pkg_json: []const u8, entry: []const u8, o: ResolveOptions): (ResolveResult?)! {

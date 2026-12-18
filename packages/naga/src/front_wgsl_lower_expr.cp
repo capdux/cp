@@ -291,7 +291,7 @@ pub fn resolveWgslBuiltinCall(name: []const u8) -> WgslBuiltinResolution {
     if (eqStr(name, "atomicAnd")) return WgslBuiltinResolution.ofAtomic(WgslBuiltinKind.AtomicAnd, AtomicFunction.And);
     if (eqStr(name, "atomicOr")) return WgslBuiltinResolution.ofAtomic(WgslBuiltinKind.AtomicOr, AtomicFunction.InclusiveOr);
     if (eqStr(name, "atomicXor")) return WgslBuiltinResolution.ofAtomic(WgslBuiltinKind.AtomicXor, AtomicFunction.ExclusiveOr);
-    if (eqStr(name, "atomicExchange")) return WgslBuiltinResolution.ofAtomic(WgslBuiltinKind.AtomicExchange, AtomicFunction.Exchange);
+    if (eqStr(name, "atomicExchange")) return WgslBuiltinResolution.ofAtomic(WgslBuiltinKind.AtomicExchange, AtomicFunction{ .Exchange = .{ .compare = null } });
     if (eqStr(name, "atomicCompareExchangeWeak")) return WgslBuiltinResolution.ofKind(WgslBuiltinKind.AtomicCompareExchangeWeak);
 
     // Synchronization & arrayLength
@@ -522,12 +522,12 @@ pub fn resolveWgslAddressSpace(space_name: []const u8, access_name: ([]const u8)
     if (eqStr(space_name, "immediate") or eqStr(space_name, "push_constant")) return AddressSpace.Immediate;
     if (eqStr(space_name, "storage")) {
         if (acc := access_name) {
-            if (eqStr(acc, "read")) return AddressSpace{ .Storage = StorageAccess.LOAD };
-            if (eqStr(acc, "read_write")) return AddressSpace{ .Storage = StorageAccess.LOAD.unionWith(StorageAccess.STORE) };
-            if (eqStr(acc, "write")) return AddressSpace{ .Storage = StorageAccess.STORE };
+            if (eqStr(acc, "read")) return AddressSpace{ .Storage = .{ .access = StorageAccess.LOAD } };
+            if (eqStr(acc, "read_write")) return AddressSpace{ .Storage = .{ .access = StorageAccess.LOAD.unionWith(StorageAccess.STORE) } };
+            if (eqStr(acc, "write")) return AddressSpace{ .Storage = .{ .access = StorageAccess.STORE } };
             return null;
         }
-        return AddressSpace{ .Storage = StorageAccess.LOAD };
+        return AddressSpace{ .Storage = .{ .access = StorageAccess.LOAD } };
     }
     return null;
 }
@@ -552,7 +552,7 @@ pub fn resolveWgslBuiltInName(name: []const u8) -> BuiltIn? {
     if (eqStr(name, "subgroup_size")) return BuiltIn.SubgroupSize;
     if (eqStr(name, "subgroup_id")) return BuiltIn.SubgroupId;
     if (eqStr(name, "num_subgroups")) return BuiltIn.NumSubgroups;
-    if (eqStr(name, "clip_distances")) return BuiltIn.ClipDistance;
+    if (eqStr(name, "clip_distances")) return BuiltIn.ClipDistances;
     return null;
 }
 
