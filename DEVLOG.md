@@ -503,3 +503,8 @@
 
 - **思路**：补齐 CapCode 云端多租户编程智能体最后一块核心底座，交付 `@cap/code-session`（1,745 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现多租户树状会话 `fork`/`rewind` 与预算上下文裁剪、按内容 hash 自动失效的 LSP 诊断缓存与优先级摘要、多模型 Provider 统一路由与 3-strike 熔断降级，以及 Zstd `"CSN1"` 会话休眠唤醒（实测 **5.43x**）。
 - **验证**：`cap test -m cap/test/testCapCodeSession.cp` **5/5 PASS**（1,090ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 66a) — CapCode 多租户编程智能体 5 组件全链路端到端实弹验收 (`testCapCodeE2E.cp`)
+
+- **思路**：在单一 `DebugAllocator` 下串联 `@cap/code-workspace`、`@cap/code-session`、`@cap/oauth-vault`、`@cap/agent-egress-relay` 与 `@cap/usage-ledger`，端到端验证多租户路径沙箱/RepoMap 预算裁剪、多模型 3-strike 熔断降级与 BYO-Edge `"CRLY"` 加密隧道、会话树 `fork` + Unified Diff 原子回滚 + LSP 诊断缓存失效，以及 Workspace (`"CWK1"` **6.12x**) + SessionTree (`"CSN1"` **4.29x**) 休眠唤醒与预算拦截闭环。
+- **验证**：`cap test -m cap/test/testCapCodeE2E.cp` **4/4 PASS**（1,324ms，**0 bytes leaked**），已提交推送。

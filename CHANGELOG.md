@@ -489,3 +489,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 65a)
 - `packages/@cap/code-session/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapCodeSession.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户编程智能体会话树、LSP 诊断缓存与多模型 Provider 路由器 `@cap/code-session`（1,745 行：多租户树状会话 `fork`/`rewind`/Token 预算裁剪、按 `tenant+file+hash` 失效的 LSP 诊断缓存与优先级摘要、OpenAI/Anthropic/DeepSeek/Ollama 统一路由与 3-strike 熔断降级、Zstd `"CSN1"` 休眠快照实测 **5.43x** 压缩率、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 66a)
+- `cap/test/testCapCodeE2E.cp`：新增 CapCode 云端多租户编程智能体 5 大纯 CP 零 FFI 核心包全链路端到端集成验收测试（串联 `@cap/code-workspace` + `@cap/code-session` + `@cap/oauth-vault` + `@cap/agent-egress-relay` + `@cap/usage-ledger`，4/4 场景 1,324ms PASS，Workspace `"CWK1"` **6.12x** / SessionTree `"CSN1"` **4.29x**，单一 `DebugAllocator` **0 bytes leaked**）。
