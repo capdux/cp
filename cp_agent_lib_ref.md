@@ -1,7 +1,7 @@
 # CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)
 
 > **更新日期**：2026-12-18 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
-> **覆盖规模**：内置标准库 **213 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **2243 包**（`@cap/*`）+ 上游映射 **2607 条**（npm 1357 / crates.io 1186）。
+> **覆盖规模**：内置标准库 **215 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **2243 包**（`@cap/*`）+ 上游映射 **2607 条**（npm 1357 / crates.io 1186）。
 > **AGY 查库铁律（极省 Token）**：
 > 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `import ... from "@cap/<name>"`，**严禁重复造轮子**；
 > 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@cap/*` 直接读 **`packages/@cap/<name>/src/index.d.cp`**（极短类型声明）；
@@ -27,7 +27,7 @@
 | `cap:utf8` | `isValidUtf8`, `decodeCodepoint`, `encodeCodepoint` 等 | 严格 RFC 3629 UTF-8 校验与码点编解码… |
 | `cap:bytes` | `BytesError`, `KIB..PIB`, `KB..PB` 等 | 零分配纯整数 SI/IEC 字节大小双向解析与格式化（… |
 | `cap:time/human` | `MsError`, `parseMs`, `parseDurationNs` 等 | 零分配 128-bit 定点人类可读时长解析与格式化（… |
-| `cap:col`（兼容 `cap:collections`） | `Vec<T>`, `VecDeque<T>`, `BinaryHeap<T>` 等 | 完备标准容器与零堆分配紧凑集合 |
+| `cap:col`（兼容 `cap:collections`） | `Vec<T>`, `CpVec<T>`, `SliceList<T>` 等 | 完备标准容器（含 `CpVec<T>` 堆增长向量、`… |
 | `cap:event`（兼容 `cap:events` / `cap:event_loop`） | `EventBus`, `EventEmitter`, `Event` 等 | 工业级统一事件发布/订阅总线、高性能四阶段事件循环、N… |
 | `cap:conf`（兼容 `cap:dotenv` / `cap:ini`） | `DotEnv`, `Ini`, `IniParser` 等 | 统一配置与结构化文本主包：YAML 1.2/TOML… |
 | `cap:pack`（兼容 `cap:compress`） | `gzip`, `gunzip`, `deflate` 等 | 流式/全量压缩（Gzip/Zlib/Deflate/Z… |
@@ -231,7 +231,9 @@
 | `cap:obs` | `LatencyBucketHistogram`, `OtlpSpanRecord`, `OtlpSpanBatch` 等 | 统一可观测性指标、SIEM 与访问日志、CI/静态分析… |
 | `cap:cdp` | `CdpError`, `CdpMessageKind`, `CdpRequest` 等 | 零拷贝原生 Chrome DevTools Proto… |
 | `cap:mdns` | `MDNS_PORT`, `MdnsError`, `MdnsRecordType` 等 | 纯 CP RFC 6762 mDNS & RFC 67… |
-| `cap:harness` | `HarnessPhase`, `StepStatus`, `PlanStep` 等 | 轻量级纯 CP 通用智能体编排标准库（L1 编排层）：… |
+| `cap:harness` | `HarnessError`, `fnv1a64`, `HarnessPhase` 等 | 轻量级纯 CP 通用智能体编排标准库（L1 编排层）：… |
+| `cap:bidi` | `BidiError`, `BidiMessageType`, `BidiMessage` 等 | W3C WebDriver BiDi 跨浏览器协议栈与… |
+| `cap:task` | `VinylFile`, `TaskFn`, `TaskKind` 等 | CP 原生多线程构建与任务编排引擎：整合 Vinyl… |
 
 ## 三、 官方 Web 插件生态 (`@web/*`)
 

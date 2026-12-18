@@ -171,3 +171,8 @@
 
 - **思路**：对全部 31 个纯 CP 零 FFI Agent 平台包开展自动化静态一致性审计，检出并一次性补齐早期 11 项注册表/文档/手册缺口（31/31 零问题，109,194 行），升级中英文全景架构文档纳入 `@cap/agent-sdk` 与基准报告交叉链接，并撰写 4 场景真实核对 API 的中英文 5 分钟开发者快速上手指南（`doc/AGENT_PLATFORM_QUICKSTART{,_zh}.md`）。
 - **验证**：自动化一致性脚本 `31/31 packages checked, 0 issues`，`registry.json` 合法性校验通过，已提交推送。
+
+## 2026-12-18 (Batch 119a) — 全仓 207 个标准库 `lib/*` 文档与 `cp_lib_ref.md` 100% 零缺口收口
+
+- **思路**：扫描全部 207 个 `lib/*` 标准库模块，检出 `cp_lib_ref.md` 主表 2 项遗漏（`cap:bidi`/`cap:task`）、`doc/lib/*.md` 10 项缺失及 `cap:col`/`cap:pack`/`cap:harness` 近期新增导出未同步，一次性全部核对源码补齐并刷新 `cp_agent_lib_ref.md`。
+- **验证**：复检 `cp_lib_ref.md` 0/207 缺失、`doc/lib/<mod>.md` 0/207 缺失，`cp_agent_lib_ref.md` 57,312 B（-88.6%），已提交推送。

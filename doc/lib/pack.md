@@ -648,7 +648,16 @@ pub fn demoHybridRle() {
 - **xxHash64 内容校验**：内置 `xxhash64Zstd(data): u64`（seed=0），当帧头启用 `Content_Checksum_Flag` 时严格校验帧尾低 32 位校验和。
 - **双模式 API**：
   - 零堆外部工作区接口：`zstdDecompressInto(src, *dst, *ws): usize ! ZstdDecodeError` 与字典解压接口 `zstdDecompressWithDictInto(src, dict, *dst, *ws): usize ! ZstdDecodeError`（`ZstdWorkspace.init(lit_buf)`，支持 Raw Content Dictionary 与 Formatted Dictionary `ZSTD_DICT_MAGIC = 0xEC30A437` 含 `Dict_ID`/预置 Huffman & FSE 表/`Repeat_Offset_1/2/3`/字典历史前缀，对标 `KillingSpark/zstd-rs` 加固 `Block_Maximum_Size = min(window_size, 128 KiB)`、零序列尾随字节、4-Stream 子流边界与 `Content_Size` 严格校验）
-  - 便捷分配器封装：`zstdDecompress(alloc, src, max_out_bytes): []u8 ! ZstdDecodeError`
+  - 便捷分配器封装：`zstdDecompress(alloc, src, max_out_bytes): []u8 ! ZstdDecodeError`、`zstdDecompressWithDict(alloc, src, dict, max_out_bytes): []u8 ! ZstdDecodeError` 与 `zstdParseFormattedDict(dict): ZstdParsedDict ! ZstdDecodeError`
+  - 关键常量：`ZSTD_DEC_MAGIC` (`0xFD2FB528`)、`ZSTD_DICT_MAGIC` (`0xEC30A437`)、`ZSTD_DEC_SKIP_MAGIC_LO`..`ZSTD_DEC_SKIP_MAGIC_HI`、`ZSTD_MAX_BLOCK_BYTES` (`131072`)、`ZSTD_MAX_WINDOW_BYTES` (`134217728`)
+
+## 纯 CP RFC 8878 Zstandard 压缩引擎（可配档位与共享字典，`zstd.cp`）
+
+`lib/pack/zstd.cp` 提供 100% 纯 CP、零 C 依赖的 RFC 8878 帧压缩接口（错误集 `ZstdEncodeError`，常量 `ZSTD_MIN_CLEVEL = 1` / `ZSTD_DEFAULT_CLEVEL = 3` / `ZSTD_MAX_CLEVEL = 22`、`ZSTD_SKIPPABLE_MAGIC_MIN`..`ZSTD_SKIPPABLE_MAGIC_MAX`）：
+
+- `zstdCompress(allocator, input, write_checksum): []u8 ! ZstdEncodeError` — 默认 Level 3 + 可选 XXH64 内容校验和；
+- `zstdCompressWithLevel(alloc, src, level, write_checksum): []u8 ! ZstdEncodeError` — 支持 `1..=6` 可配压缩档位（Level 1 极速单探针哈希、Level 3 平衡默认、Level 6 深哈希链 + Lazy Match + Huffman）；
+- `zstdCompressWithDict(alloc, src, dict, level, write_checksum): []u8 ! ZstdEncodeError` — 同时支持 Raw Content 字典与 Formatted Dictionary (`0xEC30A437`) 共享字典压缩，自动写入 `Dict_ID` 并复用字典历史窗口与 `Repeat_Offset_1/2/3`。
 
 ## 收敛子模块深度文档
 

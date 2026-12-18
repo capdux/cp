@@ -147,3 +147,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 118a)
 - `packages/registry.json`、`cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补全 5 个早期包注册条目与 2 个手册条目，全量 31 个纯 CP 零 FFI Agent 平台包静态一致性审计达成 **31/31（0 issues，总计 109,194 行）**；架构总览同步纳入顶层门面 `@cap/agent-sdk`、旗舰压轴套件 `testCapAgentPlatform30PkgCapstoneE2E.cp` 与基准/快速上手交叉链接。
+
+### 新增 (Added — 2026-12-18 Batch 119a — 全仓 207/207 标准库文档与手册 100% 零缺口)
+- `doc/lib/{coff,leb128,macho,pdb,progress,rtc,spirv,task,tz,zon}.md`（10 份）：补齐全仓 207 个 `lib/*` 标准库模块全部缺失文档，达成 `doc/lib/<mod>.md` **207/207（0 缺口）**。
+
+### 修改 (Changed — 2026-12-18 Batch 119a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/lib/{col,pack,harness}.md`：补齐 `cap:bidi`/`cap:task` 主表收录，同步 `cap:col`（`CpVec<T>`/`SliceList`）、`cap:pack`（纯 CP Zstd 1..=6 档位与共享字典）与 `cap:harness`（`runner.cp`）最新真实导出签名，自动刷新 `cp_agent_lib_ref.md`（57,312 B / 278 行，-88.6%，`stdlib=215, @web=34, @cap=2243`），实现全仓 207 个标准库 **0 缺口**。

@@ -339,6 +339,16 @@ pub fn demoLeb128() {
 
 ---
 
+## 新增标准容器：`CpVec<T>`、`SliceList<T>` 与 `cap:collections` 统一再导出
+
+为兼容迁移场景与外部切片缓冲，[lib/col/index.cp](file:///data/dev/cp/lib/col/index.cp) 额外导出：
+
+- **`CpVec<T>`**（[lib/col/cpVec.cp](file:///data/dev/cp/lib/col/cpVec.cp)）：基于 `std.heap.smp_allocator` 的堆增长向量，暴露 `.data` / `.len` / `.cap` 字段，提供 `new()`、`withCapacity(capacity)`、`fromSlice(slice)`、`deinit(*_)`、`reserve(*_, additional)`、`push`/`pop`/`get`/`at`/`getMut`/`set`/`first`/`last`/`isEmpty`/`clear`/`truncate`/`extendFromSlice`/`appendSlice`/`asSlice`/`asMutSlice`/`clone`/`remove`/`insert`/`swapRemove`。
+- **`SliceList<T>` & `SliceListError`**（[lib/collections/sliceList.cp](file:///data/dev/cp/lib/collections/sliceList.cp)）：基于外部只读/可变切片的轻量列表封装与边界错误集。
+- **其余统一再导出**：`CollectionError`、`BitSet`、`BoundedDeque`、`RingDeque`、`SmallVec`、`BinaryHeap`、`EnumSet`（[lib/col/enumSet.cp](file:///data/dev/cp/lib/col/enumSet.cp)）。
+
+---
+
 ## 收敛子模块深度文档
 
 - [col_advanced.md](col/col_advanced.md)
