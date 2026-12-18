@@ -638,3 +638,8 @@
 
 - **思路**：补齐多租户 Agent 平台全链路可观测性，交付 `@cap/agent-telemetry-hub`（1,809 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现有界环形分布式 Trace/Span 树、纯 CP 原地堆排序精确 P50/P95/P99 分位数、全局/租户多维 SLA 告警规则引擎、OTLP/JSON 导出与 RFC 8878 Zstd `"TEL1"` 归档（100 Span 实测节省 82.24%）。
 - **验证**：`cap test -m cap/test/testCapAgentTelemetryHub.cp` **5/5 PASS**（1,075ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 86a) — 全链路可观测性与告警闭环 E2E (`testCapAgentPlatformTelemetryE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-telemetry-hub` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 6 大核心包实弹验证 Gateway→RAG→ContextRouter→LLM 分布式 Trace 树重建与 OTLP JSON 导出、精确 P50/P95/P99 与 `Warning`/`Critical` 告警对账，以及 `"TEL1"`/`"AMS1"` 休眠跨实例恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentPlatformTelemetryE2E.cp` **3/3 PASS**（1,206ms，**0 bytes leaked**），已提交推送。
