@@ -621,3 +621,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 89a)
 - `cpc/src/codegen/stmt.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：范围循环遇到 `_` 绑定自动分配唯一隐藏索引 `__cp_unused_idx_N` 且不遮蔽方法接收者 `_`，切片/迭代器循环发射 `|_|` 并跳过 `_ = &_`；新增 `try_emit_self_value_return` 使值语义 `struct` 方法在返回 `Self`/`Self?`/`Self!E` 时对 `return _;` 自动发射 `self.*`（不影响指针返回与引用类）。
+
+### 新增 (Added — 2026-12-18 Batch 90a)
+- `packages/@cap/agent-webhook-sink/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentWebhookSink.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户出站 Webhook 投递引擎 `@cap/agent-webhook-sink`（2,271 行：严格 SSRF 防线拦截内网/云元数据/混淆 IP/IPv6 映射地址、HMAC-SHA256 `t=...,v1=...` 防重放签名与常量时间验签、事件通配扇出与指数退避重试/熔断、RFC 8878 Zstd `"WHK1"` 归档实测 **16.45x** 节省 93.92%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

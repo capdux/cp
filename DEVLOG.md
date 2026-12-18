@@ -663,3 +663,8 @@
 
 - **思路**：在 `cpc/src/codegen/stmt.rs` 中对 `for (_ of 0..N)` / `for (_ of slice)` 自动映射唯一隐藏索引 `__cp_unused_idx_N` 或 `|_|`，彻底消除 Zig 0.17 `'_' used as an identifier` 报错与方法内 `_` 接收者遮蔽；新增 `try_emit_self_value_return`，当值语义 `struct` 方法的 Zig 侧 `self` 为指针且返回类型为值类型（含 `Optional`/`ErrorUnion`/`ResultType` 包装）时，自动将 `return _;` 发射为 `self.*`。
 - **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcDiscardForLoopAndSelfValueReturn.cp` (2/2) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。
+
+## 2026-12-18 (Batch 90a) — `@cap/agent-webhook-sink` SSRF 安全出站 Webhook 引擎交付
+
+- **思路**：补齐多租户 Agent 异步回调与告警通知防线，交付 `@cap/agent-webhook-sink`（2,271 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），内置纯 CP SSRF URL 校验（拦截私有网段、云元数据 `169.254.169.254`、混淆 IP 及 IPv6 映射地址）、HMAC-SHA256 防重放签名与常量时间验签、事件通配扇出与指数退避/熔断/死信重放，以及 RFC 8878 Zstd `"WHK1"` 归档（40 条死信实测 **16.45x**，节省 93.92%）。
+- **验证**：`cap test -m cap/test/testCapAgentWebhookSink.cp` **5/5 PASS**（1,460ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
