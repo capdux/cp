@@ -723,3 +723,8 @@
 
 - **思路**：补齐 `@cap/agent-rate-shield` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 6 大套件实弹验证租户配额准入、BYOK 隔离与 AEAD 出站中继、429 自动冷却故障转移与 AIMD/熔断/重试预算防风暴、以及 `"RSH1"`/`"QTA1"`/`"AUD1"` 写入 `TieredMemoryPool` 休眠冷恢复全链路，并同步刷新中英文全景架构文档至 22 包 / 14 套 E2E。
 - **验证**：`cap test -m cap/test/testCapAgentRateShieldE2E.cp` **3/3 PASS**（1,132ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,841 B（-87.8%），已提交推送。
+
+## 2026-12-18 (Batch 100a) — `@cap/agent-session-replay` 确定性飞行记录器与时间旅行回放引擎交付
+
+- **思路**：补齐多租户 Agent 生产排障与离线回归闭环，交付 `@cap/agent-session-replay`（3,022 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现多租户 9 类事件链式哈希飞行录制、`ReplayCursor` 时间旅行游标与状态快照重建、`DeterministicStub` 零网络工具回放与 `forkFromStep` 分叉重放、`diffTrajectories` 首次分叉定位与 DP LCS 工具序列差异 Markdown 报告，以及 RFC 8878 Zstd `"SRP1"` 归档（实测 6.22x / 节省 84.0%）。
+- **验证**：`cap test -m cap/test/testCapAgentSessionReplay.cp` **5/5 PASS**（1,032ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

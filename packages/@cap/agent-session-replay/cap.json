@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-session-replay",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent deterministic flight recorder, time-travel replay cursor, offline tool stub injector, fork-replay branching, structured trajectory diff & Markdown diagnostics, and RFC 8878 Zstd (SRP1) tamper-evident flight archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

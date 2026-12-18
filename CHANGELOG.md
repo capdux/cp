@@ -672,3 +672,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 99a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-rate-shield` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.8KB / 276 行，-87.8%，`@cap=2234`），同步升级中英文架构总览至 22 个纯 CP 零 FFI 套件与 14 套全栈 E2E（总计 62,086 行）。
+
+### 新增 (Added — 2026-12-18 Batch 100a)
+- `packages/@cap/agent-session-replay/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSessionReplay.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 AI Agent 确定性飞行记录器、时间旅行回放与双轨迹差异诊断引擎 `@cap/agent-session-replay`（3,022 行生产源码 + 658 行单元测试：全 9 类事件链式哈希录制与租户隔离、`ReplayCursor` 前进/后退/随机跳转与状态累计重建、`DeterministicStub` 零网络工具确定性回放（`Strict` 参数漂移拦截 / `RelaxedByName` 降级）与 `forkFromStep` 分叉重放、`diffTrajectories` 首次分叉定位 + DP LCS 工具序列差异 + `renderDiffMarkdown` 报告、RFC 8878 Zstd `"SRP1"` 归档实测节省 **84.0%** [`6.22x`，`11,684 B -> 1,879 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
