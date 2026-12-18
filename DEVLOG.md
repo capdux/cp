@@ -96,3 +96,8 @@
 
 - **思路**：补齐 `@cap/agent-channel-router` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 Telegram/Discord 入站 Pairing 鉴权、PII/注入护栏、微美元预授权与抗 429 路由、UTF-8/围栏感知智能分块投递、`/reset` 轮转与 DLQ 重放，以及 `"CHR1"`/`"BLG1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复，并同步升级中英文架构总览至 25 包 / 17 套 E2E（77,243 行）。
 - **验证**：`cap test -m cap/test/testCapClawOmnichannelE2E.cp` **3/3 PASS**（12,475ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,922 B（-88.1%），已提交推送。
+
+## 2026-12-18 (Batch 106a) — `@cap/agent-cron-scheduler` 多租户主动心跳与防惊群 Cron 调度引擎交付
+
+- **思路**：补齐 CapClaw（OpenClaw 主动型晨报/监控/延迟提醒）与 Capdux 万级休眠 Actor 的定时唤醒调度底座，交付 `@cap/agent-cron-scheduler`（3,355 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 5 段 POSIX Cron 解析与精确历法推进、确定性防惊群抖动打散、错失触发三策略、租约防重入与超时回收、失败熔断进 DLQ 重放，以及 RFC 8878 Zstd `"CRN1"` 归档（实测 19.5× / 节省 94.87%）。
+- **验证**：`cap test -m cap/test/testCapAgentCronScheduler.cp` **5/5 PASS**（1,234ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

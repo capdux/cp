@@ -46188,5 +46188,12 @@
     "path": "packages/@cap/agent-channel-router",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-cron-scheduler": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent proactive heartbeat, 5-field POSIX Cron wakeup & anti-thundering-herd scheduler with deterministic FNV-1a64 jitter, misfire policies, lease/concurrency control, exponential backoff retry/DLQ circuit breaker, and RFC 8878 Zstd (CRN1) state archive",
+    "path": "packages/@cap/agent-cron-scheduler",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }
