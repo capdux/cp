@@ -271,3 +271,8 @@
 
 - **思路**：精准区分 `cap/test/test_[a-m]*.cp` 中的 148 个正向可执行测试（排除已全绿 `*_production_deep.cp`、13 个负向编译期测试、8 个 `.d.cp` 与 4 个常驻服务示例），根治 11 处标准库真实缺陷（含 `lib/sql/sqlite.cp` 提前析构、`lib/json/parser.cp` Zig 0.17 SoA 反射、`lib/fs.cp`/`lib/http/*`/`lib/router/radix.cp`/`lib/image/*` 修饰符问题）并完成 41 个测试文件的最新 CP 语法与 `unsafe` 规范对齐。
 - **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4` 联合验收 **148/148 PASS**（`122.7s`，0 Failed），52 文件已精准提交推送，仅剩最后 `test_[n-z]*.cp` 冲刺全仓 100% 大满贯。
+
+## 2026-12-18 (Batch 136a) — 持久化 Saga 7 包全栈 E2E (`testCapAgentDurableSagaE2E.cp`) 与 39 包 15 万行里程碑
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证长程工作流预授权 + 2-of-2 审批信号唤醒 + 重启 `ReplayedHit` 零重跑扣费、第 3 步失败严格 LIFO Saga 补偿释放预授权与审计留痕、以及挂起态 `"STM1"`/`"BLG1"`/`"APG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复唤醒，并同步升级 CI 门禁与中英文全景架构文档至 39 包 / 34 套 E2E / 151,053 行。
+- **验证**：`cap test -m cap/test/testCapAgentDurableSagaE2E.cp` **3/3 PASS**（1,683ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。

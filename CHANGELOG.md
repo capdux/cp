@@ -231,3 +231,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 79b — 遗留核心 `test_[a-m]*.cp` 148/148 全绿收官)
 - 11 个标准库文件（`lib/sql/{sqlite,protocol}.cp`、`lib/json/parser.cp`、`lib/safety/cpuFeatures.cp`、`lib/fs.cp`、`lib/http/{encoding,proxy}.cp`、`lib/router/radix.cp`、`lib/image/{pipeline,png}.cp`、`lib/clap/streaming.cp`）与 41 个测试/夹具文件（共 52 文件）：将全部 148 个正向遗留核心测试 `cap/test/test_[a-m]*.cp` 从基线 `98/148 (66.2%)` 修复至 **148/148 PASS (100%)**（联合复验 `122.7s`，零断言弱化；另精准归类 13 个负向编译期报错测试、8 个 `.d.cp` 与 4 个常驻监听示例）；根治 `lib/sql/sqlite.cp` 句柄返回前 auto-defer 提前关闭 Bug 与 `lib/json/parser.cp` Zig 0.17 SOA 反射适配。
+
+### 新增 (Added — 2026-12-18 Batch 136a — 持久化 Saga 7 包全栈 E2E 与 39 包突破 15 万行里程碑)
+- `cap/test/testCapAgentDurableSagaE2E.cp`（1,379 行）：新增 7 包串联持久化 Saga 长程工作流全栈 E2E 验收测试（串联 `@cap/agent-state-machine` + `@cap/agent-billing-ledger` + `@cap/agent-approval-gate` + `@cap/agent-event-bus` + `@cap/agent-cron-scheduler` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，**3/3 PASS**，`1,683ms`，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 136a)
+- `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-state-machine` 纳入 39 包 CI 完整性门禁与中英文全景架构文档（总计 **39 个纯 CP 零 FFI 套件 / 34 套 E2E / 151,053 行**，正式突破 15 万行），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
