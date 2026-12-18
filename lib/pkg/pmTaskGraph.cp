@@ -68,13 +68,13 @@ fn ptHashFinalize(h: u64): u64 {
     return z;
 }
 
-fn ptAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn ptAppendByte(out: []u8, pos: *usize, b: u8): PmTaskGraphError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn ptAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn ptAppendBytes(out: []u8, pos: *usize, src: []const u8): PmTaskGraphError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -84,7 +84,7 @@ fn ptAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn ptAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn ptAppendU64(out: []u8, pos: *usize, val: u64): PmTaskGraphError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -509,7 +509,7 @@ pub struct PmTaskGraph {
         upstream: usize,
         downstream: usize,
         required: bool,
-    )! {
+    ): PmTaskGraphError!void {
         if (upstream >= _.task_count || downstream >= _.task_count) {
             return err.InvalidTaskIndex;
         }
@@ -622,7 +622,7 @@ pub struct PmTaskGraph {
 
     /// Marks a `Running` task as `Succeeded`, updates its critical-path latency,
     /// and releases its channel concurrency slot.
-    fn completeSuccess(*_, task_index: usize, now_ms: u64)! {
+    fn completeSuccess(*_, task_index: usize, now_ms: u64): PmTaskGraphError!void {
         if (task_index >= _.task_count) return err.InvalidTaskIndex;
         if (_.tasks[task_index].state != PmTaskState.Running) {
             return err.InvalidStateTransition;

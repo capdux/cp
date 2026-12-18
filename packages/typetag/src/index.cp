@@ -4,7 +4,7 @@
 // Ported 1:1 from `typetag@0.2.23` (`src/lib.rs`, `src/private.rs`, `src/de.rs`, `src/ser.rs`,
 // `src/content.rs`, `src/externally.rs`, `src/internally.rs`, `src/adjacently.rs`, `src/is_serialize_str.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 export {
     ErrorKind,
@@ -216,7 +216,7 @@ pub fn deserializeTagged(
     }
 }
 
-pub type ByteBuf = Vec<u8>;
+pub type ByteBuf = CpVec<u8>;
 
 pub fn serializeTaggedToJson(
     store: *ContentStore,

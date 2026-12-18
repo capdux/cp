@@ -121,7 +121,7 @@ fn buildComponentResult(
     const in_copy = try allocator.dupe(u8, input);
     errdefer allocator.free(in_copy);
 
-    let entries: std.ArrayList(GroupEntry) = .{};
+    let entries: std.ArrayList(GroupEntry) = .empty;
     errdefer {
         for (i of 0..entries.items.len) entries.items[i].deinit(allocator);
         entries.deinit(allocator);

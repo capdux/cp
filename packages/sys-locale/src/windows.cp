@@ -2,7 +2,7 @@
 // 1:1 port of `sys-locale/src/windows.rs` + `src/windows_sys.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { LocaleString, LocaleList } from "./unix.cp";
 
 pub const MUI_LANGUAGE_NAME: u32 = 8;
@@ -19,7 +19,7 @@ pub fn parseWindowsLanguageBuffer(buffer: []const u16): LocaleList {
         if (at_end || buffer[i] == 0) {
             if (i > start) {
                 const part = buffer[start..i];
-                let bytes: Vec<u8> = Vec.new();
+                let bytes: CpVec<u8> = CpVec<u8>.new();
                 let valid = true;
                 let j: usize = 0;
                 while (j < part.len) {
@@ -86,8 +86,8 @@ fn encodeUtf8(cp: u21, out: *[4]u8): usize {
 }
 
 /// Encodes an ASCII/UTF-8 list of locales into a Windows double-NUL UTF-16 buffer (helper/testing).
-pub fn encodeWindowsLanguageBuffer(locales: []const []const u8): Vec<u16> {
-    let buf: Vec<u16> = Vec.new();
+pub fn encodeWindowsLanguageBuffer(locales: []const []const u8): CpVec<u16> {
+    let buf: CpVec<u16> = CpVec<u16>.new();
     for (idx of 0..locales.len) {
         const loc = locales[idx];
         for (i of 0..loc.len) {

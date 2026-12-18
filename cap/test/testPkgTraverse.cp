@@ -30,7 +30,7 @@ test("traverse: get, has, set, paths, nodes, and clone", () => {
     const alloc = std.testing.allocator;
     const raw_json = "{\"a\":{\"b\":10},\"arr\":[1,2,3]}";
     let parser = JsonParser.init(alloc, raw_json);
-    const jv = try parser.parse();
+    const jv = try parser.parseValue();
     defer jv.deinit(alloc);
 
     const root = try Value.fromJson(alloc, jv);

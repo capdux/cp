@@ -78,7 +78,7 @@ pub struct FilterValueListParser {
         if (_.stream.atEnd()) {
             return null;
         }
-        if (_.stream.startsWith("none")) {
+        if (std.mem.startsWith(u8, _.stream.sliceTail(), "none")) {
             _.stream.advance(4);
             _.stream.skipSpaces();
             if (_.stream.atEnd()) {
@@ -158,7 +158,7 @@ fn parseDropShadowFunc(s: *Stream): FilterValue! {
     if (c := tryParseColor(s)) {
         color = c;
         s.skipSpaces();
-    } else if (s.startsWith("currentColor")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "currentColor")) {
         is_current_color = true;
         s.advance(12);
         s.skipSpaces();
@@ -181,7 +181,7 @@ fn parseDropShadowFunc(s: *Stream): FilterValue! {
         if (c := tryParseColor(s)) {
             color = c;
             s.skipSpaces();
-        } else if (s.startsWith("currentColor")) {
+        } else if (std.mem.startsWith(u8, s.sliceTail(), "currentColor")) {
             s.advance(12);
         }
     }
@@ -227,16 +227,16 @@ fn parseFilterPositiveLength(s: *Stream): Length! {
 fn parseFilterAngle(s: *Stream): Angle! {
     s.skipSpaces();
     const n = try s.parseNumber();
-    if (s.startsWith("deg")) {
+    if (std.mem.startsWith(u8, s.sliceTail(), "deg")) {
         s.advance(3);
         return Angle.new(n, .Degrees);
-    } else if (s.startsWith("grad")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "grad")) {
         s.advance(4);
         return Angle.new(n, .Gradians);
-    } else if (s.startsWith("rad")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "rad")) {
         s.advance(3);
         return Angle.new(n, .Radians);
-    } else if (s.startsWith("turn")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "turn")) {
         s.advance(4);
         return Angle.new(n, .Turns);
     }

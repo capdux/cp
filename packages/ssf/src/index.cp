@@ -10,7 +10,7 @@ pub {
 
 pub const VERSION: []const u8 = "0.11.2";
 
-pub union Value {
+pub const Value = union(enum) {
     number: f64,
     text: []const u8,
     boolean: bool,
@@ -22,7 +22,7 @@ pub struct FormatTable {
 
     pub static fn init(): FormatTable {
         let t = FormatTable{
-            entries: .{null} ** 392,
+            entries: [null; 392],
         };
         t.initDefaults();
         return t;
@@ -400,12 +400,12 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
     }
 
     // Second pass: if 'm' immediately precedes 's', treat 'm' as minutes ('M')
-    for (idx of 0..tokens.len) {
-        if (tokens[idx].kind == 'm') {
+    for (idx of 0..tokens.items.len) {
+        if (tokens.items[idx].kind == 'm') {
             let j = idx + 1;
-            while (j < tokens.len && tokens[j].kind == 't') j += 1;
-            if (j < tokens.len && tokens[j].kind == 's') {
-                tokens[idx].kind = 'M';
+            while (j < tokens.items.len && tokens.items[j].kind == 't') j += 1;
+            if (j < tokens.items.len && tokens.items[j].kind == 's') {
+                tokens.items[idx].kind = 'M';
             }
         }
     }

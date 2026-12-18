@@ -45,7 +45,7 @@ test("serde-big-array: nested Array(4, Array(40, u8)) and error handling", () =>
     let outer = Array(4, Array(40, u8)).default();
     for (r of 0..4) {
         let row = Array(40, u8).splat(@intCast(r + 10));
-        outer.set(r, row);
+        outer.set(@as(usize, @intCast(r)), row);
     }
 
     const encoded = try outer.serializeJson(allocator);

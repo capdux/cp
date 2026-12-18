@@ -1,7 +1,7 @@
 // virtue/src/derive_helpers.cp — FieldBuilder, AttributeAccess helpers, Repr/Derive parsing, and Generics manipulation.
 // Ported from crates.io/virtue@0.0.19 (`src/generate/mod.rs`, `src/parse/attributes.rs`, `src/parse/generics.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, strEq, strStartsWith } from "./error.cp";
 import { Delimiter, TokenArena, TokenCursor } from "./token.cp";
 import {
@@ -37,13 +37,13 @@ pub enum ReprKind {
 }
 
 pub struct ReprInfo {
-    kinds: Vec<ReprKind> = Vec<ReprKind>.new();
+    kinds: CpVec<ReprKind> = CpVec<ReprKind>.new();
     align_val: usize? = null;
     packed_val: usize? = null;
 
     pub static fn empty(): ReprInfo {
         return ReprInfo{
-            kinds: Vec<ReprKind>.new(),
+            kinds: CpVec<ReprKind>.new(),
             align_val: null,
             packed_val: null,
         };
@@ -72,7 +72,7 @@ pub struct ReprInfo {
     pub fn contains(k: ReprKind): bool {
         let i: usize = 0;
         while (i < _.kinds.len) {
-            if (_.kinds.get(i) == k) {
+            if (_.kinds.at(i) == k) {
                 return true;
             }
             i += 1;
@@ -93,7 +93,7 @@ pub fn parseReprAttributes(arena: TokenArena, attrs: []const Attribute): ReprInf
         if (res.ok) {
             let j: usize = 0;
             while (j < res.value.len) {
-                const pa = res.value.get(j);
+                const pa = res.value.at(j);
                 if (pa.isTag()) {
                     const txt = arena.tokenText(pa.tag_id);
                     if (strEq(txt, "C")) {
@@ -159,15 +159,15 @@ pub fn countAttributesNamed(arena: TokenArena, attrs: []const Attribute, target:
     return count;
 }
 
-pub fn collectDeriveNames(arena: TokenArena, attrs: []const Attribute): Vec<[]const u8> {
-    let out = Vec<[]const u8>.new();
+pub fn collectDeriveNames(arena: TokenArena, attrs: []const Attribute): CpVec<[]const u8> {
+    let out = CpVec<[]const u8>.new();
     let i: usize = 0;
     while (i < attrs.len) {
         const res = attrs[i].parseTagged(arena, "derive");
         if (res.ok) {
             let j: usize = 0;
             while (j < res.value.len) {
-                const pa = res.value.get(j);
+                const pa = res.value.at(j);
                 if (pa.isTag()) {
                     out.push(arena.tokenText(pa.tag_id));
                 }
@@ -183,7 +183,7 @@ pub fn hasDerive(arena: TokenArena, attrs: []const Attribute, derive_name: []con
     const names = collectDeriveNames(arena, attrs);
     let i: usize = 0;
     while (i < names.len) {
-        if (strEq(names.get(i), derive_name)) {
+        if (strEq(names.at(i), derive_name)) {
             return true;
         }
         i += 1;
@@ -191,8 +191,8 @@ pub fn hasDerive(arena: TokenArena, attrs: []const Attribute, derive_name: []con
     return false;
 }
 
-pub fn collectDocComments(arena: TokenArena, attrs: []const Attribute): Vec<[]const u8> {
-    let docs = Vec<[]const u8>.new();
+pub fn collectDocComments(arena: TokenArena, attrs: []const Attribute): CpVec<[]const u8> {
+    let docs = CpVec<[]const u8>.new();
     let i: usize = 0;
     while (i < attrs.len) {
         const kids = arena.groupChildren(attrs[i].group_id);
@@ -216,7 +216,7 @@ pub fn getAttributeProperty(
         if (res.ok) {
             let j: usize = 0;
             while (j < res.value.len) {
-                const pa = res.value.get(j);
+                const pa = res.value.at(j);
                 if (pa.isProperty() && strEq(arena.tokenText(pa.key_id), key)) {
                     return arena.tokenText(pa.val_id);
                 }
@@ -240,7 +240,7 @@ pub fn hasAttributeTag(
         if (res.ok) {
             let j: usize = 0;
             while (j < res.value.len) {
-                const pa = res.value.get(j);
+                const pa = res.value.at(j);
                 if (pa.isTag() && strEq(arena.tokenText(pa.tag_id), tag)) {
                     return true;
                 }
@@ -257,10 +257,10 @@ pub fn hasAttributeTag(
 // ============================================================================
 
 pub struct FieldBuilder {
-    fields: Vec<Field> = Vec<Field>.new();
+    fields: CpVec<Field> = CpVec<Field>.new();
 
     pub static fn new(): FieldBuilder {
-        return FieldBuilder{ fields: Vec<Field>.new() };
+        return FieldBuilder{ fields: CpVec<Field>.new() };
     }
 
     pub fn addNamed(*_, name: []const u8, ty: []const u8) {
@@ -307,13 +307,13 @@ pub struct FieldBuilder {
     }
 
     pub fn get(idx: usize): Field {
-        return _.fields.get(idx);
+        return _.fields.at(idx);
     }
 
     pub fn writeStructFields(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.fields.len) {
-            const r = _.fields.get(i).writeTo(arena, out);
+            const r = _.fields.at(i).writeTo(arena, out);
             if (!r.ok) {
                 return r;
             }
@@ -329,7 +329,7 @@ pub struct FieldBuilder {
             if (i > 0) {
                 out.punct(arena, ',');
             }
-            const r = _.fields.get(i).writeTo(arena, out);
+            const r = _.fields.at(i).writeTo(arena, out);
             if (!r.ok) {
                 return r;
             }
@@ -379,8 +379,8 @@ pub fn hasConstParam(arena: TokenArena, generics: Generics, name: []const u8): b
     return false;
 }
 
-pub fn collectTypeParamNames(arena: TokenArena, generics: Generics): Vec<[]const u8> {
-    let out = Vec<[]const u8>.new();
+pub fn collectTypeParamNames(arena: TokenArena, generics: Generics): CpVec<[]const u8> {
+    let out = CpVec<[]const u8>.new();
     let i: usize = 0;
     while (i < generics.len()) {
         const g = generics.get(i);
@@ -392,8 +392,8 @@ pub fn collectTypeParamNames(arena: TokenArena, generics: Generics): Vec<[]const
     return out;
 }
 
-pub fn collectLifetimeNames(arena: TokenArena, generics: Generics): Vec<[]const u8> {
-    let out = Vec<[]const u8>.new();
+pub fn collectLifetimeNames(arena: TokenArena, generics: Generics): CpVec<[]const u8> {
+    let out = CpVec<[]const u8>.new();
     let i: usize = 0;
     while (i < generics.len()) {
         const g = generics.get(i);
@@ -433,14 +433,14 @@ pub fn pushBoundForAllTypeParams(
     while (i < generics.len()) {
         const g = generics.get(i);
         if (g.isSimple()) {
-            let subj = Vec<usize>.new();
+            let subj = CpVec<usize>.new();
             subj.push(g.simple.ident_id);
             let bnd_sb = StreamBuilder.new();
             const r = bnd_sb.pushParsed(arena, bound_src);
             if (!r.ok) {
                 return r;
             }
-            let bnd = Vec<usize>.new();
+            let bnd = CpVec<usize>.new();
             const toks = bnd_sb.asTokens();
             let k: usize = 0;
             while (k < toks.len) {

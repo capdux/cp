@@ -30,7 +30,7 @@ pub const Indent = union(enum) {
 
     /// Compare two `Indent` values for equality.
     pub fn eql(other: Indent): bool {
-        return switch (_.*) {
+        return switch (_) {
             .none => other == .none,
             .tabs => other == .tabs,
             .spaces => |a| switch (other) {
@@ -42,7 +42,7 @@ pub const Indent = union(enum) {
 
     /// Returns true if indentation is disabled (`.none`).
     pub fn isNone(): bool {
-        return _.* == .none;
+        return _ == .none;
     }
 };
 

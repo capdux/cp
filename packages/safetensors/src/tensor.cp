@@ -76,7 +76,7 @@ pub struct TensorView {
     }
 
     /// Return a lazy `SliceIterator` yielding byte chunks for the requested slice.
-    pub fn slicedData(allocator: std.mem.Allocator, slices: []const TensorIndexer): InvalidSlice!SliceIterator {
+    pub fn slicedData(allocator: std.mem.Allocator, slices: []const TensorIndexer): SliceIterator ! InvalidSlice {
         return SliceIterator.new(allocator, _.dtype, _.shape, _.data, slices);
     }
 }
@@ -106,21 +106,21 @@ pub struct Metadata {
     pub fn validate(): SafeTensorError!usize {
         let start: usize = 0;
         for (i of 0.._.tensors.len) {
-            const info = _.tensors[i];
-            const s: usize = info.offset_start;
-            const e: usize = info.offset_end;
+            const tinfo = _.tensors[i];
+            const s: usize = tinfo.offset_start;
+            const e: usize = tinfo.offset_end;
             if (s != start || e < s) {
                 return SafeTensorError.InvalidOffset;
             }
             start = e;
 
             let nelements: usize = 1;
-            for (j of 0..info.shape.len) {
-                const mul_res = @mulWithOverflow(nelements, info.shape[j]);
+            for (j of 0..tinfo.shape.len) {
+                const mul_res = @mulWithOverflow(nelements, tinfo.shape[j]);
                 if (mul_res[1] != 0) return SafeTensorError.ValidationOverflow;
                 nelements = mul_res[0];
             }
-            const bits_res = @mulWithOverflow(nelements, dtypeBitsize(info.dtype));
+            const bits_res = @mulWithOverflow(nelements, dtypeBitsize(tinfo.dtype));
             if (bits_res[1] != 0) return SafeTensorError.ValidationOverflow;
             const nbits: usize = bits_res[0];
             if (nbits % 8 != 0) {

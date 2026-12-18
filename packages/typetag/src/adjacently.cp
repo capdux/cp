@@ -1,7 +1,7 @@
 // typetag/src/adjacently.cp — Adjacently tagged `{ "t": "Variant", "c": <payload> }` serialization & deserialization.
 // Ported 1:1 from crates.io/typetag@0.2.23 (`src/adjacently.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TypetagError, Unexpected, bytesEq } from "./error.cp";
 import {
     ContentKind,
@@ -59,7 +59,7 @@ pub struct TagContentOtherFieldVisitor {
         return TagContentOtherField.Other;
     }
 
-    pub fn classify(store: ContentStore, key_id: usize): TagContentOtherField {
+    pub fn classify(store: *const ContentStore, key_id: usize): TagContentOtherField {
         const n = store.get(key_id);
         if (n.kind == ContentKind.Str) {
             return _.visitStr(store.getStr(key_id));
@@ -78,8 +78,8 @@ pub fn serialize(
     content_field: []const u8,
     payload_id: usize,
 ): DeserResult<usize> {
-    let ks = Vec<usize>.new();
-    let vs = Vec<usize>.new();
+    let ks = CpVec<usize>.new();
+    let vs = CpVec<usize>.new();
     ks.push(store.addStr(tag_field));
     vs.push(store.addStr(variant));
     ks.push(store.addStr(content_field));

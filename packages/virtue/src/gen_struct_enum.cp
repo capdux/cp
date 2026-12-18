@@ -1,7 +1,7 @@
 // virtue/src/gen_struct_enum.cp — GenStruct, GenEnum, EnumValue, and GenerateMod code generators.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/generate/gen_struct.rs`, `src/generate/gen_enum.rs`, `src/generate/generate_mod.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult } from "./error.cp";
 import { TokenArena } from "./token.cp";
 import { Visibility, VisibilityKind } from "./parse_visibility.cp";
@@ -24,20 +24,20 @@ pub struct GenStruct {
     name: []const u8 = "";
     vis: Visibility = Visibility{};
     struct_type: StructType = StructType.Named;
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
-    generics: Vec<[]const u8> = Vec<[]const u8>.new();
-    where_clauses: Vec<[]const u8> = Vec<[]const u8>.new();
-    fields: Vec<Field> = Vec<Field>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    generics: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    where_clauses: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    fields: CpVec<Field> = CpVec<Field>.new();
 
     pub static fn new(name: []const u8): GenStruct {
         return GenStruct{
             name: name,
             vis: Visibility.defaultVis(),
             struct_type: StructType.Named,
-            attributes: Vec<[]const u8>.new(),
-            generics: Vec<[]const u8>.new(),
-            where_clauses: Vec<[]const u8>.new(),
-            fields: Vec<Field>.new(),
+            attributes: CpVec<[]const u8>.new(),
+            generics: CpVec<[]const u8>.new(),
+            where_clauses: CpVec<[]const u8>.new(),
+            fields: CpVec<Field>.new(),
         };
     }
 
@@ -88,7 +88,7 @@ pub struct GenStruct {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -105,7 +105,7 @@ pub struct GenStruct {
                 if (gi > 0) {
                     out.punct(arena, ',');
                 }
-                const gr = out.pushParsed(arena, _.generics.get(gi));
+                const gr = out.pushParsed(arena, _.generics.at(gi));
                 if (!gr.ok) {
                     return gr;
                 }
@@ -132,7 +132,7 @@ pub struct GenStruct {
                 if (fi > 0) {
                     inner.punct(arena, ',');
                 }
-                const fr = _.fields.get(fi).writeTo(arena, *inner);
+                const fr = _.fields.at(fi).writeTo(arena, *inner);
                 if (!fr.ok) {
                     return fr;
                 }
@@ -158,7 +158,7 @@ pub struct GenStruct {
         let body = StreamBuilder.new();
         let fi: usize = 0;
         while (fi < _.fields.len) {
-            const fr = _.fields.get(fi).writeTo(arena, *body);
+            const fr = _.fields.at(fi).writeTo(arena, *body);
             if (!fr.ok) {
                 return fr;
             }
@@ -179,16 +179,16 @@ pub enum ValueType {
 pub struct EnumValue {
     name: []const u8 = "";
     value_type: ValueType = ValueType.Unit;
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
-    fields: Vec<Field> = Vec<Field>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    fields: CpVec<Field> = CpVec<Field>.new();
     discriminant: []const u8 = "";
 
     pub static fn unit(name: []const u8): EnumValue {
         return EnumValue{
             name: name,
             value_type: ValueType.Unit,
-            attributes: Vec<[]const u8>.new(),
-            fields: Vec<Field>.new(),
+            attributes: CpVec<[]const u8>.new(),
+            fields: CpVec<Field>.new(),
             discriminant: "",
         };
     }
@@ -197,8 +197,8 @@ pub struct EnumValue {
         return EnumValue{
             name: name,
             value_type: ValueType.Tuple,
-            attributes: Vec<[]const u8>.new(),
-            fields: Vec<Field>.new(),
+            attributes: CpVec<[]const u8>.new(),
+            fields: CpVec<Field>.new(),
             discriminant: "",
         };
     }
@@ -207,8 +207,8 @@ pub struct EnumValue {
         return EnumValue{
             name: name,
             value_type: ValueType.Struct,
-            attributes: Vec<[]const u8>.new(),
-            fields: Vec<Field>.new(),
+            attributes: CpVec<[]const u8>.new(),
+            fields: CpVec<Field>.new(),
             discriminant: "",
         };
     }
@@ -228,7 +228,7 @@ pub struct EnumValue {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -242,7 +242,7 @@ pub struct EnumValue {
                 if (fi > 0) {
                     inner.punct(arena, ',');
                 }
-                const fr = _.fields.get(fi).writeTo(arena, *inner);
+                const fr = _.fields.at(fi).writeTo(arena, *inner);
                 if (!fr.ok) {
                     return fr;
                 }
@@ -253,7 +253,7 @@ pub struct EnumValue {
             let inner = StreamBuilder.new();
             let fi: usize = 0;
             while (fi < _.fields.len) {
-                const fr = _.fields.get(fi).writeTo(arena, *inner);
+                const fr = _.fields.at(fi).writeTo(arena, *inner);
                 if (!fr.ok) {
                     return fr;
                 }
@@ -276,19 +276,19 @@ pub struct EnumValue {
 pub struct GenEnum {
     name: []const u8 = "";
     vis: Visibility = Visibility{};
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
-    generics: Vec<[]const u8> = Vec<[]const u8>.new();
-    where_clauses: Vec<[]const u8> = Vec<[]const u8>.new();
-    variants: Vec<EnumValue> = Vec<EnumValue>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    generics: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    where_clauses: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    variants: CpVec<EnumValue> = CpVec<EnumValue>.new();
 
     pub static fn new(name: []const u8): GenEnum {
         return GenEnum{
             name: name,
             vis: Visibility.defaultVis(),
-            attributes: Vec<[]const u8>.new(),
-            generics: Vec<[]const u8>.new(),
-            where_clauses: Vec<[]const u8>.new(),
-            variants: Vec<EnumValue>.new(),
+            attributes: CpVec<[]const u8>.new(),
+            generics: CpVec<[]const u8>.new(),
+            where_clauses: CpVec<[]const u8>.new(),
+            variants: CpVec<EnumValue>.new(),
         };
     }
 
@@ -315,7 +315,7 @@ pub struct GenEnum {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -332,7 +332,7 @@ pub struct GenEnum {
                 if (gi > 0) {
                     out.punct(arena, ',');
                 }
-                const gr = out.pushParsed(arena, _.generics.get(gi));
+                const gr = out.pushParsed(arena, _.generics.at(gi));
                 if (!gr.ok) {
                     return gr;
                 }
@@ -351,7 +351,7 @@ pub struct GenEnum {
         let body = StreamBuilder.new();
         let vi: usize = 0;
         while (vi < _.variants.len) {
-            const vr = _.variants.get(vi).writeTo(arena, *body);
+            const vr = _.variants.at(vi).writeTo(arena, *body);
             if (!vr.ok) {
                 return vr;
             }
@@ -366,14 +366,14 @@ pub struct GenEnum {
 pub struct GenerateMod {
     name: []const u8 = "";
     vis: Visibility = Visibility{};
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
     body: StreamBuilder = StreamBuilder.new();
 
     pub static fn new(name: []const u8): GenerateMod {
         return GenerateMod{
             name: name,
             vis: Visibility.defaultVis(),
-            attributes: Vec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             body: StreamBuilder.new(),
         };
     }
@@ -409,7 +409,7 @@ pub struct GenerateMod {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }

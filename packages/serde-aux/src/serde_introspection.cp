@@ -64,18 +64,25 @@ pub fn getDefaultSerdeRecord(comptime T: type): T {
         return std.mem.zeroes(T);
     }
     let out: T = undefined;
-    inline for (field of ti.@"struct".fields) {
-        if (def_ptr := field.default_value_ptr) {
+    const st = ti.@"struct";
+    inline for (fi of 0..st.field_names.len) {
+        const fname = st.field_names[fi];
+        const FType = st.field_types[fi];
+        if (def_ptr := st.field_attrs[fi].default_value_ptr) {
             unsafe {
-                const typed_ptr: *const field.type = @ptrCast(@alignCast(def_ptr));
-                @field(out, field.name) = typed_ptr.*;
+                const typed_ptr: *const FType = @ptrCast(@alignCast(def_ptr));
+                @field(out, fname) = typed_ptr.*;
             }
-        } else if (@typeInfo(field.type) == .optional) {
-            @field(out, field.name) = null;
-        } else if (field.type == []const u8) {
-            @field(out, field.name) = "";
+        } else if (@typeInfo(FType) == .optional) {
+            @field(out, fname) = null;
+        } else if (FType == []const u8) {
+            @field(out, fname) = "";
+        } else if (@typeInfo(FType) == .pointer && @typeInfo(FType).pointer.size == .slice) {
+            @field(out, fname) = &.{};
+        } else if (@typeInfo(FType) == .@"struct") {
+            @field(out, fname) = getDefaultSerdeRecord(FType);
         } else {
-            @field(out, field.name) = std.mem.zeroes(field.type);
+            @field(out, fname) = std.mem.zeroes(FType);
         }
     }
     return out;

@@ -49,7 +49,7 @@ pub struct TransformOptions {
     }
 }
 
-pub union Chunk {
+pub const Chunk = union(enum) {
     bytes: []const u8,
     int_val: i64,
     float_val: f64,
@@ -82,7 +82,7 @@ pub struct ChunkQueue {
     alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): ChunkQueue {
-        return ChunkQueue { items: .{}, head: 0, buffered_bytes: 0, alloc: alloc };
+        return ChunkQueue { items: .empty, head: 0, buffered_bytes: 0, alloc: alloc };
     }
 
     pub fn deinit(*_) { _.items.deinit(_.alloc); }

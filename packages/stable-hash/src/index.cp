@@ -7,12 +7,20 @@ fn writeHash(a: std.mem.Allocator, out: *std.ArrayList(u8), val: std.json.Value)
     switch (val) {
         std.json.Value.null => try out.appendSlice(a, "null"),
         std.json.Value.bool => |b| try out.appendSlice(a, if (b) "true" else "false"),
-        std.json.Value.integer => |n| try out.writer(a).print("{d}", .{n}),
+        std.json.Value.integer => |n| {
+            let tmp: [32]u8 = undefined;
+            const s = std.fmt.bufPrint(&tmp, "{d}", .{n}) catch unreachable;
+            try out.appendSlice(a, s);
+        },
         std.json.Value.float => |f| {
             if (std.math.isNan(f)) { try out.appendSlice(a, "NaN"); }
             else if (std.math.isPositiveInf(f)) { try out.appendSlice(a, "Infinity"); }
             else if (std.math.isNegativeInf(f)) { try out.appendSlice(a, "-Infinity"); }
-            else { try out.writer(a).print("{d}", .{if (f == 0.0) 0.0 else f}); }
+            else {
+                let tmp: [64]u8 = undefined;
+                const s = std.fmt.bufPrint(&tmp, "{d}", .{if (f == 0.0) 0.0 else f}) catch unreachable;
+                try out.appendSlice(a, s);
+            }
         },
         std.json.Value.number_string => |s| try out.appendSlice(a, s),
         std.json.Value.string => |s| { const enc = try std.json.Stringify.valueAlloc(a, s, .{}); defer a.free(enc); try out.appendSlice(a, enc); },
@@ -29,7 +37,9 @@ fn writeHash(a: std.mem.Allocator, out: *std.ArrayList(u8), val: std.json.Value)
             while (i > 0) {
                 i -= 1;
                 try out.appendSlice(a, keys[i]); try out.append(a, ':');
-                try writeHash(a, out, obj.get(keys[i]).?); try out.append(a, ',');
+                const v = obj.get(keys[i]).?;
+                try writeHash(a, out, v);
+                if (v != .array and v != .object) try out.append(a, ',');
             }
         },
     }

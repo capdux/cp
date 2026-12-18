@@ -503,7 +503,8 @@ pub fn deserializeStringExact(alloc: std.mem.Allocator, bytes: []const u8): Byte
     switch (deserializeStringBytes(alloc, bytes)) {
         .ok => |*pair| {
             if (pair.remainder.len != 0) {
-                pair.value.deinit(alloc);
+                let val = pair.value;
+            val.deinit(alloc);
                 return BytesResult { err: TlsError { TrailingData: {} } };
             }
             return BytesResult { ok: pair.value };

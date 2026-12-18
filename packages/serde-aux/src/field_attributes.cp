@@ -166,7 +166,7 @@ pub fn deserializeBoolFromJson(allocator: std.mem.Allocator, json_src: []const u
 
 /// Format an `f64` into an `OwnedString` without trailing `.0` when exact integer.
 pub fn formatNumberToString(allocator: std.mem.Allocator, num: f64): AuxResult(OwnedString) {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     let tmp: [64]u8 = undefined;
     let formatted: []const u8 = "";
     if (!std.math.isNan(num) and !std.math.isInf(num) and @trunc(num) == num and num >= -9007199254740992.0 and num <= 9007199254740992.0) {
@@ -314,7 +314,7 @@ pub fn TypeOrLossyString(comptime T: type): type {
     return struct {
         const Self = @This();
         pub is_typed: bool = false,
-        pub typed: T = std.mem.zeroes(T),
+        pub typed: T = undefined,
         pub lossy: OwnedString = OwnedString.borrowed(""),
 
         pub fn deinit(*_) {

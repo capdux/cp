@@ -9,7 +9,7 @@
 // Ported 1:1 from `unic-char-range` (`range.rs`, `iter.rs`, `step.rs`,
 // `par_iter.rs`, `pkg_info.rs`, `iter_fused.rs`, `iter_trusted_len.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ============================================================================
 // Package Metadata (mirrors `src/pkg_info.rs`)
@@ -578,9 +578,9 @@ pub struct CharIter {
         return RevCharIter { inner: CharIter { low: _.low, high: _.high } };
     }
 
-    /// Collects all remaining characters into a `Vec<u32>`.
-    pub fn collect(*_): Vec<u32> {
-        let out = Vec<u32>.init();
+    /// Collects all remaining characters into a `CpVec<u32>`.
+    pub fn collect(*_): CpVec<u32> {
+        let out = CpVec<u32>.new();
         while (!_.isFinished()) {
             const ch = _.low;
             _.stepForwardInternal();
@@ -614,9 +614,9 @@ pub struct RevCharIter {
         return _.inner.isEmpty();
     }
 
-    /// Collects all remaining characters in descending order into a `Vec<u32>`.
-    pub fn collect(*_): Vec<u32> {
-        let out = Vec<u32>.init();
+    /// Collects all remaining characters in descending order into a `CpVec<u32>`.
+    pub fn collect(*_): CpVec<u32> {
+        let out = CpVec<u32>.new();
         while (!_.inner.isFinished()) {
             const ch = _.inner.high;
             _.inner.stepBackwardInternal();

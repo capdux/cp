@@ -24,7 +24,7 @@ fn ld32(x: []const u8, i: usize): u32 {
 
 fn st32(x: []u8, j: usize, u_in: u32) {
     let u = u_in;
-    for (i of 0..4) {
+    for (i of @as(usize, 0)..@as(usize, 4)) {
         x[j + i] = @truncate(u & 0xff);
         u >>= 8;
     }
@@ -54,50 +54,50 @@ fn core(out: []u8, inp: []const u8, k: []const u8, c: []const u8, h: bool) {
     let y: [16]u32 = [0; 16];
     let t: [4]u32 = [0; 4];
 
-    for (i of 0..4) {
-        x[5 * i] = ld32(c, 4 * i);
+    for (i of @as(usize, 0)..@as(usize, 4)) {
+        x[5 * i] = ld32(c, @as(usize, @intCast(4 * i)));
         x[1 + i] = ld32(k, 4 * i);
         x[6 + i] = ld32(inp, 4 * i);
         x[11 + i] = ld32(k, 16 + 4 * i);
     }
 
-    for (i of 0..16) {
+    for (i of @as(usize, 0)..@as(usize, 16)) {
         y[i] = x[i];
     }
 
-    for (round of 0..20) {
+    for (round of @as(usize, 0)..@as(usize, 20)) {
         * = round;
-        for (j of 0..4) {
-            for (m of 0..4) {
+        for (j of @as(usize, 0)..@as(usize, 4)) {
+            for (m of @as(usize, 0)..@as(usize, 4)) {
                 t[m] = x[(5 * j + 4 * m) % 16];
             }
             t[1] ^= rotl32(t[0] +% t[3], 7);
             t[2] ^= rotl32(t[1] +% t[0], 9);
             t[3] ^= rotl32(t[2] +% t[1], 13);
             t[0] ^= rotl32(t[3] +% t[2], 18);
-            for (m of 0..4) {
+            for (m of @as(usize, 0)..@as(usize, 4)) {
                 w[4 * j + (j + m) % 4] = t[m];
             }
         }
-        for (m of 0..16) {
+        for (m of @as(usize, 0)..@as(usize, 16)) {
             x[m] = w[m];
         }
     }
 
     if (h) {
-        for (i of 0..16) {
+        for (i of @as(usize, 0)..@as(usize, 16)) {
             x[i] = x[i] +% y[i];
         }
-        for (i of 0..4) {
-            x[5 * i] = x[5 * i] -% ld32(c, 4 * i);
+        for (i of @as(usize, 0)..@as(usize, 4)) {
+            x[5 * i] = x[5 * i] -% ld32(c, @as(usize, @intCast(4 * i)));
             x[6 + i] = x[6 + i] -% ld32(inp, 4 * i);
         }
-        for (i of 0..4) {
+        for (i of @as(usize, 0)..@as(usize, 4)) {
             st32(out, 4 * i, x[5 * i]);
             st32(out, 16 + 4 * i, x[6 + i]);
         }
     } else {
-        for (i of 0..16) {
+        for (i of @as(usize, 0)..@as(usize, 16)) {
             st32(out, 4 * i, x[i] +% y[i]);
         }
     }
@@ -129,14 +129,14 @@ export fn crypto_stream_salsa20_xor(
     let mpos = mpos_in;
     if (b == 0) return 0;
 
-    for (i of 0..8) {
+    for (i of @as(usize, 0)..@as(usize, 8)) {
         z[i] = n[i];
     }
 
     while (b >= 64) {
         * = crypto_core_salsa20(&x, &z, k, &SIGMA);
-        for (i of 0..64) {
-            const mv: u8 = if (m_opt != null) m_opt.?[mpos + i] else 0;
+        for (i of @as(usize, 0)..@as(usize, 64)) {
+            const mv: u8 = if (m_opt != null) m_opt.?[mpos + @as(usize, @intCast(i))] else 0;
             c[cpos + i] = mv ^ x[i];
         }
         let u: u32 = 1;
@@ -155,7 +155,7 @@ export fn crypto_stream_salsa20_xor(
     if (b > 0) {
         * = crypto_core_salsa20(&x, &z, k, &SIGMA);
         for (i of 0..b) {
-            const mv: u8 = if (m_opt != null) m_opt.?[mpos + i] else 0;
+            const mv: u8 = if (m_opt != null) m_opt.?[mpos + @as(usize, @intCast(i))] else 0;
             c[cpos + i] = mv ^ x[i];
         }
     }
@@ -180,7 +180,7 @@ export fn crypto_stream_xor(c: []u8, cpos: usize, m: []const u8, mpos: usize, d:
 
 fn add1305(h: *[17]u32, c: *const [17]u32) {
     let u: u32 = 0;
-    for (j of 0..17) {
+    for (j of @as(usize, 0)..@as(usize, 17)) {
         u = u +% (h[j] +% c[j]);
         h[j] = u & 255;
         u >>= 8;
@@ -194,7 +194,7 @@ export fn crypto_onetimeauth(out: []u8, outpos: usize, m: []const u8, mpos_in: u
     let c: [17]u32 = [0; 17];
     let g: [17]u32 = [0; 17];
 
-    for (j of 0..16) {
+    for (j of @as(usize, 0)..@as(usize, 16)) {
         r[j] = @as(u32, k[j]);
     }
     r[3] &= 15;
@@ -208,7 +208,7 @@ export fn crypto_onetimeauth(out: []u8, outpos: usize, m: []const u8, mpos_in: u
     let mpos = mpos_in;
     let n = n_in;
     while (n > 0) {
-        for (j of 0..17) c[j] = 0;
+        for (j of @as(usize, 0)..@as(usize, 17)) c[j] = 0;
         let j: usize = 0;
         while (j < 16 && j < n) {
             c[j] = @as(u32, m[mpos + j]);
@@ -218,16 +218,16 @@ export fn crypto_onetimeauth(out: []u8, outpos: usize, m: []const u8, mpos_in: u
         mpos += j;
         n -= j;
         add1305(&h, &c);
-        for (i of 0..17) {
+        for (i of @as(usize, 0)..@as(usize, 17)) {
             x[i] = 0;
-            for (jj of 0..17) {
+            for (jj of @as(usize, 0)..@as(usize, 17)) {
                 const factor: u32 = if (jj <= i) r[i - jj] else (320 *% r[i + 17 - jj]);
                 x[i] = x[i] +% (h[jj] *% factor);
             }
         }
-        for (i of 0..17) h[i] = x[i];
+        for (i of @as(usize, 0)..@as(usize, 17)) h[i] = x[i];
         let u: u32 = 0;
-        for (jj of 0..16) {
+        for (jj of @as(usize, 0)..@as(usize, 16)) {
             u = u +% h[jj];
             h[jj] = u & 255;
             u >>= 8;
@@ -235,7 +235,7 @@ export fn crypto_onetimeauth(out: []u8, outpos: usize, m: []const u8, mpos_in: u
         u = u +% h[16];
         h[16] = u & 3;
         u = 5 *% (u >> 2);
-        for (jj of 0..16) {
+        for (jj of @as(usize, 0)..@as(usize, 16)) {
             u = u +% h[jj];
             h[jj] = u & 255;
             u >>= 8;
@@ -244,18 +244,18 @@ export fn crypto_onetimeauth(out: []u8, outpos: usize, m: []const u8, mpos_in: u
         h[16] = u;
     }
 
-    for (j of 0..17) g[j] = h[j];
+    for (j of @as(usize, 0)..@as(usize, 17)) g[j] = h[j];
     add1305(&h, &MINUSP);
     const s: u32 = @as(u32, 0) -% (h[16] >> 7);
-    for (j of 0..17) {
+    for (j of @as(usize, 0)..@as(usize, 17)) {
         h[j] ^= s & (g[j] ^ h[j]);
     }
 
-    for (j of 0..16) c[j] = @as(u32, k[j + 16]);
+    for (j of @as(usize, 0)..@as(usize, 16)) c[j] = @as(u32, k[j + 16]);
     c[16] = 0;
     add1305(&h, &c);
-    for (j of 0..16) {
-        out[outpos + j] = @truncate(h[j] & 255);
+    for (j of @as(usize, 0)..@as(usize, 16)) {
+        out[outpos + @as(usize, @intCast(j))] = @truncate(h[j] & 255);
     }
     return 0;
 }
@@ -270,7 +270,7 @@ export fn crypto_secretbox(c: []u8, m: []const u8, d: usize, n: []const u8, k: [
     if (d < 32) return -1;
     * = crypto_stream_xor(c, 0, m, 0, d, n, k);
     * = crypto_onetimeauth(c, 16, c, 32, d - 32, c);
-    for (i of 0..16) c[i] = 0;
+    for (i of @as(usize, 0)..@as(usize, 16)) c[i] = 0;
     return 0;
 }
 
@@ -280,6 +280,6 @@ export fn crypto_secretbox_open(m: []u8, c: []const u8, d: usize, n: []const u8,
     * = crypto_stream(&x, 0, 32, n, k);
     if (crypto_onetimeauth_verify(c, 16, c, 32, d - 32, &x) != 0) return -1;
     * = crypto_stream_xor(m, 0, c, 0, d, n, k);
-    for (i of 0..32) m[i] = 0;
+    for (i of @as(usize, 0)..@as(usize, 32)) m[i] = 0;
     return 0;
 }

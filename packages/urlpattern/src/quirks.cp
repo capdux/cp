@@ -31,8 +31,13 @@ pub fn isSpecialScheme(scheme: []const u8): bool {
 
 /// Returns the default port string for a special scheme (e.g. `"80"` for `"http"`), or `""`.
 pub fn defaultPortForProtocol(protocol: []const u8): []const u8 {
-    const p = defaultPortForScheme(protocol);
-    return p orelse "";
+    const p = defaultPortForScheme(protocol) orelse return "";
+    return switch (p) {
+        80 => "80",
+        443 => "443",
+        21 => "21",
+        else => "",
+    };
 }
 
 pub fn stripTrailingColon(s: []const u8): []const u8 {
@@ -62,7 +67,7 @@ pub fn isAbsolutePathname(input: []const u8, is_special: bool): bool {
 /// Escapes pattern metacharacters in a base URL component before treating it as a pattern literal.
 pub fn processBaseUrlString(allocator: std.mem.Allocator, input: []const u8, is_pattern: bool): ([]u8)! {
     if (!is_pattern) return allocator.dupe(u8, input);
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     for (c of input) {
         switch (c) {
@@ -152,7 +157,7 @@ pub fn canonicalizePort(allocator: std.mem.Allocator, input: []const u8, protoco
 pub fn canonicalizePathname(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
     if (input.len == 0) return allocator.alloc(u8, 0);
     const leading_slash = input[0] == '/';
-    let buf: std.ArrayList(u8) = .{};
+    let buf: std.ArrayList(u8) = .empty;
     defer buf.deinit(allocator);
     if (!leading_slash) {
         try buf.appendSlice(allocator, "/-");
@@ -161,7 +166,7 @@ pub fn canonicalizePathname(allocator: std.mem.Allocator, input: []const u8): ([
         try buf.append(allocator, if (c == '\\') '/' else c);
     }
     let resolved_buf: [4096]u8 = undefined;
-    const resolved = removeDotSegments(buf.items, &resolved_buf);
+    const resolved = removeDotSegments(buf.items, &resolved_buf) orelse buf.items;
     if (!leading_slash) {
         if (resolved.len >= 2 and resolved[0] == '/' and resolved[1] == '-') {
             return allocator.dupe(u8, resolved[2..]);

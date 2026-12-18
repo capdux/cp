@@ -23,7 +23,7 @@ pub struct NistP256Signature {
 
     /// Encodes this 64-byte raw signature to ASN.1 DER via `packages/ecdsa`.
     pub fn toDer(out: []u8): ![]const u8 {
-        const res = EcdsaSignature.fromBytesP256(&_.bytes);
+        const res = EcdsaSignature.fromFixed(&_.bytes);
         if (!res.ok or res.err != ECDSA_OK) {
             return error.SignatureError;
         }
@@ -41,7 +41,7 @@ pub struct NistP256Signature {
             return error.SignatureError;
         }
         let s = NistP256Signature{ .bytes = undefined };
-        const n = res.sig.toBytes(&s.bytes);
+        const n = res.sig.toFixed(&s.bytes);
         if (n != 64) {
             return error.SignatureError;
         }

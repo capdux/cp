@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/json_ast.cp — Full JSON AST, Lexer, Parser, Serializer, and RFC 6901 JSON Pointer
 // Supports OpenAPI example = json!({...}) validation, $ref resolution, and Modify transforms
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, strEq, isAsciiSpace, isAsciiDigit, parseI64 } from "./text_buf.cp";
 
 /// JSON value discriminator.
@@ -26,8 +26,8 @@ pub struct JsonNode {
     pub bool_val: bool;
     pub int_val: i64;
     pub str_val: string;
-    pub array_items: Vec<usize>;
-    pub object_members: Vec<JsonMember>;
+    pub array_items: CpVec<usize>;
+    pub object_members: CpVec<JsonMember>;
 
     pub static fn nullNode(): JsonNode {
         return JsonNode {
@@ -35,8 +35,8 @@ pub struct JsonNode {
             bool_val: false,
             int_val: 0,
             str_val: "",
-            array_items: Vec<usize>.new(),
-            object_members: Vec<JsonMember>.new(),
+            array_items: CpVec<usize>.new(),
+            object_members: CpVec<JsonMember>.new(),
         };
     }
 
@@ -46,8 +46,8 @@ pub struct JsonNode {
             bool_val: v,
             int_val: 0,
             str_val: "",
-            array_items: Vec<usize>.new(),
-            object_members: Vec<JsonMember>.new(),
+            array_items: CpVec<usize>.new(),
+            object_members: CpVec<JsonMember>.new(),
         };
     }
 
@@ -57,8 +57,8 @@ pub struct JsonNode {
             bool_val: false,
             int_val: v,
             str_val: "",
-            array_items: Vec<usize>.new(),
-            object_members: Vec<JsonMember>.new(),
+            array_items: CpVec<usize>.new(),
+            object_members: CpVec<JsonMember>.new(),
         };
     }
 
@@ -68,8 +68,8 @@ pub struct JsonNode {
             bool_val: false,
             int_val: 0,
             str_val: v,
-            array_items: Vec<usize>.new(),
-            object_members: Vec<JsonMember>.new(),
+            array_items: CpVec<usize>.new(),
+            object_members: CpVec<JsonMember>.new(),
         };
     }
 
@@ -79,8 +79,8 @@ pub struct JsonNode {
             bool_val: false,
             int_val: 0,
             str_val: "",
-            array_items: Vec<usize>.new(),
-            object_members: Vec<JsonMember>.new(),
+            array_items: CpVec<usize>.new(),
+            object_members: CpVec<JsonMember>.new(),
         };
     }
 
@@ -90,8 +90,8 @@ pub struct JsonNode {
             bool_val: false,
             int_val: 0,
             str_val: "",
-            array_items: Vec<usize>.new(),
-            object_members: Vec<JsonMember>.new(),
+            array_items: CpVec<usize>.new(),
+            object_members: CpVec<JsonMember>.new(),
         };
     }
 
@@ -104,14 +104,14 @@ pub struct JsonNode {
 /// Arena-backed JSON document supporting recursive descent parsing, RFC 6901 JSON Pointer lookup,
 /// and deterministic serialization.
 pub struct JsonDoc {
-    pub nodes: Vec<JsonNode>;
+    pub nodes: CpVec<JsonNode>;
     pub root: usize;
     pub valid: bool;
     pub error_pos: usize;
 
     pub static fn new(): JsonDoc {
         return JsonDoc {
-            nodes: Vec<JsonNode>.new(),
+            nodes: CpVec<JsonNode>.new(),
             root: 0,
             valid: true,
             error_pos: 0,
@@ -261,10 +261,10 @@ pub struct JsonDoc {
     pub static fn parse(src: string): JsonDoc {
         let doc = JsonDoc.new();
         let pos: usize = 0;
-        let root_opt = parseJsonValue(src, pos.*, *doc, 0);
+        let root_opt = parseJsonValue(src, &pos, *doc, 0);
         if (r := root_opt) {
             doc.root = r;
-            skipJsonWs(src, pos.*);
+            skipJsonWs(src, &pos);
             if (pos != src.len) {
                 doc.valid = false;
                 doc.error_pos = pos;

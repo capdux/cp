@@ -10,7 +10,7 @@ import {
     escapeForXml,
     xml,
     xmlOne,
-} from "xml";
+} from "../../packages/xml/src/index.cp";
 
 test("xml: entity escaping and CDATA splitting", () => {
     const alloc = std.testing.allocator;

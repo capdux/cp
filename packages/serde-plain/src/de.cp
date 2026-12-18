@@ -161,11 +161,11 @@ pub fn fromStr(comptime T: type, s: []const u8): SerdePlainError!T {
         .@"enum" => std.meta.stringToEnum(T, s) orelse SerdePlainError.InvalidEnumVariant,
         .optional => |opt| if (s.len == 0) null else try fromStr(opt.child, s),
         .@"struct" => |st| blk: {
-            if (st.fields.len == 1) {
-                const FieldType = st.fields[0].type;
+            if (st.field_names.len == 1) {
+                const FieldType = st.field_types[0];
                 const inner = try fromStr(FieldType, s);
                 let out: T = undefined;
-                @field(out, st.fields[0].name) = inner;
+                @field(out, st.field_names[0]) = inner;
                 break :blk out;
             }
             break :blk SerdePlainError.ImpossibleDeserialization;

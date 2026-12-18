@@ -407,7 +407,7 @@ fn onSameSide(src: *const [4]Point, test_index: usize, line_index: usize): bool 
     const line = src[line_index + 1].sub(origin);
     let crosses: [2]f32 = [0.0, 0.0];
     for (index of 0..2) {
-        const test_line = src[test_index + index].sub(origin);
+        const test_line = src[test_index + @as(usize, @intCast(index))].sub(origin);
         crosses[index] = line.cross(test_line);
     }
     return crosses[0] * crosses[1] >= 0.0;
@@ -538,7 +538,7 @@ pub struct Conic {
 
     pub fn chopIntoQuadsPow2(pow2: u8, points: []Point): u8 {
         points[0] = _.points[0];
-        * = subdivideConic(_.*, points[1..], pow2);
+        * = subdivideConic(_, points[1..], pow2);
 
         const quad_count: usize = @as(usize, 1) << @intCast(pow2);
         const pt_count = 2 * quad_count + 1;

@@ -9,36 +9,36 @@ import {
 } from "unicode-bidi-mirroring";
 
 test("unicode-bidi-mirroring: version and basic mirrored pairs", () => {
-    try expect.eq(UNICODE_VERSION.major, @as(u8, 16));
-    try expect.eq(UNICODE_VERSION.minor, @as(u8, 0));
-    try expect.eq(UNICODE_VERSION.patch, @as(u8, 0));
+    expect(UNICODE_VERSION.major).toBe(@as(u8, 16));
+    expect(UNICODE_VERSION.minor).toBe(@as(u8, 0));
+    expect(UNICODE_VERSION.patch).toBe(@as(u8, 0));
 
-    try expect.eq(getMirrored('A'), @as(u21?, null));
-    try expect.eq(getMirrored('('), @as(u21?, ')'));
-    try expect.eq(getMirrored(')'), @as(u21?, '('));
-    try expect.eq(getMirrored('<'), @as(u21?, '>'));
-    try expect.eq(getMirrored('>'), @as(u21?, '<'));
-    try expect.eq(getMirrored('['), @as(u21?, ']'));
-    try expect.eq(getMirrored('{'), @as(u21?, '}'));
+    expect(getMirrored('A')).toBe(@as(u21?, null));
+    expect(getMirrored('(')).toBe(@as(u21?, ')'));
+    expect(getMirrored(')')).toBe(@as(u21?, '('));
+    expect(getMirrored('<')).toBe(@as(u21?, '>'));
+    expect(getMirrored('>')).toBe(@as(u21?, '<'));
+    expect(getMirrored('[')).toBe(@as(u21?, ']'));
+    expect(getMirrored('{')).toBe(@as(u21?, '}'));
 
-    try expect.eq(get_mirrored(0x2039), @as(u21?, 0x203A));
-    try expect.eq(get_mirrored(0x203A), @as(u21?, 0x2039));
-    try expect.eq(getMirrored(0xFF62), @as(u21?, 0xFF63));
-    try expect.eq(getMirrored(0xFF63), @as(u21?, 0xFF62));
+    expect(get_mirrored(0x2039)).toBe(@as(u21?, 0x203A));
+    expect(get_mirrored(0x203A)).toBe(@as(u21?, 0x2039));
+    expect(getMirrored(0xFF62)).toBe(@as(u21?, 0xFF63));
+    expect(getMirrored(0xFF63)).toBe(@as(u21?, 0xFF62));
 });
 
 test("unicode-bidi-mirroring: isMirroring on paired, unpaired OTHER, and non-mirroring", () => {
-    try expect.eq(isMirroring('A'), false);
-    try expect.eq(isMirroring('('), true);
-    try expect.eq(isMirroring(')'), true);
-    try expect.eq(is_mirroring(0x29C4), true);
-    try expect.eq(is_mirroring(0x29C5), true);
+    expect(isMirroring('A')).toBe(false);
+    expect(isMirroring('(')).toBe(true);
+    expect(isMirroring(')')).toBe(true);
+    expect(is_mirroring(0x29C4)).toBe(true);
+    expect(is_mirroring(0x29C5)).toBe(true);
     // Unpaired Bidi_Mirrored characters (in OTHER)
-    try expect.eq(isMirroring(0x2140), true);
-    try expect.eq(getMirrored(0x2140), @as(u21?, null));
-    try expect.eq(isMirroring(0x22FF), true);
-    try expect.eq(getMirrored(0x22FF), @as(u21?, null));
-    try expect.eq(isMirroring(0x1D7C3), true);
-    try expect.eq(getMirrored(0x1D7C3), @as(u21?, null));
-    try expect.eq(isMirroring(0x1F600), false);
+    expect(isMirroring(0x2140)).toBe(true);
+    expect(getMirrored(0x2140)).toBe(@as(u21?, null));
+    expect(isMirroring(0x22FF)).toBe(true);
+    expect(getMirrored(0x22FF)).toBe(@as(u21?, null));
+    expect(isMirroring(0x1D7C3)).toBe(true);
+    expect(getMirrored(0x1D7C3)).toBe(@as(u21?, null));
+    expect(isMirroring(0x1F600)).toBe(false);
 });

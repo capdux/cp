@@ -202,7 +202,7 @@ fn erroringTransform(chunk: []const u8, controller: *TransformStreamController, 
 // 1. Pull-Into Descriptor: partial fill, element_size alignment & min floor
 // ============================================================================
 
-test("web-streams deep: PullIntoDescriptor validation, partial fill & element_size alignment") {
+test("web-streams deep: PullIntoDescriptor validation, partial fill & element_size alignment", () => {
     const allocator = std.testing.allocator;
 
     // Validation checks
@@ -261,9 +261,9 @@ test("web-streams deep: PullIntoDescriptor validation, partial fill & element_si
     const tail_n = q.dequeueInto(tail[0..4]);
     expect_eq(tail_n, 2);
     expect_eq(std.mem.eql(u8, tail[0..2], "90"), true);
-}
+});
 
-test("web-streams deep: ReadableByteStreamController byobRequest respond & respondWithNewView") {
+test("web-streams deep: ReadableByteStreamController byobRequest respond & respondWithNewView", () => {
     const allocator = std.testing.allocator;
 
     // 1a. Multi-pull partial respond() meeting min=6
@@ -317,13 +317,13 @@ test("web-streams deep: ReadableByteStreamController byobRequest respond & respo
         zero_resp_err = true;
     };
     expect_eq(zero_resp_err, true);
-}
+});
 
 // ============================================================================
 // 2. ReadableStream cancel / error / close race state machine & DefaultController
 // ============================================================================
 
-test("web-streams deep: ReadableStream pullAgain, controller & cancel/error/close races") {
+test("web-streams deep: ReadableStream pullAgain, controller & cancel/error/close races", () => {
     const allocator = std.testing.allocator;
 
     let ctx = ReentrantPullCtx{};
@@ -379,13 +379,13 @@ test("web-streams deep: ReadableStream pullAgain, controller & cancel/error/clos
     };
     expect_eq(errored_cancel_rejected, true);
     expect_eq(rs2.isDisturbed(), true);
-}
+});
 
 // ============================================================================
 // 3. tee() backpressure coordination, cancel1/cancel2 aggregation & cloneForBranch2
 // ============================================================================
 
-test("web-streams deep: tee backpressure, single/dual cancel aggregation & cloneForBranch2") {
+test("web-streams deep: tee backpressure, single/dual cancel aggregation & cloneForBranch2", () => {
     const allocator = std.testing.allocator;
 
     // 3a. Backpressure coordination + cloneForBranch2 + composite cancel reason
@@ -453,13 +453,13 @@ test("web-streams deep: tee backpressure, single/dual cancel aggregation & clone
     * = pipeTo(*pair.branch2, *d2, PipeOptions.default()) catch unreachable;
     expect_eq(std.mem.eql(u8, d1.collected(), "hello"), true);
     expect_eq(std.mem.eql(u8, d2.collected(), "hello"), true);
-}
+});
 
 // ============================================================================
 // 4. WritableStream four-state machine & abort() races in writing/closing
 // ============================================================================
 
-test("web-streams deep: WritableStream four states & abort during in-flight write/close") {
+test("web-streams deep: WritableStream four states & abort during in-flight write/close", () => {
     const allocator = std.testing.allocator;
 
     // 4a. abort() during in-flight write: Writable -> Erroring -> (write finishes) -> Errored + sink.abort
@@ -480,7 +480,8 @@ test("web-streams deep: WritableStream four states & abort during in-flight writ
     expect_eq(ws1.isErroring(), true);
     expect_eq(ws1.isStrictlyErrored(), false);
     expect_eq(ws1.hasPendingAbort(), true);
-    expect_eq(ws1.controller().signal().isAborted(), true);
+    let ws1_ctrl = ws1.controller();
+    expect_eq(ws1_ctrl.signal().isAborted(), true);
     expect_eq(sc1.abort_calls, 0);
 
     // Settle in-flight write => transitions Erroring -> Errored and invokes sink.abort
@@ -536,13 +537,13 @@ test("web-streams deep: WritableStream four states & abort during in-flight writ
     expect_eq(ws3.isClosed(), true);
     expect_eq(ws3.isErrored(), false);
     expect_eq(sc3.abort_calls, 0);
-}
+});
 
 // ============================================================================
 // 5. pipeTo AbortSignal + preventClose/preventAbort/preventCancel combinations
 // ============================================================================
 
-test("web-streams deep: pipeTo AbortSignal pre-aborted, mid-pipe abort & prevent* combinations") {
+test("web-streams deep: pipeTo AbortSignal pre-aborted, mid-pipe abort & prevent* combinations", () => {
     const allocator = std.testing.allocator;
 
     // 5a. Pre-aborted signal rejects immediately without reading source, aborts dest & cancels source
@@ -640,13 +641,13 @@ test("web-streams deep: pipeTo AbortSignal pre-aborted, mid-pipe abort & prevent
     expect_eq(src3.isClosed(), true);
     expect_eq(src3.isLocked(), false);
     expect_eq(dst3.isLocked(), false);
-}
+});
 
 // ============================================================================
 // 6. TransformStream bidirectional backpressure, terminate/error & IdentityTransformStream
 // ============================================================================
 
-test("web-streams deep: TransformStream backpressure, terminate, error & IdentityTransformStream") {
+test("web-streams deep: TransformStream backpressure, terminate, error & IdentityTransformStream", () => {
     const allocator = std.testing.allocator;
 
     // 6a. Bidirectional backpressure: readable HWM=2 => writable becomes backpressured; readable pull relieves it
@@ -733,4 +734,4 @@ test("web-streams deep: TransformStream backpressure, terminate, error & Identit
     expect_eq(n_out, 19);
     expect_eq(std.mem.eql(u8, dst.collected(), "zero-transform-pass"), true);
     expect_eq(dst.isClosed(), true);
-}
+});

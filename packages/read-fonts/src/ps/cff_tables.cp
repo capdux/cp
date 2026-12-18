@@ -201,7 +201,7 @@ pub struct Cff {
 
     /// Creates a `CffFontRef` for font `topDictIndex` (typically 0) in this CFF1 table.
     pub fn fontRef(topDictIndex: usize): CffFontRef! {
-        return CffFontRef.fromCff(_, topDictIndex);
+        return CffFontRef.fromCff(_.*, topDictIndex);
     }
 }
 
@@ -234,7 +234,7 @@ pub struct Cff2Header {
         const major = bytes[0];
         const minor = bytes[1];
         const headerSize = bytes[2];
-        const topDictLength = readBeU16(bytes[3..5]);
+        const topDictLength = readBeU16(bytes[3..5].*);
         if (major != 2) {
             return PsError.InvalidVersion;
         }
@@ -302,7 +302,7 @@ pub struct Cff2 {
         if (bytes.len < 2) {
             return PsError.OutOfBounds;
         }
-        const storeLen = @as(usize, readBeU16(bytes[0..2]));
+        const storeLen = @as(usize, readBeU16(bytes[0..2].*));
         if (2 + storeLen > bytes.len) {
             return PsError.OutOfBounds;
         }
@@ -311,7 +311,7 @@ pub struct Cff2 {
 
     /// Creates a `CffFontRef` for this CFF2 table.
     pub fn fontRef(): CffFontRef! {
-        return CffFontRef.fromCff2(_);
+        return CffFontRef.fromCff2(_.*);
     }
 }
 

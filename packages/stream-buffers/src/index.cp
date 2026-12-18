@@ -65,14 +65,15 @@ pub fn calcNewCapacity(current_cap: usize, current_len: usize, incoming_size: us
     return current_cap + inc * ((incoming_size - free_space + inc - 1) / inc);
 }
 
-fn growBuffer(allocator: std.mem.Allocator, buf: *[]u8, len: usize, incoming: usize, inc: usize): !void {
-    const new_cap = calcNewCapacity(buf.*.len, len, incoming, inc);
-    if (new_cap > buf.*.len) {
+fn growBuffer(allocator: std.mem.Allocator, buf: []u8, len: usize, incoming: usize, inc: usize): ![]u8 {
+    const new_cap = calcNewCapacity(buf.len, len, incoming, inc);
+    if (new_cap > buf.len) {
         const new_buf = try allocator.alloc(u8, new_cap);
-        if (len > 0) @memcpy(new_buf[0..len], buf.*[0..len]);
-        allocator.free(buf.*);
-        buf.* = new_buf;
+        if (len > 0) @memcpy(new_buf[0..len], buf[0..len]);
+        allocator.free(buf);
+        return new_buf;
     }
+    return buf;
 }
 
 pub struct ReadableStreamBufferOptions {
@@ -122,7 +123,7 @@ pub struct ReadableStreamBuffer {
     pub fn put(*_, data: []const u8): !void {
         if (_.stopped) return StreamBufferError.StreamStopped;
         if (data.len == 0) return;
-        try growBuffer(_.allocator, &_.buffer, _.len, data.len, _.incrementAmount);
+        _.buffer = try growBuffer(_.allocator, _.buffer, _.len, data.len, _.incrementAmount);
         @memcpy(_.buffer[_.len .. _.len + data.len], data);
         _.len += data.len;
     }
@@ -198,7 +199,7 @@ pub struct WritableStreamBuffer {
 
     pub fn write(*_, chunk: []const u8): !void {
         if (chunk.len == 0) return;
-        try growBuffer(_.allocator, &_.buffer, _.len, chunk.len, _.incrementAmount);
+        _.buffer = try growBuffer(_.allocator, _.buffer, _.len, chunk.len, _.incrementAmount);
         @memcpy(_.buffer[_.len .. _.len + chunk.len], chunk);
         _.len += chunk.len;
     }
@@ -223,6 +224,6 @@ pub struct WritableStreamBuffer {
     pub fn getContentsAsString(*_, encoding: Encoding, length: usize?): !([]u8)? {
         const raw = (try _.getContents(length)) ?? return null;
         defer _.allocator.free(raw);
-        return encodeBytes(_.allocator, raw, encoding);
+        return try encodeBytes(_.allocator, raw, encoding);
     }
 }

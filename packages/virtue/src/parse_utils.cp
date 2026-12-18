@@ -1,7 +1,7 @@
 // virtue/src/parse_utils.cp — Token parsing helpers and tagged attribute parser.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/parse/utils.rs`, `src/utils.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, strEq } from "./error.cp";
 import {
     Delimiter,
@@ -87,20 +87,23 @@ pub fn checkIfArrow(arena: TokenArena, tokens: []const usize, punct_ch: u8): boo
     return last.isPunctChar('-');
 }
 
-pub type TokenIdList = Vec<usize>;
+pub type TokenIdList = CpVec<usize>;
 
 pub fn readTokensUntilPunct(
     arena: TokenArena,
     cursor: *TokenCursor,
     stop_chars: []const u8,
 ): VirtueResult<TokenIdList> {
-    let result = Vec<usize>.new();
+    let result = CpVec<usize>.new();
     let angle_depth: usize = 0;
 
     while (true) {
         const peek_opt = cursor.peek();
         if (tok_id := peek_opt) {
             const tok = arena.getToken(tok_id);
+            if (angle_depth == 0 && tok.isDelim(Delimiter.Brace) && containsByte(stop_chars, '{')) {
+                return VirtueResult<TokenIdList>.success(result);
+            }
             if (tok.isPunct()) {
                 const ch = tok.punct_char;
                 if (angle_depth == 0 && containsByte(stop_chars, ch)) {
@@ -176,14 +179,14 @@ pub struct ParsedAttribute {
     }
 }
 
-pub type ParsedAttrList = Vec<ParsedAttribute>;
+pub type ParsedAttrList = CpVec<ParsedAttribute>;
 
 pub fn parseTaggedAttribute(
     arena: TokenArena,
     group_id: usize,
     prefix: []const u8,
 ): VirtueResult<ParsedAttrList> {
-    let out = Vec<ParsedAttribute>.new();
+    let out = CpVec<ParsedAttribute>.new();
     const g = arena.getToken(group_id);
     if (!g.isGroup()) {
         return VirtueResult<ParsedAttrList>.fail(VirtueError.expectedGroup("group", "non-group"));

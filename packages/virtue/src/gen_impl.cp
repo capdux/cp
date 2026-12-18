@@ -1,7 +1,7 @@
 // virtue/src/gen_impl.cp — Impl, ImplFor, and top-level Generator orchestrator.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/generate/impl.rs`, `src/generate/impl_for.rs`, `src/generate/generator.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult } from "./error.cp";
 import { TokenArena, TokenStream } from "./token.cp";
 import { Generics, GenericConstraints } from "./parse_generics.cp";
@@ -21,8 +21,8 @@ pub struct Impl {
     target_name: []const u8 = "";
     generics: Generics = Generics.empty();
     constraints: GenericConstraints = GenericConstraints.empty();
-    extra_where: Vec<[]const u8> = Vec<[]const u8>.new();
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
+    extra_where: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
     body: StreamBuilder = StreamBuilder.new();
 
     pub static fn new(target_name: []const u8, generics: Generics, constraints: GenericConstraints): Impl {
@@ -30,8 +30,8 @@ pub struct Impl {
             target_name: target_name,
             generics: generics,
             constraints: constraints,
-            extra_where: Vec<[]const u8>.new(),
-            attributes: Vec<[]const u8>.new(),
+            extra_where: CpVec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             body: StreamBuilder.new(),
         };
     }
@@ -55,7 +55,7 @@ pub struct Impl {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -81,7 +81,7 @@ pub struct Impl {
                 if (wi > 0) {
                     out.punct(arena, ',');
                 }
-                const wr = out.pushParsed(arena, _.extra_where.get(wi));
+                const wr = out.pushParsed(arena, _.extra_where.at(wi));
                 if (!wr.ok) {
                     return wr;
                 }
@@ -99,11 +99,11 @@ pub struct ImplFor {
     is_unsafe: bool = false;
     generics: Generics = Generics.empty();
     constraints: GenericConstraints = GenericConstraints.empty();
-    extra_lifetimes: Vec<[]const u8> = Vec<[]const u8>.new();
-    extra_generics: Vec<[]const u8> = Vec<[]const u8>.new();
-    trait_generics: Vec<[]const u8> = Vec<[]const u8>.new();
-    extra_where: Vec<[]const u8> = Vec<[]const u8>.new();
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
+    extra_lifetimes: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    extra_generics: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    trait_generics: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    extra_where: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
     body: StreamBuilder = StreamBuilder.new();
 
     pub static fn new(
@@ -118,11 +118,11 @@ pub struct ImplFor {
             is_unsafe: false,
             generics: generics,
             constraints: constraints,
-            extra_lifetimes: Vec<[]const u8>.new(),
-            extra_generics: Vec<[]const u8>.new(),
-            trait_generics: Vec<[]const u8>.new(),
-            extra_where: Vec<[]const u8>.new(),
-            attributes: Vec<[]const u8>.new(),
+            extra_lifetimes: CpVec<[]const u8>.new(),
+            extra_generics: CpVec<[]const u8>.new(),
+            trait_generics: CpVec<[]const u8>.new(),
+            extra_where: CpVec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             body: StreamBuilder.new(),
         };
     }
@@ -174,7 +174,7 @@ pub struct ImplFor {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -194,7 +194,7 @@ pub struct ImplFor {
                 if (!first) {
                     out.punct(arena, ',');
                 }
-                out.lifetimeStr(arena, _.extra_lifetimes.get(li));
+                out.lifetimeStr(arena, _.extra_lifetimes.at(li));
                 first = false;
                 li += 1;
             }
@@ -203,7 +203,7 @@ pub struct ImplFor {
                 if (!first) {
                     out.punct(arena, ',');
                 }
-                const er = out.pushParsed(arena, _.extra_generics.get(egi));
+                const er = out.pushParsed(arena, _.extra_generics.at(egi));
                 if (!er.ok) {
                     return er;
                 }
@@ -236,7 +236,7 @@ pub struct ImplFor {
                 if (ti > 0) {
                     out.punct(arena, ',');
                 }
-                const tgr = out.pushParsed(arena, _.trait_generics.get(ti));
+                const tgr = out.pushParsed(arena, _.trait_generics.at(ti));
                 if (!tgr.ok) {
                     return tgr;
                 }
@@ -264,7 +264,7 @@ pub struct ImplFor {
                 if (wi > 0) {
                     out.punct(arena, ',');
                 }
-                const wr = out.pushParsed(arena, _.extra_where.get(wi));
+                const wr = out.pushParsed(arena, _.extra_where.at(wi));
                 if (!wr.ok) {
                     return wr;
                 }
@@ -340,7 +340,7 @@ pub struct Generator {
         return _.stream.stream;
     }
 
-    pub fn finishString(arena: TokenArena): Vec<u8> {
+    pub fn finishString(arena: TokenArena): CpVec<u8> {
         return _.stream.toString(arena);
     }
 }

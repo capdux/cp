@@ -149,7 +149,7 @@ pub struct StrExpectSerializer {
         return StrExpectResult.errNonStr();
     }
 
-    pub fn serializeSome(*_, store: ContentStore, id: usize): StrExpectResult {
+    pub fn serializeSome(*_, store: *const ContentStore, id: usize): StrExpectResult {
         return _.serializeContent(store, id);
     }
 
@@ -172,7 +172,7 @@ pub struct StrExpectSerializer {
         return StrExpectResult.errNonStr();
     }
 
-    pub fn serializeNewtypeStruct(*_, name: []const u8, store: ContentStore, inner_id: usize): StrExpectResult {
+    pub fn serializeNewtypeStruct(*_, name: []const u8, store: *const ContentStore, inner_id: usize): StrExpectResult {
         * = name;
         return _.serializeContent(store, inner_id);
     }
@@ -235,7 +235,7 @@ pub struct StrExpectSerializer {
         return StrExpectResult.errNonStr();
     }
 
-    pub fn serializeContent(*_, store: ContentStore, id: usize): StrExpectResult {
+    pub fn serializeContent(*_, store: *const ContentStore, id: usize): StrExpectResult {
         const node = store.get(id);
         match (node.kind) {
             ContentKind.Str => return _.serializeStr(store.getStr(id)),
@@ -272,7 +272,7 @@ pub struct StrExpectSerializer {
     }
 }
 
-pub fn expectStr(store: ContentStore, id: usize, expected_str: []const u8): StrExpectResult {
+pub fn expectStr(store: *const ContentStore, id: usize, expected_str: []const u8): StrExpectResult {
     let ser = StrExpectSerializer.new(expected_str);
     return ser.serializeContent(store, id);
 }

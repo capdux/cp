@@ -1469,8 +1469,8 @@ fn quadInLine(quad: *const [3]Point): bool {
             const test_diff = quad[inner].sub(quad[index]);
             const test_max = f32Max(@abs(test_diff.x), @abs(test_diff.y));
             if (pt_max < test_max) {
-                outer1 = index;
-                outer2 = inner;
+                outer1 = @as(usize, @intCast(index));
+                outer2 = @as(usize, @intCast(inner));
                 pt_max = test_max;
             }
         }
@@ -1611,8 +1611,8 @@ fn cubicInLine(cubic: *const [4]Point): bool {
             const test_diff = cubic[inner].sub(cubic[index]);
             const test_max = f32Max(@abs(test_diff.x), @abs(test_diff.y));
             if (pt_max < test_max) {
-                outer1 = index;
-                outer2 = inner;
+                outer1 = @as(usize, @intCast(index));
+                outer2 = @as(usize, @intCast(inner));
                 pt_max = test_max;
             }
         }

@@ -320,9 +320,8 @@ export fn Serializer(comptime W: type) -> type {
                 },
                 .@"enum" => |en| {
                     if (_.config.packed_format) {
-                        inline for (idx of 0..en.fields.len) {
-                            const field = en.fields[idx];
-                            if (@intFromEnum(val) == field.value) {
+                        inline for (idx of 0..en.field_names.len) {
+                            if (@intFromEnum(val) == en.field_values[idx]) {
                                 try _.writeUnsigned(@as(u64, idx));
                                 return;
                             }
@@ -375,15 +374,15 @@ export fn Serializer(comptime W: type) -> type {
                         try _.serialize(val.value);
                         return;
                     }
-                    try _.writeMapHeader(st.fields.len);
-                    inline for (idx of 0..st.fields.len) {
-                        const field = st.fields[idx];
+                    try _.writeMapHeader(st.field_names.len);
+                    inline for (idx of 0..st.field_names.len) {
+                        const fname = st.field_names[idx];
                         if (_.config.packed_format) {
                             try _.writeUnsigned(@as(u64, idx));
                         } else {
-                            try _.writeText(field.name);
+                            try _.writeText(fname);
                         }
-                        try _.serialize(@field(val, field.name));
+                        try _.serialize(@field(val, fname));
                     }
                 },
                 .@"union" => |un| {
@@ -391,24 +390,25 @@ export fn Serializer(comptime W: type) -> type {
                         return CborError.WrongEnumFormat;
                     }
                     const active = std.meta.activeTag(val);
-                    inline for (idx of 0..un.fields.len) {
-                        const field = un.fields[idx];
+                    inline for (idx of 0..un.field_names.len) {
+                        const fname = un.field_names[idx];
+                        const FType = un.field_types[idx];
                         if (@intFromEnum(active) == idx) {
-                            if (field.type == void) {
+                            if (FType == void) {
                                 if (_.config.packed_format) {
                                     try _.writeUnsigned(@as(u64, idx));
                                 } else {
-                                    try _.writeText(field.name);
+                                    try _.writeText(fname);
                                 }
                             } else if (_.config.packed_format and _.config.legacy_enums) {
                                 try _.writeArrayHeader(2);
                                 try _.writeUnsigned(@as(u64, idx));
-                                try _.serialize(@field(val, field.name));
+                                try _.serialize(@field(val, fname));
                             } else {
                                 // Externally tagged serde format: { "VariantName": payload }
                                 try _.writeMapHeader(1);
-                                try _.writeText(field.name);
-                                try _.serialize(@field(val, field.name));
+                                try _.writeText(fname);
+                                try _.serialize(@field(val, fname));
                             }
                             return;
                         }

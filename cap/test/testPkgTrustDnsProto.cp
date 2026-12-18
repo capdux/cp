@@ -413,7 +413,7 @@ fn main(): !void {
         let in_serial = try SerialMessage.fromMessage(alloc, &mresp_msg, srv_addr);
         defer in_serial.deinit(alloc);
 
-        let demuxed = try mux.receiveSerialMessage(alloc, &in_serial);
+        let demuxed = (try mux.receiveSerialMessage(alloc, &in_serial)).?;
         defer demuxed.deinit(alloc);
         try expect(demuxed.getOriginalId() == req.getId());
         try expect(mux.inFlightCount() == 0);

@@ -132,12 +132,12 @@ fn visitPaint(
             let resolved = inst.resolveColorLine(cl);
             * = resolved.normalizeOffsets();
             const pts = ColrInstance.resolveLinearGradientPoints(
-                @as(f32, @floatFromInt(p.x0)),
-                @as(f32, @floatFromInt(p.y0)),
-                @as(f32, @floatFromInt(p.x1)),
-                @as(f32, @floatFromInt(p.y1)),
-                @as(f32, @floatFromInt(p.x2)),
-                @as(f32, @floatFromInt(p.y2)),
+                @as(f32, @floatFromInt(p.x0.raw)),
+                @as(f32, @floatFromInt(p.y0.raw)),
+                @as(f32, @floatFromInt(p.x1.raw)),
+                @as(f32, @floatFromInt(p.y1.raw)),
+                @as(f32, @floatFromInt(p.x2.raw)),
+                @as(f32, @floatFromInt(p.y2.raw)),
             );
             try painter.fill(Brush.linearGradient(pts[0], pts[1], pts[2], pts[3], resolved.extend, resolved.slice()));
         },
@@ -147,12 +147,12 @@ fn visitPaint(
             const cl = p.colorLine() catch return ColorError.MalformedTable;
             let resolved = inst.resolveVarColorLine(cl);
             * = resolved.normalizeOffsets();
-            const x0 = @as(f32, @floatFromInt(p.x0)) + inst.varDelta(p.varIndexBase, 0);
-            const y0 = @as(f32, @floatFromInt(p.y0)) + inst.varDelta(p.varIndexBase, 1);
-            const x1 = @as(f32, @floatFromInt(p.x1)) + inst.varDelta(p.varIndexBase, 2);
-            const y1 = @as(f32, @floatFromInt(p.y1)) + inst.varDelta(p.varIndexBase, 3);
-            const x2 = @as(f32, @floatFromInt(p.x2)) + inst.varDelta(p.varIndexBase, 4);
-            const y2 = @as(f32, @floatFromInt(p.y2)) + inst.varDelta(p.varIndexBase, 5);
+            const x0 = @as(f32, @floatFromInt(p.x0.raw)) + inst.varDelta(p.varIndexBase, 0);
+            const y0 = @as(f32, @floatFromInt(p.y0.raw)) + inst.varDelta(p.varIndexBase, 1);
+            const x1 = @as(f32, @floatFromInt(p.x1.raw)) + inst.varDelta(p.varIndexBase, 2);
+            const y1 = @as(f32, @floatFromInt(p.y1.raw)) + inst.varDelta(p.varIndexBase, 3);
+            const x2 = @as(f32, @floatFromInt(p.x2.raw)) + inst.varDelta(p.varIndexBase, 4);
+            const y2 = @as(f32, @floatFromInt(p.y2.raw)) + inst.varDelta(p.varIndexBase, 5);
             const pts = ColrInstance.resolveLinearGradientPoints(x0, y0, x1, y1, x2, y2);
             try painter.fill(Brush.linearGradient(pts[0], pts[1], pts[2], pts[3], resolved.extend, resolved.slice()));
         },
@@ -163,12 +163,12 @@ fn visitPaint(
             let resolved = inst.resolveColorLine(cl);
             * = resolved.normalizeOffsets();
             try painter.fill(Brush.radialGradient(
-                @as(f32, @floatFromInt(p.x0)),
-                @as(f32, @floatFromInt(p.y0)),
-                @as(f32, @floatFromInt(p.radius0)),
-                @as(f32, @floatFromInt(p.x1)),
-                @as(f32, @floatFromInt(p.y1)),
-                @as(f32, @floatFromInt(p.radius1)),
+                @as(f32, @floatFromInt(p.x0.raw)),
+                @as(f32, @floatFromInt(p.y0.raw)),
+                @as(f32, @floatFromInt(p.radius0.raw)),
+                @as(f32, @floatFromInt(p.x1.raw)),
+                @as(f32, @floatFromInt(p.y1.raw)),
+                @as(f32, @floatFromInt(p.radius1.raw)),
                 resolved.extend,
                 resolved.slice(),
             ));
@@ -179,12 +179,12 @@ fn visitPaint(
             const cl = p.colorLine() catch return ColorError.MalformedTable;
             let resolved = inst.resolveVarColorLine(cl);
             * = resolved.normalizeOffsets();
-            const x0 = @as(f32, @floatFromInt(p.x0)) + inst.varDelta(p.varIndexBase, 0);
-            const y0 = @as(f32, @floatFromInt(p.y0)) + inst.varDelta(p.varIndexBase, 1);
-            const r0 = @max(0.0, @as(f32, @floatFromInt(p.radius0)) + inst.varDelta(p.varIndexBase, 2));
-            const x1 = @as(f32, @floatFromInt(p.x1)) + inst.varDelta(p.varIndexBase, 3);
-            const y1 = @as(f32, @floatFromInt(p.y1)) + inst.varDelta(p.varIndexBase, 4);
-            const r1 = @max(0.0, @as(f32, @floatFromInt(p.radius1)) + inst.varDelta(p.varIndexBase, 5));
+            const x0 = @as(f32, @floatFromInt(p.x0.raw)) + inst.varDelta(p.varIndexBase, 0);
+            const y0 = @as(f32, @floatFromInt(p.y0.raw)) + inst.varDelta(p.varIndexBase, 1);
+            const r0 = @max(0.0, @as(f32, @floatFromInt(p.radius0.raw)) + inst.varDelta(p.varIndexBase, 2));
+            const x1 = @as(f32, @floatFromInt(p.x1.raw)) + inst.varDelta(p.varIndexBase, 3);
+            const y1 = @as(f32, @floatFromInt(p.y1.raw)) + inst.varDelta(p.varIndexBase, 4);
+            const r1 = @max(0.0, @as(f32, @floatFromInt(p.radius1.raw)) + inst.varDelta(p.varIndexBase, 5));
             try painter.fill(Brush.radialGradient(x0, y0, r0, x1, y1, r1, resolved.extend, resolved.slice()));
         },
 
@@ -196,8 +196,8 @@ fn visitPaint(
             const startDeg = ColrInstance.sweepAngleToDegrees(p.startAngle.toF32());
             const endDeg = ColrInstance.sweepAngleToDegrees(p.endAngle.toF32());
             try painter.fill(Brush.sweepGradient(
-                @as(f32, @floatFromInt(p.centerX)),
-                @as(f32, @floatFromInt(p.centerY)),
+                @as(f32, @floatFromInt(p.centerX.raw)),
+                @as(f32, @floatFromInt(p.centerY.raw)),
                 startDeg,
                 endDeg,
                 resolved.extend,
@@ -210,8 +210,8 @@ fn visitPaint(
             const cl = p.colorLine() catch return ColorError.MalformedTable;
             let resolved = inst.resolveVarColorLine(cl);
             * = resolved.normalizeOffsets();
-            const cx = @as(f32, @floatFromInt(p.centerX)) + inst.varDelta(p.varIndexBase, 0);
-            const cy = @as(f32, @floatFromInt(p.centerY)) + inst.varDelta(p.varIndexBase, 1);
+            const cx = @as(f32, @floatFromInt(p.centerX.raw)) + inst.varDelta(p.varIndexBase, 0);
+            const cy = @as(f32, @floatFromInt(p.centerY.raw)) + inst.varDelta(p.varIndexBase, 1);
             const startDeg = ColrInstance.sweepAngleToDegrees(
                 p.startAngle.toF32() + inst.varDeltaF2Dot14(p.varIndexBase, 2),
             );
@@ -260,8 +260,8 @@ fn visitPaint(
             const p = paint.asTranslate() catch return ColorError.MalformedTable;
             const child = p.paint() catch return ColorError.InvalidPaintOffset;
             try painter.pushTransform(Transform.translate(
-                @as(f32, @floatFromInt(p.dx)),
-                @as(f32, @floatFromInt(p.dy)),
+                @as(f32, @floatFromInt(p.dx.raw)),
+                @as(f32, @floatFromInt(p.dy.raw)),
             ));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -270,8 +270,8 @@ fn visitPaint(
         .VarTranslate => {
             const p = paint.asVarTranslate() catch return ColorError.MalformedTable;
             const child = p.paint() catch return ColorError.InvalidPaintOffset;
-            const dx = @as(f32, @floatFromInt(p.dx)) + inst.varDelta(p.varIndexBase, 0);
-            const dy = @as(f32, @floatFromInt(p.dy)) + inst.varDelta(p.varIndexBase, 1);
+            const dx = @as(f32, @floatFromInt(p.dx.raw)) + inst.varDelta(p.varIndexBase, 0);
+            const dy = @as(f32, @floatFromInt(p.dy.raw)) + inst.varDelta(p.varIndexBase, 1);
             try painter.pushTransform(Transform.translate(dx, dy));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -301,8 +301,8 @@ fn visitPaint(
             try painter.pushTransform(Transform.scaleAroundCenter(
                 p.scaleX.toF32(),
                 p.scaleY.toF32(),
-                @as(f32, @floatFromInt(p.centerX)),
-                @as(f32, @floatFromInt(p.centerY)),
+                @as(f32, @floatFromInt(p.centerX.raw)),
+                @as(f32, @floatFromInt(p.centerY.raw)),
             ));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -313,8 +313,8 @@ fn visitPaint(
             const child = p.paint() catch return ColorError.InvalidPaintOffset;
             const sx = p.scaleX.toF32() + inst.varDeltaF2Dot14(p.varIndexBase, 0);
             const sy = p.scaleY.toF32() + inst.varDeltaF2Dot14(p.varIndexBase, 1);
-            const cx = @as(f32, @floatFromInt(p.centerX)) + inst.varDelta(p.varIndexBase, 2);
-            const cy = @as(f32, @floatFromInt(p.centerY)) + inst.varDelta(p.varIndexBase, 3);
+            const cx = @as(f32, @floatFromInt(p.centerX.raw)) + inst.varDelta(p.varIndexBase, 2);
+            const cy = @as(f32, @floatFromInt(p.centerY.raw)) + inst.varDelta(p.varIndexBase, 3);
             try painter.pushTransform(Transform.scaleAroundCenter(sx, sy, cx, cy));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -345,8 +345,8 @@ fn visitPaint(
             try painter.pushTransform(Transform.scaleAroundCenter(
                 s,
                 s,
-                @as(f32, @floatFromInt(p.centerX)),
-                @as(f32, @floatFromInt(p.centerY)),
+                @as(f32, @floatFromInt(p.centerX.raw)),
+                @as(f32, @floatFromInt(p.centerY.raw)),
             ));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -356,8 +356,8 @@ fn visitPaint(
             const p = paint.asVarScaleUniformAroundCenter() catch return ColorError.MalformedTable;
             const child = p.paint() catch return ColorError.InvalidPaintOffset;
             const s = p.scale.toF32() + inst.varDeltaF2Dot14(p.varIndexBase, 0);
-            const cx = @as(f32, @floatFromInt(p.centerX)) + inst.varDelta(p.varIndexBase, 1);
-            const cy = @as(f32, @floatFromInt(p.centerY)) + inst.varDelta(p.varIndexBase, 2);
+            const cx = @as(f32, @floatFromInt(p.centerX.raw)) + inst.varDelta(p.varIndexBase, 1);
+            const cy = @as(f32, @floatFromInt(p.centerY.raw)) + inst.varDelta(p.varIndexBase, 2);
             try painter.pushTransform(Transform.scaleAroundCenter(s, s, cx, cy));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -389,8 +389,8 @@ fn visitPaint(
             const child = p.paint() catch return ColorError.InvalidPaintOffset;
             try painter.pushTransform(Transform.rotateAroundCenter(
                 ColrInstance.halfTurnsToDegrees(p.angle.toF32()),
-                @as(f32, @floatFromInt(p.centerX)),
-                @as(f32, @floatFromInt(p.centerY)),
+                @as(f32, @floatFromInt(p.centerX.raw)),
+                @as(f32, @floatFromInt(p.centerY.raw)),
             ));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -402,8 +402,8 @@ fn visitPaint(
             const deg = ColrInstance.halfTurnsToDegrees(
                 p.angle.toF32() + inst.varDeltaF2Dot14(p.varIndexBase, 0),
             );
-            const cx = @as(f32, @floatFromInt(p.centerX)) + inst.varDelta(p.varIndexBase, 1);
-            const cy = @as(f32, @floatFromInt(p.centerY)) + inst.varDelta(p.varIndexBase, 2);
+            const cx = @as(f32, @floatFromInt(p.centerX.raw)) + inst.varDelta(p.varIndexBase, 1);
+            const cy = @as(f32, @floatFromInt(p.centerY.raw)) + inst.varDelta(p.varIndexBase, 2);
             try painter.pushTransform(Transform.rotateAroundCenter(deg, cx, cy));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -440,8 +440,8 @@ fn visitPaint(
             try painter.pushTransform(Transform.skewAroundCenter(
                 ColrInstance.halfTurnsToDegrees(p.xSkewAngle.toF32()),
                 ColrInstance.halfTurnsToDegrees(p.ySkewAngle.toF32()),
-                @as(f32, @floatFromInt(p.centerX)),
-                @as(f32, @floatFromInt(p.centerY)),
+                @as(f32, @floatFromInt(p.centerX.raw)),
+                @as(f32, @floatFromInt(p.centerY.raw)),
             ));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);
@@ -456,8 +456,8 @@ fn visitPaint(
             const yDeg = ColrInstance.halfTurnsToDegrees(
                 p.ySkewAngle.toF32() + inst.varDeltaF2Dot14(p.varIndexBase, 1),
             );
-            const cx = @as(f32, @floatFromInt(p.centerX)) + inst.varDelta(p.varIndexBase, 2);
-            const cy = @as(f32, @floatFromInt(p.centerY)) + inst.varDelta(p.varIndexBase, 3);
+            const cx = @as(f32, @floatFromInt(p.centerX.raw)) + inst.varDelta(p.varIndexBase, 2);
+            const cy = @as(f32, @floatFromInt(p.centerY.raw)) + inst.varDelta(p.varIndexBase, 3);
             try painter.pushTransform(Transform.skewAroundCenter(xDeg, yDeg, cx, cy));
             defer painter.popTransform() catch {};
             try visitPaint(inst, layerListOpt, baseListOpt, child, decycler, painter);

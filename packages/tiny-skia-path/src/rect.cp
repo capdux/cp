@@ -110,7 +110,7 @@ pub struct IntSize {
 
     /// Scales current size to the specified size.
     pub fn scaleTo(to: IntSize): IntSize {
-        return sizeScale(_.*, to, false);
+        return sizeScale(_, to, false);
     }
 
     /// Scales current size to the specified width.
@@ -167,12 +167,12 @@ pub struct Size {
 
     /// Scales current size to specified size.
     pub fn scaleTo(to: Size): Size {
-        return sizeScaleF32(_.*, to, false);
+        return sizeScaleF32(_, to, false);
     }
 
     /// Expands current size to specified size.
     pub fn expandTo(to: Size): Size {
-        return sizeScaleF32(_.*, to, true);
+        return sizeScaleF32(_, to, true);
     }
 
     /// Scales current size by the specified factor.
@@ -427,7 +427,7 @@ pub struct Rect {
     /// Returns the union of two rectangles, or `null` on overflow.
     pub fn join(other: Rect): Rect? {
         if (other.isEmpty()) {
-            return _.*;
+            return _;
         }
         if (_.isEmpty()) {
             return other;
@@ -517,7 +517,7 @@ pub struct Rect {
     /// Transforms the rect using `ts`.
     pub fn transform(ts: Transform): Rect? {
         if (ts.isIdentity()) {
-            return _.*;
+            return _;
         }
         if (ts.hasSkew()) {
             let pts: [4]Point = [
@@ -609,7 +609,7 @@ pub struct NonZeroRect {
     /// Transforms the rect using `ts`.
     pub fn transform(ts: Transform): NonZeroRect? {
         if (ts.isIdentity()) {
-            return _.*;
+            return _;
         }
         const r = _.toRect().transform(ts) orelse return null;
         return r.toNonZeroRect();

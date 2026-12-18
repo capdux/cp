@@ -58,7 +58,7 @@ pub fn formatTimestampIso(allocator: std.mem.Allocator, ts: YamlTimestamp): ![]u
             return try std.fmt.allocPrint(
                 allocator,
                 "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}Z",
-                .{ ts.year, ts.month, ts.day, ts.hour, ts.minute, ts.second, ts.millisecond },
+                .{ @as(u32, @intCast(ts.year)), ts.month, ts.day, ts.hour, ts.minute, ts.second, ts.millisecond },
             );
         }
         const sign: u8 = if (ts.tz_offset_minutes < 0) '-' else '+';
@@ -66,14 +66,14 @@ pub fn formatTimestampIso(allocator: std.mem.Allocator, ts: YamlTimestamp): ![]u
         return try std.fmt.allocPrint(
             allocator,
             "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}{c}{d:0>2}:{d:0>2}",
-            .{ ts.year, ts.month, ts.day, ts.hour, ts.minute, ts.second, ts.millisecond, sign, abs_tz / 60, abs_tz % 60 },
+            .{ @as(u32, @intCast(ts.year)), ts.month, ts.day, ts.hour, ts.minute, ts.second, ts.millisecond, sign, abs_tz / 60, abs_tz % 60 },
         );
     }
     if (ts.tz_offset_minutes == 0) {
         return try std.fmt.allocPrint(
             allocator,
             "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z",
-            .{ ts.year, ts.month, ts.day, ts.hour, ts.minute, ts.second },
+            .{ @as(u32, @intCast(ts.year)), ts.month, ts.day, ts.hour, ts.minute, ts.second },
         );
     }
     const sign: u8 = if (ts.tz_offset_minutes < 0) '-' else '+';
@@ -81,7 +81,7 @@ pub fn formatTimestampIso(allocator: std.mem.Allocator, ts: YamlTimestamp): ![]u
     return try std.fmt.allocPrint(
         allocator,
         "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}{c}{d:0>2}:{d:0>2}",
-        .{ ts.year, ts.month, ts.day, ts.hour, ts.minute, ts.second, sign, abs_tz / 60, abs_tz % 60 },
+        .{ @as(u32, @intCast(ts.year)), ts.month, ts.day, ts.hour, ts.minute, ts.second, sign, abs_tz / 60, abs_tz % 60 },
     );
 }
 

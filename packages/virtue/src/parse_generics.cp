@@ -1,7 +1,7 @@
 // virtue/src/parse_generics.cp — Generics, Lifetime, SimpleGeneric, ConstGeneric, and GenericConstraints (where clauses).
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/parse/generics.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult } from "./error.cp";
 import {
     Delimiter,
@@ -18,7 +18,7 @@ import {
 
 pub struct Lifetime {
     ident_id: usize = 0;
-    bounds: Vec<usize> = Vec<usize>.new();
+    bounds: CpVec<usize> = CpVec<usize>.new();
 
     pub fn name(arena: TokenArena): []const u8 {
         return arena.tokenText(_.ident_id);
@@ -31,7 +31,7 @@ pub struct Lifetime {
     pub static fn take(arena: TokenArena, cursor: *TokenCursor): VirtueResult<Lifetime> {
         const id_opt = consumeIdent(arena, cursor);
         if (ident_id := id_opt) {
-            let bounds = Vec<usize>.new();
+            let bounds = CpVec<usize>.new();
             if (consumePunctIf(arena, cursor, ':') != null) {
                 const b_res = readTokensUntilPunct(arena, cursor, ",>");
                 if (!b_res.ok) {
@@ -50,8 +50,8 @@ pub struct Lifetime {
 
 pub struct SimpleGeneric {
     ident_id: usize = 0;
-    bounds: Vec<usize> = Vec<usize>.new();
-    default_type: Vec<usize> = Vec<usize>.new();
+    bounds: CpVec<usize> = CpVec<usize>.new();
+    default_type: CpVec<usize> = CpVec<usize>.new();
 
     pub fn name(arena: TokenArena): []const u8 {
         return arena.tokenText(_.ident_id);
@@ -66,8 +66,8 @@ pub struct SimpleGeneric {
     }
 
     pub static fn take(arena: TokenArena, cursor: *TokenCursor, ident_id: usize): VirtueResult<SimpleGeneric> {
-        let bounds = Vec<usize>.new();
-        let default_ty = Vec<usize>.new();
+        let bounds = CpVec<usize>.new();
+        let default_ty = CpVec<usize>.new();
 
         if (consumePunctIf(arena, cursor, ':') != null) {
             const b_res = readTokensUntilPunct(arena, cursor, ",=>");
@@ -93,8 +93,8 @@ pub struct SimpleGeneric {
 
 pub struct ConstGeneric {
     ident_id: usize = 0;
-    ty: Vec<usize> = Vec<usize>.new();
-    default_val: Vec<usize> = Vec<usize>.new();
+    ty: CpVec<usize> = CpVec<usize>.new();
+    default_val: CpVec<usize> = CpVec<usize>.new();
 
     pub fn name(arena: TokenArena): []const u8 {
         return arena.tokenText(_.ident_id);
@@ -114,7 +114,7 @@ pub struct ConstGeneric {
             if (!ty_res.ok) {
                 return VirtueResult<ConstGeneric>.fail(ty_res.err);
             }
-            let def_val = Vec<usize>.new();
+            let def_val = CpVec<usize>.new();
             if (consumePunctIf(arena, cursor, '=') != null) {
                 const d_res = readTokensUntilPunct(arena, cursor, ",>");
                 if (!d_res.ok) {
@@ -182,10 +182,10 @@ pub struct Generic {
 }
 
 pub struct Generics {
-    items: Vec<Generic> = Vec<Generic>.new();
+    items: CpVec<Generic> = CpVec<Generic>.new();
 
     pub static fn empty(): Generics {
-        return Generics{ items: Vec<Generic>.new() };
+        return Generics{ items: CpVec<Generic>.new() };
     }
 
     pub fn len(): usize {
@@ -197,14 +197,14 @@ pub struct Generics {
     }
 
     pub fn get(idx: usize): Generic {
-        return _.items.get(idx);
+        return _.items.at(idx);
     }
 
     pub fn lifetimeCount(): usize {
         let count: usize = 0;
         let i: usize = 0;
         while (i < _.items.len) {
-            if (_.items.get(i).isLifetime()) {
+            if (_.items.at(i).isLifetime()) {
                 count += 1;
             }
             i += 1;
@@ -216,7 +216,7 @@ pub struct Generics {
         let count: usize = 0;
         let i: usize = 0;
         while (i < _.items.len) {
-            if (_.items.get(i).isSimple()) {
+            if (_.items.at(i).isSimple()) {
                 count += 1;
             }
             i += 1;
@@ -228,7 +228,7 @@ pub struct Generics {
         let count: usize = 0;
         let i: usize = 0;
         while (i < _.items.len) {
-            if (_.items.get(i).isConst()) {
+            if (_.items.at(i).isConst()) {
                 count += 1;
             }
             i += 1;
@@ -237,7 +237,7 @@ pub struct Generics {
     }
 
     pub static fn tryTake(arena: TokenArena, cursor: *TokenCursor): VirtueResult<Generics> {
-        let list = Vec<Generic>.new();
+        let list = CpVec<Generic>.new();
         if (consumePunctIf(arena, cursor, '<') == null) {
             return VirtueResult<Generics>.success(Generics{ items: list });
         }
@@ -286,15 +286,15 @@ pub struct Generics {
 }
 
 pub struct WherePredicate {
-    subject: Vec<usize> = Vec<usize>.new();
-    bounds: Vec<usize> = Vec<usize>.new();
+    subject: CpVec<usize> = CpVec<usize>.new();
+    bounds: CpVec<usize> = CpVec<usize>.new();
 }
 
 pub struct GenericConstraints {
-    predicates: Vec<WherePredicate> = Vec<WherePredicate>.new();
+    predicates: CpVec<WherePredicate> = CpVec<WherePredicate>.new();
 
     pub static fn empty(): GenericConstraints {
-        return GenericConstraints{ predicates: Vec<WherePredicate>.new() };
+        return GenericConstraints{ predicates: CpVec<WherePredicate>.new() };
     }
 
     pub fn isEmpty(): bool {
@@ -306,10 +306,10 @@ pub struct GenericConstraints {
     }
 
     pub fn get(idx: usize): WherePredicate {
-        return _.predicates.get(idx);
+        return _.predicates.at(idx);
     }
 
-    pub fn pushConstraint(*_, subject: Vec<usize>, bounds: Vec<usize>) {
+    pub fn pushConstraint(*_, subject: CpVec<usize>, bounds: CpVec<usize>) {
         _.predicates.push(WherePredicate{
             subject: subject,
             bounds: bounds,
@@ -317,7 +317,7 @@ pub struct GenericConstraints {
     }
 
     pub static fn tryTake(arena: TokenArena, cursor: *TokenCursor): VirtueResult<GenericConstraints> {
-        let preds = Vec<WherePredicate>.new();
+        let preds = CpVec<WherePredicate>.new();
         if (consumeIdentIf(arena, cursor, "where") == null) {
             return VirtueResult<GenericConstraints>.success(GenericConstraints{ predicates: preds });
         }

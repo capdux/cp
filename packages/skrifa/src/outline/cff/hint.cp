@@ -621,8 +621,8 @@ pub struct HintParams {
         let darkenY: i32 = 0;
         if (isHinted and scaleY > 0) {
             // Compute subtle stem darkening for small sizes (Adobe CFF2 formula)
-            darkenX = computeDarkeningAmount(scaleX, pd.stdHw.toBits());
-            darkenY = computeDarkeningAmount(scaleY, pd.stdVw.toBits());
+            darkenX = computeDarkeningAmount(scaleX, if (pd.stdHw != null) pd.stdHw.?.toBits() else 0);
+            darkenY = computeDarkeningAmount(scaleY, if (pd.stdVw != null) pd.stdVw.?.toBits() else 0);
         }
         const blues = BlueZones.fromPrivateDict(pd, scaleY, darkenY);
         return HintParams {

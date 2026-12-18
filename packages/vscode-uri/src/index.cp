@@ -8,13 +8,13 @@ import { PosixPath, joinPosix, resolvePosix } from "cap:path";
 pub const isWindows: bool = builtin.os.tag == .windows;
 
 /// Errors thrown by URI validation (`_validateUri`) and allocation.
-pub enum UriError {
+pub const UriError = error {
     SchemeMissing,
     SchemeIllegalCharacters,
     PathMustStartWithSlash,
     PathCannotStartWithDoubleSlash,
     OutOfMemory,
-}
+};
 
 /// Raw URI components structure (mirrors `UriComponents` interface in `vscode-uri`).
 pub struct UriComponents {
@@ -183,7 +183,7 @@ pub fn encodeURIComponentFast(
     isPath: bool,
     isAuthority: bool,
 ) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let pos: usize = 0;
@@ -206,7 +206,7 @@ pub fn encodeURIComponentFast(
 
 /// Minimal percent-encoder that only encodes `#` and `?` (mirrors `encodeURIComponentMinimal`).
 pub fn encodeURIComponentMinimal(allocator: std.mem.Allocator, path_in: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let pos: usize = 0;
@@ -287,7 +287,7 @@ pub fn decodeURIComponentGraceful(allocator: std.mem.Allocator, str: []const u8)
 
 /// Decode all valid `%XX` percent-encoded sequences in `str` (mirrors `percentDecode`).
 pub fn percentDecode(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let i: usize = 0;
@@ -405,7 +405,7 @@ fn encodeWithMode(
 
 /// Format a `URI` to its external string form (mirrors `_asFormatted`).
 pub fn formatUri(allocator: std.mem.Allocator, uri: URI, skipEncoding: bool) -> ![]u8 {
-    let res: std.ArrayListUnmanaged(u8) = .{};
+    let res: std.ArrayListUnmanaged(u8) = .empty;
     errdefer res.deinit(allocator);
 
     const scheme = uri.scheme;
@@ -791,7 +791,7 @@ pub struct URI {
 
 pub struct Utils {
     pub static fn joinPath(uri: URI, paths: []const []const u8) -> !URI {
-        let segs: std.ArrayListUnmanaged([]const u8) = .{};
+        let segs: std.ArrayListUnmanaged([]const u8) = .empty;
         defer segs.deinit(uri.allocator);
         try segs.append(uri.allocator, uri.path);
         try segs.appendSlice(uri.allocator, paths);
@@ -810,7 +810,7 @@ pub struct Utils {
             base_path = prefixed;
             slash_added = true;
         }
-        let segs: std.ArrayListUnmanaged([]const u8) = .{};
+        let segs: std.ArrayListUnmanaged([]const u8) = .empty;
         defer segs.deinit(uri.allocator);
         try segs.append(uri.allocator, base_path);
         try segs.appendSlice(uri.allocator, paths);

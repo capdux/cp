@@ -99,10 +99,10 @@ test("typetag: internally tagged serialize, deserialize, default variant, and ta
 
     // expectStr check for tag collision detection
     const str_id = store.addStr("Click");
-    expect(expectStr(store, str_id, "Click").isOk()).toBe(true);
-    expect(expectStr(store, str_id, "Other").isErr()).toBe(true);
+    expect(expectStr(&store, str_id, "Click").isOk()).toBe(true);
+    expect(expectStr(&store, str_id, "Other").isErr()).toBe(true);
     const num_id = store.addI32(42);
-    expect(expectStr(store, num_id, "42").unexpected.isNonStr()).toBe(true);
+    expect(expectStr(&store, num_id, "42").unexpected.isNonStr()).toBe(true);
 });
 
 test("typetag: adjacently tagged serialize & deserialize (out-of-order + seq + duplicate tag)", () => {

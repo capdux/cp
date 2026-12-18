@@ -10,7 +10,7 @@ import { Duration, WallClock } from "cap:time/clock";
 export { NumThreadsStage, FinalStage } from "./builder.cp";
 import { NumThreadsStage } from "./builder.cp";
 
-pub enum PoolError {
+pub error PoolError {
     ZeroThreads,
     PoolShutdown,
     ThreadSpawnFailed,
@@ -131,7 +131,7 @@ struct Job {
 
 /// Binary min-heap storing pending `Job` entries ordered by earliest `run_at_ns`.
 struct JobMinHeap {
-    items: std.ArrayList(Job) = .{};
+    items: std.ArrayList(Job) = .empty;
 
     pub fn len(): usize {
         return _.items.items.len;
@@ -198,7 +198,7 @@ struct SharedPool {
     shutdown: bool = false;
     on_drop_behavior: OnPoolDropBehavior = OnPoolDropBehavior.CompletePendingScheduled;
     next_seq: u64 = 0;
-    threads: std.ArrayList(std.Thread) = .{};
+    threads: std.ArrayList(std.Thread) = .empty;
 
     fn enqueue(*_, job_in: Job): bool {
         _.mutex.lock();
@@ -347,7 +347,7 @@ struct SharedPool {
 fn workerMain(shared: *SharedPool, thread_name: ([]u8)?) {
     if (name := thread_name) {
         defer shared.allocator.free(name);
-        std.Thread.setName(name) catch {};
+        * = name;
     }
     while (job := shared.getJob()) {
         shared.runJob(job);
@@ -357,7 +357,7 @@ fn workerMain(shared: *SharedPool, thread_name: ([]u8)?) {
 fn formatThreadName(allocator: std.mem.Allocator, pattern: []const u8, index: usize): ([]u8)! {
     let idx_buf: [32]u8 = undefined;
     const idx_str = std.fmt.bufPrint(&idx_buf, "{d}", .{index}) catch "0";
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let i: usize = 0;
@@ -399,8 +399,8 @@ pub struct ScheduledThreadPool {
         on_drop_behavior: OnPoolDropBehavior,
     ): ScheduledThreadPool! {
         if (num_threads == 0) return PoolError.ZeroThreads;
-        let shared = try allocator.create(SharedPool);
-        shared.* = .{
+        let pool_shared = try allocator.create(SharedPool);
+        pool_shared.* = .{
             .allocator = allocator,
             .on_drop_behavior = on_drop_behavior,
         };
@@ -410,22 +410,22 @@ pub struct ScheduledThreadPool {
             if (pat := thread_name_pattern) {
                 name_opt = formatThreadName(allocator, pat, i) catch null;
             }
-            const t = std.Thread.spawn(.{}, workerMain, .{ shared, name_opt }) catch {
+            const t = std.Thread.spawn(.{}, workerMain, .{ pool_shared, name_opt }) catch {
                 if (nm := name_opt) allocator.free(nm);
-                shared.mutex.lock();
-                shared.shutdown = true;
-                shared.on_drop_behavior = OnPoolDropBehavior.DiscardPendingScheduled;
-                shared.cvar.broadcast();
-                shared.mutex.unlock();
-                for (th of shared.threads.items) th.join();
-                shared.threads.deinit(allocator);
-                shared.queue.clearAndRelease(allocator);
-                allocator.destroy(shared);
+                pool_shared.mutex.lock();
+                pool_shared.shutdown = true;
+                pool_shared.on_drop_behavior = OnPoolDropBehavior.DiscardPendingScheduled;
+                pool_shared.cvar.broadcast();
+                pool_shared.mutex.unlock();
+                for (th of pool_shared.threads.items) th.join();
+                pool_shared.threads.deinit(allocator);
+                pool_shared.queue.clearAndRelease(allocator);
+                allocator.destroy(pool_shared);
                 return PoolError.ThreadSpawnFailed;
             };
-            shared.threads.append(allocator, t) catch {};
+            pool_shared.threads.append(allocator, t) catch {};
         }
-        return .{ .shared = shared };
+        return .{ .shared = pool_shared };
     }
 
     fn scheduleInternal(

@@ -161,7 +161,7 @@ pub struct BitmapStrike {
 
     /// Retrieves the `BitmapGlyph` for `gid` in this strike, or `null` if absent.
     pub fn get(gid: GlyphId): BitmapGlyph? {
-        const gid16 = gid.toGlyphId16() orelse return null;
+        const gid16 = gid.tryToGlyphId16() catch null orelse return null;
         return switch (_.formatVal) {
             .sbix => _.getSbix(gid16),
             .cbdt => _.getCbdt(gid16),

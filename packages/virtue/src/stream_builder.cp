@@ -1,7 +1,7 @@
 // virtue/src/stream_builder.cp — Fluent TokenStream builder for derive code generation.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/generate/stream_builder.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, appendStr, appendUsize, appendI64 } from "./error.cp";
 import {
     Delimiter,
@@ -35,7 +35,7 @@ pub struct StreamBuilder {
         return _.stream.asSlice();
     }
 
-    pub fn toString(arena: TokenArena): Vec<u8> {
+    pub fn toString(arena: TokenArena): CpVec<u8> {
         return _.stream.toString(arena);
     }
 
@@ -94,7 +94,7 @@ pub struct StreamBuilder {
     }
 
     pub fn litStr(*_, arena: *TokenArena, s: []const u8) {
-        let buf = Vec<u8>.withCapacity(s.len + 2);
+        let buf = CpVec<u8>.withCapacity(s.len + 2);
         buf.push('"');
         let i: usize = 0;
         while (i < s.len) {
@@ -110,13 +110,13 @@ pub struct StreamBuilder {
     }
 
     pub fn litUsize(*_, arena: *TokenArena, val: usize) {
-        let buf = Vec<u8>.new();
+        let buf = CpVec<u8>.new();
         appendUsize(*buf, val);
         _.stream.push(arena.addLiteral(buf.asSlice(), Span.callSite()));
     }
 
     pub fn litI64(*_, arena: *TokenArena, val: i64) {
-        let buf = Vec<u8>.new();
+        let buf = CpVec<u8>.new();
         appendI64(*buf, val);
         _.stream.push(arena.addLiteral(buf.asSlice(), Span.callSite()));
     }

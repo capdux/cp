@@ -222,7 +222,7 @@ pub fn stringifyObject(alloc: std.mem.Allocator, input: *const JsonValue, opts: 
 pub fn stringifyJson(alloc: std.mem.Allocator, json_src: []const u8, opts: StringifyOptions): ![]u8 {
     let arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    let parser = JsonParser.init(arena.allocator(), json_src, .{});
-    const val = try parser.parse();
+    let parser = JsonParser.init(arena.allocator(), json_src);
+    const val = try parser.parseValue();
     return try stringifyObject(alloc, &val, opts);
 }

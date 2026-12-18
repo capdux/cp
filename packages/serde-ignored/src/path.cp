@@ -95,8 +95,9 @@ pub struct Path {
 
     /// Returns the number of non-root segments from root to this node.
     pub fn depth(): usize {
-        let count: usize = 0;
-        let cur: (*const Path)? = &_;
+        if (_.kind == .Root) return 0;
+        let count: usize = 1;
+        let cur: (*const Path)? = _.parent;
         while (node := cur) {
             if (node.kind == .Root) break;
             count += 1;
@@ -166,10 +167,10 @@ pub struct Path {
         if (_.kind == .Root) {
             return alloc.dupe(u8, "");
         }
-        // Collect chain from leaf to root
+        // Collect parent chain from parent to root
         let chain = std.ArrayList(*const Path).empty;
         defer chain.deinit(alloc);
-        let cur: (*const Path)? = &_;
+        let cur: (*const Path)? = _.parent;
         while (node := cur) {
             if (node.kind == .Root) break;
             try chain.append(alloc, node);
@@ -204,6 +205,29 @@ pub struct Path {
                 },
                 .Root => {},
             }
+        }
+        try out.append(alloc, '/');
+        switch (_.kind) {
+            .Map => {
+                for (ch of _.key) {
+                    if (ch == '~') {
+                        try out.appendSlice(alloc, "~0");
+                    } else if (ch == '/') {
+                        try out.appendSlice(alloc, "~1");
+                    } else {
+                        try out.append(alloc, ch);
+                    }
+                }
+            },
+            .Seq => {
+                let num_buf: [32]u8 = undefined;
+                const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{_.index}) catch return error.OutOfMemory;
+                try out.appendSlice(alloc, num_str);
+            },
+            .Some, .NewtypeStruct, .NewtypeVariant => {
+                try out.append(alloc, '?');
+            },
+            .Root => {},
         }
         return out.toOwnedSlice(alloc);
     }

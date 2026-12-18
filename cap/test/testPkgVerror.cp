@@ -60,10 +60,11 @@ test("verror: cause chain, info merging, findCauseByName, and fullStack", () => 
     defer e2.deinit(alloc);
 
     expect(std.mem.eql(u8, e2.message, "load config: open /etc/foo failed")).toBe(true);
-    expect(cause(&e2).? == &e1).toBe(true);
+    const e1_const: *const VError = &e1;
+    expect(cause(&e2).? == e1_const).toBe(true);
     expect(hasCauseWithName(&e2, "FsError")).toBe(true);
     expect(hasCauseWithName(&e2, "MissingError")).toBe(false);
-    expect(findCauseByName(&e2, "FsError").? == &e1).toBe(true);
+    expect(findCauseByName(&e2, "FsError").? == e1_const).toBe(true);
 
     const merged = try info(alloc, &e2);
     defer alloc.free(merged);

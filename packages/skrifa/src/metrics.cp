@@ -220,32 +220,32 @@ pub struct Metrics {
         // Apply MVAR deltas when variation coordinates are active
         if (coords.len > 0) {
             if (mvar := mvarOpt) {
-                if (d := mvar.metricDeltaExact(MvarTags.HORIZONTAL_ASCENDER, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.HASC, coords)) {
                     ascentVal += d.toF32();
                 }
-                if (d := mvar.metricDeltaExact(MvarTags.HORIZONTAL_DESCENDER, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.HDSC, coords)) {
                     descentVal += d.toF32();
                 }
-                if (d := mvar.metricDeltaExact(MvarTags.HORIZONTAL_LINE_GAP, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.HLGP, coords)) {
                     leadingVal += d.toF32();
                 }
                 if (ch := capHeightVal) {
-                    if (d := mvar.metricDeltaExact(MvarTags.CAP_HEIGHT, coords)) {
+                    if (d := mvar.metricDeltaExact(MvarTags.CPHT, coords)) {
                         capHeightVal = ch + d.toF32();
                     }
                 }
                 if (xh := xHeightVal) {
-                    if (d := mvar.metricDeltaExact(MvarTags.X_HEIGHT, coords)) {
+                    if (d := mvar.metricDeltaExact(MvarTags.XHGT, coords)) {
                         xHeightVal = xh + d.toF32();
                     }
                 }
                 if (ul := underlineVal) {
                     let ulOff = ul.offset;
                     let ulThick = ul.thickness;
-                    if (d := mvar.metricDeltaExact(MvarTags.UNDERLINE_OFFSET, coords)) {
+                    if (d := mvar.metricDeltaExact(MvarTags.UNDO, coords)) {
                         ulOff += d.toF32();
                     }
-                    if (d := mvar.metricDeltaExact(MvarTags.UNDERLINE_SIZE, coords)) {
+                    if (d := mvar.metricDeltaExact(MvarTags.UNDS, coords)) {
                         ulThick += d.toF32();
                     }
                     underlineVal = DecorationMetrics.new(ulOff, ulThick);
@@ -253,10 +253,10 @@ pub struct Metrics {
                 if (so := strikeoutVal) {
                     let soOff = so.offset;
                     let soThick = so.thickness;
-                    if (d := mvar.metricDeltaExact(MvarTags.STRIKEOUT_OFFSET, coords)) {
+                    if (d := mvar.metricDeltaExact(MvarTags.STRO, coords)) {
                         soOff += d.toF32();
                     }
-                    if (d := mvar.metricDeltaExact(MvarTags.STRIKEOUT_SIZE, coords)) {
+                    if (d := mvar.metricDeltaExact(MvarTags.STRS, coords)) {
                         soThick += d.toF32();
                     }
                     strikeoutVal = DecorationMetrics.new(soOff, soThick);

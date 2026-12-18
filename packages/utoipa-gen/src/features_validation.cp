@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/features_validation.cp — Schema features, JSON Schema validation constraints, and extensions
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/component/features/{attributes,validation,validators,attributes/extensions}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, unquote, strEq, strStartsWith, splitTopLevel, parseI64, parseUsize } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { KnownFormat, parseKnownFormat, knownFormatName } from "./schema_type.cp";
@@ -173,7 +173,7 @@ pub struct SchemaFeatures {
     pub ignore: bool;
     pub additional_properties: bool?;
     pub validation: ValidationConstraints;
-    pub extensions: Vec<SchemaExtension>;
+    pub extensions: CpVec<SchemaExtension>;
 
     pub static fn empty(): SchemaFeatures {
         return SchemaFeatures {
@@ -194,7 +194,7 @@ pub struct SchemaFeatures {
             ignore: false,
             additional_properties: null,
             validation: ValidationConstraints.empty(),
-            extensions: Vec<SchemaExtension>.new(),
+            extensions: CpVec<SchemaExtension>.new(),
         };
     }
 

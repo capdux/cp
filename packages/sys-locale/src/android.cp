@@ -1,7 +1,7 @@
 // Android system property locale provider.
 // 1:1 port of `sys-locale/src/android.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { LocaleString, LocaleList } from "./unix.cp";
 
 pub const LOCALE_KEY: []const u8 = "persist.sys.locale";
@@ -33,7 +33,7 @@ fn nonEmpty(v: ([]const u8)?): ([]const u8)? {
 }
 
 fn joinDash(a: []const u8, b: []const u8): LocaleString {
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     for (i of 0..a.len) out.push(a[i]);
     out.push('-');
     for (j of 0..b.len) out.push(b[j]);

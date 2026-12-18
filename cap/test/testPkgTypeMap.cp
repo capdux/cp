@@ -50,7 +50,7 @@ test("type-map: insert, get, getMut, remove, entry (upstream test_type_map)", ()
             const old = try o.insert(MyType { val: 42 });
             expect(old.val == 10).toBe(true);
             expect(o.get().val == 42).toBe(true);
-            const taken = o.remove();
+            const taken: MyType = o.remove();
             expect(taken.val == 42).toBe(true);
         },
         .Vacant => expect(false).toBe(true),

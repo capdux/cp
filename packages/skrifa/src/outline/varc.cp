@@ -11,6 +11,7 @@ import {
 import {
     FontRef,
     FontData,
+    Cursor,
     Varc,
     VarcFlags,
     DecomposedTransform,
@@ -46,8 +47,8 @@ pub const MAX_VARC_DEPTH: usize = 64;
 pub fn decomposedToAffine(dt: DecomposedTransform): Transform {
     // VARC transform order:
     // T(tx + cx, ty + cy) * Rotate(rot) * Scale(sx, sy) * Skew(kx, ky) * T(-cx, -cy)
-    const cx = dt.tCenterX;
-    const cy = dt.tCenterY;
+    const cx = dt.centerX;
+    const cy = dt.centerY;
     let m = Transform.translate(dt.translateX + cx, dt.translateY + cy);
     if (dt.rotation != 0.0) {
         m = m.multiply(Transform.rotateDegrees(dt.rotation * 180.0));
@@ -70,11 +71,11 @@ pub fn evalMultiVarDeltas(
     store: MultiItemVariationStore,
     varIdx: u32,
     coords: []const F2Dot14,
-    outDeltas: *[]f32,
+    outDeltas: []f32,
 ) {
     let i: usize = 0;
-    while (i < outDeltas.*.len) : (i += 1) {
-        outDeltas.*[i] = 0.0;
+    while (i < outDeltas.len) : (i += 1) {
+        outDeltas[i] = 0.0;
     }
     if (coords.len == 0) return;
 
@@ -107,9 +108,9 @@ pub fn evalMultiVarDeltas(
         if (scalar == 0.0) continue;
 
         let v: usize = 0;
-        while (v < valuesPerRegion and v < outDeltas.*.len) : (v += 1) {
+        while (v < valuesPerRegion and v < outDeltas.len) : (v += 1) {
             const dVal = deltaSet.get(r * valuesPerRegion + v) catch 0;
-            outDeltas.*[v] += scalar * @as(f32, @floatFromInt(dVal));
+            outDeltas[v] += scalar * @as(f32, @floatFromInt(dVal));
         }
     }
 }
@@ -172,7 +173,7 @@ pub struct VarcOutlines {
 
     /// Returns true if `gid` is present in the `VARC` coverage table.
     pub fn contains(gid: GlyphId): bool {
-        const gid16 = gid.toGlyphId16() orelse return false;
+        const gid16 = gid.tryToGlyphId16() catch null orelse return false;
         const idxOpt = _.varc.coverageIndex(gid16) catch return false;
         return idxOpt != null;
     }
@@ -207,33 +208,34 @@ pub struct VarcOutlines {
         decycler.enter(gid.toU32()) catch return DrawError.CycleDetected;
         defer decycler.exit();
 
-        const gid16 = gid.toGlyphId16() orelse return DrawError.GlyphNotFound;
+        const gid16 = gid.tryToGlyphId16() catch null orelse return DrawError.GlyphNotFound;
         const glyphDataOpt = _.varc.glyphData(gid16) catch return DrawError.ReadError;
         if (gData := glyphDataOpt) {
             // Parse VARC component stream
-            let offset: usize = 0;
-            const bytes = gData.asBytes();
+            let cur = Cursor.new(gData);
             const multiStoreOpt: MultiItemVariationStore? = _.varc.multiVarStore() catch null;
 
-            while (offset < bytes.len) {
-                const comp = VarcComponent.parse(bytes, &offset) catch return DrawError.ReadError;
+            while (cur.remainingBytes() > 0) {
+                const comp = VarcComponent.readNext(&cur) catch return DrawError.ReadError;
                 let dt = comp.transform;
 
                 // Apply MultiItemVariationStore transform deltas if flagged
                 if (comp.flags.transformHasVariation()) {
                     if (store := multiStoreOpt) {
-                        let deltas: [9]f32 = std.mem.zeroes([9]f32);
-                        let deltaSlice: []f32 = &deltas;
-                        evalMultiVarDeltas(store, comp.transformVarIndex, location.effectiveCoords(), &deltaSlice);
-                        dt.translateX += deltas[0];
-                        dt.translateY += deltas[1];
-                        dt.rotation += deltas[2] / 4096.0;
-                        dt.scaleX += deltas[3] / 1024.0;
-                        dt.scaleY += deltas[4] / 1024.0;
-                        dt.skewX += deltas[5] / 4096.0;
-                        dt.skewY += deltas[6] / 4096.0;
-                        dt.tCenterX += deltas[7];
-                        dt.tCenterY += deltas[8];
+                        if (tvIdx := comp.transformVarIndex) {
+                            let deltas: [9]f32 = std.mem.zeroes([9]f32);
+                            let deltaSlice: []f32 = &deltas;
+                            evalMultiVarDeltas(store, tvIdx, location.effectiveCoords(), deltaSlice);
+                            dt.translateX += deltas[0];
+                            dt.translateY += deltas[1];
+                            dt.rotation += deltas[2] / 4096.0;
+                            dt.scaleX += deltas[3] / 1024.0;
+                            dt.scaleY += deltas[4] / 1024.0;
+                            dt.skewX += deltas[5] / 4096.0;
+                            dt.skewY += deltas[6] / 4096.0;
+                            dt.centerX += deltas[7];
+                            dt.centerY += deltas[8];
+                        }
                     }
                 }
 

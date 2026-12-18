@@ -66,8 +66,14 @@ test("wbuf: skip, slice backpatching, and overflow detection", () => {
     try w.writeUInt16BE(0xbbbb);
 
     try hole.writeUInt32BE(0x11223344);
-    const overflow_res = hole.writeUInt8(0x99);
-    expect(overflow_res == error.Overflow).toBe(true);
+    let is_overflow = false;
+    hole.writeUInt8(0x99) catch |e| {
+        switch (e) {
+            error.Overflow => { is_overflow = true; },
+            else => {},
+        }
+    };
+    expect(is_overflow).toBe(true);
 
     const out = try w.renderFlat(alloc);
     defer alloc.free(out);

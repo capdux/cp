@@ -64,7 +64,7 @@ pub const PayloadValue = union(enum) {
     pub fn stringifyJson(allocator: std.mem.Allocator): ![]u8 {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
-        try writeJsonValue(allocator, &out, _);
+        try writeJsonValue(allocator, &out, _.*);
         return out.toOwnedSlice(allocator);
     }
 };
@@ -287,7 +287,7 @@ pub struct Encoder {
 
 fn fromJsonValue(allocator: std.mem.Allocator, jv: std.json.Value): ParserError!PayloadValue {
     return switch (jv) {
-        .null => PayloadValue{ .null_val = {} },
+        .null => PayloadValue.null_val,
         .bool => |b| PayloadValue{ .boolean = b },
         .integer => |n| PayloadValue{ .int = n },
         .float => |f| PayloadValue{ .float = f },

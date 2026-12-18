@@ -181,7 +181,7 @@ pub const CM = struct {
 
 // Progress & Cancellation Tokens
 
-pub union ProgressToken {
+pub union(enum) ProgressToken {
     integer: i64,
     string: []const u8,
 
@@ -327,10 +327,34 @@ pub struct ProtocolMessageFrame {
     }
 }
 
+
+pub struct ListWriter {
+    buf: *std.ArrayList(u8),
+    alloc: std.mem.Allocator,
+
+    pub fn writeAll(bytes: []const u8): !void {
+        try _.buf.appendSlice(_.alloc, bytes);
+    }
+
+    pub fn writeByte(b: u8): !void {
+        try _.buf.append(_.alloc, b);
+    }
+
+    pub fn print(comptime fmt: []const u8, args: anytype): !void {
+        const tmp = try std.fmt.allocPrint(_.alloc, fmt, args);
+        defer _.alloc.free(tmp);
+        try _.buf.appendSlice(_.alloc, tmp);
+    }
+}
+
+pub fn listWriter(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): ListWriter {
+    return ListWriter { buf: buf, alloc: alloc };
+}
+
 pub fn encodeLspFrame(alloc: std.mem.Allocator, json_payload: []const u8): ![]u8 {
     let buf = std.ArrayList(u8).empty;
     errdefer buf.deinit(alloc);
-    let w = buf.writer(alloc);
+    let w = listWriter(&buf, alloc);
     try w.print("Content-Length: {d}\r\n\r\n", .{json_payload.len});
     try w.writeAll(json_payload);
     return try buf.toOwnedSlice(alloc);
@@ -344,7 +368,7 @@ pub fn encodeLspRequest(
 ): ![]u8 {
     let body = std.ArrayList(u8).empty;
     defer body.deinit(alloc);
-    let w = body.writer(alloc);
+    let w = listWriter(&body, alloc);
     try w.writeAll("{\"jsonrpc\":\"2.0\",\"id\":");
     try w.print("{d}", .{id});
     try w.writeAll(",\"method\":\"");
@@ -365,7 +389,7 @@ pub fn encodeLspNotification(
 ): ![]u8 {
     let body = std.ArrayList(u8).empty;
     defer body.deinit(alloc);
-    let w = body.writer(alloc);
+    let w = listWriter(&body, alloc);
     try w.writeAll("{\"jsonrpc\":\"2.0\",\"method\":\"");
     try writeJsonEscaped(w, method);
     try w.writeByte('"');
@@ -384,7 +408,7 @@ pub fn encodeLspResponse(
 ): ![]u8 {
     let body = std.ArrayList(u8).empty;
     defer body.deinit(alloc);
-    let w = body.writer(alloc);
+    let w = listWriter(&body, alloc);
     try w.writeAll("{\"jsonrpc\":\"2.0\",\"id\":");
     try w.print("{d}", .{id});
     try w.writeAll(",\"result\":");
@@ -401,7 +425,7 @@ pub fn encodeLspErrorResponse(
 ): ![]u8 {
     let body = std.ArrayList(u8).empty;
     defer body.deinit(alloc);
-    let w = body.writer(alloc);
+    let w = listWriter(&body, alloc);
     try w.writeAll("{\"jsonrpc\":\"2.0\",\"id\":");
     try w.print("{d}", .{id});
     try w.writeAll(",\"error\":{\"code\":");

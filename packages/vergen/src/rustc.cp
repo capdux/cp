@@ -240,7 +240,7 @@ pub struct Rustc {
             parsed_opt = res;
         } else {
             // Fallback to host target info when no `rustc -vV` text was injected
-            const default_host_triple = comptime @tagName(@import("builtin").cpu.arch) ++ "-" ++ @tagName(@import("builtin").os.tag);
+            const default_host_triple = @tagName(@import("builtin").cpu.arch) ++ "-" ++ @tagName(@import("builtin").os.tag);
             parsed_opt = VersionMeta{
                 .semver = "1.0.0",
                 .commit_hash = null,

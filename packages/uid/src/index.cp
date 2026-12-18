@@ -17,7 +17,7 @@ pub fn uidSecure(alloc: std.mem.Allocator, len: u64): ![]u8 {
     let out = try alloc.alloc(u8, tmp);
     let raw = try alloc.alloc(u8, num);
     defer alloc.free(raw);
-    std.crypto.random.bytes(raw);
+    * = std.os.linux.getrandom(raw.ptr, raw.len, 0);
     let pos: usize = 0;
     for (b of raw) {
         out[pos] = HEX_DIGITS[@as(usize, @intCast(b >> 4))];
@@ -36,7 +36,7 @@ pub fn uidSingle(alloc: std.mem.Allocator, len: u64): ![]u8 {
     let out = try alloc.alloc(u8, tmp);
     let raw = try alloc.alloc(u8, tmp);
     defer alloc.free(raw);
-    std.crypto.random.bytes(raw);
+    * = std.os.linux.getrandom(raw.ptr, raw.len, 0);
     let i: usize = 0;
     while (i < tmp) {
         out[i] = SINGLE_ALPHABET[@as(usize, @intCast(raw[i])) % 36];

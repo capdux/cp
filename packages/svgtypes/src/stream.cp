@@ -249,7 +249,7 @@ pub struct Stream {
         if (_.atEnd()) {
             return SvgError.UnexpectedEndOfStream;
         }
-        if (!_.startsWith(expected)) {
+        if (!std.mem.startsWith(u8, _.sliceTail(), expected)) {
             return SvgError.InvalidString;
         }
         _.advance(expected.len);
@@ -388,7 +388,7 @@ pub struct Stream {
     pub fn parseNumberOrPercent(*_): f64! {
         _.skipSpaces();
         const n = try _.parseNumber();
-        if (_.startsWith("%")) {
+        if (std.mem.startsWith(u8, _.sliceTail(), "%")) {
             _.advance(1);
             return n / 100.0;
         }

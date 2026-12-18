@@ -79,7 +79,7 @@ test("simplecss: SelectorTokenizer tokenizes combinators, attributes, and pseudo
     let t = SelectorTokenizer.from("div > p.lead#intro[lang|='en']:first-child:lang(en-US) + span");
 
     expect(t.next().?.ok.eql(SelectorToken { .TypeSelector = "div" })).toBe(true);
-    expect(t.next().?.ok.eql(SelectorToken { .ChildCombinator = {} })).toBe(true);
+    expect(t.next().?.ok.eql(SelectorToken.ChildCombinator)).toBe(true);
     expect(t.next().?.ok.eql(SelectorToken { .TypeSelector = "p" })).toBe(true);
     expect(t.next().?.ok.eql(SelectorToken { .ClassSelector = "lead" })).toBe(true);
     expect(t.next().?.ok.eql(SelectorToken { .IdSelector = "intro" })).toBe(true);
@@ -91,7 +91,7 @@ test("simplecss: SelectorTokenizer tokenizes combinators, attributes, and pseudo
     })).toBe(true);
     expect(t.next().?.ok.eql(SelectorToken { .PseudoClass = "first-child" })).toBe(true);
     expect(t.next().?.ok.eql(SelectorToken { .LangPseudoClass = "en-US" })).toBe(true);
-    expect(t.next().?.ok.eql(SelectorToken { .AdjacentCombinator = {} })).toBe(true);
+    expect(t.next().?.ok.eql(SelectorToken.AdjacentCombinator)).toBe(true);
     expect(t.next().?.ok.eql(SelectorToken { .TypeSelector = "span" })).toBe(true);
     expect(t.next() == null).toBe(true);
 });

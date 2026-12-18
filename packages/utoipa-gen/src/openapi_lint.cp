@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/openapi_lint.cp — OpenAPI 3.1 specification linter & best-practice rules
 // Checks operationId, descriptions, tags, trailing slashes, info metadata, and unused components
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, strEndsWith } from "./text_buf.cp";
 import { OpenApiDocument } from "./openapi_info_server.cp";
 import { DiagnosticBag } from "./diagnostics.cp";
@@ -23,14 +23,14 @@ pub struct LintFinding {
 
 /// Collection of lint findings from `lintOpenApiDocument`.
 pub struct LintReport {
-    pub findings: Vec<LintFinding>;
+    pub findings: CpVec<LintFinding>;
     pub error_count: usize;
     pub warning_count: usize;
     pub info_count: usize;
 
     pub static fn empty(): LintReport {
         return LintReport {
-            findings: Vec<LintFinding>.new(),
+            findings: CpVec<LintFinding>.new(),
             error_count: 0,
             warning_count: 0,
             info_count: 0,

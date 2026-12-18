@@ -18,7 +18,7 @@ pub struct Node {
     pub kind: NodeKind, pub tag_name: ([]u8)?, pub value: ([]u8)?, pub metadata: ([]u8)?,
     pub properties: std.ArrayListUnmanaged(Property), pub children: std.ArrayListUnmanaged(*Node),
 
-    pub static fn create(alloc: std.mem.Allocator, kind: NodeKind, tag_name: ([]const u8)?, val: ([]const u8)?): !*Node {
+    pub static fn create(alloc: std.mem.Allocator, kind: NodeKind, tag_name: ([]const u8)?, val: ([]const u8)?): SvgParseError!*Node {
         let node = try alloc.create(Node);
         errdefer alloc.destroy(node);
         const tn: ([]u8)? = if (t := tag_name) try alloc.dupe(u8, t) else null;
@@ -152,7 +152,7 @@ struct Parser {
         while (_.pos < _.source.len && isValidNameChar(_.source[_.pos])) _.pos += 1;
         return _.source[s.._.pos];
     }
-    fn getAttributeValue(*_): ![]u8 {
+    fn getAttributeValue(*_): SvgParseError![]u8 {
         let out = std.ArrayListUnmanaged(u8).empty;
         errdefer out.deinit(_.alloc);
         if (_.pos < _.source.len && isQuoteMark(_.source[_.pos])) {
@@ -175,7 +175,7 @@ struct Parser {
         }
         return try out.toOwnedSlice(_.alloc);
     }
-    fn getAttribute(*_): !(Property?) {
+    fn getAttribute(*_): SvgParseError!(Property?) {
         if (_.pos >= _.source.len || !isWhitespace(_.source[_.pos])) return null;
         _.allowSpaces();
         const name = _.getName();
@@ -197,14 +197,14 @@ struct Parser {
         }
         return Property { name: owned_name, value: val };
     }
-    fn stepNeutral(*_): !ParserState {
+    fn stepNeutral(*_): SvgParseError!ParserState {
         const s = _.pos;
         while (_.pos < _.source.len && _.source[_.pos] != '<') _.pos += 1;
         const txt = _.source[s.._.pos];
         if (hasNonWhitespace(txt)) { if (cur := _.current) try cur.children.append(_.alloc, try Node.create(_.alloc, .text, null, txt)); }
         return if (_.pos < _.source.len && _.source[_.pos] == '<') .tag else .neutral;
     }
-    fn stepTag(*_): !ParserState {
+    fn stepTag(*_): SvgParseError!ParserState {
         const ch = _.source[_.pos];
         if (ch == '?') return .neutral;
         if (ch == '!') {

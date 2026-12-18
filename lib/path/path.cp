@@ -64,7 +64,7 @@ pub const Path = struct {
     pub const sep_str: []const u8 = if (@import("builtin").os.tag == .windows) WindowsPath.sep_str else PosixPath.sep_str;
     pub const delimiter: u8 = if (@import("builtin").os.tag == .windows) WindowsPath.delimiter else PosixPath.delimiter;
 
-    pub fn isAbsolute(filepath: []const u8): bool {
+    pub static fn isAbsolute(filepath: []const u8): bool {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.isAbsolute(filepath);
         } else {
@@ -72,7 +72,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn basename(filepath: []const u8, ext: ([]const u8)?): []const u8 {
+    pub static fn basename(filepath: []const u8, ext: ([]const u8)?): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.basename(filepath, ext);
         } else {
@@ -80,7 +80,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn dirname(filepath: []const u8): []const u8 {
+    pub static fn dirname(filepath: []const u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.dirname(filepath);
         } else {
@@ -88,7 +88,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn extname(filepath: []const u8): []const u8 {
+    pub static fn extname(filepath: []const u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.extname(filepath);
         } else {
@@ -96,7 +96,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn normalize(filepath: []const u8, buf: []u8): []const u8 {
+    pub static fn normalize(filepath: []const u8, buf: []u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.normalize(filepath, buf);
         } else {
@@ -104,7 +104,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn join(paths: []const []const u8, buf: []u8): []const u8 {
+    pub static fn join(paths: []const []const u8, buf: []u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.join(paths, buf);
         } else {
@@ -112,7 +112,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn resolve(paths: []const []const u8, buf: []u8): []const u8 {
+    pub static fn resolve(paths: []const []const u8, buf: []u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.resolve(paths, buf);
         } else {
@@ -120,7 +120,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn relative(from_path: []const u8, to_path: []const u8, buf: []u8): []const u8 {
+    pub static fn relative(from_path: []const u8, to_path: []const u8, buf: []u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.relative(from_path, to_path, buf);
         } else {
@@ -128,7 +128,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn toNamespacedPath(filepath: []const u8, buf: []u8): []const u8 {
+    pub static fn toNamespacedPath(filepath: []const u8, buf: []u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.toNamespacedPath(filepath, buf);
         } else {
@@ -136,7 +136,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn longestCommonPath(paths: []const []const u8): []const u8 {
+    pub static fn longestCommonPath(paths: []const []const u8): []const u8 {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.longestCommonPath(paths);
         } else {
@@ -144,7 +144,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn parse(filepath: []const u8): ParsedPath {
+    pub static fn parse(filepath: []const u8): ParsedPath {
         if (@import("builtin").os.tag == .windows) {
             return WindowsPath.parse(filepath);
         } else {
@@ -152,7 +152,7 @@ pub const Path = struct {
         }
     }
 
-    pub fn format(p: ParsedPath, buf: []u8): []const u8 {
+    pub static fn format(p: ParsedPath, buf: []u8): []const u8 {
         return formatParsedPath(p, sep, buf);
     }
 };

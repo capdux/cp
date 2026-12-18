@@ -12,6 +12,7 @@ import {
     ProtocolNotificationType,
     CM,
     ProgressToken,
+    listWriter,
     CancellationTokenSource,
     Is,
     encodeLspFrame,
@@ -131,7 +132,7 @@ test("LSP core geometry, diagnostics, hover, completion & capabilities JSON", ()
     expect(r.contains(Position.create(1, 8)));
     expect(!r.contains(Position.create(2, 0)));
 
-    const edit = TextEdit.replace(r, "hello");
+    const edit = TextEdit { .range = r, .newText = "hello" };
     expect(std.mem.eql(u8, edit.newText, "hello"));
 
     const filt = TextDocumentFilter{ .language = "cp", .scheme = "file" };
@@ -148,7 +149,7 @@ test("LSP core geometry, diagnostics, hover, completion & capabilities JSON", ()
     };
     let buf = std.ArrayList(u8).empty;
     defer buf.deinit(alloc);
-    try pub_params.writeJson(buf.writer(alloc));
+    try pub_params.writeJson(listWriter(&buf, alloc));
     expect(std.mem.indexOf(u8, buf.items, "\"severity\":2") != null);
     expect(std.mem.indexOf(u8, buf.items, "\"unused var\"") != null);
 
@@ -163,7 +164,7 @@ test("LSP core geometry, diagnostics, hover, completion & capabilities JSON", ()
         .serverInfo = ServerInfo{ .name = "cp-lsp", .version = "1.0.0" },
     };
     buf.clearRetainingCapacity();
-    try init_res.writeJson(buf.writer(alloc));
+    try init_res.writeJson(listWriter(&buf, alloc));
     expect(std.mem.indexOf(u8, buf.items, "\"cp-lsp\"") != null);
     expect(std.mem.indexOf(u8, buf.items, "\"hoverProvider\":true") != null);
 });
@@ -187,7 +188,7 @@ test("LSP 3.18 extended protocol requests, notebook & method registry", () => {
     const begin = WorkDoneProgressBegin{ .title = "Indexing", .cancellable = true, .percentage = 0 };
     let buf = std.ArrayList(u8).empty;
     defer buf.deinit(alloc);
-    try begin.writeJson(buf.writer(alloc));
+    try begin.writeJson(listWriter(&buf, alloc));
     expect(std.mem.indexOf(u8, buf.items, "\"Indexing\"") != null);
 
     expect(NotebookCellKind.is(NotebookCellKind.Code));

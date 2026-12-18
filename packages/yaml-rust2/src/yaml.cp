@@ -319,13 +319,13 @@ pub fn parseFloatScalar(v: []const u8): ParseFloatResult {
     if (bytesEq(v, ".inf") || bytesEq(v, ".Inf") || bytesEq(v, ".INF")
         || bytesEq(v, "+.inf") || bytesEq(v, "+.Inf") || bytesEq(v, "+.INF"))
     {
-        return ParseFloatResult { ok: true, value: 1.0 / 0.0 };
+        return ParseFloatResult { ok: true, value: std.math.inf(f64) };
     }
     if (bytesEq(v, "-.inf") || bytesEq(v, "-.Inf") || bytesEq(v, "-.INF")) {
-        return ParseFloatResult { ok: true, value: -1.0 / 0.0 };
+        return ParseFloatResult { ok: true, value: -std.math.inf(f64) };
     }
     if (bytesEq(v, ".nan") || bytesEq(v, ".NaN") || bytesEq(v, ".NAN")) {
-        return ParseFloatResult { ok: true, value: 0.0 / 0.0 };
+        return ParseFloatResult { ok: true, value: std.math.nan(f64) };
     }
 
     let idx: usize = 0;

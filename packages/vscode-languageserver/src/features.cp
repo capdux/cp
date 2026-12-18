@@ -34,6 +34,7 @@ import {
     encodeLspNotification,
     encodeLspRequest,
     writeJsonEscaped,
+    listWriter,
 } from "../../vscode-languageserver-protocol/src/index.cp";
 
 // ============================================================================
@@ -194,7 +195,7 @@ pub struct ErrorMessageTracker {
             };
             let buf = std.ArrayList(u8).empty;
             defer buf.deinit(_.allocator);
-            try p.writeJson(buf.writer(_.allocator));
+            try p.writeJson(listWriter(&buf, _.allocator));
             try queue.sendNotification(ShowMessageNotification.method, buf.items);
         }
     }
@@ -265,7 +266,7 @@ pub struct BulkRegistration {
     pub fn toRegisterParamsJson(alloc: std.mem.Allocator): ([]u8)! {
         let buf = std.ArrayList(u8).empty;
         errdefer buf.deinit(alloc);
-        let w = buf.writer(alloc);
+        let w = listWriter(&buf, alloc);
         try w.writeAll("{\"registrations\":[");
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
@@ -289,7 +290,7 @@ pub struct BulkRegistration {
     pub fn toUnregisterParamsJson(alloc: std.mem.Allocator): ([]u8)! {
         let buf = std.ArrayList(u8).empty;
         errdefer buf.deinit(alloc);
-        let w = buf.writer(alloc);
+        let w = listWriter(&buf, alloc);
         try w.writeAll("{\"unregisterations\":[");
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
@@ -322,7 +323,7 @@ pub struct RemoteConsole {
         const params = LogMessageParams{ .type = msg_type, .message = message };
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        try params.writeJson(buf.writer(_.allocator));
+        try params.writeJson(listWriter(&buf, _.allocator));
         try _.queue.sendNotification(LogMessageNotification.method, buf.items);
     }
 
@@ -345,7 +346,7 @@ pub struct RemoteWindow {
         const params = ShowMessageParams{ .type = msg_type, .message = message };
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        try params.writeJson(buf.writer(_.allocator));
+        try params.writeJson(listWriter(&buf, _.allocator));
         try _.queue.sendNotification(ShowMessageNotification.method, buf.items);
     }
 
@@ -356,7 +357,7 @@ pub struct RemoteWindow {
     pub fn showDocument(*_, uri: []const u8, external: bool, take_focus: bool): i64! {
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        let w = buf.writer(_.allocator);
+        let w = listWriter(&buf, _.allocator);
         try w.writeAll("{\"uri\":\"");
         try writeJsonEscaped(w, uri);
         try w.writeAll("\",\"external\":");
@@ -397,7 +398,7 @@ pub struct RemoteTracer {
         if (std.mem.eql(u8, _.trace_level, TraceValue.Off)) { return; }
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        let w = buf.writer(_.allocator);
+        let w = listWriter(&buf, _.allocator);
         try w.writeAll("{\"message\":\"");
         try writeJsonEscaped(w, message);
         try w.writeByte('"');
@@ -449,7 +450,7 @@ pub struct RemoteWorkspace {
     pub fn getConfiguration(*_, items: []const ConfigurationItem): i64! {
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        let w = buf.writer(_.allocator);
+        let w = listWriter(&buf, _.allocator);
         try w.writeAll("{\"items\":[");
         let i: usize = 0;
         while (i < items.len) : (i += 1) {
@@ -505,7 +506,7 @@ pub struct RemoteWorkspace {
     pub fn refreshTextDocumentContent(*_, uri: []const u8): i64! {
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        let w = buf.writer(_.allocator);
+        let w = listWriter(&buf, _.allocator);
         try w.writeAll("{\"uri\":\"");
         try writeJsonEscaped(w, uri);
         try w.writeAll("\"}");
@@ -565,7 +566,7 @@ pub const Files = struct {
         return try out.toOwnedSlice(alloc);
     }
 
-    fn hexVal(c: u8): u8? {
+    static fn hexVal(c: u8): u8? {
         if (c >= '0' and c <= '9') { return c - '0'; }
         if (c >= 'a' and c <= 'f') { return c - 'a' + 10; }
         if (c >= 'A' and c <= 'F') { return c - 'A' + 10; }

@@ -92,7 +92,7 @@ pub fn table(allocator: std.mem.Allocator, rows: []const []const string, opts: O
                 try line.appendNTimes(allocator, ' ', n);
             }
         }
-        try out.appendSlice(allocator, std.mem.trimRight(u8, line.items, " \t\r\n\x0b\x0c"));
+        try out.appendSlice(allocator, std.mem.trimEnd(u8, line.items, " \t\r\n\x0b\x0c"));
         if (r + 1 < rows.len) try out.append(allocator, '\n');
     }
     return try out.toOwnedSlice(allocator);

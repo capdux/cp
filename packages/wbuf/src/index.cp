@@ -15,7 +15,7 @@ pub const Endian = enum {
 /// Chunked write buffer supporting reservation, sub-slicing, skipping, and endian-aware integer encoding.
 pub struct WBuf {
     pub allocator: std.mem.Allocator;
-    pub buffers: std.ArrayListUnmanaged([]u8) = .{};
+    pub buffers: std.ArrayListUnmanaged([]u8) = .empty;
     pub to_reserve: usize = 0;
     pub size: usize = 0;
     pub max_size: usize = 0;
@@ -25,7 +25,7 @@ pub struct WBuf {
     pub offset: usize = 0;
 
     // Used in slicing
-    pub slice_queue: std.ArrayListUnmanaged([]u8) = .{};
+    pub slice_queue: std.ArrayListUnmanaged([]u8) = .empty;
     pub slice_queue_head: usize = 0;
 
     pub force_reserve: bool = false;
@@ -56,6 +56,9 @@ pub struct WBuf {
     }
 
     fn ensure(*_, n: usize): WBufError!void {
+        if (_.max_size != 0 && _.size + n > _.max_size) {
+            return error.Overflow;
+        }
         if (_.avail >= n) return;
 
         if (_.to_reserve == 0) {
@@ -391,7 +394,7 @@ pub struct WBuf {
 
     pub fn render(allocator: std.mem.Allocator): WBufError!([][]const u8) {
         let left: isize = @intCast(_.size);
-        let out: std.ArrayListUnmanaged([]const u8) = .{};
+        let out: std.ArrayListUnmanaged([]const u8) = .empty;
         errdefer out.deinit(allocator);
 
         for (buf of _.buffers.items) {

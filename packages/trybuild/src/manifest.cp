@@ -1,7 +1,7 @@
 // packages/trybuild/src/manifest.cp — Cargo manifest, dependencies, inheritance, and rustflags
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/manifest.rs, src/dependencies.rs, src/inherit.rs, src/rustflags.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { StrBuf, Directory, strStartsWith } from "./env_path.cp";
 
 /// Supported Rust editions in generated trybuild manifests.
@@ -58,7 +58,7 @@ pub struct Dependency {
     pub version: string;
     pub path: string;
     pub default_features: bool;
-    pub features: Vec<string>;
+    pub features: CpVec<string>;
     pub package_alias: string;
     pub git: string;
     pub branch: string;
@@ -73,7 +73,7 @@ pub struct Dependency {
             version: version,
             path: "",
             default_features: true,
-            features: Vec<string>.new(),
+            features: CpVec<string>.new(),
             package_alias: "",
             git: "",
             branch: "",
@@ -90,7 +90,7 @@ pub struct Dependency {
             version: "",
             path: path,
             default_features: true,
-            features: Vec<string>.new(),
+            features: CpVec<string>.new(),
             package_alias: "",
             git: "",
             branch: "",
@@ -201,10 +201,10 @@ pub struct BuildManifest {
     pub edition: Edition;
     pub resolver: string;
     pub publish: bool;
-    pub bins: Vec<BinTarget>;
-    pub dependencies: Vec<Dependency>;
-    pub patches: Vec<PatchEntry>;
-    pub features: Vec<string>;
+    pub bins: CpVec<BinTarget>;
+    pub dependencies: CpVec<Dependency>;
+    pub patches: CpVec<PatchEntry>;
+    pub features: CpVec<string>;
     pub is_workspace_root: bool;
 
     pub static fn new(package_name: string, edition: Edition): BuildManifest {
@@ -214,10 +214,10 @@ pub struct BuildManifest {
             edition: edition,
             resolver: "2",
             publish: false,
-            bins: Vec<BinTarget>.new(),
-            dependencies: Vec<Dependency>.new(),
-            patches: Vec<PatchEntry>.new(),
-            features: Vec<string>.new(),
+            bins: CpVec<BinTarget>.new(),
+            dependencies: CpVec<Dependency>.new(),
+            patches: CpVec<PatchEntry>.new(),
+            features: CpVec<string>.new(),
             is_workspace_root: true,
         };
     }
@@ -301,7 +301,7 @@ pub struct BuildManifest {
             out.pushLine("[dependencies]");
             let di: usize = 0;
             while (di < _.dependencies.len) {
-                _.dependencies.data[di].writeTomlLine(*out);
+                _.dependencies.data[di].writeTomlLine(out);
                 di += 1;
             }
             out.pushByte(10);

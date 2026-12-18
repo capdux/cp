@@ -15,7 +15,7 @@ import { SuperBlitter } from "./super_blitter.cp";
 
 const CONSERVATIVE_ROUND_BIAS: f64 = 0.5 + 1.5 / 64.0;
 
-pub union PathBlitter {
+pub union(enum) PathBlitter {
     Direct: *RasterPipelineBlitter,
     Super: *SuperBlitter,
 

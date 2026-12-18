@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/validator.cp — OpenAPI 3.0/3.1 document validator, $ref resolver, and API diff
 // Validates component refs, operationId uniqueness, security scheme refs, path parity, and breaking changes
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { OpenApiDocument } from "./openapi_info_server.cp";
@@ -89,7 +89,7 @@ pub fn validateOpenApiDocument(doc: OpenApiDocument, diags: *DiagnosticBag): Val
     }
 
     // 2. Check duplicate operationId
-    let seen_ops = Vec<string>.new();
+    let seen_ops = CpVec<string>.new();
     defer seen_ops.deinit();
     i = 0;
     while (i < doc.operations.len) {
@@ -172,8 +172,8 @@ pub struct ApiChangeItem {
 }
 
 /// Compares `old_doc` and `new_doc` to detect removed endpoints and removed component schemas.
-pub fn diffOpenApiDocuments(old_doc: OpenApiDocument, new_doc: OpenApiDocument): Vec<ApiChangeItem> {
-    let changes = Vec<ApiChangeItem>.new();
+pub fn diffOpenApiDocuments(old_doc: OpenApiDocument, new_doc: OpenApiDocument): CpVec<ApiChangeItem> {
+    let changes = CpVec<ApiChangeItem>.new();
 
     // Check removed operations
     let i: usize = 0;

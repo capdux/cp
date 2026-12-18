@@ -2352,9 +2352,10 @@ pub fn computeFlexboxLayout(
             lines[0..item_count]
         );
     } else {
+        const greedy_avail: f32? = if (is_wrap && avail_main_space.isMinContent()) 0.0 else avail_main;
         line_count = collectGreedyFlexLines(
             is_wrap,
-            avail_main,
+            greedy_avail,
             main_gap,
             items[0..item_count],
             lines[0..item_count]

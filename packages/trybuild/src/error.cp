@@ -1,7 +1,7 @@
 // packages/trybuild/src/error.cp — Diagnostic error types for trybuild test harness
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/error.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Complete catalog of error kinds in `trybuild`.
 pub enum TrybuildErrorKind {
@@ -130,11 +130,11 @@ pub struct TrybuildError {
 
 /// Collection of errors accumulated across a trybuild run.
 pub struct ErrorList {
-    pub items: Vec<TrybuildError>;
+    pub items: CpVec<TrybuildError>;
 
     pub static fn new(): ErrorList {
         return ErrorList {
-            items: Vec<TrybuildError>.new(),
+            items: CpVec<TrybuildError>.new(),
         };
     }
 

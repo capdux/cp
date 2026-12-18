@@ -8,6 +8,7 @@
 
 import std from "std";
 import { test, expect_eq, expect_true } from "cap:test";
+import { rmdirRecursive } from "cap:sys";
 
 import {
     StructuredCloneError,
@@ -384,8 +385,8 @@ test("structured-clone: transferables detach source, reject detached/duplicate/n
 test("opfs: origin isolation and strict path traversal defense", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_test_isolation";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    rmdirRecursive(base) catch {};
+    defer rmdirRecursive(base) catch {};
 
     // Strict name validation rejects traversal & illegal characters
     const invalid_names: [8][]const u8 = [
@@ -455,8 +456,8 @@ test("opfs: origin isolation and strict path traversal defense", () => {
 test("opfs: FileSystemDirectoryHandle CRUD, resolve, entries/keys/values, and recursive remove", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_test_dir";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    rmdirRecursive(base) catch {};
+    defer rmdirRecursive(base) catch {};
 
     let st = OpfsStorage.init(alloc, base, "https://dir.example.com", 1024 * 1024) catch unreachable;
     defer st.deinit();
@@ -525,8 +526,8 @@ test("opfs: FileSystemDirectoryHandle CRUD, resolve, entries/keys/values, and re
 test("opfs: FileSystemWritableFileStream atomic commit, seek/truncate, keep_existing_data, abort", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_test_writable";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    rmdirRecursive(base) catch {};
+    defer rmdirRecursive(base) catch {};
 
     let st = OpfsStorage.init(alloc, base, "https://write.example.com", 1024 * 1024) catch unreachable;
     defer st.deinit();
@@ -591,8 +592,8 @@ test("opfs: FileSystemWritableFileStream atomic commit, seek/truncate, keep_exis
 test("opfs: FileSystemSyncAccessHandle exclusive lock, offset I/O, and StorageQuota enforcement", () => {
     const alloc = std.heap.page_allocator;
     const base = "/tmp/cp_opfs_test_sync_quota";
-    std.fs.deleteTreeAbsolute(base) catch {};
-    defer std.fs.deleteTreeAbsolute(base) catch {};
+    rmdirRecursive(base) catch {};
+    defer rmdirRecursive(base) catch {};
 
     // Small quota: 64 bytes
     let st = OpfsStorage.init(alloc, base, "https://quota.example.com", 64) catch unreachable;

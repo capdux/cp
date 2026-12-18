@@ -1,7 +1,7 @@
 // packages/trybuild/src/diff.cp — Line-by-line stderr diff engine and renderer
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/diff.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { StrBuf, strEquals } from "./env_path.cp";
 
 /// Kind of diff entry for an individual line.
@@ -27,8 +27,8 @@ pub struct DiffLine {
 }
 
 /// Splits a multi-line string into individual lines (excluding `\n`, trimming trailing `\r`).
-pub fn splitLines(input: string): Vec<string> {
-    let lines = Vec<string>.new();
+pub fn splitLines(input: string): CpVec<string> {
+    let lines = CpVec<string>.new();
     let start: usize = 0;
     let i: usize = 0;
     while (i < input.len) {
@@ -54,7 +54,7 @@ pub fn splitLines(input: string): Vec<string> {
 
 /// Line-level diff between expected and actual compiler stderr outputs.
 pub struct LineDiff {
-    pub lines: Vec<DiffLine>;
+    pub lines: CpVec<DiffLine>;
     pub equal_count: usize;
     pub delete_count: usize;
     pub insert_count: usize;
@@ -66,7 +66,7 @@ pub struct LineDiff {
         defer act_lines.deinit();
 
         let result = LineDiff {
-            lines: Vec<DiffLine>.new(),
+            lines: CpVec<DiffLine>.new(),
             equal_count: 0,
             delete_count: 0,
             insert_count: 0,

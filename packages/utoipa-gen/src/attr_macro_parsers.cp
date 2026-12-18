@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/attr_macro_parsers.cp — Complete attribute parsers for #[utoipa::path], #[openapi], #[into_params], #[response]
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/path.rs, src/openapi.rs, src/component/into_params.rs, src/path/response/derive.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, unquote, strEq, strStartsWith, splitTopLevel, parseUsize } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { HttpMethod, parseHttpMethod, OperationSpec, SecurityRequirementSpec } from "./path_operation.cp";
@@ -25,9 +25,9 @@ pub struct ParsedPathAttr {
     pub request_body_type: string;
     pub request_body_content_type: string;
     pub request_body_desc: string;
-    pub param_specs: Vec<string>;
-    pub response_specs: Vec<string>;
-    pub security_specs: Vec<string>;
+    pub param_specs: CpVec<string>;
+    pub response_specs: CpVec<string>;
+    pub security_specs: CpVec<string>;
 
     pub static fn empty(): ParsedPathAttr {
         return ParsedPathAttr {
@@ -43,9 +43,9 @@ pub struct ParsedPathAttr {
             request_body_type: "",
             request_body_content_type: "application/json",
             request_body_desc: "",
-            param_specs: Vec<string>.new(),
-            response_specs: Vec<string>.new(),
-            security_specs: Vec<string>.new(),
+            param_specs: CpVec<string>.new(),
+            response_specs: CpVec<string>.new(),
+            security_specs: CpVec<string>.new(),
         };
     }
 
@@ -185,14 +185,14 @@ pub fn parseResponseTuple(raw: string): ResponseSpec {
 /// Parsed `#[openapi(...)]` attribute AST (`src/openapi.rs::OpenApiAttr`).
 pub struct ParsedOpenApiAttr {
     pub version: OpenApiVersion;
-    pub paths: Vec<string>;
-    pub component_schemas: Vec<string>;
-    pub component_responses: Vec<string>;
-    pub modifiers: Vec<string>;
-    pub tags: Vec<string>;
-    pub servers: Vec<string>;
-    pub nest_paths: Vec<string>;
-    pub nest_apis: Vec<string>;
+    pub paths: CpVec<string>;
+    pub component_schemas: CpVec<string>;
+    pub component_responses: CpVec<string>;
+    pub modifiers: CpVec<string>;
+    pub tags: CpVec<string>;
+    pub servers: CpVec<string>;
+    pub nest_paths: CpVec<string>;
+    pub nest_apis: CpVec<string>;
     pub title: string;
     pub api_version: string;
     pub description: string;
@@ -200,14 +200,14 @@ pub struct ParsedOpenApiAttr {
     pub static fn empty(): ParsedOpenApiAttr {
         return ParsedOpenApiAttr {
             version: OpenApiVersion.V3_1_0,
-            paths: Vec<string>.new(),
-            component_schemas: Vec<string>.new(),
-            component_responses: Vec<string>.new(),
-            modifiers: Vec<string>.new(),
-            tags: Vec<string>.new(),
-            servers: Vec<string>.new(),
-            nest_paths: Vec<string>.new(),
-            nest_apis: Vec<string>.new(),
+            paths: CpVec<string>.new(),
+            component_schemas: CpVec<string>.new(),
+            component_responses: CpVec<string>.new(),
+            modifiers: CpVec<string>.new(),
+            tags: CpVec<string>.new(),
+            servers: CpVec<string>.new(),
+            nest_paths: CpVec<string>.new(),
+            nest_apis: CpVec<string>.new(),
             title: "",
             api_version: "",
             description: "",
@@ -292,14 +292,14 @@ pub struct ParsedOpenApiAttr {
 
 /// Parsed `#[into_params(...)]` container attribute (`src/component/into_params.rs`).
 pub struct ParsedIntoParamsAttr {
-    pub names: Vec<string>;
+    pub names: CpVec<string>;
     pub style: ParameterStyle;
     pub parameter_in: ParameterIn;
     pub rename_all: RenameRule;
 
     pub static fn empty(): ParsedIntoParamsAttr {
         return ParsedIntoParamsAttr {
-            names: Vec<string>.new(),
+            names: CpVec<string>.new(),
             style: ParameterStyle.Default,
             parameter_in: ParameterIn.Query,
             rename_all: RenameRule.None,

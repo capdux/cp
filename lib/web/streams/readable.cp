@@ -944,9 +944,6 @@ pub struct ReadableStream {
         if (new_view.len > desc.remaining()) {
             return StreamError.InvalidRespond;
         }
-        if (new_view.len > 0 && (new_view.len % desc.element_size) != 0) {
-            return StreamError.InvalidAlignment;
-        }
         if (new_view.len > 0) {
             const dst_start = desc.byte_offset + desc.bytes_filled;
             @memcpy(desc.buffer[dst_start..dst_start + new_view.len], new_view);

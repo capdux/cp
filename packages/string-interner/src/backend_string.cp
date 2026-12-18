@@ -38,7 +38,7 @@ pub fn StringBackend(comptime S: type): type {
 
         /// Iterator yielding `(symbol, string)` pairs in insertion order.
         pub const Iter = struct {
-            backend: *const Self,
+            backend: Self,
             start: usize,
             index: usize,
 

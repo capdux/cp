@@ -1,7 +1,7 @@
 // packages/trybuild/src/env_path.cp — Environment update mode, canonical paths, and directories
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/env.rs, src/path.rs, src/directory.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Controls how trybuild handles `.stderr` snapshots (`TRYBUILD=overwrite` vs default `wip`).
 pub enum UpdateMode {
@@ -31,10 +31,10 @@ pub fn updateModeName(mode: UpdateMode): string {
 
 /// String builder utility for path manipulation without external dependencies.
 pub struct StrBuf {
-    pub bytes: Vec<u8>;
+    pub bytes: CpVec<u8>;
 
     pub static fn new(): StrBuf {
-        return StrBuf { bytes: Vec<u8>.new() };
+        return StrBuf { bytes: CpVec<u8>.new() };
     }
 
     pub fn deinit(*_) {
@@ -63,7 +63,7 @@ pub struct StrBuf {
             _.pushByte(48);
             return;
         }
-        let digits = Vec<u8>.new();
+        let digits = CpVec<u8>.new();
         defer digits.deinit();
         let v = n;
         while (v > 0) {

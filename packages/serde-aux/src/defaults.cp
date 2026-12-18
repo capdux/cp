@@ -143,13 +143,13 @@ pub struct TimestampUtc {
 pub struct OwnedString {
     pub allocator: std.mem.Allocator?,
     pub data: []const u8 = "",
-    pub owned_buf: std.ArrayListUnmanaged(u8) = .{},
+    pub owned_buf: std.ArrayListUnmanaged(u8) = .empty,
 
     pub static fn borrowed(s: []const u8): OwnedString {
         return OwnedString{
             .allocator = null,
             .data = s,
-            .owned_buf = .{},
+            .owned_buf = .empty,
         };
     }
 

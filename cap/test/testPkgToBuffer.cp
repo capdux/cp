@@ -31,6 +31,6 @@ test("to-buffer: string encodings, views, and numeric arrays", () => {
     const err_range = toBuffer(alloc, BufferInput { number_array: &bad_nums }, Encoding.Utf8);
     expect(err_range == ToBufferError.ByteOutOfRange).toBe(true);
 
-    const err_type = toBuffer(alloc, BufferInput { invalid: {} }, Encoding.Utf8);
+    const err_type = toBuffer(alloc, BufferInput.invalid, Encoding.Utf8);
     expect(err_type == ToBufferError.InvalidType).toBe(true);
 });

@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/codegen_client_models.cp — OpenAPI-to-CP & TypeScript model & client emitter
 // Generates strongly-typed CP structs, enums, and HTTP client stubs from utoipa-gen schemas & operations
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, convertToPascalCase, convertToCamelCase, convertToSnakeCase } from "./text_buf.cp";
 import { SchemaTypeKind, KnownFormat, ParsedTypeTree, resolveTypeName } from "./schema_type.cp";
 import { ComponentSchemaSpec, FieldSpec, StructStyle } from "./component_schema.cp";
@@ -29,7 +29,7 @@ pub fn mapTypeToCp(raw_type: string, out: *TextBuf) {
         let inner = TextBuf.new();
         defer inner.deinit();
         mapTypeToCp(parsed.inner_type, *inner);
-        out.pushStr("Vec<");
+        out.pushStr("CpVec<");
         out.pushStr(inner.asSlice());
         out.pushByte(62);
         return;

@@ -1,7 +1,7 @@
 // virtue/src/parse_visibility.cp — Visibility and Attribute parsing.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/parse/visibility.rs`, `src/parse/attributes.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, strEq } from "./error.cp";
 import {
     Delimiter,
@@ -123,7 +123,7 @@ pub struct Attribute {
     }
 
     pub static fn tryTake(arena: TokenArena, cursor: *TokenCursor): VirtueResult<AttributeList> {
-        let attrs = Vec<Attribute>.new();
+        let attrs = CpVec<Attribute>.new();
         while (true) {
             const hash_opt = consumePunctIf(arena, cursor, '#');
             if (hash_id := hash_opt) {
@@ -153,14 +153,14 @@ pub struct Attribute {
     }
 }
 
-pub type AttributeList = Vec<Attribute>;
+pub type AttributeList = CpVec<Attribute>;
 
 pub fn findParsedAttributes(
     arena: TokenArena,
     attrs: []const Attribute,
     prefix: []const u8,
 ): VirtueResult<ParsedAttrList> {
-    let all = Vec<ParsedAttribute>.new();
+    let all = CpVec<ParsedAttribute>.new();
     let i: usize = 0;
     while (i < attrs.len) {
         const res = attrs[i].parseTagged(arena, prefix);
@@ -169,7 +169,7 @@ pub fn findParsedAttributes(
         }
         let j: usize = 0;
         while (j < res.value.len) {
-            all.push(res.value.get(j));
+            all.push(res.value.at(j));
             j += 1;
         }
         i += 1;

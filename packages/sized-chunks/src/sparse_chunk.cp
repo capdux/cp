@@ -404,7 +404,7 @@ pub struct SparseChunk<A> {
     }
 
     /// Make an iterator over `(index, *const A)` pairs for occupied entries.
-    pub fn entries(): SparseChunkEntries<A> {
+    pub fn entries(*_): SparseChunkEntries<A> {
         return SparseChunkEntries<A> {
             chunk: _,
             indices: _.map.iter(),
@@ -412,7 +412,7 @@ pub struct SparseChunk<A> {
     }
 
     /// Make an iterator over `(*const A)?` for every slot `0..capacity`.
-    pub fn optionIter(): SparseChunkOptionIter<A> {
+    pub fn optionIter(*_): SparseChunkOptionIter<A> {
         return SparseChunkOptionIter<A> {
             chunk: _,
             front: 0,

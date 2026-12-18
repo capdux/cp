@@ -23,19 +23,19 @@ pub const WindowsPath = struct {
     pub const sep_str: []const u8 = "\\";
     pub const delimiter: u8 = ';';
 
-    pub fn isSeparator(c: u8): bool {
+    pub static fn isSeparator(c: u8): bool {
         return isSeparatorWindows(c);
     }
 
-    pub fn isDriveLetter(c: u8): bool {
+    pub static fn isDriveLetter(c: u8): bool {
         return checkIsDriveLetter(c);
     }
 
-    pub fn volumeName(filepath: []const u8): []const u8 {
+    pub static fn volumeName(filepath: []const u8): []const u8 {
         return windowsVolumeName(filepath);
     }
 
-    pub fn isAbsolute(filepath: []const u8): bool {
+    pub static fn isAbsolute(filepath: []const u8): bool {
         return isAbsoluteWindows(filepath);
     }
 
@@ -122,27 +122,27 @@ pub const WindowsPath = struct {
         return "";
     }
 
-    pub fn normalize(filepath: []const u8, buf: []u8): []const u8 {
+    pub static fn normalize(filepath: []const u8, buf: []u8): []const u8 {
         return normalizeWindows(filepath, buf);
     }
 
-    pub fn join(paths: []const []const u8, buf: []u8): []const u8 {
+    pub static fn join(paths: []const []const u8, buf: []u8): []const u8 {
         return joinWindows(paths, buf);
     }
 
-    pub fn resolve(paths: []const []const u8, buf: []u8): []const u8 {
+    pub static fn resolve(paths: []const []const u8, buf: []u8): []const u8 {
         return resolveWindows(paths, buf);
     }
 
-    pub fn relative(from_path: []const u8, to_path: []const u8, buf: []u8): []const u8 {
+    pub static fn relative(from_path: []const u8, to_path: []const u8, buf: []u8): []const u8 {
         return relativeWindows(from_path, to_path, buf);
     }
 
-    pub fn toNamespacedPath(filepath: []const u8, buf: []u8): []const u8 {
+    pub static fn toNamespacedPath(filepath: []const u8, buf: []u8): []const u8 {
         return toNamespacedPathWindows(filepath, buf);
     }
 
-    pub fn longestCommonPath(paths: []const []const u8): []const u8 {
+    pub static fn longestCommonPath(paths: []const []const u8): []const u8 {
         return longestCommonPathWindows(paths);
     }
 
@@ -179,7 +179,7 @@ pub const WindowsPath = struct {
         };
     }
 
-    pub fn format(p: ParsedPath, buf: []u8): []const u8 {
+    pub static fn format(p: ParsedPath, buf: []u8): []const u8 {
         return formatParsedPath(p, sep, buf);
     }
 };

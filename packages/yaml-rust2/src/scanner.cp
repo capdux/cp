@@ -702,10 +702,14 @@ pub struct Scanner {
         if (!_.saveSimpleKey()) {
             return false;
         }
+        const start_line = _.core.mark.line;
         _.simple_key_allowed = false;
         const res = _.core.scanPlainScalar(_.flow_level, _.indent);
         if (!res.ok) {
             return _.setScanError(res.err);
+        }
+        if (_.flow_level == 0 && _.core.mark.line > start_line) {
+            _.simple_key_allowed = true;
         }
         return _.pushToken(res.token);
     }

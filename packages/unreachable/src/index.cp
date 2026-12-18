@@ -22,7 +22,7 @@ pub fn unreachableUnchecked(): noreturn {
 
 /// Tagged Result union mirroring Rust's `core::result::Result<T, E>` for
 /// unchecked unwrapping extensions.
-pub union Result<T, E> {
+pub union(enum) Result<T, E> {
     ok: T,
     err: E,
 }

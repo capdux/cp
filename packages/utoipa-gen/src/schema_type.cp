@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/schema_type.cp — OpenAPI SchemaType, KnownFormat, PrimitiveType, and TypeTree parser
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/schema_type.rs & src/type_tree.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, strEq, strStartsWith, strEndsWith, splitTopLevel } from "./text_buf.cp";
 
 /// Fundamental JSON Schema / OpenAPI 3.1 primitive types.
@@ -336,7 +336,7 @@ pub fn resolveTypeName(raw_type: string): ResolvedSchemaType {
 pub enum GenericWrapperKind {
     None,
     Option,
-    Vec,
+    CpVec,
     LinkedList,
     Set,
     Map,
@@ -348,7 +348,7 @@ pub enum GenericWrapperKind {
     Result,
 }
 
-/// Parsed type tree node representing a field or parameter type (e.g. `Option<Vec<User>>`).
+/// Parsed type tree node representing a field or parameter type (e.g. `Option<CpVec<User>>`).
 pub struct ParsedTypeTree {
     pub raw: string;
     pub base_name: string;
@@ -388,9 +388,9 @@ pub struct ParsedTypeTree {
         // Handle slice `[]u8` or `[u8]`
         if (strStartsWith(cleaned, "[]")) {
             let elem = trimAscii(cleaned[2..cleaned.len]);
-            res.wrapper = GenericWrapperKind.Vec;
+            res.wrapper = GenericWrapperKind.CpVec;
             res.is_array = true;
-            res.base_name = "Vec";
+            res.base_name = "CpVec";
             res.inner_type = elem;
             if (strEq(elem, "u8")) {
                 res.is_binary_vec = true;
@@ -421,8 +421,8 @@ pub struct ParsedTypeTree {
                     res.wrapper = GenericWrapperKind.Option;
                     res.is_option = true;
                     res.inner_type = args.data[0];
-                } else if ((strEq(head, "Vec") || strEq(head, "VecDeque") || strEq(head, "SmallVec")) && args.len >= 1) {
-                    res.wrapper = GenericWrapperKind.Vec;
+                } else if ((strEq(head, "CpVec") || strEq(head, "VecDeque") || strEq(head, "SmallVec")) && args.len >= 1) {
+                    res.wrapper = GenericWrapperKind.CpVec;
                     res.is_array = true;
                     res.inner_type = args.data[0];
                     if (strEq(args.data[0], "u8")) {

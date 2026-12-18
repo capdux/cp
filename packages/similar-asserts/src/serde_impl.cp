@@ -186,14 +186,14 @@ pub struct DebugSerializer {
             .@"struct" => |st| {
                 if (st.is_tuple) {
                     let tup = try _.beginTuple();
-                    inline for (field of st.fields) {
-                        try tup.serializeField(field.type, @field(value, field.name));
+                    inline for (fi of 0..st.field_names.len) {
+                        try tup.serializeField(st.field_types[fi], @field(value, st.field_names[fi]));
                     }
                     try tup.end();
                 } else {
                     let s_ser = try _.beginStruct(shortTypeName(@typeName(T)));
-                    inline for (field of st.fields) {
-                        try s_ser.serializeField(field.name, field.type, @field(value, field.name));
+                    inline for (fi of 0..st.field_names.len) {
+                        try s_ser.serializeField(st.field_names[fi], st.field_types[fi], @field(value, st.field_names[fi]));
                     }
                     try s_ser.end();
                 }

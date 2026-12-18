@@ -2,7 +2,7 @@
 // bit-counting, and slice fill/copy primitives.
 // 1:1 port of `zune-inflate/src/utils.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Increment by which the output buffer grows when resizing (4 KiB).
 pub const RESIZE_BY: usize = 4096;
@@ -106,14 +106,14 @@ pub fn fillAllU32(buf: []u32, val: u32) {
 }
 
 /// Ensures `buf` has length at least `new_len`, zero-extending if needed.
-pub fn ensureVecLen(buf: *Vec<u8>, new_len: usize) {
+pub fn ensureVecLen(buf: *CpVec<u8>, new_len: usize) {
     while (buf.len < new_len) {
         buf.push(0);
     }
 }
 
 /// Truncates `buf` to `new_len` bytes.
-pub fn truncateVec(buf: *Vec<u8>, new_len: usize) {
+pub fn truncateVec(buf: *CpVec<u8>, new_len: usize) {
     while (buf.len > new_len) {
         * = buf.pop();
     }
@@ -121,7 +121,7 @@ pub fn truncateVec(buf: *Vec<u8>, new_len: usize) {
 
 /// Resizes `buf` if `position >= buf.len` and writes `elm` at `position`.
 /// Mirrors `zune_inflate::decoder::resize_and_push`.
-pub fn resizeAndPush(buf: *Vec<u8>, position: usize, elm: u8) {
+pub fn resizeAndPush(buf: *CpVec<u8>, position: usize, elm: u8) {
     if (buf.len <= position) {
         ensureVecLen(buf, buf.len + RESIZE_BY);
     }

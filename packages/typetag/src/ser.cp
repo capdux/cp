@@ -1,7 +1,7 @@
 // typetag/src/ser.cp — ContentSerializer, compound builders, and InternallyTaggedSerializer.
 // Ported 1:1 from crates.io/typetag@0.2.23 (`src/ser.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TypetagError, bytesEq } from "./error.cp";
 import { Content, ContentKind, ContentStore, DeserResult } from "./content.cp";
 import { expectStr } from "./is_serialize_str.cp";
@@ -135,10 +135,10 @@ pub struct ContentSerializer {
 }
 
 pub struct ContentSerializeSeq {
-    elements: Vec<usize> = Vec<usize>.new();
+    elements: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(): ContentSerializeSeq {
-        return ContentSerializeSeq{ elements: Vec<usize>.new() };
+        return ContentSerializeSeq{ elements: CpVec<usize>.new() };
     }
 
     pub fn serializeElement(*_, elem_id: usize) {
@@ -151,10 +151,10 @@ pub struct ContentSerializeSeq {
 }
 
 pub struct ContentSerializeTuple {
-    elements: Vec<usize> = Vec<usize>.new();
+    elements: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(): ContentSerializeTuple {
-        return ContentSerializeTuple{ elements: Vec<usize>.new() };
+        return ContentSerializeTuple{ elements: CpVec<usize>.new() };
     }
 
     pub fn serializeElement(*_, elem_id: usize) {
@@ -168,12 +168,12 @@ pub struct ContentSerializeTuple {
 
 pub struct ContentSerializeTupleStruct {
     name: []const u8 = "";
-    fields: Vec<usize> = Vec<usize>.new();
+    fields: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(name: []const u8): ContentSerializeTupleStruct {
         return ContentSerializeTupleStruct{
             name: name,
-            fields: Vec<usize>.new(),
+            fields: CpVec<usize>.new(),
         };
     }
 
@@ -188,12 +188,12 @@ pub struct ContentSerializeTupleStruct {
 
 pub struct ContentSerializeTupleVariant {
     variant: []const u8 = "";
-    fields: Vec<usize> = Vec<usize>.new();
+    fields: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(variant: []const u8): ContentSerializeTupleVariant {
         return ContentSerializeTupleVariant{
             variant: variant,
-            fields: Vec<usize>.new(),
+            fields: CpVec<usize>.new(),
         };
     }
 
@@ -208,14 +208,14 @@ pub struct ContentSerializeTupleVariant {
 }
 
 pub struct ContentSerializeMap {
-    keys: Vec<usize> = Vec<usize>.new();
-    vals: Vec<usize> = Vec<usize>.new();
+    keys: CpVec<usize> = CpVec<usize>.new();
+    vals: CpVec<usize> = CpVec<usize>.new();
     pending_key: usize? = null;
 
     pub static fn new(): ContentSerializeMap {
         return ContentSerializeMap{
-            keys: Vec<usize>.new(),
-            vals: Vec<usize>.new(),
+            keys: CpVec<usize>.new(),
+            vals: CpVec<usize>.new(),
             pending_key: null,
         };
     }
@@ -246,14 +246,14 @@ pub struct ContentSerializeMap {
 
 pub struct ContentSerializeStruct {
     name: []const u8 = "";
-    keys: Vec<usize> = Vec<usize>.new();
-    vals: Vec<usize> = Vec<usize>.new();
+    keys: CpVec<usize> = CpVec<usize>.new();
+    vals: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(name: []const u8): ContentSerializeStruct {
         return ContentSerializeStruct{
             name: name,
-            keys: Vec<usize>.new(),
-            vals: Vec<usize>.new(),
+            keys: CpVec<usize>.new(),
+            vals: CpVec<usize>.new(),
         };
     }
 
@@ -270,14 +270,14 @@ pub struct ContentSerializeStruct {
 
 pub struct ContentSerializeStructVariant {
     variant: []const u8 = "";
-    keys: Vec<usize> = Vec<usize>.new();
-    vals: Vec<usize> = Vec<usize>.new();
+    keys: CpVec<usize> = CpVec<usize>.new();
+    vals: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(variant: []const u8): ContentSerializeStructVariant {
         return ContentSerializeStructVariant{
             variant: variant,
-            keys: Vec<usize>.new(),
-            vals: Vec<usize>.new(),
+            keys: CpVec<usize>.new(),
+            vals: CpVec<usize>.new(),
         };
     }
 
@@ -298,21 +298,21 @@ pub struct ContentSerializeStructVariant {
 // ============================================================================
 
 pub struct SerializeSeqAsMapValue {
-    map_keys: Vec<usize> = Vec<usize>.new();
-    map_vals: Vec<usize> = Vec<usize>.new();
+    map_keys: CpVec<usize> = CpVec<usize>.new();
+    map_vals: CpVec<usize> = CpVec<usize>.new();
     variant_key_id: usize = 0;
-    elements: Vec<usize> = Vec<usize>.new();
+    elements: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(tag_key_id: usize, tag_val_id: usize, variant_key_id: usize): SerializeSeqAsMapValue {
-        let ks = Vec<usize>.new();
-        let vs = Vec<usize>.new();
+        let ks = CpVec<usize>.new();
+        let vs = CpVec<usize>.new();
         ks.push(tag_key_id);
         vs.push(tag_val_id);
         return SerializeSeqAsMapValue{
             map_keys: ks,
             map_vals: vs,
             variant_key_id: variant_key_id,
-            elements: Vec<usize>.new(),
+            elements: CpVec<usize>.new(),
         };
     }
 
@@ -322,8 +322,8 @@ pub struct SerializeSeqAsMapValue {
 
     pub fn end(store: *ContentStore): DeserResult<usize> {
         const seq_id = store.addSeq(_.elements.asSlice());
-        let ks = Vec<usize>.new();
-        let vs = Vec<usize>.new();
+        let ks = CpVec<usize>.new();
+        let vs = CpVec<usize>.new();
         let i: usize = 0;
         while (i < _.map_keys.len) {
             ks.push(_.map_keys.get(i));
@@ -375,13 +375,13 @@ pub struct SerializeTupleStructAsMapValue {
 pub struct SerializeStructAsMap {
     tag_name: []const u8 = "";
     variant_name: []const u8 = "";
-    keys: Vec<usize> = Vec<usize>.new();
-    vals: Vec<usize> = Vec<usize>.new();
+    keys: CpVec<usize> = CpVec<usize>.new();
+    vals: CpVec<usize> = CpVec<usize>.new();
     skip_next_value: bool = false;
 
     pub static fn new(store: *ContentStore, tag_name: []const u8, variant_name: []const u8): SerializeStructAsMap {
-        let ks = Vec<usize>.new();
-        let vs = Vec<usize>.new();
+        let ks = CpVec<usize>.new();
+        let vs = CpVec<usize>.new();
         ks.push(store.addStr(tag_name));
         vs.push(store.addStr(variant_name));
         return SerializeStructAsMap{
@@ -419,16 +419,16 @@ pub struct SerializeStructVariantAsMapValue {
     tag_key_id: usize = 0;
     tag_val_id: usize = 0;
     variant_key_id: usize = 0;
-    inner_keys: Vec<usize> = Vec<usize>.new();
-    inner_vals: Vec<usize> = Vec<usize>.new();
+    inner_keys: CpVec<usize> = CpVec<usize>.new();
+    inner_vals: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(tag_key_id: usize, tag_val_id: usize, variant_key_id: usize): SerializeStructVariantAsMapValue {
         return SerializeStructVariantAsMapValue{
             tag_key_id: tag_key_id,
             tag_val_id: tag_val_id,
             variant_key_id: variant_key_id,
-            inner_keys: Vec<usize>.new(),
-            inner_vals: Vec<usize>.new(),
+            inner_keys: CpVec<usize>.new(),
+            inner_vals: CpVec<usize>.new(),
         };
     }
 
@@ -439,8 +439,8 @@ pub struct SerializeStructVariantAsMapValue {
 
     pub fn end(store: *ContentStore): DeserResult<usize> {
         const inner_map_id = store.addMap(_.inner_keys.asSlice(), _.inner_vals.asSlice());
-        let ks = Vec<usize>.new();
-        let vs = Vec<usize>.new();
+        let ks = CpVec<usize>.new();
+        let vs = CpVec<usize>.new();
         ks.push(_.tag_key_id);
         vs.push(_.tag_val_id);
         ks.push(_.variant_key_id);
@@ -461,8 +461,8 @@ pub struct InternallyTaggedSerializer {
     }
 
     pub fn serializeUnit(store: *ContentStore): DeserResult<usize> {
-        let ks = Vec<usize>.new();
-        let vs = Vec<usize>.new();
+        let ks = CpVec<usize>.new();
+        let vs = CpVec<usize>.new();
         ks.push(store.addStr(_.tag_name));
         vs.push(store.addStr(_.variant_name));
         return DeserResult<usize>.success(store.addMap(ks.asSlice(), vs.asSlice()));
@@ -504,8 +504,8 @@ pub struct InternallyTaggedSerializer {
                 if (bytesEq(vname, _.tag_name)) {
                     return DeserResult<usize>.fail(TypetagError.custom("enum variant name collides with internal tag field"));
                 }
-                let ks = Vec<usize>.new();
-                let vs = Vec<usize>.new();
+                let ks = CpVec<usize>.new();
+                let vs = CpVec<usize>.new();
                 ks.push(store.addStr(_.tag_name));
                 vs.push(store.addStr(_.variant_name));
                 if (n.has_child) {

@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/component_schema.cp — Component struct/newtype ToSchema generator and $ref collector
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/component.rs & src/component/schema.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { SchemaTypeKind, schemaTypeKindName, KnownFormat, knownFormatName, ParsedTypeTree, GenericWrapperKind, resolveTypeName } from "./schema_type.cp";
@@ -57,13 +57,13 @@ pub struct FieldSpec {
     }
 }
 
-/// Emits the JSON Schema for an arbitrary type expression (handling `Option<T>`, `Vec<T>`, `HashMap<K,V>`,
+/// Emits the JSON Schema for an arbitrary type expression (handling `Option<T>`, `CpVec<T>`, `HashMap<K,V>`,
 /// `Box<T>`, primitives, formats, and `#/components/schemas/Name` `$ref`s), while recording referenced
 /// component schema names into `refs_out`.
 pub fn emitTypeSchemaJson(
     raw_type: string,
     features: SchemaFeatures,
-    refs_out: *Vec<string>,
+    refs_out: *CpVec<string>,
     out: *TextBuf,
 ) {
     let effective_type = raw_type;
@@ -91,7 +91,7 @@ pub fn emitTypeSchemaJson(
         return;
     }
 
-    // Vec<u8> / []u8 -> binary string
+    // CpVec<u8> / []u8 -> binary string
     if (parsed.is_binary_vec) {
         out.pushStr("{");
         let prev = false;
@@ -109,7 +109,7 @@ pub fn emitTypeSchemaJson(
         return;
     }
 
-    // Vec<T> / HashSet<T> -> array schema
+    // CpVec<T> / HashSet<T> -> array schema
     if (parsed.is_array) {
         out.pushStr("{");
         let prev = false;
@@ -189,7 +189,7 @@ pub fn emitTypeSchemaJson(
 }
 
 /// Appends `name` to `refs` if not already present.
-pub fn recordUniqueRef(refs: *Vec<string>, name: string) {
+pub fn recordUniqueRef(refs: *CpVec<string>, name: string) {
     let i: usize = 0;
     while (i < refs.len) {
         if (strEq(refs.data[i], name)) {
@@ -209,7 +209,7 @@ pub struct ComponentSchemaSpec {
     pub serde: SerdeContainer;
     pub features: SchemaFeatures;
     pub xml: XmlAttr;
-    pub fields: Vec<FieldSpec>;
+    pub fields: CpVec<FieldSpec>;
 
     pub static fn namedStruct(name: string): ComponentSchemaSpec {
         return ComponentSchemaSpec {
@@ -220,7 +220,7 @@ pub struct ComponentSchemaSpec {
             serde: SerdeContainer.defaults(),
             features: SchemaFeatures.empty(),
             xml: XmlAttr.empty(),
-            fields: Vec<FieldSpec>.new(),
+            fields: CpVec<FieldSpec>.new(),
         };
     }
 
@@ -233,7 +233,7 @@ pub struct ComponentSchemaSpec {
             serde: SerdeContainer.defaults(),
             features: SchemaFeatures.empty(),
             xml: XmlAttr.empty(),
-            fields: Vec<FieldSpec>.new(),
+            fields: CpVec<FieldSpec>.new(),
         };
         s.fields.push(FieldSpec.new("0", inner_type));
         return s;
@@ -262,7 +262,7 @@ pub struct ComponentSchemaSpec {
 
     /// Emits the complete OpenAPI 3.1 JSON Schema object for this component into `out`,
     /// collecting all nested `$ref` names into `refs_out`.
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         * = diags;
         if (_.style == StructStyle.UnnamedNewtype && _.fields.len == 1) {
             emitTypeSchemaJson(_.fields.data[0].type_name, _.features, refs_out, out);

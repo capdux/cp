@@ -164,6 +164,7 @@ pub struct Parser {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.event.deinit(alloc);
         _.pending_line.deinit(alloc);
+        _.pending_line = std.ArrayList(u8).empty;
         _.mode = LineMode.start();
         _.skip_leading_lf = false;
         _.first_line = true;

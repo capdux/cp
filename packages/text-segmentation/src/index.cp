@@ -71,7 +71,7 @@ pub fn fromCodePoint(alloc: std.mem.Allocator, code_points: []const u32): ([]u8)
 
 /// Map a Unicode scalar code point to its UAX #29 `GraphemeClass` via `unicode-segmentation`.
 pub fn codePointToClass(code_point: u32): GraphemeClass {
-    return switch (grapheme_category(code_point)) {
+    return switch (grapheme_category(code_point).cat) {
         .GC_Any => .Other,
         .GC_Prepend => .Prepend,
         .GC_CR => .CR,

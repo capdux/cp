@@ -120,7 +120,7 @@ pub union(enum) ShaHash {
     }
 
     pub fn clone(): ShaHash {
-        return _.*;
+        return _;
     }
 
     pub fn update(*_, data: []const u8): *ShaHash {

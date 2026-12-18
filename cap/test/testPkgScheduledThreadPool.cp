@@ -108,7 +108,8 @@ test("scheduled-thread-pool: fixed rate, fixed delay, and dynamic rate", () => {
             if (dyn_counter.load(.seq_cst) >= 3 and fixed_counter.load(.seq_cst) >= 2 and delay_counter.load(.seq_cst) >= 2) {
                 break;
             }
-            std.Thread.sleep(5 * std.time.ns_per_ms);
+            const ts: std.c.timespec = .{ .sec = 0, .nsec = 5 * std.time.ns_per_ms };
+            * = std.c.nanosleep(&ts, null);
             spins += 1;
         }
         hr.cancel();

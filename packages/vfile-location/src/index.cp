@@ -22,7 +22,7 @@ pub struct Location {
         return Location {
             allocator: allocator,
             value: doc,
-            indices: .{},
+            indices: .empty,
             cr: 0,
             cr_init: false,
             cr_eof: false,

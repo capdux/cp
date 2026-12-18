@@ -115,7 +115,7 @@ test("terminfo: compiled binary parser and source parser", () => {
 
     const unesc = try unescape(alloc, "\\E[31m^G");
     defer alloc.free(unesc);
-    expect(unesc.len == 7 and unesc[0] == 0x1B and unesc[6] == 0x07).toBe(true);
+    expect(unesc.len == 6 and unesc[0] == 0x1B and unesc[5] == 0x07).toBe(true);
 
     const src_res = (try parseSource(alloc, "# hello comment\n")).?;
     expect(src_res.rest.len == 0).toBe(true);

@@ -525,18 +525,17 @@ export fn Deserializer(comptime R: type) -> type {
                     if (major == 3) {
                         const el = try _.readTextBody(ai);
                         const name = el.asSlice();
-                        inline for (field of en.fields) {
-                            if (std.mem.eql(u8, name, field.name)) {
-                                return @enumFromInt(field.value);
+                        inline for (i of 0..en.field_names.len) {
+                            if (std.mem.eql(u8, name, en.field_names[i])) {
+                                return @enumFromInt(en.field_values[i]);
                             }
                         }
                         return CborError.WrongEnumFormat;
                     }
                     if (major == 0) {
                         const idx = try _.readArg(ai);
-                        inline for (i of 0..en.fields.len) {
-                            const field = en.fields[i];
-                            if (idx == i) return @enumFromInt(field.value);
+                        inline for (i of 0..en.field_names.len) {
+                            if (idx == i) return @enumFromInt(en.field_values[i]);
                         }
                         return CborError.WrongEnumFormat;
                     }
@@ -659,7 +658,7 @@ export fn Deserializer(comptime R: type) -> type {
             const expected_pairs: u64 = if (is_indef) 0 else try _.readArg(ai);
 
             let out: T = undefined;
-            let seen: [st.fields.len]bool = [false] ** st.fields.len;
+            let seen: [st.field_names.len]bool = [false; st.field_names.len];
 
             let pair_idx: u64 = 0;
             while (true) {
@@ -683,20 +682,22 @@ export fn Deserializer(comptime R: type) -> type {
                 if (k_major == 3) {
                     const el = try _.readTextBody(k_ai);
                     const kname = el.asSlice();
-                    inline for (f_idx of 0..st.fields.len) {
-                        const field = st.fields[f_idx];
-                        if (std.mem.eql(u8, kname, field.name)) {
-                            @field(out, field.name) = try _.deserialize(field.type, alloc);
+                    inline for (f_idx of 0..st.field_names.len) {
+                        const fname = st.field_names[f_idx];
+                        const FType = st.field_types[f_idx];
+                        if (std.mem.eql(u8, kname, fname)) {
+                            @field(out, fname) = try _.deserialize(FType, alloc);
                             seen[f_idx] = true;
                             matched = true;
                         }
                     }
                 } else if (k_major == 0) {
                     const kidx = try _.readArg(k_ai);
-                    inline for (f_idx of 0..st.fields.len) {
-                        const field = st.fields[f_idx];
+                    inline for (f_idx of 0..st.field_names.len) {
+                        const fname = st.field_names[f_idx];
+                        const FType = st.field_types[f_idx];
                         if (kidx == f_idx) {
-                            @field(out, field.name) = try _.deserialize(field.type, alloc);
+                            @field(out, fname) = try _.deserialize(FType, alloc);
                             seen[f_idx] = true;
                             matched = true;
                         }
@@ -711,13 +712,14 @@ export fn Deserializer(comptime R: type) -> type {
             }
 
             // Fill defaults or fail on missing required fields
-            inline for (f_idx of 0..st.fields.len) {
-                        const field = st.fields[f_idx];
+            inline for (f_idx of 0..st.field_names.len) {
+                const fname = st.field_names[f_idx];
+                const FType = st.field_types[f_idx];
                 if (!seen[f_idx]) {
-                    if (def_val := field.defaultValue()) {
-                        @field(out, field.name) = def_val;
-                    } else if (@typeInfo(field.type) == .optional) {
-                        @field(out, field.name) = null;
+                    if (def_val := st.field_attrs[f_idx].defaultValue(FType)) {
+                        @field(out, fname) = def_val;
+                    } else if (@typeInfo(FType) == .optional) {
+                        @field(out, fname) = null;
                     } else {
                         return CborError.MissingField;
                     }
@@ -742,19 +744,20 @@ export fn Deserializer(comptime R: type) -> type {
             if (major == 3) {
                 const el = try _.readTextBody(ai);
                 const name = el.asSlice();
-                inline for (field of un.fields) {
-                    if (field.type == void and std.mem.eql(u8, name, field.name)) {
-                        return @unionInit(T, field.name, {});
+                inline for (i of 0..un.field_names.len) {
+                    const fname = un.field_names[i];
+                    if (un.field_types[i] == void and std.mem.eql(u8, name, fname)) {
+                        return @unionInit(T, fname, {});
                     }
                 }
                 return CborError.WrongEnumFormat;
             }
             if (major == 0) {
                 const idx = try _.readArg(ai);
-                inline for (i of 0..un.fields.len) {
-                    const field = un.fields[i];
-                    if (field.type == void and idx == i) {
-                        return @unionInit(T, field.name, {});
+                inline for (i of 0..un.field_names.len) {
+                    const fname = un.field_names[i];
+                    if (un.field_types[i] == void and idx == i) {
+                        return @unionInit(T, fname, {});
                     }
                 }
                 return CborError.WrongEnumFormat;
@@ -767,14 +770,16 @@ export fn Deserializer(comptime R: type) -> type {
                 if ((k_ib >> 5) != 3) return CborError.WrongEnumFormat;
                 const el = try _.readTextBody(k_ib & 0x1f);
                 const name = el.asSlice();
-                inline for (field of un.fields) {
-                    if (std.mem.eql(u8, name, field.name)) {
-                        if (field.type == void) {
+                inline for (i of 0..un.field_names.len) {
+                    const fname = un.field_names[i];
+                    const FType = un.field_types[i];
+                    if (std.mem.eql(u8, name, fname)) {
+                        if (FType == void) {
                             * = try _.deserialize(void, alloc);
-                            return @unionInit(T, field.name, {});
+                            return @unionInit(T, fname, {});
                         }
-                        const payload = try _.deserialize(field.type, alloc);
-                        return @unionInit(T, field.name, payload);
+                        const payload = try _.deserialize(FType, alloc);
+                        return @unionInit(T, fname, payload);
                     }
                 }
                 return CborError.WrongEnumFormat;
@@ -786,15 +791,16 @@ export fn Deserializer(comptime R: type) -> type {
                 const k_ib = try _.read.nextByte();
                 if ((k_ib >> 5) != 0) return CborError.WrongEnumFormat;
                 const idx = try _.readArg(k_ib & 0x1f);
-                inline for (i of 0..un.fields.len) {
-                    const field = un.fields[i];
+                inline for (i of 0..un.field_names.len) {
+                    const fname = un.field_names[i];
+                    const FType = un.field_types[i];
                     if (idx == i) {
-                        if (field.type == void) {
+                        if (FType == void) {
                             * = try _.deserialize(void, alloc);
-                            return @unionInit(T, field.name, {});
+                            return @unionInit(T, fname, {});
                         }
-                        const payload = try _.deserialize(field.type, alloc);
-                        return @unionInit(T, field.name, payload);
+                        const payload = try _.deserialize(FType, alloc);
+                        return @unionInit(T, fname, payload);
                     }
                 }
                 return CborError.WrongEnumFormat;

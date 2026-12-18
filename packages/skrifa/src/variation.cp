@@ -195,7 +195,7 @@ pub struct AxisCollection {
         const axisCount = _.len();
         let loc = try Location.new(allocator, axisCount);
         let dst = loc.coordsMut();
-        _.locationToSlice(settings, &dst);
+        _.locationToSlice(settings, dst);
         return loc;
     }
 
@@ -204,16 +204,16 @@ pub struct AxisCollection {
     pub fn locationToSlice(settings: []const VariationSetting, out: *[]NormalizedCoord) {
         const fvarTable = _.fvarOpt orelse {
             let k: usize = 0;
-            while (k < out.*.len) : (k += 1) {
-                out.*[k] = NormalizedCoord.ZERO;
+            while (k < out.len) : (k += 1) {
+                out[k] = NormalizedCoord.ZERO;
             }
             return;
         };
-        const axisCount = @min(fvarTable.numAxes(), out.*.len);
+        const axisCount = @min(fvarTable.numAxes(), out.len);
         let i: usize = 0;
         while (i < axisCount) : (i += 1) {
             const rec = fvarTable.axis(i) catch {
-                out.*[i] = NormalizedCoord.ZERO;
+                out[i] = NormalizedCoord.ZERO;
                 continue;
             };
             // Find last matching setting for this axis tag (per CSS/OpenType rules)
@@ -226,22 +226,22 @@ pub struct AxisCollection {
                 }
             }
             if (!found) {
-                out.*[i] = NormalizedCoord.ZERO;
+                out[i] = NormalizedCoord.ZERO;
                 continue;
             }
             let norm = rec.normalize(userVal);
             // Apply avar v1 segment map if present
             if (avarTable := _.avarOpt) {
-                const segOpt: SegmentMaps? = avarTable.segmentMap(i) catch null;
+                const segOpt: SegmentMaps? = avarTable.segmentMap(i);
                 if (seg := segOpt) {
-                    norm = seg.applyFixed(norm);
+                    norm = seg.apply(norm);
                 }
             }
-            out.*[i] = norm.toF2Dot14();
+            out[i] = norm.toF2Dot14();
         }
         // Zero any trailing elements beyond axisCount
-        while (i < out.*.len) : (i += 1) {
-            out.*[i] = NormalizedCoord.ZERO;
+        while (i < out.len) : (i += 1) {
+            out[i] = NormalizedCoord.ZERO;
         }
     }
 
@@ -250,30 +250,30 @@ pub struct AxisCollection {
     pub fn normalizeUserCoords(userCoords: []const Fixed, out: *[]NormalizedCoord) {
         const fvarTable = _.fvarOpt orelse {
             let k: usize = 0;
-            while (k < out.*.len) : (k += 1) {
-                out.*[k] = NormalizedCoord.ZERO;
+            while (k < out.len) : (k += 1) {
+                out[k] = NormalizedCoord.ZERO;
             }
             return;
         };
-        const axisCount = @min(fvarTable.numAxes(), out.*.len);
+        const axisCount = @min(fvarTable.numAxes(), out.len);
         let i: usize = 0;
         while (i < axisCount) : (i += 1) {
             const rec = fvarTable.axis(i) catch {
-                out.*[i] = NormalizedCoord.ZERO;
+                out[i] = NormalizedCoord.ZERO;
                 continue;
             };
             const userVal = if (i < userCoords.len) userCoords[i] else rec.defaultValue;
             let norm = rec.normalize(userVal);
             if (avarTable := _.avarOpt) {
-                const segOpt: SegmentMaps? = avarTable.segmentMap(i) catch null;
+                const segOpt: SegmentMaps? = avarTable.segmentMap(i);
                 if (seg := segOpt) {
-                    norm = seg.applyFixed(norm);
+                    norm = seg.apply(norm);
                 }
             }
-            out.*[i] = norm.toF2Dot14();
+            out[i] = norm.toF2Dot14();
         }
-        while (i < out.*.len) : (i += 1) {
-            out.*[i] = NormalizedCoord.ZERO;
+        while (i < out.len) : (i += 1) {
+            out[i] = NormalizedCoord.ZERO;
         }
     }
 }
@@ -329,25 +329,25 @@ pub struct NamedInstance {
 
     /// Computes the normalized coordinates for this named instance into `out`.
     pub fn locationToSlice(out: *[]NormalizedCoord) {
-        const count = @min(_.fvarTable.numAxes(), out.*.len);
+        const count = @min(_.fvarTable.numAxes(), out.len);
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const axisRec = _.fvarTable.axis(i) catch {
-                out.*[i] = NormalizedCoord.ZERO;
+                out[i] = NormalizedCoord.ZERO;
                 continue;
             };
             const userVal = _.record.coordinate(i) orelse axisRec.defaultValue;
             let norm = axisRec.normalize(userVal);
             if (avarTable := _.avarOpt) {
-                const segOpt: SegmentMaps? = avarTable.segmentMap(i) catch null;
+                const segOpt: SegmentMaps? = avarTable.segmentMap(i);
                 if (seg := segOpt) {
-                    norm = seg.applyFixed(norm);
+                    norm = seg.apply(norm);
                 }
             }
-            out.*[i] = norm.toF2Dot14();
+            out[i] = norm.toF2Dot14();
         }
-        while (i < out.*.len) : (i += 1) {
-            out.*[i] = NormalizedCoord.ZERO;
+        while (i < out.len) : (i += 1) {
+            out[i] = NormalizedCoord.ZERO;
         }
     }
 }

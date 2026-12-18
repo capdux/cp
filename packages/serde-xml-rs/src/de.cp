@@ -198,28 +198,30 @@ pub struct Deserializer {
     }
 
     fn deserializeStruct(*_, comptime T: type, alloc: std.mem.Allocator, elem: *const Element): !T {
-        const fields = @typeInfo(T).@"struct".fields;
+        const st = @typeInfo(T).@"struct";
         let result: T = undefined;
-        let seen: [fields.len]bool = undefined;
-        inline for (idx of 0..fields.len) {
-            const f = fields[idx];
+        let seen: [st.field_names.len]bool = undefined;
+        inline for (idx of 0..st.field_names.len) {
+            const fname = st.field_names[idx];
+            const FType = st.field_types[idx];
             seen[idx] = false;
-            if (def_ptr := f.default_value_ptr) {
-                const aligned: *const f.type = unsafe { @ptrCast(@alignCast(def_ptr)) };
-                @field(result, f.name) = aligned.*;
+            if (def_ptr := st.field_attrs[idx].default_value_ptr) {
+                const aligned: *const FType = unsafe { @ptrCast(@alignCast(def_ptr)) };
+                @field(result, fname) = aligned.*;
                 seen[idx] = true;
-            } else if (@typeInfo(f.type) == .optional) {
-                @field(result, f.name) = null;
+            } else if (@typeInfo(FType) == .optional) {
+                @field(result, fname) = null;
                 seen[idx] = true;
             }
         }
 
         // 1. Populate fields matching attributes on the start element
         for (attr of elem.attributes.items) {
-            inline for (idx of 0..fields.len) {
-                const f = fields[idx];
-                if (attr.matchesName(f.name)) {
-                    @field(result, f.name) = try parseFieldFromAttr(f.type, alloc, attr.value);
+            inline for (idx of 0..st.field_names.len) {
+                const fname = st.field_names[idx];
+                const FType = st.field_types[idx];
+                if (attr.matchesName(fname)) {
+                    @field(result, fname) = try parseFieldFromAttr(FType, alloc, attr.value);
                     seen[idx] = true;
                 }
             }
@@ -242,11 +244,12 @@ pub struct Deserializer {
                     let cs = child_start;
                     defer cs.deinit(alloc);
                     let matched = false;
-                    inline for (idx of 0..fields.len) {
-                        const f = fields[idx];
-                        if (!matched && std.mem.eql(u8, cs.name, f.name)) {
+                    inline for (idx of 0..st.field_names.len) {
+                        const fname = st.field_names[idx];
+                        const FType = st.field_types[idx];
+                        if (!matched && std.mem.eql(u8, cs.name, fname)) {
                             matched = true;
-                            @field(result, f.name) = try _.deserializeFromElement(f.type, alloc, &cs);
+                            @field(result, fname) = try _.deserializeFromElement(FType, alloc, &cs);
                             seen[idx] = true;
                         }
                     }
@@ -259,11 +262,12 @@ pub struct Deserializer {
 
         // 3. Assign accumulated text to `text` or `value` field if present and not yet populated
         if (text_accum.items.len > 0) {
-            inline for (idx of 0..fields.len) {
-                const f = fields[idx];
-                if (std.mem.eql(u8, f.name, "text") || std.mem.eql(u8, f.name, TEXT) || std.mem.eql(u8, f.name, CONTENT)) {
-                    if (!seen[idx] || std.mem.eql(u8, f.name, "text") || std.mem.eql(u8, f.name, TEXT)) {
-                        @field(result, f.name) = try parseFieldFromAttr(f.type, alloc, text_accum.items);
+            inline for (idx of 0..st.field_names.len) {
+                const fname = st.field_names[idx];
+                const FType = st.field_types[idx];
+                if (std.mem.eql(u8, fname, "text") || std.mem.eql(u8, fname, TEXT) || std.mem.eql(u8, fname, CONTENT)) {
+                    if (!seen[idx] || std.mem.eql(u8, fname, "text") || std.mem.eql(u8, fname, TEXT)) {
+                        @field(result, fname) = try parseFieldFromAttr(FType, alloc, text_accum.items);
                         seen[idx] = true;
                     }
                 }
@@ -271,7 +275,7 @@ pub struct Deserializer {
         }
 
         // 4. Verify all required fields were populated
-        inline for (idx of 0..fields.len) {
+        inline for (idx of 0..st.field_names.len) {
             if (!seen[idx]) {
                 return error.Unexpected;
             }

@@ -1,14 +1,14 @@
 // packages/utoipa-gen/src/text_buf.cp — Text/JSON codegen buffer, case converters, and doc-comment parser
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/doc_comment.rs & string/token utilities)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Growable byte buffer for OpenAPI JSON emission, Rust/CP codegen, and string transforms.
 pub struct TextBuf {
-    pub bytes: Vec<u8>;
+    pub bytes: CpVec<u8>;
 
     pub static fn new(): TextBuf {
-        return TextBuf { bytes: Vec<u8>.new() };
+        return TextBuf { bytes: CpVec<u8>.new() };
     }
 
     pub fn deinit(*_) {
@@ -61,7 +61,7 @@ pub struct TextBuf {
             _.bytes.push(48);
             return;
         }
-        let digits = Vec<u8>.new();
+        let digits = CpVec<u8>.new();
         defer digits.deinit();
         let v = n;
         while (v > 0) {
@@ -285,8 +285,8 @@ pub fn toAsciiUpper(b: u8): u8 {
 }
 
 /// Splits a string by a top-level delimiter byte, respecting `()`, `[]`, `{}`, `<>`, and `"..."`.
-pub fn splitTopLevel(input: string, delim: u8): Vec<string> {
-    let parts = Vec<string>.new();
+pub fn splitTopLevel(input: string, delim: u8): CpVec<string> {
+    let parts = CpVec<string>.new();
     let start: usize = 0;
     let i: usize = 0;
     let paren: usize = 0;
@@ -515,10 +515,10 @@ pub fn convertToPascalCase(input: string, out: *TextBuf) {
 /// Doc comment attribute container matching `utoipa-gen/src/doc_comment.rs::CommentAttributes`.
 /// Extracts summary (first paragraph) and full description from `///` doc lines.
 pub struct CommentAttributes {
-    pub lines: Vec<string>;
+    pub lines: CpVec<string>;
 
     pub static fn new(): CommentAttributes {
-        return CommentAttributes { lines: Vec<string>.new() };
+        return CommentAttributes { lines: CpVec<string>.new() };
     }
 
     pub fn deinit(*_) {

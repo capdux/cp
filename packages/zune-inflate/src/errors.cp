@@ -1,7 +1,7 @@
 // Errors possible when decoding deflate/zlib/gzip streams.
 // 1:1 port of `zune-inflate/src/errors.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 /// Categorized status code for decompression failures.
 /// Mirrors Rust `zune_inflate::errors::DecodeErrorStatus`.
@@ -129,10 +129,10 @@ pub struct InflateDecodeErrors {
     /// Reason why decompression failed.
     pub status: DecodeErrorStatus;
     /// Decoded bytes recovered up until the decompression error.
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
 
     /// Create a new decode error wrapper preserving partially decoded `data`.
-    pub static fn init(status: DecodeErrorStatus, data: Vec<u8>): InflateDecodeErrors {
+    pub static fn init(status: DecodeErrorStatus, data: CpVec<u8>): InflateDecodeErrors {
         return InflateDecodeErrors {
             status: status,
             data: data,
@@ -143,7 +143,7 @@ pub struct InflateDecodeErrors {
     pub static fn newWithError(status: DecodeErrorStatus): InflateDecodeErrors {
         return InflateDecodeErrors {
             status: status,
-            data: Vec.new(),
+            data: CpVec<u8>.new(),
         };
     }
 
@@ -155,16 +155,16 @@ pub struct InflateDecodeErrors {
 
 /// Result container returned by `DeflateDecoder.decodeDeflate`, `decodeZlib`, and `decodeGzip`.
 ///
-/// Holds either the decompressed `Vec<u8>` on success (`ok == true`), or
+/// Holds either the decompressed `CpVec<u8>` on success (`ok == true`), or
 /// `err_info` (`InflateDecodeErrors` containing both `status` and any partial `data`)
 /// on failure (`ok == false`).
 pub struct InflateResult {
     pub ok: bool;
-    pub data: Vec<u8>;
+    pub data: CpVec<u8>;
     pub status: DecodeErrorStatus;
 
     /// Constructs a successful `InflateResult`.
-    pub static fn fromOk(data: Vec<u8>): InflateResult {
+    pub static fn fromOk(data: CpVec<u8>): InflateResult {
         return InflateResult {
             ok: true,
             data: data,
@@ -173,7 +173,7 @@ pub struct InflateResult {
     }
 
     /// Constructs a failed `InflateResult` carrying partial decoded bytes.
-    pub static fn fromErr(status: DecodeErrorStatus, partial: Vec<u8>): InflateResult {
+    pub static fn fromErr(status: DecodeErrorStatus, partial: CpVec<u8>): InflateResult {
         return InflateResult {
             ok: false,
             data: partial,
@@ -185,7 +185,7 @@ pub struct InflateResult {
     pub static fn fromErrEmpty(status: DecodeErrorStatus): InflateResult {
         return InflateResult {
             ok: false,
-            data: Vec.new(),
+            data: CpVec<u8>.new(),
             status: status,
         };
     }

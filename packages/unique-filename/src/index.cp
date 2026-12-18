@@ -4,5 +4,5 @@ import { uniqueSlugBuf } from "../../unique-slug/src/index.cp";
 pub fn uniqueFilename(allocator: std.mem.Allocator, filepath: []const u8, prefix: ([]const u8)?, uniq: ([]const u8)?): ![]u8 {
     const slug = uniqueSlugBuf(uniq);
     const sep = if (prefix != null && prefix.?.len > 0) "-" else "";
-    return std.fmt.allocPrint(allocator, "{s}/{s}{s}{s}", .{ std.mem.trimRight(u8, filepath, "/"), prefix ?? "", sep, &slug });
+    return std.fmt.allocPrint(allocator, "{s}/{s}{s}{s}", .{ std.mem.trimEnd(u8, filepath, "/"), prefix ?? "", sep, &slug });
 }

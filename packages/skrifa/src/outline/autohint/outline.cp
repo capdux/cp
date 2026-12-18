@@ -38,17 +38,17 @@ pub enum Direction: i8 {
 
     /// Returns true if this direction is horizontal (`.left` or `.right`).
     pub fn isHorizontal(): bool {
-        return _.* == .left or _.* == .right;
+        return _ == .left or _ == .right;
     }
 
     /// Returns true if this direction is vertical (`.up` or `.down`).
     pub fn isVertical(): bool {
-        return _.* == .up or _.* == .down;
+        return _ == .up or _ == .down;
     }
 
     /// Returns the opposite cardinal direction.
     pub fn opposite(): Direction {
-        return switch (_.*) {
+        return switch (_) {
             .right => .left,
             .left => .right,
             .up => .down,
@@ -59,7 +59,7 @@ pub enum Direction: i8 {
 
     /// Returns true if `other` is the exact opposite of this direction.
     pub fn isOpposite(other: Direction): bool {
-        return _.* != .none and _.* == other.opposite();
+        return _ != .none and _ == other.opposite();
     }
 }
 

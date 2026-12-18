@@ -58,21 +58,21 @@ test("uncased: UncasedStr equality, case preservation, slicing, and startsWith",
 
     // startsWith / endsWith
     const moo = UncasedStr.init("MoOO");
-    expect(moo.startsWith("moo")).toBe(true);
-    expect(moo.startsWith("MOO")).toBe(true);
-    expect(moo.startsWith("MOOO")).toBe(true);
-    expect(moo.startsWith("boo")).toBe(false);
-    expect(moo.startsWith("moooo")).toBe(false);
-    expect(moo.endsWith("ooo")).toBe(true);
-    expect(moo.endsWith("OOO")).toBe(true);
-    expect(moo.endsWith("moo")).toBe(false);
+    expect(UncasedStr.startsWith(moo, "moo")).toBe(true);
+    expect(UncasedStr.startsWith(moo, "MOO")).toBe(true);
+    expect(UncasedStr.startsWith(moo, "MOOO")).toBe(true);
+    expect(UncasedStr.startsWith(moo, "boo")).toBe(false);
+    expect(UncasedStr.startsWith(moo, "moooo")).toBe(false);
+    expect(UncasedStr.endsWith(moo, "ooo")).toBe(true);
+    expect(UncasedStr.endsWith(moo, "OOO")).toBe(true);
+    expect(UncasedStr.endsWith(moo, "moo")).toBe(false);
 
     // Non-ASCII preserved verbatim
     const bee = UncasedStr.init("Bèe");
-    expect(bee.startsWith("Be")).toBe(false);
-    expect(bee.startsWith("Bè")).toBe(true);
-    expect(bee.startsWith("bèe")).toBe(true);
-    expect(bee.startsWith("BèE")).toBe(true);
+    expect(UncasedStr.startsWith(bee, "Be")).toBe(false);
+    expect(UncasedStr.startsWith(bee, "Bè")).toBe(true);
+    expect(UncasedStr.startsWith(bee, "bèe")).toBe(true);
+    expect(UncasedStr.startsWith(bee, "BèE")).toBe(true);
 });
 
 test("uncased: UncasedStr ordering and hashing", () => {
@@ -94,8 +94,8 @@ test("uncased: UncasedStr ordering and hashing", () => {
 
     let h1 = Fnv1aHasher.init();
     let h2 = Fnv1aHasher.init();
-    a.hashWith(h1);
-    a2.hashWith(h2);
+    a.hashWith(&h1);
+    a2.hashWith(&h2);
     expect(h1.finish() == h2.finish()).toBe(true);
 });
 

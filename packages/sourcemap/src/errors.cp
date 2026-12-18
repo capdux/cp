@@ -73,11 +73,12 @@ pub struct DebugId {
         return out;
     }
 
-    pub fn slice(): []const u8 {
+    pub fn slice(*_): []const u8 {
         return _.raw[0..36];
     }
 
     pub fn eql(other: DebugId): bool {
-        return std.mem.eql(u8, &_.raw, &other.raw);
+        const a = _.raw;
+        return std.mem.eql(u8, &a, &other.raw);
     }
 }

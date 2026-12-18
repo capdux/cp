@@ -20,7 +20,7 @@ pub struct FormatInputPathObject {
 }
 
 pub fn toUnix(alloc: std.mem.Allocator, p: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     if (p.len == 0) return out.toOwnedSlice(alloc);
     try out.append(alloc, if (p[0] == '\\') '/' else p[0]);
@@ -46,7 +46,7 @@ pub fn normalize(alloc: std.mem.Allocator, p: []const u8) -> ![]u8 {
 
 pub fn join(alloc: std.mem.Allocator, segments: []const []const u8) -> ![]u8 {
     if (segments.len == 0) return alloc.dupe(u8, ".");
-    let joined: std.ArrayListUnmanaged(u8) = .{}; defer joined.deinit(alloc);
+    let joined: std.ArrayListUnmanaged(u8) = .empty; defer joined.deinit(alloc);
     for (seg of segments) {
         if (seg.len == 0) continue;
         if (joined.items.len > 0) try joined.append(alloc, '/');
@@ -137,7 +137,7 @@ fn restorePrefix(alloc: std.mem.Allocator, orig: []const u8, result: []u8) -> ![
         return std.fmt.allocPrint(alloc, "./{s}", .{result});
     } else if (std.mem.startsWith(u8, orig, "//") and !std.mem.startsWith(u8, result, "//")) {
         defer alloc.free(result);
-        return std.fmt.allocPrint(alloc, if (std.mem.startsWith(u8, orig, "//./")) "//.{s}" else "/{s}", .{result});
+        if (std.mem.startsWith(u8, orig, "//./")) return std.fmt.allocPrint(alloc, "//.{s}", .{result}); return std.fmt.allocPrint(alloc, "/{s}", .{result});
     }
     return result;
 }
@@ -188,7 +188,7 @@ pub fn changeExt(alloc: std.mem.Allocator, filename: []const u8, ext: []const u8
     const trimmed = try trimExt(alloc, filename, ignore_exts, max_size);
     if (ext.len == 0) return trimmed;
     defer alloc.free(trimmed);
-    return std.fmt.allocPrint(alloc, if (ext[0] == '.') "{s}{s}" else "{s}.{s}", .{ trimmed, ext });
+    if (ext[0] == '.') return std.fmt.allocPrint(alloc, "{s}{s}", .{ trimmed, ext }); return std.fmt.allocPrint(alloc, "{s}.{s}", .{ trimmed, ext });
 }
 
 pub fn defaultExt(alloc: std.mem.Allocator, filename: []const u8, ext: []const u8, ignore_exts: ([]const []const u8)?, max_size: usize?) -> ![]u8 {

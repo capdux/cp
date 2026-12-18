@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/http_status_mime.cp — RFC 9110 HTTP status code & MIME media type registry
 // Ported from crates.io/utoipa-gen@6.0.1 (src/path/status.rs & src/path/media_type.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, strEq, strStartsWith } from "./text_buf.cp";
 
 /// HTTP status code class (1xx..5xx).

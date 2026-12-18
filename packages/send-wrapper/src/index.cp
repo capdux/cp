@@ -205,7 +205,7 @@ pub struct SendWrapper<T> {
     }
 
     /// Non-panicking drop that returns `SendWrapperError.WrongThreadDrop` on mismatch.
-    pub fn tryDeinit(*_): !SendWrapperError {
+    pub fn tryDeinit(*_): void ! SendWrapperError {
         if (_.taken) {
             return;
         }

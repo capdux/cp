@@ -15,7 +15,7 @@ const std = @import("std");
 /// - `start`: Inclusive start offset in `data`.
 /// - `end`: Exclusive end offset in `data`.
 /// - `is_safe_data`: `true` if `data` comes from the caller's chunk buffer rather than internal lookbehind.
-pub type MatchCallback = *const fn (*anyopaque?, bool, []const u8?, usize, usize, bool) void;
+pub type MatchCallback = *const fn ((*anyopaque)?, bool, ([]const u8)?, usize, usize, bool) void;
 
 /// Byte-wise equality comparison between `buf1[pos1 .. pos1 + num]` and `buf2[pos2 .. pos2 + num]`.
 /// Mirrors `memcmp(buf1, pos1, buf2, pos2, num)` in upstream `lib/sbmh.js`.

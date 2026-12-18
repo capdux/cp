@@ -4,7 +4,7 @@
 const std = @import("std");
 import { JSON, JsonValue, JsonTag } from "cap:json";
 
-pub enum BigArrayError {
+pub error BigArrayError {
     ExpectedArray,
     InvalidLength,
     InvalidElement,
@@ -191,7 +191,7 @@ pub fn BigArray(comptime N: usize, comptime T: type): type {
         }
 
         pub static fn serializeJson(allocator: std.mem.Allocator, arr: *const [N]T): []u8! {
-            let out: std.ArrayList(u8) = .{};
+            let out: std.ArrayList(u8) = .empty;
             errdefer out.deinit(allocator);
             try writeJsonTo(allocator, arr, &out);
             return out.toOwnedSlice(allocator);

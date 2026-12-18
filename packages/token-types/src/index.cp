@@ -6,16 +6,16 @@ pub const TokenError = error{
 };
 pub const UINT8 = struct {
     pub const len: usize = 1;
-    pub fn get(array: []const u8, offset: usize): u8 { return array[offset]; }
-    pub fn put(array: []u8, offset: usize, value: u8): usize {
+    pub static fn get(array: []const u8, offset: usize): u8 { return array[offset]; }
+    pub static fn put(array: []u8, offset: usize, value: u8): usize {
         array[offset] = value;
         return offset + 1;
     }
 };
 pub const UINT16_LE = struct {
     pub const len: usize = 2;
-    pub fn get(array: []const u8, offset: usize): u16 { return @as(u16, array[offset]) | (@as(u16, array[offset + 1]) << 8); }
-    pub fn put(array: []u8, offset: usize, value: u16): usize {
+    pub static fn get(array: []const u8, offset: usize): u16 { return @as(u16, array[offset]) | (@as(u16, array[offset + 1]) << 8); }
+    pub static fn put(array: []u8, offset: usize, value: u16): usize {
         array[offset] = @intCast(value & 0xFF);
         array[offset + 1] = @intCast((value >> 8) & 0xFF);
         return offset + 2;
@@ -23,8 +23,8 @@ pub const UINT16_LE = struct {
 };
 pub const UINT16_BE = struct {
     pub const len: usize = 2;
-    pub fn get(array: []const u8, offset: usize): u16 { return (@as(u16, array[offset]) << 8) | @as(u16, array[offset + 1]); }
-    pub fn put(array: []u8, offset: usize, value: u16): usize {
+    pub static fn get(array: []const u8, offset: usize): u16 { return (@as(u16, array[offset]) << 8) | @as(u16, array[offset + 1]); }
+    pub static fn put(array: []u8, offset: usize, value: u16): usize {
         array[offset] = @intCast((value >> 8) & 0xFF);
         array[offset + 1] = @intCast(value & 0xFF);
         return offset + 2;
@@ -32,12 +32,12 @@ pub const UINT16_BE = struct {
 };
 pub const UINT24_LE = struct {
     pub const len: usize = 3;
-    pub fn get(array: []const u8, offset: usize): u32 {
+    pub static fn get(array: []const u8, offset: usize): u32 {
         return @as(u32, array[offset]) |
             (@as(u32, array[offset + 1]) << 8) |
             (@as(u32, array[offset + 2]) << 16);
     }
-    pub fn put(array: []u8, offset: usize, value: u32): usize {
+    pub static fn put(array: []u8, offset: usize, value: u32): usize {
         array[offset] = @intCast(value & 0xFF);
         array[offset + 1] = @intCast((value >> 8) & 0xFF);
         array[offset + 2] = @intCast((value >> 16) & 0xFF);
@@ -46,12 +46,12 @@ pub const UINT24_LE = struct {
 };
 pub const UINT24_BE = struct {
     pub const len: usize = 3;
-    pub fn get(array: []const u8, offset: usize): u32 {
+    pub static fn get(array: []const u8, offset: usize): u32 {
         return (@as(u32, array[offset]) << 16) |
             (@as(u32, array[offset + 1]) << 8) |
             @as(u32, array[offset + 2]);
     }
-    pub fn put(array: []u8, offset: usize, value: u32): usize {
+    pub static fn put(array: []u8, offset: usize, value: u32): usize {
         array[offset] = @intCast((value >> 16) & 0xFF);
         array[offset + 1] = @intCast((value >> 8) & 0xFF);
         array[offset + 2] = @intCast(value & 0xFF);
@@ -60,13 +60,13 @@ pub const UINT24_BE = struct {
 };
 pub const UINT32_LE = struct {
     pub const len: usize = 4;
-    pub fn get(array: []const u8, offset: usize): u32 {
+    pub static fn get(array: []const u8, offset: usize): u32 {
         return @as(u32, array[offset]) |
             (@as(u32, array[offset + 1]) << 8) |
             (@as(u32, array[offset + 2]) << 16) |
             (@as(u32, array[offset + 3]) << 24);
     }
-    pub fn put(array: []u8, offset: usize, value: u32): usize {
+    pub static fn put(array: []u8, offset: usize, value: u32): usize {
         array[offset] = @intCast(value & 0xFF);
         array[offset + 1] = @intCast((value >> 8) & 0xFF);
         array[offset + 2] = @intCast((value >> 16) & 0xFF);
@@ -76,13 +76,13 @@ pub const UINT32_LE = struct {
 };
 pub const UINT32_BE = struct {
     pub const len: usize = 4;
-    pub fn get(array: []const u8, offset: usize): u32 {
+    pub static fn get(array: []const u8, offset: usize): u32 {
         return (@as(u32, array[offset]) << 24) |
             (@as(u32, array[offset + 1]) << 16) |
             (@as(u32, array[offset + 2]) << 8) |
             @as(u32, array[offset + 3]);
     }
-    pub fn put(array: []u8, offset: usize, value: u32): usize {
+    pub static fn put(array: []u8, offset: usize, value: u32): usize {
         array[offset] = @intCast((value >> 24) & 0xFF);
         array[offset + 1] = @intCast((value >> 16) & 0xFF);
         array[offset + 2] = @intCast((value >> 8) & 0xFF);
@@ -92,13 +92,13 @@ pub const UINT32_BE = struct {
 };
 pub const UINT64_LE = struct {
     pub const len: usize = 8;
-    pub fn get(array: []const u8, offset: usize): u64 {
+    pub static fn get(array: []const u8, offset: usize): u64 {
         let out: u64 = 0;
         let i: usize = 0;
         while (i < 8) : (i += 1) { out |= @as(u64, array[offset + i]) << @intCast(i * 8); }
         return out;
     }
-    pub fn put(array: []u8, offset: usize, value: u64): usize {
+    pub static fn put(array: []u8, offset: usize, value: u64): usize {
         let i: usize = 0;
         while (i < 8) : (i += 1) { array[offset + i] = @intCast((value >> @intCast(i * 8)) & 0xFF); }
         return offset + 8;
@@ -106,13 +106,13 @@ pub const UINT64_LE = struct {
 };
 pub const UINT64_BE = struct {
     pub const len: usize = 8;
-    pub fn get(array: []const u8, offset: usize): u64 {
+    pub static fn get(array: []const u8, offset: usize): u64 {
         let out: u64 = 0;
         let i: usize = 0;
         while (i < 8) : (i += 1) { out = (out << 8) | @as(u64, array[offset + i]); }
         return out;
     }
-    pub fn put(array: []u8, offset: usize, value: u64): usize {
+    pub static fn put(array: []u8, offset: usize, value: u64): usize {
         let i: usize = 0;
         while (i < 8) : (i += 1) { array[offset + i] = @intCast((value >> @intCast((7 - i) * 8)) & 0xFF); }
         return offset + 8;
@@ -120,72 +120,72 @@ pub const UINT64_BE = struct {
 };
 pub const INT8 = struct {
     pub const len: usize = 1;
-    pub fn get(array: []const u8, offset: usize): i8 { return @bitCast(array[offset]); }
-    pub fn put(array: []u8, offset: usize, value: i8): usize {
+    pub static fn get(array: []const u8, offset: usize): i8 { return @bitCast(array[offset]); }
+    pub static fn put(array: []u8, offset: usize, value: i8): usize {
         array[offset] = @bitCast(value);
         return offset + 1;
     }
 };
 pub const INT16_BE = struct {
     pub const len: usize = 2;
-    pub fn get(array: []const u8, offset: usize): i16 { return @bitCast(UINT16_BE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: i16): usize { return UINT16_BE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): i16 { return @bitCast(UINT16_BE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: i16): usize { return UINT16_BE.put(array, offset, @bitCast(value)); }
 };
 pub const INT16_LE = struct {
     pub const len: usize = 2;
-    pub fn get(array: []const u8, offset: usize): i16 { return @bitCast(UINT16_LE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: i16): usize { return UINT16_LE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): i16 { return @bitCast(UINT16_LE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: i16): usize { return UINT16_LE.put(array, offset, @bitCast(value)); }
 };
 pub const INT24_LE = struct {
     pub const len: usize = 3;
-    pub fn get(array: []const u8, offset: usize): i32 {
+    pub static fn get(array: []const u8, offset: usize): i32 {
         const unsigned: i32 = @intCast(UINT24_LE.get(array, offset));
         return if (unsigned > 0x7FFFFF) unsigned - 0x1000000 else unsigned;
     }
-    pub fn put(array: []u8, offset: usize, value: i32): usize {
+    pub static fn put(array: []u8, offset: usize, value: i32): usize {
         const raw: u32 = @bitCast(value);
         return UINT24_LE.put(array, offset, raw & 0xFFFFFF);
     }
 };
 pub const INT24_BE = struct {
     pub const len: usize = 3;
-    pub fn get(array: []const u8, offset: usize): i32 {
+    pub static fn get(array: []const u8, offset: usize): i32 {
         const unsigned: i32 = @intCast(UINT24_BE.get(array, offset));
         return if (unsigned > 0x7FFFFF) unsigned - 0x1000000 else unsigned;
     }
-    pub fn put(array: []u8, offset: usize, value: i32): usize {
+    pub static fn put(array: []u8, offset: usize, value: i32): usize {
         const raw: u32 = @bitCast(value);
         return UINT24_BE.put(array, offset, raw & 0xFFFFFF);
     }
 };
 pub const INT32_BE = struct {
     pub const len: usize = 4;
-    pub fn get(array: []const u8, offset: usize): i32 { return @bitCast(UINT32_BE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: i32): usize { return UINT32_BE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): i32 { return @bitCast(UINT32_BE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: i32): usize { return UINT32_BE.put(array, offset, @bitCast(value)); }
 };
 pub const INT32_LE = struct {
     pub const len: usize = 4;
-    pub fn get(array: []const u8, offset: usize): i32 { return @bitCast(UINT32_LE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: i32): usize { return UINT32_LE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): i32 { return @bitCast(UINT32_LE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: i32): usize { return UINT32_LE.put(array, offset, @bitCast(value)); }
 };
 pub const INT64_LE = struct {
     pub const len: usize = 8;
-    pub fn get(array: []const u8, offset: usize): i64 { return @bitCast(UINT64_LE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: i64): usize { return UINT64_LE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): i64 { return @bitCast(UINT64_LE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: i64): usize { return UINT64_LE.put(array, offset, @bitCast(value)); }
 };
 pub const INT64_BE = struct {
     pub const len: usize = 8;
-    pub fn get(array: []const u8, offset: usize): i64 { return @bitCast(UINT64_BE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: i64): usize { return UINT64_BE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): i64 { return @bitCast(UINT64_BE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: i64): usize { return UINT64_BE.put(array, offset, @bitCast(value)); }
 };
 pub const Float16_BE = struct {
     pub const len: usize = 2;
-    pub fn get(array: []const u8, offset: usize): f32 {
+    pub static fn get(array: []const u8, offset: usize): f32 {
         const bits: u16 = UINT16_BE.get(array, offset);
         const half: f16 = @bitCast(bits);
         return @floatCast(half);
     }
-    pub fn put(array: []u8, offset: usize, value: f32): usize {
+    pub static fn put(array: []u8, offset: usize, value: f32): usize {
         const half: f16 = @floatCast(value);
         const bits: u16 = @bitCast(half);
         return UINT16_BE.put(array, offset, bits);
@@ -193,12 +193,12 @@ pub const Float16_BE = struct {
 };
 pub const Float16_LE = struct {
     pub const len: usize = 2;
-    pub fn get(array: []const u8, offset: usize): f32 {
+    pub static fn get(array: []const u8, offset: usize): f32 {
         const bits: u16 = UINT16_LE.get(array, offset);
         const half: f16 = @bitCast(bits);
         return @floatCast(half);
     }
-    pub fn put(array: []u8, offset: usize, value: f32): usize {
+    pub static fn put(array: []u8, offset: usize, value: f32): usize {
         const half: f16 = @floatCast(value);
         const bits: u16 = @bitCast(half);
         return UINT16_LE.put(array, offset, bits);
@@ -206,23 +206,23 @@ pub const Float16_LE = struct {
 };
 pub const Float32_BE = struct {
     pub const len: usize = 4;
-    pub fn get(array: []const u8, offset: usize): f32 { return @bitCast(UINT32_BE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: f32): usize { return UINT32_BE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): f32 { return @bitCast(UINT32_BE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: f32): usize { return UINT32_BE.put(array, offset, @bitCast(value)); }
 };
 pub const Float32_LE = struct {
     pub const len: usize = 4;
-    pub fn get(array: []const u8, offset: usize): f32 { return @bitCast(UINT32_LE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: f32): usize { return UINT32_LE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): f32 { return @bitCast(UINT32_LE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: f32): usize { return UINT32_LE.put(array, offset, @bitCast(value)); }
 };
 pub const Float64_BE = struct {
     pub const len: usize = 8;
-    pub fn get(array: []const u8, offset: usize): f64 { return @bitCast(UINT64_BE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: f64): usize { return UINT64_BE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): f64 { return @bitCast(UINT64_BE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: f64): usize { return UINT64_BE.put(array, offset, @bitCast(value)); }
 };
 pub const Float64_LE = struct {
     pub const len: usize = 8;
-    pub fn get(array: []const u8, offset: usize): f64 { return @bitCast(UINT64_LE.get(array, offset)); }
-    pub fn put(array: []u8, offset: usize, value: f64): usize { return UINT64_LE.put(array, offset, @bitCast(value)); }
+    pub static fn get(array: []const u8, offset: usize): f64 { return @bitCast(UINT64_LE.get(array, offset)); }
+    pub static fn put(array: []u8, offset: usize, value: f64): usize { return UINT64_LE.put(array, offset, @bitCast(value)); }
 };
 fn decodeFloat80(sign_exp: u16, significand: u64): f64 {
     const sign: bool = (sign_exp & 0x8000) != 0;
@@ -252,12 +252,12 @@ fn encodeFloat80(value: f64): struct { sign_exp: u16, significand: u64 } {
 }
 pub const Float80_BE = struct {
     pub const len: usize = 10;
-    pub fn get(array: []const u8, offset: usize): f64 {
+    pub static fn get(array: []const u8, offset: usize): f64 {
         const sign_exp = UINT16_BE.get(array, offset);
         const sig = UINT64_BE.get(array, offset + 2);
         return decodeFloat80(sign_exp, sig);
     }
-    pub fn put(array: []u8, offset: usize, value: f64): usize {
+    pub static fn put(array: []u8, offset: usize, value: f64): usize {
         const enc = encodeFloat80(value);
         * = UINT16_BE.put(array, offset, enc.sign_exp);
         * = UINT64_BE.put(array, offset + 2, enc.significand);
@@ -266,12 +266,12 @@ pub const Float80_BE = struct {
 };
 pub const Float80_LE = struct {
     pub const len: usize = 10;
-    pub fn get(array: []const u8, offset: usize): f64 {
+    pub static fn get(array: []const u8, offset: usize): f64 {
         const sig = UINT64_LE.get(array, offset);
         const sign_exp = UINT16_LE.get(array, offset + 8);
         return decodeFloat80(sign_exp, sig);
     }
-    pub fn put(array: []u8, offset: usize, value: f64): usize {
+    pub static fn put(array: []u8, offset: usize, value: f64): usize {
         const enc = encodeFloat80(value);
         * = UINT64_LE.put(array, offset, enc.significand);
         * = UINT16_LE.put(array, offset + 8, enc.sign_exp);

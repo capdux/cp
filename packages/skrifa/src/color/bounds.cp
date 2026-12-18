@@ -43,7 +43,7 @@ pub struct BoundsEvaluator {
             .clipStack = std.mem.zeroes([MAX_BOUNDS_STACK]BoundingBoxF32?),
             .clipDepth = 0,
             .hasBounds = false,
-            .unionBox = BoundingBoxF32.ZERO,
+            .unionBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
         };
         ev.transformStack[0] = Transform.IDENTITY;
         return ev;

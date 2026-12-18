@@ -1,7 +1,7 @@
 // Source: npm/spdx-correct@4.0.0 (jslicense/spdx-correct.js, Apache-2.0) | Upstream LOC: 386 -> CP LOC: 411 (106.5%)
 const std = @import("std");
 import { isValidSpdxExpression } from "../../spdx-expression-parse/src/index.cp";
-import { strEq, isSpace, isDigit, isAlpha, toUpper } from "cap:ascii";
+import { strEq, isSpace, isDigit, isAlpha } from "cap:ascii";
 
 pub const SpdxCorrectError = error { InvalidArgument, OutOfMemory };
 
@@ -104,7 +104,7 @@ fn trimSlice(s: []const u8): []const u8 {
 fn eqlIgnoreCase(a: []const u8, b: []const u8): bool {
     if (a.len != b.len) return false;
     for (i of 0..a.len) {
-        if (toUpper(a[i]) != toUpper(b[i])) return false;
+        if (std.ascii.toUpper(a[i]) != std.ascii.toUpper(b[i])) return false;
     }
     return true;
 }
@@ -225,7 +225,7 @@ fn transformAttribution(alloc: std.mem.Allocator, s: []const u8, wrap_cc: bool):
 fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! {
     if (idx == 0) {
         let out = try alloc.dupe(u8, arg);
-        for (i of 0..out.len) out[i] = toUpper(out[i]);
+        for (i of 0..out.len) out[i] = std.ascii.toUpper(out[i]);
         return out;
     } else if (idx == 1) {
         return alloc.dupe(u8, trimSlice(arg));
@@ -252,7 +252,7 @@ fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! 
         return replaceVersionPrefix(alloc, arg, true);
     } else if (idx == 10) {
         let out = try alloc.dupe(u8, arg);
-        if (out.len > 0) out[0] = toUpper(out[0]);
+        if (out.len > 0) out[0] = std.ascii.toUpper(out[0]);
         return out;
     } else if (idx == 11) {
         return replaceFirst(alloc, arg, "/", "-");
@@ -316,7 +316,7 @@ fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! 
 
 fn validTransformation(alloc: std.mem.Allocator, identifier: []const u8): (([]u8)?)! {
     for (i of 0..27) {
-        const raw = try applyTransform(alloc, i, identifier);
+        const raw = try applyTransform(alloc, @as(usize, @intCast(i)), identifier);
         defer alloc.free(raw);
         const trimmed = trimSlice(raw);
         if (!strEq(trimmed, identifier) && valid(trimmed)) {
@@ -329,7 +329,7 @@ fn validTransformation(alloc: std.mem.Allocator, identifier: []const u8): (([]u8
 fn validLastResort(alloc: std.mem.Allocator, identifier: []const u8): (([]u8)?)! {
     let upper = try alloc.dupe(u8, identifier);
     defer alloc.free(upper);
-    for (i of 0..upper.len) upper[i] = toUpper(upper[i]);
+    for (i of 0..upper.len) upper[i] = std.ascii.toUpper(upper[i]);
     for (i of 0..LAST_RESORTS.len) {
         if (std.mem.indexOf(u8, upper, LAST_RESORTS[i].pattern) != null) {
             return try alloc.dupe(u8, LAST_RESORTS[i].replacement);

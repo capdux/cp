@@ -59,7 +59,7 @@ test("transpose: in-place coprime 3x2 and non-coprime 6x4", () => {
     let buf2: [24]usize = undefined;
     let expected2: [24]usize = undefined;
     for (i of 0..24) {
-        buf2[i] = i;
+        buf2[i] = @as(usize, @intCast(i));
     }
     transpose(usize, &buf2, &expected2, 6, 4);
 

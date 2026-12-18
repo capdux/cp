@@ -263,7 +263,7 @@ fn compareSrcCoord(tok: RawToken, src_id: u32, src_line: u32, src_col: u32): std
 const ReverseSortCtx = struct {
     tokens: []const RawToken,
 
-    pub fn lessThan(ctx: ReverseSortCtx, a_idx: usize, b_idx: usize): bool {
+    pub static fn lessThan(ctx: ReverseSortCtx, a_idx: usize, b_idx: usize): bool {
         const a = ctx.tokens[a_idx];
         const b = ctx.tokens[b_idx];
         const ord = compareSrcCoord(a, b.src_id, b.src_line, b.src_col);

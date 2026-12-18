@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/schema_graph.cp — Component schema dependency graph, cycle detector, and topological sort
 // Supports ToSchema::schemas() transitive collection and recursive schema detection
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 
 /// Directed dependency edge `from_idx -> to_idx` in a `SchemaGraph`.
@@ -23,13 +23,13 @@ pub struct SchemaGraphNode {
 /// Directed graph of component schema `$ref` dependencies supporting transitive closure,
 /// cycle detection, and Kahn's topological sort.
 pub struct SchemaGraph {
-    pub nodes: Vec<SchemaGraphNode>;
-    pub edges: Vec<SchemaEdge>;
+    pub nodes: CpVec<SchemaGraphNode>;
+    pub edges: CpVec<SchemaEdge>;
 
     pub static fn new(): SchemaGraph {
         return SchemaGraph {
-            nodes: Vec<SchemaGraphNode>.new(),
-            edges: Vec<SchemaEdge>.new(),
+            nodes: CpVec<SchemaGraphNode>.new(),
+            edges: CpVec<SchemaEdge>.new(),
         };
     }
 
@@ -77,16 +77,16 @@ pub struct SchemaGraph {
     }
 
     /// Collects all schemas transitively reachable from `root_name` (BFS).
-    pub fn collectTransitiveDeps(root_name: string): Vec<string> {
-        let result = Vec<string>.new();
+    pub fn collectTransitiveDeps(root_name: string): CpVec<string> {
+        let result = CpVec<string>.new();
         let root_opt = _.findNode(root_name);
         if (root_idx := root_opt) {
-            let visited = Vec<bool>.new();
+            let visited = CpVec<bool>.new();
             defer visited.deinit();
             let i: usize = 0;
             while (i < _.nodes.len) { visited.push(false); i += 1; }
 
-            let queue = Vec<usize>.new();
+            let queue = CpVec<usize>.new();
             defer queue.deinit();
             visited.data[root_idx] = true;
             queue.push(root_idx);
@@ -115,12 +115,12 @@ pub struct SchemaGraph {
     pub fn hasCycle(): bool {
         let n = _.nodes.len;
         if (n == 0) { return false; }
-        let indeg = Vec<usize>.new();
+        let indeg = CpVec<usize>.new();
         defer indeg.deinit();
         let i: usize = 0;
         while (i < n) { indeg.push(_.nodes.data[i].in_degree); i += 1; }
 
-        let queue = Vec<usize>.new();
+        let queue = CpVec<usize>.new();
         defer queue.deinit();
         i = 0;
         while (i < n) {

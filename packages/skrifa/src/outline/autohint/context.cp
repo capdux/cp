@@ -143,7 +143,7 @@ pub struct AutohintContext {
         // Run GSUB feature shaper if enabled
         const shaper = Shaper.new(font, shaperMode);
         if (shaper.hasGsub()) {
-            try shaper.assignFeatureStyles(allocator, baseScripts, &styleClasses.items);
+            try shaper.assignFeatureStyles(allocator, baseScripts, styleClasses.items);
         }
 
         return AutohintContext {

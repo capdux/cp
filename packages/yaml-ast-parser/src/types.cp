@@ -282,7 +282,7 @@ fn parse4Digits(s: []const u8, off: usize): i32? {
     if (off + 4 > s.len) return null;
     let val: i32 = 0;
     for (k of 0..4) {
-        const c = s[off + k];
+        const c = s[off + @as(usize, @intCast(k))];
         if (!isDigit(c)) return null;
         val = val * 10 + i32(c - '0');
     }

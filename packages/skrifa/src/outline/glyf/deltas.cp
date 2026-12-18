@@ -31,7 +31,7 @@ pub fn applySimpleGlyphDeltas(
     points: *[]PointI32,
     contourEnds: []const u16,
 ): void! {
-    const n = points.*.len;
+    const n = points.len;
     if (coords.len == 0 or n == 0) return;
     const gvdOpt = gvar.glyphVariationData(gid) catch return DrawError.InvalidVariation;
     const gvd = gvdOpt orelse return;
@@ -53,14 +53,14 @@ pub fn applySimpleGlyphDeltas(
 
     const emptyArr = std.mem.zeroes([0]Fixed);
     const emptyScalars: []const Fixed = emptyArr[0..0];
-    gvd.computeSimpleDeltas(coords, emptyScalars, points.*, contourEnds, &deltas, &iupScratch, &touched) catch {
+    gvd.computeSimpleDeltas(coords, emptyScalars, points, contourEnds, deltas, iupScratch, touched) catch {
         return DrawError.InvalidVariation;
     };
 
     let k: usize = 0;
     while (k < n) : (k += 1) {
-        points.*[k].x +%= deltas[k].x;
-        points.*[k].y +%= deltas[k].y;
+        points[k].x +%= deltas[k].x;
+        points[k].y +%= deltas[k].y;
     }
 }
 
@@ -79,10 +79,10 @@ pub fn computeCompositeGlyphDeltas(
 ): void! {
     * = allocator;
     let i: usize = 0;
-    while (i < outDeltas.*.len) : (i += 1) {
-        outDeltas.*[i] = PointI32.ZERO;
+    while (i < outDeltas.len) : (i += 1) {
+        outDeltas[i] = PointI32.ZERO;
     }
-    if (coords.len == 0 or outDeltas.*.len == 0) return;
+    if (coords.len == 0 or outDeltas.len == 0) return;
 
     const gvdOpt = gvar.glyphVariationData(gid) catch return DrawError.InvalidVariation;
     const gvd = gvdOpt orelse return;
@@ -90,9 +90,7 @@ pub fn computeCompositeGlyphDeltas(
 
     const emptyArr = std.mem.zeroes([0]Fixed);
     const emptyScalars: []const Fixed = emptyArr[0..0];
-    gvd.computeCompositeDeltas(coords, emptyScalars, outDeltas) catch {
-        return DrawError.InvalidVariation;
-    };
+    gvd.computeCompositeDeltas(coords, emptyScalars, outDeltas);
 }
 
 // ============================================================================

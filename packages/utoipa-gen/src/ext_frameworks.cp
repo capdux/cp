@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/ext_frameworks.cp — Web framework route extractors (Axum, Actix-Web, Rocket) & auto_types
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/ext.rs, src/ext/{axum,actix,rocket,auto_types}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, strEq, strStartsWith } from "./text_buf.cp";
 import { ParameterIn } from "./into_params.cp";
 import { HttpMethod, parseHttpMethod } from "./path_operation.cp";
@@ -98,7 +98,7 @@ pub fn normalizeAxumPath(axum_path: string, out: *TextBuf) {
 
 /// Normalizes Rocket route syntax (`"/users/<id>?<page>&<limit>"`) into OpenAPI path template
 /// (`"/users/{id}"`) and collects query parameter names into `query_params_out`.
-pub fn normalizeRocketPath(rocket_path: string, path_out: *TextBuf, query_params_out: *Vec<string>) {
+pub fn normalizeRocketPath(rocket_path: string, path_out: *TextBuf, query_params_out: *CpVec<string>) {
     path_out.clear();
     let q_pos: usize = rocket_path.len;
     let i: usize = 0;
@@ -181,7 +181,7 @@ pub fn classifyHandlerArg(framework: FrameworkKind, arg_name: string, raw_type: 
         return ExtractedArg.new(arg_name, inner, ExtractorArgKind.MultipartBody, true);
     }
     if (strEq(base, "Bytes")) {
-        return ExtractedArg.new(arg_name, "Vec<u8>", ExtractorArgKind.BytesBody, true);
+        return ExtractedArg.new(arg_name, "CpVec<u8>", ExtractorArgKind.BytesBody, true);
     }
     if (strEq(base, "State") || strEq(base, "Data") || strEq(base, "Extension") || strEq(base, "HttpRequest")) {
         return ExtractedArg.new(arg_name, inner, ExtractorArgKind.IgnoredState, false);

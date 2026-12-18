@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/openapi_webhooks_callbacks.cp — OpenAPI 3.1 Webhooks, Callbacks, Runtime Expressions, and Multi-Method PathItems
 // Ported from crates.io/utoipa-gen@6.0.1 OpenAPI 3.1 path/callback/webhook specifications
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, strEq, strStartsWith } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { HttpMethod, httpMethodName, OperationSpec } from "./path_operation.cp";
@@ -77,16 +77,16 @@ pub struct PathItemSpec {
     pub path_template: string;
     pub summary: string;
     pub description: string;
-    pub operations: Vec<OperationSpec>;
-    pub shared_parameters: Vec<ParameterSpec>;
+    pub operations: CpVec<OperationSpec>;
+    pub shared_parameters: CpVec<ParameterSpec>;
 
     pub static fn new(path_template: string): PathItemSpec {
         return PathItemSpec {
             path_template: path_template,
             summary: "",
             description: "",
-            operations: Vec<OperationSpec>.new(),
-            shared_parameters: Vec<ParameterSpec>.new(),
+            operations: CpVec<OperationSpec>.new(),
+            shared_parameters: CpVec<ParameterSpec>.new(),
         };
     }
 
@@ -116,7 +116,7 @@ pub struct PathItemSpec {
         return false;
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         out.pushStr("{");
         let prev = false;
         if (_.summary.len > 0) { out.pushJsonKvStr("summary", _.summary, prev); prev = true; }
@@ -162,7 +162,7 @@ pub struct WebhookSpec {
         _.item.deinit();
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         _.item.emitJson(refs_out, out, diags);
     }
 }
@@ -185,7 +185,7 @@ pub struct CallbackSpec {
         _.item.deinit();
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         out.pushStr("{");
         out.pushJsonString(_.url_expression);
         out.pushStr(": ");

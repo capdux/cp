@@ -218,7 +218,7 @@ pub fn parseTheme(alloc: std.mem.Allocator, content: []const u8): !([]u8)? {
 
 /// Read an `index.theme` file from disk and return its `Inherits` value.
 pub fn themeInherits(alloc: std.mem.Allocator, file_path: []const u8): ([]u8)? {
-    const path_z = alloc.dupeZ(u8, file_path) catch return null;
+    const path_z = alloc.dupeSentinel(u8, file_path, 0) catch return null;
     defer alloc.free(path_z);
 
     const fd = std.c.open(path_z, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));

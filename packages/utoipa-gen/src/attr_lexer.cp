@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/attr_lexer.cp — Rust/CP attribute & item lexer and parser for utoipa-gen macros
 // Ported from crates.io/utoipa-gen@6.0.1 (src/lib.rs, src/parse_utils.rs, src/component.rs, src/path.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     TextBuf,
     trimAscii,
@@ -248,9 +248,9 @@ pub struct AttrLexer {
         };
     }
 
-    /// Tokenizes the entire input into a `Vec<Token>`.
-    pub fn tokenizeAll(*_): Vec<Token> {
-        let toks = Vec<Token>.new();
+    /// Tokenizes the entire input into a `CpVec<Token>`.
+    pub fn tokenizeAll(*_): CpVec<Token> {
+        let toks = CpVec<Token>.new();
         while (true) {
             let tok = _.nextToken();
             toks.push(tok);
@@ -273,8 +273,8 @@ pub struct ParsedAttribute {
 }
 
 /// Extracts all `#[name(...)]` outer attributes from a token stream starting at `idx.*`.
-pub fn parseLeadingAttributes(src: string, toks: []const Token, idx: *usize): Vec<ParsedAttribute> {
-    let attrs = Vec<ParsedAttribute>.new();
+pub fn parseLeadingAttributes(src: string, toks: []const Token, idx: *usize): CpVec<ParsedAttribute> {
+    let attrs = CpVec<ParsedAttribute>.new();
     while (idx.* < toks.len && toks[idx.*].kind == TokenKind.Hash) {
         idx.* += 1;
         if (idx.* < toks.len && toks[idx.*].kind == TokenKind.LBracket) {
@@ -330,7 +330,7 @@ pub fn parseStructToSchema(src: string, diags: *DiagnosticBag): ComponentSchemaS
     defer toks.deinit();
 
     let idx: usize = 0;
-    let container_attrs = parseLeadingAttributes(src, toks.data[0..toks.len], idx.*);
+    let container_attrs = parseLeadingAttributes(src, toks.data[0..toks.len], &idx);
     defer container_attrs.deinit();
 
     // Skip visibility (`pub`, `pub(crate)`)
@@ -407,7 +407,7 @@ pub fn parseStructToSchema(src: string, diags: *DiagnosticBag): ComponentSchemaS
     if (idx < toks.len && toks.data[idx].kind == TokenKind.LBrace) {
         idx += 1;
         while (idx < toks.len && toks.data[idx].kind != TokenKind.RBrace && toks.data[idx].kind != TokenKind.Eof) {
-            let field_attrs = parseLeadingAttributes(src, toks.data[0..toks.len], idx.*);
+            let field_attrs = parseLeadingAttributes(src, toks.data[0..toks.len], &idx);
             defer field_attrs.deinit();
 
             if (idx < toks.len && toks.data[idx].kind == TokenKind.RBrace) {
@@ -469,7 +469,7 @@ pub fn parseEnumToSchema(src: string, diags: *DiagnosticBag): EnumSchemaSpec? {
     defer toks.deinit();
 
     let idx: usize = 0;
-    let container_attrs = parseLeadingAttributes(src, toks.data[0..toks.len], idx.*);
+    let container_attrs = parseLeadingAttributes(src, toks.data[0..toks.len], &idx);
     defer container_attrs.deinit();
 
     if (idx < toks.len && strEq(toks.data[idx].text, "pub")) { idx += 1; }
@@ -491,7 +491,7 @@ pub fn parseEnumToSchema(src: string, diags: *DiagnosticBag): EnumSchemaSpec? {
     if (idx < toks.len && toks.data[idx].kind == TokenKind.LBrace) {
         idx += 1;
         while (idx < toks.len && toks.data[idx].kind != TokenKind.RBrace && toks.data[idx].kind != TokenKind.Eof) {
-            let vattrs = parseLeadingAttributes(src, toks.data[0..toks.len], idx.*);
+            let vattrs = parseLeadingAttributes(src, toks.data[0..toks.len], &idx);
             defer vattrs.deinit();
             if (idx < toks.len && toks.data[idx].kind == TokenKind.RBrace) { break; }
             if (idx >= toks.len || toks.data[idx].kind != TokenKind.Ident) { idx += 1; continue; }

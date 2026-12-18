@@ -42,7 +42,7 @@ pub struct BoxedAny {
         let slot = try allocator.create(T);
         slot.* = value;
         const Helper = struct {
-            fn destroy(alloc: std.mem.Allocator, raw: *anyopaque) {
+            static fn destroy(alloc: std.mem.Allocator, raw: *anyopaque) {
                 const typed: *T = unsafe { @ptrCast(@alignCast(raw)) };
                 alloc.destroy(typed);
             }

@@ -11,6 +11,7 @@ fn pack(action: VTParseAction, state: VTParseState): u16 {
 
 /// Applies `func` across all 256 possible `u8` byte values at compile time.
 fn buildTable(comptime func: fn (u8) u16): [256]u16 {
+    @setEvalBranchQuota(100000);
     let arr: [256]u16 = undefined;
     for (i of 0..256) {
         arr[i] = func(@as(u8, @intCast(i)));

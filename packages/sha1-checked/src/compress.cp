@@ -574,10 +574,10 @@ fn xorStates(a: *const [5]u32, b: *const [5]u32): u32 {
 pub fn compressPlainBlock(state: *[5]u32, block: *const [BLOCK_SIZE]u8) {
     let w: [80]u32 = undefined;
     for (i of 0..16) {
-        w[i] = std.mem.readInt(u32, block[i * 4 ..][0..4], .big);
+        w[i] = std.mem.readInt(u32, block[@as(usize, @intCast(i * 4))..][0..4], .big);
     }
     for (i of 16..80) {
-        w[i] = mix(&w, i);
+        w[i] = mix(&w, @as(usize, @intCast(i)));
     }
     compressionW(state, &w);
 }
@@ -591,7 +591,7 @@ pub fn compress(state: *[5]u32, ctx: *DetectionState, blocks: []const [BLOCK_SIZ
         ctx.ihv1 = state.*;
 
         for (i of 0..16) {
-            block_u32[i] = std.mem.readInt(u32, block[i * 4 ..][0..4], .big);
+            block_u32[i] = std.mem.readInt(u32, block[@as(usize, @intCast(i * 4))..][0..4], .big);
         }
 
         compressionStates(state, &block_u32, &ctx.m1, &ctx.state_58, &ctx.state_65);

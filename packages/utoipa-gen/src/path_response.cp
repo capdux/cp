@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/path_response.cp — HTTP status codes, Response, Header, Link, and IntoResponses
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/path/{response,response/header,response/link,response/derive,status}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, parseUsize } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { SchemaFeatures } from "./features_validation.cp";
@@ -72,7 +72,7 @@ pub struct HeaderSpec {
         };
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         if (_.name.len == 0) {
             diags.pushError(UtoipaErrorCode.InvalidHeaderName, "header name cannot be empty");
         }
@@ -103,7 +103,7 @@ pub struct LinkSpec {
     pub operation_id: string;
     pub description: string;
     pub request_body_expr: string;
-    pub parameters: Vec<LinkParameter>;
+    pub parameters: CpVec<LinkParameter>;
 
     pub static fn toOperationId(name: string, operation_id: string, description: string): LinkSpec {
         return LinkSpec {
@@ -112,7 +112,7 @@ pub struct LinkSpec {
             operation_id: operation_id,
             description: description,
             request_body_expr: "",
-            parameters: Vec<LinkParameter>.new(),
+            parameters: CpVec<LinkParameter>.new(),
         };
     }
 
@@ -156,18 +156,18 @@ pub struct ResponseSpec {
     pub status: string;
     pub description: string;
     pub response_ref: string;
-    pub contents: Vec<MediaTypeSpec>;
-    pub headers: Vec<HeaderSpec>;
-    pub links: Vec<LinkSpec>;
+    pub contents: CpVec<MediaTypeSpec>;
+    pub headers: CpVec<HeaderSpec>;
+    pub links: CpVec<LinkSpec>;
 
     pub static fn new(status: string, description: string): ResponseSpec {
         return ResponseSpec {
             status: status,
             description: description,
             response_ref: "",
-            contents: Vec<MediaTypeSpec>.new(),
-            headers: Vec<HeaderSpec>.new(),
-            links: Vec<LinkSpec>.new(),
+            contents: CpVec<MediaTypeSpec>.new(),
+            headers: CpVec<HeaderSpec>.new(),
+            links: CpVec<LinkSpec>.new(),
         };
     }
 
@@ -205,7 +205,7 @@ pub struct ResponseSpec {
         _.links.push(link);
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         if (_.response_ref.len > 0) {
             out.pushStr("{\"$ref\": \"#/components/responses/");
             out.pushStr(_.response_ref);
@@ -256,10 +256,10 @@ pub struct ResponseSpec {
 
 /// Collection of status-code keyed OpenAPI responses (`IntoResponses`).
 pub struct ResponsesMap {
-    pub items: Vec<ResponseSpec>;
+    pub items: CpVec<ResponseSpec>;
 
     pub static fn new(): ResponsesMap {
-        return ResponsesMap { items: Vec<ResponseSpec>.new() };
+        return ResponsesMap { items: CpVec<ResponseSpec>.new() };
     }
 
     pub fn deinit(*_) {
@@ -296,7 +296,7 @@ pub struct ResponsesMap {
         }
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         out.pushStr("{");
         let i: usize = 0;
         while (i < _.items.len) {

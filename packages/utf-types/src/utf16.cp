@@ -343,7 +343,7 @@ pub enum BmpOrSurrogate {
 
     /// Return `true` if this is a `Bmp` code unit.
     pub fn isBmp(): bool {
-        return match (_.*) {
+        return match (_) {
             BmpOrSurrogate.Bmp(_) => true,
             BmpOrSurrogate.Surrogate(_) => false,
         };
@@ -362,7 +362,7 @@ pub enum Utf16CodeUnitSequence {
 
     /// Number of UTF-16 code units (`1` or `2`).
     pub fn codeUnitLen(): usize {
-        return match (_.*) {
+        return match (_) {
             Utf16CodeUnitSequence.Bmp(_) => 1,
             Utf16CodeUnitSequence.SurrogatePair(_) => 2,
         };
@@ -370,7 +370,7 @@ pub enum Utf16CodeUnitSequence {
 
     /// Decode to Unicode scalar value (`u21`).
     pub fn toChar(): u21 {
-        return match (_.*) {
+        return match (_) {
             Utf16CodeUnitSequence.Bmp(b) => b.toChar(),
             Utf16CodeUnitSequence.SurrogatePair(p) => p.toChar(),
         };
@@ -378,7 +378,7 @@ pub enum Utf16CodeUnitSequence {
 
     /// Write code units into `out` (length >= 2) and return the written slice.
     pub fn writeUnits(out: *[2]u16): []const u16 {
-        return match (_.*) {
+        return match (_) {
             Utf16CodeUnitSequence.Bmp(b) => {
                 out[0] = b.toU16();
                 return out[0..1];

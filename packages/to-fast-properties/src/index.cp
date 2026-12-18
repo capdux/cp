@@ -24,7 +24,7 @@ pub fn toFastProperties(comptime T: type, value: T): T {
     return value;
 }
 
-pub fn toFastMap(comptime V: type, map: *std.StringArrayHashMap(V), allocator: std.mem.Allocator): !void {
+pub fn toFastMap(comptime V: type, map: *std.array_hash_map.String(V), allocator: std.mem.Allocator): !void {
     if (map.count() > 0) {
         try map.ensureTotalCapacity(allocator, map.count());
         map.reIndex(allocator) catch {};

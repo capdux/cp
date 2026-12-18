@@ -308,6 +308,10 @@ pub fn CharDataTable(comptime V: type): type {
             };
         }
 
+        pub static fn fromRange(entries: []const R): Self {
+            return Self.range(entries);
+        }
+
         /// Number of raw entries in the underlying table.
         pub fn len(): usize {
             if (_.kind == TableKind.Direct) {
@@ -401,7 +405,7 @@ pub fn CharDataTable(comptime V: type): type {
 
         /// Iterate over the entries in this table. Yields `RangeEntry(V)` pairs `(CharRange, V)`.
         pub fn iter(): CharDataTableIter(V) {
-            return CharDataTableIter(V).init(_.*);
+            return CharDataTableIter(V).init(_);
         }
     };
 }

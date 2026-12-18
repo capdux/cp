@@ -55,12 +55,12 @@ pub struct MappingIndex {
         let bestIdx: usize? = null;
         let isSym = false;
         if (best := cmapTable.bestSubtable()) {
-            bestIdx = best.recordIndex;
-            isSym = best.isSymbol;
+            bestIdx = @as(usize, best.index);
+            isSym = (best.record.platformId == 3 && best.record.encodingId == 0);
         }
         let uvsIdx: usize? = null;
         if (uvs := cmapTable.uvsSubtable()) {
-            uvsIdx = uvs.recordIndex;
+            uvsIdx = @as(usize, uvs.index);
         }
         return MappingIndex {
             .bestSubtableIndex = bestIdx,
@@ -81,7 +81,7 @@ pub struct MappingIndex {
 
     /// Instantiates a `Charmap` using this precomputed index.
     pub fn charmap(font: FontRef): Charmap {
-        return Charmap.fromMappingIndex(font, _.*);
+        return Charmap.fromMappingIndex(font, _);
     }
 }
 
@@ -119,18 +119,14 @@ pub struct Charmap {
         };
         let subOpt: CmapSubtable? = null;
         if (bIdx := index.bestSubtableIndex) {
-            if (rec := cmapTable.encodingRecord(bIdx)) {
-                subOpt = cmapTable.subtable(rec) catch null;
-            }
+            subOpt = cmapTable.subtable(@as(u16, @intCast(bIdx))) catch null;
         }
         let uvsOpt: Cmap14? = null;
         if (uIdx := index.uvsSubtableIndex) {
-            if (rec := cmapTable.encodingRecord(uIdx)) {
-                const sub = cmapTable.subtable(rec) catch null;
-                if (s := sub) {
-                    if (s.format() == .Format14) {
-                        uvsOpt = s.format14;
-                    }
+            const sub = cmapTable.subtable(@as(u16, @intCast(uIdx))) catch null;
+            if (s := sub) {
+                if (s.format() == .Format14) {
+                    uvsOpt = s.asFormat14();
                 }
             }
         }

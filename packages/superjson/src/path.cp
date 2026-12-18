@@ -21,7 +21,7 @@ pub fn escapeKey(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
     if (!needs_escape) {
         return try alloc.dupe(u8, key);
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (c of key) {
         if (c == '\\' or c == '.') {
@@ -34,7 +34,7 @@ pub fn escapeKey(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
 
 /// Join path segments with `.` after escaping each segment.
 pub fn stringifyPath(alloc: std.mem.Allocator, path: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..path.len) {
         if (i > 0) try out.append(alloc, '.');
@@ -47,7 +47,7 @@ pub fn stringifyPath(alloc: std.mem.Allocator, path: []const []const u8): ![]u8 
 
 /// Fast path for splitting dot-separated paths containing no backslashes.
 fn splitOnDots(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
-    let result: std.ArrayListUnmanaged([]u8) = .{};
+    let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (s of result.items) alloc.free(s);
         result.deinit(alloc);
@@ -69,12 +69,12 @@ pub fn parsePath(alloc: std.mem.Allocator, input: []const u8, legacy_paths: bool
     if (std.mem.indexOfScalar(u8, input, '\\') == null) {
         return splitOnDots(alloc, input);
     }
-    let result: std.ArrayListUnmanaged([]u8) = .{};
+    let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (s of result.items) alloc.free(s);
         result.deinit(alloc);
     }
-    let seg: std.ArrayListUnmanaged(u8) = .{};
+    let seg: std.ArrayListUnmanaged(u8) = .empty;
     defer seg.deinit(alloc);
 
     let i: usize = 0;

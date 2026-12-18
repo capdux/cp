@@ -141,11 +141,11 @@ pub struct Canvas {
         const maxY = @min(dstH, _.height);
         const maxX = @min(dstW, _.width);
         for (y of 0..maxY) {
-            const sy = (y * src.naturalHeight) / dstH;
+            const sy = (@as(usize, @intCast(y)) * src.naturalHeight) / dstH;
             for (x of 0..maxX) {
-                const sx = (x * src.naturalWidth) / dstW;
+                const sx = (@as(usize, @intCast(x)) * src.naturalWidth) / dstW;
                 const si = (sy * src.naturalWidth + sx) * 4;
-                const di = (y * _.width + x) * 4;
+                const di = (@as(usize, @intCast(y)) * _.width + @as(usize, @intCast(x))) * 4;
                 if (si + 3 < src.data.len and di + 3 < _.data.len) {
                     _.data[di] = src.data[si];
                     _.data[di + 1] = src.data[si + 1];
@@ -173,8 +173,8 @@ pub struct Canvas {
         const copyH = @min(imgData.height, if (topY < _.height) _.height - topY else 0);
         const copyW = @min(imgData.width, if (topX < _.width) _.width - topX else 0);
         for (y of 0..copyH) {
-            const srcStart = (y * imgData.width) * 4;
-            const dstStart = ((topY + y) * _.width + topX) * 4;
+            const srcStart = (@as(usize, @intCast(y)) * imgData.width) * 4;
+            const dstStart = ((topY + @as(usize, @intCast(y))) * _.width + topX) * 4;
             const rowBytes = copyW * 4;
             @memcpy(_.data[dstStart .. dstStart + rowBytes], imgData.data[srcStart .. srcStart + rowBytes]);
         }
@@ -352,10 +352,9 @@ pub fn processImageDataRGBA(
             const paInitial = (aSum * mulSum) >> shgSum;
             pixels[yi + 3] = clampU8Int(paInitial);
             if (paInitial != 0) {
-                const aScale: f64 = 255.0 / @as(f64, @floatFromInt(paInitial));
-                pixels[yi] = clampU8Float(@as(f64, @floatFromInt((rSum * mulSum) >> shgSum)) * aScale);
-                pixels[yi + 1] = clampU8Float(@as(f64, @floatFromInt((gSum * mulSum) >> shgSum)) * aScale);
-                pixels[yi + 2] = clampU8Float(@as(f64, @floatFromInt((bSum * mulSum) >> shgSum)) * aScale);
+                pixels[yi] = clampU8Int((rSum * mulSum) >> shgSum);
+                pixels[yi + 1] = clampU8Int((gSum * mulSum) >> shgSum);
+                pixels[yi + 2] = clampU8Int((bSum * mulSum) >> shgSum);
             } else {
                 pixels[yi] = 0;
                 pixels[yi + 1] = 0;
@@ -482,10 +481,9 @@ pub fn processImageDataRGBA(
             const paVal = (aSum * mulSum) >> shgSum;
             pixels[p + 3] = clampU8Int(paVal);
             if (paVal > 0) {
-                const aScale: f64 = 255.0 / @as(f64, @floatFromInt(paVal));
-                pixels[p] = clampU8Float(@as(f64, @floatFromInt((rSum * mulSum) >> shgSum)) * aScale);
-                pixels[p + 1] = clampU8Float(@as(f64, @floatFromInt((gSum * mulSum) >> shgSum)) * aScale);
-                pixels[p + 2] = clampU8Float(@as(f64, @floatFromInt((bSum * mulSum) >> shgSum)) * aScale);
+                pixels[p] = clampU8Int((rSum * mulSum) >> shgSum);
+                pixels[p + 1] = clampU8Int((gSum * mulSum) >> shgSum);
+                pixels[p + 2] = clampU8Int((bSum * mulSum) >> shgSum);
             } else {
                 pixels[p] = 0;
                 pixels[p + 1] = 0;

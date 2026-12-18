@@ -10,7 +10,7 @@ import {
     stat,
     fstat,
 } from "cap:sys";
-import { isDirectory } from "cap:fs";
+import { exists, isDirectory } from "cap:fs";
 
 pub const TouchError = error{
     OpenFailed,
@@ -124,7 +124,7 @@ fn applyUtimesFd(fd: FD, atime_ms: i64, mtime_ms: i64): TouchError!void {
         msToTimespec(atime_ms),
         msToTimespec(mtime_ms),
     ];
-    const rc = std.os.linux.utimensat(fd.raw(), null, &times, 0);
+    const rc = std.os.linux.utimensat(fd.raw, null, &times, 0);
     if ((rc as isize) < 0) return err.UtimesFailed;
 }
 
@@ -155,16 +155,16 @@ fn runTouch(resolved: ResolvedTouchOptions): TouchError!void {
 
     if (active_fd == null) {
         const p = resolved.path ?? return err.OpenFailed;
-        if (isDirectory(p)) {
+        if (exists(p) && isDirectory(p)) {
             active_fd = null;
             should_close = false;
         } else {
             const opened = openMaybe(p, resolved.oflags, 0o666);
             if (opened.isOk()) {
-                active_fd = opened.unwrap();
+                active_fd = opened.unwrap() catch return TouchError.OpenFailed;
                 should_close = true;
             } else {
-                const sys_err = opened.getErr();
+                const sys_err = opened.err.?;
                 // ENOENT == 2 on Linux
                 if (sys_err.errno == 2 && resolved.nocreate) {
                     return;

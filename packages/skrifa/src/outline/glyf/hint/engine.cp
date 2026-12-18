@@ -145,10 +145,10 @@ pub struct HintEngine {
         let maxTwilight: usize = 16;
         const maxpOpt: Maxp? = font.maxp() catch null;
         if (mp := maxpOpt) {
-            if (v10 := mp.v10) {
-                maxStack = @max(@as(usize, v10.maxStackElements), 64);
-                maxStorage = @max(@as(usize, v10.maxStorage), 16);
-                maxTwilight = @max(@as(usize, v10.maxTwilightPoints), 16);
+            if (mp.isVersion10()) {
+                if (ms := mp.maxStackElements()) maxStack = @max(@as(usize, ms), 64);
+                if (mst := mp.maxStorage()) maxStorage = @max(@as(usize, mst), 16);
+                if (mt := mp.maxTwilightPoints()) maxTwilight = @max(@as(usize, mt), 16);
             }
         }
         _.stack.maxDepth = maxStack;

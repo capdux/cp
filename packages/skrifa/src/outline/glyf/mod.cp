@@ -300,7 +300,11 @@ pub struct GlyfOutlines {
 
         // Copy contour end indices
         out.contours.clearRetainingCapacity();
-        out.contours.appendSlice(allocator, decoded.endPtsOfContours) catch return DrawError.OutOfMemory;
+        const cEnds = simple.endPtsOfContours();
+        let ci: usize = 0;
+        while (ci < cEnds.len()) : (ci += 1) {
+            out.contours.append(allocator, cEnds.get(ci) orelse 0) catch return DrawError.OutOfMemory;
+        }
 
         // Copy unscaled points & flags
         let i: usize = 0;
@@ -331,7 +335,7 @@ pub struct GlyfOutlines {
                     gvar,
                     gid,
                     coords,
-                    &ptsSlice,
+                    ptsSlice,
                     out.contours.items,
                 );
             }
@@ -358,15 +362,13 @@ pub struct GlyfOutlines {
         }
 
         // Execute glyph hinting bytecode if present and hinting is active
-        const instrOpt = simple.instructions();
-        if (instr := instrOpt) {
-            if (instr.len > 0) {
-                out.hasInstructions = true;
-                if (engine := hintEngineOpt) {
-                    if (!isUnscaled) {
-                        let zone = out.asZone();
-                        engine.hintGlyph(instr, &zone) catch {};
-                    }
+        const instr = simple.instructions();
+        if (instr.len > 0) {
+            out.hasInstructions = true;
+            if (engine := hintEngineOpt) {
+                if (!isUnscaled) {
+                    let zone = out.asZone();
+                    engine.hintGlyph(instr, &zone) catch {};
                 }
             }
         }
@@ -389,7 +391,7 @@ pub struct GlyfOutlines {
         defer allocator.free(deltaBuf);
         if (coords.len > 0) {
             if (gvar := _.gvarOpt) {
-                try computeCompositeGlyphDeltas(allocator, gvar, gid, coords, &deltaBuf);
+                try computeCompositeGlyphDeltas(allocator, gvar, gid, coords, deltaBuf);
             } else {
                 let z: usize = 0;
                 while (z < deltaBuf.len) : (z += 1) deltaBuf[z] = PointI32.ZERO;
@@ -430,7 +432,7 @@ pub struct GlyfOutlines {
 
             try _.loadGlyphRecursive(
                 allocator,
-                c.glyphId,
+                c.glyph,
                 coords,
                 fixedScale,
                 isUnscaled,

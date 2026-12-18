@@ -135,7 +135,7 @@ pub fn parseColor(s: *Stream): Color! {
         try s.consumeByte('(');
         let is_percent = false;
         const value = try s.parseNumber();
-        if (s.startsWith("%")) {
+        if (std.mem.startsWith(u8, s.sliceTail(), "%")) {
             s.advance(1);
             is_percent = true;
         }
@@ -153,7 +153,7 @@ pub fn parseColor(s: *Stream): Color! {
         }
 
         s.skipSpaces();
-        if (!s.startsWith(")")) {
+        if (!std.mem.startsWith(u8, s.sliceTail(), ")")) {
             if (s.isCurrByteEq('/')) {
                 s.advance(1);
                 s.skipSpaces();
@@ -175,7 +175,7 @@ pub fn parseColor(s: *Stream): Color! {
         color = hslToRgb((hue as f32) / 60.0, saturation as f32, lightness as f32);
 
         s.skipSpaces();
-        if (!s.startsWith(")")) {
+        if (!std.mem.startsWith(u8, s.sliceTail(), ")")) {
             if (s.isCurrByteEq('/')) {
                 s.advance(1);
                 s.skipSpaces();
@@ -214,7 +214,7 @@ pub fn parseColor(s: *Stream): Color! {
 
 fn parseHwbComponent(s: *Stream): f64! {
     const n = try s.parseNumber();
-    if (s.startsWith("%")) {
+    if (std.mem.startsWith(u8, s.sliceTail(), "%")) {
         s.advance(1);
     }
     return n / 100.0;

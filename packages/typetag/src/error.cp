@@ -1,7 +1,7 @@
 // typetag/src/error.cp — Error types, unexpected value diagnostics, and string formatting utilities.
 // Ported from crates.io/typetag@0.2.23 (`src/is_serialize_str.rs`, `src/de.rs`, `src/content.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub enum ErrorKind {
     Custom,
@@ -293,7 +293,7 @@ pub struct TypetagError {
         return _.kind == ErrorKind.Custom;
     }
 
-    pub fn formatInto(buf: *Vec<u8>) {
+    pub fn formatInto(buf: *CpVec<u8>) {
         appendBytes(buf, _.message);
         if (_.field.len > 0) {
             appendBytes(buf, ": `");
@@ -350,7 +350,7 @@ pub fn bytesCmp(a: []const u8, b: []const u8): i32 {
     return 0;
 }
 
-pub fn appendBytes(buf: *Vec<u8>, s: []const u8) {
+pub fn appendBytes(buf: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         buf.push(s[i]);
@@ -358,7 +358,7 @@ pub fn appendBytes(buf: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn appendU64(buf: *Vec<u8>, val: u64) {
+pub fn appendU64(buf: *CpVec<u8>, val: u64) {
     if (val == 0) {
         buf.push('0');
         return;
@@ -378,7 +378,7 @@ pub fn appendU64(buf: *Vec<u8>, val: u64) {
     }
 }
 
-pub fn appendI64(buf: *Vec<u8>, val: i64) {
+pub fn appendI64(buf: *CpVec<u8>, val: i64) {
     if (val < 0) {
         buf.push('-');
         if (val == -9223372036854775808) {
@@ -391,7 +391,7 @@ pub fn appendI64(buf: *Vec<u8>, val: i64) {
     appendU64(buf, u64(val));
 }
 
-pub fn appendJsonEscapedStr(buf: *Vec<u8>, s: []const u8) {
+pub fn appendJsonEscapedStr(buf: *CpVec<u8>, s: []const u8) {
     buf.push('"');
     let i: usize = 0;
     while (i < s.len) {
@@ -430,7 +430,7 @@ pub fn appendJsonEscapedStr(buf: *Vec<u8>, s: []const u8) {
     buf.push('"');
 }
 
-pub fn appendF64(buf: *Vec<u8>, val: f64) {
+pub fn appendF64(buf: *CpVec<u8>, val: f64) {
     if (val != val) {
         appendBytes(buf, "null");
         return;
@@ -443,7 +443,7 @@ pub fn appendF64(buf: *Vec<u8>, val: f64) {
     appendPositiveF64(buf, val);
 }
 
-fn appendPositiveF64(buf: *Vec<u8>, val: f64) {
+fn appendPositiveF64(buf: *CpVec<u8>, val: f64) {
     const int_part = u64(val);
     appendU64(buf, int_part);
     let frac = val - f64(int_part);

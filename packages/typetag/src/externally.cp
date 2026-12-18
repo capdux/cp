@@ -1,7 +1,7 @@
 // typetag/src/externally.cp — Externally tagged `{ "Variant": <payload> }` serialization & deserialization.
 // Ported 1:1 from crates.io/typetag@0.2.23 (`src/externally.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TypetagError, Unexpected } from "./error.cp";
 import {
     ContentKind,
@@ -17,8 +17,8 @@ import {
 } from "./de.cp";
 
 pub fn serialize(store: *ContentStore, variant: []const u8, payload_id: usize): DeserResult<usize> {
-    let ks = Vec<usize>.new();
-    let vs = Vec<usize>.new();
+    let ks = CpVec<usize>.new();
+    let vs = CpVec<usize>.new();
     ks.push(store.addStr(variant));
     vs.push(payload_id);
     return DeserResult<usize>.success(store.addMap(ks.asSlice(), vs.asSlice()));

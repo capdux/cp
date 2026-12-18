@@ -94,10 +94,11 @@ pub struct XmlElementValue {
         return null;
     }
 
-    pub fn getField(*_, k: []const u8): (*const XmlValue)? {
-        for (i of 0.._.fields.items.len) {
-            if (std.mem.eql(u8, _.fields.items[i].key, k)) {
-                return &_.fields.items[i].value;
+    pub fn getField(k: []const u8): (*const XmlValue)? {
+        const items = _.fields.items;
+        for (i of 0..items.len) {
+            if (std.mem.eql(u8, items[i].key, k)) {
+                return &items[i].value;
             }
         }
         return null;
@@ -145,7 +146,7 @@ pub struct XmlElementValue {
 }
 
 /// Dynamic structured value representation for schemaless XML serde.
-pub union XmlValue {
+pub const XmlValue = union(enum) {
     Null: void,
     Bool: bool,
     Int: i64,
@@ -236,9 +237,9 @@ pub union XmlValue {
         };
     }
 
-    pub fn asElement(*_): (*const XmlElementValue)? {
-        return switch (_.*) {
-            .Element => |*e| e,
+    pub fn asElement(): XmlElementValue? {
+        return switch (_) {
+            .Element => |e| e,
             else => null,
         };
     }

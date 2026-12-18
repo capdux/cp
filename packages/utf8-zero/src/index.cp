@@ -127,7 +127,10 @@ pub struct Incomplete {
 
     pub fn tryCompleteOffsets(*_, input: []const u8): CompleteOffsets {
         const init_len = _.buffer_len as usize;
-        const copied = @min(4 - init_len, input.len);
+        const first = _.buffer[0];
+        const expected_len: usize = if (first < 0xE0) 2 else if (first < 0xF0) 3 else 4;
+        const needed = if (expected_len > init_len) expected_len - init_len else 0;
+        const copied = @min(needed, input.len);
         @memcpy(_.buffer[init_len .. init_len + copied], input[0..copied]);
         const spliced_len = init_len + copied;
 

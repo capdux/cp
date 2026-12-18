@@ -190,11 +190,11 @@ pub struct StyleSheet {
             try rule.selector.writeTo(allocator, &out);
             try out.appendSlice(allocator, " { ");
             for (j of 0..rule.declarations.items.len) {
-                const dec = rule.declarations.items[j];
-                try out.appendSlice(allocator, dec.name);
+                const decl = rule.declarations.items[j];
+                try out.appendSlice(allocator, decl.name);
                 try out.append(allocator, ':');
-                try out.appendSlice(allocator, dec.value);
-                if (dec.important) {
+                try out.appendSlice(allocator, decl.value);
+                if (decl.important) {
                     try out.appendSlice(allocator, " !important");
                 }
                 try out.append(allocator, ';');
@@ -244,7 +244,7 @@ fn consumeAtRule(s: *Stream): UnitResult {
         else => {},
     }
 
-    return UnitResult { .ok = {} };
+    return UnitResult.ok;
 }
 
 fn consumeRuleSet(allocator: std.mem.Allocator, s: *Stream, rules: *std.ArrayList(Rule)): UnitResult {
@@ -303,7 +303,7 @@ fn consumeRuleSet(allocator: std.mem.Allocator, s: *Stream, rules: *std.ArrayLis
 
     s.tryConsumeByte('}');
 
-    return UnitResult { .ok = {} };
+    return UnitResult.ok;
 }
 
 fn consumeBlock(s: *Stream) {
@@ -554,5 +554,5 @@ fn consumeTerm(s: *Stream): UnitResult {
         },
     }
 
-    return UnitResult { .ok = {} };
+    return UnitResult.ok;
 }

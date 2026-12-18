@@ -117,7 +117,7 @@ pub fn resolveRelativeUrl(allocator: std.mem.Allocator, base_url: []const u8, re
     const scheme_sep = std.mem.indexOf(u8, base_url, "://") orelse return null;
     const after_scheme = base_url[scheme_sep + 3..];
     const first_slash = std.mem.indexOfScalar(u8, after_scheme, '/');
-    const origin_end = if (fs := first_slash) scheme_sep + 3 + fs else base_url.len;
+    const origin_end = if (first_slash != null) scheme_sep + 3 + first_slash.? else base_url.len;
 
     if (ref_url.len > 0 and ref_url[0] == '/') {
         if (ref_url.len >= 2 and ref_url[1] == '/') {

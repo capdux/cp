@@ -45,7 +45,7 @@ pub fn buildRoundedRectPath(
     const kx = rx * KAPPA;
     const ky = ry * KAPPA;
 
-    let pb = PathBuilder.new(allocator);
+    let pb = PathBuilder.init(allocator);
     defer pb.deinit();
 
     pb.moveTo(l + rx, t);
@@ -74,7 +74,7 @@ pub fn buildEllipsePath(
     const kx = rx * KAPPA;
     const ky = ry * KAPPA;
 
-    let pb = PathBuilder.new(allocator);
+    let pb = PathBuilder.init(allocator);
     defer pb.deinit();
 
     pb.moveTo(cx + rx, cy);
@@ -103,7 +103,7 @@ pub fn buildPolygonPath(
     pts: []const Point,
 ): Path? {
     if (pts.len < 3) return null;
-    let pb = PathBuilder.new(allocator);
+    let pb = PathBuilder.init(allocator);
     defer pb.deinit();
 
     pb.moveTo(pts[0].x, pts[0].y);
@@ -126,7 +126,7 @@ pub fn buildRegularPolygonPath(
     start_angle: f32,
 ): Path? {
     if (sides < 3 || radius <= 0.0) return null;
-    let pb = PathBuilder.new(allocator);
+    let pb = PathBuilder.init(allocator);
     defer pb.deinit();
 
     const step: f32 = (2.0 * FLOAT_PI) / @as(f32, @floatFromInt(sides));
@@ -157,7 +157,7 @@ pub fn buildStarPath(
     start_angle: f32,
 ): Path? {
     if (points < 2 || outer_r <= 0.0 || inner_r <= 0.0) return null;
-    let pb = PathBuilder.new(allocator);
+    let pb = PathBuilder.init(allocator);
     defer pb.deinit();
 
     const total = points * 2;
@@ -187,7 +187,7 @@ pub fn buildLinePath(
     x1: f32,
     y1: f32,
 ): Path? {
-    let pb = PathBuilder.new(allocator);
+    let pb = PathBuilder.init(allocator);
     defer pb.deinit();
     pb.moveTo(x0, y0);
     pb.lineTo(x1, y1);

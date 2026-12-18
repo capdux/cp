@@ -15,6 +15,7 @@ pub fn utf8ErrorMessage(): []const u8 {
 /// Build the 384-byte Mozilla UTF-8 prefix validation lookup table at comptime.
 /// Entries 0..256 classify `second`; entries 256..384 classify non-ASCII `first`.
 fn buildUtf8DataTable(): [384]u8 {
+    @setEvalBranchQuota(100000);
     let table: [384]u8 = std.mem.zeroes([384]u8);
     // Trails (0x00..=0xFF)
     let i: u16 = 0;
@@ -222,7 +223,7 @@ pub enum Ascii: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     /// The number of bytes in this UTF-8 sequence.
@@ -398,7 +399,7 @@ pub enum NonAscii: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 }
 
@@ -497,7 +498,7 @@ pub enum UnconstrainedContinuation: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     /// Convert to `NonAscii`.
@@ -598,7 +599,7 @@ pub enum LeadForMultiByte: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     /// Convert to `NonAscii`.
@@ -668,7 +669,7 @@ pub enum LeadForTwoByte: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     /// Convert to `NonAscii`.
@@ -739,7 +740,7 @@ pub enum LeadForThreeByte: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     /// Convert to `NonAscii`.
@@ -799,7 +800,7 @@ pub enum LeadForFourByte: u8 {
 
     /// Convert to plain `u8`.
     pub fn toU8(): u8 {
-        return @intFromEnum(_.*);
+        return @intFromEnum(_);
     }
 
     /// Convert to `NonAscii`.

@@ -1,7 +1,7 @@
 // virtue/src/gen_item.cp — Path, StringOrIdent, Field, FieldBuilder, GenConst, FnSelfArg, FnBuilder, AttributeBuilder.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/generate/mod.rs`, `src/generate/generate_item.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult } from "./error.cp";
 import { Delimiter, TokenArena } from "./token.cp";
 import { Visibility, VisibilityKind } from "./parse_visibility.cp";
@@ -36,11 +36,11 @@ pub struct StringOrIdent {
 }
 
 pub struct Path {
-    segments: Vec<StringOrIdent> = Vec<StringOrIdent>.new();
+    segments: CpVec<StringOrIdent> = CpVec<StringOrIdent>.new();
     leading_colon: bool = false;
 
     pub static fn new(): Path {
-        return Path{ segments: Vec<StringOrIdent>.new(), leading_colon: false };
+        return Path{ segments: CpVec<StringOrIdent>.new(), leading_colon: false };
     }
 
     pub static fn fromStr(seg: []const u8): Path {
@@ -74,7 +74,7 @@ pub struct Path {
             if (i > 0) {
                 out.puncts(arena, "::");
             }
-            _.segments.get(i).writeTo(arena, out);
+            _.segments.at(i).writeTo(arena, out);
             i += 1;
         }
     }
@@ -215,7 +215,7 @@ pub struct Field {
     name: []const u8 = "";
     ty: []const u8 = "";
     vis: Visibility = Visibility{};
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
     is_named: bool = true;
 
     pub static fn named(name: []const u8, ty: []const u8): Field {
@@ -223,7 +223,7 @@ pub struct Field {
             name: name,
             ty: ty,
             vis: Visibility.defaultVis(),
-            attributes: Vec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             is_named: true,
         };
     }
@@ -233,7 +233,7 @@ pub struct Field {
             name: "",
             ty: ty,
             vis: Visibility.defaultVis(),
-            attributes: Vec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             is_named: false,
         };
     }
@@ -253,7 +253,7 @@ pub struct Field {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -276,7 +276,7 @@ pub struct GenConst {
     name: []const u8 = "";
     ty: []const u8 = "";
     vis: Visibility = Visibility{};
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
     value_src: []const u8 = "";
 
     pub static fn new(name: []const u8, ty: []const u8): GenConst {
@@ -284,7 +284,7 @@ pub struct GenConst {
             name: name,
             ty: ty,
             vis: Visibility.defaultVis(),
-            attributes: Vec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             value_src: "",
         };
     }
@@ -304,7 +304,7 @@ pub struct GenConst {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -352,11 +352,11 @@ pub struct FnBuilder {
     is_const: bool = false;
     is_unsafe: bool = false;
     self_arg: FnSelfArg = FnSelfArg.None;
-    generics_src: Vec<[]const u8> = Vec<[]const u8>.new();
-    args: Vec<FnArg> = Vec<FnArg>.new();
+    generics_src: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    args: CpVec<FnArg> = CpVec<FnArg>.new();
     return_type: []const u8 = "";
-    where_clauses: Vec<[]const u8> = Vec<[]const u8>.new();
-    attributes: Vec<[]const u8> = Vec<[]const u8>.new();
+    where_clauses: CpVec<[]const u8> = CpVec<[]const u8>.new();
+    attributes: CpVec<[]const u8> = CpVec<[]const u8>.new();
     body_tokens: StreamBuilder = StreamBuilder.new();
 
     pub static fn new(name: []const u8): FnBuilder {
@@ -367,11 +367,11 @@ pub struct FnBuilder {
             is_const: false,
             is_unsafe: false,
             self_arg: FnSelfArg.None,
-            generics_src: Vec<[]const u8>.new(),
-            args: Vec<FnArg>.new(),
+            generics_src: CpVec<[]const u8>.new(),
+            args: CpVec<FnArg>.new(),
             return_type: "",
-            where_clauses: Vec<[]const u8>.new(),
-            attributes: Vec<[]const u8>.new(),
+            where_clauses: CpVec<[]const u8>.new(),
+            attributes: CpVec<[]const u8>.new(),
             body_tokens: StreamBuilder.new(),
         };
     }
@@ -427,7 +427,7 @@ pub struct FnBuilder {
     pub fn writeTo(arena: *TokenArena, out: *StreamBuilder): VirtueResult<bool> {
         let i: usize = 0;
         while (i < _.attributes.len) {
-            const r = writeAttribute(arena, out, _.attributes.get(i));
+            const r = writeAttribute(arena, out, _.attributes.at(i));
             if (!r.ok) {
                 return r;
             }
@@ -453,7 +453,7 @@ pub struct FnBuilder {
                 if (gi > 0) {
                     out.punct(arena, ',');
                 }
-                const gr = out.pushParsed(arena, _.generics_src.get(gi));
+                const gr = out.pushParsed(arena, _.generics_src.at(gi));
                 if (!gr.ok) {
                     return gr;
                 }
@@ -492,7 +492,7 @@ pub struct FnBuilder {
             if (has_prev) {
                 params.punct(arena, ',');
             }
-            const a = _.args.get(ai);
+            const a = _.args.at(ai);
             params.ident(arena, a.name);
             params.punct(arena, ':');
             const ar = params.pushParsed(arena, a.ty);
@@ -519,7 +519,7 @@ pub struct FnBuilder {
                 if (wi > 0) {
                     out.punct(arena, ',');
                 }
-                const wr = out.pushParsed(arena, _.where_clauses.get(wi));
+                const wr = out.pushParsed(arena, _.where_clauses.at(wi));
                 if (!wr.ok) {
                     return wr;
                 }

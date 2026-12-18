@@ -28,7 +28,7 @@ pub struct Emitter {
     pub const defaultMaxListeners: usize = 10;
 
     alloc: std.mem.Allocator,
-    events: std.StringHashMapUnmanaged(std.ArrayListUnmanaged(ListenerEntry)) = .{},
+    events: std.StringHashMapUnmanaged(std.ArrayListUnmanaged(ListenerEntry)) = .empty,
     max_listeners: usize = defaultMaxListeners,
     pub has_warned_about_potential_memory_leak: bool = false,
     pub last_leak_warning: MemoryLeakError? = null,
@@ -60,7 +60,7 @@ pub struct Emitter {
     }
 
     pub fn eventNames(alloc: std.mem.Allocator): ([][]const u8) ! EmitterError {
-        let out: std.ArrayListUnmanaged([]const u8) = .{};
+        let out: std.ArrayListUnmanaged([]const u8) = .empty;
         errdefer out.deinit(alloc);
         let it = _.events.iterator();
         while (entry := it.next()) {
@@ -80,7 +80,7 @@ pub struct Emitter {
         if (existing := _.events.getPtr(event_name)) return existing;
         const dup_key = try _.alloc.dupe(u8, event_name);
         errdefer _.alloc.free(dup_key);
-        try _.events.put(_.alloc, dup_key, .{});
+        try _.events.put(_.alloc, dup_key, .empty);
         return _.events.getPtr(dup_key).?;
     }
 

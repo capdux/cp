@@ -28,8 +28,8 @@ pub const SuperJSONError = error {
 
 /// Bidirectional key-value store mirroring `double-indexed-kv.js` and `registry.js`.
 pub struct DoubleIndexedKV {
-    key_to_val: std.StringHashMapUnmanaged([]const u8) = .{},
-    val_to_key: std.StringHashMapUnmanaged([]const u8) = .{},
+    key_to_val: std.StringHashMapUnmanaged([]const u8) = .empty,
+    val_to_key: std.StringHashMapUnmanaged([]const u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) { _.key_to_val.deinit(alloc); _.val_to_key.deinit(alloc); }
 
@@ -82,7 +82,7 @@ pub struct SerializedPayload {
 
     /// Encode the `{ "json": ..., "meta": ... }` payload into a compact JSON string.
     pub fn toJsonString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try out.appendSlice(alloc, "{\"json\":");
         try writeJsonValue(alloc, &out, _.json);
@@ -107,8 +107,8 @@ const PendingNode = union(enum) {
 };
 
 const PendingAnnotations = struct {
-    indices: std.ArrayListUnmanaged(PendingEntry) = .{},
-    rest: std.ArrayListUnmanaged(PendingEntry) = .{},
+    indices: std.ArrayListUnmanaged(PendingEntry) = .empty,
+    rest: std.ArrayListUnmanaged(PendingEntry) = .empty,
 };
 
 fn materializePending(
@@ -165,7 +165,7 @@ fn setCompositeLeaf(arena: std.mem.Allocator, out_ann: *((*PendingNode)?), kind:
 fn setContainerAnn(arena: std.mem.Allocator, out_ann: *((*PendingNode)?), tag: std.json.Value, inner: PendingAnnotations, has_inner: bool): !void {
     let node = try arena.create(PendingNode);
     if (has_inner) {
-        let mat = std.json.ObjectMap.init(arena);
+        let mat = std.json.ObjectMap.empty;
         try materializePending(arena, inner, "", &mat);
         node.* = .{ .leaf = try makeJsonArray2(arena, tag, .{ .object = mat }) };
     } else {
@@ -225,8 +225,8 @@ pub struct SuperJSON {
             dedupe: options.dedupe,
             symbol_registry: DoubleIndexedKV {},
             class_registry: .{},
-            custom_transformers: .{},
-            allowed_error_props: .{},
+            custom_transformers: .empty,
+            allowed_error_props: .empty,
         };
     }
 
@@ -343,24 +343,24 @@ pub struct SuperJSON {
                 return .{ .array = arr };
             },
             .error_val => |ev| {
-                let obj = std.json.ObjectMap.init(arena);
-                try obj.put("name", .{ .string = try arena.dupe(u8, ev.name) });
-                try obj.put("message", .{ .string = try arena.dupe(u8, ev.message) });
+                let obj = std.json.ObjectMap.empty;
+                try obj.put(arena, "name", .{ .string = try arena.dupe(u8, ev.name) });
+                try obj.put(arena, "message", .{ .string = try arena.dupe(u8, ev.message) });
                 let inner = PendingAnnotations {};
                 let has_inner = false;
                 if (st := ev.stack) {
-                    if (_.isErrorPropAllowed("stack")) try obj.put("stack", .{ .string = try arena.dupe(u8, st) });
+                    if (_.isErrorPropAllowed("stack")) try obj.put(arena, "stack", .{ .string = try arena.dupe(u8, st) });
                 }
                 if (cause_ptr := ev.cause) {
                     let child_ann: (*PendingNode)? = null;
-                    try obj.put("cause", try _.walkValue(arena, cause_ptr.*, &child_ann));
+                    try obj.put(arena, "cause", try _.walkValue(arena, cause_ptr.*, &child_ann));
                     if (ca := child_ann) { has_inner = true; try _.appendPending(arena, &inner, "cause", ca); }
                 }
                 for (entry of ev.extra) {
                     if (_.isErrorPropAllowed(entry.key)) {
                         if (isForbiddenKey(entry.key)) return SuperJSONError.PrototypePollution;
                         let child_ann: (*PendingNode)? = null;
-                        try obj.put(try arena.dupe(u8, entry.key), try _.walkValue(arena, entry.val, &child_ann));
+                        try obj.put(arena, try arena.dupe(u8, entry.key), try _.walkValue(arena, entry.val, &child_ann));
                         if (ca := child_ann) { has_inner = true; try _.appendPending(arena, &inner, entry.key, ca); }
                     }
                 }
@@ -395,11 +395,11 @@ pub struct SuperJSON {
                     try arr.append(.{ .array = pair });
                     if (ka := key_ann) {
                         has_inner = true;
-                        try _.appendPending(arena, &inner, try std.fmt.allocPrint(arena, "{d}.0", .{ i }), ka);
+                        try _.appendPendingRaw(arena, &inner, try std.fmt.allocPrint(arena, "{d}.0", .{ i }), ka);
                     }
                     if (va := val_ann) {
                         has_inner = true;
-                        try _.appendPending(arena, &inner, try std.fmt.allocPrint(arena, "{d}.1", .{ i }), va);
+                        try _.appendPendingRaw(arena, &inner, try std.fmt.allocPrint(arena, "{d}.1", .{ i }), va);
                     }
                 }
                 try setContainerAnn(arena, out_ann, .{ .string = "map" }, inner, has_inner);
@@ -425,13 +425,13 @@ pub struct SuperJSON {
                 return .{ .array = arr };
             },
             .object_val => |entries| {
-                let obj = std.json.ObjectMap.init(arena);
+                let obj = std.json.ObjectMap.empty;
                 let inner = PendingAnnotations {};
                 let has_inner = false;
                 for (entry of entries) {
                     if (isForbiddenKey(entry.key)) return SuperJSONError.PrototypePollution;
                     let child_ann: (*PendingNode)? = null;
-                    try obj.put(try arena.dupe(u8, entry.key), try _.walkValue(arena, entry.val, &child_ann));
+                    try obj.put(arena, try arena.dupe(u8, entry.key), try _.walkValue(arena, entry.val, &child_ann));
                     if (ca := child_ann) { has_inner = true; try _.appendPending(arena, &inner, entry.key, ca); }
                 }
                 if (has_inner) {
@@ -443,7 +443,7 @@ pub struct SuperJSON {
             },
             .class_val => |cls| {
                 const reg = _.class_registry.get(cls.class_name) orelse return SuperJSONError.UnknownClass;
-                let obj = std.json.ObjectMap.init(arena);
+                let obj = std.json.ObjectMap.empty;
                 let inner = PendingAnnotations {};
                 let has_inner = false;
                 for (entry of cls.fields) {
@@ -454,7 +454,7 @@ pub struct SuperJSON {
                         if (!ok) continue;
                     }
                     let child_ann: (*PendingNode)? = null;
-                    try obj.put(try arena.dupe(u8, entry.key), try _.walkValue(arena, entry.val, &child_ann));
+                    try obj.put(arena, try arena.dupe(u8, entry.key), try _.walkValue(arena, entry.val, &child_ann));
                     if (ca := child_ann) { has_inner = true; try _.appendPending(arena, &inner, entry.key, ca); }
                 }
                 try setContainerAnn(arena, out_ann, try makeCompositeTag(arena, "class", reg.identifier), inner, has_inner);
@@ -465,6 +465,23 @@ pub struct SuperJSON {
                 const payload_json = try tr.serialize_fn(arena, cv.payload.*);
                 try setCompositeLeaf(arena, out_ann, "custom", tr.name);
                 return payload_json;
+            },
+        }
+    }
+
+    fn appendPendingRaw(
+        arena: std.mem.Allocator,
+        inner: *PendingAnnotations,
+        key: []const u8,
+        child: *PendingNode,
+    ): !void {
+        switch (child.*) {
+            .pending => {
+                const prefixed = try std.fmt.allocPrint(arena, "{s}.", .{ key });
+                try inner.rest.append(arena, PendingEntry { key: prefixed, child: child });
+            },
+            .leaf => {
+                try inner.rest.append(arena, PendingEntry { key: key, child: child });
             },
         }
     }
@@ -505,14 +522,14 @@ pub struct SuperJSON {
             let values_json: std.json.Value = switch (ann.*) {
                 .leaf => |jv| jv,
                 .pending => |p| blk: {
-                    let mat = std.json.ObjectMap.init(a);
+                    let mat = std.json.ObjectMap.empty;
                     try materializePending(a, p, "", &mat);
                     break :blk .{ .object = mat };
                 },
             };
-            let meta_obj = std.json.ObjectMap.init(a);
-            try meta_obj.put("values", values_json);
-            try meta_obj.put("v", .{ .integer = 1 });
+            let meta_obj = std.json.ObjectMap.empty;
+            try meta_obj.put(a, "values", values_json);
+            try meta_obj.put(a, "v", .{ .integer = 1 });
             meta_val = .{ .object = meta_obj };
         }
 
@@ -574,7 +591,7 @@ pub struct SuperJSON {
                     let message: []const u8 = "";
                     let stack: ([]const u8)? = null;
                     let cause: (*SuperValue)? = null;
-                    let extra: std.ArrayListUnmanaged(ObjectEntry) = .{};
+                    let extra: std.ArrayListUnmanaged(ObjectEntry) = .empty;
                     for (entry of fields) {
                         if (std.mem.eql(u8, entry.key, "name") and entry.val == .string_val) { name = entry.val.string_val; }
                         else if (std.mem.eql(u8, entry.key, "message") and entry.val == .string_val) { message = entry.val.string_val; }
@@ -595,7 +612,7 @@ pub struct SuperJSON {
                     return .{ .symbol_val = try arena.dupe(u8, desc) };
                 }
                 if (std.mem.eql(u8, kind, "typed-array")) {
-                    const ta_kind = TypedArrayKind.fromName(arg) orelse return SuperJSONError.UnknownTypedArray;
+                    const ta_kind = TypedArrayKind.parseName(arg) orelse return SuperJSONError.UnknownTypedArray;
                     const items = if (val == .array_val) val.array_val else return SuperJSONError.InvalidPayload;
                     if (ta_kind.isBigInt()) {
                         let bis = try arena.alloc([]const u8, items.len);
@@ -785,8 +802,8 @@ fn superToSimpleJson(arena: std.mem.Allocator, val: SuperValue): !std.json.Value
             return .{ .array = arr };
         },
         .object_val => |entries| {
-            let obj = std.json.ObjectMap.init(arena);
-            for (e of entries) try obj.put(e.key, try superToSimpleJson(arena, e.val));
+            let obj = std.json.ObjectMap.empty;
+            for (e of entries) try obj.put(arena, e.key, try superToSimpleJson(arena, e.val));
             return .{ .object = obj };
         },
         else => .null,

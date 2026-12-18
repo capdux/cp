@@ -181,7 +181,7 @@ pub struct Element {
 }
 
 /// High-level XML event emitted by `EventReader` (mirrors `serde_xml_rs::de::reader::Event`).
-pub union Event {
+pub const Event = union(enum) {
     StartElement: Element,
     Text: []u8,
     EndElement: void,
@@ -448,14 +448,14 @@ pub struct EventReader {
         if (!std.mem.eql(u8, expected, raw_name)) {
             return error.MismatchedTag;
         }
-        return Event { .EndElement = {} };
+        return Event.EndElement;
     }
 
     /// Pull the next raw event from the XML byte stream.
     fn readRawEvent(*_, alloc: std.mem.Allocator): !Event {
         if (_.pending_end) {
             _.pending_end = false;
-            return Event { .EndElement = {} };
+            return Event.EndElement;
         }
 
         while (true) {
@@ -463,7 +463,7 @@ pub struct EventReader {
                 if (_.open_tags.items.len > 0) {
                     return error.UnexpectedEof;
                 }
-                return Event { .Eof = {} };
+                return Event.Eof;
             }
 
             if (_.src[_.pos] == '<') {
@@ -548,7 +548,7 @@ pub struct EventReader {
     fn ensureBuffered(*_, alloc: std.mem.Allocator, index: usize): !void {
         while (_.buffer.items.len <= index) {
             if (_.reached_eof) {
-                try _.buffer.append(alloc, Event { .Eof = {} });
+                try _.buffer.append(alloc, Event.Eof);
                 continue;
             }
             const ev = try _.readRawEvent(alloc);

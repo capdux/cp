@@ -12,6 +12,7 @@ import {
     WorkDoneProgressEnd,
     encodeLspNotification,
     writeJsonEscaped,
+    listWriter,
 } from "../../vscode-languageserver-protocol/src/index.cp";
 
 pub enum ProgressState {
@@ -61,7 +62,7 @@ pub struct WorkDoneProgressReporter {
     fn recordProgress(*_, value_json: []const u8): void! {
         let buf = std.ArrayList(u8).empty;
         errdefer buf.deinit(_.allocator);
-        let w = buf.writer(_.allocator);
+        let w = listWriter(&buf, _.allocator);
         try w.writeAll("{\"token\":");
         try _.token.formatJson(w);
         try w.writeAll(",\"value\":");
@@ -91,7 +92,7 @@ pub struct WorkDoneProgressReporter {
         };
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        try begin_val.writeJson(buf.writer(_.allocator));
+        try begin_val.writeJson(listWriter(&buf, _.allocator));
         try _.recordProgress(buf.items);
     }
 
@@ -109,7 +110,7 @@ pub struct WorkDoneProgressReporter {
         };
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        try rep.writeJson(buf.writer(_.allocator));
+        try rep.writeJson(listWriter(&buf, _.allocator));
         try _.recordProgress(buf.items);
     }
 
@@ -119,7 +120,7 @@ pub struct WorkDoneProgressReporter {
         const end_val = WorkDoneProgressEnd{ .message = message };
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        try end_val.writeJson(buf.writer(_.allocator));
+        try end_val.writeJson(listWriter(&buf, _.allocator));
         try _.recordProgress(buf.items);
     }
 
@@ -169,7 +170,7 @@ pub struct ResultProgressReporter {
     pub fn report(*_, value_json: []const u8): void! {
         let buf = std.ArrayList(u8).empty;
         errdefer buf.deinit(_.allocator);
-        let w = buf.writer(_.allocator);
+        let w = listWriter(&buf, _.allocator);
         try w.writeAll("{\"token\":");
         try _.token.formatJson(w);
         try w.writeAll(",\"value\":");

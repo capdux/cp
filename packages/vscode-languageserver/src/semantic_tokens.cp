@@ -60,7 +60,7 @@ pub struct OwnedSemanticTokensDelta {
     }
 }
 
-pub union SemanticTokensBuildResult {
+pub union(enum) SemanticTokensBuildResult {
     full: OwnedSemanticTokens,
     delta: OwnedSemanticTokensDelta,
 

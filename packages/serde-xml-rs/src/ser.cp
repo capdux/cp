@@ -174,14 +174,16 @@ pub struct Serializer {
     }
 
     fn serializeStruct(*_, comptime T: type, alloc: std.mem.Allocator, tag_name: []const u8, val: T): !void {
-        const fields = @typeInfo(T).@"struct".fields;
+        const st = @typeInfo(T).@"struct";
         try _.writer.startElement(alloc, tag_name);
-        inline for (f of fields) {
-            const field_val = @field(val, f.name);
-            if (std.mem.eql(u8, f.name, TEXT) || std.mem.eql(u8, f.name, CONTENT)) {
-                try _.serializeInlineText(f.type, alloc, field_val);
+        inline for (fi of 0..st.field_names.len) {
+            const fname = st.field_names[fi];
+            const FType = st.field_types[fi];
+            const field_val = @field(val, fname);
+            if (std.mem.eql(u8, fname, TEXT) || std.mem.eql(u8, fname, CONTENT)) {
+                try _.serializeInlineText(FType, alloc, field_val);
             } else {
-                try _.serialize(f.type, alloc, f.name, field_val);
+                try _.serialize(FType, alloc, fname, field_val);
             }
         }
         try _.writer.endElement(alloc);

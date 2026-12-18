@@ -63,16 +63,16 @@ pub fn parseAngle(s: *Stream): Angle! {
         return Angle.new(n, .Degrees);
     }
     let u: AngleUnit = .Degrees;
-    if (s.startsWith("deg")) {
+    if (std.mem.startsWith(u8, s.sliceTail(), "deg")) {
         s.advance(3);
         u = .Degrees;
-    } else if (s.startsWith("grad")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "grad")) {
         s.advance(4);
         u = .Gradians;
-    } else if (s.startsWith("rad")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "rad")) {
         s.advance(3);
         u = .Radians;
-    } else if (s.startsWith("turn")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "turn")) {
         s.advance(4);
         u = .Turns;
     }
@@ -157,31 +157,31 @@ pub fn parseLength(s: *Stream): Length! {
         return Length.new(n, .None);
     }
     let u: LengthUnit = .None;
-    if (s.startsWith("%")) {
+    if (std.mem.startsWith(u8, s.sliceTail(), "%")) {
         u = .Percent;
         s.advance(1);
-    } else if (s.startsWith("em")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "em")) {
         u = .Em;
         s.advance(2);
-    } else if (s.startsWith("ex")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "ex")) {
         u = .Ex;
         s.advance(2);
-    } else if (s.startsWith("px")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "px")) {
         u = .Px;
         s.advance(2);
-    } else if (s.startsWith("in")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "in")) {
         u = .In;
         s.advance(2);
-    } else if (s.startsWith("cm")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "cm")) {
         u = .Cm;
         s.advance(2);
-    } else if (s.startsWith("mm")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "mm")) {
         u = .Mm;
         s.advance(2);
-    } else if (s.startsWith("pt")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "pt")) {
         u = .Pt;
         s.advance(2);
-    } else if (s.startsWith("pc")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "pc")) {
         u = .Pc;
         s.advance(2);
     }
@@ -265,7 +265,7 @@ pub struct AspectRatio {
         let s = Stream.from(text);
         s.skipSpaces();
 
-        const has_defer = s.startsWith("defer");
+        const has_defer = std.mem.startsWith(u8, s.sliceTail(), "defer");
         if (has_defer) {
             s.advance(5);
             try s.consumeByte(' ');
@@ -449,19 +449,19 @@ pub enum DirectionalPosition {
 /// Parses a directional position (`left`, `center`, `right`, `bottom`, `top`) from `s`.
 pub fn parseDirectionalPosition(s: *Stream): DirectionalPosition! {
     s.skipSpaces();
-    if (s.startsWith("left")) {
+    if (std.mem.startsWith(u8, s.sliceTail(), "left")) {
         s.advance(4);
         return .Left;
-    } else if (s.startsWith("right")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "right")) {
         s.advance(5);
         return .Right;
-    } else if (s.startsWith("top")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "top")) {
         s.advance(3);
         return .Top;
-    } else if (s.startsWith("bottom")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "bottom")) {
         s.advance(6);
         return .Bottom;
-    } else if (s.startsWith("center")) {
+    } else if (std.mem.startsWith(u8, s.sliceTail(), "center")) {
         s.advance(6);
         return .Center;
     }

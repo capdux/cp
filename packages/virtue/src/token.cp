@@ -1,7 +1,7 @@
 // virtue/src/token.cp — Pure CP proc_macro-compatible TokenStream, TokenTree, Group, Ident, Punct, Literal, and Lexer.
 // Provides the full token foundation for crates.io/virtue@0.0.19.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, strEq, appendStr } from "./error.cp";
 
 pub enum Delimiter {
@@ -78,15 +78,15 @@ pub struct TokenTree {
 }
 
 pub struct TokenArena {
-    tokens: Vec<TokenTree> = Vec<TokenTree>.new();
-    text: Vec<u8> = Vec<u8>.new();
-    stream_items: Vec<usize> = Vec<usize>.new();
+    tokens: CpVec<TokenTree> = CpVec<TokenTree>.new();
+    text: CpVec<u8> = CpVec<u8>.new();
+    stream_items: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(): TokenArena {
         return TokenArena{
-            tokens: Vec<TokenTree>.new(),
-            text: Vec<u8>.new(),
-            stream_items: Vec<usize>.new(),
+            tokens: CpVec<TokenTree>.new(),
+            text: CpVec<u8>.new(),
+            stream_items: CpVec<usize>.new(),
         };
     }
 
@@ -104,7 +104,7 @@ pub struct TokenArena {
         if (id >= _.tokens.len) {
             return TokenTree{};
         }
-        return _.tokens.get(id);
+        return _.tokens.at(id);
     }
 
     pub fn tokenText(id: usize): []const u8 {
@@ -181,7 +181,7 @@ pub struct TokenArena {
         return _.stream_items.asSlice()[g.stream_start .. g.stream_start + g.stream_len];
     }
 
-    pub fn renderTokenInto(id: usize, out: *Vec<u8>) {
+    pub fn renderTokenInto(id: usize, out: *CpVec<u8>) {
         const t = _.getToken(id);
         match (t.kind) {
             TokenKind.Ident => appendStr(out, _.tokenText(id)),
@@ -206,7 +206,7 @@ pub struct TokenArena {
         }
     }
 
-    pub fn renderSliceInto(ids: []const usize, out: *Vec<u8>) {
+    pub fn renderSliceInto(ids: []const usize, out: *CpVec<u8>) {
         let i: usize = 0;
         while (i < ids.len) {
             const id = ids[i];
@@ -222,8 +222,8 @@ pub struct TokenArena {
         }
     }
 
-    pub fn renderToString(ids: []const usize): Vec<u8> {
-        let out = Vec<u8>.new();
+    pub fn renderToString(ids: []const usize): CpVec<u8> {
+        let out = CpVec<u8>.new();
         _.renderSliceInto(ids, *out);
         return out;
     }
@@ -250,14 +250,14 @@ fn needsSpaceBetween(prev: TokenTree, cur: TokenTree): bool {
 }
 
 pub struct TokenStream {
-    items: Vec<usize> = Vec<usize>.new();
+    items: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(): TokenStream {
-        return TokenStream{ items: Vec<usize>.new() };
+        return TokenStream{ items: CpVec<usize>.new() };
     }
 
     pub static fn fromSlice(ids: []const usize): TokenStream {
-        let v = Vec<usize>.withCapacity(ids.len);
+        let v = CpVec<usize>.withCapacity(ids.len);
         let i: usize = 0;
         while (i < ids.len) {
             v.push(ids[i]);
@@ -290,7 +290,7 @@ pub struct TokenStream {
         return _.items.asSlice();
     }
 
-    pub fn toString(arena: TokenArena): Vec<u8> {
+    pub fn toString(arena: TokenArena): CpVec<u8> {
         return arena.renderToString(_.items.asSlice());
     }
 }

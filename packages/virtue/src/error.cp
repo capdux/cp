@@ -1,7 +1,7 @@
 // virtue/src/error.cp — Error types and Result wrapper for virtue parser & generator.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/error.rs`, `src/lib.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub enum VirtueErrorKind {
     InvalidRustSyntax,
@@ -125,7 +125,7 @@ pub struct VirtueError {
         return _.kind == VirtueErrorKind.InvalidRustSyntax;
     }
 
-    pub fn formatInto(out: *Vec<u8>) {
+    pub fn formatInto(out: *CpVec<u8>) {
         appendStr(out, _.message);
         if (_.expected.len > 0) {
             appendStr(out, ": expected ");
@@ -181,7 +181,7 @@ pub fn strStartsWith(s: []const u8, prefix: []const u8): bool {
     return strEq(s[0 .. prefix.len], prefix);
 }
 
-pub fn appendStr(out: *Vec<u8>, s: []const u8) {
+pub fn appendStr(out: *CpVec<u8>, s: []const u8) {
     let i: usize = 0;
     while (i < s.len) {
         out.push(s[i]);
@@ -189,7 +189,7 @@ pub fn appendStr(out: *Vec<u8>, s: []const u8) {
     }
 }
 
-pub fn appendUsize(out: *Vec<u8>, val: usize) {
+pub fn appendUsize(out: *CpVec<u8>, val: usize) {
     if (val == 0) {
         out.push('0');
         return;
@@ -209,7 +209,7 @@ pub fn appendUsize(out: *Vec<u8>, val: usize) {
     }
 }
 
-pub fn appendI64(out: *Vec<u8>, val: i64) {
+pub fn appendI64(out: *CpVec<u8>, val: i64) {
     if (val < 0) {
         out.push('-');
         if (val == -9223372036854775808) {

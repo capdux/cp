@@ -488,7 +488,8 @@ fn computeCubicSegments(points: *const [4]Point): usize {
     const p13 = one_third.mul(p3).add(two_third.mul(p0));
     const p23 = one_third.mul(p0).add(two_third.mul(p3));
 
-    const diff = p1.sub(p13).abs().max(p2.sub(p23).abs()).maxComponent();
+    const m: F32x2 = F32x2.max(p1.sub(p13).abs(), p2.sub(p23).abs());
+    const diff = F32x2.maxComponent(m);
     let tol: f32 = 1.0 / 8.0;
     let i: u5 = 0;
     while (i < MAX_CUBIC_SUBDIVIDE_LEVEL) {

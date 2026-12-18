@@ -1,7 +1,7 @@
 // packages/trybuild/src/term_message.cp — Terminal styling and diagnostic message formatting
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/term.rs & src/message.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { StrBuf } from "./env_path.cp";
 import { TrybuildError } from "./error.cp";
 import { LineDiff, DiffOp } from "./diff.cp";
@@ -59,8 +59,8 @@ pub struct Term {
     }
 
     pub fn setBoldColor(*_, color: TermColor, out: *StrBuf) {
-        _.setBold(*out);
-        _.setColor(color, *out);
+        _.setBold(out);
+        _.setColor(color, out);
     }
 
     pub fn reset(*_, out: *StrBuf) {

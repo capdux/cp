@@ -68,7 +68,7 @@ pub fn rootsReal(a: f64, b: f64, c: f64, s: *[3]f64): usize {
 
     s[0] = sqrt_d - p;
     s[1] = -sqrt_d - p;
-    return 1 + @as(usize, if (!almostDequalUlps64(s[0], s[1])) 1 else 0);
+    return 1 + (if (!almostDequalUlps64(s[0], s[1])) @as(usize, 1) else @as(usize, 0));
 }
 
 fn handleZero(b: f64, c: f64, s: *[3]f64): usize {

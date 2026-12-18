@@ -150,7 +150,7 @@ export struct BlobTokenizer {
 
 /// Random-access tokenizer backed by an OS file handle (FileTokenizer.js).
 export struct FileTokenizer {
-    file: std.fs.File,
+    fd: std.posix.fd_t,
     position: usize,
     file_info: FileInfo,
     max_buffer_size: usize,
@@ -160,20 +160,26 @@ export struct FileTokenizer {
 
     pub static fn fromFilePath(path: []const u8, options: TokenizerOptions): !FileTokenizer {
         try throwIfAborted(options.abort_signal);
-        let file = std.fs.cwd().openFile(path, .{}) catch return StrtokError.FileOpenFailed;
-        errdefer file.close();
-        const stat = file.stat() catch return StrtokError.FileOpenFailed;
-        if (stat.kind != .file) {
+        let path_buf: [4096]u8 = undefined;
+        if (path.len >= path_buf.len) return StrtokError.FileOpenFailed;
+        @memcpy(path_buf[0..path.len], path);
+        path_buf[path.len] = 0;
+        const fd = unsafe { std.c.open(@ptrCast(&path_buf[0]), .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0)) };
+        if (fd < 0) return StrtokError.FileOpenFailed;
+        errdefer * = std.c.close(fd);
+        let st: std.c.Stat = undefined;
+        if (std.c.fstat(fd, &st) != 0) return StrtokError.FileOpenFailed;
+        if ((st.mode & std.c.S.IFMT) != std.c.S.IFREG) {
             return StrtokError.NotRegularFile;
         }
         const fi = FileInfo {
-            size: @intCast(stat.size),
+            size: @intCast(st.size),
             mime_type: options.file_info.mime_type,
             path: options.file_info.path ?? path,
             url: options.file_info.url,
         };
         return FileTokenizer {
-            file: file,
+            fd: fd,
             position: 0,
             file_info: fi,
             max_buffer_size: getMaxBufferSize(options.max_buffer_size),
@@ -208,7 +214,9 @@ export struct FileTokenizer {
         if (norm.length == 0) return 0;
         let total: usize = 0;
         while (total < norm.length) {
-            const n = _.file.pread(out[total..norm.length], @intCast(norm.position + total)) catch return StrtokError.FileReadFailed;
+            const rc = std.c.pread(_.fd, out[total..norm.length].ptr, norm.length - total, @intCast(norm.position + total));
+            if (rc < 0) return StrtokError.FileReadFailed;
+            const n: usize = @intCast(rc);
             if (n == 0) break;
             total += n;
         }
@@ -233,7 +241,7 @@ export struct FileTokenizer {
     pub fn close(*_) {
         if (_.closed) return;
         _.closed = true;
-        _.file.close();
+        * = std.c.close(_.fd);
         if (cb := _.on_close) cb();
     }
 

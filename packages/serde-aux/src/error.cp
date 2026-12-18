@@ -106,7 +106,7 @@ pub fn AuxResult(comptime T: type): type {
         pub static fn errVal(e: SerdeAuxError): Self {
             return Self{
                 .ok = false,
-                .value = std.mem.zeroes(T),
+                .value = undefined,
                 .err = e,
             };
         }

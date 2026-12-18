@@ -112,7 +112,7 @@ fn toLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
     return buf;
 }
 
-fn replaceBackslashes(allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
+fn replaceBackslashes(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     let buf = try allocator.alloc(u8, s.len);
     for (i of 0..s.len) {
         buf[i] = if (s[i] == '\\') '/' else s[i];
@@ -424,7 +424,7 @@ pub struct Url {
         }
 
         // 6. leftover -> host (inherit from base if relative, lowercase)
-        let host_raw = addr;
+        let host_raw: []const u8 = addr;
         if (host_raw.len == 0 && relative) {
             if (b := base_opt) host_raw = b.host;
         }
@@ -441,7 +441,7 @@ pub struct Url {
         }
 
         // 8. leftover -> hostname (inherit from base if relative, lowercase)
-        let hn_raw = addr;
+        let hn_raw: []const u8 = addr;
         if (hn_raw.len == 0 && relative) {
             if (b := base_opt) hn_raw = b.hostname;
         }

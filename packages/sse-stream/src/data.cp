@@ -23,6 +23,7 @@ pub struct DataBuffer {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.bytes.deinit(alloc);
+        _.bytes = std.ArrayList(u8).empty;
         _.validated_len = 0;
     }
 

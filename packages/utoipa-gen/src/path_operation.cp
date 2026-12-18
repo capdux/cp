@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/path_operation.cp — HTTP methods, Path operations, Security requirements, and template validation
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/path.rs, src/path/handler.rs, src/security_requirement.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, strStartsWith } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { ParameterSpec, ParameterIn } from "./into_params.cp";
@@ -59,8 +59,8 @@ pub fn formatPathIdent(fn_name: string, out: *TextBuf) {
 }
 
 /// Extracts all `{param}` placeholder names from an OpenAPI path template (e.g. `"/users/{id}/posts/{post_id}"`).
-pub fn extractPathTemplateParams(template: string): Vec<string> {
-    let names = Vec<string>.new();
+pub fn extractPathTemplateParams(template: string): CpVec<string> {
+    let names = CpVec<string>.new();
     let i: usize = 0;
     while (i < template.len) {
         if (template[i] == 123) {
@@ -83,12 +83,12 @@ pub fn extractPathTemplateParams(template: string): Vec<string> {
 /// Single security scheme + OAuth scopes pair (`src/security_requirement.rs::SecurityRequirementsAttrItem`).
 pub struct SecurityRequirementSpec {
     pub scheme_name: string;
-    pub scopes: Vec<string>;
+    pub scopes: CpVec<string>;
 
     pub static fn new(scheme_name: string): SecurityRequirementSpec {
         return SecurityRequirementSpec {
             scheme_name: scheme_name,
-            scopes: Vec<string>.new(),
+            scopes: CpVec<string>.new(),
         };
     }
 
@@ -123,11 +123,11 @@ pub struct OperationSpec {
     pub summary: string;
     pub description: string;
     pub deprecated: bool;
-    pub tags: Vec<string>;
-    pub parameters: Vec<ParameterSpec>;
+    pub tags: CpVec<string>;
+    pub parameters: CpVec<ParameterSpec>;
     pub request_body: RequestBodySpec?;
     pub responses: ResponsesMap;
-    pub security: Vec<SecurityRequirementSpec>;
+    pub security: CpVec<SecurityRequirementSpec>;
 
     pub static fn new(method: HttpMethod, path_template: string, operation_id: string): OperationSpec {
         return OperationSpec {
@@ -138,11 +138,11 @@ pub struct OperationSpec {
             summary: "",
             description: "",
             deprecated: false,
-            tags: Vec<string>.new(),
-            parameters: Vec<ParameterSpec>.new(),
+            tags: CpVec<string>.new(),
+            parameters: CpVec<ParameterSpec>.new(),
             request_body: null,
             responses: ResponsesMap.new(),
-            security: Vec<SecurityRequirementSpec>.new(),
+            security: CpVec<SecurityRequirementSpec>.new(),
         };
     }
 
@@ -217,7 +217,7 @@ pub struct OperationSpec {
     }
 
     /// Emits this Operation object as OpenAPI JSON into `out`.
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         * = _.validate(diags);
         out.pushStr("{");
         let prev = false;

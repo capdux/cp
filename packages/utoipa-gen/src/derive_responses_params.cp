@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/derive_responses_params.cp — ToResponse, IntoResponses, and IntoParams derive engines
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/path/response/derive.rs & src/component/into_params.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { ParameterSpec, ParameterIn, parameterInName, ParameterStyle, parameterStyleName, IntoParamsSpec } from "./into_params.cp";
@@ -25,8 +25,8 @@ pub struct ToResponseDeriveSpec {
     pub content_type: string;
     pub body_type: string;
     pub example_json: string;
-    pub headers: Vec<HeaderSpec>;
-    pub examples: Vec<ExampleSpec>;
+    pub headers: CpVec<HeaderSpec>;
+    pub examples: CpVec<ExampleSpec>;
 
     pub static fn namedStruct(ident: string, description: string): ToResponseDeriveSpec {
         return ToResponseDeriveSpec {
@@ -36,8 +36,8 @@ pub struct ToResponseDeriveSpec {
             content_type: "application/json",
             body_type: ident,
             example_json: "",
-            headers: Vec<HeaderSpec>.new(),
-            examples: Vec<ExampleSpec>.new(),
+            headers: CpVec<HeaderSpec>.new(),
+            examples: CpVec<ExampleSpec>.new(),
         };
     }
 
@@ -49,8 +49,8 @@ pub struct ToResponseDeriveSpec {
             content_type: "application/json",
             body_type: inner_type,
             example_json: "",
-            headers: Vec<HeaderSpec>.new(),
-            examples: Vec<ExampleSpec>.new(),
+            headers: CpVec<HeaderSpec>.new(),
+            examples: CpVec<ExampleSpec>.new(),
         };
     }
 
@@ -62,8 +62,8 @@ pub struct ToResponseDeriveSpec {
             content_type: "",
             body_type: "",
             example_json: "",
-            headers: Vec<HeaderSpec>.new(),
-            examples: Vec<ExampleSpec>.new(),
+            headers: CpVec<HeaderSpec>.new(),
+            examples: CpVec<ExampleSpec>.new(),
         };
     }
 
@@ -138,7 +138,7 @@ pub struct IntoResponseVariant {
     pub description: string;
     pub content_type: string;
     pub body_type: string;
-    pub headers: Vec<HeaderSpec>;
+    pub headers: CpVec<HeaderSpec>;
 
     pub static fn new(variant_name: string, status: string, description: string, body_type: string): IntoResponseVariant {
         return IntoResponseVariant {
@@ -147,7 +147,7 @@ pub struct IntoResponseVariant {
             description: description,
             content_type: "application/json",
             body_type: body_type,
-            headers: Vec<HeaderSpec>.new(),
+            headers: CpVec<HeaderSpec>.new(),
         };
     }
 
@@ -159,12 +159,12 @@ pub struct IntoResponseVariant {
 /// Complete specification for `#[derive(IntoResponses)]` on an enum or struct.
 pub struct IntoResponsesDeriveSpec {
     pub ident: string;
-    pub variants: Vec<IntoResponseVariant>;
+    pub variants: CpVec<IntoResponseVariant>;
 
     pub static fn new(ident: string): IntoResponsesDeriveSpec {
         return IntoResponsesDeriveSpec {
             ident: ident,
-            variants: Vec<IntoResponseVariant>.new(),
+            variants: CpVec<IntoResponseVariant>.new(),
         };
     }
 
@@ -220,7 +220,7 @@ pub fn emitIntoParamsDeriveCode(spec: IntoParamsSpec, out: *TextBuf) {
     out.pushStr("impl utoipa::IntoParams for ");
     out.pushStr(spec.struct_name);
     out.pushLine(" {");
-    out.pushLine("    fn into_params(parameter_in_provider: impl Fn() -> Option<utoipa::openapi::path::ParameterIn>) -> Vec<utoipa::openapi::path::Parameter> {");
+    out.pushLine("    fn into_params(parameter_in_provider: impl Fn() -> Option<utoipa::openapi::path::ParameterIn>) -> CpVec<utoipa::openapi::path::Parameter> {");
     out.pushLine("        let _ = parameter_in_provider;");
     out.pushLine("        vec![");
     let i: usize = 0;

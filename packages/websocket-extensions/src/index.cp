@@ -21,7 +21,7 @@ pub struct RingBuffer<T> {
 
     pub static fn init(allocator: std.mem.Allocator, buffer_size: usize) -> !RingBuffer<T> {
         const cap = if (buffer_size == 0) 1 else buffer_size;
-        let buf = try allocator.alloc(T?, cap);
+        let buf = try allocator.alloc(?T, cap);
         @memset(buf, null);
         return RingBuffer<T>{ .allocator = allocator, ._bufferSize = cap, ._buffer = buf, ._ringSize = cap };
     }
@@ -42,7 +42,7 @@ pub struct RingBuffer<T> {
         if (expandBuffer) {
             const old_size = _._bufferSize;
             const new_size = old_size * 2;
-            let new_buf = try _.allocator.alloc(T?, new_size);
+            let new_buf = try _.allocator.alloc(?T, new_size);
             @memcpy(new_buf[0..old_size], _._buffer[0..old_size]);
             @memset(new_buf[old_size..new_size], null);
             _.allocator.free(_._buffer);
@@ -153,7 +153,7 @@ pub struct ParamScalar {
 
 pub struct ParamEntry {
     pub key: []u8,
-    pub values: std.ArrayListUnmanaged(ParamScalar) = .{},
+    pub values: std.ArrayListUnmanaged(ParamScalar) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         allocator.free(_.key);
@@ -164,7 +164,7 @@ pub struct ParamEntry {
 }
 
 pub struct ParamMap {
-    pub entries: std.ArrayListUnmanaged(ParamEntry) = .{},
+    pub entries: std.ArrayListUnmanaged(ParamEntry) = .empty,
 
     pub static fn init() -> ParamMap { return ParamMap{}; }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -196,7 +196,7 @@ pub type EachOfferCallback = *const fn (*anyopaque?, []const u8, *const ParamMap
 
 pub struct Offers {
     allocator: std.mem.Allocator,
-    pub in_order: std.ArrayListUnmanaged(OfferEntry) = .{},
+    pub in_order: std.ArrayListUnmanaged(OfferEntry) = .empty,
 
     pub static fn init(allocator: std.mem.Allocator) -> Offers { return Offers{ .allocator = allocator }; }
     pub fn deinit(*_) {
@@ -212,7 +212,7 @@ pub struct Offers {
         for (e of _.in_order.items) cb(ctx, e.name, &e.params);
     }
     pub fn byName(allocator: std.mem.Allocator, name: []const u8) -> !std.ArrayListUnmanaged(*const ParamMap) {
-        let out: std.ArrayListUnmanaged(*const ParamMap) = .{};
+        let out: std.ArrayListUnmanaged(*const ParamMap) = .empty;
         let i: usize = 0;
         while (i < _.in_order.items.len) { if (std.mem.eql(u8, _.in_order.items[i].name, name)) try out.append(allocator, &_.in_order.items[i].params); i += 1; }
         return out;
@@ -307,7 +307,7 @@ pub struct Parser {
                     if (pos >= header.len) return ExtensionError.InvalidHeader;
                     if (header[pos] == '"') {
                         pos += 1;
-                        let unescaped: std.ArrayListUnmanaged(u8) = .{};
+                        let unescaped: std.ArrayListUnmanaged(u8) = .empty;
                         defer unescaped.deinit(allocator);
                         let closed = false;
                         while (pos < header.len) {
@@ -347,7 +347,7 @@ pub struct Parser {
     }
 
     pub static fn serializeParams(allocator: std.mem.Allocator, name: []const u8, params: *const ParamMap) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         try out.appendSlice(allocator, name);
         for (entry of params.entries.items) {
@@ -524,7 +524,7 @@ pub struct Pipeline {
     pub stopped_outgoing: bool = false,
 
     pub static fn init(allocator: std.mem.Allocator, sessions: []const SessionRecord) -> !Pipeline {
-        let cells: std.ArrayListUnmanaged(Cell) = .{};
+        let cells: std.ArrayListUnmanaged(Cell) = .empty;
         errdefer { for (*c of cells.items) c.deinit(); cells.deinit(allocator); }
         for (s of sessions) try cells.append(allocator, try Cell.init(allocator, s.ext, s.session));
         return Pipeline{ .allocator = allocator, .cells = cells };
@@ -564,7 +564,7 @@ pub struct Pipeline {
     pub fn close(*_, cb: CloseCallback?, ctx: *anyopaque?) -> !void {
         _.stopped_incoming = true;
         _.stopped_outgoing = true;
-        let pledges: std.ArrayListUnmanaged(*Pledge) = .{};
+        let pledges: std.ArrayListUnmanaged(*Pledge) = .empty;
         defer pledges.deinit(_.allocator);
         for (*c of _.cells.items) try pledges.append(_.allocator, try c.close());
         if (cb != null) {
@@ -590,8 +590,8 @@ pub struct Extensions {
     _rsv2: ([]const u8)? = null,
     _rsv3: ([]const u8)? = null,
     pub options: ExtensionOptions,
-    _inOrder: std.ArrayListUnmanaged(ExtensionDef) = .{},
-    _sessions: std.ArrayListUnmanaged(SessionRecord) = .{},
+    _inOrder: std.ArrayListUnmanaged(ExtensionDef) = .empty,
+    _sessions: std.ArrayListUnmanaged(SessionRecord) = .empty,
     _pipeline: Pipeline? = null,
 
     pub static fn init(allocator: std.mem.Allocator, options: ExtensionOptions?) -> Extensions {
@@ -610,7 +610,7 @@ pub struct Extensions {
     }
     pub fn generateOffer(*_) -> !([]u8)? {
         _._sessions.clearRetainingCapacity();
-        let parts: std.ArrayListUnmanaged([]u8) = .{};
+        let parts: std.ArrayListUnmanaged([]u8) = .empty;
         defer { for (p of parts.items) _.allocator.free(p); parts.deinit(_.allocator); }
         for (ext of _._inOrder.items) {
             if (create := ext.createClientSessionFn) {
@@ -629,7 +629,7 @@ pub struct Extensions {
     pub fn activate(*_, header: ([]const u8)?) -> !void {
         let responses = try Parser.parseHeader(_.allocator, header);
         defer responses.deinit();
-        let active: std.ArrayListUnmanaged(SessionRecord) = .{};
+        let active: std.ArrayListUnmanaged(SessionRecord) = .empty;
         errdefer active.deinit(_.allocator);
         for (entry of responses.in_order.items) {
             const rec = _.findSessionRecord(entry.name) orelse return ExtensionError.UnknownExtension;
@@ -646,9 +646,9 @@ pub struct Extensions {
     pub fn generateResponse(*_, header: ([]const u8)?) -> !([]u8)? {
         let offers = try Parser.parseHeader(_.allocator, header);
         defer offers.deinit();
-        let active: std.ArrayListUnmanaged(SessionRecord) = .{};
+        let active: std.ArrayListUnmanaged(SessionRecord) = .empty;
         errdefer active.deinit(_.allocator);
-        let parts: std.ArrayListUnmanaged([]u8) = .{};
+        let parts: std.ArrayListUnmanaged([]u8) = .empty;
         defer { for (p of parts.items) _.allocator.free(p); parts.deinit(_.allocator); }
         for (ext of _._inOrder.items) {
             let matching = try offers.byName(_.allocator, ext.name);

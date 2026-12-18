@@ -59,7 +59,7 @@ pub fn LRUCache(comptime T: type, comptime N: usize): type {
         /// Immutable iterator over `*const T` from most-recently-used to
         /// least-recently-used.
         pub const Iter = struct {
-            cache: *const Self,
+            cache: Self,
             pos: u16,
 
             pub fn next(*_): (*const T)? {

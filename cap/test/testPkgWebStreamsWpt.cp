@@ -255,7 +255,7 @@ fn countSinkAbort(reason: []const u8, ctx: usize) {
 // Section A: BYOB respondWithNewView & Detached Buffer Validation (Tests 1-10)
 // ============================================================================
 
-test("wpt_01_arraybuffer_detach_lifecycle") {
+test("wpt_01_arraybuffer_detach_lifecycle", () => {
     let ab = ArrayBuffer.alloc(std.testing.allocator, 8) catch unreachable;
     defer ab.deinit();
 
@@ -281,9 +281,9 @@ test("wpt_01_arraybuffer_detach_lifecycle") {
         if (e == StreamError.DetachedBuffer) slice_detached = true;
     };
     expect_eq(slice_detached, true);
-}
+});
 
-test("wpt_02_byob_read_view_detaches_and_rejects_reuse") {
+test("wpt_02_byob_read_view_detaches_and_rejects_reuse", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
     rs.enqueue("hello!") catch unreachable;
@@ -308,9 +308,9 @@ test("wpt_02_byob_read_view_detaches_and_rejects_reuse") {
         if (e == StreamError.DetachedBuffer) reuse_err = true;
     };
     expect_eq(reuse_err, true);
-}
+});
 
-test("wpt_03_byob_read_view_rejects_detached_and_empty") {
+test("wpt_03_byob_read_view_rejects_detached_and_empty", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
     rs.enqueue("abcd") catch unreachable;
@@ -350,9 +350,9 @@ test("wpt_03_byob_read_view_rejects_detached_and_empty") {
     };
     expect_eq(err_min, true);
     expect_eq(v3.isDetached(), false);
-}
+});
 
-test("wpt_04_byob_enqueue_view_detaches_and_rejects_detached") {
+test("wpt_04_byob_enqueue_view_detaches_and_rejects_detached", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
     let bc = rs.byteController() catch unreachable;
@@ -381,9 +381,9 @@ test("wpt_04_byob_enqueue_view_detaches_and_rejects_detached") {
         if (e == StreamError.InvalidByobBuffer) err_zero = true;
     };
     expect_eq(err_zero, true);
-}
+});
 
-test("wpt_05_respond_with_new_view_rejects_detached_view") {
+test("wpt_05_respond_with_new_view_rejects_detached_view", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
 
@@ -405,9 +405,9 @@ test("wpt_05_respond_with_new_view_rejects_detached_view") {
     };
     expect_eq(err_det, true);
     expect_eq(bc.pendingPullIntosCount(), 1);
-}
+});
 
-test("wpt_06_respond_with_new_view_zero_length_only_when_closing") {
+test("wpt_06_respond_with_new_view_zero_length_only_when_closing", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
 
@@ -443,9 +443,9 @@ test("wpt_06_respond_with_new_view_zero_length_only_when_closing") {
     req.respondWithNewBufferView(*empty_v) catch unreachable;
     expect_eq(empty_v.isDetached(), true);
     expect_eq(bc.pendingPullIntosCount(), 0);
-}
+});
 
-test("wpt_07_respond_with_new_view_rejects_overflow_and_misalignment") {
+test("wpt_07_respond_with_new_view_rejects_overflow_and_misalignment", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
 
@@ -482,9 +482,9 @@ test("wpt_07_respond_with_new_view_rejects_overflow_and_misalignment") {
     expect_eq(ok_v.isDetached(), true);
     expect_eq(target[0], 1);
     expect_eq(target[3], 4);
-}
+});
 
-test("wpt_08_respond_with_new_view_replaces_buffer_and_advances_queue") {
+test("wpt_08_respond_with_new_view_replaces_buffer_and_advances_queue", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
 
@@ -521,9 +521,9 @@ test("wpt_08_respond_with_new_view_replaces_buffer_and_advances_queue") {
     expect_eq(bc.pendingPullIntosCount(), 0);
     expect_eq(buf2[0], 50);
     expect_eq(buf2[3], 80);
-}
+});
 
-test("wpt_09_pull_into_partial_fill_min_and_alignment_remainder") {
+test("wpt_09_pull_into_partial_fill_min_and_alignment_remainder", () => {
     let ctx = ByobMultiStepCtx{};
     let src = UnderlyingSource{};
     src.setPull(byobMultiStepPull);
@@ -551,9 +551,9 @@ test("wpt_09_pull_into_partial_fill_min_and_alignment_remainder") {
     expect_eq(r2.done, false);
     expect_eq(r2.bytes_read, 3);
     expect_eq(std.mem.eql(u8, rem[0..3], "ijk"), true);
-}
+});
 
-test("wpt_10_pull_into_close_with_partially_filled_element_errors") {
+test("wpt_10_pull_into_close_with_partially_filled_element_errors", () => {
     let rs = ReadableStream.initByteStream(std.testing.allocator, 64.0) catch unreachable;
     defer rs.deinit();
 
@@ -567,13 +567,13 @@ test("wpt_10_pull_into_close_with_partially_filled_element_errors") {
         if (e == StreamError.PartiallyFilledElement) err_partial = true;
     };
     expect_eq(err_partial, true);
-}
+});
 
 // ============================================================================
 // Section B: ReadableStream.from Adapters (Tests 11-16)
 // ============================================================================
 
-test("wpt_11_from_slice_non_empty_and_empty") {
+test("wpt_11_from_slice_non_empty_and_empty", () => {
     let rs1 = ReadableStream.fromSlice(std.testing.allocator, "hello-from-slice") catch unreachable;
     defer rs1.deinit();
 
@@ -597,9 +597,9 @@ test("wpt_11_from_slice_non_empty_and_empty") {
     defer r2.releaseLock();
     const eof = r2.read() catch unreachable;
     expect_eq(eof.done, true);
-}
+});
 
-test("wpt_12_from_chunks_preserves_order_and_closes") {
+test("wpt_12_from_chunks_preserves_order_and_closes", () => {
     const items: [3][]const u8 = ["one", "two", "three"];
     let rs = ReadableStream.fromChunks(std.testing.allocator, items[0..3]) catch unreachable;
     defer rs.deinit();
@@ -622,9 +622,9 @@ test("wpt_12_from_chunks_preserves_order_and_closes") {
     const d = reader.read() catch unreachable;
     expect_eq(d.done, true);
     expect_eq(rs.isClosed(), true);
-}
+});
 
-test("wpt_13_from_iterator_lazy_pull_and_auto_close") {
+test("wpt_13_from_iterator_lazy_pull_and_auto_close", () => {
     let ctx = WptIterCtx{};
     let iter = StreamIterator{};
     unsafe {
@@ -657,9 +657,9 @@ test("wpt_13_from_iterator_lazy_pull_and_auto_close") {
     expect_eq(r4.done, true);
     expect_eq(rs.isClosed(), true);
     expect_eq(ctx.return_calls, 0);
-}
+});
 
-test("wpt_14_from_iterator_error_auto_errors_stream") {
+test("wpt_14_from_iterator_error_auto_errors_stream", () => {
     let ctx = WptIterCtx{};
     ctx.fail_at = 1;
     let iter = StreamIterator{};
@@ -684,9 +684,9 @@ test("wpt_14_from_iterator_error_auto_errors_stream") {
     expect_eq(got_err, true);
     expect_eq(rs.isErrored(), true);
     expect_eq(std.mem.eql(u8, rs.errorReason(), "iter boom"), true);
-}
+});
 
-test("wpt_15_from_iterator_cancel_notifies_return_once") {
+test("wpt_15_from_iterator_cancel_notifies_return_once", () => {
     let ctx = WptIterCtx{};
     let iter = StreamIterator{};
     unsafe {
@@ -710,9 +710,9 @@ test("wpt_15_from_iterator_cancel_notifies_return_once") {
     // Second cancel must not invoke iterator return callback again
     reader.cancel("again") catch {};
     expect_eq(ctx.return_calls, 1);
-}
+});
 
-test("wpt_16_from_iterator_pipe_to_writable") {
+test("wpt_16_from_iterator_pipe_to_writable", () => {
     let ctx = WptIterCtx{};
     let iter = StreamIterator{};
     unsafe {
@@ -731,13 +731,13 @@ test("wpt_16_from_iterator_pipe_to_writable") {
     expect_eq(ws.isClosed(), true);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
 // ============================================================================
 // Section C: pipeTo Concurrent Race Conditions & Lock Guarantees (Tests 17-28)
 // ============================================================================
 
-test("wpt_17_pipe_to_dest_errors_during_in_flight_read") {
+test("wpt_17_pipe_to_dest_errors_during_in_flight_read", () => {
     let log = RaceOrderLog{};
     log.action_on_pull = 2; // error dest during source.pull()
 
@@ -760,9 +760,9 @@ test("wpt_17_pipe_to_dest_errors_during_in_flight_read") {
     expect_eq(log.source_cancel_count, 1);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_18_pipe_to_source_errors_during_in_flight_write") {
+test("wpt_18_pipe_to_source_errors_during_in_flight_write", () => {
     let log = RaceOrderLog{};
     log.action_on_write = 2; // error source during sink.write()
 
@@ -789,9 +789,9 @@ test("wpt_18_pipe_to_source_errors_during_in_flight_write") {
     expect_eq(log.dest_abort_count, 1);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_19_pipe_to_source_closes_while_dest_errored") {
+test("wpt_19_pipe_to_source_closes_while_dest_errored", () => {
     let log = RaceOrderLog{};
     log.action_on_pull = 4; // dest errors at the same time source closes
 
@@ -819,9 +819,9 @@ test("wpt_19_pipe_to_source_closes_while_dest_errored") {
     expect_eq(log.source_cancel_count, 0);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_20_pipe_to_both_errored_priority_source_wins") {
+test("wpt_20_pipe_to_both_errored_priority_source_wins", () => {
     let log = RaceOrderLog{};
     let src = UnderlyingSource{};
     src.setCancel(raceCancelCb);
@@ -860,9 +860,9 @@ test("wpt_20_pipe_to_both_errored_priority_source_wins") {
     expect_eq(got_aborted, true);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_21_pipe_to_abort_during_in_flight_read_order") {
+test("wpt_21_pipe_to_abort_during_in_flight_read_order", () => {
     let ac = AbortController.init(std.testing.allocator);
     defer ac.deinit();
 
@@ -898,9 +898,9 @@ test("wpt_21_pipe_to_abort_during_in_flight_read_order") {
     expect_eq(log.events[1], 2);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_22_pipe_to_abort_during_in_flight_write_order") {
+test("wpt_22_pipe_to_abort_during_in_flight_write_order", () => {
     let ac = AbortController.init(std.testing.allocator);
     defer ac.deinit();
 
@@ -934,9 +934,9 @@ test("wpt_22_pipe_to_abort_during_in_flight_write_order") {
     expect_eq(log.events[2], 2);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_23_pipe_to_abort_during_in_flight_close_order") {
+test("wpt_23_pipe_to_abort_during_in_flight_close_order", () => {
     // Case A: abort triggered in sink.close() which returns false
     {
         let ac = AbortController.init(std.testing.allocator);
@@ -988,9 +988,9 @@ test("wpt_23_pipe_to_abort_during_in_flight_close_order") {
         expect_eq(rs.isLocked(), false);
         expect_eq(ws.isLocked(), false);
     }
-}
+});
 
-test("wpt_24_pipe_to_abort_all_8_prevent_flag_combinations") {
+test("wpt_24_pipe_to_abort_all_8_prevent_flag_combinations", () => {
     let bits: u8 = 0;
     while (bits < 8) {
         let ac = AbortController.init(std.testing.allocator);
@@ -1034,9 +1034,9 @@ test("wpt_24_pipe_to_abort_all_8_prevent_flag_combinations") {
         expect_eq(ws.isLocked(), false);
         bits += 1;
     }
-}
+});
 
-test("wpt_25_pipe_to_normal_prevent_close_combinations") {
+test("wpt_25_pipe_to_normal_prevent_close_combinations", () => {
     // prevent_close = true leaves destination open and writable
     let rs1 = ReadableStream.fromSlice(std.testing.allocator, "part1") catch unreachable;
     defer rs1.deinit();
@@ -1059,9 +1059,9 @@ test("wpt_25_pipe_to_normal_prevent_close_combinations") {
     expect_eq(ws.isClosed(), true);
     expect_eq(std.mem.eql(u8, ws.collected(), "part1-part2"), true);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_26_pipe_to_dest_closes_during_in_flight_read") {
+test("wpt_26_pipe_to_dest_closes_during_in_flight_read", () => {
     let log = RaceOrderLog{};
     log.action_on_pull = 3; // close dest while source still yields data
 
@@ -1084,9 +1084,9 @@ test("wpt_26_pipe_to_dest_closes_during_in_flight_read") {
     expect_eq(log.source_cancel_count, 1);
     expect_eq(rs.isLocked(), false);
     expect_eq(ws.isLocked(), false);
-}
+});
 
-test("wpt_27_pipe_to_lock_release_on_all_error_paths") {
+test("wpt_27_pipe_to_lock_release_on_all_error_paths", () => {
     // Path 1: source locked -> dest must remain unlocked
     {
         let rs = ReadableStream.fromSlice(std.testing.allocator, "a") catch unreachable;
@@ -1174,9 +1174,9 @@ test("wpt_27_pipe_to_lock_release_on_all_error_paths") {
         expect_eq(rs.isLocked(), false);
         expect_eq(ws.isLocked(), false);
     }
-}
+});
 
-test("wpt_28_pipe_to_buffered_backpressure_and_resume") {
+test("wpt_28_pipe_to_buffered_backpressure_and_resume", () => {
     const items: [3][]const u8 = ["aa", "bb", "cc"];
     let rs = ReadableStream.fromChunks(std.testing.allocator, items[0..3]) catch unreachable;
     defer rs.deinit();
@@ -1199,13 +1199,13 @@ test("wpt_28_pipe_to_buffered_backpressure_and_resume") {
     expect_eq(n2, 4);
     expect_eq(std.mem.eql(u8, ws.collected(), "aabbcc"), true);
     expect_eq(ws.isClosed(), true);
-}
+});
 
 // ============================================================================
 // Section D: tee, WritableStream Erroring/Abort, TransformStream (Tests 29-36)
 // ============================================================================
 
-test("wpt_29_tee_backpressure_halts_when_both_full_resumes_on_one") {
+test("wpt_29_tee_backpressure_halts_when_both_full_resumes_on_one", () => {
     const strat = QueuingStrategy.count(1.0) catch unreachable;
     let rs = ReadableStream.init(std.testing.allocator, strat);
     defer rs.deinit();
@@ -1233,24 +1233,24 @@ test("wpt_29_tee_backpressure_halts_when_both_full_resumes_on_one") {
     expect_eq(coord.shouldPull(), true);
     const pulled3 = coord.pullIfNeeded() catch unreachable;
     expect_eq(pulled3, true);
-}
+});
 
-test("wpt_30_tee_cancel_branch2_then_branch1_composite_reason_order") {
+test("wpt_30_tee_cancel_branch2_then_branch1_composite_reason_order", () => {
     let rs = ReadableStream.fromSlice(std.testing.allocator, "tee-data") catch unreachable;
     defer rs.deinit();
 
     let coord = TeeCoordinator.init(*rs, std.testing.allocator) catch unreachable;
     defer coord.deinit();
 
-    coord.cancelBranch2("r2") catch {};
+    coord.cancelBranch2("r2");
     expect_eq(coord.isSourceCanceled(), false);
 
-    coord.cancelBranch1("r1") catch {};
+    coord.cancelBranch1("r1");
     expect_eq(coord.isSourceCanceled(), true);
     expect_eq(std.mem.eql(u8, coord.aggregatedCancelReason(), "[r1, r2]"), true);
-}
+});
 
-test("wpt_31_tee_source_error_propagates_only_to_uncanceled_branch") {
+test("wpt_31_tee_source_error_propagates_only_to_uncanceled_branch", () => {
     let log = RaceOrderLog{};
     log.action_on_pull = 5; // pull fails -> errors source
     let src = UnderlyingSource{};
@@ -1273,9 +1273,9 @@ test("wpt_31_tee_source_error_propagates_only_to_uncanceled_branch") {
     expect_eq(got_err, true);
     expect_eq(coord.branch1.isClosed(), true);
     expect_eq(coord.branch2.isErrored(), true);
-}
+});
 
-test("wpt_32_writable_abort_during_in_flight_write_deferred_sink_abort") {
+test("wpt_32_writable_abort_during_in_flight_write_deferred_sink_abort", () => {
     let counter = SinkAbortCounter{};
     let sink = UnderlyingSink{};
     sink.setAbort(countSinkAbort);
@@ -1297,9 +1297,9 @@ test("wpt_32_writable_abort_during_in_flight_write_deferred_sink_abort") {
     expect_eq(got_err, true);
     expect_eq(ws.isStrictlyErrored(), true);
     expect_eq(counter.abort_calls, 1);
-}
+});
 
-test("wpt_33_writable_abort_during_in_flight_close_close_wins") {
+test("wpt_33_writable_abort_during_in_flight_close_close_wins", () => {
     let counter = SinkAbortCounter{};
     let sink = UnderlyingSink{};
     sink.setAbort(countSinkAbort);
@@ -1318,9 +1318,9 @@ test("wpt_33_writable_abort_during_in_flight_close_close_wins") {
     expect_eq(ws.isClosed(), true);
     expect_eq(std.mem.eql(u8, ws.errorReason(), ""), true);
     expect_eq(counter.abort_calls, 0);
-}
+});
 
-test("wpt_34_writable_controller_error_then_abort_no_sink_abort") {
+test("wpt_34_writable_controller_error_then_abort_no_sink_abort", () => {
     let counter = SinkAbortCounter{};
     let sink = UnderlyingSink{};
     sink.setAbort(countSinkAbort);
@@ -1340,9 +1340,9 @@ test("wpt_34_writable_controller_error_then_abort_no_sink_abort") {
     * = ws.finishInFlightWrite(true) catch {};
     expect_eq(ws.isStrictlyErrored(), true);
     expect_eq(counter.abort_calls, 0);
-}
+});
 
-test("wpt_35_transform_backpressure_cycle_and_pull_relief") {
+test("wpt_35_transform_backpressure_cycle_and_pull_relief", () => {
     const r_strat = QueuingStrategy.count(1.0) catch unreachable;
     const w_strat = QueuingStrategy.count(1.0) catch unreachable;
     let ts = TransformStream.init(std.testing.allocator, Transformer{}, w_strat, r_strat);
@@ -1360,9 +1360,9 @@ test("wpt_35_transform_backpressure_cycle_and_pull_relief") {
     expect_eq(ts.appliesBackpressure(), false);
     expect_eq(ts.isWritableReady(), true);
     expect_eq(ts.pull_relieved_count, 1);
-}
+});
 
-test("wpt_36_transform_terminate_closes_readable_errors_writable_drainable") {
+test("wpt_36_transform_terminate_closes_readable_errors_writable_drainable", () => {
     let ts = TransformStream.initIdentity(std.testing.allocator);
     defer ts.deinit();
 
@@ -1394,4 +1394,4 @@ test("wpt_36_transform_terminate_closes_readable_errors_writable_drainable") {
     const eof = reader.read() catch unreachable;
     expect_eq(eof.done, true);
     expect_eq(ts.readable.isClosed(), true);
-}
+});

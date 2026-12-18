@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/schema_validators.cp — JSON Schema Draft 2020-12 & OpenAPI KnownFormat validators
 // Validates examples, defaults, UUIDs, ULIDs, RFC 3339 dates/times, IPv4/IPv6, URIs, emails, and hostnames
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { isAsciiDigit, isAsciiLower, isAsciiUpper, strStartsWith } from "./text_buf.cp";
 import { KnownFormat } from "./schema_type.cp";
 import { ValidationConstraints } from "./features_validation.cp";

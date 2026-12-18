@@ -1,7 +1,7 @@
 // virtue/src/codegen_patterns.cp — Reusable derive macro codegen patterns built on StreamBuilder.
 // Provides MatchBuilder, StructInitBuilder, TuplePatternBuilder, TraitMethodCallBuilder, and EnumDispatchBuilder.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, appendStr, appendUsize } from "./error.cp";
 import { Delimiter, TokenArena } from "./token.cp";
 import { Parse, BodyKind, Fields, FieldsKind, EnumBody } from "./parse_body.cp";
@@ -67,12 +67,12 @@ pub struct MatchArm {
 
 pub struct MatchBuilder {
     scrutinee: StreamBuilder = StreamBuilder.new();
-    arms: Vec<MatchArm> = Vec<MatchArm>.new();
+    arms: CpVec<MatchArm> = CpVec<MatchArm>.new();
 
     pub static fn new(): MatchBuilder {
         return MatchBuilder{
             scrutinee: StreamBuilder.new(),
-            arms: Vec<MatchArm>.new(),
+            arms: CpVec<MatchArm>.new(),
         };
     }
 
@@ -112,7 +112,7 @@ pub struct MatchBuilder {
         let body = StreamBuilder.new();
         let i: usize = 0;
         while (i < _.arms.len) {
-            _.arms.get(i).writeTo(arena, *body);
+            _.arms.at(i).writeTo(arena, *body);
             i += 1;
         }
         out.braceGroup(arena, body);
@@ -127,14 +127,14 @@ pub struct StructInitField {
 
 pub struct StructInitBuilder {
     type_path: StreamBuilder = StreamBuilder.new();
-    fields: Vec<StructInitField> = Vec<StructInitField>.new();
+    fields: CpVec<StructInitField> = CpVec<StructInitField>.new();
     spread_expr: StreamBuilder = StreamBuilder.new();
     has_spread: bool = false;
 
     pub static fn new(): StructInitBuilder {
         return StructInitBuilder{
             type_path: StreamBuilder.new(),
-            fields: Vec<StructInitField>.new(),
+            fields: CpVec<StructInitField>.new(),
             spread_expr: StreamBuilder.new(),
             has_spread: false,
         };
@@ -184,7 +184,7 @@ pub struct StructInitBuilder {
         let body = StreamBuilder.new();
         let i: usize = 0;
         while (i < _.fields.len) {
-            const f = _.fields.get(i);
+            const f = _.fields.at(i);
             body.ident(arena, f.name);
             if (!f.shorthand) {
                 body.punct(arena, ':');
@@ -203,12 +203,12 @@ pub struct StructInitBuilder {
 
 pub struct TupleCallBuilder {
     callee: StreamBuilder = StreamBuilder.new();
-    args: Vec<StreamBuilder> = Vec<StreamBuilder>.new();
+    args: CpVec<StreamBuilder> = CpVec<StreamBuilder>.new();
 
     pub static fn new(): TupleCallBuilder {
         return TupleCallBuilder{
             callee: StreamBuilder.new(),
-            args: Vec<StreamBuilder>.new(),
+            args: CpVec<StreamBuilder>.new(),
         };
     }
 
@@ -238,7 +238,7 @@ pub struct TupleCallBuilder {
             if (i > 0) {
                 inner.punct(arena, ',');
             }
-            inner.append(_.args.get(i));
+            inner.append(_.args.at(i));
             i += 1;
         }
         out.parenGroup(arena, inner);
@@ -273,8 +273,8 @@ pub fn generateFieldNamesConst(arena: *TokenArena, parsed: Parse, const_name: []
                 if (i > 0) {
                     arr.punct(arena, ',');
                 }
-                const nf = fields.struct_fields.get(i);
-                arr.litStr(arena, nf.name(arena));
+                const nf = fields.struct_fields.at(i);
+                arr.litStr(arena, nf.name(arena.*));
                 i += 1;
             }
         } else if (fields.isTuple()) {
@@ -283,7 +283,7 @@ pub fn generateFieldNamesConst(arena: *TokenArena, parsed: Parse, const_name: []
                 if (i > 0) {
                     arr.punct(arena, ',');
                 }
-                let nbuf = Vec<u8>.new();
+                let nbuf = CpVec<u8>.new();
                 appendUsize(*nbuf, i);
                 arr.litStr(arena, nbuf.asSlice());
                 i += 1;
@@ -296,7 +296,7 @@ pub fn generateFieldNamesConst(arena: *TokenArena, parsed: Parse, const_name: []
             if (i > 0) {
                 arr.punct(arena, ',');
             }
-            arr.litStr(arena, eb.getVariant(i).name(arena));
+            arr.litStr(arena, eb.getVariant(i).name(arena.*));
             i += 1;
         }
     }
@@ -330,8 +330,8 @@ pub fn generateDefaultBody(arena: *TokenArena, parsed: Parse): VirtueResult<Stre
     * = si.forType(arena, "Self");
     let i: usize = 0;
     while (i < fields.struct_fields.len) {
-        const nf = fields.struct_fields.get(i);
-        * = si.field(arena, nf.name(arena), "core::default::Default::default()");
+        const nf = fields.struct_fields.at(i);
+        * = si.field(arena, nf.name(arena.*), "core::default::Default::default()");
         i += 1;
     }
     si.writeTo(arena, *out);
@@ -348,7 +348,7 @@ pub fn generateVariantNameMatch(arena: *TokenArena, parsed: Parse): VirtueResult
     let i: usize = 0;
     while (i < eb.variantCount()) {
         const v = eb.getVariant(i);
-        const vname = v.name(arena);
+        const vname = v.name(arena.*);
         let pat = StreamBuilder.new();
         pat.ident(arena, "Self");
         pat.puncts(arena, "::");

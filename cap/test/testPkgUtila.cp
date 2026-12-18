@@ -68,7 +68,7 @@ test("utila: string, math, and common helpers", () => {
     expect(valueIsInt(JsonValue { tag: .String, str_val: "7" })).toBe(false);
 
     let p = JsonParser.init(alloc, "{\"a\":1,\"b\":[2,3]}");
-    const obj = try p.parse();
+    const obj = try p.parseValue();
     expect(isBareObject(obj)).toBe(true);
     expect(std.mem.eql(u8, typeOf(obj), "object")).toBe(true);
     const cloned = try clone(alloc, obj);
@@ -113,9 +113,9 @@ test("utila: object override, append, and groupProps", () => {
     const alloc = arena.allocator();
 
     let p1 = JsonParser.init(alloc, "{\"a\":1,\"nested\":{\"x\":10,\"y\":20}}");
-    const base = try p1.parse();
+    const base = try p1.parseValue();
     let p2 = JsonParser.init(alloc, "{\"a\":9,\"extra\":5,\"nested\":{\"y\":99}}");
-    const patch = try p2.parse();
+    const patch = try p2.parseValue();
 
     const ov = try override(alloc, base, patch);
     expect(ov.get("a").?.asNumber().?).toBe(9.0);

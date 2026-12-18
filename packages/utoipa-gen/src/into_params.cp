@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/into_params.cp — OpenAPI Parameter & IntoParams derive generator
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/component/into_params.rs & src/path/parameter.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { SchemaFeatures } from "./features_validation.cp";
@@ -134,7 +134,7 @@ pub struct ParameterSpec {
     }
 
     /// Emits this OpenAPI Parameter object as JSON into `out`.
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         * = _.validate(diags);
         out.pushStr("{");
         out.pushJsonKvStr("name", _.name, false);
@@ -168,14 +168,14 @@ pub struct IntoParamsSpec {
     pub struct_name: string;
     pub default_location: ParameterIn;
     pub serde: SerdeContainer;
-    pub params: Vec<ParameterSpec>;
+    pub params: CpVec<ParameterSpec>;
 
     pub static fn new(struct_name: string, default_location: ParameterIn): IntoParamsSpec {
         return IntoParamsSpec {
             struct_name: struct_name,
             default_location: default_location,
             serde: SerdeContainer.defaults(),
-            params: Vec<ParameterSpec>.new(),
+            params: CpVec<ParameterSpec>.new(),
         };
     }
 
@@ -193,7 +193,7 @@ pub struct IntoParamsSpec {
     }
 
     /// Emits a JSON array of all expanded parameters into `out`.
-    pub fn emitJsonArray(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJsonArray(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         out.pushStr("[");
         let emitted: usize = 0;
         let i: usize = 0;

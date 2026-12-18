@@ -63,7 +63,7 @@ test("shallow-clone: array and object shallow copy", () => {
 
     expect(cloned_obj.obj_val.len).toBe(2);
     expect(cloned_obj.obj_val.ptr != orig_obj.obj_val.ptr).toBe(true);
-    expect(cloned_obj.get("x").?.num_val).toBe(10);
+    expect(cloned_obj.get("x").?.num_val).toBe(10.0);
     expect(cloned_obj.get("nested").?.arr_val.ptr == inner_arr[0..].ptr).toBe(true);
 });
 

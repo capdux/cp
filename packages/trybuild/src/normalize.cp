@@ -1,7 +1,7 @@
 // packages/trybuild/src/normalize.cp — Deterministic rustc diagnostic stderr normalization
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/normalize.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { StrBuf, strStartsWith, strEndsWith, strFind, strContains, strEquals } from "./env_path.cp";
 import { splitLines } from "./diff.cp";
 
@@ -12,8 +12,8 @@ pub struct NormalizeContext {
     pub workspace: string;
     pub input_file: string;
     pub target_dir: string;
-    pub path_dep_names: Vec<string>;
-    pub path_dep_dirs: Vec<string>;
+    pub path_dep_names: CpVec<string>;
+    pub path_dep_dirs: CpVec<string>;
 
     pub static fn new(krate: string, source_dir: string, workspace: string, input_file: string): NormalizeContext {
         return NormalizeContext {
@@ -22,8 +22,8 @@ pub struct NormalizeContext {
             workspace: workspace,
             input_file: input_file,
             target_dir: "",
-            path_dep_names: Vec<string>.new(),
-            path_dep_dirs: Vec<string>.new(),
+            path_dep_names: CpVec<string>.new(),
+            path_dep_dirs: CpVec<string>.new(),
         };
     }
 
@@ -461,7 +461,7 @@ pub fn normalizeDiagnostics(raw_stderr: string, ctx: NormalizeContext, level: No
     }
 
     if (level == NormalizationLevel.Unindent || level == NormalizationLevel.Full) {
-        unindentDiagnostics(stage1.asSlice(), *out);
+        unindentDiagnostics(stage1.asSlice(), out);
     } else {
         out.clear();
         out.pushStr(stage1.asSlice());

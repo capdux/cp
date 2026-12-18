@@ -50,9 +50,9 @@ const SampleEnumProp = EnumeratedProperty(
 );
 
 const WS_RANGES: [3]CharSetRangeEntry = [
-    CharSetRangeEntry.closed(0x0009, 0x000D, {}),
-    CharSetRangeEntry.closed(0x0020, 0x0020, {}),
-    CharSetRangeEntry.closed(0x0085, 0x0085, {}),
+    CharSetRangeEntry.closed(0x0009, 0x000D, undefined),
+    CharSetRangeEntry.closed(0x0020, 0x0020, undefined),
+    CharSetRangeEntry.closed(0x0085, 0x0085, undefined),
 ];
 
 const WhiteSpaceProp = BinaryProperty(BinaryPropertyConfig {

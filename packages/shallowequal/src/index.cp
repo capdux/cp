@@ -20,7 +20,7 @@ fn strictEqual(a: std.json.Value, b: std.json.Value) -> bool {
         .number_string => |va| b == .number_string and std.mem.eql(u8, va, b.number_string),
         .string => |va| b == .string and std.mem.eql(u8, va, b.string),
         .array => |va| b == .array and va.items.ptr == b.array.items.ptr and va.items.len == b.array.items.len,
-        .object => |va| b == .object and va.entries.items.ptr == b.object.entries.items.ptr and va.count() == b.object.count(),
+        .object => |va| b == .object and va.keys().ptr == b.object.keys().ptr and va.count() == b.object.count(),
     };
 }
 

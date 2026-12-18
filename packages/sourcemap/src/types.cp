@@ -401,15 +401,16 @@ pub struct SourceMap {
             try resolved_sources.append(allocator, joined);
         }
 
-        let common_prefix: []const u8 = "";
+        let common_prefix_len: usize = 0;
         if (options.strip_common_prefix and resolved_sources.items.len > 0) {
             let tmp_slices = try allocator.alloc([]const u8, resolved_sources.items.len);
             defer allocator.free(tmp_slices);
             for (i of 0..resolved_sources.items.len) {
                 tmp_slices[i] = resolved_sources.items[i];
             }
-            common_prefix = findCommonPrefix(tmp_slices);
+            common_prefix_len = findCommonPrefix(tmp_slices).len;
         }
+        const common_prefix: []const u8 = if (common_prefix_len > 0) resolved_sources.items[0][0..common_prefix_len] else "";
 
         for (i of 0..resolved_sources.items.len) {
             let s: []const u8 = resolved_sources.items[i];
@@ -452,7 +453,7 @@ pub struct SourceMap {
 const TokenIndexSortCtx = struct {
     tokens: []const RawToken,
 
-    pub fn lessThan(ctx: TokenIndexSortCtx, a_idx: usize, b_idx: usize): bool {
+    pub static fn lessThan(ctx: TokenIndexSortCtx, a_idx: usize, b_idx: usize): bool {
         const a = ctx.tokens[a_idx];
         const b = ctx.tokens[b_idx];
         const ord = compareLineCol(a.dst_line, a.dst_col, b.dst_line, b.dst_col);
@@ -533,7 +534,7 @@ pub struct SourceMapIndex {
         return _.sections.items.len;
     }
 
-    pub fn getSection(idx: usize): (*const SourceMapSection)? {
+    pub fn getSection(*_, idx: usize): (*const SourceMapSection)? {
         if (idx >= _.sections.items.len) return null;
         return &_.sections.items[idx];
     }
@@ -625,11 +626,11 @@ pub struct SourceMapIndex {
                 const new_dst_line = tok.dst_line + sec.offset_line;
                 const new_dst_col = if (tok.dst_line == 0) tok.dst_col + sec.offset_col else tok.dst_col;
                 const new_src_id = if (tok.src_id != NO_ID and tok.src_id < src_remap.len)
-                    src_remap[@intCast(tok.src_id)]
+                    src_remap[@as(usize, tok.src_id)]
                 else
                     NO_ID;
                 const new_name_id = if (tok.name_id != NO_ID and tok.name_id < name_remap.len)
-                    name_remap[@intCast(tok.name_id)]
+                    name_remap[@as(usize, tok.name_id)]
                 else
                     NO_ID;
                 try out.tokens.append(allocator, RawToken {
@@ -739,7 +740,7 @@ pub struct SourceMapHermes {
 }
 
 /// Unified decoded SourceMap result (regular v3, indexed sections, or Hermes with scopes).
-pub union DecodedMap {
+pub const DecodedMap = union(enum) {
     regular: SourceMap,
     index: SourceMapIndex,
     hermes: SourceMapHermes,
@@ -761,7 +762,7 @@ pub union DecodedMap {
     }
 
     pub fn getDebugId(): DebugId? {
-        return switch (_.*) {
+        return switch (_) {
             .regular => |sm| sm.debug_id,
             .index => |idx| idx.debug_id,
             .hermes => |h| h.sm.debug_id,

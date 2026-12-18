@@ -94,7 +94,7 @@ test("sha256: tryDigest, digestFile, tryAsyncDigest, and error paths", () => {
 
     // Non-existent file returns error
     let missing_err = false;
-    if (v := tryDigest("/tmp/cp_test_pkg_sha256_does_not_exist_99999.txt")) {
+    if (v := tryDigest("/tmp/cp_test_pkg_sha256_does_not_exist_99999.txt") catch null) {
         * = v;
     } else {
         missing_err = true;
@@ -103,7 +103,7 @@ test("sha256: tryDigest, digestFile, tryAsyncDigest, and error paths", () => {
 
     // Directory returns error
     let dir_err = false;
-    if (v := tryDigest("/tmp")) {
+    if (v := tryDigest("/tmp") catch null) {
         * = v;
     } else {
         dir_err = true;

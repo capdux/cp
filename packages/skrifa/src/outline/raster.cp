@@ -173,7 +173,7 @@ pub struct Rasterizer {
             while (x < _.width) : (x += 1) {
                 acc += _.accum[rowOff + x];
                 const cov = std.math.clamp(@abs(acc), 0.0, 1.0);
-                outPixels.*[rowOff + x] = @intFromFloat(@round(cov * 255.0));
+                outPixels[rowOff + x] = @intFromFloat(@round(cov * 255.0));
             }
         }
     }
@@ -235,7 +235,7 @@ pub struct Rasterizer {
         }
 
         let pixels = try allocator.alloc(u8, w * h);
-        rast.finishToPixels(&pixels);
+        rast.finishToPixels(pixels);
         return AlphaMask {
             .width = @intCast(w),
             .height = @intCast(h),

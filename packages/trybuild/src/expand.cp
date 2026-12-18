@@ -1,7 +1,7 @@
 // packages/trybuild/src/expand.cp — Glob expansion and test case filtering
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/expand.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { CanonicalPath, StrBuf, strContains } from "./env_path.cp";
 
 /// Expected compilation outcome for a registered UI test case.
@@ -120,9 +120,9 @@ pub fn formatBinNameInto(out: *StrBuf, index: usize) {
 
 /// Expands a list of `TestSpec` entries against a catalog of available candidate file paths,
 /// deduplicating paths and assigning deterministic `trybuildNNN` target names.
-pub fn expandTestSpecs(specs: []const TestSpec, candidates: []const string): Vec<ExpandedTest> {
-    let expanded = Vec<ExpandedTest>.new();
-    let seen = Vec<string>.new();
+pub fn expandTestSpecs(specs: []const TestSpec, candidates: []const string): CpVec<ExpandedTest> {
+    let expanded = CpVec<ExpandedTest>.new();
+    let seen = CpVec<string>.new();
     defer seen.deinit();
 
     let si: usize = 0;
@@ -173,8 +173,8 @@ pub fn expandTestSpecs(specs: []const TestSpec, candidates: []const string): Vec
 }
 
 /// Filters expanded tests according to an optional CLI filter substring (e.g. `trybuild=foo.rs`).
-pub fn filterExpandedTests(tests: []const ExpandedTest, filter_substr: string): Vec<ExpandedTest> {
-    let out = Vec<ExpandedTest>.new();
+pub fn filterExpandedTests(tests: []const ExpandedTest, filter_substr: string): CpVec<ExpandedTest> {
+    let out = CpVec<ExpandedTest>.new();
     let i: usize = 0;
     while (i < tests.len) {
         if (filter_substr.len == 0 || strContains(tests[i].path, filter_substr) || strContains(tests[i].name, filter_substr)) {

@@ -469,8 +469,10 @@ pub struct WideF32x4 {
     pub fn simdFract(): WideF32x4 { return _.sub(_.simdTrunc()); }
     pub fn simdRecip(): WideF32x4 { return WideF32x4.one().div(_); }
     pub fn simdSqrt(): WideF32x4 {
-        const va: @Vector(4, f32) = _.lanes;
-        return WideF32x4 { lanes: @sqrt(va) };
+        let out: [4]f32 = undefined;
+        let i: usize = 0;
+        while (i < 4) { out[i] = realSqrtF32(_.lanes[i]); i += 1; }
+        return WideF32x4 { lanes: out };
     }
     pub fn simdCbrt(): WideF32x4 {
         let out: [4]f32 = undefined;
@@ -724,8 +726,10 @@ pub struct WideF32x8 {
         return WideF32x8 { lanes: @abs(va) };
     }
     pub fn simdSqrt(): WideF32x8 {
-        const va: @Vector(8, f32) = _.lanes;
-        return WideF32x8 { lanes: @sqrt(va) };
+        let out: [8]f32 = undefined;
+        let i: usize = 0;
+        while (i < 8) { out[i] = realSqrtF32(_.lanes[i]); i += 1; }
+        return WideF32x8 { lanes: out };
     }
     pub fn simdExp(): WideF32x8 {
         let out: [8]f32 = undefined;
@@ -838,7 +842,7 @@ pub struct WideF64x2 {
     pub fn simdTrunc(): WideF64x2 { const v: @Vector(2, f64) = _.lanes; return WideF64x2 { lanes: @trunc(v) }; }
     pub fn simdFract(): WideF64x2 { return _.sub(_.simdTrunc()); }
     pub fn simdRecip(): WideF64x2 { return WideF64x2.one().div(_); }
-    pub fn simdSqrt(): WideF64x2 { const v: @Vector(2, f64) = _.lanes; return WideF64x2 { lanes: @sqrt(v) }; }
+    pub fn simdSqrt(): WideF64x2 { return WideF64x2.new(realSqrtF64(_.lanes[0]), realSqrtF64(_.lanes[1])); }
     pub fn simdExp(): WideF64x2 { return WideF64x2.new(realExpF64(_.lanes[0]), realExpF64(_.lanes[1])); }
     pub fn simdLn(): WideF64x2 { return WideF64x2.new(realLnF64(_.lanes[0]), realLnF64(_.lanes[1])); }
     pub fn simdSin(): WideF64x2 { return WideF64x2.new(realSinF64(_.lanes[0]), realSinF64(_.lanes[1])); }
@@ -983,7 +987,12 @@ pub struct WideF64x4 {
     pub fn simdTrunc(): WideF64x4 { const v: @Vector(4, f64) = _.lanes; return WideF64x4 { lanes: @trunc(v) }; }
     pub fn simdFract(): WideF64x4 { return _.sub(_.simdTrunc()); }
     pub fn simdRecip(): WideF64x4 { return WideF64x4.one().div(_); }
-    pub fn simdSqrt(): WideF64x4 { const v: @Vector(4, f64) = _.lanes; return WideF64x4 { lanes: @sqrt(v) }; }
+    pub fn simdSqrt(): WideF64x4 {
+        let out: [4]f64 = undefined;
+        let i: usize = 0;
+        while (i < 4) { out[i] = realSqrtF64(_.lanes[i]); i += 1; }
+        return WideF64x4 { lanes: out };
+    }
     pub fn simdCbrt(): WideF64x4 {
         let out: [4]f64 = undefined;
         let i: usize = 0;

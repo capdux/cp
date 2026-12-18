@@ -99,13 +99,13 @@ fn wsBytesEql(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn wsAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn wsAppendByte(out: []u8, pos: *usize, b: u8): WinShimCodecError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn wsAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn wsAppendBytes(out: []u8, pos: *usize, src: []const u8): WinShimCodecError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -115,7 +115,7 @@ fn wsAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn wsAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn wsAppendU64(out: []u8, pos: *usize, val: u64): WinShimCodecError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;

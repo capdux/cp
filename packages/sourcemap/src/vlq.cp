@@ -2,7 +2,7 @@
 const std = @import("std");
 import { SourceMapError } from "./errors.cp";
 
-const B64_ENCODE: [64]u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".*;
+const B64_ENCODE: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 const B64_INVALID: u8 = 0xFF;
 

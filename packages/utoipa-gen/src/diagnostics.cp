@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/diagnostics.cp — Diagnostics, Suggestions, and error reporting for utoipa-gen
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/token_stream.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf } from "./text_buf.cp";
 
 /// Severity level of a `utoipa-gen` macro diagnostic.
@@ -221,13 +221,13 @@ pub struct Diagnostic {
 
 /// Accumulates diagnostics emitted across schema, path, and OpenAPI generation passes.
 pub struct DiagnosticBag {
-    pub items: Vec<Diagnostic>;
+    pub items: CpVec<Diagnostic>;
     pub error_count: usize;
     pub warning_count: usize;
 
     pub static fn new(): DiagnosticBag {
         return DiagnosticBag {
-            items: Vec<Diagnostic>.new(),
+            items: CpVec<Diagnostic>.new(),
             error_count: 0,
             warning_count: 0,
         };

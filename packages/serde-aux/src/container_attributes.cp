@@ -51,34 +51,37 @@ pub fn deserializeStructCaseInsensitive(comptime T: type, obj: JsonValue): AuxRe
         return AuxResult(T).errVal(SerdeAuxError.invalidType("target type must be a struct"));
     }
     let out: T = undefined;
-    inline for (field of ti.@"struct".fields) {
-        const hit = getFieldCaseInsensitive(obj, field.name);
+    const st = ti.@"struct";
+    inline for (fi of 0..st.field_names.len) {
+        const fname = st.field_names[fi];
+        const FType = st.field_types[fi];
+        const hit = getFieldCaseInsensitive(obj, fname);
         if (val := hit) {
-            const fti = @typeInfo(field.type);
+            const fti = @typeInfo(FType);
             if (fti == .optional) {
                 if (val.isNull()) {
-                    @field(out, field.name) = null;
+                    @field(out, fname) = null;
                 } else {
                     const Child = fti.optional.child;
                     const res = deserializeJsonPrimitive(Child, val);
                     if (res.isErr()) return AuxResult(T).errVal(res.err);
-                    @field(out, field.name) = res.value;
+                    @field(out, fname) = res.value;
                 }
             } else {
-                const res = deserializeJsonPrimitive(field.type, val);
+                const res = deserializeJsonPrimitive(FType, val);
                 if (res.isErr()) return AuxResult(T).errVal(res.err);
-                @field(out, field.name) = res.value;
+                @field(out, fname) = res.value;
             }
         } else {
-            if (def_ptr := field.default_value_ptr) {
+            if (def_ptr := st.field_attrs[fi].default_value_ptr) {
                 unsafe {
-                    const typed_ptr: *const field.type = @ptrCast(@alignCast(def_ptr));
-                    @field(out, field.name) = typed_ptr.*;
+                    const typed_ptr: *const FType = @ptrCast(@alignCast(def_ptr));
+                    @field(out, fname) = typed_ptr.*;
                 }
-            } else if (@typeInfo(field.type) == .optional) {
-                @field(out, field.name) = null;
+            } else if (@typeInfo(FType) == .optional) {
+                @field(out, fname) = null;
             } else {
-                return AuxResult(T).errVal(SerdeAuxError.missingField(field.name));
+                return AuxResult(T).errVal(SerdeAuxError.missingField(fname));
             }
         }
     }
@@ -104,9 +107,10 @@ pub fn enumFromI64(comptime E: type, raw: i64): AuxResult(E) {
     if (ti != .@"enum") {
         return AuxResult(E).errVal(SerdeAuxError.invalidType("target type must be an enum"));
     }
-    inline for (ef of ti.@"enum".fields) {
-        if (@as(i64, @intCast(ef.value)) == raw) {
-            return AuxResult(E).okVal(@enumFromInt(ef.value));
+    const en = ti.@"enum";
+    inline for (ei of 0..en.field_names.len) {
+        if (@as(i64, @intCast(en.field_values[ei])) == raw) {
+            return AuxResult(E).okVal(@enumFromInt(en.field_values[ei]));
         }
     }
     return AuxResult(E).errVal(SerdeAuxError.invalidEnumValue("unknown enum discriminant value"));
@@ -135,9 +139,10 @@ pub fn deserializeEnumFromNumberOrName(comptime E: type, val: JsonValue): AuxRes
         if (ti != .@"enum") {
             return AuxResult(E).errVal(SerdeAuxError.invalidType("target type must be an enum"));
         }
-        inline for (ef of ti.@"enum".fields) {
-            if (eqIgnoreCase(ef.name, s)) {
-                return AuxResult(E).okVal(@enumFromInt(ef.value));
+        const en = ti.@"enum";
+        inline for (ei of 0..en.field_names.len) {
+            if (eqIgnoreCase(en.field_names[ei], s)) {
+                return AuxResult(E).okVal(@enumFromInt(en.field_values[ei]));
             }
         }
         return AuxResult(E).errVal(SerdeAuxError.invalidEnumValue("unknown enum variant name"));

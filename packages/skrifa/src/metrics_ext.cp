@@ -71,13 +71,13 @@ pub struct VerticalMetrics {
         if (coords.len > 0 and res.hasVhea) {
             const mvarOpt: Mvar? = font.mvar() catch null;
             if (mvar := mvarOpt) {
-                if (d := mvar.metricDeltaExact(MvarTags.VERTICAL_ASCENDER, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.VASC, coords)) {
                     res.ascent += d.toF32();
                 }
-                if (d := mvar.metricDeltaExact(MvarTags.VERTICAL_DESCENDER, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.VDSC, coords)) {
                     res.descent += d.toF32();
                 }
-                if (d := mvar.metricDeltaExact(MvarTags.VERTICAL_LINE_GAP, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.VLGP, coords)) {
                     res.lineGap += d.toF32();
                 }
             }
@@ -94,7 +94,7 @@ pub struct VerticalMetrics {
     /// falling back to `defaultVertOriginY` if `gid` has no explicit override.
     pub static fn glyphVertOriginY(font: FontRef, gid: GlyphId, size: Size): f32? {
         const vorg = font.vorg() catch return null;
-        const gid16 = gid.toGlyphId16() orelse return null;
+        const gid16 = gid.tryToGlyphId16() catch null orelse return null;
         const raw = vorg.verticalOriginY(gid16);
         const scale = size.linearScale(font.unitsPerEm());
         return @as(f32, @floatFromInt(raw)) * scale;
@@ -123,13 +123,13 @@ pub struct CaretMetrics {
         if (coords.len > 0) {
             const mvarOpt: Mvar? = font.mvar() catch null;
             if (mvar := mvarOpt) {
-                if (d := mvar.metricDeltaExact(MvarTags.HORIZONTAL_CARET_RISE, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.HCRS, coords)) {
                     rise +%= @as(i16, @intFromFloat(@round(d.toF32())));
                 }
-                if (d := mvar.metricDeltaExact(MvarTags.HORIZONTAL_CARET_RUN, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.HCRN, coords)) {
                     run +%= @as(i16, @intFromFloat(@round(d.toF32())));
                 }
-                if (d := mvar.metricDeltaExact(MvarTags.HORIZONTAL_CARET_OFFSET, coords)) {
+                if (d := mvar.metricDeltaExact(MvarTags.HCOF, coords)) {
                     off += d.toF32();
                 }
             }
@@ -223,7 +223,7 @@ pub struct FontSummary {
         return FontSummary {
             .unitsPerEm = font.unitsPerEm(),
             .glyphCount = font.glyphCount(),
-            .tableCount = font.tableDirectory.numTables(),
+            .tableCount = font.tableDirectory.numTables,
             .isVariable = axesLen > 0,
             .axisCount = axesLen,
             .hasGlyf = (font.glyf() catch null) != null,

@@ -147,13 +147,13 @@ pub struct ColrInstance {
             .inner = @intCast(idx & 0xFFFF),
         };
         if (indexMap := _.varIndexMapOpt) {
-            if (mapped := indexMap.get(idx)) {
+            if (mapped := indexMap.get(idx) catch null) {
                 dsIdx = mapped;
             }
         }
-        const deltaOpt = store.computeDelta(dsIdx, coords) catch null;
+        const deltaOpt = store.computeDelta(dsIdx, coords);
         if (d := deltaOpt) {
-            return @as(f32, @floatFromInt(d));
+            return d.toF32();
         }
         return 0.0;
     }
@@ -172,10 +172,10 @@ pub struct ColrInstance {
     pub fn clipBox(gid: GlyphId16): ResolvedClipBox? {
         const cbOpt = _.colr.v1ClipBox(gid) catch return null;
         const cb = cbOpt orelse return null;
-        let xMin: f32 = @as(f32, @floatFromInt(cb.xMin));
-        let yMin: f32 = @as(f32, @floatFromInt(cb.yMin));
-        let xMax: f32 = @as(f32, @floatFromInt(cb.xMax));
-        let yMax: f32 = @as(f32, @floatFromInt(cb.yMax));
+        let xMin: f32 = @as(f32, @floatFromInt(cb.xMin.raw));
+        let yMin: f32 = @as(f32, @floatFromInt(cb.yMin.raw));
+        let xMax: f32 = @as(f32, @floatFromInt(cb.xMax.raw));
+        let yMax: f32 = @as(f32, @floatFromInt(cb.yMax.raw));
         if (cb.format == 2) {
             xMin += _.varDelta(cb.varIndexBase, 0);
             yMin += _.varDelta(cb.varIndexBase, 1);

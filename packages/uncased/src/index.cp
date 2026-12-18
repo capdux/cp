@@ -12,7 +12,7 @@
 // `A`..=`Z` and `a`..=`z` are folded for equality, ordering, and hashing.
 // Non-ASCII UTF-8 bytes are preserved and compared verbatim.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 // ============================================================================
 // Ordering & Hashing Primitives
@@ -395,7 +395,7 @@ impl AsUncased for UncasedStr {
 pub enum UncasedStorage {
     /// Holds a zero-copy borrowed `string` slice.
     Borrowed,
-    /// Holds a heap-owned `Vec<u8>` buffer.
+    /// Holds a heap-owned `CpVec<u8>` buffer.
     Owned,
 }
 
@@ -409,7 +409,7 @@ pub enum UncasedStorage {
 pub struct Uncased {
     pub storage: UncasedStorage = UncasedStorage.Borrowed;
     pub borrowed_data: string = "";
-    pub owned_buf: Vec<u8> = Vec<u8>.init();
+    pub owned_buf: CpVec<u8> = CpVec<u8>.new();
 
     /// Creates a new borrowed `Uncased` string from `s` without allocating.
     ///
@@ -418,7 +418,7 @@ pub struct Uncased {
         return Uncased {
             storage: UncasedStorage.Borrowed,
             borrowed_data: s,
-            owned_buf: Vec<u8>.init(),
+            owned_buf: CpVec<u8>.new(),
         };
     }
 
@@ -429,7 +429,7 @@ pub struct Uncased {
         return Uncased {
             storage: UncasedStorage.Borrowed,
             borrowed_data: s,
-            owned_buf: Vec<u8>.init(),
+            owned_buf: CpVec<u8>.new(),
         };
     }
 
@@ -437,7 +437,7 @@ pub struct Uncased {
     ///
     /// Mirrors `Uncased::from_owned(String)`.
     pub static fn fromOwned(s: string): Uncased {
-        let buf = Vec<u8>.init();
+        let buf = CpVec<u8>.new();
         let i: usize = 0;
         while (i < s.len) {
             buf.push(s[i]);
@@ -450,8 +450,8 @@ pub struct Uncased {
         };
     }
 
-    /// Creates a new owned `Uncased` string taking ownership of an existing `Vec<u8>`.
-    pub static fn fromOwnedVec(buf: Vec<u8>): Uncased {
+    /// Creates a new owned `Uncased` string taking ownership of an existing `CpVec<u8>`.
+    pub static fn fromOwnedVec(buf: CpVec<u8>): Uncased {
         return Uncased {
             storage: UncasedStorage.Owned,
             borrowed_data: "",
@@ -536,10 +536,10 @@ pub struct Uncased {
         return Uncased.fromOwned(_.asStr());
     }
 
-    /// Copies `self` into a newly allocated `Vec<u8>` buffer (mirrors `Uncased::into_string`).
-    pub fn intoString(): Vec<u8> {
+    /// Copies `self` into a newly allocated `CpVec<u8>` buffer (mirrors `Uncased::into_string`).
+    pub fn intoString(): CpVec<u8> {
         const s = _.asStr();
-        let out = Vec<u8>.init();
+        let out = CpVec<u8>.new();
         let i: usize = 0;
         while (i < s.len) {
             out.push(s[i]);

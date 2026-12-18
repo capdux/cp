@@ -28,7 +28,7 @@ pub enum ParseError {
 
     /// Human-readable description matching Rust `fmt::Display for ParseError`.
     pub fn description() -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .InvalidY4M => "Error parsing y4m header",
             .Int => "Error parsing Int",
             .Utf8 => "Error parsing UTF8",
@@ -38,7 +38,7 @@ pub enum ParseError {
 }
 
 /// Both encoding and decoding errors mirroring upstream `y4m::Error`.
-pub const Error = error{
+pub const Y4mError = error{
     /// End of the file / stream.
     EOF,
     /// Bad input parameters provided.
@@ -58,6 +58,7 @@ pub const Error = error{
     /// Out of memory (limits exceeded or allocator failure).
     OutOfMemory,
 };
+pub const Error = Y4mError;
 
 /// Returns a human-readable description for a `y4m.Error`.
 pub fn errorDescription(e: Error) -> []const u8 {
@@ -89,7 +90,7 @@ pub struct ByteReader {
     /// Reads bytes one by one into `buf` until `ch` is encountered (not stored in result length).
     /// Returns `Error.EOF` if end of input is reached before `ch`, or `Error.ParseGeneral`
     /// if `buf` is exhausted before `ch`.
-    pub fn readUntil(*_, ch: u8, buf: []u8) -> Error!usize {
+    pub fn readUntil(*_, ch: u8, buf: []u8) -> Y4mError!usize {
         let collected: usize = 0;
         while (collected < buf.len) {
             if (_.pos >= _.data.len) {
@@ -107,7 +108,7 @@ pub struct ByteReader {
     }
 
     /// Reads exactly `dst.len` bytes into `dst`, returning `Error.EOF` on short input.
-    pub fn readExact(*_, dst: []u8) -> Error!void {
+    pub fn readExact(*_, dst: []u8) -> Y4mError!void {
         if (_.data.len - _.pos < dst.len) {
             return Error.EOF;
         }
@@ -122,7 +123,7 @@ pub struct ByteReader {
 }
 
 /// Parses an ASCII unsigned decimal integer from `buf` after validating UTF-8.
-fn parseBytes(buf: []const u8) -> Error!usize {
+fn parseBytes(buf: []const u8) -> Y4mError!usize {
     if (!std.unicode.utf8ValidateSlice(buf)) {
         return Error.ParseUtf8;
     }
@@ -142,7 +143,7 @@ pub struct VendorExtensionString {
     /// For example, `"COLORRANGE=FULL"` sets full-range YUV interpretation.
     /// The argument must not contain a space (`' '`) character, otherwise
     /// `Error.BadInput` is returned.
-    pub static fn new(allocator: std.mem.Allocator, val: []const u8) -> Error!VendorExtensionString {
+    pub static fn new(allocator: std.mem.Allocator, val: []const u8) -> Y4mError!VendorExtensionString {
         if (std.mem.indexOfScalar(u8, val, FIELD_SEP) != null) {
             return Error.BadInput;
         }
@@ -178,7 +179,7 @@ pub struct Ratio {
     }
 
     /// Parse a ratio from a byte slice formatted as `"num:den"`.
-    pub static fn parse(val: []const u8) -> Error!Ratio {
+    pub static fn parse(val: []const u8) -> Y4mError!Ratio {
         const colon = std.mem.indexOfScalar(u8, val, RATIO_SEP) orelse return Error.ParseGeneral;
         const num = try parseBytes(val[0..colon]);
         const den = try parseBytes(val[colon + 1 ..]);
@@ -191,7 +192,7 @@ pub struct Ratio {
     }
 
     /// Formats the ratio as `"num:den"` into an owned string.
-    pub fn toString(allocator: std.mem.Allocator) -> Error![]u8 {
+    pub fn toString(allocator: std.mem.Allocator) -> Y4mError![]u8 {
         return std.fmt.allocPrint(allocator, "{d}:{d}", .{ _.num, _.den }) catch return Error.OutOfMemory;
     }
 }
@@ -232,7 +233,7 @@ pub enum Colorspace {
 
     /// Return the bit depth per sample (8, 10, or 12).
     pub fn getBitDepth() -> usize {
-        return switch (_.*) {
+        return switch (_) {
             .Cmono, .C420, .C422, .C444, .C420jpeg, .C420paldv, .C420mpeg2 => 8,
             .C420p10, .C422p10, .C444p10 => 10,
             .Cmono12, .C420p12, .C422p12, .C444p12 => 12,
@@ -249,7 +250,7 @@ pub enum Colorspace {
 
     /// Returns the Y4M header tag string (e.g. `"C420"`, `"C444p10"`).
     pub fn headerTag() -> []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Cmono => "Cmono",
             .Cmono12 => "Cmono12",
             .C420 => "C420",
@@ -268,7 +269,7 @@ pub enum Colorspace {
     }
 
     /// Parses the parameter value after `'C'` in a Y4M header.
-    pub static fn fromParamValue(val: []const u8) -> Error!Colorspace {
+    pub static fn fromParamValue(val: []const u8) -> Y4mError!Colorspace {
         if (std.mem.eql(u8, val, "mono")) return Colorspace.Cmono;
         if (std.mem.eql(u8, val, "mono12")) return Colorspace.Cmono12;
         if (std.mem.eql(u8, val, "420")) return Colorspace.C420;
@@ -430,12 +431,12 @@ pub struct Decoder {
     u_len: usize,
 
     /// Create a new decoder instance with default 1 GiB limits.
-    pub static fn new(allocator: std.mem.Allocator, data: []const u8) -> Error!Decoder {
+    pub static fn new(allocator: std.mem.Allocator, data: []const u8) -> Y4mError!Decoder {
         return Decoder.newWithLimits(allocator, data, Limits.defaultLimits());
     }
 
     /// Create a new decoder instance with custom resource limits.
-    pub static fn newWithLimits(allocator: std.mem.Allocator, data: []const u8, limits: Limits) -> Error!Decoder {
+    pub static fn newWithLimits(allocator: std.mem.Allocator, data: []const u8, limits: Limits) -> Y4mError!Decoder {
         let reader = ByteReader.init(data);
         let params_buf: [MAX_PARAMS_SIZE]u8 = undefined;
         @memset(&params_buf, 0);
@@ -506,7 +507,7 @@ pub struct Decoder {
     /// Read the next frame. End of input is indicated by `Error.EOF`.
     /// The returned `Frame` borrows planes from this `Decoder`'s internal frame buffer
     /// (valid until the next `readFrame()` call) and owns any frame parameters (call `frame.deinit()`).
-    pub fn readFrame(*_) -> Error!Frame {
+    pub fn readFrame(*_) -> Y4mError!Frame {
         const end_params_pos = try _.reader.readUntil(TERMINATOR, &_.params_buf);
         if (end_params_pos < FRAME_MAGICK.len or !std.mem.startsWith(u8, _.params_buf[0..end_params_pos], FRAME_MAGICK)) {
             return Error.InvalidY4M;
@@ -590,7 +591,7 @@ pub struct Encoder {
     v_len: usize,
 
     /// Write next frame to the output stream.
-    pub fn writeFrame(*_, frame: *const Frame) -> Error!void {
+    pub fn writeFrame(*_, frame: *const Frame) -> Y4mError!void {
         if (frame.getYPlane().len != _.y_len or
             frame.getUPlane().len != _.u_len or
             frame.getVPlane().len != _.v_len)
@@ -614,7 +615,7 @@ pub struct Encoder {
     }
 
     /// Transfers ownership of the encoded Y4M byte slice to the caller.
-    pub fn toOwnedSlice(*_) -> Error![]u8 {
+    pub fn toOwnedSlice(*_) -> Y4mError![]u8 {
         return _.buf.toOwnedSlice(_.allocator) catch return Error.OutOfMemory;
     }
 
@@ -660,7 +661,7 @@ pub struct EncoderBuilder {
     }
 
     /// Append a validated vendor extension (`X<value>`). Transfers ownership of `x_option`.
-    pub fn appendVendorExtension(*_, x_option: VendorExtensionString) -> Error!*EncoderBuilder {
+    pub fn appendVendorExtension(*_, x_option: VendorExtensionString) -> Y4mError!*EncoderBuilder {
         _.vendor_extensions.append(_.allocator, x_option.bytes) catch {
             _.allocator.free(x_option.bytes);
             return Error.OutOfMemory;
@@ -670,7 +671,7 @@ pub struct EncoderBuilder {
 
     /// Write the Y4M header and return an initialized `Encoder`.
     /// Frees the builder's temporary vendor extension list upon completion.
-    pub fn writeHeader(*_) -> Error!Encoder {
+    pub fn writeHeader(*_) -> Y4mError!Encoder {
         defer _.deinit();
         let buf = std.ArrayListUnmanaged(u8).empty;
         errdefer buf.deinit(_.allocator);
@@ -723,7 +724,7 @@ pub struct EncoderBuilder {
 }
 
 /// Create a new decoder instance. Alias for `Decoder.new`.
-pub fn decode(allocator: std.mem.Allocator, data: []const u8) -> Error!Decoder {
+pub fn decode(allocator: std.mem.Allocator, data: []const u8) -> Y4mError!Decoder {
     return Decoder.new(allocator, data);
 }
 

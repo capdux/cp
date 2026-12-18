@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/openapi_compat.cp — OpenAPI 3.0.3 <-> 3.1.0 compatibility & YAML/PrettyJSON formatter
 // Handles OpenAPI 3.0 vs 3.1 nullable/exclusiveMin/const transformations and pretty JSON/YAML output
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, strStartsWith } from "./text_buf.cp";
 import { OpenApiVersion } from "./openapi_info_server.cp";
 

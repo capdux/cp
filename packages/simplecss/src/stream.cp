@@ -48,8 +48,8 @@ pub const CssError = union(enum) {
     InvalidLanguagePseudoClass: void,
 
     pub fn eql(other: CssError): bool {
-        if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        if (std.meta.activeTag(_) != std.meta.activeTag(other)) return false;
+        return switch (_) {
             .InvalidIdent => |p| p.eql(other.InvalidIdent),
             .InvalidComment => |p| p.eql(other.InvalidComment),
             .InvalidValue => |p| p.eql(other.InvalidValue),
@@ -59,7 +59,7 @@ pub const CssError = union(enum) {
     }
 
     pub fn formatBuf(buf: []u8): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .UnexpectedEndOfStream => std.fmt.bufPrint(buf, "unexpected end of stream", .{}) catch "",
             .InvalidIdent => |pos| std.fmt.bufPrint(buf, "invalid ident at {d}:{d}", .{ pos.row, pos.col }) catch "",
             .InvalidComment => |pos| std.fmt.bufPrint(buf, "invalid comment at {d}:{d}", .{ pos.row, pos.col }) catch "",
@@ -83,11 +83,11 @@ pub const ByteResult = union(enum) {
     err: CssError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 
     pub fn isEq(c: u8): bool {
-        return switch (_.*) { .ok => |v| v == c, .err => false };
+        return switch (_) { .ok => |v| v == c, .err => false };
     }
 };
 
@@ -96,7 +96,7 @@ pub const SliceResult = union(enum) {
     err: CssError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 };
 
@@ -105,7 +105,7 @@ pub const UnitResult = union(enum) {
     err: CssError,
 
     pub fn isOk(): bool {
-        return switch (_.*) { .ok => true, .err => false };
+        return switch (_) { .ok => true, .err => false };
     }
 
     pub fn isErr(): bool {
@@ -194,14 +194,14 @@ pub struct Stream {
     pub fn atEnd(): bool { return _.pos >= _.end; }
 
     pub fn currByte(): ByteResult {
-        if (_.atEnd()) return ByteResult { .err = CssError { .UnexpectedEndOfStream = {} } };
+        if (_.atEnd()) return ByteResult { .err = CssError.UnexpectedEndOfStream };
         return ByteResult { .ok = _.currByteUnchecked() };
     }
 
     pub fn currByteUnchecked(): u8 { return _.text[_.pos]; }
 
     pub fn nextByte(): ByteResult {
-        if (_.pos + 1 >= _.end) return ByteResult { .err = CssError { .UnexpectedEndOfStream = {} } };
+        if (_.pos + 1 >= _.end) return ByteResult { .err = CssError.UnexpectedEndOfStream };
         return ByteResult { .ok = _.text[_.pos + 1] };
     }
 
@@ -221,7 +221,7 @@ pub struct Stream {
             },
         }
         _.advance(1);
-        return UnitResult { .ok = {} };
+        return UnitResult.ok;
     }
 
     pub fn tryConsumeByte(*_, c: u8) {
@@ -267,7 +267,7 @@ pub struct Stream {
             if (res.isErr()) return res;
             _.skipSpaces();
         }
-        return UnitResult { .ok = {} };
+        return UnitResult.ok;
     }
 
     pub fn consumeIdent(*_): SliceResult {
@@ -326,7 +326,7 @@ pub struct Stream {
         if (_.skipCommentImpl().isErr()) {
             return UnitResult { .err = CssError { .InvalidComment = _.genTextPosFrom(start) } };
         }
-        return UnitResult { .ok = {} };
+        return UnitResult.ok;
     }
 
     fn skipCommentImpl(*_): UnitResult {

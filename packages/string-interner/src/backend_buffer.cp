@@ -105,7 +105,7 @@ pub fn BufferBackend(comptime S: type): type {
 
         /// Exact-size iterator over all `(symbol, string)` entries.
         pub const Iter = struct {
-            backend: *const Self,
+            backend: Self,
             remaining_count: usize,
             next_offset: usize,
 

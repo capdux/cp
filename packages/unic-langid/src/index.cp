@@ -325,7 +325,7 @@ pub struct LanguageIdentifier {
     }
 
     /// Formats the `LanguageIdentifier` into its canonical BCP 47 string representation.
-    pub fn toString(alloc: std.mem.Allocator): ![]u8 {
+    pub fn toString(alloc: std.mem.Allocator): LanguageIdentifierError![]u8 {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(alloc);
 

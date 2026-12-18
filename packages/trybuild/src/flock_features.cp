@@ -1,7 +1,7 @@
 // packages/trybuild/src/flock_features.cp — Advisory file locking & Cargo feature discovery
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/flock.rs & src/features.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { strStartsWith, strFind } from "./env_path.cp";
 
 /// Lock acquisition mode matching `trybuild/src/flock.rs`.
@@ -68,8 +68,8 @@ pub fn isValidArtifactHash(s: string): bool {
 
 /// Extracts enabled `--cfg feature="..."` feature names from a rustc/cargo fingerprint
 /// or build metadata string (matching `trybuild/src/features.rs`).
-pub fn extractFeaturesFromFingerprint(fingerprint: string): Vec<string> {
-    let features = Vec<string>.new();
+pub fn extractFeaturesFromFingerprint(fingerprint: string): CpVec<string> {
+    let features = CpVec<string>.new();
     let needle = "feature=\"";
     let pos: usize = 0;
     while (pos < fingerprint.len) {

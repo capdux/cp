@@ -1,7 +1,7 @@
 // packages/trybuild/src/cargo.cp — Cargo invocation builder, metadata model, and JSON message parser
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/cargo.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { StrBuf, strContains, strFind, strStartsWith } from "./env_path.cp";
 
 /// Target kind metadata from `cargo metadata`.
@@ -33,7 +33,7 @@ pub struct PackageMetadata {
     pub version: string;
     pub manifest_path: string;
     pub edition: string;
-    pub targets: Vec<BuildTarget>;
+    pub targets: CpVec<BuildTarget>;
 
     pub static fn new(name: string, version: string, manifest_path: string, edition: string): PackageMetadata {
         return PackageMetadata {
@@ -41,7 +41,7 @@ pub struct PackageMetadata {
             version: version,
             manifest_path: manifest_path,
             edition: edition,
-            targets: Vec<BuildTarget>.new(),
+            targets: CpVec<BuildTarget>.new(),
         };
     }
 
@@ -58,13 +58,13 @@ pub struct PackageMetadata {
 pub struct CargoMetadata {
     pub target_directory: string;
     pub workspace_root: string;
-    pub packages: Vec<PackageMetadata>;
+    pub packages: CpVec<PackageMetadata>;
 
     pub static fn new(target_directory: string, workspace_root: string): CargoMetadata {
         return CargoMetadata {
             target_directory: target_directory,
             workspace_root: workspace_root,
-            packages: Vec<PackageMetadata>.new(),
+            packages: CpVec<PackageMetadata>.new(),
         };
     }
 
@@ -96,7 +96,7 @@ pub struct CargoMetadata {
 /// Constructed Cargo command line specification (program, args, env).
 pub struct CargoCommand {
     pub program: string;
-    pub args: Vec<string>;
+    pub args: CpVec<string>;
     pub target_dir: string;
     pub manifest_path: string;
     pub color_always: bool;
@@ -104,7 +104,7 @@ pub struct CargoCommand {
     pub static fn new(program: string, target_dir: string, manifest_path: string): CargoCommand {
         return CargoCommand {
             program: program,
-            args: Vec<string>.new(),
+            args: CpVec<string>.new(),
             target_dir: target_dir,
             manifest_path: manifest_path,
             color_always: false,

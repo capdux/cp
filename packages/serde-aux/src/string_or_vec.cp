@@ -94,13 +94,13 @@ pub struct Pattern {
                 return true;
             },
             .Multiple => {
-                let current: std.ArrayListUnmanaged([]const u8) = .{};
+                let current: std.ArrayListUnmanaged([]const u8) = .empty;
                 defer current.deinit(allocator);
                 current.append(allocator, input) catch return false;
 
                 let pi: usize = 0;
                 while (pi < _.multi.len) {
-                    let next_list: std.ArrayListUnmanaged([]const u8) = .{};
+                    let next_list: std.ArrayListUnmanaged([]const u8) = .empty;
                     let si: usize = 0;
                     while (si < current.items.len) {
                         if (!_.multi[pi].splitInto(allocator, current.items[si], &next_list)) {
@@ -130,7 +130,7 @@ pub fn VecResult(comptime T: type): type {
     return struct {
         const Self = @This();
         pub allocator: std.mem.Allocator,
-        pub items: std.ArrayListUnmanaged(T) = .{},
+        pub items: std.ArrayListUnmanaged(T) = .empty,
 
         pub static fn init(allocator: std.mem.Allocator): Self {
             return Self{ .allocator = allocator };
@@ -200,7 +200,7 @@ pub struct StringOrVecToVec {
         let out = VecResult([]const u8).init(allocator);
         if (val.isString()) {
             const raw = val.asString() ?? "";
-            let parts: std.ArrayListUnmanaged([]const u8) = .{};
+            let parts: std.ArrayListUnmanaged([]const u8) = .empty;
             defer parts.deinit(allocator);
             if (!_.separator.splitInto(allocator, raw, &parts)) {
                 out.deinit();
@@ -251,7 +251,7 @@ pub struct StringOrVecToVec {
         let out = VecResult(T).init(allocator);
         if (val.isString()) {
             const raw = val.asString() ?? "";
-            let parts: std.ArrayListUnmanaged([]const u8) = .{};
+            let parts: std.ArrayListUnmanaged([]const u8) = .empty;
             defer parts.deinit(allocator);
             if (!_.separator.splitInto(allocator, raw, &parts)) {
                 out.deinit();
@@ -308,7 +308,7 @@ pub struct StringOrVecToVec {
         let out = VecResult(T).init(allocator);
         if (val.isString()) {
             const raw = val.asString() ?? "";
-            let parts: std.ArrayListUnmanaged([]const u8) = .{};
+            let parts: std.ArrayListUnmanaged([]const u8) = .empty;
             defer parts.deinit(allocator);
             if (!_.separator.splitInto(allocator, raw, &parts)) {
                 out.deinit();

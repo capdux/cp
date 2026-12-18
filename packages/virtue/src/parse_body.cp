@@ -1,7 +1,7 @@
 // virtue/src/parse_body.cp — StructBody, EnumBody, EnumVariant, Fields, UnnamedField, DataType, and top-level Parse.
 // Ported 1:1 from crates.io/virtue@0.0.19 (`src/parse/body.rs`, `src/parse/data_type.rs`, `src/parse/mod.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { VirtueError, VirtueResult, strEq } from "./error.cp";
 import {
     Delimiter,
@@ -61,10 +61,10 @@ pub struct IdentOrIndex {
 
 pub struct UnnamedField {
     vis: Visibility = Visibility{};
-    ty: Vec<usize> = Vec<usize>.new();
-    attributes: Vec<Attribute> = Vec<Attribute>.new();
+    ty: CpVec<usize> = CpVec<usize>.new();
+    attributes: CpVec<Attribute> = CpVec<Attribute>.new();
 
-    pub fn typeString(arena: TokenArena): Vec<u8> {
+    pub fn typeString(arena: TokenArena): CpVec<u8> {
         return arena.renderToString(_.ty.asSlice());
     }
 }
@@ -86,14 +86,14 @@ pub enum FieldsKind {
 
 pub struct Fields {
     kind: FieldsKind = FieldsKind.Unit;
-    tuple_fields: Vec<UnnamedField> = Vec<UnnamedField>.new();
-    struct_fields: Vec<NamedField> = Vec<NamedField>.new();
+    tuple_fields: CpVec<UnnamedField> = CpVec<UnnamedField>.new();
+    struct_fields: CpVec<NamedField> = CpVec<NamedField>.new();
 
     pub static fn unit(): Fields {
         return Fields{
             kind: FieldsKind.Unit,
-            tuple_fields: Vec<UnnamedField>.new(),
-            struct_fields: Vec<NamedField>.new(),
+            tuple_fields: CpVec<UnnamedField>.new(),
+            struct_fields: CpVec<NamedField>.new(),
         };
     }
 
@@ -121,7 +121,7 @@ pub struct Fields {
 
     pub static fn parseParenGroup(arena: TokenArena, group_id: usize): VirtueResult<Fields> {
         let cursor = TokenCursor.new(arena.groupChildren(group_id));
-        let list = Vec<UnnamedField>.new();
+        let list = CpVec<UnnamedField>.new();
         while (!cursor.isEof()) {
             const attr_res = Attribute.tryTake(arena, *cursor);
             if (!attr_res.ok) {
@@ -145,13 +145,13 @@ pub struct Fields {
         return VirtueResult<Fields>.success(Fields{
             kind: FieldsKind.Tuple,
             tuple_fields: list,
-            struct_fields: Vec<NamedField>.new(),
+            struct_fields: CpVec<NamedField>.new(),
         });
     }
 
     pub static fn parseBraceGroup(arena: TokenArena, group_id: usize): VirtueResult<Fields> {
         let cursor = TokenCursor.new(arena.groupChildren(group_id));
-        let list = Vec<NamedField>.new();
+        let list = CpVec<NamedField>.new();
         while (!cursor.isEof()) {
             const attr_res = Attribute.tryTake(arena, *cursor);
             if (!attr_res.ok) {
@@ -185,7 +185,7 @@ pub struct Fields {
         }
         return VirtueResult<Fields>.success(Fields{
             kind: FieldsKind.Struct,
-            tuple_fields: Vec<UnnamedField>.new(),
+            tuple_fields: CpVec<UnnamedField>.new(),
             struct_fields: list,
         });
     }
@@ -244,8 +244,8 @@ pub struct StructBody {
 pub struct EnumVariant {
     name_id: usize = 0;
     fields: Fields = Fields.unit();
-    value: Vec<usize> = Vec<usize>.new();
-    attributes: Vec<Attribute> = Vec<Attribute>.new();
+    value: CpVec<usize> = CpVec<usize>.new();
+    attributes: CpVec<Attribute> = CpVec<Attribute>.new();
 
     pub fn name(arena: TokenArena): []const u8 {
         return arena.tokenText(_.name_id);
@@ -257,14 +257,14 @@ pub struct EnumVariant {
 }
 
 pub struct EnumBody {
-    variants: Vec<EnumVariant> = Vec<EnumVariant>.new();
+    variants: CpVec<EnumVariant> = CpVec<EnumVariant>.new();
 
     pub fn variantCount(): usize {
         return _.variants.len;
     }
 
     pub fn getVariant(idx: usize): EnumVariant {
-        return _.variants.get(idx);
+        return _.variants.at(idx);
     }
 
     pub static fn take(arena: TokenArena, cursor: *TokenCursor): VirtueResult<EnumBody> {
@@ -275,7 +275,7 @@ pub struct EnumBody {
                 return VirtueResult<EnumBody>.fail(VirtueError.expectedGroup("{...}", "enum body"));
             }
             let inner = TokenCursor.new(arena.groupChildren(grp_id));
-            let vars = Vec<EnumVariant>.new();
+            let vars = CpVec<EnumVariant>.new();
             while (!inner.isEof()) {
                 const attr_res = Attribute.tryTake(arena, *inner);
                 if (!attr_res.ok) {
@@ -302,7 +302,7 @@ pub struct EnumBody {
                             fields = f_res.value;
                         }
                     }
-                    let val = Vec<usize>.new();
+                    let val = CpVec<usize>.new();
                     if (consumePunctIf(arena, *inner, '=') != null) {
                         const v_res = readTokensUntilPunct(arena, *inner, ",");
                         if (!v_res.ok) {
@@ -348,7 +348,7 @@ pub struct Body {
 
 pub struct Parse {
     data_type: DataType = DataType.Struct;
-    attributes: Vec<Attribute> = Vec<Attribute>.new();
+    attributes: CpVec<Attribute> = CpVec<Attribute>.new();
     visibility: Visibility = Visibility{};
     name_id: usize = 0;
     generics: Generics = Generics.empty();
@@ -372,7 +372,7 @@ pub struct Parse {
         if (!ts_res.ok) {
             return VirtueResult<Parse>.fail(ts_res.err);
         }
-        return Parse.new(arena, ts_res.value);
+        return Parse.new(arena.*, ts_res.value);
     }
 
     pub static fn new(arena: TokenArena, stream: TokenStream): VirtueResult<Parse> {

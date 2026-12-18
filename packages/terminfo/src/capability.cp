@@ -170,6 +170,13 @@ pub fn StringCapability(comptime cap_name: []const u8) -> type {
 }
 
 // Standard typed capabilities (1:1 from terminfo/src/capability.rs)
+pub const AutoLeftMargin = BoolCapability("auto_left_margin");
+pub const AutoRightMargin = BoolCapability("auto_right_margin");
+pub const BackColorErase = BoolCapability("back_color_erase");
+pub const CanChange = BoolCapability("can_change");
+pub const EatNewlineGlitch = BoolCapability("eat_newline_glitch");
+pub const HasMetaKey = BoolCapability("has_meta_key");
+pub const HasStatusLine = BoolCapability("has_status_line");
 pub const Columns = NumberCapability("columns");
 pub const InitTabs = NumberCapability("init_tabs");
 pub const Lines = NumberCapability("lines");

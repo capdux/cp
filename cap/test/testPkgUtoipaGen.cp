@@ -46,7 +46,7 @@ import {
     lookupMimeMeta,
     lookupStandardHeader,
 } from "utoipa-gen";
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 test("utoipa-gen: parseStructToSchema, parseEnumToSchema, OpenApiDocument JSON & YAML emission", () => {
     let diags = DiagnosticBag.new();
@@ -58,7 +58,7 @@ test("utoipa-gen: parseStructToSchema, parseEnumToSchema, OpenApiDocument JSON &
         + "    #[schema(min_length = 3, max_length = 64, example = \"alice\")]\n"
         + "    pub display_name: String,\n"
         + "    pub email: Option<String>,\n"
-        + "    pub roles: Vec<Role>,\n"
+        + "    pub roles: CpVec<Role>,\n"
         + "}\n";
 
     let user_opt = parseStructToSchema(user_src, *diags);
@@ -173,7 +173,7 @@ test("utoipa-gen: PathAttr parser, Axum/Rocket route normalization, SchemaGraph,
 
     let rk_buf = TextBuf.new();
     defer rk_buf.deinit();
-    let qps = Vec<string>.new();
+    let qps = CpVec<string>.new();
     defer qps.deinit();
     normalizeRocketPath("/items/<id>?<page>&<limit>", *rk_buf, *qps);
     expect(rk_buf.asSlice() == "/items/{id}").toBe(true);

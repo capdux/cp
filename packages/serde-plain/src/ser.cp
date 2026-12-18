@@ -191,8 +191,8 @@ pub fn toString(alloc: std.mem.Allocator, value: anytype): SerdePlainError![]u8 
             break :blk SerdePlainError.ImpossibleSerialization;
         },
         .@"struct" => |st| blk: {
-            if (st.fields.len == 1) {
-                const field_name = st.fields[0].name;
+            if (st.field_names.len == 1) {
+                const field_name = st.field_names[0];
                 break :blk toString(alloc, @field(value, field_name));
             }
             break :blk SerdePlainError.ImpossibleSerialization;
@@ -229,8 +229,8 @@ pub fn toStringBuf(buf: []u8, value: anytype): SerdePlainError![]u8 {
         },
         .optional => if (inner := value) toStringBuf(buf, inner) else buf[0..0],
         .@"struct" => |st| blk: {
-            if (st.fields.len == 1) {
-                break :blk toStringBuf(buf, @field(value, st.fields[0].name));
+            if (st.field_names.len == 1) {
+                break :blk toStringBuf(buf, @field(value, st.field_names[0]));
             }
             break :blk SerdePlainError.ImpossibleSerialization;
         },

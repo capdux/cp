@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/openapi_info_server.cp — OpenApi document, Info, Contact, License, Server, SecurityScheme, Tag, and JSON emitter
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/openapi.rs, src/openapi/info.rs, src/server.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, strEq } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { ComponentSchemaSpec } from "./component_schema.cp";
@@ -145,14 +145,14 @@ pub struct ServerVariableSpec {
     pub name: string;
     pub default_value: string;
     pub description: string;
-    pub enum_values: Vec<string>;
+    pub enum_values: CpVec<string>;
 
     pub static fn new(name: string, default_value: string, description: string): ServerVariableSpec {
         return ServerVariableSpec {
             name: name,
             default_value: default_value,
             description: description,
-            enum_values: Vec<string>.new(),
+            enum_values: CpVec<string>.new(),
         };
     }
 
@@ -186,13 +186,13 @@ pub struct ServerVariableSpec {
 pub struct ServerSpec {
     pub url: string;
     pub description: string;
-    pub variables: Vec<ServerVariableSpec>;
+    pub variables: CpVec<ServerVariableSpec>;
 
     pub static fn new(url: string, description: string): ServerSpec {
         return ServerSpec {
             url: url,
             description: description,
-            variables: Vec<ServerVariableSpec>.new(),
+            variables: CpVec<ServerVariableSpec>.new(),
         };
     }
 
@@ -341,27 +341,27 @@ pub struct SecuritySchemeSpec {
 pub struct OpenApiDocument {
     pub version: OpenApiVersion;
     pub info: InfoSpec;
-    pub servers: Vec<ServerSpec>;
-    pub tags: Vec<TagSpec>;
-    pub operations: Vec<OperationSpec>;
-    pub struct_schemas: Vec<ComponentSchemaSpec>;
-    pub enum_schemas: Vec<EnumSchemaSpec>;
-    pub component_responses: Vec<ResponseSpec>;
-    pub security_schemes: Vec<SecuritySchemeSpec>;
-    pub global_security: Vec<SecurityRequirementSpec>;
+    pub servers: CpVec<ServerSpec>;
+    pub tags: CpVec<TagSpec>;
+    pub operations: CpVec<OperationSpec>;
+    pub struct_schemas: CpVec<ComponentSchemaSpec>;
+    pub enum_schemas: CpVec<EnumSchemaSpec>;
+    pub component_responses: CpVec<ResponseSpec>;
+    pub security_schemes: CpVec<SecuritySchemeSpec>;
+    pub global_security: CpVec<SecurityRequirementSpec>;
 
     pub static fn new(title: string, version: string): OpenApiDocument {
         return OpenApiDocument {
             version: OpenApiVersion.V3_1_0,
             info: InfoSpec.new(title, version),
-            servers: Vec<ServerSpec>.new(),
-            tags: Vec<TagSpec>.new(),
-            operations: Vec<OperationSpec>.new(),
-            struct_schemas: Vec<ComponentSchemaSpec>.new(),
-            enum_schemas: Vec<EnumSchemaSpec>.new(),
-            component_responses: Vec<ResponseSpec>.new(),
-            security_schemes: Vec<SecuritySchemeSpec>.new(),
-            global_security: Vec<SecurityRequirementSpec>.new(),
+            servers: CpVec<ServerSpec>.new(),
+            tags: CpVec<TagSpec>.new(),
+            operations: CpVec<OperationSpec>.new(),
+            struct_schemas: CpVec<ComponentSchemaSpec>.new(),
+            enum_schemas: CpVec<EnumSchemaSpec>.new(),
+            component_responses: CpVec<ResponseSpec>.new(),
+            security_schemes: CpVec<SecuritySchemeSpec>.new(),
+            global_security: CpVec<SecurityRequirementSpec>.new(),
         };
     }
 
@@ -398,8 +398,8 @@ pub struct OpenApiDocument {
     pub fn addGlobalSecurity(*_, sec: SecurityRequirementSpec) { _.global_security.push(sec); }
 
     /// Emits the complete OpenAPI 3.0 / 3.1 JSON document into `out` and returns all referenced component names.
-    pub fn emitJson(out: *TextBuf, diags: *DiagnosticBag): Vec<string> {
-        let refs = Vec<string>.new();
+    pub fn emitJson(out: *TextBuf, diags: *DiagnosticBag): CpVec<string> {
+        let refs = CpVec<string>.new();
         out.clear();
         out.pushStr("{");
         out.pushJsonKvStr("openapi", openApiVersionString(_.version), false);

@@ -1,7 +1,7 @@
 // Tests for stylehacks (npm/stylehacks@9.0.8)
 const std = @import("std");
 import { test, expect } from "cap:test";
-import { Stylehacks, makeRule, makeDecl, makeAtRule, detect, freeFindings } from "stylehacks";
+import { CssNode, Stylehacks, makeRule, makeDecl, makeAtRule, detect, freeFindings } from "stylehacks";
 
 test("stylehacks: detect all selector, property, value, and media query hacks", () => {
     const alloc = std.testing.allocator;
@@ -45,11 +45,11 @@ test("stylehacks: browser-targeted filtering preserves hacks for supported brows
     const empty_b: [0][]const u8 = [];
     let modern = try Stylehacks.init(alloc, &empty_b);
     defer modern.deinit();
-    const modern_findings = try modern.analyze(alloc, &nodes);
+    const modern_findings = try modern.analyze(alloc, nodes);
     defer freeFindings(alloc, modern_findings);
     expect(modern_findings.len).toBe(3);
 
-    const clean = try modern.filterCleanNodes(alloc, &nodes);
+    const clean = try modern.filterCleanNodes(alloc, nodes);
     defer alloc.free(clean);
     expect(clean.len).toBe(1);
     expect(clean[0].selector).toBe("h1");
@@ -58,7 +58,7 @@ test("stylehacks: browser-targeted filtering preserves hacks for supported brows
     const ie6_b: [1][]const u8 = ["ie 6"];
     let ie6 = try Stylehacks.init(alloc, &ie6_b);
     defer ie6.deinit();
-    const ie6_clean = try ie6.filterCleanNodes(alloc, &nodes);
+    const ie6_clean = try ie6.filterCleanNodes(alloc, nodes);
     defer alloc.free(ie6_clean);
     expect(ie6_clean.len).toBe(3);
 });

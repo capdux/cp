@@ -388,7 +388,7 @@ pub enum Utf8ByteSequence {
 
     /// Return the encoded byte length (`1..=4`).
     pub fn byteLen(): usize {
-        return match (_.*) {
+        return match (_) {
             Utf8ByteSequence.One(_) => 1,
             Utf8ByteSequence.Two(_) => 2,
             Utf8ByteSequence.Three(_) => 3,
@@ -398,7 +398,7 @@ pub enum Utf8ByteSequence {
 
     /// Decode the sequence to its Unicode scalar value (`u21`).
     pub fn toChar(): u21 {
-        return match (_.*) {
+        return match (_) {
             Utf8ByteSequence.One(s) => s.toChar(),
             Utf8ByteSequence.Two(s) => s.toChar(),
             Utf8ByteSequence.Three(s) => s.toChar(),
@@ -408,7 +408,7 @@ pub enum Utf8ByteSequence {
 
     /// Write the encoded bytes into `out` (must have length >= 4) and return the written slice.
     pub fn writeBytes(out: *[4]u8): []const u8 {
-        return match (_.*) {
+        return match (_) {
             Utf8ByteSequence.One(s) => {
                 out[0] = s.toU8();
                 return out[0..1];

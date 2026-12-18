@@ -24,7 +24,9 @@ fn writeHash(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: Js
                 try out.appendSlice(alloc, field.key);
                 try out.append(alloc, ':');
                 try writeHash(alloc, out, field.value);
-                try out.append(alloc, ',');
+                if (field.value.tag != .Array and field.value.tag != .Object) {
+                    try out.append(alloc, ',');
+                }
             }
         },
         else => {

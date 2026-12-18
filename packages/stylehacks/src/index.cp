@@ -103,7 +103,7 @@ pub fn detect(allocator: std.mem.Allocator, node: CssNode): !bool {
     return false;
 }
 
-pub class Stylehacks {
+pub struct Stylehacks {
     allocator: std.mem.Allocator,
     browsers: std.ArrayList([]const u8),
 

@@ -235,7 +235,7 @@ pub struct HybiDriver {
 
     pub fn frame(*_, payload: []const u8, opcode: u8, code: u16): !bool {
         if (_.state == DriverState.connecting) {
-            const ddup = if (payload.len > 0) try _.allocator.dupe(u8, payload) else "";
+            const ddup = if (payload.len > 0) try _.allocator.dupe(u8, payload) else try _.allocator.alloc(u8, 0);
             try _.queue.append(_.allocator, QueuedFrame { opcode: opcode, data: ddup, code: code });
             return true;
         }
@@ -277,11 +277,11 @@ pub struct HybiDriver {
             wire[1] = mask_flag | @as(u8, @intCast(total_len));
         } else if (total_len <= 65535) {
             wire[1] = mask_flag | 126;
-            writeBigEndianU16(&wire, 2, @as(u16, @intCast(total_len)));
+            writeBigEndianU16(wire, 2, @as(u16, @intCast(total_len)));
             pos = 4;
         } else {
             wire[1] = mask_flag | 127;
-            writeBigEndianU64(&wire, 2, @as(u64, @intCast(total_len)));
+            writeBigEndianU64(wire, 2, @as(u64, @intCast(total_len)));
             pos = 10;
         }
 
@@ -294,7 +294,7 @@ pub struct HybiDriver {
 
         const payload_start = pos;
         if (is_close && code != 0) {
-            writeBigEndianU16(&wire, pos, code);
+            writeBigEndianU16(wire, pos, code);
             pos += 2;
         }
         if (payload.len > 0) {
@@ -302,7 +302,7 @@ pub struct HybiDriver {
         }
         if (_.masking && total_len > 0) {
             let body_slice = wire[payload_start..payload_start + total_len];
-            applyMask(&body_slice, mask_key);
+            applyMask(body_slice, mask_key);
         }
         try _.out_buf.appendSlice(_.allocator, wire);
     }
@@ -419,7 +419,7 @@ pub struct HybiDriver {
         let consumed = false;
         defer { if (!consumed) _.allocator.free(payload); }
         if (_.cur_frame.masked && payload.len > 0) {
-            applyMask(&payload, _.cur_frame.masking_key);
+            applyMask(payload, _.cur_frame.masking_key);
         }
         const op = _.cur_frame.opcode;
 

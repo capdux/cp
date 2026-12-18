@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/schema_xml_enum.cp — XML metadata, Discriminator, and Enum schema generation
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/component/schema/{xml,enums,features}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, trimAscii, unquote, strEq, splitTopLevel } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { SerdeContainer, SerdeEnumRepr, SerdeValue, applyRenameRule, findAssignPos } from "./serde_attrs.cp";
@@ -74,12 +74,12 @@ pub struct DiscriminatorMapping {
 /// OpenAPI Discriminator object for polymorphic `oneOf`/`anyOf` enum schemas.
 pub struct DiscriminatorSpec {
     pub property_name: string;
-    pub mappings: Vec<DiscriminatorMapping>;
+    pub mappings: CpVec<DiscriminatorMapping>;
 
     pub static fn new(property_name: string): DiscriminatorSpec {
         return DiscriminatorSpec {
             property_name: property_name,
-            mappings: Vec<DiscriminatorMapping>.new(),
+            mappings: CpVec<DiscriminatorMapping>.new(),
         };
     }
 
@@ -129,7 +129,7 @@ pub struct EnumVariantSpec {
     pub name: string;
     pub kind: EnumVariantKind;
     pub payload_type: string;
-    pub fields: Vec<VariantFieldSpec>;
+    pub fields: CpVec<VariantFieldSpec>;
     pub serde: SerdeValue;
     pub title: string;
     pub description: string;
@@ -139,7 +139,7 @@ pub struct EnumVariantSpec {
             name: name,
             kind: EnumVariantKind.Unit,
             payload_type: "",
-            fields: Vec<VariantFieldSpec>.new(),
+            fields: CpVec<VariantFieldSpec>.new(),
             serde: SerdeValue.defaults(),
             title: "",
             description: "",
@@ -151,7 +151,7 @@ pub struct EnumVariantSpec {
             name: name,
             kind: EnumVariantKind.UnnamedSingle,
             payload_type: payload_type,
-            fields: Vec<VariantFieldSpec>.new(),
+            fields: CpVec<VariantFieldSpec>.new(),
             serde: SerdeValue.defaults(),
             title: "",
             description: "",
@@ -163,7 +163,7 @@ pub struct EnumVariantSpec {
             name: name,
             kind: EnumVariantKind.NamedFields,
             payload_type: "",
-            fields: Vec<VariantFieldSpec>.new(),
+            fields: CpVec<VariantFieldSpec>.new(),
             serde: SerdeValue.defaults(),
             title: "",
             description: "",
@@ -185,7 +185,7 @@ pub struct EnumSchemaSpec {
     pub name: string;
     pub description: string;
     pub serde: SerdeContainer;
-    pub variants: Vec<EnumVariantSpec>;
+    pub variants: CpVec<EnumVariantSpec>;
     pub discriminator: DiscriminatorSpec?;
 
     pub static fn new(name: string): EnumSchemaSpec {
@@ -193,7 +193,7 @@ pub struct EnumSchemaSpec {
             name: name,
             description: "",
             serde: SerdeContainer.defaults(),
-            variants: Vec<EnumVariantSpec>.new(),
+            variants: CpVec<EnumVariantSpec>.new(),
             discriminator: null,
         };
     }

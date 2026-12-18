@@ -2,6 +2,7 @@
 // VS Code Language Server Protocol 3.18 unified public exports
 
 export * from "./messages.cp";
+export { ListWriter, listWriter } from "./messages.cp";
 export * from "./types.cp";
 export * from "./protocol_core.cp";
 export * from "./protocol_ext.cp";

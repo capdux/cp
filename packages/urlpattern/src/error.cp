@@ -3,7 +3,7 @@
 
 const std = @import("std");
 
-pub enum UrlPatternErr {
+pub const UrlPatternErr = error {
     BaseUrlRequired,
     BaseUrlWithInit,
     IncompleteEscapeCode,
@@ -19,7 +19,7 @@ pub enum UrlPatternErr {
     InvalidPattern,
     RegExpCompileFailed,
     OutOfMemory,
-}
+};
 
 pub enum TokenizerErrorKind: u8 {
     IncompleteEscapeCode = 0,

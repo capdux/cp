@@ -1,7 +1,7 @@
 // typetag/src/content.cp — Content IR, Arena store, ContentDeserializer, Seq/Map/Enum deserializers, and JSON codec.
 // Ported 1:1 from crates.io/typetag@0.2.23 (`src/content.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     TypetagError,
     Unexpected,
@@ -107,7 +107,7 @@ pub struct Content {
         return _.kind == ContentKind.F32 || _.kind == ContentKind.F64;
     }
 
-    pub fn unexpected(store: ContentStore, id: usize): Unexpected {
+    pub fn unexpected(store: *const ContentStore, id: usize): Unexpected {
         match (_.kind) {
             ContentKind.Bool => return Unexpected.fromBool(_.bool_val),
             ContentKind.U8 => return Unexpected.fromUnsigned(_.u64_val),
@@ -135,19 +135,19 @@ pub struct Content {
 }
 
 pub struct ContentStore {
-    nodes: Vec<Content> = Vec<Content>.new();
-    strings: Vec<u8> = Vec<u8>.new();
-    children: Vec<usize> = Vec<usize>.new();
-    map_keys: Vec<usize> = Vec<usize>.new();
-    map_vals: Vec<usize> = Vec<usize>.new();
+    nodes: CpVec<Content> = CpVec<Content>.new();
+    strings: CpVec<u8> = CpVec<u8>.new();
+    children: CpVec<usize> = CpVec<usize>.new();
+    map_keys: CpVec<usize> = CpVec<usize>.new();
+    map_vals: CpVec<usize> = CpVec<usize>.new();
 
     pub static fn new(): ContentStore {
         return ContentStore{
-            nodes: Vec<Content>.new(),
-            strings: Vec<u8>.new(),
-            children: Vec<usize>.new(),
-            map_keys: Vec<usize>.new(),
-            map_vals: Vec<usize>.new(),
+            nodes: CpVec<Content>.new(),
+            strings: CpVec<u8>.new(),
+            children: CpVec<usize>.new(),
+            map_keys: CpVec<usize>.new(),
+            map_vals: CpVec<usize>.new(),
         };
     }
 
@@ -159,7 +159,7 @@ pub struct ContentStore {
         if (id >= _.nodes.len) {
             return Content{};
         }
-        return _.nodes.get(id);
+        return _.nodes.get(id).?;
     }
 
     pub fn pushNode(*_, node: Content): usize {
@@ -182,7 +182,7 @@ pub struct ContentStore {
         if (id >= _.nodes.len) {
             return "";
         }
-        const n = _.nodes.get(id);
+        const n = _.nodes.get(id).?;
         if (n.str_start + n.str_len > _.strings.len) {
             return "";
         }
@@ -350,7 +350,7 @@ pub struct ContentStore {
         if (n.kind != ContentKind.Seq || idx >= n.len) {
             return null;
         }
-        return _.children.get(n.start + idx);
+        return _.children.get(n.start + idx).?;
     }
 
     pub fn mapLen(id: usize): usize {
@@ -366,7 +366,7 @@ pub struct ContentStore {
         if (n.kind != ContentKind.Map || idx >= n.len) {
             return null;
         }
-        return _.map_keys.get(n.start + idx);
+        return _.map_keys.get(n.start + idx).?;
     }
 
     pub fn mapValAt(id: usize, idx: usize): usize? {
@@ -374,7 +374,7 @@ pub struct ContentStore {
         if (n.kind != ContentKind.Map || idx >= n.len) {
             return null;
         }
-        return _.map_vals.get(n.start + idx);
+        return _.map_vals.get(n.start + idx).?;
     }
 
     pub fn mapGetByStr(id: usize, key_str: []const u8): usize? {
@@ -384,10 +384,10 @@ pub struct ContentStore {
         }
         let i: usize = 0;
         while (i < n.len) {
-            const k_id = _.map_keys.get(n.start + i);
+            const k_id = _.map_keys.get(n.start + i).?;
             const k_node = _.get(k_id);
             if (k_node.kind == ContentKind.Str && bytesEq(_.getStr(k_id), key_str)) {
-                return _.map_vals.get(n.start + i);
+                return _.map_vals.get(n.start + i).?;
             }
             i += 1;
         }
@@ -422,22 +422,22 @@ pub struct ContentStore {
                 return _.addNewtype(c);
             },
             ContentKind.Seq => {
-                let items = Vec<usize>.new();
+                let items = CpVec<usize>.new();
                 let i: usize = 0;
                 while (i < n.len) {
-                    const child = _.children.get(n.start + i);
+                    const child = _.children.get(n.start + i).?;
                     items.push(_.cloneNode(child));
                     i += 1;
                 }
                 return _.addSeq(items.asSlice());
             },
             ContentKind.Map => {
-                let ks = Vec<usize>.new();
-                let vs = Vec<usize>.new();
+                let ks = CpVec<usize>.new();
+                let vs = CpVec<usize>.new();
                 let i: usize = 0;
                 while (i < n.len) {
-                    const k = _.map_keys.get(n.start + i);
-                    const v = _.map_vals.get(n.start + i);
+                    const k = _.map_keys.get(n.start + i).?;
+                    const v = _.map_vals.get(n.start + i).?;
                     ks.push(_.cloneNode(k));
                     vs.push(_.cloneNode(v));
                     i += 1;
@@ -486,7 +486,7 @@ pub struct ContentStore {
                 }
                 let i: usize = 0;
                 while (i < a.len) {
-                    if (!_.deepEq(_.children.get(a.start + i), _.children.get(b.start + i))) {
+                    if (!_.deepEq(_.children.get(a.start + i).?, _.children.get(b.start + i).?)) {
                         return false;
                     }
                     i += 1;
@@ -499,10 +499,10 @@ pub struct ContentStore {
                 }
                 let i: usize = 0;
                 while (i < a.len) {
-                    const ak = _.map_keys.get(a.start + i);
-                    const av = _.map_vals.get(a.start + i);
-                    const bk = _.map_keys.get(b.start + i);
-                    const bv = _.map_vals.get(b.start + i);
+                    const ak = _.map_keys.get(a.start + i).?;
+                    const av = _.map_vals.get(a.start + i).?;
+                    const bk = _.map_keys.get(b.start + i).?;
+                    const bv = _.map_vals.get(b.start + i).?;
                     if (!_.deepEq(ak, bk) || !_.deepEq(av, bv)) {
                         return false;
                     }
@@ -525,7 +525,7 @@ pub struct ContentStore {
         }
     }
 
-    pub fn toJsonInto(id: usize, out: *Vec<u8>) {
+    pub fn toJsonInto(id: usize, out: *CpVec<u8>) {
         const n = _.get(id);
         match (n.kind) {
             ContentKind.Bool => {
@@ -575,7 +575,7 @@ pub struct ContentStore {
                     if (i > 0) {
                         out.push(',');
                     }
-                    _.toJsonInto(_.children.get(n.start + i), out);
+                    _.toJsonInto(_.children.get(n.start + i).?, out);
                     i += 1;
                 }
                 out.push(']');
@@ -587,8 +587,8 @@ pub struct ContentStore {
                     if (i > 0) {
                         out.push(',');
                     }
-                    const k_id = _.map_keys.get(n.start + i);
-                    const v_id = _.map_vals.get(n.start + i);
+                    const k_id = _.map_keys.get(n.start + i).?;
+                    const v_id = _.map_vals.get(n.start + i).?;
                     const k_node = _.get(k_id);
                     if (k_node.kind == ContentKind.Str) {
                         appendJsonEscapedStr(out, _.getStr(k_id));
@@ -674,7 +674,7 @@ pub struct ContentDeserializer {
         return ContentDeserializer{ id: id };
     }
 
-    pub fn deserializeBool(store: ContentStore): DeserResult<bool> {
+    pub fn deserializeBool(store: *const ContentStore): DeserResult<bool> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Bool) {
             return DeserResult<bool>.success(n.bool_val);
@@ -682,7 +682,7 @@ pub struct ContentDeserializer {
         return DeserResult<bool>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "a boolean"));
     }
 
-    pub fn deserializeI8(store: ContentStore): DeserResult<i8> {
+    pub fn deserializeI8(store: *const ContentStore): DeserResult<i8> {
         const res = _.deserializeI64(store);
         if (!res.ok) {
             return DeserResult<i8>.fail(res.err);
@@ -693,7 +693,7 @@ pub struct ContentDeserializer {
         return DeserResult<i8>.success(i8(res.value));
     }
 
-    pub fn deserializeI16(store: ContentStore): DeserResult<i16> {
+    pub fn deserializeI16(store: *const ContentStore): DeserResult<i16> {
         const res = _.deserializeI64(store);
         if (!res.ok) {
             return DeserResult<i16>.fail(res.err);
@@ -704,7 +704,7 @@ pub struct ContentDeserializer {
         return DeserResult<i16>.success(i16(res.value));
     }
 
-    pub fn deserializeI32(store: ContentStore): DeserResult<i32> {
+    pub fn deserializeI32(store: *const ContentStore): DeserResult<i32> {
         const res = _.deserializeI64(store);
         if (!res.ok) {
             return DeserResult<i32>.fail(res.err);
@@ -715,7 +715,7 @@ pub struct ContentDeserializer {
         return DeserResult<i32>.success(i32(res.value));
     }
 
-    pub fn deserializeI64(store: ContentStore): DeserResult<i64> {
+    pub fn deserializeI64(store: *const ContentStore): DeserResult<i64> {
         const n = store.get(_.id);
         match (n.kind) {
             ContentKind.I8 => return DeserResult<i64>.success(n.i64_val),
@@ -735,7 +735,7 @@ pub struct ContentDeserializer {
         }
     }
 
-    pub fn deserializeU8(store: ContentStore): DeserResult<u8> {
+    pub fn deserializeU8(store: *const ContentStore): DeserResult<u8> {
         const res = _.deserializeU64(store);
         if (!res.ok) {
             return DeserResult<u8>.fail(res.err);
@@ -746,7 +746,7 @@ pub struct ContentDeserializer {
         return DeserResult<u8>.success(u8(res.value));
     }
 
-    pub fn deserializeU16(store: ContentStore): DeserResult<u16> {
+    pub fn deserializeU16(store: *const ContentStore): DeserResult<u16> {
         const res = _.deserializeU64(store);
         if (!res.ok) {
             return DeserResult<u16>.fail(res.err);
@@ -757,7 +757,7 @@ pub struct ContentDeserializer {
         return DeserResult<u16>.success(u16(res.value));
     }
 
-    pub fn deserializeU32(store: ContentStore): DeserResult<u32> {
+    pub fn deserializeU32(store: *const ContentStore): DeserResult<u32> {
         const res = _.deserializeU64(store);
         if (!res.ok) {
             return DeserResult<u32>.fail(res.err);
@@ -768,7 +768,7 @@ pub struct ContentDeserializer {
         return DeserResult<u32>.success(u32(res.value));
     }
 
-    pub fn deserializeU64(store: ContentStore): DeserResult<u64> {
+    pub fn deserializeU64(store: *const ContentStore): DeserResult<u64> {
         const n = store.get(_.id);
         match (n.kind) {
             ContentKind.U8 => return DeserResult<u64>.success(n.u64_val),
@@ -803,7 +803,7 @@ pub struct ContentDeserializer {
         }
     }
 
-    pub fn deserializeF32(store: ContentStore): DeserResult<f32> {
+    pub fn deserializeF32(store: *const ContentStore): DeserResult<f32> {
         const res = _.deserializeF64(store);
         if (!res.ok) {
             return DeserResult<f32>.fail(res.err);
@@ -811,7 +811,7 @@ pub struct ContentDeserializer {
         return DeserResult<f32>.success(f32(res.value));
     }
 
-    pub fn deserializeF64(store: ContentStore): DeserResult<f64> {
+    pub fn deserializeF64(store: *const ContentStore): DeserResult<f64> {
         const n = store.get(_.id);
         match (n.kind) {
             ContentKind.F32 => return DeserResult<f64>.success(n.f64_val),
@@ -828,7 +828,7 @@ pub struct ContentDeserializer {
         }
     }
 
-    pub fn deserializeChar(store: ContentStore): DeserResult<u32> {
+    pub fn deserializeChar(store: *const ContentStore): DeserResult<u32> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Char) {
             return DeserResult<u32>.success(n.char_val);
@@ -842,7 +842,7 @@ pub struct ContentDeserializer {
         return DeserResult<u32>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "a character"));
     }
 
-    pub fn deserializeStr(store: ContentStore): DeserResult<[]const u8> {
+    pub fn deserializeStr(store: *const ContentStore): DeserResult<[]const u8> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Str) {
             return DeserResult<[]const u8>.success(store.getStr(_.id));
@@ -850,7 +850,7 @@ pub struct ContentDeserializer {
         return DeserResult<[]const u8>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "a string"));
     }
 
-    pub fn deserializeBytes(store: ContentStore): DeserResult<[]const u8> {
+    pub fn deserializeBytes(store: *const ContentStore): DeserResult<[]const u8> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Bytes || n.kind == ContentKind.Str) {
             return DeserResult<[]const u8>.success(store.getBytes(_.id));
@@ -858,7 +858,7 @@ pub struct ContentDeserializer {
         return DeserResult<[]const u8>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "a byte array"));
     }
 
-    pub fn deserializeUnit(store: ContentStore): DeserResult<bool> {
+    pub fn deserializeUnit(store: *const ContentStore): DeserResult<bool> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Unit || n.kind == ContentKind.None) {
             return DeserResult<bool>.success(true);
@@ -869,7 +869,7 @@ pub struct ContentDeserializer {
         return DeserResult<bool>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "unit"));
     }
 
-    pub fn deserializeOption(store: ContentStore): DeserResult<usize?> {
+    pub fn deserializeOption(store: *const ContentStore): DeserResult<usize?> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.None || n.kind == ContentKind.Unit) {
             return DeserResult<usize?>.success(null);
@@ -880,7 +880,7 @@ pub struct ContentDeserializer {
         return DeserResult<usize?>.success(_.id);
     }
 
-    pub fn deserializeNewtype(store: ContentStore): DeserResult<usize> {
+    pub fn deserializeNewtype(store: *const ContentStore): DeserResult<usize> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Newtype) {
             return DeserResult<usize>.success(n.child_id);
@@ -888,7 +888,7 @@ pub struct ContentDeserializer {
         return DeserResult<usize>.success(_.id);
     }
 
-    pub fn deserializeSeq(store: ContentStore): DeserResult<SeqDeserializer> {
+    pub fn deserializeSeq(store: *const ContentStore): DeserResult<SeqDeserializer> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Seq) {
             return DeserResult<SeqDeserializer>.success(SeqDeserializer.new(_.id, n.len));
@@ -896,7 +896,7 @@ pub struct ContentDeserializer {
         return DeserResult<SeqDeserializer>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "a sequence"));
     }
 
-    pub fn deserializeMap(store: ContentStore): DeserResult<MapDeserializer> {
+    pub fn deserializeMap(store: *const ContentStore): DeserResult<MapDeserializer> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Map) {
             return DeserResult<MapDeserializer>.success(MapDeserializer.new(_.id, n.len));
@@ -904,7 +904,7 @@ pub struct ContentDeserializer {
         return DeserResult<MapDeserializer>.fail(TypetagError.invalidType(n.unexpected(store, _.id), "a map"));
     }
 
-    pub fn deserializeEnum(store: ContentStore): DeserResult<EnumDeserializer> {
+    pub fn deserializeEnum(store: *const ContentStore): DeserResult<EnumDeserializer> {
         const n = store.get(_.id);
         if (n.kind == ContentKind.Map) {
             if (n.len != 1) {
@@ -947,7 +947,7 @@ pub struct SeqDeserializer {
         return _.total - _.cursor;
     }
 
-    pub fn nextElement(*_, store: ContentStore): usize? {
+    pub fn nextElement(*_, store: *const ContentStore): usize? {
         if (_.cursor >= _.total) {
             return null;
         }
@@ -986,7 +986,7 @@ pub struct MapDeserializer {
         return _.total - _.cursor;
     }
 
-    pub fn nextKey(*_, store: ContentStore): usize? {
+    pub fn nextKey(*_, store: *const ContentStore): usize? {
         if (_.cursor >= _.total) {
             return null;
         }
@@ -1005,7 +1005,7 @@ pub struct MapDeserializer {
         return DeserResult<usize>.fail(TypetagError.custom("nextValue called before nextKey"));
     }
 
-    pub fn nextEntry(*_, store: ContentStore): [usize, usize]? {
+    pub fn nextEntry(*_, store: *const ContentStore): [usize, usize]? {
         if (_.cursor >= _.total) {
             return null;
         }
@@ -1036,7 +1036,7 @@ pub struct VariantDeserializer {
         return VariantDeserializer{ value_id: value_id, has_value: has_value };
     }
 
-    pub fn unitVariant(store: ContentStore): DeserResult<bool> {
+    pub fn unitVariant(store: *const ContentStore): DeserResult<bool> {
         if (!_.has_value) {
             return DeserResult<bool>.success(true);
         }
@@ -1050,14 +1050,14 @@ pub struct VariantDeserializer {
         return DeserResult<usize>.fail(TypetagError.invalidType(Unexpected.fromUnitVariant(), "newtype variant"));
     }
 
-    pub fn tupleVariant(store: ContentStore): DeserResult<SeqDeserializer> {
+    pub fn tupleVariant(store: *const ContentStore): DeserResult<SeqDeserializer> {
         if (_.has_value) {
             return ContentDeserializer.new(_.value_id).deserializeSeq(store);
         }
         return DeserResult<SeqDeserializer>.fail(TypetagError.invalidType(Unexpected.fromUnitVariant(), "tuple variant"));
     }
 
-    pub fn structVariant(store: ContentStore): DeserResult<MapDeserializer> {
+    pub fn structVariant(store: *const ContentStore): DeserResult<MapDeserializer> {
         if (_.has_value) {
             return ContentDeserializer.new(_.value_id).deserializeMap(store);
         }
@@ -1078,7 +1078,7 @@ pub struct EnumDeserializer {
         };
     }
 
-    pub fn variantName(store: ContentStore): []const u8 {
+    pub fn variantName(store: *const ContentStore): []const u8 {
         return store.getStr(_.variant_id);
     }
 
@@ -1181,7 +1181,7 @@ pub struct JsonParser {
             return DeserResult<usize>.fail(TypetagError.syntaxError("expected string quote"));
         }
         _.pos += 1;
-        let out = Vec<u8>.new();
+        let out = CpVec<u8>.new();
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
@@ -1261,7 +1261,7 @@ pub struct JsonParser {
     fn parseArray(*_, store: *ContentStore): DeserResult<usize> {
         _.pos += 1; // '['
         _.skipWs();
-        let items = Vec<usize>.new();
+        let items = CpVec<usize>.new();
         if (_.pos < _.src.len && _.src[_.pos] == ']') {
             _.pos += 1;
             return DeserResult<usize>.success(store.addSeq(items.asSlice()));
@@ -1291,8 +1291,8 @@ pub struct JsonParser {
     fn parseObject(*_, store: *ContentStore): DeserResult<usize> {
         _.pos += 1; // '{'
         _.skipWs();
-        let keys = Vec<usize>.new();
-        let vals = Vec<usize>.new();
+        let keys = CpVec<usize>.new();
+        let vals = CpVec<usize>.new();
         if (_.pos < _.src.len && _.src[_.pos] == '}') {
             _.pos += 1;
             return DeserResult<usize>.success(store.addMap(keys.asSlice(), vals.asSlice()));
@@ -1336,8 +1336,8 @@ pub fn parseJson(store: *ContentStore, json: []const u8): DeserResult<usize> {
     return parser.parse(store);
 }
 
-pub fn toJsonString(store: ContentStore, id: usize): Vec<u8> {
-    let out = Vec<u8>.new();
+pub fn toJsonString(store: *const ContentStore, id: usize): CpVec<u8> {
+    let out = CpVec<u8>.new();
     store.toJsonInto(id, *out);
     return out;
 }

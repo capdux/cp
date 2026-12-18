@@ -153,7 +153,8 @@ pub fn encodeSourceMap(allocator: std.mem.Allocator, sm: *const SourceMap): ([]u
     }
     if (did := sm.debug_id) {
         try out.appendSlice(allocator, ",\"debugId\":");
-        try appendJsonQuoted(allocator, &out, did.slice());
+        let mut_did = did;
+        try appendJsonQuoted(allocator, &out, mut_did.slice());
     }
 
     // sources
@@ -252,7 +253,8 @@ pub fn encodeSourceMapIndex(allocator: std.mem.Allocator, idx: *const SourceMapI
     }
     if (did := idx.debug_id) {
         try out.appendSlice(allocator, ",\"debugId\":");
-        try appendJsonQuoted(allocator, &out, did.slice());
+        let mut_did = did;
+        try appendJsonQuoted(allocator, &out, mut_did.slice());
     }
     try out.appendSlice(allocator, ",\"sections\":[");
     for (i of 0..idx.sections.items.len) {
@@ -278,8 +280,9 @@ pub fn encodeSourceMapIndex(allocator: std.mem.Allocator, idx: *const SourceMapI
 }
 
 fn appendJsonQuoted(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8)! {
-    const quoted = try quoteJsonString(allocator, s);
-    defer allocator.free(quoted);
+    let tmp = try allocator.alloc(u8, s.len * 6 + 2);
+    defer allocator.free(tmp);
+    const quoted = quoteJsonString(s, tmp) orelse return error.OutOfMemory;
     try out.appendSlice(allocator, quoted);
 }
 
@@ -466,7 +469,7 @@ fn decodeMappingsInto(
 
     while (line_str := line_it.next()) {
         dst_col = 0;
-        let range_indices: []u32 = &.{};
+        let range_indices: []u32 = @as([]u32, &.{});
         let has_range_alloc = false;
         if (range_mappings != null) {
             if (rl := range_line_it.next()) {
@@ -669,7 +672,7 @@ fn decodeHermesFromJson(allocator: std.mem.Allocator, sm: SourceMap, fb_sources:
 }
 
 /// Reference to a SourceMap discovered in a JavaScript file (`//# sourceMappingURL=...`).
-pub union SourceMapRef {
+pub const SourceMapRef = union(enum) {
     regular: []u8,
     legacy: []u8,
 

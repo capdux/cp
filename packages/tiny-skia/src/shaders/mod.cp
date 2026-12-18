@@ -27,7 +27,7 @@ export {
 };
 
 /// A shader specifies the source color(s) for what is being drawn.
-pub union Shader {
+pub union(enum) Shader {
     SolidColor: Color,
     LinearGradient: LinearGradient,
     RadialGradient: RadialGradient,

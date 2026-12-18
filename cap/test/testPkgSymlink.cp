@@ -31,11 +31,11 @@ test("symlink: create, inspect, read, and remove file symlink", () => {
     try mkdir(base, 0o755);
     defer rmdirRecursive(base) catch {};
 
-    const target_path = "/tmp/cp_test_symlink_file/target.txt";
+    const target_path: [:0]const u8 = "/tmp/cp_test_symlink_file/target.txt";
     const link_path = "/tmp/cp_test_symlink_file/link.txt";
 
     // Create target file via std.Io/libc-free POSIX open/write or std.fs
-    const fd = std.c.open(target_path, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o644));
+    const fd = std.c.open(target_path.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o644));
     expect(fd >= 0).toBe(true);
     * = std.c.close(fd);
 

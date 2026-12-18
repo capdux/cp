@@ -263,7 +263,7 @@ pub struct OutlineGlyphCollection {
         if (_.formatOpt == null) return null;
         if (_.glyphCountVal > 0 and gid.toU32() >= _.glyphCountVal) return null;
         return OutlineGlyph {
-            .collection = _.*,
+            .collection = _,
             .gid = gid,
         };
     }

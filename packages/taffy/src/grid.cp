@@ -3113,7 +3113,7 @@ fn justifyToAlignContent(jc: JustifyContent?): AlignContent {
             .SpaceAround => return .SpaceAround,
         }
     }
-    return .Start;
+    return .Stretch;
 }
 
 // Grid layout algorithm
@@ -4024,6 +4024,7 @@ pub fn computeGridLayout(
                             // tracks should be treated as auto (this matches Chrome's behaviour and seems sensible)
                             distributePlannedToBaseSize(col_tracks, c0, c1, max_c_w, col_gap, .MaxContentMin, inner_w, is_scroll_x);
                         }
+                        flushPlannedBaseIncreases(col_tracks);
                         distributePlannedToGrowthLimit(col_tracks, c0, c1, min_c_w, col_gap, .IntrinsicMax, inner_w);
                         distributePlannedToGrowthLimit(col_tracks, c0, c1, max_c_w, col_gap, .MaxContentMax, inner_w);
                     }
@@ -4124,11 +4125,14 @@ pub fn computeGridLayout(
     defer store.allocator.free(row_max_ascent);
     let row_has_baseline = store.allocator.alloc(bool, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(row_has_baseline);
+    let row_baseline_count = store.allocator.alloc(usize, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    defer store.allocator.free(row_baseline_count);
     {
         let ri: usize = 0;
         while (ri < num_rows) {
             row_max_ascent[ri] = 0.0;
             row_has_baseline[ri] = false;
+            row_baseline_count[ri] = 0;
             ri += 1;
         }
     }
@@ -4187,12 +4191,22 @@ pub fn computeGridLayout(
 
             const r0 = items[k].row_start;
             const ascent = items[k].margin.top + bl;
+            row_baseline_count[r0] += 1;
             if (!row_has_baseline[r0] || ascent > row_max_ascent[r0]) {
                 row_max_ascent[r0] = ascent;
                 row_has_baseline[r0] = true;
             }
         }
         k += 1;
+    }
+    {
+        let ri: usize = 0;
+        while (ri < num_rows) {
+            if (row_baseline_count[ri] <= 1) {
+                row_has_baseline[ri] = false;
+            }
+            ri += 1;
+        }
     }
 
     // 5b. Size intrinsic row tracks via ItemBatcher (CSS Grid §11.5: ascending non-flex batches, then flex batch)
@@ -4442,7 +4456,7 @@ pub fn computeGridLayout(
     else
         input.avail_height;
     const row_min_inner: f32? = if (mnh := min_s.height) f32Max(0.0, mnh - inset_h) else null;
-    const row_content_align = style.align_content orelse .Start;
+    const row_content_align = style.align_content orelse .Stretch;
     // Run track sizing algorithm for Inline axis
     // Re-run track sizing algorithm for Inline axis
     // Re-run track sizing algorithm for Block axis
@@ -5588,7 +5602,7 @@ pub fn computeDetailedGridInfo(
     const col_min_in: f32? = if (mnw := min_s.width) f32Max(0.0, mnw - inset_w) else null;
     const row_min_in: f32? = if (mnh := min_s.height) f32Max(0.0, mnh - inset_h) else null;
     const col_ac = justifyToAlignContent(style.justify_content);
-    const row_ac = style.align_content orelse .Start;
+    const row_ac = style.align_content orelse .Stretch;
 
     maximizeTracks(col_tracks, col_avail_s, col_gap);
     resolveFrTracks(col_tracks, inner_w, col_gap);

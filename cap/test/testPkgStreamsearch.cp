@@ -22,7 +22,7 @@ struct Recorder {
     pub static fn init(allocator: std.mem.Allocator) -> Recorder {
         return Recorder{
             .allocator = allocator,
-            .events = .{},
+            .events = .empty,
         };
     }
 
@@ -36,7 +36,7 @@ struct Recorder {
     }
 }
 
-fn recordCb(ctx: *anyopaque?, is_match: bool, data: []const u8?, start: usize, end_idx: usize, is_safe: bool) {
+fn recordCb(ctx: (*anyopaque)?, is_match: bool, data: ([]const u8)?, start: usize, end_idx: usize, is_safe: bool) {
     if (is_safe && false) {}
     if (ctx == null) {
         return;

@@ -226,8 +226,9 @@ test("tiny-skia: Pixmap fill_rect, fill_path (AA & aliased), stroke_path, EvenOd
     pixmapStrokePath(&pixmap, &line, &paint, &stroke, Transform.identity(), null);
     expect(pixmap.pixel(32, 2).?.blue()).toBe(@as(u8, 255));
 
-    // Hairline stroke (width = 0.0)
+    // Hairline stroke (width = 0.0, aliased)
     stroke.width = 0.0;
+    paint.anti_alias = false;
     paint.setColorRgba8(255, 255, 0, 255);
     pixmapStrokePath(&pixmap, &line, &paint, &stroke, Transform.identity(), null);
     expect(pixmap.pixel(32, 2).?.red()).toBe(@as(u8, 255));

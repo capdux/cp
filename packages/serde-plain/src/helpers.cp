@@ -75,10 +75,10 @@ pub fn Stringified(comptime T: type): type {
 
 /// Case-insensitive enum variant parser helper for plain-text configs and headers.
 pub fn parseEnumIgnoreCase(comptime E: type, s: []const u8): SerdePlainError!E {
-    const fields = @typeInfo(E).@"enum".fields;
-    inline for (f of fields) {
-        if (std.ascii.eqlIgnoreCase(f.name, s)) {
-            return @field(E, f.name);
+    const field_names = @typeInfo(E).@"enum".field_names;
+    inline for (fname of field_names) {
+        if (std.ascii.eqlIgnoreCase(fname, s)) {
+            return @field(E, fname);
         }
     }
     return SerdePlainError.InvalidEnumVariant;

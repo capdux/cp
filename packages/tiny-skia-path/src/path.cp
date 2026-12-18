@@ -27,7 +27,7 @@ pub enum PathVerb {
 }
 
 /// A path segment yielded by `PathSegmentsIter`.
-pub union PathSegment {
+pub union(enum) PathSegment {
     MoveTo: Point,
     LineTo: Point,
     QuadTo: struct { p0: Point, p1: Point },
@@ -389,7 +389,15 @@ pub struct PathSegmentsIter {
     }
 
     pub fn hasValidTangent(): bool {
-        let iter = _.*;
+        let iter = PathSegmentsIter {
+            verbs: _.verbs,
+            points: _.points,
+            verb_index: _.verb_index,
+            points_index: _.points_index,
+            is_auto_close: _.is_auto_close,
+            last_move_to: _.last_move_to,
+            last_point: _.last_point,
+        };
         while (seg := iter.next()) {
             switch (seg) {
                 .MoveTo => return false,
@@ -493,6 +501,10 @@ pub struct PathBuilder {
             last_move_to_index: 0,
             move_to_required: true,
         };
+    }
+
+    pub static fn new(alloc: std.mem.Allocator): PathBuilder {
+        return PathBuilder.init(alloc);
     }
 
     /// Creates a new builder with preallocated capacities.
@@ -806,9 +818,13 @@ pub struct PathBuilder {
             _.deinit();
             return null;
         };
+        const vbuf = _.verbs_buf;
+        const pbuf = _.points_buf;
+        _.verbs_buf = GrowBuf(PathVerb).init(vbuf.alloc);
+        _.points_buf = GrowBuf(Point).init(pbuf.alloc);
         return Path {
-            verbs_buf: _.verbs_buf,
-            points_buf: _.points_buf,
+            verbs_buf: vbuf,
+            points_buf: pbuf,
             bounds_rect: b,
         };
     }

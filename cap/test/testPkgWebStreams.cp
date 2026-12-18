@@ -145,7 +145,7 @@ fn customDoubleSize(chunk: []const u8): f64 {
 // 1. QueuingStrategy & Backpressure Tests
 // ============================================================================
 
-test("web-streams: queuing strategies and desiredSize backpressure") {
+test("web-streams: queuing strategies and desiredSize backpressure", () => {
     const c_strat = CountQueuingStrategy(3.0) catch unreachable;
     expect_eq(c_strat.high_water_mark, 3.0);
     const s1 = c_strat.size("hello") catch unreachable;
@@ -204,13 +204,13 @@ test("web-streams: queuing strategies and desiredSize backpressure") {
     // QueueTotalSize clamping
     const qt = QueueTotalSize.fromStored(3.0).subtract(10.0);
     expect_eq(qt.value, 0.0);
-}
+});
 
 // ============================================================================
 // 2. ReadableStream & DefaultReader Tests
 // ============================================================================
 
-test("web-streams: ReadableStream enqueue, backpressure, lock & DefaultReader") {
+test("web-streams: ReadableStream enqueue, backpressure, lock & DefaultReader", () => {
     const allocator = std.testing.allocator;
     const strat = CountQueuingStrategy(2.0) catch unreachable;
     let rs = ReadableStream.init(allocator, strat);
@@ -282,9 +282,9 @@ test("web-streams: ReadableStream enqueue, backpressure, lock & DefaultReader") 
     expect_eq(r4.done, true);
     expect_eq(rs.isClosed(), true);
     expect_eq(rs.desiredSize() ?? -999.0, 0.0);
-}
+});
 
-test("web-streams: ReadableStream pull source, cancel & errorStream") {
+test("web-streams: ReadableStream pull source, cancel & errorStream", () => {
     const allocator = std.testing.allocator;
     let ctx = PullContext{};
     let src = UnderlyingSource{};
@@ -325,13 +325,13 @@ test("web-streams: ReadableStream pull source, cancel & errorStream") {
         errored = true;
     };
     expect_eq(errored, true);
-}
+});
 
 // ============================================================================
 // 3. ReadableStreamBYOBReader Zero-Copy Tests
 // ============================================================================
 
-test("web-streams: ReadableStreamBYOBReader zero-copy readInto partial & multi-chunk") {
+test("web-streams: ReadableStreamBYOBReader zero-copy readInto partial & multi-chunk", () => {
     const allocator = std.testing.allocator;
     let rs = ReadableStream.initByteStream(allocator, 32.0) catch unreachable;
     defer rs.deinit();
@@ -382,13 +382,13 @@ test("web-streams: ReadableStreamBYOBReader zero-copy readInto partial & multi-c
     expect_eq(res4.done, true);
     expect_eq(res4.bytes_read, 0);
     expect_eq(rs.isClosed(), true);
-}
+});
 
 // ============================================================================
 // 4. WritableStream & DefaultWriter Tests
 // ============================================================================
 
-test("web-streams: WritableStream write, close, abort, ready & backpressure") {
+test("web-streams: WritableStream write, close, abort, ready & backpressure", () => {
     const allocator = std.testing.allocator;
 
     // 4a. Buffered WritableStream backpressure & ready()
@@ -447,13 +447,13 @@ test("web-streams: WritableStream write, close, abort, ready & backpressure") {
     expect_eq(std.mem.eql(u8, ws2.errorReason(), "user aborted"), true);
     expect_eq(w2.desiredSize() == null, true);
     w2.releaseLock();
-}
+});
 
 // ============================================================================
 // 5. TransformStream + pipeThrough + pipeTo Tests
 // ============================================================================
 
-test("web-streams: TransformStream chained pipeThrough and pipeTo") {
+test("web-streams: TransformStream chained pipeThrough and pipeTo", () => {
     const allocator = std.testing.allocator;
 
     // Source stream
@@ -490,9 +490,9 @@ test("web-streams: TransformStream chained pipeThrough and pipeTo") {
     expect_eq(out_bytes, 18); // "[HELLO][ WORLD][!]"
     expect_eq(std.mem.eql(u8, dst.collected(), "[HELLO][ WORLD][!]"), true);
     expect_eq(dst.isClosed(), true);
-}
+});
 
-test("web-streams: pipeTo options (preventClose, preventAbort, preventCancel) and backpressure") {
+test("web-streams: pipeTo options (preventClose, preventAbort, preventCancel) and backpressure", () => {
     const allocator = std.testing.allocator;
 
     // PipeOptions bit encoding roundtrip
@@ -561,13 +561,13 @@ test("web-streams: pipeTo options (preventClose, preventAbort, preventCancel) an
     expect_eq(p2, 4);
     expect_eq(dst_bp.isClosed(), true);
     expect_eq(std.mem.eql(u8, dst_bp.collected(), "AAAABBBB"), true);
-}
+});
 
 // ============================================================================
 // 6. tee() & TeeCoordinator Independent Branch Tests
 // ============================================================================
 
-test("web-streams: tee() independent branch consumption and non-blocking cancel") {
+test("web-streams: tee() independent branch consumption and non-blocking cancel", () => {
     const allocator = std.testing.allocator;
 
     let src = ReadableStream.initDefault(allocator);
@@ -648,4 +648,4 @@ test("web-streams: tee() independent branch consumption and non-blocking cancel"
     expect_eq(ctx2.canceled, false);
     coord2.cancelBranch2("c2");
     expect_eq(ctx2.canceled, true);
-}
+});

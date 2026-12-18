@@ -7,7 +7,7 @@ test("time-span: monotonic elapsed measurement is non-negative and consistent", 
     const end = timeSpan();
     let sum: u64 = 0;
     for (i of 0..10000) {
-        sum += i;
+        sum += @as(u64, @intCast(i));
     }
     expect(sum > 0).toBe(true);
 

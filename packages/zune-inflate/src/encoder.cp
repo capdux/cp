@@ -1,7 +1,7 @@
 // Simple Deflate / Zlib / Gzip Encoder (Uncompressed Stored Blocks).
 // 1:1 port of `zune-inflate/src/encoder.rs` + `fast_match_finder.rs` + gzip wrapper.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     DEFLATE_BLOCKTYPE_UNCOMPRESSED,
     GZIP_ID1,
@@ -59,7 +59,7 @@ pub struct DeflateEncoder {
     pub options: DeflateEncodingOptions;
     pub output_position: usize = 0;
     pub input_position: usize = 0;
-    pub output: Vec<u8>;
+    pub output: CpVec<u8>;
 
     /// Creates a new `DeflateEncoder` with default options (`NoCompression`).
     pub static fn init(data: []const u8): DeflateEncoder {
@@ -76,7 +76,7 @@ pub struct DeflateEncoder {
             options: options,
             output_position: 0,
             input_position: 0,
-            output: Vec.new(),
+            output: CpVec<u8>.new(),
         };
     }
 
@@ -173,13 +173,13 @@ pub struct DeflateEncoder {
         }
     }
 
-    /// Encodes `data` as a raw RFC 1951 Deflate stream and returns the encoded `Vec<u8>`.
-    pub fn encodeDeflateToVec(*_): Vec<u8> {
+    /// Encodes `data` as a raw RFC 1951 Deflate stream and returns the encoded `CpVec<u8>`.
+    pub fn encodeDeflateToVec(*_): CpVec<u8> {
         _.output.clear();
         _.output_position = 0;
         _.input_position = 0;
         _.encodeDeflate();
-        let res: Vec<u8> = Vec.new();
+        let res: CpVec<u8> = CpVec<u8>.new();
         const s = _.output.asSlice();
         let i: usize = 0;
         while (i < s.len) {
@@ -190,7 +190,7 @@ pub struct DeflateEncoder {
     }
 
     /// Encodes `data` as an RFC 1950 Zlib stream (2-byte header + deflate + 4-byte Adler-32).
-    pub fn encodeZlib(*_): Vec<u8> {
+    pub fn encodeZlib(*_): CpVec<u8> {
         _.output.clear();
         _.output_position = 0;
         _.input_position = 0;
@@ -205,7 +205,7 @@ pub struct DeflateEncoder {
         _.output.push((hash & 0xFF) as u8);
         _.output_position += 4;
 
-        let res: Vec<u8> = Vec.new();
+        let res: CpVec<u8> = CpVec<u8>.new();
         const s = _.output.asSlice();
         let i: usize = 0;
         while (i < s.len) {
@@ -216,7 +216,7 @@ pub struct DeflateEncoder {
     }
 
     /// Encodes `data` as an RFC 1952 Gzip stream (10-byte header + deflate + CRC-32 + ISIZE).
-    pub fn encodeGzip(*_): Vec<u8> {
+    pub fn encodeGzip(*_): CpVec<u8> {
         _.output.clear();
         _.output_position = 0;
         _.input_position = 0;
@@ -237,7 +237,7 @@ pub struct DeflateEncoder {
         _.output.push(((isize_val >> 24) & 0xFF) as u8);
         _.output_position += 8;
 
-        let res: Vec<u8> = Vec.new();
+        let res: CpVec<u8> = CpVec<u8>.new();
         const s = _.output.asSlice();
         let i: usize = 0;
         while (i < s.len) {

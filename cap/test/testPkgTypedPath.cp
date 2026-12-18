@@ -100,8 +100,8 @@ test("typed-path: UnixPath normalize, join, joinChecked, stripPrefix, relativeTo
 
     // startsWith / endsWith / stripPrefix
     const full = UnixPath.new("/var/log/app/error.log");
-    expect(full.startsWith(UnixPath.new("/var/log"))).toBe(true);
-    expect(full.endsWith(UnixPath.new("app/error.log"))).toBe(true);
+    expect(UnixPath.startsWith(full, UnixPath.new("/var/log"))).toBe(true);
+    expect(UnixPath.endsWith(full, UnixPath.new("app/error.log"))).toBe(true);
     const stripped = full.stripPrefix(UnixPath.new("/var/log"));
     expect(stripped != null).toBe(true);
     if (s := stripped) {

@@ -212,11 +212,11 @@ pub fn mergeSourceMaps(
             const dst_line = tok.dst_line + chunk.offset_line;
             const dst_col = if (tok.dst_line == 0) tok.dst_col + chunk.offset_col else tok.dst_col;
             const sid = if (tok.src_id != NO_ID and tok.src_id < src_remap.len)
-                src_remap[@intCast(tok.src_id)]
+                src_remap[@as(usize, tok.src_id)]
             else
                 NO_ID;
             const nid = if (tok.name_id != NO_ID and tok.name_id < name_remap.len)
-                name_remap[@intCast(tok.name_id)]
+                name_remap[@as(usize, tok.name_id)]
             else
                 NO_ID;
             try out.tokens.append(allocator, RawToken {

@@ -22,10 +22,10 @@ test("to-fast-properties: preserves value and primes fast state", () => {
 
 test("to-fast-properties: normalizes StringArrayHashMap", () => {
     const alloc = std.testing.allocator;
-    let m = std.StringArrayHashMap(i32).init(alloc);
-    defer m.deinit();
-    try m.put("x", 10);
-    try m.put("y", 20);
+    let m = std.array_hash_map.String(i32).empty;
+    defer m.deinit(alloc);
+    try m.put(alloc, "x", 10);
+    try m.put(alloc, "y", 20);
     * = m.orderedRemove("x");
     try toFastMap(i32, &m, alloc);
     expect(m.count()).toBe(1);

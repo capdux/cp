@@ -1,7 +1,7 @@
 // High-speed pure-CP Deflate / Zlib / Gzip Decoder (inspired by libdeflate).
 // 1:1 port of `zune-inflate/src/decoder.rs`.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { BitStreamReader } from "./bitstream.cp";
 import {
     DEFLATE_BLOCKTYPE_DYNAMIC_HUFFMAN,
@@ -149,7 +149,7 @@ pub struct DeflateOptions {
 /// A pure-CP Deflate / Zlib / Gzip decompressor.
 ///
 /// Manages its own output buffer, enforces `DeflateOptions.limit`, and returns
-/// an `InflateResult` carrying either the complete decompressed `Vec<u8>` or
+/// an `InflateResult` carrying either the complete decompressed `CpVec<u8>` or
 /// both the error status and any partially decoded bytes on failure.
 pub struct DeflateDecoder {
     pub data: []const u8;
@@ -387,7 +387,7 @@ pub struct DeflateDecoder {
         _.stream = BitStreamReader.init(_.data[_.position.._.data.len]);
         _.stream.refill();
 
-        let out_block: Vec<u8> = Vec.new();
+        let out_block: CpVec<u8> = CpVec<u8>.new();
         const init_hint = if (_.options.size_hint < 256) 256 else _.options.size_hint;
         ensureVecLen(&out_block, init_hint);
 

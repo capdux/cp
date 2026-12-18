@@ -1,7 +1,7 @@
 // Apple CoreFoundation & Web/WASM navigator.languages locale helpers.
 // 1:1 port of `sys-locale/src/apple.rs` & `src/wasm.rs` data model & normalization.
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { LocaleString, LocaleList } from "./unix.cp";
 
 pub const kCFStringEncodingUTF8: u32 = 0x08000100;

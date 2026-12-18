@@ -134,6 +134,22 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
             }
             return StreamError.Errored;
         }
+        if (source.isClosed()) {
+            if (!dest.isClosed() && !dest.close_requested && !options.prevent_close) {
+                writer.close() catch {
+                    if (pipeSignalAborted(options)) {
+                        shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                        return StreamError.Aborted;
+                    }
+                    return StreamError.SinkFailed;
+                };
+                if (pipeSignalAborted(options)) {
+                    shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                    return StreamError.Aborted;
+                }
+            }
+            break;
+        }
 
         // Backpressure check: if destination is not ready and buffered, drain it before pulling more
         if (!writer.ready()) {

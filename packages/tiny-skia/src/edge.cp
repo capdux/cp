@@ -10,7 +10,7 @@ import { leftShift, saturateI32FromF32 } from "./math.cp";
 
 const MAX_COEFF_SHIFT: i32 = 6;
 
-pub union Edge {
+pub union(enum) Edge {
     Line: LineEdge,
     Quadratic: QuadraticEdge,
     Cubic: CubicEdge,
@@ -462,7 +462,7 @@ fn cubicDeltaFromLine(a: i32, b: i32, c: i32, d: i32): i32 {
 }
 
 /// Path edge segment emitted during scan-conversion edge iteration.
-pub union PathEdge {
+pub union(enum) PathEdge {
     LineTo: [2]Point,
     QuadTo: [3]Point,
     CubicTo: [4]Point,

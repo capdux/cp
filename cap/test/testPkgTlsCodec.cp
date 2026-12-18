@@ -32,7 +32,7 @@ test("tls-codec: TlsVarInt RFC 9000 test vectors", () => {
         .ok => |vi| {
             expect(vi.tlsSerializedLen()).toBe(1);
             switch (vi.tlsSerializeBytes(alloc)) {
-                .ok => |*buf| {
+                .ok => |buf_val| { let buf = buf_val;
                     defer buf.deinit(alloc);
                     expect(buf.items.len).toBe(1);
                     expect(buf.items[0]).toBe(0x25);
@@ -53,7 +53,7 @@ test("tls-codec: TlsVarInt RFC 9000 test vectors", () => {
         .ok => |vi| {
             expect(vi.tlsSerializedLen()).toBe(2);
             switch (vi.tlsSerializeBytes(alloc)) {
-                .ok => |*buf| {
+                .ok => |buf_val| { let buf = buf_val;
                     defer buf.deinit(alloc);
                     expect(buf.items.len).toBe(2);
                     expect(buf.items[0]).toBe(0x7b);
@@ -71,7 +71,7 @@ test("tls-codec: TlsVarInt RFC 9000 test vectors", () => {
         .ok => |vi| {
             expect(vi.tlsSerializedLen()).toBe(4);
             switch (vi.tlsSerializeBytes(alloc)) {
-                .ok => |*buf| {
+                .ok => |buf_val| { let buf = buf_val;
                     defer buf.deinit(alloc);
                     expect(buf.items.len).toBe(4);
                     expect(buf.items[0]).toBe(0x9d);
@@ -107,7 +107,7 @@ test("tls-codec: U24, TlsByteVecU8/U16/U24/U32, VLByteVec, SecretVLByteVec, and 
         .err => |_| expect(false).toBe(true),
     }
     switch (TlsByteVecU8.tlsDeserialize(alloc, &reader)) {
-        .ok => |*v| {
+        .ok => |v_val| { let v = v_val;
             defer v.deinit(alloc);
             expect(v.len()).toBe(4);
             expect(v.asSlice()[0]).toBe(77);
@@ -117,7 +117,8 @@ test("tls-codec: U24, TlsByteVecU8/U16/U24/U32, VLByteVec, SecretVLByteVec, and 
     }
 
     // VLByteVec & debug hex formatting
-    let vl = try VLByteVec.fromSlice(alloc, &[0x00, 0xAA, 0xFF]);
+    const vl_bytes: [3]u8 = [0x00, 0xAA, 0xFF];
+    let vl = try VLByteVec.fromSlice(alloc, &vl_bytes);
     defer vl.deinit(alloc);
     const dbg = try vl.formatDebug(alloc);
     defer alloc.free(dbg);
@@ -130,12 +131,12 @@ test("tls-codec: U24, TlsByteVecU8/U16/U24/U32, VLByteVec, SecretVLByteVec, and 
 
     // UTF-8 String roundtrip
     switch (serializeStringBytes(alloc, "hello")) {
-        .ok => |*encoded| {
+        .ok => |encoded_val| { let encoded = encoded_val;
             defer encoded.deinit(alloc);
             expect(encoded.items.len).toBe(6);
             expect(encoded.items[0]).toBe(5);
             switch (deserializeStringExact(alloc, encoded.items)) {
-                .ok => |*decoded| {
+                .ok => |decoded_val| { let decoded = decoded_val;
                     defer decoded.deinit(alloc);
                     expect(std.mem.eql(u8, decoded.items, "hello")).toBe(true);
                 },

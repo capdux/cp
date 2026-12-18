@@ -14,7 +14,7 @@ pub const AttributeOperator = union(enum) {
 
     /// Checks that `value` is matching the operator.
     pub fn matches(value: []const u8): bool {
-        return switch (_.*) {
+        return switch (_) {
             .Exists => true,
             .Matches => |v| std.mem.eql(u8, value, v),
             .Contains => |v| {
@@ -35,8 +35,8 @@ pub const AttributeOperator = union(enum) {
     }
 
     pub fn eql(other: AttributeOperator): bool {
-        if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        if (std.meta.activeTag(_) != std.meta.activeTag(other)) return false;
+        return switch (_) {
             .Exists => true,
             .Matches => |a| std.mem.eql(u8, a, other.Matches),
             .Contains => |a| std.mem.eql(u8, a, other.Contains),
@@ -56,15 +56,15 @@ pub const PseudoClass = union(enum) {
     Lang: []const u8,
 
     pub fn eql(other: PseudoClass): bool {
-        if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        if (std.meta.activeTag(_) != std.meta.activeTag(other)) return false;
+        return switch (_) {
             .Lang => |a| std.mem.eql(u8, a, other.Lang),
             else => true,
         };
     }
 
     pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        switch (_.*) {
+        switch (_) {
             .FirstChild => try out.appendSlice(allocator, "first-child"),
             .Link => try out.appendSlice(allocator, "link"),
             .Visited => try out.appendSlice(allocator, "visited"),
@@ -316,7 +316,7 @@ fn addSubSelector(
         errdefer subs.deinit(allocator);
         try subs.append(allocator, sub);
         try components.append(allocator, Component {
-            selector: SimpleSelector { kind: SimpleSelectorType { .Universal = {} }, subselectors: subs },
+            selector: SimpleSelector { kind: SimpleSelectorType.Universal, subselectors: subs },
             combinator: combinator.*,
         });
         combinator.* = Combinator.None;
@@ -340,7 +340,7 @@ pub fn parseSelectorWithOffset(allocator: std.mem.Allocator, text: []const u8): 
         switch (token) {
             .UniversalSelector => {
                 components.append(allocator, Component {
-                    selector: SimpleSelector { kind: SimpleSelectorType { .Universal = {} }, subselectors: .empty },
+                    selector: SimpleSelector { kind: SimpleSelectorType.Universal, subselectors: .empty },
                     combinator: combinator,
                 }) catch {
                     freeComponents(allocator, &components);
@@ -385,17 +385,17 @@ pub fn parseSelectorWithOffset(allocator: std.mem.Allocator, text: []const u8): 
             .PseudoClass => |ident| {
                 let pclass: PseudoClass = undefined;
                 if (std.mem.eql(u8, ident, "first-child")) {
-                    pclass = PseudoClass { .FirstChild = {} };
+                    pclass = PseudoClass.FirstChild;
                 } else if (std.mem.eql(u8, ident, "link")) {
-                    pclass = PseudoClass { .Link = {} };
+                    pclass = PseudoClass.Link;
                 } else if (std.mem.eql(u8, ident, "visited")) {
-                    pclass = PseudoClass { .Visited = {} };
+                    pclass = PseudoClass.Visited;
                 } else if (std.mem.eql(u8, ident, "hover")) {
-                    pclass = PseudoClass { .Hover = {} };
+                    pclass = PseudoClass.Hover;
                 } else if (std.mem.eql(u8, ident, "active")) {
-                    pclass = PseudoClass { .Active = {} };
+                    pclass = PseudoClass.Active;
                 } else if (std.mem.eql(u8, ident, "focus")) {
-                    pclass = PseudoClass { .Focus = {} };
+                    pclass = PseudoClass.Focus;
                 } else {
                     freeComponents(allocator, &components);
                     return ParseSelectorResult { selector: null, offset: tokenizer.stream.getPos() };
@@ -439,8 +439,8 @@ pub const SelectorToken = union(enum) {
     AdjacentCombinator: void,
 
     pub fn eql(other: SelectorToken): bool {
-        if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        if (std.meta.activeTag(_) != std.meta.activeTag(other)) return false;
+        return switch (_) {
             .TypeSelector => |a| std.mem.eql(u8, a, other.TypeSelector),
             .ClassSelector => |a| std.mem.eql(u8, a, other.ClassSelector),
             .IdSelector => |a| std.mem.eql(u8, a, other.IdSelector),
@@ -477,17 +477,17 @@ pub struct SelectorTokenizer {
             if (_.finished || _.stream.atEnd()) {
                 if (_.after_combinator) {
                     _.after_combinator = false;
-                    return SelectorTokenResult { .err = CssError { .SelectorMissing = {} } };
+                    return SelectorTokenResult { .err = CssError.SelectorMissing };
                 }
                 return null;
             }
 
             switch (_.stream.currByteUnchecked()) {
                 '*' => {
-                    if (!_.after_combinator) return _.fail(CssError { .UnexpectedSelector = {} });
+                    if (!_.after_combinator) return _.fail(CssError.UnexpectedSelector);
                     _.after_combinator = false;
                     _.stream.advance(1);
-                    return SelectorTokenResult { .ok = SelectorToken { .UniversalSelector = {} } };
+                    return SelectorTokenResult { .ok = SelectorToken.UniversalSelector };
                 },
                 '#' => {
                     _.after_combinator = false;
@@ -519,7 +519,7 @@ pub struct SelectorTokenizer {
 
                     let op: AttributeOperator = undefined;
                     switch (op_byte) {
-                        ']' => { op = AttributeOperator { .Exists = {} }; },
+                        ']' => { op = AttributeOperator.Exists; },
                         '=' => {
                             _.stream.advance(1);
                             const value = switch (_.stream.consumeString()) {
@@ -546,7 +546,7 @@ pub struct SelectorTokenizer {
                             };
                             op = AttributeOperator { .StartsWith = value };
                         },
-                        else => return _.fail(CssError { .InvalidAttributeSelector = {} }),
+                        else => return _.fail(CssError.InvalidAttributeSelector),
                     }
 
                     switch (_.stream.consumeByte(']')) { .ok => {}, .err => |e| return _.fail(e) }
@@ -565,7 +565,7 @@ pub struct SelectorTokenizer {
                         switch (_.stream.consumeByte('(')) { .ok => {}, .err => |e| return _.fail(e) }
                         const lang = trimCssStr(_.stream.consumeBytesUntil(')'));
                         switch (_.stream.consumeByte(')')) { .ok => {}, .err => |e| return _.fail(e) }
-                        if (lang.len == 0) return _.fail(CssError { .InvalidLanguagePseudoClass = {} });
+                        if (lang.len == 0) return _.fail(CssError.InvalidLanguagePseudoClass);
                         return SelectorTokenResult { .ok = SelectorToken { .LangPseudoClass = lang } };
                     }
                     return SelectorTokenResult { .ok = SelectorToken { .PseudoClass = ident } };
@@ -573,20 +573,20 @@ pub struct SelectorTokenizer {
                 '>' => {
                     if (_.after_combinator) {
                         _.after_combinator = false;
-                        return _.fail(CssError { .UnexpectedCombinator = {} });
+                        return _.fail(CssError.UnexpectedCombinator);
                     }
                     _.stream.advance(1);
                     _.after_combinator = true;
-                    return SelectorTokenResult { .ok = SelectorToken { .ChildCombinator = {} } };
+                    return SelectorTokenResult { .ok = SelectorToken.ChildCombinator };
                 },
                 '+' => {
                     if (_.after_combinator) {
                         _.after_combinator = false;
-                        return _.fail(CssError { .UnexpectedCombinator = {} });
+                        return _.fail(CssError.UnexpectedCombinator);
                     }
                     _.stream.advance(1);
                     _.after_combinator = true;
-                    return SelectorTokenResult { .ok = SelectorToken { .AdjacentCombinator = {} } };
+                    return SelectorTokenResult { .ok = SelectorToken.AdjacentCombinator };
                 },
                 ' ', '\t', '\n', '\r', 0x0C => {
                     _.stream.skipSpaces();
@@ -603,10 +603,10 @@ pub struct SelectorTokenizer {
                             if (ch == '>' || ch == '+' || ch == ',' || ch == '{') continue;
                             if (_.after_combinator) {
                                 _.after_combinator = false;
-                                return _.fail(CssError { .UnexpectedSelector = {} });
+                                return _.fail(CssError.UnexpectedSelector);
                             }
                             _.after_combinator = true;
-                            return SelectorTokenResult { .ok = SelectorToken { .DescendantCombinator = {} } };
+                            return SelectorTokenResult { .ok = SelectorToken.DescendantCombinator };
                         },
                     }
                 },
@@ -627,7 +627,7 @@ pub struct SelectorTokenizer {
                         .ok => |v| v,
                         .err => |e| return _.fail(e),
                     };
-                    if (!_.after_combinator) return _.fail(CssError { .UnexpectedSelector = {} });
+                    if (!_.after_combinator) return _.fail(CssError.UnexpectedSelector);
                     _.after_combinator = false;
                     return SelectorTokenResult { .ok = SelectorToken { .TypeSelector = ident } };
                 },

@@ -29,7 +29,7 @@ fn expandBoxPoint(box: *BoundingBoxF32, hasPts: *bool, x: f32, y: f32) {
 /// Computes the exact tight bounding box of a quadratic Bézier `(p0, p1, p2)`
 /// by solving `B'(t) = 0` in X and Y.
 pub fn quadTightBounds(p0: PointF32, p1: PointF32, p2: PointF32): BoundingBoxF32 {
-    let box = BoundingBoxF32.ZERO;
+    let box = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0);
     let has = false;
     expandBoxPoint(&box, &has, p0.x, p0.y);
     expandBoxPoint(&box, &has, p2.x, p2.y);
@@ -89,7 +89,7 @@ fn solveCubicExtrema1D(v0: f32, v1: f32, v2: f32, v3: f32, outTs: *[2]f32): usiz
 
 /// Computes the exact tight bounding box of a cubic Bézier `(p0, p1, p2, p3)`.
 pub fn cubicTightBounds(p0: PointF32, p1: PointF32, p2: PointF32, p3: PointF32): BoundingBoxF32 {
-    let box = BoundingBoxF32.ZERO;
+    let box = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0);
     let has = false;
     expandBoxPoint(&box, &has, p0.x, p0.y);
     expandBoxPoint(&box, &has, p3.x, p3.y);
@@ -113,7 +113,7 @@ pub fn cubicTightBounds(p0: PointF32, p1: PointF32, p2: PointF32, p3: PointF32):
 /// Computes the exact tight bounding box of an entire `OutlinePen` path
 /// (solving exact extrema for every quadratic and cubic Bézier curve).
 pub fn exactTightBounds(pen: OutlinePen): BoundingBoxF32? {
-    let box = BoundingBoxF32.ZERO;
+    let box = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0);
     let has = false;
     let cur = PointF32 { .x = 0.0, .y = 0.0 };
     let hasCur = false;

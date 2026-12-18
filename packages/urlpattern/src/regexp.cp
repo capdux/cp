@@ -230,8 +230,8 @@ struct RegexCompiler {
     pattern: []const u8;
     pos: usize = 0;
     ignore_case: bool;
-    code: std.ArrayList(Inst) = .{};
-    classes: std.ArrayList(CharClass) = .{};
+    code: std.ArrayList(Inst) = .empty;
+    classes: std.ArrayList(CharClass) = .empty;
     num_groups: usize = 0;
 
     fn deinit(*_, allocator: std.mem.Allocator) {
@@ -246,9 +246,9 @@ struct RegexCompiler {
     }
 
     fn parseAlternation(*_, allocator: std.mem.Allocator): void! {
-        let branches: std.ArrayList(usize) = .{};
+        let branches: std.ArrayList(usize) = .empty;
         defer branches.deinit(allocator);
-        let jump_patches: std.ArrayList(usize) = .{};
+        let jump_patches: std.ArrayList(usize) = .empty;
         defer jump_patches.deinit(allocator);
 
         const start_pc = _.code.items.len;
@@ -259,7 +259,7 @@ struct RegexCompiler {
         }
 
         // Convert first branch into Split + Jump chain
-        let first_insts: std.ArrayList(Inst) = .{};
+        let first_insts: std.ArrayList(Inst) = .empty;
         defer first_insts.deinit(allocator);
         try first_insts.appendSlice(allocator, _.code.items[start_pc..]);
         _.code.shrinkRetainingCapacity(start_pc);
@@ -332,7 +332,7 @@ struct RegexCompiler {
         }
 
         if (q == '?') {
-            let body: std.ArrayList(Inst) = .{};
+            let body: std.ArrayList(Inst) = .empty;
             defer body.deinit(allocator);
             try body.appendSlice(allocator, _.code.items[atom_start..]);
             _.code.shrinkRetainingCapacity(atom_start);
@@ -359,7 +359,7 @@ struct RegexCompiler {
                 Inst { .op = OpTag.Split, .x = atom_start, .y = after_pc };
             try _.code.append(allocator, split);
         } else if (q == '*') {
-            let body: std.ArrayList(Inst) = .{};
+            let body: std.ArrayList(Inst) = .empty;
             defer body.deinit(allocator);
             try body.appendSlice(allocator, _.code.items[atom_start..]);
             _.code.shrinkRetainingCapacity(atom_start);

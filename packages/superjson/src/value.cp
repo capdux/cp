@@ -17,7 +17,7 @@ pub const TypedArrayKind = enum {
     BigUint64Array,
 
     pub fn name(): []const u8 {
-        return switch (_.*) {
+        return switch (_) {
             .Int8Array => "Int8Array",
             .Uint8Array => "Uint8Array",
             .Int16Array => "Int16Array",
@@ -32,7 +32,7 @@ pub const TypedArrayKind = enum {
         };
     }
 
-    pub static fn fromName(s: []const u8): TypedArrayKind? {
+    pub static fn parseName(s: []const u8): TypedArrayKind? {
         if (std.mem.eql(u8, s, "Int8Array")) return .Int8Array;
         if (std.mem.eql(u8, s, "Uint8Array")) return .Uint8Array;
         if (std.mem.eql(u8, s, "Int16Array")) return .Int16Array;
@@ -48,7 +48,7 @@ pub const TypedArrayKind = enum {
     }
 
     pub fn isBigInt(): bool {
-        return _.* == .BigInt64Array or _.* == .BigUint64Array;
+        return _ == .BigInt64Array or _ == .BigUint64Array;
     }
 };
 
@@ -113,21 +113,21 @@ pub const SuperValue = union(enum) {
     custom_val: CustomValue,
 
     pub fn isPrimitive(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .undefined_val, .null_val, .bool_val, .int_val, .float_val, .bigint_val, .string_val, .symbol_val => true,
             else => false,
         };
     }
 
     pub fn isNegativeZero(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .float_val => |f| f == 0.0 and std.math.signbit(f),
             else => false,
         };
     }
 
     pub fn isNonFiniteFloat(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .float_val => |f| std.math.isNan(f) or std.math.isInf(f),
             else => false,
         };
@@ -135,7 +135,7 @@ pub const SuperValue = union(enum) {
 
     /// Look up a field on an `.object_val` or `.class_val` by key name.
     pub fn getField(key: []const u8): SuperValue? {
-        const entries: []const ObjectEntry = switch (_.*) {
+        const entries: []const ObjectEntry = switch (_) {
             .object_val => |e| e,
             .class_val => |c| c.fields,
             else => return null,
@@ -148,8 +148,8 @@ pub const SuperValue = union(enum) {
 
     /// Deep equality comparison handling NaN, -0, Sets, Maps, Dates, RegExps, TypedArrays, etc.
     pub fn eql(other: SuperValue): bool {
-        if (std.meta.activeTag(_.*) != std.meta.activeTag(other)) return false;
-        return switch (_.*) {
+        if (std.meta.activeTag(_) != std.meta.activeTag(other)) return false;
+        return switch (_) {
             .undefined_val, .null_val => true,
             .bool_val => |a| a == other.bool_val,
             .int_val => |a| a == other.int_val,

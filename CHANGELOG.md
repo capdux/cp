@@ -213,3 +213,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 132a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-model-router` 纳入 37 包 CI 完整性门禁与中英文全景架构文档（总计 **37 个纯 CP 零 FFI 套件 / 32 套 E2E / 139,482 行**），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 修改 (Changed — 2026-12-18 Batch 78b — `testPkg[S-Z]*` 330/330 收官，全仓 `testPkg*.cp` 1,348/1,348 100% 大满贯！)
+- `lib/path/{path,windows}.cp`、`lib/pkg/winShimCodec.cp`、`lib/web/streams/{pipe,readable}.cp`、`packages/taffy/src/{grid,flexbox}.cp` 与生态包/测试源码（共 305 文件）：将最后 330 套 `cap/test/testPkg[S-Z]*.cp` 从基线 `210/330 (63.64%)` 全面拉升至 **330/330 PASS (100%)**（联合复验 `348.6s`，零断言弱化），正式达成全仓 **1,348 / 1,348 `testPkg*.cp` (100% PASS) 历史大满贯**；根治 `taffy` Grid/Flexbox 71/71 官方夹具、`lib/web/streams` 背压与跨次填充、`tiny-skia` `PathBuilder.finish()` 双重释放段错误、`twoway` Crochemore-Perrin 周期、`utf8-zero`/`wbuf`/`yaml-rust2`/`virtue` 真实缺陷，并完成 Zig 0.17 SOA `@typeInfo` 与 `CpVec<T>` 全面迁移。

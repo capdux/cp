@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/openapi_merge.cp — NestOpenApi document merger, prefixing, and schema deduplication
 // Ported from crates.io/utoipa-gen@6.0.1 (src/openapi.rs::NestOpenApi & Modify pipeline)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, strStartsWith, strEndsWith } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { OpenApiDocument, ServerSpec, TagSpec, SecuritySchemeSpec } from "./openapi_info_server.cp";

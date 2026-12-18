@@ -15,7 +15,7 @@ export type PrngFn = *const fn (buf: []u8) void;
 
 let active_prng: PrngFn? = null;
 
-export fn setPRNG(prng: PrngFn) {
+pub fn setPRNG(prng: PrngFn) {
     active_prng = prng;
 }
 

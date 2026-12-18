@@ -128,14 +128,14 @@ fn buildOptimizedMatcher(
 
     if (can_single_capture and capture_idx != null) {
         const ci = capture_idx.?;
-        let prefix_buf: std.ArrayList(u8) = .{};
+        let prefix_buf: std.ArrayList(u8) = .empty;
         defer prefix_buf.deinit(allocator);
         for (i of 0..ci) {
             try prefix_buf.appendSlice(allocator, parts[i].value);
         }
         try prefix_buf.appendSlice(allocator, parts[ci].prefix);
 
-        let suffix_buf: std.ArrayList(u8) = .{};
+        let suffix_buf: std.ArrayList(u8) = .empty;
         defer suffix_buf.deinit(allocator);
         try suffix_buf.appendSlice(allocator, parts[ci].suffix);
         for (i of (ci + 1)..parts.len) {

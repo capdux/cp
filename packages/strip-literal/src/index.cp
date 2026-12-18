@@ -32,9 +32,9 @@ fn appendStripped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), to
     }
 }
 pub fn stripLiteralDetailed(allocator: std.mem.Allocator, code: []const u8, options: StripLiteralOptions) -> !StripLiteralDetailedResult {
-    let tokens: std.ArrayListUnmanaged(Token) = .{}; errdefer tokens.deinit(allocator);
-    let out: std.ArrayListUnmanaged(u8) = .{}; errdefer out.deinit(allocator);
-    let braces: std.ArrayListUnmanaged(u8) = .{}; defer braces.deinit(allocator);
+    let tokens: std.ArrayListUnmanaged(Token) = .empty; errdefer tokens.deinit(allocator);
+    let out: std.ArrayListUnmanaged(u8) = .empty; errdefer out.deinit(allocator);
+    let braces: std.ArrayListUnmanaged(u8) = .empty; defer braces.deinit(allocator);
     let pos: usize = 0; let expect_regex = true;
     while (pos < code.len) {
         let tok: Token = undefined;

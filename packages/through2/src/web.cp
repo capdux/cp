@@ -6,7 +6,7 @@ pub const WebStreamError = error {
     BackpressureFull, TransformFailed, FlushFailed, OutOfMemory,
 }
 
-pub union WebChunk {
+pub const WebChunk = union(enum) {
     bytes: []const u8,
     int_val: i64,
     float_val: f64,
@@ -104,7 +104,7 @@ pub struct WebTransformPair {
             alloc: alloc, kind: kind, hwm: if (hwm == 0) 16 else hwm, user_ctx: user_ctx,
             classic_fn: classic_fn, map_fn: map_fn, gen_fn: gen_fn,
             classic_flush: classic_flush, map_flush: map_flush,
-            in_queue: .{}, in_head: 0, out_queue: .{}, out_head: 0,
+            in_queue: .empty, in_head: 0, out_queue: .empty, out_head: 0,
             readable_state: .open, writable_state: .open,
             source_ended: false, flushed: false, terminating: false, err_reason: null,
         };

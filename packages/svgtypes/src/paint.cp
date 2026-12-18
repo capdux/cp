@@ -84,7 +84,7 @@ pub fn parseFuncIri(s: *Stream): ([]const u8)! {
     try s.consumeByte('#');
     let link: []const u8 = "";
     if (q := quote) {
-        link = std.mem.trimRight(u8, s.consumeUntilByte(q), " \t\n\r");
+        link = std.mem.trimEnd(u8, s.consumeUntilByte(q), " \t\n\r");
     } else {
         link = s.consumeUntilSpaceOrRParen();
     }
@@ -154,7 +154,7 @@ pub enum Paint {
         if (std.mem.eql(u8, trimmed, "context-stroke")) { return .ContextStroke; }
 
         let s = Stream.from(trimmed);
-        if (s.startsWith("url(")) {
+        if (std.mem.startsWith(u8, s.sliceTail(), "url(")) {
             const link = parseFuncIri(*s) catch return SvgError.InvalidValue;
             s.skipSpaces();
             if (!s.atEnd()) {
@@ -285,14 +285,14 @@ pub enum EnableBackground {
     static fn fromStr(text: []const u8): EnableBackground! {
         let s = Stream.from(text);
         s.skipSpaces();
-        if (s.startsWith("accumulate")) {
+        if (std.mem.startsWith(u8, s.sliceTail(), "accumulate")) {
             s.advance(10);
             s.skipSpaces();
             if (!s.atEnd()) {
                 return SvgError.UnexpectedData;
             }
             return .Accumulate;
-        } else if (s.startsWith("new")) {
+        } else if (std.mem.startsWith(u8, s.sliceTail(), "new")) {
             s.advance(3);
             s.skipSpaces();
             if (s.atEnd()) {

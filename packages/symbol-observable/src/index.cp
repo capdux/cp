@@ -8,7 +8,7 @@ pub struct ObservableSymbol {
     pub key: string,
     pub id: u64,
     pub fn toString(*_): string { return _.key; }
-    pub fn eql(*_, other: ObservableSymbol): bool {
+    pub fn eql(other: ObservableSymbol): bool {
         if (_.kind != other.kind) return false;
         return if (_.kind == ObservableSymbolKind.UniqueSymbol) _.id == other.id else std.mem.eql(u8, _.key, other.key);
     }

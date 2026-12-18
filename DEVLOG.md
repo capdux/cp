@@ -246,3 +246,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证灰度选策略 + `EU` GDPR 合规降级链 + 精确微美元结算与 OTLP 导出、主 EU 模型熔断无缝切次选与全熔断 fail-closed `NoQualifiedModel` 零越界审计、以及 `"MRT1"`/`"RSH1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 37 包 / 32 套 E2E / 139,482 行。
 - **验证**：`cap test -m cap/test/testCapAgentModelRouterE2E.cp` **3/3 PASS**（1,474ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 78b) — `testPkg[S-Z]*` 330/330 收官，全仓 `testPkg*.cp` 1,348/1,348 (100% PASS) 历史大满贯
+
+- **思路**：对最后 330 套 `cap/test/testPkg[S-Z]*.cp`（基线 210/330 = 63.64%）开展系统性收官修复，根治 `taffy` Grid/Flexbox 71/71 官方夹具、`lib/web/streams` `pipe`/`readable` 规范 bug、`tiny-skia` 双重释放段错误、`twoway`/`utf8-zero`/`wbuf`/`yaml-rust2`/`virtue` 核心算法缺陷及 ~45 个包的 Zig 0.17 SOA 反射与 `CpVec<T>` 适配。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4 cap/test/testPkg[S-Z]*.cp` 联合验收 **330/330 PASS**（`348.6s`，0 Failed），305 文件已精准提交推送；Batch 74b–78b 全部 **1,348 / 1,348 `testPkg*.cp` 100% 全绿大满贯**！

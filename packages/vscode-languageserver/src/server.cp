@@ -42,6 +42,7 @@ import {
     encodeLspErrorResponse,
     decodeLspFrame,
     lookupLspMethod,
+    listWriter,
 } from "../../vscode-languageserver-protocol/src/index.cp";
 import {
     MessageQueue,
@@ -336,7 +337,7 @@ pub struct Connection {
         };
         let buf = std.ArrayList(u8).empty;
         defer buf.deinit(_.allocator);
-        try params.writeJson(buf.writer(_.allocator));
+        try params.writeJson(listWriter(&buf, _.allocator));
         try _.queue.sendNotification(PublishDiagnosticsNotification.method, buf.items);
     }
 
@@ -364,7 +365,7 @@ pub struct Connection {
             };
             let buf = std.ArrayList(u8).empty;
             defer buf.deinit(_.allocator);
-            try res.writeJson(buf.writer(_.allocator));
+            try res.writeJson(listWriter(&buf, _.allocator));
             const frame = try encodeLspResponse(_.allocator, id, buf.items);
             return DispatchResult{ .response_frame = frame, .handled = true, .allocator = _.allocator };
         }

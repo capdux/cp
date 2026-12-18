@@ -29,7 +29,7 @@ pub const CollisionResult = union(enum) {
 
     /// Returns a copy of the 20-byte output digest.
     pub fn hash(): Output {
-        return switch (_.*) {
+        return switch (_) {
             .ok => |h| h,
             .mitigated => |h| h,
             .collision => |h| h,
@@ -38,7 +38,7 @@ pub const CollisionResult = union(enum) {
 
     /// Returns `true` if a collision was detected (either `.mitigated` or `.collision`).
     pub fn hasCollision(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .ok => false,
             .mitigated, .collision => true,
         };
@@ -46,7 +46,7 @@ pub const CollisionResult = union(enum) {
 
     /// Returns `true` if the digest was mitigated via safe-hash.
     pub fn isMitigated(): bool {
-        return switch (_.*) {
+        return switch (_) {
             .mitigated => true,
             else => false,
         };
@@ -67,30 +67,42 @@ pub struct Builder {
 
     /// Enable or disable collision detection entirely. Default: `true`.
     pub fn detectCollision(detect: bool): Builder {
-        let b = _.*;
-        b.detect_collision = detect;
-        return b;
+        return Builder {
+            detect_collision: detect,
+            safe_hash: _.safe_hash,
+            ubc_check: _.ubc_check,
+            reduced_round_collision: _.reduced_round_collision,
+        };
     }
 
     /// Enable or disable automatic safe-hash mitigation when a collision is found. Default: `true`.
     pub fn safeHash(enable: bool): Builder {
-        let b = _.*;
-        b.safe_hash = enable;
-        return b;
+        return Builder {
+            detect_collision: _.detect_collision,
+            safe_hash: enable,
+            ubc_check: _.ubc_check,
+            reduced_round_collision: _.reduced_round_collision,
+        };
     }
 
     /// Enable or disable unavoidable bitconditions (UBC) pre-filtering. Default: `true`.
     pub fn useUbc(enable: bool): Builder {
-        let b = _.*;
-        b.ubc_check = enable;
-        return b;
+        return Builder {
+            detect_collision: _.detect_collision,
+            safe_hash: _.safe_hash,
+            ubc_check: enable,
+            reduced_round_collision: _.reduced_round_collision,
+        };
     }
 
     /// Enable or disable reduced-round collision detection check. Default: `false`.
     pub fn reducedRoundCollision(enable: bool): Builder {
-        let b = _.*;
-        b.reduced_round_collision = enable;
-        return b;
+        return Builder {
+            detect_collision: _.detect_collision,
+            safe_hash: _.safe_hash,
+            ubc_check: _.ubc_check,
+            reduced_round_collision: enable,
+        };
     }
 
     fn intoDetectionState(): (DetectionState)? {

@@ -76,7 +76,7 @@ fn workerCheck(ctx: *ThreadCheckCtx) {
     ctx.take_failed = isErr(ctx.wrapper.tryTake(), SendWrapperError.WrongThreadDeref);
 }
 
-test("send-wrapper basic deref, derefMut, take, clone") {
+test("send-wrapper basic deref, derefMut, take, clone", () => {
     let w = SendWrapper<i32>.new(42);
     expect(w.valid()).toBe(true);
     expect(w.threadId() == currentThreadId()).toBe(true);
@@ -93,9 +93,9 @@ test("send-wrapper basic deref, derefMut, take, clone") {
     expect(taken).toBe(99);
     expect(w.isTaken()).toBe(true);
     expect(isErr(w.tryDeref(), SendWrapperError.AlreadyTaken)).toBe(true);
-}
+});
 
-test("send-wrapper real cross-thread checks") {
+test("send-wrapper real cross-thread checks", () => {
     let w = SendWrapper<i32>.new(123);
     let ctx = ThreadCheckCtx { wrapper: &w };
     const t = std.Thread.spawn(.{}, workerCheck, .{&ctx})?;
@@ -106,9 +106,9 @@ test("send-wrapper real cross-thread checks") {
     expect(ctx.take_failed).toBe(true);
     expect(w.valid()).toBe(true);
     expect(w.deref().*).toBe(123);
-}
+});
 
-test("send-wrapper trivial vs non-trivial drop") {
+test("send-wrapper trivial vs non-trivial drop", () => {
     expect(needsDrop(i32)).toBe(false);
     expect(needsDrop(NonTrivialResource)).toBe(true);
 
@@ -131,9 +131,9 @@ test("send-wrapper trivial vs non-trivial drop") {
     );
     res2.deinit();
     expect(dropped).toBe(true);
-}
+});
 
-test("send-wrapper future and stream adapters") {
+test("send-wrapper future and stream adapters", () => {
     let dummy: u8 = 0;
     let ctx_ptr: *anyopaque = unsafe { @ptrCast(&dummy) };
 
@@ -162,4 +162,4 @@ test("send-wrapper future and stream adapters") {
     expect(s2.unwrap().?).toBe(11);
     const s3 = st.pollNext(ctx_ptr);
     expect(s3.unwrap() == null).toBe(true);
-}
+});

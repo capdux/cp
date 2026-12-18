@@ -30,7 +30,7 @@ struct MockState {
 
 fn mockGenOffer(ctx: *anyopaque?, allocator: std.mem.Allocator) -> anyerror!std.ArrayListUnmanaged(ParamMap) {
     if (ctx == null and false) {}
-    let list: std.ArrayListUnmanaged(ParamMap) = .{};
+    let list: std.ArrayListUnmanaged(ParamMap) = .empty;
     let p = ParamMap.init();
     try p.addParam(allocator, "client_no_context_takeover", ParamScalar.flag());
     try p.addParam(allocator, "server_max_window_bits", ParamScalar.number(12));
@@ -164,7 +164,7 @@ test("Parser.parseHeader and serializeParams handle RFC 6455 headers", () => {
     const first = &offers.toArray()[0];
     expect(std.mem.eql(u8, first.name, "permessage-deflate")).toBe(true);
     const bits = first.params.find("server_max_window_bits").?;
-    expect(bits.values.items[0].num_val).toBe(12);
+    expect(bits.values.items[0].num_val).toBe(12.0);
 
     const serialized = Parser.serializeParams(allocator, first.name, &first.params) catch unreachable;
     defer allocator.free(serialized);

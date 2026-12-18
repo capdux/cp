@@ -9,7 +9,7 @@ test("set-value: nested object paths and escaped dots", () => {
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let root = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    let root = std.json.Value{ .object = std.json.ObjectMap.empty };
     try setValue(alloc, &root, "a.b.c", std.json.Value{ .string = "hello" }, Options{});
     try setValue(alloc, &root, "a\\.b.c", std.json.Value{ .integer = 42 }, Options{});
 
@@ -25,7 +25,7 @@ test("set-value: array creation, deletion, and merge option", () => {
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let root = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    let root = std.json.Value{ .object = std.json.ObjectMap.empty };
     try setValue(alloc, &root, "items.0.name", std.json.Value{ .string = "first" }, Options{});
     try setValue(alloc, &root, "items.2.name", std.json.Value{ .string = "third" }, Options{});
     const items = root.object.get("items").?.array;
@@ -39,8 +39,8 @@ test("set-value: array creation, deletion, and merge option", () => {
     expect(items.items[0].object.get("name") == null).toBe(true);
 
     // Merge plain objects
-    let extra = std.json.ObjectMap.init(alloc);
-    try extra.put("b", std.json.Value{ .integer = 2 });
+    let extra = std.json.ObjectMap.empty;
+    try extra.put(alloc, "b", std.json.Value{ .integer = 2 });
     try setValue(alloc, &root, "cfg.a", std.json.Value{ .integer = 1 }, Options{});
     try setValue(alloc, &root, "cfg", std.json.Value{ .object = extra }, Options{ merge: true });
     const cfg = root.object.get("cfg").?.object;
@@ -53,7 +53,7 @@ test("set-value: prototype pollution protection, preservePaths, and SplitCache",
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    let root = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    let root = std.json.Value{ .object = std.json.ObjectMap.empty };
     const r1 = setValue(alloc, &root, "__proto__.polluted", std.json.Value{ .bool = true }, Options{});
     expect(r1 == SetValueError.UnsafeKey).toBe(true);
     const r2 = setValue(alloc, &root, "a.constructor.b", std.json.Value{ .bool = true }, Options{});

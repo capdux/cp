@@ -68,13 +68,13 @@ fn tlBytesLessThan(a: []const u8, b: []const u8): bool {
     return a.len < b.len;
 }
 
-fn tlAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn tlAppendByte(out: []u8, pos: *usize, b: u8): TextLockfileError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn tlAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn tlAppendBytes(out: []u8, pos: *usize, src: []const u8): TextLockfileError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -84,7 +84,7 @@ fn tlAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn tlAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn tlAppendU64(out: []u8, pos: *usize, val: u64): TextLockfileError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -104,7 +104,7 @@ fn tlAppendU64(out: []u8, pos: *usize, val: u64)! {
     }
 }
 
-fn tlAppendIndent(out: []u8, pos: *usize, level: u32)! {
+fn tlAppendIndent(out: []u8, pos: *usize, level: u32): TextLockfileError!void {
     let i: u32 = 0;
     while (i < level) {
         tlAppendBytes(out, pos, "  ")?;
@@ -112,7 +112,7 @@ fn tlAppendIndent(out: []u8, pos: *usize, level: u32)! {
     }
 }
 
-fn tlAppendJsonString(out: []u8, pos: *usize, s: []const u8)! {
+fn tlAppendJsonString(out: []u8, pos: *usize, s: []const u8): TextLockfileError!void {
     tlAppendByte(out, pos, '"')?;
     let i: usize = 0;
     while (i < s.len) {
@@ -269,7 +269,7 @@ struct JsoncParser {
         };
     }
 
-    fn skipWsAndComments(*_)! {
+    fn skipWsAndComments(*_): TextLockfileError!void {
         while (_.pos < _.src.len) {
             const ws = Simd.skipWhitespace(_.src[_.pos..]);
             _.pos += ws;
@@ -316,7 +316,7 @@ struct JsoncParser {
         return _.src[_.pos];
     }
 
-    fn expectByte(*_, expected: u8, msg: []const u8)! {
+    fn expectByte(*_, expected: u8, msg: []const u8): TextLockfileError!void {
         const c = _.peek()?;
         if (c != expected) {
             _.setDiag(msg);
@@ -387,7 +387,7 @@ struct JsoncParser {
         return @as(u32, @intCast(val));
     }
 
-    fn skipValue(*_, depth: u32)! {
+    fn skipValue(*_, depth: u32): TextLockfileError!void {
         if (depth > TEXT_LOCK_MAX_NESTING_DEPTH) {
             _.setDiag("JSONC nesting depth exceeded");
             return err.NestingTooDeep;
@@ -551,7 +551,7 @@ fn parseWorkspacesSection(
     p: *JsoncParser,
     bufs: *TextLockfileBuffers,
     lock: *TextLockfile,
-)! {
+): TextLockfileError!void {
     p.expectByte('{', "expected '{' for workspaces")?;
     while (true) {
         const nxt = p.peek()?;
@@ -633,7 +633,7 @@ fn parseCatalogMapInto(
     catalog_name: []const u8,
     bufs: *TextLockfileBuffers,
     lock: *TextLockfile,
-)! {
+): TextLockfileError!void {
     p.expectByte('{', "expected '{' for catalog")?;
     while (true) {
         const nxt = p.peek()?;
@@ -673,7 +673,7 @@ fn parsePackagesSection(
     p: *JsoncParser,
     bufs: *TextLockfileBuffers,
     lock: *TextLockfile,
-)! {
+): TextLockfileError!void {
     p.expectByte('{', "expected '{' for packages")?;
     while (true) {
         const nxt = p.peek()?;
@@ -775,7 +775,7 @@ fn parsePackageMetaFields(
     bufs: *TextLockfileBuffers,
     lock: *TextLockfile,
     pkg: *TextLockPackage,
-)! {
+): TextLockfileError!void {
     while (true) {
         const nxt = p.peek()?;
         if (nxt == '}') {
@@ -939,7 +939,7 @@ fn formatSortedKvObject(
     scratch: []usize,
     out: []u8,
     pos: *usize,
-)! {
+): TextLockfileError!void {
     const n = kvs.len;
     if (n > scratch.len) return err.SliceCapacityExceeded;
     let i: usize = 0;
@@ -980,7 +980,7 @@ fn formatInlineKvObject(
     scratch: []usize,
     out: []u8,
     pos: *usize,
-)! {
+): TextLockfileError!void {
     const n = kvs.len;
     if (n > scratch.len) return err.SliceCapacityExceeded;
     let i: usize = 0;
@@ -1017,7 +1017,7 @@ fn formatInlineStringList(
     items: []const []const u8,
     out: []u8,
     pos: *usize,
-)! {
+): TextLockfileError!void {
     tlAppendByte(out, pos, '[')?;
     let i: usize = 0;
     while (i < items.len) {

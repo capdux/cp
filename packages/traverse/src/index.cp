@@ -21,44 +21,44 @@ pub struct Value {
     arr: std.ArrayListUnmanaged(*Value) = .empty,
     obj: std.ArrayListUnmanaged(Entry) = .empty,
 
-    pub static fn makeNull(allocator: std.mem.Allocator): *Value ! {
+    pub static fn makeNull(allocator: std.mem.Allocator): !*Value {
         let v = try allocator.create(Value);
         v.* = Value{ tag: .Null };
         return v;
     }
 
-    pub static fn makeBool(allocator: std.mem.Allocator, b: bool): *Value ! {
+    pub static fn makeBool(allocator: std.mem.Allocator, b: bool): !*Value {
         let v = try allocator.create(Value);
         v.* = Value{ tag: .Bool, bool_val: b };
         return v;
     }
 
-    pub static fn makeNumber(allocator: std.mem.Allocator, n: f64): *Value ! {
+    pub static fn makeNumber(allocator: std.mem.Allocator, n: f64): !*Value {
         let v = try allocator.create(Value);
         v.* = Value{ tag: .Number, num_val: n };
         return v;
     }
 
-    pub static fn makeString(allocator: std.mem.Allocator, s: []const u8): *Value ! {
+    pub static fn makeString(allocator: std.mem.Allocator, s: []const u8): !*Value {
         let v = try allocator.create(Value);
         const dup = try allocator.dupe(u8, s);
         v.* = Value{ tag: .String, str_val: dup };
         return v;
     }
 
-    pub static fn makeArray(allocator: std.mem.Allocator): *Value ! {
+    pub static fn makeArray(allocator: std.mem.Allocator): !*Value {
         let v = try allocator.create(Value);
         v.* = Value{ tag: .Array };
         return v;
     }
 
-    pub static fn makeObject(allocator: std.mem.Allocator): *Value ! {
+    pub static fn makeObject(allocator: std.mem.Allocator): !*Value {
         let v = try allocator.create(Value);
         v.* = Value{ tag: .Object };
         return v;
     }
 
-    pub static fn fromJson(allocator: std.mem.Allocator, jv: JsonValue): *Value ! {
+    pub static fn fromJson(allocator: std.mem.Allocator, jv: JsonValue): !*Value {
         return switch (jv.tag) {
             .Null => try Value.makeNull(allocator),
             .Bool => try Value.makeBool(allocator, jv.bool_val),
@@ -220,7 +220,7 @@ fn wasSpliced(key: []const u8, spliced: []const usize): bool {
     return pos < spliced.len && spliced[pos] == idx;
 }
 
-fn shallowCopy(allocator: std.mem.Allocator, src: *Value): *Value ! {
+fn shallowCopy(allocator: std.mem.Allocator, src: *Value): !*Value {
     return switch (src.tag) {
         .Null => try Value.makeNull(allocator),
         .Bool => try Value.makeBool(allocator, src.bool_val),
@@ -349,7 +349,7 @@ fn walkNode(
     user_ctx: *anyopaque,
     is_first: bool,
     is_last: bool,
-): *Value ! {
+): !*Value {
     const node = if (options.immutable) try shallowCopy(allocator, node_in) else node_in;
     const is_root = path_list.items.len == 0;
     const parent_ctx: (*WalkContext)? = if (parents.items.len > 0) parents.items[parents.items.len - 1] else null;
@@ -486,7 +486,7 @@ pub struct Traverse {
         return _.get(path) != null;
     }
 
-    pub fn set(*_, allocator: std.mem.Allocator, path: []const []const u8, val: *Value): *Value ! {
+    pub fn set(*_, allocator: std.mem.Allocator, path: []const []const u8, val: *Value): !*Value {
         if (path.len == 0) {
             _.value = val;
             return val;
@@ -505,7 +505,7 @@ pub struct Traverse {
         return val;
     }
 
-    pub fn forEach(*_, allocator: std.mem.Allocator, cb: WalkCallback, user_ctx: *anyopaque): *Value ! {
+    pub fn forEach(*_, allocator: std.mem.Allocator, cb: WalkCallback, user_ctx: *anyopaque): !*Value {
         let path_list: std.ArrayListUnmanaged([]const u8) = .empty;
         defer path_list.deinit(allocator);
         let parents: std.ArrayListUnmanaged(*WalkContext) = .empty;
@@ -515,7 +515,7 @@ pub struct Traverse {
         return _.value;
     }
 
-    pub fn map(*_, allocator: std.mem.Allocator, cb: WalkCallback, user_ctx: *anyopaque): *Value ! {
+    pub fn map(*_, allocator: std.mem.Allocator, cb: WalkCallback, user_ctx: *anyopaque): !*Value {
         let path_list: std.ArrayListUnmanaged([]const u8) = .empty;
         defer path_list.deinit(allocator);
         let parents: std.ArrayListUnmanaged(*WalkContext) = .empty;
@@ -545,7 +545,7 @@ pub struct Traverse {
         return acc.list;
     }
 
-    pub fn clone(*_, allocator: std.mem.Allocator): *Value ! {
+    pub fn clone(*_, allocator: std.mem.Allocator): !*Value {
         let src_parents: std.ArrayListUnmanaged(*Value) = .empty;
         defer src_parents.deinit(allocator);
         let dst_nodes: std.ArrayListUnmanaged(*Value) = .empty;
@@ -583,7 +583,7 @@ fn cloneRec(
     src: *Value,
     src_parents: *std.ArrayListUnmanaged(*Value),
     dst_nodes: *std.ArrayListUnmanaged(*Value),
-): *Value ! {
+): !*Value {
     for (i of 0..src_parents.items.len) {
         if (src_parents.items[i] == src) return dst_nodes.items[i];
     }

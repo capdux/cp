@@ -181,17 +181,17 @@ pub fn sliceByteRanges(
     dtype: Dtype,
     shape: []const usize,
     slices: []const TensorIndexer,
-): InvalidSlice!SliceResult {
+): SliceResult ! InvalidSlice {
     const n_slice: usize = slices.len;
     const n_shape: usize = shape.len;
     if (n_slice > n_shape) {
         return InvalidSlice.TooManySlices;
     }
 
-    let rev_shape: std.ArrayListUnmanaged(usize) = .{};
+    let rev_shape: std.ArrayListUnmanaged(usize) = .empty;
     defer rev_shape.deinit(allocator);
 
-    let indices: std.ArrayListUnmanaged(ByteRange) = .{};
+    let indices: std.ArrayListUnmanaged(ByteRange) = .empty;
     errdefer indices.deinit(allocator);
 
     let span: usize = dtypeBitsize(dtype);
@@ -253,7 +253,7 @@ pub fn sliceByteRanges(
                 }
             } else {
                 const count: usize = divCeilUsize(stop - start, step);
-                let new_indices: std.ArrayListUnmanaged(ByteRange) = .{};
+                let new_indices: std.ArrayListUnmanaged(ByteRange) = .empty;
                 errdefer new_indices.deinit(allocator);
                 try new_indices.ensureTotalCapacity(allocator, count * indices.items.len);
 
@@ -314,7 +314,7 @@ pub struct SliceIterator {
         shape: []const usize,
         data: []const u8,
         slices: []const TensorIndexer,
-    ): InvalidSlice!SliceIterator {
+    ): SliceIterator ! InvalidSlice {
         const res = try sliceByteRanges(allocator, dtype, shape, slices);
         return SliceIterator {
             allocator: allocator,

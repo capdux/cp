@@ -487,17 +487,17 @@ export fn toValue(alloc: std.mem.Allocator, val: anytype) -> !Value {
                 }
                 return inner_val;
             }
-            let entries = alloc.alloc(MapEntry, st.fields.len) catch return CborError.OutOfMemory;
+            let entries = alloc.alloc(MapEntry, st.field_names.len) catch return CborError.OutOfMemory;
             let done: usize = 0;
             errdefer {
                 for (i of 0..done) entries[i].deinit(alloc);
                 alloc.free(entries);
             }
-            inline for (idx of 0..st.fields.len) {
-                const field = st.fields[idx];
-                let k = try Value.fromText(alloc, field.name);
+            inline for (idx of 0..st.field_names.len) {
+                const fname = st.field_names[idx];
+                let k = try Value.fromText(alloc, fname);
                 errdefer k.deinit(alloc);
-                let v = try toValue(alloc, @field(val, field.name));
+                let v = try toValue(alloc, @field(val, fname));
                 entries[idx] = MapEntry { key: k, value: v };
                 done += 1;
             }
@@ -538,17 +538,16 @@ export fn fromValue(comptime T: type, alloc: std.mem.Allocator, val: *const Valu
         },
         .@"enum" => |en| {
             if (txt := val.asText()) {
-                inline for (field of en.fields) {
-                    if (std.mem.eql(u8, txt, field.name)) {
-                        return @enumFromInt(field.value);
+                inline for (i of 0..en.field_names.len) {
+                    if (std.mem.eql(u8, txt, en.field_names[i])) {
+                        return @enumFromInt(en.field_values[i]);
                     }
                 }
                 return CborError.WrongEnumFormat;
             }
             if (idx := val.asU64()) {
-                inline for (i of 0..en.fields.len) {
-                    const field = en.fields[i];
-                    if (idx == i) return @enumFromInt(field.value);
+                inline for (i of 0..en.field_names.len) {
+                    if (idx == i) return @enumFromInt(en.field_values[i]);
                 }
                 return CborError.WrongEnumFormat;
             }
@@ -607,13 +606,14 @@ export fn fromValue(comptime T: type, alloc: std.mem.Allocator, val: *const Valu
             }
             if (val.asMap() == null) return CborError.WrongStructFormat;
             let out: T = undefined;
-            inline for (idx of 0..st.fields.len) {
-                const field = st.fields[idx];
-                const found_ptr = val.getStr(field.name) orelse val.getInt(@as(i128, idx));
+            inline for (idx of 0..st.field_names.len) {
+                const fname = st.field_names[idx];
+                const FType = st.field_types[idx];
+                const found_ptr = val.getStr(fname) orelse val.getInt(@as(i128, idx));
                 if (fv := found_ptr) {
-                    @field(out, field.name) = try fromValue(field.type, alloc, fv);
-                } else if (def_val := field.defaultValue()) {
-                    @field(out, field.name) = def_val;
+                    @field(out, fname) = try fromValue(FType, alloc, fv);
+                } else if (def_val := st.field_attrs[idx].defaultValue(FType)) {
+                    @field(out, fname) = def_val;
                 } else {
                     return CborError.MissingField;
                 }

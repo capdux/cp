@@ -25,7 +25,7 @@ import {
     stripSourceMapComments,
     buildIndexedRamBundle,
     isRamBundleSlice,
-} from "sourcemap";
+} from "../../packages/sourcemap/src/index.cp";
 
 test("sourcemap: SourceMapBuilder -> VLQ JSON encode/decode -> lookupToken & ReverseLookupIndex", () => {
     const alloc = std.testing.allocator;
@@ -117,7 +117,7 @@ test("sourcemap: SourceMapIndex flatten, Hermes x_facebook_sources, and Indexed 
     // Hermes x_facebook_sources scope lookup
     const hermes_json =
         "{\"version\":3,\"sources\":[\"index.js\"],\"names\":[],\"mappings\":\"AAAA;AAEC\"," ++
-        "\"x_facebook_sources\":[[{\"names\":[\"<global>\",\"myHermesFn\"],\"mappings\":\"AAA,AACA\"}]]}";
+        "\"x_facebook_sources\":[[{\"names\":[\"<global>\",\"myHermesFn\"],\"mappings\":\"AAA,ACC\"}]]}";
     let dec_h = try decodeSlice(alloc, hermes_json);
     defer dec_h.deinit(alloc);
     const h_tok = dec_h.lookupToken(1, 0).?;

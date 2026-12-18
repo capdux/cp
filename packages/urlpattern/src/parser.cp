@@ -80,7 +80,7 @@ pub fn identityEncode(allocator: std.mem.Allocator, input: []const u8): ([]u8)! 
 
 /// Escapes special ECMA-262 regular expression metacharacters in `input`.
 pub fn escapeRegexpString(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     for (c of input) {
         switch (c) {
@@ -96,7 +96,7 @@ pub fn escapeRegexpString(allocator: std.mem.Allocator, input: []const u8): ([]u
 
 /// Escapes URLPattern syntax characters when reconstructing a normalized pattern string.
 pub fn escapePatternString(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     for (c of input) {
         switch (c) {
@@ -125,11 +125,11 @@ struct ParserState {
     tokens: []const Token;
     options: PatternOptions;
     encode_fn: EncodeFn;
-    parts: std.ArrayList(Part) = .{};
-    pending_fixed: std.ArrayList(u8) = .{};
+    parts: std.ArrayList(Part) = .empty;
+    pending_fixed: std.ArrayList(u8) = .empty;
     index: usize = 0;
     next_numeric_name: usize = 0;
-    seen_names: std.ArrayList([]const u8) = .{};
+    seen_names: std.ArrayList([]const u8) = .empty;
 
     fn tryConsumeToken(*_, kind: TokenType): Token? {
         if (_.index >= _.tokens.len) return null;
@@ -153,7 +153,7 @@ struct ParserState {
     }
 
     fn consumeText(*_, allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .{};
+        let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(allocator);
         while (true) {
             if (t := _.tryConsumeToken(TokenType.Char)) {
@@ -402,9 +402,9 @@ pub fn generateRegexAndNameList(
     parts: []const Part,
     options: PatternOptions,
 ): CompiledRegexSpec! {
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
-    let names: std.ArrayList([]u8) = .{};
+    let names: std.ArrayList([]u8) = .empty;
     errdefer {
         for (n of names.items) allocator.free(n);
         names.deinit(allocator);
@@ -503,7 +503,7 @@ pub fn generateRegexAndNameList(
 
 /// Reconstructs a normalized WHATWG URLPattern pattern string from parsed `Part` nodes.
 pub fn generatePatternString(allocator: std.mem.Allocator, parts: []const Part, options: PatternOptions): ([]u8)! {
-    let out: std.ArrayList(u8) = .{};
+    let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
 
     for (i of 0..parts.len) {

@@ -463,7 +463,8 @@ test("skrifa: TrueType Hinting VM (BytecodeBuilder, Stack, Arithmetic, Control F
 
     let pts: [2]PointI32 = [PointI32 { .x = 0, .y = 96 }, PointI32 { .x = 64, .y = 96 }];
     let orig: [2]PointI32 = [PointI32 { .x = 0, .y = 96 }, PointI32 { .x = 64, .y = 96 }];
-    let flags = std.mem.zeroes([2]@TypeOf(Zone.empty().flags[0]));
+    const FlagT = @TypeOf(Zone.empty().flags[0]);
+    let flags: [2]FlagT = std.mem.zeroes([2]FlagT);
     let touched: [2]u8 = std.mem.zeroes([2]u8);
     const contours: [1]u16 = [1];
 

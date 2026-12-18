@@ -109,7 +109,7 @@ pub fn classicFindFirst(pattern: []const u8, text: []const u8): usize? {
     let l = cp.pos;
     let p = cp.period;
 
-    if (l < n / 2 && p + l <= n && sliceEqlClassic(pattern[0..l], pattern[p..(p + l)])) {
+    if (l <= n / 2 && p + l <= n && sliceEqlClassic(pattern[0..l], pattern[p..(p + l)])) {
         // Short period case (Algorithm CP1 with memory `s`)
         let pos: usize = 0;
         let s: usize = 0;
@@ -176,7 +176,7 @@ pub fn classicFindAll(alloc: std.mem.Allocator, pattern: []const u8, text: []con
     let l = cp.pos;
     let p = cp.period;
 
-    if (l < n / 2 && p + l <= n && sliceEqlClassic(pattern[0..l], pattern[p..(p + l)])) {
+    if (l <= n / 2 && p + l <= n && sliceEqlClassic(pattern[0..l], pattern[p..(p + l)])) {
         let pos: usize = 0;
         let s: usize = 0;
         while (pos + n <= text.len) {

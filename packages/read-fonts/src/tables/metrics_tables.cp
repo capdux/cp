@@ -1109,17 +1109,17 @@ pub struct CvarVariationData {
                 while (pt := ptIter.next()) {
                     const dv = deltaIter.next() orelse break;
                     const idx = @as(usize, pt);
-                    if (idx < outDeltas.*.len) {
+                    if (idx < outDeltas.len) {
                         const cvtDelta = CvtDelta { position: pt, value: dv };
-                        outDeltas.*[idx] = outDeltas.*[idx] +% cvtDelta.applyScalar(scalar).toBits();
+                        outDeltas[idx] = outDeltas[idx] +% cvtDelta.applyScalar(scalar).toBits();
                     }
                 }
             } else {
                 let idx: usize = 0;
-                while (idx < outDeltas.*.len) {
+                while (idx < outDeltas.len) {
                     const dv = deltaIter.next() orelse break;
                     const cvtDelta = CvtDelta { position: @as(u16, @intCast(idx)), value: dv };
-                    outDeltas.*[idx] = outDeltas.*[idx] +% cvtDelta.applyScalar(scalar).toBits();
+                    outDeltas[idx] = outDeltas[idx] +% cvtDelta.applyScalar(scalar).toBits();
                     idx += 1;
                 }
             }

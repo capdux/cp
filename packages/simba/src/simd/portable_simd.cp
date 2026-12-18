@@ -523,8 +523,10 @@ pub struct PortableF32x8 {
     }
     pub fn dot(other: PortableF32x8): f32 { return _.mul(other).reduceSum(); }
     pub fn simdSqrt(): PortableF32x8 {
-        const v: @Vector(8, f32) = _.lanes;
-        return PortableF32x8 { lanes: @sqrt(v) };
+        let out: [8]f32 = undefined;
+        let i: usize = 0;
+        while (i < 8) { out[i] = realSqrtF32(_.lanes[i]); i += 1; }
+        return PortableF32x8 { lanes: out };
     }
     pub fn simdAbs(): PortableF32x8 {
         const v: @Vector(8, f32) = _.lanes;
@@ -1004,7 +1006,9 @@ pub struct PortableF64x8 {
     }
     pub fn dot(other: PortableF64x8): f64 { return _.mul(other).reduceSum(); }
     pub fn simdSqrt(): PortableF64x8 {
-        const v: @Vector(8, f64) = _.lanes;
-        return PortableF64x8 { lanes: @sqrt(v) };
+        let out: [8]f64 = undefined;
+        let i: usize = 0;
+        while (i < 8) { out[i] = realSqrtF64(_.lanes[i]); i += 1; }
+        return PortableF64x8 { lanes: out };
     }
 }

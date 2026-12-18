@@ -450,7 +450,7 @@ pub struct ColorPainter {
             .kind = .pushTransform,
             .transform = transform,
             .glyphId = GlyphId.NOTDEF,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = Brush.solid(0, 1.0),
             .compositeMode = .SrcOver,
         });
@@ -463,7 +463,7 @@ pub struct ColorPainter {
             .kind = .popTransform,
             .transform = Transform.IDENTITY,
             .glyphId = GlyphId.NOTDEF,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = Brush.solid(0, 1.0),
             .compositeMode = .SrcOver,
         });
@@ -476,7 +476,7 @@ pub struct ColorPainter {
             .kind = .pushClipGlyph,
             .transform = Transform.IDENTITY,
             .glyphId = glyphId,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = Brush.solid(0, 1.0),
             .compositeMode = .SrcOver,
         });
@@ -502,7 +502,7 @@ pub struct ColorPainter {
             .kind = .popClip,
             .transform = Transform.IDENTITY,
             .glyphId = GlyphId.NOTDEF,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = Brush.solid(0, 1.0),
             .compositeMode = .SrcOver,
         });
@@ -514,7 +514,7 @@ pub struct ColorPainter {
             .kind = .fill,
             .transform = Transform.IDENTITY,
             .glyphId = GlyphId.NOTDEF,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = brush,
             .compositeMode = .SrcOver,
         });
@@ -526,7 +526,7 @@ pub struct ColorPainter {
             .kind = .fillGlyph,
             .transform = Transform.IDENTITY,
             .glyphId = glyphId,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = brush,
             .compositeMode = .SrcOver,
         });
@@ -539,7 +539,7 @@ pub struct ColorPainter {
             .kind = .pushLayer,
             .transform = Transform.IDENTITY,
             .glyphId = GlyphId.NOTDEF,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = Brush.solid(0, 1.0),
             .compositeMode = mode,
         });
@@ -552,7 +552,7 @@ pub struct ColorPainter {
             .kind = .popLayer,
             .transform = Transform.IDENTITY,
             .glyphId = GlyphId.NOTDEF,
-            .clipBox = BoundingBoxF32.ZERO,
+            .clipBox = BoundingBoxF32.new(0.0, 0.0, 0.0, 0.0),
             .brush = Brush.solid(0, 1.0),
             .compositeMode = .SrcOver,
         });
@@ -593,7 +593,7 @@ pub struct ColorGlyph {
     /// Returns the optional resolved COLRv1 clip box for this glyph at `location`.
     pub fn clipBox(location: LocationRef): BoundingBoxF32? {
         if (_.formatVal != .colrV1) return null;
-        const gid16 = _.glyphId.toGlyphId16() orelse return null;
+        const gid16 = _.glyphId.tryToGlyphId16() catch null orelse return null;
         const inst = ColrInstance.new(_.colr, location);
         if (cb := inst.clipBox(gid16)) {
             return cb.toBoundingBox();
@@ -611,7 +611,7 @@ pub struct ColorGlyph {
             .colrV1 => {
                 const rootPaint = _.v1Paint orelse return;
                 const inst = ColrInstance.new(_.colr, location);
-                const gid16 = _.glyphId.toGlyphId16() orelse return;
+                const gid16 = _.glyphId.tryToGlyphId16() catch null orelse return;
                 try traverseV1(inst, gid16, rootPaint, painter);
             },
         }
@@ -650,7 +650,7 @@ pub struct ColorGlyphCollection {
     /// Looks up a color glyph by `GlyphId` restricting to a specific `ColorGlyphFormat`.
     pub fn getWithFormat(gid: GlyphId, fmt: ColorGlyphFormat): ColorGlyph? {
         const colr = _.colrOpt orelse return null;
-        const gid16 = gid.toGlyphId16() orelse return null;
+        const gid16 = gid.tryToGlyphId16() catch null orelse return null;
         switch (fmt) {
             .colrV1 => {
                 if (!colr.isV1()) return null;

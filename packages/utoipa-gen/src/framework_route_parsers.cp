@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/framework_route_parsers.cp — Complete Axum, Actix-Web, and Rocket extractor specifications
 // Ported from crates.io/utoipa-gen@6.0.1 (src/ext/{axum,actix,rocket}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq, strStartsWith } from "./text_buf.cp";
 import { ParameterIn } from "./into_params.cp";
 import { HttpMethod, OperationSpec } from "./path_operation.cp";
@@ -1189,10 +1189,10 @@ pub struct RegisteredRoute {
 /// Multi-framework route table normalizing Axum/Actix/Rocket routes into OpenAPI templates
 /// and detecting duplicate `(method, path)` registrations.
 pub struct FrameworkRouteTable {
-    pub routes: Vec<RegisteredRoute>;
+    pub routes: CpVec<RegisteredRoute>;
 
     pub static fn new(): FrameworkRouteTable {
-        return FrameworkRouteTable { routes: Vec<RegisteredRoute>.new() };
+        return FrameworkRouteTable { routes: CpVec<RegisteredRoute>.new() };
     }
 
     pub fn deinit(*_) {
@@ -1202,7 +1202,7 @@ pub struct FrameworkRouteTable {
     pub fn register(*_, fw: FrameworkKind, method: HttpMethod, raw_path: string, handler_name: string): bool {
         let norm_buf = TextBuf.new();
         defer norm_buf.deinit();
-        let qparams = Vec<string>.new();
+        let qparams = CpVec<string>.new();
         defer qparams.deinit();
 
         if (fw == FrameworkKind.Axum) {

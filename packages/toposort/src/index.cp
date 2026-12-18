@@ -95,7 +95,7 @@ fn visit(
     sorted[cursor.*] = node;
 }
 
-fn uniqueNodes(allocator: std.mem.Allocator, edges: []const Edge): ![]const []const u8 {
+fn uniqueNodes(allocator: std.mem.Allocator, edges: []const Edge): ToposortError![]const []const u8 {
     let seen = std.StringHashMap(void).init(allocator);
     defer seen.deinit();
     let res = std.ArrayList([]const u8).empty;

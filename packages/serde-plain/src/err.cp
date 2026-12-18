@@ -22,6 +22,8 @@ pub enum ErrorKind {
     Custom,
 }
 
+pub const PlainError = Error;
+
 /// Detailed error mirroring `serde_plain::Error`.
 pub struct Error {
     kind: ErrorKind,
@@ -94,7 +96,7 @@ pub struct Error {
     }
 
     /// Formats the error message matching Rust `fmt::Display for serde_plain::Error`.
-    pub fn formatAlloc(alloc: std.mem.Allocator): std.mem.Allocator.Error![]u8 {
+    pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
             ErrorKind.ImpossibleSerialization => std.fmt.allocPrint(
                 alloc,

@@ -91,9 +91,10 @@ pub struct FmtBuffer {
             '\\' => try _.writeStr("\\\\"),
             '\'' => try _.writeStr(if (is_char_lit) "\\'" else "'"),
             '"' => try _.writeStr(if (!is_char_lit) "\\\"" else "\""),
-            0x20...0x7E => try _.writeByte(@intCast(cp)),
             else => {
-                if (cp < 0x20 or cp == 0x7F or _.options.escape_non_ascii) {
+                if (cp >= 0x20 and cp <= 0x7E) {
+                    try _.writeByte(@intCast(cp));
+                } else if (cp < 0x20 or cp == 0x7F or _.options.escape_non_ascii) {
                     try _.writeUnicodeEscape(cp);
                 } else {
                     let utf8_buf: [4]u8 = undefined;
@@ -106,19 +107,19 @@ pub struct FmtBuffer {
 
     fn writeUnicodeEscape(*_, cp: u21): (void)! {
         let tmp: [16]u8 = undefined;
-        const slice = std.fmt.bufPrint(&tmp, "\\u{{{x}}}", .{cp}) catch return FmtError.FormatFailed;
+        const slice = std.fmt.bufPrint(&tmp, "\\u{{{x}}}", .{cp}) catch return error.FormatFailed;
         try _.writeStr(slice);
     }
 
     pub fn writeSigned(*_, val: i128): (void)! {
         let tmp: [48]u8 = undefined;
-        const slice = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return FmtError.FormatFailed;
+        const slice = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return error.FormatFailed;
         try _.writeStr(slice);
     }
 
     pub fn writeUnsigned(*_, val: u128): (void)! {
         let tmp: [48]u8 = undefined;
-        const slice = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return FmtError.FormatFailed;
+        const slice = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return error.FormatFailed;
         try _.writeStr(slice);
     }
 
@@ -136,7 +137,7 @@ pub struct FmtBuffer {
             return;
         }
         let tmp: [64]u8 = undefined;
-        const slice = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return FmtError.FormatFailed;
+        const slice = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return error.FormatFailed;
         try _.writeStr(slice);
         let has_dot = false;
         for (c of slice) {
@@ -181,7 +182,11 @@ pub struct Formatter {
     }
 
     pub fn serializeNone(*_): (void)! { try _.out.writeStr("None"); }
-    pub fn serializeSome(*_, v: anytype): (void)! { try _.serializeNewtypeStruct("Some", v); }
+    pub fn serializeSome(*_, v: anytype): (void)! {
+        try _.out.writeStr("Some(");
+        try _.serializeValue(v);
+        try _.out.writeByte(')');
+    }
     pub fn serializeUnit(*_): (void)! { try _.out.writeStr("()"); }
 
     pub fn serializeUnitStruct(*_, name: []const u8): (void)! {
@@ -267,16 +272,16 @@ pub struct Formatter {
                     return;
                 }
                 if (st.is_tuple) {
-                    let tup = try _.serializeTuple(st.fields.len);
-                    inline for (f of st.fields) {
-                        try tup.serializeElement(@field(v, f.name));
+                    let tup = try _.serializeTuple(st.field_names.len);
+                    inline for (fi of 0..st.field_names.len) {
+                        try tup.serializeElement(@field(v, st.field_names[fi]));
                     }
                     try tup.end();
                 } else {
                     const name = shortTypeName(@typeName(T));
-                    let ds = try _.serializeStruct(name, st.fields.len);
-                    inline for (f of st.fields) {
-                        try ds.serializeField(f.name, @field(v, f.name));
+                    let ds = try _.serializeStruct(name, st.field_names.len);
+                    inline for (fi of 0..st.field_names.len) {
+                        try ds.serializeField(st.field_names[fi], @field(v, st.field_names[fi]));
                     }
                     try ds.end();
                 }
@@ -288,12 +293,12 @@ pub struct Formatter {
                 }
                 if (un.tag_type != null) {
                     const active = std.meta.activeTag(v);
-                    inline for (f of un.fields) {
-                        if (std.mem.eql(u8, @tagName(active), f.name)) {
-                            if (f.type == void) {
-                                try _.serializeUnitVariant("", 0, f.name);
+                    inline for (fi of 0..un.field_names.len) {
+                        if (std.mem.eql(u8, @tagName(active), un.field_names[fi])) {
+                            if (un.field_types[fi] == void) {
+                                try _.serializeUnitVariant("", 0, un.field_names[fi]);
                             } else {
-                                try _.serializeNewtypeVariant("", 0, f.name, @field(v, f.name));
+                                try _.serializeNewtypeVariant("", 0, un.field_names[fi], @field(v, un.field_names[fi]));
                             }
                             break;
                         }

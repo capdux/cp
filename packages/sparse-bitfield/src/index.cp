@@ -55,7 +55,7 @@ pub struct Bitfield {
         _.pages.deinit();
     }
 
-    fn getOrCreatePage(*_, index: usize): !*Page {
+    fn getOrCreatePage(*_, index: usize): BitfieldError!*Page {
         const gop = try _.pages.getOrPut(index);
         if (!gop.found_existing) {
             const mem = try _.allocator.alloc(u8, _.page_offset + _.page_size);

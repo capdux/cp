@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/codegen_builders.cp — Rust/CP utoipa::openapi::* Builder code generator
 // Ported from crates.io/utoipa-gen@6.0.1 (ToTokens codegen in src/component/schema.rs, src/path.rs, src/openapi.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { SchemaTypeKind, schemaTypeKindName, KnownFormat, knownFormatName, ParsedTypeTree, resolveTypeName } from "./schema_type.cp";
 import { ComponentSchemaSpec, FieldSpec, StructStyle } from "./component_schema.cp";
@@ -127,7 +127,7 @@ pub fn emitPathImpl(op: OperationSpec, out: *TextBuf) {
     out.pushStr("impl utoipa::Path for ");
     out.pushStr(ident_buf.asSlice());
     out.pushLine(" {");
-    out.pushLine("    fn methods() -> Vec<utoipa::openapi::path::HttpMethod> {");
+    out.pushLine("    fn methods() -> CpVec<utoipa::openapi::path::HttpMethod> {");
     out.pushStr("        vec![");
     out.pushStr(rustHttpMethodPath(httpMethodName(op.method)));
     out.pushLine("]");

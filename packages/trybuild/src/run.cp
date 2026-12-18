@@ -1,7 +1,7 @@
 // packages/trybuild/src/run.cp — TestCases API, Project runner, and UI test outcome evaluation
 // Ported 1:1 from crates.io/trybuild@1.0.127 (src/run.rs & src/lib.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { StrBuf, Directory, UpdateMode, withExtensionInto, strEquals } from "./env_path.cp";
 import { TrybuildError, TrybuildErrorKind } from "./error.cp";
 import { Expected, TestSpec, ExpandedTest, expectedLabel, expandTestSpecs, filterExpandedTests } from "./expand.cp";
@@ -50,9 +50,9 @@ pub struct Project {
     pub update: UpdateMode;
     pub has_pass: bool;
     pub has_compile_fail: bool;
-    pub features: Vec<string>;
+    pub features: CpVec<string>;
     pub workspace: Directory;
-    pub path_dependencies: Vec<PathDependency>;
+    pub path_dependencies: CpVec<PathDependency>;
     pub keep_going: bool;
 
     pub static fn new(name: string, source_dir: string, target_dir: string, workspace: string): Project {
@@ -65,9 +65,9 @@ pub struct Project {
             update: UpdateMode.Wip,
             has_pass: false,
             has_compile_fail: false,
-            features: Vec<string>.new(),
+            features: CpVec<string>.new(),
             workspace: Directory.new(workspace),
-            path_dependencies: Vec<PathDependency>.new(),
+            path_dependencies: CpVec<PathDependency>.new(),
             keep_going: true,
         };
     }
@@ -317,13 +317,13 @@ pub struct TargetDiagnostics {
 /// Users register `.pass("tests/ui/*.rs")` and `.compileFail("tests/ui/err-*.rs")`
 /// specs, then expand and execute them against a `Project`.
 pub struct TestCases {
-    pub specs: Vec<TestSpec>;
+    pub specs: CpVec<TestSpec>;
     pub has_pass: bool;
     pub has_compile_fail: bool;
 
     pub static fn new(): TestCases {
         return TestCases {
-            specs: Vec<TestSpec>.new(),
+            specs: CpVec<TestSpec>.new(),
             has_pass: false,
             has_compile_fail: false,
         };
@@ -354,7 +354,7 @@ pub struct TestCases {
     }
 
     /// Expands all registered test specs against a candidate file list and optional filter.
-    pub fn expand(candidates: []const string, filter_substr: string): Vec<ExpandedTest> {
+    pub fn expand(candidates: []const string, filter_substr: string): CpVec<ExpandedTest> {
         let all = expandTestSpecs(_.specs.data[0.._.specs.len], candidates);
         if (filter_substr.len == 0) {
             return all;

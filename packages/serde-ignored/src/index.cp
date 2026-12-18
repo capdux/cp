@@ -168,9 +168,9 @@ pub fn deserializeWithOptions(
         },
         .@"enum" => |enum_info| {
             const s = try de.deserializeStr();
-            inline for (f of enum_info.fields) {
-                if (std.mem.eql(u8, s, f.name)) {
-                    return @enumFromInt(f.value);
+            inline for (ei of 0..enum_info.field_names.len) {
+                if (std.mem.eql(u8, s, enum_info.field_names[ei])) {
+                    return @enumFromInt(enum_info.field_values[ei]);
                 }
             }
             return DeserializeError.InvalidValue;
@@ -223,34 +223,30 @@ pub fn deserializeWithOptions(
         .@"struct" => |struct_info| {
             let map_acc = try de.deserializeMap();
             let result: T = undefined;
-            let seen: [struct_info.fields.len]bool = undefined;
-            for (si of 0..struct_info.fields.len) {
+            let seen: [struct_info.field_names.len]bool = undefined;
+            for (si of 0..struct_info.field_names.len) {
                 seen[si] = false;
             }
 
             // Initialize fields that have default values
-            comptime let init_idx: usize = 0;
-            inline for (f of struct_info.fields) {
-                if (def_val := f.defaultValue()) {
-                    @field(result, f.name) = def_val;
+            inline for (init_idx of 0..struct_info.field_names.len) {
+                if (def_val := struct_info.field_attrs[init_idx].defaultValue(struct_info.field_types[init_idx])) {
+                    @field(result, struct_info.field_names[init_idx]) = def_val;
                     seen[init_idx] = true;
                 }
-                init_idx += 1;
             }
 
             // Walk map entries, deserialize known fields, report unknown keys via entry.ignore()
             while (entry := map_acc.nextEntry()) {
                 let matched = false;
-                comptime let fi: usize = 0;
-                inline for (f of struct_info.fields) {
-                    if (!matched && std.mem.eql(u8, entry.key, f.name)) {
+                inline for (fi of 0..struct_info.field_names.len) {
+                    if (!matched && std.mem.eql(u8, entry.key, struct_info.field_names[fi])) {
                         let field_de = entry.deserializer();
-                        const fval = try deserializeWithOptions(f.type, &field_de, alloc, opts);
-                        @field(result, f.name) = fval;
+                        const fval = try deserializeWithOptions(struct_info.field_types[fi], &field_de, alloc, opts);
+                        @field(result, struct_info.field_names[fi]) = fval;
                         seen[fi] = true;
                         matched = true;
                     }
-                    fi += 1;
                 }
                 if (!matched) {
                     // Unknown key -> invokes callback with Path::Map { parent, key }!
@@ -259,16 +255,14 @@ pub fn deserializeWithOptions(
             }
 
             if (opts.strict_required_fields) {
-                comptime let ci: usize = 0;
-                inline for (f of struct_info.fields) {
+                inline for (ci of 0..struct_info.field_names.len) {
                     if (!seen[ci]) {
-                        if (@typeInfo(f.type) == .optional) {
-                            @field(result, f.name) = null;
+                        if (@typeInfo(struct_info.field_types[ci]) == .optional) {
+                            @field(result, struct_info.field_names[ci]) = null;
                         } else {
                             return DeserializeError.MissingField;
                         }
                     }
-                    ci += 1;
                 }
             }
             return result;

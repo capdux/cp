@@ -45,7 +45,7 @@ fn classifyPart(part: []const u8): WildcardPart {
 }
 
 fn splitParts(alloc: std.mem.Allocator, text: []const u8, sep: ([]const u8)?): ![][]const u8 {
-    let list: std.ArrayListUnmanaged([]const u8) = .{};
+    let list: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer list.deinit(alloc);
     if (s := sep) {
         if (s.len == 0) {
@@ -106,7 +106,7 @@ pub struct WildcardMatcher {
     }
 
     pub fn matchArray(alloc: std.mem.Allocator, items: []const []const u8): ![][]const u8 {
-        let out: std.ArrayListUnmanaged([]const u8) = .{};
+        let out: std.ArrayListUnmanaged([]const u8) = .empty;
         errdefer out.deinit(alloc);
         let i = items.len;
         while (i > 0) {
@@ -117,7 +117,7 @@ pub struct WildcardMatcher {
     }
 
     pub fn matchEntries(alloc: std.mem.Allocator, entries: []const WildcardEntry): ![]WildcardEntry {
-        let out: std.ArrayListUnmanaged(WildcardEntry) = .{};
+        let out: std.ArrayListUnmanaged(WildcardEntry) = .empty;
         errdefer out.deinit(alloc);
         for (i of 0..entries.len) {
             if (try _.isMatch(entries[i].key)) try out.append(alloc, entries[i]);

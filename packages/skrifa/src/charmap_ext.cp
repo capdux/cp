@@ -152,7 +152,7 @@ pub struct FontHealthReport {
             .hasOs2 = (font.os2() catch null) != null,
             .hasOutlines = hasGlyf or hasCff or hasCff2,
             .validChecksums = font.verifyChecksums(),
-            .totalTables = font.tableDirectory.numTables(),
+            .totalTables = font.tableDirectory.numTables,
         };
     }
 

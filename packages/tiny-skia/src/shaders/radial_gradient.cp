@@ -85,7 +85,7 @@ struct RadialPair {
     radius2: f32,
 }
 
-union GradientType {
+union(enum) GradientType {
     Radial: RadialPair,
     Strip: f32,
     Focal: FocalData,

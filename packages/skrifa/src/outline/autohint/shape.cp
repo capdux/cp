@@ -10,6 +10,7 @@ import {
     Gsub,
     IntSet,
     FeatureFilter,
+    ClosureContext,
     closureGsubWithFeatures,
 } from "../../../../read-fonts/src/index.cp";
 import { ScriptId, GlyphStyle } from "./style.cp";
@@ -65,13 +66,21 @@ pub struct Shaper {
     ): void! {
         const gsub = _.gsubOpt orelse return;
         let tags: [1]Tag = .{ featureTag };
-        let filter = FeatureFilter.includeTags(&tags);
-        // Copy seed glyphs into outGlyphs and run GSUB closure
+        let filter = FeatureFilter.all();
+        filter.featureTags = &tags;
+        filter.includeAllFeatures = false;
+        let ctx = ClosureContext.init(allocator);
+        defer ctx.deinit();
         let it = seedGlyphs.iter();
         while (g := it.next()) {
+            try ctx.glyphs.insert(allocator, g);
             try outGlyphs.insert(allocator, g);
         }
-        * = closureGsubWithFeatures(allocator, gsub, outGlyphs, filter) catch return;
+        * = closureGsubWithFeatures(gsub, filter, null, &ctx) catch return;
+        let oit = ctx.outputGlyphs.iter();
+        while (og := oit.next()) {
+            try outGlyphs.insert(allocator, og);
+        }
     }
 
     /// Assigns feature-specific `StyleClassId`s across `styleIds` (length = `numGlyphs`)
@@ -82,12 +91,12 @@ pub struct Shaper {
         styleIds: *[]StyleClassId,
     ): void! {
         if (_.gsubOpt == null) return;
-        const n = @min(baseScripts.len, styleIds.*.len);
+        const n = @min(baseScripts.len, styleIds.len);
 
         // Initialize every glyph to its script's default StyleClassId
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            styleIds.*[i] = StyleClass.defaultForScript(baseScripts[i]);
+            styleIds[i] = StyleClass.defaultForScript(baseScripts[i]);
         }
 
         // For each style class that has an OpenType feature tag, run GSUB closure
@@ -96,7 +105,7 @@ pub struct Shaper {
             const sc = STYLE_CLASSES[scIdx];
             const ft = sc.featureTag orelse continue;
 
-            let seed = IntSet.init();
+            let seed = IntSet.empty();
             defer seed.deinit(allocator);
             let k: usize = 0;
             while (k < n) : (k += 1) {
@@ -106,7 +115,7 @@ pub struct Shaper {
             }
             if (seed.isEmpty()) continue;
 
-            let closed = IntSet.init();
+            let closed = IntSet.empty();
             defer closed.deinit(allocator);
             try _.collectFeatureGlyphs(allocator, ft, &seed, &closed);
 
@@ -116,7 +125,7 @@ pub struct Shaper {
                 if (seed.contains(gidRaw)) continue;
                 const idx: usize = @intCast(gidRaw);
                 if (idx < n) {
-                    styleIds.*[idx] = sc.id;
+                    styleIds[idx] = sc.id;
                 }
             }
         }

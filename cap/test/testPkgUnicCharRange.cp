@@ -26,27 +26,27 @@ import {
 
 test("unic-char-range: constructors (closed, openRight, openLeft, open, bound, all)", () => {
     // 'a' = 97, 'd' = 100
-    let c = CharRange.closed(97, 100).iter().collect();
+    let it_c = CharRange.closed(97, 100).iter(); let c = it_c.collect();
     defer c.deinit();
-    expect(c.len() == 4).toBe(true);
+    expect(c.len == 4).toBe(true);
     expect(c.asSlice()[0] == 97).toBe(true);
     expect(c.asSlice()[3] == 100).toBe(true);
 
-    let or_v = CharRange.openRight(97, 100).iter().collect();
+    let it_or = CharRange.openRight(97, 100).iter(); let or_v = it_or.collect();
     defer or_v.deinit();
-    expect(or_v.len() == 3).toBe(true);
+    expect(or_v.len == 3).toBe(true);
     expect(or_v.asSlice()[0] == 97).toBe(true);
     expect(or_v.asSlice()[2] == 99).toBe(true);
 
-    let ol_v = CharRange.openLeft(97, 100).iter().collect();
+    let it_ol = CharRange.openLeft(97, 100).iter(); let ol_v = it_ol.collect();
     defer ol_v.deinit();
-    expect(ol_v.len() == 3).toBe(true);
+    expect(ol_v.len == 3).toBe(true);
     expect(ol_v.asSlice()[0] == 98).toBe(true);
     expect(ol_v.asSlice()[2] == 100).toBe(true);
 
-    let op_v = CharRange.open(97, 100).iter().collect();
+    let it_op = CharRange.open(97, 100).iter(); let op_v = it_op.collect();
     defer op_v.deinit();
-    expect(op_v.len() == 2).toBe(true);
+    expect(op_v.len == 2).toBe(true);
     expect(op_v.asSlice()[0] == 98).toBe(true);
     expect(op_v.asSlice()[1] == 99).toBe(true);
 
@@ -73,17 +73,17 @@ test("unic-char-range: surrogate range U+D800..U+DFFF skipping forward and backw
     const r = CharRange.closed(0xD7FE, 0xE001);
     expect(r.len() == 4).toBe(true);
 
-    let fwd = r.iter().collect();
+    let it_f = r.iter(); let fwd = it_f.collect();
     defer fwd.deinit();
-    expect(fwd.len() == 4).toBe(true);
+    expect(fwd.len == 4).toBe(true);
     expect(fwd.asSlice()[0] == 0xD7FE).toBe(true);
     expect(fwd.asSlice()[1] == 0xD7FF).toBe(true);
     expect(fwd.asSlice()[2] == 0xE000).toBe(true);
     expect(fwd.asSlice()[3] == 0xE001).toBe(true);
 
-    let rev = r.iter().rev().collect();
+    let it_rev = r.iter().rev(); let rev = it_rev.collect();
     defer rev.deinit();
-    expect(rev.len() == 4).toBe(true);
+    expect(rev.len == 4).toBe(true);
     expect(rev.asSlice()[0] == 0xE001).toBe(true);
     expect(rev.asSlice()[1] == 0xE000).toBe(true);
     expect(rev.asSlice()[2] == 0xD7FF).toBe(true);

@@ -1,7 +1,7 @@
 // Source: npm/no-case@4.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 53 -> CP LOC: 61 (115.1%)
 const std = @import("std");
 import { lowerCase, localeLowerCase } from "../../lower-case/src/index.cp";
-pub struct Options { pub separateNumbers: bool = false, pub delimiter: []const u8 = " ", pub locale: []const u8 = "" }
+pub struct Options { pub separateNumbers: bool = false, pub delimiter: []const u8 = " ", pub locale: []const u8 = "", pub prefixCharacters: []const u8 = "", pub suffixCharacters: []const u8 = "" }
 fn isUpper(c: u21): bool { return (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0xD6) || (c >= 0xD8 && c <= 0xDE); }
 fn isLower(c: u21): bool { return (c >= 'a' && c <= 'z') || (c >= 0xDF && c <= 0xF6) || (c >= 0xF8 && c <= 0xFF); }
 fn isDigit(c: u21): bool { return c >= '0' && c <= '9'; }
@@ -44,16 +44,27 @@ pub fn toUpper(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     return out;
 }
 pub fn noCaseWithDelimiter(alloc: std.mem.Allocator, input: []const u8, delimiter: []const u8, options: Options): ![]u8 {
-    const words = try split(alloc, input, options);
+    let prefixLen: usize = 0;
+    if (options.prefixCharacters.len > 0) {
+        while (prefixLen < input.len && std.mem.indexOfScalar(u8, options.prefixCharacters, input[prefixLen]) != null) : (prefixLen += 1) {}
+    }
+    let suffixStart: usize = input.len;
+    if (options.suffixCharacters.len > 0) {
+        while (suffixStart > prefixLen && std.mem.indexOfScalar(u8, options.suffixCharacters, input[suffixStart - 1]) != null) : (suffixStart -= 1) {}
+    }
+    const core = input[prefixLen..suffixStart];
+    const words = try split(alloc, core, options);
     defer freeWords(alloc, words);
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
+    if (prefixLen > 0) try out.appendSlice(alloc, input[0..prefixLen]);
     for (i of 0..words.len) {
         if (i > 0) try out.appendSlice(alloc, delimiter);
         const lo = if (options.locale.len > 0) try localeLowerCase(alloc, words[i], options.locale) else try lowerCase(alloc, words[i]);
         defer alloc.free(lo);
         try out.appendSlice(alloc, lo);
     }
+    if (suffixStart < input.len) try out.appendSlice(alloc, input[suffixStart..]);
     return out.toOwnedSlice(alloc);
 }
 pub fn noCase(alloc: std.mem.Allocator, input: []const u8, options: Options): ![]u8 {

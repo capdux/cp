@@ -28,8 +28,9 @@ test("url-parse: full URL parsing, default port stripping, auth, query, hash", (
     let pairs: [4]FormPair = undefined;
     const n = u.parseQuery(pairs[0..]);
     expect(n == 2).toBe(true);
-    expect(std.mem.eql(u8, pairs[0].key, "foo")).toBe(true);
-    expect(std.mem.eql(u8, pairs[0].value, "bar")).toBe(true);
+    const q = u.query[1..];
+    expect(std.mem.eql(u8, q[pairs[0].key_start .. pairs[0].key_start + pairs[0].key_len], "foo")).toBe(true);
+    expect(std.mem.eql(u8, q[pairs[0].val_start .. pairs[0].val_start + pairs[0].val_len], "bar")).toBe(true);
 });
 
 test("url-parse: relative URL resolution, set() propagation, and non-default port", () => {

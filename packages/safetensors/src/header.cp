@@ -80,8 +80,10 @@ struct JsonCursor {
                     const dup = allocator.dupe(u8, raw) catch return SafeTensorError.OutOfMemory;
                     return dup;
                 }
-                const unesc = unescapeJsonContent(allocator, raw) catch return SafeTensorError.InvalidHeaderDeserialization;
-                return unesc;
+                let tmp = allocator.alloc(u8, raw.len) catch return SafeTensorError.OutOfMemory;
+                defer allocator.free(tmp);
+                const unesc = unescapeJsonContent(raw, tmp) orelse return SafeTensorError.InvalidHeaderDeserialization;
+                return allocator.dupe(u8, unesc) catch return SafeTensorError.OutOfMemory;
             } else {
                 _.pos += 1;
             }
@@ -103,7 +105,7 @@ struct JsonCursor {
 
     fn parseUsizeArray(*_, allocator: std.mem.Allocator): SafeTensorError![]usize {
         try _.expectChar('[');
-        let list: std.ArrayListUnmanaged(usize) = .{};
+        let list: std.ArrayListUnmanaged(usize) = .empty;
         errdefer list.deinit(allocator);
         _.skipWs();
         if (_.pos < _.src.len && _.src[_.pos] == ']') {
@@ -130,7 +132,7 @@ struct JsonCursor {
 
 fn parseMetadataMap(cur: *JsonCursor, allocator: std.mem.Allocator): SafeTensorError![]MetadataEntry {
     try cur.expectChar('{');
-    let entries: std.ArrayListUnmanaged(MetadataEntry) = .{};
+    let entries: std.ArrayListUnmanaged(MetadataEntry) = .empty;
     errdefer {
         for (i of 0..entries.items.len) {
             allocator.free(entries.items[i].key);
@@ -243,9 +245,9 @@ pub fn parseHeaderJson(allocator: std.mem.Allocator, header_bytes: []const u8): 
             allocator.free(entries[i].value);
         }
         allocator.free(entries);
-    };
+    }
 
-    let tensors: std.ArrayListUnmanaged(ParsedTensor) = .{};
+    let tensors: std.ArrayListUnmanaged(ParsedTensor) = .empty;
     errdefer {
         for (i of 0..tensors.items.len) {
             allocator.free(tensors.items[i].name);
@@ -309,8 +311,9 @@ pub fn parseHeaderJson(allocator: std.mem.Allocator, header_bytes: []const u8): 
 }
 
 fn appendQuoted(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): SafeTensorError!void {
-    const q = quoteJsonString(allocator, s) catch return SafeTensorError.OutOfMemory;
-    defer allocator.free(q);
+    let tmp = allocator.alloc(u8, s.len * 6 + 2) catch return SafeTensorError.OutOfMemory;
+    defer allocator.free(tmp);
+    const q = quoteJsonString(s, tmp) orelse return SafeTensorError.OutOfMemory;
     buf.appendSlice(allocator, q) catch return SafeTensorError.OutOfMemory;
 }
 
@@ -326,7 +329,7 @@ pub fn serializeHeaderJson(
     meta_entries: []const MetadataEntry,
     tensors: []const HeaderTensorRef,
 ): SafeTensorError![]u8 {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(allocator);
 
     buf.append(allocator, '{') catch return SafeTensorError.OutOfMemory;

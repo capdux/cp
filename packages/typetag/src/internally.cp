@@ -1,7 +1,7 @@
 // typetag/src/internally.cp — Internally tagged `{ "type": "Variant", ...fields }` serialization & deserialization.
 // Ported 1:1 from crates.io/typetag@0.2.23 (`src/internally.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TypetagError, Unexpected, bytesEq } from "./error.cp";
 import {
     ContentKind,
@@ -47,7 +47,7 @@ pub struct KeyVisitor {
         return KeyVisitor{ tag: tag };
     }
 
-    pub fn visitKey(store: ContentStore, key_id: usize): Key {
+    pub fn visitKey(store: *const ContentStore, key_id: usize): Key {
         const n = store.get(key_id);
         if (n.kind == ContentKind.Str && bytesEq(store.getStr(key_id), _.tag)) {
             return Key.tag();
@@ -58,14 +58,14 @@ pub struct KeyVisitor {
 
 // Buffered map view with string keys (mirrors typetag's MapWithStringKeys).
 pub struct MapWithStringKeys {
-    buffered_keys: Vec<usize> = Vec<usize>.new();
-    buffered_vals: Vec<usize> = Vec<usize>.new();
+    buffered_keys: CpVec<usize> = CpVec<usize>.new();
+    buffered_vals: CpVec<usize> = CpVec<usize>.new();
     cursor: usize = 0;
 
     pub static fn new(): MapWithStringKeys {
         return MapWithStringKeys{
-            buffered_keys: Vec<usize>.new(),
-            buffered_vals: Vec<usize>.new(),
+            buffered_keys: CpVec<usize>.new(),
+            buffered_vals: CpVec<usize>.new(),
             cursor: 0,
         };
     }
@@ -121,7 +121,7 @@ pub struct MapEntryAsEnum {
         };
     }
 
-    pub fn variantName(store: ContentStore): []const u8 {
+    pub fn variantName(store: *const ContentStore): []const u8 {
         return store.getStr(_.variant_key_id);
     }
 
@@ -146,7 +146,7 @@ pub struct StringKeyDeserializer {
         return StringKeyDeserializer{ key_id: key_id };
     }
 
-    pub fn deserializeStr(store: ContentStore): DeserResult<[]const u8> {
+    pub fn deserializeStr(store: *const ContentStore): DeserResult<[]const u8> {
         return ContentDeserializer.new(_.key_id).deserializeStr(store);
     }
 }

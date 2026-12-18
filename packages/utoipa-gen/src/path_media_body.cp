@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/path_media_body.cp — MediaType, Encoding, Example, and RequestBody specs
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/path/{media_type,media_type/encoding,request_body,example}.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { DiagnosticBag, UtoipaErrorCode } from "./diagnostics.cp";
 import { SchemaFeatures } from "./features_validation.cp";
@@ -117,8 +117,8 @@ pub struct MediaTypeSpec {
     pub content_type: string;
     pub type_name: string;
     pub example_json: string;
-    pub examples: Vec<ExampleSpec>;
-    pub encodings: Vec<EncodingSpec>;
+    pub examples: CpVec<ExampleSpec>;
+    pub encodings: CpVec<EncodingSpec>;
 
     pub static fn new(content_type: string, type_name: string): MediaTypeSpec {
         let ct = content_type;
@@ -129,8 +129,8 @@ pub struct MediaTypeSpec {
             content_type: ct,
             type_name: type_name,
             example_json: "",
-            examples: Vec<ExampleSpec>.new(),
-            encodings: Vec<EncodingSpec>.new(),
+            examples: CpVec<ExampleSpec>.new(),
+            encodings: CpVec<EncodingSpec>.new(),
         };
     }
 
@@ -147,7 +147,7 @@ pub struct MediaTypeSpec {
         _.encodings.push(enc);
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         out.pushStr("{\"schema\": ");
         let feat = SchemaFeatures.empty();
         defer feat.deinit();
@@ -188,13 +188,13 @@ pub struct MediaTypeSpec {
 pub struct RequestBodySpec {
     pub description: string;
     pub required: bool;
-    pub contents: Vec<MediaTypeSpec>;
+    pub contents: CpVec<MediaTypeSpec>;
 
     pub static fn json(type_name: string, description: string, required: bool): RequestBodySpec {
         let rb = RequestBodySpec {
             description: description,
             required: required,
-            contents: Vec<MediaTypeSpec>.new(),
+            contents: CpVec<MediaTypeSpec>.new(),
         };
         rb.contents.push(MediaTypeSpec.new("application/json", type_name));
         return rb;
@@ -204,7 +204,7 @@ pub struct RequestBodySpec {
         return RequestBodySpec {
             description: description,
             required: required,
-            contents: Vec<MediaTypeSpec>.new(),
+            contents: CpVec<MediaTypeSpec>.new(),
         };
     }
 
@@ -221,7 +221,7 @@ pub struct RequestBodySpec {
         _.contents.push(mt);
     }
 
-    pub fn emitJson(refs_out: *Vec<string>, out: *TextBuf, diags: *DiagnosticBag) {
+    pub fn emitJson(refs_out: *CpVec<string>, out: *TextBuf, diags: *DiagnosticBag) {
         out.pushStr("{");
         let prev = false;
         if (_.description.len > 0) {

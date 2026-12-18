@@ -131,6 +131,6 @@ pub fn writeBigEndianU16(buf: *[]u8, offset: usize, val: u16) {
 pub fn writeBigEndianU64(buf: *[]u8, offset: usize, val: u64) {
     for (i of 0..8) {
         const shift: u6 = @intCast((7 - i) * 8);
-        buf[offset + i] = @truncate(val >> shift);
+        buf[offset + @as(usize, @intCast(i))] = @truncate(val >> shift);
     }
 }

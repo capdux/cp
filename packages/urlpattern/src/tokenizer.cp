@@ -64,7 +64,7 @@ fn decodeCodepointAt(input: []const u8, pos: usize): struct { cp: u21, len: usiz
 struct TokenizerState {
     input: []const u8;
     policy: TokenizePolicy;
-    tokens: std.ArrayList(Token) = .{};
+    tokens: std.ArrayList(Token) = .empty;
     index: usize = 0;
     next_index: usize = 0;
     code_point: u21 = 0;

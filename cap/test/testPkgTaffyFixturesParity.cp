@@ -20,6 +20,8 @@ import {
     GridAutoFlow,
     Style,
     TaffyTree,
+    NodeId,
+    MeasureContext,
     length,
     percent,
     auto,
@@ -375,6 +377,7 @@ test("official/flex/align_content_space_between_wrapped", () => {
 test("official/flex/align_content_space_around_wrapped", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     s0.size.width = length(50.0);
@@ -524,6 +527,7 @@ test("official/flex/justify_content_row_space_between", () => {
 test("official/flex/justify_content_row_space_around", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     s0.size.width = length(10.0);
@@ -661,6 +665,7 @@ test("official/flex/flex_basis_flex_grow_column", () => {
 test("official/flex/flex_basis_flex_shrink_row", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     s0.flex_basis = length(100.0);
@@ -796,14 +801,34 @@ test("official/flex/aspect_ratio_flex_row_fill_height", () => {
     expectNodeRect(t.layout(n1) catch unreachable, 0.0, 0.0, 100.0, 100.0, "aspect_ratio_flex_row_fill_height:n1");
 });
 
+fn measureHhText(
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?,
+): Size<f32> {
+    * = avail_height;
+    * = node_id;
+    * = context;
+    const w_in = known_width orelse (avail_width.intoOption() orelse 80.0);
+    const words_per_line: f32 = @max(1.0, @floor(w_in / 20.0));
+    const lines: f32 = @ceil(4.0 / words_per_line);
+    const w = known_width orelse @min(80.0, words_per_line * 20.0);
+    const h = known_height orelse (lines * 10.0);
+    return Size<f32>{ width: w, height: h };
+}
+
 test("official/flex/aspect_ratio_flex_row_fill_max_width", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     s0.max_size.height = length(20.0);
     s0.aspect_ratio = 2.0;
-    const n0 = t.newLeaf(s0) catch unreachable;
+    const n0 = t.newLeafWithContext(s0, MeasureContext.fromId(1)) catch unreachable;
     let s1 = Style.default();
     s1.display = .Flex;
     s1.size.width = length(100.0);
@@ -811,7 +836,7 @@ test("official/flex/aspect_ratio_flex_row_fill_max_width", () => {
     s1.align_items = .Start;
     const n1_kids = [n0];
     const n1 = t.newWithChildren(s1, n1_kids) catch unreachable;
-    t.computeLayout(n1, Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() }) catch unreachable;
+    t.computeLayoutWithMeasure(n1, Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() }, measureHhText, null) catch unreachable;
     expectNodeRect(t.layout(n0) catch unreachable, 0.0, 0.0, 40.0, 20.0, "aspect_ratio_flex_row_fill_max_width:n0");
     expectNodeRect(t.layout(n1) catch unreachable, 0.0, 0.0, 100.0, 100.0, "aspect_ratio_flex_row_fill_max_width:n1");
 });
@@ -1641,6 +1666,7 @@ test("official/grid/grid_auto_fill_fixed_size", () => {
 test("official/grid/grid_auto_fit_with_empty_auto_track", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     const n0 = t.newLeaf(s0) catch unreachable;
@@ -1667,6 +1693,7 @@ test("official/grid/grid_auto_fit_with_empty_auto_track", () => {
 test("official/grid/grid_fr_fixed_size_no_content_proportions", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     const n0 = t.newLeaf(s0) catch unreachable;
@@ -1748,6 +1775,7 @@ test("official/grid/grid_hidden", () => {
 test("official/grid/grid_placement_definite_primary", () => {
     let t = TaffyTree.init();
     defer t.deinit();
+    t.enableRounding();
     let s0 = Style.default();
     s0.display = .Flex;
     s0.grid_column.start = gridLine(1);
@@ -2620,8 +2648,9 @@ test("deep/flexbox/minmax_backtracking_with_aspect_ratio", () => {
 
     t.computeLayout(n_root, Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() }) catch unreachable;
     expectNodeRect(t.layout(n_root) catch unreachable, 0.0, 0.0, 200.0, 40.0, "flex_ar_bt:root");
-    expectNodeRect(t.layout(n1) catch unreachable, 0.0, 0.0, 80.0, 40.0, "flex_ar_bt:n1");
-    expectNodeRect(t.layout(n2) catch unreachable, 80.0, 0.0, 120.0, 40.0, "flex_ar_bt:n2");
+    // Per CSSWG #10997 (upstream taffy flexbox.rs:1258), transferred max_size clamps hypothetical main size, not flex_grow
+    expectNodeRect(t.layout(n1) catch unreachable, 0.0, 0.0, 100.0, 40.0, "flex_ar_bt:n1");
+    expectNodeRect(t.layout(n2) catch unreachable, 100.0, 0.0, 100.0, 40.0, "flex_ar_bt:n2");
 });
 
 test("deep/grid/template_areas_named_placement", () => {

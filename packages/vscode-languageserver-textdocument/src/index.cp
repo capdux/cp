@@ -59,8 +59,8 @@ pub fn computeLineOffsets(
     text: []const u8,
     is_at_line_start: bool,
     text_offset: usize,
-) -> !std.ArrayListUnmanaged(usize) {
-    let result: std.ArrayListUnmanaged(usize) = .{};
+) -> TextDocumentError!std.ArrayListUnmanaged(usize) {
+    let result: std.ArrayListUnmanaged(usize) = .empty;
     errdefer result.deinit(allocator);
     if (is_at_line_start) try result.append(allocator, text_offset);
     let i: usize = 0;
@@ -80,7 +80,7 @@ fn editLessThan(_: void, a: TextEdit, b: TextEdit) -> bool {
     return if (diff == 0) a.range.start.character < b.range.start.character else diff < 0;
 }
 
-pub fn mergeSortEdits(_: std.mem.Allocator, data: []TextEdit) -> !void {
+pub fn mergeSortEdits(_: std.mem.Allocator, data: []TextEdit) -> TextDocumentError!void {
     std.sort.insertion(TextEdit, data, {}, editLessThan);
 }
 
@@ -125,7 +125,7 @@ pub struct TextDocument {
     pub fn languageId() -> []const u8 { return _._languageId; }
     pub fn version() -> i64 { return _._version; }
 
-    pub fn getText(*_, range: Range?) -> ![]const u8 {
+    pub fn getText(*_, range: Range?) -> TextDocumentError![]const u8 {
         if (r := range) {
             const wf = getWellformedRange(r);
             return _._content[try _.offsetAt(wf.start) .. try _.offsetAt(wf.end)];
@@ -141,7 +141,7 @@ pub struct TextDocument {
         }
     }
 
-    pub fn getLineOffsets(*_) -> ![]usize {
+    pub fn getLineOffsets(*_) -> TextDocumentError![]usize {
         if (_._lineOffsets == null) _._lineOffsets = try computeLineOffsets(_.allocator, _._content, true, 0);
         return _._lineOffsets.?.items;
     }
@@ -182,7 +182,7 @@ pub struct TextDocument {
                         i += 1;
                     }
                 } else {
-                    let next_lo: std.ArrayListUnmanaged(usize) = .{};
+                    let next_lo: std.ArrayListUnmanaged(usize) = .empty;
                     errdefer next_lo.deinit(_.allocator);
                     const prefix_end = if (start_line + 1 <= lo.items.len) start_line + 1 else lo.items.len;
                     try next_lo.appendSlice(_.allocator, lo.items[0..prefix_end]);
@@ -232,7 +232,7 @@ pub struct TextDocument {
         return Position{ .line = @as(i64, @intCast(line)), .character = @as(i64, @intCast(adj - line_offsets[line])) };
     }
 
-    pub fn offsetAt(*_, position: Position) -> !usize {
+    pub fn offsetAt(*_, position: Position) -> TextDocumentError!usize {
         const line_offsets = try _.getLineOffsets();
         if (position.line < 0) return 0;
         const line_idx: usize = @as(usize, @intCast(position.line));
@@ -290,7 +290,7 @@ pub struct TextDocument {
         try mergeSortEdits(allocator, sorted);
 
         let last_off: usize = 0;
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
         for (e of sorted) {
             const start_off = try doc.offsetAt(e.range.start);

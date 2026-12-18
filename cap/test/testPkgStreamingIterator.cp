@@ -81,7 +81,7 @@ test("streaming-iterator: sources (convert, convertMut, empty, once, repeat, suc
     let rt = take(@TypeOf(r), i32, r, 3);
     expect(rt.next() == 7 && rt.next() == 7 && rt.next() == 7 && rt.next() == null).toBe(true);
 
-    let s = successors(i32, @TypeOf(succUpToThree), 1, succUpToThree);
+    let s = successors(i32, @TypeOf(&succUpToThree), 1, &succUpToThree);
     expect(s.next() == 1 && s.next() == 2 && s.next() == 3 && s.next() == null).toBe(true);
 });
 
@@ -116,25 +116,25 @@ test("streaming-iterator: adaptors (chain, filter, filterMap, map, skip, take, s
     const a: [2]i32 = [1, 2];
     const b: [2]i32 = [3, 4];
     let ch = chain(@TypeOf(convert(i32, &a)), @TypeOf(convert(i32, &b)), i32, convert(i32, &a), convert(i32, &b));
-    expect(ch.fold(i32, 0, @TypeOf(addI32), addI32) == 10).toBe(true);
+    expect(ch.fold(i32, 0, @TypeOf(&addI32), &addI32) == 10).toBe(true);
 
     const nums: [5]i32 = [1, 2, 3, 4, 5];
-    let flt = filter(@TypeOf(convert(i32, &nums)), i32, @TypeOf(isEven), convert(i32, &nums), isEven);
+    let flt = filter(@TypeOf(convert(i32, &nums)), i32, @TypeOf(&isEven), convert(i32, &nums), &isEven);
     expect(flt.next() == 2 && flt.next() == 4 && flt.next() == null).toBe(true);
 
-    let fm = filterMap(@TypeOf(convert(i32, &nums)), i32, @TypeOf(doubleIfEven), convert(i32, &nums), doubleIfEven);
+    let fm = filterMap(@TypeOf(convert(i32, &nums)), i32, @TypeOf(&doubleIfEven), convert(i32, &nums), &doubleIfEven);
     expect(fm.next() == 4 && fm.next() == 8 && fm.next() == null).toBe(true);
 
-    let mp = map(@TypeOf(convert(i32, &nums)), i32, @TypeOf(timesTen), convert(i32, &nums), timesTen);
+    let mp = map(@TypeOf(convert(i32, &nums)), i32, @TypeOf(&timesTen), convert(i32, &nums), &timesTen);
     expect(mp.next() == 10 && mp.nextBack() == 50).toBe(true);
 
     let sk = skip(@TypeOf(convert(i32, &nums)), i32, convert(i32, &nums), 3);
     expect(sk.next() == 4 && sk.next() == 5 && sk.next() == null).toBe(true);
 
-    let sw = skipWhile(@TypeOf(convert(i32, &nums)), i32, @TypeOf(ltThree), convert(i32, &nums), ltThree);
+    let sw = skipWhile(@TypeOf(convert(i32, &nums)), i32, @TypeOf(&ltThree), convert(i32, &nums), &ltThree);
     expect(sw.next() == 3 && sw.next() == 4).toBe(true);
 
-    let tw = takeWhile(@TypeOf(convert(i32, &nums)), i32, @TypeOf(ltThree), convert(i32, &nums), ltThree);
+    let tw = takeWhile(@TypeOf(convert(i32, &nums)), i32, @TypeOf(&ltThree), convert(i32, &nums), &ltThree);
     expect(tw.next() == 1 && tw.next() == 2 && tw.next() == null).toBe(true);
 
     let rv = rev(@TypeOf(convert(i32, &nums)), i32, convert(i32, &nums));
@@ -147,5 +147,5 @@ test("streaming-iterator: adaptors (chain, filter, filterMap, map, skip, take, s
     let ops_it = convert(i32, &nums);
     const Ops = StreamingOps(@TypeOf(ops_it), i32);
     expect(Ops.nth(&ops_it, 2) == 3).toBe(true);
-    expect(Ops.any(&ops_it, @TypeOf(isEven), isEven)).toBe(true);
+    expect(Ops.any(&ops_it, @TypeOf(&isEven), &isEven)).toBe(true);
 });

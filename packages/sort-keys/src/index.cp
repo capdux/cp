@@ -60,13 +60,13 @@ fn cloneValue(allocator: std.mem.Allocator, value: std.json.Value): SortKeysErro
             return std.json.Value{ .array = out };
         },
         .object => |obj| {
-            let out = std.json.ObjectMap.init(allocator);
-            errdefer out.deinit();
+            let out = std.json.ObjectMap.empty;
+            errdefer out.deinit(allocator);
             let it = obj.iterator();
             while (entry := it.next()) {
                 const k = try allocator.dupe(u8, entry.key_ptr.*);
                 const v = try cloneValue(allocator, entry.value_ptr.*);
-                try out.put(k, v);
+                try out.put(allocator, k, v);
             }
             return std.json.Value{ .object = out };
         },
@@ -165,8 +165,8 @@ fn sortObject(
     const sort_ctx = KeySortCtx{ cmp: options.compare };
     std.mem.sort(string, keys_to_sort.items, sort_ctx, KeySortCtx.lessThan);
 
-    let result = std.json.ObjectMap.init(allocator);
-    errdefer result.deinit();
+    let result = std.json.ObjectMap.empty;
+    errdefer result.deinit(allocator);
 
     const groups: [2][]const string = [ignored_keys.items, keys_to_sort.items];
     for (group of groups) {
@@ -184,7 +184,7 @@ fn sortObject(
             } else {
                 new_val = try cloneValue(allocator, value);
             }
-            try result.put(try allocator.dupe(u8, key), new_val);
+            try result.put(allocator, try allocator.dupe(u8, key), new_val);
         }
     }
     return std.json.Value{ .object = result };

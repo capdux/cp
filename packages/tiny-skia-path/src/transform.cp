@@ -210,12 +210,12 @@ pub struct Transform {
 
     /// Pre-concats `other` onto the current transform.
     pub fn preConcat(other: Transform): Transform {
-        return concat(_.*, other);
+        return concat(_, other);
     }
 
     /// Post-concats `other` onto the current transform.
     pub fn postConcat(other: Transform): Transform {
-        return concat(other, _.*);
+        return concat(other, _);
     }
 
     /// Transforms a single `Point` in-place.
@@ -266,9 +266,9 @@ pub struct Transform {
     /// Returns an inverted transform, or `null` if singular/non-finite.
     pub fn invert(): Transform? {
         if (_.isIdentity()) {
-            return _.*;
+            return _;
         }
-        return invertTransform(_.*);
+        return invertTransform(_);
     }
 }
 

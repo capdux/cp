@@ -54,7 +54,7 @@ pub struct GlyphName {
             .inlineLen = 0,
             .sourceVal = .synthesized,
         };
-        const written = std.fmt.bufPrint(&gn.inlineBuf, "gid{d}", .{gid.toU32()}) catch &gn.inlineBuf[0..0];
+        const written = std.fmt.bufPrint(&gn.inlineBuf, "gid{d}", .{gid.toU32()}) catch gn.inlineBuf[0..0];
         gn.inlineLen = written.len;
         return gn;
     }

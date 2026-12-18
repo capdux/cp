@@ -138,7 +138,7 @@ test("sse-stream: encode Sse, comment, and SseBody keep-alive", () => {
     expect(body.hasKeepAlive());
 
     const p0 = try body.pollFrame(alloc, 500);
-    expect(p0 == PollFrame.Pending);
+    expect(p0 == .Pending);
 
     const p1 = try body.pollFrame(alloc, 1000);
     match (p1) {
@@ -163,6 +163,6 @@ test("sse-stream: encode Sse, comment, and SseBody keep-alive", () => {
 
     body.closeInput();
     const p3 = try body.pollFrame(alloc, 1300);
-    expect(p3 == PollFrame.EndOfStream);
+    expect(p3 == .EndOfStream);
     expect(body.isEndStream());
 });

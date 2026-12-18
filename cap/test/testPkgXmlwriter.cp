@@ -119,7 +119,7 @@ test("xmlwriter: writeAttributeRaw and state validation", () => {
 
     const Ctx = struct { data: []const u8 };
     const writer_fn = struct {
-        fn call(c: Ctx, a: std.mem.Allocator, buf: *std.ArrayList(u8)) !void {
+        static fn call(c: Ctx, a: std.mem.Allocator, buf: *std.ArrayList(u8)) !void {
             try buf.appendSlice(a, c.data);
         }
     }.call;

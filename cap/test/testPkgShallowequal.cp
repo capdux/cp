@@ -33,27 +33,27 @@ test("shallowequal: primitives and type mismatches", () => {
 
 test("shallowequal: shallow object comparison and custom compare", () => {
     const alloc = std.testing.allocator;
-    let objA = std.json.ObjectMap.init(alloc);
-    defer objA.deinit();
-    try objA.put("a", std.json.Value{ integer: 1 });
-    try objA.put("b", std.json.Value{ string: "Hello" });
+    let objA = std.json.ObjectMap.empty;
+    defer objA.deinit(alloc);
+    try objA.put(alloc, "a", std.json.Value{ integer: 1 });
+    try objA.put(alloc, "b", std.json.Value{ string: "Hello" });
 
-    let objB = std.json.ObjectMap.init(alloc);
-    defer objB.deinit();
-    try objB.put("a", std.json.Value{ integer: 1 });
-    try objB.put("b", std.json.Value{ string: "Hello" });
+    let objB = std.json.ObjectMap.empty;
+    defer objB.deinit(alloc);
+    try objB.put(alloc, "a", std.json.Value{ integer: 1 });
+    try objB.put(alloc, "b", std.json.Value{ string: "Hello" });
 
     const valA = std.json.Value{ object: objA };
     const valB = std.json.Value{ object: objB };
     expect(shallowEqual(valA, valB, null, null)).toBe(true);
     expect(shallowEqual(valA, valB, alwaysFalseCompare, null)).toBe(false);
 
-    try objB.put("b", std.json.Value{ string: "hello" });
+    try objB.put(alloc, "b", std.json.Value{ string: "hello" });
     const valB2 = std.json.Value{ object: objB };
     expect(shallowEqual(valA, valB2, null, null)).toBe(false);
     expect(shallowEqual(valA, valB2, caseInsensitiveCompare, null)).toBe(true);
 
-    try objB.put("c", std.json.Value{ bool: true });
+    try objB.put(alloc, "c", std.json.Value{ bool: true });
     const valB3 = std.json.Value{ object: objB };
     expect(shallowEqual(valA, valB3, null, null)).toBe(false);
 });

@@ -10,10 +10,10 @@ pub fn osTmpdir(allocator: std.mem.Allocator): ![]u8 {
 }
 
 pub fn resolveRealpath(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
-    const path_z = try allocator.dupeZ(u8, path);
+    const path_z = try allocator.dupeSentinel(u8, path, 0);
     defer allocator.free(path_z);
     if (resolved := realpath(path_z.ptr, null)) {
-        defer free(@ptrCast(resolved));
+        defer unsafe { free(@ptrCast(resolved)); }
         return try allocator.dupe(u8, std.mem.span(resolved));
     }
     return try allocator.dupe(u8, path);

@@ -246,7 +246,7 @@ pub struct Ipv6Addr {
         let cur_len: usize = 0;
         for (i of 0..8) {
             if (_.segments[i] == 0) {
-                if (cur_len == 0) cur_start = i;
+                if (cur_len == 0) cur_start = @as(usize, @intCast(i));
                 cur_len += 1;
                 if (cur_len > best_len) {
                     best_start = cur_start;

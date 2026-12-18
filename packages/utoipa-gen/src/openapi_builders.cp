@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/openapi_builders.cp — Fluent OpenAPI 3.1 Builder APIs
 // Mirrors utoipa::openapi::* builders emitted by crates.io/utoipa-gen@6.0.1
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TextBuf, strEq } from "./text_buf.cp";
 import { SchemaTypeKind, schemaTypeKindName, KnownFormat, knownFormatName } from "./schema_type.cp";
 import { ValidationConstraints, SchemaExtension } from "./features_validation.cp";
@@ -31,8 +31,8 @@ pub struct OAuthFlowSpec {
     pub authorization_url: string;
     pub token_url: string;
     pub refresh_url: string;
-    pub scope_names: Vec<string>;
-    pub scope_descs: Vec<string>;
+    pub scope_names: CpVec<string>;
+    pub scope_descs: CpVec<string>;
 
     pub static fn authorizationCode(auth_url: string, token_url: string): OAuthFlowSpec {
         return OAuthFlowSpec {
@@ -40,8 +40,8 @@ pub struct OAuthFlowSpec {
             authorization_url: auth_url,
             token_url: token_url,
             refresh_url: "",
-            scope_names: Vec<string>.new(),
-            scope_descs: Vec<string>.new(),
+            scope_names: CpVec<string>.new(),
+            scope_descs: CpVec<string>.new(),
         };
     }
 
@@ -51,8 +51,8 @@ pub struct OAuthFlowSpec {
             authorization_url: "",
             token_url: token_url,
             refresh_url: "",
-            scope_names: Vec<string>.new(),
-            scope_descs: Vec<string>.new(),
+            scope_names: CpVec<string>.new(),
+            scope_descs: CpVec<string>.new(),
         };
     }
 
@@ -62,8 +62,8 @@ pub struct OAuthFlowSpec {
             authorization_url: auth_url,
             token_url: "",
             refresh_url: "",
-            scope_names: Vec<string>.new(),
-            scope_descs: Vec<string>.new(),
+            scope_names: CpVec<string>.new(),
+            scope_descs: CpVec<string>.new(),
         };
     }
 
@@ -73,8 +73,8 @@ pub struct OAuthFlowSpec {
             authorization_url: "",
             token_url: token_url,
             refresh_url: "",
-            scope_names: Vec<string>.new(),
-            scope_descs: Vec<string>.new(),
+            scope_names: CpVec<string>.new(),
+            scope_descs: CpVec<string>.new(),
         };
     }
 
@@ -133,12 +133,12 @@ pub struct ObjectSchemaBuilder {
     pub read_only: bool;
     pub write_only: bool;
     pub deprecated: bool;
-    pub prop_names: Vec<string>;
-    pub prop_schemas: Vec<string>;
-    pub required_fields: Vec<string>;
+    pub prop_names: CpVec<string>;
+    pub prop_schemas: CpVec<string>;
+    pub required_fields: CpVec<string>;
     pub validation: ValidationConstraints;
     pub xml: XmlAttr;
-    pub extensions: Vec<SchemaExtension>;
+    pub extensions: CpVec<SchemaExtension>;
 
     pub static fn new(): ObjectSchemaBuilder {
         return ObjectSchemaBuilder {
@@ -152,12 +152,12 @@ pub struct ObjectSchemaBuilder {
             read_only: false,
             write_only: false,
             deprecated: false,
-            prop_names: Vec<string>.new(),
-            prop_schemas: Vec<string>.new(),
-            required_fields: Vec<string>.new(),
+            prop_names: CpVec<string>.new(),
+            prop_schemas: CpVec<string>.new(),
+            required_fields: CpVec<string>.new(),
             validation: ValidationConstraints.empty(),
             xml: XmlAttr.empty(),
-            extensions: Vec<SchemaExtension>.new(),
+            extensions: CpVec<SchemaExtension>.new(),
         };
     }
 
@@ -321,7 +321,7 @@ pub struct CompositeSchemaBuilder {
     pub kind: CompositionKind;
     pub title: string;
     pub description: string;
-    pub items_json: Vec<string>;
+    pub items_json: CpVec<string>;
     pub discriminator: DiscriminatorSpec?;
 
     pub static fn oneOf(): CompositeSchemaBuilder {
@@ -329,7 +329,7 @@ pub struct CompositeSchemaBuilder {
             kind: CompositionKind.OneOf,
             title: "",
             description: "",
-            items_json: Vec<string>.new(),
+            items_json: CpVec<string>.new(),
             discriminator: null,
         };
     }
@@ -339,7 +339,7 @@ pub struct CompositeSchemaBuilder {
             kind: CompositionKind.AllOf,
             title: "",
             description: "",
-            items_json: Vec<string>.new(),
+            items_json: CpVec<string>.new(),
             discriminator: null,
         };
     }
@@ -349,7 +349,7 @@ pub struct CompositeSchemaBuilder {
             kind: CompositionKind.AnyOf,
             title: "",
             description: "",
-            items_json: Vec<string>.new(),
+            items_json: CpVec<string>.new(),
             discriminator: null,
         };
     }
@@ -421,7 +421,7 @@ pub struct OpenApiBuilder {
     pub fn securityScheme(*_, ss: SecuritySchemeSpec) { _.doc.addSecurityScheme(ss); }
     pub fn security(*_, sec: SecurityRequirementSpec) { _.doc.addGlobalSecurity(sec); }
 
-    pub fn buildJson(out: *TextBuf, diags: *DiagnosticBag): Vec<string> {
+    pub fn buildJson(out: *TextBuf, diags: *DiagnosticBag): CpVec<string> {
         return _.doc.emitJson(out, diags);
     }
 }

@@ -1,7 +1,7 @@
 // typetag/src/de.cp — Polymorphic type registry, MapLookupVisitor, and FnApply.
 // Ported 1:1 from crates.io/typetag@0.2.23 (`src/private.rs`, `src/de.rs`).
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import { TypetagError, bytesEq, bytesCmp } from "./error.cp";
 import { ContentStore, ContentDeserializer, DeserResult } from "./content.cp";
 
@@ -32,21 +32,21 @@ pub struct RegistryEntry {
 
 pub struct Registry {
     trait_name: []const u8 = "";
-    entries: Vec<RegistryEntry> = Vec<RegistryEntry>.new();
-    names: Vec<[]const u8> = Vec<[]const u8>.new();
+    entries: CpVec<RegistryEntry> = CpVec<RegistryEntry>.new();
+    names: CpVec<[]const u8> = CpVec<[]const u8>.new();
 
     pub static fn new(trait_name: []const u8): Registry {
         return Registry{
             trait_name: trait_name,
-            entries: Vec<RegistryEntry>.new(),
-            names: Vec<[]const u8>.new(),
+            entries: CpVec<RegistryEntry>.new(),
+            names: CpVec<[]const u8>.new(),
         };
     }
 
     pub fn register(*_, tag_name: []const u8, deser_fn: DeserializeFn) {
         let i: usize = 0;
         while (i < _.entries.len) {
-            const entry = _.entries.get(i);
+            const entry = _.entries.get(i).?;
             if (bytesEq(entry.name, tag_name)) {
                 // Mirror typetag's BTreeMap<&'static str, Option<DeserializeFn>> behavior:
                 // inserting a duplicate tag sets the slot to None (ambiguous/non-unique).
@@ -75,10 +75,10 @@ pub struct Registry {
         }
         let i: usize = 1;
         while (i < n) {
-            const key = _.names.get(i);
+            const key = _.names.get(i).?;
             let j = i;
-            while (j > 0 && bytesCmp(_.names.get(j - 1), key) > 0) {
-                _.names.set(j, _.names.get(j - 1));
+            while (j > 0 && bytesCmp(_.names.get(j - 1).?, key) > 0) {
+                _.names.set(j, _.names.get(j - 1).?);
                 j -= 1;
             }
             _.names.set(j, key);
@@ -97,7 +97,7 @@ pub struct Registry {
     pub fn contains(tag_name: []const u8): bool {
         let i: usize = 0;
         while (i < _.entries.len) {
-            if (bytesEq(_.entries.get(i).name, tag_name)) {
+            if (bytesEq(_.entries.get(i).?.name, tag_name)) {
                 return true;
             }
             i += 1;
@@ -108,7 +108,7 @@ pub struct Registry {
     pub fn isDuplicate(tag_name: []const u8): bool {
         let i: usize = 0;
         while (i < _.entries.len) {
-            const e = _.entries.get(i);
+            const e = _.entries.get(i).?;
             if (bytesEq(e.name, tag_name)) {
                 return e.is_duplicate;
             }
@@ -120,7 +120,7 @@ pub struct Registry {
     pub fn getFn(tag_name: []const u8): DeserResult<DeserializeFn> {
         let i: usize = 0;
         while (i < _.entries.len) {
-            const e = _.entries.get(i);
+            const e = _.entries.get(i).?;
             if (bytesEq(e.name, tag_name)) {
                 if (e.is_duplicate) {
                     return DeserResult<DeserializeFn>.fail(TypetagError.duplicateTag(tag_name, _.trait_name));
@@ -158,7 +158,7 @@ pub struct MapLookupVisitor {
         return DeserResult<DeserializeFn>.fail(TypetagError.unknownVariant(key, _.expected));
     }
 
-    pub fn deserialize(registry: Registry, store: ContentStore, key_id: usize): DeserResult<DeserializeFn> {
+    pub fn deserialize(registry: Registry, store: *const ContentStore, key_id: usize): DeserResult<DeserializeFn> {
         const str_res = ContentDeserializer.new(key_id).deserializeStr(store);
         if (!str_res.ok) {
             return DeserResult<DeserializeFn>.fail(str_res.err);

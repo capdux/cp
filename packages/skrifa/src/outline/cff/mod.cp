@@ -180,9 +180,9 @@ pub struct CffOutlines {
         const csBytes = _.cffRef.charstringData(gid) catch return DrawError.GlyphNotFound;
         const coords = location.effectiveCoords();
 
-        let blend = BlendState.empty();
+        let blend = BlendState.none();
         if (_.isCff2Val and coords.len > 0) {
-            blend = _.cffRef.blendState(coords, sf.subfont.privateDict.vsIndex) catch BlendState.empty();
+            blend = _.cffRef.blendState(coords, sf.subfont.privateDict.variationStoreIndex) catch BlendState.none();
         }
 
         const eval = CharStringEvaluator.new(

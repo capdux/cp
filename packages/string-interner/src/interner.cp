@@ -305,7 +305,7 @@ pub fn StringInterner(comptime B: type): type {
             return _.count == other.count and _.backend.eql(&other.backend);
         }
 
-        fn allocEmptySlots(alloc: std.mem.Allocator, cap: usize) -> InternerError![]Slot {
+        static fn allocEmptySlots(alloc: std.mem.Allocator, cap: usize) -> InternerError![]Slot {
             let buf = alloc.alloc(Slot, cap) catch return InternerError.OutOfMemory;
             for (i of 0..cap) {
                 buf[i] = Slot {

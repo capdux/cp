@@ -1,7 +1,7 @@
 // packages/utoipa-gen/src/serde_attrs.cp — Serde rename_all, enum tagging, and field attribute parser
 // Ported 1:1 from crates.io/utoipa-gen@6.0.1 (src/component/serde.rs)
 
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 import {
     TextBuf,
     trimAscii,

@@ -448,7 +448,7 @@ pub struct RelativePattern {
     }
 }
 
-pub union GlobPattern {
+pub union(enum) GlobPattern {
     pattern: []const u8,
     relative: RelativePattern,
 

@@ -115,7 +115,7 @@ pub fn BucketBackend(comptime S: type): type {
 
         /// Iterator yielding `(symbol, string)` pairs in insertion order.
         pub const Iter = struct {
-            backend: *const Self,
+            backend: Self,
             index: usize,
 
             pub fn next(*_): Entry? {

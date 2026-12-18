@@ -2,19 +2,19 @@
 // 1:1 port of `sys-locale/src/unix.rs`.
 
 const std = @import("std");
-import { Vec } from "cap:collections";
+import { CpVec } from "cap:col";
 
 pub const LANGUAGE: [:0]const u8 = "LANGUAGE";
 pub const LC_ALL: [:0]const u8 = "LC_ALL";
 pub const LC_MESSAGES: [:0]const u8 = "LC_MESSAGES";
 pub const LANG: [:0]const u8 = "LANG";
 
-/// Owned UTF-8 locale string backed by `Vec<u8>`.
+/// Owned UTF-8 locale string backed by `CpVec<u8>`.
 pub struct LocaleString {
-    pub bytes: Vec<u8> = Vec.new();
+    pub bytes: CpVec<u8> = CpVec<u8>.new();
 
     pub static fn fromSlice(s: []const u8): LocaleString {
-        let v: Vec<u8> = Vec.new();
+        let v: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..s.len) v.push(s[i]);
         return LocaleString { bytes: v };
     }
@@ -46,11 +46,11 @@ pub struct LocaleString {
 
 /// Ordered, deduplicated list of BCP 47 locale strings with iterator cursor.
 pub struct LocaleList {
-    pub items: Vec<LocaleString> = Vec.new();
+    pub items: CpVec<LocaleString> = CpVec<LocaleString>.new();
     pub cursor: usize = 0;
 
     pub static fn new(): LocaleList {
-        return LocaleList { items: Vec.new(), cursor: 0 };
+        return LocaleList { items: CpVec<LocaleString>.new(), cursor: 0 };
     }
 
     pub fn containsSlice(s: []const u8): bool {
@@ -127,7 +127,7 @@ fn readEnvVar(key: [:0]const u8): ([]const u8)? {
 /// Converts a POSIX locale string to a BCP 47 locale string.
 /// Strips encoding (`.UTF-8`) and modifiers (`@euro`), replacing `_` with `-`.
 pub fn posixToBcp47(locale: []const u8): LocaleString {
-    let out: Vec<u8> = Vec.new();
+    let out: CpVec<u8> = CpVec<u8>.new();
     for (i of 0..locale.len) {
         const c = locale[i];
         if (c == '.' || c == '@') break;

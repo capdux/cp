@@ -32,7 +32,7 @@ pub enum TextDocumentEventKind {
 
 pub struct TextDocumentChangeEvent {
     uri: DocumentUri;
-    version: i32;
+    version: i64;
     kind: TextDocumentEventKind;
     reason: u8? = null;
 }

@@ -11,7 +11,7 @@ pub const MAX_PREALLOC: usize = 4096;
 pub const MAX_ALLOC_CAPACITY: usize = @as(usize, @intCast(std.math.maxInt(i64)));
 
 /// Errors that are thrown by this crate.
-pub union TlsError {
+pub union(enum) TlsError {
     /// An error occurred during encoding.
     EncodingError: []const u8,
     /// The length of a vector is invalid.
@@ -90,43 +90,43 @@ pub fn formatTlsError(err: TlsError): []const u8 {
 }
 
 /// Result holding a `usize` or a `TlsError`.
-pub union UsizeResult {
+pub union(enum) UsizeResult {
     ok: usize,
     err: TlsError,
 }
 
 /// Result holding a `u8` or a `TlsError`.
-pub union U8Result {
+pub union(enum) U8Result {
     ok: u8,
     err: TlsError,
 }
 
 /// Result holding a `u16` or a `TlsError`.
-pub union U16Result {
+pub union(enum) U16Result {
     ok: u16,
     err: TlsError,
 }
 
 /// Result holding a `u32` or a `TlsError`.
-pub union U32Result {
+pub union(enum) U32Result {
     ok: u32,
     err: TlsError,
 }
 
 /// Result holding a `u64` or a `TlsError`.
-pub union U64Result {
+pub union(enum) U64Result {
     ok: u64,
     err: TlsError,
 }
 
 /// Result holding a `U24` or a `TlsError`.
-pub union U24Result {
+pub union(enum) U24Result {
     ok: U24,
     err: TlsError,
 }
 
 /// Result holding an owned byte buffer `std.ArrayList(u8)` or a `TlsError`.
-pub union BytesResult {
+pub union(enum) BytesResult {
     ok: std.ArrayList(u8),
     err: TlsError,
 }
