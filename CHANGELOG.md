@@ -138,3 +138,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 116a — 30 包收官全栈压测与中英文内存基准报告)
 - `cap/test/testCapAgentPlatform30PkgCapstoneE2E.cp`、`doc/AGENT_PLATFORM_BENCHMARK.md`、`doc/AGENT_PLATFORM_BENCHMARK_zh.md`：新增 10 包跨层统一业务流 + 50 租户 × 10 魔数 Zstd 冷归档休眠实测基准 + 全链路零信任安全回归收官套件（**3/3 PASS**，`2,411ms`，单一 `DebugAllocator` **0 bytes leaked**）与中英文真机实测基准报告：10 包完整业务流耗时 **7.22 ms**，50 租户 × 10 种冷帧实测压降 **73.31%**（`266,097 B -> 71,032 B`，**3.74×**；8 个集群引擎综合 **10.37×**），单租户平均冷态仅 **1,420 B (1.39 KiB)**，1 GB 内存外推承载 **756,156 个休眠租户**（16 GB 外推 **1,209 万+**）。
+
+### 新增 (Added — 2026-12-18 Batch 117a — 多租户 Agent 平台顶层统一门面 SDK `@cap/agent-sdk`)
+- `packages/@cap/agent-sdk/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentSdk.cp`（已注册至 `packages/registry.json` 并同步刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,065 B / -88.6%]）：新增单次导入开箱即用的顶层统一门面 SDK `@cap/agent-sdk`（2,309 行纯 CP 零 FFI + 560 行测试），一键编排 8 大核心引擎，提供 `provisionTenant`、9 步零信任透明流水线 `executeAgentTurn`、双态 `"SDK1"` Zstd 休眠冷恢复 `hibernateTenant`/`restoreTenant` 及 `renderPlatformHealthMarkdown` 面板，**4/4 PASS**（1,546ms，单一 `DebugAllocator` **0 bytes leaked**）。

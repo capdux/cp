@@ -46223,5 +46223,12 @@
     "path": "packages/@cap/agent-artifact-vault",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-sdk": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent Platform unified facade SDK & starter kit orchestrating channel routing, PII/injection guardrails, tenant quotas, micro-USD double-entry billing, anti-429 rate shielding, Singleflight tool caching, tamper-evident SHA-256 audit trails, and unified SDK1 Zstd tenant hibernation/restore",
+    "path": "packages/@cap/agent-sdk",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

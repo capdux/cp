@@ -161,3 +161,8 @@
 
 - **思路**：用单一 `DebugAllocator` 对 10 大核心引擎（Channel/Guardrail/Quota/Billing/RateShield/ToolCache/ApprovalGate/ArtifactVault/AuditTrail/MemorySync）执行跨层全链路实测与 50 租户 × 10 魔数 Zstd 冷休眠实测，沉淀 100% 真实数据的中英文基准报告（`doc/AGENT_PLATFORM_BENCHMARK{,_zh}.md`），用硬指标验证单机百万级休眠多租户容量。
 - **验证**：`cap test -m cap/test/testCapAgentPlatform30PkgCapstoneE2E.cp` **3/3 PASS**（`2,411ms`，**0 bytes leaked**；单租户冷态 **1,420 B**，1 GB 外推 **756,156 休眠租户**），已提交推送。
+
+## 2026-12-18 (Batch 117a) — `@cap/agent-sdk` 多租户 Agent 平台顶层统一门面 SDK 交付
+
+- **思路**：为降低 Capdux / CapClaw / CapCode 与第三方 CP 开发者接入 30 个底层引擎的复杂度，交付单次导入开箱即用的顶层统一门面 `@cap/agent-sdk`（2,309 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），一键串联 8 大核心引擎与 `"SDK1"` Zstd 双态休眠冷恢复包，同步刷新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`（57,065 B / -88.6%）。
+- **验证**：`cap test -m cap/test/testCapAgentSdk.cp` **4/4 PASS**（`1,546ms`，单一 `DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
