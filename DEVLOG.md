@@ -241,3 +241,8 @@
 
 - **思路**：补齐 Capdux/CapClaw/CapCode 异构多模型（OpenAI/Anthropic/DeepSeek/Gemini/Local）成本与合规调度层，交付 `@cap/agent-model-router`（2,487 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 4 大路由策略、能力位掩码与 `EU`/`Local` 零越界数据驻留防线、EMA 延迟反馈与 `CircuitOpen` 有序级联降级链，以及 RFC 8878 Zstd `"MRT1"` 归档（实测 6.06× / 节省 83.52%）。
 - **验证**：`cap test -m cap/test/testCapAgentModelRouter.cp` **5/5 PASS**（980ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,458 B / -89.0%），已提交推送。
+
+## 2026-12-18 (Batch 132a) — 合规大模型路由 7 包全栈 E2E (`testCapAgentModelRouterE2E.cp`) 与 37 包 CI 门禁升级
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证灰度选策略 + `EU` GDPR 合规降级链 + 精确微美元结算与 OTLP 导出、主 EU 模型熔断无缝切次选与全熔断 fail-closed `NoQualifiedModel` 零越界审计、以及 `"MRT1"`/`"RSH1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 37 包 / 32 套 E2E / 139,482 行。
+- **验证**：`cap test -m cap/test/testCapAgentModelRouterE2E.cp` **3/3 PASS**（1,474ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
