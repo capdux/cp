@@ -126,3 +126,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 114a — 第 30 个纯 CP 零 FFI 多租户 Agent 平台套件，突破 10 万行里程碑)
 - `packages/@cap/agent-artifact-vault/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentArtifactVault.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 零 `unsafe` 多租户内容寻址制品库、分片流式存取与预签名下载引擎 `@cap/agent-artifact-vault`（2,594 行生产源码 + 688 行单元测试：SHA-256 CAS 内容寻址去重与自动 Zstd 压缩、多租户硬配额与 `immutable` WORM 保护、TTL 过期清扫与零引用 Blob 精确 GC、乱序安全 Multipart 分片上传与 `readRange` 字节范围读取、HMAC-SHA256 预签名限时令牌与 `secureZero` 密钥轮换、RFC 8878 Zstd `"AVT1"` 冷归档端到端压缩至逻辑载荷 **~3.3%** [`~18.3 KiB -> 602 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 115a — 30 包 / 22 套 E2E / 103,359 行里程碑收官)
+- `cap/test/testCapAgentArtifactPipelineE2E.cp`（1,073 行）：新增 7 包串联制品流水线全栈 E2E 验收测试（串联 `@cap/agent-artifact-vault` + `@cap/code-workspace` + `@cap/agent-channel-router` + `@cap/agent-secrets-broker` + `@cap/agent-billing-ledger` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,080ms PASS，涵盖 Multipart 分片上传 + CAS 去重 + `SecretsBroker` 签名下载 + IM 推送 + `readRange` + 计费结算、硬配额/WORM/密钥轮换旧令牌失效/GC/审计链，以及 `"AVT1"`/`"CWK1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 115a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-artifact-vault` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（57,049 B / 276 行，-88.5%，`@cap=2242`），同步升级中英文架构总览至 **30 个纯 CP 零 FFI 套件 / 22 套全栈 E2E（总计 103,359 行）**。
