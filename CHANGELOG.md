@@ -522,3 +522,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 65b — A–Z 1,403 深度矩阵收官大满贯)
 - `lib/paths/security.cp`、`lib/ini/properties.cp`、`lib/gfx/quat.cp`、`lib/math/{quadrature,pso,qr}.cp`、`lib/pkg/editor.cp`、`lib/sys/procstat.cp`、`lib/ws/permessageDeflate.cp`、`lib/binfmt/wasmCodec.cp`、`lib/db/{roaring,sstable}.cp`、`lib/net/{quic,sip}.cp`、`lib/ml/nmf.cp`、`lib/time/ptp.cp` 与 14 个 `test_{nfs,ssdp,nmf,pso,qr,ptp,quadrature,sstable,psf,properties_parse,pathfinding,paths,pkg_workspace_pkg_cache,quant}_production_deep.cp`：修复 `paths/security.cp` 越界拒绝分支真实 Double-Free Segfault、`properties.cp` `'\f'` 换页符解析 bug、`quat.cp` 极小夹角数值相消 bug、`quadrature.cp` 弱奇异性收敛 bug、`pkg/editor.cp` 游标更新 bug 等 16 个标准库文件与 14 个测试对齐，**N–W 全段深度矩阵 555/555 终极真机验收 100% PASS**（首跑 533/555 = 96.0%，7m30s），正式达成全仓库 **1,403/1,403 深度生产矩阵 A–Z 全绿大满贯**。
+
+### 新增 (Added — 2026-12-18 Batch 73a)
+- `packages/@cap/agent-audit-trail/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentAuditTrail.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 企业级多租户不可篡改 SHA-256 哈希链审计日志与自动凭证脱敏包 `@cap/agent-audit-trail`（1,680 行：按租户独立 SHA-256 哈希链与全链篡改检测、自动 `sk-`/`Bearer`/`ghp_`/`AKIA` 凭证脱敏管线、多维过滤查询与 NDJSON 导出、RFC 8878 Zstd `"AUD1"` 100 事件归档实测 **4.65x** 压缩比、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

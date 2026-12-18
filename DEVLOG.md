@@ -548,3 +548,8 @@
 
 - **思路**：对 `cap/test/test_[nopqrstuvw]*_production_deep.cp` 全部 555 个套件执行真机终极复验，首跑即达 **533/555 PASS（96.04%）**；精准修复最后 22 个失败涉及的 16 个标准库（含 `lib/paths/security.cp` Double-Free、`lib/ini/properties.cp` `'\f'` 换页符、`lib/gfx/quat.cp` 数值精度、`lib/math/quadrature.cp` 弱奇异收敛、`lib/pkg/editor.cp` 游标解引用等）与 14 个测试套件，零断言弱化。
 - **验证**：555 个深度套件联合真机跑测 **555/555 PASS**（450.1s，Exit Code 0），正式收官全仓库 1,403 个深度生产测试矩阵 A–Z 100% 全绿大满贯，已提交推送。
+
+## 2026-12-18 (Batch 73a) — `@cap/agent-audit-trail` 不可篡改 SHA-256 审计链与自动脱敏包交付
+
+- **思路**：补齐多租户 Agent 平台企业级合规防线，交付 `@cap/agent-audit-trail`（1,680 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），集成按租户独立 SHA-256 哈希链与 `TamperDetected` 验签、自动脱敏 `sk-`/`Bearer`/`ghp_`/`AKIA` 凭证防止二次泄露、多维查询与 NDJSON 导出，以及基于 `cap:pack` Zstd 的 `"AUD1"` 归档跨实例验签恢复（100 事件实测 **4.65x**，节省 78.5%）。
+- **验证**：`cap test -m cap/test/testCapAgentAuditTrail.cp` **5/5 PASS**（1,055ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
