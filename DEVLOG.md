@@ -76,3 +76,8 @@
 
 - **思路**：补齐 Capdux/CapClaw/CapCode 商业化多租户 SaaS 计费财务底座，交付 `@cap/agent-billing-ledger`（3,499 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），全程以 64 位整数微美元与 `i128` 中间精度消除浮点舍入误差，实现 `PricingCatalog`（含 Prompt Cache 90% 折扣与 reasoning tokens）、`BillingLedgerHub`（幂等充值、预授权冻结防并发超卖、调用后退差/补扣结算、退款、透支与低余额预警、FNV-1a64 防篡改链）、Markdown/JSON 发票导出，以及 RFC 8878 Zstd `"BLG1"` 归档（实测 6.02x）。
 - **验证**：`cap test -m cap/test/testCapAgentBillingLedger.cp` **5/5 PASS**（1,131ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 103a) — 商业化 SaaS 计费 7 包全栈 E2E (`testCapAgentCommercialBillingE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-billing-ledger` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 Prefix-Cache 90% 折扣计费结算与发票生成、低余额/透支预警驱动抗 SSRF HMAC Webhook 与财务审计链、以及 `"BLG1"`/`"QTA1"`/`"RSH1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级中英文全景架构文档至 24 包 / 16 套 E2E（71,957 行）。
+- **验证**：`cap test -m cap/test/testCapAgentCommercialBillingE2E.cp` **3/3 PASS**（1,375ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,895 B（-88.0%），已提交推送。
