@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-memory-sync",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI cross-platform (Linux/macOS/Windows) multi-tenant Hot/Warm/Cold tiered agent memory compressor and archive manager powered by RFC 8878 Zstd (AMS1) for ultra-low-RAM Capdux hosting",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -139,9 +139,12 @@ pub struct Codegen {
     pub ref_classes: HashSet<String>,
     pub value_classes: HashSet<String>,
     pub fn_sigs: HashMap<String, Function>,
+    pub fn_sigs_all: HashMap<String, Vec<Function>>,
     pub class_defs: HashMap<String, Class>,
+    pub ambiguous_class_names: HashSet<String>,
     pub trait_defs: HashMap<String, TraitDecl>,
     pub enum_defs: HashMap<String, EnumDecl>,
+    pub enum_def_variants_all: HashMap<String, Vec<Vec<String>>>,
     pub error_sets: HashMap<String, Vec<Ident>>,
     pub open_error_sets: HashSet<String>,
     pub std_aliases: HashSet<String>,
@@ -262,9 +265,12 @@ impl Codegen {
             ref_classes: HashSet::new(),
             value_classes: HashSet::new(),
             fn_sigs: HashMap::new(),
+            fn_sigs_all: HashMap::new(),
             class_defs: HashMap::new(),
+            ambiguous_class_names: HashSet::new(),
             trait_defs: HashMap::new(),
             enum_defs: HashMap::new(),
+            enum_def_variants_all: HashMap::new(),
             error_sets: HashMap::new(),
             open_error_sets: HashSet::new(),
             std_aliases: HashSet::new(),
@@ -752,6 +758,10 @@ impl Codegen {
                 self.modular_imported_symbols.remove(&f.ident.sym);
                 self.globals.insert(f.ident.sym.clone());
                 self.fn_sigs.insert(f.ident.sym.clone(), f.clone());
+                self.fn_sigs_all
+                    .entry(f.ident.sym.clone())
+                    .or_default()
+                    .push(f.clone());
                 if f.ident.sym == "main" {
                     for m in &f.meta {
                         if m.name.sym == "parallel" {
@@ -819,6 +829,9 @@ impl Codegen {
                 }
             }
             if let ModuleItem::Decl(Decl::Class(c)) = item {
+                if self.class_defs.contains_key(&c.ident.sym) {
+                    self.ambiguous_class_names.insert(c.ident.sym.clone());
+                }
                 self.modular_imported_symbols.remove(&c.ident.sym);
                 self.globals.insert(c.ident.sym.clone());
                 if (c.is_ref || c.meta.iter().any(|m| m.name.sym == "ref"))
@@ -873,6 +886,11 @@ impl Codegen {
                 self.modular_imported_symbols.remove(&e.ident.sym);
                 self.globals.insert(e.ident.sym.clone());
                 self.enum_defs.insert(e.ident.sym.clone(), e.clone());
+                let vnames: Vec<String> = e.variants.iter().map(|v| v.ident.sym.clone()).collect();
+                self.enum_def_variants_all
+                    .entry(e.ident.sym.clone())
+                    .or_default()
+                    .push(vnames);
             }
             if let ModuleItem::Decl(Decl::ErrorSet(es)) = item {
                 self.modular_imported_symbols.remove(&es.ident.sym);

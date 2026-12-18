@@ -197,6 +197,23 @@ impl Codegen {
                         )
                     }
                     Some(Type::Optional(_)) => {
+                        let is_ambiguous_class_call = if !self.ambiguous_class_names.is_empty() {
+                            if let Expr::Call(c) = &**inner {
+                                if let Expr::Member(m) = &*c.callee {
+                                    if let Expr::Ident(id) = &*m.obj {
+                                        self.ambiguous_class_names.contains(&id.sym)
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    false
+                                }
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        };
                         let null_ret = match &self.current_fn_ret_ty {
                             Some(Type::ResultType {
                                 ok: fn_ok,
@@ -208,9 +225,19 @@ impl Codegen {
                                     "return .{ .ok = null };"
                                 }
                             }
+                            Some(Type::ErrorUnion(fn_ok)) if matches!(&**fn_ok, Type::Optional(_)) => {
+                                "return null;"
+                            }
                             Some(Type::Optional(_)) => "return null;",
+                            Some(Type::ResultType { .. } | Type::ErrorUnion(_))
+                                if is_ambiguous_class_call =>
+                            {
+                                return format!("try {}", exp);
+                            }
                             _ => panic!(
-                                "CP Compile Error: Operator '?' cannot bubble 'null' from '?T' inside a function that does not return an optional '?U' type"
+                                "CP Compile Error: Operator '?' cannot bubble 'null' from '?T' inside a function that does not return an optional '?U' type (in fn '{}', expr '{}')",
+                                self.current_zig_fn_name,
+                                exp
                             ),
                         };
                         format!(

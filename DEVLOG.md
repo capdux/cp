@@ -518,3 +518,13 @@
 
 - **思路**：对 `cap/test/test_[efghijklm]*_production_deep.cp` 全部 385 个套件执行真机终极复验，首跑即达 **376/385 PASS（97.66%）**；精准修复最后 9 个失败涉及的 6 个标准库（`lib/ml/pii.cp` 边界误判、`lib/ml/policy.cp`、`lib/http/h2/frameTypes.cp`、`lib/web/http3.cp`、`lib/ds/merkle.cp`、`lib/sqlite.cp`）与 7 个测试套件，零断言弱化。
 - **验证**：385 个深度套件联合真机跑测 **385/385 PASS**（293.6s，Exit Code 0），已提交推送。
+
+## 2026-12-18 (Batch 68a) — `@cap/agent-memory-sync` 跨平台 Hot/Warm/Cold Zstd 分层内存池交付
+
+- **思路**：直击 Capdux 单机上万租户常驻内存瓶颈，交付 `@cap/agent-memory-sync`（1,907 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），以应用层 `cap:pack` RFC 8878 Zstd 实现跨 Linux/macOS/Windows 通用的 Hot/Warm/Cold 三态分层内存池、优先级 LRU 水位线驱逐与 `"AMS1"` 双校验冷归档帧。
+- **验证**：`cap test -m cap/test/testCapAgentMemorySync.cp` **5/5 PASS**（2,454ms，`DebugAllocator` **0 bytes leaked**）；1,000 租户会话压测常驻堆内存由 `2.61 MiB` 压至 `470.25 KiB`（**82.43% 内存节省率**，综合压缩比 **5.75x**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 69a / Hotfix CapClaw P0) — 根治合并模式下跨模块同名枚举/函数/类冲突（2 条 CapClaw 工单结单）
+
+- **思路**：针对 `task-capclaw-20261218-cpc-switch-exhaustiveness`（`cap:http` `SameSite` / `cap:sys` `SystemErrno` 误报 `Non-exhaustive switch`）与 `task-capclaw-20261218-cpc-err-import`（`outboundDelivery.cp` 与 `rateLimiter.cp` 同名私有函数 `dupeOwned` 导致 `RateLimitError -> DeliveryError` 误报），在 `Codegen` 新增 `enum_def_variants_all`、`fn_sigs_all` 与 `ambiguous_class_names`（并同步克隆至 3 处子 `Codegen`），使 `check_switch_exhaustiveness` 支持多候选枚举定义、`infer_cp_type` 按外层函数返回错误类型消歧同名函数签名、`error_flow.rs` 补齐 `ErrorUnion(Optional)` `?` 冒泡与同名类消歧。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`repro_cpc_systemerrno.cp` 与 `repro_cpc_err_import.cp` 双双零报错通过，两条工单已 `resolve` 结单。

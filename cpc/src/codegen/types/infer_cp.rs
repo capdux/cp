@@ -290,7 +290,100 @@ impl Codegen {
                     if self.enum_defs.contains_key(&fid.sym) && c.args.len() == 1 {
                         return Some(Type::Ref(fid.clone()));
                     }
-                    if let Some(sig) = self.fn_sigs.get(&fid.sym) {
+                    let resolved_sig = if let Some(sigs) = self.fn_sigs_all.get(&fid.sym) {
+                        if sigs.len() > 1 {
+                            let expected_err = self
+                                .try_catch_target
+                                .as_ref()
+                                .map(|(_, _, _, te)| te.clone())
+                                .or_else(|| match &self.current_fn_ret_ty {
+                                    Some(Type::ResultType { err, .. }) => Some(err.clone()),
+                                    _ => None,
+                                });
+                            if let Some(exp_err) = expected_err {
+                                let exp_name = self.map_error_type(&exp_err);
+                                sigs.iter()
+                                    .find(|s| {
+                                        s.params.len() == c.args.len()
+                                            && matches!(
+                                                &s.return_type,
+                                                Some(Type::ResultType { err, .. })
+                                                    if self.map_error_type(err) == exp_name
+                                            )
+                                    })
+                                    .or_else(|| {
+                                        sigs.iter().find(|s| {
+                                            matches!(
+                                                &s.return_type,
+                                                Some(Type::ResultType { err, .. })
+                                                    if self.map_error_type(err) == exp_name
+                                            )
+                                        })
+                                    })
+                                    .or_else(|| {
+                                        sigs.iter().find(|s| {
+                                            s.params.len() == c.args.len()
+                                                && matches!(
+                                                    &s.return_type,
+                                                    Some(
+                                                        Type::ErrorUnion(_)
+                                                            | Type::ResultType { .. }
+                                                    )
+                                                )
+                                        })
+                                    })
+                                    .or_else(|| {
+                                        sigs.iter().find(|s| {
+                                            matches!(
+                                                &s.return_type,
+                                                Some(Type::ErrorUnion(_) | Type::ResultType { .. })
+                                            )
+                                        })
+                                    })
+                                    .or_else(|| self.fn_sigs.get(&fid.sym))
+                            } else if matches!(&self.current_fn_ret_ty, Some(Type::ErrorUnion(_))) {
+                                sigs.iter()
+                                    .find(|s| {
+                                        s.params.len() == c.args.len()
+                                            && matches!(
+                                                &s.return_type,
+                                                Some(Type::ErrorUnion(_) | Type::ResultType { .. })
+                                            )
+                                    })
+                                    .or_else(|| {
+                                        sigs.iter().find(|s| {
+                                            matches!(
+                                                &s.return_type,
+                                                Some(Type::ErrorUnion(_) | Type::ResultType { .. })
+                                            )
+                                        })
+                                    })
+                                    .or_else(|| {
+                                        sigs.iter().find(|s| s.params.len() == c.args.len())
+                                    })
+                                    .or_else(|| self.fn_sigs.get(&fid.sym))
+                            } else if matches!(&self.current_fn_ret_ty, Some(Type::Optional(_))) {
+                                sigs.iter()
+                                    .find(|s| {
+                                        s.params.len() == c.args.len()
+                                            && matches!(&s.return_type, Some(Type::Optional(_)))
+                                    })
+                                    .or_else(|| {
+                                        sigs.iter().find(|s| s.params.len() == c.args.len())
+                                    })
+                                    .or_else(|| self.fn_sigs.get(&fid.sym))
+                            } else {
+                                sigs.iter()
+                                    .find(|s| s.params.len() == c.args.len())
+                                    .or_else(|| self.fn_sigs.get(&fid.sym))
+                            }
+                        } else {
+                            self.fn_sigs.get(&fid.sym)
+                        }
+                    } else {
+                        self.fn_sigs.get(&fid.sym)
+                    };
+                    if let Some(sig) = resolved_sig {
                         if let Some(rt) = &sig.return_type {
                             if let Type::Ref(rid) = rt {
                                 for (idx, p) in sig.params.iter().enumerate() {

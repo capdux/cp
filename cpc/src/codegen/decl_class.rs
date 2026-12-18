@@ -120,9 +120,12 @@ impl Codegen {
         sub.ref_classes = self.ref_classes.clone();
         sub.value_classes = self.value_classes.clone();
         sub.fn_sigs = self.fn_sigs.clone();
+        sub.fn_sigs_all = self.fn_sigs_all.clone();
         sub.class_defs = self.class_defs.clone();
+        sub.ambiguous_class_names = self.ambiguous_class_names.clone();
         sub.trait_defs = self.trait_defs.clone();
         sub.enum_defs = self.enum_defs.clone();
+        sub.enum_def_variants_all = self.enum_def_variants_all.clone();
         sub.error_sets = self.error_sets.clone();
         sub.open_error_sets = self.open_error_sets.clone();
         sub.std_aliases = self.std_aliases.clone();

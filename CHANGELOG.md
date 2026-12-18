@@ -498,3 +498,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 64b)
 - `lib/ml/{pii,policy}.cp`、`lib/http/h2/frameTypes.cp`、`lib/web/http3.cp`、`lib/ds/merkle.cp`、`lib/sqlite.cp` 与 7 个 `test_{gre,guardrail,hjson,http2,http2_frame,http3,iscsi}_production_deep.cp`：修复 `pii.cp` IPv4 句末标点漏检与卡号后段误报电话号、`policy.cp`/`http3.cp` 值语义 `struct`、`frameTypes.cp` `static fn`、`merkle.cp`/`sqlite.cp` 全大写常量取址与 7 个测试对齐，**E–M 全段深度矩阵 385/385 终极真机验收 100% PASS**（首跑 376/385 = 97.7%，293.6s）。
+
+### 新增 (Added — 2026-12-18 Batch 68a)
+- `packages/@cap/agent-memory-sync/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentMemorySync.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 跨平台（Linux/macOS/Windows 通用）多租户热/温/冷三态内存压缩与归档同步池 `@cap/agent-memory-sync`（1,907 行：Hot 明文 / Warm `cap:pack` RFC 8878 Zstd 原地压缩驻留 / Cold `"AMS1"` 双校验归档帧、优先级 LRU 与水位线自动降级、1,000 多租户会话压测实测 `2,740,000B -> 481,537B` **82.43% 内存节省率** & **5.75x 综合压缩比**、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 69a / Hotfix CapClaw P0)
+- `cpc/src/codegen/{mod.rs,decl_class.rs,pattern.rs,expr/{control.rs,builtin.rs,error_flow.rs},types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：解决 `task-capclaw-20261218-cpc-switch-exhaustiveness` 与 `task-capclaw-20261218-cpc-err-import`——在合并模式（monolithic）下新增 `enum_def_variants_all`、`fn_sigs_all` 与 `ambiguous_class_names`，消除跨模块同名枚举（`SameSite`/`SystemErrno`）误报 `Non-exhaustive switch`、同名私有辅助函数（`dupeOwned` 等）误报 `Error type 'RateLimitError' cannot be automatically converted to 'DeliveryError'` 及同名类（`EntityTag`）`?` 传播误判，并补齐 `ErrorUnion(Optional)` `?` 冒泡支持。

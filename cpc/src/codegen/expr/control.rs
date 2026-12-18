@@ -616,14 +616,17 @@ impl Codegen {
                 lambda_gen.is_beam_mode = self.is_beam_mode;
                 lambda_gen.globals = self.globals.clone();
                 lambda_gen.class_defs = self.class_defs.clone();
+                lambda_gen.ambiguous_class_names = self.ambiguous_class_names.clone();
                 lambda_gen.ref_classes = self.ref_classes.clone();
                 lambda_gen.value_classes = self.value_classes.clone();
                 lambda_gen.enum_defs = self.enum_defs.clone();
+                lambda_gen.enum_def_variants_all = self.enum_def_variants_all.clone();
                 lambda_gen.error_sets = self.error_sets.clone();
                 lambda_gen.open_error_sets = self.open_error_sets.clone();
                 lambda_gen.std_aliases = self.std_aliases.clone();
                 lambda_gen.testing_aliases = self.testing_aliases.clone();
                 lambda_gen.fn_sigs = self.fn_sigs.clone();
+                lambda_gen.fn_sigs_all = self.fn_sigs_all.clone();
                 lambda_gen.trait_defs = self.trait_defs.clone();
                 lambda_gen.var_cp_types = self.var_cp_types.clone();
                 lambda_gen.global_var_types = self.global_var_types.clone();

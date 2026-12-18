@@ -310,42 +310,66 @@ impl Codegen {
                     }
                 }
                 Type::Ref(ename) => {
-                    let mut req_variants = Vec::new();
-                    if let Some(en) = self.enum_defs.get(&ename.sym) {
-                        for v in &en.variants {
-                            req_variants.push(v.ident.sym.clone());
-                        }
-                    } else if let Some(es) = self.error_sets.get(&ename.sym) {
-                        for v in es {
-                            req_variants.push(v.sym.clone());
+                    let mut candidate_sets: Vec<Vec<String>> = Vec::new();
+                    if let Some(all_defs) = self.enum_def_variants_all.get(&ename.sym) {
+                        for vlist in all_defs {
+                            if !vlist.is_empty() {
+                                candidate_sets.push(vlist.clone());
+                            }
                         }
                     }
-                    if !req_variants.is_empty() {
-                        let mut covered = HashSet::new();
-                        let mut has_catchall = false;
-                        for arm in &m.arms {
-                            if arm.guard.is_some() {
-                                continue;
+                    if candidate_sets.is_empty() {
+                        let mut req_variants = Vec::new();
+                        if let Some(en) = self.enum_defs.get(&ename.sym) {
+                            for v in &en.variants {
+                                req_variants.push(v.ident.sym.clone());
                             }
-                            Self::collect_covered_err_variants(
-                                &arm.pat,
-                                &req_variants,
-                                &mut covered,
-                                &mut has_catchall,
-                            );
+                        } else if let Some(es) = self.error_sets.get(&ename.sym) {
+                            for v in es {
+                                req_variants.push(v.sym.clone());
+                            }
                         }
-                        if !has_catchall {
+                        if !req_variants.is_empty() {
+                            candidate_sets.push(req_variants);
+                        }
+                    }
+                    if !candidate_sets.is_empty() {
+                        let mut any_satisfied = false;
+                        let mut last_missing: Vec<String> = Vec::new();
+                        for req_variants in candidate_sets {
+                            let mut covered = HashSet::new();
+                            let mut has_catchall = false;
+                            for arm in &m.arms {
+                                if arm.guard.is_some() {
+                                    continue;
+                                }
+                                Self::collect_covered_err_variants(
+                                    &arm.pat,
+                                    &req_variants,
+                                    &mut covered,
+                                    &mut has_catchall,
+                                );
+                            }
+                            if has_catchall {
+                                any_satisfied = true;
+                                break;
+                            }
                             let missing: Vec<String> = req_variants
                                 .into_iter()
                                 .filter(|v| !covered.contains(v))
                                 .collect();
-                            if !missing.is_empty() {
-                                panic!(
-                                    "CP Compile Error: Non-exhaustive switch on enum '{}': missing variant(s): {}",
-                                    ename.sym,
-                                    missing.join(", ")
-                                );
+                            if missing.is_empty() {
+                                any_satisfied = true;
+                                break;
                             }
+                            last_missing = missing;
+                        }
+                        if !any_satisfied && !last_missing.is_empty() {
+                            panic!(
+                                "CP Compile Error: Non-exhaustive switch on enum '{}': missing variant(s): {}",
+                                ename.sym,
+                                last_missing.join(", ")
+                            );
                         }
                     }
                 }
