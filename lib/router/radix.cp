@@ -225,7 +225,7 @@ pub fn Router(comptime T: type): type {
             return _.total_routes;
         }
 
-        fn normalizeTrimPath(path: []const u8, mode: TrailingSlashMode): []const u8 {
+        static fn normalizeTrimPath(path: []const u8, mode: TrailingSlashMode): []const u8 {
             let p = path;
             if (p.len > 0 && p[0] == '/') p = p[1..];
             if (mode != TrailingSlashMode.Strict) {
@@ -236,7 +236,7 @@ pub fn Router(comptime T: type): type {
             return p;
         }
 
-        fn splitSegments(p: []const u8, out: [][]const u8): usize {
+        static fn splitSegments(p: []const u8, out: [][]const u8): usize {
             if (p.len == 0) return 0;
             let count: usize = 0;
             let start: usize = 0;
@@ -459,7 +459,7 @@ pub fn Router(comptime T: type): type {
             return matchNode(root, segs[0..seg_count], p, &params);
         }
 
-        fn joinRemaining(segs: [][]const u8, idx: usize, full_trimmed_path: []const u8): []const u8 {
+        static fn joinRemaining(segs: [][]const u8, idx: usize, full_trimmed_path: []const u8): []const u8 {
             if (idx >= segs.len) return "";
             // Reconstruct remaining slice directly from full_trimmed_path offsets
             let offset: usize = 0;

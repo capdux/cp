@@ -266,3 +266,8 @@
 
 - **思路**：将 Temporal/Restate 级 Durable Execution 原生带入 Capdux/CapClaw/CapCode，交付 `@cap/agent-state-machine`（3,506 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现确定性步骤日志零重跑回放、严格 LIFO Saga 补偿事务与有界重试、外部信号/定时挂起唤醒，以及 RFC 8878 Zstd `"STM1"` 归档（实测 5.84× / 节省 82.88%）。
 - **验证**：`cap test -m cap/test/testCapAgentStateMachine.cp` **5/5 PASS**（1,258ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,508 B / -89.2%），已提交推送。
+
+## 2026-12-18 (Batch 79b) — 遗留核心测试前半段 `test_[a-m]*.cp` 148/148 (100% PASS) 收官
+
+- **思路**：精准区分 `cap/test/test_[a-m]*.cp` 中的 148 个正向可执行测试（排除已全绿 `*_production_deep.cp`、13 个负向编译期测试、8 个 `.d.cp` 与 4 个常驻服务示例），根治 11 处标准库真实缺陷（含 `lib/sql/sqlite.cp` 提前析构、`lib/json/parser.cp` Zig 0.17 SoA 反射、`lib/fs.cp`/`lib/http/*`/`lib/router/radix.cp`/`lib/image/*` 修饰符问题）并完成 41 个测试文件的最新 CP 语法与 `unsafe` 规范对齐。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap test -m --jobs 4` 联合验收 **148/148 PASS**（`122.7s`，0 Failed），52 文件已精准提交推送，仅剩最后 `test_[n-z]*.cp` 冲刺全仓 100% 大满贯。

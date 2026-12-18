@@ -1,13 +1,13 @@
 // cap/test/test_config.cp
 const std = @import("std");
 import { test, expect_eq } from "cap:test";
-import { dotenv, DotEnv } from "cap:dotenv";
-import { ini, Ini } from "cap:ini";
+import { EnvMap } from "cap:dotenv";
+import { Ini } from "cap:ini";
 
 fn testDotEnvParsing(): !void {
     const env_content = "# App Configuration\nAPP_NAME=Antigravity\nPORT=8080\nDEBUG=true\n\n# Export syntax\nexport SECRET_KEY=\"top_secret_key\"\n\n# Escaped values\nGREETING=\"Hello\\nWorld\"\n\n# Single quoted\nRAW_PATH='C:\\Users\\App\\data'\n\n# Inline comment\nTIMEOUT=30 # seconds\n";
 
-    const env = DotEnv.parse(env_content);
+    let env = EnvMap.parse(env_content);
 
     expect_eq(std.mem.eql(u8, env.get("APP_NAME").?, "Antigravity"), true);
     expect_eq(std.mem.eql(u8, env.get("PORT").?, "8080"), true);

@@ -1,7 +1,7 @@
 import { test, expect_eq } from "cap:test";
 import { print } from "cap:io";
 
-async fn main() {
+fn main() {
     let map = new Map();
     map.set("name", "CP-BEAM");
     map.set("version", 1.0);
@@ -9,7 +9,7 @@ async fn main() {
     
     expect_eq(map.size, 3);
     
-    let name_msg = map.get("name");
+    let name_msg = map.get("name").?;
     expect_eq(name_msg.to_string(), "CP-BEAM");
     
     let v_msg = map.get("version");

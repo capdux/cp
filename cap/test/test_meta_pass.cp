@@ -2,7 +2,7 @@
 // Comprehensive Phase 1 Test for MetaAnnotation
 
 // 1. Definition with @target(class)
-@target(class)
+@target("class")
 meta Controller(prefix: string);
 
 // 2. Definition with @target(method)
@@ -17,7 +17,7 @@ meta Column(name: string);
 meta JsonIgnore;
 
 // 5. Unique meta definition with @once
-@target(class) @once
+@target("class") @once
 meta Singleton;
 
 // 6. Application with @reflect, positional args, multi-collection, and ad-hoc meta

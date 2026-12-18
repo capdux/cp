@@ -52,7 +52,7 @@ struct EventTestCounter {
 
 fn onBusMessage(payload: []const u8, ctx: (*anyopaque)?) {
     if (c := ctx) {
-        let counter: *EventTestCounter = @alignCast(@ptrCast(c));
+        let counter: *EventTestCounter = unsafe { @alignCast(@ptrCast(c)) };
         counter.total += 1;
         counter.last_len = payload.len;
     }
@@ -60,7 +60,7 @@ fn onBusMessage(payload: []const u8, ctx: (*anyopaque)?) {
 
 fn onBusOnce(payload: []const u8, ctx: (*anyopaque)?) {
     if (c := ctx) {
-        let counter: *EventTestCounter = @alignCast(@ptrCast(c));
+        let counter: *EventTestCounter = unsafe { @alignCast(@ptrCast(c)) };
         counter.total += 10;
         counter.last_len = payload.len;
     }
@@ -68,20 +68,20 @@ fn onBusOnce(payload: []const u8, ctx: (*anyopaque)?) {
 
 fn onSimpleTask(ctx: *!?) {
     if (c := ctx) {
-        let counter: *EventTestCounter = @alignCast(@ptrCast(c));
+        let counter: *EventTestCounter = unsafe { @alignCast(@ptrCast(c)) };
         counter.total += 1;
     }
 }
 
 fn onDeferredOnce(ctx: *anyopaque): bool {
-    let counter: *EventTestCounter = @alignCast(@ptrCast(ctx));
+    let counter: *EventTestCounter = unsafe { @alignCast(@ptrCast(ctx)) };
     counter.total += 1;
     return false;
 }
 
 fn onEventTimer(t: *Timer) {
     if (c := t.ctx) {
-        let counter: *EventTestCounter = @alignCast(@ptrCast(c));
+        let counter: *EventTestCounter = unsafe { @alignCast(@ptrCast(c)) };
         counter.total += 1;
     }
 }
@@ -311,8 +311,8 @@ fn testEventSuite(): !void {
     let bus = EventBus.init();
     let counter = EventTestCounter{ total: 0, last_len: 0 };
 
-    expect_eq(bus.on("data", onBusMessage, @ptrCast(&counter)), true);
-    expect_eq(bus.once("data", onBusOnce, @ptrCast(&counter)), true);
+    expect_eq(bus.on("data", onBusMessage, unsafe { @ptrCast(&counter) }), true);
+    expect_eq(bus.once("data", onBusOnce, unsafe { @ptrCast(&counter) }), true);
     expect_eq(bus.listenerCount("data"), 2);
 
     const fired1 = bus.emit("data", "hello");
@@ -330,7 +330,7 @@ fn testEventSuite(): !void {
     expect_eq(bus.listenerCount("data"), 0);
     expect_eq(bus.emit("data", "none"), 0);
 
-    expect_eq(bus.on("close", onBusMessage, @ptrCast(&counter)), true);
+    expect_eq(bus.on("close", onBusMessage, unsafe { @ptrCast(&counter) }), true);
     expect_eq(bus.removeAllListeners("close"), 1);
     expect_eq(bus.listenerCount("close"), 0);
 
@@ -353,23 +353,23 @@ fn testEventSuite(): !void {
 
     // 3. AnyTask & ManagedTask
     let task_counter = EventTestCounter{ total: 0, last_len: 0 };
-    let any_t = AnyTask.init(@ptrCast(&task_counter), onSimpleTask);
+    let any_t = AnyTask.init(unsafe { @ptrCast(&task_counter) }, onSimpleTask);
     any_t.run();
     expect_eq(task_counter.total, 1);
 
-    let m1 = ManagedTask.create(@ptrCast(&task_counter), onSimpleTask);
+    let m1 = ManagedTask.create(unsafe { @ptrCast(&task_counter) }, onSimpleTask);
     m1.cancel();
     m1.run(); // cancelled -> skipped
     expect_eq(task_counter.total, 1);
 
-    let m2 = ManagedTask.create(@ptrCast(&task_counter), onSimpleTask);
+    let m2 = ManagedTask.create(unsafe { @ptrCast(&task_counter) }, onSimpleTask);
     m2.run();
     expect_eq(task_counter.total, 2);
 
     // 4. DeferredTaskQueue deduplication & execution
     let dq = DeferredTaskQueue.init();
-    expect_eq(dq.postTask(@ptrCast(&task_counter), onDeferredOnce), true);
-    expect_eq(dq.postTask(@ptrCast(&task_counter), onDeferredOnce), false); // deduplicated
+    expect_eq(dq.postTask(unsafe { @ptrCast(&task_counter) }, onDeferredOnce), true);
+    expect_eq(dq.postTask(unsafe { @ptrCast(&task_counter) }, onDeferredOnce), false); // deduplicated
     expect_eq(dq.count(), 1);
     expect_eq(dq.run(), 1);
     expect_eq(task_counter.total, 3);
@@ -377,16 +377,16 @@ fn testEventSuite(): !void {
 
     // 5. ConcurrentQueue & EventLoop unified tick
     let cq = ConcurrentQueue.init();
-    const ct = ConcurrentTask.create(onSimpleTask, @ptrCast(&task_counter), true);
+    const ct = ConcurrentTask.create(onSimpleTask, unsafe { @ptrCast(&task_counter) }, true);
     cq.push(ct);
     expect_eq(cq.len(), 1);
     expect_eq(cq.drainMax(8), 1);
     expect_eq(task_counter.total, 4);
 
     let loop = EventLoop.init();
-    * = loop.setTimeout(0, onEventTimer, @ptrCast(&task_counter));
-    * = loop.deferTask(@ptrCast(&task_counter), onDeferredOnce);
-    * = loop.postTask(onSimpleTask, @ptrCast(&task_counter));
+    * = loop.setTimeout(0, onEventTimer, unsafe { @ptrCast(&task_counter) });
+    * = loop.deferTask(unsafe { @ptrCast(&task_counter) }, onDeferredOnce);
+    * = loop.postTask(onSimpleTask, unsafe { @ptrCast(&task_counter) });
     expect_eq(loop.hasActiveHandles(), true);
     const processed = loop.tick();
     expect_eq(processed >= 3, true);

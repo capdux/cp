@@ -26,10 +26,14 @@ fn main() {
     let cat = new Cat("Luna");
     show(cat);
 
-    let m1 = max_val(10, 20);
+    let a: i32 = 10;
+    let b: i32 = 20;
+    let m1 = max_val(a, b);
     print(m1);
 
-    let m2 = max_val(3.14, 2.71);
+    let x: f64 = 3.14;
+    let y: f64 = 2.71;
+    let m2 = max_val(x, y);
     print(m2);
 
     print("generic trait bounds test passed!");

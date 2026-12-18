@@ -1,6 +1,9 @@
 import { sleep } from "cap:actor";
 import { print } from "cap:io";
 
+let current_node_id: u32 = 0;
+let next_local_id: u32 = 1;
+
 async fn compute(): string {
     return "CP-BEAM Master";
 }
@@ -19,16 +22,12 @@ async fn test_lifting() {
 
     // Now, after await (in case 1 of the state machine), we access a, b, msg
     // If context lifting fails, this will not compile or will contain garbage.
-    let res_str: string = "";
-    __zig__ {
-        ctx.res_str = ctx.res.?.string;
-    }
-    @print("Variables after await: a={}, b={}, msg={s}, res={s}", a, b, msg, res_str);
+    @print("Variables after await: a={}, b={}, msg={s}, res={s}", a, b, msg, res);
     
     if (a == 100) {
         if (b == 200) {
             if (msg == "Hello from before await") {
-                if (res_str == "CP-BEAM Master") {
+                if (res == "CP-BEAM Master") {
                     @print("Context Lifting SUCCESS!");
                 }
             }

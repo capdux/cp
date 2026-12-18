@@ -18,13 +18,11 @@ pub struct SqliteDatabase {
     pub inner: Database,
 
     pub static fn open(path: string): SqliteDatabase! {
-        const db = Database.open(path, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)?;
-        return SqliteDatabase { inner: db };
+        return SqliteDatabase { inner: Database.open(path, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)? };
     }
 
     pub static fn openMemory(): SqliteDatabase! {
-        const db = Database.openMemory()?;
-        return SqliteDatabase { inner: db };
+        return SqliteDatabase { inner: Database.openMemory()? };
     }
 
     pub fn exec(sql: string): void! {

@@ -53,8 +53,8 @@ fn runJsonDynamicAndZeroCopy(): !void {
     const agent_s = agent_v.asString().?;
     expect_eq(std.mem.eql(u8, agent_s, "cp_media"), true);
     // Verify zero-copy pointer borrow into payload
-    const base_ptr = @intFromPtr(payload.ptr);
-    const str_ptr = @intFromPtr(agent_s.ptr);
+    const base_ptr = unsafe { @intFromPtr(payload.ptr) };
+    const str_ptr = unsafe { @intFromPtr(agent_s.ptr) };
     expect_eq(str_ptr >= base_ptr && str_ptr < base_ptr + payload.len, true);
 
     expect_eq(root.get("ok").?.asBool().?, true);
@@ -86,10 +86,10 @@ fn runJsonTypedAndPool(): !void {
 
     // Verify JsonBufferPool thread-local acquire/recycle reuse
     const n1 = JsonBufferPool.acquire(allocator);
-    const ptr1 = @intFromPtr(n1);
+    const ptr1 = unsafe { @intFromPtr(n1) };
     JsonBufferPool.recycle(n1);
     const n2 = JsonBufferPool.acquire(allocator);
-    expect_eq(@intFromPtr(n2), ptr1);
+    expect_eq(unsafe { @intFromPtr(n2) }, ptr1);
     JsonBufferPool.recycle(n2);
 }
 
@@ -172,7 +172,7 @@ fn main() {
     test("6. cap:image — Codecs Sniff, PNG/BMP Encode-Decode, Quantizer & Pipeline", () => {
         // Build 2x2 RGBA test image
         let ptr: [*]u8 = @alloc(16);
-        let rgba = ptr[0..16];
+        let rgba = unsafe { ptr[0..16] };
         rgba[0] = 255; rgba[1] = 0; rgba[2] = 0; rgba[3] = 255;     // (0,0) Red
         rgba[4] = 0; rgba[5] = 255; rgba[6] = 0; rgba[7] = 255;     // (1,0) Green
         rgba[8] = 0; rgba[9] = 0; rgba[10] = 255; rgba[11] = 255;   // (0,1) Blue
@@ -265,7 +265,7 @@ fn main() {
 
         // ThumbHash encode/decode/toDataUrl
         let th_ptr: [*]u8 = @alloc(4 * 4 * 4);
-        let th_rgba = th_ptr[0..64];
+        let th_rgba = unsafe { th_ptr[0..64] };
         for (let i in 0..16) {
             let p = (i as usize) * 4;
             th_rgba[p + 0] = 100;

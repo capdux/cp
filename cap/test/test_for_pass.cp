@@ -4,8 +4,8 @@ class Player {
     id: i32;
     score: i32;
     fn init(id: i32, score: i32) {
-        this.id = id;
-        this.score = score;
+        _.id = id;
+        _.score = score;
     }
 }
 
@@ -46,7 +46,7 @@ async fn main() {
     // -------------------------------------------------------------
     // 2. Read-Only Borrow: for x of list
     // -------------------------------------------------------------
-    let nums: i32[] = [10, 20, 30];
+    let nums: []const i32 = [10, 20, 30];
     let sum_nums = 0;
     for (x of nums) {
         sum_nums = sum_nums + x;
@@ -65,10 +65,7 @@ async fn main() {
     // -------------------------------------------------------------
     // 3. Mutable Borrow: for *x of list (in-place modification)
     // -------------------------------------------------------------
-    let mut_list: i32[] = [1, 2, 3];
-    __zig__ {
-        ctx.mut_list = try ctx.arena.?.allocator().dupe(i32, ctx.mut_list);
-    }
+    let mut_list: [3]i32 = [1, 2, 3];
     for (*x of mut_list) {
         x = x * 10;
     }
@@ -89,14 +86,14 @@ async fn main() {
     // -------------------------------------------------------------
     // 4. Ownership Transfer: for move x of list
     // -------------------------------------------------------------
-    let move_list: i32[] = [100, 200, 300];
+    let move_list: []const i32 = [100, 200, 300];
     let sum_moved = 0;
     for (move x of move_list) {
         sum_moved = sum_moved + x;
     }
     expect_eq(sum_moved, 600);
 
-    let move_list_paren: i32[] = [5, 15];
+    let move_list_paren: []const i32 = [5, 15];
     let sum_moved_paren = 0;
     for (move x of move_list_paren) {
         sum_moved_paren = sum_moved_paren + x;
@@ -108,12 +105,12 @@ async fn main() {
     // -------------------------------------------------------------
     // 5. Pattern Destructuring: Object ({ id, score })
     // -------------------------------------------------------------
-    let players = [
+    const players: []const Player = [
         new Player(1, 100),
         new Player(2, 200)
     ];
     let total_score = 0;
-    for (){ id, score } of players {
+    for ({ id, score } of players) {
         total_score = total_score + score;
     }
     expect_eq(total_score, 300);

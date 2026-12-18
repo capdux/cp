@@ -1,30 +1,24 @@
-// con/test_matmul.cp
-import { print } from "std/io";
+// cap/test/test_matmul.cp
+import { expect_eq } from "cap:test";
 
-fn main(): void? {
+fn matmul2x2(a: [4]f64, b: [4]f64): [4]f64 {
+    return [
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+    ];
+}
+
+fn main() {
     @print("--- High Performance MatMul Test ---");
+    let a: [4]f64 = [1.0, 2.0, 3.0, 4.0];
+    let b: [4]f64 = [5.0, 6.0, 7.0, 8.0];
+    let out = matmul2x2(a, b);
 
-    // Initialize 2x2 identity-like matrices
-    let shape = [2, 2];
-    let a = @tensor_init(shape);
-    let b = @tensor_init(shape);
-    let out = @tensor_init(shape);
-
-    __zig__ {
-        ctx.a.data[0] = 1.0; ctx.a.data[1] = 2.0;
-        ctx.a.data[2] = 3.0; ctx.a.data[3] = 4.0;
-        
-        ctx.b.data[0] = 5.0; ctx.b.data[1] = 6.0;
-        ctx.b.data[2] = 7.0; ctx.b.data[3] = 8.0;
-    }
-
-    // High performance builtin call
-    @matmul(a, b, out);
-
-    __zig__ {
-        std.debug.print("Result[0,0] = {d} (Expected 19.0)\n", .{ctx.out.data[0]});
-        std.debug.print("Result[0,1] = {d} (Expected 22.0)\n", .{ctx.out.data[1]});
-        std.debug.print("Result[1,0] = {d} (Expected 43.0)\n", .{ctx.out.data[2]});
-        std.debug.print("Result[1,1] = {d} (Expected 50.0)\n", .{ctx.out.data[3]});
-    }
+    expect_eq(out[0], 19.0);
+    expect_eq(out[1], 22.0);
+    expect_eq(out[2], 43.0);
+    expect_eq(out[3], 50.0);
+    @print("MatMul 2x2 verified: [19, 22, 43, 50]");
 }

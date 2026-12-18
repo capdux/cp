@@ -24,7 +24,7 @@ fn main(): void? {
     expect_eq(computed_val, 40);
 
     // 2. @fn() 编译期函数调用
-    const sum_res = @add(30, 70);
+    const sum_res = comptime add(30, 70);
     expect_eq(sum_res, 100);
 
     // 3. @comptime 参数约束
@@ -44,13 +44,13 @@ fn main(): void? {
     let branch_val = 0;
     @if (true) {
         branch_val = 1;
-    } @else (){
+    } @else {
         branch_val = 2;
     }
     expect_eq(branch_val, 1);
 
     // 6. @for 编译期循环展开
-    let total = 0;
+    let total: usize = 0;
     @for (i of 0..5) {
         total = total + i;
     }

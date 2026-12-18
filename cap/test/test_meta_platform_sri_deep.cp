@@ -185,22 +185,22 @@ type OptU64 = u64?;
 
 fn testMetaTraits(): ! {
     comptime {
-        if (!isInt(i32) || !isInt(u64) || isInt(f64)) @compileError("isInt failed");
-        if (!isFloat(f32) || !isFloat(f64) || isFloat(i32)) @compileError("isFloat failed");
-        if (!isNumber(u8) || !isNumber(f32) || isNumber(bool)) @compileError("isNumber failed");
-        if (!isBool(bool) || isBool(u8)) @compileError("isBool failed");
-        if (!isSlice(string) || !isSlice(U32Slice) || isSlice(ByteArr4)) @compileError("isSlice failed");
-        if (!isPointer(U32Ptr) || !isPointer(U8Slice) || isPointer(u32)) @compileError("isPointer failed");
-        if (!isSingleItemPtr(U32Ptr) || isSingleItemPtr(U32Slice)) @compileError("isSingleItemPtr failed");
-        if (!isConstPtr(string) || isConstPtr(U8Slice)) @compileError("isConstPtr failed");
-        if (!isOptional(OptU32) || isOptional(u32)) @compileError("isOptional failed");
-        if (!isStruct(SampleRecord) || isStruct(SampleMode)) @compileError("isStruct failed");
-        if (!isEnum(SampleMode) || isEnum(SampleRecord)) @compileError("isEnum failed");
-        if (!isUnion(SamplePayload) || isUnion(SampleRecord)) @compileError("isUnion failed");
-        if (!isArray(ByteArr16) || isArray(U8Slice)) @compileError("isArray failed");
+        if (isInt(i32) == false || isInt(u64) == false || isInt(f64)) @compileError("isInt failed");
+        if (isFloat(f32) == false || isFloat(f64) == false || isFloat(i32)) @compileError("isFloat failed");
+        if (isNumber(u8) == false || isNumber(f32) == false || isNumber(bool)) @compileError("isNumber failed");
+        if (isBool(bool) == false || isBool(u8)) @compileError("isBool failed");
+        if (isSlice(string) == false || isSlice(U32Slice) == false || isSlice(ByteArr4)) @compileError("isSlice failed");
+        if (isPointer(U32Ptr) == false || isPointer(U8Slice) == false || isPointer(u32)) @compileError("isPointer failed");
+        if (isSingleItemPtr(U32Ptr) == false || isSingleItemPtr(U32Slice)) @compileError("isSingleItemPtr failed");
+        if (isConstPtr(string) == false || isConstPtr(U8Slice)) @compileError("isConstPtr failed");
+        if (isOptional(OptU32) == false || isOptional(u32)) @compileError("isOptional failed");
+        if (isStruct(SampleRecord) == false || isStruct(SampleMode)) @compileError("isStruct failed");
+        if (isEnum(SampleMode) == false || isEnum(SampleRecord)) @compileError("isEnum failed");
+        if (isUnion(SamplePayload) == false || isUnion(SampleRecord)) @compileError("isUnion failed");
+        if (isArray(ByteArr16) == false || isArray(U8Slice)) @compileError("isArray failed");
 
-        if (!hasField(SampleRecord, "id") || hasField(SampleRecord, "missing")) @compileError("hasField failed");
-        if (!hasDecl(SampleRecord, "isReady") || hasDecl(SampleRecord, "nope")) @compileError("hasDecl failed");
+        if (hasField(SampleRecord, "id") == false || hasField(SampleRecord, "missing")) @compileError("hasField failed");
+        if (hasDecl(SampleRecord, "isReady") == false || hasDecl(SampleRecord, "nope")) @compileError("hasDecl failed");
         if (fieldCount(SampleRecord) != 3) @compileError("fieldCount failed");
         if (ChildType(string) != u8) @compileError("ChildType slice failed");
         if (ChildType(OptU64) != u64) @compileError("ChildType optional failed");

@@ -116,7 +116,7 @@ pub struct Image {
     }
 
     /// 水平镜像翻转 (Flop)
-    pub fn flop(*_): Image {
+    pub fn flop(): Image {
         let w = _.width;
         let h = _.height;
         let len = w * h * 4;
@@ -140,7 +140,7 @@ pub struct Image {
     }
 
     /// 垂直镜像翻转 (Flip)
-    pub fn flip(*_): Image {
+    pub fn flip(): Image {
         let w = _.width;
         let h = _.height;
         let len = w * h * 4;
@@ -165,7 +165,7 @@ pub struct Image {
     }
 
     /// 顺时针旋转 (90, 180, 270 度)
-    pub fn rotate(*_, degrees: u16): Image {
+    pub fn rotate(degrees: u16): Image {
         if (degrees == 180) {
             let img_flop = _.flop();
             return img_flop.flip();
@@ -242,7 +242,7 @@ pub struct Image {
     }
 
     /// 区域裁切 (Crop)
-    pub fn crop(*_, x: usize, y: usize, crop_w: usize, crop_h: usize): Image {
+    pub fn crop(x: usize, y: usize, crop_w: usize, crop_h: usize): Image {
         if (x >= _.width || y >= _.height || crop_w == 0 || crop_h == 0) {
             return Image.init(0, 0, "");
         }
@@ -271,7 +271,7 @@ pub struct Image {
     }
 
     /// 最邻近图像缩放 (Nearest-Neighbor Resize)
-    pub fn resizeNearest(*_, target_w: usize, target_h: usize): Image {
+    pub fn resizeNearest(target_w: usize, target_h: usize): Image {
         if (target_w == 0 || target_h == 0 || _.width == 0 || _.height == 0) {
             return Image.init(0, 0, "");
         }
@@ -297,7 +297,7 @@ pub struct Image {
     }
 
     /// 双线性插值图像缩放 (Bilinear Resize)
-    pub fn resize(*_, target_w: usize, target_h: usize): Image {
+    pub fn resize(target_w: usize, target_h: usize): Image {
         if (target_w == 0 || target_h == 0 || _.width == 0 || _.height == 0) {
             return Image.init(0, 0, "");
         }

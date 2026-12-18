@@ -103,7 +103,7 @@ pub struct CpuFeatures {
     sha2: bool = false,
     crc32: bool = false,
 
-    arch_name: []const u8 = @tagName(@import("builtin").cpu.arch),
+    arch_name: []const u8 = "",
 
     /// Detects CPU ISA capabilities via compile-time target features and runtime hardware CPUID (on x86_64).
     pub static fn detect(): CpuFeatures {

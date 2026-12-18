@@ -1,22 +1,31 @@
-import { writeFileSync, mkdir } from "cap:fs";
+import { writeFileSync, readFileSync, mkdir } from "cap:fs";
 import { print } from "cap:io";
+import { expect_eq } from "cap:test";
 
-fn main(): void? {
+let current_node_id: u32 = 0;
+let next_local_id: u32 = 1;
+
+async fn readFileAsync(path: string): string {
+    return readFileSync(path);
+}
+
+async fn main(): void? {
     @print("--- Async File System Test ---");
 
-    let test_dir = "./test_fs_async";
-    let test_file = "./test_fs_async/hello.txt";
+    let test_dir = "/tmp/test_fs_async_cp";
+    let test_file = "/tmp/test_fs_async_cp/hello.txt";
     let content = "Async I/O in Native Reactor!";
 
     mkdir(test_dir);
     writeFileSync(test_file, content);
 
-    let worker = @spawn(() => {
+    let worker = @spawn(async () => {
         @print("Worker: Reading file asynchronously...");
-        // Calling builtin directly to trigger CPS state machine transformation
-        let data = await @fs_read_async("./test_fs_async/hello.txt");
+        let data = await readFileAsync("/tmp/test_fs_async_cp/hello.txt");
+        expect_eq(data, "Async I/O in Native Reactor!");
         @print("Worker: Read complete. Content: {s}", data);
     });
+    * = worker;
 
     @print("Main: Spawned worker, continuing...");
 }

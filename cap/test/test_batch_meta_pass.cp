@@ -73,9 +73,11 @@ fn main() {
     expect_eq(info.meta["version"], "2.0");
 
     // Weak-typed meta accessible namespaced
-    expect_eq(info.meta["meta"]["author"], "Antigravity-Agent");
-    expect_eq(info.meta["meta"]["timeout"], 5000);
-    expect_eq(info.meta["meta"]["version"], "2.0");
+    const meta_ns = info.meta["meta"].?;
+    const meta_map: *Map = unsafe { @ptrCast(@alignCast(meta_ns.any)) };
+    expect_eq(meta_map.get("author"), "Antigravity-Agent");
+    expect_eq(meta_map.get("timeout"), 5000);
+    expect_eq(meta_map.get("version"), "2.0");
 
     // Test 3: Field annotations
     expect_eq(info.fields.len, 1);
@@ -84,9 +86,9 @@ fn main() {
     expect_eq(f0.meta.has("JsonIgnore"), true);
     expect_eq(f0.meta["Column"], "tx_hash");
 
-    // Test 4: Method annotations & decorator presence
-    expect_eq(info.methods.len, 1);
-    let m0 = info.methods[0];
+    // Test 4: Method annotations & decorator presence (decorator generates _raw_processPay + processPay)
+    expect_eq(info.methods.len, 2);
+    let m0 = info.methods[1];
     expect_eq(m0.name, "processPay");
     expect_eq(m0.meta["Get"], "/pay");
 

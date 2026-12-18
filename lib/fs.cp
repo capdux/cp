@@ -126,7 +126,7 @@ pub fn isDirectory(path: string): bool {
 let tmp_counter: std.atomic.Value(u64) = std.atomic.Value(u64).init(1);
 
 pub const FileSystem = struct {
-    pub fn tmpDir(): []const u8 {
+    pub static fn tmpDir(): []const u8 {
         if (p := std.c.getenv("TMPDIR")) return std.mem.span(p);
         if (p := std.c.getenv("TEMP")) return std.mem.span(p);
         if (p := std.c.getenv("TMP")) return std.mem.span(p);
@@ -134,7 +134,7 @@ pub const FileSystem = struct {
         return "/tmp";
     }
 
-    pub fn tmpPath(prefix: []const u8, suffix: []const u8, dest: []u8): []const u8 {
+    pub static fn tmpPath(prefix: []const u8, suffix: []const u8, dest: []u8): []const u8 {
         const dir = FileSystem.tmpDir();
         const id = tmp_counter.fetchAdd(1, .monotonic);
         let seed: u64 = id;
@@ -146,7 +146,7 @@ pub const FileSystem = struct {
         return std.fmt.bufPrint(dest, "{s}/{s}_{x}{s}", .{ dir, prefix, seed, suffix }) catch "";
     }
 
-    pub fn writeAtomic(dest: string, content: string) {
+    pub static fn writeAtomic(dest: string, content: string) {
         let tmp_buf: [1024]u8 = undefined;
         const dir = std.fs.path.dirname(dest) orelse FileSystem.tmpDir();
         const base = std.fs.path.basename(dest);

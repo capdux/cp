@@ -122,7 +122,7 @@ fn test_streaming_clap(): !void {
     let iter = SliceIterator.init(&input_args);
     const StreamType = StreamingClap(Help, SliceIterator);
     let stream = StreamType{
-        params: &params,
+        params: params,
         iter: &iter,
     };
 

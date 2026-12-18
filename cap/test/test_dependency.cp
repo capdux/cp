@@ -1,8 +1,10 @@
 // test_dependency.cp
-import { add } from "std-math/math";
-import { print } from "std/io";
+import { alignUp } from "cap:math";
+import { print } from "cap:io";
+import { expect_eq } from "cap:test";
 
-fn main(): void? {
-    let result = add(10, 20);
-    @print("Result from dependency: {d}", result);
+fn main() {
+    let result = alignUp(13, 8);
+    expect_eq(result, 16 as u64);
+    print("Result from dependency verified!");
 }

@@ -87,23 +87,22 @@ pub fn StreamingClap(comptime Id: type, comptime ArgIterator: type): type {
 
                     let p_idx: usize = 0;
                     while (p_idx < _.params.len) : (p_idx += 1) {
-                        const param = &_.params[p_idx];
-                        if (!param.names.matchesLong(name))
+                        if (!_.params[p_idx].names.matchesLong(name))
                             continue;
 
-                        if (param.takes_value == .none || param.takes_value == .one_optional) {
-                            if (param.takes_value == .none && maybe_value != null) {
+                        if (_.params[p_idx].takes_value == .none || _.params[p_idx].takes_value == .one_optional) {
+                            if (_.params[p_idx].takes_value == .none && maybe_value != null) {
                                 return _.makeErr(arg, Names{ long: name }, ArgError.DoesntTakeValue);
                             }
 
-                            return ArgType{ param: param, value: maybe_value };
+                            return ArgType{ param: &_.params[p_idx], value: maybe_value };
                         }
 
                         if (v := maybe_value) {
-                            return ArgType{ param: param, value: v };
+                            return ArgType{ param: &_.params[p_idx], value: v };
                         }
                         if (v := _.iter.next()) {
-                            return ArgType{ param: param, value: v };
+                            return ArgType{ param: &_.params[p_idx], value: v };
                         }
                         return _.makeErr(arg, Names{ long: name }, ArgError.MissingValue);
                     }
@@ -126,16 +125,16 @@ pub fn StreamingClap(comptime Id: type, comptime ArgIterator: type): type {
                     index: 0,
                 })?,
                 .positional => {
-                    if (param := _.positionalParam()) {
+                    if (_.positionalParam() != null) {
                         if (std.mem.eql(u8, arg, "--")) {
                             _.state = .rest_are_positional;
                             if (value := _.iter.next()) {
-                                return ArgType{ param: param, value: value };
+                                return ArgType{ param: _.positionalParam().?, value: value };
                             }
                             return null;
                         }
 
-                        return ArgType{ param: param, value: arg };
+                        return ArgType{ param: _.positionalParam().?, value: arg };
                     } else {
                         return _.makeErr(arg, Names{}, ArgError.InvalidArgument);
                     }
@@ -150,13 +149,13 @@ pub fn StreamingClap(comptime Id: type, comptime ArgIterator: type): type {
 
             let p_idx: usize = 0;
             while (p_idx < _.params.len) : (p_idx += 1) {
-                const param = &_.params[p_idx];
-                const short = param.names.short ?? continue;
+                const takes_value = _.params[p_idx].takes_value;
+                const short = _.params[p_idx].names.short ?? continue;
                 if (short != arg[index])
                     continue;
 
                 defer {
-                    if (arg.len <= next_index || param.takes_value != .none) {
+                    if (arg.len <= next_index || takes_value != .none) {
                         _.state = .normal;
                     } else {
                         _.state = State{
@@ -169,23 +168,23 @@ pub fn StreamingClap(comptime Id: type, comptime ArgIterator: type): type {
                 }
 
                 const next_is_eql = if (next_index < arg.len) arg[next_index] == '=' else false;
-                if (param.takes_value == .none || param.takes_value == .one_optional) {
-                    if (next_is_eql && param.takes_value == .none)
+                if (takes_value == .none || takes_value == .one_optional) {
+                    if (next_is_eql && takes_value == .none)
                         return _.makeErr(arg, Names{ short: short }, ArgError.DoesntTakeValue);
-                    return ArgType{ param: param };
+                    return ArgType{ param: &_.params[p_idx] };
                 }
 
                 if (arg.len <= next_index) {
                     if (value := _.iter.next()) {
-                        return ArgType{ param: param, value: value };
+                        return ArgType{ param: &_.params[p_idx], value: value };
                     }
                     return _.makeErr(arg, Names{ short: short }, ArgError.MissingValue);
                 }
 
                 if (next_is_eql)
-                    return ArgType{ param: param, value: arg[next_index + 1 ..] };
+                    return ArgType{ param: &_.params[p_idx], value: arg[next_index + 1 ..] };
 
-                return ArgType{ param: param, value: arg[next_index..] };
+                return ArgType{ param: &_.params[p_idx], value: arg[next_index..] };
             }
 
             return _.makeErr(arg, Names{ short: arg[index] }, ArgError.InvalidArgument);
@@ -197,14 +196,13 @@ pub fn StreamingClap(comptime Id: type, comptime ArgIterator: type): type {
 
             let p_idx: usize = 0;
             while (p_idx < _.params.len) : (p_idx += 1) {
-                const param = &_.params[p_idx];
-                if (param.names.long != null)
+                if (_.params[p_idx].names.long != null)
                     continue;
-                if (param.names.short != null)
+                if (_.params[p_idx].names.short != null)
                     continue;
 
-                _.positional = param;
-                return param;
+                _.positional = &_.params[p_idx];
+                return &_.params[p_idx];
             }
 
             return null;

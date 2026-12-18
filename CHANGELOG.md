@@ -228,3 +228,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 135a — 第 39 包：持久化 Saga 补偿事务与长程工作流引擎 `@cap/agent-state-machine`)
 - `packages/@cap/agent-state-machine/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentStateMachine.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,508 B / -89.2%]）：新增 100% 纯 CP 零 FFI 多租户持久化 Saga 补偿事务与长程工作流状态机 `@cap/agent-state-machine`（3,506 行生产源码 + 699 行单元测试：幂等步骤日志与重启 `ReplayedHit` 零重跑回放、`StepInputMismatch` 非确定性分叉拦截、严格 LIFO 逆序 Saga 补偿与有界重试、外部信号 FIFO 缓冲与定时挂起/批量唤醒、RFC 8878 Zstd `"STM1"` 归档实测 **5.84× / 节省 82.88%** [`5,075 B -> 869 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 79b — 遗留核心 `test_[a-m]*.cp` 148/148 全绿收官)
+- 11 个标准库文件（`lib/sql/{sqlite,protocol}.cp`、`lib/json/parser.cp`、`lib/safety/cpuFeatures.cp`、`lib/fs.cp`、`lib/http/{encoding,proxy}.cp`、`lib/router/radix.cp`、`lib/image/{pipeline,png}.cp`、`lib/clap/streaming.cp`）与 41 个测试/夹具文件（共 52 文件）：将全部 148 个正向遗留核心测试 `cap/test/test_[a-m]*.cp` 从基线 `98/148 (66.2%)` 修复至 **148/148 PASS (100%)**（联合复验 `122.7s`，零断言弱化；另精准归类 13 个负向编译期报错测试、8 个 `.d.cp` 与 4 个常驻监听示例）；根治 `lib/sql/sqlite.cp` 句柄返回前 auto-defer 提前关闭 Bug 与 `lib/json/parser.cp` Zig 0.17 SOA 反射适配。

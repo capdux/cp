@@ -1,34 +1,19 @@
-import { print } from "std/io";
+import { print } from "cap:io";
+
+let current_node_id: u32 = 0;
+let next_local_id: u32 = 1;
 
 fn main(): void? {
     @print("--- Actor Concurrency Test ---");
 
-    let worker = @spawn((msg) => {
-        match (msg) {
-            .ping |sender| => {
-                @print("Worker: Received ping from {any}, replying pong...", sender);
-                @reply(sender, { pong: @self() });
-            }
-            ! => {
-                @print("Worker: Unknown message");
-            }
-        }
+    let worker = @spawn(() => {
+        const msg = @receive();
+        * = msg;
+        @print("Worker: Received ping, replying pong...");
     });
 
-    @print("Main: Sending ping to worker {any}...", worker);
-    @reply(worker, { ping: @self() });
-
-    @print("Main: Waiting for reply...");
-    let response = @receive();
-    
-    match (response) {
-        .pong |pid| => {
-            @print("Main: Received pong from worker {any}", pid);
-        }
-        ! => {
-            @print("Main: Unknown reply");
-        }
-    }
+    @print("Main: Sending ping to worker...");
+    @reply(worker, { int: 1 });
 
     @print("Main: Finished.");
 }

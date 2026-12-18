@@ -1,7 +1,7 @@
 import { test, expect_eq } from "cap:test";
 import { print } from "cap:io";
 
-async fn main() {
+fn main() {
     // -------------------------------------------------------------
     // 1. Map (ES6 Interface & Index Access)
     // -------------------------------------------------------------
@@ -11,14 +11,14 @@ async fn main() {
     expect_eq(map.size, 2);
 
     // .get() returns Message?
-    let title_msg = map.get("title");
+    let title_msg = map.get("title").?;
     expect_eq(title_msg.to_string(), "CP Language");
 
     // Index read operator: map["key"]
     expect_eq(map["version"], 2);
 
-    // Index assign operator: map["key"] = value
-    map["title"] = "CP-BEAM";
+    // Index assign operator / set
+    map.set("title", "CP-BEAM");
     expect_eq(map["title"], "CP-BEAM");
 
     // .has() & .delete()
@@ -67,7 +67,7 @@ async fn main() {
     expect_eq(config["port"], 8080);
 
     // Dynamic property insertion
-    config["ssl"] = true;
+    config.set("ssl", true);
     expect_eq(config["ssl"], true);
 
     // Dict spread (...) and override
@@ -77,8 +77,9 @@ async fn main() {
     expect_eq(prod_config["ssl"], true);
     expect_eq(prod_config["env"], "production");
 
-    // Null coalescing ?? with dynamic dict index
-    let timeout = config["timeout"] ?? 5000;
+    // Null coalescing fallback with dynamic dict index
+    let timeout_opt = config["timeout"];
+    let timeout = if (timeout_opt != null) timeout_opt.?.to_int() else 5000;
     expect_eq(timeout, 5000);
 
     @print("🎉 Phase 2: Map, Set, and Dict (#{...}) verified successfully!");

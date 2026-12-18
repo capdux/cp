@@ -215,14 +215,14 @@ pub enum PostgresTransactionStatus: u8 {
 }
 
 pub struct PostgresWire {
-    fn writeU32BE(out: []u8, pos: usize, val: u32) {
+    static fn writeU32BE(out: []u8, pos: usize, val: u32) {
         out[pos] = ((val >> 24) & 0xFF) as u8;
         out[pos + 1] = ((val >> 16) & 0xFF) as u8;
         out[pos + 2] = ((val >> 8) & 0xFF) as u8;
         out[pos + 3] = (val & 0xFF) as u8;
     }
 
-    fn writeU16BE(out: []u8, pos: usize, val: u16) {
+    static fn writeU16BE(out: []u8, pos: usize, val: u16) {
         out[pos] = ((val >> 8) & 0xFF) as u8;
         out[pos + 1] = (val & 0xFF) as u8;
     }
@@ -810,7 +810,7 @@ pub struct SqlTransactionStateMachine {
         return sm;
     }
 
-    fn isValidIdent(name: []const u8): bool {
+    static fn isValidIdent(name: []const u8): bool {
         if (name.len == 0) return false;
         for (ch of name) {
             const ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';

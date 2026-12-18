@@ -849,12 +849,14 @@ pub fn fastParseType(comptime T: type, allocator: std.mem.Allocator, src: []cons
             pos.* += 1;
 
             let result: T = undefined;
-            const fields = std.meta.fields(T);
+            const st = @typeInfo(T).@"struct";
             comptime let init_idx: usize = 0;
-            while (init_idx < fields.len) : (init_idx += 1) {
-                const f = fields[init_idx];
-                if (def := f.defaultValue()) {
-                    @field(result, f.name) = def;
+            inline while (init_idx < st.field_names.len) : (init_idx += 1) {
+                const fname = st.field_names[init_idx];
+                const ftype = st.field_types[init_idx];
+                const fattr = st.field_attrs[init_idx];
+                if (def := fattr.defaultValue(ftype)) {
+                    @field(result, fname) = def;
                 }
             }
 
@@ -876,10 +878,11 @@ pub fn fastParseType(comptime T: type, allocator: std.mem.Allocator, src: []cons
 
                 let matched: bool = false;
                 comptime let fidx: usize = 0;
-                while (fidx < fields.len) : (fidx += 1) {
-                    const f = fields[fidx];
-                    if (!matched && std.mem.eql(u8, key, f.name)) {
-                        @field(result, f.name) = fastParseType(f.type, allocator, src, pos, depth + 1)?;
+                inline while (fidx < st.field_names.len) : (fidx += 1) {
+                    const fname = st.field_names[fidx];
+                    const ftype = st.field_types[fidx];
+                    if (!matched && std.mem.eql(u8, key, fname)) {
+                        @field(result, fname) = fastParseType(ftype, allocator, src, pos, depth + 1)?;
                         matched = true;
                     }
                 }

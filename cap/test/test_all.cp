@@ -5,6 +5,9 @@ import { readFile, writeFile } from "cap:fs";
 import { fetch, serve, Response } from "cap:http";
 import { SharedTensor } from "cap:mem";
 
+let current_node_id: u32 = 0;
+let next_local_id: u32 = 1;
+
 class Worker extends Agent {
     async fn onMessage(msg: Message) {
         @print("Worker received message");

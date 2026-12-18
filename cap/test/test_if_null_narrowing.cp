@@ -6,16 +6,16 @@ class User {
     pub age: i32;
 
     pub fn init(name: string, age: i32) {
-        this.name = name;
-        this.age = age;
+        _.name = name;
+        _.age = age;
     }
 
     pub fn get_age(): i32 {
         return _.age;
     }
 
-    pub fn have_birthday(*) {
-        this.age += 1;
+    pub fn have_birthday(*_) {
+        _.age += 1;
     }
 }
 

@@ -2,13 +2,13 @@ import { NodeB } from "./circ_b.cp";
 
 export class NodeA {
     id: i32;
-    b: ?*NodeB;
+    b: (*NodeB)?;
 
     fn get_id(): i32 {
-        return this.id;
+        return _.id;
     }
 
-    fn attach_b(*this, target: *NodeB) {
-        this.b = target;
+    fn attach_b(*_, target: *NodeB) {
+        _.b = target;
     }
 }

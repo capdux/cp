@@ -10,8 +10,7 @@ fn main() {
     @print("--- JSON Module Test ---");
     
     // Test Parse
-    let json_str = "";
-    __zig__ { ctx.json_str = "{\"port\": 9000, \"host\": \"127.0.0.1\"}"; }
+    let json_str = "{\"port\": 9000, \"host\": \"127.0.0.1\"}";
     let conf: Config = @json_parse(json_str, Config);
     
     @print("Parsed Port: {}", conf.port);

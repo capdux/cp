@@ -21,7 +21,7 @@ struct AlignedBlock {
 
 // 3. VTable with @c fn(...) : Ret function pointer types
 struct VTable {
-    on_data: (@c fn(ctx: *auto!, code: i32): void)?,
+    on_data: (@c fn(ctx: *anyopaque, code: i32): void)?,
     on_close: @c fn(code: i32): void,
 }
 
@@ -93,12 +93,14 @@ fn main() {
     test("[*]T! many-item raw pointer indexing and slicing", () => {
         let arr: [4]u8 = [65, 66, 67, 68];
         let many: [*]u8! = arr as [*]u8!;
-        expect_eq(many[0], 65);
-        expect_eq(many[1], 66);
-        let slice = many[1..3];
-        expect_eq(slice.len, 2);
-        expect_eq(slice[0], 66);
-        expect_eq(slice[1], 67);
+        unsafe {
+            expect_eq(many[0], 65);
+            expect_eq(many[1], 66);
+            let slice = many[1..3];
+            expect_eq(slice.len, 2);
+            expect_eq(slice[0], 66);
+            expect_eq(slice[1], 67);
+        }
     });
 
     test("Compile-time reflection builtins", () => {
@@ -109,9 +111,9 @@ fn main() {
     });
 
     test("@if comptime ternary expression", () => {
-        let branch = @if (reflect.hasMethod(Handler, "onOpen")) 100 else 200;
+        const branch = @if (reflect.hasMethod(Handler, "onOpen")) 100 else 200;
         expect_eq(branch, 100);
-        let branch2 = @if (!reflect.hasMethod(Handler, "onOpen")) 100 else 200;
+        const branch2 = @if (!reflect.hasMethod(Handler, "onOpen")) 100 else 200;
         expect_eq(branch2, 200);
     });
 

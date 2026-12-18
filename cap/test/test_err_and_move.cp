@@ -19,7 +19,7 @@ fn take_ownership_prefix(move u: UserSession): i32 {
 }
 
 // 2. Type-position move parameter: fn f(u: move T)
-fn take_ownership_typepos(u: move UserSession): i32 {
+fn take_ownership_typepos(move u: UserSession): i32 {
     return u.id;
 }
 

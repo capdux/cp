@@ -115,7 +115,7 @@ pub struct PngImage {
     pub rgba: []u8 = undefined,
 
     /// 获取坐标 (x, y) 的 RGBA 像素颜色
-    pub fn getPixel(*_, x: u32, y: u32): RgbaColor {
+    pub fn getPixel(x: u32, y: u32): RgbaColor {
         if (x >= _.width || y >= _.height) {
             return RgbaColor{ r: 0, g: 0, b: 0, a: 0 };
         }
@@ -143,12 +143,12 @@ pub struct PngImage {
     }
 
     /// 编码为 PNG 格式字节流
-    pub fn encode(*_): []u8 {
+    pub fn encode(): []u8 {
         return Png.encodeRgba(_.rgba, _.width, _.height);
     }
 
     /// 直接保存为 PNG 文件
-    pub fn save(*_, path: string): bool {
+    pub fn save(path: string): bool {
         return Png.save(path, _.rgba, _.width, _.height);
     }
 }

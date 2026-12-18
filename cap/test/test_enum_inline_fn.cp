@@ -3,7 +3,7 @@ import { test, expect_eq } from "cap:test";
 pub enum M: u8 {
     a,
     b,
-    inline fn ok(): bool { return true; }
+    static inline fn ok(): bool { return true; }
     pub inline fn isA(): bool { return _ == M.a; }
     noinline fn code(): u8 { return @intFromEnum(_); }
     static inline fn defaultVal(): M { return M.a; }

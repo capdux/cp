@@ -17,8 +17,8 @@ fn main() {
     print(`slice[1]: ${slice[1]}`);
 
     unsafe {
-        let ptr: [*]u8! = &host_buf[0];
-        ptr[0] = 100;
+        let raw_ptr: [*]u8! = &host_buf[0];
+        raw_ptr[0] = 100;
     }
     print(`host_buf[0]: ${host_buf[0]}`);
 }

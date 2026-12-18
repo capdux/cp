@@ -24,7 +24,7 @@ pub struct ProxyConnectResponse {
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NoProxyMatcher {
     /// Parses an IPv4 dotted quad string into big-endian u32.
-    fn parseIpv4(s: []const u8): u32? {
+    static fn parseIpv4(s: []const u8): u32? {
         let octets: [4]u8 = [0 as u8; 4];
         let idx: usize = 0;
         let iter = std.mem.splitScalar(u8, s, '.');
@@ -49,7 +49,7 @@ pub struct NoProxyMatcher {
         return s[start..end];
     }
 
-    fn stripBrackets(host: []const u8): []const u8 {
+    static fn stripBrackets(host: []const u8): []const u8 {
         if (host.len >= 2 && host[0] == '[' && host[host.len - 1] == ']') {
             return host[1 .. host.len - 1];
         }

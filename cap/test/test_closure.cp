@@ -1,6 +1,9 @@
 import { print } from "cap:io";
 import { sleep } from "cap:actor";
 
+let current_node_id: u32 = 0;
+let next_local_id: u32 = 1;
+
 async fn test_closure() {
     let outer_var = 999;
     

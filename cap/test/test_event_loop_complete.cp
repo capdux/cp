@@ -30,7 +30,7 @@ struct TestContext {
 
 fn timer_callback(t: *Timer) {
     if (ctx := t.ctx) {
-        let tc: *TestContext = @alignCast(@ptrCast(ctx));
+        let tc: *TestContext = unsafe { @alignCast(@ptrCast(ctx)) };
         tc.count += 1;
     }
 }
@@ -47,7 +47,7 @@ fn test_timer_heap_ordering(): !void {
         interval_ms: 0,
         state: TimerState.Pending,
         callback: timer_callback,
-        ctx: @ptrCast(&ctx),
+        ctx: unsafe { @ptrCast(&ctx) },
         child: null,
         prev: null,
         next: null,
@@ -59,7 +59,7 @@ fn test_timer_heap_ordering(): !void {
         interval_ms: 0,
         state: TimerState.Pending,
         callback: timer_callback,
-        ctx: @ptrCast(&ctx),
+        ctx: unsafe { @ptrCast(&ctx) },
         child: null,
         prev: null,
         next: null,
@@ -71,7 +71,7 @@ fn test_timer_heap_ordering(): !void {
         interval_ms: 0,
         state: TimerState.Pending,
         callback: timer_callback,
-        ctx: @ptrCast(&ctx),
+        ctx: unsafe { @ptrCast(&ctx) },
         child: null,
         prev: null,
         next: null,
@@ -83,7 +83,7 @@ fn test_timer_heap_ordering(): !void {
         interval_ms: 0,
         state: TimerState.Pending,
         callback: timer_callback,
-        ctx: @ptrCast(&ctx),
+        ctx: unsafe { @ptrCast(&ctx) },
         child: null,
         prev: null,
         next: null,
@@ -132,13 +132,13 @@ fn test_timer_heap_ordering(): !void {
 }
 
 fn deferred_once(ctx_ptr: *anyopaque): bool {
-    let tc: *TestContext = @alignCast(@ptrCast(ctx_ptr));
+    let tc: *TestContext = unsafe { @alignCast(@ptrCast(ctx_ptr)) };
     tc.val_a += 10;
     return false; // completed, do not repeat
 }
 
 fn deferred_repeat(ctx_ptr: *anyopaque): bool {
-    let tc: *TestContext = @alignCast(@ptrCast(ctx_ptr));
+    let tc: *TestContext = unsafe { @alignCast(@ptrCast(ctx_ptr)) };
     tc.val_b += 5;
     if (tc.val_b >= 15) {
         return false; // stop repeating once reached 15
@@ -154,14 +154,14 @@ fn test_deferred_task_queue(): !void {
     let ctx1 = TestContext{ count: 0, val_a: 0, val_b: 0 };
     let ctx2 = TestContext{ count: 0, val_a: 0, val_b: 0 };
 
-    let p1 = queue.postTask(@ptrCast(&ctx1), deferred_once);
+    let p1 = queue.postTask(unsafe { @ptrCast(&ctx1) }, deferred_once);
     expect_eq(p1, true);
 
     // Duplicate registration on same context returns false
-    let p1_dup = queue.postTask(@ptrCast(&ctx1), deferred_once);
+    let p1_dup = queue.postTask(unsafe { @ptrCast(&ctx1) }, deferred_once);
     expect_eq(p1_dup, false);
 
-    let p2 = queue.postTask(@ptrCast(&ctx2), deferred_repeat);
+    let p2 = queue.postTask(unsafe { @ptrCast(&ctx2) }, deferred_repeat);
     expect_eq(p2, true);
     expect_eq(queue.count(), 2);
 
@@ -186,16 +186,16 @@ fn test_deferred_task_queue(): !void {
     expect_eq(queue.isEmpty(), true);
 
     // Test unregisterTask
-    * = queue.postTask(@ptrCast(&ctx1), deferred_once);
+    * = queue.postTask(unsafe { @ptrCast(&ctx1) }, deferred_once);
     expect_eq(queue.count(), 1);
-    let unreg = queue.unregisterTask(@ptrCast(&ctx1));
+    let unreg = queue.unregisterTask(unsafe { @ptrCast(&ctx1) });
     expect_eq(unreg, true);
     expect_eq(queue.count(), 0);
 }
 
 fn concurrent_task_cb(ctx: (*anyopaque)?) {
     if (c := ctx) {
-        let tc: *TestContext = @alignCast(@ptrCast(c));
+        let tc: *TestContext = unsafe { @alignCast(@ptrCast(c)) };
         tc.count += 1;
     }
 }
@@ -207,9 +207,9 @@ fn test_concurrent_task_queue(): !void {
 
     let ctx = TestContext{ count: 0, val_a: 0, val_b: 0 };
 
-    let t1 = ConcurrentTask.init(concurrent_task_cb, @ptrCast(&ctx), false);
-    let t2 = ConcurrentTask.init(concurrent_task_cb, @ptrCast(&ctx), false);
-    let t3 = ConcurrentTask.init(concurrent_task_cb, @ptrCast(&ctx), false);
+    let t1 = ConcurrentTask.init(concurrent_task_cb, unsafe { @ptrCast(&ctx) }, false);
+    let t2 = ConcurrentTask.init(concurrent_task_cb, unsafe { @ptrCast(&ctx) }, false);
+    let t3 = ConcurrentTask.init(concurrent_task_cb, unsafe { @ptrCast(&ctx) }, false);
 
     queue.push(&t1);
     queue.push(&t2);
@@ -234,16 +234,16 @@ fn test_concurrent_task_queue(): !void {
 
 fn any_task_cb(ctx: (*anyopaque)?) {
     if (c := ctx) {
-        let tc: *TestContext = @alignCast(@ptrCast(c));
+        let tc: *TestContext = unsafe { @alignCast(@ptrCast(c)) };
         tc.count += 100;
     }
 }
 
 fn extra_task_cb(ctx: (*anyopaque)?, extra: (*anyopaque)?) {
     if (c := ctx) {
-        let tc: *TestContext = @alignCast(@ptrCast(c));
+        let tc: *TestContext = unsafe { @alignCast(@ptrCast(c)) };
         if (e := extra) {
-            let addend: *i32 = @alignCast(@ptrCast(e));
+            let addend: *i32 = unsafe { @alignCast(@ptrCast(e)) };
             tc.count += addend.*;
         }
     }
@@ -253,18 +253,18 @@ fn test_task_abstractions(): !void {
     let ctx = TestContext{ count: 0, val_a: 0, val_b: 0 };
 
     // AnyTask
-    let any_task = AnyTask.init(@ptrCast(&ctx), any_task_cb);
+    let any_task = AnyTask.init(unsafe { @ptrCast(&ctx) }, any_task_cb);
     any_task.run();
     expect_eq(ctx.count, 100);
 
     // AnyTaskWithExtraContext
     let extra_val: i32 = 42;
-    let extra_task = AnyTaskWithExtraContext.init(@ptrCast(&ctx), extra_task_cb);
-    extra_task.run(@ptrCast(&extra_val));
+    let extra_task = AnyTaskWithExtraContext.init(unsafe { @ptrCast(&ctx) }, extra_task_cb);
+    extra_task.run(unsafe { @ptrCast(&extra_val) });
     expect_eq(ctx.count, 142);
 
     // ManagedTask cancellation
-    let managed = ManagedTask.init(@ptrCast(&ctx), any_task_cb);
+    let managed = ManagedTask.init(unsafe { @ptrCast(&ctx) }, any_task_cb);
     expect_eq(managed.isCancelled(), false);
     managed.cancel();
     expect_eq(managed.isCancelled(), true);
@@ -279,36 +279,36 @@ fn test_auto_flusher(): !void {
     let queue = DeferredTaskQueue.init();
     let ctx = TestContext{ count: 0, val_a: 0, val_b: 0 };
 
-    let reg1 = flusher.registerDeferred(&queue, @ptrCast(&ctx), deferred_once);
+    let reg1 = flusher.registerDeferred(&queue, unsafe { @ptrCast(&ctx) }, deferred_once);
     expect_eq(reg1, true);
     expect_eq(flusher.isRegistered(), true);
 
     // Duplicate register through flusher returns false
-    let reg2 = flusher.registerDeferred(&queue, @ptrCast(&ctx), deferred_once);
+    let reg2 = flusher.registerDeferred(&queue, unsafe { @ptrCast(&ctx) }, deferred_once);
     expect_eq(reg2, false);
 
     // Unregister
-    let unreg = flusher.unregisterDeferred(&queue, @ptrCast(&ctx));
+    let unreg = flusher.unregisterDeferred(&queue, unsafe { @ptrCast(&ctx) });
     expect_eq(unreg, true);
     expect_eq(flusher.isRegistered(), false);
 }
 
 fn event_loop_task(ctx: (*anyopaque)?) {
     if (c := ctx) {
-        let tc: *TestContext = @alignCast(@ptrCast(c));
+        let tc: *TestContext = unsafe { @alignCast(@ptrCast(c)) };
         tc.val_a += 1;
     }
 }
 
 fn event_loop_def(ctx: *anyopaque): bool {
-    let tc: *TestContext = @alignCast(@ptrCast(ctx));
+    let tc: *TestContext = unsafe { @alignCast(@ptrCast(ctx)) };
     tc.val_b += 1;
     return false;
 }
 
 fn is_done_check(ctx: (*anyopaque)?): bool {
     if (c := ctx) {
-        let tc: *TestContext = @alignCast(@ptrCast(c));
+        let tc: *TestContext = unsafe { @alignCast(@ptrCast(c)) };
         return tc.val_a >= 3;
     }
     return true;
@@ -322,9 +322,9 @@ fn test_event_loop_lifecycle(): !void {
     let ctx = TestContext{ count: 0, val_a: 0, val_b: 0 };
 
     // Post concurrent task and deferred task
-    let p_task = loop.postTask(event_loop_task, @ptrCast(&ctx));
+    let p_task = loop.postTask(event_loop_task, unsafe { @ptrCast(&ctx) });
     expect_eq(p_task, true);
-    let p_def = loop.postDeferred(@ptrCast(&ctx), event_loop_def);
+    let p_def = loop.postDeferred(unsafe { @ptrCast(&ctx) }, event_loop_def);
     expect_eq(p_def, true);
     expect_eq(loop.isAlive(), true);
 
@@ -336,7 +336,7 @@ fn test_event_loop_lifecycle(): !void {
     expect_eq(loop.iteration, 1);
 
     // Schedule a timer using setTimeout
-    let timer = loop.setTimeout(10, timer_callback, @ptrCast(&ctx)).?;
+    let timer = loop.setTimeout(10, timer_callback, unsafe { @ptrCast(&ctx) }).?;
     expect_eq(timer.isActive(), true);
     expect_eq(loop.isAlive(), true);
 
@@ -346,9 +346,9 @@ fn test_event_loop_lifecycle(): !void {
     expect_eq(timer.isCancelled(), true);
 
     // Test runUntilDone
-    * = loop.postTask(event_loop_task, @ptrCast(&ctx)); // val_a -> 2
-    * = loop.postTask(event_loop_task, @ptrCast(&ctx)); // val_a -> 3
-    let done_total = loop.runUntilDone(is_done_check, @ptrCast(&ctx));
+    * = loop.postTask(event_loop_task, unsafe { @ptrCast(&ctx) }); // val_a -> 2
+    * = loop.postTask(event_loop_task, unsafe { @ptrCast(&ctx) }); // val_a -> 3
+    let done_total = loop.runUntilDone(is_done_check, unsafe { @ptrCast(&ctx) });
     expect_eq(done_total >= 2, true);
     expect_eq(ctx.val_a >= 3, true);
 

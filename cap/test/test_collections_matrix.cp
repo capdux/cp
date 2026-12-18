@@ -1,6 +1,5 @@
 import { test, expect_eq } from "cap:test";
 import { print } from "cap:io";
-import { VecDeque, BinaryHeap, BTreeMap, BTreeSet, HashMap, HashSet } from "cap:collections";
 
 fn mutate_deque(q: *VecDeque, val: i32) {
     q.push_back(val);

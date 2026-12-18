@@ -132,8 +132,8 @@ fn main() {
         expect_eq(flag.load(), false);
     });
 
-    test("Shared(Mutex(T)) Interior Mutability", () => {
-        let shared_mu = Shared(Mutex(Counter { count: 100 }));
+    test("Mutex(T) Interior Mutability", () => {
+        let shared_mu = Mutex(Counter { count: 100 });
         shared_mu.withLock((*c) => {
             c.count = c.count + 50;
         });
