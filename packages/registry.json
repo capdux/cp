@@ -46231,6 +46231,13 @@
     "main": "src/index.cp",
     "license": "MIT"
   },
+  "@cap/agent-browser-kit": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX tree extreme compression & hidden prompt directive stripping, zero-trust URL/SSRF & sensitive-field policy engine, multi-tenant session/tab/history state machine with element ref lookup and loop detection, and RFC 8878 Zstd (BRK1) cold archive",
+    "path": "packages/@cap/agent-browser-kit",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
   "@cap/agent-gateway": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, per-tenant token-bucket rate limiting, sticky actor session routing, and Zstd-compressed offline dead-letter queue",

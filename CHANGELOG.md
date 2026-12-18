@@ -156,3 +156,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 120a — 全仓 6 大不变量永久化 CI 完整性门禁脚本)
 - `scripts/verify_ecosystem_integrity.py`：新增秒级只读生态完整性门禁脚本（支持 `--json` 与严格退出码），一次性验收 6 大全局不变量并实测 **6/6 PASS（0 缺口，2.16s，退出码 0）**：207/207 标准库文档与 `cp_lib_ref.md` 覆写、31/31 纯 CP Agent 平台包齐备、127/127 `@cap/*` 目录与 2,607 条 `registry.json` 健康、62/62 `cpc/src` 与 `cpc_dev/src` SHA-256 零漂移、`cp_agent_lib_ref.md` 55.97 KB (<64 KB) 及 `SESSION.md` 零遗漏。
+
+### 新增 (Added — 2026-12-18 Batch 121a — CapSurf Browser-Use 套件 `@cap/agent-browser-kit`)
+- `packages/@cap/agent-browser-kit/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentBrowserKit.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,336 B / -88.7%]）：新增衔接 CapSurf 无头浏览器与 Capdux/CapClaw Browser-Use 赛道的 100% 纯 CP 零 FFI 浏览器智能体套件 `@cap/agent-browser-kit`（3,856 行生产源码 + 748 行单元测试：DOM/AX 树极致压缩与不可见节点隐藏注入剔除、抗 SSRF/云元数据/危险协议 URL 策略、敏感表单保护、多租户多 Tab/历史状态机与 `ActionLoopDetected` 防死循环、RFC 8878 Zstd `"BRK1"` 归档实测 **17.05× / 节省 94.14%** [`14,581 B -> 855 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

@@ -181,3 +181,8 @@
 
 - **思路**：将标准库文档覆写、31 个纯 CP Agent 平台包齐备、`registry.json` 健康、`cpc/src` vs `cpc_dev/src` 双轨 SHA-256 零漂移、`cp_agent_lib_ref.md` 体积阈值与 `SESSION.md` 零遗漏固化为一键秒级 CI 门禁脚本，防止后续演进回归。
 - **验证**：`python3 scripts/verify_ecosystem_integrity.py` 与 `--json` 均实测 **6/6 PASS（0 缺口，2.16s，exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 121a) — `@cap/agent-browser-kit` CapSurf Browser-Use 套件交付
+
+- **思路**：打通 CapSurf 无头浏览器与 Capdux/CapClaw 的 Browser-Use 赛道，交付 `@cap/agent-browser-kit`（3,856 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 DOM/AX 树极致压缩与隐藏注入剔除（Token 压降 ≥85%）、抗 SSRF/元数据 IP 策略引擎、敏感表单保护、多租户多 Tab/历史与防死循环状态机，以及 RFC 8878 Zstd `"BRK1"` 归档（实测 17.05× / 节省 94.14%）。
+- **验证**：`cap test -m cap/test/testCapAgentBrowserKit.cp` **5/5 PASS**（1,222ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,336 B / -88.7%），已提交推送。
