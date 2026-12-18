@@ -504,3 +504,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 69a / Hotfix CapClaw P0)
 - `cpc/src/codegen/{mod.rs,decl_class.rs,pattern.rs,expr/{control.rs,builtin.rs,error_flow.rs},types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：解决 `task-capclaw-20261218-cpc-switch-exhaustiveness` 与 `task-capclaw-20261218-cpc-err-import`——在合并模式（monolithic）下新增 `enum_def_variants_all`、`fn_sigs_all` 与 `ambiguous_class_names`，消除跨模块同名枚举（`SameSite`/`SystemErrno`）误报 `Non-exhaustive switch`、同名私有辅助函数（`dupeOwned` 等）误报 `Error type 'RateLimitError' cannot be automatically converted to 'DeliveryError'` 及同名类（`EntityTag`）`?` 传播误判，并补齐 `ErrorUnion(Optional)` `?` 冒泡支持。
+
+### 新增 (Added — 2026-12-18 Batch 70a)
+- `cap/test/testCpcMonolithicCollisionFix.cp`：新增 `cpc` 合并模式跨模块冲突与 `ErrorUnion(Optional)` `?` 冒泡永久回归测试（默认合并模式 `cpc` 退出码 0 + 模块化 `cap test -m` **2/2 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 70a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-memory-sync` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.5KB / 276 行，-87.1% 压缩，`@cap=2220`）。

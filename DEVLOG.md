@@ -528,3 +528,8 @@
 
 - **思路**：针对 `task-capclaw-20261218-cpc-switch-exhaustiveness`（`cap:http` `SameSite` / `cap:sys` `SystemErrno` 误报 `Non-exhaustive switch`）与 `task-capclaw-20261218-cpc-err-import`（`outboundDelivery.cp` 与 `rateLimiter.cp` 同名私有函数 `dupeOwned` 导致 `RateLimitError -> DeliveryError` 误报），在 `Codegen` 新增 `enum_def_variants_all`、`fn_sigs_all` 与 `ambiguous_class_names`（并同步克隆至 3 处子 `Codegen`），使 `check_switch_exhaustiveness` 支持多候选枚举定义、`infer_cp_type` 按外层函数返回错误类型消歧同名函数签名、`error_flow.rs` 补齐 `ErrorUnion(Optional)` `?` 冒泡与同名类消歧。
 - **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`repro_cpc_systemerrno.cp` 与 `repro_cpc_err_import.cp` 双双零报错通过，两条工单已 `resolve` 结单。
+
+## 2026-12-18 (Batch 70a) — `@cap/agent-memory-sync` 规范手册刷新 & 合并模式冲突永久回归测试
+
+- **思路**：将 `@cap/agent-memory-sync` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时固化 `testCpcMonolithicCollisionFix.cp` 永久回归守卫，防止跨模块同名冲突与 `ErrorUnion(Optional)` `?` 冒泡回退。
+- **验证**：默认合并模式 `cpc` 退出码 `0`，模块化 `cap test -m` **2/2 PASS**（1,143ms），已提交推送。
