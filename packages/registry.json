@@ -46259,6 +46259,13 @@
     "main": "src/index.cp",
     "license": "MIT"
   },
+  "@cap/agent-event-bus": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent wildcard topic event bus, independent consumer-group cursors, idempotency deduplication, tenant backpressure & safe log compaction, dead-letter queue replay, and RFC 8878 Zstd (EVB1) cold archive engine",
+    "path": "packages/@cap/agent-event-bus",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
   "@cap/agent-gateway": {
     "version": "0.1.0",
     "description": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, per-tenant token-bucket rate limiting, sticky actor session routing, and Zstd-compressed offline dead-letter queue",

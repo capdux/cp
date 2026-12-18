@@ -195,3 +195,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 128a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-feature-flags` 纳入 35 包 CI 完整性门禁与中英文全景架构文档（总计 **35 个纯 CP 零 FFI 套件 / 30 套 E2E / 130,472 行**，突破 13 万行），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 新增 (Added — 2026-12-18 Batch 129a — 第 36 包：多租户通配符事件总线与消费组重放引擎 `@cap/agent-event-bus`)
+- `packages/@cap/agent-event-bus/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentEventBus.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,433 B / -88.9%]）：新增 100% 纯 CP 零 FFI 多租户通配符主题事件总线、独立消费组游标与背压重放引擎 `@cap/agent-event-bus`（2,945 行生产源码 + 569 行单元测试：AMQP/NATS `*`/`#` 通配符路由与跨租户隔离、多消费组独立游标与 `seekGroupOffset` 历史重放、幂等去重与 `TenantQueueFull` 背压、`compactAcknowledged` 日志截断回收、`nackToDlq`/`replayDeadLetter` 死信重放、RFC 8878 Zstd `"EVB1"` 归档实测 **8.18× / 节省 87.78%** [`11,881 B -> 1,453 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

@@ -226,3 +226,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证 1%->50% 单调零漂移灰度 + `PromptRegistry` v1/v2 + `TelemetryHub` SLA + `EvalSuiteHub` `Pass@2`、候选劣化触发 `emergencyKillFlag` 毫秒回退与抗 SSRF HMAC Webhook 告警留痕、以及 `"FFL1"`/`"PRM1"`/`"EVL1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 35 包 / 30 套 E2E / 130,472 行。
 - **验证**：`cap test -m cap/test/testCapAgentCanaryRolloutE2E.cp` **3/3 PASS**（1,555ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 129a) — `@cap/agent-event-bus` 通配符主题事件总线与消费组重放引擎交付（第 36 包）
+
+- **思路**：补齐 Capdux/CapClaw/CapCode 内部异步解耦神经中枢，交付 `@cap/agent-event-bus`（2,945 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 AMQP/NATS `*`/`#` 通配符路由、多消费组独立游标与历史重放、`TenantQueueFull` 背压与 `compactAcknowledged` 日志截断回收、死信重放，以及 RFC 8878 Zstd `"EVB1"` 归档（实测 8.18× / 节省 87.78%）。
+- **验证**：`cap test -m cap/test/testCapAgentEventBus.cp` **5/5 PASS**（1,229ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,433 B / -88.9%），已提交推送。
