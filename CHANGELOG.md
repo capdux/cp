@@ -123,3 +123,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 113a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-tool-cache` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（57,022 B / 276 行，-88.4%，`@cap=2241`），同步升级中英文架构总览至 **29 个纯 CP 零 FFI 套件 / 21 套全栈 E2E（总计 99,004 行）**。
+
+### 新增 (Added — 2026-12-18 Batch 114a — 第 30 个纯 CP 零 FFI 多租户 Agent 平台套件，突破 10 万行里程碑)
+- `packages/@cap/agent-artifact-vault/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentArtifactVault.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 零 `unsafe` 多租户内容寻址制品库、分片流式存取与预签名下载引擎 `@cap/agent-artifact-vault`（2,594 行生产源码 + 688 行单元测试：SHA-256 CAS 内容寻址去重与自动 Zstd 压缩、多租户硬配额与 `immutable` WORM 保护、TTL 过期清扫与零引用 Blob 精确 GC、乱序安全 Multipart 分片上传与 `readRange` 字节范围读取、HMAC-SHA256 预签名限时令牌与 `secureZero` 密钥轮换、RFC 8878 Zstd `"AVT1"` 冷归档端到端压缩至逻辑载荷 **~3.3%** [`~18.3 KiB -> 602 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

@@ -141,3 +141,8 @@
 
 - **思路**：补齐 `@cap/agent-tool-cache` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 MCP Singleflight 5 合 1 合并与零成本缓存计量、硬字节 LRU + SWR + 负缓存防 404 风暴 + 标签批量失效审计，以及 `"TLC1"`/`"MCP1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复预热全链路，并同步升级中英文架构总览至 29 包 / 21 套 E2E（99,004 行）。
 - **验证**：`cap test -m cap/test/testCapAgentToolCacheE2E.cp` **3/3 PASS**（1,370ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 57,022 B（-88.4%），已提交推送。
+
+## 2026-12-18 (Batch 114a) — `@cap/agent-artifact-vault` 内容寻址制品库交付（第 30 包，跨过 10 万行里程碑）
+
+- **思路**：将代码补丁包、PDF/HTML 报告、CapSurf 截图、TTS 音频与 IM 附件彻底移出 LLM 上下文与 Actor 热内存，交付第 30 个纯 CP 零 FFI 套件 `@cap/agent-artifact-vault`（2,594 行零 `unsafe` 生产源码），实现 SHA-256 CAS 去重 + Auto Zstd、多租户硬配额/WORM/引用计数 GC、Multipart 分片上传与 `readRange`、HMAC-SHA256 预签名限时令牌及 `"AVT1"` 冷归档（端到端相对原始载荷仅占 ~3.3%）。
+- **验证**：`cap test -m cap/test/testCapAgentArtifactVault.cp` **5/5 PASS**（1,287ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
