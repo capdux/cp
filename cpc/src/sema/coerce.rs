@@ -1580,6 +1580,7 @@ impl Analyzer {
                 self.errors.push(e);
             }
         }
+        self.check_block_nll_borrows(&block.body);
         self.exit_scope();
         Ok(())
     }

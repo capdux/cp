@@ -168,6 +168,10 @@ cd examples/04_native_pkg && cap install && cap run src/main.cp
 
 ## Documentation
 
+- **Documentation Portal (207/207 Stdlib & Guides)**: [`doc/INDEX.md`](doc/INDEX.md) ([中文版](doc/INDEX_zh.md))
+- **AI Agent Platform Architecture (40 Pure-CP Packages)**: [`doc/AGENT_PLATFORM_ARCHITECTURE.md`](doc/AGENT_PLATFORM_ARCHITECTURE.md) ([中文版](doc/AGENT_PLATFORM_ARCHITECTURE_zh.md))
+- **AI Agent Platform Quickstart & Benchmark**: [`doc/AGENT_PLATFORM_QUICKSTART.md`](doc/AGENT_PLATFORM_QUICKSTART.md) · [`doc/AGENT_PLATFORM_BENCHMARK.md`](doc/AGENT_PLATFORM_BENCHMARK.md)
+- **Capdux / CapClaw / CapCode Integration Playbook**: [`doc/CAPDUX_AGENT_INTEGRATION.md`](doc/CAPDUX_AGENT_INTEGRATION.md) ([中文版](doc/CAPDUX_AGENT_INTEGRATION_zh.md))
 - **Full Language Reference**: [`cp_ref.md`](cp_ref.md)
 - **Compact Agent / Quick Grammar Spec**: [`cp_agent_ref.md`](cp_agent_ref.md)
 - **Built-in Standard Library Index**: [`cp_lib_ref.md`](cp_lib_ref.md)

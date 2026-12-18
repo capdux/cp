@@ -680,6 +680,9 @@ pub struct Analyzer {
     pub local_borrow_vars: std::collections::HashSet<String>,
     pub current_method_is_mut: bool,
     pub current_method_is_value_receiver: bool,
+    pub uninit_vars: std::collections::HashSet<String>,
+    pub current_fn_return_type: Option<Type>,
+    pub try_depth: usize,
     pub errors: Vec<SemaError>,
 }
 
@@ -814,6 +817,9 @@ impl Analyzer {
             local_borrow_vars: std::collections::HashSet::new(),
             current_method_is_mut: false,
             current_method_is_value_receiver: false,
+            uninit_vars: std::collections::HashSet::new(),
+            current_fn_return_type: None,
+            try_depth: 0,
             errors: Vec::new(),
         }
     }

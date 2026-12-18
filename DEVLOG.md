@@ -311,3 +311,13 @@
 
 - **思路**：为 Capdux、CapClaw、CapCode 及 CapSurf/CapRead 下游团队沉淀一键落地的权威接入作战手册，精准映射全部 40 个纯 CP 零 FFI 套件、BEAM 0B 休眠 `ExternalStoreHooks` 协议、16 GB 单机百万租户内存规划公式与双 CI 门禁检查清单。
 - **验证**：40/40 包 100% 覆盖、签名与基准数据全部核对自真实源码与实测报告，双语各 287 行，已提交推送。
+
+## 2026-12-18 (Batch 85b) — 中英文文档总导航门户 (`doc/INDEX{,_zh}.md`) 与 207/207 标准库零死链索引
+
+- **思路**：为开源仓库与下游团队提供统一顶层文档入口，将 AI Agent 平台 4 件套、全仓 207/207 标准库（7 大领域共 212 份 `doc/lib/*.md`）与 CI 工具脚本整合为双语总门户，并在根 `README.md` 补充 4 行入口。
+- **验证**：自动化链接校验 244/244（门户）与 19/19（`README.md`）均 **0 死链**，已提交推送。
+
+## 2026-12-18 (Batch 139a) — `cpc/src/sema/` 7 大静态安全检查全量加固（负向门禁 44/44 100% PASS）
+
+- **思路**：针对 Batch 81b 审计暴露的 7 项真实静态检查缺口，坚持“保守精确、零正向误伤”原则，在 `cpc/src/sema/` 实现标量未初始化数据流、只读借用容器变异拦截、块级 NLL 借用冲突/移动分析、`@parallel` 捕获变异拦截、`?` 跨错误类型 `from` 校验及 Result/Optional `switch` 穷尽性检查，全部附带三段式 AI-First 诊断建议。
+- **验证**：`diff -rq cpc/src cpc_dev/src` 零差异，Release `cpc` 原子部署生效，`verify_negative_compiler_tests.py` **44/44 (100% PASS, 0 panic)**，46/46 正向回归 100% PASS，已提交推送。

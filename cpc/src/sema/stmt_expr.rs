@@ -188,6 +188,16 @@ impl Analyzer {
                 self.analyze_pattern(&var.pat, ty.clone(), &var.kind)?;
                 if let Pattern::Ident(ident) = &var.pat {
                     let var_name = ident.sym.clone();
+                    let is_undef_init = matches!(&var.init, Some(Expr::Lit(Lit::Undefined)))
+                        || matches!(
+                            &var.init,
+                            Some(Expr::Ident(id)) if id.sym == "undefined"
+                        );
+                    if is_undef_init && Self::is_scalar_uninit_trackable(&ty) {
+                        self.uninit_vars.insert(var_name.clone());
+                    } else {
+                        self.uninit_vars.remove(&var_name);
+                    }
                     if matches!(
                         ty,
                         Type::BorrowType { .. }
@@ -266,6 +276,7 @@ impl Analyzer {
                 let not_null_vars = Self::extract_not_null_vars(&i.test);
                 let is_null_vars = Self::extract_is_null_vars(&i.test);
                 let old_moved = self.moved_vars.clone();
+                let before_uninit = self.uninit_vars.clone();
                 if let Some(cap) = &i.capture {
                     self.enter_scope();
                     self.define(
@@ -303,7 +314,9 @@ impl Analyzer {
                     self.analyze_stmt(&i.cons)?;
                 }
                 let moved_cons = self.moved_vars.clone();
+                let cons_uninit = self.uninit_vars.clone();
                 self.moved_vars = old_moved.clone();
+                self.uninit_vars = before_uninit.clone();
                 let mut post_moved = old_moved;
                 for v in moved_cons {
                     if self.resolve(&v).is_some() {
@@ -331,17 +344,30 @@ impl Analyzer {
                     } else {
                         self.analyze_stmt(alt)?;
                     }
+                    let alt_uninit = self.uninit_vars.clone();
+                    if Self::stmt_diverges(&i.cons) {
+                        self.uninit_vars = alt_uninit;
+                    } else if Self::stmt_diverges(alt) {
+                        self.uninit_vars = cons_uninit;
+                    } else {
+                        let mut merged = cons_uninit;
+                        merged.extend(alt_uninit);
+                        self.uninit_vars = merged;
+                    }
                     for v in self.moved_vars.iter() {
                         if self.resolve(v).is_some() {
                             post_moved.insert(v.clone());
                         }
                     }
+                } else {
+                    self.uninit_vars = before_uninit;
                 }
                 self.moved_vars = post_moved;
             }
             Stmt::While(w) => {
                 self.infer_type(&w.test)?;
                 self.analyze_expr(&w.test)?;
+                let before_uninit = self.uninit_vars.clone();
                 let not_null_vars = Self::extract_not_null_vars(&w.test);
                 if let Some(cap) = &w.capture {
                     self.enter_scope();
@@ -391,8 +417,10 @@ impl Analyzer {
                     }
                     self.analyze_stmt(&w.body)?;
                 }
+                self.uninit_vars = before_uninit;
             }
             Stmt::For(f) => {
+                let before_uninit = self.uninit_vars.clone();
                 if f.raw_header.is_some() {
                     self.enter_scope();
                     if let Pattern::Ident(id) = &f.pat {
@@ -424,6 +452,7 @@ impl Analyzer {
                         other => self.analyze_stmt(other),
                     };
                     self.exit_scope();
+                    self.uninit_vars = before_uninit;
                     return res;
                 }
                 let coll_ty = self.infer_type(&f.expr)?;
@@ -477,6 +506,7 @@ impl Analyzer {
                         self.loop_borrowed_vars.remove(coll_name);
                     }
                 }
+                self.uninit_vars = before_uninit;
                 res?;
             }
             Stmt::Return(r) => {
@@ -495,7 +525,15 @@ impl Analyzer {
             Stmt::Match(m) => {
                 self.infer_type(&m.disc)?;
                 self.analyze_expr(&m.disc)?;
+                self.check_match_exhaustiveness(m)?;
+                let before_uninit = self.uninit_vars.clone();
+                let has_wildcard = m
+                    .arms
+                    .iter()
+                    .any(|a| a.guard.is_none() && matches!(a.pat, Pattern::Wildcard));
+                let mut merged_uninit = std::collections::HashSet::new();
                 for arm in &m.arms {
+                    self.uninit_vars = before_uninit.clone();
                     self.enter_scope();
                     self.bind_match_pattern(&arm.pat)?;
                     if let Some(cap) = &arm.capture {
@@ -517,11 +555,20 @@ impl Analyzer {
                             for s in &b.body {
                                 self.analyze_stmt(s)?;
                             }
+                            self.check_block_nll_borrows(&b.body);
                         }
                         other => self.analyze_stmt(other)?,
                     }
+                    if has_wildcard && !Self::stmt_diverges(&arm.body) {
+                        merged_uninit.extend(self.uninit_vars.iter().cloned());
+                    }
                     self.exit_scope();
                 }
+                self.uninit_vars = if has_wildcard {
+                    merged_uninit
+                } else {
+                    before_uninit
+                };
             }
             Stmt::TryCatch {
                 try_block,
@@ -529,7 +576,10 @@ impl Analyzer {
                 catch_body,
                 ..
             } => {
-                self.analyze_block(try_block)?;
+                self.try_depth += 1;
+                let try_res = self.analyze_block(try_block);
+                self.try_depth -= 1;
+                try_res?;
                 if let Some(cb) = catch_body {
                     self.enter_scope();
                     if let Some(cv) = err_ident {
@@ -559,8 +609,13 @@ impl Analyzer {
 
                 let old_async = self.current_fn_is_async;
                 let old_unsafe = self.current_fn_is_unsafe;
+                let old_ret = self.current_fn_return_type.clone();
+                let old_uninit = std::mem::take(&mut self.uninit_vars);
+                let old_try_depth = self.try_depth;
                 self.current_fn_is_async = f.is_async;
                 self.current_fn_is_unsafe = f.is_unsafe;
+                self.current_fn_return_type = f.return_type.clone();
+                self.try_depth = 0;
                 self.enter_scope();
                 for p in &f.params {
                     let p_kind = SymbolKind::Var {
@@ -576,9 +631,13 @@ impl Analyzer {
                         self.errors.push(e);
                     }
                 }
+                self.check_block_nll_borrows(&f.body.body);
                 self.exit_scope();
                 self.current_fn_is_async = old_async;
                 self.current_fn_is_unsafe = old_unsafe;
+                self.current_fn_return_type = old_ret;
+                self.uninit_vars = old_uninit;
+                self.try_depth = old_try_depth;
             }
             _ => {}
         }
@@ -590,6 +649,27 @@ impl Analyzer {
             Expr::Ident(ident) => {
                 if self.moved_vars.contains(&ident.sym) {
                     return Err(SemaError::UseOfMovedValue(ident.sym.clone(), ident.span));
+                }
+                if self.uninit_vars.contains(&ident.sym) {
+                    return Err(SemaError::Diagnostic(
+                        Diagnostic::new(
+                            "E0200",
+                            format!("use of possibly uninitialized variable '{}'", ident.sym),
+                        )
+                        .with_span(ident.span)
+                        .with_cause(format!(
+                            "variable '{}' was initialized to 'undefined' and is not guaranteed to be assigned on all control-flow paths before being read.",
+                            ident.sym
+                        ))
+                        .with_help(format!(
+                            "initialize '{}' with a concrete value or assign it on all branches before reading.",
+                            ident.sym
+                        ))
+                        .with_suggestion(format!(
+                            "give '{}' an initial value at declaration (e.g. 'let {} = 0;')",
+                            ident.sym, ident.sym
+                        )),
+                    ));
                 }
                 if let Some(kind) = self.resolve(&ident.sym) {
                     self.symbol_map.insert(ident.span, kind.clone());
@@ -624,6 +704,13 @@ impl Analyzer {
                             ));
                         }
                         self.clear_known_length(&id.sym);
+                        // Analyze RHS before marking LHS initialized so `x = x + 1` still detects uninit read.
+                        self.analyze_expr(&bin.right)?;
+                        self.uninit_vars.remove(&id.sym);
+                        if let Some(kind) = self.resolve(&id.sym) {
+                            self.symbol_map.insert(id.span, kind.clone());
+                        }
+                        return Ok(());
                     } else if let Expr::Member(mem) = &*bin.left {
                         if let Expr::Ident(obj_id) = &*mem.obj {
                             if (obj_id.sym == "_" || obj_id.sym == "this")
@@ -741,26 +828,48 @@ impl Analyzer {
                         }
                     }
                     if let Expr::Ident(id) = &*mem.obj {
-                        if self.loop_borrowed_vars.contains(&id.sym) {
-                            let prop = mem.prop.sym.as_str();
-                            if prop == "push"
-                                || prop == "push_back"
-                                || prop == "push_front"
-                                || prop == "clear"
-                                || prop == "delete"
-                                || prop == "pop"
-                                || prop == "pop_back"
-                                || prop == "pop_front"
-                                || prop == "set"
-                                || prop == "put_all"
-                                || prop == "add"
-                                || prop == "insert"
-                                || prop == "remove"
-                            {
+                        let prop = mem.prop.sym.as_str();
+                        if Self::is_mutating_container_method(prop) {
+                            if self.loop_borrowed_vars.contains(&id.sym) {
                                 return Err(SemaError::MutateWhileBorrowedInFor(
                                     id.sym.clone(),
                                     mem.prop.span,
                                 ));
+                            }
+                            if let Some(SymbolKind::Var {
+                                ty:
+                                    Type::BorrowType {
+                                        inner,
+                                        is_mut: false,
+                                        ..
+                                    },
+                                ..
+                            }) = self.resolve(&id.sym)
+                            {
+                                if Self::is_container_type(inner.as_ref()) {
+                                    return Err(SemaError::Diagnostic(
+                                        Diagnostic::new(
+                                            "E0201",
+                                            format!(
+                                                "cannot call mutating container method '{}' through read-only borrow '{}'",
+                                                prop, id.sym
+                                            ),
+                                        )
+                                        .with_span(mem.prop.span)
+                                        .with_cause(format!(
+                                            "'{}' is a read-only borrow ('&') and does not permit mutating container method '{}'.",
+                                            id.sym, prop
+                                        ))
+                                        .with_help(format!(
+                                            "use a mutable borrow ('*v') instead of read-only borrow ('&v') when mutating via '{}'.",
+                                            id.sym
+                                        ))
+                                        .with_suggestion(format!(
+                                            "declare '{}' as a mutable borrow: 'let {} = *<container>;'",
+                                            id.sym, id.sym
+                                        )),
+                                    ));
+                                }
                             }
                         }
                     }
@@ -1082,7 +1191,10 @@ impl Analyzer {
             }
             Expr::Match(m) => {
                 self.analyze_expr(&m.disc)?;
+                self.check_match_exhaustiveness(m)?;
+                let before_uninit = self.uninit_vars.clone();
                 for arm in &m.arms {
+                    self.uninit_vars = before_uninit.clone();
                     self.check_half_open_char_pattern(&arm.pat, arm.span);
                     self.enter_scope();
                     self.bind_match_pattern(&arm.pat)?;
@@ -1104,11 +1216,13 @@ impl Analyzer {
                             for s in &b.body {
                                 self.analyze_stmt(s)?;
                             }
+                            self.check_block_nll_borrows(&b.body);
                         }
                         other => self.analyze_stmt(other)?,
                     }
                     self.exit_scope();
                 }
+                self.uninit_vars = before_uninit;
             }
             Expr::Array(elements) => {
                 for el in elements {
@@ -1150,10 +1264,11 @@ impl Analyzer {
                 };
                 self.check_index_expr(obj, index, false, span)?;
             }
-            Expr::Await(inner)
-            | Expr::Question(inner)
-            | Expr::ErrWrap(inner)
-            | Expr::BoxNew(inner) => {
+            Expr::Question(inner) => {
+                self.analyze_expr(inner)?;
+                self.check_question_error_conversion(inner, inner_span(inner))?;
+            }
+            Expr::Await(inner) | Expr::ErrWrap(inner) | Expr::BoxNew(inner) => {
                 self.analyze_expr(inner)?;
             }
             Expr::Move(inner) => {
@@ -1163,6 +1278,9 @@ impl Analyzer {
                 }
             }
             Expr::Borrow(inner, _) => {
+                if let Expr::Ident(id) = &**inner {
+                    self.uninit_vars.remove(&id.sym);
+                }
                 self.analyze_expr(inner)?;
             }
             Expr::QuestionFallback { expr, fallback, .. } => {
@@ -1732,6 +1850,11 @@ impl Analyzer {
                 }
             }
             Expr::Arrow(arrow) => {
+                let old_ret = self.current_fn_return_type.clone();
+                let old_uninit = self.uninit_vars.clone();
+                let old_try_depth = self.try_depth;
+                self.current_fn_return_type = arrow.return_type.clone();
+                self.try_depth = 0;
                 self.enter_scope();
                 for p in &arrow.params {
                     self.analyze_pattern(p, Type::Auto, &VarDeclKind::Let)?;
@@ -1741,6 +1864,9 @@ impl Analyzer {
                     ArrowBody::Block(b) => self.analyze_block(b)?,
                 }
                 self.exit_scope();
+                self.current_fn_return_type = old_ret;
+                self.uninit_vars = old_uninit;
+                self.try_depth = old_try_depth;
             }
             _ => {}
         }

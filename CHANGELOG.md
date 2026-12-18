@@ -261,3 +261,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 84b — 四大下游生态接入与迁移作战手册)
 - `doc/CAPDUX_AGENT_INTEGRATION.md`、`doc/CAPDUX_AGENT_INTEGRATION_zh.md`（各 287 行）：新增面向 **Capdux / CapClaw / CapCode / CapSurf+CapRead** 四大下游生态项目的中英文接入与迁移作战手册，完整映射全部 40/40 纯 CP 零 FFI 套件、BEAM 0B 休眠 `ExternalStoreHooks` & `"SDK1"` 协议、16 GB 单机百万租户三态内存规划与双 CI 门禁上线前清单。
+
+### 新增 (Added — 2026-12-18 Batch 85b — 中英文文档总导航门户与 207 标准库零死链索引)
+- `doc/INDEX.md`、`doc/INDEX_zh.md`（各 327 行，244 链接，0 死链）及 `README.md`（+4 行导航入口）：构建覆盖 AI Agent 平台 4 件套、全仓 207/207 内置标准库 7 大领域分类（含 5 份顶层手册共 212/212 份 `doc/lib/*.md`）及质量门禁工具脚本的中英文文档总门户。
+
+### 修改 (Changed — 2026-12-18 Batch 139a — `cpc/src/sema/` 7 大静态安全检查加固，负向编译门禁达成 44/44 100% PASS)
+- `cpc/src/sema/{mod,safety,stmt_expr,decl,coerce}.rs`（已 100% 同步 `cpc_dev/src` 并原子部署 Release `/root/.cap/bin/cpc`）：一次性攻克 7 项编译期静态安全检查缺口——未确定初始化标量读取 (`E0200`)、只读借用调用容器变异方法 (`E0201`)、块级 NLL 活跃借用期间容器变异冲突 (`E0202`)、NLL 借用存活期 move RAII 所有者 (`E0202`)、`@parallel`/`spawn` 闭包修改外层捕获变量 (`E0209`)、`?` 跨具名错误枚举缺 `from` 声明 (`E0220`) 及 Result/Optional `switch` 穷尽性检查 (`E0221`)；实测 `verify_negative_compiler_tests.py` **44/44 (100% PASS，0 panic，help=100%，suggestion=79.5%)**，46/46 正向回归零误伤。

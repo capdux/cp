@@ -241,8 +241,13 @@ impl Analyzer {
 
                 let old_async = self.current_fn_is_async;
                 let old_unsafe = self.current_fn_is_unsafe;
+                let old_ret = self.current_fn_return_type.clone();
+                let old_uninit = std::mem::take(&mut self.uninit_vars);
+                let old_try_depth = self.try_depth;
                 self.current_fn_is_async = f.is_async;
                 self.current_fn_is_unsafe = f.is_unsafe;
+                self.current_fn_return_type = f.return_type.clone();
+                self.try_depth = 0;
                 self.enter_scope();
                 for gp in &f.generic_params {
                     match gp {
@@ -352,6 +357,7 @@ impl Analyzer {
                         self.errors.push(e);
                     }
                 }
+                self.check_block_nll_borrows(&f.body.body);
                 self.fn_param_vars.pop();
                 self.exit_scope();
                 for k in added_generic_bounds {
@@ -359,6 +365,9 @@ impl Analyzer {
                 }
                 self.current_fn_is_async = old_async;
                 self.current_fn_is_unsafe = old_unsafe;
+                self.current_fn_return_type = old_ret;
+                self.uninit_vars = old_uninit;
+                self.try_depth = old_try_depth;
             }
             Decl::Class(c) => {
                 let target = if c.is_ref { "struct" } else { "class" };
@@ -583,8 +592,13 @@ impl Analyzer {
                             }));
                     let old_method_mut = self.current_method_is_mut;
                     let old_method_val_recv = self.current_method_is_value_receiver;
+                    let old_ret = self.current_fn_return_type.clone();
+                    let old_uninit = std::mem::take(&mut self.uninit_vars);
+                    let old_try_depth = self.try_depth;
                     self.current_method_is_mut = is_mut;
                     self.current_method_is_value_receiver = !is_static && !is_mut;
+                    self.current_fn_return_type = m.return_type.clone();
+                    self.try_depth = 0;
 
                     let mut ro_params = std::collections::HashSet::new();
                     for p in &m.params {
@@ -631,9 +645,13 @@ impl Analyzer {
                             self.errors.push(e);
                         }
                     }
+                    self.check_block_nll_borrows(&m.body.body);
                     self.fn_param_vars.pop();
                     self.current_method_is_mut = old_method_mut;
                     self.current_method_is_value_receiver = old_method_val_recv;
+                    self.current_fn_return_type = old_ret;
+                    self.uninit_vars = old_uninit;
+                    self.try_depth = old_try_depth;
                     self.exit_scope();
                     self.exit_scope();
                     for k in added_method_bounds {
