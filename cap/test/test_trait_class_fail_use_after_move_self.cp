@@ -6,7 +6,7 @@ class Connection {
     fn ping(): i32 {
         return _.fd;
     }
-    fn close(*_, move _) {
+    fn close(move _) {
         _.fd = 0;
     }
 }

@@ -246,3 +246,12 @@
 
 ### 新增 (Added — 2026-12-18 Batch 81b — 负向编译期诊断门禁脚本与 44 用例全量审计)
 - `scripts/verify_negative_compiler_tests.py`：新增 262ms 并发负向编译期诊断回归门禁（支持 `--json` / `--mode lib|check|both`），全量扫描 44 个负向用例，实测 **0 Rust panic/段错误**、`= help:` 100% 覆盖、`= suggestion:` 70% 覆盖，精准识别 7 个历史误修负向夹具与 7 项真实 `cpc` 静态检查缺口。
+
+### 新增 (Added — 2026-12-18 Batch 138a — 第 40 包收官 7 包全栈 E2E 与 40/40 CI 门禁)
+- `cap/test/testCapAgentMemoryGraphE2E.cp`（1,162 行）：新增 7 包串联混合知识图谱 + 向量 RAG + 时序记忆全栈 E2E 验收测试（串联 `@cap/agent-memory-graph` + `@cap/agent-rag-index` + `@cap/agent-doc-chunker` + `@cap/agent-context-router` + `@cap/agent-session-replay` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，**3/3 PASS**，`1,506ms`，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 138a)
+- `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-memory-graph` 纳入 **40/40** Agent 平台包 CI 门禁与中英文全景架构文档（总计 **40 个纯 CP 零 FFI 套件 / 35 套 E2E / 155,995 行**）。
+
+### 修改 (Changed — 2026-12-18 Batch 82b — 恢复 7 个历史误修负向编译期测试夹具)
+- `cap/test/{test_for_paren_fail,test_json_diag_fail,test_json_error,test_let_mut_fail,test_pipe_capture_fail,test_trait_class_fail_readonly_mutate,test_trait_class_fail_use_after_move_self}.cp`：按 `0884b35d0^` 原始意图恢复 7 个负向编译期测试夹具，`verify_negative_compiler_tests.py` 通过率由 `30/44` 提升至 **37/44（84.09%，0 panic，`= help:` 100%，`= suggestion:` 75.7%）**。

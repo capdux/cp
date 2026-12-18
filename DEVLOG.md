@@ -291,3 +291,13 @@
 
 - **思路**：正向测试全绿后，对全仓 44 个刻意触发编译报错的负向测试开展 Release `cpc` 诊断回归，验证零 panic 并摸排潜在静态检查缺口。
 - **验证**：262.5ms 跑完全部 44 用例，**0 panic**、30/44 正确报错（`= help:` 100%、`= suggestion:` 70%），精准锁定 7 个被历史提交 `0884b35d0` 误修为合法语法的负向夹具及 7 项真实 `cpc` 借用/未初始化检查缺口，已提交推送。
+
+## 2026-12-18 (Batch 138a) — 知识图谱+RAG 7 包全栈 E2E (`testCapAgentMemoryGraphE2E.cp`) 与 40 包 15.6 万行收官
+
+- **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证文档分块 + 向量 RRF + 双时态知识图谱多跳检索拼装、`assertFunctionalFact` 演化与 `as_of_ms` 时间旅行谱系、以及 `"MGR1"`/`"RAG1"`/`"DCK1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 **40 包 / 35 套 E2E / 155,995 行**。
+- **验证**：`cap test -m cap/test/testCapAgentMemoryGraphE2E.cp` **3/3 PASS**（1,506ms，**0 bytes leaked**），`verify_ecosystem_integrity.py` Check 1–5 全绿（40/40 包），已提交推送。
+
+## 2026-12-18 (Batch 82b) — 恢复 7 个历史误修负向编译期测试夹具（37/44）
+
+- **思路**：按 `0884b35d0^` 精准恢复被自动语法脚本误修为合法 CP 的 7 个负向编译期测试，重新激活语法/借用/废弃关键字门禁。
+- **验证**：`python3 scripts/verify_negative_compiler_tests.py` 达到 **37/44（0 panic，`help=100%`）**，仅剩 7 项真实 `cpc/src/sema/` 检查缺口交由 Batch 139a 定点加固，已提交推送。

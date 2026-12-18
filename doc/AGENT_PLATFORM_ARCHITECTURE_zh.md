@@ -1,7 +1,7 @@
 # CP 多租户 AI Agent 平台全景架构指南
 
-> **状态**：生产验收全绿（全部 39 个纯 CP 包已注册至 `packages/registry.json`、收录至 `cp_lib_ref.md`，并经 `DebugAllocator` 0 Bytes Leaked 严格验收）
-> **规模**：39 个纯 CP、零 FFI `@cap/*` 基础设施与门面 SDK 包（**93,930 行**生产源码 + **23,253 行**独立单元测试 + **33,870 行** 34 套 E2E 集成套件 = **151,053 行**总计，正式跨越 **150,000 行**里程碑）
+> **状态**：生产验收全绿（全部 40 个纯 CP 包已注册至 `packages/registry.json`、收录至 `cp_lib_ref.md`，并经 `DebugAllocator` 0 Bytes Leaked 严格验收）
+> **规模**：40 个纯 CP、零 FFI `@cap/*` 基础设施与门面 SDK 包（**97,016 行**生产源码 + **23,947 行**独立单元测试 + **35,032 行** 35 套 E2E 集成套件 = **155,995 行**总计，迈向 **~156,000 行**里程碑）
 > **关联文档**：[英文版 (English)](./AGENT_PLATFORM_ARCHITECTURE.md) | [5 分钟开发者快速上手指南](./AGENT_PLATFORM_QUICKSTART_zh.md) | [性能与超低内存基准测试报告](./AGENT_PLATFORM_BENCHMARK_zh.md)
 
 ---
@@ -10,11 +10,11 @@
 
 CP 多租户 AI Agent 平台以同一套纯 CP 原生代码底座，同时支撑 **本地单机智能体**（CapClaw / CapCode 桌面与 CLI 工作流）与 **单机万级多租户云端托管平台**（Capdux）。
 
-平台内全部 39 个基础设施与门面 SDK 包均严格遵守四项底层系统工程铁律：
+平台内全部 40 个基础设施与门面 SDK 包均严格遵守四项底层系统工程铁律：
 
 1. **100% 纯 CP、零 FFI、零 GC**：不依赖任何 C/C++ 运行时绑定、Python/Node.js 边车或外部 Redis/Postgres/向量数据库即可独立运行核心状态。所有密码学原语（`HKDF-SHA256`、`HMAC-SHA256`、`ChaCha20-Poly1305`）、RFC 8878 Zstd 压缩（`cap:pack`）、Okapi BM25、Int8 量化向量检索与 JSON-RPC 编解码均由原生编译的 CP/Zig 代码执行。
 2. **确定性 RAII（`~init()` / `deinit()`）与零泄漏验收**：所有有状态 Hub、会话、归档与密钥金库均具备确定性析构，且全部单元测试与端到端 E2E 套件均在 `std.heap.DebugAllocator(.{})` 下强制断言 `deinit() == .ok`（**0 bytes leaked**）。
-3. **统一自校验 Zstd 休眠归档帧**：平台内 35 个有状态包均内置跨实例可移植的 RFC 8878 Zstd 归档协议，携带 4 字节 ASCII 魔数头（`"AMS1"`、`"APG1"`、`"AUD1"`、`"AVT1"`、`"BLG1"`、`"BRK1"`、`"CHR1"`、`"CPS1"`、`"CRA1"`、`"CRN1"`、`"CSN1"`、`"CTX1"`、`"CWK1"`、`"DCK1"`、`"EVB1"`、`"EVL1"`、`"FFL1"`、`"GRD1"`、`"HNB1"`、`"HRN1"`、`"MCP1"`、`"MRT1"`、`"PRM1"`、`"QTA1"`、`"RAG1"`、`"RBP1"`、`"RSH1"`、`"SCG1"`、`"SDK1"`、`"SEC1"`、`"SKL1"`、`"SRP1"`、`"STM1"`、`"TEL1"`、`"TLC1"`、`"WHK1"`）与双 FNV-1a 校验和，支持闲置租户 **0B 常驻内存休眠** 与跨节点无损秒级唤醒。
+3. **统一自校验 Zstd 休眠归档帧**：平台内 36 个有状态包均内置跨实例可移植的 RFC 8878 Zstd 归档协议，携带 4 字节 ASCII 魔数头（`"AMS1"`、`"APG1"`、`"AUD1"`、`"AVT1"`、`"BLG1"`、`"BRK1"`、`"CHR1"`、`"CPS1"`、`"CRA1"`、`"CRN1"`、`"CSN1"`、`"CTX1"`、`"CWK1"`、`"DCK1"`、`"EVB1"`、`"EVL1"`、`"FFL1"`、`"GRD1"`、`"HNB1"`、`"HRN1"`、`"MCP1"`、`"MGR1"`、`"MRT1"`、`"PRM1"`、`"QTA1"`、`"RAG1"`、`"RBP1"`、`"RSH1"`、`"SCG1"`、`"SDK1"`、`"SEC1"`、`"SKL1"`、`"SRP1"`、`"STM1"`、`"TEL1"`、`"TLC1"`、`"WHK1"`）与双 FNV-1a 校验和，支持闲置租户 **0B 常驻内存休眠** 与跨节点无损秒级唤醒。
 4. **原生多租户强隔离**：每一条缓存键、HKDF-SHA256 域分离派生密钥（DEK）、SHA-256 审计哈希链、文件路径沙箱、出口中继路由与 5 维配额租约均在数据结构与密码学层面硬绑定 `tenant_id`，杜绝跨租户串台与越权读取。
 
 ---
@@ -49,7 +49,8 @@ flowchart TD
         AUD["@cap/agent-audit-trail (1,680 行)"]
     end
 
-    subgraph L3["成本、计费、制品库、工具缓存、记忆、分块与检索层 (19,519 行)"]
+    subgraph L3["成本、计费、制品库、工具缓存、记忆、知识图谱、分块与检索层 (22,605 行)"]
+        MGR["@cap/agent-memory-graph (3,086 行)"]
         MEM["@cap/agent-memory-sync (1,907 行)"]
         CTX["@cap/agent-context-router (1,736 行)"]
         TLC["@cap/agent-tool-cache (3,408 行)"]
@@ -219,11 +220,12 @@ flowchart TD
 - **多区域数据驻留合规大模型路由与级联降级链路**：`@cap/agent-model-router` 强制执行按租户 `DataResidency` 位掩码合规约束（`EU` GDPR / `US` / `CN` / `APAC` / `Local`，即便合规区域全部故障也严格 fail-closed 返回 `NoQualifiedModel` 绝不跨境泄露）、8 位能力掩码筛选（`CAP_TOOL_CALL | CAP_JSON_SCHEMA | CAP_REASONING | CAP_VISION | CAP_PROMPT_CACHE`）、多目标路由策略（`BalancedPareto`/`CheapestQualified`/`LowestLatency`/`HighestQuality`）、有序级联降级链、EMA 延迟追踪、三态熔断器（`Healthy`/`Degraded`/`CircuitOpen` 含冷却自动恢复）及 `"MRT1"` Zstd 冷归档（**6.06× / -83.52%**），无缝联动 `@cap/agent-feature-flags`、`@cap/agent-rate-shield`、`@cap/agent-billing-ledger`、`@cap/agent-telemetry-hub` 与 `@cap/agent-audit-trail`。
 - **企业级零信任 RBAC/ABAC 与最小权限委托链路**：`@cap/agent-rbac-policy` 提供多租户层级 RBAC（`Owner > Admin > Dev > Viewer`，内置 DFS `CyclicRoleInheritance` 环检测与严格跨租户隔离 `DeniedCrossTenant`）、ABAC `PolicyCondition` 属性条件求值（`ExplicitDeny` 压倒 `Allow` 如 `off_hours == "true"`，附带可解释 `DecisionTrace`）、Agent 最小权限限时委托（`issueDelegatedGrant`/`verifyDelegatedAction` 拦截越权 `PrivilegeEscalationDenied`、子委托深度/TTL 自动截断与 `revokeDelegatedGrant` 级联吊销 `DeniedGrantRevoked`）及 `"RBP1"` Zstd 冷归档（**5.12× / -80.47%**），无缝联动 `@cap/agent-approval-gate`、`@cap/agent-secrets-broker`、`@cap/agent-mcp-hub`、`@cap/agent-guardrail-kit`、`@cap/agent-audit-trail` 与 `@cap/agent-memory-sync`。
 - **持久化执行状态机与严格 LIFO Saga 长程工作流链路**：`@cap/agent-state-machine` 支撑可跨节点崩溃续跑的多租户长程 Agent 工作流，提供确定性步骤记忆化（重启重跑 `beginStep` 命中 `ReplayedHit` 实现 0ms 零重复副作用，并由 `StepInputMismatch` 守护确定性）、严格 LIFO 逆序 Saga 补偿事务（`registerCompensation` -> `beginSagaRollback` -> `completeCompensation`，拦截乱序 `CompensationOrderViolation` 并支持有界重试收敛至 `Compensated`/`CompensationFailed`）、外部信号挂起与提前到达 FIFO 缓冲（`awaitSignal`/`deliverSignal`）、持久化定时器批量唤醒（`awaitTimer`/`wakeDueTimers`）、`max_steps` 防失控保护、Markdown 运维诊断及 `"STM1"` Zstd 冷归档（**5.84× / -82.88%**），无缝编排 `@cap/agent-billing-ledger`、`@cap/agent-approval-gate`、`@cap/agent-event-bus`、`@cap/agent-cron-scheduler`、`@cap/agent-audit-trail` 与 `@cap/agent-memory-sync`。
+- **双时态知识图谱与混合 GraphRAG 推理链路**：`@cap/agent-memory-graph` 提供多租户双时态实体/关系情景记忆（`valid_from_ms`/`valid_until_ms` 与 `recorded_at_ms`）、功能性事实冲突自动覆盖（`assertFunctionalFact` 自动关闭旧边 `valid_until_ms` 并写入 `superseded_by_edge_id` 谱系链，支持 `as_of_ms` 时间旅行切片查询）、防环多跳 BFS 邻域遍历（`traverseNeighborhood`）、最短路径推理（`findShortestPath`）、Token 预算受控的 `renderSubgraphContext` LLM 上下文渲染及 `"MGR1"` Zstd 冷归档（**13.5× / -92.6%**），无缝串联 `@cap/agent-doc-chunker`、`@cap/agent-rag-index`、`@cap/agent-context-router`、`@cap/agent-session-replay`、`@cap/agent-audit-trail` 与 `@cap/agent-memory-sync`。
 - **可观测、回放、计费、制品、审计与休眠链路**：`@cap/agent-artifact-vault` 承载 Agent 二进制交付产物（代码补丁、HTML/PDF 报告、截图、音频、IM 附件）的 SHA-256 CAS 跨对象去重、Auto RFC 8878 Zstd 智能压缩、乱序分片上传、Byte-Range 读取、WORM 防删保护、HMAC-SHA256 预签名限时访问令牌与 `"AVT1"` 冷归档（压缩至 ~3.3%）；`@cap/usage-ledger` 以 128 位 micro-USD 精确计量 Token 费用，`@cap/agent-billing-ledger` 提供商业化 SaaS 复式预付费账本、Prompt Cache 90% 折扣定价目录、防超卖预授权冻结/精准结算、`LowBalance`/`OverdraftActive`/`CreditExhausted` 账单预警、Markdown/JSON 发票与 `"BLG1"` Zstd 归档；`@cap/agent-session-replay` 录制确定性飞行轨迹、提供时间旅行游标、分叉演化、零网络工具桩与 DP LCS 轨迹 Diff（`"SRP1"` Zstd 归档），并与 `@cap/agent-eval-suite` `Pass@k` 回归门禁直连；`@cap/agent-telemetry-hub` 采集 OTLP Span 与精确 P50/P95/P99 SLA，并通过抗 SSRF 的 `@cap/agent-webhook-sink` 推送 `Critical` 告警；`@cap/agent-audit-trail` 将安全事件封入防篡改 SHA-256 哈希链；`@cap/agent-memory-sync` 负责将闲置租户状态从 Hot RAM 压缩至 Warm Zstd 与 Cold `"AMS1"` 归档。
 
 ---
 
-## 3. 全量包清单与代码规模表（39 个包）
+## 3. 全量包清单与代码规模表（40 个包）
 
 以下全部源码与单测行数均经 `wc -l` 实测核对（源码位于 `packages/@cap/*/src/index.cp`，单测位于 `cap/test/testCap*.cp`）。
 
@@ -259,10 +261,11 @@ flowchart TD
 | `@cap/agent-egress-relay` | 983 | 多租户 BYO-Edge 防封号出口中继 | ChaCha20-Poly1305 AEAD `"CRLY"` 隧道帧加密与防重放、严格租户出口隔离、EWMA 延迟打分、3-strike 熔断与故障切换链 | `"CRLY"` 隧道帧 + `"CRA1"` 审计 Zstd：单测 **3.85x**，E2E **4.35x** | `cap/test/testCapAgentEgressRelay.cp`（375 行，5/5 PASS） |
 | `@cap/agent-audit-trail` | 1,680 | 不可篡改 SHA-256 审计链与自动脱敏 | 按租户独立 SHA-256 哈希链与 `TamperDetected` 验签、自动脱敏 `sk-`/`Bearer`/`ghp_`/`AKIA` 凭证防二次泄露、多维查询与 NDJSON 导出 | `"AUD1"`：**4.65x**（100 事件，节省 **78.5%**） | `cap/test/testCapAgentAuditTrail.cp`（521 行，5/5 PASS） |
 
-### 3.3 成本、计费、制品库、工具缓存、记忆、分块与检索层（19,519 行）
+### 3.3 成本、计费、制品库、工具缓存、记忆、知识图谱、分块与检索层（22,605 行）
 
 | 包名 | 源码行数 | 核心定位 | 核心能力 | Zstd 归档魔数与实测压缩比 | 单元测试文件 |
 | :--- | :---: | :--- | :--- | :--- | :--- |
+| `@cap/agent-memory-graph` | 3,086 | 多租户双时态知识图谱、情景记忆与 GraphRAG 推理引擎 | 严格多租户实体/关系 CRUD 与级联删除、`assertFunctionalFact` 功能性事实冲突自动覆盖（关闭旧边 `valid_until_ms` + 写入 `superseded_by_edge_id` 谱系）与 `as_of_ms` 时间旅行切片查询（`listEntityEdges`/`getFactHistory`）、防环多跳 BFS `traverseNeighborhood`、跨时间片 `findShortestPath` 最短路径推理、Token 预算受控 `renderSubgraphContext` LLM 上下文渲染与 Markdown 运维报告 | `"MGR1"`：**13.5×**（体积节省 **-92.6%**，36B 双 FNV-1a64 单比特篡改检测，支持全量与单租户隐私隔离冷恢复） | `cap/test/testCapAgentMemoryGraph.cp`（694 行，5/5 PASS） |
 | `@cap/agent-doc-chunker` | 3,066 | 多租户 CapRead 结构化文档分块、增量去重与防幻觉引用锚点引擎 | 4 种格式感知分块器（`Markdown` 6 级 ATX 标题面包屑+原子围栏代码/表格、`Code` 符号与精确 `line_start..line_end` 行号、`Prose` UTF-8 中文/Emoji 安全滑动重叠、`JsonLines` 严格记录边界）、FNV-1a64 + SHA-256 `diffDocumentChunks` 增量去重（节省 80–95% 嵌入算力）、`verifyCitationQuote` / `verifyCitationQuoteWithHeading` 防幻觉引用核验（`QuoteNotFound`/`HeadingPathMismatch`/`HashMismatch`）与 Markdown 运维报告 | `"DCK1"`：**8.65×**（体积节省 **88.44%**，36B 双 FNV-1a64 单比特篡改检测，支持全量与单租户冷恢复） | `cap/test/testCapAgentDocChunker.cp`（591 行，5/5 PASS） |
 | `@cap/agent-artifact-vault` | 2,594 | 多租户 SHA-256 CAS 制品库、流式分片上传、分段读取与预签名令牌引擎 | 64 字符 SHA-256 CAS 跨对象/跨租户去重与引用计数精确记账、Auto RFC 8878 Zstd 智能压缩（不可压缩媒体保持 `Raw`）、多租户硬配额拦截（`TenantQuotaExceeded`）、`immutable` WORM 防删防覆写（`ArtifactImmutable`）、TTL 过期扫描与零引用 `gcUnreferencedBlobs`、乱序安全分片上传（`beginMultipart`/`uploadPart`/`completeMultipart`/`abortMultipart`）、无全量分配 `Raw` 与 `Zstd` `readRange`、常量时间 HMAC-SHA256 预签名令牌与 `secureZero` 密钥轮换及 Markdown 诊断报告 | `"AVT1"`：**~30x**（端到端压缩至 **~3.3%**，节省 **~96.7%**，双 FNV-1a64 单比特篡改检测） | `cap/test/testCapAgentArtifactVault.cp`（688 行，5/5 PASS） |
 | `@cap/agent-tool-cache` | 3,408 | 多租户确定性工具调用缓存、Singleflight 合并与硬字节预算 LRU 引擎 | 空白无关 JSON 规范化缓存键（`TenantPrivate` 租户隔离 vs `GlobalReadOnly` 跨租户只读共享）、精确逐条字节记账与硬预算 LRU 驱逐（`EntryTooLarge`/租户+全局双限）、TTL + SWR `StaleHit`（`needs_background_refresh`）、短 TTL `NegativeHit` 拦截 404 风暴、按标签/工具/租户批量失效、Singleflight `beginInFlight`/`completeInFlight`/`failInFlight` N-to-1 并发合并与 Markdown 诊断报表 | `"TLC1"`：**5.55x**（体积节省 **81.98%**，双 FNV-1a64 单比特篡改检测，冷恢复自动跳过过期条目） | `cap/test/testCapAgentToolCache.cp`（758 行，5/5 PASS） |
@@ -291,15 +294,15 @@ flowchart TD
 | `@cap/agent-telemetry-hub` | 1,809 | 多租户 OTLP Trace/SLA 告警引擎 | 有界环形分布式 Trace/Span 树、纯 CP 原地堆排序精确 P50/P95/P99 分位数、全局/租户 SLA 告警规则、OTLP/JSON 导出 | `"TEL1"`：100 Span 实测节省 **82.24%** | `cap/test/testCapAgentTelemetryHub.cp`（653 行，5/5 PASS） |
 | `@cap/agent-tenant-quota` | 1,503 | 多租户 5 维硬配额总控闸门 | 并发槽位租约（带僵尸回收）、60s RPM、热/温内存与存储配额、UTC 跨天日预算、集群过载 `Enterprise > Pro > Free` 分级保护 | `"QTA1"`：**7.03x**（50 租户，缩减 **85.78%**） | `cap/test/testCapAgentTenantQuota.cp`（494 行，5/5 PASS） |
 
-**总计**：**39 个基础设施与门面 SDK 包** | **93,930 行**生产源码 | **23,253 行**独立单元测试 | **100% 纯 CP、零 FFI、零 GC**。
+**总计**：**40 个基础设施与门面 SDK 包** | **97,016 行**生产源码 | **23,947 行**独立单元测试 | **100% 纯 CP、零 FFI、零 GC**。
 
 ---
 
-## 4. 27 大端到端零泄漏 E2E 集成验收矩阵
+## 4. 28 大端到端零泄漏 E2E 集成验收矩阵
 
 以下每一个 E2E 套件均在**单一 `std.heap.DebugAllocator(.{})`** 实例下串联 4–10 个核心 `@cap/*` 包，完整验证业务逻辑与跨实例 Zstd 休眠唤醒闭环，并在退出前严格断言 `gpa.deinit() == .ok`（**0 bytes leaked**）。
 
-### 4.1 27 大平台核心与旗舰压轴 E2E 闭环验收矩阵
+### 4.1 28 大平台核心与旗舰压轴 E2E 闭环验收矩阵
 
 | 序号 | E2E 套件与行数 | 串联核心包 | 实弹验收端到端闭环 | 实测结果与 `DebugAllocator` 验证命令 |
 | :-: | :--- | :--- | :--- | :--- |
@@ -330,10 +333,11 @@ flowchart TD
 | **25** | `testCapAgentModelRouterE2E.cp`（1,162 行） | `agent-model-router`, `agent-feature-flags`, `agent-rate-shield`, `agent-billing-ledger`, `agent-telemetry-hub`, `agent-audit-trail`, `agent-memory-sync` | 多区域数据驻留合规大模型路由与级联降级全栈闭环：`FeatureFlagEngine` 灰度选择路由策略（`BalancedPareto` vs `CheapestQualified`）-> `ModelRouter.routeAndPlanFallback` 按 `CAP_TOOL_CALL \| CAP_JSON_SCHEMA` 与 `EU` GDPR 驻留约束择优并产出有序降级链 -> `BillingLedgerHub.holdEstimate` + `RateShieldHub.acquire` -> `recordOutcome` 更新 EMA 延迟 + `TelemetryHub` OTLP/JSON 导出 + `settleHold` 精确微美元结算；主 EU 模型连续失败触发 `CircuitOpen` -> 自动级联切换至次选 EU 模型（验证非 EU 美国模型即使在故障期间仍严格 `ResidencyViolation` 排除，且全部合规模型熔断时精准 fail-closed 返回 `NoQualifiedModel` 零越界）+ `AuditTrailHub` SHA-256 自动脱敏合规审计留痕；多租户 `"MRT1"` + `"RSH1"` + `"BLG1"` + `"AUD1"` 经 `TieredMemoryPool`（`"AMS1"`）冷归档 -> 跨租户 `TenantMismatch` 拦截与单比特 `ChecksumMismatch` 检测 -> 冷恢复至全新实例验证模型健康态/EMA/驻留策略/限流/账本/审计链 100% 无损续跑 | **3/3 PASS**（1,474ms，**0B leaked**） `cap test -m cap/test/testCapAgentModelRouterE2E.cp` |
 | **26** | `testCapAgentZeroTrustRbacE2E.cp`（1,272 行） | `agent-rbac-policy`, `agent-approval-gate`, `agent-secrets-broker`, `agent-mcp-hub`, `agent-guardrail-kit`, `agent-audit-trail`, `agent-memory-sync` | 企业级零信任 RBAC/ABAC 与最小权限委托全栈闭环：人类 `Dev` 主体向编程 Agent 签发严格子集 5 分钟限时委托（`workspace:read` + `tool:run_tests`）-> `verifyDelegatedAction` 放行 -> `SecretsBroker` 签发受限作用域令牌并拦截 `InsufficientScope` -> `McpHub` 工具调用授权 -> `GuardrailHub` 输出安全与 Canary 防泄露核验 -> `AuditTrailHub` SHA-256 自动脱敏防篡改留痕；零信任边界防线：拦截 `prod:deploy` 提权委托（`PrivilegeEscalationDenied`）+ ABAC `ExplicitDeny`（`off_hours == "true"`）压倒角色 `Allow` + `revokeDelegatedGrant` 级联吊销子委托（`DeniedGrantRevoked`）+ 高危动作升级至 `ApprovalGateHub` 2-of-2 Quorum 签批与一次性授权核销；多租户 `"RBP1"` + `"APG1"` + `"MCP1"` + `"AUD1"` 经 `TieredMemoryPool`（`"AMS1"`）冷归档 -> 跨租户隔离拦截与单比特 `ChecksumMismatch` 检测 -> 冷恢复至全新实例验证 4 级角色继承、ABAC 规则、委托/吊销态、待审单续批与审计链 100% 无损续跑 | **3/3 PASS**（1,462ms，**0B leaked**） `cap test -m cap/test/testCapAgentZeroTrustRbacE2E.cp` |
 | **27** | `testCapAgentDurableSagaE2E.cp`（1,379 行） | `agent-state-machine`, `agent-billing-ledger`, `agent-approval-gate`, `agent-event-bus`, `agent-cron-scheduler`, `agent-audit-trail`, `agent-memory-sync` | 多租户持久化 Saga 长程工作流、人工审批、预授权计费与冷休眠全栈闭环：`CronSchedulerHub` 发布窗口触发 `startWorkflow` -> Step 1 `BillingLedgerHub.holdEstimate` + `registerCompensation` -> Step 2 `awaitSignal("human_approval")` 经 `ApprovalGateHub` 2-of-2 Quorum 审批后由 `deliverSignal` 唤醒 -> 模拟节点重启重跑 `beginStep` 命中 `ReplayedHit`（0ms 零重复扣费并拦截 `StepInputMismatch`）-> `settleHold` 结算并经 `EventBusHub` 发布 `workflow.completed`；Step 3 部署失败 -> `beginSagaRollback` 严格 LIFO 逆序执行补偿（`comp-2` -> `comp-1`，拦截 `CompensationOrderViolation`、瞬态重试与 `releaseHold` 释放预授权）收敛至 `Compensated` + 发布 `saga.compensated` + `AuditTrailHub` SHA-256 自动脱敏留痕；`SuspendedSignal` 与 `SuspendedTimer` 挂起态 `"STM1"` + `"BLG1"` + `"APG1"` + `"AUD1"` 经 `TieredMemoryPool` 导出 `"AMS1"` 冷帧 -> 跨租户 `TenantMismatch` 拦截与单比特 `ChecksumMismatch` 检测 -> 冷恢复至全新实例后通过 `wakeDueTimers` 与终票 `deliverSignal` 唤醒无损结算完结 | **3/3 PASS**（1,683ms，**0B leaked**） `cap test -m cap/test/testCapAgentDurableSagaE2E.cp` |
+| **28** | `testCapAgentMemoryGraphE2E.cp`（1,162 行） | `agent-memory-graph`, `agent-rag-index`, `agent-doc-chunker`, `agent-context-router`, `agent-session-replay`, `agent-audit-trail`, `agent-memory-sync` | 7 包串联混合知识图谱 + 向量 RAG + 双时态记忆收官全栈闭环：`DocChunkerHub` Markdown 分块 -> `RagIndexHub` BM25+Int8 RRF 混合索引与 `MemoryGraphHub` 实体/关系图谱 -> `traverseNeighborhood` + `findShortestPath` + `renderSubgraphContext` 产出结构化关系上下文 -> `ContextRouter` 上下文裁剪、前缀缓存与精确命中 -> `FlightRecorder` 飞行轨迹录制；`assertFunctionalFact` 服务归属与模型偏好演化（自动关闭旧边 `valid_until_ms` 并写入 `superseded_by_edge_id` 谱系，验证 `as_of_ms = T1` vs `T2` vs `T3` 时间旅行）+ `AuditTrailHub` SHA-256 自动脱敏审计留痕；多租户 `"MGR1"` + `"RAG1"` + `"DCK1"` + `"AUD1"` 经 `TieredMemoryPool` 导出 `"AMS1"` 冷帧 -> 跨租户 `TenantMismatch` 隔离拦截与单比特 `ChecksumMismatch` 检测 -> 冷恢复至全新实例验证时间旅行谱系、最短路径、RAG RRF 排序、引用核验与审计链 100% 无损续跑 | **3/3 PASS**（1,506ms，**0B leaked**） `cap test -m cap/test/testCapAgentMemoryGraphE2E.cp` |
 
 ### 4.2 扩展支柱 E2E 套件（CapCode / Harness / CapClaw 技能）
 
-除上述 27 大核心与压轴闭环外，仓库还包含 3 套面向垂直支柱的全栈 E2E 套件，使核心全栈 E2E 验收规模达到 **31 个套件（32,306 行，100% PASS，0 bytes leaked）**；计入早期 3 套基础 E2E 套件（`testCapAgentPlatformE2E.cp`、`testCapCodeStackE2E.cp`、`testCapHarnessE2E.cp`）后全仓共 **34 套 E2E（33,870 行）**：
+除上述 28 大核心与压轴闭环外，仓库还包含 3 套面向垂直支柱的全栈 E2E 套件，使核心全栈 E2E 验收规模达到 **32 个套件（33,468 行，100% PASS，0 bytes leaked）**；计入早期 3 套基础 E2E 套件（`testCapAgentPlatformE2E.cp`、`testCapCodeStackE2E.cp`、`testCapHarnessE2E.cp`）后全仓共 **35 套 E2E（35,032 行）**：
 
 | 支柱套件与行数 | 串联核心包 | 验收闭环 | 验证结果与命令 |
 | :--- | :--- | :--- | :--- |
@@ -376,6 +380,7 @@ cap test -m \
   cap/test/testCapAgentModelRouterE2E.cp \
   cap/test/testCapAgentZeroTrustRbacE2E.cp \
   cap/test/testCapAgentDurableSagaE2E.cp \
+  cap/test/testCapAgentMemoryGraphE2E.cp \
   cap/test/testCapAgentSdk.cp
 ```
 
