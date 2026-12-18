@@ -34,7 +34,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("skipList: lexicographic put/get, in-place overwrite, and monotonic versions") {
+test("skipList: lexicographic put/get, in-place overwrite, and monotonic versions", () => {
     let sl = ArenaSkipList.initWithSeed(12345);
 
     expect_true(sl.put("delta", "400") == SkipListWriteStatus.ok);
@@ -63,9 +63,9 @@ test("skipList: lexicographic put/get, in-place overwrite, and monotonic version
     expect_true(g3.kind == SkipListGetKind.found);
     expect_true(bytesEq(sl.valueSlice(g3.entry), "10000000"));
     expect_eq(sl.stats().live_keys, @as(usize, 4));
-}
+});
 
-test("skipList: tombstone delete masking (existing + missing key) and resurrection") {
+test("skipList: tombstone delete masking (existing + missing key) and resurrection", () => {
     let sl = ArenaSkipList.initWithSeed(77);
 
     expect_true(sl.put("k1", "v1") == SkipListWriteStatus.ok);
@@ -92,9 +92,9 @@ test("skipList: tombstone delete masking (existing + missing key) and resurrecti
     expect_true(bytesEq(sl.valueSlice(r1_new.entry), "v1_reborn"));
     expect_eq(sl.stats().live_keys, @as(usize, 2));
     expect_eq(sl.stats().tombstone_keys, @as(usize, 1));
-}
+});
 
-test("skipList: seek forward cursor and lexicographic rangeScan with tombstone toggle") {
+test("skipList: seek forward cursor and lexicographic rangeScan with tombstone toggle", () => {
     let sl = ArenaSkipList.initWithSeed(99);
     * = sl.put("k05", "5");
     * = sl.put("k01", "1");
@@ -122,25 +122,25 @@ test("skipList: seek forward cursor and lexicographic rangeScan with tombstone t
     // rangeScan ["k02", "k05") excluding tombstones => ["k02", "k04"]
     let out: [8]SkipListEntryView = [SkipListEntryView{}; 8];
     let out_s: []SkipListEntryView = out[0..];
-    const n_live = sl.rangeScan("k02", "k05", false, *out_s);
+    const n_live = sl.rangeScan("k02", "k05", false, out_s);
     expect_eq(n_live, @as(usize, 2));
     expect_true(bytesEq(sl.keySlice(out[0]), "k02"));
     expect_true(bytesEq(sl.keySlice(out[1]), "k04"));
 
     // rangeScan ["k02", "k05") including tombstones => ["k02", "k03", "k04"]
-    const n_all = sl.rangeScan("k02", "k05", true, *out_s);
+    const n_all = sl.rangeScan("k02", "k05", true, out_s);
     expect_eq(n_all, @as(usize, 3));
     expect_true(bytesEq(sl.keySlice(out[1]), "k03"));
     expect_true(out[1].tombstone);
 
     // Unbounded scan ("", "") returns all 5 nodes in sorted order
-    const n_full = sl.rangeScan("", "", true, *out_s);
+    const n_full = sl.rangeScan("", "", true, out_s);
     expect_eq(n_full, @as(usize, 5));
     expect_true(bytesEq(sl.keySlice(out[0]), "k01"));
     expect_true(bytesEq(sl.keySlice(out[4]), "k05"));
-}
+});
 
-test("skipList: deterministic xorshift64 seed reproducibility and multi-level promotion") {
+test("skipList: deterministic xorshift64 seed reproducibility and multi-level promotion", () => {
     let a = ArenaSkipList.initWithSeed(0xDEADBEEF);
     let b = ArenaSkipList.initWithSeed(0xDEADBEEF);
 
@@ -162,9 +162,9 @@ test("skipList: deterministic xorshift64 seed reproducibility and multi-level pr
     expect_eq(sa.total_comparisons, sb.total_comparisons);
     expect_eq(sa.arena_used_bytes, sb.arena_used_bytes);
     expect_true(sa.current_max_level > 1);
-}
+});
 
-test("skipList: atomic pre-checks on arena exhaustion and 256-node pool saturation") {
+test("skipList: atomic pre-checks on arena exhaustion and 256-node pool saturation", () => {
     // Part A: Arena exhaustion (8 KiB) leaves no partial state
     let sl_arena = ArenaSkipList.initWithSeed(1);
     let big_val: [1024]u8 = ['X'; 1024];
@@ -200,9 +200,9 @@ test("skipList: atomic pre-checks on arena exhaustion and 256-node pool saturati
     expect_true(sl_nodes.put("000", "w") == SkipListWriteStatus.ok);
     expect_true(sl_nodes.delete("001") == SkipListWriteStatus.ok);
     expect_true(sl_nodes.get("001").kind == SkipListGetKind.tombstone);
-}
+});
 
-test("skipList: shouldFlush thresholds and empty/inverted boundary guards") {
+test("skipList: shouldFlush thresholds and empty/inverted boundary guards", () => {
     let sl = ArenaSkipList.init();
     expect_true(sl.put("", "bad") == SkipListWriteStatus.empty_key);
     expect_true(sl.delete("") == SkipListWriteStatus.empty_key);
@@ -211,7 +211,7 @@ test("skipList: shouldFlush thresholds and empty/inverted boundary guards") {
 
     let out: [4]SkipListEntryView = [SkipListEntryView{}; 4];
     let out_s: []SkipListEntryView = out[0..];
-    expect_eq(sl.rangeScan("", "", true, *out_s), @as(usize, 0));
+    expect_eq(sl.rangeScan("", "", true, out_s), @as(usize, 0));
 
     // Write 4096 bytes (~500 permille of 8192 arena)
     let chunk: [1024]u8 = ['A'; 1024];
@@ -225,10 +225,10 @@ test("skipList: shouldFlush thresholds and empty/inverted boundary guards") {
     expect_true(sl.shouldFlush(0));
 
     // Inverted range [b4, b1) safely returns 0
-    expect_eq(sl.rangeScan("b4", "b1", true, *out_s), @as(usize, 0));
-}
+    expect_eq(sl.rangeScan("b4", "b1", true, out_s), @as(usize, 0));
+});
 
-test("skipList: telemetry snapshot, clear() seed restore, and cap.db facade parity") {
+test("skipList: telemetry snapshot, clear() seed restore, and cap.db facade parity", () => {
     let sl = cap.db.ArenaSkipList.initWithSeed(2026);
     * = sl.put("m", "1");
     * = sl.put("a", "2");
@@ -251,4 +251,4 @@ test("skipList: telemetry snapshot, clear() seed restore, and cap.db facade pari
     expect_eq(st2.total_comparisons, @as(u64, 0));
     expect_eq(st2.next_version, @as(u64, 1));
     expect_true(sl.get("m").kind == cap.db.SkipListGetKind.not_found);
-}
+});

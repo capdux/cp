@@ -30,7 +30,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("RaftVote: 3-node & 5-node Pre-Vote -> Formal Candidate -> Leader election") {
+test("RaftVote: 3-node & 5-node Pre-Vote -> Formal Candidate -> Leader election", () => {
     expect_true(RaftElectionNode.init(RAFT_NO_NODE, 3, 300, 100, true) == null);
     expect_true(RaftElectionNode.init(1, 0, 300, 100, true) == null);
     expect_true(RaftElectionNode.init(1, RAFT_MAX_PEERS + 1, 300, 100, true) == null);
@@ -87,9 +87,9 @@ test("RaftVote: 3-node & 5-node Pre-Vote -> Formal Candidate -> Leader election"
 
     expect_true(bytesEq(formatRaftRole(RaftRole.leader), "leader"));
     expect_true(bytesEq(formatRaftRole(RaftRole.pre_candidate), "pre_candidate"));
-}
+});
 
-test("RaftVote: Pre-Vote prevents partitioned node from inflating term") {
+test("RaftVote: Pre-Vote prevents partitioned node from inflating term", () => {
     let isolated = RaftElectionNode.init(3, 3, 200, 50, true) ?? return;
 
     // Isolated node times out 3 times without getting quorum Pre-Vote replies
@@ -102,9 +102,9 @@ test("RaftVote: Pre-Vote prevents partitioned node from inflating term") {
     expect_eq(isolated.stats().voted_for, RAFT_NO_NODE);
     expect_eq(isolated.stats().pre_elections_started, @as(u64, 3));
     expect_eq(isolated.stats().elections_started, @as(u64, 0));
-}
+});
 
-test("RaftVote: Section 5.4.1 log up-to-date check rejects outdated candidates") {
+test("RaftVote: Section 5.4.1 log up-to-date check rejects outdated candidates", () => {
     // Pure comparison tests
     expect_true(isLogUpToDate(3, 1, 2, 100));   // higher term wins despite shorter log
     expect_true(!isLogUpToDate(2, 100, 3, 1));  // lower term loses despite longer log
@@ -146,9 +146,9 @@ test("RaftVote: Section 5.4.1 log up-to-date check rejects outdated candidates")
     const dup_resp = voter.handleVoteRequest(dup_req, 520, 3, 20);
     expect_true(!dup_resp.vote_granted);
     expect_eq(dup_resp.reject_reason, RaftVoteRejectReason.already_voted);
-}
+});
 
-test("RaftVote: Leader Lease anti-disruption guard rejects spurious RequestVote") {
+test("RaftVote: Leader Lease anti-disruption guard rejects spurious RequestVote", () => {
     let follower = RaftElectionNode.init(2, 3, 300, 100, true) ?? return;
 
     // Follower receives fresh heartbeat from leader #1 at t=1000 (term 5)
@@ -178,9 +178,9 @@ test("RaftVote: Leader Lease anti-disruption guard rejects spurious RequestVote"
     const after_lease = follower.handleVoteRequest(disruptive, 1350, 5, 42);
     expect_true(after_lease.vote_granted);
     expect_eq(follower.stats().current_term, @as(u64, 99));
-}
+});
 
-test("RaftVote: higher term heartbeat forces leader step-down & rejects stale heartbeat") {
+test("RaftVote: higher term heartbeat forces leader step-down & rejects stale heartbeat", () => {
     let leader = RaftElectionNode.init(1, 1, 200, 50, false) ?? return;
     * = leader.tick(200, 1, 10); // single-node self-elects at term 1
     expect_eq(leader.stats().role, RaftRole.leader);
@@ -197,9 +197,9 @@ test("RaftVote: higher term heartbeat forces leader step-down & rejects stale he
     expect_eq(leader.stats().leader_id, @as(u32, 2));
     expect_eq(leader.stats().commit_index, @as(u64, 15));
     expect_eq(leader.stats().step_downs, @as(u64, 1));
-}
+});
 
-test("RaftVote: Leader computeQuorumCommitIndex & cap.db facade parity") {
+test("RaftVote: Leader computeQuorumCommitIndex & cap.db facade parity", () => {
     // 5-node cluster (quorum = 3): leader #1 has local_last_index = 100
     let leader = cap.db.RaftElectionNode.init(1, 5, 200, 50, false) ?? return;
     const req = leader.tick(200, 1, 100) ?? return;
@@ -222,4 +222,4 @@ test("RaftVote: Leader computeQuorumCommitIndex & cap.db facade parity") {
     expect_true(leader.recordPeerAck(5, 90, 250));
     expect_eq(leader.advanceCommitIndex(100), @as(u64, 90));
     expect_eq(leader.stats().commit_index, @as(u64, 90));
-}
+});

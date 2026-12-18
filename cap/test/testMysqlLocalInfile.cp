@@ -21,7 +21,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn expectUsizeErr(res: LocalInfileError!usize, want: LocalInfileError) {
+fn expectUsizeErr(res: LocalInfileError!usize, want: LocalInfileError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -31,7 +31,7 @@ fn expectUsizeErr(res: LocalInfileError!usize, want: LocalInfileError) {
     expect(got_err);
 }
 
-fn expectBoolErr(res: LocalInfileError!bool, want: LocalInfileError) {
+fn expectBoolErr(res: LocalInfileError!bool, want: LocalInfileError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -41,7 +41,7 @@ fn expectBoolErr(res: LocalInfileError!bool, want: LocalInfileError) {
     expect(got_err);
 }
 
-fn expectReqErr(res: LocalInfileError!LocalInfileRequest, want: LocalInfileError) {
+fn expectReqErr(res: LocalInfileError!LocalInfileRequest, want: LocalInfileError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -89,7 +89,7 @@ test("mysql localInfile: payload-only decode and empty terminator frame", () => 
     expect(tbuf[0] == 0 && tbuf[1] == 0 && tbuf[2] == 0 && tbuf[3] == 4);
 
     let tiny: [3]u8 = [0; 3];
-    expectUsizeErr(LocalInfileRequest.encodeEmptyTerminatorFrame(1, tiny[0..]), LocalInfileError.BufferTooSmall);
+    expectUsizeErr(LocalInfileRequest.encodeEmptyTerminatorFrame(1, tiny[0..]), LocalInfileError.BufferTooSmall)?;
 });
 
 test("mysql localInfile: path traversal and absolute path security policy guards", () => {
@@ -100,27 +100,27 @@ test("mysql localInfile: path traversal and absolute path security policy guards
     expect(safe.checkPolicy(true, false) catch unreachable);
 
     // Disabled CLIENT_LOCAL_FILES blocks even safe paths
-    expectBoolErr(safe.checkPolicy(false, false), LocalInfileError.LocalFilesDisabled);
+    expectBoolErr(safe.checkPolicy(false, false), LocalInfileError.LocalFilesDisabled)?;
 
     // POSIX & Windows traversal rejected
     const trav1 = LocalInfileRequest.init("../etc/passwd", 1);
     expect(trav1.hasPathTraversal());
     expect(!trav1.isSafeRelativeFilename());
-    expectBoolErr(trav1.checkPolicy(true, true), LocalInfileError.PathTraversalDenied);
+    expectBoolErr(trav1.checkPolicy(true, true), LocalInfileError.PathTraversalDenied)?;
 
     const trav2 = LocalInfileRequest.init("dir\\..\\secret.txt", 1);
     expect(trav2.hasPathTraversal());
-    expectBoolErr(trav2.checkPolicy(true, true), LocalInfileError.PathTraversalDenied);
+    expectBoolErr(trav2.checkPolicy(true, true), LocalInfileError.PathTraversalDenied)?;
 
     // Absolute POSIX and Windows drive paths rejected unless allow_absolute == true
     const abs_unix = LocalInfileRequest.init("/etc/shadow", 1);
     expect(abs_unix.isAbsolutePath());
-    expectBoolErr(abs_unix.checkPolicy(true, false), LocalInfileError.PathTraversalDenied);
+    expectBoolErr(abs_unix.checkPolicy(true, false), LocalInfileError.PathTraversalDenied)?;
     expect(abs_unix.checkPolicy(true, true) catch unreachable);
 
     const abs_win = LocalInfileRequest.init("C:\\Users\\admin\\data.csv", 1);
     expect(abs_win.isAbsolutePath());
-    expectBoolErr(abs_win.checkPolicy(true, false), LocalInfileError.PathTraversalDenied);
+    expectBoolErr(abs_win.checkPolicy(true, false), LocalInfileError.PathTraversalDenied)?;
 
     // Legitimate filenames containing double dots inside a name are allowed
     const dots_in_name = LocalInfileRequest.init("archive..2026.csv", 1);
@@ -132,52 +132,52 @@ test("mysql localInfile: encode guards reject empty filename, embedded NUL, and 
     let buf: [64]u8 = [0; 64];
 
     const empty = LocalInfileRequest.init("", 1);
-    expectUsizeErr(empty.encodeFrame(buf[0..]), LocalInfileError.EmptyFilename);
-    expectUsizeErr(empty.encodePayload(buf[0..]), LocalInfileError.EmptyFilename);
+    expectUsizeErr(empty.encodeFrame(buf[0..]), LocalInfileError.EmptyFilename)?;
+    expectUsizeErr(empty.encodePayload(buf[0..]), LocalInfileError.EmptyFilename)?;
 
     let nul_name: [5]u8 = ['a', '.', 'c', 0, 'v'];
     const with_nul = LocalInfileRequest.init(nul_name[0..], 1);
     expect(!with_nul.isSafeRelativeFilename());
-    expectUsizeErr(with_nul.encodeFrame(buf[0..]), LocalInfileError.EmbeddedNul);
+    expectUsizeErr(with_nul.encodeFrame(buf[0..]), LocalInfileError.EmbeddedNul)?;
 
     const valid = LocalInfileRequest.init("table.csv", 1);
     let tiny: [5]u8 = [0; 5];
-    expectUsizeErr(valid.encodeFrame(tiny[0..]), LocalInfileError.BufferTooSmall);
-    expectUsizeErr(valid.encodePayload(tiny[0..]), LocalInfileError.BufferTooSmall);
+    expectUsizeErr(valid.encodeFrame(tiny[0..]), LocalInfileError.BufferTooSmall)?;
+    expectUsizeErr(valid.encodePayload(tiny[0..]), LocalInfileError.BufferTooSmall)?;
 });
 
 test("mysql localInfile: decodeFrame & decodePayload malformed input boundaries", () => {
     // Empty payload -> Truncated
     let empty_slice: [0]u8 = [];
-    expectReqErr(LocalInfileRequest.decodePayload(empty_slice[0..]), LocalInfileError.Truncated);
+    expectReqErr(LocalInfileRequest.decodePayload(empty_slice[0..]), LocalInfileError.Truncated)?;
 
     // Wrong header byte (0x00 OK packet instead of 0xFB)
     let wrong_hdr: [5]u8 = [0x00, 'a', '.', 't', 'x'];
-    expectReqErr(LocalInfileRequest.decodePayload(wrong_hdr[0..]), LocalInfileError.InvalidHeader);
+    expectReqErr(LocalInfileRequest.decodePayload(wrong_hdr[0..]), LocalInfileError.InvalidHeader)?;
 
     // Header 0xFB with zero-length filename -> EmptyFilename
     let only_hdr: [1]u8 = [0xFB];
-    expectReqErr(LocalInfileRequest.decodePayload(only_hdr[0..]), LocalInfileError.EmptyFilename);
+    expectReqErr(LocalInfileRequest.decodePayload(only_hdr[0..]), LocalInfileError.EmptyFilename)?;
 
     // Truncated frame (< 4 bytes header)
     let short_hdr: [3]u8 = [2, 0, 0];
-    expectReqErr(LocalInfileRequest.decodeFrame(short_hdr[0..]), LocalInfileError.Truncated);
+    expectReqErr(LocalInfileRequest.decodeFrame(short_hdr[0..]), LocalInfileError.Truncated)?;
 
     // Truncated frame body (declared payload_len = 5, only 3 present)
     let short_body: [7]u8 = [5, 0, 0, 1, 0xFB, 'a', 'b'];
-    expectReqErr(LocalInfileRequest.decodeFrame(short_body[0..]), LocalInfileError.Truncated);
+    expectReqErr(LocalInfileRequest.decodeFrame(short_body[0..]), LocalInfileError.Truncated)?;
 
     // Trailing bytes after declared frame length
     let trailing: [8]u8 = [3, 0, 0, 1, 0xFB, 'a', 'b', 0x99];
-    expectReqErr(LocalInfileRequest.decodeFrame(trailing[0..]), LocalInfileError.TrailingBytes);
+    expectReqErr(LocalInfileRequest.decodeFrame(trailing[0..]), LocalInfileError.TrailingBytes)?;
 });
 
 test("mysql localInfile: filename length limit enforcement (> 4096 bytes)", () => {
     let huge: [4097]u8 = ['a'; 4097];
     const too_long = LocalInfileRequest.init(huge[0..], 2);
     expect(!too_long.isSafeRelativeFilename());
-    expectBoolErr(too_long.validate(), LocalInfileError.FilenameTooLong);
-    expectBoolErr(too_long.checkPolicy(true, true), LocalInfileError.FilenameTooLong);
+    expectBoolErr(too_long.validate(), LocalInfileError.FilenameTooLong)?;
+    expectBoolErr(too_long.checkPolicy(true, true), LocalInfileError.FilenameTooLong)?;
 
     // Exact boundary 4096 bytes succeeds validation
     const at_limit = LocalInfileRequest.init(huge[0..4096], 2);

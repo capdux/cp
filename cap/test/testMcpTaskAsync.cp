@@ -45,7 +45,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("McpTaskAsync: full 6-state lifecycle, progress_bps & dynamic poll_interval_ms") {
+test("McpTaskAsync: full 6-state lifecycle, progress_bps & dynamic poll_interval_ms", () => {
     let mgr = McpAsyncTaskManager.init();
 
     expect_eq(mgr.submitTask(101, 0xCAFE, 0, 60_000, 1000), McpAsyncTaskOpStatus.ok);
@@ -81,9 +81,9 @@ test("McpTaskAsync: full 6-state lifecycle, progress_bps & dynamic poll_interval
     expect_true(mcpTaskStateIsTerminal(t_done.state));
     expect_true(strEq(mcpTaskStateName(t_done.state), "completed"));
     expect_true(strEq(t_done.summarySlice(), "deployed v2.4.0"));
-}
+});
 
-test("McpTaskAsync: irreversible terminal states & idempotent cancellation") {
+test("McpTaskAsync: irreversible terminal states & idempotent cancellation", () => {
     let mgr = McpAsyncTaskManager.init();
     * = mgr.submitTask(1, 0x11, 500, 0, 1000);
     * = mgr.submitTask(2, 0x22, 500, 0, 1000);
@@ -112,9 +112,9 @@ test("McpTaskAsync: irreversible terminal states & idempotent cancellation") {
     expect_eq((mgr.getTask(3) ?? McpAsyncTask{}).error_code, -32603 as i32);
     expect_eq(mgr.cancelTask(3, "too late", 1300), McpAsyncTaskOpStatus.invalid_transition);
     expect_eq(mgr.completeTask(3, "too late", 1300), McpAsyncTaskOpStatus.invalid_transition);
-}
+});
 
-test("McpTaskAsync: TTL expiration reaping, immortal tasks & slot reuse") {
+test("McpTaskAsync: TTL expiration reaping, immortal tasks & slot reuse", () => {
     let mgr = McpAsyncTaskManager.init();
     // Task 10: expires at 5000; Task 20: expires at 9000; Task 30: immortal (ttl == 0)
     * = mgr.submitTask(10, 0xA, 500, 4000, 1000);
@@ -134,9 +134,9 @@ test("McpTaskAsync: TTL expiration reaping, immortal tasks & slot reuse") {
     expect_eq(mgr.reapExpired(10_000), 2 as usize); // reaps 20 and new 10; keeps immortal 30
     expect_eq(mgr.stats().active_slots, 1 as usize);
     expect_true(mgr.getTask(30) != null);
-}
+});
 
-test("McpTaskAsync: incremental cursor polling (since_seq), has_more pagination & task_filter") {
+test("McpTaskAsync: incremental cursor polling (since_seq), has_more pagination & task_filter", () => {
     let mgr = McpAsyncTaskManager.init();
     * = mgr.submitTask(10, 0x1, 500, 0, 1000);  // seq 1 (task 10)
     * = mgr.submitTask(20, 0x2, 500, 0, 1000);  // seq 2 (task 20)
@@ -165,9 +165,9 @@ test("McpTaskAsync: incremental cursor polling (since_seq), has_more pagination 
     expect_eq(page2_buf[2].kind, McpAsyncTaskEventKind.completed);
     expect_eq(r2.next_seq, 6 as u64);
     expect_true(!r2.has_more);
-}
+});
 
-test("McpTaskAsync: event ring overflow & lagged cursor detection") {
+test("McpTaskAsync: event ring overflow & lagged cursor detection", () => {
     let mgr = McpAsyncTaskManager.init();
     * = mgr.submitTask(77, 0x77, 100, 0, 1000); // seq 1
     * = mgr.startTask(77, 1001);                // seq 2
@@ -192,9 +192,9 @@ test("McpTaskAsync: event ring overflow & lagged cursor detection") {
     expect_true(!fresh_res.lagged);
     expect_eq(fresh_res.count, 2 as usize);
     expect_eq(fresh_res.next_seq, 142 as u64);
-}
+});
 
-test("McpTaskAsync: zero-alloc RFC 8259 JSON-RPC status formatter & escaping") {
+test("McpTaskAsync: zero-alloc RFC 8259 JSON-RPC status formatter & escaping", () => {
     let mgr = McpAsyncTaskManager.init();
     * = mgr.submitTask(404, 0x404, 750, 10_000, 2000);
     * = mgr.startTask(404, 2100);
@@ -218,9 +218,9 @@ test("McpTaskAsync: zero-alloc RFC 8259 JSON-RPC status formatter & escaping") {
     expect_true(containsSubstr(out, "\"pollIntervalMs\":750"));
     expect_true(containsSubstr(out, "\"errorCode\":-32005"));
     expect_true(containsSubstr(out, "\"summary\":\"bad \\\"arg\\\"\\\\line\\nnext\""));
-}
+});
 
-test("McpTaskAsync: 64-task capacity, invalid-arg guards & cap.mcp facade parity") {
+test("McpTaskAsync: 64-task capacity, invalid-arg guards & cap.mcp facade parity", () => {
     let mgr = cap.mcp.McpAsyncTaskManager.init();
 
     // Invalid task_id == 0, duplicate task_id, and progress_bps > 10000
@@ -243,4 +243,4 @@ test("McpTaskAsync: 64-task capacity, invalid-arg guards & cap.mcp facade parity
     expect_eq(st.running_count, 1 as usize);
     expect_eq(st.queued_count, MCP_TASK_MAX_TASKS - 1);
     expect_eq(st.total_submitted, MCP_TASK_MAX_TASKS as u64);
-}
+});

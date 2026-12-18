@@ -19,7 +19,7 @@ import {
     WalCheckpointCoordinator,
 } from "cap:db";
 
-test("WalCheckpt: ARIES redo_lsn & active long-txn safe_truncate_lsn pinning") {
+test("WalCheckpt: ARIES redo_lsn & active long-txn safe_truncate_lsn pinning", () => {
     let ckpt = WalCheckpointCoordinator.init();
 
     // Empty DPT & no active txns -> redo_lsn == safe_truncate_lsn == current_flushed_lsn
@@ -53,9 +53,9 @@ test("WalCheckpt: ARIES redo_lsn & active long-txn safe_truncate_lsn pinning") {
     const p3 = ckpt.computeCheckpointPlan(500);
     expect_eq(p3.min_active_tx_lsn, 300 as u64);
     expect_eq(p3.safe_truncate_lsn, 150 as u64);
-}
+});
 
-test("WalCheckpt: fuzzy checkpoint flush race guard (flushed_lsn >= last_lsn)") {
+test("WalCheckpt: fuzzy checkpoint flush race guard (flushed_lsn >= last_lsn)", () => {
     let ckpt = WalCheckpointCoordinator.init();
     * = ckpt.markPageDirty(10, 100);
     * = ckpt.markPageDirty(10, 150); // concurrent write after flush started
@@ -73,9 +73,9 @@ test("WalCheckpt: fuzzy checkpoint flush race guard (flushed_lsn >= last_lsn)") 
 
     // Flushing non-existent page returns false safely
     expect_true(!ckpt.markPageFlushed(10, 200));
-}
+});
 
-test("WalCheckpt: WAL segment truncation boundary & open-segment protection") {
+test("WalCheckpt: WAL segment truncation boundary & open-segment protection", () => {
     let ckpt = WalCheckpointCoordinator.init();
     expect_eq(ckpt.registerSegment(1, 1, 100, 4096, true), WalCheckptOpStatus.ok);
     expect_eq(ckpt.registerSegment(2, 101, 200, 4096, true), WalCheckptOpStatus.ok);
@@ -102,9 +102,9 @@ test("WalCheckpt: WAL segment truncation boundary & open-segment protection") {
     const plan2 = ckpt.computeCheckpointPlan(300);
     expect_eq(plan2.reclaimable_seg_count, 2 as usize);
     expect_eq(plan2.reclaimable_bytes, 6144 as u64);
-}
+});
 
-test("WalCheckpt: commitCheckpoint, batch reclaimSafeSegments & telemetry stats") {
+test("WalCheckpt: commitCheckpoint, batch reclaimSafeSegments & telemetry stats", () => {
     let ckpt = WalCheckpointCoordinator.init();
     * = ckpt.registerSegment(10, 1, 99, 8192, true);
     * = ckpt.registerSegment(11, 100, 199, 8192, true);
@@ -124,9 +124,9 @@ test("WalCheckpt: commitCheckpoint, batch reclaimSafeSegments & telemetry stats"
     expect_eq(st.total_checkpoints_committed, 1 as u64);
     expect_eq(st.total_segments_reclaimed, 2 as u64);
     expect_eq(st.total_bytes_reclaimed, 16384 as u64);
-}
+});
 
-test("WalCheckpt: out-of-order segment registration yields ascending reclaimableIds()") {
+test("WalCheckpt: out-of-order segment registration yields ascending reclaimableIds()", () => {
     let ckpt = WalCheckpointCoordinator.init();
     * = ckpt.registerSegment(30, 201, 300, 1024, true);
     * = ckpt.registerSegment(10, 1, 100, 1024, true);
@@ -138,9 +138,9 @@ test("WalCheckpt: out-of-order segment registration yields ascending reclaimable
     expect_eq(ids[0], 10 as u64);
     expect_eq(ids[1], 20 as u64);
     expect_eq(ids[2], 30 as u64);
-}
+});
 
-test("WalCheckpt: 128-page / 32-txn / 32-segment capacity & invalid-arg guards") {
+test("WalCheckpt: 128-page / 32-txn / 32-segment capacity & invalid-arg guards", () => {
     let ckpt = WalCheckpointCoordinator.init();
 
     // Invalid args
@@ -171,9 +171,9 @@ test("WalCheckpt: 128-page / 32-txn / 32-segment capacity & invalid-arg guards")
     }
     expect_eq(ckpt.registerSegment(1, 1, 2, 512, true), WalCheckptOpStatus.duplicate_id);
     expect_eq(ckpt.registerSegment(999, 1, 2, 512, true), WalCheckptOpStatus.capacity_full);
-}
+});
 
-test("WalCheckpt: cap.db namespace facade parity") {
+test("WalCheckpt: cap.db namespace facade parity", () => {
     let ckpt = cap.db.WalCheckpointCoordinator.init();
     expect_eq(ckpt.registerSegment(1, 1, 50, 2048, true), cap.db.WalCheckptOpStatus.ok);
     expect_eq(ckpt.markPageDirty(5, 80), cap.db.WalCheckptOpStatus.ok);
@@ -182,4 +182,4 @@ test("WalCheckpt: cap.db namespace facade parity") {
     expect_eq(plan.safe_truncate_lsn, 80 as u64);
     expect_eq(plan.reclaimable_seg_count, 1 as usize);
     expect_eq(ckpt.reclaimSafeSegments(plan.safe_truncate_lsn), 1 as usize);
-}
+});

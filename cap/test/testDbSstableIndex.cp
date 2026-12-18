@@ -52,7 +52,7 @@ fn formatVal(idx: usize, out: *[]u8): usize {
     return 4;
 }
 
-test("SstableIndex: prefix-compressed block encoding, restart intervals & compression stats") {
+test("SstableIndex: prefix-compressed block encoding, restart intervals & compression stats", () => {
     let builder = PrefixBlockBuilder.init(4);
     let kbuf: [32]u8 = [0; 32];
     let vbuf: [16]u8 = [0; 16];
@@ -61,8 +61,8 @@ test("SstableIndex: prefix-compressed block encoding, restart intervals & compre
 
     let i: usize = 0;
     while (i < 32) : (i += 1) {
-        const kl = formatOrderKey(i, *ks);
-        const vl = formatVal(i, *vs);
+        const kl = formatOrderKey(i, ks);
+        const vl = formatVal(i, vs);
         expect_eq(builder.add(kbuf[0..kl], vbuf[0..vl]), PrefixBlockStatus.ok);
     }
 
@@ -80,9 +80,9 @@ test("SstableIndex: prefix-compressed block encoding, restart intervals & compre
 
     // Calling finish() a second time is idempotent
     expect_eq(builder.finish().len, block.len);
-}
+});
 
-test("SstableIndex: O(log R) Restart Point binary lookup, miss boundaries & buffer_too_small") {
+test("SstableIndex: O(log R) Restart Point binary lookup, miss boundaries & buffer_too_small", () => {
     let builder = PrefixBlockBuilder.init(4);
     let kbuf: [32]u8 = [0; 32];
     let vbuf: [16]u8 = [0; 16];
@@ -93,8 +93,8 @@ test("SstableIndex: O(log R) Restart Point binary lookup, miss boundaries & buff
     let i: usize = 0;
     while (i < 32) : (i += 1) {
         const id = i * 2;
-        const kl = formatOrderKey(id, *ks);
-        const vl = formatVal(id, *vs);
+        const kl = formatOrderKey(id, ks);
+        const vl = formatVal(id, vs);
         expect_eq(builder.add(kbuf[0..kl], vbuf[0..vl]), PrefixBlockStatus.ok);
     }
 
@@ -113,9 +113,9 @@ test("SstableIndex: O(log R) Restart Point binary lookup, miss boundaries & buff
         let j: usize = 0;
         while (j < 32) : (j += 1) {
             const id = j * 2;
-            const kl = formatOrderKey(id, *ks);
-            const vl = formatVal(id, *vs);
-            const res = reader.get(kbuf[0..kl], *ok_s, *ov_s);
+            const kl = formatOrderKey(id, ks);
+            const vl = formatVal(id, vs);
+            const res = reader.get(kbuf[0..kl], ok_s, ov_s);
             expect_eq(res.status, PrefixBlockLookupStatus.found);
             expect_true(res.found);
             expect_true(bytesEq(out_k[0..res.key_len], kbuf[0..kl]));
@@ -126,28 +126,28 @@ test("SstableIndex: O(log R) Restart Point binary lookup, miss boundaries & buff
         }
 
         // Missing keys: before first, between two keys (odd id), and after last
-        const miss_low = reader.get("aaa", *ok_s, *ov_s);
+        const miss_low = reader.get("aaa", ok_s, ov_s);
         expect_eq(miss_low.status, PrefixBlockLookupStatus.not_found);
         expect_eq(miss_low.linear_steps, @as(u32, 0));
 
-        const kl_odd = formatOrderKey(17, *ks);
-        const miss_mid = reader.get(kbuf[0..kl_odd], *ok_s, *ov_s);
+        const kl_odd = formatOrderKey(17, ks);
+        const miss_mid = reader.get(kbuf[0..kl_odd], ok_s, ov_s);
         expect_eq(miss_mid.status, PrefixBlockLookupStatus.not_found);
 
-        const miss_high = reader.get("zzz", *ok_s, *ov_s);
+        const miss_high = reader.get("zzz", ok_s, ov_s);
         expect_eq(miss_high.status, PrefixBlockLookupStatus.not_found);
 
         // Output buffer too small is reported cleanly without panic
         let tiny_k: [4]u8 = [0; 4];
         let tiny_ks: []u8 = tiny_k[0..];
-        const kl0 = formatOrderKey(0, *ks);
-        const small_res = reader.get(kbuf[0..kl0], *tiny_ks, *ov_s);
+        const kl0 = formatOrderKey(0, ks);
+        const small_res = reader.get(kbuf[0..kl0], tiny_ks, ov_s);
         expect_eq(small_res.status, PrefixBlockLookupStatus.buffer_too_small);
         expect_eq(small_res.key_len, @as(usize, 20));
     }
-}
+});
 
-test("SstableIndex: zero-heap seek(lower_key) & forward cursor iteration") {
+test("SstableIndex: zero-heap seek(lower_key) & forward cursor iteration", () => {
     let builder = PrefixBlockBuilder.init(3);
     * = builder.add("k:01", "v1");
     * = builder.add("k:03", "v3");
@@ -193,9 +193,9 @@ test("SstableIndex: zero-heap seek(lower_key) & forward cursor iteration") {
         expect_true(cur4.isValid());
         expect_true(bytesEq(cur4.keySlice(), "k:01"));
     }
-}
+});
 
-test("SstableIndex: 64-block SstSparseIndex binary locateBlock, locateRange & guards") {
+test("SstableIndex: 64-block SstSparseIndex binary locateBlock, locateRange & guards", () => {
     let idx = SstSparseIndex.init();
     expect_true(idx.locateBlock("any") == null);
     expect_true(!idx.locateRange("a", "z").found);
@@ -250,9 +250,9 @@ test("SstableIndex: 64-block SstSparseIndex binary locateBlock, locateRange & gu
     expect_eq(idx.addBlock("m_key", 100, 100, 5), PrefixBlockStatus.out_of_order_key);
     expect_eq(idx.addBlock("a_key", 100, 100, 5), PrefixBlockStatus.out_of_order_key);
     expect_eq(idx.addBlock("", 100, 100, 5), PrefixBlockStatus.empty_key);
-}
+});
 
-test("SstableIndex: write guards & malformed/truncated/corrupt block rejection") {
+test("SstableIndex: write guards & malformed/truncated/corrupt block rejection", () => {
     let builder = PrefixBlockBuilder.init(0); // 0 clamped to 1
     expect_eq(builder.add("", "v"), PrefixBlockStatus.empty_key);
     expect_eq(builder.add("b", "1"), PrefixBlockStatus.ok);
@@ -301,11 +301,11 @@ test("SstableIndex: write guards & malformed/truncated/corrupt block rejection")
         let ov_b: [8]u8 = [0; 8];
         let oks: []u8 = ok_b[0..];
         let ovs: []u8 = ov_b[0..];
-        expect_eq(er.get("k", *oks, *ovs).status, PrefixBlockLookupStatus.not_found);
+        expect_eq(er.get("k", oks, ovs).status, PrefixBlockLookupStatus.not_found);
     }
-}
+});
 
-test("SstableIndex: 2-level SSTable lookup pipeline & cap.db facade parity") {
+test("SstableIndex: 2-level SSTable lookup pipeline & cap.db facade parity", () => {
     // Build 2 blocks into a contiguous SSTable byte buffer & index them via cap.db facade
     let b0 = cap.db.PrefixBlockBuilder.init(2);
     * = b0.add("apple:01", "red");
@@ -351,7 +351,7 @@ test("SstableIndex: 2-level SSTable lookup pipeline & cap.db facade parity") {
             let vout: [32]u8 = [0; 32];
             let ks: []u8 = kout[0..];
             let vs: []u8 = vout[0..];
-            const res = reader.get("cherry:02", *ks, *vs);
+            const res = reader.get("cherry:02", ks, vs);
             expect_true(res.found);
             expect_true(bytesEq(vout[0..res.val_len], "sweet"));
         } else {
@@ -361,4 +361,4 @@ test("SstableIndex: 2-level SSTable lookup pipeline & cap.db facade parity") {
 
     expect_eq(compareLexBytes("a", "b"), @as(i32, -1));
     expect_eq(PREFIX_BLOCK_MAX_BYTES, @as(usize, 4096));
-}
+});

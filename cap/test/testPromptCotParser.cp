@@ -59,7 +59,7 @@ test("cotParser: 1-byte chunk streaming across split <think>, <reflection> & <an
     // Feed 1 byte at a time to stress-test split tags like "<thi" + "nk>"
     let i: usize = 0;
     while (i < stream.len) : (i += 1) {
-        const res = parser.feed(stream[i .. i + 1], *out_s, *ev_s);
+        const res = parser.feed(stream[i .. i + 1], out_s, ev_s);
         expect_eq(res.bytes_consumed, 1 as usize);
         expect_eq(res.needs_drain, false);
         let e: usize = 0;
@@ -68,15 +68,15 @@ test("cotParser: 1-byte chunk streaming across split <think>, <reflection> & <an
             const seg = out_buf[ev.start .. ev.start + ev.len];
             if (ev.kind == CotSegmentKind.thinking) {
                 let ts: []u8 = think_acc[0..];
-                appendSlice(*ts, &think_len, seg);
+                appendSlice(ts, &think_len, seg);
             } else if (ev.kind == CotSegmentKind.answer) {
                 let as_s: []u8 = ans_acc[0..];
-                appendSlice(*as_s, &ans_len, seg);
+                appendSlice(as_s, &ans_len, seg);
             }
         }
     }
 
-    const fin = parser.finish(*out_s, *ev_s);
+    const fin = parser.finish(out_s, ev_s);
     expect_eq(fin.needs_drain, false);
     expect_true(strEq(think_acc[0..think_len], "step1step2"));
     expect_true(strEq(ans_acc[0..ans_len], "42"));
@@ -115,7 +115,7 @@ test("cotParser: ignores pseudo <think>/</think> tags inside ``` code fences", (
 
     let c: usize = 0;
     while (c < 4) : (c += 1) {
-        const res = parser.feed(chunks[c], *out_s, *ev_s);
+        const res = parser.feed(chunks[c], out_s, ev_s);
         expect_eq(res.bytes_consumed, chunks[c].len);
         let e: usize = 0;
         while (e < res.events_emitted) : (e += 1) {
@@ -123,17 +123,17 @@ test("cotParser: ignores pseudo <think>/</think> tags inside ``` code fences", (
             const seg = out_buf[ev.start .. ev.start + ev.len];
             if (ev.kind == CotSegmentKind.thinking) {
                 let ts: []u8 = think_acc[0..];
-                appendSlice(*ts, &think_len, seg);
+                appendSlice(ts, &think_len, seg);
             } else if (ev.kind == CotSegmentKind.answer) {
                 let as_s: []u8 = ans_acc[0..];
-                appendSlice(*as_s, &ans_len, seg);
+                appendSlice(as_s, &ans_len, seg);
             } else if (ev.kind == CotSegmentKind.code_fence) {
                 let cs: []u8 = code_acc[0..];
-                appendSlice(*cs, &code_len, seg);
+                appendSlice(cs, &code_len, seg);
             }
         }
     }
-    * = parser.finish(*out_s, *ev_s);
+    * = parser.finish(out_s, ev_s);
 
     // Pseudo <think> and </think> in answer code fence + </think> in thinking code fence = 3 ignored
     const sum = parser.summary();
@@ -162,7 +162,7 @@ test("cotParser: thinking budget guard emits budget_exceeded and drops excess th
     let ev_buf: [16]CotSegmentEvent = [CotSegmentEvent{}; 16];
     let ev_s: []CotSegmentEvent = ev_buf[0..];
 
-    const res = parser.feed(input, *out_s, *ev_s);
+    const res = parser.feed(input, out_s, ev_s);
     expect_eq(res.bytes_consumed, input.len);
     expect_eq(res.budget_exceeded, true);
     expect_eq(parser.isBudgetExceeded(), true);
@@ -176,7 +176,7 @@ test("cotParser: thinking budget guard emits budget_exceeded and drops excess th
     expect_eq(ev_buf[2].kind, CotSegmentKind.answer);
     expect_true(strEq(out_buf[ev_buf[2].start .. ev_buf[2].start + ev_buf[2].len], "FinalAnswer"));
 
-    * = parser.finish(*out_s, *ev_s);
+    * = parser.finish(out_s, ev_s);
     const sum = parser.summary();
     expect_eq(sum.thinking_bytes, 12 as u64);
     expect_eq(sum.estimated_thinking_tokens, 3 as u64);
@@ -202,7 +202,7 @@ test("cotParser: configurable tag_mask isolates only enabled tag families", () =
     let ev_buf: [8]CotSegmentEvent = [CotSegmentEvent{}; 8];
     let ev_s: []CotSegmentEvent = ev_buf[0..];
 
-    const res = parser.feed(input, *out_s, *ev_s);
+    const res = parser.feed(input, out_s, ev_s);
     expect_eq(res.events_emitted, 2 as usize);
     expect_eq(ev_buf[0].kind, CotSegmentKind.answer);
     expect_true(strEq(out_buf[ev_buf[0].start .. ev_buf[0].start + ev_buf[0].len], "<think>literal</think>"));
@@ -223,8 +223,8 @@ test("cotParser: handles nested open tags, orphan close tags & unclosed tag auto
     let ev_buf: [16]CotSegmentEvent = [CotSegmentEvent{}; 16];
     let ev_s: []CotSegmentEvent = ev_buf[0..];
 
-    * = parser.feed(input, *out_s, *ev_s);
-    * = parser.finish(*out_s, *ev_s);
+    * = parser.feed(input, out_s, ev_s);
+    * = parser.finish(out_s, ev_s);
 
     const sum = parser.summary();
     expect_eq(sum.orphan_close_tags, 1 as u32);
@@ -255,7 +255,7 @@ test("cotParser: resumable batch draining with tiny 4-byte out_buf & 1-event buf
     let offset: usize = 0;
     let safety_iters: usize = 0;
     while (offset < input.len && safety_iters < 64) : (safety_iters += 1) {
-        const res = parser.feed(input[offset..], *tiny_buf_s, *tiny_ev_s);
+        const res = parser.feed(input[offset..], tiny_buf_s, tiny_ev_s);
         offset += res.bytes_consumed;
         let e: usize = 0;
         while (e < res.events_emitted) : (e += 1) {
@@ -263,10 +263,10 @@ test("cotParser: resumable batch draining with tiny 4-byte out_buf & 1-event buf
             const seg = tiny_buf[ev.start .. ev.start + ev.len];
             if (ev.kind == CotSegmentKind.thinking) {
                 let ts: []u8 = think_acc[0..];
-                appendSlice(*ts, &think_len, seg);
+                appendSlice(ts, &think_len, seg);
             } else if (ev.kind == CotSegmentKind.answer) {
                 let as_s: []u8 = ans_acc[0..];
-                appendSlice(*as_s, &ans_len, seg);
+                appendSlice(as_s, &ans_len, seg);
             }
         }
     }
@@ -276,17 +276,17 @@ test("cotParser: resumable batch draining with tiny 4-byte out_buf & 1-event buf
     let fin_done: bool = false;
     safety_iters = 0;
     while (!fin_done && safety_iters < 16) : (safety_iters += 1) {
-        const fin = parser.finish(*tiny_buf_s, *tiny_ev_s);
+        const fin = parser.finish(tiny_buf_s, tiny_ev_s);
         let e: usize = 0;
         while (e < fin.events_emitted) : (e += 1) {
             const ev = tiny_ev[e];
             const seg = tiny_buf[ev.start .. ev.start + ev.len];
             if (ev.kind == CotSegmentKind.thinking) {
                 let ts: []u8 = think_acc[0..];
-                appendSlice(*ts, &think_len, seg);
+                appendSlice(ts, &think_len, seg);
             } else if (ev.kind == CotSegmentKind.answer) {
                 let as_s: []u8 = ans_acc[0..];
-                appendSlice(*as_s, &ans_len, seg);
+                appendSlice(as_s, &ans_len, seg);
             }
         }
         if (!fin.needs_drain) {
@@ -313,14 +313,14 @@ test("cotParser: empty chunks, <<think> false prefix, inline backticks, reset & 
     let ev_s: []CotSegmentEvent = ev_buf[0..];
 
     // Empty chunk is a no-op
-    const empty_res = parser.feed("", *out_s, *ev_s);
+    const empty_res = parser.feed("", out_s, ev_s);
     expect_eq(empty_res.bytes_consumed, 0 as usize);
     expect_eq(empty_res.bytes_written, 0 as usize);
     expect_eq(empty_res.events_emitted, 0 as usize);
 
     // False prefixes: `<<think>`, `<div>`, inline `` `x` ``
     const input: []const u8 = "<<think>ok</think>`x`<div>";
-    const res = parser.feed(input, *out_s, *ev_s);
+    const res = parser.feed(input, out_s, ev_s);
     expect_eq(res.bytes_consumed, input.len);
     expect_eq(res.events_emitted, 3 as usize);
     expect_eq(ev_buf[0].kind, CotSegmentKind.answer);

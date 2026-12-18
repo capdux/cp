@@ -192,7 +192,7 @@ pub struct ToolCallGraph {
             state: ToolCallExecState.pending,
         };
         let dst: []u8 = node.name_buf[0..];
-        node.name_len = copyNameBytes(*dst, tool_name);
+        node.name_len = copyNameBytes(dst, tool_name);
         nodes[idx] = node;
         node_count += 1;
         planned = false;

@@ -42,7 +42,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("AuthScope: 64-bit scope registry, RFC 6749 parsing & reverse bitmask formatting") {
+test("AuthScope: 64-bit scope registry, RFC 6749 parsing & reverse bitmask formatting", () => {
     let eng = McpAuthScopeEngine.init(
         "https://mcp.cap.dev",
         "https://mcp.cap.dev/.well-known/oauth-protected-resource",
@@ -76,16 +76,16 @@ test("AuthScope: 64-bit scope registry, RFC 6749 parsing & reverse bitmask forma
     // Reverse format bitmask back to canonical space-delimited scope string
     let out: [128]u8 = [0; 128];
     let out_s: []u8 = out[0..];
-    const n = eng.formatScopeMask(s_tools_read | s_res_read, *out_s) ?? 0;
+    const n = eng.formatScopeMask(s_tools_read | s_res_read, out_s) ?? 0;
     expect_true(bytesEq(out[0..n], "mcp:tools.read mcp:resources.read"));
 
     // Buffer too small returns null safely
     let tiny: [10]u8 = [0; 10];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(eng.formatScopeMask(s_tools_read | s_res_read, *tiny_s) == null);
-}
+    expect_true(eng.formatScopeMask(s_tools_read | s_res_read, tiny_s) == null);
+});
 
-test("AuthScope: OAuth 2.1 authorization matrix, Confused-Deputy audience guard & AND/ANY scopes") {
+test("AuthScope: OAuth 2.1 authorization matrix, Confused-Deputy audience guard & AND/ANY scopes", () => {
     let eng = McpAuthScopeEngine.init(
         "https://mcp.cap.dev/api",
         "https://mcp.cap.dev/.well-known/oauth-protected-resource",
@@ -194,9 +194,9 @@ test("AuthScope: OAuth 2.1 authorization matrix, Confused-Deputy audience guard 
         now_s,
     );
     expect_eq(d_ping.status, McpAuthStatus.allowed);
-}
+});
 
-test("AuthScope: exp/nbf time window boundaries & configurable clock skew") {
+test("AuthScope: exp/nbf time window boundaries & configurable clock skew", () => {
     // Negative clock skew is clamped to 0
     let eng = McpAuthScopeEngine.init(
         "https://mcp.cap.dev",
@@ -223,9 +223,9 @@ test("AuthScope: exp/nbf time window boundaries & configurable clock skew") {
     // Missing exp (exp <= 0) is always rejected as expired
     const no_exp = McpTokenClaims.make("https://mcp.cap.dev", "mcp:read", 0, 0);
     expect_eq(eng.authorizeCall("resources/read", no_exp, 500).status, McpAuthStatus.token_expired);
-}
+});
 
-test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote injection guard") {
+test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote injection guard", () => {
     let buf: [512]u8 = [0; 512];
     let buf_s: []u8 = buf[0..];
 
@@ -234,7 +234,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
         "insufficient_scope",
         "missing write permission",
         "mcp:tools.write",
-        *buf_s,
+        buf_s,
     ) ?? 0;
     const expected = "Bearer resource_metadata=\"https://mcp.cap.dev/.well-known/oauth-protected-resource\", error=\"insufficient_scope\", error_description=\"missing write permission\", scope=\"mcp:tools.write\"";
     expect_true(bytesEq(buf[0..n1], expected));
@@ -245,7 +245,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
         "",
         "",
         "mcp:read",
-        *buf_s,
+        buf_s,
     ) ?? 0;
     expect_true(
         bytesEq(
@@ -264,7 +264,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
             "invalid_token",
             "",
             "",
-            *buf_s,
+            buf_s,
         ) == null,
     );
     expect_true(
@@ -273,7 +273,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
             "invalid_token",
             "bad\"desc",
             "",
-            *buf_s,
+            buf_s,
         ) == null,
     );
     expect_true(
@@ -282,7 +282,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
             "invalid token!",
             "",
             "",
-            *buf_s,
+            buf_s,
         ) == null,
     );
     expect_true(
@@ -291,7 +291,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
             "insufficient_scope",
             "",
             "mcp:read\nX-Evil: 1",
-            *buf_s,
+            buf_s,
         ) == null,
     );
 
@@ -310,7 +310,7 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
         McpTokenClaims.make("https://mcp.cap.dev", "mcp:read", 2_000, 1_000),
         1_500,
     );
-    const cn = eng.formatChallengeForDecision(dec_insuff, *buf_s) ?? 0;
+    const cn = eng.formatChallengeForDecision(dec_insuff, buf_s) ?? 0;
     const hdr = buf[0..cn];
     expect_true(containsSubstr(hdr, "Bearer resource_metadata=\"https://mcp.cap.dev/.well-known/oauth-protected-resource\""));
     expect_true(containsSubstr(hdr, "error=\"insufficient_scope\""));
@@ -322,10 +322,10 @@ test("AuthScope: RFC 9728 / RFC 6750 WWW-Authenticate formatting & CRLF/quote in
         McpTokenClaims.make("https://mcp.cap.dev", "mcp:read mcp:write", 2_000, 1_000),
         1_500,
     );
-    expect_true(eng.formatChallengeForDecision(dec_ok, *buf_s) == null);
-}
+    expect_true(eng.formatChallengeForDecision(dec_ok, buf_s) == null);
+});
 
-test("AuthScope: 64-rule policy saturation, upsert, removal & slot reuse") {
+test("AuthScope: 64-rule policy saturation, upsert, removal & slot reuse", () => {
     let eng = McpAuthScopeEngine.init(
         "https://mcp.cap.dev",
         "https://mcp.cap.dev/.well-known/oauth-protected-resource",
@@ -366,9 +366,9 @@ test("AuthScope: 64-rule policy saturation, upsert, removal & slot reuse") {
     expect_eq(eng.stats().active_policies, MCP_AUTH_MAX_POLICIES - 1);
     expect_eq(eng.addPolicy("t_reused", s_a | s_b, true, ""), McpAuthOpStatus.ok);
     expect_eq(eng.stats().active_policies, MCP_AUTH_MAX_POLICIES);
-}
+});
 
-test("AuthScope: zero-heap global telemetry stats, reset & cap.mcp facade parity") {
+test("AuthScope: zero-heap global telemetry stats, reset & cap.mcp facade parity", () => {
     let eng = cap.mcp.McpAuthScopeEngine.init(
         "https://mcp.cap.dev",
         "https://mcp.cap.dev/.well-known/oauth-protected-resource",
@@ -416,4 +416,4 @@ test("AuthScope: zero-heap global telemetry stats, reset & cap.mcp facade parity
     expect_eq(st2.registered_scopes, @as(usize, 1));
     expect_eq(st2.active_policies, @as(usize, 1));
     expect_eq(MCP_AUTH_MAX_SCOPES, @as(usize, 64));
-}
+});

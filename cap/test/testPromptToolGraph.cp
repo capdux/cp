@@ -30,7 +30,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ToolGraph: multi-read parallel coalescing & readiness lifecycle") {
+test("ToolGraph: multi-read parallel coalescing & readiness lifecycle", () => {
     let g = ToolCallGraph.init();
 
     const c0 = g.addCall("read_file_a", 0xAAAA, ToolAccessMode.read_only, 40) ?? 99;
@@ -58,7 +58,7 @@ test("ToolGraph: multi-read parallel coalescing & readiness lifecycle") {
 
     let ready_buf: [8]u16 = [0; 8];
     let ready_s: []u16 = ready_buf[0..];
-    const ready_n = g.collectReadyCalls(*ready_s);
+    const ready_n = g.collectReadyCalls(ready_s);
     expect_eq(ready_n, @as(usize, 4));
     expect_eq(ready_buf[0], @as(u16, 0));
     expect_eq(ready_buf[3], @as(u16, 3));
@@ -76,9 +76,9 @@ test("ToolGraph: multi-read parallel coalescing & readiness lifecycle") {
     expect_eq(st.failed, @as(usize, 0));
     expect_eq(st.skipped, @as(usize, 0));
     expect_eq(st.completed_waves, @as(usize, 1));
-}
+});
 
-test("ToolGraph: automatic RAW / WAR / WAW serialization on matching resource_hash") {
+test("ToolGraph: automatic RAW / WAR / WAW serialization on matching resource_hash", () => {
     let g = ToolCallGraph.init();
     const res_db: u64 = 0xDEAD_BEEF_0001;
 
@@ -122,18 +122,18 @@ test("ToolGraph: automatic RAW / WAR / WAW serialization on matching resource_ha
     // Verify readiness unlocks step by step
     let ready_buf: [8]u16 = [0; 8];
     let ready_s: []u16 = ready_buf[0..];
-    expect_eq(g.collectReadyCalls(*ready_s), @as(usize, 2));
+    expect_eq(g.collectReadyCalls(ready_s), @as(usize, 2));
     * = g.markResult(r0, true);
     // w2 still waiting on r1
-    expect_eq(g.collectReadyCalls(*ready_s), @as(usize, 1));
+    expect_eq(g.collectReadyCalls(ready_s), @as(usize, 1));
     expect_eq(ready_buf[0], r1);
 
     * = g.markResult(r1, true);
-    expect_eq(g.collectReadyCalls(*ready_s), @as(usize, 1));
+    expect_eq(g.collectReadyCalls(ready_s), @as(usize, 1));
     expect_eq(ready_buf[0], w2);
-}
+});
 
-test("ToolGraph: barrier_all global isolation across independent resources") {
+test("ToolGraph: barrier_all global isolation across independent resources", () => {
     let g = ToolCallGraph.init();
 
     const a0 = g.addCall("fetch_docs", 0x101, ToolAccessMode.read_only, 40) ?? 99;
@@ -166,9 +166,9 @@ test("ToolGraph: barrier_all global isolation across independent resources") {
     expect_eq(plan.critical_path_ms, @as(u32, 230));
     expect_eq(plan.total_serial_ms, @as(u32, 295));
     expect_true(plan.auto_conflict_edges >= 5);
-}
+});
 
-test("ToolGraph: max_parallel_per_wave concurrency cap & critical-path speedup") {
+test("ToolGraph: max_parallel_per_wave concurrency cap & critical-path speedup", () => {
     let g = ToolCallGraph.init();
 
     let i: usize = 0;
@@ -194,9 +194,9 @@ test("ToolGraph: max_parallel_per_wave concurrency cap & critical-path speedup")
     expect_eq(p_cap2.wave_sizes[2], @as(usize, 2));
     expect_eq(p_cap2.critical_path_ms, @as(u32, 300));
     expect_eq(p_cap2.total_serial_ms, @as(u32, 600));
-}
+});
 
-test("ToolGraph: cycle detection for explicit, self-loop & mixed implicit-explicit cycles") {
+test("ToolGraph: cycle detection for explicit, self-loop & mixed implicit-explicit cycles", () => {
     // Case A: 3-node explicit cycle 0 -> 1 -> 2 -> 0
     let g1 = ToolCallGraph.init();
     const n0 = g1.addCall("step_a", 0x1, ToolAccessMode.read_only, 10) ?? 99;
@@ -224,9 +224,9 @@ test("ToolGraph: cycle detection for explicit, self-loop & mixed implicit-explic
     expect_true(g3.addDependency(r1, w0) == ToolGraphStatus.ok);
     const p3 = g3.buildWavePlan(4);
     expect_true(p3.status == ToolGraphStatus.cycle_detected);
-}
+});
 
-test("ToolGraph: transitive failure cascade to skipped_dep_failed with isolated sibling survival") {
+test("ToolGraph: transitive failure cascade to skipped_dep_failed with isolated sibling survival", () => {
     let g = ToolCallGraph.init();
 
     // Diamond DAG: a -> b, a -> c, b -> d, c -> d; plus isolated sibling e
@@ -248,7 +248,7 @@ test("ToolGraph: transitive failure cascade to skipped_dep_failed with isolated 
     // Wave 0 has [a, e] ready
     let ready_buf: [8]u16 = [0; 8];
     let ready_s: []u16 = ready_buf[0..];
-    expect_eq(g.collectReadyCalls(*ready_s), @as(usize, 2));
+    expect_eq(g.collectReadyCalls(ready_s), @as(usize, 2));
 
     // Fail `a` -> cascades to b, c, d (3 nodes skipped), leaves `e` untouched & ready
     const skipped = g.markResult(a, false);
@@ -271,7 +271,7 @@ test("ToolGraph: transitive failure cascade to skipped_dep_failed with isolated 
     }
 
     // Only `e` remains ready
-    expect_eq(g.collectReadyCalls(*ready_s), @as(usize, 1));
+    expect_eq(g.collectReadyCalls(ready_s), @as(usize, 1));
     expect_eq(ready_buf[0], e);
 
     expect_eq(g.markResult(e, true), @as(usize, 0));
@@ -281,9 +281,9 @@ test("ToolGraph: transitive failure cascade to skipped_dep_failed with isolated 
     expect_eq(st.failed, @as(usize, 1));
     expect_eq(st.skipped, @as(usize, 3));
     expect_eq(st.completed_waves, @as(usize, 3));
-}
+});
 
-test("ToolGraph: capacity guards, invalid IDs, reset reuse & cap.prompt facade parity") {
+test("ToolGraph: capacity guards, invalid IDs, reset reuse & cap.prompt facade parity", () => {
     expect_eq(TOOL_GRAPH_MAX_CALLS, @as(usize, 32));
     expect_eq(TOOL_GRAPH_MAX_DEPS, @as(usize, 64));
     expect_eq(TOOL_GRAPH_MAX_WAVES, @as(usize, 32));
@@ -321,4 +321,4 @@ test("ToolGraph: capacity guards, invalid IDs, reset reuse & cap.prompt facade p
     const p = g.buildWavePlan(2);
     expect_true(p.status == ToolGraphStatus.ok);
     expect_eq(p.wave_count, @as(usize, 1));
-}
+});

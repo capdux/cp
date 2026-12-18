@@ -176,7 +176,7 @@ test("mcpProgress: encodeProgressNotification and parseProgressNotification roun
 
     // String token with escaped message and fractional progress
     const tok_str = McpProgressToken.fromStr("tok/abc") ?? return;
-    const n1 = encodeProgressNotification(tok_str, 12.5, 100.0, "step \"A\"\nnext", *buf_s) ?? 0;
+    const n1 = encodeProgressNotification(tok_str, 12.5, 100.0, "step \"A\"\nnext", buf_s) ?? 0;
     expect_true(n1 > 0);
 
     if (p1 := parseProgressNotification(buf[0..n1])) {
@@ -191,7 +191,7 @@ test("mcpProgress: encodeProgressNotification and parseProgressNotification roun
 
     // Integer token without total or message
     const tok_int = McpProgressToken.fromInt(9001);
-    const n2 = encodeProgressNotification(tok_int, 7.0, null, "", *buf_s) ?? 0;
+    const n2 = encodeProgressNotification(tok_int, 7.0, null, "", buf_s) ?? 0;
     expect_true(n2 > 0);
     if (p2 := parseProgressNotification(buf[0..n2])) {
         expect_eq(p2.token.kind, McpProgressTokenKind.int_token);
@@ -206,7 +206,7 @@ test("mcpProgress: encodeProgressNotification and parseProgressNotification roun
     // Undersized buffer returns null safely
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(encodeProgressNotification(tok_int, 1.0, null, "", *tiny_s) == null);
+    expect_true(encodeProgressNotification(tok_int, 1.0, null, "", tiny_s) == null);
 });
 
 // ============================================================================
@@ -216,7 +216,7 @@ test("mcpProgress: encodeCancelledNotification and parseCancelledNotification ro
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
 
-    const n1 = encodeCancelledNotification(777, "timeout \"exceeded\"", *buf_s) ?? 0;
+    const n1 = encodeCancelledNotification(777, "timeout \"exceeded\"", buf_s) ?? 0;
     expect_true(n1 > 0);
     if (c1 := parseCancelledNotification(buf[0..n1])) {
         expect_eq(c1.request_id, 777);
@@ -226,7 +226,7 @@ test("mcpProgress: encodeCancelledNotification and parseCancelledNotification ro
     }
 
     // Empty reason omitted & parsed as empty
-    const n2 = encodeCancelledNotification(888, "", *buf_s) ?? 0;
+    const n2 = encodeCancelledNotification(888, "", buf_s) ?? 0;
     expect_true(n2 > 0);
     if (c2 := parseCancelledNotification(buf[0..n2])) {
         expect_eq(c2.request_id, 888);
@@ -236,7 +236,7 @@ test("mcpProgress: encodeCancelledNotification and parseCancelledNotification ro
     }
 
     // Invalid payloads rejected
-    expect_true(encodeCancelledNotification(0, "bad", *buf_s) == null);
+    expect_true(encodeCancelledNotification(0, "bad", buf_s) == null);
     expect_true(parseCancelledNotification("{\"jsonrpc\":\"2.0\",\"method\":\"other\",\"params\":{\"requestId\":1}}") == null);
     expect_true(parseCancelledNotification("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":0}}") == null);
 });

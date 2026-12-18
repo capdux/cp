@@ -262,7 +262,7 @@ pub fn sq8CalibrateBatch(
             while (r < n_vecs) : (r += 1) {
                 const x: f64 = vecs_flat[r * dim + d] as f64;
                 const norm: f64 = (x - lo) / full_span;
-                let bin: usize = (norm * ((SQ8_HIST_BINS - 1) as f64)) as usize;
+                let bin: usize = (norm * (SQ8_HIST_BINS as f64)) as usize;
                 if (bin >= SQ8_HIST_BINS) bin = SQ8_HIST_BINS - 1;
                 hist[bin] += 1;
             }
@@ -455,8 +455,8 @@ pub fn evaluateSq8Error(
     let i: usize = 0;
     while (i < n_vecs) : (i += 1) {
         const row = orig_vecs[i * dim .. (i + 1) * dim];
-        if (!encodeF32ToU8(codebook, row, *codes_s)) return null;
-        if (!decodeU8ToF32(codebook, codes[0..dim], *recon_s)) return null;
+        if (!encodeF32ToU8(codebook, row, codes_s)) return null;
+        if (!decodeU8ToF32(codebook, codes[0..dim], recon_s)) return null;
 
         let dot_ab: f64 = 0.0;
         let norm_a: f64 = 0.0;
@@ -562,7 +562,7 @@ pub struct Sq8VectorIndex {
         const dim: usize = _.cb.dim;
         const off: usize = _.doc_count * dim;
         let dst: []u8 = _.codes[off .. off + dim];
-        if (!encodeF32ToU8(_.cb, vec, *dst)) return false;
+        if (!encodeF32ToU8(_.cb, vec, dst)) return false;
         _.doc_ids[_.doc_count] = doc_id;
         _.doc_count += 1;
         return true;
@@ -635,7 +635,7 @@ pub struct Sq8VectorIndex {
         const eff_coarse: usize = if (coarse_k <= SQ8_RESCORE_CAP) coarse_k else SQ8_RESCORE_CAP;
         let coarse_buf: [64]Sq8SearchHit = undefined;
         let coarse_s: []Sq8SearchHit = coarse_buf[0..eff_coarse];
-        const n_coarse = _.searchTopK(query, metric, eff_coarse, *coarse_s) orelse return null;
+        const n_coarse = _.searchTopK(query, metric, eff_coarse, coarse_s) orelse return null;
 
         const cap: usize = if (final_k < out_hits.len) final_k else out_hits.len;
         let out_count: usize = 0;

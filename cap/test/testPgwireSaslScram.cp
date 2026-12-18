@@ -47,7 +47,8 @@ test("PgSaslState official RFC 7677 Section 3 SCRAM-SHA-256 test vector", () => 
     expect(expected_srv_sig).toBe("6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=");
 
     const sfinal = PgScramServerFinal.parse("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=")?;
-    expect(sasl.verifyServerSignature(sfinal.verifier_b64)?).toBe(true);
+    expect(sfinal.verifier_b64 != null).toBe(true);
+    expect(sasl.verifyServerSignature(sfinal.verifier_b64 ?? "")?).toBe(true);
     expect(sasl.status == PgSaslStatus.Verified).toBe(true);
 });
 

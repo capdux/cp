@@ -25,7 +25,7 @@ fn approxEq(a: f32, b: f32, eps: f32): bool {
     return diff <= eps;
 }
 
-test("multiVec: two-stage weighted MaxSim ranking with auto L2 token normalization") {
+test("multiVec: two-stage weighted MaxSim ranking with auto L2 token normalization", () => {
     let idx = MultiVecIndex.init(4) ?? return;
 
     // Doc 1: tokens along e0 and e1 (unnormalized [2,0,0,0] and [0,3,0,0] -> normalized to e0, e1)
@@ -48,7 +48,7 @@ test("multiVec: two-stage weighted MaxSim ranking with auto L2 token normalizati
 
     let hits: [3]MultiVecHit = [MultiVecHit{}; 3];
     let hits_s: []MultiVecHit = hits[0..];
-    const n = idx.searchTwoStage(q[0..], w[0..], MultiVecScoreMode.weighted_maxsim, 3, 3, *hits_s) ?? 0;
+    const n = idx.searchTwoStage(q[0..], w[0..], MultiVecScoreMode.weighted_maxsim, 3, 3, hits_s) ?? 0;
 
     expect_eq(n, @as(usize, 3));
     expect_eq(hits[0].doc_id, @as(u64, 1));
@@ -57,9 +57,9 @@ test("multiVec: two-stage weighted MaxSim ranking with auto L2 token normalizati
     expect_true(approxEq(hits[1].score, 1.0, 0.0001));
     expect_eq(hits[2].doc_id, @as(u64, 3));
     expect_true(approxEq(hits[2].score, 0.0, 0.0001));
-}
+});
 
-test("multiVec: symmetric Chamfer penalizes noisy off-topic tokens where MaxSim ties") {
+test("multiVec: symmetric Chamfer penalizes noisy off-topic tokens where MaxSim ties", () => {
     let idx = MultiVecIndex.init(4) ?? return;
 
     // Doc 10: concise exact match (2 tokens: e0, e1)
@@ -83,7 +83,7 @@ test("multiVec: symmetric Chamfer penalizes noisy off-topic tokens where MaxSim 
     let hits_s: []MultiVecHit = hits[0..];
 
     // Under asymmetric MaxSim, both score 2.0
-    const n1 = idx.searchTwoStage(q[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 0, 2, *hits_s) ?? 0;
+    const n1 = idx.searchTwoStage(q[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 0, 2, hits_s) ?? 0;
     expect_eq(n1, @as(usize, 2));
     expect_true(approxEq(hits[0].score, 2.0, 0.0001));
     expect_true(approxEq(hits[1].score, 2.0, 0.0001));
@@ -91,15 +91,15 @@ test("multiVec: symmetric Chamfer penalizes noisy off-topic tokens where MaxSim 
     // Under symmetric Chamfer:
     //   Doc 10: q2d_avg=1.0, d2q_avg=1.0 => Chamfer = 1.0
     //   Doc 20: q2d_avg=1.0, d2q_avg=(1+1+0+0+0+0)/6=0.3333 => Chamfer = 0.6667
-    const n2 = idx.searchTwoStage(q[0..], empty_w[0..], MultiVecScoreMode.chamfer_symmetric, 0, 2, *hits_s) ?? 0;
+    const n2 = idx.searchTwoStage(q[0..], empty_w[0..], MultiVecScoreMode.chamfer_symmetric, 0, 2, hits_s) ?? 0;
     expect_eq(n2, @as(usize, 2));
     expect_eq(hits[0].doc_id, @as(u64, 10));
     expect_true(approxEq(hits[0].score, 1.0, 0.0001));
     expect_eq(hits[1].doc_id, @as(u64, 20));
     expect_true(approxEq(hits[1].score, 0.66666, 0.001));
-}
+});
 
-test("multiVec: Stage-1 centroid coarse pruning counts pruned docs accurately") {
+test("multiVec: Stage-1 centroid coarse pruning counts pruned docs accurately", () => {
     let idx = MultiVecIndex.init(4) ?? return;
 
     const v_pos: [4]f32 = [1.0, 0.0, 0.0, 0.0];
@@ -117,14 +117,14 @@ test("multiVec: Stage-1 centroid coarse pruning counts pruned docs accurately") 
     let hits: [2]MultiVecHit = [MultiVecHit{}; 2];
     let hits_s: []MultiVecHit = hits[0..];
 
-    const n = idx.searchTwoStage(v_pos[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, *hits_s) ?? 0;
+    const n = idx.searchTwoStage(v_pos[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, hits_s) ?? 0;
     expect_eq(n, @as(usize, 2));
     expect_eq(hits[0].doc_id, @as(u64, 1));
     expect_eq(hits[1].doc_id, @as(u64, 2));
     expect_eq(idx.stats().total_coarse_pruned, @as(u64, 4));
-}
+});
 
-test("multiVec: token-level alignment attribution matches exact MaxSim contribution sum") {
+test("multiVec: token-level alignment attribution matches exact MaxSim contribution sum", () => {
     let idx = MultiVecIndex.init(4) ?? return;
 
     // Doc 42 has 4 basis tokens in order: [e3, e1, e0, e2]
@@ -146,7 +146,7 @@ test("multiVec: token-level alignment attribution matches exact MaxSim contribut
 
     let pairs: [3]MultiVecTokenAlign = [MultiVecTokenAlign{}; 3];
     let pairs_s: []MultiVecTokenAlign = pairs[0..];
-    const n = idx.explainAlignment(42, q_toks[0..], q_w[0..], *pairs_s) ?? 0;
+    const n = idx.explainAlignment(42, q_toks[0..], q_w[0..], pairs_s) ?? 0;
     expect_eq(n, @as(usize, 3));
 
     expect_eq(pairs[0].query_token_idx, @as(usize, 0));
@@ -164,12 +164,12 @@ test("multiVec: token-level alignment attribution matches exact MaxSim contribut
     // Sum of weighted contributions equals Stage-2 q2d_maxsim (4.0)
     let hits: [1]MultiVecHit = [MultiVecHit{}; 1];
     let hits_s: []MultiVecHit = hits[0..];
-    * = idx.searchTwoStage(q_toks[0..], q_w[0..], MultiVecScoreMode.weighted_maxsim, 1, 1, *hits_s);
+    * = idx.searchTwoStage(q_toks[0..], q_w[0..], MultiVecScoreMode.weighted_maxsim, 1, 1, hits_s);
     const contrib_sum: f32 = pairs[0].weighted_contribution + pairs[1].weighted_contribution + pairs[2].weighted_contribution;
     expect_true(approxEq(contrib_sum, hits[0].q2d_maxsim, 0.00001));
-}
+});
 
-test("multiVec: NaN/Inf, dimension mismatch, negative weight & unknown doc guards") {
+test("multiVec: NaN/Inf, dimension mismatch, negative weight & unknown doc guards", () => {
     expect_true(MultiVecIndex.init(0) == null);
     expect_true(MultiVecIndex.init(MULTIVEC_MAX_DIM + 1) == null);
 
@@ -190,16 +190,16 @@ test("multiVec: NaN/Inf, dimension mismatch, negative weight & unknown doc guard
     let hits_s: []MultiVecHit = hits[0..];
     const empty_w: [0]f32 = [];
     const neg_w: [1]f32 = [-1.0];
-    expect_true(idx.searchTwoStage(bad_dim[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, *hits_s) == null);
-    expect_true(idx.searchTwoStage(bad_nan[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, *hits_s) == null);
-    expect_true(idx.searchTwoStage(good[0..], neg_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, *hits_s) == null);
+    expect_true(idx.searchTwoStage(bad_dim[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, hits_s) == null);
+    expect_true(idx.searchTwoStage(bad_nan[0..], empty_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, hits_s) == null);
+    expect_true(idx.searchTwoStage(good[0..], neg_w[0..], MultiVecScoreMode.weighted_maxsim, 2, 2, hits_s) == null);
 
     let pairs: [2]MultiVecTokenAlign = [MultiVecTokenAlign{}; 2];
     let pairs_s: []MultiVecTokenAlign = pairs[0..];
-    expect_true(idx.explainAlignment(999, good[0..], empty_w[0..], *pairs_s) == null);
-}
+    expect_true(idx.explainAlignment(999, good[0..], empty_w[0..], pairs_s) == null);
+});
 
-test("multiVec: 64-doc catalog saturation and 16384-float arena exhaustion guards") {
+test("multiVec: 64-doc catalog saturation and 16384-float arena exhaustion guards", () => {
     // Part A: 64 docs saturation
     let idx_docs = MultiVecIndex.init(4) ?? return;
     const tok: [4]f32 = [1.0, 0.0, 0.0, 0.0];
@@ -223,9 +223,9 @@ test("multiVec: 64-doc catalog saturation and 16384-float arena exhaustion guard
     // 9th doc overflows arena -> rejected atomically
     expect_eq(idx_arena.addDocument(9, big_doc[0..], false), false);
     expect_eq(idx_arena.stats().doc_count, @as(usize, 8));
-}
+});
 
-test("multiVec: stats snapshot, clear, and cap.vector facade parity") {
+test("multiVec: stats snapshot, clear, and cap.vector facade parity", () => {
     let idx = cap.vector.MultiVecIndex.init(4) ?? return;
     const d1: [8]f32 = [1.0, 0.0, 0.0, 0.0,  0.0, 1.0, 0.0, 0.0];
     expect_true(idx.addDocument(7, d1[0..], true));
@@ -241,4 +241,4 @@ test("multiVec: stats snapshot, clear, and cap.vector facade parity") {
     expect_eq(st2.doc_count, @as(usize, 0));
     expect_eq(st2.total_tokens, @as(usize, 0));
     expect_eq(st2.arena_used_floats, @as(usize, 0));
-}
+});

@@ -193,14 +193,13 @@ fn copyIntoBuf(dst: []u8, src: []const u8): usize {
     return src.len;
 }
 
-fn appendBytes(out_buf: *[]u8, pos: *usize, src: []const u8): bool {
-    if (pos + src.len > out_buf.len) return false;
+fn appendBytes(out_buf: []u8, pos: usize, src: []const u8): usize? {
+    if (pos + src.len > out_buf.len) return null;
     let i: usize = 0;
     while (i < src.len) : (i += 1) {
         out_buf[pos + i] = src[i];
     }
-    pos += src.len;
-    return true;
+    return pos + src.len;
 }
 
 /// Validate a single RFC 6749 §3.3 `scope-token` (`%x21 / %x23-5B / %x5D-7E`).
@@ -298,47 +297,47 @@ pub fn formatWwwAuthenticateHeader(
     if (scope_str.len > 0 and !isSafeHeaderParamValue(scope_str)) return null;
 
     let pos: usize = 0;
-    if (!appendBytes(*out_buf, *pos, "Bearer")) return null;
+    pos = appendBytes(out_buf, pos, "Bearer") ?? return null;
 
     let has_param = false;
 
     if (resource_metadata_url.len > 0) {
-        if (!appendBytes(*out_buf, *pos, " resource_metadata=\"")) return null;
-        if (!appendBytes(*out_buf, *pos, resource_metadata_url)) return null;
-        if (!appendBytes(*out_buf, *pos, "\"")) return null;
+        pos = appendBytes(out_buf, pos, " resource_metadata=\"") ?? return null;
+        pos = appendBytes(out_buf, pos, resource_metadata_url) ?? return null;
+        pos = appendBytes(out_buf, pos, "\"") ?? return null;
         has_param = true;
     }
 
     if (error_code.len > 0) {
         if (has_param) {
-            if (!appendBytes(*out_buf, *pos, ", error=\"")) return null;
+            pos = appendBytes(out_buf, pos, ", error=\"") ?? return null;
         } else {
-            if (!appendBytes(*out_buf, *pos, " error=\"")) return null;
+            pos = appendBytes(out_buf, pos, " error=\"") ?? return null;
         }
-        if (!appendBytes(*out_buf, *pos, error_code)) return null;
-        if (!appendBytes(*out_buf, *pos, "\"")) return null;
+        pos = appendBytes(out_buf, pos, error_code) ?? return null;
+        pos = appendBytes(out_buf, pos, "\"") ?? return null;
         has_param = true;
     }
 
     if (error_description.len > 0) {
         if (has_param) {
-            if (!appendBytes(*out_buf, *pos, ", error_description=\"")) return null;
+            pos = appendBytes(out_buf, pos, ", error_description=\"") ?? return null;
         } else {
-            if (!appendBytes(*out_buf, *pos, " error_description=\"")) return null;
+            pos = appendBytes(out_buf, pos, " error_description=\"") ?? return null;
         }
-        if (!appendBytes(*out_buf, *pos, error_description)) return null;
-        if (!appendBytes(*out_buf, *pos, "\"")) return null;
+        pos = appendBytes(out_buf, pos, error_description) ?? return null;
+        pos = appendBytes(out_buf, pos, "\"") ?? return null;
         has_param = true;
     }
 
     if (scope_str.len > 0) {
         if (has_param) {
-            if (!appendBytes(*out_buf, *pos, ", scope=\"")) return null;
+            pos = appendBytes(out_buf, pos, ", scope=\"") ?? return null;
         } else {
-            if (!appendBytes(*out_buf, *pos, " scope=\"")) return null;
+            pos = appendBytes(out_buf, pos, " scope=\"") ?? return null;
         }
-        if (!appendBytes(*out_buf, *pos, scope_str)) return null;
-        if (!appendBytes(*out_buf, *pos, "\"")) return null;
+        pos = appendBytes(out_buf, pos, scope_str) ?? return null;
+        pos = appendBytes(out_buf, pos, "\"") ?? return null;
     }
 
     return pos;
@@ -481,9 +480,9 @@ pub struct McpAuthScopeEngine {
             const bit = scopes[i].bitMask();
             if ((mask & bit) != 0) {
                 if (wrote_any) {
-                    if (!appendBytes(*out_buf, *pos, " ")) return null;
+                    pos = appendBytes(out_buf, pos, " ") ?? return null;
                 }
-                if (!appendBytes(*out_buf, *pos, scopes[i].nameSlice())) return null;
+                pos = appendBytes(out_buf, pos, scopes[i].nameSlice()) ?? return null;
                 wrote_any = true;
             }
         }
@@ -796,7 +795,7 @@ pub struct McpAuthScopeEngine {
             decision.required_scopes;
 
         if (target_mask != 0) {
-            if (n := formatScopeMask(target_mask, *scope_s)) {
+            if (n := formatScopeMask(target_mask, scope_s)) {
                 scope_len = n;
             } else {
                 return null;
@@ -807,7 +806,7 @@ pub struct McpAuthScopeEngine {
         const scope_slice = scope_buf[0..scope_len];
 
         if (decision.status == McpAuthStatus.missing_token) {
-            return formatWwwAuthenticateHeader(meta_url, "", "", scope_slice, *out_buf);
+            return formatWwwAuthenticateHeader(meta_url, "", "", scope_slice, out_buf);
         }
         if (decision.status == McpAuthStatus.invalid_audience) {
             return formatWwwAuthenticateHeader(
@@ -815,7 +814,7 @@ pub struct McpAuthScopeEngine {
                 "invalid_token",
                 "token audience mismatch",
                 "",
-                *out_buf,
+                out_buf,
             );
         }
         if (decision.status == McpAuthStatus.token_expired) {
@@ -824,7 +823,7 @@ pub struct McpAuthScopeEngine {
                 "invalid_token",
                 "access token expired",
                 "",
-                *out_buf,
+                out_buf,
             );
         }
         if (decision.status == McpAuthStatus.token_not_yet_valid) {
@@ -833,7 +832,7 @@ pub struct McpAuthScopeEngine {
                 "invalid_token",
                 "access token not yet valid",
                 "",
-                *out_buf,
+                out_buf,
             );
         }
         if (decision.status == McpAuthStatus.insufficient_scope) {
@@ -842,7 +841,7 @@ pub struct McpAuthScopeEngine {
                 "insufficient_scope",
                 "insufficient scope for MCP operation",
                 scope_slice,
-                *out_buf,
+                out_buf,
             );
         }
         return formatWwwAuthenticateHeader(
@@ -850,7 +849,7 @@ pub struct McpAuthScopeEngine {
             "insufficient_scope",
             "unknown MCP method policy",
             "",
-            *out_buf,
+            out_buf,
         );
     }
 

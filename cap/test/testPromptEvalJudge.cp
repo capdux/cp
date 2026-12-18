@@ -48,7 +48,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("EvalJudge: multi-dimensional weighted Rubric bps calculation & hard-gate veto") {
+test("EvalJudge: multi-dimensional weighted Rubric bps calculation & hard-gate veto", () => {
     expect_true(JudgeRubric.init(10001) == null);
     let rubric = JudgeRubric.init(7500) ?? return;
 
@@ -93,9 +93,9 @@ test("EvalJudge: multi-dimensional weighted Rubric bps calculation & hard-gate v
     expect_eq(r_low.hard_gate_failed, false);
     expect_eq(r_low.below_min_count, 1 as usize); // accuracy 5 < 6
     expect_eq(r_low.passed, false);
-}
+});
 
-test("EvalJudge: dimension bounds validation, mismatched length & 16-dimension saturation") {
+test("EvalJudge: dimension bounds validation, mismatched length & 16-dimension saturation", () => {
     let rubric = JudgeRubric.init(5000) ?? return;
     let name_buf: [8]u8 = [0; 8];
 
@@ -122,9 +122,9 @@ test("EvalJudge: dimension bounds validation, mismatched length & 16-dimension s
     expect_eq(r_bad.valid, false);
     expect_eq(r_bad.passed, false);
     expect_eq(r_bad.invalid_dim_index, 11 as usize);
-}
+});
 
-test("EvalJudge: complete 3x3 truth table for resolvePairwiseBias & isPurePositionBias") {
+test("EvalJudge: complete 3x3 truth table for resolvePairwiseBias & isPurePositionBias", () => {
     // Consistent outcomes
     expect_eq(
         resolvePairwiseBias(PairwiseRawVerdict.prefer_first, PairwiseRawVerdict.prefer_second),
@@ -162,9 +162,9 @@ test("EvalJudge: complete 3x3 truth table for resolvePairwiseBias & isPurePositi
         resolvePairwiseBias(PairwiseRawVerdict.tie, PairwiseRawVerdict.prefer_second),
         PairwiseResolvedVerdict.inconsistent_bias,
     );
-}
+});
 
-test("EvalJudge: JudgeArena Elo updates, tie handling & inconsistent_bias dirty-sample filtering") {
+test("EvalJudge: JudgeArena Elo updates, tie handling & inconsistent_bias dirty-sample filtering", () => {
     let arena = JudgeArena.init(JUDGE_DEFAULT_K_FACTOR) ?? return;
     const s1 = arena.registerModel(101, "model-alpha", JUDGE_DEFAULT_ELO) ?? return;
     const s2 = arena.registerModel(102, "model-beta", JUDGE_DEFAULT_ELO) ?? return;
@@ -195,7 +195,7 @@ test("EvalJudge: JudgeArena Elo updates, tie handling & inconsistent_bias dirty-
     // 4. Leaderboard sorted descending by Elo: Alpha > Gamma > Beta
     let rows: [4]ArenaLeaderboardRow = [ArenaLeaderboardRow{}; 4];
     let rows_s: []ArenaLeaderboardRow = rows[0..];
-    const n_rows = arena.leaderboard(*rows_s);
+    const n_rows = arena.leaderboard(rows_s);
     expect_eq(n_rows, 3 as usize);
     expect_eq(rows[0].model_id, 101 as u32);
     expect_eq(rows[1].model_id, 103 as u32);
@@ -208,9 +208,9 @@ test("EvalJudge: JudgeArena Elo updates, tie handling & inconsistent_bias dirty-
     expect_eq(st.inconsistent_bias_count, 1 as u64);
     expect_eq(st.bias_rate_bps, 3333 as u32);
     expect_eq(st.tie_count, 1 as u64);
-}
+});
 
-test("EvalJudge: 16-model arena capacity saturation & invalid input guards") {
+test("EvalJudge: 16-model arena capacity saturation & invalid input guards", () => {
     expect_true(JudgeArena.init(0.0) == null);
     expect_true(JudgeArena.init(-10.0) == null);
     expect_true(JudgeArena.init(300.0) == null);
@@ -233,9 +233,9 @@ test("EvalJudge: 16-model arena capacity saturation & invalid input guards") {
     expect_true(arena.recordPairwiseMatch(1, 1, PairwiseRawVerdict.tie, PairwiseRawVerdict.tie) == null);
     expect_true(arena.recordPairwiseMatch(1, 999, PairwiseRawVerdict.tie, PairwiseRawVerdict.tie) == null);
     expect_eq(arena.recordResolvedMatch(1, 1, PairwiseResolvedVerdict.win_a), false);
-}
+});
 
-test("EvalJudge: zero-alloc release-gate JSON summary & cap.prompt facade parity") {
+test("EvalJudge: zero-alloc release-gate JSON summary & cap.prompt facade parity", () => {
     let rubric = cap.prompt.JudgeRubric.init(8000) ?? return;
     * = rubric.addDimension("quality", 1, 10, 7, true);
     const sc_ok: [1]u32 = [9];
@@ -254,7 +254,7 @@ test("EvalJudge: zero-alloc release-gate JSON summary & cap.prompt facade parity
     let buf_s: []u8 = buf[0..];
 
     // max_bias_bps = 3000 -> PASS
-    const n_pass = formatReleaseGateSummary(eval_ok, st, 3000, *buf_s) ?? 0;
+    const n_pass = formatReleaseGateSummary(eval_ok, st, 3000, buf_s) ?? 0;
     expect_true(n_pass > 0);
     expect_true(containsSubstr(buf[0..n_pass], "\"gate\":\"PASS\""));
     expect_true(containsSubstr(buf[0..n_pass], "\"scoreBps\":9000"));
@@ -264,12 +264,12 @@ test("EvalJudge: zero-alloc release-gate JSON summary & cap.prompt facade parity
     expect_true(containsSubstr(buf[0..n_pass], "\"biasRateBps\":2500"));
 
     // Stricter max_bias_bps = 1000 -> FAIL due to judge position bias rate
-    const n_fail = formatReleaseGateSummary(eval_ok, st, 1000, *buf_s) ?? 0;
+    const n_fail = formatReleaseGateSummary(eval_ok, st, 1000, buf_s) ?? 0;
     expect_true(containsSubstr(buf[0..n_fail], "\"gate\":\"FAIL\""));
 
     // Tiny buffer guard
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatReleaseGateSummary(eval_ok, st, 3000, *tiny_s) == null);
+    expect_true(formatReleaseGateSummary(eval_ok, st, 3000, tiny_s) == null);
     expect_eq(JUDGE_BPS_SCALE, 10000 as u32);
-}
+});

@@ -369,7 +369,7 @@ pub struct McpRootsRegistry {
 
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = parseFileRootUri(uri, *norm_s) ?? return McpRootOpStatus.invalid_uri;
+        const norm_len = parseFileRootUri(uri, norm_s) ?? return McpRootOpStatus.invalid_uri;
         const norm_path = norm_buf[0..norm_len];
 
         if (findByNormalizedPath(norm_path) != null) {
@@ -406,7 +406,7 @@ pub struct McpRootsRegistry {
 
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = parseFileRootUri(uri, *norm_s) ?? return McpRootOpStatus.invalid_uri;
+        const norm_len = parseFileRootUri(uri, norm_s) ?? return McpRootOpStatus.invalid_uri;
         const norm_path = norm_buf[0..norm_len];
 
         if (slot := findByNormalizedPath(norm_path)) {
@@ -448,7 +448,7 @@ pub struct McpRootsRegistry {
     pub fn removeRoot(*_, uri_or_path: []const u8): McpRootOpStatus {
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = normalizeUriOrPath(uri_or_path, *norm_s) ?? return McpRootOpStatus.invalid_uri;
+        const norm_len = normalizeUriOrPath(uri_or_path, norm_s) ?? return McpRootOpStatus.invalid_uri;
         const slot = findByNormalizedPath(norm_buf[0..norm_len]) ?? return McpRootOpStatus.not_found;
 
         entries[slot] = McpRootEntry{};
@@ -461,7 +461,7 @@ pub struct McpRootsRegistry {
     pub fn setPolicy(*_, uri_or_path: []const u8, policy: McpRootPolicy): McpRootOpStatus {
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = normalizeUriOrPath(uri_or_path, *norm_s) ?? return McpRootOpStatus.invalid_uri;
+        const norm_len = normalizeUriOrPath(uri_or_path, norm_s) ?? return McpRootOpStatus.invalid_uri;
         const slot = findByNormalizedPath(norm_buf[0..norm_len]) ?? return McpRootOpStatus.not_found;
 
         if (entries[slot].policy != policy) {
@@ -488,7 +488,7 @@ pub struct McpRootsRegistry {
     pub fn findRoot(uri_or_path: []const u8): usize? {
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = normalizeUriOrPath(uri_or_path, *norm_s) ?? return null;
+        const norm_len = normalizeUriOrPath(uri_or_path, norm_s) ?? return null;
         return findByNormalizedPath(norm_buf[0..norm_len]);
     }
 
@@ -578,7 +578,7 @@ pub struct McpRootsRegistry {
     pub fn authorizePath(*_, raw_path: []const u8, need_write: bool): McpPathAuthDecision {
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        if (norm_len := normalizeAbsolutePath(raw_path, *norm_s)) {
+        if (norm_len := normalizeAbsolutePath(raw_path, norm_s)) {
             return evaluateNormalizedPath(norm_buf[0..norm_len], need_write);
         }
         denied_count += 1;
@@ -593,7 +593,7 @@ pub struct McpRootsRegistry {
     pub fn authorizeUri(*_, raw_uri: []const u8, need_write: bool): McpPathAuthDecision {
         let norm_buf: [MCP_ROOTS_PATH_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        if (norm_len := parseFileRootUri(raw_uri, *norm_s)) {
+        if (norm_len := parseFileRootUri(raw_uri, norm_s)) {
             return evaluateNormalizedPath(norm_buf[0..norm_len], need_write);
         }
         denied_count += 1;
@@ -624,7 +624,7 @@ pub struct McpRootsRegistry {
             if (written > 0) {
                 if (!appendRaw(out_buf, *pos, ",")) return null;
             }
-            const uri_len = formatFileRootUri(entries[i].pathSlice(), *uri_s) ?? return null;
+            const uri_len = formatFileRootUri(entries[i].pathSlice(), uri_s) ?? return null;
             if (!appendRaw(out_buf, *pos, "{\"uri\":")) return null;
             if (!appendJsonEscaped(out_buf, *pos, uri_buf[0..uri_len])) return null;
             if (entries[i].hasName()) {

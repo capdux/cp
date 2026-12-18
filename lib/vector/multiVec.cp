@@ -209,7 +209,7 @@ pub struct MultiVecIndex {
             }
             if (normalize_tokens) {
                 let tok_s: []f32 = _.arena[dst_start..(dst_start + _.dim)];
-                normalizeInPlace(*tok_s);
+                normalizeInPlace(tok_s);
             }
             let d2: usize = 0;
             while (d2 < _.dim) {
@@ -220,7 +220,7 @@ pub struct MultiVecIndex {
         }
 
         let cent_s: []f32 = centroid[0.._.dim];
-        normalizeInPlace(*cent_s);
+        normalizeInPlace(cent_s);
 
         _.docs[_.doc_count] = MultiVecDocSlot{
             occupied: true,
@@ -289,7 +289,7 @@ pub struct MultiVecIndex {
             qi += 1;
         }
         let qc_s: []f32 = q_centroid[0.._.dim];
-        normalizeInPlace(*qc_s);
+        normalizeInPlace(qc_s);
 
         // Stage 1: Score all docs by centroid dot product.
         const q_cent_ro: []const f32 = q_centroid[0.._.dim];

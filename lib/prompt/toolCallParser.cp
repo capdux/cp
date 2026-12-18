@@ -91,6 +91,7 @@ enum ToolParseMode: u8 {
     in_xml_body = 3,
     in_fence_body = 4,
     in_bare_json = 5,
+    in_ignored_fence = 6,
 }
 
 // ============================================================================
@@ -310,7 +311,7 @@ fn parseToolCallObject(
     call.wrapper = wrapper;
 
     let name_s: []u8 = call.name_buf[0..];
-    if (nlen := decodeJsonStringAt(trimmed, name_pos, *name_s)) {
+    if (nlen := decodeJsonStringAt(trimmed, name_pos, name_s)) {
         if (nlen == 0) {
             call.status = ToolCallStatus.malformed;
             return call;
@@ -324,7 +325,7 @@ fn parseToolCallObject(
     // Optional `id` field (supports string id)
     if (id_pos := findTopLevelKeyValueStart(trimmed, "id")) {
         let id_s: []u8 = call.id_buf[0..];
-        if (ilen := decodeJsonStringAt(trimmed, id_pos, *id_s)) {
+        if (ilen := decodeJsonStringAt(trimmed, id_pos, id_s)) {
             call.id_len = ilen;
         }
     }
@@ -589,11 +590,11 @@ pub struct ToolCallStreamParser {
                     _.mode = ToolParseMode.in_fence_body;
                     return;
                 }
-                // Non-json code fence: treat as normal text
+                // Non-json code fence: treat as normal text until closing ```
                 _.emitTextSlice(_.pending_buf[0.._.pending_len]);
                 _.emitTextByte('\n');
                 _.pending_len = 0;
-                _.mode = ToolParseMode.normal_text;
+                _.mode = ToolParseMode.in_ignored_fence;
                 return;
             }
             if (_.pending_len < 20 && b != '`') {
@@ -605,6 +606,20 @@ pub struct ToolCallStreamParser {
             _.pending_len = 0;
             _.mode = ToolParseMode.normal_text;
             _.processByteNormal(b);
+            return;
+        }
+
+        if (_.mode == ToolParseMode.in_ignored_fence) {
+            _.emitTextByte(b);
+            if (b == '`') {
+                _.pending_len += 1;
+                if (_.pending_len == 3) {
+                    _.pending_len = 0;
+                    _.mode = ToolParseMode.normal_text;
+                }
+            } else {
+                _.pending_len = 0;
+            }
             return;
         }
 

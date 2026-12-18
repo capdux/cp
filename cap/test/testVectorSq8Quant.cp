@@ -33,7 +33,7 @@ fn absF32(x: f32): f32 {
     return if (x < 0.0) (0.0 - x) else x;
 }
 
-test("SQ8: streaming calibrator, zero-variance dimension safety & 4x encode/decode parity") {
+test("SQ8: streaming calibrator, zero-variance dimension safety & 4x encode/decode parity", () => {
     let cal = Sq8Calibrator.init(4, 0.0) orelse {
         expect_true(false);
         return;
@@ -62,9 +62,9 @@ test("SQ8: streaming calibrator, zero-variance dimension safety & 4x encode/deco
     let recon: [4]f32 = [0.0; 4];
     let recon_s: []f32 = recon[0..];
 
-    expect_true(encodeF32ToU8(cb, v2[0..], *q_s));
+    expect_true(encodeF32ToU8(cb, v2[0..], q_s));
     expect_eq(q[2], 0 as u8); // zero-variance dim encodes to 0
-    expect_true(decodeU8ToF32(cb, q[0..], *recon_s));
+    expect_true(decodeU8ToF32(cb, q[0..], recon_s));
 
     // Reconstructed values match within half a quantization step
     let d: usize = 0;
@@ -72,9 +72,9 @@ test("SQ8: streaming calibrator, zero-variance dimension safety & 4x encode/deco
         expect_true(absF32(recon[d] - v2[d]) <= cb.scales[d] * 0.51 + 0.0001);
     }
     expect_true(absF32(recon[2] - 3.5) < 0.00001);
-}
+});
 
-test("SQ8: batch quantile clipping significantly reduces MSE under extreme outliers") {
+test("SQ8: batch quantile clipping significantly reduces MSE under extreme outliers", () => {
     // 40 normal inlier vectors in [-1, 1] + 1 extreme outlier at +100.0
     const n_inliers: usize = 40;
     const n_total: usize = 41;
@@ -117,9 +117,9 @@ test("SQ8: batch quantile clipping significantly reduces MSE under extreme outli
     expect_true(err_clip.mse < err_raw.mse * 0.1);
     expect_true(err_clip.cosine_fidelity > 0.995);
     expect_true(absF32(err_clip.compression_ratio - 4.0) < 0.0001);
-}
+});
 
-test("SQ8: asymmetric & symmetric dot/L2^2 kernels match full-precision f32 closely") {
+test("SQ8: asymmetric & symmetric dot/L2^2 kernels match full-precision f32 closely", () => {
     const dim: usize = 8;
     const corpus: [24]f32 = [
         1.0, 0.2, -0.5, 0.8, 0.1, -0.3, 0.4, 0.9,
@@ -135,8 +135,8 @@ test("SQ8: asymmetric & symmetric dot/L2^2 kernels match full-precision f32 clos
     let q1: [8]u8 = [0; 8];
     let q0_s: []u8 = q0[0..];
     let q1_s: []u8 = q1[0..];
-    expect_true(encodeF32ToU8(cb, corpus[0..8], *q0_s));
-    expect_true(encodeF32ToU8(cb, corpus[8..16], *q1_s));
+    expect_true(encodeF32ToU8(cb, corpus[0..8], q0_s));
+    expect_true(encodeF32ToU8(cb, corpus[8..16], q1_s));
 
     // Exact f32 reference dot(v0, v1) and l2_sq(v0, v1)
     let exact_dot: f32 = 0.0;
@@ -158,9 +158,9 @@ test("SQ8: asymmetric & symmetric dot/L2^2 kernels match full-precision f32 clos
 
     const fidelity = evaluateSq8Error(cb, corpus[0..], 3) orelse { expect_true(false); return; };
     expect_true(fidelity.cosine_fidelity > 0.999);
-}
+});
 
-test("SQ8: Stage-1 Top-K search for Dot (desc) and L2^2 (asc) + 4x memory stats") {
+test("SQ8: Stage-1 Top-K search for Dot (desc) and L2^2 (asc) + 4x memory stats", () => {
     const dim: usize = 4;
     const vecs: [20]f32 = [
         1.0, 0.0, 0.0, 0.0, // doc 101
@@ -191,7 +191,7 @@ test("SQ8: Stage-1 Top-K search for Dot (desc) and L2^2 (asc) + 4x memory stats"
     let hits_s: []Sq8SearchHit = hits[0..];
 
     // Dot descending: 101 (1.0) > 105 (0.95) > 102 (0.8)
-    const n_dot = idx.searchTopK(query[0..], Sq8Metric.dot, 3, *hits_s) orelse {
+    const n_dot = idx.searchTopK(query[0..], Sq8Metric.dot, 3, hits_s) orelse {
         expect_true(false);
         return;
     };
@@ -202,7 +202,7 @@ test("SQ8: Stage-1 Top-K search for Dot (desc) and L2^2 (asc) + 4x memory stats"
     expect_true(hits[0].score >= hits[1].score && hits[1].score >= hits[2].score);
 
     // L2^2 ascending: 101 (0.0) < 105 (0.0125) < 102 (0.40)
-    const n_l2 = idx.searchTopK(query[0..], Sq8Metric.l2_sq, 3, *hits_s) orelse {
+    const n_l2 = idx.searchTopK(query[0..], Sq8Metric.l2_sq, 3, hits_s) orelse {
         expect_true(false);
         return;
     };
@@ -211,9 +211,9 @@ test("SQ8: Stage-1 Top-K search for Dot (desc) and L2^2 (asc) + 4x memory stats"
     expect_eq(hits[1].doc_id, 105 as u32);
     expect_eq(hits[2].doc_id, 102 as u32);
     expect_true(hits[0].score <= hits[1].score && hits[1].score <= hits[2].score);
-}
+});
 
-test("SQ8: Stage-2 coarse-to-fine rescoreTopK resolves sub-step precision ties") {
+test("SQ8: Stage-2 coarse-to-fine rescoreTopK resolves sub-step precision ties", () => {
     const dim: usize = 4;
     // Wide dynamic range [-100, 100] -> quantization step ~0.784.
     // Docs 201 and 202 differ by only 0.05 (quantize to identical u8 codes!),
@@ -240,7 +240,7 @@ test("SQ8: Stage-2 coarse-to-fine rescoreTopK resolves sub-step precision ties")
     const query: [4]f32 = [50.06, 0.0, 0.0, 0.0];
     let hits: [2]Sq8SearchHit = [Sq8SearchHit{}; 2];
     let hits_s: []Sq8SearchHit = hits[0..];
-    const n = idx.rescoreTopK(query[0..], raw[0..], Sq8Metric.l2_sq, 4, 2, *hits_s) orelse {
+    const n = idx.rescoreTopK(query[0..], raw[0..], Sq8Metric.l2_sq, 4, 2, hits_s) orelse {
         expect_true(false);
         return;
     };
@@ -249,9 +249,9 @@ test("SQ8: Stage-2 coarse-to-fine rescoreTopK resolves sub-step precision ties")
     expect_eq(hits[1].doc_id, 201 as u32);
     // Exact f32 L2^2 = (50.06 - 50.05)^2 = 0.0001
     expect_true(absF32(hits[0].score - 0.0001) < 0.00005);
-}
+});
 
-test("SQ8: NaN/Inf, dimension mismatch, invalid codebook guards & cap.vector facade parity") {
+test("SQ8: NaN/Inf, dimension mismatch, invalid codebook guards & cap.vector facade parity", () => {
     // Invalid calibrator configs
     expect_true(Sq8Calibrator.init(0, 0.0) == null);
     expect_true(Sq8Calibrator.init(SQ8_MAX_DIM + 1, 0.0) == null);
@@ -285,8 +285,8 @@ test("SQ8: NaN/Inf, dimension mismatch, invalid codebook guards & cap.vector fac
     expect_true(idx.addVector(1, good_vec[0..]));
     let hits: [2]Sq8SearchHit = [Sq8SearchHit{}; 2];
     let hits_s: []Sq8SearchHit = hits[0..];
-    expect_true(idx.searchTopK(nan_vec[0..], Sq8Metric.dot, 2, *hits_s) == null);
-    expect_true(idx.searchTopK(short_vec[0..], Sq8Metric.dot, 2, *hits_s) == null);
+    expect_true(idx.searchTopK(nan_vec[0..], Sq8Metric.dot, 2, hits_s) == null);
+    expect_true(idx.searchTopK(short_vec[0..], Sq8Metric.dot, 2, hits_s) == null);
 
     // Clear resets count cleanly
     idx.clear();
@@ -295,4 +295,4 @@ test("SQ8: NaN/Inf, dimension mismatch, invalid codebook guards & cap.vector fac
     // Verify cap.vector namespace facade parity
     expect_eq(cap.vector.SQ8_MAX_DIM, SQ8_MAX_DIM);
     expect_eq(cap.vector.SQ8_MAX_DOCS, SQ8_MAX_DOCS);
-}
+});

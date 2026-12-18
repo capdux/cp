@@ -225,7 +225,7 @@ pub struct SemanticDeduplicator {
 
         let unit_buf: [SEM_DEDUP_MAX_DIM]f32 = [0.0; SEM_DEDUP_MAX_DIM];
         let unit_s: []f32 = unit_buf[0..dim];
-        if (!normalizeVecF32(vec, dim, config.min_norm_eps, *unit_s)) {
+        if (!normalizeVecF32(vec, dim, config.min_norm_eps, unit_s)) {
             invalid_count += 1;
             return SemanticDedupDecision{
                 status: SemanticDedupStatus.invalid_vector,
@@ -273,7 +273,7 @@ pub struct SemanticDeduplicator {
                 }
                 let renorm_buf: [SEM_DEDUP_MAX_DIM]f32 = [0.0; SEM_DEDUP_MAX_DIM];
                 let renorm_s: []f32 = renorm_buf[0..dim];
-                if (normalizeVecF32(tmp_buf[0..dim], dim, config.min_norm_eps, *renorm_s)) {
+                if (normalizeVecF32(tmp_buf[0..dim], dim, config.min_norm_eps, renorm_s)) {
                     k = 0;
                     while (k < dim) : (k += 1) {
                         clusters[best_slot].centroid[k] = renorm_buf[k];
@@ -382,7 +382,7 @@ pub struct SemanticDeduplicator {
         const dim = config.dim;
         let unit_buf: [SEM_DEDUP_MAX_DIM]f32 = [0.0; SEM_DEDUP_MAX_DIM];
         let unit_s: []f32 = unit_buf[0..dim];
-        if (!normalizeVecF32(vec, dim, config.min_norm_eps, *unit_s)) return 0;
+        if (!normalizeVecF32(vec, dim, config.min_norm_eps, unit_s)) return 0;
         const unit_vec: []const f32 = unit_buf[0..dim];
 
         let count: usize = 0;
@@ -451,7 +451,7 @@ pub struct SemanticDeduplicator {
                     }
                     let renorm_buf: [SEM_DEDUP_MAX_DIM]f32 = [0.0; SEM_DEDUP_MAX_DIM];
                     let renorm_s: []f32 = renorm_buf[0..dim];
-                    if (normalizeVecF32(tmp_buf[0..dim], dim, config.min_norm_eps, *renorm_s)) {
+                    if (normalizeVecF32(tmp_buf[0..dim], dim, config.min_norm_eps, renorm_s)) {
                         k = 0;
                         while (k < dim) : (k += 1) {
                             clusters[keep_idx].centroid[k] = renorm_buf[k];

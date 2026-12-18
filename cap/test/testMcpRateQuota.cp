@@ -35,7 +35,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("McpRateQuota: burst admission, token exhaustion & exact millisecond retry_after_ms recovery") {
+test("McpRateQuota: burst admission, token exhaustion & exact millisecond retry_after_ms recovery", () => {
     let eng = McpRateQuotaEngine.init();
     // Tool burst=2, refill=2/sec (1 token every 500ms), cost=100, max_conc=10
     * = eng.registerToolRule("search", 2, 2, 100, 10);
@@ -68,9 +68,9 @@ test("McpRateQuota: burst admission, token exhaustion & exact millisecond retry_
     expect_eq(d5.verdict, McpQuotaVerdict.allowed);
     expect_eq(d5.charged_cost_micros, @as(u32, 100));
     * = eng.release("s1", "search");
-}
+});
 
-test("McpRateQuota: tool-level and session-level concurrency gating & release") {
+test("McpRateQuota: tool-level and session-level concurrency gating & release", () => {
     let eng = McpRateQuotaEngine.init();
     * = eng.registerToolRule("heavy_tool", 10, 10, 50, 1); // tool max_concurrent = 1
     * = eng.registerToolRule("light_tool", 10, 10, 10, 5); // tool max_concurrent = 5
@@ -91,9 +91,9 @@ test("McpRateQuota: tool-level and session-level concurrency gating & release") 
     // Release heavy_tool -> both tool and session slots freed
     expect_true(eng.release("s1", "heavy_tool"));
     expect_eq(eng.acquire("s1", "heavy_tool", 1000).verdict, McpQuotaVerdict.allowed);
-}
+});
 
-test("McpRateQuota: cost budget exhaustion & failed-call refundCost") {
+test("McpRateQuota: cost budget exhaustion & failed-call refundCost", () => {
     let eng = McpRateQuotaEngine.init();
     * = eng.registerToolRule("llm_call", 10, 10, 400, 10);
     * = eng.registerSession("s1", 1000, 10, 10, 10, 1000);
@@ -120,9 +120,9 @@ test("McpRateQuota: cost budget exhaustion & failed-call refundCost") {
     const d4 = eng.acquire("s1", "llm_call", 1000);
     expect_eq(d4.verdict, McpQuotaVerdict.allowed);
     expect_eq(d4.remaining_cost_micros, @as(u64, 200));
-}
+});
 
-test("McpRateQuota: zero side effects on denial (tokens, cost & inflight untouched)") {
+test("McpRateQuota: zero side effects on denial (tokens, cost & inflight untouched)", () => {
     let eng = McpRateQuotaEngine.init();
     * = eng.registerToolRule("expensive", 5, 1, 900, 5);
     * = eng.registerSession("s1", 500, 5, 1, 5, 1000); // budget 500 < tool cost 900
@@ -144,9 +144,9 @@ test("McpRateQuota: zero side effects on denial (tokens, cost & inflight untouch
     } else {
         expect_true(false);
     }
-}
+});
 
-test("McpRateQuota: unknown session, unregistered tool fallback, stats & cap.mcp facade parity") {
+test("McpRateQuota: unknown session, unregistered tool fallback, stats & cap.mcp facade parity", () => {
     let eng = cap.mcp.McpRateQuotaEngine.init();
 
     // Unknown session rejected cleanly
@@ -165,9 +165,9 @@ test("McpRateQuota: unknown session, unregistered tool fallback, stats & cap.mcp
     expect_eq(st.total_checks, @as(u64, 2));
     expect_eq(st.allowed_count, @as(u64, 1));
     expect_eq(st.total_cost_micros_charged, @as(u64, 0));
-}
+});
 
-test("McpRateQuota: JSON-RPC -32029 error payload formatting & small-buffer guard") {
+test("McpRateQuota: JSON-RPC -32029 error payload formatting & small-buffer guard", () => {
     let eng = McpRateQuotaEngine.init();
     * = eng.registerToolRule("ping", 1, 2, 50, 4);
     * = eng.registerSession("s1", 1000, 10, 10, 4, 1000);
@@ -179,7 +179,7 @@ test("McpRateQuota: JSON-RPC -32029 error payload formatting & small-buffer guar
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const n = formatQuotaErrorJson(denied, *buf_s) ?? 0;
+    const n = formatQuotaErrorJson(denied, buf_s) ?? 0;
     expect_true(n > 0);
     const json: []const u8 = buf[0..n];
     expect_true(containsSubstr(json, "\"code\":-32029"));
@@ -190,5 +190,5 @@ test("McpRateQuota: JSON-RPC -32029 error payload formatting & small-buffer guar
     // Small buffer returns null safely
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatQuotaErrorJson(denied, *tiny_s) == null);
-}
+    expect_true(formatQuotaErrorJson(denied, tiny_s) == null);
+});

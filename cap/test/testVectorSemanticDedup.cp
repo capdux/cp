@@ -25,7 +25,7 @@ fn absF32(x: f32): f32 {
     return if (x < 0.0) -x else x;
 }
 
-test("SemanticDedup: streaming ingest, scale invariance, duplicate canonical_doc_id & min_member_sim") {
+test("SemanticDedup: streaming ingest, scale invariance, duplicate canonical_doc_id & min_member_sim", () => {
     let dedup = SemanticDeduplicator.init(SemanticDedupConfig.make(4, 0.95, true)) ?? return;
 
     // Unnormalized vectors with same direction should normalize identically (cos = 1.0)
@@ -66,9 +66,9 @@ test("SemanticDedup: streaming ingest, scale invariance, duplicate canonical_doc
     } else {
         expect_true(false);
     }
-}
+});
 
-test("SemanticDedup: sliding centroid update vs frozen centroid mode") {
+test("SemanticDedup: sliding centroid update vs frozen centroid mode", () => {
     const base: [4]f32 = [1.0, 0.0, 0.0, 0.0];
     const tilted: [4]f32 = [0.95, 0.31225, 0.0, 0.0]; // cos = 0.95
 
@@ -91,9 +91,9 @@ test("SemanticDedup: sliding centroid update vs frozen centroid mode") {
         expect_true(absF32(cf.centroid[0] - 1.0) < 0.00001);
         expect_true(absF32(cf.centroid[1]) < 0.00001);
     }
-}
+});
 
-test("SemanticDedup: dedupBatch corpus cleaning, truncation safety & dedup_ratio_bps") {
+test("SemanticDedup: dedupBatch corpus cleaning, truncation safety & dedup_ratio_bps", () => {
     let dedup = SemanticDeduplicator.init(SemanticDedupConfig.make(4, 0.95, true)) ?? return;
 
     const ids: [6]u64 = [10, 11, 12, 13, 14, 15];
@@ -109,7 +109,7 @@ test("SemanticDedup: dedupBatch corpus cleaning, truncation safety & dedup_ratio
     // Intentionally pass out_kept_ids of length 2 to verify truncation safety
     let kept: [2]u64 = [0; 2];
     let kept_s: []u64 = kept[0..];
-    const rep: SemanticDedupBatchReport = dedup.dedupBatch(ids[0..], vecs[0..], *kept_s);
+    const rep: SemanticDedupBatchReport = dedup.dedupBatch(ids[0..], vecs[0..], kept_s);
     expect_eq(rep.processed, @as(usize, 6));
     expect_eq(rep.novel_count, @as(usize, 3));
     expect_eq(rep.duplicate_count, @as(usize, 2));
@@ -119,9 +119,9 @@ test("SemanticDedup: dedupBatch corpus cleaning, truncation safety & dedup_ratio
     expect_eq(kept[1], @as(u64, 12));
     // 2 dups / (3 novel + 2 dup) = 4000 bps (40%)
     expect_eq(rep.dedup_ratio_bps, @as(u32, 4000));
-}
+});
 
-test("SemanticDedup: findNearestClusters Top-K & weighted mergeClusters compaction") {
+test("SemanticDedup: findNearestClusters Top-K & weighted mergeClusters compaction", () => {
     let dedup = SemanticDeduplicator.init(SemanticDedupConfig.make(4, 0.98, true)) ?? return;
 
     const va: [4]f32 = [1.0, 0.0, 0.0, 0.0];
@@ -136,7 +136,7 @@ test("SemanticDedup: findNearestClusters Top-K & weighted mergeClusters compacti
     let hits: [3]SemanticClusterHit = [SemanticClusterHit{}; 3];
     let hits_s: []SemanticClusterHit = hits[0..];
     const q: [4]f32 = [0.98, 0.2, 0.0, 0.0];
-    const n = dedup.findNearestClusters(q[0..], 2, *hits_s);
+    const n = dedup.findNearestClusters(q[0..], 2, hits_s);
     expect_eq(n, @as(usize, 2));
     expect_eq(hits[0].canonical_doc_id, @as(u64, 101));
     expect_eq(hits[1].canonical_doc_id, @as(u64, 201));
@@ -151,9 +151,9 @@ test("SemanticDedup: findNearestClusters Top-K & weighted mergeClusters compacti
         expect_eq(c1.member_count, @as(u32, 3));
         expect_true(c1.min_member_sim <= 0.91);
     }
-}
+});
 
-test("SemanticDedup: numerical hygiene guards (invalid config, NaN/Inf, zero vec, bad dim)") {
+test("SemanticDedup: numerical hygiene guards (invalid config, NaN/Inf, zero vec, bad dim)", () => {
     const zero: f32 = 0.0;
     const nan_val: f32 = zero / zero;
     const inf_val: f32 = 1.0 / zero;
@@ -176,9 +176,9 @@ test("SemanticDedup: numerical hygiene guards (invalid config, NaN/Inf, zero vec
     expect_eq(dedup.ingest(4, v_short[0..]).status, SemanticDedupStatus.invalid_vector);
     expect_eq(dedup.stats().invalid_count, @as(u64, 4));
     expect_eq(dedup.stats().active_clusters, @as(usize, 0));
-}
+});
 
-test("SemanticDedup: 128-cluster saturation, merge recovery & cap.vector facade parity") {
+test("SemanticDedup: 128-cluster saturation, merge recovery & cap.vector facade parity", () => {
     // Use dim=2 with evenly spaced unit-circle angles (cos(pi/128) ~= 0.9997) and threshold 0.99999
     let dedup = cap.vector.SemanticDeduplicator.init(
         cap.vector.SemanticDedupConfig.make(2, 0.99999, false),
@@ -207,4 +207,4 @@ test("SemanticDedup: 128-cluster saturation, merge recovery & cap.vector facade 
     expect_true(st.active_clusters < SEM_DEDUP_MAX_CLUSTERS);
     expect_eq(st.cluster_capacity, SEM_DEDUP_MAX_CLUSTERS);
     expect_eq(SEM_DEDUP_BPS_SCALE, @as(u32, 10_000));
-}
+});

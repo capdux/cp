@@ -24,7 +24,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn expectUsizeErr(res: PgCopyError!usize, want: PgCopyError) {
+fn expectUsizeErr(res: PgCopyError!usize, want: PgCopyError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -34,7 +34,7 @@ fn expectUsizeErr(res: PgCopyError!usize, want: PgCopyError) {
     expect(got_err);
 }
 
-fn expectBoolErr(res: PgCopyError!bool, want: PgCopyError) {
+fn expectBoolErr(res: PgCopyError!bool, want: PgCopyError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -44,7 +44,7 @@ fn expectBoolErr(res: PgCopyError!bool, want: PgCopyError) {
     expect(got_err);
 }
 
-fn expectDataErr(res: PgCopyError!PgCopyData, want: PgCopyError) {
+fn expectDataErr(res: PgCopyError!PgCopyData, want: PgCopyError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -54,7 +54,7 @@ fn expectDataErr(res: PgCopyError!PgCopyData, want: PgCopyError) {
     expect(got_err);
 }
 
-fn expectFailErr(res: PgCopyError!PgCopyFail, want: PgCopyError) {
+fn expectFailErr(res: PgCopyError!PgCopyFail, want: PgCopyError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -102,17 +102,17 @@ test("pgwire copyFrames: CopyDone ('c') 5-byte frame codec and guards", () => {
     expect(PgCopyDone.decodeFrame(buf[0..5]) catch unreachable);
 
     let tiny: [4]u8 = [0; 4];
-    expectUsizeErr(PgCopyDone.encodeFrame(tiny[0..]), PgCopyError.BufferTooSmall);
-    expectBoolErr(PgCopyDone.decodeFrame(buf[0..4]), PgCopyError.Truncated);
+    expectUsizeErr(PgCopyDone.encodeFrame(tiny[0..]), PgCopyError.BufferTooSmall)?;
+    expectBoolErr(PgCopyDone.decodeFrame(buf[0..4]), PgCopyError.Truncated)?;
 
     buf[5] = 0x01;
-    expectBoolErr(PgCopyDone.decodeFrame(buf[0..6]), PgCopyError.TrailingBytes);
+    expectBoolErr(PgCopyDone.decodeFrame(buf[0..6]), PgCopyError.TrailingBytes)?;
 
     let bad_tag: [5]u8 = ['d', 0, 0, 0, 4];
-    expectBoolErr(PgCopyDone.decodeFrame(bad_tag[0..]), PgCopyError.InvalidTag);
+    expectBoolErr(PgCopyDone.decodeFrame(bad_tag[0..]), PgCopyError.InvalidTag)?;
 
     let bad_len: [5]u8 = ['c', 0, 0, 0, 5];
-    expectBoolErr(PgCopyDone.decodeFrame(bad_len[0..]), PgCopyError.InvalidLength);
+    expectBoolErr(PgCopyDone.decodeFrame(bad_len[0..]), PgCopyError.InvalidLength)?;
 });
 
 test("pgwire copyFrames: CopyFail ('f') frame and payload round-trip including empty reason", () => {
@@ -142,13 +142,13 @@ test("pgwire copyFrames: CopyFail encode guards reject embedded NUL and small bu
     let buf: [32]u8 = [0; 32];
     let bad_msg: [5]u8 = ['e', 'r', 0, 'r', '!'];
     const nul_cf = PgCopyFail.init(bad_msg[0..]);
-    expectUsizeErr(nul_cf.encodeFrame(buf[0..]), PgCopyError.EmbeddedNul);
-    expectUsizeErr(nul_cf.encodePayload(buf[0..]), PgCopyError.EmbeddedNul);
+    expectUsizeErr(nul_cf.encodeFrame(buf[0..]), PgCopyError.EmbeddedNul)?;
+    expectUsizeErr(nul_cf.encodePayload(buf[0..]), PgCopyError.EmbeddedNul)?;
 
     const ok = PgCopyFail.init("abort copy");
     let tiny: [8]u8 = [0; 8];
-    expectUsizeErr(ok.encodeFrame(tiny[0..]), PgCopyError.BufferTooSmall);
-    expectUsizeErr(ok.encodePayload(tiny[0..]), PgCopyError.BufferTooSmall);
+    expectUsizeErr(ok.encodeFrame(tiny[0..]), PgCopyError.BufferTooSmall)?;
+    expectUsizeErr(ok.encodePayload(tiny[0..]), PgCopyError.BufferTooSmall)?;
 });
 
 test("pgwire copyFrames: CopyData decode guards (tag, length, truncation, trailing bytes)", () => {
@@ -156,20 +156,20 @@ test("pgwire copyFrames: CopyData decode guards (tag, length, truncation, traili
     const cd = PgCopyData.init("row1\n");
     const n = cd.encodeFrame(buf[0..]) catch unreachable;
 
-    expectDataErr(PgCopyData.decodeFrame(buf[0..4]), PgCopyError.Truncated);
-    expectDataErr(PgCopyData.decodeFrame(buf[0 .. n - 1]), PgCopyError.Truncated);
+    expectDataErr(PgCopyData.decodeFrame(buf[0..4]), PgCopyError.Truncated)?;
+    expectDataErr(PgCopyData.decodeFrame(buf[0 .. n - 1]), PgCopyError.Truncated)?;
 
     buf[n] = 0xEE;
-    expectDataErr(PgCopyData.decodeFrame(buf[0 .. n + 1]), PgCopyError.TrailingBytes);
+    expectDataErr(PgCopyData.decodeFrame(buf[0 .. n + 1]), PgCopyError.TrailingBytes)?;
 
     let wrong_tag: [6]u8 = ['c', 0, 0, 0, 5, 'a'];
-    expectDataErr(PgCopyData.decodeFrame(wrong_tag[0..]), PgCopyError.InvalidTag);
+    expectDataErr(PgCopyData.decodeFrame(wrong_tag[0..]), PgCopyError.InvalidTag)?;
 
     let bad_len: [5]u8 = ['d', 0, 0, 0, 3];
-    expectDataErr(PgCopyData.decodeFrame(bad_len[0..]), PgCopyError.InvalidLength);
+    expectDataErr(PgCopyData.decodeFrame(bad_len[0..]), PgCopyError.InvalidLength)?;
 
     let tiny: [6]u8 = [0; 6];
-    expectUsizeErr(cd.encodeFrame(tiny[0..]), PgCopyError.BufferTooSmall);
+    expectUsizeErr(cd.encodeFrame(tiny[0..]), PgCopyError.BufferTooSmall)?;
 });
 
 test("pgwire copyFrames: CopyFail decode guards (tag, length, missing NUL, trailing bytes)", () => {
@@ -177,25 +177,25 @@ test("pgwire copyFrames: CopyFail decode guards (tag, length, missing NUL, trail
     const cf = PgCopyFail.init("fail");
     const n = cf.encodeFrame(buf[0..]) catch unreachable;
 
-    expectFailErr(PgCopyFail.decodeFrame(buf[0..4]), PgCopyError.Truncated);
-    expectFailErr(PgCopyFail.decodeFrame(buf[0 .. n - 1]), PgCopyError.Truncated);
+    expectFailErr(PgCopyFail.decodeFrame(buf[0..4]), PgCopyError.Truncated)?;
+    expectFailErr(PgCopyFail.decodeFrame(buf[0 .. n - 1]), PgCopyError.Truncated)?;
 
     buf[n] = 0xAA;
-    expectFailErr(PgCopyFail.decodeFrame(buf[0 .. n + 1]), PgCopyError.TrailingBytes);
+    expectFailErr(PgCopyFail.decodeFrame(buf[0 .. n + 1]), PgCopyError.TrailingBytes)?;
 
     let wrong_tag: [6]u8 = ['d', 0, 0, 0, 5, 0];
-    expectFailErr(PgCopyFail.decodeFrame(wrong_tag[0..]), PgCopyError.InvalidTag);
+    expectFailErr(PgCopyFail.decodeFrame(wrong_tag[0..]), PgCopyError.InvalidTag)?;
 
     let bad_len: [5]u8 = ['f', 0, 0, 0, 4];
-    expectFailErr(PgCopyFail.decodeFrame(bad_len[0..]), PgCopyError.InvalidLength);
+    expectFailErr(PgCopyFail.decodeFrame(bad_len[0..]), PgCopyError.InvalidLength)?;
 
     // Payload without NUL terminator or with trailing bytes
     let no_nul: [4]u8 = ['a', 'b', 'c', 'd'];
-    expectFailErr(PgCopyFail.decodePayload(no_nul[0..]), PgCopyError.MissingNulTerminator);
+    expectFailErr(PgCopyFail.decodePayload(no_nul[0..]), PgCopyError.MissingNulTerminator)?;
 
     let trail_p: [4]u8 = ['a', 0, 'b', 0];
-    expectFailErr(PgCopyFail.decodePayload(trail_p[0..]), PgCopyError.TrailingBytes);
+    expectFailErr(PgCopyFail.decodePayload(trail_p[0..]), PgCopyError.TrailingBytes)?;
 
     let empty_p: [0]u8 = [];
-    expectFailErr(PgCopyFail.decodePayload(empty_p[0..]), PgCopyError.Truncated);
+    expectFailErr(PgCopyFail.decodePayload(empty_p[0..]), PgCopyError.Truncated)?;
 });

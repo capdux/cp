@@ -21,7 +21,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn expectEncodeErr(res: PgNotificationError!usize, want: PgNotificationError) {
+fn expectEncodeErr(res: PgNotificationError!usize, want: PgNotificationError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -31,7 +31,7 @@ fn expectEncodeErr(res: PgNotificationError!usize, want: PgNotificationError) {
     expect(got_err);
 }
 
-fn expectDecodeErr(res: PgNotificationError!PgNotificationResponse, want: PgNotificationError) {
+fn expectDecodeErr(res: PgNotificationError!PgNotificationResponse, want: PgNotificationError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -92,23 +92,23 @@ test("pgwire notificationResponse: encode guards reject empty channel, embedded 
 
     // Empty channel rejected
     const empty_ch = PgNotificationResponse.init(1, "", "hi");
-    expectEncodeErr(empty_ch.encodeFrame(buf[0..]), PgNotificationError.EmptyChannel);
+    expectEncodeErr(empty_ch.encodeFrame(buf[0..]), PgNotificationError.EmptyChannel)?;
 
     // Embedded NUL in channel rejected
     let bad_ch: [4]u8 = ['a', 0, 'b', 'c'];
     const nul_ch = PgNotificationResponse.init(1, bad_ch[0..], "ok");
-    expectEncodeErr(nul_ch.encodeFrame(buf[0..]), PgNotificationError.EmbeddedNul);
+    expectEncodeErr(nul_ch.encodeFrame(buf[0..]), PgNotificationError.EmbeddedNul)?;
 
     // Embedded NUL in payload rejected
     let bad_pl: [3]u8 = ['x', 0, 'y'];
     const nul_pl = PgNotificationResponse.init(1, "ch", bad_pl[0..]);
-    expectEncodeErr(nul_pl.encodePayload(buf[0..]), PgNotificationError.EmbeddedNul);
+    expectEncodeErr(nul_pl.encodePayload(buf[0..]), PgNotificationError.EmbeddedNul)?;
 
     // Buffer too small rejected
     const valid = PgNotificationResponse.init(7, "events", "payload");
     let tiny: [10]u8 = [0; 10];
-    expectEncodeErr(valid.encodeFrame(tiny[0..]), PgNotificationError.BufferTooSmall);
-    expectEncodeErr(valid.encodePayload(tiny[0..]), PgNotificationError.BufferTooSmall);
+    expectEncodeErr(valid.encodeFrame(tiny[0..]), PgNotificationError.BufferTooSmall)?;
+    expectEncodeErr(valid.encodePayload(tiny[0..]), PgNotificationError.BufferTooSmall)?;
 });
 
 test("pgwire notificationResponse: decodeFrame rejects invalid tag, invalid length, truncation and trailing bytes", () => {
@@ -117,14 +117,14 @@ test("pgwire notificationResponse: decodeFrame rejects invalid tag, invalid leng
     const n = valid.encodeFrame(buf[0..]) catch unreachable;
 
     // Truncated header (< 5 bytes)
-    expectDecodeErr(PgNotificationResponse.decodeFrame(buf[0..4]), PgNotificationError.Truncated);
+    expectDecodeErr(PgNotificationResponse.decodeFrame(buf[0..4]), PgNotificationError.Truncated)?;
 
     // Truncated body
-    expectDecodeErr(PgNotificationResponse.decodeFrame(buf[0 .. n - 1]), PgNotificationError.Truncated);
+    expectDecodeErr(PgNotificationResponse.decodeFrame(buf[0 .. n - 1]), PgNotificationError.Truncated)?;
 
     // Trailing garbage byte after complete frame
     buf[n] = 0xAA;
-    expectDecodeErr(PgNotificationResponse.decodeFrame(buf[0 .. n + 1]), PgNotificationError.TrailingBytes);
+    expectDecodeErr(PgNotificationResponse.decodeFrame(buf[0 .. n + 1]), PgNotificationError.TrailingBytes)?;
 
     // Wrong message tag
     let bad_tag: [32]u8 = [0; 32];
@@ -134,29 +134,29 @@ test("pgwire notificationResponse: decodeFrame rejects invalid tag, invalid leng
         i += 1;
     }
     bad_tag[0] = 'E';
-    expectDecodeErr(PgNotificationResponse.decodeFrame(bad_tag[0..n]), PgNotificationError.InvalidTag);
+    expectDecodeErr(PgNotificationResponse.decodeFrame(bad_tag[0..n]), PgNotificationError.InvalidTag)?;
 
     // Declared length too small (< 10)
     let bad_len: [12]u8 = ['A', 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0];
-    expectDecodeErr(PgNotificationResponse.decodeFrame(bad_len[0..9]), PgNotificationError.InvalidLength);
+    expectDecodeErr(PgNotificationResponse.decodeFrame(bad_len[0..9]), PgNotificationError.InvalidLength)?;
 });
 
 test("pgwire notificationResponse: decodePayload rejects missing NUL terminators, empty channel and trailing bytes", () => {
     // Missing second NUL terminator
     let no_pl_nul: [8]u8 = [0, 0, 0, 1, 'a', 0, 'b', 'c'];
-    expectDecodeErr(PgNotificationResponse.decodePayload(no_pl_nul[0..]), PgNotificationError.MissingNulTerminator);
+    expectDecodeErr(PgNotificationResponse.decodePayload(no_pl_nul[0..]), PgNotificationError.MissingNulTerminator)?;
 
     // Missing first NUL terminator
     let no_ch_nul: [8]u8 = [0, 0, 0, 1, 'a', 'b', 'c', 'd'];
-    expectDecodeErr(PgNotificationResponse.decodePayload(no_ch_nul[0..]), PgNotificationError.MissingNulTerminator);
+    expectDecodeErr(PgNotificationResponse.decodePayload(no_ch_nul[0..]), PgNotificationError.MissingNulTerminator)?;
 
     // Empty channel in wire payload
     let empty_ch: [6]u8 = [0, 0, 0, 1, 0, 0];
-    expectDecodeErr(PgNotificationResponse.decodePayload(empty_ch[0..]), PgNotificationError.EmptyChannel);
+    expectDecodeErr(PgNotificationResponse.decodePayload(empty_ch[0..]), PgNotificationError.EmptyChannel)?;
 
     // Extra trailing bytes after second NUL
     let trailing: [9]u8 = [0, 0, 0, 1, 'a', 0, 'b', 0, 'X'];
-    expectDecodeErr(PgNotificationResponse.decodePayload(trailing[0..]), PgNotificationError.TrailingBytes);
+    expectDecodeErr(PgNotificationResponse.decodePayload(trailing[0..]), PgNotificationError.TrailingBytes)?;
 });
 
 test("pgwire notificationResponse: edge i32 PIDs and equality comparison", () => {

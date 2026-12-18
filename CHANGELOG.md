@@ -603,3 +603,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 86a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-telemetry-hub` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.5% 压缩，`@cap=2229`）。
+
+### 修改 (Changed — 2026-12-18 Batch 71b — DB/PG/MySQL/MCP/Prompt/Shell/Vector 驼峰核心单元测试 85/85 全绿)
+- `lib/vector/{sq8Quant,lateChunk,multiVec,semanticDedup}.cp`（修复 `sq8Quant` 64-bin 分箱 Off-by-One 截断 bug）、`lib/prompt/{toolCallParser,cotParser,toolGraph,toolRouter}.cp`（修复 `toolCallParser` 非 JSON 代码块闭合误识别状态机 bug）、`lib/pgwire/pgDate.cp`（`@divFloor`）、`lib/shell/ioChannels.cp`（`findHandle` 可选解包）、`lib/mcp/{authScope,rateQuota,progress,promptCatalog,resourceCache,rootsSync}.cp`（16 个标准库文件）与 41 个 `test{Db*,Mcp*,Mysql*,Pgwire*,Prompt*,Vector*}.cp`：核心数据库/MCP/Prompt/Vector 驼峰测试矩阵 **85/85 PASS**（首跑 41/85 = 48.2%，64.9s）。

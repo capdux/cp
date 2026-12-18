@@ -68,7 +68,7 @@ test("mcpPromptCatalog: prompts/list cursor pagination & invalid cursor/limit gu
     let page_s: []usize = page_buf[0..];
 
     // Page 1: cursor=0, limit=2 -> indices [0, 1], next_cursor=2, has_more=true
-    const p1 = cat.listPrompts(0, 2, *page_s);
+    const p1 = cat.listPrompts(0, 2, page_s);
     expect_eq(p1.valid, true);
     expect_eq(p1.count, 2 as usize);
     expect_eq(p1.total, 5 as usize);
@@ -78,7 +78,7 @@ test("mcpPromptCatalog: prompts/list cursor pagination & invalid cursor/limit gu
     expect_eq(page_buf[1], 1 as usize);
 
     // Page 2: cursor=2, limit=2 -> indices [2, 3], next_cursor=4, has_more=true
-    const p2 = cat.listPrompts(p1.next_cursor, 2, *page_s);
+    const p2 = cat.listPrompts(p1.next_cursor, 2, page_s);
     expect_eq(p2.valid, true);
     expect_eq(p2.count, 2 as usize);
     expect_eq(p2.has_more, true);
@@ -87,7 +87,7 @@ test("mcpPromptCatalog: prompts/list cursor pagination & invalid cursor/limit gu
     expect_eq(page_buf[1], 3 as usize);
 
     // Page 3: cursor=4, limit=2 -> index [4], has_more=false, next_cursor=0
-    const p3 = cat.listPrompts(p2.next_cursor, 2, *page_s);
+    const p3 = cat.listPrompts(p2.next_cursor, 2, page_s);
     expect_eq(p3.valid, true);
     expect_eq(p3.count, 1 as usize);
     expect_eq(p3.has_more, false);
@@ -95,11 +95,11 @@ test("mcpPromptCatalog: prompts/list cursor pagination & invalid cursor/limit gu
     expect_eq(page_buf[0], 4 as usize);
 
     // Invalid limit=0 & out-of-range cursor=6
-    expect_eq(cat.listPrompts(0, 0, *page_s).valid, false);
-    expect_eq(cat.listPrompts(6, 2, *page_s).valid, false);
+    expect_eq(cat.listPrompts(0, 0, page_s).valid, false);
+    expect_eq(cat.listPrompts(6, 2, page_s).valid, false);
 
     // Boundary cursor == count returns valid empty page
-    const p_end = cat.listPrompts(5, 2, *page_s);
+    const p_end = cat.listPrompts(5, 2, page_s);
     expect_eq(p_end.valid, true);
     expect_eq(p_end.count, 0 as usize);
     expect_eq(p_end.has_more, false);
@@ -212,7 +212,7 @@ test("mcpPromptCatalog: completion/complete case-insensitive ASCII prefix matchi
     let out_s: []McpCompletionCandidate = out[0..];
 
     // Case-insensitive "RU" matches "Rust" and "ruby"
-    const c1 = cat.completePromptArg("explain", "lang", "RU", *out_s);
+    const c1 = cat.completePromptArg("explain", "lang", "RU", out_s);
     expect_eq(c1.found, true);
     expect_eq(c1.count, 2 as usize);
     expect_eq(c1.total_matches, 2 as usize);
@@ -221,19 +221,19 @@ test("mcpPromptCatalog: completion/complete case-insensitive ASCII prefix matchi
     expect_eq(strEq(out[1].valueSlice(), "ruby"), true);
 
     // Empty prefix returns all 5 choices
-    const c_all = cat.completePromptArg("explain", "lang", "", *out_s);
+    const c_all = cat.completePromptArg("explain", "lang", "", out_s);
     expect_eq(c_all.found, true);
     expect_eq(c_all.count, 5 as usize);
     expect_eq(c_all.has_more, false);
 
     // Non-matching prefix returns found=true, count=0
-    const c_none = cat.completePromptArg("explain", "lang", "zzz", *out_s);
+    const c_none = cat.completePromptArg("explain", "lang", "zzz", out_s);
     expect_eq(c_none.found, true);
     expect_eq(c_none.count, 0 as usize);
 
     // Unknown prompt or arg returns found=false
-    expect_eq(cat.completePromptArg("missing", "lang", "", *out_s).found, false);
-    expect_eq(cat.completePromptArg("explain", "missing_arg", "", *out_s).found, false);
+    expect_eq(cat.completePromptArg("missing", "lang", "", out_s).found, false);
+    expect_eq(cat.completePromptArg("explain", "missing_arg", "", out_s).found, false);
 });
 
 test("mcpPromptCatalog: completion/complete output truncation & has_more flag", () => {
@@ -247,7 +247,7 @@ test("mcpPromptCatalog: completion/complete output truncation & has_more flag", 
     // Only 2 candidate slots in output slice, but 4 models start with "gpt"
     let small: [2]McpCompletionCandidate = [McpCompletionCandidate {}; 2];
     let small_s: []McpCompletionCandidate = small[0..];
-    const res = cat.completePromptArg("bench", "model", "GPT", *small_s);
+    const res = cat.completePromptArg("bench", "model", "GPT", small_s);
     expect_eq(res.found, true);
     expect_eq(res.count, 2 as usize);
     expect_eq(res.total_matches, 4 as usize);

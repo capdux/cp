@@ -38,7 +38,7 @@ fn endsWith(haystack: []const u8, suffix: []const u8): bool {
     return true;
 }
 
-test("StructuredRetry: first-attempt success & reset") {
+test("StructuredRetry: first-attempt success & reset", () => {
     let ctrl = StructuredRetryController.init(StructuredRetryConfig.defaults());
     expect_true(ctrl.lastAttempt() == null);
 
@@ -57,9 +57,9 @@ test("StructuredRetry: first-attempt success & reset") {
     expect_eq(ctrl.stats().total_attempts, @as(u32, 0));
     expect_true(!ctrl.stats().succeeded);
     expect_true(ctrl.lastAttempt() == null);
-}
+});
 
-test("StructuredRetry: stepped temperature escalation & targeted feedback prompt") {
+test("StructuredRetry: stepped temperature escalation & targeted feedback prompt", () => {
     let cfg = StructuredRetryConfig.defaults();
     cfg.initial_temp_milli = 200;
     cfg.temp_step_milli = 250;
@@ -82,7 +82,7 @@ test("StructuredRetry: stepped temperature escalation & targeted feedback prompt
     // Format targeted feedback prompts
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const n1 = ctrl.formatFeedbackPrompt("summary", RetryFailureKind.missing_field, *buf_s) ?? 0;
+    const n1 = ctrl.formatFeedbackPrompt("summary", RetryFailureKind.missing_field, buf_s) ?? 0;
     expect_true(n1 > 0);
     expect_true(startsWith(buf[0..n1], "[Fix Missing Field]"));
     expect_true(endsWith(buf[0..n1], "summary"));
@@ -95,9 +95,9 @@ test("StructuredRetry: stepped temperature escalation & targeted feedback prompt
     expect_eq(st.syntax_failures, @as(u32, 1));
     expect_eq(st.schema_failures, @as(u32, 1));
     expect_true(st.succeeded);
-}
+});
 
-test("StructuredRetry: truncated_output auto-boosts max_tokens up to cap") {
+test("StructuredRetry: truncated_output auto-boosts max_tokens up to cap", () => {
     let cfg = StructuredRetryConfig.defaults();
     cfg.initial_max_tokens = 1000;
     cfg.token_boost_factor_pct = 150;
@@ -115,9 +115,9 @@ test("StructuredRetry: truncated_output auto-boosts max_tokens up to cap") {
     expect_true(d2.action == RetryDirectiveAction.retry_increase_max_tokens);
     expect_eq(d2.next_max_tokens, @as(u32, 2000));
     expect_eq(ctrl.stats().truncations, @as(u32, 2));
-}
+});
 
-test("StructuredRetry: identical error hash triggers abort_identical_loop") {
+test("StructuredRetry: identical error hash triggers abort_identical_loop", () => {
     let cfg = StructuredRetryConfig.defaults();
     cfg.max_identical_errors = 2;
     cfg.max_attempts = 5;
@@ -132,9 +132,9 @@ test("StructuredRetry: identical error hash triggers abort_identical_loop") {
     expect_true(d2.action == RetryDirectiveAction.abort_identical_loop);
     expect_eq(d2.consecutive_same_error, @as(u8, 2));
     expect_eq(ctrl.stats().identical_loop_aborts, @as(u32, 1));
-}
+});
 
-test("StructuredRetry: fallback model escalation after threshold") {
+test("StructuredRetry: fallback model escalation after threshold", () => {
     let cfg = StructuredRetryConfig.defaults();
     cfg.max_attempts = 5;
     cfg.fallback_after_attempt = 2;
@@ -156,9 +156,9 @@ test("StructuredRetry: fallback model escalation after threshold") {
     } else {
         expect_true(false);
     }
-}
+});
 
-test("StructuredRetry: model_refusal immediate abort & max_attempts exhaustion") {
+test("StructuredRetry: model_refusal immediate abort & max_attempts exhaustion", () => {
     // 1. Immediate abort on refusal
     let ctrl_ref = StructuredRetryController.init(StructuredRetryConfig.defaults());
     const d_ref = ctrl_ref.recordFailure(RetryFailureKind.model_refusal, "policy declined request");
@@ -175,17 +175,17 @@ test("StructuredRetry: model_refusal immediate abort & max_attempts exhaustion")
     const e2 = ctrl_ex.recordFailure(RetryFailureKind.missing_field, "err 2");
     expect_true(e2.action == RetryDirectiveAction.abort_exhausted);
     expect_eq(ctrl_ex.stats().total_attempts, @as(u32, 2));
-}
+});
 
-test("StructuredRetry: tiny feedback buffer safety & cap.prompt facade parity") {
+test("StructuredRetry: tiny feedback buffer safety & cap.prompt facade parity", () => {
     const ctrl = StructuredRetryController.init(StructuredRetryConfig.defaults());
     let tiny: [12]u8 = [0; 12];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(ctrl.formatFeedbackPrompt("unexpected EOF", RetryFailureKind.json_syntax, *tiny_s) == null);
+    expect_true(ctrl.formatFeedbackPrompt("unexpected EOF", RetryFailureKind.json_syntax, tiny_s) == null);
 
     // `cap.prompt` facade parity
     expect_eq(cap.prompt.STRUCT_RETRY_MAX_ATTEMPTS, @as(usize, 8));
     expect_eq(cap.prompt.STRUCT_RETRY_MSG_MAX_LEN, @as(usize, 160));
     expect_eq(STRUCT_RETRY_MAX_ATTEMPTS, @as(usize, 8));
     expect_eq(STRUCT_RETRY_MSG_MAX_LEN, @as(usize, 160));
-}
+});

@@ -47,61 +47,61 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("RootsSync: zero-heap path normalization & malformed/NUL/relative rejection") {
+test("RootsSync: zero-heap path normalization & malformed/NUL/relative rejection", () => {
     let out: [128]u8 = [0; 128];
     let out_s: []u8 = out[0..];
 
-    const n1 = normalizeAbsolutePath("///workspace//./src/../lib/./mcp/", *out_s) ?? 0;
+    const n1 = normalizeAbsolutePath("///workspace//./src/../lib/./mcp/", out_s) ?? 0;
     expect_true(bytesEq(out[0..n1], "/workspace/lib/mcp"));
 
     // Leading ".." traversal clamped at "/"
-    const n2 = normalizeAbsolutePath("/../../etc/./hosts", *out_s) ?? 0;
+    const n2 = normalizeAbsolutePath("/../../etc/./hosts", out_s) ?? 0;
     expect_true(bytesEq(out[0..n2], "/etc/hosts"));
 
-    const n3 = normalizeAbsolutePath("/a/b/../../../..", *out_s) ?? 0;
+    const n3 = normalizeAbsolutePath("/a/b/../../../..", out_s) ?? 0;
     expect_true(bytesEq(out[0..n3], "/"));
 
-    const n4 = normalizeAbsolutePath("////", *out_s) ?? 0;
+    const n4 = normalizeAbsolutePath("////", out_s) ?? 0;
     expect_true(bytesEq(out[0..n4], "/"));
 
     // Reject empty, relative paths, backslashes, control chars, NUL bytes, and tiny buffers
-    expect_true(normalizeAbsolutePath("", *out_s) == null);
-    expect_true(normalizeAbsolutePath("relative/path.txt", *out_s) == null);
-    expect_true(normalizeAbsolutePath("./local", *out_s) == null);
-    expect_true(normalizeAbsolutePath("../parent", *out_s) == null);
-    expect_true(normalizeAbsolutePath("/app\\secret", *out_s) == null);
-    expect_true(normalizeAbsolutePath("/app/line\nbreak", *out_s) == null);
+    expect_true(normalizeAbsolutePath("", out_s) == null);
+    expect_true(normalizeAbsolutePath("relative/path.txt", out_s) == null);
+    expect_true(normalizeAbsolutePath("./local", out_s) == null);
+    expect_true(normalizeAbsolutePath("../parent", out_s) == null);
+    expect_true(normalizeAbsolutePath("/app\\secret", out_s) == null);
+    expect_true(normalizeAbsolutePath("/app/line\nbreak", out_s) == null);
 
     let nul_path: [8]u8 = [0x2F, 0x61, 0x70, 0x70, 0x00, 0x2F, 0x78, 0x79]; // "/app\0/xy"
-    expect_true(normalizeAbsolutePath(nul_path[0..], *out_s) == null);
+    expect_true(normalizeAbsolutePath(nul_path[0..], out_s) == null);
 
     let tiny: [3]u8 = [0; 3];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(normalizeAbsolutePath("/workspace", *tiny_s) == null);
-}
+    expect_true(normalizeAbsolutePath("/workspace", tiny_s) == null);
+});
 
-test("RootsSync: file:// URI parsing/formatting & strict directory boundary checks") {
+test("RootsSync: file:// URI parsing/formatting & strict directory boundary checks", () => {
     let out: [128]u8 = [0; 128];
     let out_s: []u8 = out[0..];
 
-    const p1 = parseFileRootUri("file:///data/dev/cp/", *out_s) ?? 0;
+    const p1 = parseFileRootUri("file:///data/dev/cp/", out_s) ?? 0;
     expect_true(bytesEq(out[0..p1], "/data/dev/cp"));
 
-    const p2 = parseFileRootUri("file://localhost/var//log/../tmp/", *out_s) ?? 0;
+    const p2 = parseFileRootUri("file://localhost/var//log/../tmp/", out_s) ?? 0;
     expect_true(bytesEq(out[0..p2], "/var/tmp"));
 
     // Reject non-file scheme, remote host, and relative file URI
-    expect_true(parseFileRootUri("https://example.com/app", *out_s) == null);
-    expect_true(parseFileRootUri("file://remote-host/app", *out_s) == null);
-    expect_true(parseFileRootUri("file://relative", *out_s) == null);
-    expect_true(parseFileRootUri("file://", *out_s) == null);
+    expect_true(parseFileRootUri("https://example.com/app", out_s) == null);
+    expect_true(parseFileRootUri("file://remote-host/app", out_s) == null);
+    expect_true(parseFileRootUri("file://relative", out_s) == null);
+    expect_true(parseFileRootUri("file://", out_s) == null);
 
     // Format back to canonical URI
     let uri_out: [128]u8 = [0; 128];
     let uri_s: []u8 = uri_out[0..];
-    const ulen = formatFileRootUri("/data/dev/cp", *uri_s) ?? 0;
+    const ulen = formatFileRootUri("/data/dev/cp", uri_s) ?? 0;
     expect_true(bytesEq(uri_out[0..ulen], "file:///data/dev/cp"));
-    expect_true(formatFileRootUri("relative", *uri_s) == null);
+    expect_true(formatFileRootUri("relative", uri_s) == null);
 
     // Strict directory boundary: /app matches /app & /app/x, NEVER /app2 or /app_bak
     expect_true(isPathWithinRoot("/app", "/app"));
@@ -111,9 +111,9 @@ test("RootsSync: file:// URI parsing/formatting & strict directory boundary chec
     expect_eq(isPathWithinRoot("/app", "/app_backup"), false);
     expect_eq(isPathWithinRoot("/app/src", "/app"), false);
     expect_true(isPathWithinRoot("/", "/anything/nested"));
-}
+});
 
-test("RootsSync: registry CRUD, deduplication, upsert & monotonic revision tracking") {
+test("RootsSync: registry CRUD, deduplication, upsert & monotonic revision tracking", () => {
     let reg = McpRootsRegistry.init();
     expect_eq(reg.count(), 0 as usize);
     expect_eq(reg.revisionNumber(), 0 as u64);
@@ -175,9 +175,9 @@ test("RootsSync: registry CRUD, deduplication, upsert & monotonic revision track
     expect_eq(reg.count(), 0 as usize);
     expect_eq(reg.revisionNumber(), 3 as u64);
     expect_eq(reg.removeRoot("/workspace"), McpRootOpStatus.not_found);
-}
+});
 
-test("RootsSync: longest-prefix matching, nested read_only/read_write & boundary escape guard") {
+test("RootsSync: longest-prefix matching, nested read_only/read_write & boundary escape guard", () => {
     let reg = McpRootsRegistry.init();
     expect_eq(reg.addRoot("file:///app", "App Root", McpRootPolicy.read_write), McpRootOpStatus.ok);
     expect_eq(reg.addRoot("file:///app/.git", "Git Locked", McpRootPolicy.read_only), McpRootOpStatus.ok);
@@ -236,9 +236,9 @@ test("RootsSync: longest-prefix matching, nested read_only/read_write & boundary
     expect_eq(st.write_denials, 2 as u64);
     expect_eq(st.outside_root_denials, 2 as u64);
     expect_eq(st.invalid_path_denials, 2 as u64);
-}
+});
 
-test("RootsSync: zero-alloc JSON-RPC 2.0 roots/list & notifications/roots/list_changed encoding") {
+test("RootsSync: zero-alloc JSON-RPC 2.0 roots/list & notifications/roots/list_changed encoding", () => {
     let reg = McpRootsRegistry.init();
     expect_eq(reg.addRoot("file:///workspace", "Core \"CP\"\nRepo", McpRootPolicy.read_write), McpRootOpStatus.ok);
     expect_eq(reg.addRoot("file:///readonly", "", McpRootPolicy.read_only), McpRootOpStatus.ok);
@@ -247,9 +247,9 @@ test("RootsSync: zero-alloc JSON-RPC 2.0 roots/list & notifications/roots/list_c
     let buf_s: []u8 = buf[0..];
 
     // request_id == 0 rejected
-    expect_true(reg.encodeRootsListResult(0, *buf_s) == null);
+    expect_true(reg.encodeRootsListResult(0, buf_s) == null);
 
-    const n = reg.encodeRootsListResult(42, *buf_s) ?? 0;
+    const n = reg.encodeRootsListResult(42, buf_s) ?? 0;
     expect_true(n > 0);
     const payload = buf[0..n];
     expect_true(containsSubstr(payload, "\"jsonrpc\":\"2.0\",\"id\":42,\"result\":{\"roots\":["));
@@ -260,25 +260,25 @@ test("RootsSync: zero-alloc JSON-RPC 2.0 roots/list & notifications/roots/list_c
     // Buffer-too-small returns null without corruption
     let small: [16]u8 = [0; 16];
     let small_s: []u8 = small[0..];
-    expect_true(reg.encodeRootsListResult(42, *small_s) == null);
+    expect_true(reg.encodeRootsListResult(42, small_s) == null);
 
     // Pending list_changed notification emitted once and clears pending flag
     expect_true(reg.hasPendingListChanged());
-    const n_notif = reg.encodePendingListChanged(*buf_s) ?? 0;
+    const n_notif = reg.encodePendingListChanged(buf_s) ?? 0;
     expect_true(bytesEq(
         buf[0..n_notif],
         "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}",
     ));
     expect_eq(reg.hasPendingListChanged(), false);
-    expect_true(reg.encodePendingListChanged(*buf_s) == null);
+    expect_true(reg.encodePendingListChanged(buf_s) == null);
 
     // Standalone encoder also works and guards small buffer
-    const n_raw = encodeRootsListChangedNotification(*buf_s) ?? 0;
+    const n_raw = encodeRootsListChangedNotification(buf_s) ?? 0;
     expect_eq(n_raw, n_notif);
-    expect_true(encodeRootsListChangedNotification(*small_s) == null);
-}
+    expect_true(encodeRootsListChangedNotification(small_s) == null);
+});
 
-test("RootsSync: 32-entry capacity saturation, slot reuse, clear & cap.mcp facade parity") {
+test("RootsSync: 32-entry capacity saturation, slot reuse, clear & cap.mcp facade parity", () => {
     let reg = McpRootsRegistry.init();
     let uri_buf: [64]u8 = [0; 64];
 
@@ -321,4 +321,4 @@ test("RootsSync: 32-entry capacity saturation, slot reuse, clear & cap.mcp facad
     expect_true(facade_reg.authorizePath("/facade/a.cp", true).allowed);
     expect_eq(MCP_ROOTS_PATH_MAX_LEN, 256 as usize);
     expect_eq(MCP_ROOTS_URI_MAX_LEN, 264 as usize);
-}
+});

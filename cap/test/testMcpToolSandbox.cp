@@ -31,7 +31,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("McpToolSandbox: isBlockedEgressHost blocks loopback, RFC1918, metadata & ::1") {
+test("McpToolSandbox: isBlockedEgressHost blocks loopback, RFC1918, metadata & ::1", () => {
     // Blocked loopback / localhost
     expect_true(isBlockedEgressHost("localhost"));
     expect_true(isBlockedEgressHost("LOCALHOST."));
@@ -59,9 +59,9 @@ test("McpToolSandbox: isBlockedEgressHost blocks loopback, RFC1918, metadata & :
     expect_true(!isBlockedEgressHost("172.15.0.1"));
     expect_true(!isBlockedEgressHost("172.32.0.1"));
     expect_true(!isBlockedEgressHost("fdcloud.example.com"));
-}
+});
 
-test("McpToolSandbox: isAllowedEgressUrl enforces http/https schemes & blocks confusion") {
+test("McpToolSandbox: isAllowedEgressUrl enforces http/https schemes & blocks confusion", () => {
     // Public HTTP/HTTPS allowed
     expect_true(isAllowedEgressUrl("https://api.openai.com/v1/responses", false));
     expect_true(isAllowedEgressUrl("http://example.com:8080/health", false));
@@ -78,9 +78,9 @@ test("McpToolSandbox: isAllowedEgressUrl enforces http/https schemes & blocks co
     expect_true(!isAllowedEgressUrl("http://169.254.169.254/latest/meta-data/", false));
     expect_true(!isAllowedEgressUrl("http://10.0.0.5:9000/internal", false));
     expect_true(isAllowedEgressUrl("http://10.0.0.5:9000/internal", true));
-}
+});
 
-test("McpToolSandbox: isSafeSandboxPath blocks traversal & sensitive credential files") {
+test("McpToolSandbox: isSafeSandboxPath blocks traversal & sensitive credential files", () => {
     expect_true(isSafeSandboxPath("src/main.cp"));
     expect_true(isSafeSandboxPath("/workspace/data/report.json"));
     expect_true(isSafeSandboxPath("docs/v1..v2/notes.md")); // `v1..v2` is not a `..` segment
@@ -97,9 +97,9 @@ test("McpToolSandbox: isSafeSandboxPath blocks traversal & sensitive credential 
     expect_true(!isSafeSandboxPath("/workspace/tls/private.key"));
     expect_true(!isSafeSandboxPath("/home/user/.ssh/id_rsa"));
     expect_true(!isSafeSandboxPath("/etc/shadow"));
-}
+});
 
-test("McpToolSandbox: evaluateToolCall quota enforcement, unknown tool & path/egress denial") {
+test("McpToolSandbox: evaluateToolCall quota enforcement, unknown tool & path/egress denial", () => {
     let sb = McpToolSandbox.init();
     expect_true(sb.registerTool("read_file", SandboxPermissionLevel.read_only, false, false, 2));
     expect_true(sb.registerTool("web_fetch", SandboxPermissionLevel.network_egress, false, false, 3));
@@ -139,9 +139,9 @@ test("McpToolSandbox: evaluateToolCall quota enforcement, unknown tool & path/eg
     // Reset session quotas restores allowance
     sb.resetSessionQuotas();
     expect_true(sb.evaluateToolCall(SandboxCallRequest{ tool_name: "read_file", target_path: "src/c.cp" }).allowed);
-}
+});
 
-test("McpToolSandbox: destructive & confirmation-gated tool token verification") {
+test("McpToolSandbox: destructive & confirmation-gated tool token verification", () => {
     let sb = McpToolSandbox.init();
     expect_true(sb.setExpectedConfirmToken("human-ok-999"));
     expect_true(sb.registerTool("drop_table", SandboxPermissionLevel.destructive, false, false, 5));
@@ -177,9 +177,9 @@ test("McpToolSandbox: destructive & confirmation-gated tool token verification")
         target_path: "config/app.json",
         confirmation_token: "human-ok-999",
     }).allowed);
-}
+});
 
-test("McpToolSandbox: global audit stats, 64-tool capacity & cap.mcp facade parity") {
+test("McpToolSandbox: global audit stats, 64-tool capacity & cap.mcp facade parity", () => {
     let sb = cap.mcp.McpToolSandbox.init();
     expect_true(sb.registerTool("fetch", cap.mcp.SandboxPermissionLevel.network_egress, false, false, 1));
 
@@ -208,4 +208,4 @@ test("McpToolSandbox: global audit stats, 64-tool capacity & cap.mcp facade pari
     expect_true(!sb.registerTool("overflow_tool", SandboxPermissionLevel.read_only, false, false, 0));
     expect_true(sb.removeTool("fetch"));
     expect_true(sb.registerTool("overflow_tool", SandboxPermissionLevel.read_only, false, false, 0));
-}
+});

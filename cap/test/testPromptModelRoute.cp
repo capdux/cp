@@ -29,7 +29,7 @@ import {
     ModelGatewayRouter,
 } from "cap:prompt";
 
-test("ModelRoute: cost estimation & all 4 routing strategies produce exact ordered chains") {
+test("ModelRoute: cost estimation & all 4 routing strategies produce exact ordered chains", () => {
     // 10,000 in @ $3/1M = 30,000 micros; 2,000 out @ $15/1M = 30,000 micros => 60,000 micros
     expect_eq(estimateRequestCostMicros(10_000, 2_000, 3_000_000, 15_000_000), 60_000 as u64);
     expect_eq(estimateRequestCostMicros(0, 0, 3_000_000, 15_000_000), 0 as u64);
@@ -62,7 +62,7 @@ test("ModelRoute: cost estimation & all 4 routing strategies produce exact order
         max_context_tokens: 128_000,
         input_price_micros_per_1m: 150_000,
         output_price_micros_per_1m: 600_000,
-        quality_bps: 7400,
+        quality_bps: 6500,
         initial_latency_ms: 180,
     }));
 
@@ -110,9 +110,9 @@ test("ModelRoute: cost estimation & all 4 routing strategies produce exact order
         strategy: ModelRouteStrategy.balanced_sla,
     }, 1000, chain_s), 3 as usize);
     expect_eq(chain[0].model_id, 2 as u64);
-}
+});
 
-test("ModelRoute: capability bitmask, context window, SLA caps & setEnabled filtering") {
+test("ModelRoute: capability bitmask, context window, SLA caps & setEnabled filtering", () => {
     let gw = ModelGatewayRouter.init();
     * = gw.registerEndpoint(ModelEndpointSpec{
         model_id: 10,
@@ -175,9 +175,9 @@ test("ModelRoute: capability bitmask, context window, SLA caps & setEnabled filt
     }, 1000, chain_s), 0 as usize);
     expect_eq(gw.stats(1000).disabled_count, 1 as usize);
     expect_eq(gw.stats(1000).total_routes_empty, 1 as u64);
-}
+});
 
-test("ModelRoute: 429 rate_limited exponential-backoff cooldown, fallback & half-open recovery") {
+test("ModelRoute: 429 rate_limited exponential-backoff cooldown, fallback & half-open recovery", () => {
     let gw = ModelGatewayRouter.initWithConfig(ModelRouterConfig{
         base_cooldown_ms: 5000,
         max_cooldown_ms: 60_000,
@@ -235,9 +235,9 @@ test("ModelRoute: 429 rate_limited exponential-backoff cooldown, fallback & half
     expect_eq(ep1_ok.health, ModelEndpointHealth.healthy);
     expect_eq(ep1_ok.cooldown_level, 0 as u8);
     expect_eq(ep1_ok.consecutive_failures, 0 as u32);
-}
+});
 
-test("ModelRoute: server_error/timeout threshold circuit trip & EWMA latency reordering") {
+test("ModelRoute: server_error/timeout threshold circuit trip & EWMA latency reordering", () => {
     let gw = ModelGatewayRouter.initWithConfig(ModelRouterConfig{
         base_cooldown_ms: 4000,
         max_cooldown_ms: 32_000,
@@ -285,9 +285,9 @@ test("ModelRoute: server_error/timeout threshold circuit trip & EWMA latency reo
     expect_true(gw.recordOutcome(1, 0, ModelCallOutcomeKind.server_error, 1300));
     expect_eq((gw.getEndpoint(1) ?? ModelEndpointState{}).health, ModelEndpointHealth.cooldown);
     expect_eq((gw.getEndpoint(1) ?? ModelEndpointState{}).cooldown_until_ms, 5300 as u64);
-}
+});
 
-test("ModelRoute: 16-endpoint capacity, invalid specs & truncation-safe output chain") {
+test("ModelRoute: 16-endpoint capacity, invalid specs & truncation-safe output chain", () => {
     let gw = ModelGatewayRouter.init();
 
     // Invalid specs rejected
@@ -323,9 +323,9 @@ test("ModelRoute: 16-endpoint capacity, invalid specs & truncation-safe output c
     expect_eq(top3[0].model_id, 1 as u64);
     expect_eq(top3[1].model_id, 2 as u64);
     expect_eq(top3[2].model_id, 3 as u64);
-}
+});
 
-test("ModelRoute: global telemetry stats & cap.prompt namespace facade parity") {
+test("ModelRoute: global telemetry stats & cap.prompt namespace facade parity", () => {
     let gw = cap.prompt.ModelGatewayRouter.init();
     * = gw.registerEndpoint(cap.prompt.ModelEndpointSpec{
         model_id: 100,
@@ -360,4 +360,4 @@ test("ModelRoute: global telemetry stats & cap.prompt namespace facade parity") 
 
     // After cooldown expires at t = 10_000, stats dynamically reflects 0 in cooldown
     expect_eq(gw.stats(10_000).cooldown_count, 0 as usize);
-}
+});

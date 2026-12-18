@@ -56,7 +56,7 @@ test("lateChunk: end-to-end semantic boundary detection, mean pooling & Top-K se
 
     let spans_buf: [8]LateChunkSpan = [LateChunkSpan{}; 8];
     let spans_s: []LateChunkSpan = spans_buf[0..];
-    const n_spans = detectSemanticBoundaries(tokens[0..], 9, 4, 2, 5, 0.5, *spans_s) ?? 0;
+    const n_spans = detectSemanticBoundaries(tokens[0..], 9, 4, 2, 5, 0.5, spans_s) ?? 0;
     expect_eq(n_spans, 3 as usize);
     expect_eq(spans_buf[0].start_token, 0 as usize);
     expect_eq(spans_buf[0].end_token, 3 as usize);
@@ -79,7 +79,7 @@ test("lateChunk: end-to-end semantic boundary detection, mean pooling & Top-K se
         LateChunkPoolMode.mean_pool,
         empty_w[0..],
         true,
-        *chunks_s,
+        chunks_s,
     ) ?? 0;
     expect_eq(n_pooled, 3 as usize);
 
@@ -95,7 +95,7 @@ test("lateChunk: end-to-end semantic boundary detection, mean pooling & Top-K se
     const query: [4]f32 = [0.2, 0.98, 0.0, 0.0];
     let hits_buf: [3]LateChunkHit = [LateChunkHit{}; 3];
     let hits_s: []LateChunkHit = hits_buf[0..];
-    const n_hits = searchLateChunks(query[0..], chunks_buf[0..], n_pooled, 4, *hits_s) ?? 0;
+    const n_hits = searchLateChunks(query[0..], chunks_buf[0..], n_pooled, 4, hits_s) ?? 0;
     expect_eq(n_hits, 3 as usize);
     expect_eq(hits_buf[0].chunk_idx, 1 as usize);
     expect_true(hits_buf[0].score > 0.99);
@@ -135,7 +135,7 @@ test("lateChunk: mean_pool, weighted_attention_pool (external & auto-norm) & max
     let out_mean: [4]f32 = [0.0; 4];
     let out_mean_s: []f32 = out_mean[0..];
     expect_true(poolLateChunkSpan(
-        tokens[0..], 3, 4, span, LateChunkPoolMode.mean_pool, empty_w[0..], false, *out_mean_s,
+        tokens[0..], 3, 4, span, LateChunkPoolMode.mean_pool, empty_w[0..], false, out_mean_s,
     ));
     expect_true(approxEqF32(out_mean[0], 1.0 / 3.0, 1.0e-5));
     expect_true(approxEqF32(out_mean[1], 4.0 / 3.0, 1.0e-5));
@@ -147,7 +147,7 @@ test("lateChunk: mean_pool, weighted_attention_pool (external & auto-norm) & max
     let out_w: [4]f32 = [0.0; 4];
     let out_w_s: []f32 = out_w[0..];
     expect_true(poolLateChunkSpan(
-        tokens[0..], 3, 4, span, LateChunkPoolMode.weighted_attention_pool, weights[0..], false, *out_w_s,
+        tokens[0..], 3, 4, span, LateChunkPoolMode.weighted_attention_pool, weights[0..], false, out_w_s,
     ));
     expect_true(approxEqF32(out_w[0], 0.75, 1.0e-5));
     expect_true(approxEqF32(out_w[1], 1.0, 1.0e-5));
@@ -158,7 +158,7 @@ test("lateChunk: mean_pool, weighted_attention_pool (external & auto-norm) & max
     let out_auto: [4]f32 = [0.0; 4];
     let out_auto_s: []f32 = out_auto[0..];
     expect_true(poolLateChunkSpan(
-        tokens[0..], 3, 4, span, LateChunkPoolMode.weighted_attention_pool, empty_w[0..], false, *out_auto_s,
+        tokens[0..], 3, 4, span, LateChunkPoolMode.weighted_attention_pool, empty_w[0..], false, out_auto_s,
     ));
     expect_true(approxEqF32(out_auto[0], 1.0 / 7.0, 1.0e-5));
     expect_true(approxEqF32(out_auto[1], 16.0 / 7.0, 1.0e-5));
@@ -168,7 +168,7 @@ test("lateChunk: mean_pool, weighted_attention_pool (external & auto-norm) & max
     let out_max: [4]f32 = [0.0; 4];
     let out_max_s: []f32 = out_max[0..];
     expect_true(poolLateChunkSpan(
-        tokens[0..], 3, 4, span, LateChunkPoolMode.max_norm_pool, empty_w[0..], true, *out_max_s,
+        tokens[0..], 3, 4, span, LateChunkPoolMode.max_norm_pool, empty_w[0..], true, out_max_s,
     ));
     expect_true(approxEqF32(out_max[0], 0.0, 1.0e-5));
     expect_true(approxEqF32(out_max[1], 1.0, 1.0e-5));
@@ -194,7 +194,7 @@ test("lateChunk: boundary detection respects min_chunk_tokens and max_chunk_toke
     ];
     let spans: [8]LateChunkSpan = [LateChunkSpan{}; 8];
     let spans_s: []LateChunkSpan = spans[0..];
-    const n1 = detectSemanticBoundaries(ortho_tokens[0..], 8, 2, 3, 5, 0.5, *spans_s) ?? 0;
+    const n1 = detectSemanticBoundaries(ortho_tokens[0..], 8, 2, 3, 5, 0.5, spans_s) ?? 0;
     expect_eq(n1, 3 as usize);
     expect_eq(spans[0].start_token, 0 as usize);
     expect_eq(spans[0].end_token, 3 as usize);
@@ -213,7 +213,7 @@ test("lateChunk: boundary detection respects min_chunk_tokens and max_chunk_toke
         1.0, 0.0,
         1.0, 0.0,
     ];
-    const n2 = detectSemanticBoundaries(same_tokens[0..], 7, 2, 2, 3, 0.1, *spans_s) ?? 0;
+    const n2 = detectSemanticBoundaries(same_tokens[0..], 7, 2, 2, 3, 0.1, spans_s) ?? 0;
     expect_eq(n2, 3 as usize);
     expect_eq(spans[0].tokenCount(), 3 as usize);
     expect_eq(spans[1].tokenCount(), 3 as usize);
@@ -241,7 +241,7 @@ test("lateChunk: searchLateChunks deterministic tie-breaking and Top-K truncatio
     // Request Top-2 only
     let hits2: [2]LateChunkHit = [LateChunkHit{}; 2];
     let hits2_s: []LateChunkHit = hits2[0..];
-    const k = searchLateChunks(query[0..], chunks[0..], 4, 2, *hits2_s) ?? 0;
+    const k = searchLateChunks(query[0..], chunks[0..], 4, 2, hits2_s) ?? 0;
     expect_eq(k, 2 as usize);
     expect_eq(hits2[0].chunk_idx, 1 as usize);
     expect_eq(hits2[1].chunk_idx, 3 as usize);
@@ -251,7 +251,7 @@ test("lateChunk: searchLateChunks deterministic tie-breaking and Top-K truncatio
     // Request Top-6 (> num_chunks=4) -> returns exactly 4 in sorted order [1, 3, 2, 0]
     let hits6: [6]LateChunkHit = [LateChunkHit{}; 6];
     let hits6_s: []LateChunkHit = hits6[0..];
-    const k_all = searchLateChunks(query[0..], chunks[0..], 4, 2, *hits6_s) ?? 0;
+    const k_all = searchLateChunks(query[0..], chunks[0..], 4, 2, hits6_s) ?? 0;
     expect_eq(k_all, 4 as usize);
     expect_eq(hits6[0].chunk_idx, 1 as usize);
     expect_eq(hits6[1].chunk_idx, 3 as usize);
@@ -272,7 +272,7 @@ test("lateChunk: NaN/Inf sanitization and zero-vector safe normalization", () =>
     const dirty: [4]f32 = [nan_val, 3.0, inf_val, 4.0];
     let clean: [4]f32 = [0.0; 4];
     let clean_s: []f32 = clean[0..];
-    const cleaned_cnt = sanitizeVectorF32(dirty[0..], *clean_s) ?? 99;
+    const cleaned_cnt = sanitizeVectorF32(dirty[0..], clean_s) ?? 99;
     expect_eq(cleaned_cnt, 2 as usize);
     expect_true(approxEqF32(clean[0], 0.0, 1.0e-6));
     expect_true(approxEqF32(clean[1], 3.0, 1.0e-6));
@@ -280,7 +280,7 @@ test("lateChunk: NaN/Inf sanitization and zero-vector safe normalization", () =>
     expect_true(approxEqF32(clean[3], 4.0, 1.0e-6));
 
     // 5B. normalizeVectorInPlaceF32 on [0, 3, 0, 4] -> [0, 0.6, 0, 0.8]
-    expect_true(normalizeVectorInPlaceF32(*clean_s));
+    expect_true(normalizeVectorInPlaceF32(clean_s));
     expect_true(approxEqF32(clean[1], 0.6, 1.0e-5));
     expect_true(approxEqF32(clean[3], 0.8, 1.0e-5));
 
@@ -288,7 +288,7 @@ test("lateChunk: NaN/Inf sanitization and zero-vector safe normalization", () =>
     const neg_inf: f32 = 0.0 - inf_val;
     let zvec: [4]f32 = [0.0, nan_val, 0.0, neg_inf];
     let zvec_s: []f32 = zvec[0..];
-    expect_eq(normalizeVectorInPlaceF32(*zvec_s), false);
+    expect_eq(normalizeVectorInPlaceF32(zvec_s), false);
     let i: usize = 0;
     while (i < 4) : (i += 1) {
         expect_true(isFiniteF32(zvec[i]));
@@ -309,7 +309,7 @@ test("lateChunk: NaN/Inf sanitization and zero-vector safe normalization", () =>
     let pooled_s: []f32 = pooled[0..];
     const empty_w: [0]f32 = [];
     const n_p = poolLateChunks(
-        dirty_tokens[0..], 3, 4, spans[0..], LateChunkPoolMode.mean_pool, empty_w[0..], true, *pooled_s,
+        dirty_tokens[0..], 3, 4, spans[0..], LateChunkPoolMode.mean_pool, empty_w[0..], true, pooled_s,
     ) ?? 0;
     expect_eq(n_p, 2 as usize);
     expect_true(approxEqF32(pooled[1], 1.0, 1.0e-5));
@@ -320,7 +320,7 @@ test("lateChunk: NaN/Inf sanitization and zero-vector safe normalization", () =>
     const dirty_q: [4]f32 = [nan_val, 1.0, 0.0, 0.0];
     let hits: [2]LateChunkHit = [LateChunkHit{}; 2];
     let hits_s: []LateChunkHit = hits[0..];
-    const n_h = searchLateChunks(dirty_q[0..], pooled[0..], 2, 4, *hits_s) ?? 0;
+    const n_h = searchLateChunks(dirty_q[0..], pooled[0..], 2, 4, hits_s) ?? 0;
     expect_eq(n_h, 2 as usize);
     expect_eq(hits[0].chunk_idx, 0 as usize);
     expect_true(approxEqF32(hits[0].score, 1.0, 1.0e-5));
@@ -346,37 +346,37 @@ test("lateChunk: boundary guards reject invalid dims, spans, weights and undersi
     const empty_w: [0]f32 = [];
 
     // Invalid dim == 0
-    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 0, 1, 2, 0.5, *spans_s) == null, true);
+    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 0, 1, 2, 0.5, spans_s) == null, true);
     // num_tokens == 0 returns 0 spans cleanly
-    expect_eq(detectSemanticBoundaries(tokens[0..], 0, 2, 1, 2, 0.5, *spans_s) ?? 99, 0 as usize);
+    expect_eq(detectSemanticBoundaries(tokens[0..], 0, 2, 1, 2, 0.5, spans_s) ?? 99, 0 as usize);
     // min_chunk_tokens > max_chunk_tokens
-    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 2, 3, 2, 0.5, *spans_s) == null, true);
+    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 2, 3, 2, 0.5, spans_s) == null, true);
     // Non-finite drop_threshold
-    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 2, 1, 2, std.math.nan(f32), *spans_s) == null, true);
+    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 2, 1, 2, std.math.nan(f32), spans_s) == null, true);
     // Undersized out_spans buffer (needs 4 spans of len 1, only 1 slot given)
     let tiny_spans: [1]LateChunkSpan = [LateChunkSpan{}];
     let tiny_spans_s: []LateChunkSpan = tiny_spans[0..];
-    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 2, 1, 1, 0.5, *tiny_spans_s) == null, true);
+    expect_eq(detectSemanticBoundaries(tokens[0..], 4, 2, 1, 1, 0.5, tiny_spans_s) == null, true);
 
     // Invalid spans in poolLateChunkSpan: start >= end, end > num_tokens
     expect_eq(poolLateChunkSpan(
         tokens[0..], 4, 2, LateChunkSpan{ start_token: 2, end_token: 2 },
-        LateChunkPoolMode.mean_pool, empty_w[0..], true, *out_vec_s,
+        LateChunkPoolMode.mean_pool, empty_w[0..], true, out_vec_s,
     ), false);
     expect_eq(poolLateChunkSpan(
         tokens[0..], 4, 2, LateChunkSpan{ start_token: 3, end_token: 2 },
-        LateChunkPoolMode.mean_pool, empty_w[0..], true, *out_vec_s,
+        LateChunkPoolMode.mean_pool, empty_w[0..], true, out_vec_s,
     ), false);
     expect_eq(poolLateChunkSpan(
         tokens[0..], 4, 2, LateChunkSpan{ start_token: 2, end_token: 5 },
-        LateChunkPoolMode.mean_pool, empty_w[0..], true, *out_vec_s,
+        LateChunkPoolMode.mean_pool, empty_w[0..], true, out_vec_s,
     ), false);
 
     // Undersized external weights for weighted_attention_pool
     const short_w: [2]f32 = [1.0, 1.0];
     expect_eq(poolLateChunkSpan(
         tokens[0..], 4, 2, LateChunkSpan{ start_token: 0, end_token: 2 },
-        LateChunkPoolMode.weighted_attention_pool, short_w[0..], true, *out_vec_s,
+        LateChunkPoolMode.weighted_attention_pool, short_w[0..], true, out_vec_s,
     ), false);
 
     // Undersized out_chunk_vecs in poolLateChunks
@@ -387,7 +387,7 @@ test("lateChunk: boundary guards reject invalid dims, spans, weights and undersi
     let tiny_chunks: [3]f32 = [0.0; 3]; // needs 4 floats (2 * 2)
     let tiny_chunks_s: []f32 = tiny_chunks[0..];
     expect_eq(poolLateChunks(
-        tokens[0..], 4, 2, valid_spans[0..], LateChunkPoolMode.mean_pool, empty_w[0..], true, *tiny_chunks_s,
+        tokens[0..], 4, 2, valid_spans[0..], LateChunkPoolMode.mean_pool, empty_w[0..], true, tiny_chunks_s,
     ) == null, true);
 
     // searchLateChunks guards: dim mismatch, empty out_hits with non-empty chunks, num_chunks == 0
@@ -397,9 +397,9 @@ test("lateChunk: boundary guards reject invalid dims, spans, weights and undersi
     let hits_s: []LateChunkHit = hits[0..];
     let empty_hits: [0]LateChunkHit = [];
     let empty_hits_s: []LateChunkHit = empty_hits[0..];
-    expect_eq(searchLateChunks(q3[0..], tokens[0..], 4, 2, *hits_s) == null, true);
-    expect_eq(searchLateChunks(q2[0..], tokens[0..], 4, 2, *empty_hits_s) == null, true);
-    expect_eq(searchLateChunks(q2[0..], tokens[0..], 0, 2, *hits_s) ?? 99, 0 as usize);
+    expect_eq(searchLateChunks(q3[0..], tokens[0..], 4, 2, hits_s) == null, true);
+    expect_eq(searchLateChunks(q2[0..], tokens[0..], 4, 2, empty_hits_s) == null, true);
+    expect_eq(searchLateChunks(q2[0..], tokens[0..], 0, 2, hits_s) ?? 99, 0 as usize);
 });
 
 // ============================================================================
@@ -426,7 +426,7 @@ test("lateChunk: high-dim (dim=19) SIMD @dot/@fma accuracy & cap.vector dynamic 
     let spans: [4]LateChunkSpan = [LateChunkSpan{}; 4];
     let spans_s: []LateChunkSpan = spans[0..];
     // Exercise dynamic cap.vector.* facade as well
-    const n_spans = cap.vector.detectSemanticBoundaries(tokens[0..], 6, 19, 2, 4, 0.3, *spans_s) ?? 0;
+    const n_spans = cap.vector.detectSemanticBoundaries(tokens[0..], 6, 19, 2, 4, 0.3, spans_s) ?? 0;
     expect_eq(n_spans, 2 as usize);
     expect_eq(spans[0].start_token, 0 as usize);
     expect_eq(spans[0].end_token, 3 as usize);
@@ -437,7 +437,7 @@ test("lateChunk: high-dim (dim=19) SIMD @dot/@fma accuracy & cap.vector dynamic 
     let chunks_s: []f32 = chunks[0..];
     const empty_w: [0]f32 = [];
     const n_pooled = cap.vector.poolLateChunks(
-        tokens[0..], 6, 19, spans[0..n_spans], LateChunkPoolMode.mean_pool, empty_w[0..], true, *chunks_s,
+        tokens[0..], 6, 19, spans[0..n_spans], LateChunkPoolMode.mean_pool, empty_w[0..], true, chunks_s,
     ) ?? 0;
     expect_eq(n_pooled, 2 as usize);
 
@@ -453,7 +453,7 @@ test("lateChunk: high-dim (dim=19) SIMD @dot/@fma accuracy & cap.vector dynamic 
     }
     let hits: [2]LateChunkHit = [LateChunkHit{}; 2];
     let hits_s: []LateChunkHit = hits[0..];
-    const n_hits = cap.vector.searchLateChunks(query[0..], chunks[0..], 2, 19, *hits_s) ?? 0;
+    const n_hits = cap.vector.searchLateChunks(query[0..], chunks[0..], 2, 19, hits_s) ?? 0;
     expect_eq(n_hits, 2 as usize);
     expect_eq(hits[0].chunk_idx, 1 as usize);
     expect_true(approxEqF32(hits[0].score, 1.0, 1.0e-5));

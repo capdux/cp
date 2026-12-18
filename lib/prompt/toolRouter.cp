@@ -456,7 +456,7 @@ pub struct ToolRouter {
             pinned: pinned,
         };
         let dst: []u8 = entry.name_buf[0..];
-        entry.name_len = copyBytes(*dst, name);
+        entry.name_len = copyBytes(dst, name);
 
         _.entries[free_slot] = entry;
         _.active_count += 1;
@@ -487,7 +487,7 @@ pub struct ToolRouter {
         const idx: usize = _.entries[slot].kw_count;
         const base: usize = idx * TOOL_ROUTER_KEYWORD_MAX_LEN;
         let dst: []u8 = _.entries[slot].kw_buf[base..(base + TOOL_ROUTER_KEYWORD_MAX_LEN)];
-        _.entries[slot].kw_lens[idx] = copyBytes(*dst, keyword);
+        _.entries[slot].kw_lens[idx] = copyBytes(dst, keyword);
         _.entries[slot].kw_count = idx + 1;
         return true;
     }

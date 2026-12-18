@@ -488,7 +488,7 @@ pub fn parseProgressNotification(json: []const u8): McpParsedProgressNotif? {
     const m_pos: usize = findJsonFieldValueStart(json, "method") ?? return null;
     let m_buf: [32]u8 = [0; 32];
     let m_s: []u8 = m_buf[0..];
-    const m_len: usize = parseJsonStringAt(json, m_pos, *m_s) ?? return null;
+    const m_len: usize = parseJsonStringAt(json, m_pos, m_s) ?? return null;
     if (!bytesEqual(m_buf[0..m_len], "notifications/progress")) return null;
 
     const tok_pos: usize = findJsonFieldValueStart(json, "progressToken") ?? return null;
@@ -496,7 +496,7 @@ pub fn parseProgressNotification(json: []const u8): McpParsedProgressNotif? {
     if (json[tok_pos] == '"') {
         let t_buf: [MCP_PROGRESS_TOKEN_MAX_LEN]u8 = [0; MCP_PROGRESS_TOKEN_MAX_LEN];
         let t_s: []u8 = t_buf[0..];
-        const t_len: usize = parseJsonStringAt(json, tok_pos, *t_s) ?? return null;
+        const t_len: usize = parseJsonStringAt(json, tok_pos, t_s) ?? return null;
         parsed.token = McpProgressToken.fromStr(t_buf[0..t_len]) ?? return null;
     } else {
         const iv: i64 = parseJsonI64At(json, tok_pos) ?? return null;
@@ -516,7 +516,7 @@ pub fn parseProgressNotification(json: []const u8): McpParsedProgressNotif? {
 
     if (msg_pos := findJsonFieldValueStart(json, "message")) {
         let msg_s: []u8 = parsed.msg_buf[0..];
-        const msg_len: usize = parseJsonStringAt(json, msg_pos, *msg_s) ?? return null;
+        const msg_len: usize = parseJsonStringAt(json, msg_pos, msg_s) ?? return null;
         parsed.msg_len = msg_len;
     }
 
@@ -547,7 +547,7 @@ pub fn parseCancelledNotification(json: []const u8): McpParsedCancelNotif? {
     const m_pos: usize = findJsonFieldValueStart(json, "method") ?? return null;
     let m_buf: [32]u8 = [0; 32];
     let m_s: []u8 = m_buf[0..];
-    const m_len: usize = parseJsonStringAt(json, m_pos, *m_s) ?? return null;
+    const m_len: usize = parseJsonStringAt(json, m_pos, m_s) ?? return null;
     if (!bytesEqual(m_buf[0..m_len], "notifications/cancelled")) return null;
 
     const id_pos: usize = findJsonFieldValueStart(json, "requestId") ?? return null;
@@ -557,7 +557,7 @@ pub fn parseCancelledNotification(json: []const u8): McpParsedCancelNotif? {
     let parsed = McpParsedCancelNotif{ request_id: raw_id as u64 };
     if (r_pos := findJsonFieldValueStart(json, "reason")) {
         let r_s: []u8 = parsed.reason_buf[0..];
-        const r_len: usize = parseJsonStringAt(json, r_pos, *r_s) ?? return null;
+        const r_len: usize = parseJsonStringAt(json, r_pos, r_s) ?? return null;
         parsed.reason_len = r_len;
     }
     return parsed;

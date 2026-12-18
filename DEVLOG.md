@@ -643,3 +643,8 @@
 
 - **思路**：将 `@cap/agent-telemetry-hub` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 6 大核心包实弹验证 Gateway→RAG→ContextRouter→LLM 分布式 Trace 树重建与 OTLP JSON 导出、精确 P50/P95/P99 与 `Warning`/`Critical` 告警对账，以及 `"TEL1"`/`"AMS1"` 休眠跨实例恢复闭环。
 - **验证**：`cap test -m cap/test/testCapAgentPlatformTelemetryE2E.cp` **3/3 PASS**（1,206ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 71b) — DB / PG / MySQL / MCP / Prompt / Shell / Vector 驼峰核心单元测试 (85/85) 全绿
+
+- **思路**：对全部 85 个核心数据库/MCP/Prompt/Shell/Vector 驼峰测试套件执行真机验证（首跑 41/85 = 48.2%），根治 16 个标准库真实缺陷（含 `lib/vector/sq8Quant.cp` 64-bin 分位数直方图 Off-by-One 截断、`lib/prompt/toolCallParser.cp` `in_ignored_fence` 状态机、`lib/pgwire/pgDate.cp` `@divFloor`、`lib/shell/ioChannels.cp` `findHandle`、`lib/mcp/{authScope,rateQuota}.cp` 游标回写与 10 个模块 `*slice` 误传）并对齐 41 个测试套件（零断言弱化）。
+- **验证**：85 个核心套件联合真机跑测 **85/85 PASS**（64.9s），已提交推送。

@@ -49,7 +49,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("Elicitation: email, URI & ISO-8601 date (with leap-year) format validators") {
+test("Elicitation: email, URI & ISO-8601 date (with leap-year) format validators", () => {
     expect_true(elicitValidateEmail("alice@cap.dev"));
     expect_true(elicitValidateEmail("ops+bot@sub.example.org"));
     expect_eq(elicitValidateEmail("no-at-sign.com"), false);
@@ -70,9 +70,9 @@ test("Elicitation: email, URI & ISO-8601 date (with leap-year) format validators
     expect_eq(elicitValidateDate("2026-13-01"), false);
     expect_eq(elicitValidateDate("2026-04-31"), false);
     expect_eq(elicitValidateDate("26-11-23"), false);
-}
+});
 
-test("Elicitation: full flat schema accept lifecycle & replay protection") {
+test("Elicitation: full flat schema accept lifecycle & replay protection", () => {
     let hub = ElicitationHub.init(30000);
     const envs: [2][]const u8 = ["staging", "prod"];
     const schema: [5]ElicitFieldSpec = [
@@ -107,9 +107,9 @@ test("Elicitation: full flat schema accept lifecycle & replay protection") {
     expect_eq(st.active_pending, 0 as usize);
     expect_eq(st.accepted_count, 1 as u64);
     expect_eq(st.replay_rejections, 1 as u64);
-}
+});
 
-test("Elicitation: exact field-level violation reporting & pending retry recovery") {
+test("Elicitation: exact field-level violation reporting & pending retry recovery", () => {
     let hub = ElicitationHub.init(60000);
     const roles: [2][]const u8 = ["viewer", "editor"];
     const schema: [4]ElicitFieldSpec = [
@@ -187,9 +187,9 @@ test("Elicitation: exact field-level violation reporting & pending retry recover
     expect_eq(r_ok.status, ElicitStatus.ok);
     expect_eq(r_ok.state, ElicitSessionState.accepted);
     expect_eq(hub.stats().validation_failures, 7 as u64);
-}
+});
 
-test("Elicitation: decline, cancel, reapExpired timeout & purgeTerminal reuse") {
+test("Elicitation: decline, cancel, reapExpired timeout & purgeTerminal reuse", () => {
     let hub = ElicitationHub.init(5000);
     const schema: [1]ElicitFieldSpec = [ElicitFieldSpec.booleanField("confirm", true)];
 
@@ -221,9 +221,9 @@ test("Elicitation: decline, cancel, reapExpired timeout & purgeTerminal reuse") 
     expect_eq(hub.purgeTerminal(), 4 as usize);
     expect_true(hub.getSessionState(1) == null);
     expect_eq(hub.createRequest(1, "Reused ID", schema[0..], 5000, 4000), ElicitStatus.ok);
-}
+});
 
-test("Elicitation: JSON-RPC 2.0 request serializer & response summary formatter") {
+test("Elicitation: JSON-RPC 2.0 request serializer & response summary formatter", () => {
     const modes: [2][]const u8 = ["fast", "safe"];
     const schema: [2]ElicitFieldSpec = [
         ElicitFieldSpec.enumField("mode", true, modes[0..]),
@@ -232,7 +232,7 @@ test("Elicitation: JSON-RPC 2.0 request serializer & response summary formatter"
 
     let buf: [512]u8 = [0; 512];
     let buf_s: []u8 = buf[0..];
-    const n = encodeElicitationRequest(77, "Select \"safe\" mode?", schema[0..], *buf_s) orelse {
+    const n = encodeElicitationRequest(77, "Select \"safe\" mode?", schema[0..], buf_s) orelse {
         expect_true(false);
         return;
     };
@@ -247,20 +247,20 @@ test("Elicitation: JSON-RPC 2.0 request serializer & response summary formatter"
     // Small buffer returns null
     let tiny: [32]u8 = [0; 32];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(encodeElicitationRequest(77, "hi", schema[0..], *tiny_s) == null);
+    expect_true(encodeElicitationRequest(77, "hi", schema[0..], tiny_s) == null);
 
     // Response summary formatter
     let sum_buf: [64]u8 = [0; 64];
     let sum_s: []u8 = sum_buf[0..];
-    const sn1 = formatElicitationResponseSummary(ElicitAction.accept, 2, *sum_s) orelse { expect_true(false); return; };
+    const sn1 = formatElicitationResponseSummary(ElicitAction.accept, 2, sum_s) orelse { expect_true(false); return; };
     expect_true(bytesEq(sum_buf[0..sn1], "{\"action\":\"accept\",\"fieldCount\":2}"));
-    const sn2 = formatElicitationResponseSummary(ElicitAction.decline, 0, *sum_s) orelse { expect_true(false); return; };
+    const sn2 = formatElicitationResponseSummary(ElicitAction.decline, 0, sum_s) orelse { expect_true(false); return; };
     expect_true(bytesEq(sum_buf[0..sn2], "{\"action\":\"decline\"}"));
-    const sn3 = formatElicitationResponseSummary(ElicitAction.cancel, 0, *sum_s) orelse { expect_true(false); return; };
+    const sn3 = formatElicitationResponseSummary(ElicitAction.cancel, 0, sum_s) orelse { expect_true(false); return; };
     expect_true(bytesEq(sum_buf[0..sn3], "{\"action\":\"cancel\"}"));
-}
+});
 
-test("Elicitation: invalid schema, capacity_full guards & cap.mcp facade parity") {
+test("Elicitation: invalid schema, capacity_full guards & cap.mcp facade parity", () => {
     let hub = ElicitationHub.init(10000);
     const empty_fields: [0]ElicitFieldSpec = [];
     const ok_field: [1]ElicitFieldSpec = [ElicitFieldSpec.booleanField("ok", true)];
@@ -292,4 +292,4 @@ test("Elicitation: invalid schema, capacity_full guards & cap.mcp facade parity"
     expect_eq(cap.mcp.MCP_ELICIT_MAX_SESSIONS, MCP_ELICIT_MAX_SESSIONS);
     expect_eq(cap.mcp.MCP_ELICIT_MAX_FIELDS, MCP_ELICIT_MAX_FIELDS);
     expect_true(cap.mcp.elicitValidateDate("2026-11-23"));
-}
+});

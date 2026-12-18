@@ -44,7 +44,7 @@ fn approxEq(a: f64, b: f64, tol: f64): bool {
     return d <= tol;
 }
 
-test("QueryCost: predicate selectivity estimation & AND/OR combinators") {
+test("QueryCost: predicate selectivity estimation & AND/OR combinators", () => {
     // 10% nulls (1000 bps), ndv = 100
     const s_eq = estimatePredicateSelectivity(PredicateKind.eq, 100.0, 1000, 0, 0.0);
     expect_true(approxEq(s_eq, 0.009, 1.0e-6)); // 0.9 / 100
@@ -73,9 +73,9 @@ test("QueryCost: predicate selectivity estimation & AND/OR combinators") {
     // Combinators
     expect_true(approxEq(combineSelectivityAnd(0.2, 0.5), 0.1, 1.0e-6));
     expect_true(approxEq(combineSelectivityOr(0.2, 0.5), 0.6, 1.0e-6)); // 0.2 + 0.5 - 0.1
-}
+});
 
-test("QueryCost: low selectivity selects index_scan vs high selectivity switches to seq_scan") {
+test("QueryCost: low selectivity selects index_scan vs high selectivity switches to seq_scan", () => {
     const params = CostModelParams.defaults();
     const tbl = TableStats{
         table_id: 1,
@@ -96,9 +96,9 @@ test("QueryCost: low selectivity selects index_scan vs high selectivity switches
     expect_true(high_plan.kind == AccessPathKind.seq_scan);
     expect_true(approxEq(high_plan.estimated_rows, 50000.0, 1.0e-4));
     expect_true(low_plan.total_cost < high_plan.total_cost);
-}
+});
 
-test("QueryCost: covering index prioritizes index_only_scan") {
+test("QueryCost: covering index prioritizes index_only_scan", () => {
     const params = CostModelParams.defaults();
     const tbl_non_cov = TableStats{
         table_id: 2,
@@ -119,9 +119,9 @@ test("QueryCost: covering index prioritizes index_only_scan") {
     const p_cov = chooseBestAccessPath(tbl_cov, 0.02, params);
     expect_true(p_cov.kind == AccessPathKind.index_only_scan);
     expect_true(p_cov.total_cost < p_idx.total_cost);
-}
+});
 
-test("QueryCost: join algorithm selection (nested_loop vs hash_join vs merge_join)") {
+test("QueryCost: join algorithm selection (nested_loop vs hash_join vs merge_join)", () => {
     const params = CostModelParams.defaults();
 
     // 1. Tiny outer (5 rows) + indexed inner (10000 rows) -> nested_loop wins (avoids hash setup + full scan)
@@ -136,9 +136,9 @@ test("QueryCost: join algorithm selection (nested_loop vs hash_join vs merge_joi
     const mj = chooseBestJoinAlgo(10000.0, 10000.0, 0.0001, false, true, params);
     expect_true(mj.algo == JoinAlgoKind.merge_join);
     expect_true(mj.total_cost < hj.total_cost);
-}
+});
 
-test("QueryCost: 4-table left-deep join order planner picks smallest driving table first") {
+test("QueryCost: 4-table left-deep join order planner picks smallest driving table first", () => {
     const params = CostModelParams.defaults();
     const tables: [4]TableStats = [
         TableStats{ table_id: 10, row_count: 50000.0, page_count: 1000.0, has_index: true },
@@ -157,9 +157,9 @@ test("QueryCost: 4-table left-deep join order planner picks smallest driving tab
     expect_eq(plan.order[3], @as(u16, 10));
     expect_true(plan.total_cost > 0.0);
     expect_true(plan.final_rows > 0.0);
-}
+});
 
-test("QueryCost: pre-sorted tables leverage merge_join in multi-table plan") {
+test("QueryCost: pre-sorted tables leverage merge_join in multi-table plan", () => {
     const params = CostModelParams.defaults();
     const tables: [2]TableStats = [
         TableStats{ table_id: 1, row_count: 8000.0, page_count: 160.0, is_sorted_on_join_key: true },
@@ -171,9 +171,9 @@ test("QueryCost: pre-sorted tables leverage merge_join in multi-table plan") {
     expect_eq(plan.order[0], @as(u16, 1));
     expect_eq(plan.order[1], @as(u16, 2));
     expect_true(plan.step_algos[1] == JoinAlgoKind.merge_join);
-}
+});
 
-test("QueryCost: empty table, zero NDV, clamping boundaries & cap.db facade parity") {
+test("QueryCost: empty table, zero NDV, clamping boundaries & cap.db facade parity", () => {
     const params = CostModelParams.defaults();
 
     // Zero NDV & huge NDV clamped strictly into [1e-6, 1.0]
@@ -199,9 +199,9 @@ test("QueryCost: empty table, zero NDV, clamping boundaries & cap.db facade pari
     // `cap.db` facade parity
     expect_eq(cap.db.QCOST_MAX_TABLES, @as(usize, 8));
     expect_eq(cap.db.QCOST_BPS_SCALE, @as(u16, 10000));
-}
+});
 
-test("QueryCost MCV + Histogram: skewed Zipf heavy-hitter equality & range accuracy vs uniform") {
+test("QueryCost MCV + Histogram: skewed Zipf heavy-hitter equality & range accuracy vs uniform", () => {
     // 100,000 rows, 1,000 distinct values, 5% NULLs.
     // Heavy hitters: value=1 (45%), value=2 (20%), value=3 (10%) -> MCV total = 75%, residual = 20% across 997 values.
     const mcvs: [3]McvEntry = [
@@ -244,9 +244,9 @@ test("QueryCost MCV + Histogram: skewed Zipf heavy-hitter equality & range accur
     // Combined MCV + bucket range: [2.0, 500.0] -> MCV(2)+MCV(3) = 0.30 + 2 full buckets (2 * 0.05 = 0.10) = 0.40
     const combined_range = estimateRangeSelectivityHist(hist, 2.0, 500.0, true, true);
     expect_true(approxEq(combined_range, 0.40, 1.0e-6));
-}
+});
 
-test("QueryCost Equi-Depth Histogram: buildEquiDepthHistogram & linear boundary interpolation") {
+test("QueryCost Equi-Depth Histogram: buildEquiDepthHistogram & linear boundary interpolation", () => {
     // 20 sorted values: 0, 10, 20, ..., 190 -> 4 equi-depth buckets of 5 elements each
     let vals: [20]f64 = [0.0; 20];
     let i: usize = 0;
@@ -288,9 +288,9 @@ test("QueryCost Equi-Depth Histogram: buildEquiDepthHistogram & linear boundary 
     // Full span covers all 4 buckets => 1.0
     const full_sel = estimateRangeSelectivityHist(hist, -10.0, 500.0, true, true);
     expect_true(approxEq(full_sel, 1.0, 1.0e-6));
-}
+});
 
-test("QueryCost Selinger DP: Bushy join tree strictly beats Left-Deep on 4-table chain") {
+test("QueryCost Selinger DP: Bushy join tree strictly beats Left-Deep on 4-table chain", () => {
     const params = CostModelParams.defaults();
     // 4-table chain: T0 -- T1 -- T2 -- T3
     // T0 (10000) ⋈ T1 (5000) with sel=1e-6 -> 50 rows
@@ -334,9 +334,9 @@ test("QueryCost Selinger DP: Bushy join tree strictly beats Left-Deep on 4-table
     // Bushy tree must be strictly cheaper than Left-Deep on this classic symmetric chain
     expect_true(res_bushy.total_cost < res_ld.total_cost);
     expect_true(approxEq(res_bushy.final_rows, res_ld.final_rows, 1.0e-3));
-}
+});
 
-test("QueryCost Selinger DP: 5-table star schema avoids Cartesian products & beats naive greedy") {
+test("QueryCost Selinger DP: 5-table star schema avoids Cartesian products & beats naive greedy", () => {
     const params = CostModelParams.defaults();
     // Star schema: Fact (idx 0, 100k rows) connected to 4 dimensions:
     //   Dim1 (idx 1, 10 rows, loose sel=0.5 -> expands Fact to 500k if joined first!)
@@ -378,9 +378,9 @@ test("QueryCost Selinger DP: 5-table star schema avoids Cartesian products & bea
     expect_eq(g_res.cartesian_joins_used, @as(usize, 0));
     expect_true(dp_res.total_cost < g_res.total_cost);
     expect_true(dp_res.states_evaluated > 5);
-}
+});
 
-test("QueryCost Unbounded Greedy: 32-table analytical chain query with zero Cartesian products") {
+test("QueryCost Unbounded Greedy: 32-table analytical chain query with zero Cartesian products", () => {
     const params = CostModelParams.defaults();
     let tables: [32]TableStats = [TableStats{}; 32];
     let edges: [31]JoinGraphEdge = [JoinGraphEdge{}; 31];
@@ -418,9 +418,9 @@ test("QueryCost Unbounded Greedy: 32-table analytical chain query with zero Cart
     expect_eq(order[1], @as(u16, 1030));
     expect_eq(order[31], @as(u16, 1000));
     expect_true(res.total_cost > 0.0);
-}
+});
 
-test("QueryCost Error Guards & cap.db facade parity for Histogram + DP + Unbounded planners") {
+test("QueryCost Error Guards & cap.db facade parity for Histogram + DP + Unbounded planners", () => {
     const params = CostModelParams.defaults();
 
     // 1. InvalidHistogram (unsorted input)
@@ -473,4 +473,4 @@ test("QueryCost Error Guards & cap.db facade parity for Histogram + DP + Unbound
         if (e == QueryOptError.BufferTooSmall) got_dp_small = true;
     };
     expect_true(got_dp_small);
-}
+});

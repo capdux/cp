@@ -29,7 +29,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ResourceCache: put, hit_fresh, SWR hit_stale_revalidate, miss_expired & version bump") {
+test("ResourceCache: put, hit_fresh, SWR hit_stale_revalidate, miss_expired & version bump", () => {
     let cache = McpResourceCache.init(1024, 5000, 2000); // TTL=5s, SWR=2s
 
     const st1 = cache.put("file:///docs/readme.md", "etag-v1", "hello world", 1000, 0, false);
@@ -62,9 +62,9 @@ test("ResourceCache: put, hit_fresh, SWR hit_stale_revalidate, miss_expired & ve
     const r_upd = cache.lookup("file:///docs/readme.md", 9500);
     expect_true(r_upd.kind == ResCacheLookupKind.hit_fresh);
     expect_eq(r_upd.version, @as(u64, 2));
-}
+});
 
-test("ResourceCache: ETag revalidateNotModified renews TTL without recopying body") {
+test("ResourceCache: ETag revalidateNotModified renews TTL without recopying body", () => {
     let cache = McpResourceCache.init(1024, 3000, 1000);
     * = cache.put("file:///cfg/app.json", "\"abc123\"", "{\"env\":\"prod\"}", 1000, 0, false);
 
@@ -81,9 +81,9 @@ test("ResourceCache: ETag revalidateNotModified renews TTL without recopying bod
     const r_renewed = cache.lookup("file:///cfg/app.json", 7000);
     expect_true(r_renewed.kind == ResCacheLookupKind.hit_fresh);
     expect_eq(r_renewed.version, @as(u64, 1)); // body untouched
-}
+});
 
-test("ResourceCache: invalidateUri & invalidatePrefix batch invalidation") {
+test("ResourceCache: invalidateUri & invalidatePrefix batch invalidation", () => {
     let cache = McpResourceCache.init(2048, 60000, 0);
     * = cache.put("file:///repo/src/a.cp", "e1", "aaa", 1000, 0, false);
     * = cache.put("file:///repo/src/b.cp", "e2", "bbb", 1000, 0, false);
@@ -106,9 +106,9 @@ test("ResourceCache: invalidateUri & invalidatePrefix batch invalidation") {
     expect_true(st_re == ResCachePutStatus.updated);
     expect_true(cache.lookup("file:///repo/src/a.cp", 2100).kind == ResCacheLookupKind.hit_fresh);
     expect_eq(cache.stats().invalidations, @as(u64, 3));
-}
+});
 
-test("ResourceCache: byte-budget LRU eviction evicts oldest accessed non-pinned entry") {
+test("ResourceCache: byte-budget LRU eviction evicts oldest accessed non-pinned entry", () => {
     // Budget = 20 bytes
     let cache = McpResourceCache.init(20, 60000, 0);
     const body10: []const u8 = "0123456789"; // 10 bytes
@@ -128,9 +128,9 @@ test("ResourceCache: byte-budget LRU eviction evicts oldest accessed non-pinned 
     expect_true(cache.lookup("res://2", 1700).kind == ResCacheLookupKind.miss_not_found);
     expect_true(cache.lookup("res://1", 1700).kind == ResCacheLookupKind.hit_fresh);
     expect_true(cache.lookup("res://3", 1700).kind == ResCacheLookupKind.hit_fresh);
-}
+});
 
-test("ResourceCache: pinned protection & atomic rejection when pinned saturates budget") {
+test("ResourceCache: pinned protection & atomic rejection when pinned saturates budget", () => {
     // Budget = 20 bytes
     let cache = McpResourceCache.init(20, 60000, 0);
     const body10: []const u8 = "abcdefghij";
@@ -147,9 +147,9 @@ test("ResourceCache: pinned protection & atomic rejection when pinned saturates 
     // Now both res://sys and res://new are pinned (20/20 bytes) -> 3rd insert rejected atomically
     expect_true(cache.put("res://denied", "e4", "12345", 4000, 0, false) == ResCachePutStatus.rejected_too_large);
     expect_eq(cache.stats().entry_count, @as(usize, 2));
-}
+});
 
-test("ResourceCache: oversized payload rejection, clear() & stats accounting") {
+test("ResourceCache: oversized payload rejection, clear() & stats accounting", () => {
     let cache = McpResourceCache.init(16, 10000, 0);
 
     // Body > max_bytes rejected
@@ -165,9 +165,9 @@ test("ResourceCache: oversized payload rejection, clear() & stats accounting") {
     expect_eq(cache.stats().entry_count, @as(usize, 0));
     expect_eq(cache.stats().used_bytes, @as(usize, 0));
     expect_true(cache.lookup("res://ok", 1100).kind == ResCacheLookupKind.miss_not_found);
-}
+});
 
-test("ResourceCache: cap.mcp facade parity") {
+test("ResourceCache: cap.mcp facade parity", () => {
     expect_eq(cap.mcp.MCP_RES_CACHE_MAX_ENTRIES, @as(usize, 32));
     expect_eq(cap.mcp.MCP_RES_URI_MAX_LEN, @as(usize, 96));
     expect_eq(cap.mcp.MCP_RES_ETAG_MAX_LEN, @as(usize, 48));
@@ -176,4 +176,4 @@ test("ResourceCache: cap.mcp facade parity") {
     expect_eq(MCP_RES_URI_MAX_LEN, @as(usize, 96));
     expect_eq(MCP_RES_ETAG_MAX_LEN, @as(usize, 48));
     expect_eq(MCP_RES_BODY_MAX_LEN, @as(usize, 512));
-}
+});

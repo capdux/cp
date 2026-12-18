@@ -56,12 +56,12 @@ fn testVarsDefaultsAndStrictMode()! {
     let out_s: []u8 = out[0..];
 
     // Strict mode: missing_key has no fallback -> returns missing_variable with exact name
-    const r_strict: TplExecResult = renderCompiledTemplate(tpl, ctx, true, *out_s);
+    const r_strict: TplExecResult = renderCompiledTemplate(tpl, ctx, true, out_s);
     expect_eq(r_strict.status == TplExecStatus.missing_variable, true);
     expect_eq(bytesEq(r_strict.missingVarSlice(), "missing_key"), true);
 
     // Lenient mode: missing_key emits empty string, role uses fallback "assistant"
-    const r_lenient = renderCompiledTemplate(tpl, ctx, false, *out_s);
+    const r_lenient = renderCompiledTemplate(tpl, ctx, false, out_s);
     expect_eq(r_lenient.status == TplExecStatus.ok, true);
     expect_eq(r_lenient.substitutions, 2);
     expect_eq(bytesEq(out[0..r_lenient.bytes_written], "Hello Alice, role=assistant, extra=!"), true);
@@ -69,7 +69,7 @@ fn testVarsDefaultsAndStrictMode()! {
     // Bind role & missing_key -> overrides fallback and passes strict mode
     expect_eq(ctx.setVar("role", "architect"), true);
     expect_eq(ctx.setVar("missing_key", "42"), true);
-    const r_full = renderCompiledTemplate(tpl, ctx, true, *out_s);
+    const r_full = renderCompiledTemplate(tpl, ctx, true, out_s);
     expect_eq(r_full.status == TplExecStatus.ok, true);
     expect_eq(r_full.substitutions, 3);
     expect_eq(bytesEq(out[0..r_full.bytes_written], "Hello Alice, role=architect, extra=42!"), true);
@@ -93,19 +93,19 @@ fn testNestedIfElseBlocks()! {
     let c1 = TplRenderContext.init();
     * = c1.setBool("admin", true);
     * = c1.setBool("debug", true);
-    const r1 = renderCompiledTemplate(tpl, c1, true, *out_s);
+    const r1 = renderCompiledTemplate(tpl, c1, true, out_s);
     expect_eq(r1.status == TplExecStatus.ok, true);
     expect_eq(bytesEq(out[0..r1.bytes_written], "[ADMIN:DBG]"), true);
 
     // Case 2: admin=true, debug=false -> [ADMIN:PROD]
     * = c1.setBool("debug", false);
-    const r2 = renderCompiledTemplate(tpl, c1, true, *out_s);
+    const r2 = renderCompiledTemplate(tpl, c1, true, out_s);
     expect_eq(r2.status == TplExecStatus.ok, true);
     expect_eq(bytesEq(out[0..r2.bytes_written], "[ADMIN:PROD]"), true);
 
     // Case 3: admin=false -> [GUEST]
     * = c1.setBool("admin", false);
-    const r3 = renderCompiledTemplate(tpl, c1, true, *out_s);
+    const r3 = renderCompiledTemplate(tpl, c1, true, out_s);
     expect_eq(r3.status == TplExecStatus.ok, true);
     expect_eq(bytesEq(out[0..r3.bytes_written], "[GUEST]"), true);
 }
@@ -127,14 +127,14 @@ fn testEachListExpansionAndNestedIf()! {
 
     let out: [128]u8 = [0; 128];
     let out_s: []u8 = out[0..];
-    const r1 = renderCompiledTemplate(tpl, ctx, true, *out_s);
+    const r1 = renderCompiledTemplate(tpl, ctx, true, out_s);
     expect_eq(r1.status == TplExecStatus.ok, true);
     expect_eq(bytesEq(out[0..r1.bytes_written], "Tools(bot): [0]=search [1]=calc [2]=code"), true);
 
     // Empty list -> falsy in #if and skipped in #each -> renders "Tools(bot): none"
     const empty_items: [0][]const u8 = [];
     expect_eq(ctx.setList("tools", empty_items[0..]), true);
-    const r2 = renderCompiledTemplate(tpl, ctx, true, *out_s);
+    const r2 = renderCompiledTemplate(tpl, ctx, true, out_s);
     expect_eq(r2.status == TplExecStatus.ok, true);
     expect_eq(bytesEq(out[0..r2.bytes_written], "Tools(bot): none"), true);
 }
@@ -151,7 +151,7 @@ fn testStaticMetadataIntrospection()! {
 
     let req: [8][]const u8 = [""; 8];
     let req_s: [][]const u8 = req[0..];
-    const n_req = collectRequiredVars(tpl, *req_s);
+    const n_req = collectRequiredVars(tpl, req_s);
     // Required: user, has_tools, tools (excludes tone with fallback, @index, ., and duplicate user)
     expect_eq(n_req, 3);
     expect_eq(bytesEq(req[0], "user"), true);
@@ -160,7 +160,7 @@ fn testStaticMetadataIntrospection()! {
 
     let all: [8][]const u8 = [""; 8];
     let all_s: [][]const u8 = all[0..];
-    const n_all = collectAllReferencedVars(tpl, *all_s);
+    const n_all = collectAllReferencedVars(tpl, all_s);
     expect_eq(n_all, 4);
     expect_eq(bytesEq(all[0], "user"), true);
     expect_eq(bytesEq(all[1], "tone"), true);
@@ -196,7 +196,7 @@ fn testCompileTimeSyntaxGuards()! {
     // Rendering an invalid template returns invalid_template safely
     let out: [16]u8 = [0; 16];
     let out_s: []u8 = out[0..];
-    expect_eq(renderCompiledTemplate(t_unclosed, TplRenderContext.init(), true, *out_s).status == TplExecStatus.invalid_template, true);
+    expect_eq(renderCompiledTemplate(t_unclosed, TplRenderContext.init(), true, out_s).status == TplExecStatus.invalid_template, true);
 }
 
 // ============================================================================
@@ -219,7 +219,7 @@ fn testNestingDepthBoundary()! {
     * = ctx.setBool("a", true);
     let out: [16]u8 = [0; 16];
     let out_s: []u8 = out[0..];
-    const r = renderCompiledTemplate(ok16, ctx, true, *out_s);
+    const r = renderCompiledTemplate(ok16, ctx, true, out_s);
     expect_eq(r.status == TplExecStatus.ok, true);
     expect_eq(bytesEq(out[0..r.bytes_written], "OK"), true);
 
@@ -245,7 +245,7 @@ fn testEmptyTemplateAndBufferTooSmall()! {
 
     let out: [4]u8 = [0; 4];
     let out_s: []u8 = out[0..];
-    const r0 = renderCompiledTemplate(empty, TplRenderContext.init(), true, *out_s);
+    const r0 = renderCompiledTemplate(empty, TplRenderContext.init(), true, out_s);
     expect_eq(r0.status == TplExecStatus.ok, true);
     expect_eq(r0.bytes_written, 0);
     expect_eq(r0.substitutions, 0);
@@ -254,7 +254,7 @@ fn testEmptyTemplateAndBufferTooSmall()! {
     const tpl = compilePromptTemplate("Hello {{name}}!");
     let ctx = TplRenderContext.init();
     * = ctx.setVar("name", "World");
-    const r_small = renderCompiledTemplate(tpl, ctx, true, *out_s);
+    const r_small = renderCompiledTemplate(tpl, ctx, true, out_s);
     expect_eq(r_small.status == TplExecStatus.buffer_too_small, true);
 }
 

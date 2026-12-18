@@ -180,7 +180,7 @@ test("bloomBlock: CPB1 compact binary serialization & lossless deserialization r
 
     let buf: [512]u8 = [0; 512];
     let s: []u8 = buf[0..];
-    const written = bf.serialize(*s) ?? unreachable;
+    const written = bf.serialize(s) ?? unreachable;
     expect_eq(written, expected_size);
 
     // Check ASCII magic "CPB1" in header bytes 0..4
@@ -213,12 +213,12 @@ test("bloomBlock: geometry bounds & malformed serialized stream guards", () => {
     const bf = BlockedBloomFilter.init(2, 5) ?? unreachable;
     let tiny: [32]u8 = [0; 32];
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(bf.serialize(*tiny_s) == null, true);
+    expect_eq(bf.serialize(tiny_s) == null, true);
 
     // Valid serialized payload for mutation testing
     let valid_buf: [256]u8 = [0; 256];
     let valid_s: []u8 = valid_buf[0..];
-    const n = bf.serialize(*valid_s) ?? unreachable;
+    const n = bf.serialize(valid_s) ?? unreachable;
 
     // 1. Truncated header (< 12B)
     expect_eq(BlockedBloomFilter.verifySerializedBytes(valid_buf[0..8]), false);

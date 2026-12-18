@@ -300,16 +300,25 @@ pub struct ShellIoHandleTable {
         };
     }
 
+    /// 读取句柄状态（找不到时返回 `null`）
+    fn findHandle(handle: u32): ShellIoHandleEntry? {
+        const idx = handle as usize;
+        if (handle == SHELL_IO_INVALID_HANDLE || idx >= SHELL_IO_MAX_HANDLES || !_.entries[idx].in_use) {
+            return null;
+        }
+        return _.entries[idx];
+    }
+
     /// 估算三通道 IO 的总内存占用（对齐 Bun `IO.memoryCost`）
     fn estimateMemoryCost(io: ShellIoTriplet): usize {
         let total: usize = 64; // base triplet struct size
         if (io.stdin.kind == .Fd) {
-            if (ent := _.getHandle(io.stdin.handle)) {
+            if (ent := _.findHandle(io.stdin.handle)) {
                 total += ent.base_mem_bytes;
             }
         }
         if (io.stdout.kind == .Fd) {
-            if (ent := _.getHandle(io.stdout.handle)) {
+            if (ent := _.findHandle(io.stdout.handle)) {
                 total += ent.base_mem_bytes;
             }
             if (io.stdout.has_capture) {
@@ -317,7 +326,7 @@ pub struct ShellIoHandleTable {
             }
         }
         if (io.stderr.kind == .Fd) {
-            if (ent := _.getHandle(io.stderr.handle)) {
+            if (ent := _.findHandle(io.stderr.handle)) {
                 total += ent.base_mem_bytes;
             }
             if (io.stderr.has_capture) {

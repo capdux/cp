@@ -416,7 +416,7 @@ pub fn poolLateChunkSpan(
 
     if (l2_normalize) {
         let out_head: []f32 = out_vec[0..dim];
-        * = normalizeVectorInPlaceF32(*out_head);
+        * = normalizeVectorInPlaceF32(out_head);
     }
 
     return true;
@@ -465,7 +465,7 @@ pub fn poolLateChunks(
             mode,
             token_weights,
             l2_normalize,
-            *dst_row,
+            dst_row,
         );
         if (!ok) {
             return null;

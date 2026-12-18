@@ -38,7 +38,7 @@ fn absDiffF32(a: f32, b: f32): f32 {
     return if (d < 0.0) -d else d;
 }
 
-test("HnswFlat: 500-node 16D multi-cluster build & Recall@10 >= 0.90 at ef_search=64") {
+test("HnswFlat: 500-node 16D multi-cluster build & Recall@10 >= 0.90 at ef_search=64", () => {
     const N: usize = 500;
     const D: usize = 16;
     const cfg = HnswFlatConfig{
@@ -67,7 +67,7 @@ test("HnswFlat: 500-node 16D multi-cluster build & Recall@10 >= 0.90 at ef_searc
     let up_s: []u32 = up[0..];
     let m_s: []u32 = marks[0..];
 
-    let idx = cap.vector.HnswFlatIndex.init(cfg, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx = cap.vector.HnswFlatIndex.init(cfg, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -115,13 +115,13 @@ test("HnswFlat: 500-node 16D multi-cluster build & Recall@10 >= 0.90 at ef_searc
         while (d < D) : (d += 1) {
             tmp_vec[d] = centroids[c_id * D + d] + lcgNext(*rng) * 0.9;
         }
-        recall_sum += idx.computeRecallAtK(tmp_vec[0..], 10, 64, *gt_s, *ann_s);
+        recall_sum += idx.computeRecallAtK(tmp_vec[0..], 10, 64, gt_s, ann_s);
     }
     const avg_recall: f32 = recall_sum / 20.0;
     expect_true(avg_recall >= 0.90);
-}
+});
 
-test("HnswFlat: L2-squared, Cosine & Negative-Dot metric accuracy") {
+test("HnswFlat: L2-squared, Cosine & Negative-Dot metric accuracy", () => {
     const query: [4]f32 = [1.0, 0.0, 0.0, 0.0];
     const v0: [4]f32 = [1.0, 0.0, 0.0, 0.0];   // exact L2 match, cosine=0, dot=1
     const v1: [4]f32 = [10.0, 0.0, 0.0, 0.0];  // far L2, cosine=0, highest dot=10
@@ -144,7 +144,7 @@ test("HnswFlat: L2-squared, Cosine & Negative-Dot metric accuracy") {
 
     // 1. L2-squared: Top-1 must be doc 10 (v0)
     const cfg_l2 = HnswFlatConfig{ dim: 4, max_nodes: 4, m: 4, m_max0: 8, ef_construction: 8, metric: HnswFlatMetric.l2_sq };
-    let idx_l2 = HnswFlatIndex.init(cfg_l2, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx_l2 = HnswFlatIndex.init(cfg_l2, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -152,14 +152,14 @@ test("HnswFlat: L2-squared, Cosine & Negative-Dot metric accuracy") {
     * = idx_l2.insert(20, v1[0..]) catch 0;
     * = idx_l2.insert(30, v2[0..]) catch 0;
     * = idx_l2.insert(40, v3[0..]) catch 0;
-    const n_l2 = idx_l2.search(query[0..], 1, 8, *h_s) catch 0;
+    const n_l2 = idx_l2.search(query[0..], 1, 8, h_s) catch 0;
     expect_eq(n_l2, @as(usize, 1));
     expect_eq(hits[0].doc_id, @as(u64, 10));
     expect_true(absDiffF32(hits[0].distance, 0.0) < 1.0e-5);
 
     // 2. Cosine: both v0 (10) and v1 (20) have cosine distance ~ 0.0
     const cfg_cos = HnswFlatConfig{ dim: 4, max_nodes: 4, m: 4, m_max0: 8, ef_construction: 8, metric: HnswFlatMetric.cosine };
-    let idx_cos = HnswFlatIndex.init(cfg_cos, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx_cos = HnswFlatIndex.init(cfg_cos, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -167,14 +167,14 @@ test("HnswFlat: L2-squared, Cosine & Negative-Dot metric accuracy") {
     * = idx_cos.insert(20, v1[0..]) catch 0;
     * = idx_cos.insert(30, v2[0..]) catch 0;
     * = idx_cos.insert(40, v3[0..]) catch 0;
-    const n_cos = idx_cos.search(query[0..], 2, 8, *h_s) catch 0;
+    const n_cos = idx_cos.search(query[0..], 2, 8, h_s) catch 0;
     expect_eq(n_cos, @as(usize, 2));
     expect_true(absDiffF32(hits[0].distance, 0.0) < 1.0e-5);
     expect_true(absDiffF32(hits[1].distance, 0.0) < 1.0e-5);
 
     // 3. Negative dot: Top-1 must be doc 20 (v1 = [10,0,0,0], neg_dot = -10.0)
     const cfg_dot = HnswFlatConfig{ dim: 4, max_nodes: 4, m: 4, m_max0: 8, ef_construction: 8, metric: HnswFlatMetric.neg_dot };
-    let idx_dot = HnswFlatIndex.init(cfg_dot, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx_dot = HnswFlatIndex.init(cfg_dot, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -182,13 +182,13 @@ test("HnswFlat: L2-squared, Cosine & Negative-Dot metric accuracy") {
     * = idx_dot.insert(20, v1[0..]) catch 0;
     * = idx_dot.insert(30, v2[0..]) catch 0;
     * = idx_dot.insert(40, v3[0..]) catch 0;
-    const n_dot = idx_dot.search(query[0..], 1, 8, *h_s) catch 0;
+    const n_dot = idx_dot.search(query[0..], 1, 8, h_s) catch 0;
     expect_eq(n_dot, @as(usize, 1));
     expect_eq(hits[0].doc_id, @as(u64, 20));
     expect_true(absDiffF32(hits[0].distance, -10.0) < 1.0e-5);
-}
+});
 
-test("HnswFlat: Algorithm 4 Heuristic preserves cross-cluster bridge connectivity") {
+test("HnswFlat: Algorithm 4 Heuristic preserves cross-cluster bridge connectivity", () => {
     const N: usize = 80;
     const D: usize = 8;
     const cfg = HnswFlatConfig{ dim: D, max_nodes: N, m: 8, m_max0: 16, ef_construction: 32, metric: HnswFlatMetric.l2_sq };
@@ -205,7 +205,7 @@ test("HnswFlat: Algorithm 4 Heuristic preserves cross-cluster bridge connectivit
     let up_s: []u32 = up[0..];
     let m_s: []u32 = marks[0..];
 
-    let idx = HnswFlatIndex.init(cfg, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx = HnswFlatIndex.init(cfg, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -230,15 +230,15 @@ test("HnswFlat: Algorithm 4 Heuristic preserves cross-cluster bridge connectivit
     let ann_s: []HnswFlatHit = ann[0..];
 
     const q_b: [8]f32 = [100.1, 99.9, 100.0, 100.2, 99.8, 100.0, 100.1, 99.9];
-    const rec_b = idx.computeRecallAtK(q_b[0..], 5, 32, *gt_s, *ann_s);
+    const rec_b = idx.computeRecallAtK(q_b[0..], 5, 32, gt_s, ann_s);
     expect_true(rec_b >= 0.99);
 
     const q_a: [8]f32 = [0.1, -0.1, 0.0, 0.2, -0.2, 0.0, 0.1, -0.1];
-    const rec_a = idx.computeRecallAtK(q_a[0..], 5, 32, *gt_s, *ann_s);
+    const rec_a = idx.computeRecallAtK(q_a[0..], 5, 32, gt_s, ann_s);
     expect_true(rec_a >= 0.99);
-}
+});
 
-test("HnswFlat: soft-deletion tombstone filtering & liveness statistics") {
+test("HnswFlat: soft-deletion tombstone filtering & liveness statistics", () => {
     const N: usize = 32;
     const D: usize = 4;
     const cfg = HnswFlatConfig{ dim: D, max_nodes: N, m: 6, m_max0: 12, ef_construction: 24, metric: HnswFlatMetric.l2_sq };
@@ -254,7 +254,7 @@ test("HnswFlat: soft-deletion tombstone filtering & liveness statistics") {
     let up_s: []u32 = up[0..];
     let m_s: []u32 = marks[0..];
 
-    let idx = HnswFlatIndex.init(cfg, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx = HnswFlatIndex.init(cfg, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -270,7 +270,7 @@ test("HnswFlat: soft-deletion tombstone filtering & liveness statistics") {
     let hits: [5]HnswFlatHit = [HnswFlatHit{}; 5];
     let h_s: []HnswFlatHit = hits[0..];
 
-    const n1 = idx.search(q[0..], 5, 24, *h_s) catch 0;
+    const n1 = idx.search(q[0..], 5, 24, h_s) catch 0;
     expect_eq(n1, @as(usize, 5));
     expect_eq(hits[0].doc_id, @as(u64, 500));
     expect_eq(hits[1].doc_id, @as(u64, 501));
@@ -287,7 +287,7 @@ test("HnswFlat: soft-deletion tombstone filtering & liveness statistics") {
     expect_eq(st.live_count, @as(usize, 30));
     expect_eq(st.deleted_count, @as(usize, 2));
 
-    const n2 = idx.search(q[0..], 5, 24, *h_s) catch 0;
+    const n2 = idx.search(q[0..], 5, 24, h_s) catch 0;
     expect_eq(n2, @as(usize, 5));
     expect_eq(hits[0].doc_id, @as(u64, 502));
     let k: usize = 0;
@@ -297,9 +297,9 @@ test("HnswFlat: soft-deletion tombstone filtering & liveness statistics") {
             expect_true(hits[k].distance >= hits[k - 1].distance);
         }
     }
-}
+});
 
-test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exact reload") {
+test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exact reload", () => {
     const N: usize = 96;
     const D: usize = 8;
     const cfg = HnswFlatConfig{ dim: D, max_nodes: N, m: 8, m_max0: 16, ef_construction: 32, metric: HnswFlatMetric.cosine, seed: 42 };
@@ -315,7 +315,7 @@ test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exa
     let up_1_s: []u32 = up_1[0..];
     let m1_s: []u32 = marks1[0..];
 
-    let orig = HnswFlatIndex.init(cfg, *v1_s, *n1_s, *l0_1_s, *up_1_s, *m1_s) catch {
+    let orig = HnswFlatIndex.init(cfg, v1_s, n1_s, l0_1_s, up_1_s, m1_s) catch {
         expect_true(false);
         return;
     };
@@ -337,7 +337,7 @@ test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exa
     expect_true(max_snap <= 32768);
     let snap_buf: [32768]u8 = [0; 32768];
     let snap_s: []u8 = snap_buf[0..];
-    const snap_len = orig.serializeSnapshot(*snap_s) catch {
+    const snap_len = orig.serializeSnapshot(snap_s) catch {
         expect_true(false);
         return;
     };
@@ -357,11 +357,11 @@ test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exa
 
     let reloaded = HnswFlatIndex.deserializeSnapshot(
         snap_buf[0..snap_len],
-        *v2_s,
-        *n2_s,
-        *l0_2_s,
-        *up_2_s,
-        *m2_s,
+        v2_s,
+        n2_s,
+        l0_2_s,
+        up_2_s,
+        m2_s,
     ) catch {
         expect_true(false);
         return;
@@ -382,8 +382,8 @@ test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exa
     let h2: [10]HnswFlatHit = [HnswFlatHit{}; 10];
     let h1_s: []HnswFlatHit = h1[0..];
     let h2_s: []HnswFlatHit = h2[0..];
-    const c1 = orig.search(q[0..], 10, 32, *h1_s) catch 0;
-    const c2 = reloaded.search(q[0..], 10, 32, *h2_s) catch 0;
+    const c1 = orig.search(q[0..], 10, 32, h1_s) catch 0;
+    const c2 = reloaded.search(q[0..], 10, 32, h2_s) catch 0;
     expect_eq(c1, c2);
     let k: usize = 0;
     while (k < c1) : (k += 1) {
@@ -391,9 +391,9 @@ test("HnswFlat: binary snapshot serializeSnapshot -> deserializeSnapshot bit-exa
         expect_eq(h1[k].node_idx, h2[k].node_idx);
         expect_true(absDiffF32(h1[k].distance, h2[k].distance) < 1.0e-7);
     }
-}
+});
 
-test("HnswFlat: single-bit snapshot tamper triggers ChecksumMismatch & invalid header rejected") {
+test("HnswFlat: single-bit snapshot tamper triggers ChecksumMismatch & invalid header rejected", () => {
     const cfg = HnswFlatConfig{ dim: 4, max_nodes: 8, m: 4, m_max0: 8, ef_construction: 8 };
     let vecs: [32]f32 = [0.0; 32];
     let nodes: [8]HnswFlatNode = [HnswFlatNode{}; 8];
@@ -406,7 +406,7 @@ test("HnswFlat: single-bit snapshot tamper triggers ChecksumMismatch & invalid h
     let up_s: []u32 = up[0..];
     let m_s: []u32 = marks[0..];
 
-    let idx = HnswFlatIndex.init(cfg, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx = HnswFlatIndex.init(cfg, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -415,13 +415,13 @@ test("HnswFlat: single-bit snapshot tamper triggers ChecksumMismatch & invalid h
 
     let snap: [4096]u8 = [0; 4096];
     let snap_s: []u8 = snap[0..];
-    const written = idx.serializeSnapshot(*snap_s) catch 0;
+    const written = idx.serializeSnapshot(snap_s) catch 0;
     expect_true(written > 68);
 
     // Flip 1 bit in the middle of the payload -> ChecksumMismatch
     snap[70] ^= 0x04;
     let got_crc_err: bool = false;
-    * = HnswFlatIndex.deserializeSnapshot(snap[0..written], *v_s, *n_s, *l0_s, *up_s, *m_s) catch |e| {
+    * = HnswFlatIndex.deserializeSnapshot(snap[0..written], v_s, n_s, l0_s, up_s, m_s) catch |e| {
         got_crc_err = (e == HnswFlatError.ChecksumMismatch);
     };
     expect_true(got_crc_err);
@@ -429,13 +429,13 @@ test("HnswFlat: single-bit snapshot tamper triggers ChecksumMismatch & invalid h
     // Corrupt magic bytes -> InvalidSnapshot
     snap[0] = 0x00;
     let got_invalid: bool = false;
-    * = HnswFlatIndex.deserializeSnapshot(snap[0..written], *v_s, *n_s, *l0_s, *up_s, *m_s) catch |e| {
+    * = HnswFlatIndex.deserializeSnapshot(snap[0..written], v_s, n_s, l0_s, up_s, m_s) catch |e| {
         got_invalid = (e == HnswFlatError.InvalidSnapshot);
     };
     expect_true(got_invalid);
-}
+});
 
-test("HnswFlat: config, dimension, capacity & buffer error guards") {
+test("HnswFlat: config, dimension, capacity & buffer error guards", () => {
     expect_eq(HNSW_FLAT_MAGIC, @as(u32, 0x57534E48));
     expect_eq(HNSW_FLAT_VERSION, @as(u32, 1));
     expect_eq(HNSW_FLAT_INVALID_ID, @as(u32, 0xFFFF_FFFF));
@@ -455,14 +455,14 @@ test("HnswFlat: config, dimension, capacity & buffer error guards") {
     // Invalid config (dim = 0)
     const bad_cfg = HnswFlatConfig{ dim: 0, max_nodes: 2, m: 2, m_max0: 4, ef_construction: 4 };
     let got_bad_cfg: bool = false;
-    * = HnswFlatIndex.init(bad_cfg, *v_s, *n_s, *l0_s, *up_s, *m_s) catch |e| {
+    * = HnswFlatIndex.init(bad_cfg, v_s, n_s, l0_s, up_s, m_s) catch |e| {
         got_bad_cfg = (e == HnswFlatError.InvalidConfig);
     };
     expect_true(got_bad_cfg);
 
     // Valid small index (max_nodes = 2, dim = 4)
     const cfg = HnswFlatConfig{ dim: 4, max_nodes: 2, m: 2, m_max0: 4, ef_construction: 4 };
-    let idx = HnswFlatIndex.init(cfg, *v_s, *n_s, *l0_s, *up_s, *m_s) catch {
+    let idx = HnswFlatIndex.init(cfg, v_s, n_s, l0_s, up_s, m_s) catch {
         expect_true(false);
         return;
     };
@@ -484,4 +484,4 @@ test("HnswFlat: config, dimension, capacity & buffer error guards") {
         got_full = (e == HnswFlatError.CapacityFull);
     };
     expect_true(got_full);
-}
+});

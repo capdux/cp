@@ -99,12 +99,7 @@ fn writeBeU64(out: []u8, v: u64) {
 }
 
 fn floorDivI64(a: i64, b: i64): i64 {
-    const q = a / b;
-    const r = a % b;
-    if (r < 0) {
-        return q - 1;
-    }
-    return q;
+    return @divFloor(a, b);
 }
 
 /// PostgreSQL 二进制 `TIMESTAMP` / `TIMESTAMPTZ`（8 字节大端微秒）编解码器（零堆分配）

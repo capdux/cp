@@ -153,7 +153,7 @@ test("mcpLogRouter: 64-slot ring overwrites oldest on overflow and drains in exa
     // Partial drain 10 notifications -> must be seq 7..16
     let batch10: [10]McpLogNotification = [McpLogNotification{}; 10];
     let batch10_s: []McpLogNotification = batch10[0..];
-    const d1 = router.drainNotifications(*batch10_s);
+    const d1 = router.drainNotifications(batch10_s);
     expect_eq(d1, 10 as usize);
     expect_eq(batch10[0].seq, 7 as u64);
     expect_eq(batch10[9].seq, 16 as u64);
@@ -162,7 +162,7 @@ test("mcpLogRouter: 64-slot ring overwrites oldest on overflow and drains in exa
     // Drain remaining 54 notifications -> seq 17..70
     let batch64: [64]McpLogNotification = [McpLogNotification{}; 64];
     let batch64_s: []McpLogNotification = batch64[0..];
-    const d2 = router.drainNotifications(*batch64_s);
+    const d2 = router.drainNotifications(batch64_s);
     expect_eq(d2, 54 as usize);
     expect_eq(batch64[0].seq, 17 as u64);
     expect_eq(batch64[53].seq, 70 as u64);
@@ -223,7 +223,7 @@ test("mcpLogRouter: cap.mcp dynamic facade end-to-end emit and drain", () => {
 
     let out: [2]McpLogNotification = [McpLogNotification{}; 2];
     let out_s: []McpLogNotification = out[0..];
-    const n = router.drainNotifications(*out_s);
+    const n = router.drainNotifications(out_s);
     expect_eq(n, 1 as usize);
     expect_eq(out[0].level, McpLogLevel.Alert);
     expect_eq(out[0].timestamp_ms, 9_000 as u64);

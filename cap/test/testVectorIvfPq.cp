@@ -49,7 +49,7 @@ fn buildClusteredDataset(out_flat: *[]f32, dim: usize, n_clusters: usize, per_cl
     }
 }
 
-test("IvfPqIndex: config validation & NotTrained guard") {
+test("IvfPqIndex: config validation & NotTrained guard", () => {
     // Invalid dim = 0 or > IVFPQ_MAX_DIM
     const bad_dim = IvfPqConfig{ dim: 0, nlist: 2, m_subspaces: 2, ksub: 2, nprobe: 1, train_iters: 4 };
     expect_true(!bad_dim.isValid());
@@ -80,9 +80,9 @@ test("IvfPqIndex: config validation & NotTrained guard") {
         0
     };
     expect_true(got_not_trained);
-}
+});
 
-test("IvfPqIndex: two-stage residual training & codebook convergence") {
+test("IvfPqIndex: two-stage residual training & codebook convergence", () => {
     const dim: usize = 8;
     const n_clusters: usize = 4;
     const per_cluster: usize = 8;
@@ -90,7 +90,7 @@ test("IvfPqIndex: two-stage residual training & codebook convergence") {
 
     let data: [256]f32 = [0.0; 256];
     let data_s: []f32 = data[0..];
-    buildClusteredDataset(*data_s, dim, n_clusters, per_cluster);
+    buildClusteredDataset(data_s, dim, n_clusters, per_cluster);
 
     const cfg = IvfPqConfig{ dim: dim, nlist: 4, m_subspaces: 4, ksub: 8, nprobe: 2, train_iters: 8 };
     let idx = IvfPqIndex.init(cfg) catch {
@@ -116,13 +116,13 @@ test("IvfPqIndex: two-stage residual training & codebook convergence") {
     }
     expect_eq(idx.stats().doc_count, total_vecs);
     expect_true(list_seen[0] && list_seen[1] && list_seen[2] && list_seen[3]);
-}
+});
 
-test("IvfPqIndex: add & reconstruct low residual quantization error") {
+test("IvfPqIndex: add & reconstruct low residual quantization error", () => {
     const dim: usize = 8;
     let data: [256]f32 = [0.0; 256];
     let data_s: []f32 = data[0..];
-    buildClusteredDataset(*data_s, dim, 4, 8);
+    buildClusteredDataset(data_s, dim, 4, 8);
 
     const cfg = IvfPqConfig{ dim: dim, nlist: 4, m_subspaces: 4, ksub: 8, nprobe: 2, train_iters: 10 };
     let idx = IvfPqIndex.init(cfg) catch {
@@ -148,7 +148,7 @@ test("IvfPqIndex: add & reconstruct low residual quantization error") {
     let max_err_sq: f32 = 0.0;
     let j: usize = 0;
     while (j < 32) : (j += 1) {
-        expect_true(idx.reconstruct(j, *recon_s));
+        expect_true(idx.reconstruct(j, recon_s));
         const orig: []const f32 = data[j * dim .. j * dim + dim];
         const err_sq: f32 = @l2sq(orig, recon[0..]);
         if (err_sq > max_err_sq) max_err_sq = err_sq;
@@ -156,14 +156,14 @@ test("IvfPqIndex: add & reconstruct low residual quantization error") {
     expect_true(max_err_sq < 0.05);
 
     // Out-of-bounds reconstruct returns false cleanly
-    expect_true(!idx.reconstruct(999, *recon_s));
-}
+    expect_true(!idx.reconstruct(999, recon_s));
+});
 
-test("IvfPqIndex: multi-probe recall improvement (nprobe=1 vs nprobe=4)") {
+test("IvfPqIndex: multi-probe recall improvement (nprobe=1 vs nprobe=4)", () => {
     const dim: usize = 8;
     let data: [256]f32 = [0.0; 256];
     let data_s: []f32 = data[0..];
-    buildClusteredDataset(*data_s, dim, 4, 8);
+    buildClusteredDataset(data_s, dim, 4, 8);
 
     const cfg = IvfPqConfig{ dim: dim, nlist: 4, m_subspaces: 4, ksub: 8, nprobe: 1, train_iters: 8 };
     let idx = IvfPqIndex.init(cfg) catch {
@@ -188,23 +188,23 @@ test("IvfPqIndex: multi-probe recall improvement (nprobe=1 vs nprobe=4)") {
 
     let hits1: [16]IvfPqHit = [IvfPqHit{}; 16];
     let hits1_s: []IvfPqHit = hits1[0..];
-    const n1 = idx.search(boundary_q[0..], 1, *hits1_s);
+    const n1 = idx.search(boundary_q[0..], 1, hits1_s);
 
     let hits4: [16]IvfPqHit = [IvfPqHit{}; 16];
     let hits4_s: []IvfPqHit = hits4[0..];
-    const n4 = idx.search(boundary_q[0..], 4, *hits4_s);
+    const n4 = idx.search(boundary_q[0..], 4, hits4_s);
 
     // Probing 1 list returns at most 8 docs (1 cluster); probing 4 lists fills all 16 top-K slots
     expect_eq(n1, @as(usize, 8));
     expect_eq(n4, @as(usize, 16));
     expect_true(hits4[0].approx_l2_sq <= hits1[0].approx_l2_sq + 0.001);
-}
+});
 
-test("IvfPqIndex: multi-cluster Top-K ADC ranking accuracy & monotonic ordering") {
+test("IvfPqIndex: multi-cluster Top-K ADC ranking accuracy & monotonic ordering", () => {
     const dim: usize = 8;
     let data: [256]f32 = [0.0; 256];
     let data_s: []f32 = data[0..];
-    buildClusteredDataset(*data_s, dim, 4, 8);
+    buildClusteredDataset(data_s, dim, 4, 8);
 
     const cfg = IvfPqConfig{ dim: dim, nlist: 4, m_subspaces: 4, ksub: 8, nprobe: 2, train_iters: 10 };
     let idx = IvfPqIndex.init(cfg) catch {
@@ -230,7 +230,7 @@ test("IvfPqIndex: multi-cluster Top-K ADC ranking accuracy & monotonic ordering"
 
     let hits: [5]IvfPqHit = [IvfPqHit{}; 5];
     let hits_s: []IvfPqHit = hits[0..];
-    const n = idx.search(query, 2, *hits_s);
+    const n = idx.search(query, 2, hits_s);
     expect_eq(n, @as(usize, 5));
     expect_eq(hits[0].doc_id, @as(u64, 1019));
     expect_true(hits[0].approx_l2_sq < 0.05);
@@ -240,9 +240,9 @@ test("IvfPqIndex: multi-cluster Top-K ADC ranking accuracy & monotonic ordering"
     while (k < n) : (k += 1) {
         expect_true(hits[k - 1].approx_l2_sq <= hits[k].approx_l2_sq);
     }
-}
+});
 
-test("IvfPqIndex: compression ratio stats(), DimMismatch guard & cap.vector facade parity") {
+test("IvfPqIndex: compression ratio stats(), DimMismatch guard & cap.vector facade parity", () => {
     // dim=64 (256B raw f32) compressed to m_subspaces=8 (8B code) -> 32.00x (3200)
     const cfg = cap.vector.IvfPqConfig{
         dim: 64,
@@ -271,7 +271,7 @@ test("IvfPqIndex: compression ratio stats(), DimMismatch guard & cap.vector faca
         got_dim_err = true;
     };
     expect_true(got_dim_err);
-}
+});
 
 fn fill1024x32Dataset(out_flat: []f32) {
     // 16 distinct 32D clusters x 64 vectors/cluster = 1,024 vectors (32,768 floats)
@@ -293,7 +293,7 @@ fn fill1024x32Dataset(out_flat: []f32) {
     }
 }
 
-test("IvfPqFlatIndex: 1,024x32D K-Means++ training, Multi-Probe (nprobe=1 vs 4) & 16x compression") {
+test("IvfPqFlatIndex: 1,024x32D K-Means++ training, Multi-Probe (nprobe=1 vs 4) & 16x compression", () => {
     const cfg = IvfPqFlatConfig{
         dim: 32,
         max_docs: 1024,
@@ -393,9 +393,9 @@ test("IvfPqFlatIndex: 1,024x32D K-Means++ training, Multi-Probe (nprobe=1 vs 4) 
     };
     expect_true(cnt4 >= cnt1);
     expect_true(h4[0].approx_l2_sq <= h1[0].approx_l2_sq + 0.001);
-}
+});
 
-test("IvfPqFlatIndex: soft deletion markDeleted filters search & updates live doc_count") {
+test("IvfPqFlatIndex: soft deletion markDeleted filters search & updates live doc_count", () => {
     const cfg = IvfPqFlatConfig{
         dim: 16,
         max_docs: 64,
@@ -407,7 +407,7 @@ test("IvfPqFlatIndex: soft deletion markDeleted filters search & updates live do
     };
     let data: [1024]f32 = [0.0; 1024];
     let data_s: []f32 = data[0..];
-    buildClusteredDataset(*data_s, 16, 4, 16);
+    buildClusteredDataset(data_s, 16, 4, 16);
 
     let coarse: [64]f32 = [0.0; 64];
     let cb: [128]f32 = [0.0; 128];
@@ -460,9 +460,9 @@ test("IvfPqFlatIndex: soft deletion markDeleted filters search & updates live do
     while (k < n_after) : (k += 1) {
         expect_true(hits[k].doc_id != top1_id);
     }
-}
+});
 
-test("IvfPqFlatIndex: CRC32 binary snapshot roundtrip yields bit-exact search & reconstruction") {
+test("IvfPqFlatIndex: CRC32 binary snapshot roundtrip yields bit-exact search & reconstruction", () => {
     const cfg = IvfPqFlatConfig{
         dim: 16,
         max_docs: 64,
@@ -474,7 +474,7 @@ test("IvfPqFlatIndex: CRC32 binary snapshot roundtrip yields bit-exact search & 
     };
     let data: [1024]f32 = [0.0; 1024];
     let data_s: []f32 = data[0..];
-    buildClusteredDataset(*data_s, 16, 4, 16);
+    buildClusteredDataset(data_s, 16, 4, 16);
 
     let coarse1: [64]f32 = [0.0; 64];
     let cb1: [128]f32 = [0.0; 128];
@@ -572,9 +572,9 @@ test("IvfPqFlatIndex: CRC32 binary snapshot roundtrip yields bit-exact search & 
     while (d < 16) : (d += 1) {
         expect_eq(r1[d], r2[d]);
     }
-}
+});
 
-test("IvfPqFlatIndex: snapshot tamper ChecksumMismatch, InvalidSnapshot & BufferTooSmall guards") {
+test("IvfPqFlatIndex: snapshot tamper ChecksumMismatch, InvalidSnapshot & BufferTooSmall guards", () => {
     const cfg = IvfPqFlatConfig{ dim: 8, max_docs: 16, nlist: 2, m_subspaces: 4, ksub: 4, train_iters: 4, seed: 99 };
     let coarse: [16]f32 = [0.0; 16];
     let cb: [32]f32 = [0.0; 32];
@@ -619,9 +619,9 @@ test("IvfPqFlatIndex: snapshot tamper ChecksumMismatch, InvalidSnapshot & Buffer
         if (e == IvfPqFlatError.InvalidSnapshot) got_inv = true;
     };
     expect_true(got_inv);
-}
+});
 
-test("IvfPqFlatIndex: error guards (InvalidConfig, NotTrained, DimMismatch) & cap.vector facade parity") {
+test("IvfPqFlatIndex: error guards (InvalidConfig, NotTrained, DimMismatch) & cap.vector facade parity", () => {
     expect_eq(cap.vector.IVFPQ_SNAPSHOT_MAGIC, IVFPQ_SNAPSHOT_MAGIC);
     expect_eq(cap.vector.IVFPQ_SNAPSHOT_VERSION, IVFPQ_SNAPSHOT_VERSION);
     expect_eq(cap.vector.IVFPQ_INVALID_LINK, IVFPQ_INVALID_LINK);
@@ -656,4 +656,4 @@ test("IvfPqFlatIndex: error guards (InvalidConfig, NotTrained, DimMismatch) & ca
         if (e == IvfPqFlatError.NotTrained) got_nt = true;
     };
     expect_true(got_nt);
-}
+});

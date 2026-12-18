@@ -259,7 +259,7 @@ pub struct CotStreamParser {
         let ev_count: usize = 0;
         let in_pos: usize = 0;
 
-        if (!_.drainPending(*out_buf, &out_pos, *out_events, &ev_count)) {
+        if (!_.drainPending(out_buf, &out_pos, out_events, &ev_count)) {
             return CotFeedResult{
                 bytes_consumed: 0,
                 bytes_written: out_pos,
@@ -270,7 +270,7 @@ pub struct CotStreamParser {
         }
 
         while (in_pos < chunk.len) {
-            if (!_.drainPending(*out_buf, &out_pos, *out_events, &ev_count)) {
+            if (!_.drainPending(out_buf, &out_pos, out_events, &ev_count)) {
                 return CotFeedResult{
                     bytes_consumed: in_pos,
                     bytes_written: out_pos,
@@ -293,7 +293,7 @@ pub struct CotStreamParser {
                     in_pos += 1;
                 } else {
                     const kind = _.currentKind();
-                    if (!_.emitByte(kind, b, *out_buf, &out_pos, *out_events, &ev_count)) {
+                    if (!_.emitByte(kind, b, out_buf, &out_pos, out_events, &ev_count)) {
                         return CotFeedResult{
                             bytes_consumed: in_pos,
                             bytes_written: out_pos,
@@ -348,7 +348,7 @@ pub struct CotStreamParser {
             }
         }
 
-        const drained_all = _.drainPending(*out_buf, &out_pos, *out_events, &ev_count);
+        const drained_all = _.drainPending(out_buf, &out_pos, out_events, &ev_count);
         return CotFeedResult{
             bytes_consumed: in_pos,
             bytes_written: out_pos,
@@ -369,7 +369,7 @@ pub struct CotStreamParser {
         let out_pos: usize = 0;
         let ev_count: usize = 0;
 
-        if (!_.drainPending(*out_buf, &out_pos, *out_events, &ev_count)) {
+        if (!_.drainPending(out_buf, &out_pos, out_events, &ev_count)) {
             return CotFeedResult{
                 bytes_consumed: 0,
                 bytes_written: out_pos,
@@ -381,7 +381,7 @@ pub struct CotStreamParser {
 
         if (_.pending_len > 0) {
             _.queuePendingForDrain(_.currentKind());
-            if (!_.drainPending(*out_buf, &out_pos, *out_events, &ev_count)) {
+            if (!_.drainPending(out_buf, &out_pos, out_events, &ev_count)) {
                 return CotFeedResult{
                     bytes_consumed: 0,
                     bytes_written: out_pos,
@@ -454,7 +454,7 @@ pub struct CotStreamParser {
 
         while (_.drain_pos < _.drain_len) {
             const b = _.drain_buf[_.drain_pos];
-            if (!_.emitByte(_.drain_kind, b, *out_buf, out_pos, *out_events, ev_count)) {
+            if (!_.emitByte(_.drain_kind, b, out_buf, out_pos, out_events, ev_count)) {
                 return false;
             }
             _.drain_pos += 1;

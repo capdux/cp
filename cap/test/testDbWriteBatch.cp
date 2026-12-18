@@ -42,7 +42,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("WriteBatch: all opcodes, multi-byte varint32, framed CRC32 & zero-copy iteration") {
+test("WriteBatch: all opcodes, multi-byte varint32, framed CRC32 & zero-copy iteration", () => {
     let wb = WriteBatch.init();
     expect_true(wb.isEmpty());
     expect_eq(wb.byteSize(), WRITE_BATCH_HEADER_SIZE);
@@ -62,7 +62,7 @@ test("WriteBatch: all opcodes, multi-byte varint32, framed CRC32 & zero-copy ite
 
     let framed: [1024]u8 = [0; 1024];
     let framed_s: []u8 = framed[0..];
-    const framed_len = wb.encodeFramed(*framed_s) orelse {
+    const framed_len = wb.encodeFramed(framed_s) orelse {
         expect_true(false);
         return;
     };
@@ -106,9 +106,9 @@ test("WriteBatch: all opcodes, multi-byte varint32, framed CRC32 & zero-copy ite
     expect_true(wb.isEmpty());
     expect_eq(wb.sequence(), 0 as u64);
     expect_eq(wb.byteSize(), WRITE_BATCH_HEADER_SIZE);
-}
+});
 
-test("WriteBatch: nested SavePoint rollback, popSavePoint & stack limit") {
+test("WriteBatch: nested SavePoint rollback, popSavePoint & stack limit", () => {
     let wb = WriteBatch.init();
     expect_eq(wb.rollbackToSavePoint(), WriteBatchStatus.no_savepoint);
     expect_eq(wb.popSavePoint(), WriteBatchStatus.no_savepoint);
@@ -157,9 +157,9 @@ test("WriteBatch: nested SavePoint rollback, popSavePoint & stack limit") {
         expect_eq(wb.setSavePoint(), WriteBatchStatus.ok);
     }
     expect_eq(wb.setSavePoint(), WriteBatchStatus.savepoint_stack_full);
-}
+});
 
-test("GroupCommit: Leader/Follower coalescing, contiguous seq ranges & single-block decode") {
+test("GroupCommit: Leader/Follower coalescing, contiguous seq ranges & single-block decode", () => {
     let cfg = GroupCommitConfig.defaults();
     cfg.max_writers = 8;
     cfg.max_batch_bytes = 4096;
@@ -195,7 +195,7 @@ test("GroupCommit: Leader/Follower coalescing, contiguous seq ranges & single-bl
     let receipts: [8]GroupCommitReceipt = [GroupCommitReceipt{}; 8];
     let receipts_s: []GroupCommitReceipt = receipts[0..];
 
-    const res = coord.flush(*framed_s, *receipts_s) orelse {
+    const res = coord.flush(framed_s, receipts_s) orelse {
         expect_true(false);
         return;
     };
@@ -250,9 +250,9 @@ test("GroupCommit: Leader/Follower coalescing, contiguous seq ranges & single-bl
     }
     expect_eq(decoded_count, 6 as usize);
     expect_eq(it.status(), WriteBatchStatus.ok);
-}
+});
 
-test("GroupCommit: multi-round continuity, max_writers/max_batch_bytes backpressure & stats") {
+test("GroupCommit: multi-round continuity, max_writers/max_batch_bytes backpressure & stats", () => {
     let cfg = GroupCommitConfig.defaults();
     cfg.max_writers = 2;
     cfg.max_batch_bytes = 64; // 12B hdr + payload + 4B trailer <= 64 => max 48B payload
@@ -285,7 +285,7 @@ test("GroupCommit: multi-round continuity, max_writers/max_batch_bytes backpress
     let receipts: [4]GroupCommitReceipt = [GroupCommitReceipt{}; 4];
     let receipts_s: []GroupCommitReceipt = receipts[0..];
 
-    const f1 = coord.flush(*framed_s, *receipts_s) orelse { expect_true(false); return; };
+    const f1 = coord.flush(framed_s, receipts_s) orelse { expect_true(false); return; };
     expect_eq(f1.start_seq, 1 as u64);
     expect_eq(f1.end_seq, 3 as u64);
 
@@ -297,7 +297,7 @@ test("GroupCommit: multi-round continuity, max_writers/max_batch_bytes backpress
 
     // Enqueue wb_c in round 2 -> seq continues monotonically at 3..4
     expect_eq(coord.enqueueBatch(3, wb_c), GroupCommitWriterStatus.committed);
-    const f2 = coord.flush(*framed_s, *receipts_s) orelse { expect_true(false); return; };
+    const f2 = coord.flush(framed_s, receipts_s) orelse { expect_true(false); return; };
     expect_eq(f2.leader_writer_id, 3 as u32);
     expect_eq(f2.start_seq, 3 as u64);
     expect_eq(f2.end_seq, 4 as u64);
@@ -309,16 +309,16 @@ test("GroupCommit: multi-round continuity, max_writers/max_batch_bytes backpress
     expect_eq(st.next_seq, 4 as u64);
     expect_eq(st.rejected_count, 2 as u64);
     expect_true(st.total_bytes_flushed == (f1.merged_framed_bytes + f2.merged_framed_bytes) as u64);
-}
+});
 
-test("WriteBatch: integrity guards catch truncation, CRC tamper, bad tag, varint overflow & count mismatch") {
+test("WriteBatch: integrity guards catch truncation, CRC tamper, bad tag, varint overflow & count mismatch", () => {
     let wb = WriteBatch.init();
     * = wb.put("alpha", "beta");
     * = wb.delete("gamma");
 
     let framed: [128]u8 = [0; 128];
     let framed_s: []u8 = framed[0..];
-    const n = wb.encodeFramed(*framed_s) orelse { expect_true(false); return; };
+    const n = wb.encodeFramed(framed_s) orelse { expect_true(false); return; };
 
     // 1. Truncated raw header (< 12B) and truncated framed (< 16B)
     expect_eq(verifyWriteBatchRaw(framed[0..8]), WriteBatchStatus.truncated);
@@ -377,9 +377,9 @@ test("WriteBatch: integrity guards catch truncation, CRC tamper, bad tag, varint
     };
     expect_eq(coord.enqueueRaw(99, raw_copy[0..raw_n]), GroupCommitWriterStatus.rejected_invalid);
     expect_eq(coord.stats().rejected_count, 1 as u64);
-}
+});
 
-test("WriteBatch & GroupCommit: capacity limits, empty-key guard, invalid configs & cap.db facade") {
+test("WriteBatch & GroupCommit: capacity limits, empty-key guard, invalid configs & cap.db facade", () => {
     let wb = WriteBatch.init();
     expect_eq(wb.put("", "val"), WriteBatchStatus.empty_key);
     expect_eq(wb.delete(""), WriteBatchStatus.empty_key);
@@ -402,7 +402,7 @@ test("WriteBatch & GroupCommit: capacity limits, empty-key guard, invalid config
     // Output buffer too small for encodeFramed
     let tiny_out: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny_out[0..];
-    expect_true(wb.encodeFramed(*tiny_s) == null);
+    expect_true(wb.encodeFramed(tiny_s) == null);
 
     // Invalid GroupCommitConfig guards
     let c1 = GroupCommitConfig.defaults();
@@ -434,14 +434,14 @@ test("WriteBatch & GroupCommit: capacity limits, empty-key guard, invalid config
     let out_f_s: []u8 = out_f[0..];
     let out_r: [2]GroupCommitReceipt = [GroupCommitReceipt{}; 2];
     let out_r_s: []GroupCommitReceipt = out_r[0..];
-    expect_true(coord.flush(*out_f_s, *out_r_s) == null);
+    expect_true(coord.flush(out_f_s, out_r_s) == null);
 
     let small_wb = WriteBatch.init();
     * = small_wb.put("k", "v");
     expect_eq(coord.enqueueBatch(1, small_wb), GroupCommitWriterStatus.committed);
-    expect_true(coord.flush(*tiny_s, *out_r_s) == null);
+    expect_true(coord.flush(tiny_s, out_r_s) == null);
     let empty_r_s: []GroupCommitReceipt = out_r[0..0];
-    expect_true(coord.flush(*out_f_s, *empty_r_s) == null);
+    expect_true(coord.flush(out_f_s, empty_r_s) == null);
 
     // Verify cap.db namespace facade parity
     expect_eq(cap.db.WRITE_BATCH_HEADER_SIZE, WRITE_BATCH_HEADER_SIZE);
@@ -450,4 +450,4 @@ test("WriteBatch & GroupCommit: capacity limits, empty-key guard, invalid config
     expect_eq(cap.db.writeBatchCrc32("123456789"), writeBatchCrc32("123456789"));
     // Standard IEEE CRC32 check value for "123456789" is 0xCBF43926
     expect_eq(writeBatchCrc32("123456789"), 0xCBF43926 as u32);
-}
+});

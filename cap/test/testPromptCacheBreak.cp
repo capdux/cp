@@ -27,7 +27,7 @@ import {
     PromptCacheTracker,
 } from "cap:prompt";
 
-test("CacheBreak: automatic breakpoint planning, max_breakpoints=4 cap & min_cache_tokens") {
+test("CacheBreak: automatic breakpoint planning, max_breakpoints=4 cap & min_cache_tokens", () => {
     const cfg = CacheBreakConfig.anthropicDefaults();
 
     // 5 distinct role segments before user_query (exceeds 4 breakpoints -> capped cleanly to 4)
@@ -66,9 +66,9 @@ test("CacheBreak: automatic breakpoint planning, max_breakpoints=4 cap & min_cac
     expect_eq(tiny_plan.breakpoint_count, @as(usize, 0));
     expect_eq(tiny_plan.cacheable_tokens, @as(u64, 0));
     expect_eq(tiny_plan.uncached_tokens, @as(u64, 600));
-}
+});
 
-test("CacheBreak: ordering anti-pattern detection (volatile before static & inverted roles)") {
+test("CacheBreak: ordering anti-pattern detection (volatile before static & inverted roles)", () => {
     const cfg = CacheBreakConfig.anthropicDefaults();
 
     // Anti-pattern 1: volatile timestamp block placed before huge static docs
@@ -95,9 +95,9 @@ test("CacheBreak: ordering anti-pattern detection (volatile before static & inve
     expect_true(p2.has_order_anti_pattern);
     expect_eq(p2.anti_pattern_count, @as(u32, 1));
     expect_true(cacheRoleRank(CacheBlockRole.system) < cacheRoleRank(CacheBlockRole.user_query));
-}
+});
 
-test("CacheBreak: cross-turn cache hit, incremental cache write & Anthropic savings_bps") {
+test("CacheBreak: cross-turn cache hit, incremental cache write & Anthropic savings_bps", () => {
     const cfg = CacheBreakConfig.anthropicDefaults();
     const h_sys = hashCacheBlockBytes("system instructions");
     const h_tools = hashCacheBlockBytes("tool definitions");
@@ -127,9 +127,9 @@ test("CacheBreak: cross-turn cache hit, incremental cache write & Anthropic savi
     // Baseline: 2600 * 10000 = 26,000,000
     // Effective: 2000*1000 + 500*12500 + 100*10000 = 9,250,000 -> savings ~= 6442 bps (64.42%)
     expect_true(diff.savings_bps >= 6400 and diff.savings_bps <= 6500);
-}
+});
 
-test("CacheBreak: cache bust root-cause localization (content, role, volatile, shortened)") {
+test("CacheBreak: cache bust root-cause localization (content, role, volatile, shortened)", () => {
     const cfg = CacheBreakConfig.anthropicDefaults();
 
     const prev: [3]PromptCacheBlock = [
@@ -183,9 +183,9 @@ test("CacheBreak: cache bust root-cause localization (content, role, volatile, s
     expect_eq(d4.first_bust_index, @as(usize, 1));
     expect_eq(d4.bust_reason, CacheBustReason.prefix_shortened);
     expect_eq(d4.cached_read_tokens, @as(u64, 1200));
-}
+});
 
-test("CacheBreak: Anthropic vs OpenAI pricing model & cold-start write surcharge") {
+test("CacheBreak: Anthropic vs OpenAI pricing model & cold-start write surcharge", () => {
     const empty: [0]PromptCacheBlock = [];
     const turn1: [2]PromptCacheBlock = [
         PromptCacheBlock.make(1, CacheBlockRole.system, 0x1, 2000, false),
@@ -203,9 +203,9 @@ test("CacheBreak: Anthropic vs OpenAI pricing model & cold-start write surcharge
     expect_eq(oai1.savings_bps, @as(i32, 0));
     const oai2 = diffWithPrevTurn(turn1[0..], turn1[0..], CacheBreakConfig.openAiDefaults());
     expect_eq(oai2.savings_bps, @as(i32, 5000));
-}
+});
 
-test("CacheBreak: stateful PromptCacheTracker stats, reset & cap.prompt facade parity") {
+test("CacheBreak: stateful PromptCacheTracker stats, reset & cap.prompt facade parity", () => {
     let tracker = cap.prompt.PromptCacheTracker.init(cap.prompt.CacheBreakConfig.anthropicDefaults());
     const h_sys = cap.prompt.hashCacheBlockBytes("stable system prompt");
 
@@ -240,4 +240,4 @@ test("CacheBreak: stateful PromptCacheTracker stats, reset & cap.prompt facade p
     expect_eq(tracker.stats().total_turns, @as(u64, 0));
     expect_eq(CACHE_BREAK_MAX_BLOCKS, @as(usize, 32));
     expect_eq(CACHE_BREAK_BPS_SCALE, @as(u32, 10_000));
-}
+});

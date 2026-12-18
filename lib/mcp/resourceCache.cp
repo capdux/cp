@@ -246,10 +246,10 @@ pub struct McpResourceCache {
 
             used_bytes = (used_bytes - old_len) + body.len;
             let etag_dst: []u8 = entries[existing_idx].etag_buf[0..];
-            copyExact(etag, *etag_dst);
+            copyExact(etag, etag_dst);
             entries[existing_idx].etag_len = etag.len;
             let body_dst: []u8 = entries[existing_idx].body_buf[0..];
-            copyExact(body, *body_dst);
+            copyExact(body, body_dst);
             entries[existing_idx].body_len = body.len;
             entries[existing_idx].content_hash = hash;
             entries[existing_idx].fetched_at_ms = now_ms;
@@ -306,11 +306,11 @@ pub struct McpResourceCache {
             invalidated: false,
         };
         let uri_dst: []u8 = e.uri_buf[0..];
-        copyExact(uri, *uri_dst);
+        copyExact(uri, uri_dst);
         let etag_dst: []u8 = e.etag_buf[0..];
-        copyExact(etag, *etag_dst);
+        copyExact(etag, etag_dst);
         let body_dst: []u8 = e.body_buf[0..];
-        copyExact(body, *body_dst);
+        copyExact(body, body_dst);
 
         entries[free_idx] = e;
         entry_count += 1;

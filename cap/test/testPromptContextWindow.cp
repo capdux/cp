@@ -21,7 +21,7 @@ import {
     ContextWindowTracker,
 } from "cap:prompt";
 
-test("ContextWindow: under-budget zero eviction & validateToolPairIntegrity guards") {
+test("ContextWindow: under-budget zero eviction & validateToolPairIntegrity guards", () => {
     const turns: [4]CtxTurnMeta = [
         CtxTurnMeta{ turn_id: 1, role: CtxTurnRole.system, group_id: 0, tokens: 200 },
         CtxTurnMeta{ turn_id: 2, role: CtxTurnRole.user, group_id: 0, tokens: 100 },
@@ -54,9 +54,9 @@ test("ContextWindow: under-budget zero eviction & validateToolPairIntegrity guar
     // Dropping the whole tool pair [2, 3] is valid
     const valid_without_tool: [2]usize = [0, 1];
     expect_true(validateToolPairIntegrity(turns[0..], valid_without_tool[0..], 2));
-}
+});
 
-test("ContextWindow: atomic tool_call/tool_result group never splits & ascending order preserved") {
+test("ContextWindow: atomic tool_call/tool_result group never splits & ascending order preserved", () => {
     // Turn layout:
     //  0: system (200)
     //  1: user (100)
@@ -97,9 +97,9 @@ test("ContextWindow: atomic tool_call/tool_result group never splits & ascending
     expect_eq(plan.kept_indices[2], @as(usize, 4));
     expect_eq(plan.kept_indices[3], @as(usize, 5));
     expect_eq(plan.kept_indices[4], @as(usize, 6));
-}
+});
 
-test("ContextWindow: preserve_prefix_and_tail maximizes prefix_cache_ratio_bps vs sliding_recent") {
+test("ContextWindow: preserve_prefix_and_tail maximizes prefix_cache_ratio_bps vs sliding_recent", () => {
     // Turn layout:
     //  0: system (200)
     //  1: user (300)    <- prefix anchor (not pinned, so sliding_recent will evict it!)
@@ -135,9 +135,9 @@ test("ContextWindow: preserve_prefix_and_tail maximizes prefix_cache_ratio_bps v
     expect_true(p_prefix.prefix_cache_ratio_bps > p_sliding.prefix_cache_ratio_bps);
     expect_eq(p_prefix.prefix_cache_ratio_bps, @as(u16, 4166)); // 500 * 10000 / 1200
     expect_eq(p_sliding.prefix_cache_ratio_bps, @as(u16, 1666)); // 200 * 10000 / 1200
-}
+});
 
-test("ContextWindow: drop_tool_outputs_first evicts older tool groups before regular dialogue") {
+test("ContextWindow: drop_tool_outputs_first evicts older tool groups before regular dialogue", () => {
     //  0: system (100)
     //  1: user (200)        <- older regular dialogue turn
     //  2: assistant (200)   <- older regular dialogue turn
@@ -173,9 +173,9 @@ test("ContextWindow: drop_tool_outputs_first evicts older tool groups before reg
     expect_eq(plan.kept_indices[1], @as(usize, 1));
     expect_eq(plan.kept_indices[2], @as(usize, 2));
     expect_eq(plan.kept_indices[3], @as(usize, 5));
-}
+});
 
-test("ContextWindow: system and pinned turns (including pinned tool pairs) are strictly protected") {
+test("ContextWindow: system and pinned turns (including pinned tool pairs) are strictly protected", () => {
     const turns: [5]CtxTurnMeta = [
         CtxTurnMeta{ turn_id: 1, role: CtxTurnRole.system, group_id: 0, tokens: 300, pinned: false },
         CtxTurnMeta{ turn_id: 2, role: CtxTurnRole.tool_call, group_id: 99, tokens: 100, pinned: false },
@@ -198,9 +198,9 @@ test("ContextWindow: system and pinned turns (including pinned tool pairs) are s
     expect_eq(plan.kept_indices[0], @as(usize, 0));
     expect_eq(plan.kept_indices[1], @as(usize, 1));
     expect_eq(plan.kept_indices[2], @as(usize, 2));
-}
+});
 
-test("ContextWindowTracker: stateful multi-turn compaction, summary injection, capacity & facade parity") {
+test("ContextWindowTracker: stateful multi-turn compaction, summary injection, capacity & facade parity", () => {
     let cfg = CtxWindowConfig.defaults();
     cfg.max_input_tokens = 1100;
     cfg.reserve_output_tokens = 200; // effective budget = 900
@@ -262,4 +262,4 @@ test("ContextWindowTracker: stateful multi-turn compaction, summary injection, c
     }
     expect_true(full_tr.pushTurn(cap.prompt.CtxTurnRole.user, 0, 10, false, 1, 999) == null);
     expect_eq(full_tr.len(), CTX_WIN_MAX_TURNS);
-}
+});

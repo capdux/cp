@@ -111,13 +111,13 @@ test("memTable: scanRange outputs strict lexicographical order with optional tom
     let out_s: []MemTableEntryRef = out[0..];
 
     // [b, e) excluding tombstones -> ["b", "d"]
-    const n_live = mt.scanRange("b", "e", false, *out_s);
+    const n_live = mt.scanRange("b", "e", false, out_s);
     expect_eq(n_live, 2 as usize);
     expect_true(mt.keyEquals(out[0], "b"));
     expect_true(mt.keyEquals(out[1], "d"));
 
     // [b, e) including tombstones (SSTable flush path) -> ["b", "c"(tombstone), "d"]
-    const n_all = mt.scanRange("b", "e", true, *out_s);
+    const n_all = mt.scanRange("b", "e", true, out_s);
     expect_eq(n_all, 3 as usize);
     expect_true(mt.keyEquals(out[0], "b"));
     expect_eq(out[0].is_tombstone, false);
@@ -126,13 +126,13 @@ test("memTable: scanRange outputs strict lexicographical order with optional tom
     expect_true(mt.keyEquals(out[2], "d"));
 
     // Open bounds ("", "") with tombstones -> all 5 in sorted order a, b, c, d, e
-    const n_full = mt.scanRange("", "", true, *out_s);
+    const n_full = mt.scanRange("", "", true, out_s);
     expect_eq(n_full, 5 as usize);
     expect_true(mt.keyEquals(out[0], "a"));
     expect_true(mt.keyEquals(out[4], "e"));
 
     // Inverted range [e, b) -> 0
-    expect_eq(mt.scanRange("e", "b", true, *out_s), 0 as usize);
+    expect_eq(mt.scanRange("e", "b", true, out_s), 0 as usize);
 });
 
 // ============================================================================
@@ -149,7 +149,7 @@ test("memTable: scanPrefix matches only live keys with exact prefix in sorted or
 
     let out: [8]MemTableEntryRef = [MemTableEntryRef{}; 8];
     let out_s: []MemTableEntryRef = out[0..];
-    const n = mt.scanPrefix("user:", *out_s);
+    const n = mt.scanPrefix("user:", out_s);
     expect_eq(n, 2 as usize);
     expect_true(mt.keyEquals(out[0], "user:100"));
     expect_true(mt.valueEquals(out[0], "a"));
@@ -235,15 +235,15 @@ test("memTable: copyKey/copyValue buffer guards & cap.db dynamic facade", () => 
     // Undersized buffers return null safely
     let tiny: [3]u8 = [0; 3];
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(mt.copyKey(g.entry, *tiny_s) == null, true);
-    expect_eq(mt.copyValue(g.entry, *tiny_s) == null, true);
+    expect_eq(mt.copyKey(g.entry, tiny_s) == null, true);
+    expect_eq(mt.copyValue(g.entry, tiny_s) == null, true);
 
     // Adequate buffers copy exact bytes
     let buf: [32]u8 = [0; 32];
     let buf_s: []u8 = buf[0..];
-    const kl = mt.copyKey(g.entry, *buf_s) ?? 0;
+    const kl = mt.copyKey(g.entry, buf_s) ?? 0;
     expect_true(strEq(buf[0..kl], "cfg:mode"));
-    const vl = mt.copyValue(g.entry, *buf_s) ?? 0;
+    const vl = mt.copyValue(g.entry, buf_s) ?? 0;
     expect_true(strEq(buf[0..vl], "production"));
 
     const st = mt.stats();

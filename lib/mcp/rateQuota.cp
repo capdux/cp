@@ -147,17 +147,16 @@ fn computeRetryAfterMs(current_milli: u64, refill_per_sec: u32): u64 {
     return (deficit + rate - 1) / rate;
 }
 
-fn appendBytes(out_buf: *[]u8, pos: *usize, s: []const u8): bool {
-    if (pos + s.len > out_buf.len) return false;
+fn appendBytes(out_buf: []u8, pos: usize, s: []const u8): usize? {
+    if (pos + s.len > out_buf.len) return null;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out_buf[pos + i] = s[i];
     }
-    pos += s.len;
-    return true;
+    return pos + s.len;
 }
 
-fn appendU64(out_buf: *[]u8, pos: *usize, val: u64): bool {
+fn appendU64(out_buf: []u8, pos: usize, val: u64): usize? {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -170,13 +169,12 @@ fn appendU64(out_buf: *[]u8, pos: *usize, val: u64): bool {
             v = v / 10;
         }
     }
-    if (pos + n > out_buf.len) return false;
+    if (pos + n > out_buf.len) return null;
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out_buf[pos + i] = tmp[n - 1 - i];
     }
-    pos += n;
-    return true;
+    return pos + n;
 }
 
 fn verdictName(v: McpQuotaVerdict): []const u8 {
@@ -199,17 +197,17 @@ fn verdictMessage(v: McpQuotaVerdict): []const u8 {
 /// Returns bytes written, or `null` if `out_buf` is too small.
 pub fn formatQuotaErrorJson(decision: McpQuotaDecision, out_buf: *[]u8): usize? {
     let pos: usize = 0;
-    if (!appendBytes(out_buf, *pos, "{\"code\":-32029,\"message\":\"")) return null;
-    if (!appendBytes(out_buf, *pos, verdictMessage(decision.verdict))) return null;
-    if (!appendBytes(out_buf, *pos, "\",\"data\":{\"verdict\":\"")) return null;
-    if (!appendBytes(out_buf, *pos, verdictName(decision.verdict))) return null;
-    if (!appendBytes(out_buf, *pos, "\",\"retryAfterMs\":")) return null;
-    if (!appendU64(out_buf, *pos, decision.retry_after_ms)) return null;
-    if (!appendBytes(out_buf, *pos, ",\"remainingCostMicros\":")) return null;
-    if (!appendU64(out_buf, *pos, decision.remaining_cost_micros)) return null;
-    if (!appendBytes(out_buf, *pos, ",\"remainingTokens\":")) return null;
-    if (!appendU64(out_buf, *pos, @as(u64, decision.remaining_tokens))) return null;
-    if (!appendBytes(out_buf, *pos, "}}")) return null;
+    pos = appendBytes(out_buf, pos, "{\"code\":-32029,\"message\":\"") ?? return null;
+    pos = appendBytes(out_buf, pos, verdictMessage(decision.verdict)) ?? return null;
+    pos = appendBytes(out_buf, pos, "\",\"data\":{\"verdict\":\"") ?? return null;
+    pos = appendBytes(out_buf, pos, verdictName(decision.verdict)) ?? return null;
+    pos = appendBytes(out_buf, pos, "\",\"retryAfterMs\":") ?? return null;
+    pos = appendU64(out_buf, pos, decision.retry_after_ms) ?? return null;
+    pos = appendBytes(out_buf, pos, ",\"remainingCostMicros\":") ?? return null;
+    pos = appendU64(out_buf, pos, decision.remaining_cost_micros) ?? return null;
+    pos = appendBytes(out_buf, pos, ",\"remainingTokens\":") ?? return null;
+    pos = appendU64(out_buf, pos, @as(u64, decision.remaining_tokens)) ?? return null;
+    pos = appendBytes(out_buf, pos, "}}") ?? return null;
     return pos;
 }
 

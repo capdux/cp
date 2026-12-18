@@ -335,9 +335,9 @@ pub struct McpPromptCatalog {
             occupied: true,
         };
         let name_s: []u8 = entry.name_buf[0..];
-        entry.name_len = copyIntoFixed(*name_s, name);
+        entry.name_len = copyIntoFixed(name_s, name);
         let desc_s: []u8 = entry.desc_buf[0..];
-        entry.desc_len = copyIntoFixed(*desc_s, description);
+        entry.desc_len = copyIntoFixed(desc_s, description);
 
         i = 0;
         while (i < args.len) : (i += 1) {
@@ -349,12 +349,12 @@ pub struct McpPromptCatalog {
                 choice_count: spec.choice_count,
             };
             let aname_s: []u8 = stored.name_buf[0..];
-            stored.name_len = copyIntoFixed(*aname_s, spec.name);
+            stored.name_len = copyIntoFixed(aname_s, spec.name);
 
             let c: usize = 0;
             while (c < spec.choice_count) : (c += 1) {
                 let c_s: []u8 = stored.choice_bufs[c][0..];
-                stored.choice_lens[c] = copyIntoFixed(*c_s, spec.choices[c]);
+                stored.choice_lens[c] = copyIntoFixed(c_s, spec.choices[c]);
             }
             entry.args[i] = stored;
         }
@@ -428,7 +428,7 @@ pub struct McpPromptCatalog {
                     if (report.violation_count == 0) {
                         report.violation = McpPromptViolationKind.duplicate_arg;
                         let dst_s: []u8 = report.first_bad_arg_buf[0..];
-                        report.first_bad_arg_len = copyIntoFixed(*dst_s, pv.name);
+                        report.first_bad_arg_len = copyIntoFixed(dst_s, pv.name);
                     }
                     report.violation_count += 1;
                     report.ok = false;
@@ -441,7 +441,7 @@ pub struct McpPromptCatalog {
                     if (report.violation_count == 0) {
                         report.violation = McpPromptViolationKind.value_too_long;
                         let dst_s: []u8 = report.first_bad_arg_buf[0..];
-                        report.first_bad_arg_len = copyIntoFixed(*dst_s, pv.name);
+                        report.first_bad_arg_len = copyIntoFixed(dst_s, pv.name);
                     }
                     report.violation_count += 1;
                     report.ok = false;
@@ -461,7 +461,7 @@ pub struct McpPromptCatalog {
                         if (report.violation_count == 0) {
                             report.violation = McpPromptViolationKind.invalid_enum_value;
                             let dst_s: []u8 = report.first_bad_arg_buf[0..];
-                            report.first_bad_arg_len = copyIntoFixed(*dst_s, pv.name);
+                            report.first_bad_arg_len = copyIntoFixed(dst_s, pv.name);
                         }
                         report.violation_count += 1;
                         report.ok = false;
@@ -471,7 +471,7 @@ pub struct McpPromptCatalog {
                 if (report.violation_count == 0) {
                     report.violation = McpPromptViolationKind.unknown_arg;
                     let dst_s: []u8 = report.first_bad_arg_buf[0..];
-                    report.first_bad_arg_len = copyIntoFixed(*dst_s, pv.name);
+                    report.first_bad_arg_len = copyIntoFixed(dst_s, pv.name);
                 }
                 report.violation_count += 1;
                 report.ok = false;
@@ -485,7 +485,7 @@ pub struct McpPromptCatalog {
                 if (report.violation_count == 0) {
                     report.violation = McpPromptViolationKind.missing_required_arg;
                     let dst_s: []u8 = report.first_bad_arg_buf[0..];
-                    report.first_bad_arg_len = copyIntoFixed(*dst_s, entry.args[a].nameSlice());
+                    report.first_bad_arg_len = copyIntoFixed(dst_s, entry.args[a].nameSlice());
                 }
                 report.violation_count += 1;
                 report.ok = false;
@@ -518,7 +518,7 @@ pub struct McpPromptCatalog {
                 if (written < out_candidates.len) {
                     let cand = McpCompletionCandidate {};
                     let dst_s: []u8 = cand.value_buf[0..];
-                    cand.value_len = copyIntoFixed(*dst_s, choice);
+                    cand.value_len = copyIntoFixed(dst_s, choice);
                     out_candidates[written] = cand;
                     written += 1;
                 }

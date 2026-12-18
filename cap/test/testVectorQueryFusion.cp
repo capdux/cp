@@ -25,7 +25,7 @@ fn approxEq(a: f32, b: f32, eps: f32): bool {
     return diff <= eps;
 }
 
-test("QueryFusion: HyDE weighted spherical centroid & L2 normalization precision") {
+test("QueryFusion: HyDE weighted spherical centroid & L2 normalization precision", () => {
     // Different input scales [10, 0] and [0, 2] normalize to [1, 0] and [0, 1], weighted 3:4 -> [0.6, 0.8]!
     const vecs: [4]f32 = [10.0, 0.0, 0.0, 2.0];
     const weights: [2]f32 = [3.0, 4.0];
@@ -39,9 +39,9 @@ test("QueryFusion: HyDE weighted spherical centroid & L2 normalization precision
     expect_true(approxEq(rep.total_weight, 7.0, 0.0001));
     expect_true(approxEq(out[0], 0.6, 0.0001));
     expect_true(approxEq(out[1], 0.8, 0.0001));
-}
+});
 
-test("QueryFusion: NaN, zero-vector, non-positive weight filtering & cancellation guard") {
+test("QueryFusion: NaN, zero-vector, non-positive weight filtering & cancellation guard", () => {
     const zero_f: f32 = 0.0;
     const nan_val: f32 = zero_f / zero_f;
 
@@ -71,9 +71,9 @@ test("QueryFusion: NaN, zero-vector, non-positive weight filtering & cancellatio
     // Invalid dim == 0 or num_views > 8
     expect_true(!fuseQueryVectorsF32(opp[0..], eq_w[0..], 2, 0, out_s).valid);
     expect_true(!fuseQueryVectorsF32(opp[0..], eq_w[0..], QFUSION_MAX_VIEWS + 1, 2, out_s).valid);
-}
+});
 
-test("QueryFusion: MultiQueryFusion weighted_rrf ranking & consensus_mask attribution") {
+test("QueryFusion: MultiQueryFusion weighted_rrf ranking & consensus_mask attribution", () => {
     let f = MultiQueryFusion.init(QueryFusionConfig{
         strategy: QueryFusionStrategy.weighted_rrf,
         rrf_k: 60.0,
@@ -120,9 +120,9 @@ test("QueryFusion: MultiQueryFusion weighted_rrf ranking & consensus_mask attrib
     expect_eq(out[1].consensus_mask, 0b101 as u8);
     expect_eq(out[1].consensus_count, 2 as u8);
     expect_eq(out[1].best_rank, 0 as u16);
-}
+});
 
-test("QueryFusion: CombMNZ amplifies multi-view consensus over single-view top-1") {
+test("QueryFusion: CombMNZ amplifies multi-view consensus over single-view top-1", () => {
     let f = MultiQueryFusion.init(QueryFusionConfig{
         strategy: QueryFusionStrategy.comb_mnz,
     });
@@ -156,9 +156,9 @@ test("QueryFusion: CombMNZ amplifies multi-view consensus over single-view top-1
     expect_eq(out[0].doc_id, 2 as u64);
     expect_eq(out[0].consensus_count, 3 as u8);
     expect_true(approxEq(out[0].fused_score, 4.5, 0.0001));
-}
+});
 
-test("QueryFusion: intra-view duplicate dedup & reset() reuse") {
+test("QueryFusion: intra-view duplicate dedup & reset() reuse", () => {
     let f = MultiQueryFusion.init(QueryFusionConfig{});
 
     // View 0 contains duplicate doc_id 42 -> must count once with best_rank == 0
@@ -182,9 +182,9 @@ test("QueryFusion: intra-view duplicate dedup & reset() reuse") {
     expect_eq(f.viewCount(), 0 as usize);
     const r2 = f.fuse(out_s);
     expect_eq(r2.unique_docs, 0 as usize);
-}
+});
 
-test("QueryFusion: 8-view capacity, invalid weight rejection & Top-K truncation") {
+test("QueryFusion: 8-view capacity, invalid weight rejection & Top-K truncation", () => {
     let f = MultiQueryFusion.init(QueryFusionConfig{});
     const single: [2]QueryViewHit = [
         QueryViewHit{ doc_id: 1, score: 1.0 },
@@ -209,9 +209,9 @@ test("QueryFusion: 8-view capacity, invalid weight rejection & Top-K truncation"
     expect_eq(rep.output_count, 1 as usize);
     expect_eq(top1[0].doc_id, 1 as u64);
     expect_eq(top1[0].consensus_mask, 0xFF as u8);
-}
+});
 
-test("QueryFusion: cap.vector namespace facade parity") {
+test("QueryFusion: cap.vector namespace facade parity", () => {
     const vecs: [4]f32 = [1.0, 0.0, 0.0, 1.0];
     const w: [2]f32 = [1.0, 1.0];
     let c: [2]f32 = [0.0; 2];
@@ -227,4 +227,4 @@ test("QueryFusion: cap.vector namespace facade parity") {
     let out_s: []cap.vector.FusedDocHit = out[0..];
     expect_eq(mf.fuse(out_s).output_count, 1 as usize);
     expect_eq(out[0].doc_id, 7 as u64);
-}
+});

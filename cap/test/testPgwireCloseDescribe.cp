@@ -26,7 +26,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn expectUsizeErr(res: PgCloseDescribeError!usize, want: PgCloseDescribeError) {
+fn expectUsizeErr(res: PgCloseDescribeError!usize, want: PgCloseDescribeError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -36,7 +36,7 @@ fn expectUsizeErr(res: PgCloseDescribeError!usize, want: PgCloseDescribeError) {
     expect(got_err);
 }
 
-fn expectCloseErr(res: PgCloseDescribeError!PgCloseMsg, want: PgCloseDescribeError) {
+fn expectCloseErr(res: PgCloseDescribeError!PgCloseMsg, want: PgCloseDescribeError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -46,7 +46,7 @@ fn expectCloseErr(res: PgCloseDescribeError!PgCloseMsg, want: PgCloseDescribeErr
     expect(got_err);
 }
 
-fn expectDescribeErr(res: PgCloseDescribeError!PgDescribeMsg, want: PgCloseDescribeError) {
+fn expectDescribeErr(res: PgCloseDescribeError!PgDescribeMsg, want: PgCloseDescribeError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -56,7 +56,7 @@ fn expectDescribeErr(res: PgCloseDescribeError!PgDescribeMsg, want: PgCloseDescr
     expect(got_err);
 }
 
-fn expectBoolErr(res: PgCloseDescribeError!bool, want: PgCloseDescribeError) {
+fn expectBoolErr(res: PgCloseDescribeError!bool, want: PgCloseDescribeError): void! {
     let got_err = false;
     * = res catch |e| cb: {
         expect_eq(e, want);
@@ -135,17 +135,17 @@ test("pgwire closeDescribe: CloseComplete ('3') 5-byte frame codec and guards", 
 
     // Guards: small buffer, truncated, wrong tag, wrong length, trailing bytes
     let tiny: [4]u8 = [0; 4];
-    expectUsizeErr(PgCloseMsg.encodeCloseCompleteFrame(tiny[0..]), PgCloseDescribeError.BufferTooSmall);
-    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(buf[0..4]), PgCloseDescribeError.Truncated);
+    expectUsizeErr(PgCloseMsg.encodeCloseCompleteFrame(tiny[0..]), PgCloseDescribeError.BufferTooSmall)?;
+    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(buf[0..4]), PgCloseDescribeError.Truncated)?;
 
     buf[5] = 0xFF;
-    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(buf[0..6]), PgCloseDescribeError.TrailingBytes);
+    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(buf[0..6]), PgCloseDescribeError.TrailingBytes)?;
 
     let bad_tag: [5]u8 = ['2', 0, 0, 0, 4];
-    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(bad_tag[0..]), PgCloseDescribeError.InvalidTag);
+    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(bad_tag[0..]), PgCloseDescribeError.InvalidTag)?;
 
     let bad_len: [5]u8 = ['3', 0, 0, 0, 5];
-    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(bad_len[0..]), PgCloseDescribeError.InvalidLength);
+    expectBoolErr(PgCloseMsg.decodeCloseCompleteFrame(bad_len[0..]), PgCloseDescribeError.InvalidLength)?;
 });
 
 test("pgwire closeDescribe: encode guards reject embedded NUL and undersized buffers", () => {
@@ -153,16 +153,16 @@ test("pgwire closeDescribe: encode guards reject embedded NUL and undersized buf
     let buf: [32]u8 = [0; 32];
 
     const c_nul = PgCloseMsg.statement(bad_name[0..]);
-    expectUsizeErr(c_nul.encodeFrame(buf[0..]), PgCloseDescribeError.EmbeddedNul);
-    expectUsizeErr(c_nul.encodePayload(buf[0..]), PgCloseDescribeError.EmbeddedNul);
+    expectUsizeErr(c_nul.encodeFrame(buf[0..]), PgCloseDescribeError.EmbeddedNul)?;
+    expectUsizeErr(c_nul.encodePayload(buf[0..]), PgCloseDescribeError.EmbeddedNul)?;
 
     const d_nul = PgDescribeMsg.portal(bad_name[0..]);
-    expectUsizeErr(d_nul.encodeFrame(buf[0..]), PgCloseDescribeError.EmbeddedNul);
+    expectUsizeErr(d_nul.encodeFrame(buf[0..]), PgCloseDescribeError.EmbeddedNul)?;
 
     const ok = PgCloseMsg.statement("stmt_long_name");
     let tiny: [8]u8 = [0; 8];
-    expectUsizeErr(ok.encodeFrame(tiny[0..]), PgCloseDescribeError.BufferTooSmall);
-    expectUsizeErr(ok.encodePayload(tiny[0..]), PgCloseDescribeError.BufferTooSmall);
+    expectUsizeErr(ok.encodeFrame(tiny[0..]), PgCloseDescribeError.BufferTooSmall)?;
+    expectUsizeErr(ok.encodePayload(tiny[0..]), PgCloseDescribeError.BufferTooSmall)?;
 });
 
 test("pgwire closeDescribe: decode guards reject invalid tag, target kind, length, missing NUL and trailing bytes", () => {
@@ -171,31 +171,31 @@ test("pgwire closeDescribe: decode guards reject invalid tag, target kind, lengt
     const n = msg.encodeFrame(buf[0..]) catch unreachable;
 
     // Cross-tag decode ('C' decoded as Describe 'D') -> InvalidTag
-    expectDescribeErr(PgDescribeMsg.decodeFrame(buf[0..n]), PgCloseDescribeError.InvalidTag);
+    expectDescribeErr(PgDescribeMsg.decodeFrame(buf[0..n]), PgCloseDescribeError.InvalidTag)?;
 
     // Truncated header & body
-    expectCloseErr(PgCloseMsg.decodeFrame(buf[0..4]), PgCloseDescribeError.Truncated);
-    expectCloseErr(PgCloseMsg.decodeFrame(buf[0 .. n - 1]), PgCloseDescribeError.Truncated);
+    expectCloseErr(PgCloseMsg.decodeFrame(buf[0..4]), PgCloseDescribeError.Truncated)?;
+    expectCloseErr(PgCloseMsg.decodeFrame(buf[0 .. n - 1]), PgCloseDescribeError.Truncated)?;
 
     // Trailing byte
     buf[n] = 0xAA;
-    expectCloseErr(PgCloseMsg.decodeFrame(buf[0 .. n + 1]), PgCloseDescribeError.TrailingBytes);
+    expectCloseErr(PgCloseMsg.decodeFrame(buf[0 .. n + 1]), PgCloseDescribeError.TrailingBytes)?;
 
     // Invalid wire length (< 6)
     let bad_len: [6]u8 = ['C', 0, 0, 0, 5, 'S'];
-    expectCloseErr(PgCloseMsg.decodeFrame(bad_len[0..]), PgCloseDescribeError.InvalidLength);
+    expectCloseErr(PgCloseMsg.decodeFrame(bad_len[0..]), PgCloseDescribeError.InvalidLength)?;
 
     // Invalid target kind ('X' instead of 'S'/'P')
     let bad_kind: [8]u8 = ['C', 0, 0, 0, 7, 'X', 'a', 0];
-    expectCloseErr(PgCloseMsg.decodeFrame(bad_kind[0..]), PgCloseDescribeError.InvalidTargetKind);
+    expectCloseErr(PgCloseMsg.decodeFrame(bad_kind[0..]), PgCloseDescribeError.InvalidTargetKind)?;
 
     // Missing NUL terminator in payload
     let no_nul: [3]u8 = ['S', 'a', 'b'];
-    expectCloseErr(PgCloseMsg.decodePayload(no_nul[0..]), PgCloseDescribeError.MissingNulTerminator);
+    expectCloseErr(PgCloseMsg.decodePayload(no_nul[0..]), PgCloseDescribeError.MissingNulTerminator)?;
 
     // Trailing bytes after NUL in payload
     let trail_p: [4]u8 = ['P', 'a', 0, 'z'];
-    expectDescribeErr(PgDescribeMsg.decodePayload(trail_p[0..]), PgCloseDescribeError.TrailingBytes);
+    expectDescribeErr(PgDescribeMsg.decodePayload(trail_p[0..]), PgCloseDescribeError.TrailingBytes)?;
 });
 
 test("pgwire closeDescribe: PgTargetKind.fromTag and unnamed statement round-trip", () => {
