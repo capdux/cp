@@ -73,7 +73,7 @@ fn approxSine(phase: f64): f64 {
     return x * (1.0 - x2 / 6.0 + (x2 * x2) / 120.0 - (x2 * x2 * x2) / 5040.0);
 }
 
-test("WAV full bit-depth conversion precision: U8, S16LE (+TPDF), S24LE, S32LE, F32LE & clamp") {
+test("WAV full bit-depth conversion precision: U8, S16LE (+TPDF), S24LE, S32LE, F32LE & clamp", () => {
     const src: [6]f32 = [-1.5, -1.0, -0.5, 0.0, 0.5, 1.5];
     const exp: [6]f32 = [-1.0, -1.0, -0.5, 0.0, 0.5, 1.0];
 
@@ -128,9 +128,9 @@ test("WAV full bit-depth conversion precision: U8, S16LE (+TPDF), S24LE, S32LE, 
     while (i < 6) : (i += 1) {
         expect_eq(f_out[i], src[i]);
     }
-}
+});
 
-test("WAVE_FORMAT_EXTENSIBLE 5.1 surround & EBU Tech 3306 RF64/ds64 >4GB header roundtrip") {
+test("WAVE_FORMAT_EXTENSIBLE 5.1 surround & EBU Tech 3306 RF64/ds64 >4GB header roundtrip", () => {
     // 1. WAVE_FORMAT_EXTENSIBLE 5.1 (6-ch, 24-bit S24LE PCM)
     let ext_wire: [256]u8 = [0; 256];
     let w = WavStreamWriter.init(ext_wire[0..], WavStreamConfig{
@@ -177,9 +177,9 @@ test("WAVE_FORMAT_EXTENSIBLE 5.1 surround & EBU Tech 3306 RF64/ds64 >4GB header 
     expect_eq(p_rf.riff_size_64, five_gb + 96);
     expect_eq(p_rf.data_size_64, five_gb);
     expect_eq(p_rf.fact_sample_length, five_gb / 8);
-}
+});
 
-test("WavStreamWriter multi-chunk streaming write, LIST/INFO metadata & cue markers roundtrip") {
+test("WavStreamWriter multi-chunk streaming write, LIST/INFO metadata & cue markers roundtrip", () => {
     let wire: [1024]u8 = [0; 1024];
     const meta = WavInfoMetadata{
         title: "CP Studio Master",
@@ -223,9 +223,9 @@ test("WavStreamWriter multi-chunk streaming write, LIST/INFO metadata & cue mark
     expect_eq(parsed_cues[0].cue_id, 1);
     expect_eq(parsed_cues[1].cue_id, 2);
     expect_eq(parsed_cues[1].sample_offset, 4);
-}
+});
 
-test("IMA-ADPCM (0x0011) mono & stereo 4:1 sine-wave encode/decode roundtrip (SNR > 25 dB)") {
+test("IMA-ADPCM (0x0011) mono & stereo 4:1 sine-wave encode/decode roundtrip (SNR > 25 dB)", () => {
     expect_eq(imaAdpcmBlockSamples(256, 1), 505);
     expect_eq(imaAdpcmBlockSamples(512, 2), 505);
 
@@ -288,9 +288,9 @@ test("IMA-ADPCM (0x0011) mono & stereo 4:1 sine-wave encode/decode roundtrip (SN
         st_err += d * d;
     }
     expect_true(st_sig / st_err > 320.0); // > 25 dB!
-}
+});
 
-test("WAV G.711 u-law (0x0007) & A-law (0x0006) container encode/decode roundtrip (SNR > 30 dB)") {
+test("WAV G.711 u-law (0x0007) & A-law (0x0006) container encode/decode roundtrip (SNR > 30 dB)", () => {
     let pcm_in: [160]i16 = [0; 160];
     let i: usize = 0;
     while (i < 160) : (i += 1) {
@@ -337,9 +337,9 @@ test("WAV G.711 u-law (0x0007) & A-law (0x0006) container encode/decode roundtri
         a_err += d * d;
     }
     expect_true(a_sig / a_err > 1000.0); // > 30 dB!
-}
+});
 
-test("Multi-channel 6-ch (5.1) interleave/deinterleave & stereo/mono mixing roundtrip") {
+test("Multi-channel 6-ch (5.1) interleave/deinterleave & stereo/mono mixing roundtrip", () => {
     // 6 channels x 4 frames = 24 samples
     let planar: [24]f32 = [0.0; 24];
     let c: usize = 0;
@@ -353,9 +353,9 @@ test("Multi-channel 6-ch (5.1) interleave/deinterleave & stereo/mono mixing roun
     let inter: [24]f32 = [0.0; 24];
     let back: [24]f32 = [0.0; 24];
     expect_eq(interleaveChannelsF32(planar[0..], 6, 4, inter[0..]) catch unreachable, 24);
-    expect_eq(inter[0], 0.00); // f0, c0
-    expect_eq(inter[1], 0.10); // f0, c1
-    expect_eq(inter[6], 0.01); // f1, c0
+    expect_eq(inter[0], planar[0]); // f0, c0
+    expect_eq(inter[1], planar[4]); // f0, c1
+    expect_eq(inter[6], planar[1]); // f1, c0
 
     expect_eq(deinterleaveChannelsF32(inter[0..], 6, 4, back[0..]) catch unreachable, 24);
     let i: usize = 0;
@@ -374,9 +374,9 @@ test("Multi-channel 6-ch (5.1) interleave/deinterleave & stereo/mono mixing roun
     expect_eq(monoToStereoF32(mo[0..], st2[0..]) catch unreachable, 4);
     expect_true(absF32(st2[0] - 0.4) < 0.0001);
     expect_true(absF32(st2[1] - 0.4) < 0.0001);
-}
+});
 
-test("WAV malformed/truncated/boundary guard matrix & cap.media namespace parity") {
+test("WAV malformed/truncated/boundary guard matrix & cap.media namespace parity", () => {
     let cues: [2]WavCuePoint = [WavCuePoint{}; 2];
 
     // 1. InvalidHeader
@@ -426,4 +426,4 @@ test("WAV malformed/truncated/boundary guard matrix & cap.media namespace parity
     expect_eq(cap.media.WAV_FORMAT_IMA_ADPCM, 0x0011);
     expect_eq(cap.media.WAV_FORMAT_MULAW, 0x0007);
     expect_eq(cap.media.WAV_FORMAT_ALAW, 0x0006);
-}
+});

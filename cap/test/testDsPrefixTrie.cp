@@ -143,7 +143,7 @@ test("prefixTrie: scanPrefix enumerates matching keys in strict lexicographical 
     // Scan mid-edge prefix "appl" -> ["apple", "apply"]
     let hits: [8]PrefixScanHit = [PrefixScanHit{}; 8];
     let hits_s: []PrefixScanHit = hits[0..];
-    const r_mid = trie.scanPrefix("appl", *hits_s);
+    const r_mid = trie.scanPrefix("appl", hits_s);
     expect_eq(r_mid.written, 2);
     expect_eq(r_mid.total_matched, 2);
     expect_true(!r_mid.truncated);
@@ -153,7 +153,7 @@ test("prefixTrie: scanPrefix enumerates matching keys in strict lexicographical 
     expect_eq(hits[1].value, 3);
 
     // Scan empty prefix "" -> entire trie in strict lexicographical order
-    const r_all = trie.scanPrefix("", *hits_s);
+    const r_all = trie.scanPrefix("", hits_s);
     expect_eq(r_all.written, 6);
     expect_eq(r_all.total_matched, 6);
     expect_true(!r_all.truncated);
@@ -178,7 +178,7 @@ test("prefixTrie: scanPrefix reports written, total_matched & truncated when buf
 
     let small: [2]PrefixScanHit = [PrefixScanHit{}; 2];
     let small_s: []PrefixScanHit = small[0..];
-    const rep = trie.scanPrefix("k/", *small_s);
+    const rep = trie.scanPrefix("k/", small_s);
     expect_eq(rep.written, 2);
     expect_eq(rep.total_matched, 5);
     expect_true(rep.truncated);

@@ -49,7 +49,7 @@ fn absF64(x: f64): f64 {
     return if (x < 0.0) -x else x;
 }
 
-test("XLSX A1/XFD cell coordinate codec ($ absolute markers) & range parser") {
+test("XLSX A1/XFD cell coordinate codec ($ absolute markers) & range parser", () => {
     const r0 = decodeCellRef("$A$1") catch unreachable;
     expect_eq(r0.col, 0);
     expect_eq(r0.row, 0);
@@ -70,9 +70,9 @@ test("XLSX A1/XFD cell coordinate codec ($ absolute markers) & range parser") {
     expect_eq(rg.cellCount(), 5 * 99);
     expect_true(rg.contains(XlsxCellRef{ col: 3, row: 50 }));
     expect_true(!rg.contains(XlsxCellRef{ col: 0, row: 0 }));
-}
+});
 
-test("Excel 1900 (incl. serial 60 == 1900-02-29 bug) & 1904 Mac date serial roundtrip") {
+test("Excel 1900 (incl. serial 60 == 1900-02-29 bug) & 1904 Mac date serial roundtrip", () => {
     // 1. 1900 system: serial 60 == 1900-02-29 (Lotus 1-2-3 historical bug)
     const d60 = excelSerialToYmd(60.0, false) catch unreachable;
     expect_eq(d60.year, 1900);
@@ -98,9 +98,9 @@ test("Excel 1900 (incl. serial 60 == 1900-02-29 bug) & 1904 Mac date serial roun
     expect_eq(m0.day, 1);
     const ser1904 = ymdToExcelSerial(dt, true) catch unreachable;
     expect_true(absF64((ser - ser1904) - 1462.0) < 0.0001);
-}
+});
 
-test("SharedStrings deduplication build -> parse roundtrip & rich-text <r><t> decoding") {
+test("SharedStrings deduplication build -> parse roundtrip & rich-text <r><t> decoding", () => {
     const inputs: [4][]const u8 = ["Revenue & Cost", "Q1", "Revenue & Cost", "<Total>"];
     let unique: [4][]const u8 = [""; 4];
     let indices: [4]u32 = [0; 4];
@@ -125,9 +125,9 @@ test("SharedStrings deduplication build -> parse roundtrip & rich-text <r><t> de
     const rcnt = parseSharedStringsXml(rich_xml, parsed_ss[0..], slab[0..]) catch unreachable;
     expect_eq(rcnt, 1);
     expect_true(bytesEq(parsed_ss[0], "Hello World & CP"));
-}
+});
 
-test("Multi-sheet workbook + styles.xml + worksheet build -> parse full roundtrip") {
+test("Multi-sheet workbook + styles.xml + worksheet build -> parse full roundtrip", () => {
     // 1. Multi-sheet workbook.xml roundtrip
     const sheet_names: [3][]const u8 = ["Summary", "Q1 & Q2", "Archive"];
     let wb_xml: [1024]u8 = [0; 1024];
@@ -180,9 +180,9 @@ test("Multi-sheet workbook + styles.xml + worksheet build -> parse full roundtri
     expect_true(cells_out[2].bool_val);
     expect_true(bytesEq(cells_out[3].formula, "B1*2"));
     expect_true(absF64(cells_out[3].num_val - 85.0) < 0.0001);
-}
+});
 
-test("Formula evaluator: SUM, AVERAGE, MIN, MAX, COUNT, IF, ABS, ROUND & cell chains") {
+test("Formula evaluator: SUM, AVERAGE, MIN, MAX, COUNT, IF, ABS, ROUND & cell chains", () => {
     // A1=10, A2=20, A3=30, B1="=SUM(A1:A3)" (60), B2="=B1/3" (20)
     const sheet: [5]XlsxCellValue = [
         XlsxCellValue{ ref: XlsxCellRef{ col: 0, row: 0 }, num_val: 10.0, has_num: true },
@@ -200,9 +200,9 @@ test("Formula evaluator: SUM, AVERAGE, MIN, MAX, COUNT, IF, ABS, ROUND & cell ch
     expect_eq(evalXlsxFormula("=B2 * 2 + 1", sheet[0..]) catch unreachable, 41.0);
     expect_eq(evalXlsxFormula("=IF(B1>=60, ABS(-12.345), 0)", sheet[0..]) catch unreachable, 12.345);
     expect_true(absF64((evalXlsxFormula("=ROUND(3.14159, 2)", sheet[0..]) catch unreachable) - 3.14) < 0.0001);
-}
+});
 
-test("Formula error guards: #DIV/0!, #REF! & circular reference #CYCLE!") {
+test("Formula error guards: #DIV/0!, #REF! & circular reference #CYCLE!", () => {
     // A1 -> "=B1+1", B1 -> "=A1+1" (mutual cycle!)
     const cyclic: [2]XlsxCellValue = [
         XlsxCellValue{ ref: XlsxCellRef{ col: 0, row: 0 }, formula: "=B1+1" },
@@ -225,9 +225,9 @@ test("Formula error guards: #DIV/0!, #REF! & circular reference #CYCLE!") {
         if (e == XlsxError.InvalidReference) got_ref = true;
     };
     expect_true(got_ref);
-}
+});
 
-test("XLSX malformed guards & cap.doc namespace parity") {
+test("XLSX malformed guards & cap.doc namespace parity", () => {
     let got_bad_range: bool = false;
     * = parseCellRange("INVALID") catch |e| {
         if (e == XlsxError.InvalidRange) got_bad_range = true;
@@ -245,4 +245,4 @@ test("XLSX malformed guards & cap.doc namespace parity") {
     expect_eq(dt60.year, 1900);
     expect_eq(dt60.month, 2);
     expect_eq(dt60.day, 29);
-}
+});

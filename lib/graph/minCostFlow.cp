@@ -308,7 +308,7 @@ pub struct MinCostFlowNetwork {
 
         if (_.has_negative_edge) {
             used_spfa = true;
-            if (!_.initPotentialsSpfa(*pot_s)) {
+            if (!_.initPotentialsSpfa(pot_s)) {
                 return McmfResult{
                     status: McmfStatus.negative_cycle,
                     used_spfa_init: true,
@@ -336,12 +336,12 @@ pub struct MinCostFlowNetwork {
 
             let heap_s: []McmfHeapItem = heap[0..MCMF_HEAP_CAP];
             let heap_sz: usize = 0;
-            * = heapPush(*heap_s, *heap_sz, McmfHeapItem{
+            * = heapPush(heap_s, *heap_sz, McmfHeapItem{
                 node: source as u16,
                 dist: 0,
             });
 
-            while (top := heapPop(*heap_s, *heap_sz)) {
+            while (top := heapPop(heap_s, *heap_sz)) {
                 const u: usize = top.node as usize;
                 if (top.dist != dist[u]) continue;
 
@@ -356,7 +356,7 @@ pub struct MinCostFlowNetwork {
                             dist[v] = cand;
                             prev_node[v] = u as u16;
                             prev_edge[v] = e_idx;
-                            * = heapPush(*heap_s, *heap_sz, McmfHeapItem{
+                            * = heapPush(heap_s, *heap_sz, McmfHeapItem{
                                 node: v as u16,
                                 dist: cand,
                             });

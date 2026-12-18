@@ -18,7 +18,7 @@ import {
     BulkheadGuard,
 } from "cap:sys";
 
-test("bulkhead: multi-tenant isolation keeps healthy compartment unaffected when another saturates") {
+test("bulkhead: multi-tenant isolation keeps healthy compartment unaffected when another saturates", () => {
     let guard = BulkheadGuard.init();
     expect_true(guard.registerCompartment(1, BulkheadConfig.fixed(2, 2, 1000)));
     expect_true(guard.registerCompartment(2, BulkheadConfig.fixed(3, 1, 1000)));
@@ -52,9 +52,9 @@ test("bulkhead: multi-tenant isolation keeps healthy compartment unaffected when
     } else {
         expect_true(false);
     }
-}
+});
 
-test("bulkhead: FIFO promotion skips expired head waiters and promotes first valid waiter") {
+test("bulkhead: FIFO promotion skips expired head waiters and promotes first valid waiter", () => {
     let guard = BulkheadGuard.init();
     expect_true(guard.registerCompartment(10, BulkheadConfig.fixed(1, 4, 200)));
 
@@ -82,9 +82,9 @@ test("bulkhead: FIFO promotion skips expired head waiters and promotes first val
     } else {
         expect_true(false);
     }
-}
+});
 
-test("bulkhead: reapExpiredWaiters clears stale queue slots and unblocks new traffic") {
+test("bulkhead: reapExpiredWaiters clears stale queue slots and unblocks new traffic", () => {
     let guard = BulkheadGuard.init();
     expect_true(guard.registerCompartment(20, BulkheadConfig.fixed(1, 2, 100)));
 
@@ -100,9 +100,9 @@ test("bulkhead: reapExpiredWaiters clears stale queue slots and unblocks new tra
     const q4 = guard.tryAcquire(20, 4, 1105);
     expect_true(q4.status == BulkheadAcquireStatus.queued);
     expect_eq(q4.queue_position, @as(usize, 2));
-}
+});
 
-test("bulkhead: AIMD additive increase on healthy streak and multiplicative decrease on stress") {
+test("bulkhead: AIMD additive increase on healthy streak and multiplicative decrease on stress", () => {
     let guard = BulkheadGuard.init();
     // initial=4, min=2, hard_max=6, target_latency=100ms, backoff=750 permille, streak=4
     let cfg = BulkheadConfig.adaptiveDefaults(4, 2, 6, 100);
@@ -144,9 +144,9 @@ test("bulkhead: AIMD additive increase on healthy streak and multiplicative decr
     } else {
         expect_true(false);
     }
-}
+});
 
-test("bulkhead: AIMD backoff defers waiter promotion while in_flight still exceeds reduced limit") {
+test("bulkhead: AIMD backoff defers waiter promotion while in_flight still exceeds reduced limit", () => {
     let guard = BulkheadGuard.init();
     let cfg = BulkheadConfig.adaptiveDefaults(4, 2, 8, 100);
     cfg.backoff_permille = 500; // halve limit on failure: 4 -> 2
@@ -174,9 +174,9 @@ test("bulkhead: AIMD backoff defers waiter promotion while in_flight still excee
     const r3 = guard.release(40, 3, 40, false, 170);
     expect_eq(r3.promoted_req_id, @as(u64, 5));
     expect_eq(r3.in_flight, @as(u32, 2));
-}
+});
 
-test("bulkhead: invalid configs, unknown compartment, empty release & 32-compartment capacity guards") {
+test("bulkhead: invalid configs, unknown compartment, empty release & 32-compartment capacity guards", () => {
     let guard = BulkheadGuard.init();
 
     // Invalid configs
@@ -207,9 +207,9 @@ test("bulkhead: invalid configs, unknown compartment, empty release & 32-compart
     expect_true(guard.removeCompartment(15));
     expect_eq(guard.removeCompartment(15), false);
     expect_true(guard.registerCompartment(999, BulkheadConfig.fixed(2, 2, 100)));
-}
+});
 
-test("bulkhead: global stats aggregation, reset, and cap.sys facade parity") {
+test("bulkhead: global stats aggregation, reset, and cap.sys facade parity", () => {
     let guard = cap.sys.BulkheadGuard.init();
     expect_true(guard.registerCompartment(1, cap.sys.BulkheadConfig.fixed(1, 1, 1000)));
     expect_true(guard.registerCompartment(2, cap.sys.BulkheadConfig.fixed(1, 0, 1000)));
@@ -232,4 +232,4 @@ test("bulkhead: global stats aggregation, reset, and cap.sys facade parity") {
     const st2 = guard.stats();
     expect_eq(st2.active_compartments, @as(usize, 0));
     expect_eq(st2.total_granted, @as(u64, 0));
-}
+});

@@ -227,19 +227,19 @@ pub fn formatGrpcTimeoutHeader(remaining_us: i64, out_buf: *[]u8): usize? {
 
     // Prefer exact compact units when divisible and within 8-digit cap.
     if (remaining_us % 3_600_000_000 == 0) {
-        const hrs = remaining_us / 3_600_000_000;
+        const hrs = @divTrunc(remaining_us, 3_600_000_000);
         if (hrs <= GRPC_MAX_VAL) return writeGrpcValUnit(hrs, 'H', out_buf);
     }
     if (remaining_us % 60_000_000 == 0) {
-        const mins = remaining_us / 60_000_000;
+        const mins = @divTrunc(remaining_us, 60_000_000);
         if (mins <= GRPC_MAX_VAL) return writeGrpcValUnit(mins, 'M', out_buf);
     }
     if (remaining_us % 1_000_000 == 0) {
-        const secs = remaining_us / 1_000_000;
+        const secs = @divTrunc(remaining_us, 1_000_000);
         if (secs <= GRPC_MAX_VAL) return writeGrpcValUnit(secs, 'S', out_buf);
     }
     if (remaining_us % 1_000 == 0) {
-        const ms = remaining_us / 1_000;
+        const ms = @divTrunc(remaining_us, 1_000);
         if (ms <= GRPC_MAX_VAL) return writeGrpcValUnit(ms, 'm', out_buf);
     }
 
@@ -247,19 +247,19 @@ pub fn formatGrpcTimeoutHeader(remaining_us: i64, out_buf: *[]u8): usize? {
     if (remaining_us <= GRPC_MAX_VAL) {
         return writeGrpcValUnit(remaining_us, 'u', out_buf);
     }
-    const ms_trunc = remaining_us / 1_000;
+    const ms_trunc = @divTrunc(remaining_us, 1_000);
     if (ms_trunc <= GRPC_MAX_VAL) {
         return writeGrpcValUnit(ms_trunc, 'm', out_buf);
     }
-    const sec_trunc = remaining_us / 1_000_000;
+    const sec_trunc = @divTrunc(remaining_us, 1_000_000);
     if (sec_trunc <= GRPC_MAX_VAL) {
         return writeGrpcValUnit(sec_trunc, 'S', out_buf);
     }
-    const min_trunc = remaining_us / 60_000_000;
+    const min_trunc = @divTrunc(remaining_us, 60_000_000);
     if (min_trunc <= GRPC_MAX_VAL) {
         return writeGrpcValUnit(min_trunc, 'M', out_buf);
     }
-    const hr_trunc = remaining_us / 3_600_000_000;
+    const hr_trunc = @divTrunc(remaining_us, 3_600_000_000);
     if (hr_trunc <= GRPC_MAX_VAL) {
         return writeGrpcValUnit(hr_trunc, 'H', out_buf);
     }

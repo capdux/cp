@@ -45,12 +45,12 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("CertPin: canonical RFC 4648 Base64 & pin-sha256 directive round-trip + guards") {
+test("CertPin: canonical RFC 4648 Base64 & pin-sha256 directive round-trip + guards", () => {
     const pin = makePin(0x42);
 
     let b64_buf: [64]u8 = [0; 64];
     let b64_s: []u8 = b64_buf[0..];
-    const b64_len = encodePinSha256Base64(pin, *b64_s) ?? 0;
+    const b64_len = encodePinSha256Base64(pin, b64_s) ?? 0;
     expect_eq(b64_len, CERT_PIN_B64_LEN);
     expect_eq(b64_buf[43], @as(u8, '='));
 
@@ -63,7 +63,7 @@ test("CertPin: canonical RFC 4648 Base64 & pin-sha256 directive round-trip + gua
     // Format and parse `pin-sha256="..."` directive (with surrounding whitespace tolerated on parse)
     let dir_buf: [64]u8 = [0; 64];
     let dir_s: []u8 = dir_buf[0..];
-    const dir_len = formatPinDirective(pin, *dir_s) ?? 0;
+    const dir_len = formatPinDirective(pin, dir_s) ?? 0;
     expect_eq(dir_len, CERT_PIN_DIRECTIVE_LEN);
     expect_true(bytesEq(dir_buf[0..12], "pin-sha256=\""));
     expect_eq(dir_buf[dir_len - 1], @as(u8, '"'));
@@ -83,11 +83,11 @@ test("CertPin: canonical RFC 4648 Base64 & pin-sha256 directive round-trip + gua
 
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(encodePinSha256Base64(pin, *tiny_s) == null);
-    expect_true(formatPinDirective(pin, *tiny_s) == null);
-}
+    expect_true(encodePinSha256Base64(pin, tiny_s) == null);
+    expect_true(formatPinDirective(pin, tiny_s) == null);
+});
 
-test("CertPin: backup-pin rotation guard, duplicate/zero rejection & addPin/removePin") {
+test("CertPin: backup-pin rotation guard, duplicate/zero rejection & addPin/removePin", () => {
     let store = CertPinStore.init();
     const p1 = makePin(1);
     const p2 = makePin(2);
@@ -135,9 +135,9 @@ test("CertPin: backup-pin rotation guard, duplicate/zero rejection & addPin/remo
     const c_new: [1][32]u8 = [p3];
     expect_eq(store.verifyChain("api.cap.dev", c_old[0..], 1_500).status, CertPinVerifyStatus.mismatch_blocked);
     expect_eq(store.verifyChain("api.cap.dev", c_new[0..], 1_500).status, CertPinVerifyStatus.matched);
-}
+});
 
-test("CertPin: constant-time chain match, enforce vs report_only, expiry & invalid input") {
+test("CertPin: constant-time chain match, enforce vs report_only, expiry & invalid input", () => {
     let store = CertPinStore.init();
     const p1 = makePin(11);
     const p2 = makePin(12);
@@ -186,9 +186,9 @@ test("CertPin: constant-time chain match, enforce vs report_only, expiry & inval
     const empty_chain: [0][32]u8 = [];
     expect_eq(store.verifyChain("strict.cap.dev", empty_chain[0..], 900).status, CertPinVerifyStatus.invalid_input);
     expect_eq(store.verifyChain("bad host!", chain_hit[0..], 900).status, CertPinVerifyStatus.invalid_input);
-}
+});
 
-test("CertPin: hostname normalization, include_subdomains precedence & boundary guard") {
+test("CertPin: hostname normalization, include_subdomains precedence & boundary guard", () => {
     let store = CertPinStore.init();
     const p_root1 = makePin(21);
     const p_root2 = makePin(22);
@@ -226,9 +226,9 @@ test("CertPin: hostname normalization, include_subdomains precedence & boundary 
     // Strict DNS boundary: `evil-cap.dev` MUST NOT match `cap.dev`
     const r_evil = store.verifyChain("evil-cap.dev", c_sub[0..], 1_000);
     expect_eq(r_evil.status, CertPinVerifyStatus.no_pin_policy);
-}
+});
 
-test("CertPin: 32-host capacity saturation, slot reuse & rotatePins") {
+test("CertPin: 32-host capacity saturation, slot reuse & rotatePins", () => {
     let store = CertPinStore.init();
     const pins: [2][32]u8 = [makePin(41), makePin(42)];
 
@@ -270,9 +270,9 @@ test("CertPin: 32-host capacity saturation, slot reuse & rotatePins") {
         CertPinOpStatus.ok,
     );
     expect_eq(store.stats().active_policies, CERT_PIN_MAX_POLICIES);
-}
+});
 
-test("CertPin: global telemetry stats, reset & cap.crypto facade parity") {
+test("CertPin: global telemetry stats, reset & cap.crypto facade parity", () => {
     let store = cap.crypto.CertPinStore.init();
     const p1 = makePin(81);
     const p2 = makePin(82);
@@ -306,4 +306,4 @@ test("CertPin: global telemetry stats, reset & cap.crypto facade parity") {
     expect_eq(store.stats().active_policies, @as(usize, 2));
     expect_eq(CERT_PIN_MAX_PINS_PER_HOST, @as(usize, 8));
     expect_eq(CERT_PIN_HASH_LEN, @as(usize, 32));
-}
+});

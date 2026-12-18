@@ -206,7 +206,7 @@ pub struct TimeLikeSpec {
     /// Convert back to integer Unix milliseconds (`null` for `UTIME_NOW` / `UTIME_OMIT`).
     fn toUnixMillis(): i64? {
         if (_.isSpecial()) return null;
-        return _.sec * TIMELIKE_MS_PER_S + (_.nsec / TIMELIKE_NS_PER_MS);
+        return _.sec * TIMELIKE_MS_PER_S + @divTrunc(_.nsec, TIMELIKE_NS_PER_MS);
     }
 
     fn eql(other: TimeLikeSpec): bool {

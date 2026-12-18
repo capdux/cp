@@ -90,15 +90,15 @@ fn buildMinimalRtp(seq: u16, ts: u32, ssrc: u32, payload: []const u8, out: []u8)
 // Part A: RFC 8285 RTP Header Extensions & Padding Guards
 // ============================================================================
 
-test("str0m_ref_01_rtp_ext_form_detection") {
+test("str0m_ref_01_rtp_ext_form_detection", () => {
     expect_eq(detectRtpExtForm(0xBEDE), RtpExtForm.one_byte);
     expect_eq(detectRtpExtForm(0x1000), RtpExtForm.two_byte);
     expect_eq(detectRtpExtForm(0x100F), RtpExtForm.two_byte); // app bits ignored
     expect_eq(detectRtpExtForm(0x1010), RtpExtForm.unknown);
     expect_eq(detectRtpExtForm(0xCAFE), RtpExtForm.unknown);
-}
+});
 
-test("str0m_ref_02_rtp_ext_one_byte_roundtrip_mid_audio_ast_twcc") {
+test("str0m_ref_02_rtp_ext_one_byte_roundtrip_mid_audio_ast_twcc", () => {
     let al_bytes: [1]u8 = [encodeRtpExtAudioLevel(RtpAudioLevel{ voice_activity: true, level_dbov: 42 })];
     let ast_bytes: [3]u8 = [0; 3];
     * = encodeRtpExtAbsSendTime(0x00AB_CDEF, ast_bytes[0..]) catch unreachable;
@@ -129,9 +129,9 @@ test("str0m_ref_02_rtp_ext_one_byte_roundtrip_mid_audio_ast_twcc") {
 
     expect_eq(parseRtpExtAbsSendTime(parsed[2].data).?, 0x00AB_CDEF);
     expect_eq(parseRtpExtTransportCc(parsed[3].data).?, 0x1234);
-}
+});
 
-test("str0m_ref_03_rtp_ext_one_byte_skips_zero_padding_and_stops_on_id15") {
+test("str0m_ref_03_rtp_ext_one_byte_skips_zero_padding_and_stops_on_id15", () => {
     // 0x00 padding before/between entries, ID 1 (len 2 = 0x11), 0x00 pad, ID 15 terminator (0xF0), trailing ignored ID 2
     const raw: [12]u8 = [
         0x00, 0x00,
@@ -148,9 +148,9 @@ test("str0m_ref_03_rtp_ext_one_byte_skips_zero_padding_and_stops_on_id15") {
     expect_eq(parsed[0].data.len, 2);
     expect_eq(parsed[0].data[0], 0xAA);
     expect_eq(parsed[0].data[1], 0xBB);
-}
+});
 
-test("str0m_ref_04_rtp_ext_two_byte_large_id_and_zero_len_payload") {
+test("str0m_ref_04_rtp_ext_two_byte_large_id_and_zero_len_payload", () => {
     const entries: [3]RtpExtEntry = [
         RtpExtEntry{ id: 16, data: "0123456789ABCDEF0123" }, // 20 bytes (> 16, requires two-byte)
         RtpExtEntry{ id: 200, data: "" },                    // 0-byte payload allowed in two-byte
@@ -169,9 +169,9 @@ test("str0m_ref_04_rtp_ext_two_byte_large_id_and_zero_len_payload") {
     expect_eq(parsed[1].data.len, 0);
     expect_eq(parsed[2].id, 255);
     expect_true(std.mem.eql(u8, parsed[2].data, "ok"));
-}
+});
 
-test("str0m_ref_05_rtp_ext_validation_rejects_invalid_one_byte_ids_and_truncation") {
+test("str0m_ref_05_rtp_ext_validation_rejects_invalid_one_byte_ids_and_truncation", () => {
     const bad_id: [1]RtpExtEntry = [RtpExtEntry{ id: 15, data: "a" }];
     let wire: [32]u8 = [0; 32];
     let failed_id = false;
@@ -187,9 +187,9 @@ test("str0m_ref_05_rtp_ext_validation_rejects_invalid_one_byte_ids_and_truncatio
     const trunc: [3]u8 = [0x14, 0x01, 0x02];
     let it = RtpExtIter.init(RTP_EXT_PROFILE_ONE_BYTE, trunc[0..]);
     expect_true(it.next() == null);
-}
+});
 
-test("str0m_ref_06_rtp_packet_with_extensions_csrc_and_padding_e2e") {
+test("str0m_ref_06_rtp_packet_with_extensions_csrc_and_padding_e2e", () => {
     let hdr = RtpHeader{
         version: RTP_VERSION,
         padding: true,
@@ -210,7 +210,7 @@ test("str0m_ref_06_rtp_packet_with_extensions_csrc_and_padding_e2e") {
     ];
     let pkt: [128]u8 = [0; 128];
     let pkt_slice: []u8 = pkt[0..];
-    const n = encodeRtpPacketWithExtensions(hdr, RtpExtForm.one_byte, exts[0..], "VP9DATA", *pkt_slice) catch 0;
+    const n = encodeRtpPacketWithExtensions(hdr, RtpExtForm.one_byte, exts[0..], "VP9DATA", pkt_slice) catch 0;
     expect_true(n > 0 && (n % 4) == 0);
 
     const p = parseRtpPacket(pkt[0..n]) catch unreachable;
@@ -229,9 +229,9 @@ test("str0m_ref_06_rtp_packet_with_extensions_csrc_and_padding_e2e") {
     expect_eq(out_exts[0].id, 4);
     expect_true(std.mem.eql(u8, out_exts[0].data, "video-main"));
     expect_eq(parseRtpExtTransportCc(out_exts[1].data).?, 42);
-}
+});
 
-test("str0m_ref_07_rtp_padding_malformed_guards") {
+test("str0m_ref_07_rtp_padding_malformed_guards", () => {
     // 1. P=1 with pad_len == 0 -> InvalidPadding
     let p_zero: [16]u8 = [0; 16];
     p_zero[0] = 0xA0; // V=2, P=1
@@ -267,13 +267,13 @@ test("str0m_ref_07_rtp_padding_malformed_guards") {
     p_allpad[15] = 4;
     const ok = parseRtpPacket(p_allpad[0..]) catch unreachable;
     expect_eq(ok.payload_len, 0);
-}
+});
 
 // ============================================================================
 // Part B: Compound RTCP & WebRTC Control Feedback (NACK / PLI / FIR)
 // ============================================================================
 
-test("str0m_ref_08_rtcp_nack_encode_parse_and_blp_expansion_wrap") {
+test("str0m_ref_08_rtcp_nack_encode_parse_and_blp_expansion_wrap", () => {
     // Ported directly from str0m/src/rtp/rtcp/nack.rs test::nack_entry_iter
     const pid: u16 = 65530;
     // Bit 0 (+1 = 65531), Bit 3 (+4 = 65534), Bit 6 (+7 = 1 wrapped!), Bit 15 (+16 = 10 wrapped!)
@@ -300,9 +300,9 @@ test("str0m_ref_08_rtcp_nack_encode_parse_and_blp_expansion_wrap") {
     expect_eq(seqs[2], 65534);
     expect_eq(seqs[3], 1);
     expect_eq(seqs[4], 10);
-}
+});
 
-test("str0m_ref_09_rtcp_nack_multi_fci_and_malformed_rejection") {
+test("str0m_ref_09_rtcp_nack_multi_fci_and_malformed_rejection", () => {
     const entries: [3]RtcpNackEntry = [
         RtcpNackEntry{ pid: 100, blp: 0x0001 },
         RtcpNackEntry{ pid: 200, blp: 0x0000 },
@@ -328,9 +328,9 @@ test("str0m_ref_09_rtcp_nack_multi_fci_and_malformed_rejection") {
     let rejected = false;
     * = parseRtcpNack(wire[0..n], out_e[0..]) catch { rejected = true; };
     expect_true(rejected);
-}
+});
 
-test("str0m_ref_10_rtcp_pli_encode_parse_and_validation") {
+test("str0m_ref_10_rtcp_pli_encode_parse_and_validation", () => {
     let wire: [16]u8 = [0; 16];
     const n = encodeRtcpPli(RtcpPli{ sender_ssrc: 0x1020_3040, media_ssrc: 0x5060_7080 }, wire[0..]) catch 0;
     expect_eq(n, 12);
@@ -347,9 +347,9 @@ test("str0m_ref_10_rtcp_pli_encode_parse_and_validation") {
         if (e == RtpMediaError.PacketTooShort) short_err = true;
     };
     expect_true(short_err);
-}
+});
 
-test("str0m_ref_11_rtcp_fir_multi_entry_roundtrip") {
+test("str0m_ref_11_rtcp_fir_multi_entry_roundtrip", () => {
     const entries: [2]RtcpFirEntry = [
         RtcpFirEntry{ ssrc: 0x1111_1111, seq_nr: 7 },
         RtcpFirEntry{ ssrc: 0x2222_2222, seq_nr: 255 },
@@ -368,18 +368,18 @@ test("str0m_ref_11_rtcp_fir_multi_entry_roundtrip") {
     expect_eq(parsed[0].seq_nr, 7);
     expect_eq(parsed[1].ssrc, 0x2222_2222);
     expect_eq(parsed[1].seq_nr, 255);
-}
+});
 
-test("str0m_ref_12_rtcp_compound_iterator_sr_rr_nack_pli_fir") {
+test("str0m_ref_12_rtcp_compound_iterator_sr_rr_nack_pli_fir", () => {
     let compound: [256]u8 = [0; 256];
     let off: usize = 0;
 
     // 1. SR (28B)
     let sr_slice: []u8 = compound[off..];
-    off += encodeRtcpSr(RtcpSenderReport{ ssrc: 0x1000_0001, packet_count: 50 }, *sr_slice) catch unreachable;
+    off += encodeRtcpSr(RtcpSenderReport{ ssrc: 0x1000_0001, packet_count: 50 }, sr_slice) catch unreachable;
     // 2. RR (32B)
     let rr_slice: []u8 = compound[off..];
-    off += encodeRtcpRr(0x2000_0002, RtcpReportBlock{ ssrc: 0x1000_0001, fraction_lost: 12 }, *rr_slice) catch unreachable;
+    off += encodeRtcpRr(0x2000_0002, RtcpReportBlock{ ssrc: 0x1000_0001, fraction_lost: 12 }, rr_slice) catch unreachable;
     // 3. NACK (16B)
     const nacks: [1]RtcpNackEntry = [RtcpNackEntry{ pid: 500, blp: 0x0003 }];
     off += encodeRtcpNack(0x2000_0002, 0x1000_0001, nacks[0..], compound[off..]) catch unreachable;
@@ -413,9 +413,9 @@ test("str0m_ref_12_rtcp_compound_iterator_sr_rr_nack_pli_fir") {
 
     expect_true(it.next() == null);
     expect_false(it.had_error);
-}
+});
 
-test("str0m_ref_13_rtcp_compound_padding_and_malformed_guards") {
+test("str0m_ref_13_rtcp_compound_padding_and_malformed_guards", () => {
     // Valid PLI with 4 bytes of trailing padding (total 16B, length=3 words)
     let padded: [16]u8 = [0; 16];
     padded[0] = 0xA1; // V=2, P=1, FMT=1
@@ -443,13 +443,13 @@ test("str0m_ref_13_rtcp_compound_padding_and_malformed_guards") {
     let it_trunc = RtcpCompoundIter.init(padded[0..]);
     expect_true(it_trunc.next() == null);
     expect_true(it_trunc.had_error);
-}
+});
 
 // ============================================================================
 // Part C: SRTP / SRTCP Hardened Edge Cases (vs str0m/src/rtp/srtp.rs)
 // ============================================================================
 
-test("str0m_ref_14_srtp_min_length_and_version_guards") {
+test("str0m_ref_14_srtp_min_length_and_version_guards", () => {
     let ctx = SrtpContext.init(makeTestMasterKey(), SrtpProfile.aes128_cm_hmac_sha1_80);
     let out: [128]u8 = [0; 128];
 
@@ -470,9 +470,9 @@ test("str0m_ref_14_srtp_min_length_and_version_guards") {
         if (e == SrtpError.PacketTooShort) err_ver = true;
     };
     expect_true(err_ver);
-}
+});
 
-test("str0m_ref_15_srtp_extension_header_bounds_guard") {
+test("str0m_ref_15_srtp_extension_header_bounds_guard", () => {
     let ctx = SrtpContext.init(makeTestMasterKey(), SrtpProfile.aes128_cm_hmac_sha1_80);
     let out: [128]u8 = [0; 128];
 
@@ -488,9 +488,9 @@ test("str0m_ref_15_srtp_extension_header_bounds_guard") {
         if (e == SrtpError.PacketTooShort) rejected = true;
     };
     expect_true(rejected);
-}
+});
 
-test("str0m_ref_16_srtp_roc_wrap_65535_to_0_and_cross_roc_reorder") {
+test("str0m_ref_16_srtp_roc_wrap_65535_to_0_and_cross_roc_reorder", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -525,9 +525,9 @@ test("str0m_ref_16_srtp_roc_wrap_65535_to_0_and_cross_roc_reorder") {
     const d_hold = rx.unprotectRtp(srtp_pre[0..s_hold], plain_buf[0..]) catch unreachable;
     expect_true(std.mem.eql(u8, plain_buf[12..d_hold], "pkt-65534-late"));
     expect_eq(rx.rxRoc(), 1);
-}
+});
 
-test("str0m_ref_17_srtp_roc_zero_underflow_rejected_as_packet_too_old") {
+test("str0m_ref_17_srtp_roc_zero_underflow_rejected_as_packet_too_old", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -551,9 +551,9 @@ test("str0m_ref_17_srtp_roc_zero_underflow_rejected_as_packet_too_old") {
         if (e == SrtpError.PacketTooOld) rejected_old = true;
     };
     expect_true(rejected_old);
-}
+});
 
-test("str0m_ref_18_srtp_large_forward_jump_advances_replay_window") {
+test("str0m_ref_18_srtp_large_forward_jump_advances_replay_window", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -584,9 +584,9 @@ test("str0m_ref_18_srtp_large_forward_jump_advances_replay_window") {
         if (e == SrtpError.PacketTooOld) too_old = true;
     };
     expect_true(too_old);
-}
+});
 
-test("str0m_ref_19_srtcp_e0_plaintext_auth_vs_e1_encrypted_dual_path") {
+test("str0m_ref_19_srtcp_e0_plaintext_auth_vs_e1_encrypted_dual_path", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -601,7 +601,7 @@ test("str0m_ref_19_srtcp_e0_plaintext_auth_vs_e1_encrypted_dual_path") {
         rtp_timestamp: 90000,
         packet_count: 123,
         octet_count: 45678,
-    }, *rtcp_s) catch unreachable;
+    }, rtcp_s) catch unreachable;
 
     let wire: [64]u8 = [0; 64];
     let plain_buf: [64]u8 = [0; 64];
@@ -626,9 +626,9 @@ test("str0m_ref_19_srtcp_e0_plaintext_auth_vs_e1_encrypted_dual_path") {
     expect_eq(d1, 28);
     expect_true(std.mem.eql(u8, plain_buf[0..d1], rtcp[0..]));
     expect_eq(tx.txSrtcpIndex(), 2);
-}
+});
 
-test("str0m_ref_20_srtcp_e0_tamper_detected_by_hmac") {
+test("str0m_ref_20_srtcp_e0_tamper_detected_by_hmac", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -656,9 +656,9 @@ test("str0m_ref_20_srtcp_e0_tamper_detected_by_hmac") {
         if (e == SrtpError.AuthTagMismatch) ebit_fail = true;
     };
     expect_true(ebit_fail);
-}
+});
 
-test("str0m_ref_21_srtcp_min_length_and_version_guards") {
+test("str0m_ref_21_srtcp_min_length_and_version_guards", () => {
     let ctx = SrtpContext.init(makeTestMasterKey(), SrtpProfile.aes128_cm_hmac_sha1_80);
     let out: [64]u8 = [0; 64];
 
@@ -679,9 +679,9 @@ test("str0m_ref_21_srtcp_min_length_and_version_guards") {
         if (e == SrtpError.PacketTooShort) err_ver = true;
     };
     expect_true(err_ver);
-}
+});
 
-test("str0m_ref_22_srtcp_independent_64bit_replay_window") {
+test("str0m_ref_22_srtcp_independent_64bit_replay_window", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -724,9 +724,9 @@ test("str0m_ref_22_srtcp_independent_64bit_replay_window") {
         if (e == SrtpError.PacketTooOld) old_err = true;
     };
     expect_true(old_err);
-}
+});
 
-test("str0m_ref_23_srtp_hmac_sha1_32_short_tag_profile") {
+test("str0m_ref_23_srtp_hmac_sha1_32_short_tag_profile", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_32);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_32);
@@ -749,9 +749,9 @@ test("str0m_ref_23_srtp_hmac_sha1_32_short_tag_profile") {
         if (e == SrtpError.PacketTooShort) err_short = true;
     };
     expect_true(err_short);
-}
+});
 
-test("str0m_ref_24_srtp_with_rfc8285_extensions_end_to_end") {
+test("str0m_ref_24_srtp_with_rfc8285_extensions_end_to_end", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -768,7 +768,7 @@ test("str0m_ref_24_srtp_with_rfc8285_extensions_end_to_end") {
     const exts: [1]RtpExtEntry = [RtpExtEntry{ id: 1, data: "mid-audio" }];
     let rtp: [128]u8 = [0; 128];
     let rtp_slice: []u8 = rtp[0..];
-    const rlen = encodeRtpPacketWithExtensions(hdr, RtpExtForm.one_byte, exts[0..], "OPUSFRAME", *rtp_slice) catch unreachable;
+    const rlen = encodeRtpPacketWithExtensions(hdr, RtpExtForm.one_byte, exts[0..], "OPUSFRAME", rtp_slice) catch unreachable;
 
     let srtp: [160]u8 = [0; 160];
     let plain_buf: [128]u8 = [0; 128];
@@ -782,9 +782,9 @@ test("str0m_ref_24_srtp_with_rfc8285_extensions_end_to_end") {
     expect_eq(dlen, rlen);
     const dec_hdr = parseRtpPacket(plain_buf[0..dlen]) catch unreachable;
     expect_true(std.mem.eql(u8, plain_buf[dec_hdr.payload_offset .. dec_hdr.payload_offset + dec_hdr.payload_len], "OPUSFRAME"));
-}
+});
 
-test("str0m_ref_25_srtcp_compound_nack_pli_roundtrip") {
+test("str0m_ref_25_srtcp_compound_nack_pli_roundtrip", () => {
     const key = makeTestMasterKey();
     let tx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
     let rx = SrtpContext.init(key, SrtpProfile.aes128_cm_hmac_sha1_80);
@@ -814,9 +814,9 @@ test("str0m_ref_25_srtcp_compound_nack_pli_roundtrip") {
     const pli = parseRtcpPli(p1.unpadded) catch unreachable;
     expect_eq(pli.media_ssrc, 0x2222_0002);
     expect_true(it.next() == null);
-}
+});
 
-test("str0m_ref_26_estimate_srtp_packet_index_boundaries") {
+test("str0m_ref_26_estimate_srtp_packet_index_boundaries", () => {
     // Normal forward
     expect_eq(estimateSrtpPacketIndex(0, 100, 101), 101);
     // Forward wrap 65535 -> 0 increments ROC from 0 to 1
@@ -825,4 +825,4 @@ test("str0m_ref_26_estimate_srtp_packet_index_boundaries") {
     expect_eq(estimateSrtpPacketIndex(2, 5, 65530), (@as(u64, 1) << 16) | 65530);
     // Forward wrap at roc=5
     expect_eq(estimateSrtpPacketIndex(5, 65000, 10), (@as(u64, 6) << 16) | 10);
-}
+});

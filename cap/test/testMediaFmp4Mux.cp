@@ -39,7 +39,7 @@ import {
     encodeFmp4Fragment,
     parseFmp4Fragment,
     encodeOggPage,
-    parseOggPage,
+    parseFmp4OggPage,
     OpusHeadInfo,
     encodeOpusHead,
     parseOpusHeadInfo,
@@ -55,7 +55,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("fMP4 Init Segment: video AVC & audio Opus nested box structure verification") {
+test("fMP4 Init Segment: video AVC & audio Opus nested box structure verification", () => {
     // 1. Video AVC 1920x1080
     let buf: [1024]u8 = [0; 1024];
     const vcfg = Fmp4InitConfig{
@@ -129,9 +129,9 @@ test("fMP4 Init Segment: video AVC & audio Opus nested box structure verificatio
         return;
     };
     expect_true(alen > 200);
-}
+});
 
-test("fMP4 Media Fragment: moof+mdat mux/demux, B-frame cts_offset & strict trun.data_offset alignment") {
+test("fMP4 Media Fragment: moof+mdat mux/demux, B-frame cts_offset & strict trun.data_offset alignment", () => {
     // 4 frames: I (cts=+6000), P (cts=+3000), B (cts=-3000), P (cts=0)
     const samples: [4]Fmp4SampleMeta = [
         Fmp4SampleMeta{ duration: 3000, size: 5, flags: FMP4_SAMPLE_FLAG_SYNC, cts_offset: 6000 },
@@ -185,9 +185,9 @@ test("fMP4 Media Fragment: moof+mdat mux/demux, B-frame cts_offset & strict trun
     expect_eq(parsed[3].dts, @as(u64, 99000));
     expect_eq(parsed[3].pts, @as(u64, 99000));
     expect_true(bytesEq(frag_buf[parsed[3].data_offset .. parsed[3].data_offset + 2], payload[12..14]));
-}
+});
 
-test("fMP4 64-bit tfdt long live-stream timestamp & 32-frame external-slice roundtrip") {
+test("fMP4 64-bit tfdt long live-stream timestamp & 32-frame external-slice roundtrip", () => {
     const long_dts: u64 = 0x0000_0005_1234_5678; // > 2^32 (long 24/7 live broadcast)
     let samples: [32]Fmp4SampleMeta = [Fmp4SampleMeta{}; 32];
     let payload: [512]u8 = [0; 512];
@@ -224,9 +224,9 @@ test("fMP4 64-bit tfdt long live-stream timestamp & 32-frame external-slice roun
     expect_true(parsed[16].is_keyframe);
     expect_eq(parsed[31].dts, long_dts + @as(u64, 31 * 1800));
     expect_true(bytesEq(frag_buf[parsed[31].data_offset .. parsed[31].data_offset + 16], payload[31 * 16 .. 32 * 16]));
-}
+});
 
-test("Fmp4BoxIter: 64-bit largesize (size==1) & extend-to-EOF (size==0) box decoding") {
+test("Fmp4BoxIter: 64-bit largesize (size==1) & extend-to-EOF (size==0) box decoding", () => {
     // Box 1: largesize (size=1, type="mdat", largesize=20, 4 bytes payload)
     // Box 2: extend-to-EOF (size=0, type="moof", 6 bytes payload)
     const raw: [34]u8 = [
@@ -257,9 +257,9 @@ test("Fmp4BoxIter: 64-bit largesize (size==1) & extend-to-EOF (size==0) box deco
     expect_eq(it.payloadSlice(b2)[5], @as(u8, 6));
 
     expect_true((it.next() catch { expect_true(false); return; }) == null);
-}
+});
 
-test("RFC 3533 Ogg Page: 0B / 300B / 1500B lacing segmentation & single-byte tamper OggChecksumMismatch") {
+test("RFC 3533 Ogg Page: 0B / 300B / 1500B lacing segmentation & single-byte tamper OggChecksumMismatch", () => {
     let page_buf: [2048]u8 = [0; 2048];
 
     // 1. 0-byte payload (1 lacing segment = 0)
@@ -269,7 +269,7 @@ test("RFC 3533 Ogg Page: 0B / 300B / 1500B lacing segmentation & single-byte tam
         return;
     };
     expect_eq(n0, @as(usize, 28));
-    const h0 = parseOggPage(page_buf[0..n0]) catch { expect_true(false); return; };
+    const h0 = parseFmp4OggPage(page_buf[0..n0]) catch { expect_true(false); return; };
     expect_eq(h0.segment_count, @as(u8, 1));
     expect_eq(h0.payload_len, @as(usize, 0));
     expect_eq(h0.serial_no, @as(u32, 0x11223344));
@@ -284,7 +284,7 @@ test("RFC 3533 Ogg Page: 0B / 300B / 1500B lacing segmentation & single-byte tam
         expect_true(false);
         return;
     };
-    const h300 = parseOggPage(page_buf[0..n300]) catch { expect_true(false); return; };
+    const h300 = parseFmp4OggPage(page_buf[0..n300]) catch { expect_true(false); return; };
     expect_eq(h300.segment_count, @as(u8, 2));
     expect_eq(h300.payload_len, @as(usize, 300));
     expect_eq(h300.granule_pos, @as(u64, 960));
@@ -300,7 +300,7 @@ test("RFC 3533 Ogg Page: 0B / 300B / 1500B lacing segmentation & single-byte tam
         expect_true(false);
         return;
     };
-    const h1500 = parseOggPage(page_buf[0..n1500]) catch { expect_true(false); return; };
+    const h1500 = parseFmp4OggPage(page_buf[0..n1500]) catch { expect_true(false); return; };
     expect_eq(h1500.segment_count, @as(u8, 6));
     expect_eq(h1500.payload_len, @as(usize, 1500));
     expect_eq(h1500.flags, OGG_PAGE_FLAG_EOS);
@@ -309,13 +309,13 @@ test("RFC 3533 Ogg Page: 0B / 300B / 1500B lacing segmentation & single-byte tam
     // Single-byte tamper in payload -> OggChecksumMismatch
     page_buf[h1500.payload_offset + 500] ^= 0x01;
     let got_crc_err: bool = false;
-    * = parseOggPage(page_buf[0..n1500]) catch |e| {
+    * = parseFmp4OggPage(page_buf[0..n1500]) catch |e| {
         if (e == Fmp4MuxError.OggChecksumMismatch) got_crc_err = true;
     };
     expect_true(got_crc_err);
-}
+});
 
-test("RFC 7845 OpusHead & OpusTags roundtrip wrapped in Ogg BOS/metadata pages") {
+test("RFC 7845 OpusHead & OpusTags roundtrip wrapped in Ogg BOS/metadata pages", () => {
     const head_in = OpusHeadInfo{
         version: 1,
         channels: 2,
@@ -337,7 +337,7 @@ test("RFC 7845 OpusHead & OpusTags roundtrip wrapped in Ogg BOS/metadata pages")
         expect_true(false);
         return;
     };
-    const phdr = parseOggPage(page_buf[0..plen]) catch { expect_true(false); return; };
+    const phdr = parseFmp4OggPage(page_buf[0..plen]) catch { expect_true(false); return; };
     const head_out = parseOpusHeadInfo(page_buf[phdr.payload_offset .. phdr.payload_offset + phdr.payload_len]) catch {
         expect_true(false);
         return;
@@ -358,9 +358,9 @@ test("RFC 7845 OpusHead & OpusTags roundtrip wrapped in Ogg BOS/metadata pages")
     };
     expect_true(bytesEq(tags_buf[0..8], "OpusTags"));
     expect_eq(tlen, @as(usize, 8 + 4 + 11 + 4 + (4 + 17) + (4 + 17)));
-}
+});
 
-test("fMP4 & Ogg-Opus boundary error guards + cap.media facade parity") {
+test("fMP4 & Ogg-Opus boundary error guards + cap.media facade parity", () => {
     // 1. Truncated box
     const trunc: [5]u8 = [0, 0, 0, 20, 0x6D];
     let it = cap.media.Fmp4BoxIter.init(trunc[0..]);
@@ -405,7 +405,7 @@ test("fMP4 & Ogg-Opus boundary error guards + cap.media facade parity") {
     // 5. InvalidOggMagic & InvalidOpusHead
     const bad_ogg: [32]u8 = [0; 32];
     let got_ogg: bool = false;
-    * = cap.media.parseOggPage(bad_ogg[0..]) catch |e| {
+    * = cap.media.parseFmp4OggPage(bad_ogg[0..]) catch |e| {
         if (e == Fmp4MuxError.InvalidOggMagic) got_ogg = true;
     };
     expect_true(got_ogg);
@@ -420,4 +420,4 @@ test("fMP4 & Ogg-Opus boundary error guards + cap.media facade parity") {
     expect_eq(cap.media.FMP4_BOX_FTYP, FMP4_BOX_FTYP);
     expect_true(bytesEq(cap.media.OGG_CAPTURE_PATTERN, OGG_CAPTURE_PATTERN));
     expect_eq(cap.media.computeOggCrc32("OggS"), computeOggCrc32("OggS"));
-}
+});

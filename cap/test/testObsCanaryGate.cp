@@ -43,7 +43,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("CanaryGate: Welch t-test + relative regression for lower_is_better & higher_is_better") {
+test("CanaryGate: Welch t-test + relative regression for lower_is_better & higher_is_better", () => {
     // 1. P99 latency (lower_is_better): baseline ~40ms, canary ~50ms (+25% > 5% budget, t >> 1.96) -> regressed
     const lat_spec = CanaryMetricSpec.make("p99_latency", CanaryDirection.lower_is_better, 5, 500, 1.96, true, 5);
     const b_lat: [6]f64 = [39.5, 40.0, 40.2, 40.5, 39.8, 40.0];
@@ -68,9 +68,9 @@ test("CanaryGate: Welch t-test + relative regression for lower_is_better & highe
     const r_qps = evaluateMetricSample(qps_spec, b_qps[0..], c_qps_bad[0..]);
     expect_eq(r_qps.status, CanaryMetricStatus.regressed);
     expect_true(r_qps.regression_bps >= 1400 and r_qps.regression_bps <= 1600);
-}
+});
 
-test("CanaryGate: dual-gate false-alarm suppression (high-variance noise & sub-budget micro-shift)") {
+test("CanaryGate: dual-gate false-alarm suppression (high-variance noise & sub-budget micro-shift)", () => {
     const spec = CanaryMetricSpec.make("cpu_pct", CanaryDirection.lower_is_better, 2, 500, 1.96, false, 5);
 
     // Case A: High variance noise where mean is +10% higher (exceeds 5% budget) but t < 1.96 -> passed!
@@ -88,9 +88,9 @@ test("CanaryGate: dual-gate false-alarm suppression (high-variance noise & sub-b
     expect_true(r_small.statistically_significant);
     expect_true(!r_small.exceeds_regression_budget);
     expect_eq(r_small.status, CanaryMetricStatus.passed);
-}
+});
 
-test("CanaryGate: zero-variance 0->nonzero regression, NaN/Inf filtering & insufficient_data") {
+test("CanaryGate: zero-variance 0->nonzero regression, NaN/Inf filtering & insufficient_data", () => {
     const zero: f64 = 0.0;
     const nan_val: f64 = zero / zero;
     const inf_val: f64 = 1.0 / zero;
@@ -109,9 +109,9 @@ test("CanaryGate: zero-variance 0->nonzero regression, NaN/Inf filtering & insuf
     const r_insuff = evaluateMetricSample(err_spec, dirty[0..], z_base[0..]);
     expect_eq(r_insuff.status, CanaryMetricStatus.insufficient_data);
     expect_eq(r_insuff.baseline_count, @as(usize, 3));
-}
+});
 
-test("CanaryGate: weighted multi-KPI scoring (pass_promote, marginal_hold, fail_rollback)") {
+test("CanaryGate: weighted multi-KPI scoring (pass_promote, marginal_hold, fail_rollback)", () => {
     let judge = CanaryGateJudge.init();
     const m0 = judge.addMetric(CanaryMetricSpec.make("m0", CanaryDirection.lower_is_better, 7, 500, 1.96, false, 4)) ?? return;
     const m1 = judge.addMetric(CanaryMetricSpec.make("m1", CanaryDirection.lower_is_better, 2, 500, 1.96, false, 4)) ?? return;
@@ -142,9 +142,9 @@ test("CanaryGate: weighted multi-KPI scoring (pass_promote, marginal_hold, fail_
     const r_fail = judge.evaluateCanary(cfg);
     expect_eq(r_fail.verdict, CanaryVerdict.fail_rollback);
     expect_eq(r_fail.score_bps, @as(u32, 1000));
-}
+});
 
-test("CanaryGate: critical metric veto & insufficient critical metric holdback") {
+test("CanaryGate: critical metric veto & insufficient critical metric holdback", () => {
     let judge = CanaryGateJudge.init();
     const m_big = judge.addMetric(CanaryMetricSpec.make("throughput", CanaryDirection.higher_is_better, 9, 500, 1.96, false, 4)) ?? return;
     const m_crit = judge.addMetric(CanaryMetricSpec.make("5xx_errors", CanaryDirection.lower_is_better, 1, 100, 1.96, true, 4)) ?? return;
@@ -167,9 +167,9 @@ test("CanaryGate: critical metric veto & insufficient critical metric holdback")
     expect_eq(r_veto.critical_failures, @as(usize, 1));
     expect_true(r_veto.has_first_failed);
     expect_true(bytesEq(r_veto.firstFailedNameSlice(), "5xx_errors"));
-}
+});
 
-test("CanaryGate: zero-alloc JSON report, 16-metric cap & cap.obs facade parity") {
+test("CanaryGate: zero-alloc JSON report, 16-metric cap & cap.obs facade parity", () => {
     let judge = cap.obs.CanaryGateJudge.init();
     const ok_b: [4]f64 = [10.0, 10.1, 9.9, 10.0];
     const bad_c: [4]f64 = [20.0, 20.1, 19.9, 20.0];
@@ -182,7 +182,7 @@ test("CanaryGate: zero-alloc JSON report, 16-metric cap & cap.obs facade parity"
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    const n = cap.obs.formatCanaryReportJson(rep, *buf_s) ?? 0;
+    const n = cap.obs.formatCanaryReportJson(rep, buf_s) ?? 0;
     const json = buf[0..n];
     expect_true(containsSubstr(json, "\"verdict\":\"fail_rollback\""));
     expect_true(containsSubstr(json, "\"score_bps\":0"));
@@ -192,7 +192,7 @@ test("CanaryGate: zero-alloc JSON report, 16-metric cap & cap.obs facade parity"
     // Tiny buffer returns null cleanly
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatCanaryReportJson(rep, *tiny_s) == null);
+    expect_true(formatCanaryReportJson(rep, tiny_s) == null);
 
     // Fill up to 16 metrics and verify 17th returns null
     let i: usize = 1;
@@ -205,4 +205,4 @@ test("CanaryGate: zero-alloc JSON report, 16-metric cap & cap.obs facade parity"
         judge.addMetric(CanaryMetricSpec.make("overflow", CanaryDirection.lower_is_better, 1, 500, 1.96, false, 4)) == null,
     );
     expect_true(bytesEq(formatCanaryVerdict(CanaryVerdict.pass_promote), "pass_promote"));
-}
+});

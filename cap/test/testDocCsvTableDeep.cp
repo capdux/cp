@@ -44,7 +44,7 @@ fn absF64(x: f64): f64 {
     return if (x < 0.0) -x else x;
 }
 
-test("CSV dialect sniffer (comma, tab, semicolon, CRLF, UTF-8 BOM) + multiline quoted & comments") {
+test("CSV dialect sniffer (comma, tab, semicolon, CRLF, UTF-8 BOM) + multiline quoted & comments", () => {
     // 1. Semicolon-delimited CRLF with UTF-8 BOM and header
     const semi_csv = "\xEF\xBB\xBFid;name;price\r\n1;Widget;19.99\r\n2;Gadget;29.50\r\n";
     const d1 = sniffCsvDialect(semi_csv, 10);
@@ -80,9 +80,9 @@ test("CSV dialect sniffer (comma, tab, semicolon, CRLF, UTF-8 BOM) + multiline q
     expect_true(!c2.malformed);
     expect_true(bytesEq(cols[0], "2"));
     expect_true(bytesEq(cols[1], "plain"));
-}
+});
 
-test("Monotonic column schema inference & Welford online mean/variance statistics") {
+test("Monotonic column schema inference & Welford online mean/variance statistics", () => {
     const csv = "id,score,active,joined,label,empty_col\n"
         ++ "1,10,true,2026-01-01,alpha,\n"
         ++ "2,20.5,false,2026-02-15,beta,\n"
@@ -115,9 +115,9 @@ test("Monotonic column schema inference & Welford online mean/variance statistic
     expect_eq(profiles[4].max_str_len, 5);
     expect_eq(profiles[5].kind, CsvColumnKind.empty);
     expect_eq(profiles[5].null_count, 4);
-}
+});
 
-test("Multi-predicate AND filter & column projection (`projectAndFilterCsv`)") {
+test("Multi-predicate AND filter & column projection (`projectAndFilterCsv`)", () => {
     const csv = "id,dept,name,salary\n"
         ++ "1,eng,Alice,150\n"
         ++ "2,sales,Bob,120\n"
@@ -137,9 +137,9 @@ test("Multi-predicate AND filter & column projection (`projectAndFilterCsv`)") {
 
     const n = projectAndFilterCsv(csv, CsvTableOptions.csv(), proj_cols[0..], preds[0..], sf[0..], sp[0..], out[0..]) catch unreachable;
     expect_true(bytesEq(out[0..n], "name,salary\nAlice,150\nAlicia,180\n"));
-}
+});
 
-test("Zero-heap group-by aggregation (`aggregateCsvByGroup`: count/sum/min/max/avg)") {
+test("Zero-heap group-by aggregation (`aggregateCsvByGroup`: count/sum/min/max/avg)", () => {
     const csv = "region,amount\n"
         ++ "us,100\n"
         ++ "eu,50\n"
@@ -169,9 +169,9 @@ test("Zero-heap group-by aggregation (`aggregateCsvByGroup`: count/sum/min/max/a
     // Group 2: "ap" -> count=1, sum=75
     expect_true(bytesEq(groups[2].key, "ap"));
     expect_eq(groups[2].sum, 75.0);
-}
+});
 
-test("Stable iterative merge sort (`sortCsvRowsByColumn`: numeric desc & string asc)") {
+test("Stable iterative merge sort (`sortCsvRowsByColumn`: numeric desc & string asc)", () => {
     const csv = "name,score\n"
         ++ "Charlie,80\n"
         ++ "Alice,95\n"
@@ -190,9 +190,9 @@ test("Stable iterative merge sort (`sortCsvRowsByColumn`: numeric desc & string 
     // Lexicographic ascending on name (col 0): Alice, Bob, Charlie, Dana
     const n2 = sortCsvRowsByColumn(csv, CsvTableOptions.csv(), 0, false, false, rows[0..], tmp[0..], sf[0..], out[0..]) catch unreachable;
     expect_true(bytesEq(out[0..n2], "name,score\nAlice,95\nBob,80\nCharlie,80\nDana,100\n"));
-}
+});
 
-test("Bidirectional RFC 4180 CSV <-> RFC 8259 JSONL (NDJSON) roundtrip") {
+test("Bidirectional RFC 4180 CSV <-> RFC 8259 JSONL (NDJSON) roundtrip", () => {
     const csv = "id,name,active,note\n"
         ++ "1,\"Alice, PhD\",true,\"say \"\"hi\"\"\"\n"
         ++ "2,Bob,false,\n";
@@ -215,9 +215,9 @@ test("Bidirectional RFC 4180 CSV <-> RFC 8259 JSONL (NDJSON) roundtrip") {
     let csv_back: [512]u8 = [0; 512];
     const clen = jsonlToCsv(jsonl_buf[0..jlen] as string, cols[0..], ',', sf[0..], unesc[0..], csv_back[0..]) catch unreachable;
     expect_true(bytesEq(csv_back[0..clen], csv));
-}
+});
 
-test("CSV malformed unclosed quote, strict column mismatch, invalid JSONL & cap.doc parity") {
+test("CSV malformed unclosed quote, strict column mismatch, invalid JSONL & cap.doc parity", () => {
     // 1. Unclosed quote -> MalformedQuote in inferCsvSchema
     let profs: [4]CsvColumnProfile = [CsvColumnProfile{}; 4];
     let sf: [4]string = [""; 4];
@@ -247,4 +247,4 @@ test("CSV malformed unclosed quote, strict column mismatch, invalid JSONL & cap.
     const d = cap.doc.sniffCsvDialect("a|b\n1|2\n", 4);
     expect_eq(d.delimiter, '|');
     expect_true(cap.doc.isIsoDateField("2026-11-23"));
-}
+});

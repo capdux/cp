@@ -111,7 +111,7 @@ pub struct CountingBloomFilter {
     }
 
     /// Initializes a default 4096-bucket, 4-hash Counting Bloom Filter.
-    pub fn initDefault(): CountingBloomFilter {
+    pub static fn initDefault(): CountingBloomFilter {
         return CountingBloomFilter{};
     }
 

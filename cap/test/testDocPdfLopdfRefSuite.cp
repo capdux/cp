@@ -6,6 +6,7 @@
 const std = @import("std");
 import { test, expect_eq, expect_true, expect_false } from "cap:test";
 import { deflate } from "cap:pack";
+import { readFile } from "cap:sys";
 import {
     PdfInspector,
     PdfParseError,
@@ -85,7 +86,7 @@ fn buildModernPdf15WithXrefStmAndObjStm(out: []u8): usize {
     appendBytes(objstm_raw[0..], &op, "\n");
     appendBytes(objstm_raw[0..], &op, obj5);
 
-    const objstm_comp = deflate(objstm_raw[0..op]).?;
+    const objstm_comp = deflate(objstm_raw[0..op]);
     const off_obj6: usize = pos;
     appendBytes(out, &pos, "6 0 obj\n<< /Type /ObjStm /N 4 /First ");
     appendUsizeAscii(out, &pos, first_off);
@@ -127,7 +128,7 @@ fn buildModernPdf15WithXrefStmAndObjStm(out: []u8): usize {
         }
     }
 
-    const xref_comp = deflate(pred_rows[0..]).?;
+    const xref_comp = deflate(pred_rows[0..]);
     appendBytes(out, &pos, "7 0 obj\n<< /Type /XRef /Size 8 /W [1 2 1] /Root 1 0 R /Info 5 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 4 >> /Length ");
     appendUsizeAscii(out, &pos, xref_comp.len);
     appendBytes(out, &pos, " >>\nstream\n");
@@ -142,7 +143,7 @@ fn buildModernPdf15WithXrefStmAndObjStm(out: []u8): usize {
 // Part A: PNG Predictor (10..15) & TIFF Predictor 2 Reverse Filtering
 // ============================================================================
 
-test("lopdf_ref_01_png_predictor_all_5_filter_modes_none_sub_up_avg_paeth") {
+test("lopdf_ref_01_png_predictor_all_5_filter_modes_none_sub_up_avg_paeth", () => {
     // 5 rows x 4 columns (bpp=1), exercising all 5 PNG filter types (0, 1, 2, 3, 4)
     const expected: [20]u8 = [
         10, 20, 30, 40,       // Row 0: None (0)
@@ -185,9 +186,9 @@ test("lopdf_ref_01_png_predictor_all_5_filter_modes_none_sub_up_avg_paeth") {
     ) catch unreachable;
     expect_eq(n, 20);
     expect_true(std.mem.eql(u8, out[0..n], expected[0..]));
-}
+});
 
-test("lopdf_ref_02_tiff_predictor_2_multichannel_rgb") {
+test("lopdf_ref_02_tiff_predictor_2_multichannel_rgb", () => {
     // 2 rows x 3 pixels x 3 colors (RGB, bpp=3, row_bytes=9)
     const raw_diff: [18]u8 = [
         10, 20, 30,  5, 10, 15,  5, 5, 5,
@@ -206,9 +207,9 @@ test("lopdf_ref_02_tiff_predictor_2_multichannel_rgb") {
     expect_eq(out[9], 100);
     expect_eq(out[12], 110);
     expect_eq(out[15], 104); // (110 + 250) mod 256 = 104
-}
+});
 
-test("lopdf_ref_03_predictor_malformed_filter_and_truncation_guards") {
+test("lopdf_ref_03_predictor_malformed_filter_and_truncation_guards", () => {
     // Invalid PNG filter byte 9 -> InvalidStream
     const bad_filter: [5]u8 = [9, 1, 2, 3, 4];
     let out: [16]u8 = [0; 16];
@@ -234,13 +235,13 @@ test("lopdf_ref_03_predictor_malformed_filter_and_truncation_guards") {
         if (e == PdfParseError.BufferTooSmall) err3 = true;
     };
     expect_true(err3);
-}
+});
 
 // ============================================================================
 // Part B: PDF 1.5+ Cross-Reference Stream (/Type /XRef) & Object Stream (/Type /ObjStm)
 // ============================================================================
 
-test("lopdf_ref_04_pdf15_xref_stream_png_up_predictor_and_all_entry_types") {
+test("lopdf_ref_04_pdf15_xref_stream_png_up_predictor_and_all_entry_types", () => {
     let pdf_buf: [4096]u8 = [0; 4096];
     const pdf_len = buildModernPdf15WithXrefStmAndObjStm(pdf_buf[0..]);
     const pdf = pdf_buf[0..pdf_len];
@@ -278,9 +279,9 @@ test("lopdf_ref_04_pdf15_xref_stream_png_up_predictor_and_all_entry_types") {
     expect_true(e4.in_use);
     expect_false(e4.is_compressed);
     expect_true(e4.offset > 0);
-}
+});
 
-test("lopdf_ref_05_objstm_transparent_metadata_pages_and_text_extraction") {
+test("lopdf_ref_05_objstm_transparent_metadata_pages_and_text_extraction", () => {
     let pdf_buf: [4096]u8 = [0; 4096];
     const pdf_len = buildModernPdf15WithXrefStmAndObjStm(pdf_buf[0..]);
     const pdf = pdf_buf[0..pdf_len];
@@ -315,9 +316,9 @@ test("lopdf_ref_05_objstm_transparent_metadata_pages_and_text_extraction") {
     let text: [256]u8 = [0; 256];
     const tlen = extractPageText(pdf, xref, pages[0], scratch[0..], text[0..]) catch unreachable;
     expect_true(std.mem.eql(u8, text[0..tlen], "Hello PDF 1.5 ObjStm!"));
-}
+});
 
-test("lopdf_ref_06_xref_stream_w0_zero_default_type1_and_multi_index") {
+test("lopdf_ref_06_xref_stream_w0_zero_default_type1_and_multi_index", () => {
     // /W [0 2 1] omits field 0 (type defaults to 1 per ISO 32000-1 §7.5.8.2)
     // /Index [1 1 5 1] defines two disjoint subsections
     let out: [2048]u8 = [0; 2048];
@@ -346,9 +347,9 @@ test("lopdf_ref_06_xref_stream_w0_zero_default_type1_and_multi_index") {
     expect_true(xref.findEntry(1).?.in_use);
     expect_eq(xref.findEntry(5).?.offset, off5);
     expect_true(xref.findEntry(2) == null);
-}
+});
 
-test("lopdf_ref_07_hybrid_xref_trailer_with_xrefstm") {
+test("lopdf_ref_07_hybrid_xref_trailer_with_xrefstm", () => {
     // Traditional xref + trailer with /XRefStm pointing to compressed object entries
     let out: [2048]u8 = [0; 2048];
     let pos: usize = 0;
@@ -382,9 +383,9 @@ test("lopdf_ref_07_hybrid_xref_trailer_with_xrefstm") {
     const e2 = xref.findEntry(2).?;
     expect_true(e2.is_compressed);
     expect_eq(e2.obj_stm_num, 9);
-}
+});
 
-test("lopdf_ref_08_xref_stream_prev_incremental_chain_newest_wins") {
+test("lopdf_ref_08_xref_stream_prev_incremental_chain_newest_wins", () => {
     let out: [2048]u8 = [0; 2048];
     let pos: usize = 0;
     appendBytes(out[0..], &pos, "%PDF-1.5\n");
@@ -420,19 +421,17 @@ test("lopdf_ref_08_xref_stream_prev_incremental_chain_newest_wins") {
     let arena: [128]u8 = [0; 128];
     const meta = extractPdfMetadata(out[0..pos], xref, arena[0..]) catch unreachable;
     expect_true(std.mem.eql(u8, meta.title.slice(arena[0..]), "Updated"));
-}
+});
 
 // ============================================================================
 // Part C: Real lopdf/assets/ PDF Samples
 // ============================================================================
 
 fn readPdfAsset(alloc: std.mem.Allocator, path: []const u8): ([]u8)? {
-    const f = std.fs.openFileAbsolute(path, .{}) catch return null;
-    defer f.close();
-    return f.readToEndAlloc(alloc, 2 * 1024 * 1024) catch return null;
+    return readFile(alloc, path) catch return null;
 }
 
-test("lopdf_ref_09_real_asset_example_pdf") {
+test("lopdf_ref_09_real_asset_example_pdf", () => {
     const alloc = std.heap.page_allocator;
     const pdf = readPdfAsset(alloc, "/data/dev/cp/_ref/lopdf/assets/example.pdf") ?? return;
     defer alloc.free(pdf);
@@ -451,9 +450,9 @@ test("lopdf_ref_09_real_asset_example_pdf") {
     let text: [1024]u8 = [0; 1024];
     const tlen = extractPageText(pdf, xref, pages[0], scratch[0..], text[0..]) catch unreachable;
     expect_true(tlen > 0);
-}
+});
 
-test("lopdf_ref_10_real_asset_incremental_pdf") {
+test("lopdf_ref_10_real_asset_incremental_pdf", () => {
     const alloc = std.heap.page_allocator;
     const pdf = readPdfAsset(alloc, "/data/dev/cp/_ref/lopdf/assets/Incremental.pdf") ?? return;
     defer alloc.free(pdf);
@@ -463,9 +462,9 @@ test("lopdf_ref_10_real_asset_incremental_pdf") {
     const xref = PdfXrefTable.parse(pdf, entries[0..]) catch unreachable;
     expect_true(xref.trailer.has_root);
     expect_true(xref.trailer.xref_sections_parsed >= 2);
-}
+});
 
-test("lopdf_ref_11_real_asset_unicode_pdf") {
+test("lopdf_ref_11_real_asset_unicode_pdf", () => {
     const alloc = std.heap.page_allocator;
     const pdf = readPdfAsset(alloc, "/data/dev/cp/_ref/lopdf/assets/unicode.pdf") ?? return;
     defer alloc.free(pdf);
@@ -479,13 +478,13 @@ test("lopdf_ref_11_real_asset_unicode_pdf") {
     let pages: [16]PdfPageInfo = [PdfPageInfo{}; 16];
     const n_pages = collectPdfPages(pdf, xref, stack[0..], pages[0..]) catch unreachable;
     expect_true(n_pages >= 1);
-}
+});
 
 // ============================================================================
 // Part D: Malformed XRef Stream Amplification Guard & 1,000-Iter Fuzzing
 // ============================================================================
 
-test("lopdf_ref_12_malformed_xref_stream_zero_width_and_amplification_guard") {
+test("lopdf_ref_12_malformed_xref_stream_zero_width_and_amplification_guard", () => {
     // /W [0 0 0] must be rejected immediately (anti-infinite-loop guard per lopdf)
     const bad_w0 =
         "%PDF-1.5\n1 0 obj\n<< /Type /XRef /Size 100 /W [0 0 0] /Length 4 >>\nstream\n0000\nendstream\nendobj\nstartxref\n9\n%%EOF\n";
@@ -500,9 +499,9 @@ test("lopdf_ref_12_malformed_xref_stream_zero_width_and_amplification_guard") {
     let amp_rejected = false;
     * = PdfXrefTable.parse(bad_amp, entries[0..]) catch { amp_rejected = true; };
     expect_true(amp_rejected);
-}
+});
 
-test("lopdf_ref_13_1000_iter_malformed_xref_stream_predictor_objstm_fuzz") {
+test("lopdf_ref_13_1000_iter_malformed_xref_stream_predictor_objstm_fuzz", () => {
     let base_pdf: [4096]u8 = [0; 4096];
     const base_len = buildModernPdf15WithXrefStmAndObjStm(base_pdf[0..]);
 
@@ -561,4 +560,4 @@ test("lopdf_ref_13_1000_iter_malformed_xref_stream_predictor_objstm_fuzz") {
         * = locateObjectBodyFromObjStm(pdf_slice, xr, 6, 1, obj_out[0..]) catch {};
     }
     expect_eq(iter, 1000);
-}
+});

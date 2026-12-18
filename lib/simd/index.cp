@@ -443,7 +443,7 @@ pub struct Simd {
             zig {
                 const chunk: SimdVec16u8 = input[i..][0..16].*;
                 const is_upper = (chunk >= v_A) & (chunk <= v_Z);
-                const lowered: SimdVec16u8 = @select(u8, is_upper, chunk + v_diff, chunk);
+                const lowered: SimdVec16u8 = @select(u8, is_upper, chunk +% v_diff, chunk);
                 out[i..][0..16].* = lowered;
             }
             i += 16;
@@ -469,7 +469,7 @@ pub struct Simd {
             zig {
                 const chunk: SimdVec16u8 = input[i..][0..16].*;
                 const is_lower = (chunk >= v_a) & (chunk <= v_z);
-                const uppered: SimdVec16u8 = @select(u8, is_lower, chunk - v_diff, chunk);
+                const uppered: SimdVec16u8 = @select(u8, is_lower, chunk -% v_diff, chunk);
                 out[i..][0..16].* = uppered;
             }
             i += 16;

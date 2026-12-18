@@ -1,4 +1,4 @@
-import { describe, test, expect_eq } from "cap:test";
+import { test, expect_eq } from "cap:test";
 
 struct PtrHolder {
     p: [*]u8!,
@@ -31,8 +31,7 @@ fn getManyPtr(p: [*]u8!): [*]u8! {
     return p;
 }
 
-describe("Hotfix: as *T on pointer fields must not take address-of pointer variable", () => {
-    test("struct [*]u8 / [*]const u8 / *anyopaque / ([*]u8)? field casts read and write target memory", () => {
+test("Hotfix as*T: struct [*]u8 / [*]const u8 / *anyopaque / ([*]u8)? field casts read and write target memory", () => {
         let val: u64 = 0x1122334455667788;
         let many_mut: [*]u8! = unsafe { (*val as *u64!) as [*]u8! };
         let many_const: [*]const u8! = unsafe { (&val as *const u64!) as [*]const u8! };
@@ -103,4 +102,3 @@ describe("Hotfix: as *T on pointer fields must not take address-of pointer varia
         expect_eq(unsafe { arr_ptr[0] }, 10);
         expect_eq(unsafe { arr_ptr[3] }, 40);
     });
-});

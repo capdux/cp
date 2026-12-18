@@ -45,7 +45,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("PPTX EMU/pt conversion & 16:9 presentation.xml build -> parse roundtrip") {
+test("PPTX EMU/pt conversion & 16:9 presentation.xml build -> parse roundtrip", () => {
     expect_eq(EMU_PER_PT, 12700);
     expect_eq(emuToPt(PPTX_SLIDE_16_9_CX), 960.0);
     expect_eq(emuToPt(PPTX_SLIDE_16_9_CY), 540.0);
@@ -71,9 +71,9 @@ test("PPTX EMU/pt conversion & 16:9 presentation.xml build -> parse roundtrip") 
     expect_eq(info.slide_count, 3);
     expect_eq(slides_out[0].id, 256);
     expect_true(bytesEq(slides_out[2].r_id, "rId3"));
-}
+});
 
-test("PPTX rich slide parsing: placeholders, EMU geometry, bullets, color, font-size & entities") {
+test("PPTX rich slide parsing: placeholders, EMU geometry, bullets, color, font-size & entities", () => {
     const slide_xml = "<p:sld><p:cSld><p:spTree>"
         ++ "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:nvPr><p:ph type=\"ctrTitle\"/></p:nvPr></p:nvSpPr>"
         ++ "<p:spPr><a:xfrm><a:off x=\"457200\" y=\"274638\"/><a:ext cx=\"8229600\" cy=\"1143000\"/></a:xfrm></p:spPr>"
@@ -107,9 +107,9 @@ test("PPTX rich slide parsing: placeholders, EMU geometry, bullets, color, font-
     expect_eq(paras[1].level, 1);
     expect_true(runs[1].italic);
     expect_true(bytesEq(runs[1].text, "Sub-item"));
-}
+});
 
-test("PPTX native DrawingML `<a:tbl>` table parsing") {
+test("PPTX native DrawingML `<a:tbl>` table parsing", () => {
     const tbl_slide = "<p:sld><p:cSld><p:spTree><p:graphicFrame><a:graphic><a:graphicData><a:tbl>"
         ++ "<a:tr><a:tc><a:txBody><a:p><a:r><a:t>Metric</a:t></a:r></a:p></a:txBody></a:tc>"
         ++ "<a:tc><a:txBody><a:p><a:r><a:t>Value</a:t></a:r></a:p></a:txBody></a:tc></a:tr>"
@@ -131,17 +131,17 @@ test("PPTX native DrawingML `<a:tbl>` table parsing") {
     expect_eq(parsed.cell_count, 4);
     expect_true(bytesEq(cells[0].text, "Metric"));
     expect_true(bytesEq(cells[3].text, "1.2ms"));
-}
+});
 
-test("PPTX speaker notes (`notesSlideN.xml`) build -> parse roundtrip") {
+test("PPTX speaker notes (`notesSlideN.xml`) build -> parse roundtrip", () => {
     let notes_xml: [1024]u8 = [0; 1024];
     const nlen = buildPptxNotesXml("Explain Q4 & highlight <latency> wins.", notes_xml[0..]) catch unreachable;
     let out_text: [256]u8 = [0; 256];
     const tlen = parsePptxNotesXml(notes_xml[0..nlen], out_text[0..]) catch unreachable;
     expect_true(bytesEq(out_text[0..tlen], "Explain Q4 & highlight <latency> wins."));
-}
+});
 
-test("PPTX slide builder -> parser -> Markdown outline & CJK/English/Notes stats closed loop") {
+test("PPTX slide builder -> parser -> Markdown outline & CJK/English/Notes stats closed loop", () => {
     const runs_in: [3]PptxTextRun = [
         PptxTextRun{ text: "CP 架构", bold: true, font_size_centipt: 3600 },
         PptxTextRun{ text: "Zero-heap", bold: true },
@@ -198,9 +198,9 @@ test("PPTX slide builder -> parser -> Markdown outline & CJK/English/Notes stats
     ) catch unreachable;
     const exp_md = "## Slide 1: CP 架构\n- **Zero-heap**\n  - *Fast*\n| A | B |\n| --- | --- |\n| 1 | 2 |\n> Notes: Demo note here\n";
     expect_true(bytesEq(md_out[0..md_len], exp_md));
-}
+});
 
-test("PPTX computePptxSlideStats counts shapes, tables, English words, CJK chars & notes") {
+test("PPTX computePptxSlideStats counts shapes, tables, English words, CJK chars & notes", () => {
     const slide_xml = "<p:sld><p:cSld><p:spTree>"
         ++ "<p:sp><p:txBody><a:p><a:r><a:t>Hello 世界 CP</a:t></a:r></a:p></p:txBody></p:sp>"
         ++ "<p:graphicFrame><a:graphic><a:graphicData><a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>Cell</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
@@ -215,9 +215,9 @@ test("PPTX computePptxSlideStats counts shapes, tables, English words, CJK chars
     expect_eq(stats.english_word_count, 3); // Hello, CP, Cell
     expect_eq(stats.cjk_char_count, 2);     // 世, 界
     expect_eq(stats.notes_word_count, 3);   // Three, speaker, words
-}
+});
 
-test("PPTX malformed XML guards & cap.doc namespace parity") {
+test("PPTX malformed XML guards & cap.doc namespace parity", () => {
     let slides: [2]PptxSlideRef = [PptxSlideRef{ id: 0, r_id: "" }; 2];
     let got_bad_pres: bool = false;
     * = parsePptxPresentationXml("not xml", slides[0..]) catch |e| {
@@ -234,4 +234,4 @@ test("PPTX malformed XML guards & cap.doc namespace parity") {
 
     expect_eq(cap.doc.EMU_PER_PT, 12700);
     expect_eq(cap.doc.emuToPt(127000), 10.0);
-}
+});

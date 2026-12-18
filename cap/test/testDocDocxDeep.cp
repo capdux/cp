@@ -42,7 +42,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("DOCX relationships (`document.xml.rels`) build -> parse roundtrip & Target lookup") {
+test("DOCX relationships (`document.xml.rels`) build -> parse roundtrip & Target lookup", () => {
     const rels_in: [2]DocxRel = [
         DocxRel{ id: "rId1", rel_type: DOCX_HYPERLINK_REL_TYPE, target: "https://cp-lang.org", is_external: true },
         DocxRel{ id: "rId2", rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header", target: "header1.xml", is_external: false },
@@ -57,9 +57,9 @@ test("DOCX relationships (`document.xml.rels`) build -> parse roundtrip & Target
     expect_true(!rels_out[1].is_external);
     expect_true(bytesEq(lookupDocxRelTarget(rels_out[0..cnt], "rId1") orelse "", "https://cp-lang.org"));
     expect_true(bytesEq(lookupDocxRelTarget(rels_out[0..cnt], "rId2") orelse "", "header1.xml"));
-}
+});
 
-test("DOCX rich document parsing: Heading, list, alignment, styled runs, entities & hyperlinks") {
+test("DOCX rich document parsing: Heading, list, alignment, styled runs, entities & hyperlinks", () => {
     const rels: [1]DocxRel = [
         DocxRel{ id: "rId5", rel_type: DOCX_HYPERLINK_REL_TYPE, target: "https://example.com/docs", is_external: true },
     ];
@@ -95,9 +95,9 @@ test("DOCX rich document parsing: Heading, list, alignment, styled runs, entitie
     expect_true(bytesEq(runs[1].text, "Read\tmore"));
     expect_true(bytesEq(runs[2].text, "Docs"));
     expect_true(bytesEq(runs[2].link_url, "https://example.com/docs"));
-}
+});
 
-test("DOCX structured table parsing with multi-row cells, header bold & gridSpan") {
+test("DOCX structured table parsing with multi-row cells, header bold & gridSpan", () => {
     const tbl_xml = "<w:document><w:body><w:tbl>"
         ++ "<w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Merged Header</w:t></w:r></w:p></w:tc></w:tr>"
         ++ "<w:tr><w:tc><w:p><w:r><w:t>Left</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right</w:t></w:r></w:p></w:tc></w:tr>"
@@ -122,9 +122,9 @@ test("DOCX structured table parsing with multi-row cells, header bold & gridSpan
     expect_eq(cells[1].row_index, 1);
     expect_eq(cells[1].col_index, 0);
     expect_true(bytesEq(cells[2].text, "Right"));
-}
+});
 
-test("DOCX review comments (`word/comments.xml`) parsing") {
+test("DOCX review comments (`word/comments.xml`) parsing", () => {
     const cm_xml = "<w:comments>"
         ++ "<w:comment w:id=\"1\" w:author=\"Alice\" w:date=\"2026-11-23T10:00:00Z\">"
         ++ "<w:p><w:r><w:t>Check &lt;section 2&gt;</w:t></w:r></w:p></w:comment>"
@@ -138,9 +138,9 @@ test("DOCX review comments (`word/comments.xml`) parsing") {
     expect_true(bytesEq(comments[0].author, "Alice"));
     expect_true(bytesEq(comments[0].date, "2026-11-23T10:00:00Z"));
     expect_true(bytesEq(comments[0].text, "Check <section 2>"));
-}
+});
 
-test("DOCX builder -> parser full bidirectional roundtrip (headings, links, styled runs & tables)") {
+test("DOCX builder -> parser full bidirectional roundtrip (headings, links, styled runs & tables)", () => {
     const runs_in: [3]DocxRun = [
         DocxRun{ text: "Report Title", bold: true, font_size_half_pt: 36 },
         DocxRun{ text: "Visit ", italic: false },
@@ -191,9 +191,9 @@ test("DOCX builder -> parser full bidirectional roundtrip (headings, links, styl
     ) catch unreachable;
     const expected_md = "# **Report Title**\n\n- Visit [CP Docs](https://cp-lang.org/doc)\n\n| Key | Val |\n| --- | --- |\n| A | 100 |\n";
     expect_true(bytesEq(md_out[0..md_len], expected_md));
-}
+});
 
-test("Markdown -> DOCX XML conversion & English + CJK word/char statistics") {
+test("Markdown -> DOCX XML conversion & English + CJK word/char statistics", () => {
     const md = "# Hello 世界\n- **Bold** item with [link](https://cp-lang.org)\n";
     let rels: [4]DocxRel = [DocxRel{}; 4];
     let rcnt: usize = 0;
@@ -209,9 +209,9 @@ test("Markdown -> DOCX XML conversion & English + CJK word/char statistics") {
     expect_eq(ws.table_count, 0);
     expect_eq(ws.english_word_count, 5); // Hello, Bold, item, with, link
     expect_eq(ws.cjk_char_count, 2);     // 世, 界
-}
+});
 
-test("DOCX malformed XML guards & cap.doc namespace parity") {
+test("DOCX malformed XML guards & cap.doc namespace parity", () => {
     let rels: [2]DocxRel = [DocxRel{}; 2];
     let got_bad_rels: bool = false;
     * = parseDocxRelsXml("not xml", rels[0..]) catch |e| {
@@ -228,4 +228,4 @@ test("DOCX malformed XML guards & cap.doc namespace parity") {
     expect_true(got_bad_cm);
 
     expect_true(bytesEq(cap.doc.DOCX_HYPERLINK_REL_TYPE, DOCX_HYPERLINK_REL_TYPE));
-}
+});

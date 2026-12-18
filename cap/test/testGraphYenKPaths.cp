@@ -44,7 +44,7 @@ test("yenKPaths: classic 6-node benchmark graph produces exact top-6 paths & lex
 
     let out: [6]YenPath = [YenPath{}; 6];
     let out_s: []YenPath = out[0..];
-    const n = g.findKShortestPaths(0, 5, 6, *out_s) ?? 0;
+    const n = g.findKShortestPaths(0, 5, 6, out_s) ?? 0;
     expect_eq(n, 6 as usize);
 
     // 1st: [0, 2, 3, 5], cost 5
@@ -101,7 +101,7 @@ test("yenKPaths: cyclic graph with back-edges only emits strictly loopless simpl
     //   [0, 1, 3, 4] (cost 5)
     //   [0, 1, 2, 3, 4] (cost 5)
     //   [0, 1, 2, 4] (cost 7)
-    const n = g.findKShortestPaths(0, 4, 10, *out_s) ?? 0;
+    const n = g.findKShortestPaths(0, 4, 10, out_s) ?? 0;
     expect_eq(n, 3 as usize);
     expect_eq(out[0].total_cost, 5 as u64);
     expect_eq(out[1].total_cost, 5 as u64);
@@ -132,7 +132,7 @@ test("yenKPaths: equal-cost diamond paths are deterministically ordered lexicogr
 
     let out: [3]YenPath = [YenPath{}; 3];
     let out_s: []YenPath = out[0..];
-    const n = g.findKShortestPaths(0, 4, 3, *out_s) ?? 0;
+    const n = g.findKShortestPaths(0, 4, 3, out_s) ?? 0;
     expect_eq(n, 3 as usize);
 
     const e0: [3]u8 = [0, 1, 4];
@@ -153,7 +153,7 @@ test("yenKPaths: handles zero-weight edges and returns actual count when fewer t
 
     let out: [5]YenPath = [YenPath{}; 5];
     let out_s: []YenPath = out[0..];
-    const n = g.findKShortestPaths(0, 2, 5, *out_s) ?? 0;
+    const n = g.findKShortestPaths(0, 2, 5, out_s) ?? 0;
     expect_eq(n, 1 as usize);
     expect_eq(out[0].total_cost, 0 as u64);
     expect_eq(out[0].len, 3 as usize);
@@ -171,18 +171,18 @@ test("yenKPaths: src==dst returns single 0-cost path; k==0 and unreachable retur
     let out_s: []YenPath = out[0..];
 
     // src == dst
-    const n_same = g.findKShortestPaths(2, 2, 3, *out_s) ?? 99;
+    const n_same = g.findKShortestPaths(2, 2, 3, out_s) ?? 99;
     expect_eq(n_same, 1 as usize);
     expect_eq(out[0].len, 1 as usize);
     expect_eq(out[0].nodes[0], 2 as u8);
     expect_eq(out[0].total_cost, 0 as u64);
 
     // k == 0
-    const n_zero = g.findKShortestPaths(0, 1, 0, *out_s) ?? 99;
+    const n_zero = g.findKShortestPaths(0, 1, 0, out_s) ?? 99;
     expect_eq(n_zero, 0 as usize);
 
     // Unreachable
-    const n_unreach = g.findKShortestPaths(0, 3, 3, *out_s) ?? 99;
+    const n_unreach = g.findKShortestPaths(0, 3, 3, out_s) ?? 99;
     expect_eq(n_unreach, 0 as usize);
     expect_eq(g.shortestPath(0, 3) == null, true);
 });
@@ -205,8 +205,8 @@ test("yenKPaths: rejects invalid node counts, negative weights, self-loops, OOB,
     // Undersized out_paths buffer (k=4, len=2) -> null
     let small_out: [2]YenPath = [YenPath{}; 2];
     let small_s: []YenPath = small_out[0..];
-    expect_eq(g.findKShortestPaths(0, 1, 4, *small_s) == null, true);
-    expect_eq(g.findKShortestPaths(0, 32, 2, *small_s) == null, true);
+    expect_eq(g.findKShortestPaths(0, 1, 4, small_s) == null, true);
+    expect_eq(g.findKShortestPaths(0, 32, 2, small_s) == null, true);
 
     // Fill all 256 edges
     let added: usize = 0;
@@ -247,7 +247,7 @@ test("yenKPaths: 16-node layered mesh top-10 paths monotonicity & cap.graph faca
 
     let out: [10]YenPath = [YenPath{}; 10];
     let out_s: []YenPath = out[0..];
-    const n = g.findKShortestPaths(0, 15, 10, *out_s) ?? 0;
+    const n = g.findKShortestPaths(0, 15, 10, out_s) ?? 0;
     expect_eq(n, 10 as usize);
 
     // Verify strict monotonic non-decreasing cost, uniqueness, and looplessness

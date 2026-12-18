@@ -26,6 +26,7 @@ import {
     decodeCellRef,
     XlsxRangeRef,
     parseCellRange,
+    XlsxDateTime,
     excelSerialToYmd,
     ymdToExcelSerial,
     parseWorkbookSheetsXml,
@@ -50,7 +51,7 @@ fn assertEscapeDecodes(input: []const u8, expected: []const u8) {
     }
 }
 
-test("calamine_ref_01_cell_error_enum_parse_and_format_all_8") {
+test("calamine_ref_01_cell_error_enum_parse_and_format_all_8", () => {
     expect_eq(parseXlsxCellError("#DIV/0!"), XlsxCellErrorKind.div0);
     expect_eq(parseXlsxCellError("#N/A"), XlsxCellErrorKind.na);
     expect_eq(parseXlsxCellError("#NAME?"), XlsxCellErrorKind.name);
@@ -71,9 +72,9 @@ test("calamine_ref_01_cell_error_enum_parse_and_format_all_8") {
     expect_true(std.mem.eql(u8, formatXlsxCellError(XlsxCellErrorKind.value), "#VALUE!"));
     expect_true(std.mem.eql(u8, formatXlsxCellError(XlsxCellErrorKind.getting_data), "#GETTING_DATA"));
     expect_true(std.mem.eql(u8, formatXlsxCellError(XlsxCellErrorKind.none), ""));
-}
+});
 
-test("calamine_ref_02_worksheet_error_cells_and_roundtrip") {
+test("calamine_ref_02_worksheet_error_cells_and_roundtrip", () => {
     const xml =
         "<worksheet><sheetData><row r=\"1\">" ++
         "<c r=\"A1\" t=\"e\"><v>#DIV/0!</v></c>" ++
@@ -108,9 +109,9 @@ test("calamine_ref_02_worksheet_error_cells_and_roundtrip") {
     expect_eq(n2, 8);
     expect_eq(cells2[0].error_kind, XlsxCellErrorKind.div0);
     expect_eq(cells2[7].error_kind, XlsxCellErrorKind.getting_data);
-}
+});
 
-test("calamine_ref_03_omitted_cell_r_auto_col_increment") {
+test("calamine_ref_03_omitted_cell_r_auto_col_increment", () => {
     // LibreOffice / Google Sheets frequently omit r="..." on <c>
     const xml =
         "<worksheet><sheetData><row r=\"1\">" ++
@@ -136,9 +137,9 @@ test("calamine_ref_03_omitted_cell_r_auto_col_increment") {
     expect_true(std.mem.eql(u8, c2.raw_value, "30"));
 
     expect_true(it.next() == null);
-}
+});
 
-test("calamine_ref_04_omitted_row_r_and_mixed_explicit_r") {
+test("calamine_ref_04_omitted_row_r_and_mixed_explicit_r", () => {
     const xml =
         "<worksheet><sheetData>" ++
         "<row><c><v>1</v></c><c><v>2</v></c></row>" ++
@@ -173,9 +174,9 @@ test("calamine_ref_04_omitted_row_r_and_mixed_explicit_r") {
     expect_eq(c5.ref.col, 0);
 
     expect_true(it.next() == null);
-}
+});
 
-test("calamine_ref_05_merged_cells_parse_and_master_lookup") {
+test("calamine_ref_05_merged_cells_parse_and_master_lookup", () => {
     const xml =
         "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>" ++
         "<mergeCells count=\"3\">" ++
@@ -209,9 +210,9 @@ test("calamine_ref_05_merged_cells_parse_and_master_lookup") {
 
     // Outside cell D1 -> null
     expect_true(findMergedCellMaster(ranges[0..n], XlsxCellRef{ col: 3, row: 0 }) == null);
-}
+});
 
-test("calamine_ref_06_merged_cells_empty_and_overflow_guard") {
+test("calamine_ref_06_merged_cells_empty_and_overflow_guard", () => {
     const empty_xml = "<worksheet><sheetData/><mergeCells count=\"0\"/></worksheet>";
     let ranges: [2]XlsxRangeRef = [XlsxRangeRef{}; 2];
     const n0 = parseMergedCellsXml(empty_xml, ranges[0..]) catch 99;
@@ -226,9 +227,9 @@ test("calamine_ref_06_merged_cells_empty_and_overflow_guard") {
         overflowed = true;
     };
     expect_true(overflowed);
-}
+});
 
-test("calamine_ref_07_shared_formulas_and_cached_values") {
+test("calamine_ref_07_shared_formulas_and_cached_values", () => {
     const xml =
         "<worksheet><sheetData>" ++
         "<row r=\"1\"><c r=\"C1\"><f t=\"shared\" ref=\"C1:C3\" si=\"0\">A1+B1</f><v>15</v></c></row>" ++
@@ -254,9 +255,9 @@ test("calamine_ref_07_shared_formulas_and_cached_values") {
     expect_true(c3.is_shared_formula);
     expect_eq(c3.shared_formula_idx, 0);
     expect_eq(c3.asF64().?, 55.0);
-}
+});
 
-test("calamine_ref_08_inline_str_rich_text_and_redundant_v_ignored") {
+test("calamine_ref_08_inline_str_rich_text_and_redundant_v_ignored", () => {
     const xml =
         "<worksheet><sheetData><row r=\"1\">" ++
         "<c r=\"A1\" t=\"inlineStr\"><is><r><t xml:space=\"preserve\">Hello </t></r><r><rPr><b/></rPr><t>World &amp; Co</t></r></is><v>IGNORED</v></c>" ++
@@ -275,9 +276,9 @@ test("calamine_ref_08_inline_str_rich_text_and_redundant_v_ignored") {
     let out2: [128]u8 = [0; 128];
     const n2 = extractInlineString(c2.inline_xml, out2[0..]).?;
     expect_true(std.mem.eql(u8, out2[0..n2], "  spaced  "));
-}
+});
 
-test("calamine_ref_09_iso_date_cell_type_and_roundtrip") {
+test("calamine_ref_09_iso_date_cell_type_and_roundtrip", () => {
     const xml =
         "<worksheet><sheetData><row r=\"1\">" ++
         "<c r=\"A1\" t=\"d\"><v>2024-06-15T12:30:00Z</v></c>" ++
@@ -298,9 +299,9 @@ test("calamine_ref_09_iso_date_cell_type_and_roundtrip") {
     expect_eq(n2, 1);
     expect_eq(cells2[0].cell_type, XlsxCellType.iso_date);
     expect_true(std.mem.eql(u8, cells2[0].text, "2024-06-15T12:30:00Z"));
-}
+});
 
-test("calamine_ref_10_excel_escapes_basic_and_control_chars") {
+test("calamine_ref_10_excel_escapes_basic_and_control_chars", () => {
     assertEscapeDecodes("_x000D_", "\r");
     assertEscapeDecodes("_x000A_", "\n");
     assertEscapeDecodes("_x000a_", "\n");
@@ -310,9 +311,9 @@ test("calamine_ref_10_excel_escapes_basic_and_control_chars") {
     assertEscapeDecodes("Control_x001F_Char", "Control\x1FChar");
     assertEscapeDecodes("Hello_x000D_World_x000D__x000D_", "Hello\rWorld\r\r");
     assertEscapeDecodes("Multiple_x000D__x000D__x000D_Chars", "Multiple\r\r\rChars");
-}
+});
 
-test("calamine_ref_11_excel_escapes_double_escape_x005F_guard") {
+test("calamine_ref_11_excel_escapes_double_escape_x005F_guard", () => {
     // _x005F_ escapes a literal '_' so the following xHHHH_ is NOT decoded again
     assertEscapeDecodes("_x005F_x0000_", "_x0000_");
     assertEscapeDecodes("_x005F_x000a_", "_x000a_");
@@ -322,9 +323,9 @@ test("calamine_ref_11_excel_escapes_double_escape_x005F_guard") {
     assertEscapeDecodes("__x005F_x0000__", "__x0000__");
     assertEscapeDecodes("test_x005F_x0000_end", "test_x0000_end");
     assertEscapeDecodes("_x005F_x2764_", "_x2764_");
-}
+});
 
-test("calamine_ref_12_excel_escapes_malformed_and_passthrough") {
+test("calamine_ref_12_excel_escapes_malformed_and_passthrough", () => {
     assertEscapeDecodes("_", "_");
     assertEscapeDecodes("_x", "_x");
     assertEscapeDecodes("_x0", "_x0");
@@ -339,9 +340,9 @@ test("calamine_ref_12_excel_escapes_malformed_and_passthrough") {
     assertEscapeDecodes("Just_a_normal_string", "Just_a_normal_string");
     assertEscapeDecodes("/path/to/kernel32_x64d8.pyd", "/path/to/kernel32_x64d8.pyd");
     assertEscapeDecodes("test_xGGGG_end", "test_xGGGG_end");
-}
+});
 
-test("calamine_ref_13_excel_escapes_unicode_bmp_and_surrogate_pairs") {
+test("calamine_ref_13_excel_escapes_unicode_bmp_and_surrogate_pairs", () => {
     // BMP characters above U+00FF
     assertEscapeDecodes("_x00E9_", "\xC3\xA9");          // U+00E9 'é'
     assertEscapeDecodes("_x2764_", "\xE2\x9D\xA4");      // U+2764 '❤'
@@ -350,9 +351,9 @@ test("calamine_ref_13_excel_escapes_unicode_bmp_and_surrogate_pairs") {
     assertEscapeDecodes("_xD83D__xDCF7_", "\xF0\x9F\x93\xB7");   // U+1F4F7 camera
     assertEscapeDecodes("_xd83d__xdcf7_", "\xF0\x9F\x93\xB7");   // lowercase hex
     assertEscapeDecodes("a_xD83D__xDE00_b", "a\xF0\x9F\x98\x80b"); // U+1F600 grinning face
-}
+});
 
-test("calamine_ref_14_excel_escapes_unpaired_surrogates_to_fffd") {
+test("calamine_ref_14_excel_escapes_unpaired_surrogates_to_fffd", () => {
     // Unpaired high or low surrogates must yield U+FFFD (\xEF\xBF\xBD)
     assertEscapeDecodes("_xD83D_", "\xEF\xBF\xBD");
     assertEscapeDecodes("_xDCF7_", "\xEF\xBF\xBD");
@@ -361,16 +362,16 @@ test("calamine_ref_14_excel_escapes_unpaired_surrogates_to_fffd") {
     assertEscapeDecodes("_xD83D_x", "\xEF\xBF\xBDx");
     assertEscapeDecodes("_xD83D__x0041_", "\xEF\xBF\xBDA");
     assertEscapeDecodes("_x005F_xD83D__xDCF7_", "_xD83D_\xEF\xBF\xBD");
-}
+});
 
-test("calamine_ref_15_shared_string_combines_xml_entities_and_excel_escapes") {
+test("calamine_ref_15_shared_string_combines_xml_entities_and_excel_escapes", () => {
     const si_xml = "<t xml:space=\"preserve\"> Line1 &amp; _x000D__x000A_Line2 _x005F_x000D_ </t>";
     let out: [128]u8 = [0; 128];
     const n = extractSharedString(si_xml, out[0..]).?;
     expect_true(std.mem.eql(u8, out[0..n], " Line1 & \r\nLine2 _x000D_ "));
-}
+});
 
-test("calamine_ref_16_shared_string_rich_text_skips_phonetic_rPh") {
+test("calamine_ref_16_shared_string_rich_text_skips_phonetic_rPh", () => {
     const si_xml =
         "<r><t xml:space=\"preserve\">東京</t></r>" ++
         "<r><t>都</t></r>" ++
@@ -378,9 +379,9 @@ test("calamine_ref_16_shared_string_rich_text_skips_phonetic_rPh") {
     let out: [128]u8 = [0; 128];
     const n = extractSharedString(si_xml, out[0..]).?;
     expect_true(std.mem.eql(u8, out[0..n], "東京都"));
-}
+});
 
-test("calamine_ref_17_sheet_visibility_visible_hidden_veryHidden") {
+test("calamine_ref_17_sheet_visibility_visible_hidden_veryHidden", () => {
     const wb_xml =
         "<workbook><sheets>" ++
         "<sheet name=\"Main\" sheetId=\"1\" r:id=\"rId1\"/>" ++
@@ -404,9 +405,9 @@ test("calamine_ref_17_sheet_visibility_visible_hidden_veryHidden") {
 
     expect_eq(sheets[3].visibility, XlsxSheetVisibility.very_hidden);
     expect_true(sheets[3].is_hidden);
-}
+});
 
-test("calamine_ref_18_builtin_date_format_ids") {
+test("calamine_ref_18_builtin_date_format_ids", () => {
     // Standard date/time IDs 14..=22, East Asian 27..=36 & 50..=58, duration 45..=47
     expect_true(isBuiltinExcelDateFmt(14));
     expect_true(isBuiltinExcelDateFmt(22));
@@ -432,18 +433,18 @@ test("calamine_ref_18_builtin_date_format_ids") {
     expect_eq(classifyExcelNumFmt(22, ""), XlsxNumFmtKind.datetime);
     expect_eq(classifyExcelNumFmt(46, ""), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(30, ""), XlsxNumFmtKind.datetime);
-}
+});
 
-test("calamine_ref_19_custom_numfmt_date_and_time_positives") {
+test("calamine_ref_19_custom_numfmt_date_and_time_positives", () => {
     expect_eq(classifyExcelNumFmt(164, "DD/MM/YY"), XlsxNumFmtKind.date);
     expect_eq(classifyExcelNumFmt(165, "H:MM:SS;@"), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(166, "m\"M\"d\"D\";@"), XlsxNumFmtKind.date);
     expect_eq(classifyExcelNumFmt(167, "yyyy-mm-dd hh:mm:ss"), XlsxNumFmtKind.datetime);
     expect_eq(classifyExcelNumFmt(168, "ha/p\\\\m"), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(169, "*-yyyy-mm-dd"), XlsxNumFmtKind.date);
-}
+});
 
-test("calamine_ref_20_custom_numfmt_elapsed_duration_brackets") {
+test("calamine_ref_20_custom_numfmt_elapsed_duration_brackets", () => {
     expect_eq(classifyExcelNumFmt(164, "[h]:mm:ss"), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(165, "[h]"), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(166, "[ss]"), XlsxNumFmtKind.time);
@@ -453,9 +454,9 @@ test("calamine_ref_20_custom_numfmt_elapsed_duration_brackets") {
     expect_eq(classifyExcelNumFmt(170, "[Blue]\\+[h]:mm;[Red]\\-[h]:mm;[Green][h]:mm"), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(171, "[>=100][Magenta][s].00"), XlsxNumFmtKind.time);
     expect_eq(classifyExcelNumFmt(172, "[h]:mm;[=0]\\-"), XlsxNumFmtKind.time);
-}
+});
 
-test("calamine_ref_21_custom_numfmt_quoted_and_escaped_false_positive_guards") {
+test("calamine_ref_21_custom_numfmt_quoted_and_escaped_false_positive_guards", () => {
     // None of these contain actual date/time tokens — all d/m/y/h/s are inside quotes,
     // color brackets, or escaped by \, _, or *!
     expect_eq(classifyExcelNumFmt(164, "\"Y: \"0.00\"m\";\"Y: \"-0.00\"m\";@"), XlsxNumFmtKind.custom);
@@ -469,9 +470,9 @@ test("calamine_ref_21_custom_numfmt_quoted_and_escaped_false_positive_guards") {
     expect_eq(classifyExcelNumFmt(172, "[>=100][Magenta].00"), XlsxNumFmtKind.custom);
     expect_eq(classifyExcelNumFmt(173, "[>=100][Magenta]General"), XlsxNumFmtKind.custom);
     expect_eq(classifyExcelNumFmt(174, "\"USD\" #,##0.00"), XlsxNumFmtKind.custom);
-}
+});
 
-test("calamine_ref_22_styles_xml_custom_numfmt_classification_e2e") {
+test("calamine_ref_22_styles_xml_custom_numfmt_classification_e2e", () => {
     const styles_xml =
         "<styleSheet>" ++
         "<numFmts count=\"3\">" ++
@@ -493,9 +494,9 @@ test("calamine_ref_22_styles_xml_custom_numfmt_classification_e2e") {
     // XML entity &quot; is literal text in attribute slice; verify date/time styles classify accurately
     expect_eq(styles[2].kind, XlsxNumFmtKind.date);
     expect_eq(styles[3].kind, XlsxNumFmtKind.time);
-}
+});
 
-test("calamine_ref_23_excel_1900_leap_bug_and_1904_date_system") {
+test("calamine_ref_23_excel_1900_leap_bug_and_1904_date_system", () => {
     // Serial 60 is the infamous Lotus 1-2-3 / Excel 1900-02-29 bug
     const dt60 = excelSerialToYmd(60.0, false) catch unreachable;
     expect_eq(dt60.year, 1900);
@@ -514,14 +515,14 @@ test("calamine_ref_23_excel_1900_leap_bug_and_1904_date_system") {
     expect_eq(dt1904.month, 1);
     expect_eq(dt1904.day, 1);
 
-    const ser_rt = ymdToExcelSerial(2024, 2, 29, false) catch 0.0;
+    const ser_rt = ymdToExcelSerial(XlsxDateTime{ year: 2024, month: 2, day: 29 }, false) catch 0.0;
     const dt_rt = excelSerialToYmd(ser_rt, false) catch unreachable;
     expect_eq(dt_rt.year, 2024);
     expect_eq(dt_rt.month, 2);
     expect_eq(dt_rt.day, 29);
-}
+});
 
-test("calamine_ref_24_extreme_cell_ref_bounds_and_malformed_skip") {
+test("calamine_ref_24_extreme_cell_ref_bounds_and_malformed_skip", () => {
     // Max legal coordinate XFD1048576
     const max_ref = parseCellRef("XFD1048576").?;
     expect_eq(max_ref.col, MAX_XLSX_COL);
@@ -548,9 +549,9 @@ test("calamine_ref_24_extreme_cell_ref_bounds_and_malformed_skip") {
     expect_eq(c.ref.row, 0);
     expect_eq(c.asF64().?, 42.0);
     expect_true(it.next() == null);
-}
+});
 
-test("calamine_ref_25_decode_excel_escapes_buffer_too_small_guard") {
+test("calamine_ref_25_decode_excel_escapes_buffer_too_small_guard", () => {
     let tiny: [3]u8 = [0; 3];
     // "Hello" needs 5 bytes -> null
     expect_true(decodeExcelEscapes("Hello", tiny[0..]) == null);
@@ -558,9 +559,9 @@ test("calamine_ref_25_decode_excel_escapes_buffer_too_small_guard") {
     expect_true(decodeExcelEscapes("_xD83D__xDCF7_", tiny[0..]) == null);
     // Single BMP U+2764 produces 3 UTF-8 bytes -> fits in 3-byte buffer
     expect_eq(decodeExcelEscapes("_x2764_", tiny[0..]).?, 3);
-}
+});
 
-test("calamine_ref_26_boolean_true_false_variants_and_formula_str") {
+test("calamine_ref_26_boolean_true_false_variants_and_formula_str", () => {
     const xml =
         "<worksheet><sheetData><row r=\"1\">" ++
         "<c r=\"A1\" t=\"b\"><v>1</v></c>" ++
@@ -578,4 +579,4 @@ test("calamine_ref_26_boolean_true_false_variants_and_formula_str") {
     const ce = it.next().?;
     expect_eq(ce.cell_type, XlsxCellType.formula_str);
     expect_true(std.mem.eql(u8, ce.raw_value, "hi!"));
-}
+});

@@ -55,11 +55,11 @@ pub struct WatchdogNodeConfig {
     phi_dead_threshold: f64 = 8.0,
     min_std_dev_ms: f64 = 50.0,
 
-    pub fn fixedDefaults(): WatchdogNodeConfig {
+    pub static fn fixedDefaults(): WatchdogNodeConfig {
         return WatchdogNodeConfig{};
     }
 
-    pub fn phiDefaults(): WatchdogNodeConfig {
+    pub static fn phiDefaults(): WatchdogNodeConfig {
         return WatchdogNodeConfig{
             mode: WatchdogMode.phi_accrual,
             expected_interval_ms: 1000,
@@ -166,9 +166,9 @@ pub fn computePhiAccrual(elapsed_ms: f64, mean_ms: f64, std_dev_ms: f64): f64 {
     const poly: f64 = y * (1.5976 + 0.070566 * y * y);
 
     if (elapsed_ms > mean_ms) {
-        // Asymptotic fallback prevents exp(-poly) underflow to 0.0 -> -log10(0) = Inf.
+        // Asymptotic Gaussian tail (Mills' ratio) prevents exp(-poly) underflow and cubic divergence.
         if (poly > 40.0) {
-            return poly / 2.302585092994046;
+            return (0.5 * y * y + std.math.log(f64, std.math.e, y * 2.5066282746310002)) / 2.302585092994046;
         }
         const e = std.math.exp(-poly);
         const p_later = e / (1.0 + e);

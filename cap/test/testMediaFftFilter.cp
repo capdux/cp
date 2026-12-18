@@ -56,7 +56,7 @@ fn steadyStateRms(buf: []const f32, skip_samples: usize): f64 {
     return std.math.sqrt(sum_sq / @as(f64, @floatFromInt(buf.len - skip_samples)));
 }
 
-test("FFT/IFFT: round-trip accuracy < 1e-9 & Parseval energy conservation") {
+test("FFT/IFFT: round-trip accuracy < 1e-9 & Parseval energy conservation", () => {
     let re: [1024]f64 = [0.0; 1024];
     let im: [1024]f64 = [0.0; 1024];
     let orig_re: [1024]f64 = [0.0; 1024];
@@ -77,7 +77,7 @@ test("FFT/IFFT: round-trip accuracy < 1e-9 & Parseval energy conservation") {
 
     let re_s: []f64 = re[0..];
     let im_s: []f64 = im[0..];
-    fftRadix2InPlace(*re_s, *im_s) catch {
+    fftRadix2InPlace(re_s, im_s) catch {
         expect_true(false);
         return;
     };
@@ -91,7 +91,7 @@ test("FFT/IFFT: round-trip accuracy < 1e-9 & Parseval energy conservation") {
     const freq_energy_norm: f64 = freq_energy / 1024.0;
     expect_true(absDiff(time_energy, freq_energy_norm) < 1.0e-9);
 
-    ifftRadix2InPlace(*re_s, *im_s) catch {
+    ifftRadix2InPlace(re_s, im_s) catch {
         expect_true(false);
         return;
     };
@@ -114,20 +114,20 @@ test("FFT/IFFT: round-trip accuracy < 1e-9 & Parseval energy conservation") {
     re4k[2048] = 0.75;
     let re4k_s: []f64 = re4k[0..];
     let im4k_s: []f64 = im4k[0..];
-    fftRadix2InPlace(*re4k_s, *im4k_s) catch {
+    fftRadix2InPlace(re4k_s, im4k_s) catch {
         expect_true(false);
         return;
     };
-    ifftRadix2InPlace(*re4k_s, *im4k_s) catch {
+    ifftRadix2InPlace(re4k_s, im4k_s) catch {
         expect_true(false);
         return;
     };
     expect_true(absDiff(re4k[0], 1.0) < 1.0e-9);
     expect_true(absDiff(re4k[17], -0.5) < 1.0e-9);
     expect_true(absDiff(re4k[2048], 0.75) < 1.0e-9);
-}
+});
 
-test("FFT/STFT: parabolic sub-bin peak frequency estimation & dual-tone power spectrum") {
+test("FFT/STFT: parabolic sub-bin peak frequency estimation & dual-tone power spectrum", () => {
     const fs: f64 = 48000.0;
     const target_hz: f64 = 1037.5; // Non-integer bin (bin width = 46.875 Hz -> bin 22.133)
 
@@ -141,15 +141,15 @@ test("FFT/STFT: parabolic sub-bin peak frequency estimation & dual-tone power sp
     expect_true(absDiff(windowCoherentGain(DspWindowKind.hann), 0.5) < 1.0e-9);
     let re_s: []f64 = re[0..];
     let im_s: []f64 = im[0..];
-    applyDspWindowF64(*re_s, DspWindowKind.hann);
-    fftRadix2InPlace(*re_s, *im_s) catch {
+    applyDspWindowF64(re_s, DspWindowKind.hann);
+    fftRadix2InPlace(re_s, im_s) catch {
         expect_true(false);
         return;
     };
 
     let mag: [513]f64 = [0.0; 513];
     let mag_s: []f64 = mag[0..];
-    const bins = computeMagnitudeSpectrum(re[0..], im[0..], *mag_s) catch {
+    const bins = computeMagnitudeSpectrum(re[0..], im[0..], mag_s) catch {
         expect_true(false);
         return;
     };
@@ -181,9 +181,9 @@ test("FFT/STFT: parabolic sub-bin peak frequency estimation & dual-tone power sp
     const stft_bins = computeStftFrameMagnitude(
         pcm[0..],
         DspWindowKind.blackman_harris,
-        *wre_s,
-        *wim_s,
-        *smag_s,
+        wre_s,
+        wim_s,
+        smag_s,
     ) catch {
         expect_true(false);
         return;
@@ -192,14 +192,14 @@ test("FFT/STFT: parabolic sub-bin peak frequency estimation & dual-tone power sp
     const dom_hz = findPeakFrequencyHz(stft_mag[0..stft_bins], 16000.0) catch 0.0;
     expect_true(absDiff(dom_hz, 2000.0) < 2.0);
 
-    const db_bins = computePowerDbSpectrum(work_re[0..], work_im[0..], -120.0, *sdb_s) catch 0;
+    const db_bins = computePowerDbSpectrum(work_re[0..], work_im[0..], -120.0, sdb_s) catch 0;
     expect_eq(db_bins, @as(usize, 257));
     // Bin 64 = 2000 Hz, Bin 14 = 437.5 Hz, Bin 120 = 3750 Hz (noise floor)
     expect_true(stft_db[64] > stft_db[14]);
     expect_true(stft_db[14] > stft_db[120] + 25.0);
-}
+});
 
-test("Biquad: LP / HP / Notch / Peaking EQ / All-Pass measured gain matches analytical response") {
+test("Biquad: LP / HP / Notch / Peaking EQ / All-Pass measured gain matches analytical response", () => {
     const fs: f64 = 48000.0;
     let buf: [2048]f32 = [0.0; 2048];
     let buf_s: []f32 = buf[0..];
@@ -210,17 +210,17 @@ test("Biquad: LP / HP / Notch / Peaking EQ / All-Pass measured gain matches anal
         return;
     };
     let lp = BiquadFilter.init(lp_c);
-    fillSineF32(*buf_s, 200.0, fs, 1.0);
+    fillSineF32(buf_s, 200.0, fs, 1.0);
     const in_rms_lo: f64 = steadyStateRms(buf[0..], 512);
-    lp.processSliceInPlaceF32(*buf_s);
+    lp.processSliceInPlaceF32(buf_s);
     const gain_lo: f64 = steadyStateRms(buf[0..], 512) / in_rms_lo;
     expect_true(absDiff(gain_lo, lp_c.magnitudeResponseAt(200.0, fs)) < 0.015);
     expect_true(gain_lo > 0.95);
 
     lp.reset();
-    fillSineF32(*buf_s, 6000.0, fs, 1.0);
+    fillSineF32(buf_s, 6000.0, fs, 1.0);
     const in_rms_hi: f64 = steadyStateRms(buf[0..], 512);
-    lp.processSliceInPlaceF32(*buf_s);
+    lp.processSliceInPlaceF32(buf_s);
     const gain_hi: f64 = steadyStateRms(buf[0..], 512) / in_rms_hi;
     expect_true(absDiff(gain_hi, lp_c.magnitudeResponseAt(6000.0, fs)) < 0.015);
     expect_true(gain_hi < 0.05);
@@ -247,9 +247,9 @@ test("Biquad: LP / HP / Notch / Peaking EQ / All-Pass measured gain matches anal
         return;
     };
     let pk = BiquadFilter.init(pk_c);
-    fillSineF32(*buf_s, 1000.0, fs, 0.25);
+    fillSineF32(buf_s, 1000.0, fs, 0.25);
     const pk_in_rms: f64 = steadyStateRms(buf[0..], 512);
-    pk.processSliceInPlaceF32(*buf_s);
+    pk.processSliceInPlaceF32(buf_s);
     const pk_gain: f64 = steadyStateRms(buf[0..], 512) / pk_in_rms;
     expect_true(absDiff(pk_gain, pk_c.magnitudeResponseAt(1000.0, fs)) < 0.02);
     expect_true(absDiff(pk_gain, 1.9952623) < 0.03);
@@ -262,9 +262,9 @@ test("Biquad: LP / HP / Notch / Peaking EQ / All-Pass measured gain matches anal
     expect_true(absDiff(ap_c.magnitudeResponseAt(300.0, fs), 1.0) < 1.0e-6);
     expect_true(absDiff(ap_c.magnitudeResponseAt(1500.0, fs), 1.0) < 1.0e-6);
     expect_true(absDiff(ap_c.magnitudeResponseAt(9000.0, fs), 1.0) < 1.0e-6);
-}
+});
 
-test("BiquadCascade: 4th-order Butterworth SOS low-pass steep roll-off & slice processing") {
+test("BiquadCascade: 4th-order Butterworth SOS low-pass steep roll-off & slice processing", () => {
     const fs: f64 = 48000.0;
     let bw4 = BiquadCascade.designButterworthLowPass(2, fs, 1000.0) catch {
         expect_true(false);
@@ -281,27 +281,27 @@ test("BiquadCascade: 4th-order Butterworth SOS low-pass steep roll-off & slice p
     let dst: [2048]f32 = [0.0; 2048];
     let src_s: []f32 = src[0..];
     let dst_s: []f32 = dst[0..];
-    fillSineF32(*src_s, 4000.0, fs, 1.0);
+    fillSineF32(src_s, 4000.0, fs, 1.0);
     const in_rms: f64 = steadyStateRms(src[0..], 512);
 
-    const written = bw4.processSliceF32(src[0..], *dst_s) catch {
+    const written = bw4.processSliceF32(src[0..], dst_s) catch {
         expect_true(false);
         return;
     };
     expect_eq(written, @as(usize, 2048));
     const measured_gain: f64 = steadyStateRms(dst[0..], 512) / in_rms;
     expect_true(absDiff(measured_gain, bw4.magnitudeResponseAt(4000.0, fs)) < 0.015);
-}
+});
 
-test("SincResampler: 48kHz -> 16kHz downsampling & 16kHz -> 48kHz upsampling frequency fidelity") {
+test("SincResampler: 48kHz -> 16kHz downsampling & 16kHz -> 48kHz upsampling frequency fidelity", () => {
     // 1. Downsample 48kHz -> 16kHz (1000 Hz tone)
     let src48: [1536]f32 = [0.0; 1536];
     let src48_s: []f32 = src48[0..];
-    fillSineF32(*src48_s, 1000.0, 48000.0, 0.8);
+    fillSineF32(src48_s, 1000.0, 48000.0, 0.8);
 
     let dst16: [512]f32 = [0.0; 512];
     let dst16_s: []f32 = dst16[0..];
-    const n16 = resampleSincF32(src48[0..], 48000, *dst16_s, 16000, 12) catch {
+    const n16 = resampleSincF32(src48[0..], 48000, dst16_s, 16000, 12) catch {
         expect_true(false);
         return;
     };
@@ -313,18 +313,18 @@ test("SincResampler: 48kHz -> 16kHz downsampling & 16kHz -> 48kHz upsampling fre
     let re16_s: []f64 = re16[0..];
     let im16_s: []f64 = im16[0..];
     let mag16_s: []f64 = mag16[0..];
-    * = computeStftFrameMagnitude(dst16[0..512], DspWindowKind.hann, *re16_s, *im16_s, *mag16_s) catch 0;
+    * = computeStftFrameMagnitude(dst16[0..512], DspWindowKind.hann, re16_s, im16_s, mag16_s) catch 0;
     const freq_down = findPeakFrequencyHz(mag16[0..], 16000.0) catch 0.0;
     expect_true(absDiff(freq_down, 1000.0) < 2.5);
 
     // 2. Upsample 16kHz -> 48kHz (1000 Hz tone)
     let src16: [512]f32 = [0.0; 512];
     let src16_s: []f32 = src16[0..];
-    fillSineF32(*src16_s, 1000.0, 16000.0, 0.8);
+    fillSineF32(src16_s, 1000.0, 16000.0, 0.8);
 
     let dst48: [1536]f32 = [0.0; 1536];
     let dst48_s: []f32 = dst48[0..];
-    const n48 = resampleSincF32(src16[0..], 16000, *dst48_s, 48000, 12) catch {
+    const n48 = resampleSincF32(src16[0..], 16000, dst48_s, 48000, 12) catch {
         expect_true(false);
         return;
     };
@@ -337,7 +337,7 @@ test("SincResampler: 48kHz -> 16kHz downsampling & 16kHz -> 48kHz upsampling fre
     let im48_s: []f64 = im48[0..];
     let mag48_s: []f64 = mag48[0..];
     // Use interior window [256..1280] to avoid edge transients
-    * = computeStftFrameMagnitude(dst48[256..1280], DspWindowKind.hann, *re48_s, *im48_s, *mag48_s) catch 0;
+    * = computeStftFrameMagnitude(dst48[256..1280], DspWindowKind.hann, re48_s, im48_s, mag48_s) catch 0;
     const freq_up = findPeakFrequencyHz(mag48[0..], 48000.0) catch 0.0;
     expect_true(absDiff(freq_up, 1000.0) < 2.5);
 
@@ -345,20 +345,20 @@ test("SincResampler: 48kHz -> 16kHz downsampling & 16kHz -> 48kHz upsampling fre
     let dc_in: [64]f32 = [0.5; 64];
     let dc_out: [192]f32 = [0.0; 192];
     let dc_out_s: []f32 = dc_out[0..];
-    const ndc = resampleSincF32(dc_in[0..], 16000, *dc_out_s, 48000, 8) catch 0;
+    const ndc = resampleSincF32(dc_in[0..], 16000, dc_out_s, 48000, 8) catch 0;
     expect_eq(ndc, @as(usize, 192));
     expect_true(absDiff(@as(f64, dc_out[0]), 0.5) < 0.001);
     expect_true(absDiff(@as(f64, dc_out[96]), 0.5) < 0.001);
     expect_true(absDiff(@as(f64, dc_out[191]), 0.5) < 0.001);
-}
+});
 
-test("Loudness: ITU-R BS.1770 K-Weighted LUFS, crest factor, DC offset & clipping") {
+test("Loudness: ITU-R BS.1770 K-Weighted LUFS, crest factor, DC offset & clipping", () => {
     const fs: f64 = 48000.0;
     let buf: [4800]f32 = [0.0; 4800]; // 100 ms @ 48 kHz
     let buf_s: []f32 = buf[0..];
 
     // 1. 1 kHz 0 dBFS sine: RMS ~ -3.01 dBFS, Peak ~ 0.0 dBFS, Crest ~ 3.01 dB
-    fillSineF32(*buf_s, 1000.0, fs, 0.5); // -6.02 dBFS peak => -9.03 dBFS RMS
+    fillSineF32(buf_s, 1000.0, fs, 0.5); // -6.02 dBFS peak => -9.03 dBFS RMS
     const m1k = measureAudioLoudnessF32(buf[0..], fs) catch {
         expect_true(false);
         return;
@@ -369,19 +369,19 @@ test("Loudness: ITU-R BS.1770 K-Weighted LUFS, crest factor, DC offset & clippin
     expect_true(absDiff(m1k.dc_offset, 0.0) < 0.001);
     expect_eq(m1k.clipped_samples, @as(usize, 0));
 
-    // 2. K-Weighting boosts 4 kHz relative to 100 Hz by ~3.5-4.2 LU
-    fillSineF32(*buf_s, 100.0, fs, 0.5);
+    // 2. K-Weighting (BS.1770-4): +3.7 dB shelf at 4 kHz minus -1.1 dB RLB high-pass at 100 Hz => ~5.2 LU
+    fillSineF32(buf_s, 100.0, fs, 0.5);
     const m100 = measureAudioLoudnessF32(buf[0..], fs) catch {
         expect_true(false);
         return;
     };
-    fillSineF32(*buf_s, 4000.0, fs, 0.5);
+    fillSineF32(buf_s, 4000.0, fs, 0.5);
     const m4k = measureAudioLoudnessF32(buf[0..], fs) catch {
         expect_true(false);
         return;
     };
     const k_diff: f64 = m4k.k_weighted_lufs - m100.k_weighted_lufs;
-    expect_true(k_diff > 2.5 && k_diff < 5.0);
+    expect_true(k_diff > 4.0 && k_diff < 6.0);
 
     // 3. Clipping & DC offset detection
     let clip_buf: [16]f32 = [0.25; 16];
@@ -394,16 +394,16 @@ test("Loudness: ITU-R BS.1770 K-Weighted LUFS, crest factor, DC offset & clippin
     };
     expect_eq(mc.clipped_samples, @as(usize, 3));
     expect_true(mc.dc_offset > 0.2);
-}
+});
 
-test("DspKernelError: invalid sample rate, non-power-of-two FFT, out-of-range cutoff & cap.media parity") {
+test("DspKernelError: invalid sample rate, non-power-of-two FFT, out-of-range cutoff & cap.media parity", () => {
     // Non-power-of-two FFT rejected
     let bad_re: [12]f64 = [0.0; 12];
     let bad_im: [12]f64 = [0.0; 12];
     let bad_re_s: []f64 = bad_re[0..];
     let bad_im_s: []f64 = bad_im[0..];
     let got_non_pow2: bool = false;
-    cap.media.fftRadix2InPlace(*bad_re_s, *bad_im_s) catch |e| {
+    cap.media.fftRadix2InPlace(bad_re_s, bad_im_s) catch |e| {
         got_non_pow2 = (e == DspKernelError.NotPowerOfTwo);
     };
     expect_true(got_non_pow2);
@@ -412,7 +412,7 @@ test("DspKernelError: invalid sample rate, non-power-of-two FFT, out-of-range cu
     let ok_re: [8]f64 = [0.0; 8];
     let ok_re_s: []f64 = ok_re[0..];
     let got_mismatch: bool = false;
-    fftRadix2InPlace(*ok_re_s, *bad_im_s) catch |e| {
+    fftRadix2InPlace(ok_re_s, bad_im_s) catch |e| {
         got_mismatch = (e == DspKernelError.LengthMismatch);
     };
     expect_true(got_mismatch);
@@ -443,8 +443,8 @@ test("DspKernelError: invalid sample rate, non-power-of-two FFT, out-of-range cu
     let tiny_dst: [8]f32 = [0.0; 8];
     let tiny_dst_s: []f32 = tiny_dst[0..];
     let got_small: bool = false;
-    * = resampleSincF32(tiny_src[0..], 16000, *tiny_dst_s, 48000, 8) catch |e| {
+    * = resampleSincF32(tiny_src[0..], 16000, tiny_dst_s, 48000, 8) catch |e| {
         got_small = (e == DspKernelError.OutputTooSmall);
     };
     expect_true(got_small);
-}
+});

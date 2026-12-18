@@ -1640,21 +1640,14 @@ pub fn parseSharedStringsXml(
     let it = XlsxSharedStringIter.init(xml);
     let count: usize = 0;
     let slab_pos: usize = 0;
-    while (true) {
+    while (si_xml := it.next()) {
         if (count >= out_strings.len) {
-            // Check if another string exists
-            let probe: [1]u8 = [0];
-            if (it.next(probe[0..]) != null) return XlsxError.SlotOverflow;
-            break;
+            return XlsxError.SlotOverflow;
         }
-        const opt = it.next(text_slab[slab_pos..text_slab.len]);
-        if (s := opt) {
-            out_strings[count] = s;
-            slab_pos += s.len;
-            count += 1;
-        } else {
-            break;
-        }
+        const n = extractSharedString(si_xml, text_slab[slab_pos..text_slab.len]) ?? return XlsxError.BufferTooSmall;
+        out_strings[count] = text_slab[slab_pos .. slab_pos + n];
+        slab_pos += n;
+        count += 1;
     }
     return count;
 }

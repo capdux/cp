@@ -245,9 +245,9 @@ pub fn ebmlVintWidth(value: u64): usize ! WebmMuxError {
     if (value <= 0x3FFE) return 2;
     if (value <= 0x1FFFFE) return 3;
     if (value <= 0x0FFFFFFE) return 4;
-    if (value <= 0x07FFFFFFFFE) return 5;
-    if (value <= 0x03FFFFFFFFFFE) return 6;
-    if (value <= 0x01FFFFFFFFFFFFE) return 7;
+    if (value <= 0x07FFFFFFFE) return 5;
+    if (value <= 0x03FFFFFFFFFE) return 6;
+    if (value <= 0x01FFFFFFFFFFFE) return 7;
     if (value <= 0x00FFFFFFFFFFFFFE) return 8;
     return WebmMuxError.InvalidVint;
 }

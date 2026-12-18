@@ -262,12 +262,12 @@ pub fn formatCanaryVerdict(verdict: CanaryVerdict): []const u8 {
 }
 
 fn appendBytes(out_buf: *[]u8, pos: *usize, s: []const u8): bool {
-    if (pos + s.len > out_buf.len) return false;
+    if (pos.* + s.len > out_buf.len) return false;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
-        out_buf[pos + i] = s[i];
+        out_buf[pos.* + i] = s[i];
     }
-    pos += s.len;
+    pos.* += s.len;
     return true;
 }
 
@@ -282,9 +282,9 @@ fn appendJsonEscaped(out_buf: *[]u8, pos: *usize, s: []const u8): bool {
         } else if (c < 0x20) {
             if (!appendBytes(out_buf, pos, " ")) return false;
         } else {
-            if (pos + 1 > out_buf.len) return false;
-            out_buf[pos] = c;
-            pos += 1;
+            if (pos.* + 1 > out_buf.len) return false;
+            out_buf[pos.*] = c;
+            pos.* += 1;
         }
     }
     return true;
@@ -303,12 +303,12 @@ fn appendU64(out_buf: *[]u8, pos: *usize, val: u64): bool {
             v = v / 10;
         }
     }
-    if (pos + n > out_buf.len) return false;
+    if (pos.* + n > out_buf.len) return false;
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        out_buf[pos + i] = tmp[n - 1 - i];
+        out_buf[pos.* + i] = tmp[n - 1 - i];
     }
-    pos += n;
+    pos.* += n;
     return true;
 }
 

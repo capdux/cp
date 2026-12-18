@@ -311,7 +311,7 @@ pub struct AStarGraph {
                 const last_node = heap_nodes[heap_size];
                 heap_nodes[0] = last_node;
                 heap_pos[@as(usize, last_node)] = 0;
-                heapSiftDown(*hn_s, *hp_s, heap_size, 0, f_score[0..], g_score[0..]);
+                heapSiftDown(hn_s, hp_s, heap_size, 0, f_score[0..], g_score[0..]);
             }
 
             if (u == goal) {
@@ -366,9 +366,9 @@ pub struct AStarGraph {
                             heap_pos[v_idx] = @as(u16, @intCast(ins_pos));
                             heap_size += 1;
                             res.nodes_pushed += 1;
-                            heapSiftUp(*hn_s, *hp_s, ins_pos, f_score[0..], g_score[0..]);
+                            heapSiftUp(hn_s, hp_s, ins_pos, f_score[0..], g_score[0..]);
                         } else {
-                            heapSiftUp(*hn_s, *hp_s, @as(usize, heap_pos[v_idx]), f_score[0..], g_score[0..]);
+                            heapSiftUp(hn_s, hp_s, @as(usize, heap_pos[v_idx]), f_score[0..], g_score[0..]);
                         }
                     }
                 }

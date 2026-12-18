@@ -19,7 +19,7 @@ import {
     SpscRingU64,
 } from "cap:ds";
 
-test("SpscRing: full/empty zero-wasted-slot boundary, peek & multi-round wrap-around FIFO") {
+test("SpscRing: full/empty zero-wasted-slot boundary, peek & multi-round wrap-around FIFO", () => {
     let ring = SpscRingU64.init(4) ?? return;
     expect_eq(ring.capacity(), 4 as usize);
     expect_true(ring.isEmpty());
@@ -64,9 +64,9 @@ test("SpscRing: full/empty zero-wasted-slot boundary, peek & multi-round wrap-ar
     expect_eq(ring.tryPop() ?? 0, next_expect);
     expect_eq(ring.tryPop() ?? 0, next_expect + 1);
     expect_true(ring.isEmpty());
-}
+});
 
-test("SpscRing: batch pushBatch / popBatch / skip with partial-fill accounting") {
+test("SpscRing: batch pushBatch / popBatch / skip with partial-fill accounting", () => {
     let ring = SpscRingU64.init(8) ?? return;
 
     const b1: [5]u64 = [1, 2, 3, 4, 5];
@@ -99,9 +99,9 @@ test("SpscRing: batch pushBatch / popBatch / skip with partial-fill accounting")
     expect_eq(out2[1], 7 as u64);
     expect_eq(out2[2], 8 as u64);
     expect_true(ring.isEmpty());
-}
+});
 
-test("SpscRing: real-time overwrite mode pushOverwrite returns evicted oldest sample") {
+test("SpscRing: real-time overwrite mode pushOverwrite returns evicted oldest sample", () => {
     let ring = SpscRingU64.init(4) ?? return;
 
     expect_true(ring.pushOverwrite(10) == null);
@@ -124,9 +124,9 @@ test("SpscRing: real-time overwrite mode pushOverwrite returns evicted oldest sa
     expect_eq(out[1], 40 as u64);
     expect_eq(out[2], 50 as u64);
     expect_eq(out[3], 60 as u64);
-}
+});
 
-test("SpscRing: hysteresis high/low watermark backpressure controller") {
+test("SpscRing: hysteresis high/low watermark backpressure controller", () => {
     // Capacity 8: high = 750 (6/8), low = 250 (2/8)
     let ring = SpscRingU64.initWithWatermarks(8, SpscWatermarkConfig{
         high_permille: 750,
@@ -159,9 +159,9 @@ test("SpscRing: hysteresis high/low watermark backpressure controller") {
     expect_true(ring.isBelowLowWatermark());
     expect_true(!ring.isBackpressured());
     expect_eq(ring.stats().backpressure_transitions, 2 as u64);
-}
+});
 
-test("SpscRing: non-power-of-two capacity & invalid watermark rejection guards") {
+test("SpscRing: non-power-of-two capacity & invalid watermark rejection guards", () => {
     expect_true(!spscIsValidCapacity(0));
     expect_true(!spscIsValidCapacity(1));
     expect_true(!spscIsValidCapacity(2));
@@ -188,9 +188,9 @@ test("SpscRing: non-power-of-two capacity & invalid watermark rejection guards")
         expect_true(spscIsValidCapacity(cap_val));
         expect_true(SpscRingU64.init(cap_val) != null);
     }
-}
+});
 
-test("SpscRing: 256-slot full-capacity stress, clear() & telemetry stats snapshot") {
+test("SpscRing: 256-slot full-capacity stress, clear() & telemetry stats snapshot", () => {
     let ring = SpscRingU64.init(SPSC_MAX_CAPACITY) ?? return;
 
     let i: u64 = 0;
@@ -213,9 +213,9 @@ test("SpscRing: 256-slot full-capacity stress, clear() & telemetry stats snapsho
     expect_eq(st.peak_len, SPSC_MAX_CAPACITY);
     expect_eq(st.total_pushed, SPSC_MAX_CAPACITY as u64);
     expect_eq(st.backpressure_transitions, 2 as u64);
-}
+});
 
-test("SpscRing: cap.ds namespace facade parity") {
+test("SpscRing: cap.ds namespace facade parity", () => {
     let ring = cap.ds.SpscRingU64.initWithWatermarks(16, cap.ds.SpscWatermarkConfig{
         high_permille: 500,
         low_permille: 125,
@@ -231,4 +231,4 @@ test("SpscRing: cap.ds namespace facade parity") {
     expect_eq(out[0], 10 as u64);
     expect_eq(out[7], 80 as u64);
     expect_true(!ring.isBackpressured());
-}
+});

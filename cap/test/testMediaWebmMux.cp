@@ -66,7 +66,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("EBML VINT 1..8-byte roundtrip, unknown-size sentinel 0x01FFFFFFFFFFFFFF & Element IDs") {
+test("EBML VINT 1..8-byte roundtrip, unknown-size sentinel 0x01FFFFFFFFFFFFFF & Element IDs", () => {
     const vals: [8]u64 = [
         0,
         0x7E,
@@ -74,7 +74,7 @@ test("EBML VINT 1..8-byte roundtrip, unknown-size sentinel 0x01FFFFFFFFFFFFFF & 
         0x3FFE,
         0x1FFFFE,
         0x0FFFFFFE,
-        0x07FFFFFFFFE,
+        0x07FFFFFFFE,
         0x00FFFFFFFFFFFFFE,
     ];
     const exp_lens: [8]usize = [1, 1, 2, 2, 3, 4, 5, 8];
@@ -120,9 +120,9 @@ test("EBML VINT 1..8-byte roundtrip, unknown-size sentinel 0x01FFFFFFFFFFFFFF & 
         expect_eq(did.id, ids[j]);
         expect_eq(did.length, id_lens[j]);
     }
-}
+});
 
-test("Multi-track VP9 Video + Opus Audio WebM mux -> demux frame-by-frame closed loop") {
+test("Multi-track VP9 Video + Opus Audio WebM mux -> demux frame-by-frame closed loop", () => {
     // 19-byte RFC 7845 OpusHead CodecPrivate
     const opus_head: [19]u8 = [
         0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, // "OpusHead"
@@ -200,9 +200,9 @@ test("Multi-track VP9 Video + Opus Audio WebM mux -> demux frame-by-frame closed
     expect_true(bytesEq(f4.payload, "opus-pkt-35020ms"));
 
     expect_true((demux.nextFrame() catch unreachable) == null);
-}
+});
 
-test("Live streaming unknown-size Segment & Cluster WebM mux -> demux multi-cluster roundtrip") {
+test("Live streaming unknown-size Segment & Cluster WebM mux -> demux multi-cluster roundtrip", () => {
     let wire: [2048]u8 = [0; 2048];
     let mux = WebmMuxer.init(wire[0..], WEBM_DEFAULT_TIMECODE_SCALE_NS, true) catch unreachable;
     const tracks: [1]WebmTrackConfig = [
@@ -233,9 +233,9 @@ test("Live streaming unknown-size Segment & Cluster WebM mux -> demux multi-clus
     expect_true(bytesEq(a1.payload, "av1-gop1-p1"));
     expect_eq(a2.timestamp_ms, 2000);
     expect_true(bytesEq(a2.payload, "av1-gop2-key"));
-}
+});
 
-test("RFC 6386 VP8 keyframe (0x9D 0x01 0x2A sync, 1280x720 + scale) & interframe header parsing") {
+test("RFC 6386 VP8 keyframe (0x9D 0x01 0x2A sync, 1280x720 + scale) & interframe header parsing", () => {
     // Keyframe: is_keyframe=true (bit0=0), version=2, show_frame=true (bit4=1), first_part_size=300
     // tag = 0 | (2 << 1) | (1 << 4) | (300 << 5) = 0x2594
     // width = 1280 (0x0500) | (h_scale=1 << 14) = 0x4500 -> LE: 0x00, 0x45
@@ -264,9 +264,9 @@ test("RFC 6386 VP8 keyframe (0x9D 0x01 0x2A sync, 1280x720 + scale) & interframe
     expect_true(ih.show_frame);
     expect_eq(ih.first_part_size, 64);
     expect_eq(ih.width, 0);
-}
+});
 
-test("VP9 keyframe (0x49 0x83 0x42 sync, 1920x1080, profile 0) & show_existing_frame parsing") {
+test("VP9 keyframe (0x49 0x83 0x42 sync, 1920x1080, profile 0) & show_existing_frame parsing", () => {
     // Profile 0, show_existing=0, keyframe=0, show_frame=1, error_resilient=1 -> byte 0 = 0x83
     // Sync = 0x49, 0x83, 0x42
     // Color config: color_space=2 (BT.709), color_range=0 -> 0b0100
@@ -295,9 +295,9 @@ test("VP9 keyframe (0x49 0x83 0x42 sync, 1920x1080, profile 0) & show_existing_f
     const he = parseVp9FrameHeader(vp9_existing[0..]) catch unreachable;
     expect_true(he.show_existing_frame);
     expect_eq(he.frame_to_show_map_idx, 5);
-}
+});
 
-test("AOMedia AV1 OBU LEB128, Av1ObuIter & 1920x1080 Sequence Header decoding") {
+test("AOMedia AV1 OBU LEB128, Av1ObuIter & 1920x1080 Sequence Header decoding", () => {
     // 1. LEB128 roundtrip (1B, 2B, 3B)
     let lbuf: [8]u8 = [0; 8];
     const ln1 = encodeAv1Leb128(300, lbuf[0..]) catch unreachable;
@@ -342,9 +342,9 @@ test("AOMedia AV1 OBU LEB128, Av1ObuIter & 1920x1080 Sequence Header decoding") 
     expect_true(bytesEq(o3.payload, "av1"));
 
     expect_true((it.next() catch unreachable) == null);
-}
+});
 
-test("RFC 7741 VP8 RTP extended descriptor, MTU packetization, loss recovery & 16-bit seq wrap") {
+test("RFC 7741 VP8 RTP extended descriptor, MTU packetization, loss recovery & 16-bit seq wrap", () => {
     // 1. Full extended descriptor (X=1, N=1, S=1, PID=2, 15-bit PictureID=0x1234, TL0PICIDX=0x55, TID=2, Y=1, KEYIDX=19)
     const full_desc = Vp8RtpDescriptor{
         x: true,
@@ -425,9 +425,9 @@ test("RFC 7741 VP8 RTP extended descriptor, MTU packetization, loss recovery & 1
     expect_eq(depkt.pushRtpPacket(7, true, spans[2].slice(rtp_slab[0..])) catch unreachable, Vp8DepacketizeOutcome.frame_ready);
     expect_eq(depkt.frames_completed, 2);
     expect_true(bytesEq(depkt.frame(), vp8_frame[0..]));
-}
+});
 
-test("WebM/VP8/VP9/AV1/RTP malformed boundary guard matrix & cap.media namespace parity") {
+test("WebM/VP8/VP9/AV1/RTP malformed boundary guard matrix & cap.media namespace parity", () => {
     // 1. InvalidVint (leading 0x00)
     const zero_vint: [2]u8 = [0x00, 0x01];
     let got_bad_vint: bool = false;
@@ -484,4 +484,4 @@ test("WebM/VP8/VP9/AV1/RTP malformed boundary guard matrix & cap.media namespace
     expect_eq(cap.media.AV1_OBU_SEQUENCE_HEADER, 1);
     expect_eq(cap.media.VP8_KEYFRAME_SYNC_0, 0x9D);
     expect_eq(cap.media.VP9_KEYFRAME_SYNC_0, 0x49);
-}
+});

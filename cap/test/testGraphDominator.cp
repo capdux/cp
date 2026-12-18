@@ -17,7 +17,7 @@ import {
     DominatorGraph,
 } from "cap:graph";
 
-test("Dominator: classic diamond CFG idom, domDepth, children & Dominance Frontiers") {
+test("Dominator: classic diamond CFG idom, domDepth, children & Dominance Frontiers", () => {
     // 0 -> 1, 0 -> 2, 1 -> 3, 2 -> 3, 3 -> 4
     let g = DominatorGraph.init(5) ?? return;
     expect_true(g.addEdge(0, 1) != null);
@@ -73,9 +73,9 @@ test("Dominator: classic diamond CFG idom, domDepth, children & Dominance Fronti
     let df_slice: []usize = df_buf[0..];
     expect_eq(dom.collectFrontier(1, df_slice), 1 as usize);
     expect_eq(df_buf[0], 3 as usize);
-}
+});
 
-test("Dominator: nested natural loop & self-loop back-edge detection + loop DF") {
+test("Dominator: nested natural loop & self-loop back-edge detection + loop DF", () => {
     // 0 -> 1 -> 2 -> 3 -> 1 (outer loop), 2 -> 2 (self-loop), 1 -> 4 (exit)
     let g = DominatorGraph.init(5) ?? return;
     * = g.addEdge(0, 1);
@@ -112,9 +112,9 @@ test("Dominator: nested natural loop & self-loop back-edge detection + loop DF")
     expect_true(dom.inFrontier(2, 1));
     expect_true(dom.inFrontier(3, 1));
     expect_eq(dom.frontierMask(4), 0 as u64);
-}
+});
 
-test("Dominator: irreducible two-entry loop convergence & mutual Dominance Frontiers") {
+test("Dominator: irreducible two-entry loop convergence & mutual Dominance Frontiers", () => {
     // 0 -> 1, 0 -> 2, 1 -> 2, 2 -> 1, 1 -> 3, 2 -> 3
     let g = DominatorGraph.init(4) ?? return;
     * = g.addEdge(0, 1);
@@ -151,9 +151,9 @@ test("Dominator: irreducible two-entry loop convergence & mutual Dominance Front
     expect_eq(dom.collectFrontier(2, df2_slice), 2 as usize);
     expect_eq(df2_buf[0], 1 as usize);
     expect_eq(df2_buf[1], 3 as usize);
-}
+});
 
-test("Dominator: unreachable dead-code nodes are isolated from live idom & DF") {
+test("Dominator: unreachable dead-code nodes are isolated from live idom & DF", () => {
     // Live path: 0 -> 1 -> 2; Dead subgraph: 3 -> 4, 4 -> 1, 4 -> 2
     let g = DominatorGraph.init(5) ?? return;
     * = g.addEdge(0, 1);
@@ -183,9 +183,9 @@ test("Dominator: unreachable dead-code nodes are isolated from live idom & DF") 
     expect_eq(dom.frontierMask(0), 0 as u64);
     expect_eq(dom.frontierMask(1), 0 as u64);
     expect_eq(dom.frontierMask(2), 0 as u64);
-}
+});
 
-test("Dominator: 64-node deep chain iterative stress & entry back-edge DF") {
+test("Dominator: 64-node deep chain iterative stress & entry back-edge DF", () => {
     let g = DominatorGraph.init(DOM_MAX_NODES) ?? return;
     let i: usize = 0;
     while (i + 1 < DOM_MAX_NODES) : (i += 1) {
@@ -205,9 +205,9 @@ test("Dominator: 64-node deep chain iterative stress & entry back-edge DF") {
     // Back-edge 63 -> 0 places entry 0 in DF(63) (and every node on the spine 1..63)
     expect_true(dom.inFrontier(DOM_MAX_NODES - 1, 0));
     expect_true(dom.inFrontier(1, 0));
-}
+});
 
-test("Dominator: invalid init, OOB entry/edge, edge capacity & collector truncation guards") {
+test("Dominator: invalid init, OOB entry/edge, edge capacity & collector truncation guards", () => {
     expect_true(DominatorGraph.init(0) == null);
     expect_true(DominatorGraph.init(DOM_MAX_NODES + 1) == null);
 
@@ -239,9 +239,9 @@ test("Dominator: invalid init, OOB entry/edge, edge capacity & collector truncat
         expect_true(g.addEdge(1, 2) != null);
     }
     expect_true(g.addEdge(1, 2) == null);
-}
+});
 
-test("Dominator: cap.graph namespace facade parity") {
+test("Dominator: cap.graph namespace facade parity", () => {
     let g = cap.graph.DominatorGraph.init(6) ?? return;
     // Classic compiler CFG: 0 -> 1, 1 -> {2, 3}, 2 -> 4, 3 -> 4, 4 -> 5, 4 -> 1
     * = g.addEdge(0, 1);
@@ -261,4 +261,4 @@ test("Dominator: cap.graph namespace facade parity") {
     expect_true(dom.inFrontier(2, 4));
     expect_true(dom.inFrontier(3, 4));
     expect_true(dom.inFrontier(4, 1));
-}
+});

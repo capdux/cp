@@ -22,7 +22,7 @@ import {
     AdaptiveLogSampler,
 } from "cap:obs";
 
-test("LogSampler: exact initial_burst + thereafter_every 1-in-N & drop-all mode") {
+test("LogSampler: exact initial_burst + thereafter_every 1-in-N & drop-all mode", () => {
     let cfg = LogSamplerConfig.defaults();
     cfg.window_ms = 1000;
     cfg.initial_burst = 3;
@@ -76,9 +76,9 @@ test("LogSampler: exact initial_burst + thereafter_every 1-in-N & drop-all mode"
     }
     expect_eq(emitted2, 2 as usize);
     expect_eq(s2.stats().total_dropped, 18 as u64);
-}
+});
 
-test("LogSampler: severity bypass (critical/fatal) & independent (level, hash) buckets") {
+test("LogSampler: severity bypass (critical/fatal) & independent (level, hash) buckets", () => {
     let cfg = LogSamplerConfig.defaults();
     cfg.initial_burst = 1;
     cfg.thereafter_every = 0;
@@ -107,9 +107,9 @@ test("LogSampler: severity bypass (critical/fatal) & independent (level, hash) b
     expect_eq(sampler.shouldLog(LogSampleLevel.info, sig, 1001).should_emit, false);
     expect_true(sampler.shouldLog(LogSampleLevel.err, sig, 1002).should_emit);
     expect_eq(sampler.stats().active_buckets, 2 as usize);
-}
+});
 
-test("LogSampler: window rollover suppression reporting, drainSummaries & flushExpiredWindows") {
+test("LogSampler: window rollover suppression reporting, drainSummaries & flushExpiredWindows", () => {
     let cfg = LogSamplerConfig.defaults();
     cfg.window_ms = 1000;
     cfg.initial_burst = 3;
@@ -143,7 +143,7 @@ test("LogSampler: window rollover suppression reporting, drainSummaries & flushE
 
     let sums: [8]LogSuppressionSummary = [LogSuppressionSummary{}; 8];
     let sums_s: []LogSuppressionSummary = sums[0..];
-    const n_sum: usize = sampler.drainSummaries(*sums_s);
+    const n_sum: usize = sampler.drainSummaries(sums_s);
     expect_eq(n_sum, 2 as usize);
 
     // Summary 0: upstream timeout (20 seen, 4 emitted, 16 dropped)
@@ -157,10 +157,10 @@ test("LogSampler: window rollover suppression reporting, drainSummaries & flushE
     expect_eq(sums[1].dropped_count, 7 as u64);
 
     // Drained queue is now empty
-    expect_eq(sampler.drainSummaries(*sums_s), 0 as usize);
-}
+    expect_eq(sampler.drainSummaries(sums_s), 0 as usize);
+});
 
-test("LogSampler: 64-bucket LRU eviction preserves storm summary before reclaiming slot") {
+test("LogSampler: 64-bucket LRU eviction preserves storm summary before reclaiming slot", () => {
     let cfg = LogSamplerConfig.defaults();
     cfg.window_ms = 60000;
     cfg.initial_burst = 1;
@@ -193,13 +193,13 @@ test("LogSampler: 64-bucket LRU eviction preserves storm summary before reclaimi
 
     let sums: [4]LogSuppressionSummary = [LogSuppressionSummary{}; 4];
     let sums_s: []LogSuppressionSummary = sums[0..];
-    const n_s: usize = sampler.drainSummaries(*sums_s);
+    const n_s: usize = sampler.drainSummaries(sums_s);
     expect_eq(n_s, 1 as usize);
     expect_eq(sums[0].signature_hash, 1000 as u64);
     expect_eq(sums[0].dropped_count, 5 as u64);
-}
+});
 
-test("LogSampler: backwards clock safety & reset() full cleanup") {
+test("LogSampler: backwards clock safety & reset() full cleanup", () => {
     let cfg = LogSamplerConfig.defaults();
     cfg.window_ms = 1000;
     cfg.initial_burst = 2;
@@ -222,9 +222,9 @@ test("LogSampler: backwards clock safety & reset() full cleanup") {
     expect_eq(st.total_evaluated, 0 as u64);
     expect_eq(st.total_emitted, 0 as u64);
     expect_eq(st.total_dropped, 0 as u64);
-}
+});
 
-test("LogSampler: invalid config guards, deterministic hash & cap.obs facade parity") {
+test("LogSampler: invalid config guards, deterministic hash & cap.obs facade parity", () => {
     let bad = LogSamplerConfig.defaults();
     bad.window_ms = 0;
     expect_true(AdaptiveLogSampler.init(bad) == null);
@@ -237,4 +237,4 @@ test("LogSampler: invalid config guards, deterministic hash & cap.obs facade par
     expect_eq(cap.obs.LOG_SAMPLER_MAX_BUCKETS, LOG_SAMPLER_MAX_BUCKETS);
     expect_eq(cap.obs.LOG_SAMPLER_MAX_SUMMARIES, LOG_SAMPLER_MAX_SUMMARIES);
     expect_eq(cap.obs.logSignatureHash("cap"), logSignatureHash("cap"));
-}
+});

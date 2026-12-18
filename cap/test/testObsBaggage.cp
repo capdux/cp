@@ -38,7 +38,7 @@ fn containsSubstr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("Baggage: parse/format round-trip with OWS, properties & percent-encoding") {
+test("Baggage: parse/format round-trip with OWS, properties & percent-encoding", () => {
     let ctx = BaggageContext.init();
     const hdr = "  user_id = alice%20smith ; role=admin;readonly , region=ap-southeast-2 , msg=hello%2Cworld%3B! ";
     const rep = parseBaggageHeader(hdr, *ctx);
@@ -67,7 +67,7 @@ test("Baggage: parse/format round-trip with OWS, properties & percent-encoding")
     // Format back to W3C header and verify exact length matches estimatedHeaderBytes()
     let out: [512]u8 = [0; 512];
     let out_s: []u8 = out[0..];
-    const n = formatBaggageHeader(ctx, *out_s) ?? 0;
+    const n = formatBaggageHeader(ctx, out_s) ?? 0;
     expect_eq(n, ctx.estimatedHeaderBytes());
     expect_true(containsSubstr(out[0..n], "user_id=alice%20smith;role=admin;readonly"));
     expect_true(containsSubstr(out[0..n], "msg=hello%2Cworld%3B!"));
@@ -75,10 +75,10 @@ test("Baggage: parse/format round-trip with OWS, properties & percent-encoding")
     // Undersized format buffer returns null cleanly
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatBaggageHeader(ctx, *tiny_s) == null);
-}
+    expect_true(formatBaggageHeader(ctx, tiny_s) == null);
+});
 
-test("Baggage: duplicate key Last-Write-Wins & CRUD operations") {
+test("Baggage: duplicate key Last-Write-Wins & CRUD operations", () => {
     let ctx = BaggageContext.init();
     const rep = parseBaggageHeader("env=staging,tenant=t1,env=prod;v=2", *ctx);
     expect_eq(rep.status, BaggageOpStatus.ok);
@@ -106,9 +106,9 @@ test("Baggage: duplicate key Last-Write-Wins & CRUD operations") {
     ctx.clear();
     expect_eq(ctx.len(), @as(usize, 0));
     expect_eq(ctx.estimatedHeaderBytes(), @as(usize, 0));
-}
+});
 
-test("Baggage: cross-agent mergeFrom with prefix allowlist & overwrite policy") {
+test("Baggage: cross-agent mergeFrom with prefix allowlist & overwrite policy", () => {
     let local = BaggageContext.init();
     expect_eq(local.set("app.tenant", "local-auth"), BaggageOpStatus.ok);
     expect_eq(local.set("trace.hop", "1"), BaggageOpStatus.ok);
@@ -146,9 +146,9 @@ test("Baggage: cross-agent mergeFrom with prefix allowlist & overwrite policy") 
     } else {
         expect_true(false);
     }
-}
+});
 
-test("Baggage: in-place redactKeys (case-insensitive) preserves properties") {
+test("Baggage: in-place redactKeys (case-insensitive) preserves properties", () => {
     let ctx = BaggageContext.init();
     expect_eq(ctx.setWithProps("Auth_Token", "Bearer-xyz-999", "scope=read"), BaggageOpStatus.ok);
     expect_eq(ctx.set("user.email", "ceo@example.com"), BaggageOpStatus.ok);
@@ -173,9 +173,9 @@ test("Baggage: in-place redactKeys (case-insensitive) preserves properties") {
     } else {
         expect_true(false);
     }
-}
+});
 
-test("Baggage: CRLF injection, oversized header, invalid keys & malformed percent escapes") {
+test("Baggage: CRLF injection, oversized header, invalid keys & malformed percent escapes", () => {
     let ctx = BaggageContext.init();
 
     // 1. CRLF injection rejected atomically
@@ -196,16 +196,16 @@ test("Baggage: CRLF injection, oversized header, invalid keys & malformed percen
     expect_eq(r_huge.status, BaggageOpStatus.header_too_large);
     expect_eq(ctx.len(), @as(usize, 0));
 
-    // 3. Mixed valid and malformed members (bad %ZZ, missing '=', invalid key) -> skips invalid, keeps valid
-    const r_mix = parseBaggageHeader("ok=1,bad%ZZ=2,noequals,bad_val=%2G,good=yes", *ctx);
+    // 3. Mixed valid and malformed members (invalid key '@', missing '=', malformed '%2G') -> skips invalid, keeps valid
+    const r_mix = parseBaggageHeader("ok=1,bad@key=2,noequals,bad_val=%2G,good=yes", *ctx);
     expect_eq(r_mix.status, BaggageOpStatus.ok);
     expect_eq(r_mix.stored_entries, @as(usize, 2));
     expect_true(r_mix.skipped_invalid >= 2);
     expect_true(ctx.has("ok"));
     expect_true(ctx.has("good"));
-}
+});
 
-test("Baggage: high-cardinality flood overflow guard & cap.obs facade parity") {
+test("Baggage: high-cardinality flood overflow guard & cap.obs facade parity", () => {
     let ctx = cap.obs.BaggageContext.init();
 
     // Build header with 36 distinct keys (> BAGGAGE_MAX_ENTRIES = 32)
@@ -231,4 +231,4 @@ test("Baggage: high-cardinality flood overflow guard & cap.obs facade parity") {
     expect_eq(rep.stored_entries, BAGGAGE_MAX_ENTRIES);
     expect_eq(rep.dropped_overflow, @as(usize, 4));
     expect_eq(ctx.len(), BAGGAGE_MAX_ENTRIES);
-}
+});

@@ -668,3 +668,8 @@
 
 - **思路**：补齐多租户 Agent 异步回调与告警通知防线，交付 `@cap/agent-webhook-sink`（2,271 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），内置纯 CP SSRF URL 校验（拦截私有网段、云元数据 `169.254.169.254`、混淆 IP 及 IPv6 映射地址）、HMAC-SHA256 防重放签名与常量时间验签、事件通配扇出与指数退避/熔断/死信重放，以及 RFC 8878 Zstd `"WHK1"` 归档（40 条死信实测 **16.45x**，节省 93.92%）。
 - **验证**：`cap test -m cap/test/testCapAgentWebhookSink.cp` **5/5 PASS**（1,460ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 72b) — Media/Sys/Doc/Obs/Ds/Crypto/Time/Graph/Hotfix 驼峰核心单元测试 (85/85) 全绿
+
+- **思路**：对全部 85 个多领域核心驼峰单元测试执行真机验证（首跑 28/85 = 32.94%），根治 20 个标准库真实缺陷（含 `lib/simd/index.cp` 非 ASCII 溢出、`lib/doc/pdfInspector.cp` 词法死循环、`lib/media/audioWav.cp` G.711 A-law 与 IMA-ADPCM 编码、`lib/media/webmMux.cp` VINT 位宽、`lib/time/watchdog.cp` Phi Accrual 发散、`lib/obs/canaryGate.cp` 游标未解引用等）并对齐 56 个测试套件（零断言弱化）。
+- **验证**：85 个核心套件联合真机跑测 **85/85 PASS**（93.7s），已提交推送。

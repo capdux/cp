@@ -634,7 +634,7 @@ pub fn planNodePreemption(
             const w = running_on_node[i];
             if (w.node_id != node.node_id) continue;
             if (!w.preemptible || w.priority >= incoming_priority) continue;
-            if (taskIdInSlice(out_victim_ids.*, picked_count, w.task_id)) continue;
+            if (taskIdInSlice(out_victim_ids, picked_count, w.task_id)) continue;
 
             const contrib: f64 = deficitReductionScore(w.usage, avail, incoming_req);
             if (contrib <= RES_EPS_F64) continue;

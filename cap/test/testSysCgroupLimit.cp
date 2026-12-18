@@ -21,7 +21,7 @@ import {
     evaluateCgroupBudget,
 } from "cap:sys";
 
-test("CgroupLimit: parseCgroupCpuMax bounded, unlimited, millicores & malformed guards") {
+test("CgroupLimit: parseCgroupCpuMax bounded, unlimited, millicores & malformed guards", () => {
     // 2.5 vCPU (250000 / 100000)
     if (q := parseCgroupCpuMax("  250000 100000 \n")) {
         expect_true(!q.is_unlimited);
@@ -56,9 +56,9 @@ test("CgroupLimit: parseCgroupCpuMax bounded, unlimited, millicores & malformed 
     expect_true(parseCgroupCpuMax("-100 100000") == null);
     expect_true(parseCgroupCpuMax("100000 100000 extra") == null);
     expect_true(parseCgroupCpuMax("abc 100000") == null);
-}
+});
 
-test("CgroupLimit: recommendedWorkers fractional ceiling & host_cores clamping") {
+test("CgroupLimit: recommendedWorkers fractional ceiling & host_cores clamping", () => {
     const q_2_5 = parseCgroupCpuMax("250000 100000") ?? CgroupCpuQuota{};
     expect_eq(q_2_5.recommendedWorkers(16), @as(usize, 3));
     expect_eq(q_2_5.recommendedWorkers(2), @as(usize, 2)); // clamped to host_cores=2
@@ -69,9 +69,9 @@ test("CgroupLimit: recommendedWorkers fractional ceiling & host_cores clamping")
 
     const q_unlim = parseCgroupCpuMax("max 100000") ?? CgroupCpuQuota{};
     expect_eq(q_unlim.recommendedWorkers(12), @as(usize, 12));
-}
+});
 
-test("CgroupLimit: parseCgroupMemoryValue max, integer bytes & malformed guards") {
+test("CgroupLimit: parseCgroupMemoryValue max, integer bytes & malformed guards", () => {
     if (m_max := parseCgroupMemoryValue("  max\n")) {
         expect_true(m_max.is_unlimited);
         expect_eq(m_max.limit_bytes, @as(u64, 0));
@@ -98,9 +98,9 @@ test("CgroupLimit: parseCgroupMemoryValue max, integer bytes & malformed guards"
     expect_true(parseCgroupMemoryValue("-1024") == null);
     expect_true(parseCgroupMemoryValue("1024MB") == null);
     expect_true(parseCgroupMemoryValue("123 456") == null);
-}
+});
 
-test("CgroupLimit: parsePsiPressure pure-integer fixed-point bps parsing & malformed guards") {
+test("CgroupLimit: parsePsiPressure pure-integer fixed-point bps parsing & malformed guards", () => {
     const sample =
         "some avg10=12.34 avg60=0.50 avg300=1.2 total=987654\n" ++
         "full avg10=100.00 avg60=0.00 avg300=0 total=42\n";
@@ -135,9 +135,9 @@ test("CgroupLimit: parsePsiPressure pure-integer fixed-point bps parsing & malfo
     expect_true(parsePsiPressure("some avg10=1.234 avg60=0.00 avg300=0.00 total=0") == null);
     expect_true(parsePsiPressure("some avg10=1.00 avg60=0.00 total=0") == null); // missing avg300
     expect_true(parsePsiPressure("other avg10=1.00 avg60=0.00 avg300=0.00 total=0") == null);
-}
+});
 
-test("CgroupLimit: evaluateCgroupBudget four-tier pressure & backpressure decisions") {
+test("CgroupLimit: evaluateCgroupBudget four-tier pressure & backpressure decisions", () => {
     const cpu = parseCgroupCpuMax("800000 100000") ?? CgroupCpuQuota{}; // 8 vCPU
     const mem = parseCgroupMemoryValue("1000000") ?? CgroupMemoryLimit{};
     const calm_psi = parsePsiPressure(
@@ -174,9 +174,9 @@ test("CgroupLimit: evaluateCgroupBudget four-tier pressure & backpressure decisi
     expect_eq(a_oom.headroom_bytes, @as(u64, 40_000));
     expect_true(a_oom.should_pause_background);
     expect_true(a_oom.should_shed_load);
-}
+});
 
-test("CgroupLimit: unlimited memory with PSI-driven escalation & cap.sys facade parity") {
+test("CgroupLimit: unlimited memory with PSI-driven escalation & cap.sys facade parity", () => {
     const cpu = cap.sys.parseCgroupCpuMax("400000 100000") ?? CgroupCpuQuota{};
     const mem_unlim = cap.sys.parseCgroupMemoryValue("max") ?? CgroupMemoryLimit{};
     const heavy_psi = cap.sys.parsePsiPressure(
@@ -190,4 +190,4 @@ test("CgroupLimit: unlimited memory with PSI-driven escalation & cap.sys facade 
     expect_eq(adv.effective_workers, @as(usize, 1));
     expect_true(adv.should_shed_load);
     expect_true(adv.should_pause_background);
-}
+});

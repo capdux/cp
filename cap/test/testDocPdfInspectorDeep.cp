@@ -69,12 +69,14 @@ fn appendXref10(dst: []u8, pos: *usize, off: usize) {
     appendBuf(dst, pos, s);
 }
 
-test("PDF Deep Interop: PdfDocument 3-page build -> XRef, Metadata, PageTree & Text extraction") {
+test("PDF Deep Interop: PdfDocument 3-page build -> XRef, Metadata, PageTree & Text extraction", () => {
     const alloc = std.heap.page_allocator;
     let doc = PdfDocument.init(alloc);
     defer doc.deinit();
 
-    doc.setMetadata("CP PDF Engine Spec", "CP Team", "cap:doc writer");
+    doc.setTitle("CP PDF Engine Spec") catch unreachable;
+    doc.setAuthor("CP Team") catch unreachable;
+    doc.setCreator("cap:doc writer") catch unreachable;
 
     const p0 = doc.addPage(PageSize.a4()) catch unreachable;
     p0.drawText(72.0, 750.0, PdfFont.HelveticaBold, 16.0, "Chapter 1: Overview") catch unreachable;
@@ -140,9 +142,9 @@ test("PDF Deep Interop: PdfDocument 3-page build -> XRef, Metadata, PageTree & T
         return;
     };
     expect_true(containsStr(text_buf[0..t2], "Custom Page Three"));
-}
+});
 
-test("PDF /FlateDecode compressed stream (via cap:pack deflate) + indirect /Length N 0 R + TJ kerning") {
+test("PDF /FlateDecode compressed stream (via cap:pack deflate) + indirect /Length N 0 R + TJ kerning", () => {
     const raw_content = "BT /F1 12 Tf 72 720 Td [(Hello) -250 (FlateDecode) -200 (World!)] TJ T* (Second Line) Tj ET\n";
     const compressed = deflate(raw_content, 6);
     expect_true(compressed.len > 2);
@@ -200,9 +202,9 @@ test("PDF /FlateDecode compressed stream (via cap:pack deflate) + indirect /Leng
         return;
     };
     expect_true(bytesEq(out_txt[0..tlen], "Hello FlateDecode World!\nSecond Line"));
-}
+});
 
-test("PDF Incremental Update /Prev XRef chain: newest section overrides older /Info object") {
+test("PDF Incremental Update /Prev XRef chain: newest section overrides older /Info object", () => {
     let pdf: [2048]u8 = [0; 2048];
     let pos: usize = 0;
 
@@ -245,9 +247,9 @@ test("PDF Incremental Update /Prev XRef chain: newest section overrides older /I
     const meta = extractPdfMetadata(pdf[0..pos], xref, arena[0..]) catch { expect_true(false); return; };
     expect_true(bytesEq(meta.title.slice(arena[0..]), "Final v2"));
     expect_true(bytesEq(meta.subject.slice(arena[0..]), "Updated"));
-}
+});
 
-test("PDF Lexer & Decoders: comments, #XX names, octal/nested escapes, hex strings & UTF-16BE BOM") {
+test("PDF Lexer & Decoders: comments, #XX names, octal/nested escapes, hex strings & UTF-16BE BOM", () => {
     let out: [128]u8 = [0; 128];
 
     // 1. Name `#XX` decoding
@@ -275,9 +277,9 @@ test("PDF Lexer & Decoders: comments, #XX names, octal/nested escapes, hex strin
     expect_true(lex.nextToken().kind == PdfTokenKind.name);
     expect_true(lex.nextToken().kind == PdfTokenKind.boolean);
     expect_true(lex.nextToken().kind == PdfTokenKind.dict_end);
-}
+});
 
-test("PDF /ASCIIHexDecode, /Contents array & /Outlines bookmark extraction") {
+test("PDF /ASCIIHexDecode, /Contents array & /Outlines bookmark extraction", () => {
     let pdf: [2048]u8 = [0; 2048];
     let pos: usize = 0;
     let offs: [9]usize = [0; 9];
@@ -335,9 +337,9 @@ test("PDF /ASCIIHexDecode, /Contents array & /Outlines bookmark extraction") {
     expect_eq(n_out, @as(usize, 2));
     expect_true(bytesEq(outlines[0].titleSlice(o_arena[0..]), "1. Intro"));
     expect_true(bytesEq(outlines[1].titleSlice(o_arena[0..]), "2. Deep Dive"));
-}
+});
 
-test("PDF Content Stream BT..ET operator matrix (Tj, TJ kerning, ', \", T*, Td, Tm)") {
+test("PDF Content Stream BT..ET operator matrix (Tj, TJ kerning, ', \", T*, Td, Tm)", () => {
     const stream =
         "BT 1 0 0 1 72 700 Tm (LineA) Tj " ++
         "1 0 0 1 72 680 Tm [(Ker) -30 (ning) -180 (Space)] TJ " ++
@@ -345,9 +347,9 @@ test("PDF Content Stream BT..ET operator matrix (Tj, TJ kerning, ', \", T*, Td, 
     let out: [256]u8 = [0; 256];
     const n = extractTextFromContentStream(stream, out[0..]) catch { expect_true(false); return; };
     expect_true(bytesEq(out[0..n], "LineA\nKerning Space\nNextQuote\nDoubleQuote"));
-}
+});
 
-test("PDF Inspector error boundary guards & cap.doc facade parity") {
+test("PDF Inspector error boundary guards & cap.doc facade parity", () => {
     let xbuf: [4]PdfXrefEntry = [PdfXrefEntry{}; 4];
 
     // 1. InvalidPdf
@@ -384,4 +386,4 @@ test("PDF Inspector error boundary guards & cap.doc facade parity") {
         if (e == PdfParseError.BufferTooSmall) got_small = true;
     };
     expect_true(got_small);
-}
+});

@@ -50,7 +50,7 @@ fn refSinc(x: f64): f64 {
 // ============================================================================
 // Test 1: dotF32Simd & convolveFirF32Simd Scalar vs SIMD Parity (< 1e-4)
 // ============================================================================
-test("Media SIMD: dotF32Simd & 96-tap convolveFirF32Simd scalar parity (< 1e-4)") {
+test("Media SIMD: dotF32Simd & 96-tap convolveFirF32Simd scalar parity (< 1e-4)", () => {
     let a: [137]f32 = [0.0; 137];
     let b: [137]f32 = [0.0; 137];
     let ref_dot: f64 = 0.0;
@@ -83,7 +83,7 @@ test("Media SIMD: dotF32Simd & 96-tap convolveFirF32Simd scalar parity (< 1e-4)"
 
     let out_simd: [137]f32 = [0.0; 137];
     let out_s: []f32 = out_simd[0..];
-    const written: usize = convolveFirF32Simd(a[0..], coeffs[0..], *out_s) catch {
+    const written: usize = convolveFirF32Simd(a[0..], coeffs[0..], out_s) catch {
         expect_true(false);
         return;
     };
@@ -102,12 +102,12 @@ test("Media SIMD: dotF32Simd & 96-tap convolveFirF32Simd scalar parity (< 1e-4)"
         if (err > max_err) max_err = err;
     }
     expect_true(max_err < 1.0e-4);
-}
+});
 
 // ============================================================================
 // Test 2: resampleSincF32 & measureAudioLoudnessF32 Scalar Parity (< 1e-4)
 // ============================================================================
-test("Media SIMD: resampleSincF32 & measureAudioLoudnessF32 scalar parity (< 1e-4)") {
+test("Media SIMD: resampleSincF32 & measureAudioLoudnessF32 scalar parity (< 1e-4)", () => {
     let src: [256]f32 = [0.0; 256];
     let ref_sum_sq: f64 = 0.0;
     let i: usize = 0;
@@ -122,7 +122,7 @@ test("Media SIMD: resampleSincF32 & measureAudioLoudnessF32 scalar parity (< 1e-
     // Resample 48kHz -> 16kHz with half_taps=16 (win_half = 48 => 97 taps, multi-chunk @dot!)
     let dst: [128]f32 = [0.0; 128];
     let dst_s: []f32 = dst[0..];
-    const out_n: usize = resampleSincF32(src[0..], 48000, *dst_s, 16000, 16) catch {
+    const out_n: usize = resampleSincF32(src[0..], 48000, dst_s, 16000, 16) catch {
         expect_true(false);
         return;
     };
@@ -164,12 +164,12 @@ test("Media SIMD: resampleSincF32 & measureAudioLoudnessF32 scalar parity (< 1e-
     };
     const ref_rms_dbfs: f64 = 20.0 * std.math.log10(std.math.sqrt(ref_sum_sq / 256.0));
     expect_true(absF64(metrics.rms_dbfs - ref_rms_dbfs) < 1.0e-4);
-}
+});
 
 // ============================================================================
 // Test 3: Image SIMD Parity (resizeRgba, gaussianBlurRgba, computePsnrRgba, NCC)
 // ============================================================================
-test("Media SIMD: resizeRgba, gaussianBlurRgba, computePsnrRgba & rgbaChannelDotF32Simd parity") {
+test("Media SIMD: resizeRgba, gaussianBlurRgba, computePsnrRgba & rgbaChannelDotF32Simd parity", () => {
     const W: usize = 16;
     const H: usize = 16;
     let img_a: [1024]u8 = [0; 1024];
@@ -226,7 +226,7 @@ test("Media SIMD: resizeRgba, gaussianBlurRgba, computePsnrRgba & rgbaChannelDot
     let sc_f32: [1024]f32 = [0.0; 1024];
     let res_s: []u8 = resized[0..];
     let sc_s: []f32 = sc_f32[0..];
-    * = resizeRgba(flat[0..], 16, 16, 8, 8, ResizeFilterKind.lanczos3, *res_s, *sc_s) catch {
+    * = resizeRgba(flat[0..], 16, 16, 8, 8, ResizeFilterKind.lanczos3, res_s, sc_s) catch {
         expect_true(false);
         return;
     };
@@ -237,19 +237,19 @@ test("Media SIMD: resizeRgba, gaussianBlurRgba, computePsnrRgba & rgbaChannelDot
 
     let blurred: [1024]u8 = [0; 1024];
     let blur_s: []u8 = blurred[0..];
-    * = gaussianBlurRgba(flat[0..], 16, 16, 1.8, 4, *blur_s, *sc_s) catch {
+    * = gaussianBlurRgba(flat[0..], 16, 16, 1.8, 4, blur_s, sc_s) catch {
         expect_true(false);
         return;
     };
     expect_eq(blurred[4 * 40 + 0], 120);
     expect_eq(blurred[4 * 40 + 1], 80);
     expect_eq(blurred[4 * 40 + 2], 200);
-}
+});
 
 // ============================================================================
 // Test 4: Deterministic 2,500-Iteration Fuzz on Image Decoders (PPM P6 & BMP)
 // ============================================================================
-test("Media Fuzz (2,500 iters): decodePpmP6 & decodeBmpToRgba zero-crash guard") {
+test("Media Fuzz (2,500 iters): decodePpmP6 & decodeBmpToRgba zero-crash guard", () => {
     let rng: u64 = 0xD1B54A32D192ED03;
     let payload: [256]u8 = [0; 256];
     let out_rgba: [1024]u8 = [0; 1024];
@@ -300,23 +300,23 @@ test("Media Fuzz (2,500 iters): decodePpmP6 & decodeBmpToRgba zero-crash guard")
             }
         }
 
-        * = decodePpmP6(payload[0..len], *out_s) catch {};
-        * = decodeBmpToRgba(payload[0..len], *out_s) catch {};
+        * = decodePpmP6(payload[0..len], out_s) catch {};
+        * = decodeBmpToRgba(payload[0..len], out_s) catch {};
     }
 
     // Explicit huge-number PPM overflow string must cleanly reject without panic
     const bad_ppm: []const u8 = "P6 999999999999999999 999999999999999999 255\nABCDEF";
     let rejected: bool = false;
-    * = decodePpmP6(bad_ppm, *out_s) catch {
+    * = decodePpmP6(bad_ppm, out_s) catch {
         rejected = true;
     };
     expect_true(rejected);
-}
+});
 
 // ============================================================================
 // Test 5: Deterministic 2,500-Iteration Fuzz on Image Ops & DSP Kernels
 // ============================================================================
-test("Media Fuzz (2,500 iters): resize/blur/sobel/fft/resample/loudness zero-crash guard") {
+test("Media Fuzz (2,500 iters): resize/blur/sobel/fft/resample/loudness zero-crash guard", () => {
     let rng: u64 = 0x9E3779B97F4A7C15;
     let img_in: [256]u8 = [0; 256];
     let img_out: [256]u8 = [0; 256];
@@ -349,22 +349,22 @@ test("Media Fuzz (2,500 iters): resize/blur/sobel/fft/resample/loudness zero-cra
 
         const filt: ResizeFilterKind = if ((iter % 4) == 0) ResizeFilterKind.nearest
             else if ((iter % 4) == 1) ResizeFilterKind.bilinear
-            else if ((iter % 4) == 2) ResizeFilterKind.bicubic
+            else if ((iter % 4) == 2) ResizeFilterKind.bicubic_catmull_rom
             else ResizeFilterKind.lanczos3;
 
-        * = resizeRgba(img_in[0..src_len], sw, sh, dw, dh, filt, *d_slice, *s_slice) catch {};
+        * = resizeRgba(img_in[0..src_len], sw, sh, dw, dh, filt, d_slice, s_slice) catch {};
 
         const sigma: f32 = if ((iter % 11) == 0) -1.0 else if ((iter % 13) == 0) 0.0 else 1.5;
         const rad: usize = @as(usize, @intCast(r2 % 70)); // includes 0 and >64
-        * = gaussianBlurRgba(img_in[0..src_len], sw, sh, sigma, rad, *d_slice, *s_slice) catch {};
-        * = sobelEdgeMagnitude(img_in[0..src_len], sw, sh, *d_slice) catch {};
+        * = gaussianBlurRgba(img_in[0..src_len], sw, sh, sigma, rad, d_slice, s_slice) catch {};
+        * = sobelEdgeMagnitude(img_in[0..src_len], sw, sh, d_slice) catch {};
 
         // Fuzz FFT (random non-power-of-two, 0, mismatched lengths)
         const n_re: usize = @as(usize, @intCast(r1 % 64));
         const n_im: usize = if ((iter % 5) == 0) @as(usize, @intCast(r2 % 64)) else n_re;
         let re_s: []f64 = fft_re[0..n_re];
         let im_s: []f64 = fft_im[0..n_im];
-        * = fftRadix2InPlace(*re_s, *im_s) catch {};
+        * = fftRadix2InPlace(re_s, im_s) catch {};
 
         // Fuzz resampleSincF32 & measureAudioLoudnessF32 (including 0 rates, huge taps, NaN/Inf)
         const p_len: usize = @as(usize, @intCast(r3 % 64));
@@ -376,11 +376,11 @@ test("Media Fuzz (2,500 iters): resize/blur/sobel/fft/resample/loudness zero-cra
         const sr: u32 = if ((r1 & 15) == 0) 0 else @as(u32, @intCast((r1 % 48000) + 1));
         const dr: u32 = if ((r2 & 15) == 0) 0 else @as(u32, @intCast((r2 % 48000) + 1));
         const ht: usize = if ((r3 & 15) == 0) 0 else if ((r3 & 15) == 1) 50000 else @as(usize, @intCast((r3 % 16) + 1));
-        * = resampleSincF32(pcm_in[0..p_len], sr, *pcm_out_s, dr, ht) catch {};
+        * = resampleSincF32(pcm_in[0..p_len], sr, pcm_out_s, dr, ht) catch {};
 
         const sr_f: f64 = if ((iter % 19) == 0) -100.0 else if ((iter % 23) == 0) 0.0 else 48000.0;
         * = measureAudioLoudnessF32(pcm_in[0..p_len], sr_f) catch {};
     }
 
     expect_eq(iter, 2500);
-}
+});

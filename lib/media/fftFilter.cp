@@ -414,7 +414,7 @@ pub fn computeStftFrameMagnitude(
 
     applyDspWindowF64(work_re, window);
     fftRadix2InPlace(work_re, work_im)?;
-    return computeMagnitudeSpectrum(work_re.*, work_im.*, out_mag);
+    return computeMagnitudeSpectrum(work_re, work_im, out_mag);
 }
 
 // ============================================================================

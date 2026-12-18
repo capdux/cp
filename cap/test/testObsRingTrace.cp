@@ -61,8 +61,8 @@ test("ringTrace: O(1) ring buffer overwrites oldest spans cleanly past 128 capac
     // Trace 1 (spans 1..22) was completely evicted; Trace 2 (spans 23..150) has all 128 spans
     let out: [16]RingSpan = [RingSpan.empty(); 16];
     let out_s: []RingSpan = out[0..];
-    expect_eq(rec.extractTrace(1, *out_s), 0);
-    expect_eq(rec.extractTrace(2, *out_s), 16);
+    expect_eq(rec.extractTrace(1, out_s), 0);
+    expect_eq(rec.extractTrace(2, out_s), 16);
     expect_eq(out[0].span_id, 23); // oldest surviving span
 });
 
@@ -91,7 +91,7 @@ test("ringTrace: error span auto-freezes trace snapshot and survives 200 new spa
     // Primary ring no longer has trace 77, but frozen snapshot still preserves all 3 spans!
     let tmp: [4]RingSpan = [RingSpan.empty(); 4];
     let tmp_s: []RingSpan = tmp[0..];
-    expect_eq(rec.extractTrace(77, *tmp_s), 0);
+    expect_eq(rec.extractTrace(77, tmp_s), 0);
     const snap = rec.frozenSpans();
     expect_eq(snap.len, 3);
     expect_eq(snap[0].span_id, 1);
@@ -145,12 +145,12 @@ test("ringTrace: analyzeTraceSpans computes critical path, self-time, max depth 
 
     let spans: [8]RingSpan = [RingSpan.empty(); 8];
     let spans_s: []RingSpan = spans[0..];
-    const n = rec.extractTrace(55, *spans_s);
+    const n = rec.extractTrace(55, spans_s);
     expect_eq(n, 4);
 
     let selfs: [8]SpanSelfTime = [SpanSelfTime{}; 8];
     let selfs_s: []SpanSelfTime = selfs[0..];
-    const an = analyzeTraceSpans(spans[0..n], *selfs_s) ?? return;
+    const an = analyzeTraceSpans(spans[0..n], selfs_s) ?? return;
 
     expect_eq(an.trace_id, 55);
     expect_eq(an.span_count, 4);
@@ -190,10 +190,10 @@ test("ringTrace: parallel children saturate self_us to 0 and malformed parent cy
 
     let spans: [4]RingSpan = [RingSpan.empty(); 4];
     let spans_s: []RingSpan = spans[0..];
-    const n = rec.extractTrace(66, *spans_s);
+    const n = rec.extractTrace(66, spans_s);
     let selfs: [4]SpanSelfTime = [SpanSelfTime{}; 4];
     let selfs_s: []SpanSelfTime = selfs[0..];
-    const an = analyzeTraceSpans(spans[0..n], *selfs_s) ?? return;
+    const an = analyzeTraceSpans(spans[0..n], selfs_s) ?? return;
     expect_eq(selfs[0].self_us, 0);
     expect_eq(an.bottleneck_self_us, 400);
 
@@ -201,8 +201,8 @@ test("ringTrace: parallel children saturate self_us to 0 and malformed parent cy
     let cyc_rec = RingTraceRecorder.init(0, false);
     expect_true(cyc_rec.recordSpan(67, 10, 11, "a", "", 0, 100, RingSpanStatus.ok));
     expect_true(cyc_rec.recordSpan(67, 11, 10, "b", "", 0, 100, RingSpanStatus.ok));
-    const cn = cyc_rec.extractTrace(67, *spans_s);
-    expect_true(analyzeTraceSpans(spans[0..cn], *selfs_s) != null);
+    const cn = cyc_rec.extractTrace(67, spans_s);
+    expect_true(analyzeTraceSpans(spans[0..cn], selfs_s) != null);
 });
 
 // ============================================================================
@@ -214,14 +214,14 @@ test("ringTrace: formatTraceSummary & formatChromeTraceEvent emit valid lines wi
 
     let spans: [2]RingSpan = [RingSpan.empty(); 2];
     let spans_s: []RingSpan = spans[0..];
-    const n = rec.extractTrace(123, *spans_s);
+    const n = rec.extractTrace(123, spans_s);
     let selfs: [2]SpanSelfTime = [SpanSelfTime{}; 2];
     let selfs_s: []SpanSelfTime = selfs[0..];
-    const an = analyzeTraceSpans(spans[0..n], *selfs_s) ?? return;
+    const an = analyzeTraceSpans(spans[0..n], selfs_s) ?? return;
 
     let sum_buf: [160]u8 = [0; 160];
     let sum_s: []u8 = sum_buf[0..];
-    const sn = formatTraceSummary(an, *sum_s) ?? 0;
+    const sn = formatTraceSummary(an, sum_s) ?? 0;
     expect_true(sn > 0);
     expect_true(containsBytes(sum_buf[0..sn], "trace=123"));
     expect_true(containsBytes(sum_buf[0..sn], "errors=1"));
@@ -229,7 +229,7 @@ test("ringTrace: formatTraceSummary & formatChromeTraceEvent emit valid lines wi
 
     let json_buf: [256]u8 = [0; 256];
     let json_s: []u8 = json_buf[0..];
-    const jn = formatChromeTraceEvent(spans[0], 42, 7, *json_s) ?? 0;
+    const jn = formatChromeTraceEvent(spans[0], 42, 7, json_s) ?? 0;
     expect_true(jn > 0);
     expect_true(containsBytes(json_buf[0..jn], "\"name\":\"http \\\"GET\\\"\""));
     expect_true(containsBytes(json_buf[0..jn], "\"ph\":\"X\""));
@@ -241,8 +241,8 @@ test("ringTrace: formatTraceSummary & formatChromeTraceEvent emit valid lines wi
     // Undersized buffer returns null safely
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatTraceSummary(an, *tiny_s) == null);
-    expect_true(formatChromeTraceEvent(spans[0], 1, 1, *tiny_s) == null);
+    expect_true(formatTraceSummary(an, tiny_s) == null);
+    expect_true(formatChromeTraceEvent(spans[0], 1, 1, tiny_s) == null);
 });
 
 // ============================================================================
@@ -262,7 +262,7 @@ test("ringTrace: rejects invalid span inputs, clear() resets & cap.obs facade wo
     const empty_spans: [0]RingSpan = [];
     let selfs: [1]SpanSelfTime = [SpanSelfTime{}; 1];
     let selfs_s: []SpanSelfTime = selfs[0..];
-    expect_true(cap.obs.analyzeTraceSpans(empty_spans[0..], *selfs_s) == null);
+    expect_true(cap.obs.analyzeTraceSpans(empty_spans[0..], selfs_s) == null);
 
     // Valid record + clear
     expect_true(rec.recordSpan(1, 1, 0, "ok_op", "", 100, 50, RingSpanStatus.err));

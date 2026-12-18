@@ -304,7 +304,7 @@ pub enum Fmp4TrackKind {
     }
 
     fn handler4cc(): u32 {
-        return if (isVideo()) 0x76696465 else 0x736F756E; // "vide" / "soun"
+        return if (_.isVideo()) 0x76696465 else 0x736F756E; // "vide" / "soun"
     }
 
     fn sampleEntry4cc(): u32 {

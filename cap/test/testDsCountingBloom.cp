@@ -18,7 +18,7 @@ import {
     CountingBloomFilter,
 } from "cap:ds";
 
-test("CountingBloom: insert, contains, minCount & clean deletion lifecycle") {
+test("CountingBloom: insert, contains, minCount & clean deletion lifecycle", () => {
     let bf = CountingBloomFilter.init(1024, 4) ?? return;
 
     expect_true(bf.insert("alpha"));
@@ -46,9 +46,9 @@ test("CountingBloom: insert, contains, minCount & clean deletion lifecycle") {
     expect_true(bf.containsU64(0xDEAD_BEEF_1234));
     expect_true(bf.removeU64(0xDEAD_BEEF_1234));
     expect_eq(bf.containsU64(0xDEAD_BEEF_1234), false);
-}
+});
 
-test("CountingBloom: absent-key remove guard protects co-located keys") {
+test("CountingBloom: absent-key remove guard protects co-located keys", () => {
     let bf = CountingBloomFilter.init(512, 4) ?? return;
 
     // Insert 40 keys
@@ -75,9 +75,9 @@ test("CountingBloom: absent-key remove guard protects co-located keys") {
     while (k <= 40) : (k += 1) {
         expect_true(bf.containsU64(k));
     }
-}
+});
 
-test("CountingBloom: 4-bit saturation protection guarantees zero false negatives") {
+test("CountingBloom: 4-bit saturation protection guarantees zero false negatives", () => {
     let bf = CountingBloomFilter.init(256, 3) ?? return;
 
     // Insert "hot-key" 20 times (exceeds 4-bit max 15)
@@ -96,9 +96,9 @@ test("CountingBloom: 4-bit saturation protection guarantees zero false negatives
     }
     expect_true(bf.contains("hot-key"));
     expect_eq(bf.minCount("hot-key"), CBLOOM_MAX_COUNTER);
-}
+});
 
-test("CountingBloom: saturating union mergeAdd & configuration mismatch rejection") {
+test("CountingBloom: saturating union mergeAdd & configuration mismatch rejection", () => {
     let a = CountingBloomFilter.init(512, 4) ?? return;
     let b = CountingBloomFilter.init(512, 4) ?? return;
     let other_cfg = CountingBloomFilter.init(256, 4) ?? return;
@@ -119,9 +119,9 @@ test("CountingBloom: saturating union mergeAdd & configuration mismatch rejectio
     expect_true(a.contains("only-b"));
     expect_true(a.contains("shared"));
     expect_eq(a.minCount("shared"), CBLOOM_MAX_COUNTER);
-}
+});
 
-test("CountingBloom: cardinality estimation, theoretical FPR & clear()") {
+test("CountingBloom: cardinality estimation, theoretical FPR & clear()", () => {
     let bf = CountingBloomFilter.initDefault();
     expect_eq(bf.nonZeroBuckets(), 0 as usize);
     expect_eq(bf.estimatedItems(), 0.0 as f64);
@@ -146,9 +146,9 @@ test("CountingBloom: cardinality estimation, theoretical FPR & clear()") {
     expect_eq(bf.nonZeroBuckets(), 0 as usize);
     expect_eq(bf.containsU64(7919), false);
     expect_eq(bf.stats().total_inserts, 0 as u64);
-}
+});
 
-test("CountingBloom: invalid parameter guards & cap.ds namespace facade parity") {
+test("CountingBloom: invalid parameter guards & cap.ds namespace facade parity", () => {
     // Reject non-power-of-two, too small, too large, and invalid hash_count
     expect_true(CountingBloomFilter.init(0, 4) == null);
     expect_true(CountingBloomFilter.init(8, 4) == null);
@@ -164,4 +164,4 @@ test("CountingBloom: invalid parameter guards & cap.ds namespace facade parity")
     expect_true(facade_bf.remove("ok"));
     expect_eq(facade_bf.contains("ok"), false);
     expect_eq(CBLOOM_STORAGE_BYTES, 2048 as usize);
-}
+});

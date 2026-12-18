@@ -21,8 +21,8 @@ pub struct Foo {
         return;
     }
 
-    pub fn toJS(): usize {
-        return Foo__toJS(&_, 1);
+    pub fn toJS(*_): usize {
+        return Foo__toJS(_, 1);
     }
 
     pub fn callCallback(): usize {

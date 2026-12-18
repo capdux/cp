@@ -52,7 +52,7 @@ fn xorshift64(state: *u64): u64 {
 // ============================================================================
 // Test 1: CSV SIMD Fast-Path Verification + 1,800-Iteration Deterministic Fuzz
 // ============================================================================
-test("CSV SIMD + Fuzz (1,800 iters): sniff/reader/schema/csvToJsonl/jsonlToCsv zero-crash") {
+test("CSV SIMD + Fuzz (1,800 iters): sniff/reader/schema/csvToJsonl/jsonlToCsv zero-crash", () => {
     // 1. Verify SIMD paths (>32-byte quoted & unquoted fields, comments, CRLF)
     const sample_csv: string =
         "# comment line spanning more than thirty two bytes for simd skip\r\n" ++
@@ -139,12 +139,12 @@ test("CSV SIMD + Fuzz (1,800 iters): sniff/reader/schema/csvToJsonl/jsonlToCsv z
     }
 
     expect_eq(iter, 1800);
-}
+});
 
 // ============================================================================
 // Test 2: PDF SIMD Fast-Path Verification + 1,600-Iteration Deterministic Fuzz
 // ============================================================================
-test("PDF SIMD + Fuzz (1,600 iters): inspect/xref/metadata/pages/content/string zero-crash") {
+test("PDF SIMD + Fuzz (1,600 iters): inspect/xref/metadata/pages/content/string zero-crash", () => {
     let rng: u64 = 0x243F6A8885A308D3;
     let buf: [256]u8 = [0; 256];
     let xref_entries: [32]PdfXrefEntry = [PdfXrefEntry{}; 32];
@@ -200,12 +200,12 @@ test("PDF SIMD + Fuzz (1,600 iters): inspect/xref/metadata/pages/content/string 
     }
 
     expect_eq(iter, 1600);
-}
+});
 
 // ============================================================================
 // Test 3: FullTextIndex SIMD ASCII Fast-Path + 1,600-Iteration Deterministic Fuzz
 // ============================================================================
-test("FullTextIndex SIMD + Fuzz (1,600 iters): tokenize/searchQuery/deserializeSnapshot zero-crash") {
+test("FullTextIndex SIMD + Fuzz (1,600 iters): tokenize/searchQuery/deserializeSnapshot zero-crash", () => {
     // 1. Setup a small valid index to fuzz searchQuery & snapshot deserialization
     let fspecs: [2]FullTextFieldSpec = [
         FullTextFieldSpec{ weight: 2.0, b: 0.75 },
@@ -258,7 +258,7 @@ test("FullTextIndex SIMD + Fuzz (1,600 iters): tokenize/searchQuery/deserializeS
     // Verify SIMD pure-ASCII fast path produces exact lowercase stemmed hits
     let hits: [4]FtHit = [FtHit{}; 4];
     let hits_s: []FtHit = hits[0..];
-    const nh: usize = idx.searchQuery("HIGHWAY AND SIMD AND lowercase", *scratch, *hits_s) catch {
+    const nh: usize = idx.searchQuery("HIGHWAY AND SIMD AND lowercase", *scratch, hits_s) catch {
         expect_true(false);
         return;
     };
@@ -268,7 +268,7 @@ test("FullTextIndex SIMD + Fuzz (1,600 iters): tokenize/searchQuery/deserializeS
     // Serialize a valid snapshot template for bit-flip fuzzing
     let snap_tpl: [8192]u8 = [0; 8192];
     let snap_s: []u8 = snap_tpl[0..];
-    const snap_len: usize = idx.serializeSnapshot(*snap_s) catch { expect_true(false); return; };
+    const snap_len: usize = idx.serializeSnapshot(snap_s) catch { expect_true(false); return; };
 
     // Fresh scratch buffers for snapshot deserialization fuzzing
     let fspecs2: [2]FullTextFieldSpec = [FullTextFieldSpec{}; 2];
@@ -317,10 +317,10 @@ test("FullTextIndex SIMD + Fuzz (1,600 iters): tokenize/searchQuery/deserializeS
         }
 
         // 1. Fuzz tokenizer (random invalid UTF-8 + CJK + ASCII)
-        * = tokenizeText(qbuf[0..qlen], true, true, true, *spans_s);
+        * = tokenizeText(qbuf[0..qlen], true, true, true, spans_s);
 
         // 2. Fuzz boolean/phrase/fuzzy query parser
-        * = idx.searchQuery(qbuf[0..qlen], *scratch, *hits_s) catch 0;
+        * = idx.searchQuery(qbuf[0..qlen], *scratch, hits_s) catch 0;
 
         // 3. Fuzz deserializeSnapshot with truncated / mutated binary snapshots
         if ((iter % 2) == 0) {
@@ -334,4 +334,4 @@ test("FullTextIndex SIMD + Fuzz (1,600 iters): tokenize/searchQuery/deserializeS
     }
 
     expect_eq(iter, 1600);
-}
+});

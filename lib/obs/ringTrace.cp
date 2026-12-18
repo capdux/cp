@@ -227,7 +227,7 @@ pub struct RingTraceRecorder {
 
     fn captureSnapshot(*_, trace_id: u64, reason: RingFreezeReason): usize {
         let out_s: []RingSpan = _.frozen_spans[0..];
-        const copied: usize = _.extractTrace(trace_id, *out_s);
+        const copied: usize = _.extractTrace(trace_id, out_s);
         _.frozen_count = copied;
         _.frozen_trace_id = trace_id;
         _.freeze_reason = reason;

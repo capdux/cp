@@ -111,7 +111,7 @@ fn verifyAllXrefObjects(pdf_bytes: []const u8, expected_min_objs: usize) {
     }
 }
 
-test("PDF Type0/CIDFontType2 + ToUnicode CMap + CJK/Unicode UTF-8 text rendering") {
+test("PDF Type0/CIDFontType2 + ToUnicode CMap + CJK/Unicode UTF-8 text rendering", () => {
     const alloc = std.testing.allocator;
     const ttf = buildMinimalSfnt(alloc) catch { expect_true(false); return; };
     defer alloc.free(ttf);
@@ -187,9 +187,9 @@ test("PDF Type0/CIDFontType2 + ToUnicode CMap + CJK/Unicode UTF-8 text rendering
     expect_true(info.has_eof);
     // Objects: 1(Cat)+2(Pages)+3..6(Base14)+7..8(Page0+Stream)+9..13(Type0 5 objs)+14(Info) => size=15
     verifyAllXrefObjects(pdf, 15);
-}
+});
 
-test("PDF @page margins, CropBox, content-area clipping & multi-page CSS->PDF pagination") {
+test("PDF @page margins, CropBox, content-area clipping & multi-page CSS->PDF pagination", () => {
     const alloc = std.testing.allocator;
     const cfg = PageBoxConfig.a4(40.0, 30.0, 50.0, 35.0);
     expect_true(cfg.isValid());
@@ -228,13 +228,14 @@ test("PDF @page margins, CropBox, content-area clipping & multi-page CSS->PDF pa
 
     let entries: [64]PdfXrefEntry = [PdfXrefEntry{}; 64];
     const xref = PdfXrefTable.parse(pdf, entries[0..]) catch { expect_true(false); return; };
+    let page_stack: [16]PdfObjRef = [PdfObjRef{}; 16];
     let pages_info: [8]PdfPageInfo = [PdfPageInfo{}; 8];
-    const n_pages = collectPdfPages(pdf, xref, pages_info[0..]) catch { expect_true(false); return; };
+    const n_pages = collectPdfPages(pdf, xref, page_stack[0..], pages_info[0..]) catch { expect_true(false); return; };
     expect_eq(n_pages, @as(usize, 3));
     verifyAllXrefObjects(pdf, 13);
-}
+});
 
-test("PDF external URI & internal /Dest link annotations + CSS coordinate conversion") {
+test("PDF external URI & internal /Dest link annotations + CSS coordinate conversion", () => {
     const alloc = std.testing.allocator;
     const cfg = PageBoxConfig{
         page_width: 600.0,
@@ -295,9 +296,9 @@ test("PDF external URI & internal /Dest link annotations + CSS coordinate conver
     expect_true(containsBytes(pdf, "/Annots [11 0 R 12 0 R 13 0 R]"));
 
     verifyAllXrefObjects(pdf, 14);
-}
+});
 
-test("PDF vector Bezier paths + JPEG/RawRGB/SMask Image XObjects & exact xref offsets") {
+test("PDF vector Bezier paths + JPEG/RawRGB/SMask Image XObjects & exact xref offsets", () => {
     const alloc = std.testing.allocator;
     let doc = PdfDocument.init(alloc);
     defer doc.deinit();
@@ -380,4 +381,4 @@ test("PDF vector Bezier paths + JPEG/RawRGB/SMask Image XObjects & exact xref of
 
     // Exact xref verification for all 13 objects (size = 14)
     verifyAllXrefObjects(pdf, 14);
-}
+});

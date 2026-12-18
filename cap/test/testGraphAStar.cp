@@ -45,7 +45,7 @@ fn buildGridGraph(width: usize, height: usize): AStarGraph {
     return g;
 }
 
-test("AStarGraph: 6x6 grid optimal path routing around vertical obstacle wall") {
+test("AStarGraph: 6x6 grid optimal path routing around vertical obstacle wall", () => {
     let g = buildGridGraph(6, 6);
     // Block column x=2 for y=0..4 (leaving only gap at (2, 5))
     * = g.setNodeBlocked(2, true);
@@ -74,9 +74,9 @@ test("AStarGraph: 6x6 grid optimal path routing around vertical obstacle wall") 
         const nid = res.path[i];
         expect_true(nid != 2 && nid != 8 && nid != 14 && nid != 20 && nid != 26);
     }
-}
+});
 
-test("AStarGraph: A* expands significantly fewer nodes than zero_dijkstra on 8x8 grid") {
+test("AStarGraph: A* expands significantly fewer nodes than zero_dijkstra on 8x8 grid", () => {
     // 8x8 grid = 64 nodes, 224 directed edges (< 512)
     let g = buildGridGraph(8, 8);
     const start: u16 = 27; // (3, 3) near center
@@ -99,9 +99,9 @@ test("AStarGraph: A* expands significantly fewer nodes than zero_dijkstra on 8x8
     expect_true(res_astar.nodes_expanded < res_dijk.nodes_expanded);
     expect_true(res_astar.nodes_expanded <= 12);
     expect_true(res_dijk.nodes_expanded >= 40);
-}
+});
 
-test("AStarGraph: all 5 heuristic formulas & Weighted A* inflation") {
+test("AStarGraph: all 5 heuristic formulas & Weighted A* inflation", () => {
     const a = AStarNodeCoord{ x: 0.0, y: 0.0 };
     const b = AStarNodeCoord{ x: 3.0, y: 4.0 };
 
@@ -125,9 +125,9 @@ test("AStarGraph: all 5 heuristic formulas & Weighted A* inflation") {
     expect_eq(res_w.status, AStarStatus.found);
     expect_eq(res_w.path[0], @as(u16, 0));
     expect_eq(res_w.path[res_w.path_len - 1], @as(u16, 63));
-}
+});
 
-test("AStarGraph: sealed wall & blocked endpoints return unreachable") {
+test("AStarGraph: sealed wall & blocked endpoints return unreachable", () => {
     let g = buildGridGraph(4, 4);
     // Completely seal column x=2 (nodes 2, 6, 10, 14)
     * = g.setNodeBlocked(2, true);
@@ -144,9 +144,9 @@ test("AStarGraph: sealed wall & blocked endpoints return unreachable") {
     * = g2.setNodeBlocked(8, true);
     expect_eq(g2.findPath(0, 8, AStarConfig.defaults()).status, AStarStatus.no_path);
     expect_eq(g2.findPath(8, 0, AStarConfig.defaults()).status, AStarStatus.no_path);
-}
+});
 
-test("AStarGraph: max_expansions budget cap triggers expansion_limit_hit") {
+test("AStarGraph: max_expansions budget cap triggers expansion_limit_hit", () => {
     let g = buildGridGraph(8, 8);
     let cfg = AStarConfig.defaults();
     cfg.heuristic = AStarHeuristic.zero_dijkstra;
@@ -155,9 +155,9 @@ test("AStarGraph: max_expansions budget cap triggers expansion_limit_hit") {
     const res = g.findPath(0, 63, cfg);
     expect_eq(res.status, AStarStatus.expansion_limit_hit);
     expect_eq(res.nodes_expanded, @as(usize, 5));
-}
+});
 
-test("AStarGraph: invalid_node, start==goal, negative weight guard & cap.graph facade parity") {
+test("AStarGraph: invalid_node, start==goal, negative weight guard & cap.graph facade parity", () => {
     let g = cap.graph.AStarGraph.init();
     const n0 = g.addNode(0.0, 0.0) ?? 99;
     const n1 = g.addNode(1.0, 0.0) ?? 99;
@@ -181,4 +181,4 @@ test("AStarGraph: invalid_node, start==goal, negative weight guard & cap.graph f
     expect_eq(res_same.total_cost, @as(f32, 0.0));
     expect_eq(res_same.path_len, @as(usize, 1));
     expect_eq(res_same.path[0], n0);
-}
+});

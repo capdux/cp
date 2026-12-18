@@ -71,7 +71,7 @@ test("flameFold: Self-Time vs Inclusive-Time Top-K hotspot ranking & bps shares"
 
     let by_self: [4]FlameHotspot = [FlameHotspot {}; 4];
     let self_s: []FlameHotspot = by_self[0..];
-    expect_eq(prof.topHotspots(true, *self_s), 4 as usize);
+    expect_eq(prof.topHotspots(true, self_s), 4 as usize);
     expect_eq(by_self[0].symbol_id, 3 as u32); // lex
     expect_eq(by_self[0].self_weight, 60 as u64);
     expect_eq(by_self[0].self_bps, 6000 as u32);
@@ -82,7 +82,7 @@ test("flameFold: Self-Time vs Inclusive-Time Top-K hotspot ranking & bps shares"
 
     let by_inc: [4]FlameHotspot = [FlameHotspot {}; 4];
     let inc_s: []FlameHotspot = by_inc[0..];
-    expect_eq(prof.topHotspots(false, *inc_s), 4 as usize);
+    expect_eq(prof.topHotspots(false, inc_s), 4 as usize);
     expect_eq(by_inc[0].symbol_id, 1 as u32); // main
     expect_eq(by_inc[0].inclusive_weight, 100 as u64);
     expect_eq(by_inc[0].inclusive_bps, 10000 as u32);
@@ -99,7 +99,7 @@ test("flameFold: recursion-safe Inclusive-Time deduplication", () => {
 
     let hot: [4]FlameHotspot = [FlameHotspot {}; 4];
     let hot_s: []FlameHotspot = hot[0..];
-    expect_eq(prof.topHotspots(true, *hot_s), 2 as usize);
+    expect_eq(prof.topHotspots(true, hot_s), 2 as usize);
 
     // fib(2) must have self=100 AND inclusive=100 (NOT 300!)
     expect_eq(hot[0].symbol_id, 2 as u32);
@@ -126,7 +126,7 @@ test("flameFold: Brendan Gregg Folded Stack exact text export", () => {
 
     let out: [256]u8 = [0; 256];
     let out_s: []u8 = out[0..];
-    const n = prof.exportFoldedText(*out_s) ?? unreachable;
+    const n = prof.exportFoldedText(out_s) ?? unreachable;
 
     // Descending by weight: "main;encode;hash 80\nmain;encode 15\n"
     const expected: []const u8 = "main;encode;hash 80\nmain;encode 15\n";
@@ -142,7 +142,7 @@ test("flameFold: unresolved symbol sym#<id> fallback & delimiter sanitization", 
 
     let out: [128]u8 = [0; 128];
     let out_s: []u8 = out[0..];
-    const n = prof.exportFoldedText(*out_s) ?? unreachable;
+    const n = prof.exportFoldedText(out_s) ?? unreachable;
     expect_eq(strEq(out[0..n], "foo_bar;sym#404 7\n"), true);
 });
 
@@ -164,7 +164,7 @@ test("flameFold: differential flamegraph hotspot regression comparator (diffHots
 
     let diffs: [8]FlameHotspotDiff = [FlameHotspotDiff {}; 8];
     let diffs_s: []FlameHotspotDiff = diffs[0..];
-    const n = diffHotspots(base, cur, true, *diffs_s);
+    const n = diffHotspots(base, cur, true, diffs_s);
     expect_eq(n, 4 as usize); // symbols 1, 2, 3, 4
 
     // Largest regression first: sym 2 (+50), then new sym 4 (+25), then sym 1 (0), then improved sym 3 (-50)
@@ -200,7 +200,7 @@ test("flameFold: deep stack truncation, empty/zero guards & undersized export bu
     // Undersized export buffer returns null safely
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(prof.exportFoldedText(*tiny_s) == null, true);
+    expect_eq(prof.exportFoldedText(tiny_s) == null, true);
 });
 
 test("flameFold: 128-stack overflow guard, clearSamples() & reset()", () => {

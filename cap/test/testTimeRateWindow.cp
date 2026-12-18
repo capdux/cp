@@ -16,7 +16,7 @@ import {
     RateWindowLimiter,
 } from "cap:time";
 
-test("rateWindow: cross-window hybrid interpolation eliminates 2x boundary bursts") {
+test("rateWindow: cross-window hybrid interpolation eliminates 2x boundary bursts", () => {
     let limiter = RateWindowLimiter.init(10, 1000) ?? return;
     const tenant: u64 = 0x1001;
 
@@ -50,9 +50,9 @@ test("rateWindow: cross-window hybrid interpolation eliminates 2x boundary burst
     expect_true(p.allowed);
     expect_eq(p.effective_used, @as(u64, 7));
     expect_eq(p.remaining, @as(u64, 3));
-}
+});
 
-test("rateWindow: 1ms-exact retry_after_ms for same-window decay and next-window rollover") {
+test("rateWindow: 1ms-exact retry_after_ms for same-window decay and next-window rollover", () => {
     let limiter = RateWindowLimiter.init(10, 1000) ?? return;
 
     // Scenario A: Same-window decay
@@ -86,9 +86,9 @@ test("rateWindow: 1ms-exact retry_after_ms for same-window decay and next-window
     const ok_b = limiter.checkAndConsume(t_b, 1, 1100);
     expect_true(ok_b.allowed);
     expect_eq(ok_b.effective_used, @as(u64, 10));
-}
+});
 
-test("rateWindow: weighted cost > 1, tenant isolation, and per-key quota overrides") {
+test("rateWindow: weighted cost > 1, tenant isolation, and per-key quota overrides", () => {
     let limiter = RateWindowLimiter.init(10, 1000) ?? return;
     const free_user: u64 = 0x3001;
     const vip_user: u64 = 0x3002;
@@ -119,9 +119,9 @@ test("rateWindow: weighted cost > 1, tenant isolation, and per-key quota overrid
     const v_after = limiter.peek(vip_user, 5000); // after silence, fresh default limit=10
     expect_eq(v_after.limit, @as(u64, 10));
     expect_eq(v_after.remaining, @as(u64, 10));
-}
+});
 
-test("rateWindow: read-only peek zero-side-effects and multi-window silence auto-zeroing") {
+test("rateWindow: read-only peek zero-side-effects and multi-window silence auto-zeroing", () => {
     let limiter = RateWindowLimiter.init(20, 1000) ?? return;
     const key: u64 = 0x4001;
 
@@ -154,9 +154,9 @@ test("rateWindow: read-only peek zero-side-effects and multi-window silence auto
     const d2 = limiter.checkAndConsume(key, 20, 2000);
     expect_true(d2.allowed);
     expect_eq(d2.remaining, @as(u64, 0));
-}
+});
 
-test("rateWindow: 128-slot saturation with expired-first and LRU eviction") {
+test("rateWindow: 128-slot saturation with expired-first and LRU eviction", () => {
     let limiter = RateWindowLimiter.init(5, 1000) ?? return;
 
     // Fill all 128 slots:
@@ -189,9 +189,9 @@ test("rateWindow: 128-slot saturation with expired-first and LRU eviction") {
     // Key 3 was evicted (returns fresh remaining=5), while touched key 2 is preserved!
     expect_eq(limiter.peek(3, 3000).remaining, @as(u64, 5));
     expect_eq(limiter.peek(2, 3000).effective_used, @as(u64, 5));
-}
+});
 
-test("rateWindow: invalid configs, oversized cost, clock rollback clamp, and purgeExpired") {
+test("rateWindow: invalid configs, oversized cost, clock rollback clamp, and purgeExpired", () => {
     expect_true(RateWindowConfig.init(0, 1000) == null);
     expect_true(RateWindowConfig.init(10, 0) == null);
     expect_true(RateWindowLimiter.init(0, 1000) == null);
@@ -227,9 +227,9 @@ test("rateWindow: invalid configs, oversized cost, clock rollback clamp, and pur
     expect_eq(limiter.activeCount(), @as(usize, 1));
     expect_true(limiter.removeKey(custom_k));
     expect_eq(limiter.activeCount(), @as(usize, 0));
-}
+});
 
-test("rateWindow: cumulative telemetry snapshot, resetAll, and cap.time facade parity") {
+test("rateWindow: cumulative telemetry snapshot, resetAll, and cap.time facade parity", () => {
     const cfg = cap.time.RateWindowConfig.init(4, 1000) ?? return;
     let limiter = cap.time.RateWindowLimiter.initWithConfig(cfg) ?? return;
 
@@ -252,4 +252,4 @@ test("rateWindow: cumulative telemetry snapshot, resetAll, and cap.time facade p
     expect_eq(st2.total_requests, @as(u64, 0));
     expect_eq(st2.total_allowed, @as(u64, 0));
     expect_eq(st2.total_rejected, @as(u64, 0));
-}
+});

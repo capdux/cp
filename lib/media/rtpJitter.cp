@@ -842,8 +842,8 @@ pub struct AdaptiveJitterBuffer {
         }
 
         return AdaptiveJitterBuffer{
-            slots: slots.*,
-            payload_pool: payload_pool.*,
+            slots: slots,
+            payload_pool: payload_pool,
             slot_stride: slot_stride,
             sample_rate_hz: sample_rate_hz,
             min_delay_ms: min_delay_ms,
@@ -1287,7 +1287,7 @@ pub fn encodeRtpPacketWithExtensions(
     if (out_buf.len < ext_hdr_off + 4) return RtpMediaError.BufferTooSmall;
 
     const ext_data_off: usize = ext_hdr_off + 4;
-    const ext_len: usize = encodeRtpHeaderExtensions(ext_form, ext_entries, out_buf.*[ext_data_off..])?;
+    const ext_len: usize = encodeRtpHeaderExtensions(ext_form, ext_entries, out_buf[ext_data_off..])?;
 
     const unpadded_len: usize = ext_data_off + ext_len + payload.len;
     let pad_len: usize = 0;

@@ -16,7 +16,7 @@ import {
     ArticulationGraph,
 } from "cap:graph";
 
-test("Articulation: chain, star, pure cycle & double-ring dumbbell topology") {
+test("Articulation: chain, star, pure cycle & double-ring dumbbell topology", () => {
     // 1. Chain 0-1-2-3: articulations={1,2}, bridges={0,1,2}
     let chain = ArticulationGraph.init(4) ?? return;
     const c0 = chain.addEdge(0, 1) ?? 0;
@@ -80,9 +80,9 @@ test("Articulation: chain, star, pure cycle & double-ring dumbbell topology") {
     expect_true(r_dumb.isBridge(br));
     expect_eq(r_dumb.bcc_count, 3 as usize);
     expect_eq(r_dumb.max_bcc_edges, 3 as usize);
-}
+});
 
-test("Articulation: parallel multi-edges are never falsely reported as bridges") {
+test("Articulation: parallel multi-edges are never falsely reported as bridges", () => {
     // 0 ===(2 parallel edges)=== 1 ---(single bridge)--- 2 ===(2 parallel edges)=== 3
     let g = ArticulationGraph.init(4) ?? return;
     const p0 = g.addEdge(0, 1) ?? 0;
@@ -113,9 +113,9 @@ test("Articulation: parallel multi-edges are never falsely reported as bridges")
     expect_eq(r2.articulation_count, 0 as usize);
     expect_true(r2.is_two_edge_connected);
     expect_true(r2.is_biconnected);
-}
+});
 
-test("Articulation: disconnected multi-component forest") {
+test("Articulation: disconnected multi-component forest", () => {
     // Comp A: triangle (0-1-2-0) -> no SPOF, no bridges
     // Comp B: chain (3-4-5) -> SPOF={4}, bridges={(3,4),(4,5)}
     // Comp C: isolated node 6
@@ -141,9 +141,9 @@ test("Articulation: disconnected multi-component forest") {
     expect_eq(c_a, res.nodeComponent(2) ?? 98);
     expect_eq(c_b, res.nodeComponent(5) ?? 98);
     expect_true(c_a != c_b && c_b != c_c && c_a != c_c);
-}
+});
 
-test("Articulation: self-loops, empty/single-node & out-of-bounds guards") {
+test("Articulation: self-loops, empty/single-node & out-of-bounds guards", () => {
     expect_true(ArticulationGraph.init(ARTIC_MAX_NODES + 1) == null);
 
     // Empty graph
@@ -169,9 +169,9 @@ test("Articulation: self-loops, empty/single-node & out-of-bounds guards") {
     expect_eq(r_single.isArticulation(99), false);
     expect_eq(r_single.isBridge(99), false);
     expect_true(r_single.nodeComponent(99) == null);
-}
+});
 
-test("Articulation: full 64-node deep chain stress test (100% iterative explicit stack)") {
+test("Articulation: full 64-node deep chain stress test (100% iterative explicit stack)", () => {
     let g = ArticulationGraph.init(ARTIC_MAX_NODES) ?? return;
     let i: usize = 0;
     while (i < ARTIC_MAX_NODES - 1) : (i += 1) {
@@ -197,9 +197,9 @@ test("Articulation: full 64-node deep chain stress test (100% iterative explicit
     expect_eq(r_ring.max_bcc_edges, ARTIC_MAX_NODES);
     expect_true(r_ring.is_two_edge_connected);
     expect_true(r_ring.is_biconnected);
-}
+});
 
-test("Articulation: collectArticulations/collectBridges truncation safety & cap.graph facade parity") {
+test("Articulation: collectArticulations/collectBridges truncation safety & cap.graph facade parity", () => {
     let g = cap.graph.ArticulationGraph.init(5) ?? return;
     // Bowtie + tail: (0-1-2-0) + (2-3) + (3-4) -> articulations={2,3}, bridges={(2,3),(3,4)}
     * = g.addEdge(0, 1);
@@ -212,13 +212,13 @@ test("Articulation: collectArticulations/collectBridges truncation safety & cap.
     let art_buf: [1]usize = [0; 1];
     let art_s: []usize = art_buf[0..];
     // Truncated to capacity 1 cleanly
-    expect_eq(res.collectArticulations(*art_s), 1 as usize);
+    expect_eq(res.collectArticulations(art_s), 1 as usize);
     expect_eq(art_buf[0], 2 as usize);
 
     let br_buf: [4]usize = [0; 4];
     let br_s: []usize = br_buf[0..];
-    expect_eq(res.collectBridges(*br_s), 2 as usize);
+    expect_eq(res.collectBridges(br_s), 2 as usize);
     expect_eq(br_buf[0], b0);
     expect_eq(br_buf[1], b1);
     expect_eq(ARTIC_MAX_EDGES, 256 as usize);
-}
+});

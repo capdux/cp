@@ -58,7 +58,7 @@ fn writeBeU32(buf: []u8, off: usize, v: u32) {
     buf[off + 3] = (v & 0xFF) as u8;
 }
 
-test("MPEG-1/2/2.5 Layer I/II/III header encode/decode & CRC16-IBM (0x8005) stamp/verify") {
+test("MPEG-1/2/2.5 Layer I/II/III header encode/decode & CRC16-IBM (0x8005) stamp/verify", () => {
     expect_eq(MP3_CRC16_POLY, 0x8005);
 
     // 1. MPEG-1 Layer III 128kbps 44.1kHz stereo with CRC -> frame_size=417, samples=1152, side_info=32
@@ -116,9 +116,9 @@ test("MPEG-1/2/2.5 Layer I/II/III header encode/decode & CRC16-IBM (0x8005) stam
     expect_eq(h3.version, MpegVersion.v2_5);
     expect_eq(h3.layer, MpegLayer.layer1);
     expect_eq(h3.samples_per_frame, 384);
-}
+});
 
-test("Mp3StreamIter skips ID3v2, resyncs past garbage noise & ignores trailing 128B ID3v1") {
+test("Mp3StreamIter skips ID3v2, resyncs past garbage noise & ignores trailing 128B ID3v1", () => {
     // 14B ID3v2 header (10B + 4B body) + 5B garbage + 2x MPEG-1 L3 128kbps 48kHz (384B each) + 128B ID3v1
     const fsize: usize = 384;
     let stream: [1024]u8 = [0; 1024];
@@ -154,9 +154,9 @@ test("Mp3StreamIter skips ID3v2, resyncs past garbage noise & ignores trailing 1
     expect_eq(it.frames_yielded, 2);
     expect_eq(fr0.offset, 19);
     expect_eq(fr1.offset, fsize + 19);
-}
+});
 
-test("Xing + LAME Gapless delay/padding + 100-entry TOC O(1) seek & scanMp3Stream") {
+test("Xing + LAME Gapless delay/padding + 100-entry TOC O(1) seek & scanMp3Stream", () => {
     // Build a 417-byte MPEG-1 L3 128kbps 44.1kHz stereo frame containing Xing + TOC + LAME tag
     let frame: [417]u8 = [0; 417];
     * = encodeMp3FrameHeader(Mp3HeaderSpec{
@@ -210,9 +210,9 @@ test("Xing + LAME Gapless delay/padding + 100-entry TOC O(1) seek & scanMp3Strea
     expect_true(summary.is_vbr);
     expect_eq(summary.total_frames, 1000);
     expect_eq(summary.trimmed_samples, 1000 * 1152 - 576 - 1152);
-}
+});
 
-test("Fraunhofer VBRI header parsing at fixed offset 36") {
+test("Fraunhofer VBRI header parsing at fixed offset 36", () => {
     let frame: [128]u8 = [0; 128];
     frame[36] = 'V'; frame[37] = 'B'; frame[38] = 'R'; frame[39] = 'I';
     writeBeU16(frame[0..], 40, 1);       // version
@@ -235,9 +235,9 @@ test("Fraunhofer VBRI header parsing at fixed offset 36") {
     expect_eq(vbri.toc_scale, 1);
     expect_eq(vbri.toc_entry_bytes, 2);
     expect_eq(vbri.toc_frames_per_entry, 24);
-}
+});
 
-test("Layer III Side-Info bitstream parsing (MPEG-1 stereo & MPEG-2 mono)") {
+test("Layer III Side-Info bitstream parsing (MPEG-1 stereo & MPEG-2 mono)", () => {
     // MPEG-1 Layer III Stereo (no CRC -> side-info at [4..36], 32 bytes):
     //   main_data_begin (9b) = 0x105 (261): 1_0000_0101
     //   private_bits (3b)    = 0b101 (5)
@@ -279,9 +279,9 @@ test("Layer III Side-Info bitstream parsing (MPEG-1 stereo & MPEG-2 mono)") {
     expect_eq(si.granules[0].part2_3_length, 801);
     expect_eq(si.granules[0].big_values, 170);
     expect_eq(si.granules[0].global_gain, 0x99);
-}
+});
 
-test("RFC 2250 MPA RTP multi-frame aggregation & oversized-frame fragmentation closed loop") {
+test("RFC 2250 MPA RTP multi-frame aggregation & oversized-frame fragmentation closed loop", () => {
     // 2 MPEG-1 L3 128kbps 48kHz frames (384 bytes each = 768 bytes total)
     let stream: [768]u8 = [0; 768];
     const spec = Mp3HeaderSpec{
@@ -318,9 +318,9 @@ test("RFC 2250 MPA RTP multi-frame aggregation & oversized-frame fragmentation c
     expect_true(!(dep.pushRtpPacket(spans[0].slice(rtp_slab[0..])) catch unreachable));
     expect_true(dep.pushRtpPacket(spans[1].slice(rtp_slab[0..])) catch unreachable);
     expect_true(bytesEq(dep.bytes(), stream[0..384]));
-}
+});
 
-test("MPEG/MP3 malformed boundary guards & cap.media namespace parity") {
+test("MPEG/MP3 malformed boundary guards & cap.media namespace parity", () => {
     let tmp: [8]u8 = [0; 8];
     // 1. InvalidBitrate in encodeMp3FrameHeader
     let got_bad_br: bool = false;
@@ -343,4 +343,4 @@ test("MPEG/MP3 malformed boundary guards & cap.media namespace parity") {
     expect_eq(cap.media.MP3_CRC16_POLY, 0x8005);
     expect_eq(cap.media.MP3_ID3V1_TAG_SIZE, 128);
     expect_eq(cap.media.MPA_RTP_HEADER_SIZE, 4);
-}
+});

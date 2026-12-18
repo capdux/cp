@@ -43,7 +43,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("RFC 6716 exhaustive 32-entry TOC config table (SILK / Hybrid / CELT)") {
+test("RFC 6716 exhaustive 32-entry TOC config table (SILK / Hybrid / CELT)", () => {
     let cfg: u8 = 0;
     while (cfg < 32) : (cfg += 1) {
         const pkt: [2]u8 = [cfg << 3, 0x00];
@@ -64,9 +64,9 @@ test("RFC 6716 exhaustive 32-entry TOC config table (SILK / Hybrid / CELT)") {
     expect_eq(opusConfigDurationUs(8), 10000);
     expect_eq(opusConfigDurationUs(15), 20000);
     expect_eq(opusConfigDurationUs(28), 2500);
-}
+});
 
-test("RFC 6716 Code 0 / 1 / 2 (1B & 2B len) / 3 (CBR/VBR + multi-byte Padding) repack roundtrip") {
+test("RFC 6716 Code 0 / 1 / 2 (1B & 2B len) / 3 (CBR/VBR + multi-byte Padding) repack roundtrip", () => {
     // 1. Frame length codec boundary tests (0, 251 -> 1B; 252, 300, 1275 -> 2B)
     let lbuf: [4]u8 = [0; 4];
     expect_eq(encodeOpusFrameLen(251, lbuf[0..]) catch unreachable, 1);
@@ -136,9 +136,9 @@ test("RFC 6716 Code 0 / 1 / 2 (1B & 2B len) / 3 (CBR/VBR + multi-byte Padding) r
     expect_true(bytesEq(parsed_frames[0].data, "one"));
     expect_true(bytesEq(parsed_frames[1].data, "two-2"));
     expect_true(bytesEq(parsed_frames[2].data, "three-33"));
-}
+});
 
-test("RFC 6716 §3.2.5 >120ms duration cap rejection on both parse and repack") {
+test("RFC 6716 §3.2.5 >120ms duration cap rejection on both parse and repack", () => {
     // Config 3 = SILK NB 60ms; 3 frames = 180ms > 120ms -> DurationExceeds120Ms
     const over_pkt: [8]u8 = [(3 << 3) | 0x03, 3, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66];
     let frames: [4]OpusFrameSlice = [OpusFrameSlice{}; 4];
@@ -159,9 +159,9 @@ test("RFC 6716 §3.2.5 >120ms duration cap rejection on both parse and repack") 
         if (e == OpusError.DurationExceeds120Ms) got_repack_err = true;
     };
     expect_true(got_repack_err);
-}
+});
 
-test("RFC 6716 §4.2.7 SILK/Hybrid bit-level VAD, In-Band FEC (LBRR) & DTX silence detection") {
+test("RFC 6716 §4.2.7 SILK/Hybrid bit-level VAD, In-Band FEC (LBRR) & DTX silence detection", () => {
     let scratch: [4]OpusFrameSlice = [OpusFrameSlice{}; 4];
 
     // 1. SILK WB 20ms mono (config=9, Code 0): 1 subframe -> bit7=VAD, bit6=LBRR
@@ -190,9 +190,9 @@ test("RFC 6716 §4.2.7 SILK/Hybrid bit-level VAD, In-Band FEC (LBRR) & DTX silen
     expect_true(d_dtx.is_dtx);
     expect_true(!d_dtx.has_vad);
     expect_true(!d_dtx.has_lbrr_fec);
-}
+});
 
-test("RFC 7587 OpusRtpPacketizer & OpusRtpUnpacker: 48kHz TS, post-DTX Marker, 20msx2->40ms & split") {
+test("RFC 7587 OpusRtpPacketizer & OpusRtpUnpacker: 48kHz TS, post-DTX Marker, 20msx2->40ms & split", () => {
     let scratch: [4]OpusFrameSlice = [OpusFrameSlice{}; 4];
     let pktzr = OpusRtpPacketizer.init(65535, 10000);
 
@@ -241,9 +241,9 @@ test("RFC 7587 OpusRtpPacketizer & OpusRtpUnpacker: 48kHz TS, post-DTX Marker, 2
     expect_eq(n_split, 2);
     expect_true(bytesEq(split_spans[0].data, p_v1[0..]));
     expect_true(bytesEq(split_spans[1].data, p_v2[0..]));
-}
+});
 
-test("RFC 7587 Opus SDP `a=fmtp` bidirectional parse & format across all 8 parameters") {
+test("RFC 7587 Opus SDP `a=fmtp` bidirectional parse & format across all 8 parameters", () => {
     const line = "a=fmtp:111 minptime=10;maxplaybackrate=48000;maxaveragebitrate=64000;stereo=1;sprop-stereo=1;cbr=0;useinbandfec=1;usedtx=1";
     const cfg = parseOpusSdpFmtp(line) catch unreachable;
     expect_eq(cfg.payload_type, 111);
@@ -259,9 +259,9 @@ test("RFC 7587 Opus SDP `a=fmtp` bidirectional parse & format across all 8 param
     let out: [256]u8 = [0; 256];
     const n = formatOpusSdpFmtp(cfg, out[0..]) catch unreachable;
     expect_true(bytesEq(out[0..n], line));
-}
+});
 
-test("Opus malformed/truncated/uneven-CBR boundary guards & cap.media namespace parity") {
+test("Opus malformed/truncated/uneven-CBR boundary guards & cap.media namespace parity", () => {
     let frames: [4]OpusFrameSlice = [OpusFrameSlice{}; 4];
 
     // 1. EmptyPacket
@@ -300,4 +300,4 @@ test("Opus malformed/truncated/uneven-CBR boundary guards & cap.media namespace 
     expect_eq(cap.media.OPUS_MAX_PACKET_DURATION_US, OPUS_MAX_PACKET_DURATION_US);
     expect_eq(cap.media.OPUS_MAX_FRAME_LEN, OPUS_MAX_FRAME_LEN);
     expect_eq(cap.media.OPUS_MAX_FRAMES_PER_PACKET, OPUS_MAX_FRAMES_PER_PACKET);
-}
+});

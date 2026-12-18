@@ -20,7 +20,7 @@ import {
     DeficitRoundRobinScheduler,
 } from "cap:sys";
 
-test("FairSched: 2:1 weighted throughput sharing & Jain's Fairness Index") {
+test("FairSched: 2:1 weighted throughput sharing & Jain's Fairness Index", () => {
     let sched = DeficitRoundRobinScheduler.init();
     expect_eq(sched.registerTenant(1, 200), FairSchedOpStatus.ok); // weight 2x
     expect_eq(sched.registerTenant(2, 100), FairSchedOpStatus.ok); // weight 1x
@@ -61,9 +61,9 @@ test("FairSched: 2:1 weighted throughput sharing & Jain's Fairness Index") {
         expect_eq(st2.scheduled_cost_total, @as(u64, 600));
         expect_eq(st2.deficit, @as(u64, 0));
     }
-}
+});
 
-test("FairSched: multi-round deficit accumulation for large tasks & zero starvation") {
+test("FairSched: multi-round deficit accumulation for large tasks & zero starvation", () => {
     let sched = DeficitRoundRobinScheduler.init();
     * = sched.registerTenant(1, 100);
     * = sched.registerTenant(2, 100);
@@ -91,9 +91,9 @@ test("FairSched: multi-round deficit accumulation for large tasks & zero starvat
     expect_eq((sched.dequeue() ?? FairTask{}).task_id, @as(u64, 203));
     expect_eq((sched.dequeue() ?? FairTask{}).task_id, @as(u64, 204));
     expect_true(sched.dequeue() == null);
-}
+});
 
-test("FairSched: sole active tenant huge-cost task O(1) fast-forward") {
+test("FairSched: sole active tenant huge-cost task O(1) fast-forward", () => {
     let sched = DeficitRoundRobinScheduler.init();
     * = sched.registerTenant(1, 10);
     * = sched.enqueue(1, 999, 1_000_000, 42);
@@ -105,9 +105,9 @@ test("FairSched: sole active tenant huge-cost task O(1) fast-forward") {
         expect_eq(t.cost, @as(u64, 1_000_000));
     }
     expect_eq(sched.stats().pending_tasks, @as(usize, 0));
-}
+});
 
-test("FairSched: 32-slot queue backpressure, recovery & invalid input guards") {
+test("FairSched: 32-slot queue backpressure, recovery & invalid input guards", () => {
     let sched = DeficitRoundRobinScheduler.init();
 
     // Invalid inputs rejected cleanly
@@ -137,9 +137,9 @@ test("FairSched: 32-slot queue backpressure, recovery & invalid input guards") {
         expect_eq(st.queued_count, FAIR_SCHED_QUEUE_CAP);
         expect_eq(st.dropped_total, @as(u64, 1));
     }
-}
+});
 
-test("FairSched: dynamic setQuantum, mid-ring removeTenant & 32-tenant saturation") {
+test("FairSched: dynamic setQuantum, mid-ring removeTenant & 32-tenant saturation", () => {
     let sched = DeficitRoundRobinScheduler.init();
     * = sched.registerTenant(1, 100);
     * = sched.registerTenant(2, 100);
@@ -174,9 +174,9 @@ test("FairSched: dynamic setQuantum, mid-ring removeTenant & 32-tenant saturatio
     expect_eq(sched.registerTenant(999, 100), FairSchedOpStatus.tenant_table_full);
     expect_eq(sched.removeTenant(5), FairSchedOpStatus.ok);
     expect_eq(sched.registerTenant(999, 100), FairSchedOpStatus.ok);
-}
+});
 
-test("FairSched: global telemetry snapshot, reset & cap.sys facade parity") {
+test("FairSched: global telemetry snapshot, reset & cap.sys facade parity", () => {
     let sched = cap.sys.DeficitRoundRobinScheduler.init();
     * = sched.registerTenant(10, 50);
     * = sched.registerTenant(20, 50);
@@ -197,4 +197,4 @@ test("FairSched: global telemetry snapshot, reset & cap.sys facade parity") {
     expect_eq(sched.stats().registered_tenants, @as(usize, 0));
     expect_eq(sched.stats().total_dequeued, @as(u64, 0));
     expect_true(sched.tenantStats(10) == null);
-}
+});

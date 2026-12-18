@@ -508,11 +508,11 @@ pub fn diffHotspots(
 
     let base_hot: [FLAME_MAX_SYMBOLS]FlameHotspot = undefined;
     let base_s: []FlameHotspot = base_hot[0..];
-    const base_n: usize = baseline.topHotspots(by_self, *base_s);
+    const base_n: usize = baseline.topHotspots(by_self, base_s);
 
     let cur_hot: [FLAME_MAX_SYMBOLS]FlameHotspot = undefined;
     let cur_s: []FlameHotspot = cur_hot[0..];
-    const cur_n: usize = current.topHotspots(by_self, *cur_s);
+    const cur_n: usize = current.topHotspots(by_self, cur_s);
 
     let merged: [FLAME_MAX_SYMBOLS]FlameHotspotDiff = undefined;
     let m_count: usize = 0;

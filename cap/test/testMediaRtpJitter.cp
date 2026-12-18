@@ -62,7 +62,7 @@ fn computeSnrDb(orig: []const i16, decoded: []const i16): f64 {
     return 10.0 * std.math.log10(sig_p / err_p);
 }
 
-test("RTP: CSRC + extension + padding round-trip & malformed packet guards") {
+test("RTP: CSRC + extension + padding round-trip & malformed packet guards", () => {
     let hdr = RtpHeader{
         version: RTP_VERSION,
         padding: true,
@@ -83,7 +83,7 @@ test("RTP: CSRC + extension + padding round-trip & malformed packet guards") {
     let wire: [128]u8 = [0; 128];
     let wire_s: []u8 = wire[0..];
 
-    const enc_len = encodeRtpPacket(hdr, payload[0..], *wire_s) catch {
+    const enc_len = encodeRtpPacket(hdr, payload[0..], wire_s) catch {
         expect_true(false);
         return;
     };
@@ -124,9 +124,9 @@ test("RTP: CSRC + extension + padding round-trip & malformed packet guards") {
         got_ver = (e == RtpMediaError.UnsupportedVersion);
     };
     expect_true(got_ver);
-}
+});
 
-test("RtpSeqUnwrapper: 16-bit wrap-around (65534->65535->0->1) & out-of-order late arrival") {
+test("RtpSeqUnwrapper: 16-bit wrap-around (65534->65535->0->1) & out-of-order late arrival", () => {
     let u = RtpSeqUnwrapper.init();
     expect_eq(u.unwrap(65534), @as(i64, 65534));
     expect_eq(u.unwrap(65535), @as(i64, 65535));
@@ -135,9 +135,9 @@ test("RtpSeqUnwrapper: 16-bit wrap-around (65534->65535->0->1) & out-of-order la
     // Out-of-order packet 65535 arriving after wrap must map back to 65535
     expect_eq(u.unwrap(65535), @as(i64, 65535));
     expect_eq(u.unwrap(2), @as(i64, 65538));
-}
+});
 
-test("RTCP: SR & RR round-trip (signed 24-bit loss) + RFC 3550 recv jitter/loss stats") {
+test("RTCP: SR & RR round-trip (signed 24-bit loss) + RFC 3550 recv jitter/loss stats", () => {
     // 1. Sender Report round-trip
     const sr = RtcpSenderReport{
         ssrc: 0xCAFEBABE,
@@ -149,7 +149,7 @@ test("RTCP: SR & RR round-trip (signed 24-bit loss) + RFC 3550 recv jitter/loss 
     };
     let buf: [64]u8 = [0; 64];
     let buf_s: []u8 = buf[0..];
-    const sr_len = encodeRtcpSr(sr, *buf_s) catch 0;
+    const sr_len = encodeRtcpSr(sr, buf_s) catch 0;
     expect_eq(sr_len, @as(usize, 28));
     expect_eq(buf[1], RTCP_PT_SR);
 
@@ -172,7 +172,7 @@ test("RTCP: SR & RR round-trip (signed 24-bit loss) + RFC 3550 recv jitter/loss 
         lsr: 0x11223344,
         dlsr: 65536,
     };
-    const rr_len = encodeRtcpRr(0x10203040, blk, *buf_s) catch 0;
+    const rr_len = encodeRtcpRr(0x10203040, blk, buf_s) catch 0;
     expect_eq(rr_len, @as(usize, 32));
     expect_eq(buf[1], RTCP_PT_RR);
 
@@ -201,9 +201,9 @@ test("RTCP: SR & RR round-trip (signed 24-bit loss) + RFC 3550 recv jitter/loss 
     const rb = st.buildReportBlock(0, 0);
     expect_eq(rb.cumulative_lost, @as(i32, 2)); // expected 10 (10..19), received 8
     expect_true(rb.fraction_lost >= 50 && rb.fraction_lost <= 52); // 2/10 * 256 = 51
-}
+});
 
-test("G.711: PCMU & PCMA full-range SNR > 33 dB & PCMU <-> PCMA transcoding") {
+test("G.711: PCMU & PCMA full-range SNR > 33 dB & PCMU <-> PCMA transcoding", () => {
     let pcm_in: [160]i16 = [0; 160];
     let i: usize = 0;
     while (i < 160) : (i += 1) {
@@ -220,12 +220,12 @@ test("G.711: PCMU & PCMA full-range SNR > 33 dB & PCMU <-> PCMA transcoding") {
     let dec_u_s: []i16 = dec_u[0..];
     let dec_a_s: []i16 = dec_a[0..];
 
-    expect_eq(encodePcmuSlice(pcm_in[0..], *ulaw_s) catch 0, @as(usize, 160));
-    expect_eq(decodePcmuSlice(ulaw[0..], *dec_u_s) catch 0, @as(usize, 160));
+    expect_eq(encodePcmuSlice(pcm_in[0..], ulaw_s) catch 0, @as(usize, 160));
+    expect_eq(decodePcmuSlice(ulaw[0..], dec_u_s) catch 0, @as(usize, 160));
     expect_true(computeSnrDb(pcm_in[0..], dec_u[0..]) > 33.0);
 
-    expect_eq(encodePcmaSlice(pcm_in[0..], *alaw_s) catch 0, @as(usize, 160));
-    expect_eq(decodePcmaSlice(alaw[0..], *dec_a_s) catch 0, @as(usize, 160));
+    expect_eq(encodePcmaSlice(pcm_in[0..], alaw_s) catch 0, @as(usize, 160));
+    expect_eq(decodePcmaSlice(alaw[0..], dec_a_s) catch 0, @as(usize, 160));
     expect_true(computeSnrDb(pcm_in[0..], dec_a[0..]) > 33.0);
 
     // Transcode PCMU -> PCMA -> PCMU and verify fidelity
@@ -235,23 +235,23 @@ test("G.711: PCMU & PCMA full-range SNR > 33 dB & PCMU <-> PCMA transcoding") {
     let xa_s: []u8 = x_alaw[0..];
     let xu_s: []u8 = x_ulaw[0..];
     let xp_s: []i16 = x_pcm[0..];
-    expect_eq(transcodePcmuToPcma(ulaw[0..], *xa_s) catch 0, @as(usize, 160));
-    expect_eq(transcodePcmaToPcmu(x_alaw[0..], *xu_s) catch 0, @as(usize, 160));
-    expect_eq(decodePcmuSlice(x_ulaw[0..], *xp_s) catch 0, @as(usize, 160));
+    expect_eq(transcodePcmuToPcma(ulaw[0..], xa_s) catch 0, @as(usize, 160));
+    expect_eq(transcodePcmaToPcmu(x_alaw[0..], xu_s) catch 0, @as(usize, 160));
+    expect_eq(decodePcmuSlice(x_ulaw[0..], xp_s) catch 0, @as(usize, 160));
     expect_true(computeSnrDb(pcm_in[0..], x_pcm[0..]) > 30.0);
 
     // Silence & polarity sanity
     expect_true(pcmuToLinear16(linear16ToPcmu(0)) == 0);
     expect_true(pcmaToLinear16(linear16ToPcma(-20000)) < -18000);
-}
+});
 
-test("AdaptiveJitterBuffer: reordering, duplicate dedup & late packet rejection") {
+test("AdaptiveJitterBuffer: reordering, duplicate dedup & late packet rejection", () => {
     let slots: [8]JitterSlot = [JitterSlot{}; 8];
     let pool: [128]u8 = [0; 128];
     let slots_s: []JitterSlot = slots[0..];
     let pool_s: []u8 = pool[0..];
 
-    let jb = cap.media.AdaptiveJitterBuffer.init(16, 8000, 20, 200, *slots_s, *pool_s) catch {
+    let jb = cap.media.AdaptiveJitterBuffer.init(16, 8000, 20, 200, slots_s, pool_s) catch {
         expect_true(false);
         return;
     };
@@ -272,27 +272,27 @@ test("AdaptiveJitterBuffer: reordering, duplicate dedup & late packet rejection"
     let out_s: []u8 = out[0..];
 
     // Before target_delay_ms -> pre-buffering returns empty_underrun
-    const pre = jb.popNextFrame(110, *out_s) catch {
+    const pre = jb.popNextFrame(110, out_s) catch {
         expect_true(false);
         return;
     };
     expect_true(pre.kind == JitterPopKind.empty_underrun);
 
     // After delay -> pops 100, 101, 102, 103 in exact order
-    const r0 = jb.popNextFrame(200, *out_s) catch { expect_true(false); return; };
+    const r0 = jb.popNextFrame(200, out_s) catch { expect_true(false); return; };
     expect_true(r0.kind == JitterPopKind.audio_packet);
     expect_eq(r0.ext_seq, @as(i64, 100));
     expect_eq(out[0], @as(u8, 10));
 
-    const r1 = jb.popNextFrame(220, *out_s) catch { expect_true(false); return; };
+    const r1 = jb.popNextFrame(220, out_s) catch { expect_true(false); return; };
     expect_eq(r1.ext_seq, @as(i64, 101));
     expect_eq(out[0], @as(u8, 11));
 
-    const r2 = jb.popNextFrame(240, *out_s) catch { expect_true(false); return; };
+    const r2 = jb.popNextFrame(240, out_s) catch { expect_true(false); return; };
     expect_eq(r2.ext_seq, @as(i64, 102));
     expect_eq(out[0], @as(u8, 12));
 
-    const r3 = jb.popNextFrame(260, *out_s) catch { expect_true(false); return; };
+    const r3 = jb.popNextFrame(260, out_s) catch { expect_true(false); return; };
     expect_eq(r3.ext_seq, @as(i64, 103));
     expect_eq(out[0], @as(u8, 13));
 
@@ -302,15 +302,15 @@ test("AdaptiveJitterBuffer: reordering, duplicate dedup & late packet rejection"
     expect_eq(st.duplicates_dropped, @as(u64, 1));
     expect_eq(st.late_dropped, @as(u64, 1));
     expect_eq(st.packets_popped, @as(u64, 4));
-}
+});
 
-test("PLC: gap triggers plc_concealment & applyPcm16Plc progressively fades to silence") {
+test("PLC: gap triggers plc_concealment & applyPcm16Plc progressively fades to silence", () => {
     let slots: [8]JitterSlot = [JitterSlot{}; 8];
     let pool: [64]u8 = [0; 64];
     let slots_s: []JitterSlot = slots[0..];
     let pool_s: []u8 = pool[0..];
 
-    let jb = AdaptiveJitterBuffer.init(8, 8000, 20, 100, *slots_s, *pool_s) catch {
+    let jb = AdaptiveJitterBuffer.init(8, 8000, 20, 100, slots_s, pool_s) catch {
         expect_true(false);
         return;
     };
@@ -320,15 +320,15 @@ test("PLC: gap triggers plc_concealment & applyPcm16Plc progressively fades to s
 
     let out: [8]u8 = [0; 8];
     let out_s: []u8 = out[0..];
-    const pop0 = jb.popNextFrame(100, *out_s) catch { expect_true(false); return; };
+    const pop0 = jb.popNextFrame(100, out_s) catch { expect_true(false); return; };
     expect_true(pop0.kind == JitterPopKind.audio_packet);
     expect_eq(pop0.ext_seq, @as(i64, 200));
 
-    const pop1 = jb.popNextFrame(120, *out_s) catch { expect_true(false); return; };
+    const pop1 = jb.popNextFrame(120, out_s) catch { expect_true(false); return; };
     expect_true(pop1.kind == JitterPopKind.plc_concealment);
     expect_eq(pop1.ext_seq, @as(i64, 201));
 
-    const pop2 = jb.popNextFrame(140, *out_s) catch { expect_true(false); return; };
+    const pop2 = jb.popNextFrame(140, out_s) catch { expect_true(false); return; };
     expect_true(pop2.kind == JitterPopKind.audio_packet);
     expect_eq(pop2.ext_seq, @as(i64, 202));
     expect_eq(jb.stats().plc_concealed, @as(u64, 1));
@@ -342,17 +342,17 @@ test("PLC: gap triggers plc_concealment & applyPcm16Plc progressively fades to s
     let f3_s: []i16 = f3[0..];
     let f6_s: []i16 = f6[0..];
 
-    * = applyPcm16Plc(prev[0..], 1, *f1_s) catch 0;
-    * = applyPcm16Plc(prev[0..], 3, *f3_s) catch 0;
-    * = applyPcm16Plc(prev[0..], 6, *f6_s) catch 0;
+    * = applyPcm16Plc(prev[0..], 1, f1_s) catch 0;
+    * = applyPcm16Plc(prev[0..], 3, f3_s) catch 0;
+    * = applyPcm16Plc(prev[0..], 6, f6_s) catch 0;
 
     expect_true(f1[0] > f3[0] && f3[0] > 0);
     expect_true(f1[0] > f1[7]); // Smooth intra-frame ramp
     expect_eq(f6[0], @as(i16, 0));
     expect_eq(f6[7], @as(i16, 0));
-}
+});
 
-test("AdaptiveJitterBuffer: high-jitter target_delay_ms auto-expansion & config guards") {
+test("AdaptiveJitterBuffer: high-jitter target_delay_ms auto-expansion & config guards", () => {
     expect_eq(RTP_MIN_HEADER_LEN, @as(usize, 12));
     expect_eq(RTP_PT_PCMU, @as(u8, 0));
     expect_eq(RTP_PT_PCMA, @as(u8, 8));
@@ -362,7 +362,7 @@ test("AdaptiveJitterBuffer: high-jitter target_delay_ms auto-expansion & config 
     let slots_s: []JitterSlot = slots[0..];
     let pool_s: []u8 = pool[0..];
 
-    let jb = AdaptiveJitterBuffer.init(16, 8000, 20, 200, *slots_s, *pool_s) catch {
+    let jb = AdaptiveJitterBuffer.init(16, 8000, 20, 200, slots_s, pool_s) catch {
         expect_true(false);
         return;
     };
@@ -383,8 +383,8 @@ test("AdaptiveJitterBuffer: high-jitter target_delay_ms auto-expansion & config 
 
     // Invalid config guard (min_delay > max_delay)
     let got_bad_cfg: bool = false;
-    * = AdaptiveJitterBuffer.init(16, 8000, 300, 100, *slots_s, *pool_s) catch |e| {
+    * = AdaptiveJitterBuffer.init(16, 8000, 300, 100, slots_s, pool_s) catch |e| {
         got_bad_cfg = (e == RtpMediaError.InvalidConfig);
     };
     expect_true(got_bad_cfg);
-}
+});

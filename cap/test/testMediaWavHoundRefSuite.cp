@@ -68,7 +68,7 @@ fn wSubGuid(b: []u8, off: usize, tag: u16) {
 // 1. Hound Primitives: U8<->I8 Bijection, Narrowing Range Guards & Channel Mask
 // ============================================================================
 
-test("hound primitives: u8<->i8 bijection, narrowSampleToI8/I16/I24 & defaultWavChannelMask") {
+test("hound primitives: u8<->i8 bijection, narrowSampleToI8/I16/I24 & defaultWavChannelMask", () => {
     // u8_sign_conversion_is_bijective
     let u: u32 = 0;
     while (u <= 255) : (u += 1) {
@@ -121,13 +121,13 @@ test("hound primitives: u8<->i8 bijection, narrowSampleToI8/I16/I24 & defaultWav
     expect_eq(defaultWavChannelMask(32), 0x3FFFF);
     expect_eq(defaultWavChannelMask(64), 0x3FFFF);
     expect_eq(defaultWavChannelMask(129), 0x3FFFF);
-}
+});
 
 // ============================================================================
 // 2. Unknown Chunks & Odd-Length Chunk 1-Byte Pad Alignment
 // ============================================================================
 
-test("hound reader: skips unknown chunks including odd-length chunks with 1-byte pad") {
+test("hound reader: skips unknown chunks including odd-length chunks with 1-byte pad", () => {
     // Build RIFF/WAVE with: fmt (18B WAVEFORMATEX) + JUNK (5B odd + 1B pad) + PEAK (4B) + data (8B: [2, -3, 5, -7])
     let wav: [128]u8 = [0; 128];
     let p: usize = 0;
@@ -182,13 +182,13 @@ test("hound reader: skips unknown chunks including odd-length chunks with 1-byte
     while (i < 4) : (i += 1) {
         expect_eq(decoded[i], exp[i]);
     }
-}
+});
 
 // ============================================================================
 // 3. WAVE_FORMAT_EXTENSIBLE 0 valid_bits Fallback, 20-bit Non-Multiple-of-8 & Nonstandard-01
 // ============================================================================
 
-test("hound reader: 0 valid_bits fallback, 20-bit MSB-aligned decoding & nonstandard-01 40B PCM") {
+test("hound reader: 0 valid_bits fallback, 20-bit MSB-aligned decoding & nonstandard-01 40B PCM", () => {
     let cues: [0]WavCuePoint = [];
 
     // 3a. nonstandard-02.wav: WAVE_FORMAT_EXTENSIBLE 32-bit stereo with valid_bits_per_sample = 0 -> fallback to 32
@@ -280,13 +280,13 @@ test("hound reader: 0 valid_bits fallback, 20-bit MSB-aligned decoding & nonstan
     expect_eq(decodeWavSamplesI32(info_ns, out_ns[0..]) catch unreachable, 2);
     expect_eq(out_ns[0], 0);
     expect_eq(out_ns[1], 0);
-}
+});
 
 // ============================================================================
 // 4. 24-bit in 3-Byte Packed & 4-Byte Padded Container (hound s24_wav_write)
 // ============================================================================
 
-test("hound reader/writer: 24-bit 3-byte packed & 4-byte container sign extension & roundtrip") {
+test("hound reader/writer: 24-bit 3-byte packed & 4-byte container sign extension & roundtrip", () => {
     let cues: [0]WavCuePoint = [];
 
     // 4a. 24-bit in 3-byte packed container (hound waveformatextensible-24bit-192kHz-mono.wav)
@@ -341,13 +341,13 @@ test("hound reader/writer: 24-bit 3-byte packed & 4-byte container sign extensio
         expect_eq(out4[i], exp24_4[i]);
     }
     expect_eq(readWavSampleI24From4(info4.data_slice, 0), -96);
-}
+});
 
 // ============================================================================
 // 5. Full Lossless Roundtrips (8-bit 16ch, 16-bit stereo, 24-bit 16ch, 32-bit Int & F32)
 // ============================================================================
 
-test("hound roundtrip: lossless i8(16ch), i16(2ch), i24(16ch), i32(2ch) & f32(2ch) + duration/len") {
+test("hound roundtrip: lossless i8(16ch), i16(2ch), i24(16ch), i32(2ch) & f32(2ch) + duration/len", () => {
     let cues: [0]WavCuePoint = [];
 
     // 5a. write_read_i8_is_lossless (16 channels -> auto WAVE_FORMAT_EXTENSIBLE, all 256 i8 values)
@@ -440,13 +440,13 @@ test("hound roundtrip: lossless i8(16ch), i16(2ch), i24(16ch), i32(2ch) & f32(2c
     while (k < 4) : (k += 1) {
         expect_eq(f32_dec[k], f32_src[k]);
     }
-}
+});
 
 // ============================================================================
 // 6. Wide-Read, Format-Mismatch, Wide-Write, Flush Checkpointing & Infinite Header
 // ============================================================================
 
-test("hound guards: wide_read, format_mismatch, wide_write, flushHeader & infinite header") {
+test("hound guards: wide_read, format_mismatch, wide_write, flushHeader & infinite header", () => {
     let cues: [0]WavCuePoint = [];
 
     // 6a. wide_read_should_signal_error & sample_format_mismatch_should_signal_error
@@ -547,13 +547,13 @@ test("hound guards: wide_read, format_mismatch, wide_write, flushHeader & infini
     expect_eq(inf_l2, 68);
     expect_eq(inf_ext[64], 0xFF);
     expect_eq(inf_ext[67], 0xFF);
-}
+});
 
 // ============================================================================
 // 7. Malformed & Truncated WAV Boundary Defense Matrix
 // ============================================================================
 
-test("hound malformed matrix: short fmt, zero ch/rate, bad byte_rate/cbSize/GUID, data before fmt, truncated data") {
+test("hound malformed matrix: short fmt, zero ch/rate, bad byte_rate/cbSize/GUID, data before fmt, truncated data", () => {
     let cues: [0]WavCuePoint = [];
 
     // Helper: build a valid 44B PCM16 mono 44100Hz WAV with 4 bytes data, then mutate per test
@@ -663,4 +663,4 @@ test("hound malformed matrix: short fmt, zero ch/rate, bad byte_rate/cbSize/GUID
     ok = false;
     * = parseWavContainer(m9[0..], cues[0..]) catch |e| { if (e == AudioError.InvalidHeader) ok = true; };
     expect_true(ok);
-}
+});

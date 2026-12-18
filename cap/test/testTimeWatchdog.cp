@@ -22,7 +22,7 @@ import {
     HeartbeatWatchdog,
 } from "cap:time";
 
-test("Watchdog: deterministic fixed_timeout FSM (healthy -> suspect -> dead -> recovered)") {
+test("Watchdog: deterministic fixed_timeout FSM (healthy -> suspect -> dead -> recovered)", () => {
     let wd = HeartbeatWatchdog.init();
     let cfg = WatchdogNodeConfig.fixedDefaults();
     cfg.grace_ms = 500;
@@ -35,17 +35,17 @@ test("Watchdog: deterministic fixed_timeout FSM (healthy -> suspect -> dead -> r
     let evs_s: []WatchdogTransitionEvent = evs[0..];
 
     // t=3499: silent=2499, eff=1999 < 2000 -> still healthy
-    expect_eq(wd.pollTransitions(3499, *evs_s), 0 as usize);
+    expect_eq(wd.pollTransitions(3499, evs_s), 0 as usize);
     expect_eq((wd.getNode(1) ?? WatchdogNodeState{}).state, WatchdogState.healthy);
 
     // t=3500: silent=2500, eff=2000 >= 2000 -> became_suspect
-    expect_eq(wd.pollTransitions(3500, *evs_s), 1 as usize);
+    expect_eq(wd.pollTransitions(3500, evs_s), 1 as usize);
     expect_eq(evs[0].node_id, 1 as u64);
     expect_eq(evs[0].kind, WatchdogEventKind.became_suspect);
     expect_eq(evs[0].new_state, WatchdogState.suspect);
 
     // t=6500: silent=5500, eff=5000 >= 5000 -> became_dead
-    expect_eq(wd.pollTransitions(6500, *evs_s), 1 as usize);
+    expect_eq(wd.pollTransitions(6500, evs_s), 1 as usize);
     expect_eq(evs[0].kind, WatchdogEventKind.became_dead);
     expect_eq(evs[0].prev_state, WatchdogState.suspect);
     expect_eq(evs[0].new_state, WatchdogState.dead);
@@ -53,13 +53,13 @@ test("Watchdog: deterministic fixed_timeout FSM (healthy -> suspect -> dead -> r
     // Heartbeat arrives at t=7000 -> immediately healthy, emits recovered on next poll
     expect_true(wd.heartbeat(1, 7000));
     expect_eq((wd.getNode(1) ?? WatchdogNodeState{}).state, WatchdogState.healthy);
-    expect_eq(wd.pollTransitions(7100, *evs_s), 1 as usize);
+    expect_eq(wd.pollTransitions(7100, evs_s), 1 as usize);
     expect_eq(evs[0].kind, WatchdogEventKind.recovered);
     expect_eq(evs[0].prev_state, WatchdogState.dead);
     expect_eq(evs[0].new_state, WatchdogState.healthy);
-}
+});
 
-test("Watchdog: Phi-Accrual adaptive detection tolerates jitter & flags real outages") {
+test("Watchdog: Phi-Accrual adaptive detection tolerates jitter & flags real outages", () => {
     // Pure function monotonicity & asymptotic stability
     const p_low = computePhiAccrual(500.0, 1000.0, 100.0);
     const p_mean = computePhiAccrual(1000.0, 1000.0, 100.0);
@@ -96,14 +96,14 @@ test("Watchdog: Phi-Accrual adaptive detection tolerates jitter & flags real out
 
     let evs: [4]WatchdogTransitionEvent = [WatchdogTransitionEvent{}; 4];
     let evs_s: []WatchdogTransitionEvent = evs[0..];
-    const n = wd.pollTransitions(11800, *evs_s);
+    const n = wd.pollTransitions(11800, evs_s);
     expect_eq(n, 1 as usize);
     expect_eq(evs[0].node_id, 10 as u64);
     expect_eq(evs[0].kind, WatchdogEventKind.became_dead);
     expect_eq((wd.getNode(20) ?? WatchdogNodeState{}).state, WatchdogState.healthy);
-}
+});
 
-test("Watchdog: pause / resume maintenance window exemption & clock reset") {
+test("Watchdog: pause / resume maintenance window exemption & clock reset", () => {
     let wd = HeartbeatWatchdog.init();
     let cfg = WatchdogNodeConfig.fixedDefaults();
     cfg.suspect_timeout_ms = 1000;
@@ -117,17 +117,17 @@ test("Watchdog: pause / resume maintenance window exemption & clock reset") {
     // Long silence during maintenance produces ZERO failure transitions
     let evs: [4]WatchdogTransitionEvent = [WatchdogTransitionEvent{}; 4];
     let evs_s: []WatchdogTransitionEvent = evs[0..];
-    expect_eq(wd.pollTransitions(50000, *evs_s), 0 as usize);
+    expect_eq(wd.pollTransitions(50000, evs_s), 0 as usize);
 
     // Resume at t=50000 resets heartbeat clock -> stays healthy at t=50500
     expect_true(wd.resumeNode(1, 50000));
-    expect_eq(wd.pollTransitions(50500, *evs_s), 0 as usize);
+    expect_eq(wd.pollTransitions(50500, evs_s), 0 as usize);
     expect_eq((wd.getNode(1) ?? WatchdogNodeState{}).state, WatchdogState.healthy);
     // Resuming an already-healthy node returns false
     expect_eq(wd.resumeNode(1, 50600), false);
-}
+});
 
-test("Watchdog: 16-sample circular ring wrap-around & monotonic clock rollback safety") {
+test("Watchdog: 16-sample circular ring wrap-around & monotonic clock rollback safety", () => {
     let wd = HeartbeatWatchdog.init();
     * = wd.registerNode(1, WatchdogNodeConfig.phiDefaults(), 0);
 
@@ -151,9 +151,9 @@ test("Watchdog: 16-sample circular ring wrap-around & monotonic clock rollback s
     // Clock rollback (now_ms < last_heartbeat_ms) produces phi == 0.0 safely
     expect_eq(wd.phiOf(1, now - 1000) ?? 99.0, 0.0 as f64);
     expect_true(wd.heartbeat(1, now - 500));
-}
+});
 
-test("Watchdog: multi-node batch pollTransitions & output buffer truncation safety") {
+test("Watchdog: multi-node batch pollTransitions & output buffer truncation safety", () => {
     let wd = HeartbeatWatchdog.init();
     let cfg = WatchdogNodeConfig.fixedDefaults();
     cfg.suspect_timeout_ms = 1000;
@@ -166,15 +166,15 @@ test("Watchdog: multi-node batch pollTransitions & output buffer truncation safe
     // Only 2-slot output buffer while 3 nodes simultaneously become suspect -> truncation safe
     let evs: [2]WatchdogTransitionEvent = [WatchdogTransitionEvent{}; 2];
     let evs_s: []WatchdogTransitionEvent = evs[0..];
-    const written = wd.pollTransitions(2500, *evs_s);
+    const written = wd.pollTransitions(2500, evs_s);
     expect_eq(written, 2 as usize);
 
     const st = wd.stats();
     expect_eq(st.suspect_count, 3 as usize);
     expect_eq(st.total_suspect_events, 3 as u64);
-}
+});
 
-test("Watchdog: 64-node capacity saturation, invalid guards & cap.time facade parity") {
+test("Watchdog: 64-node capacity saturation, invalid guards & cap.time facade parity", () => {
     let bad_cfg = WatchdogNodeConfig.fixedDefaults();
     bad_cfg.suspect_timeout_ms = 5000;
     bad_cfg.dead_timeout_ms = 2000; // dead < suspect invalid
@@ -201,4 +201,4 @@ test("Watchdog: 64-node capacity saturation, invalid guards & cap.time facade pa
     expect_true(wd.unregisterNode(10));
     expect_eq(wd.stats().node_count, WATCHDOG_MAX_NODES - 1);
     expect_true(wd.registerNode(100, WatchdogNodeConfig.phiDefaults(), 200) != null);
-}
+});

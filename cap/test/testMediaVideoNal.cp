@@ -55,7 +55,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("VideoNal Framing: Annex-B (3B & 4B start codes) <-> AVCC (2B & 4B lengths) lossless roundtrip") {
+test("VideoNal Framing: Annex-B (3B & 4B start codes) <-> AVCC (2B & 4B lengths) lossless roundtrip", () => {
     // Mixed 4-byte (00 00 00 01) and 3-byte (00 00 01) Annex-B stream with 3 NALs (SPS, PPS, IDR)
     const annexb_in: [25]u8 = [
         0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xC0, 0x1E, // 4B start code + 4B NAL
@@ -86,9 +86,9 @@ test("VideoNal Framing: Annex-B (3B & 4B start codes) <-> AVCC (2B & 4B lengths)
     expect_eq(avcc2_len, @as(usize, 20));
     const ab2_len = avccToAnnexB(avcc_buf[0..avcc2_len], 2, annexb_out[0..]) catch { expect_true(false); return; };
     expect_eq(ab2_len, @as(usize, 26));
-}
+});
 
-test("VideoNal EBSP <-> RBSP: ITU-T §7.3.1 emulation prevention byte (00 00 03) roundtrip") {
+test("VideoNal EBSP <-> RBSP: ITU-T §7.3.1 emulation prevention byte (00 00 03) roundtrip", () => {
     const rbsp_orig: [12]u8 = [0x11, 0x00, 0x00, 0x01, 0x22, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0xAA];
     let ebsp_buf: [32]u8 = [0; 32];
     const ebsp_len = rbspToEbsp(rbsp_orig[0..], ebsp_buf[0..]) catch { expect_true(false); return; };
@@ -99,9 +99,9 @@ test("VideoNal EBSP <-> RBSP: ITU-T §7.3.1 emulation prevention byte (00 00 03)
     const dec_len = ebspToRbsp(ebsp_buf[0..ebsp_len], rbsp_dec[0..]) catch { expect_true(false); return; };
     expect_eq(dec_len, rbsp_orig.len);
     expect_true(bytesEq(rbsp_dec[0..dec_len], rbsp_orig[0..]));
-}
+});
 
-test("NalBitReader: unsigned & signed Exp-Golomb (ue/se) exact decoding") {
+test("NalBitReader: unsigned & signed Exp-Golomb (ue/se) exact decoding", () => {
     // Bit sequence: ue(0)=1, ue(1)=010, ue(2)=011, ue(3)=00100, se(-2)=00101, se(+3)=00110 -> 1 010 011 0 0100 001 01 00110 0
     // Byte 0: 1010_0110 = 0xA6
     // Byte 1: 0100_0010 = 0x42
@@ -114,9 +114,9 @@ test("NalBitReader: unsigned & signed Exp-Golomb (ue/se) exact decoding") {
     expect_eq(br.readUe() catch 99, @as(u32, 3));
     expect_eq(br.readSe() catch 99, @as(i32, -2));
     expect_eq(br.readSe() catch 99, @as(i32, 3));
-}
+});
 
-test("H.264 SPS Parser: 1920x1080 High Profile (1088->1080 crop), 640x480 Baseline & avcC record") {
+test("H.264 SPS Parser: 1920x1080 High Profile (1088->1080 crop), 640x480 Baseline & avcC record", () => {
     // 1. Real H.264 1920x1080 High Profile Level 4.0 SPS with crop_bottom=4 (1088 - 8 = 1080)
     const sps_1080p: [11]u8 = [0x67, 0x64, 0x00, 0x28, 0xAC, 0xEC, 0x07, 0x80, 0x22, 0x7E, 0x54];
     const pps_sample: [4]u8 = [0x68, 0xEE, 0x3C, 0x80];
@@ -156,9 +156,9 @@ test("H.264 SPS Parser: 1920x1080 High Profile (1088->1080 crop), 640x480 Baseli
     expect_eq(avcc_rec[3], @as(u8, 40));   // Level 4.0
     expect_eq(avcc_rec[4], @as(u8, 0xFF)); // 4-byte NAL length size
     expect_eq(avcc_rec[5], @as(u8, 0xE1)); // 1 SPS
-}
+});
 
-test("H.265/HEVC SPS Parser (1920x1080 Main Profile w/ EBSP 00 00 03 & crop) & isVideoKeyframe") {
+test("H.265/HEVC SPS Parser (1920x1080 Main Profile w/ EBSP 00 00 03 & crop) & isVideoKeyframe", () => {
     // Construct exact H.265 Main Profile Level 4.0 (120) 1920x1088 -> crop bottom 4*2=8 -> 1920x1080 RBSP
     // Tail bits after PTL:
     //   sps_id=0 (1), chroma=1 (010),
@@ -212,9 +212,9 @@ test("H.265/HEVC SPS Parser (1920x1080 Main Profile w/ EBSP 00 00 03 & crop) & i
     const h265_p_au: [8]u8 = [0, 0, 0, 1, H265_NAL_TRAIL_R << 1, 0x01, 0xAA, 0xBB];
     expect_true(isVideoKeyframe(h265_idr_au[0..], VideoCodecKind.h265));
     expect_true(!isVideoKeyframe(h265_p_au[0..], VideoCodecKind.h265));
-}
+});
 
-test("RFC 6184 H.264 RTP: Single NAL, STAP-A (SPS+PPS), FU-A fragmentation & packet-loss rollback") {
+test("RFC 6184 H.264 RTP: Single NAL, STAP-A (SPS+PPS), FU-A fragmentation & packet-loss rollback", () => {
     const sps: [5]u8 = [0x67, 0x64, 0x00, 0x28, 0xAC];
     const pps: [4]u8 = [0x68, 0xEE, 0x3C, 0x80];
 
@@ -271,9 +271,9 @@ test("RFC 6184 H.264 RTP: Single NAL, STAP-A (SPS+PPS), FU-A fragmentation & pac
     expect_true(bytesEq(u0.nalSlice(recon), sps[0..]));
     expect_true(bytesEq(u1.nalSlice(recon), pps[0..]));
     expect_true(bytesEq(u2.nalSlice(recon), idr_nal[0..]));
-}
+});
 
-test("RFC 7798 H.265 RTP: Single NAL, AP (type=48) & FU (type=49) packetization + depacketization") {
+test("RFC 7798 H.265 RTP: Single NAL, AP (type=48) & FU (type=49) packetization + depacketization", () => {
     let hevc_idr: [260]u8 = [0; 260];
     hevc_idr[0] = H265_NAL_IDR_W_RADL << 1; // type=19
     hevc_idr[1] = 0x01;                     // layer_id=0, tid=1
@@ -318,9 +318,9 @@ test("RFC 7798 H.265 RTP: Single NAL, AP (type=48) & FU (type=49) packetization 
     expect_eq(n0.nal_len, @as(usize, 4));
     expect_eq(n1.nal_len, @as(usize, 4));
     expect_true(bytesEq(n2.nalSlice(recon), hevc_idr[0..]));
-}
+});
 
-test("VideoNal boundary error guards & cap.media facade parity") {
+test("VideoNal boundary error guards & cap.media facade parity", () => {
     // 1. forbidden_zero_bit == 1 -> InvalidNalHeader
     const bad_h264: [2]u8 = [0x85, 0x00];
     let got_hdr: bool = false;
@@ -351,4 +351,4 @@ test("VideoNal boundary error guards & cap.media facade parity") {
     expect_eq(cap.media.H264_NAL_SPS, H264_NAL_SPS);
     expect_eq(cap.media.H264_NAL_PPS, H264_NAL_PPS);
     expect_eq(cap.media.H265_NAL_FU, H265_NAL_FU);
-}
+});

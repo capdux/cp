@@ -34,7 +34,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("Macaroon: root minting, offline multi-hop attenuation & full verification") {
+test("Macaroon: root minting, offline multi-hop attenuation & full verification", () => {
     const root_key: []const u8 = "super-secret-kms-root-key-2026";
     let tok = Macaroon.mint(root_key, "https://auth.cap.dev", "tok-id-001") orelse {
         expect_true(false);
@@ -67,9 +67,9 @@ test("Macaroon: root minting, offline multi-hop attenuation & full verification"
     expect_true(res.signature_valid);
     expect_eq(res.has_failed_caveat, false);
     expect_eq(res.caveats_checked, 6 as usize);
-}
+});
 
-test("Macaroon: rejects signature tamper, caveat stripping, caveat reordering & wrong key") {
+test("Macaroon: rejects signature tamper, caveat stripping, caveat reordering & wrong key", () => {
     const root_key: []const u8 = "root-key-integrity-test";
     let tok = Macaroon.mint(root_key, "https://svc.local", "id-99") orelse {
         expect_true(false);
@@ -107,9 +107,9 @@ test("Macaroon: rejects signature tamper, caveat stripping, caveat reordering & 
     let bad_id = tok;
     bad_id.identifier[0] ^= 0x01;
     expect_eq(bad_id.verify(root_key, ctx).status, MacaroonStatus.signature_mismatch);
-}
+});
 
-test("Macaroon: built-in fail-closed caveat evaluator reports exact failure status & index") {
+test("Macaroon: built-in fail-closed caveat evaluator reports exact failure status & index", () => {
     const key: []const u8 = "evaluator-key";
     let tok = Macaroon.mint(key, "loc", "id-eval") orelse {
         expect_true(false);
@@ -164,9 +164,9 @@ test("Macaroon: built-in fail-closed caveat evaluator reports exact failure stat
     const r_mal = tok_mal.verify(key, MacaroonVerifyContext.init(1000, "", "", ""));
     expect_eq(r_mal.status, MacaroonStatus.caveat_malformed);
     expect_eq(r_mal.failed_caveat_index, 1 as usize);
-}
+});
 
-test("Macaroon: binary wire codec (MAC1) round-trip & truncation/corruption guards") {
+test("Macaroon: binary wire codec (MAC1) round-trip & truncation/corruption guards", () => {
     const key: []const u8 = "wire-codec-secret";
     let tok = Macaroon.mint(key, "https://cap.io", "session-777") orelse {
         expect_true(false);
@@ -178,7 +178,7 @@ test("Macaroon: binary wire codec (MAC1) round-trip & truncation/corruption guar
 
     let wire: [512]u8 = [0; 512];
     let wire_s: []u8 = wire[0..];
-    const encoded_len = tok.encodeBinary(*wire_s) orelse {
+    const encoded_len = tok.encodeBinary(wire_s) orelse {
         expect_true(false);
         return;
     };
@@ -219,10 +219,10 @@ test("Macaroon: binary wire codec (MAC1) round-trip & truncation/corruption guar
     // Too-small output buffer for encodeBinary returns null
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(tok.encodeBinary(*tiny_s) == null);
-}
+    expect_true(tok.encodeBinary(tiny_s) == null);
+});
 
-test("Macaroon: max 16 caveats, 8 custom claims & mint/caveat boundary guards") {
+test("Macaroon: max 16 caveats, 8 custom claims & mint/caveat boundary guards", () => {
     const key: []const u8 = "bounds-key";
 
     // Invalid mint parameters
@@ -259,9 +259,9 @@ test("Macaroon: max 16 caveats, 8 custom claims & mint/caveat boundary guards") 
         expect_true(ctx.addClaim("k", "v"));
     }
     expect_eq(ctx.addClaim("overflow", "v"), false);
-}
+});
 
-test("Macaroon: constant-time comparator & cap.crypto facade parity") {
+test("Macaroon: constant-time comparator & cap.crypto facade parity", () => {
     const a: [32]u8 = [0x5A; 32];
     let b: [32]u8 = [0x5A; 32];
     expect_true(macaroonConstantTimeEq(a, b));
@@ -273,4 +273,4 @@ test("Macaroon: constant-time comparator & cap.crypto facade parity") {
     expect_eq(cap.crypto.MACAROON_MAX_CAVEATS, MACAROON_MAX_CAVEATS);
     expect_eq(cap.crypto.MACAROON_MAX_CAVEAT_LEN, MACAROON_MAX_CAVEAT_LEN);
     expect_true(cap.crypto.macaroonConstantTimeEq(a, a));
-}
+});

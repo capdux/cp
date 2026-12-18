@@ -29,7 +29,7 @@ fn nonceEq(a: [AEAD_NONCE_LEN]u8, b: [AEAD_NONCE_LEN]u8): bool {
     return true;
 }
 
-test("AeadNonce: RFC 9001 / TLS 1.3 deterministic 96-bit XOR derivation exact vectors") {
+test("AeadNonce: RFC 9001 / TLS 1.3 deterministic 96-bit XOR derivation exact vectors", () => {
     const base_iv: [12]u8 = [
         0x11, 0x22, 0x33, 0x44,
         0xFF, 0xEE, 0xDD, 0xCC,
@@ -47,9 +47,9 @@ test("AeadNonce: RFC 9001 / TLS 1.3 deterministic 96-bit XOR derivation exact ve
     ];
     const derived = deriveAeadNonce(base_iv, 0x0102_0304_0506_0708);
     expect_true(nonceEq(derived, expected));
-}
+});
 
-test("AeadNonce: sender hard rekey_limit reuse guard, needsRekey watermark & invalid init") {
+test("AeadNonce: sender hard rekey_limit reuse guard, needsRekey watermark & invalid init", () => {
     const iv: [12]u8 = [0xAA; 12];
     expect_true(AeadNonceSender.init(iv, 0, 0) == null);
     expect_true(AeadNonceSender.init(iv, 10, 11) == null);
@@ -83,9 +83,9 @@ test("AeadNonce: sender hard rekey_limit reuse guard, needsRekey watermark & inv
     expect_true(tx.nextNonce() == null);
     expect_eq(tx.stats().total_rejected_exhausted, 1 as u64);
     expect_eq(tx.stats().total_derived, 5 as u64);
-}
+});
 
-test("AeadNonce: key rotation rekey() increments key_epoch & resets seq and replay window") {
+test("AeadNonce: key rotation rekey() increments key_epoch & resets seq and replay window", () => {
     const iv1: [12]u8 = [0x10; 12];
     const iv2: [12]u8 = [0x20; 12];
 
@@ -115,9 +115,9 @@ test("AeadNonce: key rotation rekey() increments key_epoch & resets seq and repl
     expect_eq(rx.stats().key_epoch, 1 as u64);
     expect_eq(rx.stats().total_rekeys, 1 as u64);
     expect_eq(tx.stats().total_rekeys, 1 as u64);
-}
+});
 
-test("AeadNonce: 128-bit AntiReplayWindow exact boundaries (delta 0, 63, 64, 127, 128) & checkOnly") {
+test("AeadNonce: 128-bit AntiReplayWindow exact boundaries (delta 0, 63, 64, 127, 128) & checkOnly", () => {
     let win = AntiReplayWindow128.init();
 
     // Receive seq 200 first
@@ -146,9 +146,9 @@ test("AeadNonce: 128-bit AntiReplayWindow exact boundaries (delta 0, 63, 64, 127
     expect_eq(win.checkOnly(150), AntiReplayVerdict.accepted);
     expect_eq(win.checkAndMark(150), AntiReplayVerdict.accepted);
     expect_eq(win.checkOnly(150), AntiReplayVerdict.duplicate_replay);
-}
+});
 
-test("AeadNonce: cross-64-bit bitmap carry shifting & large sequence jump reset") {
+test("AeadNonce: cross-64-bit bitmap carry shifting & large sequence jump reset", () => {
     let win = AntiReplayWindow128.init();
 
     // Mark 100 and 95
@@ -174,9 +174,9 @@ test("AeadNonce: cross-64-bit bitmap carry shifting & large sequence jump reset"
     expect_eq(win.checkAndMark(560), AntiReplayVerdict.accepted);
     expect_eq(win.checkAndMark(432), AntiReplayVerdict.too_old_below_window); // delta 128
     expect_eq(win.checkAndMark(433), AntiReplayVerdict.accepted);             // delta 127
-}
+});
 
-test("AeadNonce: end-to-end out-of-order delivery & telemetry stats") {
+test("AeadNonce: end-to-end out-of-order delivery & telemetry stats", () => {
     const iv: [12]u8 = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C];
     let tx = AeadNonceSender.initDefault(iv);
     let rx = AeadNonceReceiver.init(iv);
@@ -203,9 +203,9 @@ test("AeadNonce: end-to-end out-of-order delivery & telemetry stats") {
     expect_eq(st.window_size, AEAD_ANTI_REPLAY_WINDOW_BITS);
     expect_eq(st.total_accepted, 6 as u64);
     expect_eq(st.total_replays, 1 as u64);
-}
+});
 
-test("AeadNonce: cap.crypto namespace facade parity") {
+test("AeadNonce: cap.crypto namespace facade parity", () => {
     const iv: [12]u8 = [0x5A; 12];
     let tx = cap.crypto.AeadNonceSender.init(iv, 100, 80) ?? return;
     let rx = cap.crypto.AeadNonceReceiver.init(iv);
@@ -214,4 +214,4 @@ test("AeadNonce: cap.crypto namespace facade parity") {
     expect_true(nonceEq(t.nonce, cap.crypto.deriveAeadNonce(iv, 0)));
     expect_eq(rx.checkAndMark(t.seq), cap.crypto.AntiReplayVerdict.accepted);
     expect_eq(rx.checkAndMark(t.seq), cap.crypto.AntiReplayVerdict.duplicate_replay);
-}
+});

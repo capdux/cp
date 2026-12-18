@@ -29,7 +29,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ProcTree: spawn, PGID inheritance, markStopping & state labels") {
+test("ProcTree: spawn, PGID inheritance, markStopping & state labels", () => {
     expect_true(ProcessTree.init(PROC_TREE_NO_PID, 100) == null);
 
     let tree = ProcessTree.init(PROC_TREE_DEFAULT_INIT_PID, 1000) ?? return;
@@ -61,9 +61,9 @@ test("ProcTree: spawn, PGID inheritance, markStopping & state labels") {
     expect_true(bytesEq(formatProcNodeState(ProcNodeState.stopping), "stopping"));
     expect_true(bytesEq(formatProcNodeState(ProcNodeState.zombie), "zombie"));
     expect_true(bytesEq(formatProcNodeState(ProcNodeState.reaped), "reaped"));
-}
+});
 
-test("ProcTree: pure-iterative bottom-up planShutdownOrder (deepest leaves before parents)") {
+test("ProcTree: pure-iterative bottom-up planShutdownOrder (deepest leaves before parents)", () => {
     let tree = ProcessTree.init(1, 100) ?? return;
     // Tree topology:
     //        1
@@ -83,7 +83,7 @@ test("ProcTree: pure-iterative bottom-up planShutdownOrder (deepest leaves befor
     // Full tree shutdown plan: depth 3 [1000], depth 2 [200, 101, 100], depth 1 [20, 10], depth 0 [1]
     let out: [16]u32 = [0; 16];
     let out_s: []u32 = out[0..];
-    const n = tree.planShutdownOrder(1, *out_s);
+    const n = tree.planShutdownOrder(1, out_s);
     expect_eq(n, @as(usize, 7));
     expect_eq(out[0], @as(u32, 1000)); // deepest leaf first
     expect_eq(out[n - 1], @as(u32, 1)); // root last
@@ -110,13 +110,13 @@ test("ProcTree: pure-iterative bottom-up planShutdownOrder (deepest leaves befor
     }
 
     // Subtree shutdown plan rooted at 10 -> [1000, 101, 100, 10]
-    const n_sub = tree.planShutdownOrder(10, *out_s);
+    const n_sub = tree.planShutdownOrder(10, out_s);
     expect_eq(n_sub, @as(usize, 4));
     expect_eq(out[0], @as(u32, 1000));
     expect_eq(out[3], @as(u32, 10));
-}
+});
 
-test("ProcTree: collectProcessGroup filters alive members in ascending PID order") {
+test("ProcTree: collectProcessGroup filters alive members in ascending PID order", () => {
     let tree = ProcessTree.init(1, 100) ?? return;
     expect_eq(tree.spawn(50, 1, 500, false, 110), ProcTreeOpStatus.ok);
     expect_eq(tree.spawn(30, 1, 500, false, 120), ProcTreeOpStatus.ok);
@@ -128,13 +128,13 @@ test("ProcTree: collectProcessGroup filters alive members in ascending PID order
 
     let pg: [8]u32 = [0; 8];
     let pg_s: []u32 = pg[0..];
-    const cnt = tree.collectProcessGroup(500, *pg_s);
+    const cnt = tree.collectProcessGroup(500, pg_s);
     expect_eq(cnt, @as(usize, 2));
     expect_eq(pg[0], @as(u32, 30));
     expect_eq(pg[1], @as(u32, 50));
-}
+});
 
-test("ProcTree: subreaper orphan adoption & zombie reaping (multi-level fallback)") {
+test("ProcTree: subreaper orphan adoption & zombie reaping (multi-level fallback)", () => {
     let tree = ProcessTree.init(1, 100) ?? return;
     // 1 (init/subreaper) -> 10 (subreaper) -> 20 (normal) -> 30, 31 (workers)
     expect_eq(tree.spawn(10, 1, 10, true, 110), ProcTreeOpStatus.ok);
@@ -163,7 +163,7 @@ test("ProcTree: subreaper orphan adoption & zombie reaping (multi-level fallback
     expect_eq(tree.markExited(31, 0, 250).status, ProcTreeOpStatus.ok);
     let reaped: [4]ReapedProcInfo = [ReapedProcInfo{}; 4];
     let reaped_s: []ReapedProcInfo = reaped[0..];
-    const r_cnt = tree.reapZombies(10, *reaped_s);
+    const r_cnt = tree.reapZombies(10, reaped_s);
     expect_eq(r_cnt, @as(usize, 2));
     expect_eq(reaped[0].pid, @as(u32, 20));
     expect_eq(reaped[0].exit_code, @as(i32, 137));
@@ -180,9 +180,9 @@ test("ProcTree: subreaper orphan adoption & zombie reaping (multi-level fallback
     } else {
         expect_true(false);
     }
-}
+});
 
-test("ProcTree: cycle detection, duplicate PID, capacity limit & reaped slot recycling") {
+test("ProcTree: cycle detection, duplicate PID, capacity limit & reaped slot recycling", () => {
     let tree = ProcessTree.init(1, 100) ?? return;
     expect_eq(tree.spawn(2, 1, 0, false, 110), ProcTreeOpStatus.ok);
     expect_eq(tree.spawn(3, 2, 0, false, 120), ProcTreeOpStatus.ok);
@@ -210,11 +210,11 @@ test("ProcTree: cycle detection, duplicate PID, capacity limit & reaped slot rec
     expect_eq(tree.markExited(100, 0, 510).status, ProcTreeOpStatus.ok);
     let rbuf: [2]ReapedProcInfo = [ReapedProcInfo{}; 2];
     let rbuf_s: []ReapedProcInfo = rbuf[0..];
-    expect_eq(tree.reapZombies(1, *rbuf_s), @as(usize, 1));
+    expect_eq(tree.reapZombies(1, rbuf_s), @as(usize, 1));
     expect_eq(tree.spawn(999, 1, 0, false, 520), ProcTreeOpStatus.ok);
-}
+});
 
-test("ProcTree: global telemetry stats & cap.sys facade parity") {
+test("ProcTree: global telemetry stats & cap.sys facade parity", () => {
     let tree = cap.sys.ProcessTree.init(1, 1000) ?? return;
     expect_eq(tree.spawn(10, 1, 10, true, 1010), cap.sys.ProcTreeOpStatus.ok);
     expect_eq(tree.spawn(20, 10, 10, false, 1020), cap.sys.ProcTreeOpStatus.ok);
@@ -233,4 +233,4 @@ test("ProcTree: global telemetry stats & cap.sys facade parity") {
     expect_eq(st.subreaper_count, @as(usize, 2)); // 1, 10
     expect_eq(st.reparented_total, @as(u64, 1));
     expect_eq(st.reaped_total, @as(u64, 0));
-}
+});

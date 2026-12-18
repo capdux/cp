@@ -257,7 +257,7 @@ fn computeFramePowerSpectrum(
 
     let re_s: []f64 = fft_re[0..n_fft];
     let im_s: []f64 = fft_im[0..n_fft];
-    fftRadix2InPlace(*re_s, *im_s) catch {
+    fftRadix2InPlace(re_s, im_s) catch {
         return AsrFeatureError.InvalidFftSize;
     };
 

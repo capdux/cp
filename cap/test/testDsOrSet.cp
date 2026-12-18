@@ -20,7 +20,7 @@ import {
     LwwRegister64,
 } from "cap:ds";
 
-test("OrSetCrdt: concurrent add/remove Add-Wins semantics & sequential remove") {
+test("OrSetCrdt: concurrent add/remove Add-Wins semantics & sequential remove", () => {
     let a = OrSetCrdt.init(0);
     let b = OrSetCrdt.init(1);
 
@@ -53,9 +53,9 @@ test("OrSetCrdt: concurrent add/remove Add-Wins semantics & sequential remove") 
     expect_true(!b.contains("alpha"));
     expect_eq(a.distinctCount(), @as(usize, 0));
     expect_eq(a.dotCount(), @as(usize, 0));
-}
+});
 
-test("OrSetCrdt: CRDT commutativity merge(A,B)==merge(B,A) and idempotency merge(A,A)==A") {
+test("OrSetCrdt: CRDT commutativity merge(A,B)==merge(B,A) and idempotency merge(A,A)==A", () => {
     let a = OrSetCrdt.init(0);
     let b = OrSetCrdt.init(1);
 
@@ -98,9 +98,9 @@ test("OrSetCrdt: CRDT commutativity merge(A,B)==merge(B,A) and idempotency merge
     expect_eq(ab.distinctCount(), before_distinct);
     expect_true(ab.context.equals(before_ctx));
     expect_true(ab.equalsElements(ba));
-}
+});
 
-test("OrSetCrdt: three-replica CRDT associativity merge(merge(A,B),C)==merge(A,merge(B,C))") {
+test("OrSetCrdt: three-replica CRDT associativity merge(merge(A,B),C)==merge(A,merge(B,C))", () => {
     let a = OrSetCrdt.init(0);
     let b = OrSetCrdt.init(1);
     let c = OrSetCrdt.init(2);
@@ -146,9 +146,9 @@ test("OrSetCrdt: three-replica CRDT associativity merge(merge(A,B),C)==merge(A,m
     expect_true(lhs.contains("k3"));
     expect_true(lhs.contains("k4"));
     expect_eq(lhs.distinctCount(), @as(usize, 3));
-}
+});
 
-test("OrSetCrdt: repeated add of same element followed by partial causal remove") {
+test("OrSetCrdt: repeated add of same element followed by partial causal remove", () => {
     let a = OrSetCrdt.init(0);
     let b = OrSetCrdt.init(1);
 
@@ -178,9 +178,9 @@ test("OrSetCrdt: repeated add of same element followed by partial causal remove"
     expect_true(a.remove("item"));
     expect_eq(a.dotCount(), @as(usize, 0));
     expect_eq(a.distinctCount(), @as(usize, 0));
-}
+});
 
-test("OrSetCausalContext & OrSetCrdt: version vector, boundary guards, stats & facade parity") {
+test("OrSetCausalContext & OrSetCrdt: version vector, boundary guards, stats & facade parity", () => {
     let ctx1 = OrSetCausalContext.init();
     let ctx2 = OrSetCausalContext.init();
 
@@ -230,9 +230,9 @@ test("OrSetCausalContext & OrSetCrdt: version vector, boundary guards, stats & f
     let facade_set = cap.ds.OrSetCrdt.init(2);
     expect_eq(facade_set.add("facade_ok"), cap.ds.OrSetOpStatus.ok);
     expect_true(facade_set.contains("facade_ok"));
-}
+});
 
-test("LwwRegister64: deterministic (timestamp_ms, replica_id) tie-breaking & CRDT laws") {
+test("LwwRegister64: deterministic (timestamp_ms, replica_id) tie-breaking & CRDT laws", () => {
     let r1 = LwwRegister64.init(1);
     let r2 = LwwRegister64.init(2);
     let r3 = LwwRegister64.init(3);
@@ -278,4 +278,4 @@ test("LwwRegister64: deterministic (timestamp_ms, replica_id) tie-breaking & CRD
     expect_eq(rhs.get() ?? 0, @as(u64, 999));
     expect_eq(lhs.timestamp_ms, rhs.timestamp_ms);
     expect_eq(lhs.replica_id, rhs.replica_id);
-}
+});

@@ -49,7 +49,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ADTS 7B/9B CRC16-IBM (0x8005) encode/verify, tamper guard & noise-resilient resync") {
+test("ADTS 7B/9B CRC16-IBM (0x8005) encode/verify, tamper guard & noise-resilient resync", () => {
     expect_eq(AAC_CRC16_IBM_POLY, 0x8005);
     expect_eq(aacSampleRateIndex(48000) orelse 99, 3);
     expect_eq(aacSampleRateIndex(44100) orelse 99, 4);
@@ -108,9 +108,9 @@ test("ADTS 7B/9B CRC16-IBM (0x8005) encode/verify, tamper guard & noise-resilien
     expect_eq(fr2.sample_rate_hz, 44100);
     expect_eq(fr2.channels, 6);
     expect_true(bytesEq(fr2.payload, "aac-crc-frame-2"));
-}
+});
 
-test("AudioSpecificConfig (ASC): standard 2B, 24-bit explicit SR, extended AOT & HE-AAC SBR+PS") {
+test("AudioSpecificConfig (ASC): standard 2B, 24-bit explicit SR, extended AOT & HE-AAC SBR+PS", () => {
     let buf: [16]u8 = [0; 16];
 
     // 1. Standard 2-byte AAC-LC 48kHz Stereo -> canonical 0x11 0x90
@@ -160,9 +160,9 @@ test("AudioSpecificConfig (ASC): standard 2B, 24-bit explicit SR, extended AOT &
     expect_true(d3.ps_present);
     expect_eq(d3.ext_object_type, 5);
     expect_eq(d3.ext_sample_rate_hz, 48000);
-}
+});
 
-test("ADTS <-> ASC conversion & MP4 `esds` FullBox encode/decode closed loop") {
+test("ADTS <-> ASC conversion & MP4 `esds` FullBox encode/decode closed loop", () => {
     let adts_buf: [64]u8 = [0; 64];
     const flen = encodeAdtsFrame(AdtsEncodeConfig{
         object_type: 2,
@@ -201,9 +201,9 @@ test("ADTS <-> ASC conversion & MP4 `esds` FullBox encode/decode closed loop") {
     expect_true(bytesEq(esds.asc_raw, asc_bytes[0..asc_len]));
     expect_eq(esds.asc.sample_rate_hz, 44100);
     expect_eq(esds.asc.channels, 2);
-}
+});
 
-test("LOAS 11-bit syncword (0x2B7) streaming & LATM AudioMuxElement AU extraction") {
+test("LOAS 11-bit syncword (0x2B7) streaming & LATM AudioMuxElement AU extraction", () => {
     expect_eq(LOAS_SYNC_WORD, 0x2B7);
 
     // Hand-packed LATM AudioMuxElement:
@@ -238,9 +238,9 @@ test("LOAS 11-bit syncword (0x2B7) streaming & LATM AudioMuxElement AU extractio
     expect_eq(latm.asc.channels, 2);
     expect_eq(latm.payload_len, 4);
     expect_true(bytesEq(au_out[0..4], "LATM"));
-}
+});
 
-test("RFC 3640 MPEG4-GENERIC (AAC-hbr) multi-AU aggregation, fragmentation & zero-copy depacketizer") {
+test("RFC 3640 MPEG4-GENERIC (AAC-hbr) multi-AU aggregation, fragmentation & zero-copy depacketizer", () => {
     // 1. Aggregate 3 AAC Access Units into 1 RTP packet (MTU=1200)
     const au_slab = "AU0-helloAU1-world-123AU2-end";
     const spans: [3]AacRtpAuSpan = [
@@ -275,9 +275,9 @@ test("RFC 3640 MPEG4-GENERIC (AAC-hbr) multi-AU aggregation, fragmentation & zer
     expect_true(bytesEq(dec_aus[0].slice(fp0), "0123456789"));
     expect_eq(depacketizeAacRtpHbr(fp2, dec_aus[0..]) catch unreachable, 1);
     expect_true(bytesEq(dec_aus[0].slice(fp2), "abcdefghij"));
-}
+});
 
-test("RFC 3640 SDP `a=fmtp` formatter produces standard AAC-hbr attribute line") {
+test("RFC 3640 SDP `a=fmtp` formatter produces standard AAC-hbr attribute line", () => {
     const asc: [2]u8 = [0x11, 0x90];
     let sdp: [160]u8 = [0; 160];
     const n = formatAacSdpFmtp(97, asc[0..], sdp[0..]) catch unreachable;
@@ -285,9 +285,9 @@ test("RFC 3640 SDP `a=fmtp` formatter produces standard AAC-hbr attribute line")
         sdp[0..n],
         "a=fmtp:97 streamtype=5;profile-level-id=1;mode=AAC-hbr;sizelength=13;indexlength=3;indexdeltalength=3;config=1190",
     ));
-}
+});
 
-test("AAC malformed/truncated boundary guards & cap.media namespace parity") {
+test("AAC malformed/truncated boundary guards & cap.media namespace parity", () => {
     // 1. InvalidSampleRate in encodeAdtsFrame
     let tmp: [32]u8 = [0; 32];
     let got_bad_sr: bool = false;
@@ -317,4 +317,4 @@ test("AAC malformed/truncated boundary guards & cap.media namespace parity") {
     expect_eq(cap.media.AAC_CRC16_IBM_POLY, 0x8005);
     expect_eq(cap.media.LOAS_SYNC_WORD, 0x2B7);
     expect_eq(cap.media.ESDS_TAG_DECODER_SPECIFIC, 0x05);
-}
+});

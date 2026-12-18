@@ -446,6 +446,10 @@ pub struct PdfLexer {
         while (pos < bytes.len && !isPdfDelimiter(bytes[pos])) {
             pos += 1;
         }
+        // Always advance at least 1 byte on unhandled delimiter (e.g. ')', '{', '}') to guarantee progress
+        if (pos == start) {
+            pos += 1;
+        }
         const tok = bytes[start..pos];
         if (std.mem.eql(u8, tok, "true") || std.mem.eql(u8, tok, "false")) {
             return PdfToken{ kind: PdfTokenKind.boolean, start: start, end: pos };
@@ -681,12 +685,13 @@ fn parseXrefStreamAt(
     const sv = extractStreamFromObject(pdf_bytes, tbl.*, obj_body) catch return PdfParseError.InvalidXRef;
     const dict = sv.dict_slice;
 
-    // Verify `/Type /XRef`
-    const tp = findDictValuePos(dict, "/Type") ?? return PdfParseError.InvalidXRef;
-    let tlex = PdfLexer.init(dict, tp);
-    const ttok = tlex.nextToken();
-    if (ttok.kind != PdfTokenKind.name || !std.mem.eql(u8, ttok.slice(dict), "/XRef")) {
-        return PdfParseError.InvalidXRef;
+    // Verify `/Type /XRef` when present (real-world PDFs e.g. Incremental.pdf may omit /Type on XRef streams)
+    if (tp := findDictValuePos(dict, "/Type")) {
+        let tlex = PdfLexer.init(dict, tp);
+        const ttok = tlex.nextToken();
+        if (ttok.kind != PdfTokenKind.name || !std.mem.eql(u8, ttok.slice(dict), "/XRef")) {
+            return PdfParseError.InvalidXRef;
+        }
     }
 
     // Required `/Size` and `/W [w0 w1 w2]`
@@ -1073,7 +1078,7 @@ pub struct PdfXrefTable {
             if (entry.offset >= pdf_bytes.len) return null;
             return locateObjectBodyAtOffset(pdf_bytes, entry.offset);
         }
-        const n = locateObjectBodyFromObjStm(pdf_bytes, _, entry.obj_stm_num, obj_ref.obj_num, out_buf) catch return null;
+        const n = locateObjectBodyFromObjStm(pdf_bytes, _.*, entry.obj_stm_num, obj_ref.obj_num, out_buf) catch return null;
         return out_buf[0..n];
     }
 }

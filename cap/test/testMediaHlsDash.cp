@@ -40,7 +40,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("HLS Master: quoted-comma CODECS parsing & formatHlsMasterPlaylist round-trip") {
+test("HLS Master: quoted-comma CODECS parsing & formatHlsMasterPlaylist round-trip", () => {
     const master =
         "#EXTM3U\n" ++
         "#EXT-X-VERSION:7\n" ++
@@ -51,7 +51,7 @@ test("HLS Master: quoted-comma CODECS parsing & formatHlsMasterPlaylist round-tr
 
     let vars: [4]HlsVariant = [HlsVariant{}; 4];
     let vars_s: []HlsVariant = vars[0..];
-    const n = cap.media.parseHlsMasterPlaylist(master, *vars_s) catch {
+    const n = cap.media.parseHlsMasterPlaylist(master, vars_s) catch {
         expect_true(false);
         return;
     };
@@ -91,19 +91,19 @@ test("HLS Master: quoted-comma CODECS parsing & formatHlsMasterPlaylist round-tr
     ];
     let out_buf: [512]u8 = [0; 512];
     let out_s: []u8 = out_buf[0..];
-    const fmt_len = formatHlsMasterPlaylist(specs[0..], *out_s) catch 0;
+    const fmt_len = formatHlsMasterPlaylist(specs[0..], out_s) catch 0;
     expect_true(fmt_len > 80);
 
     let vars2: [4]HlsVariant = [HlsVariant{}; 4];
     let vars2_s: []HlsVariant = vars2[0..];
-    const n2 = parseHlsMasterPlaylist(out_buf[0..fmt_len], *vars2_s) catch 0;
+    const n2 = parseHlsMasterPlaylist(out_buf[0..fmt_len], vars2_s) catch 0;
     expect_eq(n2, @as(usize, 2));
     expect_eq(vars2[0].bandwidth_bps, @as(u64, 1280000));
     expect_eq(vars2[1].height, @as(u32, 1080));
     expect_true(bytesEq(vars2[0].codecs(out_buf[0..fmt_len]), "avc1.4d401e,mp4a.40.2"));
-}
+});
 
-test("HLS Media VOD: implicit BYTERANGE offsets, DISCONTINUITY, AES-128 & format round-trip") {
+test("HLS Media VOD: implicit BYTERANGE offsets, DISCONTINUITY, AES-128 & format round-trip", () => {
     const media =
         "#EXTM3U\n" ++
         "#EXT-X-VERSION:4\n" ++
@@ -128,7 +128,7 @@ test("HLS Media VOD: implicit BYTERANGE offsets, DISCONTINUITY, AES-128 & format
     let segs_s: []HlsSegment = segs[0..];
     let parts_s: []HlsPartialSegment = parts[0..];
 
-    const info = parseHlsMediaPlaylist(media, *segs_s, *parts_s) catch {
+    const info = parseHlsMediaPlaylist(media, segs_s, parts_s) catch {
         expect_true(false);
         return;
     };
@@ -162,19 +162,19 @@ test("HLS Media VOD: implicit BYTERANGE offsets, DISCONTINUITY, AES-128 & format
     ];
     let out_buf: [512]u8 = [0; 512];
     let out_s: []u8 = out_buf[0..];
-    const m_len = formatHlsMediaPlaylist(info, s_specs[0..], *out_s) catch 0;
+    const m_len = formatHlsMediaPlaylist(info, s_specs[0..], out_s) catch 0;
     expect_true(m_len > 60);
 
-    const info2 = parseHlsMediaPlaylist(out_buf[0..m_len], *segs_s, *parts_s) catch {
+    const info2 = parseHlsMediaPlaylist(out_buf[0..m_len], segs_s, parts_s) catch {
         expect_true(false);
         return;
     };
     expect_eq(info2.segment_count, @as(usize, 2));
     expect_eq(info2.total_duration_ms, @as(u64, 10500));
     expect_true(segs[1].discontinuity);
-}
+});
 
-test("LL-HLS Live: #EXT-X-PART-INF & #EXT-X-PART low-latency partial segments") {
+test("LL-HLS Live: #EXT-X-PART-INF & #EXT-X-PART low-latency partial segments", () => {
     const llhls =
         "#EXTM3U\n" ++
         "#EXT-X-VERSION:9\n" ++
@@ -192,7 +192,7 @@ test("LL-HLS Live: #EXT-X-PART-INF & #EXT-X-PART low-latency partial segments") 
     let segs_s: []HlsSegment = segs[0..];
     let parts_s: []HlsPartialSegment = parts[0..];
 
-    const info = parseHlsMediaPlaylist(llhls, *segs_s, *parts_s) catch {
+    const info = parseHlsMediaPlaylist(llhls, segs_s, parts_s) catch {
         expect_true(false);
         return;
     };
@@ -210,9 +210,9 @@ test("LL-HLS Live: #EXT-X-PART-INF & #EXT-X-PART low-latency partial segments") 
     expect_eq(parts[2].duration_ms, @as(u64, 450));
     expect_true(parts[2].independent);
     expect_true(bytesEq(parts[2].uri(llhls), "seg51.0.m4s"));
-}
+});
 
-test("MPEG-DASH: SegmentTemplate expansion with zero-padding, Bandwidth, Time & $$ escape") {
+test("MPEG-DASH: SegmentTemplate expansion with zero-padding, Bandwidth, Time & $$ escape", () => {
     let buf: [128]u8 = [0; 128];
     let buf_s: []u8 = buf[0..];
 
@@ -223,7 +223,7 @@ test("MPEG-DASH: SegmentTemplate expansion with zero-padding, Bandwidth, Time & 
         time: 96000,
     };
     const tmpl = "cdn/$RepresentationID$/seg_$Number%05d$_bw$Bandwidth$_t$Time%08d$_$$.m4s";
-    const written = cap.media.expandDashSegmentTemplate(tmpl, params, *buf_s) catch {
+    const written = cap.media.expandDashSegmentTemplate(tmpl, params, buf_s) catch {
         expect_true(false);
         return;
     };
@@ -231,9 +231,9 @@ test("MPEG-DASH: SegmentTemplate expansion with zero-padding, Bandwidth, Time & 
         buf[0..written],
         "cdn/video_1080p/seg_00042_bw5000000_t00096000_$.m4s",
     ));
-}
+});
 
-test("ABR: Dual-EWMA spike suppression, upgrade hysteresis & instant downgrade") {
+test("ABR: Dual-EWMA spike suppression, upgrade hysteresis & instant downgrade", () => {
     const levels: [4]AbrLevel = [
         AbrLevel{ level_id: 0, bitrate_bps: 500_000, width: 480, height: 270 },
         AbrLevel{ level_id: 1, bitrate_bps: 1_500_000, width: 854, height: 480 },
@@ -277,9 +277,9 @@ test("ABR: Dual-EWMA spike suppression, upgrade hysteresis & instant downgrade")
     }
     const d_down = abr.selectLevel(levels[0..], 10_000, 17_000);
     expect_true(d_down.selected_index <= 1);
-}
+});
 
-test("ABR: BOLA buffer utility & low-buffer emergency panic downgrade") {
+test("ABR: BOLA buffer utility & low-buffer emergency panic downgrade", () => {
     const levels: [3]AbrLevel = [
         AbrLevel{ level_id: 0, bitrate_bps: 600_000, width: 640, height: 360 },
         AbrLevel{ level_id: 1, bitrate_bps: 2_000_000, width: 1280, height: 720 },
@@ -303,13 +303,13 @@ test("ABR: BOLA buffer utility & low-buffer emergency panic downgrade") {
     const panic = hyb.selectLevel(levels[0..], 1_500, 5_000);
     expect_true(panic.reason_downgrade_panic);
     expect_eq(panic.selected_index, @as(usize, 0));
-}
+});
 
-test("StreamManifestError: malformed M3U8, invalid template & config guards") {
+test("StreamManifestError: malformed M3U8, invalid template & config guards", () => {
     let vars: [2]HlsVariant = [HlsVariant{}; 2];
     let vars_s: []HlsVariant = vars[0..];
     let got_missing: bool = false;
-    * = parseHlsMasterPlaylist("#EXT-X-VERSION:3\n", *vars_s) catch |e| {
+    * = parseHlsMasterPlaylist("#EXT-X-VERSION:3\n", vars_s) catch |e| {
         got_missing = (e == StreamManifestError.MissingExtM3u);
     };
     expect_true(got_missing);
@@ -320,7 +320,7 @@ test("StreamManifestError: malformed M3U8, invalid template & config guards") {
     let segs_s: []HlsSegment = segs[0..];
     let parts_s: []HlsPartialSegment = parts[0..];
     let got_bad_br: bool = false;
-    * = parseHlsMediaPlaylist("#EXTM3U\n#EXT-X-BYTERANGE:500\n#EXTINF:2.0,\na.ts\n", *segs_s, *parts_s) catch |e| {
+    * = parseHlsMediaPlaylist("#EXTM3U\n#EXT-X-BYTERANGE:500\n#EXTINF:2.0,\na.ts\n", segs_s, parts_s) catch |e| {
         got_bad_br = (e == StreamManifestError.InvalidByteRange);
     };
     expect_true(got_bad_br);
@@ -329,7 +329,7 @@ test("StreamManifestError: malformed M3U8, invalid template & config guards") {
     let out: [32]u8 = [0; 32];
     let out_s: []u8 = out[0..];
     let got_bad_tmpl: bool = false;
-    * = expandDashSegmentTemplate("seg_$Number", DashTemplateParams{}, *out_s) catch |e| {
+    * = expandDashSegmentTemplate("seg_$Number", DashTemplateParams{}, out_s) catch |e| {
         got_bad_tmpl = (e == StreamManifestError.InvalidTemplate);
     };
     expect_true(got_bad_tmpl);
@@ -340,4 +340,4 @@ test("StreamManifestError: malformed M3U8, invalid template & config guards") {
         got_bad_cfg = (e == StreamManifestError.InvalidConfig);
     };
     expect_true(got_bad_cfg);
-}
+});

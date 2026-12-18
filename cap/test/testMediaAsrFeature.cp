@@ -47,7 +47,7 @@ fn absF32(x: f32): f32 {
     return if (x < 0.0) (0.0 - x) else x;
 }
 
-test("ASR Mel Scale: HTK & Slaney exact round-trip + Slaney equal-area filterbank") {
+test("ASR Mel Scale: HTK & Slaney exact round-trip + Slaney equal-area filterbank", () => {
     const freqs: [6]f64 = [0.0, 250.0, 1000.0, 2000.0, 4000.0, 8000.0];
     let i: usize = 0;
     while (i < freqs.len) : (i += 1) {
@@ -86,9 +86,9 @@ test("ASR Mel Scale: HTK & Slaney exact round-trip + Slaney equal-area filterban
         }
         expect_true(row_sum > 0.0);
     }
-}
+});
 
-test("ASR Whisper Log-Mel: 16kHz 1s 80-bin extraction pinpoints 1kHz sine & dynamic range clamp") {
+test("ASR Whisper Log-Mel: 16kHz 1s 80-bin extraction pinpoints 1kHz sine & dynamic range clamp", () => {
     const cfg = AsrFrontendConfig.whisperDefaults();
     expect_true(cfg.isValid());
     const n_frames = asrFrameCount(16000, 512, 160);
@@ -145,9 +145,9 @@ test("ASR Whisper Log-Mel: 16kHz 1s 80-bin extraction pinpoints 1kHz sine & dyna
     expect_true(peak_bin >= 24 && peak_bin <= 28);
     // Whisper clamp guarantees (max - min) <= 8.0 / 4.0 == 2.0
     expect_true((peak_val - min_val) <= 2.001);
-}
+});
 
-test("ASR Whisper Large-v3 128-bin & deterministic SpecAugment masking") {
+test("ASR Whisper Large-v3 128-bin & deterministic SpecAugment masking", () => {
     const cfg = AsrFrontendConfig.whisperLargeV3Defaults();
     expect_true(cfg.isValid());
     expect_eq(cfg.n_mels, @as(usize, 128));
@@ -164,9 +164,9 @@ test("ASR Whisper Large-v3 128-bin & deterministic SpecAugment masking") {
         if (spec[i] == -9.0) masked_count += 1;
     }
     expect_true(masked_count > 0 && masked_count < 1280);
-}
+});
 
-test("ASR MFCC: computeMfccFromLogMel exact parity with @dot computeMfccFastDot & liftering") {
+test("ASR MFCC: computeMfccFromLogMel exact parity with @dot computeMfccFastDot & liftering", () => {
     const num_frames: usize = 6;
     const n_mels: usize = 40;
     const n_mfcc: usize = 13;
@@ -211,9 +211,9 @@ test("ASR MFCC: computeMfccFromLogMel exact parity with @dot computeMfccFastDot 
     };
     expect_true(absF32(mfcc_fast[0] - c0_before) < 1.0e-5);
     expect_true(absF32(mfcc_fast[6]) > absF32(c6_before));
-}
+});
 
-test("ASR Delta & Delta-Delta: exact regression slope on linear ramp + 39-dim packMfccWithDeltas") {
+test("ASR Delta & Delta-Delta: exact regression slope on linear ramp + 39-dim packMfccWithDeltas", () => {
     const num_frames: usize = 10;
     const n_mfcc: usize = 13;
     let feats: [130]f32 = [0.0; 130];
@@ -252,9 +252,9 @@ test("ASR Delta & Delta-Delta: exact regression slope on linear ramp + 39-dim pa
     expect_eq(packed[4 * 39 + 5], feats[4 * 13 + 5]);
     expect_eq(packed[4 * 39 + 13 + 5], delta1[4 * 13 + 5]);
     expect_eq(packed[4 * 39 + 26 + 5], delta2[4 * 13 + 5]);
-}
+});
 
-test("ASR CMVN: strict zero-mean & unit-variance normalization + StreamingCmvnNormalizer") {
+test("ASR CMVN: strict zero-mean & unit-variance normalization + StreamingCmvnNormalizer", () => {
     const num_frames: usize = 20;
     const dim: usize = 8;
     let feats: [160]f32 = [0.0; 160];
@@ -302,9 +302,9 @@ test("ASR CMVN: strict zero-mean & unit-variance normalization + StreamingCmvnNo
     scmvn.normalizeFrameInPlace(f2[0..], true) catch { expect_true(false); };
     expect_true(absF32(f1[0]) < 1.0e-5); // single frame centered to 0
     expect_true(absF32(f2[0] - 1.0) < 1.0e-3); // (14 - 12) / 2 = +1.0
-}
+});
 
-test("ASR Streaming Endpointing VAD: silence-speech-silence 1s utterance segmentation") {
+test("ASR Streaming Endpointing VAD: silence-speech-silence 1s utterance segmentation", () => {
     const cfg_fe = AsrFrontendConfig.whisperDefaults();
     const cfg_vad = EndpointVadConfig{
         energy_thresh_db: -35.0,
@@ -359,9 +359,9 @@ test("ASR Streaming Endpointing VAD: silence-speech-silence 1s utterance segment
     const silent_frame: [160]f32 = [0.0; 160];
     const empty_pow: [0]f32 = [];
     expect_true(vad.feedFrame(silent_frame[0..], empty_pow[0..]) == EndpointState.silence);
-}
+});
 
-test("ASR Feature error boundary guards & cap.media facade parity") {
+test("ASR Feature error boundary guards & cap.media facade parity", () => {
     // 1. Non-power-of-2 n_fft -> InvalidFftSize
     const bad_fft = cap.media.AsrFrontendConfig{ n_fft: 400, hop_length: 160, n_mels: 80 };
     expect_true(!bad_fft.isValid());
@@ -406,4 +406,4 @@ test("ASR Feature error boundary guards & cap.media facade parity") {
     // 6. cap.media facade parity
     expect_eq(cap.media.asrFrameCount(16000, 512, 160), @as(usize, 97));
     expect_eq(cap.media.asrMelBankLen(80, 512), @as(usize, 20560));
-}
+});

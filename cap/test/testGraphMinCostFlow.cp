@@ -23,7 +23,7 @@ import {
     solveMinCostTransport,
 } from "cap:graph";
 
-test("MinCostFlow: classic network, reverse-edge augmentation & flow conservation") {
+test("MinCostFlow: classic network, reverse-edge augmentation & flow conservation", () => {
     // 4-node classic network:
     //   0 -> 1 (cap=2, cost=1)
     //   0 -> 2 (cap=2, cost=5)
@@ -70,9 +70,9 @@ test("MinCostFlow: classic network, reverse-edge augmentation & flow conservatio
     expect_eq(f02 + f12, f23);
     expect_eq(f01 + (net.edgeResidualCap(e01) orelse -1), 2 as i64);
     expect_eq(f23 + (net.edgeResidualCap(e23) orelse -1), 3 as i64);
-}
+});
 
-test("MinCostFlow: max_flow_limit convex cost progression & resetFlows() reuse") {
+test("MinCostFlow: max_flow_limit convex cost progression & resetFlows() reuse", () => {
     let net = MinCostFlowNetwork.init(4) orelse {
         expect_true(false);
         return;
@@ -112,20 +112,20 @@ test("MinCostFlow: max_flow_limit convex cost progression & resetFlows() reuse")
     expect_eq(r3.total_flow, 3 as i64);
     expect_eq(r3.total_cost, 14 as i64);
     expect_true(r3.reached_limit);
-}
+});
 
-test("MinCostFlow: negative-cost DAG edges solved via SPFA Johnson potentials") {
+test("MinCostFlow: negative-cost DAG edges solved via SPFA Johnson potentials", () => {
     // Subsidized / profit-maximizing DAG with negative unit costs (no negative cycles):
     //   0 -> 1 (cap=3, cost=-10)
     //   1 -> 3 (cap=2, cost=2)   => path 0->1->3 unit cost = -8 (cap 2)
     //   1 -> 2 (cap=2, cost=-3)
     //   2 -> 3 (cap=2, cost=1)   => path 0->1->2->3 unit cost = -12 (cap 2)
     //   0 -> 2 (cap=2, cost=4)   => path 0->2->3 unit cost = +5 (cap 2)
-    // Max flow from 0 to 3 is 4:
-    //   2 units via 0->1->2->3 (cost = 2 * -12 = -24)
-    //   1 unit  via 0->1->3    (cost = 1 * -8 = -8)
-    //   Wait: 0->1 has cap 3, so 2 go to 2->3 (-24), 1 goes to 1->3 (-8); remaining 1 unit via 0->2?
-    //   2->3 already saturated by 2 units! So max flow = 3, min cost = -32.
+    // Max flow from 0 to 3 is 4 (min-cut {1->3(2), 2->3(2)} = 4):
+    //   2 units via 0->1->3    (cost = 2 * -8  = -16)
+    //   1 unit  via 0->1->2->3 (cost = 1 * -12 = -12)
+    //   1 unit  via 0->2->3    (cost = 1 * +5  = +5)
+    //   Total max flow = 4, min cost = -23 (uses reverse-edge flow cancellation on 1->2).
     let net = MinCostFlowNetwork.init(4) orelse {
         expect_true(false);
         return;
@@ -139,11 +139,11 @@ test("MinCostFlow: negative-cost DAG edges solved via SPFA Johnson potentials") 
     const res = net.solve(0, 3, MCMF_INF_FLOW);
     expect_eq(res.status, McmfStatus.ok);
     expect_true(res.used_spfa_init);
-    expect_eq(res.total_flow, 3 as i64);
-    expect_eq(res.total_cost, -32 as i64);
-}
+    expect_eq(res.total_flow, 4 as i64);
+    expect_eq(res.total_cost, -23 as i64);
+});
 
-test("MinCostFlow: detects negative-cost cycle cleanly without infinite loop") {
+test("MinCostFlow: detects negative-cost cycle cleanly without infinite loop", () => {
     let net = MinCostFlowNetwork.init(5) orelse {
         expect_true(false);
         return;
@@ -158,9 +158,9 @@ test("MinCostFlow: detects negative-cost cycle cleanly without infinite loop") {
     const res = net.solve(0, 4, MCMF_INF_FLOW);
     expect_eq(res.status, McmfStatus.negative_cycle);
     expect_true(res.used_spfa_init);
-}
+});
 
-test("MinCostFlow: bipartite min-cost supply/demand transport (feasible & infeasible)") {
+test("MinCostFlow: bipartite min-cost supply/demand transport (feasible & infeasible)", () => {
     // 2 warehouses: supply [30, 50] (total 80)
     // 3 customers:  demand [20, 35, 25] (total 80)
     // Costs matrix [2 x 3]:
@@ -179,7 +179,7 @@ test("MinCostFlow: bipartite min-cost supply/demand transport (feasible & infeas
     let flows: [6]i64 = [0; 6];
     let flows_s: []i64 = flows[0..];
 
-    const tr = solveMinCostTransport(supplies[0..], demands[0..], costs[0..], *flows_s);
+    const tr = solveMinCostTransport(supplies[0..], demands[0..], costs[0..], flows_s);
     expect_eq(tr.status, McmfStatus.ok);
     expect_true(tr.fully_satisfied);
     expect_eq(tr.total_shipped, 80 as i64);
@@ -199,14 +199,14 @@ test("MinCostFlow: bipartite min-cost supply/demand transport (feasible & infeas
     const c2: [4]i64 = [1, 2, 3, 4];
     let f2: [4]i64 = [0; 4];
     let f2_s: []i64 = f2[0..];
-    const tr_inf = solveMinCostTransport(short_sup[0..], big_dem[0..], c2[0..], *f2_s);
+    const tr_inf = solveMinCostTransport(short_sup[0..], big_dem[0..], c2[0..], f2_s);
     expect_eq(tr_inf.status, McmfStatus.infeasible_demand);
     expect_eq(tr_inf.fully_satisfied, false);
     expect_eq(tr_inf.total_shipped, 40 as i64);
     expect_eq(tr_inf.total_demand, 60 as i64);
-}
+});
 
-test("MinCostFlow: unreachable sink, zero-cap edges, invalid bounds & cap.graph facade") {
+test("MinCostFlow: unreachable sink, zero-cap edges, invalid bounds & cap.graph facade", () => {
     expect_true(MinCostFlowNetwork.init(0) == null);
     expect_true(MinCostFlowNetwork.init(MCMF_MAX_NODES + 1) == null);
 
@@ -237,4 +237,4 @@ test("MinCostFlow: unreachable sink, zero-cap edges, invalid bounds & cap.graph 
     expect_eq(cap.graph.MCMF_MAX_NODES, MCMF_MAX_NODES);
     expect_eq(cap.graph.MCMF_MAX_EDGES, MCMF_MAX_EDGES);
     expect_eq(cap.graph.MCMF_INF_FLOW, MCMF_INF_FLOW);
-}
+});

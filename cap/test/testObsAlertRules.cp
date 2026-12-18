@@ -20,7 +20,7 @@ import {
     AlertRuleEngine,
 } from "cap:obs";
 
-test("AlertRules: 4-state hysteresis FSM with for_duration_ms & keep_firing_for_ms") {
+test("AlertRules: 4-state hysteresis FSM with for_duration_ms & keep_firing_for_ms", () => {
     let eng = AlertRuleEngine.init();
     expect_true(eng.addRule(AlertRuleSpec{
         rule_id: 10,
@@ -84,9 +84,9 @@ test("AlertRules: 4-state hysteresis FSM with for_duration_ms & keep_firing_for_
     expect_eq(e8.new_state, AlertState.inactive);
     expect_eq(e8.notify_kind, AlertNotifyKind.none);
     expect_eq(e8.should_notify, false);
-}
+});
 
-test("AlertRules: transient spike debounce & keep_firing_for_ms re-spike reset") {
+test("AlertRules: transient spike debounce & keep_firing_for_ms re-spike reset", () => {
     let eng = AlertRuleEngine.init();
     * = eng.addRule(AlertRuleSpec{
         rule_id: 20,
@@ -114,9 +114,9 @@ test("AlertRules: transient spike debounce & keep_firing_for_ms re-spike reset")
     expect_eq(eng.evaluate(20, 50.0, 12000).new_state, AlertState.firing);
     expect_eq(eng.evaluate(20, 50.0, 13500).new_state, AlertState.firing);
     expect_eq(eng.evaluate(20, 50.0, 14000).new_state, AlertState.resolved);
-}
+});
 
-test("AlertRules: all 5 comparison operators & zero-duration immediate firing") {
+test("AlertRules: all 5 comparison operators & zero-duration immediate firing", () => {
     let eng = AlertRuleEngine.init();
     * = eng.addRule(AlertRuleSpec{ rule_id: 1, name: "OpGt", op: AlertCompareOp.gt, threshold: 10.0 });
     * = eng.addRule(AlertRuleSpec{ rule_id: 2, name: "OpGe", op: AlertCompareOp.ge, threshold: 10.0 });
@@ -132,9 +132,9 @@ test("AlertRules: all 5 comparison operators & zero-duration immediate firing") 
     expect_eq(eng.evaluate(4, 10.0, 100).new_state, AlertState.firing);
     expect_eq(eng.evaluate(5, 10.0, 100).new_state, AlertState.firing);
     expect_eq(eng.evaluate(5, 11.0, 200).new_state, AlertState.resolved);
-}
+});
 
-test("AlertRules: time-bounded silence windows (by rule_id and by group_hash)") {
+test("AlertRules: time-bounded silence windows (by rule_id and by group_hash)", () => {
     const GRP_DB: u64 = 0xDB01;
     let eng = AlertRuleEngine.init();
     * = eng.addRule(AlertRuleSpec{ rule_id: 1, name: "DbDisk", op: AlertCompareOp.gt, threshold: 80.0, group_hash: GRP_DB });
@@ -163,9 +163,9 @@ test("AlertRules: time-bounded silence windows (by rule_id and by group_hash)") 
     expect_true(r2.silenced);
     expect_eq(r2.should_notify, false);
     expect_eq(eng.stats().total_suppressed, 2 as u64);
-}
+});
 
-test("AlertRules: parent->child inhibition & collectFiringAlerts severity ordering") {
+test("AlertRules: parent->child inhibition & collectFiringAlerts severity ordering", () => {
     let eng = AlertRuleEngine.init();
     * = eng.addRule(AlertRuleSpec{ rule_id: 100, name: "ClusterDown", op: AlertCompareOp.eq, threshold: 0.0, severity: AlertSeverity.critical });
     * = eng.addRule(AlertRuleSpec{ rule_id: 101, name: "NodeCpuHigh", op: AlertCompareOp.gt, threshold: 90.0, severity: AlertSeverity.warning });
@@ -187,13 +187,13 @@ test("AlertRules: parent->child inhibition & collectFiringAlerts severity orderi
     // collectFiringAlerts(include_suppressed=false) returns [ClusterDown(critical), PodRestart(info)]
     let out: [4]FiringAlertSnapshot = [FiringAlertSnapshot{}; 4];
     let out_s: []FiringAlertSnapshot = out[0..];
-    const n_unsup = eng.collectFiringAlerts(1000, false, *out_s);
+    const n_unsup = eng.collectFiringAlerts(1000, false, out_s);
     expect_eq(n_unsup, 2 as usize);
     expect_eq(out[0].rule_id, 100 as u32);
     expect_eq(out[1].rule_id, 102 as u32);
 
     // collectFiringAlerts(include_suppressed=true) returns all 3 sorted: critical(100) > warning(101) > info(102)
-    const n_all = eng.collectFiringAlerts(1000, true, *out_s);
+    const n_all = eng.collectFiringAlerts(1000, true, out_s);
     expect_eq(n_all, 3 as usize);
     expect_eq(out[0].rule_id, 100 as u32);
     expect_eq(out[1].rule_id, 101 as u32);
@@ -203,9 +203,9 @@ test("AlertRules: parent->child inhibition & collectFiringAlerts severity orderi
     // Once ClusterDown resolves, NodeCpuHigh is no longer inhibited
     * = eng.evaluate(100, 1.0, 2000);
     expect_eq(eng.isInhibited(101), false);
-}
+});
 
-test("AlertRules: 32-rule capacity saturation, NaN guard & cap.obs facade parity") {
+test("AlertRules: 32-rule capacity saturation, NaN guard & cap.obs facade parity", () => {
     let eng = cap.obs.AlertRuleEngine.init();
     expect_true(eng.addRule(AlertRuleSpec{ rule_id: 0, name: "Zero", op: AlertCompareOp.gt, threshold: 1.0 }) == null);
     expect_true(eng.addRule(AlertRuleSpec{ rule_id: 1, name: "", op: AlertCompareOp.gt, threshold: 1.0 }) == null);
@@ -223,7 +223,8 @@ test("AlertRules: 32-rule capacity saturation, NaN guard & cap.obs facade parity
     expect_true(eng.addRule(AlertRuleSpec{ rule_id: 99, name: "Overflow", op: AlertCompareOp.gt, threshold: 10.0 }) == null);
 
     // NaN sample rejected safely without changing state
-    const nan_val: f64 = 0.0 / 0.0;
+    let zero_f: f64 = 0.0;
+    const nan_val: f64 = zero_f / zero_f;
     const bad = eng.evaluate(1, nan_val, 1000);
     expect_true(bad.found);
     expect_eq(bad.valid_sample, false);
@@ -236,4 +237,4 @@ test("AlertRules: 32-rule capacity saturation, NaN guard & cap.obs facade parity
     expect_true(eng.removeRule(1));
     expect_eq(eng.stats().rule_count, ALERT_MAX_RULES - 1);
     expect_true(eng.addRule(AlertRuleSpec{ rule_id: 100, name: "Reused", op: AlertCompareOp.gt, threshold: 5.0 }) != null);
-}
+});

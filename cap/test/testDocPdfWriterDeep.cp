@@ -56,7 +56,7 @@ fn containsStr(haystack: []const u8, needle: []const u8): bool {
     return std.mem.indexOf(u8, haystack, needle) != null;
 }
 
-test("PDF Writer Deep: multi-page auto-wrap, header/footer & structured table -> pdfInspector readback") {
+test("PDF Writer Deep: multi-page auto-wrap, header/footer & structured table -> pdfInspector readback", () => {
     // Page 0: A4 portrait with header/footer, wrapped paragraph & 3x2 table
     let p0_buf: [8192]u8 = [0; 8192];
     let c0 = PdfPageCanvas.init(p0_buf[0..]);
@@ -131,9 +131,9 @@ test("PDF Writer Deep: multi-page auto-wrap, header/footer & structured table ->
     expect_true(containsStr(txt[0..t1], "Centered Summary Heading"));
     expect_true(containsStr(txt[0..t1], "Right Aligned Footer Note"));
     expect_true(containsStr(txt[0..t1], "Page 2/2"));
-}
+});
 
-test("PDF Writer Deep: vector primitives (rounded rect, dash, polygon) & RGB Image XObject") {
+test("PDF Writer Deep: vector primitives (rounded rect, dash, polygon) & RGB Image XObject", () => {
     let pbuf: [4096]u8 = [0; 4096];
     let canvas = PdfPageCanvas.init(pbuf[0..]);
 
@@ -175,9 +175,9 @@ test("PDF Writer Deep: vector primitives (rounded rect, dash, polygon) & RGB Ima
     expect_true(containsStr(pdf_out[0..pdf_len], "/Im1 Do"));
     expect_true(containsStr(pdf_out[0..pdf_len], "[4 2] 0 d"));
     expect_true(PdfInspector.isValidPdf(pdf_out[0..pdf_len]));
-}
+});
 
-test("PDF Writer Deep: UTF-16BE Unicode metadata & /Outlines bookmarks closed-loop readback") {
+test("PDF Writer Deep: UTF-16BE Unicode metadata & /Outlines bookmarks closed-loop readback", () => {
     let p0_buf: [512]u8 = [0; 512];
     let c0 = PdfPageCanvas.init(p0_buf[0..]);
     c0.drawText(72.0, 720.0, PdfFont.HelveticaBold, 14.0, "Chapter 1") catch { expect_true(false); return; };
@@ -228,9 +228,9 @@ test("PDF Writer Deep: UTF-16BE Unicode metadata & /Outlines bookmarks closed-lo
     expect_eq(n_bm, @as(usize, 2));
     expect_true(bytesEq(out_bms[0].titleSlice(bm_arena[0..]), "第一章：总览"));
     expect_true(bytesEq(out_bms[1].titleSlice(bm_arena[0..]), "Chapter 2: Details"));
-}
+});
 
-test("PDF Writer Deep: /FlateDecode compression shrinks size & pdfInspector restores 100% exact text") {
+test("PDF Writer Deep: /FlateDecode compression shrinks size & pdfInspector restores 100% exact text", () => {
     let pbuf: [8192]u8 = [0; 8192];
     let canvas = PdfPageCanvas.init(pbuf[0..]);
     let line: usize = 0;
@@ -276,9 +276,9 @@ test("PDF Writer Deep: /FlateDecode compression shrinks size & pdfInspector rest
     expect_eq(n1, n2);
     expect_true(bytesEq(txt1[0..n1], txt2[0..n2]));
     expect_true(containsStr(txt2[0..n2], "Repeated structured report line"));
-}
+});
 
-test("PDF Writer Deep: compressed /DeviceGray Image XObject pixel-for-pixel decode roundtrip") {
+test("PDF Writer Deep: compressed /DeviceGray Image XObject pixel-for-pixel decode roundtrip", () => {
     let gray_pixels: [64]u8 = [0; 64]; // 8x8 grayscale ramp
     let i: usize = 0;
     while (i < 64) : (i += 1) {
@@ -314,9 +314,9 @@ test("PDF Writer Deep: compressed /DeviceGray Image XObject pixel-for-pixel deco
     const dlen = decodePdfStream(sv, dec_pixels[0..]) catch { expect_true(false); return; };
     expect_eq(dlen, @as(usize, 64));
     expect_true(bytesEq(dec_pixels[0..64], gray_pixels[0..]));
-}
+});
 
-test("PDF Writer Deep: error boundary guards & cap.doc facade parity") {
+test("PDF Writer Deep: error boundary guards & cap.doc facade parity", () => {
     const pages: [1]PdfPageSpec = [PdfPageSpec{ size: PageSize.a4(), content_stream: "" }];
     const no_imgs: [0]PdfImageSpec = [];
     const no_bms: [0]PdfBookmarkSpec = [];
@@ -358,4 +358,4 @@ test("PDF Writer Deep: error boundary guards & cap.doc facade parity") {
 
     // 5. Facade parity
     expect_eq(cap.doc.pdfWriterXrefWorkLen(2, 1, 2, true), pdfWriterXrefWorkLen(2, 1, 2, true));
-}
+});

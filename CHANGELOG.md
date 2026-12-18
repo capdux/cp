@@ -624,3 +624,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 90a)
 - `packages/@cap/agent-webhook-sink/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentWebhookSink.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户出站 Webhook 投递引擎 `@cap/agent-webhook-sink`（2,271 行：严格 SSRF 防线拦截内网/云元数据/混淆 IP/IPv6 映射地址、HMAC-SHA256 `t=...,v1=...` 防重放签名与常量时间验签、事件通配扇出与指数退避重试/熔断、RFC 8878 Zstd `"WHK1"` 归档实测 **16.45x** 节省 93.92%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 72b — Media/Sys/Doc/Obs/Ds/Crypto/Time/Graph/Hotfix 驼峰核心单元测试 85/85 全绿)
+- `lib/simd/index.cp`（修复非 ASCII 字节 SIMD `+%`/`-%` 溢出崩溃）、`lib/doc/{pdfInspector,xlsx}.cp`（修复 PDF Lexer 无限循环与 XRef/XLSX 解析）、`lib/media/{audioWav,webmMux,fmp4Mux,asrFeature,fftFilter,rtpJitter}.cp`（修复 G.711 A-law 2x 增益溢出、IMA-ADPCM 初始步长 SNR 18.8→36.3 dB、EBML VINT 位宽）、`lib/time/{watchdog,timeLike,deadlines}.cp`（修复 Phi Accrual 高斯尾部 Mills' ratio 展开与 `@divTrunc`）、`lib/obs/{canaryGate,flameFold,ringTrace}.cp`、`lib/ds/countingBloom.cp`、`lib/crypto/certPin.cp`、`lib/graph/{aStar,minCostFlow}.cp`、`lib/sys/drfSched.cp`（20 个标准库文件）与 56 个测试套件：85 个核心驼峰单元测试从首跑 **28/85 (32.9%) → 85/85 (100% PASS, 93.7s)**。

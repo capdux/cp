@@ -30,7 +30,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("TraceParent: canonical parse, flags & 55-byte round-trip format") {
+test("TraceParent: canonical parse, flags & 55-byte round-trip format", () => {
     const raw: []const u8 = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-03";
     const tp = TraceParent.parse(raw) catch {
         expect_true(false);
@@ -48,7 +48,7 @@ test("TraceParent: canonical parse, flags & 55-byte round-trip format") {
 
     let out_buf: [64]u8 = [0; 64];
     let out_s: []u8 = out_buf[0..];
-    const written = tp.format(*out_s) catch 0;
+    const written = tp.format(out_s) catch 0;
     expect_eq(written, TRACEPARENT_HEADER_LEN);
     expect_true(strEq(out_buf[0..written], raw));
 
@@ -59,9 +59,9 @@ test("TraceParent: canonical parse, flags & 55-byte round-trip format") {
     expect_eq(unsampled.trace_flags, @as(u8, TRACE_FLAG_RANDOM));
     const re_sampled = unsampled.withSampled(true);
     expect_true(re_sampled.isSampled());
-}
+});
 
-test("TraceParent: rejects all-zero IDs, uppercase hex, version ff & malformed length") {
+test("TraceParent: rejects all-zero IDs, uppercase hex, version ff & malformed length", () => {
     // 1. All-zero trace_id
     let err_zero_tid: bool = false;
     * = TraceParent.parse("00-00000000000000000000000000000000-00f067aa0ba902b7-01") catch |e| {
@@ -103,9 +103,9 @@ test("TraceParent: rejects all-zero IDs, uppercase hex, version ff & malformed l
         err_sep = (e == TraceContextError.InvalidSeparator);
     };
     expect_true(err_sep);
-}
+});
 
-test("TraceParent: forward compatibility with future versions (version > 0x00)") {
+test("TraceParent: forward compatibility with future versions (version > 0x00)", () => {
     // Version 0x01 with trailing extension field must succeed
     const future_hdr: []const u8 = "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-future-ext";
     const tp = TraceParent.parse(future_hdr) catch {
@@ -123,9 +123,9 @@ test("TraceParent: forward compatibility with future versions (version > 0x00)")
         err_bad_ext = (e == TraceContextError.InvalidSeparator);
     };
     expect_true(err_bad_ext);
-}
+});
 
-test("TraceParent: deriveChild propagation preserves trace_id & flags") {
+test("TraceParent: deriveChild propagation preserves trace_id & flags", () => {
     const parent = TraceParent.parse("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01") catch {
         expect_true(false);
         return;
@@ -144,7 +144,7 @@ test("TraceParent: deriveChild propagation preserves trace_id & flags") {
 
     let buf: [55]u8 = [0; 55];
     let buf_s: []u8 = buf[0..];
-    const n = child.format(*buf_s) catch 0;
+    const n = child.format(buf_s) catch 0;
     expect_eq(n, TRACEPARENT_HEADER_LEN);
     expect_true(strEq(buf[0..n], "00-4bf92f3577b34da6a3ce929d0e0e4736-1122334455667788-01"));
 
@@ -155,9 +155,9 @@ test("TraceParent: deriveChild propagation preserves trace_id & flags") {
         got_zero_err = (e == TraceContextError.AllZeroParentId);
     };
     expect_true(got_zero_err);
-}
+});
 
-test("TraceState: multi-tenant tenant@vendor parsing, OWS trimming & duplicate dedup") {
+test("TraceState: multi-tenant tenant@vendor parsing, OWS trimming & duplicate dedup", () => {
     expect_true(isValidTraceStateKey("rojo"));
     expect_true(isValidTraceStateKey("congo"));
     expect_true(isValidTraceStateKey("tenant1@vendor_a"));
@@ -189,11 +189,11 @@ test("TraceState: multi-tenant tenant@vendor parsing, OWS trimming & duplicate d
 
     let out: [128]u8 = [0; 128];
     let out_s: []u8 = out[0..];
-    const n = ts.format(*out_s) catch 0;
+    const n = ts.format(out_s) catch 0;
     expect_true(strEq(out[0..n], "rojo=00f067aa0ba902b7,acme@congo=t61rcWkgMzE"));
-}
+});
 
-test("TraceState: setFront MRU promotion, remove & 32-entry tail eviction") {
+test("TraceState: setFront MRU promotion, remove & 32-entry tail eviction", () => {
     let ts = TraceState.parse("a=1,b=2,c=3") catch {
         expect_true(false);
         return;
@@ -204,13 +204,13 @@ test("TraceState: setFront MRU promotion, remove & 32-entry tail eviction") {
     expect_eq(ts.len(), @as(usize, 3));
     let buf: [128]u8 = [0; 128];
     let buf_s: []u8 = buf[0..];
-    const n1 = ts.format(*buf_s) catch 0;
+    const n1 = ts.format(buf_s) catch 0;
     expect_true(strEq(buf[0..n1], "c=30,a=1,b=2"));
 
     // Remove middle entry "a"
     expect_true(ts.remove("a"));
     expect_true(!ts.remove("missing"));
-    const n2 = ts.format(*buf_s) catch 0;
+    const n2 = ts.format(buf_s) catch 0;
     expect_true(strEq(buf[0..n2], "c=30,b=2"));
 
     // Fill up to 32 entries and insert 33rd -> oldest tail entry ("b") must be evicted
@@ -238,9 +238,9 @@ test("TraceState: setFront MRU promotion, remove & 32-entry tail eviction") {
     } else {
         expect_true(false);
     }
-}
+});
 
-test("TraceContext: CRLF/NUL injection guard, BufferTooSmall & cap.obs facade parity") {
+test("TraceContext: CRLF/NUL injection guard, BufferTooSmall & cap.obs facade parity", () => {
     // 1. CRLF rejected in traceparent & tracestate
     let tp_crlf: bool = false;
     * = TraceParent.parse("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\r\nX-Inject: 1") catch |e| {
@@ -269,7 +269,7 @@ test("TraceContext: CRLF/NUL injection guard, BufferTooSmall & cap.obs facade pa
     let tiny: [32]u8 = [0; 32];
     let tiny_s: []u8 = tiny[0..];
     let got_small: bool = false;
-    * = tp.format(*tiny_s) catch |e| {
+    * = tp.format(tiny_s) catch |e| {
         got_small = (e == TraceContextError.BufferTooSmall);
     };
     expect_true(got_small);
@@ -277,4 +277,4 @@ test("TraceContext: CRLF/NUL injection guard, BufferTooSmall & cap.obs facade pa
     // 3. `cap.obs` facade parity
     expect_eq(cap.obs.TRACEPARENT_HEADER_LEN, @as(usize, 55));
     expect_true(cap.obs.isValidTraceStateKey("tenant@vendor"));
-}
+});

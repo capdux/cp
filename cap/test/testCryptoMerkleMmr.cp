@@ -22,7 +22,7 @@ import {
     verifyMmrProof,
 } from "cap:crypto";
 
-test("merkleMmr: empty, single-leaf, and power-of-two exact domain-separated SHA-256 roots") {
+test("merkleMmr: empty, single-leaf, and power-of-two exact domain-separated SHA-256 roots", () => {
     let mmr = MerkleMmr.init();
     expect_true(mmrConstantTimeEq(mmr.bagPeaks(), mmrHashEmpty()));
     expect_eq(mmr.leafCount(), @as(usize, 0));
@@ -53,9 +53,9 @@ test("merkleMmr: empty, single-leaf, and power-of-two exact domain-separated SHA
     const h5 = mmrHashParent(5, mmrHashLeaf(3, "leaf-2"), mmrHashLeaf(4, "leaf-3"));
     const h6 = mmrHashParent(6, h2, h5);
     expect_true(mmrConstantTimeEq(mmr.bagPeaks(), h6));
-}
+});
 
-test("merkleMmr: non-power-of-two multi-peak topology (7 leaves -> 3 peaks) and right-to-left bagging") {
+test("merkleMmr: non-power-of-two multi-peak topology (7 leaves -> 3 peaks) and right-to-left bagging", () => {
     let mmr = MerkleMmr.init();
     let buf: [2]u8 = ['L', '0'];
     let k: usize = 0;
@@ -72,7 +72,7 @@ test("merkleMmr: non-power-of-two multi-peak topology (7 leaves -> 3 peaks) and 
 
     let pk_arr: [4]MmrPeak = [MmrPeak{}; 4];
     let pk_s: []MmrPeak = pk_arr[0..];
-    const pk_n = mmr.peaks(*pk_s);
+    const pk_n = mmr.peaks(pk_s);
     expect_eq(pk_n, @as(usize, 3));
     expect_eq(pk_arr[0].pos, @as(u64, 6));
     expect_eq(pk_arr[0].height, @as(u8, 2));
@@ -85,9 +85,9 @@ test("merkleMmr: non-power-of-two multi-peak topology (7 leaves -> 3 peaks) and 
     const bag_right = mmrHashBag(11, pk_arr[1].hash, pk_arr[2].hash);
     const expected_root = mmrHashBag(11, pk_arr[0].hash, bag_right);
     expect_true(mmrConstantTimeEq(mmr.bagPeaks(), expected_root));
-}
+});
 
-test("merkleMmr: exhaustive O(log N) inclusion proofs for all 11 leaves across 3 mountains") {
+test("merkleMmr: exhaustive O(log N) inclusion proofs for all 11 leaves across 3 mountains", () => {
     let mmr = MerkleMmr.init();
     let k: usize = 0;
     while (k < 11) {
@@ -113,9 +113,9 @@ test("merkleMmr: exhaustive O(log N) inclusion proofs for all 11 leaves across 3
 
     // Out-of-bounds leaf index returns null
     expect_true(mmr.generateProof(11) == null);
-}
+});
 
-test("merkleMmr: tamper detection rejects modified leaf, sibling hash, direction, peak bag & position") {
+test("merkleMmr: tamper detection rejects modified leaf, sibling hash, direction, peak bag & position", () => {
     let mmr = MerkleMmr.init();
     * = mmr.appendLeaf("alpha");
     * = mmr.appendLeaf("beta");
@@ -150,9 +150,9 @@ test("merkleMmr: tamper detection rejects modified leaf, sibling hash, direction
     let bad_pos = base_proof;
     bad_pos.leaf_pos += 1;
     expect_eq(verifyMmrProof(root, bad_pos, "beta"), false);
-}
+});
 
-test("merkleMmr: historical prefix root consistency across 1..15 appended leaves") {
+test("merkleMmr: historical prefix root consistency across 1..15 appended leaves", () => {
     let mmr = MerkleMmr.init();
     let hist_roots: [15][32]u8 = [[0; 32]; 15];
 
@@ -179,9 +179,9 @@ test("merkleMmr: historical prefix root consistency across 1..15 appended leaves
     // Out-of-bounds prefix returns null / false
     expect_true(mmr.rootAtLeafCount(16) == null);
     expect_eq(mmr.verifyPrefixRoot(16, hist_roots[14]), false);
-}
+});
 
-test("merkleMmr: full 128-leaf capacity (255 nodes, height 7), overflow guard & depth-7 proofs") {
+test("merkleMmr: full 128-leaf capacity (255 nodes, height 7), overflow guard & depth-7 proofs", () => {
     let mmr = MerkleMmr.init();
     let k: usize = 0;
     while (k < MMR_MAX_LEAVES) {
@@ -210,9 +210,9 @@ test("merkleMmr: full 128-leaf capacity (255 nodes, height 7), overflow guard & 
     expect_true(verifyMmrProof(root, p_first, "000"));
     expect_true(verifyMmrProof(root, p_mid, "063"));
     expect_true(verifyMmrProof(root, p_last, "127"));
-}
+});
 
-test("merkleMmr: zero-heap stats snapshot, clear, and cap.crypto facade parity") {
+test("merkleMmr: zero-heap stats snapshot, clear, and cap.crypto facade parity", () => {
     let mmr = cap.crypto.MerkleMmr.init();
     * = mmr.appendLeaf("doc-a");
     * = mmr.appendLeaf("doc-b");
@@ -234,4 +234,4 @@ test("merkleMmr: zero-heap stats snapshot, clear, and cap.crypto facade parity")
     mmr.clear();
     expect_eq(mmr.leafCount(), @as(usize, 0));
     expect_true(cap.crypto.mmrConstantTimeEq(mmr.bagPeaks(), cap.crypto.mmrHashEmpty()));
-}
+});

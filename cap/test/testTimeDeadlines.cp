@@ -32,7 +32,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("Deadlines: grpc-timeout wire parse & compact format across all 6 units") {
+test("Deadlines: grpc-timeout wire parse & compact format across all 6 units", () => {
     expect_eq(parseGrpcTimeoutHeader("0n") ?? -1, @as(i64, 0));
     expect_eq(parseGrpcTimeoutHeader("500n") ?? -1, @as(i64, 1)); // sub-microsecond positive rounds up to 1us
     expect_eq(parseGrpcTimeoutHeader("2500n") ?? -1, @as(i64, 2));
@@ -45,34 +45,34 @@ test("Deadlines: grpc-timeout wire parse & compact format across all 6 units") {
     let buf: [16]u8 = [0; 16];
     let buf_s: []u8 = buf[0..];
 
-    const n0 = formatGrpcTimeoutHeader(-50, *buf_s) ?? 0;
+    const n0 = formatGrpcTimeoutHeader(-50, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n0], "0u"));
 
-    const n1 = formatGrpcTimeoutHeader(750, *buf_s) ?? 0;
+    const n1 = formatGrpcTimeoutHeader(750, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n1], "750u"));
 
-    const n2 = formatGrpcTimeoutHeader(250_000, *buf_s) ?? 0;
+    const n2 = formatGrpcTimeoutHeader(250_000, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n2], "250m"));
 
-    const n3 = formatGrpcTimeoutHeader(15_000_000, *buf_s) ?? 0;
+    const n3 = formatGrpcTimeoutHeader(15_000_000, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n3], "15S"));
 
-    const n4 = formatGrpcTimeoutHeader(120_000_000, *buf_s) ?? 0;
+    const n4 = formatGrpcTimeoutHeader(120_000_000, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n4], "2M"));
 
-    const n5 = formatGrpcTimeoutHeader(3_600_000_000, *buf_s) ?? 0;
+    const n5 = formatGrpcTimeoutHeader(3_600_000_000, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n5], "1H"));
 
     // Non-divisible >99_999_999 us falls back cleanly to `m` within 8-digit cap
-    const n6 = formatGrpcTimeoutHeader(123_456_789, *buf_s) ?? 0;
+    const n6 = formatGrpcTimeoutHeader(123_456_789, buf_s) ?? 0;
     expect_true(bytesEq(buf[0..n6], "123456m"));
 
     expect_eq(GRPC_TIMEOUT_MAX_DIGITS, @as(usize, 8));
     expect_true(bytesEq(formatDeadlineStatus(DeadlineStatus.parent_cancelled), "parent_cancelled"));
     expect_true(bytesEq(formatDeadlineUnit(DeadlineUnit.sec), "S"));
-}
+});
 
-test("Deadlines: grpc-timeout malformed, negative, >8 digits & tiny buffer guards") {
+test("Deadlines: grpc-timeout malformed, negative, >8 digits & tiny buffer guards", () => {
     expect_true(parseGrpcTimeoutHeader("") == null);
     expect_true(parseGrpcTimeoutHeader("S") == null);
     expect_true(parseGrpcTimeoutHeader("-10m") == null);
@@ -83,10 +83,10 @@ test("Deadlines: grpc-timeout malformed, negative, >8 digits & tiny buffer guard
 
     let tiny: [1]u8 = [0; 1];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatGrpcTimeoutHeader(500, *tiny_s) == null);
-}
+    expect_true(formatGrpcTimeoutHeader(500, tiny_s) == null);
+});
 
-test("Deadlines: RequestDeadline monotonic deriveChild, canFitStage & reserveForRetry") {
+test("Deadlines: RequestDeadline monotonic deriveChild, canFitStage & reserveForRetry", () => {
     const parent = RequestDeadline.fromTimeoutUs(1_000_000, 500_000); // deadline = 1_500_000
     expect_eq(parent.remainingUs(1_200_000), @as(i64, 300_000));
     expect_true(!parent.isExpired(1_499_999));
@@ -114,9 +114,9 @@ test("Deadlines: RequestDeadline monotonic deriveChild, canFitStage & reserveFor
     }
     // Exhausted reserve (remaining 300_000 <= reserve 300_000) -> returns null
     expect_true(parent.reserveForRetry(1_200_000, 300_000) == null);
-}
+});
 
-test("Deadlines: DeadlineTree hierarchy, monotonic truncation & cascade cancellation") {
+test("Deadlines: DeadlineTree hierarchy, monotonic truncation & cascade cancellation", () => {
     let tree = DeadlineTree.init();
     const root = tree.createRoot(1000, 500, "http.in") ?? DEADLINE_NO_NODE;
     expect_true(root != DEADLINE_NO_NODE);
@@ -143,9 +143,9 @@ test("Deadlines: DeadlineTree hierarchy, monotonic truncation & cascade cancella
 
     // Cannot derive new child under a cancelled parent
     expect_true(tree.createChild(c1, 1200, 50, "late") == null);
-}
+});
 
-test("Deadlines: sweepExpired reclamation & 64-slot capacity recycling") {
+test("Deadlines: sweepExpired reclamation & 64-slot capacity recycling", () => {
     let tree = DeadlineTree.init();
 
     // Fill all 64 slots: first 32 expire at t=1000, next 32 expire at t=5000
@@ -174,9 +174,9 @@ test("Deadlines: sweepExpired reclamation & 64-slot capacity recycling") {
     } else {
         expect_true(false);
     }
-}
+});
 
-test("Deadlines: global telemetry stats & cap.time facade parity") {
+test("Deadlines: global telemetry stats & cap.time facade parity", () => {
     let tree = cap.time.DeadlineTree.init();
     const r = tree.createRoot(100, 1000, "root") ?? DEADLINE_NO_NODE;
     const c = tree.createChild(r, 200, 500, "child") ?? DEADLINE_NO_NODE;
@@ -193,4 +193,4 @@ test("Deadlines: global telemetry stats & cap.time facade parity") {
 
     expect_true(tree.release(c));
     expect_eq(tree.stats().active_slots, @as(usize, 1));
-}
+});

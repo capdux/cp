@@ -17,7 +17,7 @@ import {
     SparseMapU64,
 } from "cap:ds";
 
-test("SparseSet: O(1) insert, idempotency, out-of-universe bounds & stats") {
+test("SparseSet: O(1) insert, idempotency, out-of-universe bounds & stats", () => {
     let s = SparseSet.init();
     expect_true(s.isEmpty());
     expect_eq(s.len(), @as(usize, 0));
@@ -43,9 +43,9 @@ test("SparseSet: O(1) insert, idempotency, out-of-universe bounds & stats") {
     expect_eq(st.len, @as(usize, 3));
     expect_eq(st.universe, SPARSE_SET_UNIVERSE);
     expect_eq(st.insert_ops, @as(u64, 3));
-}
+});
 
-test("SparseSet: O(1) swap-remove preserves tightly packed denseSlice") {
+test("SparseSet: O(1) swap-remove preserves tightly packed denseSlice", () => {
     let s = SparseSet.init();
     * = s.insert(10);
     * = s.insert(20);
@@ -74,9 +74,9 @@ test("SparseSet: O(1) swap-remove preserves tightly packed denseSlice") {
     expect_true(s.remove(40));
     expect_true(s.isEmpty());
     expect_eq(s.stats().remove_ops, @as(u64, 4));
-}
+});
 
-test("SparseSet: O(1) clear() immunity to stale sparse slots") {
+test("SparseSet: O(1) clear() immunity to stale sparse slots", () => {
     let s = SparseSet.init();
     * = s.insert(5);
     * = s.insert(100);
@@ -102,9 +102,9 @@ test("SparseSet: O(1) clear() immunity to stale sparse slots") {
     expect_true(s.contains(7));
     expect_true(s.contains(8));
     expect_true(s.contains(9));
-}
+});
 
-test("SparseSet: set algebra (intersectInto, unionInto, differenceInto, isSubsetOf)") {
+test("SparseSet: set algebra (intersectInto, unionInto, differenceInto, isSubsetOf)", () => {
     let a = SparseSet.init();
     let b = SparseSet.init();
     let out = SparseSet.init();
@@ -136,9 +136,9 @@ test("SparseSet: set algebra (intersectInto, unionInto, differenceInto, isSubset
     expect_eq(a.differenceInto(b, *out), @as(usize, 2));
     expect_true(out.contains(1) && out.contains(2));
     expect_true(!out.contains(3));
-}
+});
 
-test("SparseMapU64: put, overwrite, get & out-of-range guards") {
+test("SparseMapU64: put, overwrite, get & out-of-range guards", () => {
     let m = SparseMapU64.init();
     expect_eq(m.len(), @as(usize, 0));
     expect_true(m.get(10) == null);
@@ -154,9 +154,9 @@ test("SparseMapU64: put, overwrite, get & out-of-range guards") {
     expect_true(m.put(10, 1500));
     expect_eq(m.len(), @as(usize, 2));
     expect_eq(m.get(10) ?? 0, @as(u64, 1500));
-}
+});
 
-test("SparseMapU64: swap-remove preserves strict denseIds / denseValues alignment & O(1) clear") {
+test("SparseMapU64: swap-remove preserves strict denseIds / denseValues alignment & O(1) clear", () => {
     let m = SparseMapU64.init();
     * = m.put(101, 1111);
     * = m.put(202, 2222);
@@ -188,11 +188,11 @@ test("SparseMapU64: swap-remove preserves strict denseIds / denseValues alignmen
     expect_eq(m.len(), @as(usize, 0));
     expect_true(m.get(101) == null);
     expect_true(m.get(404) == null);
-}
+});
 
-test("SparseSet: cap.ds facade parity") {
+test("SparseSet: cap.ds facade parity", () => {
     expect_eq(cap.ds.SPARSE_SET_UNIVERSE, @as(usize, 1024));
     expect_eq(cap.ds.SPARSE_SET_INVALID_IDX, @as(u16, 0xFFFF));
     expect_eq(SPARSE_SET_UNIVERSE, @as(usize, 1024));
     expect_eq(SPARSE_SET_INVALID_IDX, @as(u16, 0xFFFF));
-}
+});

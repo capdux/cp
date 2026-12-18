@@ -1740,6 +1740,22 @@ pub fn imaAdpcmBlockSamples(block_align: usize, channels: usize): usize {
 
 /// Encodes one mono or stereo IMA-ADPCM WAV block (`[predictor_i16, step_index_u8, 0]` header per channel + nibbles).
 /// Returns the encoded block length in bytes.
+/// Picks the best initial IMA-ADPCM step_index (0..88) matching the initial sample delta.
+fn pickImaInitStepIndex(first: i16, second: i16): i32 {
+    let diff: i32 = (second as i32) - (first as i32);
+    if (diff < 0) diff = -diff;
+    let best: i32 = 0;
+    let i: usize = 0;
+    while (i < 89) : (i += 1) {
+        if (IMA_STEP_TABLE[i] <= diff) {
+            best = i as i32;
+        } else {
+            break;
+        }
+    }
+    return best;
+}
+
 pub fn encodeImaAdpcmBlock(pcm: []const i16, channels: usize, out_block: []u8): usize ! AudioError {
     if (channels != 1 && channels != 2) return AudioError.UnsupportedFormat;
     if (pcm.len == 0 || pcm.len % channels != 0) return AudioError.InvalidParameter;
@@ -1752,9 +1768,10 @@ pub fn encodeImaAdpcmBlock(pcm: []const i16, channels: usize, out_block: []u8): 
         const block_len: usize = nibble_bytes + 4;
         if (out_block.len < block_len) return AudioError.BufferTooSmall;
 
-        let st = ImaAdpcmState{ predictor: pcm[0] as i32, step_index: 0 };
+        const init_idx: i32 = if (frames > 1) pickImaInitStepIndex(pcm[0], pcm[1]) else 0;
+        let st = ImaAdpcmState{ predictor: pcm[0] as i32, step_index: init_idx };
         writeU16Le(out_block, 0, @as(u16, @bitCast(pcm[0])));
-        out_block[2] = 0;
+        out_block[2] = init_idx as u8;
         out_block[3] = 0;
 
         let f: usize = 1;
@@ -1776,13 +1793,15 @@ pub fn encodeImaAdpcmBlock(pcm: []const i16, channels: usize, out_block: []u8): 
     const block_len: usize = words * 8 + 8;
     if (out_block.len < block_len) return AudioError.BufferTooSmall;
 
-    let st_l = ImaAdpcmState{ predictor: pcm[0] as i32, step_index: 0 };
-    let st_r = ImaAdpcmState{ predictor: pcm[1] as i32, step_index: 0 };
+    const init_idx_l: i32 = if (frames > 1) pickImaInitStepIndex(pcm[0], pcm[2]) else 0;
+    const init_idx_r: i32 = if (frames > 1) pickImaInitStepIndex(pcm[1], pcm[3]) else 0;
+    let st_l = ImaAdpcmState{ predictor: pcm[0] as i32, step_index: init_idx_l };
+    let st_r = ImaAdpcmState{ predictor: pcm[1] as i32, step_index: init_idx_r };
     writeU16Le(out_block, 0, @as(u16, @bitCast(pcm[0])));
-    out_block[2] = 0;
+    out_block[2] = init_idx_l as u8;
     out_block[3] = 0;
     writeU16Le(out_block, 4, @as(u16, @bitCast(pcm[1])));
-    out_block[6] = 0;
+    out_block[6] = init_idx_r as u8;
     out_block[7] = 0;
 
     let f: usize = 1;
@@ -1946,7 +1965,7 @@ pub fn wavAlawToPcm16(a_val: u8): i16 {
     if (exp == 0) {
         mag = (mant << 4) + 8;
     } else {
-        const shift: u5 = @as(u5, @intCast((exp as u32) + 3));
+        const shift: u5 = @as(u5, @intCast((exp as u32) + 2));
         mag = ((mant << 1) + 33) << shift;
     }
     return (sign * mag) as i16;

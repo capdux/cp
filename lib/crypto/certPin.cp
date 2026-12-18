@@ -265,7 +265,7 @@ pub fn formatPinDirective(hash: [CERT_PIN_HASH_LEN]u8, out_buf: *[]u8): usize? {
         out_buf[i] = prefix[i];
     }
     let b64_slice: []u8 = out_buf[12 .. 12 + CERT_PIN_B64_LEN];
-    const n = encodePinSha256Base64(hash, *b64_slice) ?? return null;
+    const n = encodePinSha256Base64(hash, b64_slice) ?? return null;
     if (n != CERT_PIN_B64_LEN) return null;
     out_buf[12 + CERT_PIN_B64_LEN] = '"';
     return CERT_PIN_DIRECTIVE_LEN;
@@ -344,7 +344,7 @@ pub struct CertPinStore {
     pub fn findExactHost(host: []const u8): usize? {
         let norm_buf: [CERT_PIN_HOST_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = normalizeHost(host, *norm_s) ?? return null;
+        const norm_len = normalizeHost(host, norm_s) ?? return null;
         const norm = norm_buf[0..norm_len];
 
         let i: usize = 0;
@@ -376,7 +376,7 @@ pub struct CertPinStore {
     ): CertPinOpStatus {
         let norm_buf: [CERT_PIN_HOST_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len = normalizeHost(host, *norm_s) ?? return CertPinOpStatus.invalid_host;
+        const norm_len = normalizeHost(host, norm_s) ?? return CertPinOpStatus.invalid_host;
         const norm = norm_buf[0..norm_len];
 
         const pin_check = validatePinSet(pins, require_backup_pin);
@@ -514,7 +514,7 @@ pub struct CertPinStore {
 
         let norm_buf: [CERT_PIN_HOST_MAX_LEN]u8 = undefined;
         let norm_s: []u8 = norm_buf[0..];
-        const norm_len_opt = normalizeHost(host, *norm_s);
+        const norm_len_opt = normalizeHost(host, norm_s);
         if (norm_len_opt == null) {
             invalid_input_count += 1;
             return CertPinDecision{
