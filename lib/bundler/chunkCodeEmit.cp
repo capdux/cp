@@ -61,13 +61,13 @@ fn ccIsValidJsIdent(name: []const u8): bool {
     return true;
 }
 
-fn ccAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn ccAppendByte(out: []u8, pos: *usize, b: u8): ChunkCodeEmitError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn ccAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn ccAppendBytes(out: []u8, pos: *usize, src: []const u8): ChunkCodeEmitError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -77,7 +77,7 @@ fn ccAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn ccAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn ccAppendU64(out: []u8, pos: *usize, val: u64): ChunkCodeEmitError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -605,7 +605,7 @@ pub struct ChunkCodeAssembler {
         }
     }
 
-    fn appendRaw(*_, data: []const u8)! {
+    fn appendRaw(*_, data: []const u8): ChunkCodeEmitError!void {
         if (_.finalized) return err.AlreadyFinalized;
         if (data.len == 0) return;
         const start = _.pos;
@@ -614,7 +614,7 @@ pub struct ChunkCodeAssembler {
     }
 
     /// Emits an optional chunk banner (ensuring trailing newline).
-    fn emitBanner(*_, banner: []const u8)! {
+    fn emitBanner(*_, banner: []const u8): ChunkCodeEmitError!void {
         if (banner.len == 0) return;
         _.appendRaw(banner)?;
         if (banner[banner.len - 1] != '\n') {
@@ -623,7 +623,7 @@ pub struct ChunkCodeAssembler {
     }
 
     /// Injects required runtime helper declarations (`__commonJS`, `__esm`, `__asyncEsm`).
-    fn emitRuntimeHelpers(*_, need_cjs: bool, need_esm: bool, need_async_esm: bool)! {
+    fn emitRuntimeHelpers(*_, need_cjs: bool, need_esm: bool, need_async_esm: bool): ChunkCodeEmitError!void {
         if (need_cjs) {
             _.appendRaw(CHUNK_CODE_COMMONJS_HELPER)?;
             _.helpers_injected += 1;
@@ -679,7 +679,7 @@ pub struct ChunkCodeAssembler {
     }
 
     /// Emits chunk-level export tail (e.g. `export { foo, bar };`).
-    fn emitExportTail(*_, tail: []const u8)! {
+    fn emitExportTail(*_, tail: []const u8): ChunkCodeEmitError!void {
         if (tail.len == 0) return;
         _.appendRaw(tail)?;
         if (tail[tail.len - 1] != '\n') {
@@ -688,7 +688,7 @@ pub struct ChunkCodeAssembler {
     }
 
     /// Emits an optional chunk footer (e.g. `//# sourceMappingURL=...`).
-    fn emitFooter(*_, footer: []const u8)! {
+    fn emitFooter(*_, footer: []const u8): ChunkCodeEmitError!void {
         if (footer.len == 0) return;
         _.appendRaw(footer)?;
         if (footer[footer.len - 1] != '\n') {

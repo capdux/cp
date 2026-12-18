@@ -154,13 +154,13 @@ fn dcDecodeHexNibble(c: u8): u8? {
     return null;
 }
 
-fn dcAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn dcAppendByte(out: []u8, pos: *usize, b: u8): DiskCacheError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn dcAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn dcAppendBytes(out: []u8, pos: *usize, src: []const u8): DiskCacheError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -170,7 +170,7 @@ fn dcAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn dcAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn dcAppendU64(out: []u8, pos: *usize, val: u64): DiskCacheError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -190,7 +190,7 @@ fn dcAppendU64(out: []u8, pos: *usize, val: u64)! {
     }
 }
 
-fn dcAppendHexU64(out: []u8, pos: *usize, val: u64)! {
+fn dcAppendHexU64(out: []u8, pos: *usize, val: u64): DiskCacheError!void {
     if (16 > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < 16) {
@@ -202,7 +202,7 @@ fn dcAppendHexU64(out: []u8, pos: *usize, val: u64)! {
     pos.* += 16;
 }
 
-fn dcAppendHexByte(out: []u8, pos: *usize, val: u8)! {
+fn dcAppendHexByte(out: []u8, pos: *usize, val: u8): DiskCacheError!void {
     if (2 > out.len - pos.*) return err.BufferTooSmall;
     out[pos.*] = HEX_LOWER[@as(usize, val >> 4)];
     out[pos.* + 1] = HEX_LOWER[@as(usize, val & 0xF)];

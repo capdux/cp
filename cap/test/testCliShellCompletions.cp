@@ -145,12 +145,14 @@ test("computeDynamicCompletions completes flags, inline --flag=enum, scripts, pa
     assertEq(s2.candidate_count, @as(usize, 1));
     assert(strEql(cands[0].value, "linux-x64"));
 
-    // 3. Script completion: `cap run d` -> dev, deploy (alphabetical tie-break)
+    // 3. Script completion: `cap run d` -> deploy, dev (prefix=100, alphabetical tie-break), build:prod (substring=40)
     const t3: [3][]const u8 = ["cap", "run", "d"];
     const s3 = computeDynamicCompletions(t3[0..], 2, cmds[0..], flags[0..], ctx, cands[0..]) catch unreachable;
-    assertEq(s3.candidate_count, @as(usize, 2));
+    assertEq(s3.candidate_count, @as(usize, 3));
     assert(strEql(cands[0].value, "deploy"));
     assert(strEql(cands[1].value, "dev"));
+    assert(strEql(cands[2].value, "build:prod"));
+    assertEq(cands[2].score, @as(u32, 40));
 
     // 4. Package completion: `cap add z` -> zig-utils, zod
     const t4: [3][]const u8 = ["cap", "add", "z"];

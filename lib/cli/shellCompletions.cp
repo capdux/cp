@@ -67,13 +67,13 @@ fn scEndsWith(s: []const u8, suffix: []const u8): bool {
     return scBytesEql(s[s.len - suffix.len..], suffix);
 }
 
-fn scAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn scAppendByte(out: []u8, pos: *usize, b: u8): ShellCompError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn scAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn scAppendBytes(out: []u8, pos: *usize, src: []const u8): ShellCompError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -83,7 +83,7 @@ fn scAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn scAppendSingleQuoted(out: []u8, pos: *usize, s: []const u8)! {
+fn scAppendSingleQuoted(out: []u8, pos: *usize, s: []const u8): ShellCompError!void {
     scAppendByte(out, pos, '\'')?;
     let i: usize = 0;
     while (i < s.len) {
@@ -227,7 +227,7 @@ pub struct ShellCompCommandRule {
     }
 }
 
-fn scAppendSpaceSeparatedCsv(out: []u8, pos: *usize, csv: []const u8)! {
+fn scAppendSpaceSeparatedCsv(out: []u8, pos: *usize, csv: []const u8): ShellCompError!void {
     let start: usize = 0;
     let first = true;
     while (start <= csv.len) {

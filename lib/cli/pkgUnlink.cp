@@ -67,13 +67,13 @@ fn ulBytesEql(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn ulAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn ulAppendByte(out: []u8, pos: *usize, b: u8): PkgUnlinkError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn ulAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn ulAppendBytes(out: []u8, pos: *usize, src: []const u8): PkgUnlinkError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -83,7 +83,7 @@ fn ulAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn ulAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn ulAppendU64(out: []u8, pos: *usize, val: u64): PkgUnlinkError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -512,7 +512,7 @@ fn ulEmitOp(
     out_ops: []UnlinkPlannedOp,
     ops_count: *usize,
     op: UnlinkPlannedOp,
-)! {
+): PkgUnlinkError!void {
     if (ops_count.* >= out_ops.len) return err.CapacityExceeded;
     out_ops[ops_count.*] = op;
     ops_count.* += 1;

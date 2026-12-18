@@ -66,13 +66,13 @@ fn ceStartsWithIgnoreCase(s: []const u8, prefix_lower: []const u8): bool {
     return true;
 }
 
-fn ceAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn ceAppendByte(out: []u8, pos: *usize, b: u8): CssChunkEmitError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn ceAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn ceAppendBytes(out: []u8, pos: *usize, src: []const u8): CssChunkEmitError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -82,7 +82,7 @@ fn ceAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn ceAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn ceAppendU64(out: []u8, pos: *usize, val: u64): CssChunkEmitError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;

@@ -42,13 +42,13 @@ const IU_ANSI_RED: []const u8 = "\x1b[31m";
 const IU_ANSI_MAGENTA: []const u8 = "\x1b[35m";
 const IU_ANSI_CYAN: []const u8 = "\x1b[36m";
 
-fn iuAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn iuAppendByte(out: []u8, pos: *usize, b: u8): InteractiveUpdateError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn iuAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn iuAppendBytes(out: []u8, pos: *usize, src: []const u8): InteractiveUpdateError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -58,7 +58,7 @@ fn iuAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn iuAppendSpaces(out: []u8, pos: *usize, count: usize)! {
+fn iuAppendSpaces(out: []u8, pos: *usize, count: usize): InteractiveUpdateError!void {
     if (count > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < count) {
@@ -68,7 +68,7 @@ fn iuAppendSpaces(out: []u8, pos: *usize, count: usize)! {
     pos.* += count;
 }
 
-fn iuAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn iuAppendU64(out: []u8, pos: *usize, val: u64): InteractiveUpdateError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;

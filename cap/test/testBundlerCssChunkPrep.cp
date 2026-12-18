@@ -1,6 +1,6 @@
 // Deep production regression tests for cap:bundler CSS Chunk AST preparation (lib/bundler/cssChunkPrep.cp)
 
-import { test, expect, expectError } from "cap:test";
+import { test, expect } from "cap:test";
 import {
     CssChunkPrepError,
     CssPrepRuleKind,
@@ -104,18 +104,22 @@ test("cssChunkPrep: empty external URL and small buffer guards", () => {
     let tiny: [8]u8 = [0; 8];
     const empty_conds: [0]CssPrepCondition = [];
 
-    expectError(
-        formatNestedExternalImport("", empty_conds[0..], tiny[0..]),
-        CssChunkPrepError.EmptyExternalUrl,
-    );
-    expectError(
-        formatNestedExternalImport("https://example.com/a.css", empty_conds[0..], tiny[0..]),
-        CssChunkPrepError.BufferTooSmall,
-    );
+    let err1 = false;
+    * = formatNestedExternalImport("", empty_conds[0..], tiny[0..]) catch |e| {
+        err1 = (e == CssChunkPrepError.EmptyExternalUrl);
+    };
+    expect(err1).toBe(true);
+
+    let err2 = false;
+    * = formatNestedExternalImport("https://example.com/a.css", empty_conds[0..], tiny[0..]) catch |e| {
+        err2 = (e == CssChunkPrepError.BufferTooSmall);
+    };
+    expect(err2).toBe(true);
 
     const c: [1]CssPrepCondition = [CssPrepCondition{ media: "screen" }];
-    expectError(
-        wrapCssBodyWithConditions(".btn{color:red}", c[0..], tiny[0..]),
-        CssChunkPrepError.BufferTooSmall,
-    );
+    let err3 = false;
+    * = wrapCssBodyWithConditions(".btn{color:red}", c[0..], tiny[0..]) catch |e| {
+        err3 = (e == CssChunkPrepError.BufferTooSmall);
+    };
+    expect(err3).toBe(true);
 });

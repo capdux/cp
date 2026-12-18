@@ -579,3 +579,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 82a)
 - `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-context-router` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.7KB / 276 行，-87.4% 压缩，`@cap=2227`）。
+
+### 修改 (Changed — 2026-12-18 Batch 69b — Bundler & CLI 驼峰核心单元测试 30/30 全绿)
+- `lib/bundler/{chunkCodeEmit,chunkEmitPool,cssChunkEmit,diskCache,jsChunkResult,workerPoolPlan}.cp`、`lib/cli/{interactiveUpdate,pkgUnlink,securityScan,shellCompletions,projectScaffold}.cp`（11 个标准库文件）与 5 个 `test{Bundler*,Cli*}.cp`：修复 10 个模块共 54 处辅助函数 Zig 0.17 错误集收敛、修复 `projectScaffold.cp` 保留名（`node_modules`/`cap_modules`/`favicon.ico`）归一化绕过真实 bug 及 5 个测试对齐，Bundler & CLI 驼峰套件 **30/30 PASS**（首跑 16/30 = 53.3%，23.0s）。

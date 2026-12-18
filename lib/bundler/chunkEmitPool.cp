@@ -115,13 +115,13 @@ pub fn computeChunkContentHash64(data: []const u8): u64 {
     return ceHashFinalize(h1);
 }
 
-fn ceAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn ceAppendByte(out: []u8, pos: *usize, b: u8): ChunkEmitPoolError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn ceAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn ceAppendBytes(out: []u8, pos: *usize, src: []const u8): ChunkEmitPoolError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -131,7 +131,7 @@ fn ceAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn ceAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn ceAppendU64(out: []u8, pos: *usize, val: u64): ChunkEmitPoolError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -151,7 +151,7 @@ fn ceAppendU64(out: []u8, pos: *usize, val: u64)! {
     }
 }
 
-fn ceAppendHex64(out: []u8, pos: *usize, hash: u64, hex_len: usize)! {
+fn ceAppendHex64(out: []u8, pos: *usize, hash: u64, hex_len: usize): ChunkEmitPoolError!void {
     if (hex_len == 0 || hex_len > 16) return err.InvalidHashHexLength;
     if (hex_len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
@@ -164,7 +164,7 @@ fn ceAppendHex64(out: []u8, pos: *usize, hash: u64, hex_len: usize)! {
     pos.* += hex_len;
 }
 
-fn ceAppendJsonEscapedString(out: []u8, pos: *usize, s: []const u8)! {
+fn ceAppendJsonEscapedString(out: []u8, pos: *usize, s: []const u8): ChunkEmitPoolError!void {
     ceAppendByte(out, pos, '"')?;
     let i: usize = 0;
     while (i < s.len) {
@@ -640,7 +640,7 @@ pub struct ChunkEmitPool {
 
     /// Transitions a job from `Emitting` to `Hashed` and records its 64-bit content hash.
     /// Worker slot remains held until `markWritten` or `markFailed`.
-    fn markHashed(*_, task_index: usize, content_hash: u64)! {
+    fn markHashed(*_, task_index: usize, content_hash: u64): ChunkEmitPoolError!void {
         if (task_index >= _.count) return err.InvalidChunkId;
         if (_.jobs[task_index].state != ChunkEmitState.Emitting) {
             return err.InvalidStateTransition;
@@ -651,7 +651,7 @@ pub struct ChunkEmitPool {
 
     /// Transitions a job from `Hashed` to `Written`, recording final byte size and
     /// releasing its concurrency worker slot.
-    fn markWritten(*_, task_index: usize, final_size_bytes: usize)! {
+    fn markWritten(*_, task_index: usize, final_size_bytes: usize): ChunkEmitPoolError!void {
         if (task_index >= _.count) return err.InvalidChunkId;
         if (_.jobs[task_index].state != ChunkEmitState.Hashed) {
             return err.InvalidStateTransition;
@@ -666,7 +666,7 @@ pub struct ChunkEmitPool {
 
     /// Transitions an active (`Emitting` or `Hashed`) job to `Failed`, releases its
     /// worker slot, and cancels all remaining `Pending` jobs when `fail_fast` is enabled.
-    fn markFailed(*_, task_index: usize, error_code: u32)! {
+    fn markFailed(*_, task_index: usize, error_code: u32): ChunkEmitPoolError!void {
         if (task_index >= _.count) return err.InvalidChunkId;
         const st = _.jobs[task_index].state;
         if (st != ChunkEmitState.Emitting && st != ChunkEmitState.Hashed) {

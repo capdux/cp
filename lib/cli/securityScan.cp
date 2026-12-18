@@ -71,13 +71,13 @@ fn ssStartsWith(s: []const u8, prefix: []const u8): bool {
     return ssBytesEql(s[0..prefix.len], prefix);
 }
 
-fn ssAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn ssAppendByte(out: []u8, pos: *usize, b: u8): SecScanError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn ssAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn ssAppendBytes(out: []u8, pos: *usize, src: []const u8): SecScanError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -87,7 +87,7 @@ fn ssAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn ssAppendPadSpaces(out: []u8, pos: *usize, count: usize)! {
+fn ssAppendPadSpaces(out: []u8, pos: *usize, count: usize): SecScanError!void {
     if (count > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < count) {
@@ -97,7 +97,7 @@ fn ssAppendPadSpaces(out: []u8, pos: *usize, count: usize)! {
     pos.* += count;
 }
 
-fn ssAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn ssAppendU64(out: []u8, pos: *usize, val: u64): SecScanError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -117,7 +117,7 @@ fn ssAppendU64(out: []u8, pos: *usize, val: u64)! {
     }
 }
 
-fn ssAppendJsonString(out: []u8, pos: *usize, s: []const u8)! {
+fn ssAppendJsonString(out: []u8, pos: *usize, s: []const u8): SecScanError!void {
     ssAppendByte(out, pos, '"')?;
     let i: usize = 0;
     while (i < s.len) {
@@ -231,7 +231,7 @@ pub fn parseSecScanOutputFormat(raw: []const u8): SecScanError!SecScanOutputForm
 /// Validates a CVE / GHSA / package ignore rule using `cap:simd` pre-filtering.
 /// Rejects empty rules, overlength patterns, non-ASCII bytes, control characters,
 /// whitespace, and dangerous wildcard-only patterns (`*`).
-pub fn validateSecScanIgnoreRule(pattern: []const u8)! {
+pub fn validateSecScanIgnoreRule(pattern: []const u8): SecScanError!void {
     if (pattern.len == 0 || pattern.len > SEC_SCAN_MAX_PATTERN_LEN) {
         return err.InvalidIgnoreRule;
     }
@@ -322,7 +322,7 @@ fn ssAddIgnoreCsv(
     csv: []const u8,
     out_ignores: [][]const u8,
     ignore_count: *usize,
-)! {
+): SecScanError!void {
     if (csv.len == 0) return err.InvalidIgnoreRule;
     let pos: usize = 0;
     while (pos <= csv.len) {

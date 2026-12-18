@@ -383,8 +383,12 @@ pub fn normalizeProjectName(raw: []const u8, out_buf: []u8): usize! {
         appendByte(out_buf, &pos, @as(u8, 64))?; // '@'
         normalizeKebabSegment(trimmed[1..s_idx], out_buf, &pos)?;
         appendByte(out_buf, &pos, @as(u8, 47))?; // '/'
+        const pkg_raw = trimmed[s_idx + 1 ..];
+        if (isReservedProjectName(pkg_raw)) {
+            return ScaffoldError.ReservedProjectName;
+        }
         const pkg_start = pos;
-        normalizeKebabSegment(trimmed[s_idx + 1 ..], out_buf, &pos)?;
+        normalizeKebabSegment(pkg_raw, out_buf, &pos)?;
         if (isReservedProjectName(out_buf[pkg_start..pos])) {
             return ScaffoldError.ReservedProjectName;
         }
@@ -395,6 +399,9 @@ pub fn normalizeProjectName(raw: []const u8, out_buf: []u8): usize! {
         return ScaffoldError.UnsafePathTraversal;
     }
 
+    if (isReservedProjectName(trimmed)) {
+        return ScaffoldError.ReservedProjectName;
+    }
     normalizeKebabSegment(trimmed, out_buf, &pos)?;
     if (isReservedProjectName(out_buf[0..pos])) {
         return ScaffoldError.ReservedProjectName;

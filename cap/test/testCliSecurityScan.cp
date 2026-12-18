@@ -68,8 +68,8 @@ test("securityScan: CLI argument parsing (--fail-on, --ignore CSV, --production,
     expect(strEql(ignores[1], "GHSA-abcd-*"));
     expect(strEql(ignores[2], "lodash"));
 
-    expect(parseSecScanSeverity("CRITICAL") catch unreachable == SecScanSeverity.Critical);
-    expect(parseSecScanOutputFormat("JSON") catch unreachable == SecScanOutputFormat.Json);
+    expect((parseSecScanSeverity("CRITICAL") catch unreachable) == SecScanSeverity.Critical);
+    expect((parseSecScanOutputFormat("JSON") catch unreachable) == SecScanOutputFormat.Json);
     expectEqual(secScanSeverityRank(SecScanSeverity.Critical), @as(u8, 4));
     expect(strEql(secScanSarifLevel(SecScanSeverity.High), "error"));
     expect(strEql(secScanSarifLevel(SecScanSeverity.Moderate), "warning"));

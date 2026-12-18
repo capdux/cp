@@ -46,13 +46,13 @@ pub err BuildWorkerPoolError {
 // Internal Zero-Alloc Formatting Helpers
 // ============================================================================
 
-fn wpAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn wpAppendByte(out: []u8, pos: *usize, b: u8): BuildWorkerPoolError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn wpAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn wpAppendBytes(out: []u8, pos: *usize, src: []const u8): BuildWorkerPoolError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -62,7 +62,7 @@ fn wpAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn wpAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn wpAppendU64(out: []u8, pos: *usize, val: u64): BuildWorkerPoolError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -238,7 +238,7 @@ pub struct BuildWorkerDeque {
     }
 
     /// Pushes `item` onto the local (bottom/tail) end for LIFO execution.
-    fn pushLocal(*_, item: BuildWorkItem)! {
+    fn pushLocal(*_, item: BuildWorkItem): BuildWorkerPoolError!void {
         if (_.slots.len == 0 || _.count >= _.slots.len) {
             return err.QueueFull;
         }
@@ -423,7 +423,7 @@ pub struct BuildWorkPool {
     /// Submits a single work item with backpressure and priority routing.
     /// `High`/`Critical` tasks enter the global priority fast-lane when space permits;
     /// `Normal`/`Low` tasks target `preferred_worker` (or the lightest non-full worker).
-    fn submit(*_, item: BuildWorkItem, preferred_worker: u32)! {
+    fn submit(*_, item: BuildWorkItem, preferred_worker: u32): BuildWorkerPoolError!void {
         if (_.state != BuildWorkPoolState.Running) return err.PoolClosed;
         if (_.workers.len == 0) return err.InvalidConfig;
 
@@ -567,7 +567,7 @@ pub struct BuildWorkPool {
 
     /// Records task completion, updates worker busy time, and appends `latency_us`
     /// into the caller-provided ring buffer for P95 calculation.
-    fn recordCompleted(*_, worker_id: u32, duration_us: u64, latency_us: u64)! {
+    fn recordCompleted(*_, worker_id: u32, duration_us: u64, latency_us: u64): BuildWorkerPoolError!void {
         const widx: usize = @as(usize, worker_id);
         if (widx >= _.workers.len) return err.InvalidWorkerId;
 
@@ -795,7 +795,7 @@ pub struct IoPoolLifecycle {
     }
 
     /// Releases a previously acquired reference. Fails if no active holder remains.
-    fn release(*_)! {
+    fn release(*_): BuildWorkerPoolError!void {
         if (_.ref_count <= 1) return err.InvalidConfig;
         _.ref_count -= 1;
     }

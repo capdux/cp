@@ -333,7 +333,8 @@ test("Boundary guards: invalid record index, empty ident/path, buffer too small,
 
     // 5. Capacity limits
     let stmt_cap = HmrStmtInput{ kind: .Import };
-    for (_ of 0..HMR_MAX_NAMED_ITEMS) {
+    for (i of 0..HMR_MAX_NAMED_ITEMS) {
+        * = i;
         * = stmt_cap.addNamedItem("x") catch unreachable;
     }
     let saw_too_many_named = false;
@@ -343,7 +344,8 @@ test("Boundary guards: invalid record index, empty ident/path, buffer too small,
     expect(saw_too_many_named);
 
     let c5 = HmrChunkStmtConverter.init();
-    for (_ of 0..HMR_MAX_IMPORTS) {
+    for (imp_i of 0..HMR_MAX_IMPORTS) {
+        * = imp_i;
         * = c5.addImportRecord(HmrImportRecord{ resolved_path: "a" }) catch unreachable;
     }
     let saw_too_many_imp = false;
@@ -352,7 +354,8 @@ test("Boundary guards: invalid record index, empty ident/path, buffer too small,
     };
     expect(saw_too_many_imp);
 
-    for (_ of 0..HMR_MAX_STMTS) {
+    for (stmt_i of 0..HMR_MAX_STMTS) {
+        * = stmt_i;
         * = c5.addStmt(HmrStmtInput{ kind: .Body }) catch unreachable;
     }
     let saw_too_many_stmts = false;

@@ -1,6 +1,6 @@
 // Deep production regression tests for cap:bundler Step 5 Namespace Exports (lib/bundler/nsExport.cp)
 
-import { test, expect, expectError } from "cap:test";
+import { test, expect } from "cap:test";
 import {
     NsExportError,
     NsSymbolRef,
@@ -111,19 +111,48 @@ test("nsExport: boundary guards for empty/duplicate alias, invalid index and sma
     let p = NsExportPlanner.init();
     const sym = NsSymbolRef{ source_index: 1, inner_index: 1 };
 
-    expectError(p.addExport("", sym, "x", false), NsExportError.EmptyAlias);
-    expectError(p.addExport("a", sym, "", false), NsExportError.EmptySymbolName);
-    expectError(p.addBinding(sym, sym, "", false), NsExportError.EmptySymbolName);
+    let err1 = false;
+    * = p.addExport("", sym, "x", false) catch |e| {
+        err1 = (e == NsExportError.EmptyAlias);
+    };
+    expect(err1).toBe(true);
+
+    let err2 = false;
+    * = p.addExport("a", sym, "", false) catch |e| {
+        err2 = (e == NsExportError.EmptySymbolName);
+    };
+    expect(err2).toBe(true);
+
+    let err3 = false;
+    * = p.addBinding(sym, sym, "", false) catch |e| {
+        err3 = (e == NsExportError.EmptySymbolName);
+    };
+    expect(err3).toBe(true);
 
     * = p.addExport("a", sym, "x", false)?;
-    expectError(p.addExport("a", sym, "y", false), NsExportError.DuplicateAlias);
-    expectError(p.addAmbiguousRef(99, sym), NsExportError.InvalidExportIndex);
+    let err4 = false;
+    * = p.addExport("a", sym, "y", false) catch |e| {
+        err4 = (e == NsExportError.DuplicateAlias);
+    };
+    expect(err4).toBe(true);
+
+    let err5 = false;
+    * = p.addAmbiguousRef(99, sym) catch |e| {
+        err5 = (e == NsExportError.InvalidExportIndex);
+    };
+    expect(err5).toBe(true);
 
     * = p.build();
     let tiny: [8]u8 = [0; 8];
-    expectError(p.formatJsCode(NsExportEmitOptions{}, tiny[0..]), NsExportError.BufferTooSmall);
-    expectError(
-        p.formatJsCode(NsExportEmitOptions{ exports_var_name: "" }, tiny[0..]),
-        NsExportError.EmptySymbolName,
-    );
+    let err6 = false;
+    * = p.formatJsCode(NsExportEmitOptions{}, tiny[0..]) catch |e| {
+        err6 = (e == NsExportError.BufferTooSmall);
+    };
+    expect(err6).toBe(true);
+
+    let err7 = false;
+    * = p.formatJsCode(NsExportEmitOptions{ exports_var_name: "" }, tiny[0..]) catch |e| {
+        err7 = (e == NsExportError.EmptySymbolName);
+    };
+    expect(err7).toBe(true);
 });

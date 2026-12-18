@@ -613,3 +613,8 @@
 
 - **思路**：将 `@cap/agent-context-router` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `ContextRouterHub`、`UsageLedger`、`TieredMemoryPool` 与 `AuditTrailHub`，实弹验证长上下文裁剪 + Prefix Cache 对齐 + 精确/语义缓存省钱 + 跨租户隔离 + `"CTX1"`/`"AUD1"` 三态休眠跨实例续命中闭环。
 - **验证**：`cap test -m cap/test/testCapAgentCostOptimizationE2E.cp` **3/3 PASS**（1,282ms，**0 bytes leaked**），已提交推送。
+
+## 2026-12-18 (Batch 69b) — Bundler & CLI 驼峰核心单元测试 (30/30) 全绿
+
+- **思路**：对全部 30 个 `testBundle*` + `testCli*` 套件执行真机验证（首跑 16/30 = 53.3%），集中收敛 10 个标准库模块共 54 处辅助函数返回错误集以适配 Zig 0.17，修复 `lib/cli/projectScaffold.cp` 保留名归一化绕过漏洞，并对齐 5 个测试套件（零断言弱化）。
+- **验证**：30 个工具链核心套件联合真机跑测 **30/30 PASS**（23.0s），已提交推送。

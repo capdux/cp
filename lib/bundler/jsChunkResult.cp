@@ -206,13 +206,13 @@ fn jcrLexLess(a: []const u8, b: []const u8): bool {
     return a.len < b.len;
 }
 
-fn jcrAppendByte(out: []u8, pos: *usize, b: u8)! {
+fn jcrAppendByte(out: []u8, pos: *usize, b: u8): JsChunkResultError!void {
     if (pos.* >= out.len) return err.BufferTooSmall;
     out[pos.*] = b;
     pos.* += 1;
 }
 
-fn jcrAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
+fn jcrAppendBytes(out: []u8, pos: *usize, src: []const u8): JsChunkResultError!void {
     if (src.len > out.len - pos.*) return err.BufferTooSmall;
     let i: usize = 0;
     while (i < src.len) {
@@ -222,7 +222,7 @@ fn jcrAppendBytes(out: []u8, pos: *usize, src: []const u8)! {
     pos.* += src.len;
 }
 
-fn jcrAppendU64(out: []u8, pos: *usize, val: u64)! {
+fn jcrAppendU64(out: []u8, pos: *usize, val: u64): JsChunkResultError!void {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -621,7 +621,7 @@ fn jcrEmitExports(
     out: []u8,
     pos: *usize,
     emitted_count: *u32,
-)! {
+): JsChunkResultError!void {
     emitted_count.* = 0;
     if (exports.len == 0) return;
 
