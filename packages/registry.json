@@ -46118,5 +46118,12 @@
     "path": "packages/@cap/agent-context-router",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/agent-rag-index": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant hybrid RAG index engine with Okapi BM25 lexical ranking, Int8 symmetric vector quantization (4x memory compression), Reciprocal Rank Fusion (RRF), shared read-only knowledge base, and RFC 8878 Zstd (RAG1) lossless archive/restore",
+    "path": "packages/@cap/agent-rag-index",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

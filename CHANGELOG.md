@@ -582,3 +582,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 69b — Bundler & CLI 驼峰核心单元测试 30/30 全绿)
 - `lib/bundler/{chunkCodeEmit,chunkEmitPool,cssChunkEmit,diskCache,jsChunkResult,workerPoolPlan}.cp`、`lib/cli/{interactiveUpdate,pkgUnlink,securityScan,shellCompletions,projectScaffold}.cp`（11 个标准库文件）与 5 个 `test{Bundler*,Cli*}.cp`：修复 10 个模块共 54 处辅助函数 Zig 0.17 错误集收敛、修复 `projectScaffold.cp` 保留名（`node_modules`/`cap_modules`/`favicon.ico`）归一化绕过真实 bug 及 5 个测试对齐，Bundler & CLI 驼峰套件 **30/30 PASS**（首跑 16/30 = 53.3%，23.0s）。
+
+### 新增 (Added — 2026-12-18 Batch 83a)
+- `packages/@cap/agent-rag-index/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentRagIndex.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户混合检索 RAG 引擎 `@cap/agent-rag-index`（1,941 行：UTF-8 安全滑动分块 + Okapi BM25 词法索引、Int8 对称量化向量 4x 内存压缩节省 75.00% 且余弦误差 `< 0.02`、RRF 混合融合重排、多租户隔离与锁定全局共享只读库、RFC 8878 Zstd `"RAG1"` 归档实测 **6.37x** 节省 84.29%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

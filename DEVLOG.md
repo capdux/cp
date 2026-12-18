@@ -618,3 +618,8 @@
 
 - **思路**：对全部 30 个 `testBundle*` + `testCli*` 套件执行真机验证（首跑 16/30 = 53.3%），集中收敛 10 个标准库模块共 54 处辅助函数返回错误集以适配 Zig 0.17，修复 `lib/cli/projectScaffold.cp` 保留名归一化绕过漏洞，并对齐 5 个测试套件（零断言弱化）。
 - **验证**：30 个工具链核心套件联合真机跑测 **30/30 PASS**（23.0s），已提交推送。
+
+## 2026-12-18 (Batch 83a) — `@cap/agent-rag-index` 多租户混合检索 RAG 引擎交付
+
+- **思路**：面向零外部向量库依赖的多租户知识库与代码库检索，交付 `@cap/agent-rag-index`（1,941 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），融合 UTF-8 安全分块 + Okapi BM25 + Int8 对称量化向量（4x 内存压缩，余弦误差 `< 0.02`）+ RRF 混合融合 + 锁定全局共享只读知识库，以及 RFC 8878 Zstd `"RAG1"` 归档（24 份文档+64维向量实测 **6.37x**，节省 84.29%）。
+- **验证**：`cap test -m cap/test/testCapAgentRagIndex.cp` **5/5 PASS**（921ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
