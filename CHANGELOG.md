@@ -78,3 +78,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 104a)
 - `packages/@cap/agent-channel-router/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentChannelRouter.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户全渠道 IM/Web 网关路由与会话绑定引擎 `@cap/agent-channel-router`（3,392 行生产源码 + 706 行单元测试：7 大渠道统一归一化与滑动窗口去重、DM `Pairing` 配对码/白名单准入与跨租户隔离、确定性会话粘性路由与斜杠命令解析、UTF-8 & Markdown ``` 代码块感知智能分块、出站指数退避重试队列与 DLQ 重放、RFC 8878 Zstd `"CHR1"` 归档实测 **5.33x / 节省 81.25%** [`7,015 B -> 1,315 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 105a)
+- `cap/test/testCapClawOmnichannelE2E.cp`（1,188 行）：新增 7 包串联 CapClaw 全渠道网关全栈 E2E 验收测试（串联 `@cap/agent-channel-router` + `@cap/agent-guardrail-kit` + `@cap/agent-billing-ledger` + `@cap/agent-rate-shield` + `@cap/agent-session-replay` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 12,475ms PASS，涵盖 Pairing 鉴权 + PII/注入护栏 + 预授权/限流/录制 + UTF-8/代码块围栏分块投递 + `/reset` 会话轮转/去重/DLQ 重放/审计留痕 + `"CHR1"`/`"BLG1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 105a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：补齐 `@cap/agent-channel-router` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56,922 B / 276 行，-88.1%），同步升级中英文架构总览至 **25 个纯 CP 零 FFI 套件 / 17 套全栈 E2E（总计 77,243 行）**。

@@ -91,3 +91,8 @@
 
 - **思路**：直击 CapClaw（OpenClaw 多租户 CP 迁移版）与 Capdux 全渠道接入层核心需求，交付 `@cap/agent-channel-router`（3,392 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 7 大渠道统一归一化与入站去重、DM Pairing 配对码/白名单准入、确定性会话粘性路由与斜杠命令解析、UTF-8 & Markdown 代码块围栏感知的渠道智能分块、出站退避重试队列与死信箱（DLQ）重放，以及 RFC 8878 Zstd `"CHR1"` 归档（实测 5.33x / 节省 81.25%）。
 - **验证**：`cap test -m cap/test/testCapAgentChannelRouter.cp` **5/5 PASS**（1,233ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 105a) — CapClaw 全渠道网关 7 包全栈 E2E (`testCapClawOmnichannelE2E.cp`) & 手册/架构文档同步
+
+- **思路**：补齐 `@cap/agent-channel-router` 至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 7 大套件实弹验证 Telegram/Discord 入站 Pairing 鉴权、PII/注入护栏、微美元预授权与抗 429 路由、UTF-8/围栏感知智能分块投递、`/reset` 轮转与 DLQ 重放，以及 `"CHR1"`/`"BLG1"`/`"SRP1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复，并同步升级中英文架构总览至 25 包 / 17 套 E2E（77,243 行）。
+- **验证**：`cap test -m cap/test/testCapClawOmnichannelE2E.cp` **3/3 PASS**（12,475ms，**0 bytes leaked**），`cp_agent_lib_ref.md` 56,922 B（-88.1%），已提交推送。
