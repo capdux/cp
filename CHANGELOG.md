@@ -645,3 +645,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 73b — 最后 95 个非 `testPkg*` 驼峰核心单元测试 95/95 收官全绿)
 - `lib/cas/cas.cp`（`// @linkLib("zstd")`）、`lib/col/index.cp`（补全 `SliceList` 导出）、`lib/image/parkable.cp`（Zig 0.17 `cap:sys` 迁移与 `u5` 溢出修复）、`lib/math/{matrixDense,optimize,timeSeries}.cp`（修复 Holt-Winters 首季去趋势预测与 ZScore 防 spike masking）、`lib/router/routeTypes.cp`、`lib/unicode/ascii.cp`（22 个 `pub static const`）、`lib/vector/fullTextIndex.cp`（修复 `alignUtf8Backward` 越界 panic）与 18 个测试套件 + `cap/test/_exportAliasMod.cp`：最后 95 个核心驼峰单元测试 **95/95 PASS**（首跑 73/95 = 76.8%，76.8s），至此全仓库全部 390 个非 `testPkg*` 驼峰核心单元测试 100% 全绿。
+
+### 新增 (Added — 2026-12-18 Batch 94a)
+- `packages/@cap/agent-guardrail-kit/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentGuardrailKit.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 LLM 输入/输出安全护栏包 `@cap/agent-guardrail-kit`（1,771 行：26 条零 FFI 注入/越狱检测规则与风险评分、可逆 PII 脱敏/输出还原令牌库 + Luhn 卡号校验 + API Key 单向脱敏与 `secureZero` 清零、输出侧 System Prompt Canary 防泄露与 DLP 净化、RFC 8878 Zstd `"GRD1"` 归档实测节省 62.76%、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。

@@ -693,3 +693,8 @@
 
 - **思路**：收官全仓库最后 95 个非 `testPkg*` 驼峰核心单元测试（首跑 73/95 = 76.8%），根治 9 个标准库真实缺陷（含 `lib/image/parkable.cp` Zig 0.17 迁移与 `u5` 溢出、`lib/math/timeSeries.cp` Holt-Winters 首季去趋势与 ZScore 防 spike masking、`lib/vector/fullTextIndex.cp` `alignUtf8Backward` 越界 panic、`lib/cas/cas.cp` `zstd` 链接等）并对齐 18 个测试套件。
 - **验证**：95 个核心套件联合真机跑测 **95/95 PASS**（76.8s），全部 390 个非 `testPkg*` 驼峰核心单元测试 100% 全绿，已提交推送。
+
+## 2026-12-18 (Batch 94a) — `@cap/agent-guardrail-kit` 多租户 LLM 输入/输出安全护栏包交付
+
+- **思路**：补齐多租户 Agent 企业级 B2B 内容安全与 PII 隐私防线，交付 `@cap/agent-guardrail-kit`（1,771 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），内置 26 条零 FFI 注入/越狱检测规则、支持 Luhn 校验与 API Key 单向脱敏的可逆 `PiiMaskSession`（`secureZero` 清零）、输出侧 System Prompt Canary 防泄露与 DLP 净化，以及 RFC 8878 Zstd `"GRD1"` 策略与统计归档（实测节省 62.76%）。
+- **验证**：`cap test -m cap/test/testCapAgentGuardrailKit.cp` **5/5 PASS**（912ms，`DebugAllocator` **0 bytes leaked**），已注册至 `packages/registry.json` 并提交推送。

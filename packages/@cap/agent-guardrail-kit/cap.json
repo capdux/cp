@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-guardrail-kit",
+  "ver": "0.1.0",
+  "description": "Pure-CP, zero-FFI multi-tenant LLM input/output safety guardrail with prompt-injection risk scoring, reversible PII masking/unmasking token vault (Luhn-validated cards, emails, phones, IPv4, one-way API keys), output DLP & system-prompt canary defense, and RFC 8878 Zstd (GRD1) tenant policy/telemetry archive",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
