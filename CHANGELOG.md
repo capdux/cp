@@ -561,3 +561,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 67b — AI Agent/A2A/Attention 驼峰核心单元测试 32/32 全绿)
 - `lib/a2a/{gossipHealth,handoffGate,routePolicy}.cp`、`lib/agent/evalJudge.cp`、`lib/agentmem/{goalTree,loopGuard,playbook,reflexion,scratchpad,toolHistory}.cp`、`lib/attention/{beamSearch,cacheAware,flashDecode,kvCompactor,quantAwq,quantKivi,rmsNorm}.cp`（17 个标准库文件）与 29 个 `test{A2a,Agent,Attention}*.cp`：补齐 5 处 `static` 方法修饰、修复 4 处 `*usize` 游标回写解引用 `pos.*`、清理 10 处切片实参多余 `*` 并对齐全部测试语法，核心 AI 驼峰测试矩阵从首跑 **3/32 (9.4%) → 32/32 (100% PASS, 29.3s)**。
+
+### 新增 (Added — 2026-12-18 Batch 80a)
+- `cap/test/testCapAgentPlatformReleaseGateE2E.cp`：新增多租户 Agent 提示词发布质量门禁 + 自动回滚 + 不可篡改审计全链路 E2E 验收测试（串联 `@cap/agent-eval-suite` + `@cap/agent-prompt-registry` + `@cap/agent-audit-trail` + `@cap/agent-memory-sync`，3/3 场景 1,326ms PASS，`"EVL1"` 3.98x / `"AUD1"` 3.59x / 端到端 `"AMS1"` 2.97x，单一 `DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 80a)
+- `cp_lib_ref.md`、`cp_agent_lib_ref.md`：补齐 `@cap/agent-eval-suite` 全部真实导出 API 契约并自动刷新 `cp_agent_lib_ref.md`（56.6KB / 276 行，-87.4% 压缩，`@cap=2226`）。

@@ -593,3 +593,8 @@
 
 - **思路**：全量扫荡 32 个核心 AI 驼峰测试套件（首跑仅 **3/32 = 9.38%**），系统性修复 17 个 AI 标准库文件（5 处 `static` 方法缺失、4 处 `*usize` 游标回写 `pos.*`、10 处内部切片实参多余 `*`）与 29 个测试套件（143 处旧 `test("...") {`、234 处多余切片 `*`），零断言弱化。
 - **验证**：32 个核心 AI 套件联合真机跑测 **32/32 PASS**（29.3s），已提交推送。
+
+## 2026-12-18 (Batch 80a) — 多租户 Agent 发布质量门禁 E2E (`testCapAgentPlatformReleaseGateE2E.cp`) & 手册刷新
+
+- **思路**：将 `@cap/agent-eval-suite` 补齐至 `cp_lib_ref.md` 并刷新 `cp_agent_lib_ref.md`，同时在单一 `DebugAllocator` 下串联 `EvalSuiteHub`、`PromptRegistry`、`AuditTrailHub` 与 `TieredMemoryPool`，实弹验证 Canary 在线 `Pass@k` 评测 → `BlockRelease` 自动触发回滚 → 自动脱敏 SHA-256 审计落盘 → `"EVL1"`/`"PRM1"`/`"AUD1"` 三包休眠跨实例恢复闭环。
+- **验证**：`cap test -m cap/test/testCapAgentPlatformReleaseGateE2E.cp` **3/3 PASS**（1,326ms，**0 bytes leaked**），已提交推送。
