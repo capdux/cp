@@ -46300,5 +46300,12 @@
     "path": "packages/@cap/usage-ledger",
     "main": "src/index.cp",
     "license": "Apache-2.0"
+  },
+  "@cap/agent-model-router": {
+    "version": "0.1.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent LLM model router with capability/context filtering, CheapestQualified/LowestLatency/QualityFirst/BalancedPareto strategies, strict data-residency compliance, dynamic EMA latency & circuit-breaker fallback chains, and RFC 8878 Zstd (MRT1) cold archive",
+    "path": "packages/@cap/agent-model-router",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

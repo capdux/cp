@@ -236,3 +236,8 @@
 
 - **思路**：在单一 `DebugAllocator` 下串联 7 大套件实弹验证 `CronSchedulerHub` 驱动 `EventBusHub` 3 消费组独立消费（计费/抗 SSRF HMAC Webhook/OTLP 导出）与 `compactAcknowledged` 截断回收、`TenantQueueFull` 背压 + 死信重放 + `seekGroupOffset` 历史重放审计、以及 `"EVB1"`/`"CRN1"`/`"BLG1"`/`"AUD1"`/`"AMS1"` 休眠冷恢复全链路，并同步升级 CI 门禁与中英文全景架构文档至 36 包 / 31 套 E2E / 135,041 行。
 - **验证**：`cap test -m cap/test/testCapAgentEventBusE2E.cp` **3/3 PASS**（1,623ms，**0 bytes leaked**），`python3 scripts/verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**，已提交推送。
+
+## 2026-12-18 (Batch 131a) — `@cap/agent-model-router` 多租户智能大模型路由与数据驻留合规引擎交付（第 37 包）
+
+- **思路**：补齐 Capdux/CapClaw/CapCode 异构多模型（OpenAI/Anthropic/DeepSeek/Gemini/Local）成本与合规调度层，交付 `@cap/agent-model-router`（2,487 行纯 CP 零 FFI、`~init()`/`deinit()` RAII），实现 4 大路由策略、能力位掩码与 `EU`/`Local` 零越界数据驻留防线、EMA 延迟反馈与 `CircuitOpen` 有序级联降级链，以及 RFC 8878 Zstd `"MRT1"` 归档（实测 6.06× / 节省 83.52%）。
+- **验证**：`cap test -m cap/test/testCapAgentModelRouter.cp` **5/5 PASS**（980ms，`DebugAllocator` **0 bytes leaked**），已注册并刷新 `cp_agent_lib_ref.md`（57,458 B / -89.0%），已提交推送。

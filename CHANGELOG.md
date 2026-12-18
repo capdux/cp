@@ -204,3 +204,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 130a)
 - `scripts/verify_ecosystem_integrity.py`、`doc/AGENT_PLATFORM_ARCHITECTURE.md`、`doc/AGENT_PLATFORM_ARCHITECTURE_zh.md`：将 `@cap/agent-event-bus` 纳入 36 包 CI 完整性门禁与中英文全景架构文档（总计 **36 个纯 CP 零 FFI 套件 / 31 套 E2E / 135,041 行**），实测 `verify_ecosystem_integrity.py` **6/6 PASS（exit 0）**。
+
+### 新增 (Added — 2026-12-18 Batch 131a — 第 37 包：多租户智能大模型路由与数据驻留合规引擎 `@cap/agent-model-router`)
+- `packages/@cap/agent-model-router/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentModelRouter.cp`（已注册至 `packages/registry.json` 并刷新 `cp_lib_ref.md` & `cp_agent_lib_ref.md` [57,458 B / -89.0%]）：新增 100% 纯 CP 零 FFI 多租户智能大模型路由、成本/延迟/能力 Pareto 择优与数据驻留合规降级引擎 `@cap/agent-model-router`（2,487 行生产源码 + 792 行单元测试：4 大策略 `CheapestQualified`/`LowestLatency`/`QualityFirst`/`BalancedPareto`、能力位掩码与上下文窗口过滤、`EU`/`Local` 严格数据驻留零越界、EMA 延迟与 `CircuitOpen` 自动级联降级链、RFC 8878 Zstd `"MRT1"` 归档实测 **6.06× / 节省 83.52%** [`6,465 B -> 1,066 B`]、`DebugAllocator` **0 bytes leaked** **5/5 PASS**）。
