@@ -17,3 +17,6 @@
 - **Standard Library `cap:net` UDS/EPOLLEXCLUSIVE & Reference Sync — Resolved `task-capdux-20261220-cp-stdlib-uring-arena`**:
   - Added `EPOLL_EXCLUSIVE`, `UdsListener`, `createUdsListener` (auto-unlink stale `.sock`), and `connectUdsClient` to `lib/net/uring.cp` & `lib/net/index.cp` (`ad17574b0`); expanded `cap/test/testNetIoUring.cp` to **4/4 PASS (0B leaked)**.
   - Synced `cp_lib_ref.md` (`cap:net` row), `doc/lib/net.md`, and regenerated `cp_agent_lib_ref.md`.
+- **Standard Library `cap:security` 9-Gate Audit Hardening (`lib/security/audit.cp`) — Resolved `task-capdux-20261220-security-rule9-ts2cp`**:
+  - Enhanced Gate 3 & Gate 9 (`audRunGate3SecretScan` / `audRunGate9ShadowCompliance`) with zero-plaintext cloud secret linkage (`sk-ant-`, `sk-proj-`, `AIzaSy`, `cf_api_token`/`cfut_`, Telegram Bot Token, `ghp_`/`xoxb-`/`xoxp-`), undeclared public non-RFC1918 IPv4 & unwhitelisted webhook/tunnel egress checks (respecting `@egress-allow:`), and `extends Dux` / `extends WebDux` / `extends WebActor` structural recognition (`onMessage`/`onRequest`/`onFetch`).
+  - Expanded `cap/test/testSecurityAudit.cp` to **7/7 PASS** and synced `doc/lib/security.md`.

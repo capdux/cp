@@ -138,3 +138,11 @@ pub fn demoSecuritySuite(): !void {
 - `calcShannonEntropy(s: []const u8): f64`
 - `scanSource(alloc, policy_flags, repo_name, file_path, source_code): ([]u8)!` — 结构化入口，返回 JSON 审计报告
 - `handleAuditScan(alloc, payload): ([]u8)!` — 兼容 `\x1f` 分隔载荷与裸源码的底层入口
+
+
+## Gate 3 / Gate 9 TS→CP 与 Dux/WebDux 沙箱合规增强（2026-12-20）
+
+- **Gate 3 + Gate 9 联动零明文云端密钥扫描**：新增拦截 `sk-ant-`（Anthropic）、`sk-proj-`（OpenAI Project）、`AIzaSy`（Google API）、`cf_api_token` / `cfut_`（Cloudflare）、Telegram Bot Token（`<8..12位数字>:<24+字符>`）与 `ghp_`/`xoxb-`/`xoxp-`（Gate 9 报告 `plaintext_cloud_secret`）；
+- **Gate 9 越权未声明外联出口校验**：拦截字符串字面量中硬编码的公网非 RFC1918 IPv4 地址（放行 `10.x`/`127.x`/`172.16-31.x`/`192.168.x`/`169.254.x`/`100.64-127.x`）及未白名单外联 webhook/tunnel 域名（`hooks.slack.com`、`discord.com/api/webhooks`、`trycloudflare.com`、`ngrok.io`/`ngrok-free.app`、`webhook.site` 等，报告 `undeclared_public_egress`；显式声明 `@egress-allow:` 或 `egress_allowlist` 时放行）；
+- **Gate 9 智能体结构识别**：将 `extends Dux` / `extends WebDux` 与 `extends Actor` / `extends WebActor` 及 `onMessage`/`onRequest`/`onFetch`/`fn` 同等纳入合法结构，消除纯 `Dux`/`WebDux` 模块误报 `missing_actor_or_fn_structure`。
+- **回归验证**：`cap/test/testSecurityAudit.cp` **7 / 7 PASS**。

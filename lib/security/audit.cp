@@ -620,6 +620,155 @@ fn audScanHighEntropyLiterals(src: []const u8): f64 {
 }
 
 /// Gate 3: Secret & Credential Scanner (Gitleaks/TruffleHog patterns + Shannon entropy)
+fn audHasTelegramBotToken(src: []const u8): bool {
+    let i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        if (src[i] == ':') {
+            // Count preceding decimal digits (8..12 digits for Telegram Bot ID)
+            let d_start: usize = i;
+            while (d_start > 0 && src[d_start - 1] >= '0' && src[d_start - 1] <= '9') {
+                d_start -= 1;
+            }
+            const digit_count = i - d_start;
+            if (digit_count >= 8 && digit_count <= 12) {
+                // Boundary check before digits: must not be a digit, and if alpha only allow "bot" prefix
+                let valid_prefix = true;
+                if (d_start > 0) {
+                    const prev = src[d_start - 1];
+                    if ((prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') || prev == '_') {
+                        valid_prefix = d_start >= 3 &&
+                            (src[d_start - 3] == 'b' || src[d_start - 3] == 'B') &&
+                            (src[d_start - 2] == 'o' || src[d_start - 2] == 'O') &&
+                            (src[d_start - 1] == 't' || src[d_start - 1] == 'T');
+                    }
+                }
+                if (valid_prefix) {
+                    let t_end: usize = i + 1;
+                    while (t_end < src.len) : (t_end += 1) {
+                        const c = src[t_end];
+                        const ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                            (c >= '0' && c <= '9') || c == '_' || c == '-';
+                        if (!ok) break;
+                    }
+                    if (t_end - (i + 1) >= 24) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+fn audHasCloudflareToken(src: []const u8): bool {
+    return audContains(src, "cfut_") || audContainsIgnoreCase(src, "cf_api_token");
+}
+
+fn audHasPlaintextCloudSecret(src: []const u8): bool {
+    return audContains(src, "sk-ant-") ||
+        audContains(src, "sk-proj-") ||
+        audContains(src, "AIzaSy") ||
+        audContains(src, "ghp_") ||
+        audContains(src, "gho_") ||
+        audContains(src, "github_pat_") ||
+        audContains(src, "xoxb-") ||
+        audContains(src, "xoxp-") ||
+        audContains(src, "xoxa-") ||
+        audHasCloudflareToken(src) ||
+        audHasTelegramBotToken(src) ||
+        audHasOpenAiKey(src);
+}
+
+fn audParseIpv4Octet(s: []const u8, start: usize, end: *usize): u16? {
+    let i: usize = start;
+    if (i >= s.len || s[i] < '0' || s[i] > '9') return null;
+    let val: u16 = 0;
+    let digits: usize = 0;
+    while (i < s.len && s[i] >= '0' && s[i] <= '9') : (i += 1) {
+        digits += 1;
+        if (digits > 3) return null;
+        val = val * 10 + ((s[i] - '0') as u16);
+    }
+    if (val > 255) return null;
+    end.* = i;
+    return val;
+}
+
+fn audIsPrivateOrReservedIpv4(a: u16, b: u16): bool {
+    if (a == 0 || a == 10 || a == 127 || a >= 224) return true;
+    if (a == 169 && b == 254) return true;
+    if (a == 172 && b >= 16 && b <= 31) return true;
+    if (a == 192 && b == 168) return true;
+    if (a == 100 && b >= 64 && b <= 127) return true;
+    return false;
+}
+
+/// Scans string literals for hardcoded public (non-RFC1918) IPv4 addresses (e.g. "http://8.8.8.8/..." or "1.2.3.4:443").
+fn audHasHardcodedPublicIpv4InStrings(src: []const u8): bool {
+    let i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        if (src[i] == '"') {
+            let j: usize = i + 1;
+            while (j < src.len && src[j] != '"' && src[j] != '\n') : (j += 1) {
+                if (src[j] == '\\' && j + 1 < src.len) {
+                    j += 1;
+                    continue;
+                }
+                if (src[j] >= '1' && src[j] <= '9') {
+                    // Must not be preceded by alphanumeric, '.', or 'v'/'V' (avoids version strings like v1.2.3.4)
+                    if (j > i + 1) {
+                        const prev = src[j - 1];
+                        if ((prev >= '0' && prev <= '9') || (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') || prev == '.') {
+                            continue;
+                        }
+                    }
+                    let p: usize = j;
+                    const o1 = audParseIpv4Octet(src, p, &p) orelse continue;
+                    if (p >= src.len || src[p] != '.') continue;
+                    p += 1;
+                    const o2 = audParseIpv4Octet(src, p, &p) orelse continue;
+                    if (p >= src.len || src[p] != '.') continue;
+                    p += 1;
+                    * = audParseIpv4Octet(src, p, &p) orelse continue;
+                    if (p >= src.len || src[p] != '.') continue;
+                    p += 1;
+                    * = audParseIpv4Octet(src, p, &p) orelse continue;
+                    // Trailing boundary must not be digit, '.', or letter
+                    if (p < src.len) {
+                        const nxt = src[p];
+                        if ((nxt >= '0' && nxt <= '9') || (nxt >= 'a' && nxt <= 'z') || (nxt >= 'A' && nxt <= 'Z') || nxt == '.') {
+                            continue;
+                        }
+                    }
+                    if (!audIsPrivateOrReservedIpv4(o1, o2)) {
+                        return true;
+                    }
+                }
+            }
+            i = j;
+        }
+    }
+    return false;
+}
+
+fn audHasUnwhitelistedEgressTunnel(src: []const u8): bool {
+    if (audContainsIgnoreCase(src, "@egress-allow:") || audContainsIgnoreCase(src, "egress_allowlist")) {
+        return false;
+    }
+    if (audHasHardcodedPublicIpv4InStrings(src)) return true;
+    return audContainsIgnoreCase(src, "hooks.slack.com") ||
+        audContainsIgnoreCase(src, "discord.com/api/webhooks") ||
+        audContainsIgnoreCase(src, "discordapp.com/api/webhooks") ||
+        audContainsIgnoreCase(src, "webhook.site") ||
+        audContainsIgnoreCase(src, "ngrok.io") ||
+        audContainsIgnoreCase(src, "ngrok-free.app") ||
+        audContainsIgnoreCase(src, "trycloudflare.com") ||
+        audContainsIgnoreCase(src, "localtunnel.me") ||
+        audContainsIgnoreCase(src, "serveo.net") ||
+        audContainsIgnoreCase(src, "pipedream.net") ||
+        audContainsIgnoreCase(src, "oastify.com");
+}
+
 fn audRunGate3SecretScan(alloc: std.mem.Allocator, src: []const u8): AuditGate! {
     let hits: std.ArrayListUnmanaged(u8) = .empty;
     errdefer hits.deinit(alloc);
@@ -634,14 +783,34 @@ fn audRunGate3SecretScan(alloc: std.mem.Allocator, src: []const u8): AuditGate! 
         hits.appendSlice(alloc, "github_token")?;
         hcount += 1;
     }
-    if (audHasOpenAiKey(src)) {
+    if (audContains(src, "sk-ant-")) {
+        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
+        hits.appendSlice(alloc, "anthropic_api_key")?;
+        hcount += 1;
+    }
+    if (audContains(src, "sk-proj-") || audHasOpenAiKey(src)) {
         if (hcount > 0) hits.appendSlice(alloc, ", ")?;
         hits.appendSlice(alloc, "api_sk_key")?;
+        hcount += 1;
+    }
+    if (audContains(src, "AIzaSy")) {
+        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
+        hits.appendSlice(alloc, "google_api_key")?;
         hcount += 1;
     }
     if (audContains(src, "xoxb-") || audContains(src, "xoxp-") || audContains(src, "xoxa-")) {
         if (hcount > 0) hits.appendSlice(alloc, ", ")?;
         hits.appendSlice(alloc, "slack_token")?;
+        hcount += 1;
+    }
+    if (audHasCloudflareToken(src)) {
+        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
+        hits.appendSlice(alloc, "cloudflare_api_token")?;
+        hcount += 1;
+    }
+    if (audHasTelegramBotToken(src)) {
+        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
+        hits.appendSlice(alloc, "telegram_bot_token")?;
         hcount += 1;
     }
     if (audHasPemPrivateKey(src)) {
@@ -1061,15 +1230,38 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
         icount += 1;
     }
 
-    // 3. Actor / module structural integrity check
-    const has_actor = audHasWord(code_sanitized, "class") && audContains(code_sanitized, "extends Actor");
+    // 2b. Zero-plaintext cloud secret linkage (Rule 9 / Gate 3 synergy for TS->CP & Dux sandboxes)
+    if (audHasPlaintextCloudSecret(src)) {
+        if (icount > 0) issues.appendSlice(alloc, ", ")?;
+        issues.appendSlice(alloc, "plaintext_cloud_secret")?;
+        icount += 1;
+    }
+
+    // 2c. Undeclared public IPv4 or unwhitelisted webhook/tunnel egress check
+    if (audHasUnwhitelistedEgressTunnel(src)) {
+        if (icount > 0) issues.appendSlice(alloc, ", ")?;
+        issues.appendSlice(alloc, "undeclared_public_egress")?;
+        icount += 1;
+    }
+
+    // 3. Actor / Dux / WebDux / module structural integrity check
+    const has_actor = audHasWord(code_sanitized, "class") &&
+        (audContains(code_sanitized, "extends Actor") ||
+         audContains(code_sanitized, "extends WebActor") ||
+         audContains(code_sanitized, "extends Dux") ||
+         audContains(code_sanitized, "extends WebDux"));
     const has_fn = audHasWord(code_sanitized, "fn");
     const has_struct = audHasWord(code_sanitized, "struct");
     if (!has_actor && !has_fn && !has_struct) {
         if (icount > 0) issues.appendSlice(alloc, ", ")?;
         issues.appendSlice(alloc, "missing_actor_or_fn_structure")?;
         icount += 1;
-    } else if (has_actor && !audHasWord(code_sanitized, "onMessage") && !audHasWord(code_sanitized, "fn")) {
+    } else if (has_actor &&
+        !audHasWord(code_sanitized, "onMessage") &&
+        !audHasWord(code_sanitized, "onRequest") &&
+        !audHasWord(code_sanitized, "onFetch") &&
+        !audHasWord(code_sanitized, "fn"))
+    {
         if (icount > 0) issues.appendSlice(alloc, ", ")?;
         issues.appendSlice(alloc, "incomplete_actor_handler")?;
         icount += 1;
@@ -1081,7 +1273,7 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
         return AuditGate{ id: 9, name: "shadow_compliance", passed: false, detail: msg };
     }
     issues.deinit(alloc);
-    const msg = alloc.dupe(u8, "Balanced braces, zero SSRF metadata endpoints, valid Actor/module structure")?;
+    const msg = alloc.dupe(u8, "Balanced braces, zero SSRF/plaintext secrets/undeclared egress, valid Actor/Dux/module structure")?;
     return AuditGate{ id: 9, name: "shadow_compliance", passed: true, detail: msg };
 }
 
