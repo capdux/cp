@@ -1,0 +1,19 @@
+{
+  "name": "acme",
+  "ver": "0.1.0",
+  "license": "MIT",
+  "description": "Pure-CP zero-FFI RFC 8555 ACME v2 automated HTTPS/TLS certificate issuance and renewal library (ES256 JWS, RFC 7638 JWK thumbprint, PKCS#10 SAN CSR, HTTP-01/DNS-01 challenge store, hot-swap renewal scheduler)",
+  "main": "src/index.cp",
+  "keywords": [
+    "acme",
+    "rfc8555",
+    "letsencrypt",
+    "tls",
+    "https",
+    "x509",
+    "csr",
+    "jws",
+    "certificate",
+    "auto-renew"
+  ]
+}

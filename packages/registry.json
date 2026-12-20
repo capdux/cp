@@ -35190,6 +35190,38 @@
         "@cap/agent-egress-relay"
       ],
       "summary": "Pure-CP multi-tenant BYO-Edge LLM Egress Relay & Anti-Ban Control Plane with ChaCha20-Poly1305 AEAD binary tunnel framing, strict tenant isolation, EWMA latency scoring, 3-strike circuit breaker, automatic failover, and Zstd-compressed audit logs"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "instant-acme",
+      "source_repo": "https://github.com/djc/instant-acme",
+      "license": "MIT",
+      "cp_target": "acme",
+      "kind": "package",
+      "aliases": [
+        "@cap/acme",
+        "acme-v2",
+        "letsencrypt",
+        "rfc8555"
+      ],
+      "absorbed_at": "2026-12-20",
+      "description": "Pure-CP zero-FFI RFC 8555 ACME v2 automated HTTPS/TLS certificate issuance and renewal library (ES256 JWS, RFC 7638 JWK thumbprint, PKCS#10 SAN CSR, HTTP-01/DNS-01 challenge store, hot-swap renewal scheduler)"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "acme-client",
+      "source_repo": "https://github.com/publishlab/node-acme-client",
+      "license": "MIT",
+      "cp_target": "acme",
+      "kind": "package",
+      "aliases": [
+        "@cap/acme",
+        "acme-v2",
+        "letsencrypt",
+        "rfc8555"
+      ],
+      "absorbed_at": "2026-12-20",
+      "description": "Pure-CP zero-FFI RFC 8555 ACME v2 automated HTTPS/TLS certificate issuance and renewal library"
     }
   ],
   "cap:task": {
