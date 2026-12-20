@@ -1,18 +1,18 @@
-// Origin: Pure-CP Zero-Node Browser-ESM Vendor Manager & .cap/web_modules Cache (cap:pkg)
+// Origin: Pure-CP Zero-Node Browser-ESM Vendor Manager & Unified cap_modules/ Cache (cap:pkg)
 // ============================================================================
 // lib/pkg/webModules.cp — Zero-Node Browser-ESM Vendor Fetcher & ImportMap Manager
 // Keeps browser JS as native browser ESM JS with zero Node.js/npm runtime required:
 //   - Deterministic CDN URL construction (`esm.sh` with `?bundle&target=es2022`)
-//   - Traversal-safe local cache layout under `<root>/.cap/web_modules/`
+//   - Unified traversal-safe layout under `<root>/cap_modules/<name>/` with `cap.json` (`"type": "web"`)
 //   - Pluggable fetcher callback (`syncWithFetcher`) with SHA-256 content caching
-//   - Standard `<script type="importmap">` JSON emission (`emitImportMapJson`)
+//   - Standard `<script type="importmap">` JSON emission (`emitImportMapJson`) pointing to `cap_modules/`
 // ============================================================================
 
 const std = @import("std");
 import { mkdirAll, readFile, writeFile } from "cap:sys";
 
-/// Default relative directory under a project root storing vendored browser ESM modules.
-pub const WEB_MODULES_DIR: []const u8 = ".cap/web_modules";
+/// Unified relative directory under a project root storing all packages (CP libs, `type:"page"`, and `type:"web"` browser ESM).
+pub const WEB_MODULES_DIR: []const u8 = "cap_modules";
 
 /// Error set for browser-ESM vendor management.
 pub err WebModuleError {
@@ -173,8 +173,9 @@ pub fn buildEsmCdnUrl(alloc: std.mem.Allocator, spec: WebEsmSpec): ([]u8) ! WebM
     return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
 }
 
-/// Builds a safe sanitized local cache path under `<root>/.cap/web_modules/<name>@<ver>[/<subpath>].mjs`,
-/// rejecting `..` path traversal, backslashes, null bytes, and absolute subpaths.
+/// Builds a safe sanitized local module path under `<root>/cap_modules/<name>/index.mjs`
+/// (or `<root>/cap_modules/<name>/<subpath>.mjs` for subpaths), rejecting `..` path traversal,
+/// backslashes, null bytes, and absolute subpaths.
 pub fn localWebModulePath(
     alloc: std.mem.Allocator,
     root_dir: []const u8,
@@ -196,17 +197,58 @@ pub fn localWebModulePath(
     out.appendSlice(alloc, WEB_MODULES_DIR) catch return WebModuleError.OutOfMemory;
     out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
     out.appendSlice(alloc, spec.name) catch return WebModuleError.OutOfMemory;
-    out.append(alloc, '@') catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, spec.version) catch return WebModuleError.OutOfMemory;
 
     const clean_sub = trimTrailingSlashes(trimLeadingSlashes(spec.subpath));
     if (clean_sub.len > 0) {
         out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
         out.appendSlice(alloc, clean_sub) catch return WebModuleError.OutOfMemory;
+        out.appendSlice(alloc, ".mjs") catch return WebModuleError.OutOfMemory;
+    } else {
+        out.appendSlice(alloc, "/index.mjs") catch return WebModuleError.OutOfMemory;
     }
 
-    out.appendSlice(alloc, ".mjs") catch return WebModuleError.OutOfMemory;
     return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+}
+
+/// Builds the `<root>/cap_modules/<name>/cap.json` path for a browser-ESM (`"type": "web"`) package.
+pub fn localWebModuleManifestPath(
+    alloc: std.mem.Allocator,
+    root_dir: []const u8,
+    spec: WebEsmSpec,
+): ([]u8) ! WebModuleError {
+    validateSpec(spec)?;
+    if (hasTraversalOrUnsafeChars(root_dir)) {
+        return WebModuleError.PathTraversal;
+    }
+
+    let out = std.ArrayList(u8).empty;
+    errdefer out.deinit(alloc);
+
+    const clean_root = trimTrailingSlashes(root_dir);
+    if (clean_root.len > 0) {
+        out.appendSlice(alloc, clean_root) catch return WebModuleError.OutOfMemory;
+        out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
+    }
+    out.appendSlice(alloc, WEB_MODULES_DIR) catch return WebModuleError.OutOfMemory;
+    out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
+    out.appendSlice(alloc, spec.name) catch return WebModuleError.OutOfMemory;
+    out.appendSlice(alloc, "/cap.json") catch return WebModuleError.OutOfMemory;
+    return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+}
+
+fn writeWebPackageCapJson(alloc: std.mem.Allocator, root_dir: []const u8, spec: WebEsmSpec): void ! WebModuleError {
+    const manifest_path = localWebModuleManifestPath(alloc, root_dir, spec)?;
+    defer alloc.free(manifest_path);
+
+    let out = std.ArrayList(u8).empty;
+    defer out.deinit(alloc);
+    out.appendSlice(alloc, "{\"name\":") catch return WebModuleError.OutOfMemory;
+    appendJsonEscaped(alloc, &out, spec.name)?;
+    out.appendSlice(alloc, ",\"ver\":") catch return WebModuleError.OutOfMemory;
+    appendJsonEscaped(alloc, &out, spec.version)?;
+    out.appendSlice(alloc, ",\"type\":\"web\",\"main\":\"index.mjs\"}\n") catch return WebModuleError.OutOfMemory;
+
+    writeFileContents(manifest_path, out.items)?;
 }
 
 fn buildSpecSpecifier(alloc: std.mem.Allocator, spec: WebEsmSpec): ([]u8) ! WebModuleError {
@@ -223,7 +265,7 @@ fn buildSpecSpecifier(alloc: std.mem.Allocator, spec: WebEsmSpec): ([]u8) ! WebM
 }
 
 fn extractRelativeWebModuleSubpath(local_path: []const u8): []const u8 {
-    const marker = ".cap/web_modules/";
+    const marker = "cap_modules/";
     if (idx := std.mem.indexOf(u8, local_path, marker)) {
         return local_path[(idx + marker.len)..];
     }
@@ -402,6 +444,7 @@ pub struct WebModuleManifest {
             defer alloc.free(body);
 
             writeFileContents(local_path, body)?;
+            writeWebPackageCapJson(alloc, root_dir, spec)?;
             const body_hash = computeSha256HexAlloc(alloc, body)?;
             defer alloc.free(body_hash);
 

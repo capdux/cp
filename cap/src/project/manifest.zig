@@ -526,12 +526,14 @@ pub const ProjectType = enum {
     lib,
     cap,
     page,
+    web,
 
     pub fn fromString(s: []const u8) ?ProjectType {
         if (std.mem.eql(u8, s, "exe") or std.mem.eql(u8, s, "executable")) return .exe;
         if (std.mem.eql(u8, s, "lib") or std.mem.eql(u8, s, "library")) return .lib;
         if (std.mem.eql(u8, s, "cap") or std.mem.eql(u8, s, "capdux")) return .cap;
         if (std.mem.eql(u8, s, "page") or std.mem.eql(u8, s, "cappage")) return .page;
+        if (std.mem.eql(u8, s, "web") or std.mem.eql(u8, s, "browser") or std.mem.eql(u8, s, "esm")) return .web;
         return null;
     }
 
@@ -541,6 +543,7 @@ pub const ProjectType = enum {
             .lib => "lib",
             .cap => "cap",
             .page => "page",
+            .web => "web",
         };
     }
 
@@ -550,6 +553,10 @@ pub const ProjectType = enum {
 
     pub fn isPage(self: ProjectType) bool {
         return self == .page;
+    }
+
+    pub fn isWeb(self: ProjectType) bool {
+        return self == .web;
     }
 };
 

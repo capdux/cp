@@ -208,7 +208,7 @@ fn testWebModuleManifest(): !void {
     defer if (dbg.deinit() != .ok) { @panic("memory leak detected"); }
     const alloc = dbg.allocator();
 
-    expect_eq(std.mem.eql(u8, ".cap/web_modules", WEB_MODULES_DIR), true);
+    expect_eq(std.mem.eql(u8, "cap_modules", WEB_MODULES_DIR), true);
 
     const spec_core = WebEsmSpec{
         name: "solid-js",
@@ -235,34 +235,34 @@ fn testWebModuleManifest(): !void {
     const bad_sub = WebEsmSpec{ name: "solid-js", version: "2.0.5", subpath: "../../escape" };
     expect_eq(isWebModErr(localWebModulePath(alloc, "/tmp/proj", bad_sub), WebModuleError.PathTraversal, alloc), true);
 
-    // Clean local path formatting
+    // Clean unified cap_modules/ local path formatting
     const local_core = localWebModulePath(alloc, "/tmp/proj", spec_core)?;
     defer alloc.free(local_core);
-    expect_eq(std.mem.eql(u8, "/tmp/proj/.cap/web_modules/solid-js@2.0.5.mjs", local_core), true);
+    expect_eq(std.mem.eql(u8, "/tmp/proj/cap_modules/solid-js/index.mjs", local_core), true);
 
     const local_web = localWebModulePath(alloc, "/tmp/proj", spec_web)?;
     defer alloc.free(local_web);
-    expect_eq(std.mem.eql(u8, "/tmp/proj/.cap/web_modules/solid-js@2.0.5/web.mjs", local_web), true);
+    expect_eq(std.mem.eql(u8, "/tmp/proj/cap_modules/solid-js/web.mjs", local_web), true);
 
-    // Offline deterministic sync + SHA-256 disk caching + importmap emission
+    // Offline deterministic sync into unified cap_modules/ + cap.json ("type":"web") + SHA-256 disk caching
     const tmp_root = "/tmp/cp_zero_node_web_modules_test";
-    const tmp_core = "/tmp/cp_zero_node_web_modules_test/.cap/web_modules/solid-js@2.0.5.mjs";
-    const tmp_web = "/tmp/cp_zero_node_web_modules_test/.cap/web_modules/solid-js@2.0.5/web.mjs";
-    const tmp_web_dir = "/tmp/cp_zero_node_web_modules_test/.cap/web_modules/solid-js@2.0.5";
-    const tmp_wm_dir = "/tmp/cp_zero_node_web_modules_test/.cap/web_modules";
-    const tmp_cap_dir = "/tmp/cp_zero_node_web_modules_test/.cap";
+    const tmp_core = "/tmp/cp_zero_node_web_modules_test/cap_modules/solid-js/index.mjs";
+    const tmp_web = "/tmp/cp_zero_node_web_modules_test/cap_modules/solid-js/web.mjs";
+    const tmp_cap_json = "/tmp/cp_zero_node_web_modules_test/cap_modules/solid-js/cap.json";
+    const tmp_pkg_dir = "/tmp/cp_zero_node_web_modules_test/cap_modules/solid-js";
+    const tmp_cm_dir = "/tmp/cp_zero_node_web_modules_test/cap_modules";
     if (exists(tmp_core)) { remove(tmp_core); }
     if (exists(tmp_web)) { remove(tmp_web); }
-    if (exists(tmp_web_dir)) { rmdir(tmp_web_dir); }
-    if (exists(tmp_wm_dir)) { rmdir(tmp_wm_dir); }
-    if (exists(tmp_cap_dir)) { rmdir(tmp_cap_dir); }
+    if (exists(tmp_cap_json)) { remove(tmp_cap_json); }
+    if (exists(tmp_pkg_dir)) { rmdir(tmp_pkg_dir); }
+    if (exists(tmp_cm_dir)) { rmdir(tmp_cm_dir); }
     if (exists(tmp_root)) { rmdir(tmp_root); }
     defer {
         if (exists(tmp_core)) { remove(tmp_core); }
         if (exists(tmp_web)) { remove(tmp_web); }
-        if (exists(tmp_web_dir)) { rmdir(tmp_web_dir); }
-        if (exists(tmp_wm_dir)) { rmdir(tmp_wm_dir); }
-        if (exists(tmp_cap_dir)) { rmdir(tmp_cap_dir); }
+        if (exists(tmp_cap_json)) { remove(tmp_cap_json); }
+        if (exists(tmp_pkg_dir)) { rmdir(tmp_pkg_dir); }
+        if (exists(tmp_cm_dir)) { rmdir(tmp_cm_dir); }
         if (exists(tmp_root)) { rmdir(tmp_root); }
     }
 
@@ -271,10 +271,11 @@ fn testWebModuleManifest(): !void {
     let manifest = WebModuleManifest.init();
     defer manifest.deinit(alloc);
 
-    // Cold sync: fetches both modules
+    // Cold sync: fetches both modules and emits cap_modules/solid-js/cap.json with "type":"web"
     const fetched_cold = manifest.syncWithFetcher(alloc, tmp_root, &specs, mockEsmFetcher, 42)?;
     expect_eq(fetched_cold, 2 as usize);
     expect_eq(manifest.count(), 2 as usize);
+    expect_eq(exists(tmp_cap_json), true);
 
     // Warm sync: reuses cached files on disk via SHA-256 without invoking fetcher (even with failing ctx=0)
     const fetched_warm = manifest.syncWithFetcher(alloc, tmp_root, &specs, mockEsmFetcher, 0)?;
@@ -287,12 +288,12 @@ fn testWebModuleManifest(): !void {
         expect_eq(false, true);
     }
 
-    const import_map = manifest.emitImportMapJson(alloc, "/_web_modules")?;
+    const import_map = manifest.emitImportMapJson(alloc, "/cap_modules")?;
     defer alloc.free(import_map);
     expect_eq(
         std.mem.eql(
             u8,
-            "{\"imports\":{\"solid-js\":\"/_web_modules/solid-js@2.0.5.mjs\",\"solid-js/web\":\"/_web_modules/solid-js@2.0.5/web.mjs\"}}",
+            "{\"imports\":{\"solid-js\":\"/cap_modules/solid-js/index.mjs\",\"solid-js/web\":\"/cap_modules/solid-js/web.mjs\"}}",
             import_map,
         ),
         true,

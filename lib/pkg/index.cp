@@ -1337,4 +1337,5 @@ export {
     WebModuleManifest,
     buildEsmCdnUrl,
     localWebModulePath,
+    localWebModuleManifestPath,
 } from "./webModules.cp";
