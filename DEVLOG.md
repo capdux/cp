@@ -10,3 +10,4 @@
 ## 2026-12-20 — `cap:net` Shared Linux 6.x `io_uring` / `epoll` / `SO_REUSEPORT` Engine (`task-captun-20261220-shared-iouring`)
 - Absorbed and generalized `/data/dev/capgate/src/uring.cp` into built-in stdlib `lib/net/uring.cp` (exported from `cap:net`) so `CapGate`, `CapTun`, `Capdux`, and `CapGit` all share one zero-GC high-speed async I/O foundation: `probeIoUringAvailable`, `UringWorker` (`IOSQE_IO_LINK`), `EpollWorker`, `createReusePortTcpListener`, and `FixedSlotArena`.
 - Verified `cpc brief lib/net/uring.cp` (0 violations) and `cap/test/testNetIoUring.cp` **3/3 PASS (0 bytes leaked)**, including dual-worker `SO_REUSEPORT` loopback bind + `EpollWorker` wake-up and live `io_uring` timeout batch.
+- Completed `task-capdux-20261220-cp-stdlib-uring-arena` by extending `lib/net/uring.cp` with `EPOLL_EXCLUSIVE`, `createUdsListener`/`UdsListener`, and `connectUdsClient` (4/4 PASS, 0B leaked), and synced `cp_lib_ref.md` + `cp_agent_lib_ref.md` + `doc/lib/net.md`.

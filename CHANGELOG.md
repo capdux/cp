@@ -14,3 +14,6 @@
   - Added zero-leak end-to-end test `cap/test/testNetIoUring.cp` (3/3 PASS) and updated `doc/lib/net.md`.
 - **Standalone Project Handoffs (`/data/dev/capgit/` & `/data/dev/capgate/`)**:
   - Completed `GEMINI.md`, bilingual docs, hot/cold four-line logs, and hardened `.gitignore` for independent `capgit_agy` (`89ab28f`) and `capgate_agy` (`6373c8c`).
+- **Standard Library `cap:net` UDS/EPOLLEXCLUSIVE & Reference Sync — Resolved `task-capdux-20261220-cp-stdlib-uring-arena`**:
+  - Added `EPOLL_EXCLUSIVE`, `UdsListener`, `createUdsListener` (auto-unlink stale `.sock`), and `connectUdsClient` to `lib/net/uring.cp` & `lib/net/index.cp` (`ad17574b0`); expanded `cap/test/testNetIoUring.cp` to **4/4 PASS (0B leaked)**.
+  - Synced `cp_lib_ref.md` (`cap:net` row), `doc/lib/net.md`, and regenerated `cp_agent_lib_ref.md`.
