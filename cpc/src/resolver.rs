@@ -684,6 +684,21 @@ fn external_package_candidates(source: &str) -> Vec<String> {
                     format!("{}/{}{}", scope, pkg.replace('-', "_"), tail),
                 );
             }
+            // Also normalize nested scoped leaf segments (`@scope/dir/name`, e.g. `@capclaw/settings/agents`)
+            if !tail.is_empty() {
+                if tail.contains('_') {
+                    push_unique(
+                        &mut out,
+                        format!("{}/{}{}", scope, pkg, tail.replace('_', "-")),
+                    );
+                }
+                if tail.contains('-') {
+                    push_unique(
+                        &mut out,
+                        format!("{}/{}{}", scope, pkg, tail.replace('-', "_")),
+                    );
+                }
+            }
         }
     } else {
         let (pkg, tail) = match source.find('/') {

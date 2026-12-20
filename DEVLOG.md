@@ -14,3 +14,9 @@
 - Resolved `task-capdux-20261220-security-rule9-ts2cp`: hardened `lib/security/audit.cp` Gate 3 + Gate 9 for TS->CP and `Dux`/`WebDux` sandbox compliance (`plaintext_cloud_secret`, `undeclared_public_egress`, `extends Dux`/`WebDux`/`WebActor` structural recognition); `cap/test/testSecurityAudit.cp` 7/7 PASS, `cpc brief` 0 violations.
 - Resolved `task-capclaw-20261220-security-10gate-rule9`: upgraded `lib/security/audit.cp` to 10-Gate with Gate 10 (`agent_rule9_ts2cp`) for TS->CP extension provenance, Rule 9 BYOK/User-Edge egress, multi-tenant isolation & prompt boundary; `cap/test/testSecurityAudit.cp` 9/9 PASS (984ms).
 - Resolved `task-capdux-20261220-cap-web-app-init-inplace`: added `RadixRouter.initInPlace(*_)` and `App.initInPlace(*_)` with pure in-place field loops (verified 0 struct-literal templates in generated Zig); `cap/test/testWebAppInitInPlace.cp` 2/2 PASS (956ms, 0B leaked).
+
+## 2026-12-21 — Zero-Node UI Build Stack & `"type": "page"` Nested Scopes (`task-capclaw-20261221-zero-node-ui-build-and-page-pkg`)
+- Executed 3-track zero-contention delivery for the 4-way `cp_agy` + `cappage_agy` + `capdux_agy` + `capclaw_agy` OpenClaw UI build architecture:
+  1. Main agent added `"type": "page"` (`ProjectType.page`) and hierarchical `@scope/dir/name` package support across `cap/src/project/{manifest,registry,installer}.zig`, `cap/src/main.zig`, and `cpc/src/resolver.rs` (synced to `cpc_dev/src/resolver.rs`).
+  2. Track A built `@cap/html5ever` (1.1 MB stripped Rust `cdylib`, 4/4 PASS) and `@cap/rolldown/src/plugins.cp` (plugin hooks, `?raw/?url/?inline`, alias, `manualChunks`, CSS extract, 5/5 PASS).
+  3. Track B implemented pure-CP Brotli `q=10..11` (`lib/pack/brotli.cp`, 40.9x lossless), Gzip `level=12` (`lib/zlib/codec.cp`, 26.8x lossless), and zero-Node browser-ESM vendor manager (`lib/pkg/webModules.cp`), verified 3/3 PASS (0B leaked).

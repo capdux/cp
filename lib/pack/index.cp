@@ -36,6 +36,7 @@ export * from "./checksum.cp";
 export * from "./gzip.cp";
 export * from "./zstd.cp";
 export * from "./brotli.cp";
+export { brotliCompressWithQuality } from "./brotli.cp";
 export * from "./_archive.cp";
 export * from "./tar.cp";
 export * from "./zip.cp";

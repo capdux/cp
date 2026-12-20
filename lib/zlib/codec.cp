@@ -52,9 +52,329 @@ fn appendU32BE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void 
     out.append(alloc, (v & 0xff) as u8) catch return ZlibError.OutOfMemory;
 }
 
+const ZLIB_ULTRA_WINDOW_SIZE: usize = 32768;
+const ZLIB_ULTRA_CHUNK_SIZE: usize = 65535;
+const ZLIB_ULTRA_HASH_SIZE: usize = 32768;
+const ZLIB_ULTRA_MIN_MATCH: usize = 3;
+const ZLIB_ULTRA_MAX_MATCH: usize = 258;
+
+const ZLIB_LEN_BASE: [29]u16 = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+    35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
+];
+
+const ZLIB_LEN_EXTRA: [29]u5 = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
+
+const ZLIB_DIST_BASE: [30]u16 = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+    257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+];
+
+const ZLIB_DIST_EXTRA: [30]u5 = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
+];
+
+struct ZlibBitWriter {
+    alloc: std.mem.Allocator,
+    out: std.ArrayList(u8),
+    bit_buf: u64,
+    bit_count: u6,
+
+    static fn init(alloc: std.mem.Allocator): ZlibBitWriter {
+        return ZlibBitWriter{
+            alloc: alloc,
+            out: std.ArrayList(u8).empty,
+            bit_buf: 0,
+            bit_count: 0,
+        };
+    }
+
+    fn deinit(*_) {
+        _.out.deinit(_.alloc);
+    }
+
+    fn writeBits(*_, value: u32, count: u5): void ! ZlibError {
+        if (count == 0) {
+            return;
+        }
+        const mask: u64 = ((1 as u64) << (count as u6)) - 1;
+        _.bit_buf |= ((value as u64) & mask) << _.bit_count;
+        _.bit_count += (count as u6);
+        while (_.bit_count >= 8) {
+            _.out.append(_.alloc, (_.bit_buf & 0xff) as u8) catch return ZlibError.OutOfMemory;
+            _.bit_buf >>= 8;
+            _.bit_count -= 8;
+        }
+    }
+
+    fn writeReversedBits(*_, value: u32, count: u5): void ! ZlibError {
+        let rev: u32 = 0;
+        let v = value;
+        let i: u5 = 0;
+        while (i < count) : (i += 1) {
+            rev = (rev << 1) | (v & 1);
+            v >>= 1;
+        }
+        _.writeBits(rev, count)?;
+    }
+
+    fn flushBits(*_): void ! ZlibError {
+        if (_.bit_count > 0) {
+            _.out.append(_.alloc, (_.bit_buf & 0xff) as u8) catch return ZlibError.OutOfMemory;
+            _.bit_buf = 0;
+            _.bit_count = 0;
+        }
+    }
+}
+
+fn zlibWriteFixedLit(bw: *ZlibBitWriter, sym: u16): void ! ZlibError {
+    if (sym <= 143) {
+        bw.writeReversedBits(0x30 + (sym as u32), 8)?;
+    } else if (sym <= 255) {
+        bw.writeReversedBits(0x190 + ((sym - 144) as u32), 9)?;
+    } else if (sym <= 279) {
+        bw.writeReversedBits((sym - 256) as u32, 7)?;
+    } else {
+        bw.writeReversedBits(0xc0 + ((sym - 280) as u32), 8)?;
+    }
+}
+
+fn zlibWriteFixedMatch(bw: *ZlibBitWriter, match_len: usize, dist: usize): void ! ZlibError {
+    let l_idx: usize = 0;
+    while (l_idx < 28) : (l_idx += 1) {
+        const base = ZLIB_LEN_BASE[l_idx] as usize;
+        const max_l = base + ((1 as usize) << ZLIB_LEN_EXTRA[l_idx]) - 1;
+        if (match_len <= max_l) {
+            break;
+        }
+    }
+    zlibWriteFixedLit(bw, (257 + l_idx) as u16)?;
+    const l_extra = ZLIB_LEN_EXTRA[l_idx];
+    if (l_extra > 0) {
+        bw.writeBits((match_len - (ZLIB_LEN_BASE[l_idx] as usize)) as u32, l_extra)?;
+    }
+
+    let d_idx: usize = 0;
+    while (d_idx < 29) : (d_idx += 1) {
+        const base = ZLIB_DIST_BASE[d_idx] as usize;
+        const max_d = base + ((1 as usize) << ZLIB_DIST_EXTRA[d_idx]) - 1;
+        if (dist <= max_d) {
+            break;
+        }
+    }
+    bw.writeReversedBits(d_idx as u32, 5)?;
+    const d_extra = ZLIB_DIST_EXTRA[d_idx];
+    if (d_extra > 0) {
+        bw.writeBits((dist - (ZLIB_DIST_BASE[d_idx] as usize)) as u32, d_extra)?;
+    }
+}
+
+fn zlibHash3(data: []const u8, pos: usize): usize {
+    const v: u32 = (data[pos] as u32) | ((data[pos + 1] as u32) << 8) | ((data[pos + 2] as u32) << 16);
+    return ((v *% 2654435761) >> 17) as usize;
+}
+
+struct ZlibLzMatch {
+    len: usize,
+    dist: usize,
+}
+
+fn zlibFindBestMatch(
+    chunk: []const u8,
+    pos: usize,
+    head: []const i32,
+    prev: []const i32,
+    max_chain: usize,
+): ZlibLzMatch {
+    if (pos + ZLIB_ULTRA_MIN_MATCH > chunk.len) {
+        return ZlibLzMatch{ len: 0, dist: 0 };
+    }
+    const h = zlibHash3(chunk, pos);
+    let cand = head[h];
+    let best_len: usize = 0;
+    let best_dist: usize = 0;
+    let max_l = chunk.len - pos;
+    if (max_l > ZLIB_ULTRA_MAX_MATCH) {
+        max_l = ZLIB_ULTRA_MAX_MATCH;
+    }
+
+    let steps: usize = 0;
+    while (cand >= 0 && steps < max_chain) : (steps += 1) {
+        const cpos = cand as usize;
+        if (cpos >= pos) {
+            break;
+        }
+        const dist = pos - cpos;
+        if (dist > ZLIB_ULTRA_WINDOW_SIZE) {
+            break;
+        }
+        if (chunk[cpos] == chunk[pos] &&
+            chunk[cpos + 1] == chunk[pos + 1] &&
+            chunk[cpos + 2] == chunk[pos + 2])
+        {
+            if (best_len >= ZLIB_ULTRA_MIN_MATCH &&
+                best_len < max_l &&
+                chunk[cpos + best_len] != chunk[pos + best_len])
+            {
+                cand = prev[cpos];
+                continue;
+            }
+            let m_len: usize = 3;
+            while (m_len < max_l && chunk[cpos + m_len] == chunk[pos + m_len]) : (m_len += 1) {}
+            if (m_len > best_len || (m_len == best_len && dist < best_dist)) {
+                best_len = m_len;
+                best_dist = dist;
+                if (best_len == max_l) {
+                    break;
+                }
+            }
+        }
+        cand = prev[cpos];
+    }
+
+    return ZlibLzMatch{ len: best_len, dist: best_dist };
+}
+
+fn compressFixedChunkDeep(
+    alloc: std.mem.Allocator,
+    chunk: []const u8,
+    is_final: bool,
+    head: []i32,
+    prev: []i32,
+    max_chain: usize,
+    lazy_steps: usize,
+): ([]u8) ! ZlibError {
+    let bw = ZlibBitWriter.init(alloc);
+    errdefer bw.deinit();
+
+    bw.writeBits(if (is_final) 1 else 0, 1)?;
+    bw.writeBits(1, 2)?; // BTYPE=01 (Fixed Huffman)
+
+    @memset(head, -1);
+
+    let pos: usize = 0;
+    while (pos < chunk.len) {
+        const best = zlibFindBestMatch(chunk, pos, head, prev, max_chain);
+
+        if (pos + ZLIB_ULTRA_MIN_MATCH <= chunk.len) {
+            const h = zlibHash3(chunk, pos);
+            prev[pos] = head[h];
+            head[h] = pos as i32;
+        }
+
+        // Lazy matching for high-compression static asset levels (level 9..12)
+        if (best.len >= ZLIB_ULTRA_MIN_MATCH && lazy_steps >= 1 && pos + 1 + ZLIB_ULTRA_MIN_MATCH <= chunk.len) {
+            const next1 = zlibFindBestMatch(chunk, pos + 1, head, prev, max_chain);
+            if (next1.len > best.len + 1 || (next1.len == best.len + 1 && next1.dist < best.dist)) {
+                zlibWriteFixedLit(&bw, chunk[pos] as u16)?;
+                pos += 1;
+                continue;
+            }
+            if (lazy_steps >= 2 && pos + 2 + ZLIB_ULTRA_MIN_MATCH <= chunk.len) {
+                const next2 = zlibFindBestMatch(chunk, pos + 2, head, prev, max_chain);
+                if (next2.len >= best.len + 3) {
+                    zlibWriteFixedLit(&bw, chunk[pos] as u16)?;
+                    pos += 1;
+                    continue;
+                }
+            }
+        }
+
+        if (best.len >= ZLIB_ULTRA_MIN_MATCH) {
+            zlibWriteFixedMatch(&bw, best.len, best.dist)?;
+            let skip: usize = 1;
+            while (skip < best.len) : (skip += 1) {
+                const p = pos + skip;
+                if (p + ZLIB_ULTRA_MIN_MATCH <= chunk.len) {
+                    const h2 = zlibHash3(chunk, p);
+                    prev[p] = head[h2];
+                    head[h2] = p as i32;
+                }
+            }
+            pos += best.len;
+        } else {
+            zlibWriteFixedLit(&bw, chunk[pos] as u16)?;
+            pos += 1;
+        }
+    }
+
+    zlibWriteFixedLit(&bw, 256)?; // EOB
+    bw.flushBits()?;
+    return bw.out.toOwnedSlice(alloc) catch return ZlibError.OutOfMemory;
+}
+
+fn compressDeflateDeep(
+    allocator: std.mem.Allocator,
+    input: []const u8,
+    max_chain: usize,
+    lazy_steps: usize,
+): ([]u8) ! ZlibError {
+    if (input.len == 0) {
+        let out = allocator.alloc(u8, 2) catch return ZlibError.OutOfMemory;
+        out[0] = 0x03;
+        out[1] = 0x00;
+        return out;
+    }
+
+    let out = std.ArrayList(u8).empty;
+    errdefer out.deinit(allocator);
+
+    const head = allocator.alloc(i32, ZLIB_ULTRA_HASH_SIZE) catch return ZlibError.OutOfMemory;
+    defer allocator.free(head);
+    const prev_len = if (input.len < ZLIB_ULTRA_CHUNK_SIZE) input.len else ZLIB_ULTRA_CHUNK_SIZE;
+    const prev = allocator.alloc(i32, prev_len) catch return ZlibError.OutOfMemory;
+    defer allocator.free(prev);
+
+    let offset: usize = 0;
+    while (offset < input.len) {
+        let end = offset + ZLIB_ULTRA_CHUNK_SIZE;
+        if (end > input.len) {
+            end = input.len;
+        }
+        const chunk = input[offset..end];
+        const is_final = (end == input.len);
+
+        const fixed_buf = compressFixedChunkDeep(
+            allocator,
+            chunk,
+            is_final,
+            head,
+            prev[0..chunk.len],
+            max_chain,
+            lazy_steps,
+        )?;
+        defer allocator.free(fixed_buf);
+
+        if (fixed_buf.len <= 5 + chunk.len) {
+            out.appendSlice(allocator, fixed_buf) catch return ZlibError.OutOfMemory;
+        } else {
+            const hdr_byte: u8 = if (is_final) 0x01 else 0x00;
+            out.append(allocator, hdr_byte) catch return ZlibError.OutOfMemory;
+            const len16 = chunk.len as u16;
+            const nlen16 = len16 ^ 0xffff;
+            appendU16LE(allocator, &out, len16)?;
+            appendU16LE(allocator, &out, nlen16)?;
+            out.appendSlice(allocator, chunk) catch return ZlibError.OutOfMemory;
+        }
+        offset = end;
+    }
+
+    return out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+}
+
 fn compressRawPayload(allocator: std.mem.Allocator, input: []const u8, level: ZlibLevel): ([]u8) ! ZlibError {
     if (level == ZlibLevel.None) {
         return compressStoredDeflate(allocator, input);
+    }
+    if (level == ZlibLevel.Ultra) {
+        return compressDeflateDeep(allocator, input, 512, 2);
+    }
+    if (level == ZlibLevel.Best) {
+        return compressDeflateDeep(allocator, input, 128, 1);
     }
     return deflate.compressDeflate(allocator, input) catch |e| return mapDeflateError(e);
 }
@@ -100,6 +420,7 @@ pub fn compressZlib(allocator: std.mem.Allocator, input: []const u8, options: Zl
         ZlibLevel.Fast => 1,
         ZlibLevel.Default => 2,
         ZlibLevel.Best => 3,
+        ZlibLevel.Ultra => 3,
     };
     const base_hdr: u16 = ((cmf as u16) << 8) | ((flevel as u16) << 6);
     const fcheck: u8 = ((31 - (base_hdr % 31)) % 31) as u8;
@@ -166,6 +487,7 @@ pub fn compressGzip(allocator: std.mem.Allocator, input: []const u8, options: Zl
 
     const xfl: u8 = switch (options.level) {
         ZlibLevel.Best => 2,
+        ZlibLevel.Ultra => 2,
         ZlibLevel.Fast => 4,
         else => 0,
     };
@@ -341,6 +663,30 @@ pub fn decompress(
 /// Convenience sync wrapper: compress into GZIP (RFC 1952).
 pub fn gzipSync(allocator: std.mem.Allocator, input: []const u8, options: ZlibOptions): ([]u8) ! ZlibError {
     return compressGzip(allocator, input, options);
+}
+
+/// Compresses `input` into an RFC 1952 GZIP container at an explicit numeric `level` in `0..12`.
+/// - `level == 0`: uncompressed DEFLATE stored blocks (`XFL = 0`)
+/// - `level == 1..3`: fast compression (`XFL = 4`)
+/// - `level == 4..8`: default compression (`XFL = 0`)
+/// - `level == 9..11`: best compression (`XFL = 2`, deep LZ77 + 1-step lazy match)
+/// - `level == 12`: libdeflate-style ultra static asset compression (`XFL = 2`, 512-step hash chain + 2-step lazy match)
+/// Returns `ZlibError.InvalidLevel` if `level > 12`.
+pub fn gzipCompressLevel(allocator: std.mem.Allocator, input: []const u8, level: u8): ([]u8) ! ZlibError {
+    if (level > 12) {
+        return ZlibError.InvalidLevel;
+    }
+    const preset: ZlibLevel = if (level == 0)
+        ZlibLevel.None
+    else if (level <= 3)
+        ZlibLevel.Fast
+    else if (level <= 8)
+        ZlibLevel.Default
+    else if (level <= 11)
+        ZlibLevel.Best
+    else
+        ZlibLevel.Ultra;
+    return compressGzip(allocator, input, ZlibOptions{ .level = preset });
 }
 
 /// Convenience sync wrapper: decompress GZIP (RFC 1952).

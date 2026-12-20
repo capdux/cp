@@ -46,13 +46,14 @@ pub const BROTLI_MAX_INPUT_BLOCK_BITS: i32 = 24;
 pub const BROTLI_DEFAULT_MAX_WINDOW_BYTES: usize = 16777216;
 pub const BROTLI_DEFAULT_MAX_OUTPUT_BYTES: usize = 67108864;
 
-/// RFC 7932 Brotli 解压错误集
+/// RFC 7932 Brotli 解压与编码错误集
 pub err BrotliError {
     UnexpectedEof,
     InvalidWindowBits,
     InvalidMetaBlock,
     InvalidHuffmanCode,
     InvalidDistance,
+    InvalidQuality,
     OutputTooLarge,
     WindowTooLarge,
     OutputBufferTooSmall,
@@ -1552,8 +1553,934 @@ pub struct Brotli {
         return brotliCompress(allocator, input);
     }
 
+    /// 纯 CP RFC 7932 Brotli 分级质量压缩（quality: 0..11，10..11 启用深度 LZ77 + 惰性匹配高压缩模式）
+    pub static fn compressWithQuality(
+        allocator: std.mem.Allocator,
+        input: []const u8,
+        quality: i32,
+    ): []u8 ! BrotliError {
+        return brotliCompressWithQuality(allocator, input, quality);
+    }
+
     /// 纯 CP RFC 7932 Brotli 无损编码至外部目标切片（零堆分配）
     pub static fn compressInto(input: []const u8, out: *[]u8): usize ! BrotliError {
         return brotliCompressInto(input, out);
     }
+}
+
+// ============================================================================
+// RFC 7932 纯 CP 分级质量压缩编码器 (quality = 0..11)
+// 支持完整 LZ77 哈希链 + 惰性匹配 (q=10..11 深度搜索与更大窗口) +
+// Canonical Huffman 前缀码 (Simple & Complex RFC 7932 §3.4/§3.5) + 自动无压缩回退
+// ============================================================================
+
+struct BrBitWriter {
+    alloc: std.mem.Allocator,
+    buf: std.ArrayList(u8),
+    acc: u64,
+    nbits: u6,
+
+    static fn init(alloc: std.mem.Allocator): BrBitWriter {
+        return BrBitWriter{
+            alloc: alloc,
+            buf: std.ArrayList(u8).empty,
+            acc: 0,
+            nbits: 0,
+        };
+    }
+
+    fn deinit(*_) {
+        _.buf.deinit(_.alloc);
+    }
+
+    fn writeBits(*_, val: u32, count: u6): void ! BrotliError {
+        if (count == 0) {
+            return;
+        }
+        const mask: u64 = if (count >= 32) 0xFFFF_FFFF else (((1 as u64) << count) - 1);
+        _.acc |= ((val as u64) & mask) << _.nbits;
+        _.nbits += count;
+        while (_.nbits >= 8) {
+            _.buf.append(_.alloc, (_.acc & 0xFF) as u8) catch return BrotliError.OutOfMemory;
+            _.acc >>= 8;
+            _.nbits -= 8;
+        }
+    }
+
+    fn finish(*_): []u8 ! BrotliError {
+        if (_.nbits > 0) {
+            _.buf.append(_.alloc, (_.acc & 0xFF) as u8) catch return BrotliError.OutOfMemory;
+            _.acc = 0;
+            _.nbits = 0;
+        }
+        return _.buf.toOwnedSlice(_.alloc) catch return BrotliError.OutOfMemory;
+    }
+}
+
+fn brReverseBits(code: u32, len: u8): u32 {
+    let rev: u32 = 0;
+    let c: u32 = code;
+    let i: u8 = 0;
+    while (i < len) : (i += 1) {
+        rev = (rev << 1) | (c & 1);
+        c >>= 1;
+    }
+    return rev;
+}
+
+/// 由符号频次构建长度受限 (<= max_bits) 的 Canonical Huffman 码长数组，满足精确 Kraft 等式
+fn brBuildCodeLengths(
+    alloc: std.mem.Allocator,
+    freqs: []const u32,
+    max_bits: u8,
+    out_lengths: []u8,
+): usize ! BrotliError {
+    @memset(out_lengths, 0);
+    const n = freqs.len;
+
+    let active_count: usize = 0;
+    let last_sym: usize = 0;
+    let i: usize = 0;
+    while (i < n) : (i += 1) {
+        if (freqs[i] > 0) {
+            active_count += 1;
+            last_sym = i;
+        }
+    }
+
+    if (active_count == 0) {
+        return 0;
+    }
+    if (active_count == 1) {
+        out_lengths[last_sym] = 1;
+        return 1;
+    }
+
+    // 收集活跃符号并按频次升序排序（相同频次按符号升序）
+    let syms = alloc.alloc(usize, active_count) catch return BrotliError.OutOfMemory;
+    defer alloc.free(syms);
+    let weights = alloc.alloc(u64, active_count * 2) catch return BrotliError.OutOfMemory;
+    defer alloc.free(weights);
+    let parent = alloc.alloc(i32, active_count * 2) catch return BrotliError.OutOfMemory;
+    defer alloc.free(parent);
+    let depth = alloc.alloc(u8, active_count * 2) catch return BrotliError.OutOfMemory;
+    defer alloc.free(depth);
+
+    let k: usize = 0;
+    i = 0;
+    while (i < n) : (i += 1) {
+        if (freqs[i] > 0) {
+            syms[k] = i;
+            k += 1;
+        }
+    }
+
+    // 插入排序按频次升序
+    let si: usize = 1;
+    while (si < active_count) : (si += 1) {
+        const key_sym = syms[si];
+        const key_f = freqs[key_sym];
+        let sj: usize = si;
+        while (sj > 0 && freqs[syms[sj - 1]] > key_f) : (sj -= 1) {
+            syms[sj] = syms[sj - 1];
+        }
+        syms[sj] = key_sym;
+    }
+
+    i = 0;
+    while (i < active_count) : (i += 1) {
+        weights[i] = freqs[syms[i]] as u64;
+        parent[i] = -1;
+        depth[i] = 0;
+    }
+
+    // 双队列线性时间 Huffman 归并树构建
+    let leaf_idx: usize = 0;
+    let node_read: usize = active_count;
+    let node_write: usize = active_count;
+    const total_nodes = active_count * 2 - 1;
+
+    while (node_write < total_nodes) : (node_write += 1) {
+        let c1: usize = 0;
+        if (leaf_idx < active_count && (node_read >= node_write || weights[leaf_idx] <= weights[node_read])) {
+            c1 = leaf_idx;
+            leaf_idx += 1;
+        } else {
+            c1 = node_read;
+            node_read += 1;
+        }
+
+        let c2: usize = 0;
+        if (leaf_idx < active_count && (node_read >= node_write || weights[leaf_idx] <= weights[node_read])) {
+            c2 = leaf_idx;
+            leaf_idx += 1;
+        } else {
+            c2 = node_read;
+            node_read += 1;
+        }
+
+        weights[node_write] = weights[c1] + weights[c2];
+        parent[c1] = node_write as i32;
+        parent[c2] = node_write as i32;
+        parent[node_write] = -1;
+    }
+
+    // 自顶向下计算深度
+    depth[total_nodes - 1] = 0;
+    let rev_i: usize = total_nodes - 1;
+    while (rev_i > 0) {
+        rev_i -= 1;
+        const p = parent[rev_i] as usize;
+        depth[rev_i] = depth[p] + 1;
+    }
+
+    // 若最大深度超过 max_bits，执行 Kraft 截断与重平衡
+    let overflow = false;
+    i = 0;
+    while (i < active_count) : (i += 1) {
+        if (depth[i] > max_bits) {
+            depth[i] = max_bits;
+            overflow = true;
+        }
+    }
+
+    if (overflow) {
+        const kraft_max: i64 = (1 as i64) << (max_bits as u6);
+        let kraft_sum: i64 = 0;
+        i = 0;
+        while (i < active_count) : (i += 1) {
+            kraft_sum += (1 as i64) << ((max_bits - depth[i]) as u6);
+        }
+
+        // 过载：增大较短（高频）码长以腾出 Kraft 空间
+        while (kraft_sum > kraft_max) {
+            let j: usize = active_count;
+            let adjusted = false;
+            while (j > 0) {
+                j -= 1;
+                if (depth[j] < max_bits) {
+                    const old_w: i64 = (1 as i64) << ((max_bits - depth[j]) as u6);
+                    depth[j] += 1;
+                    const new_w: i64 = (1 as i64) << ((max_bits - depth[j]) as u6);
+                    kraft_sum -= (old_w - new_w);
+                    adjusted = true;
+                    break;
+                }
+            }
+            if (!adjusted) {
+                break;
+            }
+        }
+
+        // 欠载：缩短较高频符号的码长以精确补齐 Kraft 和
+        while (kraft_sum < kraft_max) {
+            let j: usize = active_count;
+            let adjusted = false;
+            while (j > 0) {
+                j -= 1;
+                if (depth[j] > 1) {
+                    const gain: i64 = (1 as i64) << ((max_bits - depth[j]) as u6);
+                    if (kraft_sum + gain <= kraft_max) {
+                        depth[j] -= 1;
+                        kraft_sum += gain;
+                        adjusted = true;
+                        break;
+                    }
+                }
+            }
+            if (!adjusted) {
+                break;
+            }
+        }
+    }
+
+    i = 0;
+    while (i < active_count) : (i += 1) {
+        out_lengths[syms[i]] = depth[i];
+    }
+    return active_count;
+}
+
+/// 由码长数组构建 Canonical Huffman 编码表（存储已位反转的 LSB-first 编码值）
+fn brBuildCanonicalCodes(lengths: []const u8, max_bits: u8, out_codes: []u32) {
+    let counts: [16]u32 = [0; 16];
+    let i: usize = 0;
+    while (i < lengths.len) : (i += 1) {
+        const l = lengths[i];
+        if (l > 0 && l <= max_bits) {
+            counts[l] += 1;
+        }
+    }
+
+    let next_code: [16]u32 = [0; 16];
+    let code: u32 = 0;
+    let b: usize = 1;
+    while (b <= (max_bits as usize)) : (b += 1) {
+        code = (code + counts[b - 1]) << 1;
+        next_code[b] = code;
+    }
+
+    @memset(out_codes, 0);
+    i = 0;
+    while (i < lengths.len) : (i += 1) {
+        const l = lengths[i];
+        if (l > 0 && l <= max_bits) {
+            const c = next_code[l];
+            next_code[l] += 1;
+            out_codes[i] = brReverseBits(c, l);
+        }
+    }
+}
+
+/// RFC 7932 §3.5 写入单个码长前缀码 (0..5)
+fn brWriteCodeLengthCode(bw: *BrBitWriter, len: u8): void ! BrotliError {
+    if (len == 0) {
+        bw.writeBits(0, 2)?;
+    } else if (len == 4) {
+        bw.writeBits(1, 2)?;
+    } else if (len == 3) {
+        bw.writeBits(2, 2)?;
+    } else if (len == 2) {
+        bw.writeBits(3, 3)?;
+    } else if (len == 1) {
+        bw.writeBits(7, 4)?;
+    } else {
+        bw.writeBits(15, 4)?;
+    }
+}
+
+/// RFC 7932 §3.4 & §3.5 写入前缀码树并输出对应 Canonical 编码表
+fn brWritePrefixCode(
+    alloc: std.mem.Allocator,
+    bw: *BrBitWriter,
+    freqs: []const u32,
+    out_lengths: []u8,
+    out_codes: []u32,
+): void ! BrotliError {
+    const alphabet_size = freqs.len;
+    @memset(out_lengths, 0);
+    @memset(out_codes, 0);
+
+    let active_syms: [4]usize = [0; 4];
+    let active_count: usize = 0;
+    let i: usize = 0;
+    while (i < alphabet_size) : (i += 1) {
+        if (freqs[i] > 0) {
+            if (active_count < 4) {
+                active_syms[active_count] = i;
+            }
+            active_count += 1;
+        }
+    }
+
+    const sym_bits = brBitWidth(alphabet_size);
+
+    // Simple Prefix Code (0..4 个活跃符号)
+    if (active_count <= 4) {
+        bw.writeBits(1, 2)?; // HSKIP = 1 (Simple prefix code)
+        if (active_count == 0) {
+            bw.writeBits(0, 2)?; // NSYM = 1
+            bw.writeBits(0, sym_bits)?;
+            out_lengths[0] = 0; // 单符号树编码长度为 0 bit
+            out_codes[0] = 0;
+            return;
+        }
+        bw.writeBits((active_count - 1) as u32, 2)?;
+        i = 0;
+        while (i < active_count) : (i += 1) {
+            bw.writeBits(active_syms[i] as u32, sym_bits)?;
+        }
+        if (active_count == 1) {
+            out_lengths[active_syms[0]] = 0;
+            out_codes[active_syms[0]] = 0;
+            return;
+        } else if (active_count == 2) {
+            out_lengths[active_syms[0]] = 1;
+            out_lengths[active_syms[1]] = 1;
+        } else if (active_count == 3) {
+            out_lengths[active_syms[0]] = 1;
+            out_lengths[active_syms[1]] = 2;
+            out_lengths[active_syms[2]] = 2;
+        } else {
+            bw.writeBits(0, 1)?; // tree_select = 0 (2, 2, 2, 2)
+            out_lengths[active_syms[0]] = 2;
+            out_lengths[active_syms[1]] = 2;
+            out_lengths[active_syms[2]] = 2;
+            out_lengths[active_syms[3]] = 2;
+        }
+        brBuildCanonicalCodes(out_lengths, 15, out_codes);
+        return;
+    }
+
+    // Complex Prefix Code (> 4 个活跃符号)
+    * = brBuildCodeLengths(alloc, freqs, 15, out_lengths)?;
+    brBuildCanonicalCodes(out_lengths, 15, out_codes);
+
+    // 找出最后一个非零码长符号
+    let last_nonzero: usize = alphabet_size;
+    while (last_nonzero > 0 && out_lengths[last_nonzero - 1] == 0) {
+        last_nonzero -= 1;
+    }
+
+    // 使用 RLE-17 (零游程) 压缩码长序列，统计 cl 符号频次 (0..17)
+    let rle_syms = std.ArrayList(u8).empty;
+    defer rle_syms.deinit(alloc);
+    let rle_extra = std.ArrayList(u8).empty;
+    defer rle_extra.deinit(alloc);
+    let cl_freqs: [18]u32 = [0; 18];
+
+    i = 0;
+    while (i < last_nonzero) {
+        if (out_lengths[i] == 0) {
+            let run: usize = 0;
+            while (i + run < last_nonzero && out_lengths[i + run] == 0) : (run += 1) {}
+            if (run >= 3) {
+                let rem = run;
+                while (rem >= 3) {
+                    const chunk: usize = if (rem > 10) 10 else rem;
+                    rle_syms.append(alloc, 17) catch return BrotliError.OutOfMemory;
+                    rle_extra.append(alloc, (chunk - 3) as u8) catch return BrotliError.OutOfMemory;
+                    cl_freqs[17] += 1;
+                    rem -= chunk;
+                    // 若紧接着还要发射 17，需避免 RFC 7932 §3.5 连续 17 的累积乘法，
+                    // 因此仅在单段 <= 10 时合并，若超过 10 则剩余先按每段<=10前插独立处理：
+                    // 实际上直接按单次 3..10 后若仍有剩余则发射单个 0（或直接精确编码连续 17）
+                    break;
+                }
+                const emitted: usize = if (run > 10) 10 else run;
+                i += emitted;
+                // 若后继仍有零，先用直接 0 消耗，避免连续 17 触发累积状态机
+                while (i < last_nonzero && out_lengths[i] == 0) : (i += 1) {
+                    rle_syms.append(alloc, 0) catch return BrotliError.OutOfMemory;
+                    rle_extra.append(alloc, 0) catch return BrotliError.OutOfMemory;
+                    cl_freqs[0] += 1;
+                }
+            } else {
+                let k: usize = 0;
+                while (k < run) : (k += 1) {
+                    rle_syms.append(alloc, 0) catch return BrotliError.OutOfMemory;
+                    rle_extra.append(alloc, 0) catch return BrotliError.OutOfMemory;
+                    cl_freqs[0] += 1;
+                }
+                i += run;
+            }
+        } else {
+            const l = out_lengths[i];
+            rle_syms.append(alloc, l) catch return BrotliError.OutOfMemory;
+            rle_extra.append(alloc, 0) catch return BrotliError.OutOfMemory;
+            cl_freqs[l] += 1;
+            i += 1;
+        }
+    }
+
+    // 为码长符号 (0..17) 构建最大 5 bit 的前缀码
+    let cl_lengths: [18]u8 = [0; 18];
+    let cl_codes: [18]u32 = [0; 18];
+    const cl_active = brBuildCodeLengths(alloc, &cl_freqs, 5, &cl_lengths)?;
+    brBuildCanonicalCodes(&cl_lengths, 5, &cl_codes);
+
+    // HSKIP = 0
+    bw.writeBits(0, 2)?;
+
+    // 按 BR_CODE_LEN_ORDER 写入码长前缀码的码长，直到 space == 0 或遍历完 18 项
+    let space: i32 = 32;
+    let oi: usize = 0;
+    while (oi < BR_NUM_CODE_LEN_CODES && space > 0) : (oi += 1) {
+        const code_idx = BR_CODE_LEN_ORDER[oi] as usize;
+        const cl = cl_lengths[code_idx];
+        brWriteCodeLengthCode(bw, cl)?;
+        if (cl != 0) {
+            space -= ((32 as i32) >> (cl as u5));
+        }
+    }
+
+    // 写入压缩后的符号码长序列
+    let ri: usize = 0;
+    while (ri < rle_syms.items.len) : (ri += 1) {
+        const sym = rle_syms.items[ri] as usize;
+        if (cl_active > 1) {
+            bw.writeBits(cl_codes[sym], cl_lengths[sym] as u6)?;
+        }
+        if (sym == 17) {
+            bw.writeBits(rle_extra.items[ri] as u32, 3)?;
+        }
+    }
+}
+
+struct BrLzCmd {
+    lit_start: usize,
+    insert_len: usize,
+    copy_len: usize,
+    dist: usize,
+    has_copy: bool,
+}
+
+fn brFindInsertCode(insert_len: usize): usize {
+    let i: usize = 0;
+    while (i < 23) : (i += 1) {
+        const next_off = BR_INSERT_OFFSET[i + 1] as usize;
+        if (insert_len < next_off) {
+            return i;
+        }
+    }
+    return 23;
+}
+
+fn brFindCopyCode(copy_len: usize): usize {
+    let i: usize = 0;
+    while (i < 23) : (i += 1) {
+        const next_off = BR_COPY_OFFSET[i + 1] as usize;
+        if (copy_len < next_off) {
+            return i;
+        }
+    }
+    return 23;
+}
+
+fn brComposeIacSymbol(ins_code: usize, copy_code: usize, use_zero_dist: bool): u16 {
+    let range_idx: usize = 2;
+    if (use_zero_dist && ins_code < 8 && copy_code < 16) {
+        range_idx = if (copy_code < 8) 0 else 1;
+    } else {
+        const ig = ins_code >> 3;
+        const cg = copy_code >> 3;
+        if (ig == 0 && cg == 0) {
+            range_idx = 2;
+        } else if (ig == 0 && cg == 1) {
+            range_idx = 3;
+        } else if (ig == 1 && cg == 0) {
+            range_idx = 4;
+        } else if (ig == 1 && cg == 1) {
+            range_idx = 5;
+        } else if (ig == 0 && cg == 2) {
+            range_idx = 6;
+        } else if (ig == 2 && cg == 0) {
+            range_idx = 7;
+        } else if (ig == 1 && cg == 2) {
+            range_idx = 8;
+        } else if (ig == 2 && cg == 1) {
+            range_idx = 9;
+        } else {
+            range_idx = 10;
+        }
+    }
+    return ((range_idx << 6) | ((ins_code & 7) << 3) | (copy_code & 7)) as u16;
+}
+
+struct BrDistCode {
+    sym: usize,
+    extra: u32,
+    nbits: u6,
+    use_zero_dist: bool,
+    push_rb: bool,
+}
+
+fn brEncodeDistance(
+    dist: usize,
+    ins_code: usize,
+    copy_code: usize,
+    dist_rb: *[4]usize,
+    dist_rb_idx: *usize,
+): BrDistCode {
+    const rb_idx = dist_rb_idx.*;
+    const last0 = dist_rb[(rb_idx + 3) & 3];
+    if (dist == last0) {
+        if (ins_code < 8 && copy_code < 16) {
+            return BrDistCode{ sym: 0, extra: 0, nbits: 0, use_zero_dist: true, push_rb: false };
+        }
+        return BrDistCode{ sym: 0, extra: 0, nbits: 0, use_zero_dist: false, push_rb: false };
+    }
+    if (dist == dist_rb[(rb_idx + 2) & 3]) {
+        return BrDistCode{ sym: 1, extra: 0, nbits: 0, use_zero_dist: false, push_rb: true };
+    }
+    if (dist == dist_rb[(rb_idx + 1) & 3]) {
+        return BrDistCode{ sym: 2, extra: 0, nbits: 0, use_zero_dist: false, push_rb: true };
+    }
+    if (dist == dist_rb[rb_idx & 3]) {
+        return BrDistCode{ sym: 3, extra: 0, nbits: 0, use_zero_dist: false, push_rb: true };
+    }
+
+    // RFC 7932 §4 直接距离编码 (NPOSTFIX=0, NDIRECT=0)
+    const d: usize = dist + 3;
+    let msb: u6 = 0;
+    let tmp = d;
+    while (tmp > 1) {
+        tmp >>= 1;
+        msb += 1;
+    }
+    const nbits: u6 = msb - 1;
+    const hcode_lsb: usize = (d >> (nbits as u5)) & 1;
+    const dcode: usize = (((nbits as usize) - 1) << 1) | hcode_lsb;
+    const base_val: usize = (2 + hcode_lsb) << (nbits as u5);
+    const extra: u32 = (d - base_val) as u32;
+    return BrDistCode{
+        sym: 16 + dcode,
+        extra: extra,
+        nbits: nbits,
+        use_zero_dist: false,
+        push_rb: true,
+    };
+}
+
+const BR_LZ_HASH_BITS: u6 = 15;
+const BR_LZ_HASH_SIZE: usize = 32768;
+
+fn brHash3(data: []const u8, pos: usize): usize {
+    const v: u32 = (data[pos] as u32) | ((data[pos + 1] as u32) << 8) | ((data[pos + 2] as u32) << 16);
+    return ((v *% 2654435761) >> (32 - BR_LZ_HASH_BITS)) as usize;
+}
+
+struct BrMatch {
+    len: usize,
+    dist: usize,
+}
+
+fn brFindBestMatch(
+    input: []const u8,
+    pos: usize,
+    head: []const i32,
+    prev: []const i32,
+    max_window: usize,
+    max_chain: usize,
+    min_match: usize,
+): BrMatch {
+    if (pos + min_match > input.len) {
+        return BrMatch{ len: 0, dist: 0 };
+    }
+    const h = brHash3(input, pos);
+    let cand = head[h];
+    let best_len: usize = 0;
+    let best_dist: usize = 0;
+    let max_l = input.len - pos;
+    if (max_l > 4096) {
+        max_l = 4096;
+    }
+
+    let steps: usize = 0;
+    while (cand >= 0 && steps < max_chain) : (steps += 1) {
+        const cpos = cand as usize;
+        if (cpos >= pos) {
+            break;
+        }
+        const dist = pos - cpos;
+        if (dist > max_window) {
+            break;
+        }
+        if (input[cpos] == input[pos] &&
+            input[cpos + 1] == input[pos + 1] &&
+            input[cpos + 2] == input[pos + 2])
+        {
+            if (best_len >= 3 && input[cpos + best_len] != input[pos + best_len]) {
+                cand = prev[cpos];
+                continue;
+            }
+            let m_len: usize = 3;
+            while (m_len < max_l && input[cpos + m_len] == input[pos + m_len]) : (m_len += 1) {}
+            // 对 3 字节匹配要求较近距离以避免距离编码开销超过字面量
+            const acceptable = (m_len >= 4) || (m_len == 3 && min_match == 3 && dist <= 4096);
+            if (acceptable && (m_len > best_len || (m_len == best_len && dist < best_dist))) {
+                best_len = m_len;
+                best_dist = dist;
+                if (best_len == max_l) {
+                    break;
+                }
+            }
+        }
+        cand = prev[cpos];
+    }
+
+    return BrMatch{ len: best_len, dist: best_dist };
+}
+
+fn brWriteWindowBits(bw: *BrBitWriter, wbits: u8): void ! BrotliError {
+    if (wbits == 16) {
+        bw.writeBits(0, 1)?;
+    } else if (wbits >= 18 && wbits <= 24) {
+        const low3: u32 = (wbits - 17) as u32;
+        bw.writeBits(1 | (low3 << 1), 4)?;
+    } else {
+        bw.writeBits(0, 1)?;
+    }
+}
+
+/// 纯 CP RFC 7932 Brotli 分级质量压缩编码器 (`quality` 合法范围 0..11)
+/// - `quality == 0`: 快速无压缩元块封装
+/// - `quality == 1..9`: LZ77 哈希链 + Canonical Huffman 压缩元块
+/// - `quality == 10..11`: 静态 Web 资源高压缩模式（深度哈希链 + 惰性匹配 + 更大滑动窗口），
+///   100% 兼容 RFC 7932，保证通过 `brotliDecompress` 无损还原。
+pub fn brotliCompressWithQuality(
+    allocator: std.mem.Allocator,
+    input: []const u8,
+    quality: i32,
+): []u8 ! BrotliError {
+    if (quality < BROTLI_MIN_QUALITY || quality > BROTLI_MAX_QUALITY) {
+        return BrotliError.InvalidQuality;
+    }
+    if (input.len == 0 || quality == 0) {
+        return brotliCompress(allocator, input);
+    }
+    // 极短输入直接使用无压缩元块，避免前缀码树头开销
+    if (input.len < 16) {
+        return brotliCompress(allocator, input);
+    }
+
+    // 质量参数映射：q=10..11 启用深度搜索与大窗口
+    const max_chain: usize = if (quality >= 11)
+        1024
+    else if (quality == 10)
+        256
+    else if (quality >= 6)
+        64
+    else
+        8;
+
+    const lazy_depth: usize = if (quality >= 11)
+        2
+    else if (quality >= 6)
+        1
+    else
+        0;
+
+    const min_match: usize = if (quality >= 10) 3 else 4;
+
+    const quality_max_wbits: u8 = if (quality >= 11)
+        22
+    else if (quality == 10)
+        20
+    else if (quality >= 6)
+        18
+    else
+        16;
+
+    let wbits: u8 = 16;
+    if (input.len > 1048560 && quality_max_wbits >= 22) {
+        wbits = 22;
+    } else if (input.len > 262128 && quality_max_wbits >= 20) {
+        wbits = 20;
+    } else if (input.len > 65520 && quality_max_wbits >= 18) {
+        wbits = 18;
+    }
+    const max_window = brotliWindowSizeFromBits(wbits)?;
+
+    // 分配 LZ77 哈希链与命令缓冲
+    let head = allocator.alloc(i32, BR_LZ_HASH_SIZE) catch return BrotliError.OutOfMemory;
+    defer allocator.free(head);
+    @memset(head, -1);
+
+    let prev = allocator.alloc(i32, input.len) catch return BrotliError.OutOfMemory;
+    defer allocator.free(prev);
+    @memset(prev, -1);
+
+    let cmds = std.ArrayList(BrLzCmd).empty;
+    defer cmds.deinit(allocator);
+
+    // Pass 1: LZ77 匹配与惰性匹配搜索
+    let pos: usize = 0;
+    let lit_start: usize = 0;
+    while (pos < input.len) {
+        let best = brFindBestMatch(input, pos, head, prev, max_window, max_chain, min_match);
+
+        // 插入当前位置到哈希链
+        if (pos + 3 <= input.len) {
+            const h = brHash3(input, pos);
+            prev[pos] = head[h];
+            head[h] = pos as i32;
+        }
+
+        // 惰性匹配 (q >= 6 启用 1 步，q == 11 启用 2 步)
+        if (best.len >= min_match && lazy_depth >= 1 && pos + 1 + min_match <= input.len) {
+            const next1 = brFindBestMatch(input, pos + 1, head, prev, max_window, max_chain, min_match);
+            if (next1.len >= best.len + 2) {
+                pos += 1;
+                continue;
+            }
+            if (lazy_depth >= 2 && pos + 2 + min_match <= input.len) {
+                const next2 = brFindBestMatch(input, pos + 2, head, prev, max_window, max_chain, min_match);
+                if (next2.len >= best.len + 3) {
+                    pos += 1;
+                    continue;
+                }
+            }
+        }
+
+        if (best.len >= min_match) {
+            cmds.append(allocator, BrLzCmd{
+                lit_start: lit_start,
+                insert_len: pos - lit_start,
+                copy_len: best.len,
+                dist: best.dist,
+                has_copy: true,
+            }) catch return BrotliError.OutOfMemory;
+
+            // 将匹配内部的中间位置也加入哈希链（提升后续长距离匹配命中率）
+            let skip: usize = 1;
+            while (skip < best.len) : (skip += 1) {
+                const p = pos + skip;
+                if (p + 3 <= input.len) {
+                    const h2 = brHash3(input, p);
+                    prev[p] = head[h2];
+                    head[h2] = p as i32;
+                }
+            }
+            pos += best.len;
+            lit_start = pos;
+        } else {
+            pos += 1;
+        }
+    }
+
+    // 处理尾部剩余字面量
+    if (lit_start < input.len) {
+        cmds.append(allocator, BrLzCmd{
+            lit_start: lit_start,
+            insert_len: input.len - lit_start,
+            copy_len: 2,
+            dist: 0,
+            has_copy: false,
+        }) catch return BrotliError.OutOfMemory;
+    }
+
+    // Pass 2: 统计字面量 / IAC / 距离符号频次
+    let lit_freqs: [256]u32 = [0; 256];
+    let iac_freqs: [704]u32 = [0; 704];
+    let dist_freqs: [64]u32 = [0; 64];
+
+    let sim_rb: [4]usize = [16, 15, 11, 4];
+    let sim_rb_idx: usize = 0;
+
+    let ci: usize = 0;
+    while (ci < cmds.items.len) : (ci += 1) {
+        const cmd = cmds.items[ci];
+        let li: usize = 0;
+        while (li < cmd.insert_len) : (li += 1) {
+            lit_freqs[input[cmd.lit_start + li]] += 1;
+        }
+        const ins_code = brFindInsertCode(cmd.insert_len);
+        const copy_code = brFindCopyCode(cmd.copy_len);
+        if (!cmd.has_copy) {
+            const iac = brComposeIacSymbol(ins_code, copy_code, true);
+            iac_freqs[iac] += 1;
+        } else {
+            const dc = brEncodeDistance(cmd.dist, ins_code, copy_code, &sim_rb, &sim_rb_idx);
+            const iac = brComposeIacSymbol(ins_code, copy_code, dc.use_zero_dist);
+            iac_freqs[iac] += 1;
+            if (!dc.use_zero_dist) {
+                dist_freqs[dc.sym] += 1;
+                if (dc.push_rb) {
+                    sim_rb[sim_rb_idx & 3] = cmd.dist;
+                    sim_rb_idx += 1;
+                }
+            }
+        }
+    }
+
+    // Pass 3: 写入 RFC 7932 压缩元块比特流
+    let bw = BrBitWriter.init(allocator);
+    errdefer bw.deinit();
+
+    // 流头 WBITS
+    brWriteWindowBits(&bw, wbits)?;
+
+    // 单一压缩元块 (ISLAST=1, ISLASTEMPTY=0)
+    bw.writeBits(1, 1)?;
+    bw.writeBits(0, 1)?;
+
+    // MNIBBLES + MLEN-1
+    const mlen_m1: u32 = (input.len - 1) as u32;
+    let mnibbles: u32 = 0;
+    if (mlen_m1 > 0xFFFFF) {
+        mnibbles = 2;
+    } else if (mlen_m1 > 0xFFFF) {
+        mnibbles = 1;
+    }
+    bw.writeBits(mnibbles, 2)?;
+    bw.writeBits(mlen_m1, ((mnibbles + 4) * 4) as u6)?;
+
+    // NBLTYPESL = 1, NBLTYPESI = 1, NBLTYPESD = 1 (各 1 bit '0')
+    bw.writeBits(0, 1)?;
+    bw.writeBits(0, 1)?;
+    bw.writeBits(0, 1)?;
+
+    // NPOSTFIX = 0 (2 bits), NDIRECT = 0 (4 bits)
+    bw.writeBits(0, 2)?;
+    bw.writeBits(0, 4)?;
+
+    // Context mode for literal block type 0 (2 bits = LSB6)
+    bw.writeBits(0, 2)?;
+
+    // NTREESL = 1 (1 bit '0'), NTREESD = 1 (1 bit '0')
+    bw.writeBits(0, 1)?;
+    bw.writeBits(0, 1)?;
+
+    // 写入三棵前缀码树
+    let lit_lens: [256]u8 = [0; 256];
+    let lit_codes: [256]u32 = [0; 256];
+    brWritePrefixCode(allocator, &bw, &lit_freqs, &lit_lens, &lit_codes)?;
+
+    let iac_lens: [704]u8 = [0; 704];
+    let iac_codes: [704]u32 = [0; 704];
+    brWritePrefixCode(allocator, &bw, &iac_freqs, &iac_lens, &iac_codes)?;
+
+    let dist_lens: [64]u8 = [0; 64];
+    let dist_codes: [64]u32 = [0; 64];
+    brWritePrefixCode(allocator, &bw, &dist_freqs, &dist_lens, &dist_codes)?;
+
+    // 写入压缩命令流
+    let enc_rb: [4]usize = [16, 15, 11, 4];
+    let enc_rb_idx: usize = 0;
+
+    ci = 0;
+    while (ci < cmds.items.len) : (ci += 1) {
+        const cmd = cmds.items[ci];
+        const ins_code = brFindInsertCode(cmd.insert_len);
+        const copy_code = brFindCopyCode(cmd.copy_len);
+
+        let dc = BrDistCode{ sym: 0, extra: 0, nbits: 0, use_zero_dist: true, push_rb: false };
+        if (cmd.has_copy) {
+            dc = brEncodeDistance(cmd.dist, ins_code, copy_code, &enc_rb, &enc_rb_idx);
+        }
+
+        const iac = brComposeIacSymbol(ins_code, copy_code, dc.use_zero_dist);
+        if (iac_lens[iac] > 0) {
+            bw.writeBits(iac_codes[iac], iac_lens[iac] as u6)?;
+        }
+        const ins_extra_bits = BR_INSERT_NBITS[ins_code];
+        if (ins_extra_bits > 0) {
+            bw.writeBits((cmd.insert_len - (BR_INSERT_OFFSET[ins_code] as usize)) as u32, ins_extra_bits)?;
+        }
+        const copy_extra_bits = BR_COPY_NBITS[copy_code];
+        if (copy_extra_bits > 0) {
+            bw.writeBits((cmd.copy_len - (BR_COPY_OFFSET[copy_code] as usize)) as u32, copy_extra_bits)?;
+        }
+
+        let li: usize = 0;
+        while (li < cmd.insert_len) : (li += 1) {
+            const ch = input[cmd.lit_start + li];
+            if (lit_lens[ch] > 0) {
+                bw.writeBits(lit_codes[ch], lit_lens[ch] as u6)?;
+            }
+        }
+
+        if (cmd.has_copy && !dc.use_zero_dist) {
+            if (dist_lens[dc.sym] > 0) {
+                bw.writeBits(dist_codes[dc.sym], dist_lens[dc.sym] as u6)?;
+            }
+            if (dc.nbits > 0) {
+                bw.writeBits(dc.extra, dc.nbits)?;
+            }
+            if (dc.push_rb) {
+                enc_rb[enc_rb_idx & 3] = cmd.dist;
+                enc_rb_idx += 1;
+            }
+        }
+    }
+
+    const compressed = bw.finish()?;
+    // 若压缩结果未优于无压缩封装（例如高熵随机字节），回退至标准无压缩元块
+    const uncomp_est = input.len + ((input.len + 65535) / 65536) * 3 + 1;
+    if (compressed.len >= uncomp_est) {
+        allocator.free(compressed);
+        return brotliCompress(allocator, input);
+    }
+    return compressed;
 }

@@ -1249,7 +1249,27 @@ pub fn handleRebuild(allocator: std.mem.Allocator, args: []const []const u8) !vo
                     if (sub.name.len == 0 or sub.name[0] == '.') continue;
                     const pkg_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{ "cap_modules", entry.name, sub.name });
                     defer allocator.free(pkg_dir);
-                    total_built += try rebuildPkgDir(allocator, pkg_dir, filter_pkg, target_opt, write_prebuilt, &seen_pkgs);
+                    const cap_json_check = try std.Io.Dir.path.join(allocator, &[_][]const u8{ pkg_dir, "cap.json" });
+                    defer allocator.free(cap_json_check);
+                    const has_manifest = blk: {
+                        const f = std.Io.Dir.openFile(.cwd(), main_mod.global_io, cap_json_check, .{}) catch break :blk false;
+                        f.close(main_mod.global_io);
+                        break :blk true;
+                    };
+                    if (has_manifest) {
+                        total_built += try rebuildPkgDir(allocator, pkg_dir, filter_pkg, target_opt, write_prebuilt, &seen_pkgs);
+                    } else if (scope_dir.openDir(main_mod.global_io, sub.name, .{ .iterate = true })) |nested_dir_val| {
+                        // Support 3-segment nested scoped packages: @scope/dir/name
+                        var nested_dir = nested_dir_val;
+                        defer nested_dir.close(main_mod.global_io);
+                        var nested_it = nested_dir.iterate();
+                        while (try nested_it.next(main_mod.global_io)) |leaf| {
+                            if (leaf.name.len == 0 or leaf.name[0] == '.') continue;
+                            const leaf_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{ pkg_dir, leaf.name });
+                            defer allocator.free(leaf_dir);
+                            total_built += try rebuildPkgDir(allocator, leaf_dir, filter_pkg, target_opt, write_prebuilt, &seen_pkgs);
+                        }
+                    } else |_| {}
                 }
             } else {
                 const pkg_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{ "cap_modules", entry.name });

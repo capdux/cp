@@ -1,0 +1,23 @@
+{
+  "name": "@cap/html5ever",
+  "ver": "1.0.0",
+  "description": "html5ever native Rust Servo HTML5 parser, RcDom rewriter & serializer C-ABI bindings for CP (replaces parse5)",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "sys": {
+    "cp_html5ever": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "html5ever",
+    "version": "0.40.1",
+    "repo": "https://github.com/servo/html5ever",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -11,13 +11,16 @@ pub enum ZlibFormat {
     AutoDetect,
 }
 
-/// Compression level presets (RFC 1950 / RFC 1951).
+/// Compression level presets (RFC 1950 / RFC 1951 / RFC 1952).
+/// Supports standard levels (`None=0`, `Fast=1`, `Default=6`, `Best=9`) plus
+/// libdeflate-style ultra static asset compression (`Ultra=12`).
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub enum ZlibLevel {
-    None,
-    Fast,
-    Default,
-    Best,
+pub enum ZlibLevel: u8 {
+    None = 0,
+    Fast = 1,
+    Default = 6,
+    Best = 9,
+    Ultra = 12,
 }
 
 /// Unified options for compression and decompression.
@@ -50,6 +53,7 @@ pub err ZlibError {
     ChecksumMismatch,
     OutputTooLarge,
     TrailingBytes,
+    InvalidLevel,
     OutOfMemory,
 }
 

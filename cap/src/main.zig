@@ -1155,10 +1155,15 @@ fn fetchAndLink(allocator: std.mem.Allocator, name: []const u8, version: semver.
         try copyDir(reg_pkg_path, cache_pkg_path);
     }
 
-    // 2. Link to cap_modules/
+    // 2. Link to cap_modules/ (supports bare, @scope/pkg, and nested @scope/dir/name)
     try fs_shim.cwd().createDirPath(global_io, "cap_modules");
     const link_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ "cap_modules", name });
     defer allocator.free(link_path);
+    if (std.Io.Dir.path.dirname(link_path)) |parent_dir| {
+        if (parent_dir.len > 0) {
+            try fs_shim.cwd().createDirPath(global_io, parent_dir);
+        }
+    }
 
     fs_shim.cwd().deleteFile(link_path) catch {};
     fs_shim.cwd().deleteTree(link_path) catch {};

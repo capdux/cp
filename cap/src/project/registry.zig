@@ -576,6 +576,11 @@ pub fn publishToRegistry(
     var payload_root = std.json.ObjectMap.init(aa, &.{}, &.{}) catch unreachable;
     try payload_root.put(aa, "_id", .{ .string = pkg_name });
     try payload_root.put(aa, "name", .{ .string = pkg_name });
+    if (ver_obj.get("type")) |pkg_type_val| {
+        if (pkg_type_val == .string) {
+            try payload_root.put(aa, "type", .{ .string = pkg_type_val.string });
+        }
+    }
     try payload_root.put(aa, "access", .{ .string = opts.access });
     try payload_root.put(aa, "dist-tags", .{ .object = dist_tags });
     try payload_root.put(aa, "versions", .{ .object = versions_obj });

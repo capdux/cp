@@ -26,3 +26,14 @@
 - **Standard Library `cap:web` & `cap:router` Zero-RODATA In-Place Init — Resolved `task-capdux-20261220-cap-web-app-init-inplace`**:
   - Added `RadixRouter.initInPlace(*_)` (`lib/router/radixRouter.cp`) and `App.initInPlace(*_)` (`lib/web/app.cp`) to eliminate the ~964 KB `.data.rel.ro` struct template materialized when returning `App.init()` by value in downstream `.cap` dynamic libraries (keeping `.cap` bundles at ~46 KB while preserving `init()` backward compatibility).
   - Added `cap/test/testWebAppInitInPlace.cp` (**2/2 PASS**, `DebugAllocator` 0B leaked) and updated `doc/lib/{web,router}.md`.
+
+## 2026-12-21
+- **Zero-Node OpenClaw UI Build & CapPage Nested Package Support — Resolved `task-capclaw-20261221-zero-node-ui-build-and-page-pkg`**:
+  - **New Native Rust Package `packages/@cap/html5ever/`** (`html5ever@0.40.1` + `markup5ever_rcdom@0.40.1`, stripped `libcp_html5ever.so` 1.1 MB): spec-compliant HTML5 DOM `parseAndSerialize`, `rewriteIndexHtml` (injects `<base>`, `<script type="importmap">`, CSS `<link>`, ESM `<script type="module">`), and `extractAssetLinks` (`parse5` replacement). Registered in `packages/registry.json` (`html5ever` / `parse5` -> `@cap/html5ever`) with `cap/test/testCapHtml5ever.cp` (**4/4 PASS**).
+  - **Enhanced `packages/@cap/rolldown/` (`src/plugins.cp`)**: added `RolldownPlugin` / `RolldownPluginPipeline` (`resolveId`/`load`/`transform`/`generateBundle`), `?raw`/`?url`/`?inline` asset queries, `alias` map (`@openclaw/*`), `manualChunks` splitting, and `CssExtractCollector`; verified `cap/test/testCapRolldownPlugins.cp` (**5/5 PASS**) & `testPkgRolldown.cp` backward compatibility.
+  - **High-Compression Static Web Assets & Zero-Node Browser-ESM**:
+    - `lib/pack/brotli.cp`: added `brotliCompressWithQuality(alloc, input, quality: 0..11)` with deep LZ77/lazy matching + canonical Huffman for `q=10..11` (40.9x ratio on JS/HTML, 100% lossless);
+    - `lib/zlib/{types,codec,index}.cp`: added `ZlibLevel.Ultra = 12` & `gzipCompressLevel(alloc, input, level: 0..12)` (`XFL=2`, 26.8x ratio, 100% lossless);
+    - `lib/pkg/webModules.cp`: added pure-CP zero-Node browser-ESM vendor manager (`WebModuleManifest`, `.cap/web_modules`, `buildEsmCdnUrl`, traversal-safe `localWebModulePath`, `emitImportMapJson`, SHA-256 disk caching); verified `cap/test/testZeroNodeWebBuildPrimitives.cp` (**3/3 PASS, 0B leaked**).
+  - **`cap.json` `"type": "page"` & Nested Scoped Packages (`@scope/dir/name`)**:
+    - Added `ProjectType.page` & `isValidPackageName` in `cap/src/project/manifest.zig`, top-level `"type"` propagation in `cap/src/project/registry.zig`, recursive parent directory creation in `cap/src/main.zig`, 3-level `@scope/dir/name` scan in `cap/src/project/installer.zig`, and nested scoped normalization in `cpc/src/resolver.rs` & `cpc_dev/src/resolver.rs`.

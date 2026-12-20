@@ -525,11 +525,13 @@ pub const ProjectType = enum {
     exe,
     lib,
     cap,
+    page,
 
     pub fn fromString(s: []const u8) ?ProjectType {
         if (std.mem.eql(u8, s, "exe") or std.mem.eql(u8, s, "executable")) return .exe;
         if (std.mem.eql(u8, s, "lib") or std.mem.eql(u8, s, "library")) return .lib;
         if (std.mem.eql(u8, s, "cap") or std.mem.eql(u8, s, "capdux")) return .cap;
+        if (std.mem.eql(u8, s, "page") or std.mem.eql(u8, s, "cappage")) return .page;
         return null;
     }
 
@@ -538,13 +540,49 @@ pub const ProjectType = enum {
             .exe => "exe",
             .lib => "lib",
             .cap => "cap",
+            .page => "page",
         };
     }
 
     pub fn isCapdux(self: ProjectType) bool {
         return self == .cap;
     }
+
+    pub fn isPage(self: ProjectType) bool {
+        return self == .page;
+    }
 };
+
+/// Validates bare (`foo`), scoped (`@scope/pkg`), and hierarchical nested scoped
+/// package names (`@scope/dir/name`, e.g. `@capclaw/settings/agents`), rejecting
+/// path traversal (`..`), empty segments, and invalid characters.
+pub fn isValidPackageName(name: []const u8) bool {
+    if (name.len == 0 or name.len > 214) return false;
+    var seg_idx: usize = 0;
+    var it = std.mem.splitScalar(u8, name, '/');
+    while (it.next()) |seg| {
+        if (seg.len == 0) return false;
+        if (std.mem.eql(u8, seg, ".") or std.mem.eql(u8, seg, "..")) return false;
+        if (seg_idx == 0) {
+            const check_seg = if (seg[0] == '@') seg[1..] else seg;
+            if (check_seg.len == 0) return false;
+            for (check_seg) |c| {
+                const ok = std.ascii.isAlphanumeric(c) or c == '-' or c == '_' or c == '.';
+                if (!ok) return false;
+            }
+        } else {
+            if (name[0] != '@') return false;
+            for (seg) |c| {
+                const ok = std.ascii.isAlphanumeric(c) or c == '-' or c == '_' or c == '.';
+                if (!ok) return false;
+            }
+        }
+        seg_idx += 1;
+        if (seg_idx > 4) return false;
+    }
+    if (name[0] == '@' and seg_idx < 2) return false;
+    return seg_idx >= 1;
+}
 
 pub const Manifest = struct {
     name: []const u8,

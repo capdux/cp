@@ -20,6 +20,7 @@ export {
     compress,
     decompress,
     gzipSync,
+    gzipCompressLevel,
     gunzipSync,
     deflateSync,
     inflateSync,

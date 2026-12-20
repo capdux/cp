@@ -1327,3 +1327,14 @@ export {
     parseScriptShebang,
     formatWinShimReport,
 } from "./winShimCodec.cp";
+
+export {
+    WEB_MODULES_DIR,
+    WebModuleError,
+    WebEsmSpec,
+    WebModuleFetchFn,
+    WebModuleEntry,
+    WebModuleManifest,
+    buildEsmCdnUrl,
+    localWebModulePath,
+} from "./webModules.cp";

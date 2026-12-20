@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "cp_html5ever"
+version = "1.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Thin C-ABI cdylib bridge exposing native Rust Servo html5ever HTML5 parser/DOM/serializer to CP"
+
+[lib]
+name = "cp_html5ever"
+crate-type = ["cdylib"]
+
+[dependencies]
+html5ever = "0.40.1"
+markup5ever = "0.40.0"
+markup5ever_rcdom = "0.40.1"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

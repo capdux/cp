@@ -1,3 +1,4 @@
+// Source: crates.io/rolldown (https://github.com/rolldown/rolldown, MIT) | Class B Native Rust cdylib + pure-CP plugin pipeline
 // @cap/rolldown — Safe RAII CP wrapper over native Rust Rolldown bundler (zero Node.js)
 // License: MIT
 
@@ -7,6 +8,27 @@ import {
     cp_rolldown_bundle,
     cp_rolldown_free,
 } from "./_rolldown.cp";
+
+export {
+    PluginPipelineError,
+    AliasEntry,
+    resolveAliasPath,
+    AssetQueryKind,
+    ParsedAssetQuery,
+    parseAssetQuery,
+    guessAssetMimeType,
+    transformAssetModule,
+    ManualChunkRule,
+    assignManualChunk,
+    CssModuleEntry,
+    CssExtractCollector,
+    ResolveIdFn,
+    LoadFn,
+    TransformFn,
+    GenerateBundleFn,
+    RolldownPlugin,
+    RolldownPluginPipeline,
+} from "./plugins.cp";
 
 pub err RolldownError {
     BundleFailed,

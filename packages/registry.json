@@ -35222,6 +35222,20 @@
       ],
       "absorbed_at": "2026-12-20",
       "description": "Pure-CP zero-FFI RFC 8555 ACME v2 automated HTTPS/TLS certificate issuance and renewal library"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "html5ever",
+      "source_repo": "https://github.com/servo/html5ever",
+      "license": "MIT",
+      "cp_target": "@cap/html5ever",
+      "kind": "native_rust",
+      "aliases": [
+        "html5ever",
+        "parse5"
+      ],
+      "absorbed_at": "2026-12-21",
+      "description": "Servo html5ever + markup5ever_rcdom native Rust HTML5 DOM parser, index.html rewriter & serializer"
     }
   ],
   "cap:task": {
@@ -46479,6 +46493,18 @@
     "license": "MIT",
     "aliases": [
       "@cap/agent-memory-graph"
+    ]
+  },
+  "@cap/html5ever": {
+    "name": "@cap/html5ever",
+    "ver": "0.1.0",
+    "license": "MIT",
+    "kind": "native_rust",
+    "cp_target": "@cap/html5ever",
+    "description": "html5ever + markup5ever_rcdom native Rust HTML5 spec-compliant DOM parser, index.html rewriter, and serializer C-ABI bindings (parse5 replacement)",
+    "aliases": [
+      "html5ever",
+      "parse5"
     ]
   }
 }
