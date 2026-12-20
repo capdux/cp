@@ -15,8 +15,11 @@ import {
     UringWorker,
     EPOLL_READ,
     EPOLL_EDGE,
+    EPOLL_EXCLUSIVE,
     EpollWorker,
     createReusePortTcpListener,
+    createUdsListener,
+    connectUdsClient,
     FixedSlotArena,
 } from "cap:net";
 
@@ -126,8 +129,36 @@ fn testIoUringProbeAndRuntime(): !void {
     }
 }
 
+fn testUdsListenerAndEpollExclusive(): !void {
+    const sock_path = "/tmp/cp_net_uring_test.sock";
+    let uds = createUdsListener(sock_path, 64)?;
+    defer {
+        uds.close();
+        let pz: [108]u8 = [u8(0); 108];
+        @memcpy(pz[0..sock_path.len], sock_path);
+        * = unsafe { linux.unlink(@ptrCast(&pz[0])) };
+    }
+
+    let ep = EpollWorker.init()?;
+    defer ep.deinit();
+    ep.addFd(uds.fd, EPOLL_READ | EPOLL_EXCLUSIVE, encodeUringUserData(URING_OP_ACCEPT, 99))?;
+
+    const cfd = connectUdsClient(sock_path, false)?;
+    defer {
+        * = linux.close(cfd);
+    }
+
+    let events: [4]linux.epoll_event = undefined;
+    const n = ep.wait(events[0..], 500);
+    expect(n >= 1);
+    const dec_ev = decodeUringUserData(events[0].data.u64);
+    expect_eq(URING_OP_ACCEPT, dec_ev.op);
+    expect_eq(usize(99), dec_ev.slot_idx);
+}
+
 pub fn main() {
     test("1. cap:net uring — user_data codec & zero-leak FixedSlotArena", testUserDataCodecAndSlotArena);
     test("2. cap:net uring — SO_REUSEPORT dual-worker bind & EpollWorker wake-up", testReusePortListenerAndEpollLoopback);
     test("3. cap:net uring — kernel io_uring probe & UringWorker timeout batch", testIoUringProbeAndRuntime);
+    test("4. cap:net uring — AF_UNIX UdsListener + EPOLLEXCLUSIVE wake-up", testUdsListenerAndEpollExclusive);
 }

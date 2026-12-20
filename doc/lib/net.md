@@ -1244,8 +1244,9 @@ pub fn demoWebRtcDataChannel()! {
 | :--- | :--- |
 | `probeIoUringAvailable` / `ioUringEngineName` | 零副作用运行期探测宿主机内核是否允许 `io_uring_setup(2)`（自动兼容 `kernel.io_uring_disabled=2` 或受限容器降级 `"epoll"`） |
 | `UringWorker` | Linux 6.x `IORING_SETUP_SINGLE_ISSUER \| IORING_SETUP_DEFER_TASKRUN`（自动降级 5.x），支持批量 SQE、`queueAccept`/`queueClientRecv`/`queueClientSend`/`queueUpstreamSendAndRecv`（`IOSQE_IO_LINK` 单次 `io_uring_enter` 链式收发）、`queueTimeout`/`queueClose`、`submit`/`submitAndWait` |
-| `EpollWorker` | 同构 Linux `epoll` 自动降级引擎（`init`/`deinit`/`addFd`/`modFd`/`delFd`/`wait`） |
+| `EpollWorker` / `EPOLL_EXCLUSIVE` | 同构 Linux `epoll` 自动降级引擎（`init`/`deinit`/`addFd`/`modFd`/`delFd`/`wait`），原生支持 `EPOLL_EXCLUSIVE` 跨 Worker 无惊群唤醒 |
 | `createReusePortTcpListener` / `ReusePortListener` | 创建非阻塞 `SO_REUSEADDR \| SO_REUSEPORT \| TCP_NODELAY` 多 Worker 零锁竞争监听套接字 |
+| `createUdsListener` / `UdsListener` / `connectUdsClient` | 创建非阻塞 `AF_UNIX` (UDS) 监听套接字（自动清理残留 sock 文件，配合 `EPOLL_EXCLUSIVE` 跨 Worker 共享 accept）及 UDS 客户端连接辅助 |
 | `FixedSlotArena` | O(1) 自由链表连接槽位索引管理器（零堆分配热路径，配合 `encodeUringUserData` / `decodeUringUserData` 使用） |
 
-- **测试套件**：`cap/test/testNetIoUring.cp`（3/3 PASS，`DebugAllocator` 0 字节泄漏）。
+- **测试套件**：`cap/test/testNetIoUring.cp`（4/4 PASS，`DebugAllocator` 0 字节泄漏）。

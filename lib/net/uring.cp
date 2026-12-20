@@ -205,6 +205,7 @@ pub struct UringWorker {
 pub const EPOLL_READ: u32 = linux.EPOLL.IN;
 pub const EPOLL_WRITE: u32 = linux.EPOLL.OUT;
 pub const EPOLL_EDGE: u32 = linux.EPOLL.ET;
+pub const EPOLL_EXCLUSIVE: u32 = linux.EPOLL.EXCLUSIVE;
 pub const EPOLL_RDHUP: u32 = linux.EPOLL.RDHUP;
 pub const EPOLL_ERR: u32 = linux.EPOLL.ERR;
 pub const EPOLL_HUP: u32 = linux.EPOLL.HUP;
@@ -330,6 +331,85 @@ pub fn createReusePortTcpListener(
         fd: fd,
         bound_port: actual_port,
     };
+}
+
+/// Non-blocking `AF_UNIX` (UDS) stream listener for cross-worker shared accept
+/// (pair with `EPOLL_READ | EPOLL_EXCLUSIVE` across worker threads to avoid thundering herd).
+pub struct UdsListener {
+    pub fd: i32,
+
+    pub fn close(*_) {
+        if (_.fd >= 0) {
+            * = linux.close(_.fd);
+            _.fd = -1;
+        }
+    }
+}
+
+/// Creates a non-blocking `AF_UNIX` stream listener at `path` (unlinking any stale socket file first).
+/// Path length must be 1..107 bytes (POSIX `sockaddr_un.sun_path` limit).
+pub fn createUdsListener(path: []const u8, backlog: u31): UringError!UdsListener {
+    if (path.len == 0 || path.len >= 108) return UringError.BindFailed;
+
+    // Remove any stale socket file at `path` (ignore ENOENT).
+    let path_z: [108]u8 = [u8(0); 108];
+    @memcpy(path_z[0..path.len], path);
+    * = unsafe { linux.unlink(@ptrCast(&path_z[0])) };
+
+    const sock_type: u32 = linux.SOCK.STREAM | linux.SOCK.NONBLOCK | linux.SOCK.CLOEXEC;
+    const rc = linux.socket(linux.AF.UNIX, sock_type, 0);
+    const signed: isize = @bitCast(rc);
+    if (signed < 0) return UringError.SocketFailed;
+    const fd: i32 = signed as i32;
+
+    let addr: linux.sockaddr.un = .{
+        .family = linux.AF.UNIX,
+        .path = path_z,
+    };
+    const bind_rc = unsafe { linux.bind(fd, @ptrCast(&addr), @sizeOf(linux.sockaddr.un)) };
+    const bind_signed: isize = @bitCast(bind_rc);
+    if (bind_signed < 0) {
+        * = linux.close(fd);
+        return UringError.BindFailed;
+    }
+
+    const listen_rc = linux.listen(fd, backlog);
+    const listen_signed: isize = @bitCast(listen_rc);
+    if (listen_signed < 0) {
+        * = linux.close(fd);
+        return UringError.ListenFailed;
+    }
+
+    return UdsListener{ fd: fd };
+}
+
+/// Connects a blocking/non-blocking `AF_UNIX` stream client socket to `path`.
+pub fn connectUdsClient(path: []const u8, non_blocking: bool): UringError!i32 {
+    if (path.len == 0 || path.len >= 108) return UringError.SocketFailed;
+    let path_z: [108]u8 = [u8(0); 108];
+    @memcpy(path_z[0..path.len], path);
+
+    let sock_type: u32 = linux.SOCK.STREAM | linux.SOCK.CLOEXEC;
+    if (non_blocking) {
+        sock_type |= linux.SOCK.NONBLOCK;
+    }
+    const rc = linux.socket(linux.AF.UNIX, sock_type, 0);
+    const signed: isize = @bitCast(rc);
+    if (signed < 0) return UringError.SocketFailed;
+    const fd: i32 = signed as i32;
+
+    let addr: linux.sockaddr.un = .{
+        .family = linux.AF.UNIX,
+        .path = path_z,
+    };
+    const conn_rc = unsafe { linux.connect(fd, @ptrCast(&addr), @sizeOf(linux.sockaddr.un)) };
+    const conn_signed: isize = @bitCast(conn_rc);
+    // Allow EINPROGRESS (-115) when non_blocking is true
+    if (conn_signed < 0 && !(non_blocking && conn_signed == -115)) {
+        * = linux.close(fd);
+        return UringError.SocketFailed;
+    }
+    return fd;
 }
 
 // ============================================================================
