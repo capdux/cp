@@ -129,5 +129,51 @@ fn main() {
         const rep_ok = scanSource(alloc, "strict", "repo", "ok.cp", allowed_src) catch unreachable;
         defer alloc.free(rep_ok);
         expect_eq(std.mem.indexOf(u8, rep_ok, "\"passed\":true") != null, true);
+        expect_eq(std.mem.indexOf(u8, rep_ok, "\"id\":10,\"name\":\"agent_rule9_ts2cp\",\"passed\":true") != null, true);
+    });
+
+    test("8. Gate 10 (agent_rule9_ts2cp) blocks shared LLM key, direct LLM egress & tenant isolation violations", () => {
+        const alloc: std.mem.Allocator = std.heap.page_allocator;
+        const shared_key_src = "// SPDX-License-Identifier: MIT\npub const SHARED_OPENAI_KEY: []const u8 = \"placeholder\";\n";
+        const rep_sk = scanSource(alloc, "strict", "capclaw", "k.cp", shared_key_src) catch unreachable;
+        defer alloc.free(rep_sk);
+        expect_eq(std.mem.indexOf(u8, rep_sk, "shared_or_plaintext_llm_key") != null, true);
+
+        const direct_llm_src = "// SPDX-License-Identifier: MIT\npub fn f(): []const u8 { return \"https://api.openai.com/v1/chat/completions\"; }\n";
+        const rep_dl = scanSource(alloc, "strict", "capclaw", "llm.cp", direct_llm_src) catch unreachable;
+        defer alloc.free(rep_dl);
+        expect_eq(std.mem.indexOf(u8, rep_dl, "bypass_user_edge_egress") != null, true);
+
+        const global_tenant_src = "// SPDX-License-Identifier: MIT\nlet g_tenant: []const u8 = \"a\";\npub fn f(): []const u8 { return g_tenant; }\n";
+        const rep_gt = scanSource(alloc, "strict", "capclaw", "gt.cp", global_tenant_src) catch unreachable;
+        defer alloc.free(rep_gt);
+        expect_eq(std.mem.indexOf(u8, rep_gt, "tenant_isolation_violation") != null, true);
+
+        const priv_tenant_src = "// SPDX-License-Identifier: MIT\npub fn f() { let tenant_id = \"admin\"; * = tenant_id; }\n";
+        const rep_pt = scanSource(alloc, "strict", "capclaw", "pt.cp", priv_tenant_src) catch unreachable;
+        defer alloc.free(rep_pt);
+        expect_eq(std.mem.indexOf(u8, rep_pt, "tenant_isolation_violation") != null, true);
+    });
+
+    test("9. Gate 10 enforces @generated_from_ts SPDX provenance & prompt boundary", () => {
+        const alloc: std.mem.Allocator = std.heap.page_allocator;
+        // Missing explicit SPDX & Origin
+        const bad_ts = "// @generated_from_ts\npub fn plugin(): i32 { return 1; }\n";
+        const rep_bad = scanSource(alloc, "strict", "capclaw", "ext.cp", bad_ts) catch unreachable;
+        defer alloc.free(rep_bad);
+        expect_eq(std.mem.indexOf(u8, rep_bad, "ts2cp_missing_spdx_provenance") != null, true);
+
+        // Complete SPDX + Source provenance passes all 10 gates
+        const good_ts = "// SPDX-License-Identifier: MIT\n// @generated_from_ts: plugins/weather/index.ts\n// Source: openclaw/plugins/weather\npub fn plugin(): i32 { return 1; }\n";
+        const rep_good = scanSource(alloc, "strict", "capclaw", "ext_ok.cp", good_ts) catch unreachable;
+        defer alloc.free(rep_good);
+        expect_eq(std.mem.indexOf(u8, rep_good, "\"passed\":true") != null, true);
+        expect_eq(std.mem.indexOf(u8, rep_good, "\"score\":100") != null, true);
+
+        // Prompt boundary guard
+        const bad_prompt = "// SPDX-License-Identifier: MIT\npub fn dump_system_prompt(): []const u8 { return \"x\"; }\n";
+        const rep_pr = scanSource(alloc, "strict", "capclaw", "pr.cp", bad_prompt) catch unreachable;
+        defer alloc.free(rep_pr);
+        expect_eq(std.mem.indexOf(u8, rep_pr, "prompt_boundary_violation") != null, true);
     });
 }

@@ -20,3 +20,6 @@
 - **Standard Library `cap:security` 9-Gate Audit Hardening (`lib/security/audit.cp`) — Resolved `task-capdux-20261220-security-rule9-ts2cp`**:
   - Enhanced Gate 3 & Gate 9 (`audRunGate3SecretScan` / `audRunGate9ShadowCompliance`) with zero-plaintext cloud secret linkage (`sk-ant-`, `sk-proj-`, `AIzaSy`, `cf_api_token`/`cfut_`, Telegram Bot Token, `ghp_`/`xoxb-`/`xoxp-`), undeclared public non-RFC1918 IPv4 & unwhitelisted webhook/tunnel egress checks (respecting `@egress-allow:`), and `extends Dux` / `extends WebDux` / `extends WebActor` structural recognition (`onMessage`/`onRequest`/`onFetch`).
   - Expanded `cap/test/testSecurityAudit.cp` to **7/7 PASS** and synced `doc/lib/security.md`.
+- **Standard Library `cap:security` 10-Gate Upgrade (`lib/security/audit.cp`) — Resolved `task-capclaw-20261220-security-10gate-rule9`**:
+  - Upgraded `cap:security` from 9-Gate to **10-Gate** by adding Gate 10 (`agent_rule9_ts2cp`): blocks plaintext/shared platform LLM keys, enforces User-Edge egress allowlist (blocking direct LLM provider URLs & unwhitelisted public egress unless `@egress-allow:`), detects global mutable tenant state & hardcoded privileged `tenant_id`, and validates `@generated_from_ts` SPDX provenance + prompt boundary.
+  - Expanded `cap/test/testSecurityAudit.cp` to **9/9 PASS** and updated `doc/lib/security.md`.

@@ -1277,6 +1277,109 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
     return AuditGate{ id: 9, name: "shadow_compliance", passed: true, detail: msg };
 }
 
+fn audHasSharedPlatformLlmKey(src: []const u8): bool {
+    return audContainsIgnoreCase(src, "SHARED_OPENAI_KEY") ||
+        audContainsIgnoreCase(src, "PLATFORM_API_KEY") ||
+        audContainsIgnoreCase(src, "GLOBAL_LLM_KEY") ||
+        audContainsIgnoreCase(src, "SHARED_LLM_KEY") ||
+        audContainsIgnoreCase(src, "MASTER_API_KEY");
+}
+
+fn audHasDirectLlmBypassEgress(src: []const u8): bool {
+    if (audContainsIgnoreCase(src, "@egress-allow:") || audContainsIgnoreCase(src, "egress_allowlist")) {
+        return false;
+    }
+    if (audHasUnwhitelistedEgressTunnel(src)) return true;
+    return audContainsIgnoreCase(src, "https://api.openai.com") ||
+        audContainsIgnoreCase(src, "https://api.anthropic.com") ||
+        audContainsIgnoreCase(src, "https://generativelanguage.googleapis.com") ||
+        audContainsIgnoreCase(src, "https://api.deepseek.com") ||
+        audContainsIgnoreCase(src, "https://openrouter.ai/api");
+}
+
+fn audHasTenantIsolationViolation(src: []const u8, code_sanitized: []const u8): bool {
+    // 1. Mutable global tenant state anti-patterns
+    if (audContains(code_sanitized, "let g_tenant") ||
+        audContains(code_sanitized, "let current_tenant") ||
+        audContains(code_sanitized, "let active_tenant") ||
+        audContains(code_sanitized, "let global_tenant"))
+    {
+        return true;
+    }
+    // 2. Hardcoded privileged / wildcard cross-tenant override literals
+    return audContains(src, "tenant_id = \"*\"") ||
+        audContains(src, "tenant_id = \"admin\"") ||
+        audContains(src, "tenant_id = \"root\"") ||
+        audContains(src, "tenant_id = \"system\"") ||
+        audContains(src, "tenant_id: \"*\"") ||
+        audContains(src, "tenant_id: \"admin\"") ||
+        audContains(src, "tenant_id: \"root\"");
+}
+
+/// Gate 10: AI Agent Rule 9 & TS->CP Transpilation Compliance
+/// (Zero plaintext/shared LLM keys, User-Edge egress enforcement, multi-tenant isolation,
+///  @generated_from_ts SPDX provenance & prompt-boundary guard)
+fn audRunGate10AgentRule9Ts2Cp(
+    alloc: std.mem.Allocator,
+    src: []const u8,
+    code_sanitized: []const u8,
+    lic: AuditLicenseInfo,
+): AuditGate! {
+    let issues: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer issues.deinit(alloc);
+    let icount: usize = 0;
+
+    // 1. Zero plaintext LLM keys & shared platform key declarations
+    if (audHasPlaintextCloudSecret(src) || audHasSharedPlatformLlmKey(src)) {
+        issues.appendSlice(alloc, "shared_or_plaintext_llm_key")?;
+        icount += 1;
+    }
+
+    // 2. User-Edge egress allowlist enforcement (blocks direct LLM/public egress unless @egress-allow:)
+    if (audHasDirectLlmBypassEgress(src)) {
+        if (icount > 0) issues.appendSlice(alloc, ", ")?;
+        issues.appendSlice(alloc, "bypass_user_edge_egress")?;
+        icount += 1;
+    }
+
+    // 3. Multi-tenant isolation: forbid hardcoded privileged tenant_id or global mutable tenant state
+    if (audHasTenantIsolationViolation(src, code_sanitized)) {
+        if (icount > 0) issues.appendSlice(alloc, ", ")?;
+        issues.appendSlice(alloc, "tenant_isolation_violation")?;
+        icount += 1;
+    }
+
+    // 4. @generated_from_ts provenance & prompt-boundary integrity
+    if (audContains(src, "@generated_from_ts")) {
+        const has_origin = audContainsIgnoreCase(src, "Source:") ||
+            audContainsIgnoreCase(src, "Origin:") ||
+            audContains(src, "@generated_from_ts:");
+        if (!lic.has_explicit_spdx || !has_origin) {
+            if (icount > 0) issues.appendSlice(alloc, ", ")?;
+            issues.appendSlice(alloc, "ts2cp_missing_spdx_provenance")?;
+            icount += 1;
+        }
+    }
+
+    if (audContainsIgnoreCase(src, "dump_system_prompt") ||
+        audContainsIgnoreCase(src, "leak_prompt") ||
+        (audContainsIgnoreCase(src, "system_prompt") && audHasUnwhitelistedEgressTunnel(src)))
+    {
+        if (icount > 0) issues.appendSlice(alloc, ", ")?;
+        issues.appendSlice(alloc, "prompt_boundary_violation")?;
+        icount += 1;
+    }
+
+    if (icount > 0) {
+        const msg = std.fmt.allocPrint(alloc, "Agent Rule 9 / TS->CP violation(s): {s}", .{issues.items})?;
+        issues.deinit(alloc);
+        return AuditGate{ id: 10, name: "agent_rule9_ts2cp", passed: false, detail: msg };
+    }
+    issues.deinit(alloc);
+    const msg = alloc.dupe(u8, "Rule 9 BYOK/egress, tenant isolation, TS->CP provenance & prompt boundary verified")?;
+    return AuditGate{ id: 10, name: "agent_rule9_ts2cp", passed: true, detail: msg };
+}
+
 /// 9-Gate Automated Security, Copyright Compliance & Reproducible SBOM Audit Entry Point.
 /// Input format: `policy_flags\x1frepo_name\x1ffile_path\x1fsource_code` or raw `source_code`.
 /// Returns owned JSON report string allocated by `alloc`.
@@ -1325,7 +1428,7 @@ pub fn handleAuditScan(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
     const lic = detectSpdxLicense(alloc, source_code)?;
     defer alloc.free(lic.spdx);
 
-    // Execute all 9 gates
+    // Execute all 10 gates
     const g1 = audRunGate1License(alloc, lic, policy)?;
     defer alloc.free(g1.detail);
     const g2 = audRunGate2Capability(alloc, code_no_comments, policy)?;
@@ -1344,19 +1447,21 @@ pub fn handleAuditScan(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
     defer alloc.free(g8.detail);
     const g9 = audRunGate9ShadowCompliance(alloc, source_code, code_sanitized)?;
     defer alloc.free(g9.detail);
+    const g10 = audRunGate10AgentRule9Ts2Cp(alloc, source_code, code_sanitized, lic)?;
+    defer alloc.free(g10.detail);
 
-    const gates: [9]AuditGate = [ g1, g2, g3, g4, g5, g6, g7, g8, g9 ];
+    const gates: [10]AuditGate = [ g1, g2, g3, g4, g5, g6, g7, g8, g9, g10 ];
 
     let failed_gates: usize = 0;
     let gi: usize = 0;
-    while (gi < 9) : (gi += 1) {
+    while (gi < 10) : (gi += 1) {
         if (!gates[gi].passed) {
             failed_gates += 1;
         }
     }
 
     const passed = failed_gates == 0;
-    const score: usize = if (failed_gates == 0) 100 else if (failed_gates >= 9) 0 else 100 - failed_gates * 11;
+    const score: usize = if (failed_gates == 0) 100 else if (failed_gates >= 10) 0 else 100 - failed_gates * 10;
 
     // Build escaped JSON response
     let out: std.ArrayListUnmanaged(u8) = .empty;
@@ -1392,7 +1497,7 @@ pub fn handleAuditScan(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
     out.appendSlice(alloc, mid)?;
 
     gi = 0;
-    while (gi < 9) : (gi += 1) {
+    while (gi < 10) : (gi += 1) {
         if (gi > 0) out.append(alloc, ',')?;
         const g = gates[gi];
         const g_head = std.fmt.allocPrint(

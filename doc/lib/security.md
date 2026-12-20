@@ -146,3 +146,12 @@ pub fn demoSecuritySuite(): !void {
 - **Gate 9 越权未声明外联出口校验**：拦截字符串字面量中硬编码的公网非 RFC1918 IPv4 地址（放行 `10.x`/`127.x`/`172.16-31.x`/`192.168.x`/`169.254.x`/`100.64-127.x`）及未白名单外联 webhook/tunnel 域名（`hooks.slack.com`、`discord.com/api/webhooks`、`trycloudflare.com`、`ngrok.io`/`ngrok-free.app`、`webhook.site` 等，报告 `undeclared_public_egress`；显式声明 `@egress-allow:` 或 `egress_allowlist` 时放行）；
 - **Gate 9 智能体结构识别**：将 `extends Dux` / `extends WebDux` 与 `extends Actor` / `extends WebActor` 及 `onMessage`/`onRequest`/`onFetch`/`fn` 同等纳入合法结构，消除纯 `Dux`/`WebDux` 模块误报 `missing_actor_or_fn_structure`。
 - **回归验证**：`cap/test/testSecurityAudit.cp` **7 / 7 PASS**。
+
+## 10-Gate 升级：新增 Gate 10 (`agent_rule9_ts2cp`)（2026-12-20）
+
+为「社区 TS 扩展转译为 CP 源码 → 10 项门禁检查 → Capdux 编译为原生 `.cap`」主路线新增 **Gate 10 (`agent_rule9_ts2cp`)**（JSON 输出向后兼容，`gates` 数组共 10 项，每项 10 分，满分 100）：
+1. **明文/共享平台 LLM Key 拦截**（`shared_or_plaintext_llm_key`）：拦截明文云端密钥与 `SHARED_OPENAI_KEY` / `PLATFORM_API_KEY` / `GLOBAL_LLM_KEY` / `SHARED_LLM_KEY` / `MASTER_API_KEY` 声明；
+2. **User-Edge 出口白名单强制校验**（`bypass_user_edge_egress`）：拦截绕过中继直连公网大模型 API（`api.openai.com` / `api.anthropic.com` / `generativelanguage.googleapis.com` / `api.deepseek.com` / `openrouter.ai/api`）及未白名单公网 IP/webhook/tunnel，支持 `@egress-allow:` / `egress_allowlist` 显式放行；
+3. **多租户强隔离校验**（`tenant_isolation_violation`）：拦截全局可变租户状态（`let g_tenant` / `let current_tenant` / `let active_tenant` / `let global_tenant`）与硬编码特权/通配符租户（`tenant_id = "*"` / `"admin"` / `"root"` / `"system"`）；
+4. **`@generated_from_ts` 版权溯源与防 Prompt 外泄边界**（`ts2cp_missing_spdx_provenance` / `prompt_boundary_violation`）：强制转译产物包含显式 SPDX 头与来源标注，并拦截 Prompt 外泄模式。
+- **回归验证**：`cap/test/testSecurityAudit.cp` **9 / 9 PASS**。
