@@ -9,3 +9,8 @@
   - Added `cap/test/testPkgAcme.cp` (5/5 PASS, `DebugAllocator` 0 bytes leaked), registered `instant-acme` / `acme-client` -> `acme` in `packages/registry.json` (2,609 entries), and regenerated `cp_agent_lib_ref.md` (57.7 KB).
 - **Incubated Downstream Project `/data/dev/captun/` (Stage 0)**:
   - Bootstrapped `/data/dev/captun/` skeleton, comprehensive `GEMINI.md` (Phase 1–3 architecture & cross-AGY collaboration), bilingual `README`, hot/cold four-line logs, and Stage 0 zero-alloc 443 Trojan/HTTP sniff smoke test (2/2 PASS).
+- **Standard Library `cap:net` High-Speed Async Engine (`lib/net/uring.cp`) — Resolved `task-captun-20261220-shared-iouring`**:
+  - Promoted CapGate's battle-tested Linux 6.x `io_uring` engine (`UringWorker` with `SINGLE_ISSUER | DEFER_TASKRUN` + `IOSQE_IO_LINK` batched `queueUpstreamSendAndRecv`), automatic `epoll` fallback (`EpollWorker`), `SO_REUSEPORT` multi-worker TCP listener helper (`createReusePortTcpListener`), and O(1) `FixedSlotArena` into `lib/net/uring.cp` & re-exported via `lib/net/index.cp` (`cap:net`).
+  - Added zero-leak end-to-end test `cap/test/testNetIoUring.cp` (3/3 PASS) and updated `doc/lib/net.md`.
+- **Standalone Project Handoffs (`/data/dev/capgit/` & `/data/dev/capgate/`)**:
+  - Completed `GEMINI.md`, bilingual docs, hot/cold four-line logs, and hardened `.gitignore` for independent `capgit_agy` (`89ab28f`) and `capgate_agy` (`6373c8c`).

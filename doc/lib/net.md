@@ -1234,3 +1234,18 @@ pub fn demoWebRtcDataChannel()! {
 | `signSshSigEd25519WithHash` / `verifySshSigEd25519` | `lib/net/sshSig.cp` | 严格校验 6 字节 `"SSHSIG"` 魔数、`version == 1`、非空 `namespace`、合法 `hash_algorithm`（`sha256` / `sha512`）及 Ed25519 验签闭环（常量时间比对公钥与 namespace） |
 
 - **权威回归与 Fuzz 套件**：`cap/test/testNetSshRustRefSuite.cp` 覆盖 RFC 4251 §5 官方 `mpint` 向量与伪造大长度拦截、`ssh-ed25519` 公私钥解析与 `checkint`/坏填充/超块填充/私钥一致性拦截及 `secureZero` 验证、`SSHSIG` `sha256`/`sha512` 签名验签闭环与单比特篡改拒绝、16-lane SIMD 拷贝与常量时间比对 0..257B 全长度 0 差异对拍，以及 1,800 组确定性 PRNG 畸形 SSH 线流 / 私钥 / SSHSIG Fuzz（0 panic / 0 OOB / 0 泄漏）。
+
+
+## Linux 6.x `io_uring` + `epoll` 自动降级与 `SO_REUSEPORT` 异步引擎（`lib/net/uring.cp`）
+
+吸收自 `CapGate`（实测 1.11M Static / 945k UDS / 762k TCP QPS），供 `CapGate`、`CapTun`、`Capdux`、`CapGit` 全生态通过 `import { ... } from "cap:net"` 统一复用：
+
+| 符号 | 说明 |
+| :--- | :--- |
+| `probeIoUringAvailable` / `ioUringEngineName` | 零副作用运行期探测宿主机内核是否允许 `io_uring_setup(2)`（自动兼容 `kernel.io_uring_disabled=2` 或受限容器降级 `"epoll"`） |
+| `UringWorker` | Linux 6.x `IORING_SETUP_SINGLE_ISSUER \| IORING_SETUP_DEFER_TASKRUN`（自动降级 5.x），支持批量 SQE、`queueAccept`/`queueClientRecv`/`queueClientSend`/`queueUpstreamSendAndRecv`（`IOSQE_IO_LINK` 单次 `io_uring_enter` 链式收发）、`queueTimeout`/`queueClose`、`submit`/`submitAndWait` |
+| `EpollWorker` | 同构 Linux `epoll` 自动降级引擎（`init`/`deinit`/`addFd`/`modFd`/`delFd`/`wait`） |
+| `createReusePortTcpListener` / `ReusePortListener` | 创建非阻塞 `SO_REUSEADDR \| SO_REUSEPORT \| TCP_NODELAY` 多 Worker 零锁竞争监听套接字 |
+| `FixedSlotArena` | O(1) 自由链表连接槽位索引管理器（零堆分配热路径，配合 `encodeUringUserData` / `decodeUringUserData` 使用） |
+
+- **测试套件**：`cap/test/testNetIoUring.cp`（3/3 PASS，`DebugAllocator` 0 字节泄漏）。
