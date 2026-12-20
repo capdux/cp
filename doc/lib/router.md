@@ -192,3 +192,8 @@ const next_gen = reg.invalidateClientBundle(id)?; // 2; client_bundle & cached_r
   - 静态路径 O(1) FNV-1a 开放寻址查表（`undefined` 零清零热路径）；
   - 动态参数 `:param` / `{param}` 与通配符 `*wildcard` 匹配，严格遵循 `Static > Param > Wildcard` 优先级；
   - 自动 `HEAD -> GET` 回退与 405 `allowed_mask` 位掩码输出。
+
+## 零 `.data.rel.ro` 原地初始化：`RadixRouter.initInPlace(*_)`（2026-12-20）
+
+- 新增 `RadixRouter.initInPlace(*_)`：原地初始化 `static_table`（512 桶）与 `nodes`（512 节点），避免在下游 `.cap` 动态库中物化 ~830 KB 含 `-1` 默认值的 `.data.rel.ro` 结构体常量模板（保留 `RadixRouter.init()` 向后兼容）。
+- **回归验证**：`cap/test/testWebAppInitInPlace.cp` **2 / 2 PASS（0 字节泄漏）**。

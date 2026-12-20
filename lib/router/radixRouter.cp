@@ -112,6 +112,44 @@ pub struct RadixRouter {
         };
     }
 
+    /// Zero-RODATA in-place initializer: initializes `self` directly in memory without
+    /// materializing an ~830KB `.data.rel.ro` struct template in downstream binaries / `.cap` libraries.
+    pub fn initInPlace(*_) {
+        _.static_count = 0;
+        _.node_count = 1;
+
+        let bi: usize = 0;
+        while (bi < RADIX_STATIC_BUCKETS) : (bi += 1) {
+            _.static_table[bi].occupied = false;
+            _.static_table[bi].hash = 0;
+            _.static_table[bi].path_len = 0;
+            _.static_table[bi].allowed_mask = 0;
+            let mi: usize = 0;
+            while (mi < RADIX_METHOD_SLOTS) : (mi += 1) {
+                _.static_table[bi].handlers[mi] = -1;
+            }
+        }
+
+        let ni: usize = 0;
+        while (ni < RADIX_MAX_NODES) : (ni += 1) {
+            _.nodes[ni].static_edge_len = 0;
+            _.nodes[ni].param_child = -1;
+            _.nodes[ni].param_name_len = 0;
+            _.nodes[ni].wildcard_child = -1;
+            _.nodes[ni].wildcard_name_len = 0;
+            _.nodes[ni].allowed_mask = 0;
+            let mi: usize = 0;
+            while (mi < RADIX_METHOD_SLOTS) : (mi += 1) {
+                _.nodes[ni].handlers[mi] = -1;
+            }
+            let ei: usize = 0;
+            while (ei < RADIX_MAX_CHILDREN) : (ei += 1) {
+                _.nodes[ni].static_edges[ei].seg_len = 0;
+                _.nodes[ni].static_edges[ei].child_node = -1;
+            }
+        }
+    }
+
     /// Insert a route into either the O(1) static hash table or the segment radix trie.
     /// `method_idx`: 0=GET, 1=POST, 2=PUT, 3=DELETE, 4=PATCH, 5=HEAD, 6=OPTIONS.
     pub fn insert(*_, method_idx: usize, path: string, handler_id: i32): bool {

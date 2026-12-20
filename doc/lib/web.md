@@ -1012,3 +1012,8 @@ pub fn demoIndexedDb()! {
     }
 }
 ```
+
+## 零 `.data.rel.ro` 原地初始化：`App.initInPlace(*_)`（2026-12-20）
+
+- 新增 `App.initInPlace(*_)`（联动 `RadixRouter.initInPlace(*_)`）：直接在调用方提供的内存（`let app: App = undefined; app.initInPlace();` 或 `alloc.create(App)`）中原地初始化全部字段，**彻底消除按值返回 ~964 KB 结构体在下游 `.cap` 动态库中物化 `.data.rel.ro` 常量模板的体积膨胀**（同时 100% 保留 `App.init()` 向后兼容）。
+- **回归验证**：`cap/test/testWebAppInitInPlace.cp` **2 / 2 PASS（0 字节泄漏）**。

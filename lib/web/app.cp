@@ -1520,6 +1520,44 @@ pub struct App {
         return App{};
     }
 
+    /// Zero-RODATA in-place initializer: initializes `self` directly in caller-provided
+    /// storage (`let app: App = undefined; app.initInPlace();`) without materializing a
+    /// ~964KB `.data.rel.ro` constant template in downstream binaries / `.cap` libraries.
+    pub fn initInPlace(*_) {
+        _.route_len = 0;
+        _.radix.initInPlace();
+        _.middleware_len = 0;
+        let mi: usize = 0;
+        while (mi < APP_MAX_MIDDLEWARES) : (mi += 1) {
+            _.middlewares[mi] = null;
+        }
+        _.on_request_len = 0;
+        _.on_parse_len = 0;
+        _.on_transform_len = 0;
+        _.derive_len = 0;
+        _.on_before_len = 0;
+        _.on_after_len = 0;
+        _.map_response_len = 0;
+        _.on_after_response_len = 0;
+        let hi: usize = 0;
+        while (hi < APP_MAX_HOOKS) : (hi += 1) {
+            _.on_request_hooks[hi] = null;
+            _.on_parse_hooks[hi] = null;
+            _.on_transform_hooks[hi] = null;
+            _.derive_hooks[hi] = null;
+            _.on_before_hooks[hi] = null;
+            _.on_after_hooks[hi] = null;
+            _.map_response_hooks[hi] = null;
+            _.on_after_response_hooks[hi] = null;
+        }
+        _.on_error_hook = null;
+        _.fallback_handler = null;
+        _.hook_mask = 0;
+        _.trace_enabled = false;
+        _.state_ptr = 0;
+        _.state_kv_len = 0;
+    }
+
     pub fn hookMask(*_): u16 {
         return _.hook_mask;
     }

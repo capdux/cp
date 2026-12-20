@@ -23,3 +23,6 @@
 - **Standard Library `cap:security` 10-Gate Upgrade (`lib/security/audit.cp`) — Resolved `task-capclaw-20261220-security-10gate-rule9`**:
   - Upgraded `cap:security` from 9-Gate to **10-Gate** by adding Gate 10 (`agent_rule9_ts2cp`): blocks plaintext/shared platform LLM keys, enforces User-Edge egress allowlist (blocking direct LLM provider URLs & unwhitelisted public egress unless `@egress-allow:`), detects global mutable tenant state & hardcoded privileged `tenant_id`, and validates `@generated_from_ts` SPDX provenance + prompt boundary.
   - Expanded `cap/test/testSecurityAudit.cp` to **9/9 PASS** and updated `doc/lib/security.md`.
+- **Standard Library `cap:web` & `cap:router` Zero-RODATA In-Place Init — Resolved `task-capdux-20261220-cap-web-app-init-inplace`**:
+  - Added `RadixRouter.initInPlace(*_)` (`lib/router/radixRouter.cp`) and `App.initInPlace(*_)` (`lib/web/app.cp`) to eliminate the ~964 KB `.data.rel.ro` struct template materialized when returning `App.init()` by value in downstream `.cap` dynamic libraries (keeping `.cap` bundles at ~46 KB while preserving `init()` backward compatibility).
+  - Added `cap/test/testWebAppInitInPlace.cp` (**2/2 PASS**, `DebugAllocator` 0B leaked) and updated `doc/lib/{web,router}.md`.
