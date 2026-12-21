@@ -354,10 +354,12 @@ pub fn demoLeb128() {
 - [col_advanced.md](col/col_advanced.md)
 - [soa.md](col/soa.md)
 
-## 可注入分配器 RAII 容器：`OwnedBytes` / `OwnedStr` / `ManagedVec<T>`（`lib/col/raiiContainers.cp`，2026-12-21）
+## 可注入分配器 RAII 容器：`OwnedBytes` / `OwnedStr` / `ManagedVec<T>` / `ManagedStringMap<V>` / `ManagedAutoMap<K, V>`（`lib/col/raiiContainers.cp`，2026-12-21）
 
-为消除 Safe CP 业务代码手写 `alloc.dupe`/`alloc.free` 与 `std.ArrayListUnmanaged` + `errdefer` 引发的泄漏与 OOM Double-Free，新增内置安全 RAII 容器（支持注入 `std.testing.FailingAllocator` / `ArenaAllocator`，所有底层分配器调用严格隔离于内部 `unsafe { ... }`，对外提供双重幂等 `~init()` 自动释放）：
+为消除 Safe CP 业务代码手写 `alloc.dupe`/`alloc.free` 与 `std.ArrayListUnmanaged`/`std.StringHashMapUnmanaged`/`std.AutoHashMapUnmanaged` + `errdefer` 引发的泄漏与 OOM Double-Free，新增内置安全 RAII 容器（支持注入 `std.testing.FailingAllocator` / `ArenaAllocator`，所有底层分配器调用严格隔离于内部 `unsafe { ... }`，自身通过 `cpc brief --strict-raii` 0 违规校验，对外提供双重幂等 `~init()` 自动释放）：
 - `RaiiColError`（`OutOfMemory`）
-- `OwnedBytes` & `OwnedStr`（别名）：`init(alloc)`、`fromSlice(alloc, src)`、`asSlice()`、`length()`、`isEmpty()`、`reserve`、`appendByte`、`appendSlice`、`clear`、`~init()`
-- `ManagedVec<T>`：`init(alloc)`、`length()`、`capacity()`、`isEmpty()`、`asSlice()`、`reserve`、`push`、`pop`、`get`、`clear`、`~init()`
-- **回归验证**：`cap/test/testColRaiiContainers.cp` **4 / 4 PASS**（含 `FailingAllocator` 0..48 零手写 `errdefer` OOM 扫测，0 泄漏、0 双释放）。
+- `OwnedBytes` & `OwnedStr`（别名）：`init(alloc)`、`fromSlice(alloc, src)`、`asSlice()`、`asMutSlice()`、`length()`、`capacity()`、`isEmpty()`、`ensureUnusedCapacity`、`reserve`、`appendByte`、`appendSlice`、`appendFmt`、`clear`、`clearRetainingCapacity`、`toOwnedSlice`、`~init()`
+- `ManagedVec<T>`：`init(alloc)`、`length()`、`capacity()`、`isEmpty()`、`asSlice()`、`asMutSlice()`、`ensureUnusedCapacity`、`reserve`、`push`、`appendAssumeCapacity`、`pop`、`get`、`atMut`、`swapRemove`、`orderedRemove`、`insert`、`clear`、`clearRetainingCapacity`、`~init()`
+- `ManagedStringMap<V>`（替代 `std.StringHashMapUnmanaged(V)`，内部自动持有键字符串副本并在 `~init()`/`clearRetainingCapacity()`/`fetchRemove()` 时确定性释放）：`init(alloc)`、`count()`、`isEmpty()`、`capacity()`、`contains`、`get`、`getPtr`、`put`、`fetchRemove`、`remove`、`clearRetainingCapacity`、`~init()`
+- `ManagedAutoMap<K, V>`（替代 `std.AutoHashMapUnmanaged(K, V)`）：`init(alloc)`、`count()`、`isEmpty()`、`capacity()`、`contains`、`get`、`getPtr`、`put`、`fetchRemove`、`remove`、`clearRetainingCapacity`、`~init()`
+- **回归验证**：`cap/test/testColRaiiContainers.cp` **7 / 7 PASS**（含 `FailingAllocator` 0..48 与 0..96 零手写 `errdefer` OOM 扫测，0 泄漏、0 双释放）。
