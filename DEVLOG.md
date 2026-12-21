@@ -37,3 +37,5 @@
 ## 2026-12-21 — Stage 3 Wave 2 (`lib/` 2,886/2,886 `zig_unmanaged=0`) & Stage 4 CI Gate 8 Lock
 - Completed all 4 Stage 3 Wave 2 buckets (407 files refactored across 111 stdlib directories) + Stage 4 Pass 2–3 (`203201422`, 2,808 bare package files verified across 4 gates).
 - Added Gate 8 (`strict_raii_ecosystem_lock`) to `scripts/verify_ecosystem_integrity.py`, locking `packages/@agent/*` (58/58), `packages/@cap/*` + `packages/acme/*` (141/141), and `lib/` (2,886/2,886 `zig_unmanaged=0`, 2,876/2,886 `raw_alloc=0`) permanently in CI.
+## 2026-12-21 — Core Regression Sweep 181 / 181 PASS (100%)
+- Executed guarded (`MemoryMax=16G`) regression sweep across 181 core test files (107 `@agent/*` + 23 `@cap/*` & `acme` + 51 core `lib/` stdlib). Initial pass: 118/181; triaged all 63 failures into 5 tiny root causes (`RevBitWriter.~init()` in `lib/pack/zstd.cp`, path-insensitive `moved_vars` in `cpc`/`cpc_dev`, `memorySync` mutable `swapRemove` deinit, `raiiContainers.cp` `print`/`appendSlice`/`truncate`, and 5 one-liners). Re-verified **181 / 181 PASS (0 leaks, 0 UAF)** + **8 / 8** CI gates PASS.

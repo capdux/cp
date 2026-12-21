@@ -1565,8 +1565,7 @@ impl Codegen {
                                 let ty_str = &self.locals[&id.sym];
                                 let is_owned_type = (ty_str.starts_with('*')
                                     && ty_str != "*anyopaque")
-                                    || self.trait_defs.contains_key(ty_str.as_str())
-                                    || self.drop_flag_vars.contains(&id.sym);
+                                    || self.trait_defs.contains_key(ty_str.as_str());
                                 if is_owned_type {
                                     self.check_active_borrows_before_move(&id.sym);
                                     self.moved_vars.insert(id.sym.clone());
@@ -1575,6 +1574,10 @@ impl Codegen {
                                     {
                                         self.write_to_case(&format!("__{}_moved = true;", id.sym));
                                     }
+                                } else if !self.is_state_machine
+                                    && self.drop_flag_vars.contains(&id.sym)
+                                {
+                                    self.write_to_case(&format!("__{}_moved = true;", id.sym));
                                 }
                             }
                         }

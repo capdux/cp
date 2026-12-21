@@ -54,7 +54,8 @@ pub fn resolveAliasPath(
         }
         // Exact match
         if (std.mem.eql(u8, specifier, entry.find)) {
-            return dupeBytes(alloc, entry.replacement);
+            const dup = dupeBytes(alloc, entry.replacement)?;
+            return dup;
         }
         // Directory prefix match: "@openclaw" matches "@openclaw/foo.js"
         if (std.mem.startsWith(u8, specifier, entry.find) &&

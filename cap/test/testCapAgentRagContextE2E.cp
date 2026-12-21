@@ -608,7 +608,7 @@ test("3. RAG + Context E2E — RAG1 + CTX1 + AUD1 -> TieredMemoryPool Cold Hiber
         const tenant = "tenant-alpha";
         const model = "gpt-4o-mini";
 
-        let cold_frames = ColdFrameBatch { frames: .empty };
+        let cold_frames = ColdFrameBatch.init(alloc);
         let orig_head_hash: [32]u8 = undefined;
 
         let rag_raw_bytes: usize = 0;

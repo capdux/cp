@@ -1048,7 +1048,7 @@ pub struct ParkableImageManager {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.images.length()) {
-            const imgPtr = _.images.atMut(i);
+            const imgPtr = _.images.atMut(i).?;
             if (_.hasDiskPool && imgPtr.diskExtentId != 0) {
                 * = _.diskPool.release(imgPtr.diskExtentId);
             }
@@ -1184,7 +1184,7 @@ pub struct ParkableImageManager {
     /// Unregisters and frees an image, reclaiming any associated disk extent.
     pub fn removeImage(*_, id: u64): bool {
         const idx = _.findIndex(id) orelse return false;
-        let img = _.images.orderedRemove(idx);
+        let img = _.images.orderedRemove(idx).?;
         if (_.hasDiskPool && img.diskExtentId != 0) {
             * = _.diskPool.release(img.diskExtentId);
         }

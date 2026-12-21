@@ -716,7 +716,6 @@ impl Codegen {
                     || (self.current_fn_params.contains(&id.sym)
                         && !self.move_fn_params.contains(&id.sym));
                 if !is_borrow && self.drop_flag_vars.contains(&id.sym) {
-                    self.moved_vars.insert(id.sym.clone());
                     let lbl_id = self.tmp_counter;
                     self.tmp_counter += 1;
                     return format!(

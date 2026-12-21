@@ -1014,7 +1014,7 @@ struct StrictJsonParser {
 
         const start = @as(u32, @intCast(_.doc.entries.items.len));
         if (local_entries.items.len > 0) {
-            _.doc.entries.appendSlice(_.doc.alloc, local_entries.items) catch return error.OutOfMemory;
+            _.doc.entries.appendSlice(local_entries.items) catch return error.OutOfMemory;
         }
         const idx = @as(u32, @intCast(_.doc.nodes.items.len));
         _.doc.nodes.push(JsonNode {
@@ -1056,7 +1056,7 @@ struct StrictJsonParser {
 
         const start = @as(u32, @intCast(_.doc.elems.items.len));
         if (local_elems.items.len > 0) {
-            _.doc.elems.appendSlice(_.doc.alloc, local_elems.items) catch return error.OutOfMemory;
+            _.doc.elems.appendSlice(local_elems.items) catch return error.OutOfMemory;
         }
         const idx = @as(u32, @intCast(_.doc.nodes.items.len));
         _.doc.nodes.push(JsonNode {
@@ -1903,7 +1903,7 @@ pub fn extractAndRepairJson(
                 if (!opts.allow_trailing_commas) {
                     return error.InvalidJsonSyntax;
                 }
-                out.items.len = top.last_comma_out_pos;
+                out.truncate(top.last_comma_out_pos);
                 top.has_pending_comma = false;
                 pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.RemovedTrailingComma, extracted.base_offset + pos, "removed trailing comma before closing bracket")?;
             }
@@ -2106,18 +2106,18 @@ pub fn extractAndRepairJson(
             if (top.kind == ContainerKind.Object) {
                 if (top.expect == ParseExpect.ObjColon or top.expect == ParseExpect.ObjValue) {
                     if (top.has_prop_start and top.prop_start_out_pos <= out.items.len) {
-                        out.items.len = top.prop_start_out_pos;
+                        out.truncate(top.prop_start_out_pos);
                         pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.DroppedDanglingProperty, extracted.base_offset + src.len, "dropped incomplete truncated object property at EOF")?;
                     }
                 } else if (top.has_pending_comma and top.last_comma_out_pos <= out.items.len) {
-                    out.items.len = top.last_comma_out_pos;
+                    out.truncate(top.last_comma_out_pos);
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.RemovedTrailingComma, extracted.base_offset + src.len, "removed dangling comma before auto-closing object")?;
                 }
                 out.appendByte('}') catch return error.OutOfMemory;
                 pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.ClosedTruncatedContainer, extracted.base_offset + src.len, "auto-closed truncated JSON object with '}'")?;
             } else {
                 if (top.has_pending_comma and top.last_comma_out_pos <= out.items.len) {
-                    out.items.len = top.last_comma_out_pos;
+                    out.truncate(top.last_comma_out_pos);
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.RemovedTrailingComma, extracted.base_offset + src.len, "removed dangling comma before auto-closing array")?;
                 }
                 out.appendByte(']') catch return error.OutOfMemory;

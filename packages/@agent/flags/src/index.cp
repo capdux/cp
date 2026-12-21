@@ -1968,7 +1968,7 @@ pub struct FeatureFlagEngine {
             }
             ri += 1;
         }
-        f.rules.insert(_.alloc, insert_pos, rec) catch return error.OutOfMemory;
+        f.rules.insert(insert_pos, rec) catch return error.OutOfMemory;
         f.version += 1;
         f.updated_at_ms = now_ms;
         return f.version;

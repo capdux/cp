@@ -379,7 +379,7 @@ pub struct NpmPackageManifest {
         }
     }
 
-    static fn appendDepMap(allocator: std.mem.Allocator, list: *ManagedVec<NpmDepPair>?, obj: JsonValue?, default_optional: bool): ! {
+    static fn appendDepMap(allocator: std.mem.Allocator, list: *(ManagedVec<NpmDepPair>?), obj: JsonValue?, default_optional: bool): ! {
         const map_val = obj ?? return;
         if (map_val.tag != .Object) return;
         for (f of map_val.obj_val) {

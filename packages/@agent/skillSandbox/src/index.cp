@@ -34,6 +34,7 @@
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
+type UsizeVec = ManagedVec<usize>;
 
 pub const SKL_MAGIC: []const u8 = "SKL1";
 pub const SKL_VERSION: u8 = 1;
@@ -1178,7 +1179,7 @@ pub struct SkillSandbox {
         let visited = ManagedVec<bool>.init(_.alloc);
         defer visited.deinit();
 
-        let dependents = ManagedVec<ManagedVec<usize>>.init(_.alloc);
+        let dependents = ManagedVec<UsizeVec>.init(_.alloc);
         defer {
             let di: usize = 0;
             while (di < dependents.items.len) {

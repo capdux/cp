@@ -357,6 +357,10 @@ struct RevBitWriter {
         };
     }
 
+    ~init() {
+        _.buf.deinit();
+    }
+
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (alloc.ptr == _.buf.alloc.ptr) {}
         _.buf.deinit();

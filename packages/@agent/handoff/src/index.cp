@@ -4246,7 +4246,7 @@ pub struct HandoffBusHub {
         if (_.tenants.items.len + new_tenants > _.config.max_tenants) {
             return HandoffBusError.TenantCapacityExceeded;
         }
-        _.tenants.ensureUnusedCapacity(_.alloc, new_tenants) catch return HandoffBusError.OutOfMemory;
+        _.tenants.ensureUnusedCapacity(new_tenants) catch return HandoffBusError.OutOfMemory;
 
         while (staged_tenants.items.len > 0) {
             const incoming = staged_tenants.orderedRemove(0).?;

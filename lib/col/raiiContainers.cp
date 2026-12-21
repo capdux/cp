@@ -129,6 +129,12 @@ pub struct OwnedBytes {
         _.appendSlice(tmp)?;
     }
 
+    /// Alias for `appendFmt` (drop-in compatibility with Zig `ArrayList.print(alloc, fmt, args)`).
+    pub fn print(*_, alloc: std.mem.Allocator, comptime fmt: []const u8, args: auto): RaiiColError!void {
+        * = alloc;
+        _.appendFmt(fmt, args)?;
+    }
+
     pub fn clear(*_) {
         _.len = 0;
         _.items = _.buf[0..0];
@@ -137,6 +143,13 @@ pub struct OwnedBytes {
     pub fn clearRetainingCapacity(*_) {
         _.len = 0;
         _.items = _.buf[0..0];
+    }
+
+    pub fn truncate(*_, new_len: usize) {
+        if (new_len < _.len) {
+            _.len = new_len;
+            _.items = _.buf[0.._.len];
+        }
     }
 
     /// Transfers an exact-length owned slice to the caller and resets `self` to empty.
@@ -259,6 +272,14 @@ pub struct ManagedVec<T> {
         _.items = _.buf[0.._.len];
     }
 
+    pub fn appendSlice(*_, data: []const T): RaiiColError!void {
+        if (data.len == 0) return;
+        _.reserve(data.len)?;
+        @memcpy(_.buf[_.len .. _.len + data.len], data);
+        _.len += data.len;
+        _.items = _.buf[0.._.len];
+    }
+
     pub fn appendAssumeCapacity(*_, item: T) {
         _.buf[_.len] = item;
         _.len += 1;
@@ -327,6 +348,13 @@ pub struct ManagedVec<T> {
     pub fn clearRetainingCapacity(*_) {
         _.len = 0;
         _.items = _.buf[0..0];
+    }
+
+    pub fn truncate(*_, new_len: usize) {
+        if (new_len < _.len) {
+            _.len = new_len;
+            _.items = _.buf[0.._.len];
+        }
     }
 
     /// Transfers an exact-length owned slice to the caller and resets `self` to empty.

@@ -359,7 +359,7 @@ test("4. @agent/quota — Cluster overload guard protects Enterprise > Pro > Fre
 
         // Verify hot tenant ranking
         let hot = hub.listHotTenants(5000, t0 + 160, alloc)?;
-        defer hot.deinit(alloc);
+        defer hot.deinit();
         expect(hot.items.len >= 1);
         expect_eq(hot.items[0].tenant_id, "t-pro");
 

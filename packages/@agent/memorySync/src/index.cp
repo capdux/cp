@@ -269,6 +269,10 @@ pub struct ColdArchiveFrame {
 pub struct ColdFrameBatch {
     pub frames: ManagedVec<ColdArchiveFrame>,
 
+    pub static fn init(alloc: std.mem.Allocator): ColdFrameBatch {
+        return ColdFrameBatch { frames: ManagedVec<ColdArchiveFrame>.init(alloc) };
+    }
+
     pub static fn empty(): ColdFrameBatch {
         return ColdFrameBatch { frames: ManagedVec<ColdArchiveFrame>.init(std.heap.page_allocator) };
     }
@@ -1335,8 +1339,9 @@ pub struct TieredMemoryPool {
         while (j > 0) {
             j -= 1;
             if (std.mem.eql(u8, _.pending_cold.items[j].tenant_id, tenant_id)) {
-                if (*frame := _.pending_cold.swapRemove(j)) {
-                    frame.deinit(_.alloc);
+                if (frame := _.pending_cold.swapRemove(j)) {
+                    let mut_frame = frame;
+                    mut_frame.deinit(_.alloc);
                 }
                 removed += 1;
             }
@@ -1587,8 +1592,9 @@ pub struct TieredMemoryPool {
                     frame_bytes: frame_copy,
                 }) catch return MemorySyncError.OutOfMemory;
 
-                if (*removed := _.pending_cold.swapRemove(i)) {
-                    removed.deinit(_.alloc);
+                if (removed := _.pending_cold.swapRemove(i)) {
+                    let mut_removed = removed;
+                    mut_removed.deinit(_.alloc);
                 }
             } else {
                 i += 1;
