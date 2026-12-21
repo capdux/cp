@@ -353,3 +353,11 @@ pub fn demoLeb128() {
 
 - [col_advanced.md](col/col_advanced.md)
 - [soa.md](col/soa.md)
+
+## 可注入分配器 RAII 容器：`OwnedBytes` / `OwnedStr` / `ManagedVec<T>`（`lib/col/raiiContainers.cp`，2026-12-21）
+
+为消除 Safe CP 业务代码手写 `alloc.dupe`/`alloc.free` 与 `std.ArrayListUnmanaged` + `errdefer` 引发的泄漏与 OOM Double-Free，新增内置安全 RAII 容器（支持注入 `std.testing.FailingAllocator` / `ArenaAllocator`，所有底层分配器调用严格隔离于内部 `unsafe { ... }`，对外提供双重幂等 `~init()` 自动释放）：
+- `RaiiColError`（`OutOfMemory`）
+- `OwnedBytes` & `OwnedStr`（别名）：`init(alloc)`、`fromSlice(alloc, src)`、`asSlice()`、`length()`、`isEmpty()`、`reserve`、`appendByte`、`appendSlice`、`clear`、`~init()`
+- `ManagedVec<T>`：`init(alloc)`、`length()`、`capacity()`、`isEmpty()`、`asSlice()`、`reserve`、`push`、`pop`、`get`、`clear`、`~init()`
+- **回归验证**：`cap/test/testColRaiiContainers.cp` **4 / 4 PASS**（含 `FailingAllocator` 0..48 零手写 `errdefer` OOM 扫测，0 泄漏、0 双释放）。

@@ -385,12 +385,16 @@ unsafe {
 }
 ```
 
-### 3. `unsafe { ... }` 四大拦截边界 (`E0209`) 与自动解引用
-未包裹在 `unsafe {}` 内的底层内存操作将触发编译拦截 `error[E0209]`：
-1. 基础标量裸指针解引用：`p.* = 100`、`let v = p.*;`；
-2. 底层裸指针类型转换：`p as *T!`、`p as usize`；
-3. 裸指针切片化与切片写入：`raw_ptr[0..len]`、`raw_ptr[0..len] = data;`；
-4. C-FFI 外部裸函数调用与 **`unsafe fn`**：调用标记了 `unsafe fn` 的危险函数必须在 `unsafe {}` 内；
+### 3. `unsafe { ... }` 拦截边界 (`E0209` / `E0230` / `E0231`) 与自动解引用 [SYNC_PENDING: 2026-12-21]
+未包裹在 `unsafe {}` 内的底层内存操作将触发编译拦截：
+1. 基础标量裸指针解引用 (`E0209`)：`p.* = 100`、`let v = p.*;`；
+2. 底层裸指针类型转换 (`E0209`)：`p as *T!`、`p as usize`；
+3. 裸指针切片化与切片写入 (`E0209`)：`raw_ptr[0..len]`、`raw_ptr[0..len] = data;`；
+4. C-FFI 外部裸函数调用与 **`unsafe fn`** (`E0209`)：调用标记了 `unsafe fn` 的危险函数必须在 `unsafe {}` 内；
+5. **Safe CP 零手工堆内存管理铁律 (`E0230` / `E0231`，`cpc check --strict-raii` / `CPC_STRICT_RAII=1` / `cpc brief --strict-raii`)**：
+   - **`E0230`**：禁止在 `unsafe {}` 之外直接调用 `Allocator.{alloc,dupe,dupeZ,free,create,destroy,realloc}`；
+   - **`E0231`**：禁止在 `unsafe {}` 之外直接使用无自动析构的裸 Zig 容器（`std.ArrayListUnmanaged` / `std.ArrayList` / `std.StringHashMapUnmanaged` / `std.AutoHashMapUnmanaged`）；
+   - **唯一正道**：业务代码与生态包统一使用带 `~init()` 的 CP 原生 RAII 容器（`cap:col` 的 `OwnedBytes` / `OwnedStr` / `ManagedVec<T>` / `CpVec<T>`、`Map`、`Set`）、含 `~init()`/`~errinit()` 的 `struct`/`class` 或 `@arena` 作用域分配器（支持注入 `FailingAllocator` / `ArenaAllocator`，零手写 `alloc.free` 与 `errdefer`）；底层容器内部实现必须显式隔离在 `unsafe { ... }` 内。
 - **🚨 自动解引用铁律**：通过单级结构体指针/借用访问成员字段时**全自动解引用**（写 `alloc.is_active = true;`）；对于多级裸指针（如双指针 `pp: **User!`），支持显式逐级解引用访问字段：`pp.*.age = 45;`！
 
 ### 4. 原生内联汇编表达式 (`@asm(...)` / `asm volatile (...)`)

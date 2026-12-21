@@ -247,6 +247,14 @@ impl Analyzer {
                 self.current_fn_is_async = f.is_async;
                 self.current_fn_is_unsafe = f.is_unsafe;
                 self.current_fn_return_type = f.return_type.clone();
+                if self.strict_raii && !self.is_in_unsafe() {
+                    for p in &f.params {
+                        self.check_strict_raii_type(&p.ty, p.span);
+                    }
+                    if let Some(ref ret) = f.return_type {
+                        self.check_strict_raii_type(ret, f.span);
+                    }
+                }
                 self.try_depth = 0;
                 self.enter_scope();
                 for gp in &f.generic_params {
@@ -418,6 +426,11 @@ impl Analyzer {
 
                 let old_class = self.current_class.clone();
                 self.current_class = Some(c.ident.sym.clone());
+                if self.strict_raii && !self.is_in_unsafe() {
+                    for field in &c.fields {
+                        self.check_strict_raii_type(&field.ty, field.span);
+                    }
+                }
                 for code in &c.extra_zig {
                     self.register_zig_block_symbols(code);
                 }
@@ -444,6 +457,14 @@ impl Analyzer {
                     let old_unsafe = self.current_fn_is_unsafe;
                     self.current_fn_is_async = m.is_async;
                     self.current_fn_is_unsafe = m.is_unsafe;
+                    if self.strict_raii && !self.is_in_unsafe() {
+                        for p in &m.params {
+                            self.check_strict_raii_type(&p.ty, p.span);
+                        }
+                        if let Some(ref ret) = m.return_type {
+                            self.check_strict_raii_type(ret, m.span);
+                        }
+                    }
                     self.enter_scope();
                     for gp in &c.generic_params {
                         match gp {
@@ -676,6 +697,14 @@ impl Analyzer {
                     let old_unsafe = self.current_fn_is_unsafe;
                     self.current_fn_is_async = m.is_async;
                     self.current_fn_is_unsafe = m.is_unsafe;
+                    if self.strict_raii && !self.is_in_unsafe() {
+                        for p in &m.params {
+                            self.check_strict_raii_type(&p.ty, p.span);
+                        }
+                        if let Some(ref ret) = m.return_type {
+                            self.check_strict_raii_type(ret, m.span);
+                        }
+                    }
                     self.enter_scope();
                     let self_ty = Type::Ref(e.ident.clone());
                     let _ = self.define(
@@ -721,6 +750,9 @@ impl Analyzer {
                 }
             }
             Decl::TypeAlias(ta) => {
+                if self.strict_raii && !self.is_in_unsafe() {
+                    self.check_strict_raii_type(&ta.target_ty, ta.span);
+                }
                 self.type_aliases
                     .insert(ta.ident.sym.clone(), ta.target_ty.clone());
             }

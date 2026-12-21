@@ -140,6 +140,18 @@ pub enum SemaError {
         dtor_kind: String,
         span: Span,
     },
+    #[error(
+        "Compile Error: manual heap allocation/free ('{receiver}.{method}()') is forbidden in safe CP at {span:?}"
+    )]
+    ManualHeapAllocation {
+        receiver: String,
+        method: String,
+        span: Span,
+    },
+    #[error(
+        "Compile Error: unmanaged Zig container '{container}' is forbidden in safe CP at {span:?}"
+    )]
+    UnmanagedZigContainer { container: String, span: Span },
 }
 
 impl SemaError {
@@ -624,6 +636,40 @@ impl SemaError {
                 diag
             }
 
+            SemaError::ManualHeapAllocation {
+                receiver,
+                method,
+                span,
+            } => Diagnostic::new(
+                "E0230",
+                format!(
+                    "manual heap allocation/free is forbidden in safe CP: '{}.{}()'",
+                    receiver, method
+                ),
+            )
+            .with_span(*span)
+            .with_cause("manual alloc/free + errdefer is prone to memory leaks and OOM double-free.")
+            .with_help("use CP RAII containers (OwnedBytes, OwnedStr, ManagedVec<T>, CpVec<T>, Map, Set), structs with ~init()/~errinit(), or @arena.")
+            .with_suggestion("replace manual memory management with a RAII container, or isolate low-level allocator internals inside 'unsafe { ... }'."),
+
+            SemaError::UnmanagedZigContainer { container, span } => Diagnostic::new(
+                "E0231",
+                format!(
+                    "unmanaged Zig container '{}' is forbidden in safe CP",
+                    container
+                ),
+            )
+            .with_span(*span)
+            .with_cause(format!(
+                "'{}' requires manual allocator threading and deinit(), bypassing CP automatic RAII cleanup.",
+                container
+            ))
+            .with_help("use CP RAII containers instead: ManagedVec<T> / CpVec<T> (for dynamic arrays), Map<K, V> (for hash maps), or Set<T> (for sets).")
+            .with_suggestion(format!(
+                "replace '{}' with ManagedVec<T> / CpVec<T> / Map / Set, or isolate low-level container internals inside 'unsafe {{ ... }}'.",
+                container
+            )),
+
             _ => Diagnostic::new("E0290", format!("semantic error: {}", self))
                 .with_help("check semantic rules and types according to CP specification."),
         }
@@ -683,7 +729,15 @@ pub struct Analyzer {
     pub uninit_vars: std::collections::HashSet<String>,
     pub current_fn_return_type: Option<Type>,
     pub try_depth: usize,
+    pub strict_raii: bool,
     pub errors: Vec<SemaError>,
+}
+
+pub fn env_strict_raii() -> bool {
+    matches!(
+        std::env::var("CPC_STRICT_RAII").ok().as_deref(),
+        Some("1") | Some("true") | Some("TRUE") | Some("yes") | Some("on")
+    )
 }
 
 pub const RESERVED_WORDS: &[&str] = &["in", "as", "type", "macro"];
@@ -820,6 +874,7 @@ impl Analyzer {
             uninit_vars: std::collections::HashSet::new(),
             current_fn_return_type: None,
             try_depth: 0,
+            strict_raii: env_strict_raii(),
             errors: Vec::new(),
         }
     }
@@ -1737,5 +1792,168 @@ pub(super) fn inner_span(expr: &Expr) -> Span {
         Expr::Range { span, .. } => *span,
         Expr::Template(t) => t.span,
         _ => Span { start: 0, end: 0 },
+    }
+}
+
+#[cfg(test)]
+mod strict_raii_tests {
+    use super::*;
+    use crate::parser::Parser as CPParser;
+
+    fn analyze_with_strict_raii(code: &str, strict_raii: bool) -> Vec<Diagnostic> {
+        let mut parser = CPParser::new(code);
+        let (mut module, mut diags) = parser.parse_module_with_recovery();
+        let mut analyzer = Analyzer::new();
+        analyzer.strict_raii = strict_raii;
+        let _ = analyzer.analyze_module(&mut module);
+        diags.extend(analyzer.get_diagnostics());
+        diags
+    }
+
+    #[test]
+    fn safe_manual_alloc_free_triggers_e0230() {
+        let code = r#"
+fn leak_prone(alloc: Allocator, s: string) {
+    const dup = alloc.dupe(u8, s);
+    alloc.free(dup);
+    const buf = std.heap.page_allocator.alloc(u8, 16);
+    std.heap.page_allocator.free(buf);
+}
+"#;
+        let diags = analyze_with_strict_raii(code, true);
+        let e0230: Vec<_> = diags.iter().filter(|d| d.code == "E0230").collect();
+        assert_eq!(
+            e0230.len(),
+            4,
+            "expected 4 E0230 diagnostics, got: {:?}",
+            diags
+        );
+        assert!(e0230[0]
+            .cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("memory leaks"));
+        assert!(e0230[0]
+            .help
+            .as_deref()
+            .unwrap_or("")
+            .contains("OwnedBytes"));
+        assert!(e0230[0]
+            .suggestion
+            .as_deref()
+            .unwrap_or("")
+            .contains("unsafe { ... }"));
+    }
+
+    #[test]
+    fn safe_unmanaged_zig_container_triggers_e0231() {
+        let code = r#"
+fn bad_containers() {
+    let a = std.ArrayListUnmanaged(u8);
+    let b: std.ArrayList(u8) = a;
+    let c = std.StringHashMapUnmanaged(i32);
+    let d = std.AutoHashMapUnmanaged(i32, i32);
+    let e = std.ArrayHashMapUnmanaged(i32, i32);
+}
+"#;
+        let diags = analyze_with_strict_raii(code, true);
+        let e0231: Vec<_> = diags.iter().filter(|d| d.code == "E0231").collect();
+        assert_eq!(
+            e0231.len(),
+            5,
+            "expected 5 E0231 diagnostics, got: {:?}",
+            diags
+        );
+        assert!(e0231[0]
+            .help
+            .as_deref()
+            .unwrap_or("")
+            .contains("ManagedVec<T>"));
+        assert!(e0231[0]
+            .suggestion
+            .as_deref()
+            .unwrap_or("")
+            .contains("unsafe { ... }"));
+    }
+
+    #[test]
+    fn unsafe_block_and_unsafe_fn_bypass_e0230_and_e0231() {
+        let code = r#"
+fn wrapped(alloc: Allocator, s: string) {
+    unsafe {
+        const dup = alloc.dupe(u8, s);
+        alloc.free(dup);
+        let a = std.ArrayListUnmanaged(u8);
+    }
+}
+
+unsafe fn low_level(gpa: Allocator) {
+    const p = gpa.create(i32);
+    gpa.destroy(p);
+    let m = std.AutoHashMapUnmanaged(i32, i32);
+}
+"#;
+        let diags = analyze_with_strict_raii(code, true);
+        let raii_errs: Vec<_> = diags
+            .iter()
+            .filter(|d| d.code == "E0230" || d.code == "E0231")
+            .collect();
+        assert!(
+            raii_errs.is_empty(),
+            "expected 0 E0230/E0231 errors inside unsafe, got: {:?}",
+            raii_errs
+        );
+    }
+
+    #[test]
+    fn default_mode_backward_compatible() {
+        let code = r#"
+fn legacy(alloc: Allocator, s: string) {
+    const dup = alloc.dupe(u8, s);
+    alloc.free(dup);
+    let a = std.ArrayListUnmanaged(u8);
+}
+"#;
+        let diags = analyze_with_strict_raii(code, false);
+        let raii_errs: Vec<_> = diags
+            .iter()
+            .filter(|d| d.code == "E0230" || d.code == "E0231")
+            .collect();
+        assert!(
+            raii_errs.is_empty(),
+            "expected 0 E0230/E0231 errors when strict_raii=false, got: {:?}",
+            raii_errs
+        );
+    }
+
+    #[test]
+    fn typed_allocator_and_struct_field_container_detected() {
+        let code = r#"
+struct Holder {
+    items: std.ArrayListUnmanaged(u8),
+}
+
+fn custom_alloc(my_mem: Allocator, s: string) {
+    const z = my_mem.dupeZ(u8, s);
+    const p = my_mem.create(i32);
+    my_mem.destroy(p);
+    const r = my_mem.realloc(z, 32);
+}
+"#;
+        let diags = analyze_with_strict_raii(code, true);
+        let e0230: Vec<_> = diags.iter().filter(|d| d.code == "E0230").collect();
+        let e0231: Vec<_> = diags.iter().filter(|d| d.code == "E0231").collect();
+        assert_eq!(
+            e0230.len(),
+            4,
+            "expected 4 E0230 diagnostics, got: {:?}",
+            diags
+        );
+        assert_eq!(
+            e0231.len(),
+            1,
+            "expected 1 E0231 diagnostic, got: {:?}",
+            diags
+        );
     }
 }

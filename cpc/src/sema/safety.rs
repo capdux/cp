@@ -1345,4 +1345,184 @@ impl Analyzer {
 
         Ok(())
     }
+
+    /// Check whether a call expression performs manual heap allocation/free
+    /// on an allocator-like receiver in safe CP (`--strict-raii`, E0230).
+    pub(super) fn check_strict_raii_call(&mut self, call: &CallExpr) {
+        const MANUAL_ALLOC_METHODS: &[&str] = &[
+            "alloc", "dupe", "dupeZ", "free", "create", "destroy", "realloc",
+        ];
+        let mem = match &*call.callee {
+            Expr::Member(m) | Expr::OptMember(m) => m,
+            _ => return,
+        };
+        if !MANUAL_ALLOC_METHODS.contains(&mem.prop.sym.as_str()) {
+            return;
+        }
+        if let Some(recv_desc) = self.is_allocator_receiver(&mem.obj) {
+            self.errors.push(SemaError::ManualHeapAllocation {
+                receiver: recv_desc,
+                method: mem.prop.sym.clone(),
+                span: call.span,
+            });
+        }
+    }
+
+    fn is_allocator_receiver(&mut self, obj: &Expr) -> Option<String> {
+        const ALLOCATOR_RECEIVER_NAMES: &[&str] = &["alloc", "allocator", "gpa", "arena", "fa"];
+        match obj {
+            Expr::Ident(id) => {
+                if ALLOCATOR_RECEIVER_NAMES.contains(&id.sym.as_str()) {
+                    return Some(id.sym.clone());
+                }
+            }
+            Expr::Member(m) | Expr::OptMember(m) => {
+                if ALLOCATOR_RECEIVER_NAMES.contains(&m.prop.sym.as_str()) {
+                    return Some(m.prop.sym.clone());
+                }
+                if m.prop.sym.ends_with("_allocator") {
+                    let is_std_heap = match &*m.obj {
+                        Expr::Member(outer) | Expr::OptMember(outer) => {
+                            matches!(&*outer.obj, Expr::Ident(id) if id.sym == "std")
+                                && outer.prop.sym == "heap"
+                        }
+                        Expr::Ident(id) => id.sym == "heap",
+                        _ => false,
+                    };
+                    if is_std_heap {
+                        return Some(format!("std.heap.{}", m.prop.sym));
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        if let Ok(obj_ty) = self.infer_type(obj) {
+            let mut base_ty = &obj_ty;
+            loop {
+                match base_ty {
+                    Type::BorrowType { inner, .. }
+                    | Type::RawPtr { inner, .. }
+                    | Type::Optional(inner)
+                    | Type::ErrorUnion(inner) => base_ty = inner.as_ref(),
+                    _ => break,
+                }
+            }
+            if let Type::Ref(tid) = base_ty {
+                if tid.sym.contains("Allocator") {
+                    let desc = match obj {
+                        Expr::Ident(id) => id.sym.clone(),
+                        Expr::Member(m) | Expr::OptMember(m) => m.prop.sym.clone(),
+                        _ => tid.sym.clone(),
+                    };
+                    return Some(desc);
+                }
+            }
+        }
+        None
+    }
+
+    /// Check whether a member expression references an unmanaged Zig container
+    /// (`std.ArrayListUnmanaged`, `std.ArrayList`, `std.StringHashMapUnmanaged`,
+    /// `std.AutoHashMapUnmanaged`, `std.ArrayHashMapUnmanaged`) in safe CP (`--strict-raii`, E0231).
+    pub(super) fn check_strict_raii_member(&mut self, member: &MemberExpr) {
+        const ZIG_UNMANAGED: &[&str] = &[
+            "ArrayListUnmanaged",
+            "ArrayList",
+            "StringHashMapUnmanaged",
+            "AutoHashMapUnmanaged",
+            "ArrayHashMapUnmanaged",
+        ];
+        if matches!(&*member.obj, Expr::Ident(id) if id.sym == "std")
+            && ZIG_UNMANAGED.contains(&member.prop.sym.as_str())
+        {
+            self.errors.push(SemaError::UnmanagedZigContainer {
+                container: format!("std.{}", member.prop.sym),
+                span: member.span,
+            });
+        }
+    }
+
+    fn detect_unmanaged_zig_container_in_sym(sym: &str) -> Option<&'static str> {
+        const CONTAINERS: &[&str] = &[
+            "std.ArrayListUnmanaged",
+            "std.StringHashMapUnmanaged",
+            "std.AutoHashMapUnmanaged",
+            "std.ArrayHashMapUnmanaged",
+            "std.ArrayList",
+        ];
+        for &pat in CONTAINERS {
+            if let Some(pos) = sym.find(pat) {
+                let before_ok = pos == 0
+                    || !sym.as_bytes()[pos - 1].is_ascii_alphanumeric()
+                        && sym.as_bytes()[pos - 1] != b'_';
+                let after_idx = pos + pat.len();
+                let after_ok = after_idx >= sym.len()
+                    || (!sym.as_bytes()[after_idx].is_ascii_alphanumeric()
+                        && sym.as_bytes()[after_idx] != b'_');
+                if before_ok && after_ok {
+                    return Some(pat);
+                }
+            }
+        }
+        None
+    }
+
+    /// Recursively check type annotations for unmanaged Zig containers (`--strict-raii`, E0231).
+    pub(super) fn check_strict_raii_type(&mut self, ty: &Type, fallback_span: Span) {
+        match ty {
+            Type::Ref(id) => {
+                if let Some(container) = Self::detect_unmanaged_zig_container_in_sym(&id.sym) {
+                    let span = if id.span.start == 0 && id.span.end == 0 {
+                        fallback_span
+                    } else {
+                        id.span
+                    };
+                    self.errors.push(SemaError::UnmanagedZigContainer {
+                        container: container.to_string(),
+                        span,
+                    });
+                }
+            }
+            Type::Array(inner)
+            | Type::FixedArray(inner, _)
+            | Type::Set(inner)
+            | Type::ErrorUnion(inner)
+            | Type::Optional(inner)
+            | Type::BorrowType { inner, .. }
+            | Type::Shared(inner)
+            | Type::RawPtr { inner, .. }
+            | Type::ManyRawPtr(inner)
+            | Type::CPtr(inner)
+            | Type::SentinelPtr(inner, _)
+            | Type::SentinelSlice(inner, _)
+            | Type::Aligned { inner, .. } => self.check_strict_raii_type(inner, fallback_span),
+            Type::Map(k, v) | Type::Dict(k, v) => {
+                self.check_strict_raii_type(k, fallback_span);
+                self.check_strict_raii_type(v, fallback_span);
+            }
+            Type::Tuple(items) => {
+                for t in items {
+                    self.check_strict_raii_type(t, fallback_span);
+                }
+            }
+            Type::Object(fields) => {
+                for f in fields {
+                    self.check_strict_raii_type(&f.ty, f.span);
+                }
+            }
+            Type::Fn(params, ret) | Type::CFn(params, ret) => {
+                for p in params {
+                    self.check_strict_raii_type(p, fallback_span);
+                }
+                self.check_strict_raii_type(ret, fallback_span);
+            }
+            Type::ResultType { ok, .. } => self.check_strict_raii_type(ok, fallback_span),
+            Type::Conditional(_, t1, t2) => {
+                self.check_strict_raii_type(t1, fallback_span);
+                self.check_strict_raii_type(t2, fallback_span);
+            }
+            _ => {}
+        }
+    }
 }

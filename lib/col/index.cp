@@ -33,6 +33,7 @@ export * from "./leb128.cp";
 export * from "./treap.cp";
 export * from "./enumSet.cp";
 export * from "./cpVec.cp";
+export * from "./raiiContainers.cp";
 export {
     CollectionError,
     BitSet,

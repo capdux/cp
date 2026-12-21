@@ -22,3 +22,9 @@
   3. Track B implemented pure-CP Brotli `q=10..11` (`lib/pack/brotli.cp`, 40.9x lossless), Gzip `level=12` (`lib/zlib/codec.cp`, 26.8x lossless), and zero-Node browser-ESM vendor manager (`lib/pkg/webModules.cp`), verified 3/3 PASS (0B leaked).
 - Resolved `task-capclaw-20261221-unify-cap-modules-type-web`: added `ProjectType.web` (`"type": "web"`) to `cap/src/project/manifest.zig` and unified `lib/pkg/webModules.cp` onto `cap_modules/<name>/` with auto-generated `cap.json` (`"type": "web"`) and ImportMap pointing to `cap_modules/`; verified 3/3 PASS (0B leaked).
 - Resolved `task-capclaw-20261221-patch-oom-doublefree`: eliminated OOM double-free in `packages/@cap/patch/src/index.cp` (`applyPatchInMemory`) by reserving `ensureUnusedCapacity(alloc, 1)` before committing ownership with `appendAssumeCapacity` across Add/Delete/Update/Move branches; verified `cap/test/testCapPatch.cp` 8/8 PASS (0 double-free, 0B leaked under `FailingAllocator` sweep).
+
+## 2026-12-21 — Safe CP Zero-Manual-Heap Hardening (`E0230`/`E0231` + `OwnedBytes`/`ManagedVec<T>`)
+- Eliminated the root cause of Zig-style manual `alloc.free`/`errdefer` leaks and OOM double-frees via a 3-layer defense:
+  1. `lib/col/raiiContainers.cp` (`OwnedBytes`/`OwnedStr`/`ManagedVec<T>`) gives Safe CP code allocator injection (`FailingAllocator`/`ArenaAllocator`) WITH automatic `~init()` RAII (4/4 PASS, 0B leaked).
+  2. `cpc/src/sema/` & `cpc/src/brief.rs` enforce `E0230` (manual allocator calls outside `unsafe {}`) and `E0231` (unmanaged Zig containers outside `unsafe {}`) under `--strict-raii` / `CPC_STRICT_RAII=1`, while always surfacing `raw_alloc` & `zig_unmanaged` in `cpc brief` gates (`cargo test --lib` 44/44 PASS, `cpc/src` vs `cpc_dev/src` 0 drift).
+  3. Codified in `GEMINI.md` & `cp_agent_ref.md` and broadcast to all downstream AGYs.

@@ -11,6 +11,7 @@ pub struct BriefOptions {
     pub zig: Option<PathBuf>,
     pub require_backup: bool,
     pub keep_zig: bool,
+    pub strict_raii: bool,
     pub files: Vec<PathBuf>,
 }
 
@@ -27,6 +28,8 @@ struct GateResult {
     var_decl: usize,
     tuple_at_n: usize,
     anyopaque: usize,
+    raw_alloc: usize,
+    zig_unmanaged: usize,
     ratio: Option<f64>,
     ratio_ok: Option<bool>,
 }
@@ -267,6 +270,170 @@ fn count_anyopaque(txt: &str) -> usize {
     count
 }
 
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Strip `unsafe { ... }` blocks and `unsafe fn ... { ... }` bodies from
+/// comment-and-string-stripped source code, preserving newlines.
+fn strip_unsafe_blocks_for_gate(cleaned: &str) -> String {
+    let bytes = cleaned.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i..].starts_with(b"unsafe")
+            && (i == 0 || !is_ident_byte(bytes[i - 1]))
+            && (i + 6 >= len || !is_ident_byte(bytes[i + 6]))
+        {
+            let mut j = i + 6;
+            while j < len && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < len && bytes[j] == b'{' {
+                // `unsafe { ... }`
+                let mut depth = 1usize;
+                j += 1;
+                while j < len && depth > 0 {
+                    if bytes[j] == b'{' {
+                        depth += 1;
+                    } else if bytes[j] == b'}' {
+                        depth -= 1;
+                    } else if bytes[j] == b'\n' {
+                        out.push('\n');
+                    }
+                    j += 1;
+                }
+                out.push(' ');
+                i = j;
+                continue;
+            } else if bytes[j..].starts_with(b"fn")
+                && (j + 2 >= len || !is_ident_byte(bytes[j + 2]))
+            {
+                // `unsafe fn ... { ... }`
+                let mut k = j + 2;
+                let mut paren_depth = 0usize;
+                let mut found_brace = false;
+                while k < len {
+                    match bytes[k] {
+                        b'(' => paren_depth += 1,
+                        b')' => paren_depth = paren_depth.saturating_sub(1),
+                        b'{' if paren_depth == 0 => {
+                            found_brace = true;
+                            break;
+                        }
+                        b';' if paren_depth == 0 => break,
+                        b'\n' => out.push('\n'),
+                        _ => {}
+                    }
+                    k += 1;
+                }
+                if found_brace {
+                    let mut depth = 1usize;
+                    k += 1;
+                    while k < len && depth > 0 {
+                        if bytes[k] == b'{' {
+                            depth += 1;
+                        } else if bytes[k] == b'}' {
+                            depth -= 1;
+                        } else if bytes[k] == b'\n' {
+                            out.push('\n');
+                        }
+                        k += 1;
+                    }
+                    out.push(' ');
+                    i = k;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
+}
+
+fn count_raw_alloc(safe_code: &str) -> usize {
+    const METHODS: &[&str] = &[
+        "alloc", "dupe", "dupeZ", "free", "create", "destroy", "realloc",
+    ];
+    const RECEIVERS: &[&str] = &["alloc", "allocator", "gpa", "arena", "fa"];
+    let bytes = safe_code.as_bytes();
+    let len = bytes.len();
+    let mut count = 0usize;
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] == b'.' && i > 0 && is_ident_byte(bytes[i - 1]) {
+            // Extract receiver identifier before '.'
+            let mut r_start = i;
+            while r_start > 0 && is_ident_byte(bytes[r_start - 1]) {
+                r_start -= 1;
+            }
+            let recv = &safe_code[r_start..i];
+            let is_alloc_recv = RECEIVERS.contains(&recv) || recv.ends_with("_allocator");
+            if is_alloc_recv {
+                // Extract method identifier after '.'
+                let m_start = i + 1;
+                let mut m_end = m_start;
+                while m_end < len && is_ident_byte(bytes[m_end]) {
+                    m_end += 1;
+                }
+                let method = &safe_code[m_start..m_end];
+                if METHODS.contains(&method) {
+                    let mut k = m_end;
+                    while k < len && bytes[k].is_ascii_whitespace() {
+                        k += 1;
+                    }
+                    if k < len && bytes[k] == b'(' {
+                        count += 1;
+                        i = k + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    count
+}
+
+fn count_zig_unmanaged(safe_code: &str) -> usize {
+    const CONTAINERS: &[&str] = &[
+        "std.ArrayListUnmanaged",
+        "std.StringHashMapUnmanaged",
+        "std.AutoHashMapUnmanaged",
+        "std.ArrayHashMapUnmanaged",
+        "std.ArrayList",
+    ];
+    let bytes = safe_code.as_bytes();
+    let len = bytes.len();
+    let mut count = 0usize;
+    let mut i = 0usize;
+
+    while i < len {
+        let mut matched = false;
+        if bytes[i] == b's' && (i == 0 || !is_ident_byte(bytes[i - 1])) {
+            for &pat in CONTAINERS {
+                if bytes[i..].starts_with(pat.as_bytes()) {
+                    let end = i + pat.len();
+                    if end >= len || !is_ident_byte(bytes[end]) {
+                        count += 1;
+                        i = end;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if !matched {
+            i += 1;
+        }
+    }
+    count
+}
+
 fn scan_gates(txt: &str, bak: &Path) -> GateResult {
     let backup = bak.exists();
     let (ratio, ratio_ok) = if backup {
@@ -285,12 +452,17 @@ fn scan_gates(txt: &str, bak: &Path) -> GateResult {
         (None, None)
     };
 
+    let cleaned = strip_strings_and_comments_for_gate(txt);
+    let safe_code = strip_unsafe_blocks_for_gate(&cleaned);
+
     GateResult {
         backup,
         zig_block: count_zig_blocks(txt),
         var_decl: count_var_decls(txt),
         tuple_at_n: count_tuple_at_n(txt),
         anyopaque: count_anyopaque(txt),
+        raw_alloc: count_raw_alloc(&safe_code),
+        zig_unmanaged: count_zig_unmanaged(&safe_code),
         ratio,
         ratio_ok,
     }
@@ -318,7 +490,11 @@ fn is_zig_ast_error_line(line: &str) -> bool {
         && tail.starts_with(" error")
 }
 
-fn format_gates(g: &GateResult, require_backup: bool) -> (String, Vec<&'static str>) {
+fn format_gates(
+    g: &GateResult,
+    require_backup: bool,
+    strict_raii: bool,
+) -> (String, Vec<&'static str>) {
     let mut bad = Vec::new();
     if require_backup && !g.backup {
         bad.push("backup");
@@ -335,17 +511,25 @@ fn format_gates(g: &GateResult, require_backup: bool) -> (String, Vec<&'static s
     if g.anyopaque > 0 {
         bad.push("anyopaque");
     }
+    if strict_raii && g.raw_alloc > 0 {
+        bad.push("raw_alloc");
+    }
+    if strict_raii && g.zig_unmanaged > 0 {
+        bad.push("zig_unmanaged");
+    }
     if g.ratio_ok == Some(false) {
         bad.push("ratio_ok");
     }
 
     let mut dict = format!(
-        "{{'backup': {}, 'zig{{}}': {}, 'var': {}, 'tuple.@N': {}, 'anyopaque': {}",
+        "{{'backup': {}, 'zig{{}}': {}, 'var': {}, 'tuple.@N': {}, 'anyopaque': {}, 'raw_alloc': {}, 'zig_unmanaged': {}",
         if g.backup { "True" } else { "False" },
         g.zig_block,
         g.var_decl,
         g.tuple_at_n,
-        g.anyopaque
+        g.anyopaque,
+        g.raw_alloc,
+        g.zig_unmanaged
     );
     if let (Some(r), Some(ok)) = (g.ratio, g.ratio_ok) {
         dict.push_str(&format!(
@@ -407,6 +591,7 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
         let mut parser = CPParser::new(&code);
         let (mut module, mut all_diags) = parser.parse_module_with_recovery();
         let mut analyzer = Analyzer::new();
+        analyzer.strict_raii = opts.strict_raii;
         let _ = analyzer.analyze_module(&mut module);
         all_diags.extend(analyzer.get_diagnostics());
         crate::diagnostic::mark_cascades(&mut all_diags, Some(&code));
@@ -595,7 +780,7 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
 
         // Step 3: Static purity gates
         let g = scan_gates(&code, &bak);
-        let (gates_line, bad) = format_gates(&g, opts.require_backup);
+        let (gates_line, bad) = format_gates(&g, opts.require_backup, opts.strict_raii);
         println!("{}", gates_line);
 
         if status != "PASS" || !bad.is_empty() {
@@ -604,4 +789,45 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
     }
 
     Ok(!any_failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn brief_gates_count_raw_alloc_and_zig_unmanaged_outside_unsafe_and_comments() {
+        let src = r#"
+// alloc.free(commented_out); std.ArrayListUnmanaged(u8)
+const s = "alloc.dupe(u8, x) std.ArrayList(u8)";
+fn safe_fn(alloc: Allocator) {
+    const a = alloc.dupe(u8, s);
+    alloc.free(a);
+    let list = std.ArrayListUnmanaged(u8){};
+    let map = std.AutoHashMapUnmanaged(i32, i32){};
+    unsafe {
+        const b = alloc.alloc(u8, 8);
+        alloc.free(b);
+        let ignored = std.ArrayList(u8){};
+    }
+}
+unsafe fn low_level(gpa: Allocator) {
+    const p = gpa.create(i32);
+    gpa.destroy(p);
+    let ignored2 = std.StringHashMapUnmanaged(u8){};
+}
+"#;
+        let g = scan_gates(src, Path::new("/nonexistent_backup_.zig"));
+        assert_eq!(g.raw_alloc, 2);
+        assert_eq!(g.zig_unmanaged, 2);
+
+        let (line_default, bad_default) = format_gates(&g, false, false);
+        assert!(line_default.contains("'raw_alloc': 2"));
+        assert!(line_default.contains("'zig_unmanaged': 2"));
+        assert!(bad_default.is_empty());
+
+        let (line_strict, bad_strict) = format_gates(&g, false, true);
+        assert!(line_strict.contains("VIOLATIONS=['raw_alloc', 'zig_unmanaged']"));
+        assert_eq!(bad_strict, vec!["raw_alloc", "zig_unmanaged"]);
+    }
 }

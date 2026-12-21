@@ -1137,4 +1137,13 @@ git status --porcelain cpc_dev/src
 2. **无损合并三阶段流水线（只读盘点 → 互斥并行迁入 → 原子去重）**：对标准库与生态包去重时，严格拆分为 ① 只读差异盘点与上下游调用扫描（输出 `temp/*_merge_plan.md`）→ ② 按目标包目录物理互斥的多路并行无损迁入与单测验证 → ③ 全部新单测 100% 通过后单次原子删除旧重复文件并迁移测试，彻底杜绝功能遗失与并行文件冲突。
 
 
+### 6.47 Safe CP 零手工内存管理铁律（2026-12-21 用户强制固化 — 严禁把 CP 当 Zig 写）
+1. **严禁在 Safe CP 业务代码与生态包中手写 Zig 分配器管理**：禁止直接调用 `std.mem.Allocator.{alloc,dupe,dupeZ,free,create,destroy,realloc}` 与无析构裸容器 `std.ArrayListUnmanaged` / `std.ArrayList` / `std.StringHashMapUnmanaged` / `std.AutoHashMapUnmanaged`（避免手写 `errdefer` 引发内存泄漏或 OOM Double-Free）。
+2. **统一使用 CP 原生 RAII 容器与 `~init()` / `~errinit()`**：
+   - 可注入自定义分配器（含 `FailingAllocator` / `ArenaAllocator`）的场景，统一使用 `cap:col` 的 **`OwnedBytes`** / **`OwnedStr`** / **`ManagedVec<T>`**（自带自动 `~init()`，零手写 `alloc.free` 与 `errdefer`），或使用 `@arena` 函数修饰器与 `Map`/`Set`/`CpVec<T>`；
+   - 仅底层标准库容器实现内部允许在显式 **`unsafe { ... }`** 块中操作原始分配器，对外必须封装为带 `~init()` 的安全 RAII 类型。
+3. **编译器硬门禁强制校验**：`cpc check --strict-raii`（或 `CPC_STRICT_RAII=1`）与 `cpc brief --strict-raii` 对 Safe 代码中的手工分配/释放与裸 Zig 容器硬报错（`E0230` / `E0231`），所有新增业务模块与下游 AGY 必须零违规通过。
+
+
+
 

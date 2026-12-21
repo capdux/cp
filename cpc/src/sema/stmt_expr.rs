@@ -156,6 +156,9 @@ impl Analyzer {
                     }
                 }
                 if let Some(ref target_ty) = var.ty {
+                    if self.strict_raii && !self.is_in_unsafe() {
+                        self.check_strict_raii_type(target_ty, var.span);
+                    }
                     if let Some(init) = &var.init {
                         if !self.can_coerce(target_ty, &inferred_ty, Some(init)) {
                             return Err(SemaError::TypeMismatch(
@@ -771,6 +774,9 @@ impl Analyzer {
             }
             Expr::Call(call) | Expr::OptCall(call) => {
                 self.check_async_isolation_for_call(call)?;
+                if self.strict_raii && !self.is_in_unsafe() {
+                    self.check_strict_raii_call(call);
+                }
                 if let Expr::Ident(fid) = &*call.callee {
                     if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none()
                     {
@@ -1131,6 +1137,9 @@ impl Analyzer {
                 }
             }
             Expr::Member(member) | Expr::OptMember(member) => {
+                if self.strict_raii && !self.is_in_unsafe() {
+                    self.check_strict_raii_member(member);
+                }
                 self.analyze_expr(&member.obj)?;
                 if let Ok(obj_ty) = self.infer_type(&member.obj) {
                     let base_ty = match &obj_ty {
@@ -1672,7 +1681,11 @@ impl Analyzer {
                     return Err(SemaError::UndefinedSymbol(type_name, *span));
                 }
             }
-            Expr::TypeVal { .. } => {}
+            Expr::TypeVal { ty, span } => {
+                if self.strict_raii && !self.is_in_unsafe() {
+                    self.check_strict_raii_type(ty, *span);
+                }
+            }
             Expr::ReflectOf { span, expr } => {
                 self.analyze_expr(expr)?;
                 let ty = self.infer_type(expr)?;
@@ -1711,6 +1724,9 @@ impl Analyzer {
                 span,
             } => {
                 self.analyze_expr(expr)?;
+                if self.strict_raii && !self.is_in_unsafe() {
+                    self.check_strict_raii_type(target_ty, *span);
+                }
                 let src_ty = self.infer_type(expr).unwrap_or(Type::Unknown);
 
                 // Layer 3: Raw pointer casting is only allowed inside unsafe block

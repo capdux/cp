@@ -100,6 +100,9 @@ enum Commands {
         /// Strict CP purification gate: reject legacy Zig/TS syntax (orelse, and, or, prefix try, ?T, : void, self, this, |capture|, zig {}, var)
         #[arg(long)]
         strict: bool,
+        /// Strict RAII memory-safety gate: forbid manual alloc/free (E0230) and unmanaged Zig containers (E0231) outside unsafe blocks (also enabled via CPC_STRICT_RAII=1)
+        #[arg(long)]
+        strict_raii: bool,
     },
     /// Automatically apply mechanical syntax fixes in-place (alias for 'check --fix')
     Fix {
@@ -126,6 +129,9 @@ enum Commands {
         /// Run static dead-code audit for unused exported symbols (pub fn/struct/enum/const)
         #[arg(long, alias = "deadcode")]
         dead: bool,
+        /// Strict RAII memory-safety gate: fail if raw_alloc > 0 or zig_unmanaged > 0 and enable E0230/E0231 semantic checks (also enabled via CPC_STRICT_RAII=1)
+        #[arg(long)]
+        strict_raii: bool,
         /// Target .cp files or directories
         #[arg(required = true)]
         files: Vec<PathBuf>,
@@ -693,11 +699,21 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 max,
                 fix,
                 strict,
+                strict_raii,
             } => {
-                run_check(&input, json, brief, max, fix, strict)?;
+                let effective_strict_raii = strict_raii || cpc::sema::env_strict_raii();
+                run_check(&input, json, brief, max, fix, strict, effective_strict_raii)?;
             }
             Commands::Fix { input, json, brief } => {
-                run_check(&input, json, brief, None, true, false)?;
+                run_check(
+                    &input,
+                    json,
+                    brief,
+                    None,
+                    true,
+                    false,
+                    cpc::sema::env_strict_raii(),
+                )?;
             }
             Commands::Brief {
                 max,
@@ -705,6 +721,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 require_backup,
                 keep_zig,
                 dead,
+                strict_raii,
                 files,
             } => {
                 let ok = if dead {
@@ -715,6 +732,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         zig,
                         require_backup,
                         keep_zig,
+                        strict_raii: strict_raii || cpc::sema::env_strict_raii(),
                         files,
                     })?
                 };
@@ -927,10 +945,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn collect_diagnostics(code: &str, strict: bool) -> Vec<cpc::diagnostic::Diagnostic> {
+fn collect_diagnostics(
+    code: &str,
+    strict: bool,
+    strict_raii: bool,
+) -> Vec<cpc::diagnostic::Diagnostic> {
     let mut parser = CPParser::new(code);
     let (mut module, mut all_diags) = parser.parse_module_with_recovery();
     let mut analyzer = Analyzer::new();
+    analyzer.strict_raii = strict_raii;
     let _ = analyzer.analyze_module(&mut module);
     all_diags.extend(analyzer.get_diagnostics());
     if strict {
@@ -980,6 +1003,7 @@ fn run_check(
     max: Option<usize>,
     fix: bool,
     strict: bool,
+    strict_raii: bool,
 ) -> anyhow::Result<()> {
     if input.is_dir() {
         let mut files = Vec::new();
@@ -995,7 +1019,7 @@ fn run_check(
                 Ok(c) => c,
                 Err(_) => continue,
             };
-            let mut diags = collect_diagnostics(&code, strict);
+            let mut diags = collect_diagnostics(&code, strict, strict_raii);
             if fix && !diags.is_empty() {
                 let mut file_fixed = 0usize;
                 for _ in 0..3 {
@@ -1005,7 +1029,7 @@ fn run_check(
                     }
                     file_fixed += applied;
                     code = fixed_code;
-                    diags = collect_diagnostics(&code, strict);
+                    diags = collect_diagnostics(&code, strict, strict_raii);
                     if diags.is_empty() {
                         break;
                     }
@@ -1099,7 +1123,7 @@ fn run_check(
         }
     };
 
-    let mut all_diags = collect_diagnostics(&code, strict);
+    let mut all_diags = collect_diagnostics(&code, strict, strict_raii);
     let mut total_fixed = 0usize;
 
     if fix && !all_diags.is_empty() {
@@ -1111,7 +1135,7 @@ fn run_check(
             }
             total_fixed += applied;
             code = fixed_code;
-            all_diags = collect_diagnostics(&code, strict);
+            all_diags = collect_diagnostics(&code, strict, strict_raii);
             if all_diags.is_empty() {
                 break;
             }
