@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_parser::debug`, `toml_edit::parser::debug`, & `toml::de::parser::debug` (token/event/CST/DOM tree printers & parse profiler).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Source } from "./source.cp";
 import { VecErrorSink } from "./error.cp";
 import { Token, TokenKind, Lexer } from "./lexer.cp";
@@ -20,26 +21,23 @@ const FEATURE_TOML_DEBUG: bool = true;
 pub fn dumpTokens(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     let source = Source.new(input);
     let lex = Lexer.new(source);
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let idx: usize = 0;
     while (true) {
         let tok_opt = lex.nextToken();
         if (tok := tok_opt) {
-            let line = try std.fmt.allocPrint(
-                allocator,
+            out.appendFmt(
                 "{d:4}: {s} [{d}..{d}] {s}\n",
                 .{ idx, tok.kind.description(), tok.span.start, tok.span.end, tok.rawSlice(source) },
-            );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            ) catch return error.OutOfMemory;
             idx += 1;
         } else {
             break;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Formats the full `toml_parser` event stream for `input` with indentation for nested containers.
@@ -53,8 +51,8 @@ pub fn dumpEvents(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
 
     try Parser.parseDocument(allocator, source, &events, &errors);
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
     let depth: usize = 0;
     let evs = events.items();
     let i: usize = 0;
@@ -66,18 +64,15 @@ pub fn dumpEvents(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
                 depth -= 1;
             }
         }
-        try writeIndent(allocator, &out, depth);
+        try writeIndent(&out, depth);
         let slice_str: []const u8 = "";
         if (raw := source.getSpan(ev.span)) {
             slice_str = raw.asStr();
         }
-        let line = try std.fmt.allocPrint(
-            allocator,
+        out.appendFmt(
             "{s} [{d}..{d}] `{s}`\n",
             .{ ev.kind.description(), ev.span.start, ev.span.end, slice_str },
-        );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        ) catch return error.OutOfMemory;
 
         if (ev.kind == .ArrayOpen or ev.kind == .InlineTableOpen
             or ev.kind == .StdTableOpen or ev.kind == .ArrayTableOpen) {
@@ -86,42 +81,44 @@ pub fn dumpEvents(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         i += 1;
     }
     if (errors.errorCount() > 0) {
-        let hdr = try std.fmt.allocPrint(allocator, "--- {d} parse error(s) ---\n", .{errors.errorCount()});
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        out.appendFmt("--- {d} parse error(s) ---\n", .{errors.errorCount()}) catch return error.OutOfMemory;
         let ei: usize = 0;
         let errs = errors.items();
         while (ei < errs.len) {
-            try errs[ei].writeRendered(allocator, source, &out);
+            let rendered = try errs[ei].render(allocator, source);
+            defer {
+                unsafe {
+                    allocator.free(rendered);
+                }
+            }
+            out.appendSlice(rendered) catch return error.OutOfMemory;
             ei += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Pretty-prints a `DocumentMut` CST tree structure (including implicit/dotted flags and value types).
 @cfg(FEATURE_TOML_DEBUG)
 pub fn dumpDocumentTree(allocator: std.mem.Allocator, doc: *const DocumentMut): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "DocumentMut\n");
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    out.appendSlice("DocumentMut\n") catch return error.OutOfMemory;
     try dumpEditTable(allocator, &doc.root, 1, &out);
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn dumpEditTable(
     allocator: std.mem.Allocator,
     tbl: *const EditTable,
     depth: usize,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
     let i: usize = 0;
     while (i < tbl.entries.items.len) {
         let e = &tbl.entries.items[i];
-        try writeIndent(allocator, out, depth);
-        let hdr = try std.fmt.allocPrint(allocator, "Key({s}) => ", .{e.key.key});
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        try writeIndent(out, depth);
+        out.appendFmt("Key({s}) => ", .{e.key.key}) catch return error.OutOfMemory;
         try dumpEditItem(allocator, &e.item, depth, out);
         i += 1;
     }
@@ -131,35 +128,27 @@ fn dumpEditItem(
     allocator: std.mem.Allocator,
     item: *const EditItem,
     depth: usize,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
     switch (item.kind) {
-        .None => try out.appendSlice(allocator, "None\n"),
+        .None => out.appendSlice("None\n") catch return error.OutOfMemory,
         .Value => try dumpEditValue(allocator, &item.value_val, depth, out),
         .Table => {
-            let line = try std.fmt.allocPrint(
-                allocator,
+            out.appendFmt(
                 "Table(implicit={}, dotted={}, len={d})\n",
                 .{ item.table_val.implicit, item.table_val.dotted, item.table_val.len() },
-            );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            ) catch return error.OutOfMemory;
             try dumpEditTable(allocator, &item.table_val, depth + 1, out);
         },
         .ArrayOfTables => {
-            let line = try std.fmt.allocPrint(
-                allocator,
+            out.appendFmt(
                 "ArrayOfTables(len={d})\n",
                 .{item.aot_val.len()},
-            );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            ) catch return error.OutOfMemory;
             let k: usize = 0;
             while (k < item.aot_val.values.items.len) {
-                try writeIndent(allocator, out, depth + 1);
-                let el_hdr = try std.fmt.allocPrint(allocator, "[{d}] Table\n", .{k});
-                defer allocator.free(el_hdr);
-                try out.appendSlice(allocator, el_hdr);
+                try writeIndent(out, depth + 1);
+                out.appendFmt("[{d}] Table\n", .{k}) catch return error.OutOfMemory;
                 try dumpEditTable(allocator, &item.aot_val.values.items[k], depth + 2, out);
                 k += 1;
             }
@@ -171,58 +160,46 @@ fn dumpEditValue(
     allocator: std.mem.Allocator,
     val: *const EditValue,
     depth: usize,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
     switch (val.kind) {
         .String => {
-            let s = try std.fmt.allocPrint(allocator, "String(\"{s}\")\n", .{val.str_val.value});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            out.appendFmt("String(\"{s}\")\n", .{val.str_val.value}) catch return error.OutOfMemory;
         },
         .Integer => {
-            let s = try std.fmt.allocPrint(allocator, "Integer({d})\n", .{val.int_val.value});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            out.appendFmt("Integer({d})\n", .{val.int_val.value}) catch return error.OutOfMemory;
         },
         .Float => {
-            let s = try std.fmt.allocPrint(allocator, "Float({d})\n", .{val.float_val.value});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            out.appendFmt("Float({d})\n", .{val.float_val.value}) catch return error.OutOfMemory;
         },
         .Boolean => {
-            let s = try std.fmt.allocPrint(allocator, "Boolean({})\n", .{val.bool_val.value});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            out.appendFmt("Boolean({})\n", .{val.bool_val.value}) catch return error.OutOfMemory;
         },
         .Datetime => {
             let dt = try val.datetime_val.value.toTomlString(allocator);
-            defer allocator.free(dt);
-            let s = try std.fmt.allocPrint(allocator, "Datetime({s})\n", .{dt});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer {
+                unsafe {
+                    allocator.free(dt);
+                }
+            }
+            out.appendFmt("Datetime({s})\n", .{dt}) catch return error.OutOfMemory;
         },
         .Array => {
-            let hdr = try std.fmt.allocPrint(allocator, "Array(len={d})\n", .{val.array_val.len()});
-            defer allocator.free(hdr);
-            try out.appendSlice(allocator, hdr);
+            out.appendFmt("Array(len={d})\n", .{val.array_val.len()}) catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < val.array_val.values.items.len) {
-                try writeIndent(allocator, out, depth + 1);
+                try writeIndent(out, depth + 1);
                 try dumpEditValue(allocator, &val.array_val.values.items[i], depth + 1, out);
                 i += 1;
             }
         },
         .InlineTable => {
-            let hdr = try std.fmt.allocPrint(allocator, "InlineTable(len={d})\n", .{val.inline_table_val.len()});
-            defer allocator.free(hdr);
-            try out.appendSlice(allocator, hdr);
+            out.appendFmt("InlineTable(len={d})\n", .{val.inline_table_val.len()}) catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < val.inline_table_val.entries.items.len) {
                 let e = &val.inline_table_val.entries.items[i];
-                try writeIndent(allocator, out, depth + 1);
-                let kh = try std.fmt.allocPrint(allocator, "{s} = ", .{e.key.key});
-                defer allocator.free(kh);
-                try out.appendSlice(allocator, kh);
+                try writeIndent(out, depth + 1);
+                out.appendFmt("{s} = ", .{e.key.key}) catch return error.OutOfMemory;
                 try dumpEditValue(allocator, &e.value, depth + 1, out);
                 i += 1;
             }
@@ -233,55 +210,47 @@ fn dumpEditValue(
 /// Pretty-prints a span-preserving `DeTable` IR tree (`toml::de::parser::debug`).
 @cfg(FEATURE_TOML_DEBUG)
 pub fn dumpDeTableTree(allocator: std.mem.Allocator, tbl: *const DeTable): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "DeTable\n");
-    try dumpDeTableRec(allocator, tbl, 1, &out);
-    return try out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    out.appendSlice("DeTable\n") catch return error.OutOfMemory;
+    try dumpDeTableRec(tbl, 1, &out);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn dumpDeTableRec(
-    allocator: std.mem.Allocator,
     tbl: *const DeTable,
     depth: usize,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
     let i: usize = 0;
     while (i < tbl.entries.items.len) {
         let e = &tbl.entries.items[i];
-        try writeIndent(allocator, out, depth);
-        let kh = try std.fmt.allocPrint(
-            allocator,
+        try writeIndent(out, depth);
+        out.appendFmt(
             "{s} [{d}..{d}] => ",
             .{ e.key, e.key_span.start, e.key_span.end },
-        );
-        defer allocator.free(kh);
-        try out.appendSlice(allocator, kh);
-        try dumpDeValueRec(allocator, &e.value, depth, out);
+        ) catch return error.OutOfMemory;
+        try dumpDeValueRec(&e.value, depth, out);
         i += 1;
     }
 }
 
 fn dumpDeValueRec(
-    allocator: std.mem.Allocator,
     val: *const DeValue,
     depth: usize,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
-    let line = try std.fmt.allocPrint(
-        allocator,
+    out.appendFmt(
         "{s} [{d}..{d}]\n",
         .{ val.typeName(), val.span.start, val.span.end },
-    );
-    defer allocator.free(line);
-    try out.appendSlice(allocator, line);
+    ) catch return error.OutOfMemory;
     if (val.kind == .Table) {
-        try dumpDeTableRec(allocator, &val.table_val, depth + 1, out);
+        try dumpDeTableRec(&val.table_val, depth + 1, out);
     } else if (val.kind == .Array) {
         let i: usize = 0;
         while (i < val.array_val.items.len) {
-            try writeIndent(allocator, out, depth + 1);
-            try dumpDeValueRec(allocator, &val.array_val.items[i], depth + 1, out);
+            try writeIndent(out, depth + 1);
+            try dumpDeValueRec(&val.array_val.items[i], depth + 1, out);
             i += 1;
         }
     }
@@ -310,10 +279,12 @@ pub struct TomlParseProfile {
 @cfg(FEATURE_TOML_DEBUG)
 pub fn profileDocumentParse(allocator: std.mem.Allocator, input: []const u8): !TomlParseProfile {
     let source = Source.new(input);
-    let tokens: std.ArrayListUnmanaged(Token) = .{};
-    defer tokens.deinit(allocator);
+    let tokens = ManagedVec<Token>.init(allocator);
+    defer tokens.deinit();
     let lex = Lexer.new(source);
-    try lex.collectAll(allocator, &tokens);
+    while (tok := lex.nextToken()) {
+        tokens.push(tok) catch return error.OutOfMemory;
+    }
 
     let events = VecEventReceiver.init(allocator);
     defer events.deinit();
@@ -346,10 +317,10 @@ pub fn profileDocumentParse(allocator: std.mem.Allocator, input: []const u8): !T
     return prof;
 }
 
-fn writeIndent(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize): !void {
+fn writeIndent(out: *OwnedBytes, depth: usize): !void {
     let i: usize = 0;
     while (i < depth) {
-        try out.appendSlice(allocator, "  ");
+        out.appendSlice("  ") catch return error.OutOfMemory;
         i += 1;
     }
 }

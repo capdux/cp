@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml::de::parser::document` (`DeDocumentParser`, `DeDocumentParseResult`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Source } from "./source.cp";
 import { VecErrorSink, TomlError } from "./error.cp";
@@ -48,7 +49,7 @@ pub struct DeDocumentParser {
     /// Root `DeTable`.
     pub root: DeTable = DeTable{},
     /// Active table header path.
-    pub current_path: std.ArrayListUnmanaged(SpannedKeySeg) = .{},
+    pub current_path: ManagedVec<SpannedKeySeg>,
     /// Reusable string decode buffer.
     pub scratch: BufferStringBuilder,
     /// Error sink for scalar/key decoding.
@@ -64,7 +65,7 @@ pub struct DeDocumentParser {
             events: events,
             cursor: 0,
             root: DeTable.new(),
-            current_path: .{},
+            current_path: ManagedVec<SpannedKeySeg>.init(allocator),
             scratch: BufferStringBuilder.init(allocator),
             decode_errors: VecErrorSink.init(allocator),
             fatal_err: null,
@@ -73,7 +74,7 @@ pub struct DeDocumentParser {
 
     /// Releases parser scratch state (and `root` if not moved out).
     pub fn deinit(*_) {
-        _.current_path.deinit(_.allocator);
+        _.current_path.deinit();
         _.scratch.deinit();
         _.decode_errors.deinit();
         _.root.deinit(_.allocator);
@@ -137,8 +138,7 @@ pub struct DeDocumentParser {
         let open_span = _.events[_.cursor].span;
         _.cursor += 1;
 
-        let path: std.ArrayListUnmanaged(SpannedKeySeg) = .{};
-        defer path.deinit(_.allocator);
+        let path = ManagedVec<SpannedKeySeg>.init(_.allocator);
         try _.readKeyPath(&path);
 
         let close_span = open_span;
@@ -155,7 +155,11 @@ pub struct DeDocumentParser {
         }
 
         _.current_path.clearRetainingCapacity();
-        try _.current_path.appendSlice(_.allocator, path.items);
+        let pi: usize = 0;
+        while (pi < path.items.len) {
+            try _.current_path.push(path.items[pi]);
+            pi += 1;
+        }
 
         let full_span = open_span.append(close_span).toTomlSpan();
         if (is_aot) {
@@ -167,8 +171,7 @@ pub struct DeDocumentParser {
 
     /// Handles a `key = value` statement in the active table.
     fn handleKeyVal(*_): !void {
-        let path: std.ArrayListUnmanaged(SpannedKeySeg) = .{};
-        defer path.deinit(_.allocator);
+        let path = ManagedVec<SpannedKeySeg>.init(_.allocator);
         try _.readKeyPath(&path);
 
         while (_.cursor < _.events.len and _.events[_.cursor].kind == .Whitespace) {
@@ -189,7 +192,7 @@ pub struct DeDocumentParser {
     }
 
     /// Reads a dotted key sequence from the event stream.
-    fn readKeyPath(*_, out: *std.ArrayListUnmanaged(SpannedKeySeg)): !void {
+    fn readKeyPath(*_, out: *ManagedVec<SpannedKeySeg>): !void {
         while (_.cursor < _.events.len) {
             let ev = _.events[_.cursor];
             if (ev.kind == .Whitespace or ev.kind == .KeySep) {
@@ -204,9 +207,9 @@ pub struct DeDocumentParser {
                     if (first := _.decode_errors.first()) {
                         _.fatal_err = TomlError.fromParseError(first, _.source);
                     }
-                    owned = try _.allocator.dupe(u8, _.scratch.asStr());
+                    owned = try unsafe { _.allocator.dupe(u8, _.scratch.asStr()) };
                 }
-                try out.append(_.allocator, SpannedKeySeg{ key: owned, span: ev.span.toTomlSpan() });
+                try out.push(SpannedKeySeg{ key: owned, span: ev.span.toTomlSpan() });
                 _.cursor += 1;
                 continue;
             }
@@ -233,7 +236,7 @@ pub struct DeDocumentParser {
                 }
                 let sp = ev.span.toTomlSpan();
                 if (decoded.kind == .String) {
-                    let owned = try _.allocator.dupe(u8, decoded.str_val);
+                    let owned = try unsafe { _.allocator.dupe(u8, decoded.str_val) };
                     return DeValue.fromString(owned, sp);
                 }
                 if (decoded.kind == .Boolean) {
@@ -256,8 +259,7 @@ pub struct DeDocumentParser {
         if (ev.kind == .ArrayOpen) {
             let open_span = ev.span;
             _.cursor += 1;
-            let arr: std.ArrayListUnmanaged(DeValue) = .{};
-            errdefer arr.deinit(_.allocator);
+            let arr = ManagedVec<DeValue>.init(_.allocator);
             let close_span = open_span;
             while (_.cursor < _.events.len) {
                 let cur_ev = _.events[_.cursor];
@@ -271,7 +273,7 @@ pub struct DeDocumentParser {
                     break;
                 }
                 if (elem := try _.parseValue()) {
-                    try arr.append(_.allocator, elem);
+                    try arr.push(elem);
                 } else {
                     _.cursor += 1;
                 }
@@ -297,8 +299,7 @@ pub struct DeDocumentParser {
                     break;
                 }
                 if (cur_ev.kind == .SimpleKey) {
-                    let kpath: std.ArrayListUnmanaged(SpannedKeySeg) = .{};
-                    defer kpath.deinit(_.allocator);
+                    let kpath = ManagedVec<SpannedKeySeg>.init(_.allocator);
                     try _.readKeyPath(&kpath);
                     while (_.cursor < _.events.len and _.events[_.cursor].kind == .Whitespace) {
                         _.cursor += 1;
@@ -463,14 +464,17 @@ pub struct DeDocumentParser {
 
                 if (existing := cur.getMut(leaf.key)) {
                     if (existing.kind == .Array and existing.is_aot_array) {
-                        try existing.array_val.append(alloc, elem_val);
+                        if (existing.array_val.buf.len == 0) {
+                            existing.array_val.alloc = alloc;
+                        }
+                        try existing.array_val.push(elem_val);
                     } else {
                         elem_val.deinit(alloc);
                         pending_err = TomlError.new("cannot redefine non-array-of-tables as array of tables", header_span);
                     }
                 } else {
-                    let arr: std.ArrayListUnmanaged(DeValue) = .{};
-                    try arr.append(alloc, elem_val);
+                    let arr = ManagedVec<DeValue>.init(alloc);
+                    try arr.push(elem_val);
                     try cur.pushEntry(alloc, leaf.key, leaf.span, DeValue.fromArray(arr, header_span, true));
                 }
             }

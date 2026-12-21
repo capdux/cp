@@ -3,6 +3,7 @@
 //! and automatic 24-bit LE payload length backfill), and zero-copy `MySqlPacketReader`.
 
 import std from "std";
+import { OwnedBytes } from "cap:col";
 
 export const PACKET_HEADER_SIZE: usize = 4;
 export const MAX_PACKET_PAYLOAD: u24 = 0xFFFFFF;
@@ -179,17 +180,17 @@ export struct PacketHandle {
 /// and automatic 24-bit LE payload length header backfill.
 export struct MySqlPacketWriter {
     allocator: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
     pub static fn init(allocator: std.mem.Allocator): MySqlPacketWriter {
         return MySqlPacketWriter{
             allocator: allocator,
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     ~init() {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn bytes(): []const u8 {
@@ -201,15 +202,15 @@ export struct MySqlPacketWriter {
     }
 
     pub fn reset(*_) {
-        _.buf.shrinkRetainingCapacity(0);
+        _.buf.clearRetainingCapacity();
     }
 
     pub fn write(*_, data: []const u8): void! {
-        _.buf.appendSlice(_.allocator, data)?;
+        _.buf.appendSlice(data) catch return error.OutOfMemory;
     }
 
     pub fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.allocator, v)?;
+        _.buf.appendByte(v) catch return error.OutOfMemory;
     }
 
     pub fn writeU16Le(*_, v: u16): void! {

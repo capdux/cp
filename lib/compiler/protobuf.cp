@@ -9,6 +9,7 @@
 // SIMD payload copy.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 
 /// Maximum valid Protobuf field number (`2^29 - 1`).
@@ -201,22 +202,22 @@ pub fn copyPayloadScalar(dst: []u8, src: []const u8) {
     }
 }
 
-/// Protocol Buffers binary wire encoder backed by an owned `std.ArrayList(u8)`.
+/// Protocol Buffers binary wire encoder backed by an owned `OwnedBytes`.
 pub struct ProtoWriter {
     allocator: std.mem.Allocator = undefined;
-    buf: std.ArrayList(u8) = .empty;
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator);
 
     /// Creates an empty `ProtoWriter` using `allocator`.
     static fn init(allocator: std.mem.Allocator): ProtoWriter {
         return ProtoWriter{
             allocator: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     /// Releases the internal buffer.
     fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     /// Clears all written bytes while retaining allocated capacity.
@@ -236,7 +237,7 @@ pub struct ProtoWriter {
 
     /// Transfers ownership of the encoded byte buffer to the caller.
     fn toOwnedSlice(*_): ([]u8)! {
-        return _.buf.toOwnedSlice(_.allocator) catch return ProtoError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return ProtoError.OutOfMemory;
     }
 
     /// Computes the encoded byte length of an unsigned varint without allocating.
@@ -264,10 +265,10 @@ pub struct ProtoWriter {
         let val: u64 = v;
         while (val >= 0x80) {
             const byte: u8 = ((val & 0x7F) as u8) | 0x80;
-            _.buf.append(_.allocator, byte) catch return ProtoError.OutOfMemory;
+            _.buf.appendByte(byte) catch return ProtoError.OutOfMemory;
             val >>= 7;
         }
-        _.buf.append(_.allocator, (val & 0x7F) as u8) catch return ProtoError.OutOfMemory;
+        _.buf.appendByte((val & 0x7F) as u8) catch return ProtoError.OutOfMemory;
     }
 
     /// Writes a raw 32-bit little-endian value without a field tag.
@@ -278,7 +279,7 @@ pub struct ProtoWriter {
             ((v >> 16) & 0xFF) as u8,
             ((v >> 24) & 0xFF) as u8,
         ];
-        _.buf.appendSlice(_.allocator, &out) catch return ProtoError.OutOfMemory;
+        _.buf.appendSlice(&out) catch return ProtoError.OutOfMemory;
     }
 
     /// Writes a raw 64-bit little-endian value without a field tag.
@@ -293,7 +294,7 @@ pub struct ProtoWriter {
             ((v >> 48) & 0xFF) as u8,
             ((v >> 56) & 0xFF) as u8,
         ];
-        _.buf.appendSlice(_.allocator, &out) catch return ProtoError.OutOfMemory;
+        _.buf.appendSlice(&out) catch return ProtoError.OutOfMemory;
     }
 
     /// Writes an unsigned `uint32` varint field.
@@ -371,13 +372,14 @@ pub struct ProtoWriter {
         _.writeVarint(data.len as u64)?;
         if (data.len > 0) {
             if (data.len >= 16) {
-                _.buf.ensureUnusedCapacity(_.allocator, data.len) catch return ProtoError.OutOfMemory;
-                const old_len = _.buf.items.len;
-                const dst = _.buf.items.ptr[old_len .. old_len + data.len];
+                _.buf.ensureUnusedCapacity(data.len) catch return ProtoError.OutOfMemory;
+                const old_len = _.buf.len;
+                const dst = _.buf.buf[old_len .. old_len + data.len];
                 copyPayloadSimd(dst, data);
-                _.buf.items.len = old_len + data.len;
+                _.buf.len = old_len + data.len;
+                _.buf.items = _.buf.buf[0.._.buf.len];
             } else {
-                _.buf.appendSlice(_.allocator, data) catch return ProtoError.OutOfMemory;
+                _.buf.appendSlice(data) catch return ProtoError.OutOfMemory;
             }
         }
     }
@@ -669,12 +671,16 @@ pub struct ProtoReader {
     /// Decodes a packed repeated varint byte slice into an owned `[]u64` slice.
     static fn decodePackedVarints(allocator: std.mem.Allocator, raw_bytes: []const u8): ([]u64)! {
         let sub = ProtoReader.init(raw_bytes);
-        let out: std.ArrayList(u64) = .empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<u64>.init(allocator);
+        defer out.deinit();
         while (sub.hasMore()) {
             const v = sub.readVarint()?;
-            out.append(allocator, v) catch return ProtoError.OutOfMemory;
+            out.push(v) catch return ProtoError.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator) catch return ProtoError.OutOfMemory;
+        const res = unsafe { allocator.alloc(u64, out.len) } catch return ProtoError.OutOfMemory;
+        if (out.len > 0) {
+            @memcpy(res, out.asSlice());
+        }
+        return res;
     }
 }

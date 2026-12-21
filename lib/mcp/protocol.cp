@@ -1,5 +1,6 @@
 // Source: cp/lib/mcp/protocol.cp (MCP 2025-03-26 JSON-RPC 2.0 protocol models and codec)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const MCP_PROTOCOL_VERSION: []const u8 = "2025-03-26";
 
@@ -97,15 +98,13 @@ pub struct McpId {
         return McpId{ .kind = McpIdKind.String, .str_val = s };
     }
 
-    pub fn appendJson(list: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
+    pub fn appendJson(list: *OwnedBytes, alloc: std.mem.Allocator): !void {
         switch (_.kind) {
             McpIdKind.None => {
-                try list.appendSlice(alloc, "null");
+                try list.appendSlice("null");
             },
             McpIdKind.Int => {
-                const s = try std.fmt.allocPrint(alloc, "{d}", .{_.int_val});
-                defer alloc.free(s);
-                try list.appendSlice(alloc, s);
+                try list.appendFmt("{d}", .{_.int_val});
             },
             McpIdKind.String => {
                 try appendJsonString(list, alloc, _.str_val);
@@ -124,11 +123,15 @@ pub struct McpRequest {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (m := _.allocated_method) {
-            alloc.free(m);
+            unsafe {
+                alloc.free(m);
+            }
             _.allocated_method = null;
         }
         if (s := _.allocated_id_str) {
-            alloc.free(s);
+            unsafe {
+                alloc.free(s);
+            }
             _.allocated_id_str = null;
         }
     }
@@ -145,36 +148,34 @@ pub struct McpNotification {
     params_json: []const u8 = "{}",
 }
 
-pub fn appendJsonString(list: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !void {
-    try list.append(alloc, '"');
+pub fn appendJsonString(list: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): !void {
+    * = alloc;
+    try list.appendByte('"');
     for (c of s) {
         switch (c) {
-            '"' => try list.appendSlice(alloc, "\\\""),
-            '\\' => try list.appendSlice(alloc, "\\\\"),
-            '\n' => try list.appendSlice(alloc, "\\n"),
-            '\r' => try list.appendSlice(alloc, "\\r"),
-            '\t' => try list.appendSlice(alloc, "\\t"),
-            0x08 => try list.appendSlice(alloc, "\\b"),
-            0x0C => try list.appendSlice(alloc, "\\f"),
+            '"' => try list.appendSlice("\\\""),
+            '\\' => try list.appendSlice("\\\\"),
+            '\n' => try list.appendSlice("\\n"),
+            '\r' => try list.appendSlice("\\r"),
+            '\t' => try list.appendSlice("\\t"),
+            0x08 => try list.appendSlice("\\b"),
+            0x0C => try list.appendSlice("\\f"),
             else => {
                 if (c < 0x20) {
-                    const esc = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{c});
-                    defer alloc.free(esc);
-                    try list.appendSlice(alloc, esc);
+                    try list.appendFmt("\\u{x:0>4}", .{c});
                 } else {
-                    try list.append(alloc, c);
+                    try list.appendByte(c);
                 }
             },
         }
     }
-    try list.append(alloc, '"');
+    try list.appendByte('"');
 }
 
 pub fn escapeJsonString(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
     try appendJsonString(&list, alloc, s);
-    return try list.toOwnedSlice(alloc);
+    return try list.toOwnedSlice();
 }
 
 fn skipWs(src: []const u8, start: usize): usize {
@@ -212,13 +213,12 @@ fn parseJsonStringAt(alloc: std.mem.Allocator, src: []const u8, start: usize): !
     if (start >= src.len or src[start] != '"') {
         return error.ParseError;
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i = start + 1;
     while (i < src.len) {
         const c = src[i];
         if (c == '"') {
-            const owned = try out.toOwnedSlice(alloc);
+            const owned = try out.toOwnedSlice();
             return ParsedString{ .value = owned, .next_idx = i + 1 };
         }
         if (c == '\\') {
@@ -228,14 +228,14 @@ fn parseJsonStringAt(alloc: std.mem.Allocator, src: []const u8, start: usize): !
             }
             const esc = src[i];
             switch (esc) {
-                '"' => try out.append(alloc, '"'),
-                '\\' => try out.append(alloc, '\\'),
-                '/' => try out.append(alloc, '/'),
-                'n' => try out.append(alloc, '\n'),
-                'r' => try out.append(alloc, '\r'),
-                't' => try out.append(alloc, '\t'),
-                'b' => try out.append(alloc, 0x08),
-                'f' => try out.append(alloc, 0x0C),
+                '"' => try out.appendByte('"'),
+                '\\' => try out.appendByte('\\'),
+                '/' => try out.appendByte('/'),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
+                'b' => try out.appendByte(0x08),
+                'f' => try out.appendByte(0x0C),
                 'u' => {
                     if (i + 4 >= src.len) {
                         return error.ParseError;
@@ -247,7 +247,7 @@ fn parseJsonStringAt(alloc: std.mem.Allocator, src: []const u8, start: usize): !
                     const codepoint: u21 = @as(u21, (d0 << 12) | (d1 << 8) | (d2 << 4) | d3);
                     let utf8_buf: [4]u8 = undefined;
                     const utf8_len = try std.unicode.utf8Encode(codepoint, &utf8_buf);
-                    try out.appendSlice(alloc, utf8_buf[0..utf8_len]);
+                    try out.appendSlice(utf8_buf[0..utf8_len]);
                     i += 4;
                 },
                 else => return error.ParseError,
@@ -257,7 +257,7 @@ fn parseJsonStringAt(alloc: std.mem.Allocator, src: []const u8, start: usize): !
             if (c < 0x20) {
                 return error.ParseError;
             }
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
         }
     }
@@ -394,10 +394,22 @@ pub fn decodeRequest(alloc: std.mem.Allocator, json_bytes: []const u8): !McpRequ
     let has_jsonrpc = false;
     let valid_jsonrpc = false;
     let method_opt: ([]u8)? = null;
-    errdefer if (m := method_opt) alloc.free(m);
+    errdefer {
+        if (m := method_opt) {
+            unsafe {
+                alloc.free(m);
+            }
+        }
+    }
     let id_val = McpId.none();
     let id_str_alloc: ([]u8)? = null;
-    errdefer if (s := id_str_alloc) alloc.free(s);
+    errdefer {
+        if (s := id_str_alloc) {
+            unsafe {
+                alloc.free(s);
+            }
+        }
+    }
     let has_id = false;
     let params_slice: []const u8 = "{}";
 
@@ -408,7 +420,11 @@ pub fn decodeRequest(alloc: std.mem.Allocator, json_bytes: []const u8): !McpRequ
                 return error.ParseError;
             }
             const parsed_key = try parseJsonStringAt(alloc, json_bytes, i);
-            defer alloc.free(parsed_key.value);
+            defer {
+                unsafe {
+                    alloc.free(parsed_key.value);
+                }
+            }
             i = skipWs(json_bytes, parsed_key.next_idx);
             if (i >= json_bytes.len or json_bytes[i] != ':') {
                 return error.ParseError;
@@ -422,7 +438,11 @@ pub fn decodeRequest(alloc: std.mem.Allocator, json_bytes: []const u8): !McpRequ
                 has_jsonrpc = true;
                 if (val_raw.len >= 2 and val_raw[0] == '"') {
                     const ver = try parseJsonStringAt(alloc, val_raw, 0);
-                    defer alloc.free(ver.value);
+                    defer {
+                        unsafe {
+                            alloc.free(ver.value);
+                        }
+                    }
                     if (std.mem.eql(u8, ver.value, "2.0")) {
                         valid_jsonrpc = true;
                     }
@@ -430,7 +450,11 @@ pub fn decodeRequest(alloc: std.mem.Allocator, json_bytes: []const u8): !McpRequ
             } else if (std.mem.eql(u8, parsed_key.value, "method")) {
                 if (val_raw.len >= 2 and val_raw[0] == '"') {
                     const m = try parseJsonStringAt(alloc, val_raw, 0);
-                    if (old := method_opt) alloc.free(old);
+                    if (old := method_opt) {
+                        unsafe {
+                            alloc.free(old);
+                        }
+                    }
                     method_opt = m.value;
                 } else {
                     return error.InvalidRequest;
@@ -439,7 +463,11 @@ pub fn decodeRequest(alloc: std.mem.Allocator, json_bytes: []const u8): !McpRequ
                 has_id = true;
                 if (val_raw.len >= 2 and val_raw[0] == '"') {
                     const s = try parseJsonStringAt(alloc, val_raw, 0);
-                    if (old := id_str_alloc) alloc.free(old);
+                    if (old := id_str_alloc) {
+                        unsafe {
+                            alloc.free(old);
+                        }
+                    }
                     id_str_alloc = s.value;
                     id_val = McpId.fromString(s.value);
                 } else if (std.mem.eql(u8, val_raw, "null")) {
@@ -490,29 +518,26 @@ pub fn decodeRequest(alloc: std.mem.Allocator, json_bytes: []const u8): !McpRequ
 }
 
 pub fn encodeResponse(alloc: std.mem.Allocator, resp: McpResponse): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":");
     try resp.id.appendJson(&out, alloc);
     if (e := resp.err) {
-        try out.appendSlice(alloc, ",\"error\":{\"code\":");
-        const code_s = try std.fmt.allocPrint(alloc, "{d}", .{e.code});
-        defer alloc.free(code_s);
-        try out.appendSlice(alloc, code_s);
-        try out.appendSlice(alloc, ",\"message\":");
+        try out.appendSlice(",\"error\":{\"code\":");
+        try out.appendFmt("{d}", .{e.code});
+        try out.appendSlice(",\"message\":");
         try appendJsonString(&out, alloc, e.message);
         if (d := e.data) {
-            try out.appendSlice(alloc, ",\"data\":");
+            try out.appendSlice(",\"data\":");
             try appendJsonString(&out, alloc, d);
         }
-        try out.appendSlice(alloc, "}}");
+        try out.appendSlice("}}");
     } else {
-        try out.appendSlice(alloc, ",\"result\":");
-        try out.appendSlice(alloc, resp.result_json orelse "null");
-        try out.append(alloc, '}');
+        try out.appendSlice(",\"result\":");
+        try out.appendSlice(resp.result_json orelse "null");
+        try out.appendByte('}');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn encodeErrorResponse(
@@ -534,13 +559,12 @@ pub fn encodeErrorResponse(
 }
 
 pub fn encodeNotification(alloc: std.mem.Allocator, notif: McpNotification): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":");
+    try out.appendSlice("{\"jsonrpc\":\"2.0\",\"method\":");
     try appendJsonString(&out, alloc, notif.method);
-    try out.appendSlice(alloc, ",\"params\":");
-    try out.appendSlice(alloc, notif.params_json);
-    try out.append(alloc, '}');
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(",\"params\":");
+    try out.appendSlice(notif.params_json);
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }

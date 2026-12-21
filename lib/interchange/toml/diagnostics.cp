@@ -2,6 +2,7 @@
 // TOML 1.0/1.1 compliance linter, multi-span diagnostic engine, and ANSI/plain error renderer.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlSpan, SpanLineCol } from "./spanned.cp";
 import { Source, LineIndex } from "./source.cp";
 import { ParseError, VecErrorSink } from "./error.cp";
@@ -148,20 +149,20 @@ pub struct TomlLinter {
     /// Active lint configuration.
     pub config: TomlLintConfig = TomlLintConfig{},
     /// Collected diagnostics in source order.
-    pub diagnostics: std.ArrayListUnmanaged(LintDiagnostic) = .{},
+    pub diagnostics: ManagedVec<LintDiagnostic>,
 
     /// Creates a new `TomlLinter`.
     pub static fn init(allocator: std.mem.Allocator, config: TomlLintConfig): TomlLinter {
         return TomlLinter{
             allocator: allocator,
             config: config,
-            diagnostics: .{},
+            diagnostics: ManagedVec<LintDiagnostic>.init(allocator),
         };
     }
 
     /// Releases collected diagnostics.
     pub fn deinit(*_) {
-        _.diagnostics.deinit(_.allocator);
+        _.diagnostics.deinit();
     }
 
     /// Returns the number of `.Error` severity diagnostics.
@@ -202,7 +203,7 @@ pub struct TomlLinter {
 
         // Pass 1: UTF-8 BOM check
         if (source.hasBom()) {
-            try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+            try _.diagnostics.push(LintDiagnostic.new(
                 .Warning,
                 .Utf8Bom,
                 TomlSpan.new(0, 3),
@@ -213,7 +214,7 @@ pub struct TomlLinter {
 
         // Pass 2: Missing trailing newline
         if (_.config.check_final_newline and input.len > 0 and input[input.len - 1] != '\n') {
-            try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+            try _.diagnostics.push(LintDiagnostic.new(
                 .Hint,
                 .MissingTrailingNewline,
                 TomlSpan.empty(input.len),
@@ -223,8 +224,7 @@ pub struct TomlLinter {
         }
 
         // Pass 3: Lexical & Parser pass
-        let tokens: std.ArrayListUnmanaged(Token) = .{};
-        defer tokens.deinit(_.allocator);
+        let tokens = ManagedVec<Token>.init(_.allocator);
         let lex = Lexer.new(source);
         try lex.collectAll(_.allocator, &tokens);
 
@@ -245,7 +245,7 @@ pub struct TomlLinter {
             if (ps := pe.primarySpan()) {
                 sp = ps.toTomlSpan();
             }
-            try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+            try _.diagnostics.push(LintDiagnostic.new(
                 .Error,
                 .SyntaxError,
                 sp,
@@ -278,7 +278,7 @@ pub struct TomlLinter {
                 }
                 if (_.config.check_trailing_ws and i > 0 and tokens[i - 1].kind == .Whitespace) {
                     let ws_tok = tokens[i - 1];
-                    try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+                    try _.diagnostics.push(LintDiagnostic.new(
                         .Warning,
                         .TrailingWhitespace,
                         ws_tok.span.toTomlSpan(),
@@ -290,7 +290,7 @@ pub struct TomlLinter {
             i += 1;
         }
         if (_.config.check_line_endings and saw_lf and saw_crlf) {
-            try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+            try _.diagnostics.push(LintDiagnostic.new(
                 .Warning,
                 .MixedLineEndings,
                 TomlSpan.empty(0),
@@ -311,7 +311,7 @@ pub struct TomlLinter {
                 depth += 1;
                 if (depth > _.config.max_recommended_depth and !reported_depth) {
                     reported_depth = true;
-                    try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+                    try _.diagnostics.push(LintDiagnostic.new(
                         .Warning,
                         .ExcessiveNesting,
                         ev.span.toTomlSpan(),
@@ -331,7 +331,7 @@ pub struct TomlLinter {
                             if (s.len >= 2) {
                                 let inner = s[1..s.len - 1];
                                 if (isBareKey(inner)) {
-                                    try _.diagnostics.append(_.allocator, LintDiagnostic.new(
+                                    try _.diagnostics.push(LintDiagnostic.new(
                                         .Hint,
                                         .UnnecessaryQuotedKey,
                                         ev.span.toTomlSpan(),
@@ -372,8 +372,7 @@ pub struct DiagnosticRenderer {
         input: []const u8,
         diagnostics: []const LintDiagnostic,
     ): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let line_index = try LineIndex.build(allocator, input);
         defer line_index.deinit();
 
@@ -382,7 +381,7 @@ pub struct DiagnosticRenderer {
             try _.renderOne(allocator, input, &line_index, diagnostics[i], &out);
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Appends a single formatted diagnostic to `out`.
@@ -391,50 +390,48 @@ pub struct DiagnosticRenderer {
         input: []const u8,
         line_index: *const LineIndex,
         diag: LintDiagnostic,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
     ): !void {
+        * = allocator;
         if (_.use_color) {
             if (diag.severity == .Error) {
-                try out.appendSlice(allocator, "\x1b[1;31m");
+                try out.appendSlice("\x1b[1;31m");
             } else if (diag.severity == .Warning) {
-                try out.appendSlice(allocator, "\x1b[1;33m");
+                try out.appendSlice("\x1b[1;33m");
             } else {
-                try out.appendSlice(allocator, "\x1b[1;36m");
+                try out.appendSlice("\x1b[1;36m");
             }
         }
-        try out.appendSlice(allocator, diag.severity.label());
-        try out.append(allocator, '[');
-        try out.appendSlice(allocator, diag.rule.code());
-        try out.appendSlice(allocator, "]: ");
+        try out.appendSlice(diag.severity.label());
+        try out.appendByte('[');
+        try out.appendSlice(diag.rule.code());
+        try out.appendSlice("]: ");
         if (_.use_color) {
-            try out.appendSlice(allocator, "\x1b[0m");
+            try out.appendSlice("\x1b[0m");
         }
-        try out.appendSlice(allocator, diag.message);
-        try out.append(allocator, '\n');
+        try out.appendSlice(diag.message);
+        try out.appendByte('\n');
 
         let lc = line_index.resolve(input, diag.span.start);
-        let loc_line = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "  --> {s}:{d}:{d}\n",
             .{ _.filename, lc.line, lc.column },
         );
-        defer allocator.free(loc_line);
-        try out.appendSlice(allocator, loc_line);
 
-        let num_str = try std.fmt.allocPrint(allocator, "{d}", .{lc.line});
-        defer allocator.free(num_str);
+        let num_buf: [32]u8 = undefined;
+        let num_str = std.fmt.bufPrint(&num_buf, "{d}", .{lc.line}) catch return error.OutOfMemory;
 
-        try _.writeSpaces(allocator, out, num_str.len);
-        try out.appendSlice(allocator, " |\n");
-        try out.appendSlice(allocator, num_str);
-        try out.appendSlice(allocator, " | ");
-        try out.appendSlice(allocator, input[lc.line_start..lc.line_end]);
-        try out.append(allocator, '\n');
+        try _.writeSpaces(out, num_str.len);
+        try out.appendSlice(" |\n");
+        try out.appendSlice(num_str);
+        try out.appendSlice(" | ");
+        try out.appendSlice(input[lc.line_start..lc.line_end]);
+        try out.appendByte('\n');
 
-        try _.writeSpaces(allocator, out, num_str.len);
-        try out.appendSlice(allocator, " | ");
+        try _.writeSpaces(out, num_str.len);
+        try out.appendSlice(" | ");
         if (lc.column > 1) {
-            try _.writeSpaces(allocator, out, lc.column - 1);
+            try _.writeSpaces(out, lc.column - 1);
         }
         let caret_len = diag.span.len();
         if (caret_len == 0) {
@@ -446,23 +443,23 @@ pub struct DiagnosticRenderer {
         }
         let c: usize = 0;
         while (c < caret_len) {
-            try out.append(allocator, '^');
+            try out.appendByte('^');
             c += 1;
         }
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
 
         if (diag.help.len > 0) {
-            try _.writeSpaces(allocator, out, num_str.len);
-            try out.appendSlice(allocator, " = help: ");
-            try out.appendSlice(allocator, diag.help);
-            try out.append(allocator, '\n');
+            try _.writeSpaces(out, num_str.len);
+            try out.appendSlice(" = help: ");
+            try out.appendSlice(diag.help);
+            try out.appendByte('\n');
         }
     }
 
-    fn writeSpaces(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), count: usize): !void {
+    fn writeSpaces(out: *OwnedBytes, count: usize): !void {
         let i: usize = 0;
         while (i < count) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             i += 1;
         }
     }

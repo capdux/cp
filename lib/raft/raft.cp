@@ -5,6 +5,7 @@
 // current-term quorum commit advancement, and committed log extraction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set for Raft state machine operations.
 pub err RaftError {
@@ -90,7 +91,7 @@ pub struct RaftNode {
     // Persistent Raft state
     current_term: u64 = 0,
     voted_for: u64? = null,
-    logs: std.ArrayList(LogEntry) = .empty,
+    logs: ManagedVec<LogEntry>,
 
     // Volatile Raft state
     role: RaftRole = .Follower,
@@ -108,7 +109,7 @@ pub struct RaftNode {
     match_index: []u64 = [],
 
     // Outbound message queue
-    outbound: std.ArrayList(RaftOutboundMsg) = .empty,
+    outbound: ManagedVec<RaftOutboundMsg>,
 
     /// Initializes a `RaftNode` in `Follower` state with term 0.
     /// Rejects empty `peer_ids` (`EmptyPeers`) and duplicate node IDs or self in `peer_ids` (`DuplicateNode`).
@@ -128,22 +129,22 @@ pub struct RaftNode {
             }
         }
 
-        const peers_copy = alloc.dupe(u64, peer_ids) catch return RaftError.OutOfMemory;
-        errdefer alloc.free(peers_copy);
+        const peers_copy = unsafe { alloc.dupe(u64, peer_ids) } catch return RaftError.OutOfMemory;
+        errdefer unsafe { alloc.free(peers_copy); }
 
-        let votes_buf = alloc.alloc(bool, peer_ids.len) catch return RaftError.OutOfMemory;
-        errdefer alloc.free(votes_buf);
+        let votes_buf = unsafe { alloc.alloc(bool, peer_ids.len) } catch return RaftError.OutOfMemory;
+        errdefer unsafe { alloc.free(votes_buf); }
         for (i of 0..peer_ids.len) {
             votes_buf[i] = false;
         }
 
-        let next_buf = alloc.alloc(u64, peer_ids.len) catch return RaftError.OutOfMemory;
-        errdefer alloc.free(next_buf);
+        let next_buf = unsafe { alloc.alloc(u64, peer_ids.len) } catch return RaftError.OutOfMemory;
+        errdefer unsafe { alloc.free(next_buf); }
         for (i of 0..peer_ids.len) {
             next_buf[i] = 1;
         }
 
-        let match_buf = alloc.alloc(u64, peer_ids.len) catch return RaftError.OutOfMemory;
+        let match_buf = unsafe { alloc.alloc(u64, peer_ids.len) } catch return RaftError.OutOfMemory;
         for (i of 0..peer_ids.len) {
             match_buf[i] = 0;
         }
@@ -159,7 +160,7 @@ pub struct RaftNode {
             heartbeat_ticks: eff_heartbeat,
             current_term: 0,
             voted_for: null,
-            logs: .empty,
+            logs: ManagedVec<LogEntry>.init(alloc),
             role: .Follower,
             leader_id: null,
             commit_index: 0,
@@ -169,28 +170,30 @@ pub struct RaftNode {
             votes_received: votes_buf,
             next_index: next_buf,
             match_index: match_buf,
-            outbound: .empty,
+            outbound: ManagedVec<RaftOutboundMsg>.init(alloc),
         };
     }
 
     /// Releases all memory owned by the `RaftNode`, including log entries and queued outbound messages.
     fn deinit(*_) {
-        for (entry of _.logs.items) {
+        for (entry of _.logs.asSlice()) {
             if (entry.command.len > 0) {
-                _.alloc.free(entry.command);
+                unsafe { _.alloc.free(entry.command); }
             }
         }
-        _.logs.deinit(_.alloc);
+        _.logs.deinit();
 
-        for (msg of _.outbound.items) {
+        for (msg of _.outbound.asSlice()) {
             freePayloadEntries(_.alloc, msg.payload);
         }
-        _.outbound.deinit(_.alloc);
+        _.outbound.deinit();
 
-        if (_.peers.len > 0) _.alloc.free(_.peers);
-        if (_.votes_received.len > 0) _.alloc.free(_.votes_received);
-        if (_.next_index.len > 0) _.alloc.free(_.next_index);
-        if (_.match_index.len > 0) _.alloc.free(_.match_index);
+        unsafe {
+            if (_.peers.len > 0) _.alloc.free(_.peers);
+            if (_.votes_received.len > 0) _.alloc.free(_.votes_received);
+            if (_.next_index.len > 0) _.alloc.free(_.next_index);
+            if (_.match_index.len > 0) _.alloc.free(_.match_index);
+        }
     }
 
     /// Frees a slice of `RaftOutboundMsg` returned by `drainOutbound`.
@@ -199,7 +202,7 @@ pub struct RaftNode {
             freePayloadEntries(alloc, msg.payload);
         }
         if (msgs.len > 0) {
-            alloc.free(msgs);
+            unsafe { alloc.free(msgs); }
         }
     }
 
@@ -266,12 +269,16 @@ pub struct RaftNode {
 
         const new_index = _.lastLogIndex() + 1;
         const owned_cmd = if (command.len > 0)
-            (_.alloc.dupe(u8, command) catch return RaftError.OutOfMemory)
+            (unsafe { _.alloc.dupe(u8, command) } catch return RaftError.OutOfMemory)
         else
             "";
-        errdefer if (owned_cmd.len > 0) _.alloc.free(owned_cmd);
+        errdefer {
+            if (owned_cmd.len > 0) {
+                unsafe { _.alloc.free(owned_cmd); }
+            }
+        }
 
-        _.logs.append(_.alloc, LogEntry{
+        _.logs.push(LogEntry{
             term: _.current_term,
             index: new_index,
             command: owned_cmd,
@@ -465,11 +472,11 @@ pub struct RaftNode {
     /// node's committed log; caller frees the returned slice with `alloc.free(...)`.
     fn drainApplied(*_, alloc: std.mem.Allocator): ([]LogEntry) ! RaftError {
         if (_.last_applied >= _.commit_index) {
-            return alloc.alloc(LogEntry, 0) catch return RaftError.OutOfMemory;
+            return unsafe { alloc.alloc(LogEntry, 0) } catch return RaftError.OutOfMemory;
         }
 
         const count = usize(_.commit_index - _.last_applied);
-        let out = alloc.alloc(LogEntry, count) catch return RaftError.OutOfMemory;
+        let out = unsafe { alloc.alloc(LogEntry, count) } catch return RaftError.OutOfMemory;
         for (i of 0..count) {
             const pos = usize(_.last_applied) + usize(i);
             out[i] = _.logs.items[pos];
@@ -481,8 +488,8 @@ pub struct RaftNode {
     /// Drains all queued outbound messages into a newly allocated slice.
     /// Caller owns the returned slice and should free it via `RaftNode.freeOutbound(alloc, msgs)`.
     fn drainOutbound(*_, alloc: std.mem.Allocator): ([]RaftOutboundMsg) ! RaftError {
-        const count = _.outbound.items.len;
-        let out = alloc.alloc(RaftOutboundMsg, count) catch return RaftError.OutOfMemory;
+        const count = _.outbound.length();
+        let out = unsafe { alloc.alloc(RaftOutboundMsg, count) } catch return RaftError.OutOfMemory;
         for (i of 0..count) {
             out[i] = _.outbound.items[i];
         }
@@ -529,7 +536,7 @@ pub struct RaftNode {
         };
 
         for (peer_id of _.peers) {
-            _.outbound.append(_.alloc, RaftOutboundMsg{
+            _.outbound.push(RaftOutboundMsg{
                 to: peer_id,
                 from: _.node_id,
                 payload: .RequestVote(req),
@@ -566,19 +573,21 @@ pub struct RaftNode {
         const last_idx = _.lastLogIndex();
         const send_count: usize = if (last_idx >= next_idx) usize(last_idx - next_idx + 1) else 0;
 
-        let entries_buf = _.alloc.alloc(LogEntry, send_count) catch return RaftError.OutOfMemory;
+        let entries_buf = unsafe { _.alloc.alloc(LogEntry, send_count) } catch return RaftError.OutOfMemory;
         let built: usize = 0;
         errdefer {
-            for (k of 0..built) {
-                if (entries_buf[k].command.len > 0) _.alloc.free(entries_buf[k].command);
+            unsafe {
+                for (k of 0..built) {
+                    if (entries_buf[k].command.len > 0) _.alloc.free(entries_buf[k].command);
+                }
+                _.alloc.free(entries_buf);
             }
-            _.alloc.free(entries_buf);
         }
 
         for (k of 0..send_count) {
             const src = _.logs.items[usize(prev_idx) + usize(k)];
             const cmd_copy = if (src.command.len > 0)
-                (_.alloc.dupe(u8, src.command) catch return RaftError.OutOfMemory)
+                (unsafe { _.alloc.dupe(u8, src.command) } catch return RaftError.OutOfMemory)
             else
                 "";
             entries_buf[k] = LogEntry{
@@ -598,7 +607,7 @@ pub struct RaftNode {
             leader_commit: _.commit_index,
         };
 
-        _.outbound.append(_.alloc, RaftOutboundMsg{
+        _.outbound.push(RaftOutboundMsg{
             to: peer_id,
             from: _.node_id,
             payload: .AppendEntries(req),
@@ -608,25 +617,30 @@ pub struct RaftNode {
     priv fn truncateFrom(*_, start_index: u64) {
         if (start_index == 0) return;
         const start_pos = usize(start_index - 1);
-        if (start_pos >= _.logs.items.len) return;
+        if (start_pos >= _.logs.length()) return;
 
         let i: usize = start_pos;
-        while (i < _.logs.items.len) : (i += 1) {
+        while (i < _.logs.length()) : (i += 1) {
             if (_.logs.items[i].command.len > 0) {
-                _.alloc.free(_.logs.items[i].command);
+                unsafe { _.alloc.free(_.logs.items[i].command); }
             }
         }
-        _.logs.shrinkRetainingCapacity(start_pos);
+        _.logs.len = start_pos;
+        _.logs.items = if (start_pos == 0) &.{} else _.logs.buf[0..start_pos];
     }
 
     priv fn appendClonedEntry(*_, entry: LogEntry): void ! RaftError {
         const cmd_copy = if (entry.command.len > 0)
-            (_.alloc.dupe(u8, entry.command) catch return RaftError.OutOfMemory)
+            (unsafe { _.alloc.dupe(u8, entry.command) } catch return RaftError.OutOfMemory)
         else
             "";
-        errdefer if (cmd_copy.len > 0) _.alloc.free(cmd_copy);
+        errdefer {
+            if (cmd_copy.len > 0) {
+                unsafe { _.alloc.free(cmd_copy); }
+            }
+        }
 
-        _.logs.append(_.alloc, LogEntry{
+        _.logs.push(LogEntry{
             term: entry.term,
             index: entry.index,
             command: cmd_copy,
@@ -658,13 +672,15 @@ pub struct RaftNode {
 fn freePayloadEntries(alloc: std.mem.Allocator, payload: RaftPayload) {
     switch (payload) {
         .AppendEntries req => {
-            for (e of req.entries) {
-                if (e.command.len > 0) {
-                    alloc.free(e.command);
+            unsafe {
+                for (e of req.entries) {
+                    if (e.command.len > 0) {
+                        alloc.free(e.command);
+                    }
                 }
-            }
-            if (req.entries.len > 0) {
-                alloc.free(req.entries);
+                if (req.entries.len > 0) {
+                    alloc.free(req.entries);
+                }
             }
         },
         else => {},

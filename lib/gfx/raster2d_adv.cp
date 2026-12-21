@@ -10,6 +10,7 @@
 //   - `drawBoxShadow`: separable 1D horizontal + vertical Gaussian blur over rounded-rect SDF coverage
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     RasterError,
     ColorRgba,
@@ -422,14 +423,20 @@ pub struct PathCmd {
 
 /// Mutable 2D vector path supporting lines, quadratic/cubic Beziers, rects and rounded rects.
 pub struct Path2D {
-    cmds: std.ArrayList(PathCmd) = .empty,
+    cmds: ManagedVec<PathCmd> = ManagedVec<PathCmd>{
+        alloc: undefined,
+        buf: &.{},
+        len: 0,
+        items: &.{},
+    },
 
     pub static fn init(): Path2D {
-        return Path2D{ cmds: .empty };
+        return Path2D{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.cmds.deinit(alloc);
+        _.cmds.alloc = alloc;
+        _.cmds.deinit();
     }
 
     pub fn clear(*_) {
@@ -437,7 +444,8 @@ pub struct Path2D {
     }
 
     pub fn moveTo(*_, alloc: std.mem.Allocator, x: f64, y: f64): void ! RasterError {
-        _.cmds.append(alloc, PathCmd{
+        _.cmds.alloc = alloc;
+        _.cmds.push(PathCmd{
             kind: PathCmdKind.MoveTo,
             x1: x,
             y1: y,
@@ -445,7 +453,8 @@ pub struct Path2D {
     }
 
     pub fn lineTo(*_, alloc: std.mem.Allocator, x: f64, y: f64): void ! RasterError {
-        _.cmds.append(alloc, PathCmd{
+        _.cmds.alloc = alloc;
+        _.cmds.push(PathCmd{
             kind: PathCmdKind.LineTo,
             x1: x,
             y1: y,
@@ -453,7 +462,8 @@ pub struct Path2D {
     }
 
     pub fn quadTo(*_, alloc: std.mem.Allocator, cx: f64, cy: f64, x: f64, y: f64): void ! RasterError {
-        _.cmds.append(alloc, PathCmd{
+        _.cmds.alloc = alloc;
+        _.cmds.push(PathCmd{
             kind: PathCmdKind.QuadTo,
             x1: cx,
             y1: cy,
@@ -472,7 +482,8 @@ pub struct Path2D {
         x: f64,
         y: f64,
     ): void ! RasterError {
-        _.cmds.append(alloc, PathCmd{
+        _.cmds.alloc = alloc;
+        _.cmds.push(PathCmd{
             kind: PathCmdKind.CubicTo,
             x1: cx1,
             y1: cy1,
@@ -484,7 +495,8 @@ pub struct Path2D {
     }
 
     pub fn closePath(*_, alloc: std.mem.Allocator): void ! RasterError {
-        _.cmds.append(alloc, PathCmd{
+        _.cmds.alloc = alloc;
+        _.cmds.push(PathCmd{
             kind: PathCmdKind.Close,
         }) catch return RasterError.OutOfMemory;
     }
@@ -794,17 +806,16 @@ pub struct Path2D {
 }
 
 struct FlattenedSubpath {
-    points: std.ArrayList(Point2F) = .empty,
+    points: ManagedVec<Point2F>,
     closed: bool = false,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.points.deinit(alloc);
+    fn deinit(*_) {
+        _.points.deinit();
     }
 }
 
 fn flattenQuadRecursive(
-    alloc: std.mem.Allocator,
-    pts: *std.ArrayList(Point2F),
+    pts: *ManagedVec<Point2F>,
     x0: f64,
     y0: f64,
     cx: f64,
@@ -818,7 +829,7 @@ fn flattenQuadRecursive(
     const dx = (x0 + x1 - 2.0 * cx) * 0.25;
     const dy = (y0 + y1 - 2.0 * cy) * 0.25;
     if (depth >= 10 || (dx * dx + dy * dy) <= tol2) {
-        pts.append(alloc, Point2F.init(x1, y1)) catch return RasterError.OutOfMemory;
+        pts.push(Point2F.init(x1, y1)) catch return RasterError.OutOfMemory;
         return;
     }
     const q0x = (x0 + cx) * 0.5;
@@ -827,13 +838,12 @@ fn flattenQuadRecursive(
     const q1y = (cy + y1) * 0.5;
     const mx = (q0x + q1x) * 0.5;
     const my = (q0y + q1y) * 0.5;
-    flattenQuadRecursive(alloc, pts, x0, y0, q0x, q0y, mx, my, tol2, depth + 1)?;
-    flattenQuadRecursive(alloc, pts, mx, my, q1x, q1y, x1, y1, tol2, depth + 1)?;
+    flattenQuadRecursive(pts, x0, y0, q0x, q0y, mx, my, tol2, depth + 1)?;
+    flattenQuadRecursive(pts, mx, my, q1x, q1y, x1, y1, tol2, depth + 1)?;
 }
 
 fn flattenCubicRecursive(
-    alloc: std.mem.Allocator,
-    pts: *std.ArrayList(Point2F),
+    pts: *ManagedVec<Point2F>,
     x0: f64,
     y0: f64,
     x1: f64,
@@ -854,7 +864,7 @@ fn flattenCubicRecursive(
     const err2 = dx2 * dx2 + dy2 * dy2;
     const max_err = advMax(err1, err2);
     if (depth >= 10 || max_err <= 16.0 * tol2) {
-        pts.append(alloc, Point2F.init(x3, y3)) catch return RasterError.OutOfMemory;
+        pts.push(Point2F.init(x3, y3)) catch return RasterError.OutOfMemory;
         return;
     }
     const x01 = (x0 + x1) * 0.5;
@@ -869,22 +879,22 @@ fn flattenCubicRecursive(
     const y123 = (y12 + y23) * 0.5;
     const xm = (x012 + x123) * 0.5;
     const ym = (y012 + y123) * 0.5;
-    flattenCubicRecursive(alloc, pts, x0, y0, x01, y01, x012, y012, xm, ym, tol2, depth + 1)?;
-    flattenCubicRecursive(alloc, pts, xm, ym, x123, y123, x23, y23, x3, y3, tol2, depth + 1)?;
+    flattenCubicRecursive(pts, x0, y0, x01, y01, x012, y012, xm, ym, tol2, depth + 1)?;
+    flattenCubicRecursive(pts, xm, ym, x123, y123, x23, y23, x3, y3, tol2, depth + 1)?;
 }
 
 fn flattenPath(
     alloc: std.mem.Allocator,
     path: *const Path2D,
     tolerance: f64,
-): std.ArrayList(FlattenedSubpath) ! RasterError {
-    let subpaths: std.ArrayList(FlattenedSubpath) = .empty;
+): ManagedVec<FlattenedSubpath> ! RasterError {
+    let subpaths = ManagedVec<FlattenedSubpath>.init(alloc);
     errdefer {
         let di: usize = 0;
         while (di < subpaths.items.len) : (di += 1) {
-            subpaths.items[di].deinit(alloc);
+            subpaths.items[di].deinit();
         }
-        subpaths.deinit(alloc);
+        subpaths.deinit();
     }
 
     const tol = if (tolerance > 1e-4) tolerance else 0.25;
@@ -901,13 +911,13 @@ fn flattenPath(
         const cmd = path.cmds.items[ci];
         switch (cmd.kind) {
             .MoveTo => {
-                let sp = FlattenedSubpath{ points: .empty, closed: false };
-                sp.points.append(alloc, Point2F.init(cmd.x1, cmd.y1)) catch {
-                    sp.deinit(alloc);
+                let sp = FlattenedSubpath{ points: ManagedVec<Point2F>.init(alloc), closed: false };
+                sp.points.push(Point2F.init(cmd.x1, cmd.y1)) catch {
+                    sp.deinit();
                     return RasterError.OutOfMemory;
                 };
-                subpaths.append(alloc, sp) catch {
-                    sp.deinit(alloc);
+                subpaths.push(sp) catch {
+                    sp.deinit();
                     return RasterError.OutOfMemory;
                 };
                 cur_x = cmd.x1;
@@ -918,13 +928,13 @@ fn flattenPath(
             },
             .LineTo => {
                 if (!has_cur) {
-                    let sp = FlattenedSubpath{ points: .empty, closed: false };
-                    sp.points.append(alloc, Point2F.init(cmd.x1, cmd.y1)) catch {
-                        sp.deinit(alloc);
+                    let sp = FlattenedSubpath{ points: ManagedVec<Point2F>.init(alloc), closed: false };
+                    sp.points.push(Point2F.init(cmd.x1, cmd.y1)) catch {
+                        sp.deinit();
                         return RasterError.OutOfMemory;
                     };
-                    subpaths.append(alloc, sp) catch {
-                        sp.deinit(alloc);
+                    subpaths.push(sp) catch {
+                        sp.deinit();
                         return RasterError.OutOfMemory;
                     };
                     start_x = cmd.x1;
@@ -932,7 +942,7 @@ fn flattenPath(
                     has_cur = true;
                 } else {
                     let sp = &subpaths.items[subpaths.items.len - 1];
-                    sp.points.append(alloc, Point2F.init(cmd.x1, cmd.y1)) catch return RasterError.OutOfMemory;
+                    sp.points.push(Point2F.init(cmd.x1, cmd.y1)) catch return RasterError.OutOfMemory;
                 }
                 cur_x = cmd.x1;
                 cur_y = cmd.y1;
@@ -940,7 +950,7 @@ fn flattenPath(
             .QuadTo => {
                 if (!has_cur) continue;
                 let sp = &subpaths.items[subpaths.items.len - 1];
-                flattenQuadRecursive(alloc, &sp.points, cur_x, cur_y, cmd.x1, cmd.y1, cmd.x2, cmd.y2, tol2, 0)?;
+                flattenQuadRecursive(&sp.points, cur_x, cur_y, cmd.x1, cmd.y1, cmd.x2, cmd.y2, tol2, 0)?;
                 cur_x = cmd.x2;
                 cur_y = cmd.y2;
             },
@@ -948,7 +958,6 @@ fn flattenPath(
                 if (!has_cur) continue;
                 let sp = &subpaths.items[subpaths.items.len - 1];
                 flattenCubicRecursive(
-                    alloc,
                     &sp.points,
                     cur_x,
                     cur_y,
@@ -1000,7 +1009,7 @@ struct ScanHit {
     dir: i32,
 }
 
-fn appendPolygonEdges(alloc: std.mem.Allocator, edges: *std.ArrayList(DirEdge), pts: []const Point2F): void ! RasterError {
+fn appendPolygonEdges(edges: *ManagedVec<DirEdge>, pts: []const Point2F): void ! RasterError {
     if (pts.len < 2) return;
     let i: usize = 0;
     while (i < pts.len) : (i += 1) {
@@ -1009,7 +1018,7 @@ fn appendPolygonEdges(alloc: std.mem.Allocator, edges: *std.ArrayList(DirEdge), 
         const dy = b.y - a.y;
         if (advAbs(dy) <= 1e-9) continue;
         const dir: i32 = if (dy > 0.0) 1 else -1;
-        edges.append(alloc, DirEdge{
+        edges.push(DirEdge{
             x0: a.x,
             y0: a.y,
             x1: b.x,
@@ -1053,11 +1062,15 @@ fn fillEdgesWithBrush(
     if (min_x >= max_x || min_y >= max_y) return;
 
     const span_w = (max_x - min_x) as usize;
-    let row_cov = canvas.allocator.alloc(f64, span_w) catch return RasterError.OutOfMemory;
-    defer canvas.allocator.free(row_cov);
+    let row_cov = unsafe { canvas.allocator.alloc(f64, span_w) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            canvas.allocator.free(row_cov);
+        }
+    }
 
-    let hits: std.ArrayList(ScanHit) = .empty;
-    defer hits.deinit(canvas.allocator);
+    let hits = ManagedVec<ScanHit>.init(canvas.allocator);
+    defer hits.deinit();
 
     const sub_samples: i32 = 4;
     const sub_weight: f64 = 0.25;
@@ -1077,7 +1090,7 @@ fn fillEdgesWithBrush(
                 if ((e.y0 <= sy && e.y1 > sy) || (e.y1 <= sy && e.y0 > sy)) {
                     const t = (sy - e.y0) / (e.y1 - e.y0);
                     const ix = e.x0 + t * (e.x1 - e.x0);
-                    hits.append(canvas.allocator, ScanHit{ x: ix, dir: e.dir }) catch return RasterError.OutOfMemory;
+                    hits.push(ScanHit{ x: ix, dir: e.dir }) catch return RasterError.OutOfMemory;
                 }
             }
 
@@ -1165,19 +1178,19 @@ pub fn fillPathWithBrush(
     defer {
         let di: usize = 0;
         while (di < subpaths.items.len) : (di += 1) {
-            subpaths.items[di].deinit(canvas.allocator);
+            subpaths.items[di].deinit();
         }
-        subpaths.deinit(canvas.allocator);
+        subpaths.deinit();
     }
 
-    let edges: std.ArrayList(DirEdge) = .empty;
-    defer edges.deinit(canvas.allocator);
+    let edges = ManagedVec<DirEdge>.init(canvas.allocator);
+    defer edges.deinit();
 
     let si: usize = 0;
     while (si < subpaths.items.len) : (si += 1) {
         const pts = subpaths.items[si].points.items;
         if (pts.len >= 3) {
-            appendPolygonEdges(canvas.allocator, &edges, pts)?;
+            appendPolygonEdges(&edges, pts)?;
         }
     }
 
@@ -1229,8 +1242,7 @@ pub struct StrokeStyle {
 }
 
 fn appendArcPoints(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(Point2F),
+    out: *ManagedVec<Point2F>,
     cx: f64,
     cy: f64,
     radius: f64,
@@ -1245,7 +1257,7 @@ fn appendArcPoints(
     let k: usize = 1;
     while (k < steps) : (k += 1) {
         const ang = start_angle + sweep * ((k as f64) / (steps as f64));
-        out.append(alloc, Point2F.init(
+        out.push(Point2F.init(
             cx + std.math.cos(ang) * radius,
             cy + std.math.sin(ang) * radius,
         )) catch return RasterError.OutOfMemory;
@@ -1259,22 +1271,26 @@ fn dashSubpath(
     closed: bool,
     pattern: []const f64,
     dash_offset: f64,
-): std.ArrayList(FlattenedSubpath) ! RasterError {
-    let result: std.ArrayList(FlattenedSubpath) = .empty;
+): ManagedVec<FlattenedSubpath> ! RasterError {
+    let result = ManagedVec<FlattenedSubpath>.init(alloc);
     errdefer {
         let di: usize = 0;
         while (di < result.items.len) : (di += 1) {
-            result.items[di].deinit(alloc);
+            result.items[di].deinit();
         }
-        result.deinit(alloc);
+        result.deinit();
     }
 
     if (pts.len < 2) return result;
 
     // Duplicate odd-length pattern per SVG/Canvas2D spec
     const eff_len = if ((pattern.len % 2) == 1) (pattern.len * 2) else pattern.len;
-    let pat = alloc.alloc(f64, eff_len) catch return RasterError.OutOfMemory;
-    defer alloc.free(pat);
+    let pat = unsafe { alloc.alloc(f64, eff_len) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(pat);
+        }
+    }
 
     let total_pat: f64 = 0.0;
     let pi: usize = 0;
@@ -1296,8 +1312,8 @@ fn dashSubpath(
     }
     let seg_rem = pat[pat_idx] - off;
 
-    let cur_sp: std.ArrayList(Point2F) = .empty;
-    defer cur_sp.deinit(alloc);
+    let cur_sp = ManagedVec<Point2F>.init(alloc);
+    defer cur_sp.deinit();
 
     const num_segs = if (closed) pts.len else (pts.len - 1);
     let si: usize = 0;
@@ -1313,7 +1329,7 @@ fn dashSubpath(
         const uy = dy / dist;
 
         if (draw_on && cur_sp.items.len == 0) {
-            cur_sp.append(alloc, p0) catch return RasterError.OutOfMemory;
+            cur_sp.push(p0) catch return RasterError.OutOfMemory;
         }
 
         let guard: u32 = 0;
@@ -1324,15 +1340,18 @@ fn dashSubpath(
                 const ny = p0.y + uy * step;
                 const np = Point2F.init(nx, ny);
                 if (draw_on) {
-                    cur_sp.append(alloc, np) catch return RasterError.OutOfMemory;
+                    cur_sp.push(np) catch return RasterError.OutOfMemory;
                     if (cur_sp.items.len >= 2) {
-                        let out_sp = FlattenedSubpath{ points: .empty, closed: false };
-                        out_sp.points.appendSlice(alloc, cur_sp.items) catch {
-                            out_sp.deinit(alloc);
+                        let out_sp = FlattenedSubpath{ points: ManagedVec<Point2F>.init(alloc), closed: false };
+                        out_sp.points.ensureUnusedCapacity(cur_sp.items.len) catch {
+                            out_sp.deinit();
                             return RasterError.OutOfMemory;
                         };
-                        result.append(alloc, out_sp) catch {
-                            out_sp.deinit(alloc);
+                        for (cp of cur_sp.items) {
+                            out_sp.points.appendAssumeCapacity(cp);
+                        }
+                        result.push(out_sp) catch {
+                            out_sp.deinit();
                             return RasterError.OutOfMemory;
                         };
                     }
@@ -1351,11 +1370,11 @@ fn dashSubpath(
                     seg_rem = pat[pat_idx];
                 }
                 if (draw_on && dist > 1e-9) {
-                    cur_sp.append(alloc, p0) catch return RasterError.OutOfMemory;
+                    cur_sp.push(p0) catch return RasterError.OutOfMemory;
                 }
             } else {
                 if (draw_on) {
-                    cur_sp.append(alloc, p1) catch return RasterError.OutOfMemory;
+                    cur_sp.push(p1) catch return RasterError.OutOfMemory;
                 }
                 seg_rem -= dist;
                 dist = 0.0;
@@ -1364,13 +1383,16 @@ fn dashSubpath(
     }
 
     if (draw_on && cur_sp.items.len >= 2) {
-        let out_sp = FlattenedSubpath{ points: .empty, closed: false };
-        out_sp.points.appendSlice(alloc, cur_sp.items) catch {
-            out_sp.deinit(alloc);
+        let out_sp = FlattenedSubpath{ points: ManagedVec<Point2F>.init(alloc), closed: false };
+        out_sp.points.ensureUnusedCapacity(cur_sp.items.len) catch {
+            out_sp.deinit();
             return RasterError.OutOfMemory;
         };
-        result.append(alloc, out_sp) catch {
-            out_sp.deinit(alloc);
+        for (cp of cur_sp.items) {
+            out_sp.points.appendAssumeCapacity(cp);
+        }
+        result.push(out_sp) catch {
+            out_sp.deinit();
             return RasterError.OutOfMemory;
         };
     }
@@ -1380,8 +1402,7 @@ fn dashSubpath(
 
 /// Appends join vertices on the outer side of a bend at vertex `v` from normal `n0` to `n1`.
 fn appendJoin(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(Point2F),
+    out: *ManagedVec<Point2F>,
     v: Point2F,
     n0x: f64,
     n0y: f64,
@@ -1399,14 +1420,14 @@ fn appendJoin(
 
     // Nearly collinear
     if (dot > 0.9999) {
-        out.append(alloc, p_out) catch return RasterError.OutOfMemory;
+        out.push(p_out) catch return RasterError.OutOfMemory;
         return;
     }
 
-    out.append(alloc, p_in) catch return RasterError.OutOfMemory;
+    out.push(p_in) catch return RasterError.OutOfMemory;
 
     if (join == LineJoin.Bevel) {
-        out.append(alloc, p_out) catch return RasterError.OutOfMemory;
+        out.push(p_out) catch return RasterError.OutOfMemory;
         return;
     }
 
@@ -1418,8 +1439,8 @@ fn appendJoin(
         while (diff < -PI) diff += TWO_PI;
         if (cross > 0.0 && diff < 0.0) diff += TWO_PI;
         if (cross < 0.0 && diff > 0.0) diff -= TWO_PI;
-        appendArcPoints(alloc, out, v.x, v.y, half_w, a0, diff)?;
-        out.append(alloc, p_out) catch return RasterError.OutOfMemory;
+        appendArcPoints(out, v.x, v.y, half_w, a0, diff)?;
+        out.push(p_out) catch return RasterError.OutOfMemory;
         return;
     }
 
@@ -1433,19 +1454,18 @@ fn appendJoin(
             const scale = half_w / denom;
             const mx = v.x + (n0x + n1x) * scale;
             const my = v.y + (n0y + n1y) * scale;
-            out.append(alloc, Point2F.init(mx, my)) catch return RasterError.OutOfMemory;
-            out.append(alloc, p_out) catch return RasterError.OutOfMemory;
+            out.push(Point2F.init(mx, my)) catch return RasterError.OutOfMemory;
+            out.push(p_out) catch return RasterError.OutOfMemory;
             return;
         }
     }
     // Fallback to Bevel if miter limit exceeded
-    out.append(alloc, p_out) catch return RasterError.OutOfMemory;
+    out.push(p_out) catch return RasterError.OutOfMemory;
 }
 
 /// Appends cap vertices at an open endpoint `p` transitioning from `(p + n_start * half_w)` to `(p - n_start * half_w)`.
 fn appendCap(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(Point2F),
+    out: *ManagedVec<Point2F>,
     p: Point2F,
     tx: f64,
     ty: f64,
@@ -1459,21 +1479,21 @@ fn appendCap(
 
     switch (cap) {
         .Butt => {
-            out.append(alloc, p_left) catch return RasterError.OutOfMemory;
-            out.append(alloc, p_right) catch return RasterError.OutOfMemory;
+            out.push(p_left) catch return RasterError.OutOfMemory;
+            out.push(p_right) catch return RasterError.OutOfMemory;
         },
         .Square => {
-            out.append(alloc, Point2F.init(p_left.x + tx * half_w, p_left.y + ty * half_w)) catch return RasterError.OutOfMemory;
-            out.append(alloc, Point2F.init(p_right.x + tx * half_w, p_right.y + ty * half_w)) catch return RasterError.OutOfMemory;
+            out.push(Point2F.init(p_left.x + tx * half_w, p_left.y + ty * half_w)) catch return RasterError.OutOfMemory;
+            out.push(Point2F.init(p_right.x + tx * half_w, p_right.y + ty * half_w)) catch return RasterError.OutOfMemory;
         },
         .Round => {
-            out.append(alloc, p_left) catch return RasterError.OutOfMemory;
+            out.push(p_left) catch return RasterError.OutOfMemory;
             const a0 = std.math.atan2(ny, nx);
             // Sweep toward (tx, ty) by +/- PI
             const cross = nx * ty - ny * tx;
             const sweep: f64 = if (cross >= 0.0) PI else -PI;
-            appendArcPoints(alloc, out, p.x, p.y, half_w, a0, sweep)?;
-            out.append(alloc, p_right) catch return RasterError.OutOfMemory;
+            appendArcPoints(out, p.x, p.y, half_w, a0, sweep)?;
+            out.push(p_right) catch return RasterError.OutOfMemory;
         },
     }
 }
@@ -1481,7 +1501,7 @@ fn appendCap(
 /// Expands a single flattened subpath into stroke polygon edges appended to `edges`.
 fn expandSubpathStroke(
     alloc: std.mem.Allocator,
-    edges: *std.ArrayList(DirEdge),
+    edges: *ManagedVec<DirEdge>,
     raw_pts: []const Point2F,
     closed: bool,
     style: StrokeStyle,
@@ -1491,16 +1511,16 @@ fn expandSubpathStroke(
     if (half_w <= 1e-6) return;
 
     // Filter consecutive duplicate points
-    let pts: std.ArrayList(Point2F) = .empty;
-    defer pts.deinit(alloc);
-    pts.append(alloc, raw_pts[0]) catch return RasterError.OutOfMemory;
+    let pts = ManagedVec<Point2F>.init(alloc);
+    defer pts.deinit();
+    pts.push(raw_pts[0]) catch return RasterError.OutOfMemory;
     let ri: usize = 1;
     while (ri < raw_pts.len) : (ri += 1) {
         const last = pts.items[pts.items.len - 1];
         const dx = raw_pts[ri].x - last.x;
         const dy = raw_pts[ri].y - last.y;
         if (dx * dx + dy * dy > 1e-12) {
-            pts.append(alloc, raw_pts[ri]) catch return RasterError.OutOfMemory;
+            pts.push(raw_pts[ri]) catch return RasterError.OutOfMemory;
         }
     }
     if (closed && pts.items.len > 1) {
@@ -1509,7 +1529,7 @@ fn expandSubpathStroke(
         const dx = last.x - first.x;
         const dy = last.y - first.y;
         if (dx * dx + dy * dy <= 1e-12) {
-            pts.items.len -= 1;
+            * = pts.pop();
         }
     }
     if (pts.items.len < 2) return;
@@ -1518,14 +1538,30 @@ fn expandSubpathStroke(
     const n_segs = if (closed) n_pts else (n_pts - 1);
 
     // Precompute unit tangents and left normals (-ty, tx) for each segment
-    let txs = alloc.alloc(f64, n_segs) catch return RasterError.OutOfMemory;
-    defer alloc.free(txs);
-    let tys = alloc.alloc(f64, n_segs) catch return RasterError.OutOfMemory;
-    defer alloc.free(tys);
-    let nxs = alloc.alloc(f64, n_segs) catch return RasterError.OutOfMemory;
-    defer alloc.free(nxs);
-    let nys = alloc.alloc(f64, n_segs) catch return RasterError.OutOfMemory;
-    defer alloc.free(nys);
+    let txs = unsafe { alloc.alloc(f64, n_segs) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(txs);
+        }
+    }
+    let tys = unsafe { alloc.alloc(f64, n_segs) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(tys);
+        }
+    }
+    let nxs = unsafe { alloc.alloc(f64, n_segs) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(nxs);
+        }
+    }
+    let nys = unsafe { alloc.alloc(f64, n_segs) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(nys);
+        }
+    }
 
     let si: usize = 0;
     while (si < n_segs) : (si += 1) {
@@ -1542,11 +1578,11 @@ fn expandSubpathStroke(
 
     if (!closed) {
         // Build one closed outline: left side forward -> end cap -> right side backward -> start cap
-        let poly: std.ArrayList(Point2F) = .empty;
-        defer poly.deinit(alloc);
+        let poly = ManagedVec<Point2F>.init(alloc);
+        defer poly.deinit();
 
         // Start left point
-        poly.append(alloc, Point2F.init(
+        poly.push(Point2F.init(
             pts.items[0].x + nxs[0] * half_w,
             pts.items[0].y + nys[0] * half_w,
         )) catch return RasterError.OutOfMemory;
@@ -1558,7 +1594,6 @@ fn expandSubpathStroke(
             if (cross < 0.0) {
                 // Left side is outer bend
                 appendJoin(
-                    alloc,
                     &poly,
                     pts.items[vi],
                     nxs[vi - 1],
@@ -1571,12 +1606,12 @@ fn expandSubpathStroke(
                 )?;
             } else {
                 // Inner bend: bevel directly through vertex & offset endpoints
-                poly.append(alloc, Point2F.init(
+                poly.push(Point2F.init(
                     pts.items[vi].x + nxs[vi - 1] * half_w,
                     pts.items[vi].y + nys[vi - 1] * half_w,
                 )) catch return RasterError.OutOfMemory;
-                poly.append(alloc, pts.items[vi]) catch return RasterError.OutOfMemory;
-                poly.append(alloc, Point2F.init(
+                poly.push(pts.items[vi]) catch return RasterError.OutOfMemory;
+                poly.push(Point2F.init(
                     pts.items[vi].x + nxs[vi] * half_w,
                     pts.items[vi].y + nys[vi] * half_w,
                 )) catch return RasterError.OutOfMemory;
@@ -1586,7 +1621,6 @@ fn expandSubpathStroke(
         // End cap at pts[n_pts - 1]
         const last_seg = n_segs - 1;
         appendCap(
-            alloc,
             &poly,
             pts.items[n_pts - 1],
             txs[last_seg],
@@ -1605,7 +1639,6 @@ fn expandSubpathStroke(
                 if (cross > 0.0) {
                     // Right side is outer bend
                     appendJoin(
-                        alloc,
                         &poly,
                         pts.items[bi],
                         -nxs[bi],
@@ -1617,12 +1650,12 @@ fn expandSubpathStroke(
                         style.miter_limit,
                     )?;
                 } else {
-                    poly.append(alloc, Point2F.init(
+                    poly.push(Point2F.init(
                         pts.items[bi].x - nxs[bi] * half_w,
                         pts.items[bi].y - nys[bi] * half_w,
                     )) catch return RasterError.OutOfMemory;
-                    poly.append(alloc, pts.items[bi]) catch return RasterError.OutOfMemory;
-                    poly.append(alloc, Point2F.init(
+                    poly.push(pts.items[bi]) catch return RasterError.OutOfMemory;
+                    poly.push(Point2F.init(
                         pts.items[bi].x - nxs[bi - 1] * half_w,
                         pts.items[bi].y - nys[bi - 1] * half_w,
                     )) catch return RasterError.OutOfMemory;
@@ -1634,7 +1667,6 @@ fn expandSubpathStroke(
 
         // Start cap at pts[0] (reversed direction: tangent = -t[0], normal = -n[0])
         appendCap(
-            alloc,
             &poly,
             pts.items[0],
             -txs[0],
@@ -1645,7 +1677,7 @@ fn expandSubpathStroke(
             style.line_cap,
         )?;
 
-        appendPolygonEdges(alloc, edges, poly.items)?;
+        appendPolygonEdges(edges, poly.items)?;
     } else {
         // Closed subpath: emit per-segment quads + outer join fans so NonZero fill handles
         // both CW and CCW closed shapes cleanly without self-intersection artifacts.
@@ -1659,18 +1691,17 @@ fn expandSubpathStroke(
                 Point2F.init(b.x - nxs[i] * half_w, b.y - nys[i] * half_w),
                 Point2F.init(a.x - nxs[i] * half_w, a.y - nys[i] * half_w),
             ];
-            appendPolygonEdges(alloc, edges, quad[0..])?;
+            appendPolygonEdges(edges, quad[0..])?;
 
             // Emit join wedge at vertex b between segment i and segment next_i
             const next_i = (i + 1) % n_segs;
             const cross = txs[i] * tys[next_i] - tys[i] * txs[next_i];
             if (advAbs(cross) > 1e-6) {
-                let join_poly: std.ArrayList(Point2F) = .empty;
-                defer join_poly.deinit(alloc);
-                join_poly.append(alloc, b) catch return RasterError.OutOfMemory;
+                let join_poly = ManagedVec<Point2F>.init(alloc);
+                defer join_poly.deinit();
+                join_poly.push(b) catch return RasterError.OutOfMemory;
                 if (cross < 0.0) {
                     appendJoin(
-                        alloc,
                         &join_poly,
                         b,
                         nxs[i],
@@ -1683,7 +1714,6 @@ fn expandSubpathStroke(
                     )?;
                 } else {
                     appendJoin(
-                        alloc,
                         &join_poly,
                         b,
                         -nxs[i],
@@ -1715,7 +1745,7 @@ fn expandSubpathStroke(
                             hi -= 1;
                         }
                     }
-                    appendPolygonEdges(alloc, edges, join_poly.items)?;
+                    appendPolygonEdges(edges, join_poly.items)?;
                 }
             }
         }
@@ -1735,13 +1765,13 @@ pub fn strokePathWithBrush(
     defer {
         let di: usize = 0;
         while (di < subpaths.items.len) : (di += 1) {
-            subpaths.items[di].deinit(canvas.allocator);
+            subpaths.items[di].deinit();
         }
-        subpaths.deinit(canvas.allocator);
+        subpaths.deinit();
     }
 
-    let edges: std.ArrayList(DirEdge) = .empty;
-    defer edges.deinit(canvas.allocator);
+    let edges = ManagedVec<DirEdge>.init(canvas.allocator);
+    defer edges.deinit();
 
     const has_dash = style.dash_pattern.len > 0;
 
@@ -1754,9 +1784,9 @@ pub fn strokePathWithBrush(
             defer {
                 let ddi: usize = 0;
                 while (ddi < dashed.items.len) : (ddi += 1) {
-                    dashed.items[ddi].deinit(canvas.allocator);
+                    dashed.items[ddi].deinit();
                 }
-                dashed.deinit(canvas.allocator);
+                dashed.deinit();
             }
             let di: usize = 0;
             while (di < dashed.items.len) : (di += 1) {
@@ -1842,8 +1872,12 @@ pub fn drawBoxShadow(
     const klen = kr * 2 + 1;
 
     // Build normalized 1D Gaussian kernel
-    let kernel = canvas.allocator.alloc(f64, klen) catch return RasterError.OutOfMemory;
-    defer canvas.allocator.free(kernel);
+    let kernel = unsafe { canvas.allocator.alloc(f64, klen) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            canvas.allocator.free(kernel);
+        }
+    }
     const inv_2sig2 = 1.0 / (2.0 * sigma * sigma);
     let ksum: f64 = 0.0;
     let ki: usize = 0;
@@ -1877,10 +1911,18 @@ pub fn drawBoxShadow(
     const buf_h = ((out_y1 - out_y0) + 2 * kr_i32) as usize;
     const buf_len = buf_w * buf_h;
 
-    let buf_a = canvas.allocator.alloc(f64, buf_len) catch return RasterError.OutOfMemory;
-    defer canvas.allocator.free(buf_a);
-    let buf_b = canvas.allocator.alloc(f64, buf_len) catch return RasterError.OutOfMemory;
-    defer canvas.allocator.free(buf_b);
+    let buf_a = unsafe { canvas.allocator.alloc(f64, buf_len) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            canvas.allocator.free(buf_a);
+        }
+    }
+    let buf_b = unsafe { canvas.allocator.alloc(f64, buf_len) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            canvas.allocator.free(buf_b);
+        }
+    }
 
     const cx = sx + sw * 0.5;
     const cy = sy + sh * 0.5;

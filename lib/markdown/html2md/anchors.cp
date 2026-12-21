@@ -3,6 +3,7 @@
 // heading-anchor cleanup, link-label newline folding, and duplicate/empty link normalization.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DomTree,
     NodeKind,
@@ -61,8 +62,8 @@ pub fn normalizeUrlPath(
     const raw_path = path_with_suffix[0..path_end];
     const suffix = path_with_suffix[path_end..path_with_suffix.len];
 
-    let segments: std.ArrayList(string) = .empty;
-    defer segments.deinit(alloc);
+    let segments = ManagedVec<string>.init(alloc);
+    defer segments.deinit();
 
     let trailing_slash = false;
     let i: usize = 0;
@@ -80,33 +81,33 @@ pub fn normalizeUrlPath(
         if (strEq(seg, ".")) {
             trailing_slash = has_slash_after || i == raw_path.len;
         } else if (strEq(seg, "..")) {
-            if (segments.items.len > 0) {
-                segments.items.len -= 1;
+            if (segments.length() > 0) {
+                * = segments.pop();
             }
             trailing_slash = has_slash_after || i == raw_path.len;
         } else {
-            segments.append(alloc, seg)?;
+            segments.push(seg) catch return error.OutOfMemory;
             trailing_slash = has_slash_after;
         }
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    if (segments.items.len == 0) {
-        out.append(alloc, '/')?;
+    if (segments.length() == 0) {
+        out.appendByte('/') catch return error.OutOfMemory;
     } else {
         let s_idx: usize = 0;
-        while (s_idx < segments.items.len) : (s_idx += 1) {
-            out.append(alloc, '/')?;
-            out.appendSlice(alloc, segments.items[s_idx])?;
+        while (s_idx < segments.length()) : (s_idx += 1) {
+            out.appendByte('/') catch return error.OutOfMemory;
+            out.appendSlice(segments.items[s_idx]) catch return error.OutOfMemory;
         }
         if (trailing_slash) {
-            out.append(alloc, '/')?;
+            out.appendByte('/') catch return error.OutOfMemory;
         }
     }
-    out.appendSlice(alloc, suffix)?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(suffix) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Resolves `raw_url` against an optional `base_url`, supporting:
@@ -122,37 +123,37 @@ pub fn resolveUrlNormalized(
     raw_url: string,
 ): ([]u8) ! std.mem.Allocator.Error {
     const u = trimHtmlSpaces(raw_url);
-    if (u.len == 0) return alloc.dupe(u8, "");
+    if (u.len == 0) return unsafe { alloc.dupe(u8, "") };
 
     // Already absolute (has scheme)
     if (hasUrlScheme(u)) {
-        return alloc.dupe(u8, u);
+        return unsafe { alloc.dupe(u8, u) };
     }
 
-    const base_raw = base_url ?? return alloc.dupe(u8, u);
+    const base_raw = base_url ?? return unsafe { alloc.dupe(u8, u) };
     const base = trimHtmlSpaces(base_raw);
-    if (base.len == 0) return alloc.dupe(u8, u);
+    if (base.len == 0) return unsafe { alloc.dupe(u8, u) };
 
     // Fragment-only `#section`
     if (u[0] == '#') {
-        return alloc.dupe(u8, u);
+        return unsafe { alloc.dupe(u8, u) };
     }
 
     // Protocol-relative `//cdn.example.com/a.png`
     if (u.len >= 2 && u[0] == '/' && u[1] == '/') {
         if (scheme_end := findSchemeEnd(base)) {
             const scheme_prefix = base[0 .. scheme_end - 2]; // e.g. "https:"
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
-            out.appendSlice(alloc, scheme_prefix)?;
-            out.appendSlice(alloc, u)?;
-            return out.toOwnedSlice(alloc);
+            let out = OwnedBytes.init(alloc);
+            errdefer out.deinit();
+            out.appendSlice(scheme_prefix) catch return error.OutOfMemory;
+            out.appendSlice(u) catch return error.OutOfMemory;
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
-        return alloc.dupe(u8, u);
+        return unsafe { alloc.dupe(u8, u) };
     }
 
     // Extract origin from base_url
-    const auth_start = findSchemeEnd(base) ?? return alloc.dupe(u8, u);
+    const auth_start = findSchemeEnd(base) ?? return unsafe { alloc.dupe(u8, u) };
     let path_start = auth_start;
     while (path_start < base.len && base[path_start] != '/' && base[path_start] != '?' && base[path_start] != '#') : (path_start += 1) {}
     const origin = base[0..path_start];
@@ -160,12 +161,16 @@ pub fn resolveUrlNormalized(
     // Root-relative `/docs/guide` or `/a/../b`
     if (u[0] == '/') {
         const norm = normalizeUrlPath(alloc, u)?;
-        defer alloc.free(norm);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, origin)?;
-        out.appendSlice(alloc, norm)?;
-        return out.toOwnedSlice(alloc);
+        defer {
+            unsafe {
+                alloc.free(norm);
+            }
+        }
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendSlice(origin) catch return error.OutOfMemory;
+        out.appendSlice(norm) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // Query-relative `?page=2`
@@ -178,11 +183,11 @@ pub fn resolveUrlNormalized(
                 break;
             }
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, base[0..base_no_q])?;
-        out.appendSlice(alloc, u)?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendSlice(base[0..base_no_q]) catch return error.OutOfMemory;
+        out.appendSlice(u) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // Relative path: `guide/intro.html`, `./foo`, `../bar`, `../../baz?x=1#top`
@@ -208,23 +213,27 @@ pub fn resolveUrlNormalized(
         }
     }
 
-    let combined_path: std.ArrayList(u8) = .empty;
-    defer combined_path.deinit(alloc);
+    let combined_path = OwnedBytes.init(alloc);
+    defer combined_path.deinit();
     if (dir_end > path_start) {
-        combined_path.appendSlice(alloc, base[path_start..dir_end])?;
+        combined_path.appendSlice(base[path_start..dir_end]) catch return error.OutOfMemory;
     } else {
-        combined_path.append(alloc, '/')?;
+        combined_path.appendByte('/') catch return error.OutOfMemory;
     }
-    combined_path.appendSlice(alloc, u)?;
+    combined_path.appendSlice(u) catch return error.OutOfMemory;
 
-    const norm = normalizeUrlPath(alloc, combined_path.items)?;
-    defer alloc.free(norm);
+    const norm = normalizeUrlPath(alloc, combined_path.asSlice())?;
+    defer {
+        unsafe {
+            alloc.free(norm);
+        }
+    }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, origin)?;
-    out.appendSlice(alloc, norm)?;
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice(origin) catch return error.OutOfMemory;
+    out.appendSlice(norm) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Checks whether a class attribute contains a given space-delimited token (case-insensitive).
@@ -318,27 +327,28 @@ pub fn collapseLinkLabel(
     raw: string,
 ): ([]u8) ! std.mem.Allocator.Error {
     const t = trimHtmlSpaces(raw);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     let prev_space = false;
     while (i < t.len) : (i += 1) {
         const c = t[i];
         if (isHtmlSpace(c)) {
-            if (!prev_space && out.items.len > 0) {
-                out.append(alloc, ' ')?;
+            if (!prev_space && out.length() > 0) {
+                out.appendByte(' ') catch return error.OutOfMemory;
                 prev_space = true;
             }
         } else {
-            out.append(alloc, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
             prev_space = false;
         }
     }
-    while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        out.items.len -= 1;
+    while (out.len > 0 && out.items[out.len - 1] == ' ') {
+        out.len -= 1;
+        out.items = out.buf[0..out.len];
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Decodes percent-encoded UTF-8 sequences in a URL fragment (e.g. `#foo%20bar` -> `#foo bar`).
@@ -346,23 +356,23 @@ pub fn decodeFragment(
     alloc: std.mem.Allocator,
     fragment: string,
 ): ([]u8) ! std.mem.Allocator.Error {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < fragment.len) {
         if (fragment[i] == '%' && i + 2 < fragment.len) {
             const hi = hexVal(fragment[i + 1]);
             const lo = hexVal(fragment[i + 2]);
             if (hi != null && lo != null) {
-                out.append(alloc, (hi.? * 16) + lo.?)?;
+                out.appendByte((hi.? * 16) + lo.?) catch return error.OutOfMemory;
                 i += 3;
                 continue;
             }
         }
-        out.append(alloc, fragment[i])?;
+        out.appendByte(fragment[i]) catch return error.OutOfMemory;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn hexVal(c: u8): u8? {
@@ -380,8 +390,8 @@ pub fn mergeAdjacentDuplicateLinks(
     alloc: std.mem.Allocator,
     md: string,
 ): ([]u8) ! std.mem.Allocator.Error {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < md.len) {
@@ -394,9 +404,9 @@ pub fn mergeAdjacentDuplicateLinks(
                     i = first.end;
                     continue;
                 }
-                let merged_label: std.ArrayList(u8) = .empty;
-                defer merged_label.deinit(alloc);
-                merged_label.appendSlice(alloc, first.label)?;
+                let merged_label = OwnedBytes.init(alloc);
+                defer merged_label.deinit();
+                merged_label.appendSlice(first.label) catch return error.OutOfMemory;
 
                 let cur_end = first.end;
                 while (cur_end < md.len) {
@@ -412,9 +422,9 @@ pub fn mergeAdjacentDuplicateLinks(
                             if (strEq(first.dest, second.dest)) {
                                 if (trimHtmlSpaces(second.label).len > 0) {
                                     if (had_space) {
-                                        merged_label.append(alloc, ' ')?;
+                                        merged_label.appendByte(' ') catch return error.OutOfMemory;
                                     }
-                                    merged_label.appendSlice(alloc, second.label)?;
+                                    merged_label.appendSlice(second.label) catch return error.OutOfMemory;
                                 }
                                 cur_end = second.end;
                                 continue;
@@ -424,20 +434,20 @@ pub fn mergeAdjacentDuplicateLinks(
                     break;
                 }
 
-                out.append(alloc, '[')?;
-                out.appendSlice(alloc, merged_label.items)?;
-                out.appendSlice(alloc, "](")?;
-                out.appendSlice(alloc, first.dest)?;
-                out.append(alloc, ')')?;
+                out.appendByte('[') catch return error.OutOfMemory;
+                out.appendSlice(merged_label.asSlice()) catch return error.OutOfMemory;
+                out.appendSlice("](") catch return error.OutOfMemory;
+                out.appendSlice(first.dest) catch return error.OutOfMemory;
+                out.appendByte(')') catch return error.OutOfMemory;
                 i = cur_end;
                 continue;
             }
         }
-        out.append(alloc, md[i])?;
+        out.appendByte(md[i]) catch return error.OutOfMemory;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 struct ParsedMdLink {

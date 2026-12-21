@@ -3,6 +3,7 @@
 // mstyle, mpadded, mspace, menclose) and KaTeX / MathJax / script[type="math/tex"] extraction.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DomTree,
     NodeKind,
@@ -20,14 +21,14 @@ fn collectElementChildren(
     alloc: std.mem.Allocator,
     tree: DomTree,
     parent_id: u32,
-): std.ArrayList(u32) ! std.mem.Allocator.Error {
-    let list: std.ArrayList(u32) = .empty;
-    errdefer list.deinit(alloc);
+): ManagedVec<u32> ! std.mem.Allocator.Error {
+    let list = ManagedVec<u32>.init(alloc);
+    errdefer list.deinit();
     let child = tree.nodes.items[parent_id as usize].first_child;
     while (child != NO_NODE) {
         const cn = tree.nodes.items[child as usize];
         if (cn.kind == NodeKind.Element) {
-            list.append(alloc, child)?;
+            list.push(child) catch return error.OutOfMemory;
         }
         child = cn.next_sibling;
     }
@@ -35,19 +36,18 @@ fn collectElementChildren(
 }
 
 fn collectRawText(
-    alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     const n = tree.nodes.items[node_id as usize];
     if (n.kind == NodeKind.Text) {
-        out.appendSlice(alloc, n.text)?;
+        out.appendSlice(n.text) catch return error.OutOfMemory;
         return;
     }
     let child = n.first_child;
     while (child != NO_NODE) {
-        collectRawText(alloc, tree, child, out)?;
+        collectRawText(tree, child, out)?;
         child = tree.nodes.items[child as usize].next_sibling;
     }
 }
@@ -111,14 +111,14 @@ fn renderMatrixTable(
     env_name: string,
     depth: usize,
     max_depth: usize,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
-    out.appendSlice(alloc, "\\begin{")?;
-    out.appendSlice(alloc, env_name)?;
-    out.append(alloc, '}')?;
+    out.appendSlice("\\begin{") catch return error.OutOfMemory;
+    out.appendSlice(env_name) catch return error.OutOfMemory;
+    out.appendByte('}') catch return error.OutOfMemory;
 
     let rows = collectElementChildren(alloc, tree, mtable_id)?;
-    defer rows.deinit(alloc);
+    defer rows.deinit();
     let r: usize = 0;
     let emitted_rows: usize = 0;
     while (r < rows.items.len) : (r += 1) {
@@ -126,25 +126,25 @@ fn renderMatrixTable(
         if (!strEq(row_node.tag, "mtr") && !strEq(row_node.tag, "mlabeledtr")) {
             continue;
         }
-        if (emitted_rows > 0) out.appendSlice(alloc, " \\\\ ")?;
+        if (emitted_rows > 0) out.appendSlice(" \\\\ ") catch return error.OutOfMemory;
         let cols = collectElementChildren(alloc, tree, rows.items[r])?;
-        defer cols.deinit(alloc);
+        defer cols.deinit();
         // For <mlabeledtr>, skip the first label cell
         const start_col: usize = if (strEq(row_node.tag, "mlabeledtr") && cols.items.len > 1) 1 else 0;
         let c: usize = start_col;
         while (c < cols.items.len) : (c += 1) {
-            if (c > start_col) out.appendSlice(alloc, " & ")?;
+            if (c > start_col) out.appendSlice(" & ") catch return error.OutOfMemory;
             renderMathNode(alloc, tree, cols.items[c], depth + 2, max_depth, out)?;
         }
         emitted_rows += 1;
     }
 
-    out.appendSlice(alloc, "\\end{")?;
-    out.appendSlice(alloc, env_name)?;
-    out.append(alloc, '}')?;
+    out.appendSlice("\\end{") catch return error.OutOfMemory;
+    out.appendSlice(env_name) catch return error.OutOfMemory;
+    out.appendByte('}') catch return error.OutOfMemory;
 }
 
-fn appendMathToken(alloc: std.mem.Allocator, out: *std.ArrayList(u8), raw: string): void ! std.mem.Allocator.Error {
+fn appendMathToken(out: *OwnedBytes, raw: string): void ! std.mem.Allocator.Error {
     const t = trimHtmlSpaces(raw);
     if (t.len == 0) return;
 
@@ -152,10 +152,10 @@ fn appendMathToken(alloc: std.mem.Allocator, out: *std.ArrayList(u8), raw: strin
         if (out.items.len > 0) {
             const prev = out.items[out.items.len - 1];
             if (prev != ' ' && prev != '{' && prev != '(' && prev != '[' && prev != '_' && prev != '^') {
-                out.append(alloc, ' ')?;
+                out.appendByte(' ') catch return error.OutOfMemory;
             }
         }
-        out.appendSlice(alloc, mapped)?;
+        out.appendSlice(mapped) catch return error.OutOfMemory;
         return;
     }
 
@@ -166,11 +166,11 @@ fn appendMathToken(alloc: std.mem.Allocator, out: *std.ArrayList(u8), raw: strin
             k -= 1;
         }
         if (k > 0 && out.items[k - 1] == '\\') {
-            out.append(alloc, ' ')?;
+            out.appendByte(' ') catch return error.OutOfMemory;
         }
     }
 
-    out.appendSlice(alloc, t)?;
+    out.appendSlice(t) catch return error.OutOfMemory;
 }
 
 fn mathVariantMacro(variant: string): string? {
@@ -191,7 +191,7 @@ fn renderMathChildren(
     node_id: u32,
     depth: usize,
     max_depth: usize,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     let child = tree.nodes.items[node_id as usize].first_child;
     while (child != NO_NODE) {
@@ -206,14 +206,14 @@ fn renderMathNode(
     node_id: u32,
     depth: usize,
     max_depth: usize,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     if (depth >= max_depth) return;
     const n = tree.nodes.items[node_id as usize];
 
     if (n.kind == NodeKind.Text) {
         if (!isBlankText(n.text)) {
-            appendMathToken(alloc, out, n.text)?;
+            appendMathToken(out, n.text)?;
         }
         return;
     }
@@ -235,12 +235,12 @@ fn renderMathNode(
                 if (strEq(cn.tag, "annotation")) {
                     if (enc := tree.getAttr(child, "encoding")) {
                         if (eqIgnoreCase(trimHtmlSpaces(enc), "application/x-tex") || eqIgnoreCase(trimHtmlSpaces(enc), "tex")) {
-                            let tex_buf: std.ArrayList(u8) = .empty;
-                            defer tex_buf.deinit(alloc);
-                            collectRawText(alloc, tree, child, *tex_buf)?;
-                            const trimmed = trimHtmlSpaces(tex_buf.items);
+                            let tex_buf = OwnedBytes.init(alloc);
+                            defer tex_buf.deinit();
+                            collectRawText(tree, child, *tex_buf)?;
+                            const trimmed = trimHtmlSpaces(tex_buf.asSlice());
                             if (trimmed.len > 0) {
-                                out.appendSlice(alloc, trimmed)?;
+                                out.appendSlice(trimmed) catch return error.OutOfMemory;
                                 return;
                             }
                         }
@@ -259,43 +259,43 @@ fn renderMathNode(
 
     // Leaf token elements: <mi>, <mn>, <mo>, <ms>
     if (strEq(tag, "mi") || strEq(tag, "mn") || strEq(tag, "mo") || strEq(tag, "ms")) {
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
-        collectRawText(alloc, tree, node_id, *buf)?;
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
+        collectRawText(tree, node_id, *buf)?;
         const mv_opt = tree.getAttr(node_id, "mathvariant");
         if (mv := mv_opt) {
             if (mv_cmd := mathVariantMacro(mv)) {
-                const t = trimHtmlSpaces(buf.items);
+                const t = trimHtmlSpaces(buf.asSlice());
                 if (t.len > 0) {
-                    out.appendSlice(alloc, mv_cmd)?;
-                    out.append(alloc, '{')?;
-                    appendMathToken(alloc, out, t)?;
-                    out.append(alloc, '}')?;
+                    out.appendSlice(mv_cmd) catch return error.OutOfMemory;
+                    out.appendByte('{') catch return error.OutOfMemory;
+                    appendMathToken(out, t)?;
+                    out.appendByte('}') catch return error.OutOfMemory;
                 }
                 return;
             }
         }
-        appendMathToken(alloc, out, buf.items)?;
+        appendMathToken(out, buf.asSlice())?;
         return;
     }
 
     if (strEq(tag, "mtext") || strEq(tag, "merror")) {
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
-        collectRawText(alloc, tree, node_id, *buf)?;
-        const t = trimHtmlSpaces(buf.items);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
+        collectRawText(tree, node_id, *buf)?;
+        const t = trimHtmlSpaces(buf.asSlice());
         if (t.len > 0) {
-            out.appendSlice(alloc, "\\text{")?;
-            out.appendSlice(alloc, t)?;
-            out.append(alloc, '}')?;
+            out.appendSlice("\\text{") catch return error.OutOfMemory;
+            out.appendSlice(t) catch return error.OutOfMemory;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
         return;
     }
 
     if (strEq(tag, "mphantom")) {
-        out.appendSlice(alloc, "\\phantom{")?;
+        out.appendSlice("\\phantom{") catch return error.OutOfMemory;
         renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
@@ -304,16 +304,16 @@ fn renderMathNode(
         if (w := tree.getAttr(node_id, "width")) {
             const wt = trimHtmlSpaces(w);
             if (eqIgnoreCase(wt, "2em") || eqIgnoreCase(wt, "veryverythickmathspace")) {
-                out.appendSlice(alloc, "\\qquad")?;
+                out.appendSlice("\\qquad") catch return error.OutOfMemory;
             } else if (eqIgnoreCase(wt, "1em") || eqIgnoreCase(wt, "thickmathspace") || eqIgnoreCase(wt, "verythickmathspace")) {
-                out.appendSlice(alloc, "\\quad")?;
+                out.appendSlice("\\quad") catch return error.OutOfMemory;
             } else if (eqIgnoreCase(wt, "0.5em") || eqIgnoreCase(wt, "mediummathspace")) {
-                out.appendSlice(alloc, "\\;")?;
+                out.appendSlice("\\;") catch return error.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "\\,")?;
+                out.appendSlice("\\,") catch return error.OutOfMemory;
             }
         } else {
-            out.appendSlice(alloc, "\\,")?;
+            out.appendSlice("\\,") catch return error.OutOfMemory;
         }
         return;
     }
@@ -322,10 +322,10 @@ fn renderMathNode(
     if (strEq(tag, "mstyle")) {
         if (mv := tree.getAttr(node_id, "mathvariant")) {
             if (mv_cmd := mathVariantMacro(mv)) {
-                out.appendSlice(alloc, mv_cmd)?;
-                out.append(alloc, '{')?;
+                out.appendSlice(mv_cmd) catch return error.OutOfMemory;
+                out.appendByte('{') catch return error.OutOfMemory;
                 renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-                out.append(alloc, '}')?;
+                out.appendByte('}') catch return error.OutOfMemory;
                 return;
             }
         }
@@ -343,25 +343,25 @@ fn renderMathNode(
     if (strEq(tag, "menclose")) {
         const notation = trimHtmlSpaces(tree.getAttr(node_id, "notation") ?? "longdiv");
         if (eqIgnoreCase(notation, "box") || eqIgnoreCase(notation, "roundedbox") || eqIgnoreCase(notation, "circle")) {
-            out.appendSlice(alloc, "\\boxed{")?;
+            out.appendSlice("\\boxed{") catch return error.OutOfMemory;
             renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         } else if (eqIgnoreCase(notation, "updiagonalstrike") || eqIgnoreCase(notation, "horizontalstrike") || eqIgnoreCase(notation, "downdiagonalstrike")) {
-            out.appendSlice(alloc, "\\cancel{")?;
+            out.appendSlice("\\cancel{") catch return error.OutOfMemory;
             renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         } else if (eqIgnoreCase(notation, "radical")) {
-            out.appendSlice(alloc, "\\sqrt{")?;
+            out.appendSlice("\\sqrt{") catch return error.OutOfMemory;
             renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         } else if (eqIgnoreCase(notation, "top")) {
-            out.appendSlice(alloc, "\\overline{")?;
+            out.appendSlice("\\overline{") catch return error.OutOfMemory;
             renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         } else if (eqIgnoreCase(notation, "bottom")) {
-            out.appendSlice(alloc, "\\underline{")?;
+            out.appendSlice("\\underline{") catch return error.OutOfMemory;
             renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         } else {
             renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
         }
@@ -371,72 +371,72 @@ fn renderMathNode(
     // <mfrac> -> \frac{num}{den}
     if (strEq(tag, "mfrac")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
-        out.appendSlice(alloc, "\\frac{")?;
+        defer children.deinit();
+        out.appendSlice("\\frac{") catch return error.OutOfMemory;
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
-        out.appendSlice(alloc, "}{")?;
+        out.appendSlice("}{") catch return error.OutOfMemory;
         if (children.items.len >= 2) {
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
         }
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
     // <msup> -> base^{sup}
     if (strEq(tag, "msup")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
-        out.appendSlice(alloc, "^{")?;
+        out.appendSlice("^{") catch return error.OutOfMemory;
         if (children.items.len >= 2) {
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
         }
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
     // <msub> -> base_{sub}
     if (strEq(tag, "msub")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
-        out.appendSlice(alloc, "_{")?;
+        out.appendSlice("_{") catch return error.OutOfMemory;
         if (children.items.len >= 2) {
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
         }
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
     // <msubsup> -> base_{sub}^{sup}
     if (strEq(tag, "msubsup")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
-        out.appendSlice(alloc, "_{")?;
+        out.appendSlice("_{") catch return error.OutOfMemory;
         if (children.items.len >= 2) {
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
         }
-        out.appendSlice(alloc, "}^{")?;
+        out.appendSlice("}^{") catch return error.OutOfMemory;
         if (children.items.len >= 3) {
             renderMathNode(alloc, tree, children.items[2], depth + 1, max_depth, out)?;
         }
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
     // <mmultiscripts>: base (postsub postsup)* [<mprescripts/> (presub presup)*]
     if (strEq(tag, "mmultiscripts")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len == 0) return;
 
         // Find <mprescripts> separator index if present
@@ -458,16 +458,16 @@ fn renderMathNode(
                 const pre_sub_ok = !strEq(tree.nodes.items[pre_sub as usize].tag, "none");
                 const pre_sup_ok = has_pre_sup && !strEq(tree.nodes.items[children.items[p + 1] as usize].tag, "none");
                 if (pre_sub_ok || pre_sup_ok) {
-                    out.appendSlice(alloc, "{}")?;
+                    out.appendSlice("{}") catch return error.OutOfMemory;
                     if (pre_sub_ok) {
-                        out.appendSlice(alloc, "_{")?;
+                        out.appendSlice("_{") catch return error.OutOfMemory;
                         renderMathNode(alloc, tree, pre_sub, depth + 1, max_depth, out)?;
-                        out.append(alloc, '}')?;
+                        out.appendByte('}') catch return error.OutOfMemory;
                     }
                     if (pre_sup_ok) {
-                        out.appendSlice(alloc, "^{")?;
+                        out.appendSlice("^{") catch return error.OutOfMemory;
                         renderMathNode(alloc, tree, children.items[p + 1], depth + 1, max_depth, out)?;
-                        out.append(alloc, '}')?;
+                        out.appendByte('}') catch return error.OutOfMemory;
                     }
                 }
             }
@@ -484,14 +484,14 @@ fn renderMathNode(
             const post_sub_ok = !strEq(tree.nodes.items[post_sub as usize].tag, "none");
             const post_sup_ok = has_post_sup && !strEq(tree.nodes.items[children.items[q + 1] as usize].tag, "none");
             if (post_sub_ok) {
-                out.appendSlice(alloc, "_{")?;
+                out.appendSlice("_{") catch return error.OutOfMemory;
                 renderMathNode(alloc, tree, post_sub, depth + 1, max_depth, out)?;
-                out.append(alloc, '}')?;
+                out.appendByte('}') catch return error.OutOfMemory;
             }
             if (post_sup_ok) {
-                out.appendSlice(alloc, "^{")?;
+                out.appendSlice("^{") catch return error.OutOfMemory;
                 renderMathNode(alloc, tree, children.items[q + 1], depth + 1, max_depth, out)?;
-                out.append(alloc, '}')?;
+                out.appendByte('}') catch return error.OutOfMemory;
             }
         }
         return;
@@ -499,74 +499,74 @@ fn renderMathNode(
 
     // <msqrt> -> \sqrt{...}
     if (strEq(tag, "msqrt")) {
-        out.appendSlice(alloc, "\\sqrt{")?;
+        out.appendSlice("\\sqrt{") catch return error.OutOfMemory;
         renderMathChildren(alloc, tree, node_id, depth, max_depth, out)?;
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
     // <mroot> -> \sqrt[idx]{base}
     if (strEq(tag, "mroot")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
-        out.appendSlice(alloc, "\\sqrt")?;
+        defer children.deinit();
+        out.appendSlice("\\sqrt") catch return error.OutOfMemory;
         if (children.items.len >= 2) {
-            out.append(alloc, '[')?;
+            out.appendByte('[') catch return error.OutOfMemory;
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
-            out.append(alloc, ']')?;
+            out.appendByte(']') catch return error.OutOfMemory;
         }
-        out.append(alloc, '{')?;
+        out.appendByte('{') catch return error.OutOfMemory;
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
-        out.append(alloc, '}')?;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 
     // <munder> / <mover> / <munderover>
     if (strEq(tag, "munder")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
         if (children.items.len >= 2) {
-            out.appendSlice(alloc, "_{")?;
+            out.appendSlice("_{") catch return error.OutOfMemory;
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
         return;
     }
 
     if (strEq(tag, "mover")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
         if (children.items.len >= 2) {
-            out.appendSlice(alloc, "^{")?;
+            out.appendSlice("^{") catch return error.OutOfMemory;
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
         return;
     }
 
     if (strEq(tag, "munderover")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len >= 1) {
             renderMathNode(alloc, tree, children.items[0], depth + 1, max_depth, out)?;
         }
         if (children.items.len >= 2) {
-            out.appendSlice(alloc, "_{")?;
+            out.appendSlice("_{") catch return error.OutOfMemory;
             renderMathNode(alloc, tree, children.items[1], depth + 1, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
         if (children.items.len >= 3) {
-            out.appendSlice(alloc, "^{")?;
+            out.appendSlice("^{") catch return error.OutOfMemory;
             renderMathNode(alloc, tree, children.items[2], depth + 1, max_depth, out)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
         return;
     }
@@ -579,7 +579,7 @@ fn renderMathNode(
         const sep = tree.getAttr(node_id, "separators") ?? ",";
 
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
 
         if (children.items.len == 1 && strEq(tree.nodes.items[children.items[0] as usize].tag, "mtable")) {
             if (env := matrixEnvForDelims(open_ch, close_ch)) {
@@ -588,35 +588,35 @@ fn renderMathNode(
             }
         }
 
-        out.appendSlice(alloc, open_ch)?;
+        out.appendSlice(open_ch) catch return error.OutOfMemory;
         let idx: usize = 0;
         while (idx < children.items.len) : (idx += 1) {
             if (idx > 0 && sep.len > 0) {
                 const s_idx = if (idx - 1 < sep.len) idx - 1 else sep.len - 1;
-                out.append(alloc, sep[s_idx])?;
+                out.appendByte(sep[s_idx]) catch return error.OutOfMemory;
             }
             renderMathNode(alloc, tree, children.items[idx], depth + 1, max_depth, out)?;
         }
-        out.appendSlice(alloc, close_ch)?;
+        out.appendSlice(close_ch) catch return error.OutOfMemory;
         return;
     }
 
     // <mrow>: detect `<mrow><mo>(</mo><mtable>...</mtable><mo>)</mo></mrow>` matrix pattern
     if (strEq(tag, "mrow")) {
         let children = collectElementChildren(alloc, tree, node_id)?;
-        defer children.deinit(alloc);
+        defer children.deinit();
         if (children.items.len == 3
             && strEq(tree.nodes.items[children.items[0] as usize].tag, "mo")
             && strEq(tree.nodes.items[children.items[1] as usize].tag, "mtable")
             && strEq(tree.nodes.items[children.items[2] as usize].tag, "mo"))
         {
-            let o_buf: std.ArrayList(u8) = .empty;
-            defer o_buf.deinit(alloc);
-            let c_buf: std.ArrayList(u8) = .empty;
-            defer c_buf.deinit(alloc);
-            collectRawText(alloc, tree, children.items[0], *o_buf)?;
-            collectRawText(alloc, tree, children.items[2], *c_buf)?;
-            if (env := matrixEnvForDelims(o_buf.items, c_buf.items)) {
+            let o_buf = OwnedBytes.init(alloc);
+            defer o_buf.deinit();
+            let c_buf = OwnedBytes.init(alloc);
+            defer c_buf.deinit();
+            collectRawText(tree, children.items[0], *o_buf)?;
+            collectRawText(tree, children.items[2], *c_buf)?;
+            if (env := matrixEnvForDelims(o_buf.asSlice(), c_buf.asSlice())) {
                 renderMatrixTable(alloc, tree, children.items[1], env, depth + 1, max_depth, out)?;
                 return;
             }
@@ -642,13 +642,13 @@ pub fn renderMathMlToLatex(
     math_node_id: u32,
     depth: usize,
     max_depth: usize,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
-    let body: std.ArrayList(u8) = .empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
+    defer body.deinit();
 
     renderMathNode(alloc, tree, math_node_id, depth, max_depth, *body)?;
-    const trimmed = trimHtmlSpaces(body.items);
+    const trimmed = trimHtmlSpaces(body.asSlice());
     if (trimmed.len == 0) return;
 
     let is_block = false;
@@ -659,13 +659,13 @@ pub fn renderMathMlToLatex(
     }
 
     if (is_block) {
-        out.appendSlice(alloc, "$$")?;
-        out.appendSlice(alloc, trimmed)?;
-        out.appendSlice(alloc, "$$")?;
+        out.appendSlice("$$") catch return error.OutOfMemory;
+        out.appendSlice(trimmed) catch return error.OutOfMemory;
+        out.appendSlice("$$") catch return error.OutOfMemory;
     } else {
-        out.append(alloc, '$')?;
-        out.appendSlice(alloc, trimmed)?;
-        out.append(alloc, '$')?;
+        out.appendByte('$') catch return error.OutOfMemory;
+        out.appendSlice(trimmed) catch return error.OutOfMemory;
+        out.appendByte('$') catch return error.OutOfMemory;
     }
 }
 
@@ -685,12 +685,12 @@ pub fn renderMathTexScript(
     alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
-    collectRawText(alloc, tree, node_id, *raw)?;
-    const tex = trimHtmlSpaces(raw.items);
+    let raw = OwnedBytes.init(alloc);
+    defer raw.deinit();
+    collectRawText(tree, node_id, *raw)?;
+    const tex = trimHtmlSpaces(raw.asSlice());
     if (tex.len == 0) return;
 
     let is_block = false;
@@ -707,13 +707,13 @@ pub fn renderMathTexScript(
     }
 
     if (is_block) {
-        out.appendSlice(alloc, "$$")?;
-        out.appendSlice(alloc, tex)?;
-        out.appendSlice(alloc, "$$")?;
+        out.appendSlice("$$") catch return error.OutOfMemory;
+        out.appendSlice(tex) catch return error.OutOfMemory;
+        out.appendSlice("$$") catch return error.OutOfMemory;
     } else {
-        out.append(alloc, '$')?;
-        out.appendSlice(alloc, tex)?;
-        out.append(alloc, '$')?;
+        out.appendByte('$') catch return error.OutOfMemory;
+        out.appendSlice(tex) catch return error.OutOfMemory;
+        out.appendByte('$') catch return error.OutOfMemory;
     }
 }
 
@@ -758,7 +758,7 @@ pub fn renderMathContainer(
     node_id: u32,
     depth: usize,
     max_depth: usize,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): bool ! std.mem.Allocator.Error {
     let is_block = false;
     if (cls := tree.getAttr(node_id, "class")) {
@@ -778,13 +778,13 @@ pub fn renderMathContainer(
         const tex = trimHtmlSpaces(t_raw);
         if (tex.len > 0) {
             if (is_block) {
-                out.appendSlice(alloc, "$$")?;
-                out.appendSlice(alloc, tex)?;
-                out.appendSlice(alloc, "$$")?;
+                out.appendSlice("$$") catch return error.OutOfMemory;
+                out.appendSlice(tex) catch return error.OutOfMemory;
+                out.appendSlice("$$") catch return error.OutOfMemory;
             } else {
-                out.append(alloc, '$')?;
-                out.appendSlice(alloc, tex)?;
-                out.append(alloc, '$')?;
+                out.appendByte('$') catch return error.OutOfMemory;
+                out.appendSlice(tex) catch return error.OutOfMemory;
+                out.appendByte('$') catch return error.OutOfMemory;
             }
             return true;
         }
@@ -793,10 +793,10 @@ pub fn renderMathContainer(
     // 2. Look for embedded <math> (KaTeX .katex-mathml / MathJax assistive MathML)
     const math_id = findDescendantByTag(tree, node_id, "math", 0, 12);
     if (math_id != NO_NODE) {
-        let body: std.ArrayList(u8) = .empty;
-        defer body.deinit(alloc);
+        let body = OwnedBytes.init(alloc);
+        defer body.deinit();
         renderMathNode(alloc, tree, math_id, depth + 1, max_depth, *body)?;
-        const trimmed = trimHtmlSpaces(body.items);
+        const trimmed = trimHtmlSpaces(body.asSlice());
         if (trimmed.len > 0) {
             if (!is_block) {
                 if (mdisp := tree.getAttr(math_id, "display")) {
@@ -806,13 +806,13 @@ pub fn renderMathContainer(
                 }
             }
             if (is_block) {
-                out.appendSlice(alloc, "$$")?;
-                out.appendSlice(alloc, trimmed)?;
-                out.appendSlice(alloc, "$$")?;
+                out.appendSlice("$$") catch return error.OutOfMemory;
+                out.appendSlice(trimmed) catch return error.OutOfMemory;
+                out.appendSlice("$$") catch return error.OutOfMemory;
             } else {
-                out.append(alloc, '$')?;
-                out.appendSlice(alloc, trimmed)?;
-                out.append(alloc, '$')?;
+                out.appendByte('$') catch return error.OutOfMemory;
+                out.appendSlice(trimmed) catch return error.OutOfMemory;
+                out.appendByte('$') catch return error.OutOfMemory;
             }
             return true;
         }

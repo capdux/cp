@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { readFile } from "cap:sys";
+import { ManagedVec } from "cap:col";
 
 pub const MAX_NAMESERVERS: usize = 16;
 pub const MAX_SEARCH_DOMAINS: usize = 16;
@@ -34,7 +35,9 @@ pub struct ResolvConf {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_buf) {
-            alloc.free(buf);
+            unsafe {
+                alloc.free(buf);
+            }
             _.owned_buf = null;
         }
     }
@@ -159,7 +162,11 @@ pub struct ResolvConf {
     /// Loads and parses a resolv.conf file from disk (`deinit(alloc)` must be called).
     pub static fn loadFromFile(alloc: std.mem.Allocator, path: []const u8): ResolvConf! {
         const content = readFile(alloc, path)?;
-        errdefer alloc.free(content);
+        errdefer {
+            unsafe {
+                alloc.free(content);
+            }
+        }
 
         let cfg = ResolvConf.parse(content);
         cfg.owned_buf = content;
@@ -187,59 +194,90 @@ pub struct ResolvConf {
     /// Expands candidate lookup names for `host` according to POSIX `search` and `options ndots:N`.
     /// Free the returned slice with `ResolvConf.freeExpandedDomains(alloc, list)`.
     pub fn expandSearchDomains(alloc: std.mem.Allocator, host: []const u8): ([][]u8)! {
-        let list: std.ArrayList([]u8) = .empty;
+        let list = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (item of list.items) alloc.free(item);
-            list.deinit(alloc);
+            for (item of list.items) {
+                unsafe {
+                    alloc.free(item);
+                }
+            }
+            list.deinit();
         }
 
         if (host.len == 0) {
-            return list.toOwnedSlice(alloc);
+            list.deinit();
+            return unsafe { alloc.alloc([]u8, 0) }?;
         }
 
         // Trailing dot denotes an absolute FQDN: do not append search domains.
         if (host[host.len - 1] == '.') {
-            const fqdn = alloc.dupe(u8, host)?;
-            errdefer alloc.free(fqdn);
-            list.append(alloc, fqdn)?;
-            return list.toOwnedSlice(alloc);
+            const fqdn = unsafe { alloc.dupe(u8, host) }?;
+            errdefer {
+                unsafe {
+                    alloc.free(fqdn);
+                }
+            }
+            list.push(fqdn) catch return error.OutOfMemory;
+            const out = unsafe { alloc.alloc([]u8, list.items.len) }?;
+            @memcpy(out, list.items);
+            list.deinit();
+            return out;
         }
 
         const dots = ResolvConf.countDots(host);
         const try_as_is_first = dots >= (_.ndots as usize);
 
         if (try_as_is_first || _.search_count == 0) {
-            const first = alloc.dupe(u8, host)?;
-            errdefer alloc.free(first);
-            list.append(alloc, first)?;
+            const first = unsafe { alloc.dupe(u8, host) }?;
+            errdefer {
+                unsafe {
+                    alloc.free(first);
+                }
+            }
+            list.push(first) catch return error.OutOfMemory;
         }
 
         let i: usize = 0;
         while (i < _.search_count) {
             const dom = _.search_domains[i];
             if (dom.len > 0) {
-                const candidate = std.fmt.allocPrint(alloc, "{s}.{s}", .{ host, dom })?;
-                errdefer alloc.free(candidate);
-                list.append(alloc, candidate)?;
+                const candidate = unsafe { std.fmt.allocPrint(alloc, "{s}.{s}", .{ host, dom }) }?;
+                errdefer {
+                    unsafe {
+                        alloc.free(candidate);
+                    }
+                }
+                list.push(candidate) catch return error.OutOfMemory;
             }
             i += 1;
         }
 
         if (!try_as_is_first && _.search_count > 0) {
-            const last = alloc.dupe(u8, host)?;
-            errdefer alloc.free(last);
-            list.append(alloc, last)?;
+            const last = unsafe { alloc.dupe(u8, host) }?;
+            errdefer {
+                unsafe {
+                    alloc.free(last);
+                }
+            }
+            list.push(last) catch return error.OutOfMemory;
         }
 
-        return list.toOwnedSlice(alloc);
+        const out = unsafe { alloc.alloc([]u8, list.items.len) }?;
+        @memcpy(out, list.items);
+        list.deinit();
+        return out;
     }
 
     pub static fn freeExpandedDomains(alloc: std.mem.Allocator, list: [][]u8) {
         for (item of list) {
-            alloc.free(item);
+            unsafe {
+                alloc.free(item);
+            }
         }
         if (list.len > 0) {
-            alloc.free(list);
+            unsafe {
+                alloc.free(list);
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 // Source: cp/lib/a2a/protocol.cp (A2A protocol types, AgentCard, TaskState, Part, Message, Artifact, JSON & SSE codecs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const A2A_PROTOCOL_VERSION: []const u8 = "0.2.1";
 
@@ -62,9 +63,11 @@ pub struct AgentCardSummary {
     skill_count: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.url);
-        alloc.free(_.version);
+        unsafe {
+            alloc.free(_.name);
+            alloc.free(_.url);
+            alloc.free(_.version);
+        }
     }
 }
 
@@ -257,50 +260,53 @@ pub struct ParsedSseTaskEvent {
     last_chunk: bool = true,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.task_id);
-        alloc.free(_.context_id);
-        if (t := _.message_text) {
-            alloc.free(t);
-        }
-        if (aid := _.artifact_id) {
-            alloc.free(aid);
-        }
-        if (aname := _.artifact_name) {
-            alloc.free(aname);
-        }
-        if (atext := _.artifact_text) {
-            alloc.free(atext);
+        unsafe {
+            alloc.free(_.task_id);
+            alloc.free(_.context_id);
+            if (t := _.message_text) {
+                alloc.free(t);
+            }
+            if (aid := _.artifact_id) {
+                alloc.free(aid);
+            }
+            if (aname := _.artifact_name) {
+                alloc.free(aname);
+            }
+            if (atext := _.artifact_text) {
+                alloc.free(atext);
+            }
         }
     }
 }
 
-pub fn appendJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !void {
-    try out.append(alloc, '"');
+pub fn appendJsonString(out: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): !void {
+    * = alloc;
+    out.appendByte('"') catch return error.OutOfMemory;
     for (c of s) {
         if (c == '"') {
-            try out.appendSlice(alloc, "\\\"");
+            out.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (c == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (c == '\x08') {
-            try out.appendSlice(alloc, "\\b");
+            out.appendSlice("\\b") catch return error.OutOfMemory;
         } else if (c == '\x0c') {
-            try out.appendSlice(alloc, "\\f");
+            out.appendSlice("\\f") catch return error.OutOfMemory;
         } else if (c == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            out.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (c == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            out.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (c == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            out.appendSlice("\\t") catch return error.OutOfMemory;
         } else if (c < 0x20) {
             const hex = "0123456789abcdef";
-            try out.appendSlice(alloc, "\\u00");
-            try out.append(alloc, hex[(c >> 4) & 0x0f]);
-            try out.append(alloc, hex[c & 0x0f]);
+            out.appendSlice("\\u00") catch return error.OutOfMemory;
+            out.appendByte(hex[(c >> 4) & 0x0f]) catch return error.OutOfMemory;
+            out.appendByte(hex[c & 0x0f]) catch return error.OutOfMemory;
         } else {
-            try out.append(alloc, c);
+            out.appendByte(c) catch return error.OutOfMemory;
         }
     }
-    try out.append(alloc, '"');
+    out.appendByte('"') catch return error.OutOfMemory;
 }
 
 fn findJsonFieldValueStart(json: []const u8, key: []const u8): usize? {
@@ -447,207 +453,205 @@ pub fn extractJsonStringField(alloc: std.mem.Allocator, json: []const u8, key: [
         return null;
     }
     const inner = raw[1 .. raw.len - 1];
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < inner.len) {
         if (inner[i] == '\\' and i + 1 < inner.len) {
             const next = inner[i + 1];
             if (next == '"') {
-                try out.append(alloc, '"');
+                out.appendByte('"') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == '\\') {
-                try out.append(alloc, '\\');
+                out.appendByte('\\') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == '/') {
-                try out.append(alloc, '/');
+                out.appendByte('/') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == 'b') {
-                try out.append(alloc, '\x08');
+                out.appendByte('\x08') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == 'f') {
-                try out.append(alloc, '\x0c');
+                out.appendByte('\x0c') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == 'n') {
-                try out.append(alloc, '\n');
+                out.appendByte('\n') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == 'r') {
-                try out.append(alloc, '\r');
+                out.appendByte('\r') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == 't') {
-                try out.append(alloc, '\t');
+                out.appendByte('\t') catch return error.OutOfMemory;
                 i += 2;
             } else if (next == 'u' and i + 5 < inner.len) {
                 const hex_slice = inner[i + 2 .. i + 6];
                 const unicode_cp = std.fmt.parseInt(u21, hex_slice, 16) catch {
-                    try out.append(alloc, inner[i]);
+                    out.appendByte(inner[i]) catch return error.OutOfMemory;
                     i += 1;
                     continue;
                 };
                 let utf8_buf: [4]u8 = undefined;
                 const n = std.unicode.utf8Encode(unicode_cp, &utf8_buf) catch 0;
                 if (n > 0) {
-                    try out.appendSlice(alloc, utf8_buf[0..n]);
+                    out.appendSlice(utf8_buf[0..n]) catch return error.OutOfMemory;
                 }
                 i += 6;
             } else {
-                try out.append(alloc, next);
+                out.appendByte(next) catch return error.OutOfMemory;
                 i += 2;
             }
         } else {
-            try out.append(alloc, inner[i]);
+            out.appendByte(inner[i]) catch return error.OutOfMemory;
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
-pub fn encodePartJson(out: *std.ArrayList(u8), alloc: std.mem.Allocator, part: Part): !void {
-    try out.appendSlice(alloc, "{\"kind\":");
+pub fn encodePartJson(out: *OwnedBytes, alloc: std.mem.Allocator, part: Part): !void {
+    out.appendSlice("{\"kind\":") catch return error.OutOfMemory;
     try appendJsonString(out, alloc, part.kind.toString());
     switch (part.kind) {
         .Text => {
-            try out.appendSlice(alloc, ",\"text\":");
+            out.appendSlice(",\"text\":") catch return error.OutOfMemory;
             try appendJsonString(out, alloc, part.text);
         },
         .DataJson => {
-            try out.appendSlice(alloc, ",\"data\":");
+            out.appendSlice(",\"data\":") catch return error.OutOfMemory;
             if (part.data_json.len > 0) {
-                try out.appendSlice(alloc, part.data_json);
+                out.appendSlice(part.data_json) catch return error.OutOfMemory;
             } else {
-                try out.appendSlice(alloc, "{}");
+                out.appendSlice("{}") catch return error.OutOfMemory;
             }
         },
         .FileUri => {
-            try out.appendSlice(alloc, ",\"file\":{\"uri\":");
+            out.appendSlice(",\"file\":{\"uri\":") catch return error.OutOfMemory;
             try appendJsonString(out, alloc, part.uri);
-            try out.appendSlice(alloc, ",\"mimeType\":");
+            out.appendSlice(",\"mimeType\":") catch return error.OutOfMemory;
             try appendJsonString(out, alloc, part.mime_type);
-            try out.append(alloc, '}');
+            out.appendByte('}') catch return error.OutOfMemory;
         },
     }
-    try out.append(alloc, '}');
+    out.appendByte('}') catch return error.OutOfMemory;
 }
 
-pub fn encodeMessageJson(out: *std.ArrayList(u8), alloc: std.mem.Allocator, msg: A2aMessage): !void {
-    try out.appendSlice(alloc, "{\"role\":");
+pub fn encodeMessageJson(out: *OwnedBytes, alloc: std.mem.Allocator, msg: A2aMessage): !void {
+    out.appendSlice("{\"role\":") catch return error.OutOfMemory;
     try appendJsonString(out, alloc, msg.role.toString());
     if (msg.message_id.len > 0) {
-        try out.appendSlice(alloc, ",\"messageId\":");
+        out.appendSlice(",\"messageId\":") catch return error.OutOfMemory;
         try appendJsonString(out, alloc, msg.message_id);
     }
-    try out.appendSlice(alloc, ",\"parts\":[");
+    out.appendSlice(",\"parts\":[") catch return error.OutOfMemory;
     let idx: usize = 0;
     for (p of msg.parts) {
         if (idx > 0) {
-            try out.append(alloc, ',');
+            out.appendByte(',') catch return error.OutOfMemory;
         }
         try encodePartJson(out, alloc, p);
         idx += 1;
     }
-    try out.appendSlice(alloc, "]}");
+    out.appendSlice("]}") catch return error.OutOfMemory;
 }
 
-pub fn encodeArtifactJson(out: *std.ArrayList(u8), alloc: std.mem.Allocator, art: Artifact): !void {
-    try out.appendSlice(alloc, "{\"artifactId\":");
+pub fn encodeArtifactJson(out: *OwnedBytes, alloc: std.mem.Allocator, art: Artifact): !void {
+    out.appendSlice("{\"artifactId\":") catch return error.OutOfMemory;
     try appendJsonString(out, alloc, art.artifact_id);
     if (art.name.len > 0) {
-        try out.appendSlice(alloc, ",\"name\":");
+        out.appendSlice(",\"name\":") catch return error.OutOfMemory;
         try appendJsonString(out, alloc, art.name);
     }
     if (art.description.len > 0) {
-        try out.appendSlice(alloc, ",\"description\":");
+        out.appendSlice(",\"description\":") catch return error.OutOfMemory;
         try appendJsonString(out, alloc, art.description);
     }
-    try out.appendSlice(alloc, ",\"parts\":[");
+    out.appendSlice(",\"parts\":[") catch return error.OutOfMemory;
     let idx: usize = 0;
     for (p of art.parts) {
         if (idx > 0) {
-            try out.append(alloc, ',');
+            out.appendByte(',') catch return error.OutOfMemory;
         }
         try encodePartJson(out, alloc, p);
         idx += 1;
     }
-    try out.appendSlice(alloc, "]");
+    out.appendSlice("]") catch return error.OutOfMemory;
     let num_buf: [32]u8 = undefined;
     const idx_str = std.fmt.bufPrint(&num_buf, "{d}", .{art.index}) catch "0";
-    try out.appendSlice(alloc, ",\"index\":");
-    try out.appendSlice(alloc, idx_str);
-    try out.appendSlice(alloc, ",\"append\":");
-    try out.appendSlice(alloc, if (art.append) "true" else "false");
-    try out.appendSlice(alloc, ",\"lastChunk\":");
-    try out.appendSlice(alloc, if (art.last_chunk) "true" else "false");
-    try out.append(alloc, '}');
+    out.appendSlice(",\"index\":") catch return error.OutOfMemory;
+    out.appendSlice(idx_str) catch return error.OutOfMemory;
+    out.appendSlice(",\"append\":") catch return error.OutOfMemory;
+    out.appendSlice(if (art.append) "true" else "false") catch return error.OutOfMemory;
+    out.appendSlice(",\"lastChunk\":") catch return error.OutOfMemory;
+    out.appendSlice(if (art.last_chunk) "true" else "false") catch return error.OutOfMemory;
+    out.appendByte('}') catch return error.OutOfMemory;
 }
 
 pub fn encodeAgentCardJson(alloc: std.mem.Allocator, card: AgentCard): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "{\"name\":");
+    out.appendSlice("{\"name\":") catch return error.OutOfMemory;
     try appendJsonString(&out, alloc, card.name);
-    try out.appendSlice(alloc, ",\"description\":");
+    out.appendSlice(",\"description\":") catch return error.OutOfMemory;
     try appendJsonString(&out, alloc, card.description);
-    try out.appendSlice(alloc, ",\"url\":");
+    out.appendSlice(",\"url\":") catch return error.OutOfMemory;
     try appendJsonString(&out, alloc, card.url);
-    try out.appendSlice(alloc, ",\"version\":");
+    out.appendSlice(",\"version\":") catch return error.OutOfMemory;
     try appendJsonString(&out, alloc, card.version);
-    try out.appendSlice(alloc, ",\"protocolVersion\":");
+    out.appendSlice(",\"protocolVersion\":") catch return error.OutOfMemory;
     try appendJsonString(&out, alloc, card.protocol_version);
 
-    try out.appendSlice(alloc, ",\"capabilities\":{\"streaming\":");
-    try out.appendSlice(alloc, if (card.capabilities.streaming) "true" else "false");
-    try out.appendSlice(alloc, ",\"pushNotifications\":");
-    try out.appendSlice(alloc, if (card.capabilities.push_notifications) "true" else "false");
-    try out.appendSlice(alloc, ",\"stateTransitionHistory\":");
-    try out.appendSlice(alloc, if (card.capabilities.state_transition_history) "true" else "false");
-    try out.append(alloc, '}');
+    out.appendSlice(",\"capabilities\":{\"streaming\":") catch return error.OutOfMemory;
+    out.appendSlice(if (card.capabilities.streaming) "true" else "false") catch return error.OutOfMemory;
+    out.appendSlice(",\"pushNotifications\":") catch return error.OutOfMemory;
+    out.appendSlice(if (card.capabilities.push_notifications) "true" else "false") catch return error.OutOfMemory;
+    out.appendSlice(",\"stateTransitionHistory\":") catch return error.OutOfMemory;
+    out.appendSlice(if (card.capabilities.state_transition_history) "true" else "false") catch return error.OutOfMemory;
+    out.appendByte('}') catch return error.OutOfMemory;
 
-    try out.appendSlice(alloc, ",\"defaultInputModes\":[");
+    out.appendSlice(",\"defaultInputModes\":[") catch return error.OutOfMemory;
     let in_idx: usize = 0;
     for (m of card.default_input_modes) {
         if (in_idx > 0) {
-            try out.append(alloc, ',');
+            out.appendByte(',') catch return error.OutOfMemory;
         }
         try appendJsonString(&out, alloc, m);
         in_idx += 1;
     }
-    try out.appendSlice(alloc, "],\"defaultOutputModes\":[");
+    out.appendSlice("],\"defaultOutputModes\":[") catch return error.OutOfMemory;
     let out_idx: usize = 0;
     for (m of card.default_output_modes) {
         if (out_idx > 0) {
-            try out.append(alloc, ',');
+            out.appendByte(',') catch return error.OutOfMemory;
         }
         try appendJsonString(&out, alloc, m);
         out_idx += 1;
     }
-    try out.appendSlice(alloc, "],\"skills\":[");
+    out.appendSlice("],\"skills\":[") catch return error.OutOfMemory;
     let sidx: usize = 0;
     for (sk of card.skills) {
         if (sidx > 0) {
-            try out.append(alloc, ',');
+            out.appendByte(',') catch return error.OutOfMemory;
         }
-        try out.appendSlice(alloc, "{\"id\":");
+        out.appendSlice("{\"id\":") catch return error.OutOfMemory;
         try appendJsonString(&out, alloc, sk.id);
-        try out.appendSlice(alloc, ",\"name\":");
+        out.appendSlice(",\"name\":") catch return error.OutOfMemory;
         try appendJsonString(&out, alloc, sk.name);
-        try out.appendSlice(alloc, ",\"description\":");
+        out.appendSlice(",\"description\":") catch return error.OutOfMemory;
         try appendJsonString(&out, alloc, sk.description);
-        try out.appendSlice(alloc, ",\"tags\":[");
+        out.appendSlice(",\"tags\":[") catch return error.OutOfMemory;
         let tidx: usize = 0;
         for (tg of sk.tags) {
             if (tidx > 0) {
-                try out.append(alloc, ',');
+                out.appendByte(',') catch return error.OutOfMemory;
             }
             try appendJsonString(&out, alloc, tg);
             tidx += 1;
         }
-        try out.appendSlice(alloc, "]}");
+        out.appendSlice("]}") catch return error.OutOfMemory;
         sidx += 1;
     }
-    try out.appendSlice(alloc, "]}");
-    return try out.toOwnedSlice(alloc);
+    out.appendSlice("]}") catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn countTopLevelArrayItems(arr_json: []const u8): usize {
@@ -702,11 +706,11 @@ fn countTopLevelArrayItems(arr_json: []const u8): usize {
 
 pub fn parseAgentCardSummary(alloc: std.mem.Allocator, json: []const u8): !AgentCardSummary {
     const name = (try extractJsonStringField(alloc, json, "name")) orelse return A2aError.InvalidJson;
-    errdefer alloc.free(name);
+    errdefer { unsafe { alloc.free(name); } }
     const url = (try extractJsonStringField(alloc, json, "url")) orelse return A2aError.InvalidJson;
-    errdefer alloc.free(url);
-    const version = (try extractJsonStringField(alloc, json, "version")) orelse try alloc.dupe(u8, "1.0.0");
-    errdefer alloc.free(version);
+    errdefer { unsafe { alloc.free(url); } }
+    const version = (try extractJsonStringField(alloc, json, "version")) orelse (unsafe { alloc.dupe(u8, "1.0.0") } catch return error.OutOfMemory);
+    errdefer { unsafe { alloc.free(version); } }
 
     let streaming = false;
     let push_notifications = false;
@@ -735,43 +739,42 @@ pub fn parseAgentCardSummary(alloc: std.mem.Allocator, json: []const u8): !Agent
 }
 
 pub fn encodeTaskEventSse(alloc: std.mem.Allocator, event: SseTaskEvent): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     switch (event.kind) {
         .StatusUpdate => {
             const st = event.status orelse return A2aError.InvalidParams;
-            try out.appendSlice(alloc, "event: task_status_update\ndata: {\"kind\":\"status-update\",\"taskId\":");
+            out.appendSlice("event: task_status_update\ndata: {\"kind\":\"status-update\",\"taskId\":") catch return error.OutOfMemory;
             try appendJsonString(&out, alloc, st.task_id);
             if (st.context_id.len > 0) {
-                try out.appendSlice(alloc, ",\"contextId\":");
+                out.appendSlice(",\"contextId\":") catch return error.OutOfMemory;
                 try appendJsonString(&out, alloc, st.context_id);
             }
-            try out.appendSlice(alloc, ",\"status\":{\"state\":");
+            out.appendSlice(",\"status\":{\"state\":") catch return error.OutOfMemory;
             try appendJsonString(&out, alloc, st.state.toString());
             if (msg := st.message) {
-                try out.appendSlice(alloc, ",\"message\":");
+                out.appendSlice(",\"message\":") catch return error.OutOfMemory;
                 try encodeMessageJson(&out, alloc, msg);
             }
-            try out.appendSlice(alloc, "},\"final\":");
-            try out.appendSlice(alloc, if (st.final) "true" else "false");
-            try out.appendSlice(alloc, "}\n\n");
+            out.appendSlice("},\"final\":") catch return error.OutOfMemory;
+            out.appendSlice(if (st.final) "true" else "false") catch return error.OutOfMemory;
+            out.appendSlice("}\n\n") catch return error.OutOfMemory;
         },
         .ArtifactUpdate => {
             const art_ev = event.artifact orelse return A2aError.InvalidParams;
-            try out.appendSlice(alloc, "event: task_artifact_update\ndata: {\"kind\":\"artifact-update\",\"taskId\":");
+            out.appendSlice("event: task_artifact_update\ndata: {\"kind\":\"artifact-update\",\"taskId\":") catch return error.OutOfMemory;
             try appendJsonString(&out, alloc, art_ev.task_id);
             if (art_ev.context_id.len > 0) {
-                try out.appendSlice(alloc, ",\"contextId\":");
+                out.appendSlice(",\"contextId\":") catch return error.OutOfMemory;
                 try appendJsonString(&out, alloc, art_ev.context_id);
             }
-            try out.appendSlice(alloc, ",\"artifact\":");
+            out.appendSlice(",\"artifact\":") catch return error.OutOfMemory;
             try encodeArtifactJson(&out, alloc, art_ev.artifact);
-            try out.appendSlice(alloc, "}\n\n");
+            out.appendSlice("}\n\n") catch return error.OutOfMemory;
         },
     }
 
-    return try out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn parseSseTaskEvent(alloc: std.mem.Allocator, raw_sse: []const u8): !ParsedSseTaskEvent {
@@ -799,7 +802,7 @@ pub fn parseSseTaskEvent(alloc: std.mem.Allocator, raw_sse: []const u8): !Parsed
         kind = .ArtifactUpdate;
     } else {
         const k_str = (try extractJsonStringField(alloc, data_json, "kind")) orelse return A2aError.InvalidSseEvent;
-        defer alloc.free(k_str);
+        defer { unsafe { alloc.free(k_str); } }
         if (std.mem.eql(u8, k_str, "status-update")) {
             kind = .StatusUpdate;
         } else if (std.mem.eql(u8, k_str, "artifact-update")) {
@@ -810,9 +813,9 @@ pub fn parseSseTaskEvent(alloc: std.mem.Allocator, raw_sse: []const u8): !Parsed
     }
 
     const task_id = (try extractJsonStringField(alloc, data_json, "taskId")) orelse return A2aError.InvalidSseEvent;
-    errdefer alloc.free(task_id);
-    const context_id = (try extractJsonStringField(alloc, data_json, "contextId")) orelse try alloc.dupe(u8, "");
-    errdefer alloc.free(context_id);
+    errdefer { unsafe { alloc.free(task_id); } }
+    const context_id = (try extractJsonStringField(alloc, data_json, "contextId")) orelse (unsafe { alloc.dupe(u8, "") } catch return error.OutOfMemory);
+    errdefer { unsafe { alloc.free(context_id); } }
 
     let res = ParsedSseTaskEvent{
         .kind = kind,
@@ -824,7 +827,7 @@ pub fn parseSseTaskEvent(alloc: std.mem.Allocator, raw_sse: []const u8): !Parsed
     if (kind == .StatusUpdate) {
         if (status_raw := extractJsonRawField(data_json, "status")) {
             if (st_str := try extractJsonStringField(alloc, status_raw, "state")) {
-                defer alloc.free(st_str);
+                defer { unsafe { alloc.free(st_str); } }
                 res.state = TaskState.fromString(st_str) orelse return A2aError.InvalidSseEvent;
             }
             if (msg_raw := extractJsonRawField(status_raw, "message")) {

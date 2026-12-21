@@ -3,6 +3,7 @@
 // reachability & transitive closure, iterative Tarjan SCC, Dijkstra, Bellman-Ford, and path reconstruction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphError } from "./graph.cp";
 import { WeightedEdge, DirectedGraph } from "./directedGraph.cp";
 
@@ -16,13 +17,15 @@ pub struct ReachabilityMatrix {
 
     /// Releases all matrix rows and the outer slice.
     pub fn deinit(*_) {
-        for (row of _.matrix) {
-            if (row.len > 0) {
-                _.alloc.free(row);
+        unsafe {
+            for (row of _.matrix) {
+                if (row.len > 0) {
+                    _.alloc.free(row);
+                }
             }
-        }
-        if (_.matrix.len > 0) {
-            _.alloc.free(_.matrix);
+            if (_.matrix.len > 0) {
+                _.alloc.free(_.matrix);
+            }
         }
         _.matrix = [];
         _.size = 0;
@@ -43,13 +46,15 @@ pub struct TarjanSccResult {
 
     /// Releases each component slice and the outer array.
     pub fn deinit(*_) {
-        for (comp of _.components) {
-            if (comp.len > 0) {
-                _.alloc.free(comp);
+        unsafe {
+            for (comp of _.components) {
+                if (comp.len > 0) {
+                    _.alloc.free(comp);
+                }
             }
-        }
-        if (_.components.len > 0) {
-            _.alloc.free(_.components);
+            if (_.components.len > 0) {
+                _.alloc.free(_.components);
+            }
         }
         _.components = [];
     }
@@ -70,11 +75,13 @@ pub struct PathResult {
 
     /// Releases distance and predecessor slices.
     pub fn deinit(*_) {
-        if (_.dist.len > 0) {
-            _.alloc.free(_.dist);
-        }
-        if (_.prev.len > 0) {
-            _.alloc.free(_.prev);
+        unsafe {
+            if (_.dist.len > 0) {
+                _.alloc.free(_.dist);
+            }
+            if (_.prev.len > 0) {
+                _.alloc.free(_.prev);
+            }
         }
         _.dist = [];
         _.prev = [];
@@ -109,8 +116,8 @@ fn minHeapLess(a: MinHeapItem, b: MinHeapItem): bool {
     return a.node < b.node;
 }
 
-fn minHeapPush(alloc: std.mem.Allocator, heap: *std.ArrayList(MinHeapItem), item: MinHeapItem): void ! GraphError {
-    heap.append(alloc, item) catch return GraphError.OutOfMemory;
+fn minHeapPush(heap: *ManagedVec<MinHeapItem>, item: MinHeapItem): void ! GraphError {
+    heap.push(item) catch return GraphError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -122,7 +129,7 @@ fn minHeapPush(alloc: std.mem.Allocator, heap: *std.ArrayList(MinHeapItem), item
     }
 }
 
-fn minHeapPop(heap: *std.ArrayList(MinHeapItem)): MinHeapItem {
+fn minHeapPop(heap: *ManagedVec<MinHeapItem>): MinHeapItem {
     const top = heap.items[0];
     const last = heap.pop().?;
     if (heap.items.len > 0) {
@@ -155,40 +162,41 @@ fn minHeapPop(heap: *std.ArrayList(MinHeapItem)): MinHeapItem {
 pub fn topologicalSort(alloc: std.mem.Allocator, graph: DirectedGraph): ([]usize) ! GraphError {
     const n = graph.vertexCount();
     if (n == 0) {
-        return alloc.alloc(usize, 0) catch return GraphError.OutOfMemory;
+        return unsafe { alloc.alloc(usize, 0) } catch return GraphError.OutOfMemory;
     }
 
-    let in_deg = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-    defer alloc.free(in_deg);
+    let in_deg = ManagedVec<usize>.init(alloc);
+    defer in_deg.deinit();
+    in_deg.reserve(n) catch return GraphError.OutOfMemory;
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        in_deg[i] = graph.inDegree(i)?;
+        in_deg.appendAssumeCapacity(graph.inDegree(i)?);
     }
 
-    let queue: std.ArrayList(usize) = .empty;
-    defer queue.deinit(alloc);
+    let queue = ManagedVec<usize>.init(alloc);
+    defer queue.deinit();
 
     let v_idx: usize = 0;
     while (v_idx < n) : (v_idx += 1) {
-        if (in_deg[v_idx] == 0) {
-            queue.append(alloc, v_idx) catch return GraphError.OutOfMemory;
+        if (in_deg.items[v_idx] == 0) {
+            queue.push(v_idx) catch return GraphError.OutOfMemory;
         }
     }
 
-    let order: std.ArrayList(usize) = .empty;
-    errdefer order.deinit(alloc);
+    let order = ManagedVec<usize>.init(alloc);
+    defer order.deinit();
 
     let head: usize = 0;
     while (head < queue.items.len) {
         const u = queue.items[head];
         head += 1;
-        order.append(alloc, u) catch return GraphError.OutOfMemory;
+        order.push(u) catch return GraphError.OutOfMemory;
 
         for (e of graph.neighborsUnchecked(u)) {
-            in_deg[e.to] -= 1;
-            if (in_deg[e.to] == 0) {
-                queue.append(alloc, e.to) catch return GraphError.OutOfMemory;
+            in_deg.items[e.to] -= 1;
+            if (in_deg.items[e.to] == 0) {
+                queue.push(e.to) catch return GraphError.OutOfMemory;
             }
         }
     }
@@ -197,7 +205,7 @@ pub fn topologicalSort(alloc: std.mem.Allocator, graph: DirectedGraph): ([]usize
         return GraphError.CycleDetected;
     }
 
-    return order.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+    return unsafe { alloc.dupe(usize, order.asSlice()) } catch return GraphError.OutOfMemory;
 }
 
 /// Detects a directed cycle using iterative 3-color DFS.
@@ -208,25 +216,26 @@ pub fn findCycle(alloc: std.mem.Allocator, graph: DirectedGraph): ([]usize)? ! G
     if (n == 0) return null;
 
     // 0 = unvisited, 1 = visiting (on path stack), 2 = finished
-    let state = alloc.alloc(u8, n) catch return GraphError.OutOfMemory;
-    defer alloc.free(state);
+    let state = ManagedVec<u8>.init(alloc);
+    defer state.deinit();
+    state.reserve(n) catch return GraphError.OutOfMemory;
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        state[i] = 0;
+        state.appendAssumeCapacity(0);
     }
 
-    let call_stack: std.ArrayList(DfsFrame) = .empty;
-    defer call_stack.deinit(alloc);
-    let path_stack: std.ArrayList(usize) = .empty;
-    defer path_stack.deinit(alloc);
+    let call_stack = ManagedVec<DfsFrame>.init(alloc);
+    defer call_stack.deinit();
+    let path_stack = ManagedVec<usize>.init(alloc);
+    defer path_stack.deinit();
 
     let root: usize = 0;
     while (root < n) : (root += 1) {
-        if (state[root] != 0) continue;
+        if (state.items[root] != 0) continue;
 
-        state[root] = 1;
-        path_stack.append(alloc, root) catch return GraphError.OutOfMemory;
-        call_stack.append(alloc, DfsFrame{ u: root, edge_idx: 0 }) catch return GraphError.OutOfMemory;
+        state.items[root] = 1;
+        path_stack.push(root) catch return GraphError.OutOfMemory;
+        call_stack.push(DfsFrame{ u: root, edge_idx: 0 }) catch return GraphError.OutOfMemory;
 
         while (call_stack.items.len > 0) {
             const top = call_stack.items.len - 1;
@@ -237,7 +246,7 @@ pub fn findCycle(alloc: std.mem.Allocator, graph: DirectedGraph): ([]usize)? ! G
             if (ei < edges.len) {
                 call_stack.items[top].edge_idx = ei + 1;
                 const v = edges[ei].to;
-                if (state[v] == 1) {
+                if (state.items[v] == 1) {
                     let start_pos = path_stack.items.len;
                     let k = path_stack.items.len;
                     while (k > 0) {
@@ -248,7 +257,7 @@ pub fn findCycle(alloc: std.mem.Allocator, graph: DirectedGraph): ([]usize)? ! G
                         }
                     }
                     const cycle_len = path_stack.items.len - start_pos + 1;
-                    let cycle = alloc.alloc(usize, cycle_len) catch return GraphError.OutOfMemory;
+                    let cycle = unsafe { alloc.alloc(usize, cycle_len) } catch return GraphError.OutOfMemory;
                     let c_idx: usize = 0;
                     let p_idx = start_pos;
                     while (p_idx < path_stack.items.len) : (p_idx += 1) {
@@ -257,15 +266,15 @@ pub fn findCycle(alloc: std.mem.Allocator, graph: DirectedGraph): ([]usize)? ! G
                     }
                     cycle[c_idx] = v;
                     return cycle;
-                } else if (state[v] == 0) {
-                    state[v] = 1;
-                    path_stack.append(alloc, v) catch return GraphError.OutOfMemory;
-                    call_stack.append(alloc, DfsFrame{ u: v, edge_idx: 0 }) catch return GraphError.OutOfMemory;
+                } else if (state.items[v] == 0) {
+                    state.items[v] = 1;
+                    path_stack.push(v) catch return GraphError.OutOfMemory;
+                    call_stack.push(DfsFrame{ u: v, edge_idx: 0 }) catch return GraphError.OutOfMemory;
                 }
             } else {
                 * = call_stack.pop();
                 * = path_stack.pop();
-                state[u] = 2;
+                state.items[u] = 2;
             }
         }
     }
@@ -281,32 +290,33 @@ pub fn reachableFrom(alloc: std.mem.Allocator, graph: DirectedGraph, start: usiz
         return GraphError.InvalidVertex;
     }
 
-    let visited = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
-    defer alloc.free(visited);
+    let visited = ManagedVec<bool>.init(alloc);
+    defer visited.deinit();
+    visited.reserve(n) catch return GraphError.OutOfMemory;
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        visited[i] = false;
+        visited.appendAssumeCapacity(false);
     }
 
-    let queue: std.ArrayList(usize) = .empty;
-    errdefer queue.deinit(alloc);
+    let queue = ManagedVec<usize>.init(alloc);
+    defer queue.deinit();
 
-    visited[start] = true;
-    queue.append(alloc, start) catch return GraphError.OutOfMemory;
+    visited.items[start] = true;
+    queue.push(start) catch return GraphError.OutOfMemory;
 
     let head: usize = 0;
     while (head < queue.items.len) {
         const u = queue.items[head];
         head += 1;
         for (e of graph.neighborsUnchecked(u)) {
-            if (!visited[e.to]) {
-                visited[e.to] = true;
-                queue.append(alloc, e.to) catch return GraphError.OutOfMemory;
+            if (!visited.items[e.to]) {
+                visited.items[e.to] = true;
+                queue.push(e.to) catch return GraphError.OutOfMemory;
             }
         }
     }
 
-    return queue.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+    return unsafe { alloc.dupe(usize, queue.asSlice()) } catch return GraphError.OutOfMemory;
 }
 
 /// Computes the all-pairs reachability matrix (transitive closure) of `graph`.
@@ -316,22 +326,24 @@ pub fn transitiveClosure(alloc: std.mem.Allocator, graph: DirectedGraph): Reacha
         return ReachabilityMatrix{ alloc: alloc, size: 0, matrix: [] };
     }
 
-    let matrix = alloc.alloc([]bool, n) catch return GraphError.OutOfMemory;
+    let matrix = unsafe { alloc.alloc([]bool, n) } catch return GraphError.OutOfMemory;
     let filled: usize = 0;
     errdefer {
-        let fi: usize = 0;
-        while (fi < filled) : (fi += 1) {
-            alloc.free(matrix[fi]);
+        unsafe {
+            let fi: usize = 0;
+            while (fi < filled) : (fi += 1) {
+                alloc.free(matrix[fi]);
+            }
+            alloc.free(matrix);
         }
-        alloc.free(matrix);
     }
 
-    let queue: std.ArrayList(usize) = .empty;
-    defer queue.deinit(alloc);
+    let queue = ManagedVec<usize>.init(alloc);
+    defer queue.deinit();
 
     let src: usize = 0;
     while (src < n) : (src += 1) {
-        let row = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
+        let row = unsafe { alloc.alloc(bool, n) } catch return GraphError.OutOfMemory;
         let col: usize = 0;
         while (col < n) : (col += 1) {
             row[col] = false;
@@ -341,7 +353,7 @@ pub fn transitiveClosure(alloc: std.mem.Allocator, graph: DirectedGraph): Reacha
 
         queue.clearRetainingCapacity();
         row[src] = true;
-        queue.append(alloc, src) catch return GraphError.OutOfMemory;
+        queue.push(src) catch return GraphError.OutOfMemory;
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -350,7 +362,7 @@ pub fn transitiveClosure(alloc: std.mem.Allocator, graph: DirectedGraph): Reacha
             for (e of graph.neighborsUnchecked(u)) {
                 if (!row[e.to]) {
                     row[e.to] = true;
-                    queue.append(alloc, e.to) catch return GraphError.OutOfMemory;
+                    queue.push(e.to) catch return GraphError.OutOfMemory;
                 }
             }
         }
@@ -371,44 +383,49 @@ pub fn tarjanScc(alloc: std.mem.Allocator, graph: DirectedGraph): TarjanSccResul
         return TarjanSccResult{ alloc: alloc, components: [] };
     }
 
-    let indices = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-    defer alloc.free(indices);
-    let lowlink = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-    defer alloc.free(lowlink);
-    let on_stack = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
-    defer alloc.free(on_stack);
+    let indices = ManagedVec<usize>.init(alloc);
+    defer indices.deinit();
+    indices.reserve(n) catch return GraphError.OutOfMemory;
+    let lowlink = ManagedVec<usize>.init(alloc);
+    defer lowlink.deinit();
+    lowlink.reserve(n) catch return GraphError.OutOfMemory;
+    let on_stack = ManagedVec<bool>.init(alloc);
+    defer on_stack.deinit();
+    on_stack.reserve(n) catch return GraphError.OutOfMemory;
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        indices[i] = NO_PREV;
-        lowlink[i] = 0;
-        on_stack[i] = false;
+        indices.appendAssumeCapacity(NO_PREV);
+        lowlink.appendAssumeCapacity(0);
+        on_stack.appendAssumeCapacity(false);
     }
 
-    let tarjan_stack: std.ArrayList(usize) = .empty;
-    defer tarjan_stack.deinit(alloc);
-    let call_stack: std.ArrayList(DfsFrame) = .empty;
-    defer call_stack.deinit(alloc);
+    let tarjan_stack = ManagedVec<usize>.init(alloc);
+    defer tarjan_stack.deinit();
+    let call_stack = ManagedVec<DfsFrame>.init(alloc);
+    defer call_stack.deinit();
 
-    let comps: std.ArrayList([]usize) = .empty;
+    let comps = ManagedVec<[]usize>.init(alloc);
     errdefer {
-        for (c of comps.items) {
-            if (c.len > 0) alloc.free(c);
+        unsafe {
+            for (c of comps.items) {
+                if (c.len > 0) alloc.free(c);
+            }
         }
-        comps.deinit(alloc);
+        comps.deinit();
     }
 
     let index_counter: usize = 0;
     let root: usize = 0;
     while (root < n) : (root += 1) {
-        if (indices[root] != NO_PREV) continue;
+        if (indices.items[root] != NO_PREV) continue;
 
-        indices[root] = index_counter;
-        lowlink[root] = index_counter;
+        indices.items[root] = index_counter;
+        lowlink.items[root] = index_counter;
         index_counter += 1;
-        on_stack[root] = true;
-        tarjan_stack.append(alloc, root) catch return GraphError.OutOfMemory;
-        call_stack.append(alloc, DfsFrame{ u: root, edge_idx: 0 }) catch return GraphError.OutOfMemory;
+        on_stack.items[root] = true;
+        tarjan_stack.push(root) catch return GraphError.OutOfMemory;
+        call_stack.push(DfsFrame{ u: root, edge_idx: 0 }) catch return GraphError.OutOfMemory;
 
         while (call_stack.items.len > 0) {
             const top = call_stack.items.len - 1;
@@ -419,41 +436,43 @@ pub fn tarjanScc(alloc: std.mem.Allocator, graph: DirectedGraph): TarjanSccResul
             if (ei < edges.len) {
                 call_stack.items[top].edge_idx = ei + 1;
                 const v = edges[ei].to;
-                if (indices[v] == NO_PREV) {
-                    indices[v] = index_counter;
-                    lowlink[v] = index_counter;
+                if (indices.items[v] == NO_PREV) {
+                    indices.items[v] = index_counter;
+                    lowlink.items[v] = index_counter;
                     index_counter += 1;
-                    on_stack[v] = true;
-                    tarjan_stack.append(alloc, v) catch return GraphError.OutOfMemory;
-                    call_stack.append(alloc, DfsFrame{ u: v, edge_idx: 0 }) catch return GraphError.OutOfMemory;
-                } else if (on_stack[v]) {
-                    if (indices[v] < lowlink[u]) {
-                        lowlink[u] = indices[v];
+                    on_stack.items[v] = true;
+                    tarjan_stack.push(v) catch return GraphError.OutOfMemory;
+                    call_stack.push(DfsFrame{ u: v, edge_idx: 0 }) catch return GraphError.OutOfMemory;
+                } else if (on_stack.items[v]) {
+                    if (indices.items[v] < lowlink.items[u]) {
+                        lowlink.items[u] = indices.items[v];
                     }
                 }
             } else {
                 * = call_stack.pop();
                 if (call_stack.items.len > 0) {
                     const p = call_stack.items[call_stack.items.len - 1].u;
-                    if (lowlink[u] < lowlink[p]) {
-                        lowlink[p] = lowlink[u];
+                    if (lowlink.items[u] < lowlink.items[p]) {
+                        lowlink.items[p] = lowlink.items[u];
                     }
                 }
 
-                if (lowlink[u] == indices[u]) {
-                    let comp: std.ArrayList(usize) = .empty;
-                    errdefer comp.deinit(alloc);
+                if (lowlink.items[u] == indices.items[u]) {
+                    let comp = ManagedVec<usize>.init(alloc);
+                    defer comp.deinit();
 
                     while (true) {
                         const w = tarjan_stack.pop().?;
-                        on_stack[w] = false;
-                        comp.append(alloc, w) catch return GraphError.OutOfMemory;
+                        on_stack.items[w] = false;
+                        comp.push(w) catch return GraphError.OutOfMemory;
                         if (w == u) break;
                     }
 
-                    const owned_comp = comp.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
-                    comps.append(alloc, owned_comp) catch {
-                        alloc.free(owned_comp);
+                    const owned_comp = unsafe { alloc.dupe(usize, comp.asSlice()) } catch return GraphError.OutOfMemory;
+                    comps.push(owned_comp) catch {
+                        unsafe {
+                            alloc.free(owned_comp);
+                        }
                         return GraphError.OutOfMemory;
                     };
                 }
@@ -461,7 +480,9 @@ pub fn tarjanScc(alloc: std.mem.Allocator, graph: DirectedGraph): TarjanSccResul
         }
     }
 
-    const owned_comps = comps.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+    const owned_comps = unsafe { alloc.dupe([]usize, comps.asSlice()) } catch return GraphError.OutOfMemory;
+    comps.clear();
+    comps.deinit();
     return TarjanSccResult{
         alloc: alloc,
         components: owned_comps,
@@ -486,10 +507,14 @@ pub fn dijkstra(alloc: std.mem.Allocator, graph: DirectedGraph, source: usize): 
     }
 
     const pos_inf = std.math.inf(f64);
-    let dist = alloc.alloc(f64, n) catch return GraphError.OutOfMemory;
-    errdefer alloc.free(dist);
-    let prev = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-    errdefer alloc.free(prev);
+    let dist = unsafe { alloc.alloc(f64, n) } catch return GraphError.OutOfMemory;
+    errdefer unsafe {
+        alloc.free(dist);
+    }
+    let prev = unsafe { alloc.alloc(usize, n) } catch return GraphError.OutOfMemory;
+    errdefer unsafe {
+        alloc.free(prev);
+    }
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
@@ -498,9 +523,9 @@ pub fn dijkstra(alloc: std.mem.Allocator, graph: DirectedGraph, source: usize): 
     }
     dist[source] = 0.0;
 
-    let pq: std.ArrayList(MinHeapItem) = .empty;
-    defer pq.deinit(alloc);
-    minHeapPush(alloc, &pq, MinHeapItem{ dist: 0.0, node: source })?;
+    let pq = ManagedVec<MinHeapItem>.init(alloc);
+    defer pq.deinit();
+    minHeapPush(&pq, MinHeapItem{ dist: 0.0, node: source })?;
 
     while (pq.items.len > 0) {
         const top = minHeapPop(&pq);
@@ -511,7 +536,7 @@ pub fn dijkstra(alloc: std.mem.Allocator, graph: DirectedGraph, source: usize): 
             if (nd < dist[e.to]) {
                 dist[e.to] = nd;
                 prev[e.to] = top.node;
-                minHeapPush(alloc, &pq, MinHeapItem{ dist: nd, node: e.to })?;
+                minHeapPush(&pq, MinHeapItem{ dist: nd, node: e.to })?;
             }
         }
     }
@@ -534,10 +559,14 @@ pub fn bellmanFord(alloc: std.mem.Allocator, graph: DirectedGraph, source: usize
     }
 
     const pos_inf = std.math.inf(f64);
-    let dist = alloc.alloc(f64, n) catch return GraphError.OutOfMemory;
-    errdefer alloc.free(dist);
-    let prev = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-    errdefer alloc.free(prev);
+    let dist = unsafe { alloc.alloc(f64, n) } catch return GraphError.OutOfMemory;
+    errdefer unsafe {
+        alloc.free(dist);
+    }
+    let prev = unsafe { alloc.alloc(usize, n) } catch return GraphError.OutOfMemory;
+    errdefer unsafe {
+        alloc.free(prev);
+    }
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
@@ -601,7 +630,7 @@ pub fn reconstructPath(
         return GraphError.InvalidVertex;
     }
     if (source == target) {
-        let single = alloc.alloc(usize, 1) catch return GraphError.OutOfMemory;
+        let single = unsafe { alloc.alloc(usize, 1) } catch return GraphError.OutOfMemory;
         single[0] = source;
         return single;
     }
@@ -609,13 +638,13 @@ pub fn reconstructPath(
         return GraphError.Disconnected;
     }
 
-    let rev: std.ArrayList(usize) = .empty;
-    defer rev.deinit(alloc);
+    let rev = ManagedVec<usize>.init(alloc);
+    defer rev.deinit();
 
     let cur = target;
     let steps: usize = 0;
     while (true) {
-        rev.append(alloc, cur) catch return GraphError.OutOfMemory;
+        rev.push(cur) catch return GraphError.OutOfMemory;
         if (cur == source) break;
         cur = prev[cur];
         if (cur == NO_PREV || steps >= n) {
@@ -625,7 +654,7 @@ pub fn reconstructPath(
     }
 
     const len = rev.items.len;
-    let path = alloc.alloc(usize, len) catch return GraphError.OutOfMemory;
+    let path = unsafe { alloc.alloc(usize, len) } catch return GraphError.OutOfMemory;
     let k: usize = 0;
     while (k < len) : (k += 1) {
         path[k] = rev.items[len - 1 - k];

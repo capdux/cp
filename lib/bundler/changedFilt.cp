@@ -4,6 +4,10 @@
 // Absorbed from Bun: src/cli/test/ChangedFilesFilter.cp
 // ============================================================================
 
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
+
+type U32Vec = ManagedVec<u32>;
+
 /// 反向依赖图与变更影响分析错误集
 pub err ChangedFilterError {
     OutOfMemory,
@@ -26,14 +30,18 @@ pub struct AffectedEntryResult {
 
     ~init() {
         if (_.indices.len > 0) {
-            _.allocator.free(_.indices);
+            unsafe {
+                _.allocator.free(_.indices);
+            }
             _.indices = _.indices[0..0];
         }
     }
 
     fn deinit(*_) {
         if (_.indices.len > 0) {
-            _.allocator.free(_.indices);
+            unsafe {
+                _.allocator.free(_.indices);
+            }
             _.indices = _.indices[0..0];
         }
     }
@@ -46,13 +54,16 @@ pub struct AffectedEntryResult {
 /// - `test --changed`：从变更文件集合沿反向导入边 BFS 追踪所有受影响的测试入口点。
 pub struct ReverseImportGraph {
     allocator: std.mem.Allocator,
-    paths: std.ArrayListUnmanaged([]u8) = .empty,
-    path_to_idx: std.StringHashMapUnmanaged(u32) = .{},
-    importers: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
+    paths: ManagedVec<[]u8>,
+    path_to_idx: ManagedStringMap<u32>,
+    importers: ManagedVec<U32Vec>,
 
     static fn init(allocator: std.mem.Allocator): ReverseImportGraph {
         return ReverseImportGraph{
             allocator: allocator,
+            paths: ManagedVec<[]u8>.init(allocator),
+            path_to_idx: ManagedStringMap<u32>.init(allocator),
+            importers: ManagedVec<U32Vec>.init(allocator),
         };
     }
 
@@ -67,22 +78,21 @@ pub struct ReverseImportGraph {
     fn freeAll(*_) {
         let i: usize = 0;
         while (i < _.importers.items.len) {
-            _.importers.items[i].deinit(_.allocator);
+            _.importers.items[i].deinit();
             i += 1;
         }
-        _.importers.deinit(_.allocator);
-        _.importers = .empty;
+        _.importers.deinit();
 
         let j: usize = 0;
         while (j < _.paths.items.len) {
-            _.allocator.free(_.paths.items[j]);
+            unsafe {
+                _.allocator.free(_.paths.items[j]);
+            }
             j += 1;
         }
-        _.paths.deinit(_.allocator);
-        _.paths = .empty;
+        _.paths.deinit();
 
-        _.path_to_idx.deinit(_.allocator);
-        _.path_to_idx = .{};
+        _.path_to_idx.deinit();
     }
 
     /// 注册模块路径并返回唯一模块索引（已注册路径幂等返回原索引）
@@ -91,19 +101,21 @@ pub struct ReverseImportGraph {
             return existing;
         }
         const idx: u32 = @intCast(_.paths.items.len);
-        const owned = _.allocator.dupe(u8, path) catch {
+        const owned = unsafe { _.allocator.dupe(u8, path) } catch {
             return err.OutOfMemory;
         };
-        errdefer _.allocator.free(owned);
+        errdefer {
+            unsafe { _.allocator.free(owned); }
+        }
 
-        _.paths.append(_.allocator, owned) catch {
+        _.paths.push(owned) catch {
             return err.OutOfMemory;
         };
-        _.importers.append(_.allocator, .empty) catch {
+        _.importers.push(ManagedVec<u32>.init(_.allocator)) catch {
             * = _.paths.pop();
             return err.OutOfMemory;
         };
-        _.path_to_idx.put(_.allocator, owned, idx) catch {
+        _.path_to_idx.put(owned, idx) catch {
             * = _.importers.pop();
             * = _.paths.pop();
             return err.OutOfMemory;
@@ -128,7 +140,7 @@ pub struct ReverseImportGraph {
             }
             i += 1;
         }
-        rev_list.append(_.allocator, importer_idx) catch {
+        rev_list.push(importer_idx) catch {
             return err.OutOfMemory;
         };
     }
@@ -169,37 +181,39 @@ pub struct ReverseImportGraph {
         changed_paths: []const []const u8,
     ): []u32! {
         const n = _.paths.items.len;
-        let result: std.ArrayListUnmanaged(u32) = .empty;
-        errdefer result.deinit(out_alloc);
-
         if (n == 0 || changed_paths.len == 0) {
-            return result.toOwnedSlice(out_alloc) catch {
+            return unsafe { out_alloc.alloc(u32, 0) } catch {
                 return err.OutOfMemory;
             };
         }
 
-        let visited = out_alloc.alloc(bool, n) catch {
+        let result = ManagedVec<u32>.init(out_alloc);
+        defer result.deinit();
+
+        let visited = ManagedVec<bool>.init(out_alloc);
+        defer visited.deinit();
+        visited.ensureUnusedCapacity(n) catch {
             return err.OutOfMemory;
         };
-        defer out_alloc.free(visited);
         let z: usize = 0;
         while (z < n) {
-            visited[z] = false;
+            visited.appendAssumeCapacity(false);
             z += 1;
         }
+        let vis_slice = visited.asMutSlice();
 
-        let queue: std.ArrayListUnmanaged(u32) = .empty;
-        defer queue.deinit(out_alloc);
+        let queue = ManagedVec<u32>.init(out_alloc);
+        defer queue.deinit();
 
         let ci: usize = 0;
         while (ci < changed_paths.len) {
             if (idx := _.path_to_idx.get(changed_paths[ci])) {
-                if (!visited[idx]) {
-                    visited[idx] = true;
-                    queue.append(out_alloc, idx) catch {
+                if (!vis_slice[idx]) {
+                    vis_slice[idx] = true;
+                    queue.push(idx) catch {
                         return err.OutOfMemory;
                     };
-                    result.append(out_alloc, idx) catch {
+                    result.push(idx) catch {
                         return err.OutOfMemory;
                     };
                 }
@@ -216,19 +230,19 @@ pub struct ReverseImportGraph {
             while (k < rev.len) {
                 const imp = rev[k];
                 k += 1;
-                if (!visited[imp]) {
-                    visited[imp] = true;
-                    queue.append(out_alloc, imp) catch {
+                if (!vis_slice[imp]) {
+                    vis_slice[imp] = true;
+                    queue.push(imp) catch {
                         return err.OutOfMemory;
                     };
-                    result.append(out_alloc, imp) catch {
+                    result.push(imp) catch {
                         return err.OutOfMemory;
                     };
                 }
             }
         }
 
-        return result.toOwnedSlice(out_alloc) catch {
+        return unsafe { out_alloc.dupe(u32, result.asSlice()) } catch {
             return err.OutOfMemory;
         };
     }
@@ -240,35 +254,37 @@ pub struct ReverseImportGraph {
         changed_paths: []const []const u8,
     ): AffectedEntryResult! {
         const n = _.paths.items.len;
-        let visited = out_alloc.alloc(bool, n) catch {
+        let visited = ManagedVec<bool>.init(out_alloc);
+        defer visited.deinit();
+        visited.ensureUnusedCapacity(n) catch {
             return err.OutOfMemory;
         };
-        defer out_alloc.free(visited);
         let z: usize = 0;
         while (z < n) {
-            visited[z] = false;
+            visited.appendAssumeCapacity(false);
             z += 1;
         }
+        let vis_slice = visited.asMutSlice();
 
-        let changed_set: std.StringHashMapUnmanaged(u8) = .{};
-        defer changed_set.deinit(out_alloc);
+        let changed_set = ManagedStringMap<u8>.init(out_alloc);
+        defer changed_set.deinit();
 
-        let queue: std.ArrayListUnmanaged(u32) = .empty;
-        defer queue.deinit(out_alloc);
+        let queue = ManagedVec<u32>.init(out_alloc);
+        defer queue.deinit();
 
         let affected_modules: usize = 0;
         let ci: usize = 0;
         while (ci < changed_paths.len) {
             const p = changed_paths[ci];
             ci += 1;
-            changed_set.put(out_alloc, p, 1) catch {
+            changed_set.put(p, 1) catch {
                 return err.OutOfMemory;
             };
             if (idx := _.path_to_idx.get(p)) {
-                if (!visited[idx]) {
-                    visited[idx] = true;
+                if (!vis_slice[idx]) {
+                    vis_slice[idx] = true;
                     affected_modules += 1;
-                    queue.append(out_alloc, idx) catch {
+                    queue.push(idx) catch {
                         return err.OutOfMemory;
                     };
                 }
@@ -284,18 +300,18 @@ pub struct ReverseImportGraph {
             while (k < rev.len) {
                 const imp = rev[k];
                 k += 1;
-                if (!visited[imp]) {
-                    visited[imp] = true;
+                if (!vis_slice[imp]) {
+                    vis_slice[imp] = true;
                     affected_modules += 1;
-                    queue.append(out_alloc, imp) catch {
+                    queue.push(imp) catch {
                         return err.OutOfMemory;
                     };
                 }
             }
         }
 
-        let kept: std.ArrayListUnmanaged(u32) = .empty;
-        errdefer kept.deinit(out_alloc);
+        let kept = ManagedVec<u32>.init(out_alloc);
+        defer kept.deinit();
 
         let ei: usize = 0;
         while (ei < entries.len) {
@@ -303,18 +319,18 @@ pub struct ReverseImportGraph {
             let keep = changed_set.contains(ep);
             if (!keep) {
                 if (idx := _.path_to_idx.get(ep)) {
-                    keep = visited[idx];
+                    keep = vis_slice[idx];
                 }
             }
             if (keep) {
-                kept.append(out_alloc, @intCast(ei)) catch {
+                kept.push(@intCast(ei)) catch {
                     return err.OutOfMemory;
                 };
             }
             ei += 1;
         }
 
-        const owned_indices = kept.toOwnedSlice(out_alloc) catch {
+        const owned_indices = unsafe { out_alloc.dupe(u32, kept.asSlice()) } catch {
             return err.OutOfMemory;
         };
         return AffectedEntryResult{
@@ -336,15 +352,18 @@ pub fn parseChangedPathLines(
     git_root: []const u8,
     stdout_text: []const u8,
 ): [][]u8! {
-    let out: std.ArrayListUnmanaged([]u8) = .empty;
+    let out = ManagedVec<[]u8>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            allocator.free(out.items[k]);
+            unsafe {
+                allocator.free(out.items[k]);
+            }
             k += 1;
         }
-        out.deinit(allocator);
+        out.deinit();
     }
+    defer out.deinit();
 
     const root_trimmed = std.mem.trimEnd(u8, git_root, "/\\");
     let it = std.mem.tokenizeAny(u8, stdout_text, "\r\n");
@@ -357,27 +376,38 @@ pub fn parseChangedPathLines(
         if (rel_clean.len == 0) {
             continue;
         }
-        let joined: []u8 = undefined;
+        let buf = OwnedBytes.init(allocator);
+        defer buf.deinit();
         if (root_trimmed.len == 0) {
-            joined = allocator.dupe(u8, rel_clean) catch {
+            buf.appendSlice(rel_clean) catch {
                 return err.OutOfMemory;
             };
         } else {
-            const total = root_trimmed.len + 1 + rel_clean.len;
-            joined = allocator.alloc(u8, total) catch {
+            buf.ensureUnusedCapacity(root_trimmed.len + 1 + rel_clean.len) catch {
                 return err.OutOfMemory;
             };
-            @memcpy(joined[0..root_trimmed.len], root_trimmed);
-            joined[root_trimmed.len] = '/';
-            @memcpy(joined[root_trimmed.len + 1 .. total], rel_clean);
+            buf.appendSlice(root_trimmed) catch {
+                return err.OutOfMemory;
+            };
+            buf.appendByte('/') catch {
+                return err.OutOfMemory;
+            };
+            buf.appendSlice(rel_clean) catch {
+                return err.OutOfMemory;
+            };
         }
-        out.append(allocator, joined) catch {
-            allocator.free(joined);
+        const joined = buf.toOwnedSlice() catch {
+            return err.OutOfMemory;
+        };
+        out.push(joined) catch {
+            unsafe {
+                allocator.free(joined);
+            }
             return err.OutOfMemory;
         };
     }
 
-    return out.toOwnedSlice(allocator) catch {
+    return unsafe { allocator.dupe([]u8, out.asSlice()) } catch {
         return err.OutOfMemory;
     };
 }
@@ -386,8 +416,12 @@ pub fn parseChangedPathLines(
 pub fn freeChangedPathList(allocator: std.mem.Allocator, paths: [][]u8) {
     let i: usize = 0;
     while (i < paths.len) {
-        allocator.free(paths[i]);
+        unsafe {
+            allocator.free(paths[i]);
+        }
         i += 1;
     }
-    allocator.free(paths);
+    unsafe {
+        allocator.free(paths);
+    }
 }

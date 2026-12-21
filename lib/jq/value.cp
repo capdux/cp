@@ -1,5 +1,6 @@
 // Source: cp/lib/jq/value.cp (Independent RFC 8259 JSON Value & Codec for cap:jq)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_JSON_DEPTH: usize = 64;
 
@@ -57,7 +58,7 @@ pub struct JqValue {
     }
 
     pub static fn stringVal(alloc: std.mem.Allocator, s: []const u8): JqError!JqValue {
-        const dup = alloc.dupe(u8, s) catch return JqError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, s) } catch return JqError.OutOfMemory;
         return .{ .tag = .String, .str_val = dup };
     }
 
@@ -213,7 +214,7 @@ pub struct JqValue {
             .Float => JqValue.floatVal(_.float_val),
             .String => JqValue.stringVal(alloc, _.str_val) catch return JqError.OutOfMemory,
             .Array => blk: {
-                let arr = alloc.alloc(JqValue, _.arr_val.len) catch return JqError.OutOfMemory;
+                let arr = unsafe { alloc.alloc(JqValue, _.arr_val.len) } catch return JqError.OutOfMemory;
                 var filled: usize = 0;
                 errdefer {
                     var j: usize = 0;
@@ -221,7 +222,9 @@ pub struct JqValue {
                         arr[j].deinit(alloc);
                         j += 1;
                     }
-                    alloc.free(arr);
+                    unsafe {
+                        alloc.free(arr);
+                    }
                 }
                 while (filled < _.arr_val.len) {
                     arr[filled] = try _.arr_val[filled].clone(alloc);
@@ -230,20 +233,28 @@ pub struct JqValue {
                 break :blk JqValue.arrayVal(arr);
             },
             .Object => blk: {
-                let entries = alloc.alloc(JqObjEntry, _.obj_val.len) catch return JqError.OutOfMemory;
+                let entries = unsafe { alloc.alloc(JqObjEntry, _.obj_val.len) } catch return JqError.OutOfMemory;
                 var filled: usize = 0;
                 errdefer {
                     var j: usize = 0;
                     while (j < filled) {
-                        alloc.free(entries[j].key);
+                        unsafe {
+                            alloc.free(entries[j].key);
+                        }
                         entries[j].value.deinit(alloc);
                         j += 1;
                     }
-                    alloc.free(entries);
+                    unsafe {
+                        alloc.free(entries);
+                    }
                 }
                 while (filled < _.obj_val.len) {
-                    const kdup = alloc.dupe(u8, _.obj_val[filled].key) catch return JqError.OutOfMemory;
-                    errdefer alloc.free(kdup);
+                    const kdup = unsafe { alloc.dupe(u8, _.obj_val[filled].key) } catch return JqError.OutOfMemory;
+                    errdefer {
+                        unsafe {
+                            alloc.free(kdup);
+                        }
+                    }
                     const vdup = try _.obj_val[filled].value.clone(alloc);
                     entries[filled] = .{ .key = kdup, .value = vdup };
                     filled += 1;
@@ -256,7 +267,11 @@ pub struct JqValue {
     pub fn freeContents(alloc: std.mem.Allocator) {
         switch (_.tag) {
             .String => {
-                if (_.str_val.len > 0) alloc.free(_.str_val);
+                if (_.str_val.len > 0) {
+                    unsafe {
+                        alloc.free(_.str_val);
+                    }
+                }
             },
             .Array => {
                 let i: usize = 0;
@@ -264,16 +279,26 @@ pub struct JqValue {
                     _.arr_val[i].freeContents(alloc);
                     i += 1;
                 }
-                if (_.arr_val.len > 0) alloc.free(_.arr_val);
+                if (_.arr_val.len > 0) {
+                    unsafe {
+                        alloc.free(_.arr_val);
+                    }
+                }
             },
             .Object => {
                 let i: usize = 0;
                 while (i < _.obj_val.len) {
-                    alloc.free(_.obj_val[i].key);
+                    unsafe {
+                        alloc.free(_.obj_val[i].key);
+                    }
                     _.obj_val[i].value.freeContents(alloc);
                     i += 1;
                 }
-                if (_.obj_val.len > 0) alloc.free(_.obj_val);
+                if (_.obj_val.len > 0) {
+                    unsafe {
+                        alloc.free(_.obj_val);
+                    }
+                }
             },
             else => {},
         }
@@ -291,7 +316,11 @@ pub fn freeValues(alloc: std.mem.Allocator, values: []JqValue) {
         values[i].deinit(alloc);
         i += 1;
     }
-    if (values.len > 0) alloc.free(values);
+    if (values.len > 0) {
+        unsafe {
+            alloc.free(values);
+        }
+    }
 }
 
 struct JsonParser {
@@ -376,14 +405,14 @@ struct JsonParser {
     fn parseStringRaw(*_): JqError![]const u8 {
         if (_.pos >= _.src.len or _.src[_.pos] != '"') return JqError.InvalidJson;
         _.pos += 1;
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        defer buf.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return buf.toOwnedSlice(_.alloc) catch return JqError.OutOfMemory;
+                return buf.toOwnedSlice() catch return JqError.OutOfMemory;
             }
             if (c < 0x20) return JqError.InvalidJson;
             if (c == '\\') {
@@ -392,14 +421,14 @@ struct JsonParser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => buf.append(_.alloc, '"') catch return JqError.OutOfMemory,
-                    '\\' => buf.append(_.alloc, '\\') catch return JqError.OutOfMemory,
-                    '/' => buf.append(_.alloc, '/') catch return JqError.OutOfMemory,
-                    'b' => buf.append(_.alloc, 0x08) catch return JqError.OutOfMemory,
-                    'f' => buf.append(_.alloc, 0x0c) catch return JqError.OutOfMemory,
-                    'n' => buf.append(_.alloc, '\n') catch return JqError.OutOfMemory,
-                    'r' => buf.append(_.alloc, '\r') catch return JqError.OutOfMemory,
-                    't' => buf.append(_.alloc, '\t') catch return JqError.OutOfMemory,
+                    '"' => buf.appendByte('"') catch return JqError.OutOfMemory,
+                    '\\' => buf.appendByte('\\') catch return JqError.OutOfMemory,
+                    '/' => buf.appendByte('/') catch return JqError.OutOfMemory,
+                    'b' => buf.appendByte(0x08) catch return JqError.OutOfMemory,
+                    'f' => buf.appendByte(0x0c) catch return JqError.OutOfMemory,
+                    'n' => buf.appendByte('\n') catch return JqError.OutOfMemory,
+                    'r' => buf.appendByte('\r') catch return JqError.OutOfMemory,
+                    't' => buf.appendByte('\t') catch return JqError.OutOfMemory,
                     'u' => {
                         const code1 = try _.parseHex4();
                         let cp: u21 = @as(u21, code1);
@@ -418,12 +447,12 @@ struct JsonParser {
                         }
                         let ubuf: [4]u8 = undefined;
                         const ulen = std.unicode.utf8Encode(cp, &ubuf) catch return JqError.InvalidJson;
-                        buf.appendSlice(_.alloc, ubuf[0..ulen]) catch return JqError.OutOfMemory;
+                        buf.appendSlice(ubuf[0..ulen]) catch return JqError.OutOfMemory;
                     },
                     else => return JqError.InvalidJson,
                 }
             } else {
-                buf.append(_.alloc, c) catch return JqError.OutOfMemory;
+                buf.appendByte(c) catch return JqError.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -483,21 +512,22 @@ struct JsonParser {
         defer _.depth -= 1;
 
         _.pos += 1; // '['
-        let items = std.ArrayList(JqValue).empty;
+        let items = ManagedVec<JqValue>.init(_.alloc);
+        defer items.deinit();
         errdefer {
             for (*it of items.items) it.deinit(_.alloc);
-            items.deinit(_.alloc);
         }
 
         _.skipWs();
         if (_.pos < _.src.len and _.src[_.pos] == ']') {
             _.pos += 1;
-            return JqValue.arrayVal(items.toOwnedSlice(_.alloc) catch return JqError.OutOfMemory);
+            const out_empty = unsafe { _.alloc.alloc(JqValue, 0) } catch return JqError.OutOfMemory;
+            return JqValue.arrayVal(out_empty);
         }
 
         while (true) {
             const val = try _.parseValue();
-            items.append(_.alloc, val) catch {
+            items.push(val) catch {
                 val.freeContents(_.alloc);
                 return JqError.OutOfMemory;
             };
@@ -513,7 +543,9 @@ struct JsonParser {
             }
             return JqError.InvalidJson;
         }
-        return JqValue.arrayVal(items.toOwnedSlice(_.alloc) catch return JqError.OutOfMemory);
+        const out_arr = unsafe { _.alloc.alloc(JqValue, items.len) } catch return JqError.OutOfMemory;
+        if (items.len > 0) @memcpy(out_arr, items.asSlice());
+        return JqValue.arrayVal(out_arr);
     }
 
     fn parseObject(*_): JqError!JqValue {
@@ -522,33 +554,40 @@ struct JsonParser {
         defer _.depth -= 1;
 
         _.pos += 1; // '{'
-        let entries = std.ArrayList(JqObjEntry).empty;
+        let entries = ManagedVec<JqObjEntry>.init(_.alloc);
+        defer entries.deinit();
         errdefer {
             for (*en of entries.items) {
-                _.alloc.free(en.key);
+                unsafe {
+                    _.alloc.free(en.key);
+                }
                 en.value.deinit(_.alloc);
             }
-            entries.deinit(_.alloc);
         }
 
         _.skipWs();
         if (_.pos < _.src.len and _.src[_.pos] == '}') {
             _.pos += 1;
-            return JqValue.objectVal(entries.toOwnedSlice(_.alloc) catch return JqError.OutOfMemory);
+            const out_empty = unsafe { _.alloc.alloc(JqObjEntry, 0) } catch return JqError.OutOfMemory;
+            return JqValue.objectVal(out_empty);
         }
 
         while (true) {
             _.skipWs();
             if (_.pos >= _.src.len or _.src[_.pos] != '"') return JqError.InvalidJson;
             const key = try _.parseStringRaw();
-            errdefer _.alloc.free(key);
+            errdefer {
+                unsafe {
+                    _.alloc.free(key);
+                }
+            }
 
             _.skipWs();
             if (_.pos >= _.src.len or _.src[_.pos] != ':') return JqError.InvalidJson;
             _.pos += 1;
 
             const val = try _.parseValue();
-            entries.append(_.alloc, .{ .key = key, .value = val }) catch {
+            entries.push(.{ .key = key, .value = val }) catch {
                 val.freeContents(_.alloc);
                 return JqError.OutOfMemory;
             };
@@ -565,7 +604,9 @@ struct JsonParser {
             }
             return JqError.InvalidJson;
         }
-        return JqValue.objectVal(entries.toOwnedSlice(_.alloc) catch return JqError.OutOfMemory);
+        const out_obj = unsafe { _.alloc.alloc(JqObjEntry, entries.len) } catch return JqError.OutOfMemory;
+        if (entries.len > 0) @memcpy(out_obj, entries.asSlice());
+        return JqValue.objectVal(out_obj);
     }
 }
 
@@ -578,79 +619,79 @@ pub fn parseJson(alloc: std.mem.Allocator, input: []const u8): JqError!JqValue {
     return val;
 }
 
-fn writeEscapedString(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): JqError!void {
-    buf.append(alloc, '"') catch return JqError.OutOfMemory;
+fn writeEscapedString(buf: *OwnedBytes, s: []const u8): JqError!void {
+    buf.appendByte('"') catch return JqError.OutOfMemory;
     for (c of s) {
         switch (c) {
-            '"' => buf.appendSlice(alloc, "\\\"") catch return JqError.OutOfMemory,
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return JqError.OutOfMemory,
-            0x08 => buf.appendSlice(alloc, "\\b") catch return JqError.OutOfMemory,
-            0x0c => buf.appendSlice(alloc, "\\f") catch return JqError.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return JqError.OutOfMemory,
-            '\r' => buf.appendSlice(alloc, "\\r") catch return JqError.OutOfMemory,
-            '\t' => buf.appendSlice(alloc, "\\t") catch return JqError.OutOfMemory,
+            '"' => buf.appendSlice("\\\"") catch return JqError.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return JqError.OutOfMemory,
+            0x08 => buf.appendSlice("\\b") catch return JqError.OutOfMemory,
+            0x0c => buf.appendSlice("\\f") catch return JqError.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return JqError.OutOfMemory,
+            '\r' => buf.appendSlice("\\r") catch return JqError.OutOfMemory,
+            '\t' => buf.appendSlice("\\t") catch return JqError.OutOfMemory,
             else => {
                 if (c < 0x20) {
                     const hex = "0123456789abcdef";
-                    buf.appendSlice(alloc, "\\u00") catch return JqError.OutOfMemory;
-                    buf.append(alloc, hex[(c >> 4) & 0xF]) catch return JqError.OutOfMemory;
-                    buf.append(alloc, hex[c & 0xF]) catch return JqError.OutOfMemory;
+                    buf.appendSlice("\\u00") catch return JqError.OutOfMemory;
+                    buf.appendByte(hex[(c >> 4) & 0xF]) catch return JqError.OutOfMemory;
+                    buf.appendByte(hex[c & 0xF]) catch return JqError.OutOfMemory;
                 } else {
-                    buf.append(alloc, c) catch return JqError.OutOfMemory;
+                    buf.appendByte(c) catch return JqError.OutOfMemory;
                 }
             },
         }
     }
-    buf.append(alloc, '"') catch return JqError.OutOfMemory;
+    buf.appendByte('"') catch return JqError.OutOfMemory;
 }
 
-fn writeValueToBuf(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: JqValue): JqError!void {
+fn writeValueToBuf(buf: *OwnedBytes, val: JqValue): JqError!void {
     switch (val.tag) {
-        .Null => buf.appendSlice(alloc, "null") catch return JqError.OutOfMemory,
-        .Bool => buf.appendSlice(alloc, if (val.bool_val) "true" else "false") catch return JqError.OutOfMemory,
+        .Null => buf.appendSlice("null") catch return JqError.OutOfMemory,
+        .Bool => buf.appendSlice(if (val.bool_val) "true" else "false") catch return JqError.OutOfMemory,
         .Int => {
             let num_buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&num_buf, "{d}", .{val.int_val}) catch return JqError.OutOfMemory;
-            buf.appendSlice(alloc, s) catch return JqError.OutOfMemory;
+            buf.appendSlice(s) catch return JqError.OutOfMemory;
         },
         .Float => {
             if (std.math.isNan(val.float_val) or std.math.isInf(val.float_val)) {
-                buf.appendSlice(alloc, "null") catch return JqError.OutOfMemory;
+                buf.appendSlice("null") catch return JqError.OutOfMemory;
             } else {
                 let num_buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&num_buf, "{d}", .{val.float_val}) catch return JqError.OutOfMemory;
-                buf.appendSlice(alloc, s) catch return JqError.OutOfMemory;
+                buf.appendSlice(s) catch return JqError.OutOfMemory;
             }
         },
-        .String => try writeEscapedString(alloc, buf, val.str_val),
+        .String => try writeEscapedString(buf, val.str_val),
         .Array => {
-            buf.append(alloc, '[') catch return JqError.OutOfMemory;
+            buf.appendByte('[') catch return JqError.OutOfMemory;
             let i: usize = 0;
             for (item of val.arr_val) {
-                if (i > 0) buf.append(alloc, ',') catch return JqError.OutOfMemory;
-                try writeValueToBuf(alloc, buf, item);
+                if (i > 0) buf.appendByte(',') catch return JqError.OutOfMemory;
+                try writeValueToBuf(buf, item);
                 i += 1;
             }
-            buf.append(alloc, ']') catch return JqError.OutOfMemory;
+            buf.appendByte(']') catch return JqError.OutOfMemory;
         },
         .Object => {
-            buf.append(alloc, '{') catch return JqError.OutOfMemory;
+            buf.appendByte('{') catch return JqError.OutOfMemory;
             let i: usize = 0;
             for (entry of val.obj_val) {
-                if (i > 0) buf.append(alloc, ',') catch return JqError.OutOfMemory;
-                try writeEscapedString(alloc, buf, entry.key);
-                buf.append(alloc, ':') catch return JqError.OutOfMemory;
-                try writeValueToBuf(alloc, buf, entry.value);
+                if (i > 0) buf.appendByte(',') catch return JqError.OutOfMemory;
+                try writeEscapedString(buf, entry.key);
+                buf.appendByte(':') catch return JqError.OutOfMemory;
+                try writeValueToBuf(buf, entry.value);
                 i += 1;
             }
-            buf.append(alloc, '}') catch return JqError.OutOfMemory;
+            buf.appendByte('}') catch return JqError.OutOfMemory;
         },
     }
 }
 
 pub fn stringifyJson(alloc: std.mem.Allocator, val: JqValue): JqError![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
-    try writeValueToBuf(alloc, &buf, val);
-    return buf.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
+    try writeValueToBuf(&buf, val);
+    return buf.toOwnedSlice() catch return JqError.OutOfMemory;
 }

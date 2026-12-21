@@ -2,6 +2,7 @@
 // LSP intelligence for TOML: semantic tokens, folding ranges, cursor completion context, hover info, and table navigation.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan, SpanLineCol } from "./spanned.cp";
 import { Source, LineIndex } from "./source.cp";
 import { VecErrorSink } from "./error.cp";
@@ -52,7 +53,7 @@ pub struct SemanticToken {
 pub fn computeSemanticTokens(
     allocator: std.mem.Allocator,
     input: []const u8,
-    out: *std.ArrayListUnmanaged(SemanticToken),
+    out: *ManagedVec<SemanticToken>,
 ): !void {
     let source = Source.new(input);
     let line_index = try LineIndex.build(allocator, input);
@@ -99,19 +100,19 @@ fn pushSemToken(
     line_index: *const LineIndex,
     kind: SemanticTokenKind,
     span: TomlSpan,
-    out: *std.ArrayListUnmanaged(SemanticToken),
+    out: *ManagedVec<SemanticToken>,
 ): !void {
     if (span.isEmpty()) {
         return;
     }
     let lc = line_index.resolve(input, span.start);
-    try out.append(allocator, SemanticToken{
+    out.push(SemanticToken{
         kind: kind,
         line: lc.line,
         column: lc.column,
         length: span.len(),
         span: span,
-    });
+    }) catch return error.OutOfMemory;
 }
 
 fn classifyScalarSemantic(source: Source, ev: TomlEvent): SemanticTokenKind {
@@ -163,7 +164,7 @@ pub struct FoldingRange {
 pub fn computeFoldingRanges(
     allocator: std.mem.Allocator,
     input: []const u8,
-    out: *std.ArrayListUnmanaged(FoldingRange),
+    out: *ManagedVec<FoldingRange>,
 ): !void {
     let source = Source.new(input);
     let line_index = try LineIndex.build(allocator, input);
@@ -177,10 +178,10 @@ pub fn computeFoldingRanges(
     try Parser.parseDocument(allocator, source, &events, &errors);
     let evs = events.items();
 
-    let array_stack: std.ArrayListUnmanaged(usize) = .{};
-    defer array_stack.deinit(allocator);
-    let inline_stack: std.ArrayListUnmanaged(usize) = .{};
-    defer inline_stack.deinit(allocator);
+    let array_stack = ManagedVec<usize>.init(allocator);
+    defer array_stack.deinit();
+    let inline_stack = ManagedVec<usize>.init(allocator);
+    defer inline_stack.deinit();
 
     let active_section_start: usize? = null;
     let last_code_line: usize = 1;
@@ -196,40 +197,40 @@ pub fn computeFoldingRanges(
             if (prev_start := active_section_start) {
                 let end_l = if (lc.line > 1) { lc.line - 1 } else { prev_start };
                 if (end_l > prev_start) {
-                    try out.append(allocator, FoldingRange{
+                    out.push(FoldingRange{
                         kind: .TableSection,
                         start_line: prev_start,
                         end_line: end_l,
-                    });
+                    }) catch return error.OutOfMemory;
                 }
             }
             active_section_start = lc.line;
         } else if (ev.kind == .ArrayOpen) {
-            try array_stack.append(allocator, lc.line);
+            array_stack.push(lc.line) catch return error.OutOfMemory;
         } else if (ev.kind == .ArrayClose) {
             if (array_stack.items.len > 0) {
                 let start_l = array_stack.items[array_stack.items.len - 1];
                 * = array_stack.pop();
                 if (lc.line > start_l) {
-                    try out.append(allocator, FoldingRange{
+                    out.push(FoldingRange{
                         kind: .MultilineArray,
                         start_line: start_l,
                         end_line: lc.line,
-                    });
+                    }) catch return error.OutOfMemory;
                 }
             }
         } else if (ev.kind == .InlineTableOpen) {
-            try inline_stack.append(allocator, lc.line);
+            inline_stack.push(lc.line) catch return error.OutOfMemory;
         } else if (ev.kind == .InlineTableClose) {
             if (inline_stack.items.len > 0) {
                 let start_l = inline_stack.items[inline_stack.items.len - 1];
                 * = inline_stack.pop();
                 if (lc.line > start_l) {
-                    try out.append(allocator, FoldingRange{
+                    out.push(FoldingRange{
                         kind: .MultilineInlineTable,
                         start_line: start_l,
                         end_line: lc.line,
-                    });
+                    }) catch return error.OutOfMemory;
                 }
             }
         }
@@ -238,11 +239,11 @@ pub fn computeFoldingRanges(
 
     if (prev_start := active_section_start) {
         if (last_code_line > prev_start) {
-            try out.append(allocator, FoldingRange{
+            out.push(FoldingRange{
                 kind: .TableSection,
                 start_line: prev_start,
                 end_line: last_code_line,
-            });
+            }) catch return error.OutOfMemory;
         }
     }
 }

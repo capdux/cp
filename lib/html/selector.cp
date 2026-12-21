@@ -4,6 +4,7 @@
 // Absorbed from Bun src/lolhtml_sys/lol_html.cp & src/css/selectors/
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { HtmlEscape } from "./escape";
 import { HtmlToken, HtmlTokenKind, HtmlAttribute, HtmlTokenizer } from "./tokenizer";
 
@@ -221,40 +222,48 @@ pub struct HtmlElement {
     allocator: std.mem.Allocator = undefined,
     orig_tag: []const u8 = "",
     current_tag: []const u8 = "",
-    attrs: std.ArrayList(HtmlAttribute) = .empty,
+    attrs: ManagedVec<HtmlAttribute>,
     self_closing: bool = false,
     removed: bool = false,
     keep_content: bool = false,
     has_replace: bool = false,
     has_inner: bool = false,
-    before_buf: std.ArrayList(u8) = .empty,
-    after_buf: std.ArrayList(u8) = .empty,
-    prepend_buf: std.ArrayList(u8) = .empty,
-    append_buf: std.ArrayList(u8) = .empty,
-    inner_buf: std.ArrayList(u8) = .empty,
-    replace_buf: std.ArrayList(u8) = .empty,
+    before_buf: OwnedBytes,
+    after_buf: OwnedBytes,
+    prepend_buf: OwnedBytes,
+    append_buf: OwnedBytes,
+    inner_buf: OwnedBytes,
+    replace_buf: OwnedBytes,
 
     pub static fn init(allocator: std.mem.Allocator, tag_name: []const u8, initial_attrs: []const HtmlAttribute, self_closing: bool): HtmlElement! {
         let el = HtmlElement{
             allocator: allocator,
             orig_tag: tag_name,
             current_tag: tag_name,
+            attrs: ManagedVec<HtmlAttribute>.init(allocator),
             self_closing: self_closing,
+            before_buf: OwnedBytes.init(allocator),
+            after_buf: OwnedBytes.init(allocator),
+            prepend_buf: OwnedBytes.init(allocator),
+            append_buf: OwnedBytes.init(allocator),
+            inner_buf: OwnedBytes.init(allocator),
+            replace_buf: OwnedBytes.init(allocator),
         };
+        errdefer el.deinit();
         for (a of initial_attrs) {
-            el.attrs.append(allocator, a)?;
+            el.attrs.push(a)?;
         }
         return el;
     }
 
     pub fn deinit(*_) {
-        _.attrs.deinit(_.allocator);
-        _.before_buf.deinit(_.allocator);
-        _.after_buf.deinit(_.allocator);
-        _.prepend_buf.deinit(_.allocator);
-        _.append_buf.deinit(_.allocator);
-        _.inner_buf.deinit(_.allocator);
-        _.replace_buf.deinit(_.allocator);
+        _.attrs.deinit();
+        _.before_buf.deinit();
+        _.after_buf.deinit();
+        _.prepend_buf.deinit();
+        _.append_buf.deinit();
+        _.inner_buf.deinit();
+        _.replace_buf.deinit();
     }
 
     pub fn tagName(): []const u8 {
@@ -292,7 +301,7 @@ pub struct HtmlElement {
                 return;
             }
         }
-        _.attrs.append(_.allocator, HtmlAttribute{
+        _.attrs.push(HtmlAttribute{
             name: name,
             value: value,
             has_value: true,
@@ -310,13 +319,15 @@ pub struct HtmlElement {
         }
     }
 
-    fn appendContent(*_, target: *std.ArrayList(u8), content: []const u8, is_html: bool) {
+    fn appendContent(*_, target: *OwnedBytes, content: []const u8, is_html: bool) {
         if (is_html) {
-            target.appendSlice(_.allocator, content) catch {};
+            target.appendSlice(content) catch {};
         } else {
             const esc = HtmlEscape.escapeAlloc(_.allocator, content) catch return;
-            defer _.allocator.free(esc);
-            target.appendSlice(_.allocator, esc) catch {};
+            defer unsafe {
+                _.allocator.free(esc);
+            }
+            target.appendSlice(esc) catch {};
         }
     }
 
@@ -385,22 +396,22 @@ struct OpenElementFrame {
 
 pub struct HtmlRewriter {
     allocator: std.mem.Allocator = undefined,
-    rules: std.ArrayList(ElementHandlerRule) = .empty,
+    rules: ManagedVec<ElementHandlerRule>,
 
     pub static fn init(allocator: std.mem.Allocator): HtmlRewriter {
         return HtmlRewriter{
             allocator: allocator,
-            rules: .empty,
+            rules: ManagedVec<ElementHandlerRule>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.rules.deinit(_.allocator);
+        _.rules.deinit();
     }
 
     /// Registers a CSS selector and element handler callback on the rewriter.
     pub fn on(*_, selector: []const u8, handler: fn (*HtmlElement) void): ! {
-        _.rules.append(_.allocator, ElementHandlerRule{
+        _.rules.push(ElementHandlerRule{
             selector: CssSelector.parse(selector),
             handler: handler,
         })?;
@@ -408,35 +419,37 @@ pub struct HtmlRewriter {
 
     /// Registers a CSS selector and stateful element handler callback with context pointer.
     pub fn onWithCtx(*_, selector: []const u8, handler: fn (*HtmlElement, (*anyopaque)?) void, ctx: (*anyopaque)?): ! {
-        _.rules.append(_.allocator, ElementHandlerRule{
+        _.rules.push(ElementHandlerRule{
             selector: CssSelector.parse(selector),
             handler_ctx: handler,
             ctx: ctx,
         })?;
     }
 
-    static fn writeAttrValueEscaped(out: *std.ArrayList(u8), allocator: std.mem.Allocator, val: []const u8): ! {
+    static fn writeAttrValueEscaped(out: *OwnedBytes, val: []const u8): ! {
         for (c of val) {
             if (c == '"') {
-                out.appendSlice(allocator, "&quot;")?;
+                out.appendSlice("&quot;")?;
             } else {
-                out.append(allocator, c)?;
+                out.appendByte(c)?;
             }
         }
     }
 
     /// Streams `html` through the tokenizer and applies all matching selector handlers, returning rewritten HTML.
     pub fn transform(*_, html: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
-        let stack: std.ArrayList(OpenElementFrame) = .empty;
+        let stack = ManagedVec<OpenElementFrame>.init(_.allocator);
         defer {
-            for (fr of stack.items) {
-                if (fr.append_bytes.len > 0) _.allocator.free(fr.append_bytes);
-                if (fr.after_bytes.len > 0) _.allocator.free(fr.after_bytes);
+            unsafe {
+                for (fr of stack.items) {
+                    if (fr.append_bytes.len > 0) _.allocator.free(fr.append_bytes);
+                    if (fr.after_bytes.len > 0) _.allocator.free(fr.after_bytes);
+                }
             }
-            stack.deinit(_.allocator);
+            stack.deinit();
         }
 
         let suppress_depth: usize = 0;
@@ -449,7 +462,7 @@ pub struct HtmlRewriter {
 
                 if (suppress_depth > 0) {
                     if (!is_self) {
-                        stack.append(_.allocator, OpenElementFrame{
+                        stack.push(OpenElementFrame{
                             orig_tag: t.tag_name,
                             new_tag: t.tag_name,
                             suppress_inner: true,
@@ -457,12 +470,20 @@ pub struct HtmlRewriter {
                         })?;
                         suppress_depth += 1;
                     }
-                    if (t.attrs.len > 0) _.allocator.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            _.allocator.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 let el = HtmlElement.init(_.allocator, t.tag_name, t.attrs, t.self_closing)?;
-                if (t.attrs.len > 0) _.allocator.free(t.attrs);
+                if (t.attrs.len > 0) {
+                    unsafe {
+                        _.allocator.free(t.attrs);
+                    }
+                }
                 defer el.deinit();
 
                 for (rule of _.rules.items) {
@@ -477,23 +498,23 @@ pub struct HtmlRewriter {
                 }
 
                 if (el.before_buf.items.len > 0) {
-                    out.appendSlice(_.allocator, el.before_buf.items)?;
+                    out.appendSlice(el.before_buf.items)?;
                 }
 
                 if (el.removed) {
                     if (el.has_replace) {
-                        out.appendSlice(_.allocator, el.replace_buf.items)?;
+                        out.appendSlice(el.replace_buf.items)?;
                     }
                     if (is_self) {
                         if (el.after_buf.items.len > 0) {
-                            out.appendSlice(_.allocator, el.after_buf.items)?;
+                            out.appendSlice(el.after_buf.items)?;
                         }
                     } else {
                         let after_copy: []u8 = [];
                         if (el.after_buf.items.len > 0) {
-                            after_copy = _.allocator.dupe(u8, el.after_buf.items)?;
+                            after_copy = try unsafe { _.allocator.dupe(u8, el.after_buf.items) };
                         }
-                        stack.append(_.allocator, OpenElementFrame{
+                        stack.push(OpenElementFrame{
                             orig_tag: t.tag_name,
                             new_tag: el.current_tag,
                             suppress_inner: true,
@@ -506,49 +527,49 @@ pub struct HtmlRewriter {
                 }
 
                 if (!el.keep_content) {
-                    out.append(_.allocator, '<')?;
-                    out.appendSlice(_.allocator, el.current_tag)?;
+                    out.appendByte('<')?;
+                    out.appendSlice(el.current_tag)?;
                     for (a of el.attrs.items) {
-                        out.append(_.allocator, ' ')?;
-                        out.appendSlice(_.allocator, a.name)?;
+                        out.appendByte(' ')?;
+                        out.appendSlice(a.name)?;
                         if (a.has_value) {
-                            out.appendSlice(_.allocator, "=\"")?;
-                            HtmlRewriter.writeAttrValueEscaped(&out, _.allocator, a.value)?;
-                            out.append(_.allocator, '"')?;
+                            out.appendSlice("=\"")?;
+                            HtmlRewriter.writeAttrValueEscaped(&out, a.value)?;
+                            out.appendByte('"')?;
                         }
                     }
                     if (t.self_closing) {
-                        out.appendSlice(_.allocator, "/>")?;
+                        out.appendSlice("/>")?;
                     } else {
-                        out.append(_.allocator, '>')?;
+                        out.appendByte('>')?;
                     }
                 }
 
                 if (el.prepend_buf.items.len > 0) {
-                    out.appendSlice(_.allocator, el.prepend_buf.items)?;
+                    out.appendSlice(el.prepend_buf.items)?;
                 }
                 if (el.has_inner) {
-                    out.appendSlice(_.allocator, el.inner_buf.items)?;
+                    out.appendSlice(el.inner_buf.items)?;
                 }
 
                 if (is_self) {
                     if (el.append_buf.items.len > 0) {
-                        out.appendSlice(_.allocator, el.append_buf.items)?;
+                        out.appendSlice(el.append_buf.items)?;
                     }
                     if (el.after_buf.items.len > 0) {
-                        out.appendSlice(_.allocator, el.after_buf.items)?;
+                        out.appendSlice(el.after_buf.items)?;
                     }
                 } else {
                     let app_copy: []u8 = [];
                     if (el.append_buf.items.len > 0) {
-                        app_copy = _.allocator.dupe(u8, el.append_buf.items)?;
+                        app_copy = try unsafe { _.allocator.dupe(u8, el.append_buf.items) };
                     }
                     let aft_copy: []u8 = [];
                     if (el.after_buf.items.len > 0) {
-                        aft_copy = _.allocator.dupe(u8, el.after_buf.items)?;
+                        aft_copy = try unsafe { _.allocator.dupe(u8, el.after_buf.items) };
                     }
                     if (el.has_inner) suppress_depth += 1;
-                    stack.append(_.allocator, OpenElementFrame{
+                    stack.push(OpenElementFrame{
                         orig_tag: t.tag_name,
                         new_tag: el.current_tag,
                         suppress_inner: el.has_inner,
@@ -577,32 +598,34 @@ pub struct HtmlRewriter {
                         }
                         if (suppress_depth == 0) {
                             if (fr.append_bytes.len > 0) {
-                                out.appendSlice(_.allocator, fr.append_bytes)?;
+                                out.appendSlice(fr.append_bytes)?;
                             }
                             if (!fr.remove_end_tag) {
-                                out.appendSlice(_.allocator, "</")?;
-                                out.appendSlice(_.allocator, fr.new_tag)?;
-                                out.append(_.allocator, '>')?;
+                                out.appendSlice("</")?;
+                                out.appendSlice(fr.new_tag)?;
+                                out.appendByte('>')?;
                             }
                             if (fr.after_bytes.len > 0) {
-                                out.appendSlice(_.allocator, fr.after_bytes)?;
+                                out.appendSlice(fr.after_bytes)?;
                             }
                         }
-                        if (fr.append_bytes.len > 0) _.allocator.free(fr.append_bytes);
-                        if (fr.after_bytes.len > 0) _.allocator.free(fr.after_bytes);
+                        unsafe {
+                            if (fr.append_bytes.len > 0) _.allocator.free(fr.append_bytes);
+                            if (fr.after_bytes.len > 0) _.allocator.free(fr.after_bytes);
+                        }
                     }
                 } else if (suppress_depth == 0) {
-                    out.appendSlice(_.allocator, t.raw)?;
+                    out.appendSlice(t.raw)?;
                 }
             } else {
                 // Text / Comment / Doctype / Cdata
                 if (suppress_depth == 0) {
-                    out.appendSlice(_.allocator, t.raw)?;
+                    out.appendSlice(t.raw)?;
                 }
             }
         }
 
-        return out.toOwnedSlice(_.allocator);
+        return out.toOwnedSlice();
     }
 
     /// Strips all `<...>` HTML tags from `html` (properly ignoring comments and quoted `>` inside attributes) into `out_buf`.

@@ -1,5 +1,6 @@
 // Source: native-cp-stdlib (Myers SES Line Diff & Unified Diff)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type StrSlice = []const u8;
 
@@ -22,31 +23,33 @@ pub struct DiffResult {
     deleted: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.ops);
+        unsafe {
+            alloc.free(_.ops);
+        }
         _.ops = _.ops[0..0];
         _.added = 0;
         _.deleted = 0;
     }
 }
 
-fn splitLines(alloc: std.mem.Allocator, text: []const u8): ![]StrSlice {
+fn splitLines(alloc: std.mem.Allocator, text: []const u8): !ManagedVec<StrSlice> {
+    let list = ManagedVec<StrSlice>.init(alloc);
     if (text.len == 0) {
-        return try alloc.alloc(StrSlice, 0);
+        return list;
     }
-    let list = std.ArrayList(StrSlice).empty;
-    errdefer list.deinit(alloc);
+    errdefer list.deinit();
 
     let start: usize = 0;
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == '\n') {
-            try list.append(alloc, text[start..i]);
+            list.push(text[start..i]) catch return error.OutOfMemory;
             start = i + 1;
         }
         i = i + 1;
     }
-    try list.append(alloc, text[start..text.len]);
-    return try list.toOwnedSlice(alloc);
+    list.push(text[start..text.len]) catch return error.OutOfMemory;
+    return list;
 }
 
 fn traceAt(trace: []const isize, d: usize, k: isize): isize {
@@ -57,16 +60,18 @@ fn traceAt(trace: []const isize, d: usize, k: isize): isize {
 }
 
 pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []const u8): !DiffResult {
-    const old_lines = try splitLines(alloc, old_text);
-    defer alloc.free(old_lines);
-    const new_lines = try splitLines(alloc, new_text);
-    defer alloc.free(new_lines);
+    let old_lines_vec = try splitLines(alloc, old_text);
+    defer old_lines_vec.deinit();
+    const old_lines = old_lines_vec.asSlice();
+    let new_lines_vec = try splitLines(alloc, new_text);
+    defer new_lines_vec.deinit();
+    const new_lines = new_lines_vec.asSlice();
 
     const n = old_lines.len;
     const m = new_lines.len;
 
     if (n == 0 and m == 0) {
-        const empty_ops = try alloc.alloc(DiffOp, 0);
+        const empty_ops = try unsafe { alloc.alloc(DiffOp, 0) };
         return DiffResult{
             .ops = empty_ops,
             .added = 0,
@@ -75,7 +80,7 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
     }
 
     if (n == 0) {
-        let ops = try alloc.alloc(DiffOp, m);
+        let ops = try unsafe { alloc.alloc(DiffOp, m) };
         let j: usize = 0;
         while (j < m) {
             ops[j] = DiffOp{
@@ -94,7 +99,7 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
     }
 
     if (m == 0) {
-        let ops = try alloc.alloc(DiffOp, n);
+        let ops = try unsafe { alloc.alloc(DiffOp, n) };
         let i: usize = 0;
         while (i < n) {
             ops[i] = DiffOp{
@@ -117,16 +122,19 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
     const n_i: isize = @intCast(n);
     const m_i: isize = @intCast(m);
 
-    let v = try alloc.alloc(isize, 2 * max_d + 1);
-    defer alloc.free(v);
+    const v_len = 2 * max_d + 1;
+    let v_vec = ManagedVec<isize>.init(alloc);
+    defer v_vec.deinit();
+    v_vec.ensureUnusedCapacity(v_len) catch return error.OutOfMemory;
     let vi: usize = 0;
-    while (vi < v.len) {
-        v[vi] = 0;
+    while (vi < v_len) {
+        v_vec.appendAssumeCapacity(0);
         vi = vi + 1;
     }
+    let v = v_vec.asMutSlice();
 
-    let trace = std.ArrayList(isize).empty;
-    defer trace.deinit(alloc);
+    let trace = ManagedVec<isize>.init(alloc);
+    defer trace.deinit();
 
     let found_d: usize = 0;
     let found = false;
@@ -136,7 +144,7 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
         let snap_k: isize = -d_i;
         while (snap_k <= d_i) {
             const snap_idx: usize = @intCast(offset + snap_k);
-            try trace.append(alloc, v[snap_idx]);
+            trace.push(v[snap_idx]) catch return error.OutOfMemory;
             snap_k = snap_k + 1;
         }
 
@@ -183,8 +191,8 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
         d = d + 1;
     }
 
-    let rev_ops = std.ArrayList(DiffOp).empty;
-    defer rev_ops.deinit(alloc);
+    let rev_ops = ManagedVec<DiffOp>.init(alloc);
+    defer rev_ops.deinit();
 
     let x: isize = n_i;
     let y: isize = m_i;
@@ -208,30 +216,30 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
             y = y - 1;
             const xu: usize = @intCast(x);
             const yu: usize = @intCast(y);
-            try rev_ops.append(alloc, DiffOp{
+            rev_ops.push(DiffOp{
                 .kind = DiffOpKind.Equal,
                 .line = old_lines[xu],
                 .old_line_no = xu + 1,
                 .new_line_no = yu + 1,
-            });
+            }) catch return error.OutOfMemory;
         }
 
         if (x == prev_x) {
             const pyu: usize = @intCast(prev_y);
-            try rev_ops.append(alloc, DiffOp{
+            rev_ops.push(DiffOp{
                 .kind = DiffOpKind.Insert,
                 .line = new_lines[pyu],
                 .old_line_no = null,
                 .new_line_no = pyu + 1,
-            });
+            }) catch return error.OutOfMemory;
         } else {
             const pxu: usize = @intCast(prev_x);
-            try rev_ops.append(alloc, DiffOp{
+            rev_ops.push(DiffOp{
                 .kind = DiffOpKind.Delete,
                 .line = old_lines[pxu],
                 .old_line_no = pxu + 1,
                 .new_line_no = null,
-            });
+            }) catch return error.OutOfMemory;
         }
 
         x = prev_x;
@@ -244,16 +252,16 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
         y = y - 1;
         const xu: usize = @intCast(x);
         const yu: usize = @intCast(y);
-        try rev_ops.append(alloc, DiffOp{
+        rev_ops.push(DiffOp{
             .kind = DiffOpKind.Equal,
             .line = old_lines[xu],
             .old_line_no = xu + 1,
             .new_line_no = yu + 1,
-        });
+        }) catch return error.OutOfMemory;
     }
 
     const total_ops = rev_ops.items.len;
-    let ops = try alloc.alloc(DiffOp, total_ops);
+    let ops = try unsafe { alloc.alloc(DiffOp, total_ops) };
     let added: usize = 0;
     let deleted: usize = 0;
     let idx: usize = 0;
@@ -277,8 +285,8 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
 }
 
 pub fn reconstructNew(alloc: std.mem.Allocator, ops: []const DiffOp): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     let first = true;
     for (op of ops) {
@@ -286,12 +294,12 @@ pub fn reconstructNew(alloc: std.mem.Allocator, ops: []const DiffOp): ![]u8 {
             continue;
         }
         if (!first) {
-            try out.append(alloc, '\n');
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
-        try out.appendSlice(alloc, op.line);
+        out.appendSlice(op.line) catch return error.OutOfMemory;
         first = false;
     }
-    return try out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 struct HunkRange {
@@ -311,12 +319,12 @@ pub fn formatUnifiedDiff(
     defer res.deinit(alloc);
 
     if (res.added == 0 and res.deleted == 0) {
-        return try alloc.alloc(u8, 0);
+        return try unsafe { alloc.alloc(u8, 0) };
     }
 
     const ops = res.ops;
-    let hunks = std.ArrayList(HunkRange).empty;
-    defer hunks.deinit(alloc);
+    let hunks = ManagedVec<HunkRange>.init(alloc);
+    defer hunks.deinit();
 
     let i: usize = 0;
     while (i < ops.len) {
@@ -337,24 +345,24 @@ pub fn formatUnifiedDiff(
                         hunks.items[last_idx].end = h_end;
                     }
                 } else {
-                    try hunks.append(alloc, HunkRange{ .start = h_start, .end = h_end });
+                    hunks.push(HunkRange{ .start = h_start, .end = h_end }) catch return error.OutOfMemory;
                 }
             } else {
-                try hunks.append(alloc, HunkRange{ .start = h_start, .end = h_end });
+                hunks.push(HunkRange{ .start = h_start, .end = h_end }) catch return error.OutOfMemory;
             }
         }
         i = i + 1;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
-    try out.appendSlice(alloc, "--- ");
-    try out.appendSlice(alloc, old_name);
-    try out.append(alloc, '\n');
-    try out.appendSlice(alloc, "+++ ");
-    try out.appendSlice(alloc, new_name);
-    try out.append(alloc, '\n');
+    out.appendSlice("--- ") catch return error.OutOfMemory;
+    out.appendSlice(old_name) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
+    out.appendSlice("+++ ") catch return error.OutOfMemory;
+    out.appendSlice(new_name) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
 
     for (h of hunks.items) {
         let old_count: usize = 0;
@@ -388,29 +396,26 @@ pub fn formatUnifiedDiff(
             hi = hi + 1;
         }
 
-        const header = try std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "@@ -{d},{d} +{d},{d} @@\n",
             .{ old_start, old_count, new_start, new_count },
-        );
-        defer alloc.free(header);
-        try out.appendSlice(alloc, header);
+        ) catch return error.OutOfMemory;
 
         let pj: usize = h.start;
         while (pj <= h.end) {
             const op = ops[pj];
             if (op.kind == DiffOpKind.Equal) {
-                try out.append(alloc, ' ');
+                out.appendByte(' ') catch return error.OutOfMemory;
             } else if (op.kind == DiffOpKind.Delete) {
-                try out.append(alloc, '-');
+                out.appendByte('-') catch return error.OutOfMemory;
             } else {
-                try out.append(alloc, '+');
+                out.appendByte('+') catch return error.OutOfMemory;
             }
-            try out.appendSlice(alloc, op.line);
-            try out.append(alloc, '\n');
+            out.appendSlice(op.line) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
             pj = pj + 1;
         }
     }
 
-    return try out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }

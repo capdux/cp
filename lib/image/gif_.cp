@@ -2,6 +2,7 @@
 // Source: cp/lib/gif/gif.cp (Pure CP GIF87a / GIF89a Animated Image Codec via cap:lzw)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     LzwBitOrder,
     LzwConfig,
@@ -55,10 +56,12 @@ pub struct GifFrame {
 
     /// Frees frame-owned pixel buffers and optional local palette.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pixels_rgba);
-        allocator.free(_.indices);
-        if (pal := _.palette) {
-            allocator.free(pal);
+        unsafe {
+            allocator.free(_.pixels_rgba);
+            allocator.free(_.indices);
+            if (pal := _.palette) {
+                allocator.free(pal);
+            }
         }
     }
 }
@@ -90,9 +93,11 @@ pub struct GifImage {
         while (i < _.frames.len) : (i += 1) {
             _.frames[i].deinit(allocator);
         }
-        allocator.free(_.frames);
-        if (_.global_palette.len > 0) {
-            allocator.free(_.global_palette);
+        unsafe {
+            allocator.free(_.frames);
+            if (_.global_palette.len > 0) {
+                allocator.free(_.global_palette);
+            }
         }
     }
 }
@@ -101,9 +106,9 @@ fn readU16LE(buf: []const u8, off: usize): u16 {
     return (buf[off] as u16) | ((buf[off + 1] as u16) << 8);
 }
 
-fn appendU16LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: u16): void ! GifError {
-    out.append(alloc, (val & 0xff) as u8) catch return GifError.OutOfMemory;
-    out.append(alloc, ((val >> 8) & 0xff) as u8) catch return GifError.OutOfMemory;
+fn appendU16LE(out: *OwnedBytes, val: u16): void ! GifError {
+    out.appendByte((val & 0xff) as u8) catch return GifError.OutOfMemory;
+    out.appendByte(((val >> 8) & 0xff) as u8) catch return GifError.OutOfMemory;
 }
 
 fn paletteSizeCode(count: usize): u8 ! GifError {
@@ -130,19 +135,19 @@ fn minCodeSizeForPalette(count: usize): u8 ! GifError {
     return m;
 }
 
-fn writeColorTable(alloc: std.mem.Allocator, out: *std.ArrayList(u8), palette: []const GifColor, size_code: u8): void ! GifError {
+fn writeColorTable(out: *OwnedBytes, palette: []const GifColor, size_code: u8): void ! GifError {
     const table_entries: usize = (1 as usize) << ((size_code + 1) as u5);
     let i: usize = 0;
     while (i < table_entries) : (i += 1) {
         if (i < palette.len) {
             const c = palette[i];
-            out.append(alloc, c.r) catch return GifError.OutOfMemory;
-            out.append(alloc, c.g) catch return GifError.OutOfMemory;
-            out.append(alloc, c.b) catch return GifError.OutOfMemory;
+            out.appendByte(c.r) catch return GifError.OutOfMemory;
+            out.appendByte(c.g) catch return GifError.OutOfMemory;
+            out.appendByte(c.b) catch return GifError.OutOfMemory;
         } else {
-            out.append(alloc, 0) catch return GifError.OutOfMemory;
-            out.append(alloc, 0) catch return GifError.OutOfMemory;
-            out.append(alloc, 0) catch return GifError.OutOfMemory;
+            out.appendByte(0) catch return GifError.OutOfMemory;
+            out.appendByte(0) catch return GifError.OutOfMemory;
+            out.appendByte(0) catch return GifError.OutOfMemory;
         }
     }
 }
@@ -191,39 +196,39 @@ pub fn encodeIndexed(
         return GifError.InvalidHeader;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     // 1. GIF89a Signature
-    out.appendSlice(allocator, "GIF89a") catch return GifError.OutOfMemory;
+    out.appendSlice("GIF89a") catch return GifError.OutOfMemory;
 
     // 2. Logical Screen Descriptor
-    appendU16LE(allocator, &out, width)?;
-    appendU16LE(allocator, &out, height)?;
+    appendU16LE(&out, width)?;
+    appendU16LE(&out, height)?;
 
     if (global_palette.len > 0) {
         const gct_code = paletteSizeCode(global_palette.len)?;
         const packed_lsd: u8 = (0xF0 as u8) | gct_code;
-        out.append(allocator, packed_lsd) catch return GifError.OutOfMemory;
-        out.append(allocator, 0) catch return GifError.OutOfMemory;
-        out.append(allocator, 0) catch return GifError.OutOfMemory;
-        writeColorTable(allocator, &out, global_palette, gct_code)?;
+        out.appendByte(packed_lsd) catch return GifError.OutOfMemory;
+        out.appendByte(0) catch return GifError.OutOfMemory;
+        out.appendByte(0) catch return GifError.OutOfMemory;
+        writeColorTable(&out, global_palette, gct_code)?;
     } else {
-        out.append(allocator, 0x70) catch return GifError.OutOfMemory;
-        out.append(allocator, 0) catch return GifError.OutOfMemory;
-        out.append(allocator, 0) catch return GifError.OutOfMemory;
+        out.appendByte(0x70) catch return GifError.OutOfMemory;
+        out.appendByte(0) catch return GifError.OutOfMemory;
+        out.appendByte(0) catch return GifError.OutOfMemory;
     }
 
     // 3. Netscape 2.0 Application Extension for animated loop count
     if (indexed_frames.len > 1 || loop_count > 0) {
-        out.append(allocator, 0x21) catch return GifError.OutOfMemory;
-        out.append(allocator, 0xFF) catch return GifError.OutOfMemory;
-        out.append(allocator, 0x0B) catch return GifError.OutOfMemory;
-        out.appendSlice(allocator, "NETSCAPE2.0") catch return GifError.OutOfMemory;
-        out.append(allocator, 0x03) catch return GifError.OutOfMemory;
-        out.append(allocator, 0x01) catch return GifError.OutOfMemory;
-        appendU16LE(allocator, &out, loop_count)?;
-        out.append(allocator, 0x00) catch return GifError.OutOfMemory;
+        out.appendByte(0x21) catch return GifError.OutOfMemory;
+        out.appendByte(0xFF) catch return GifError.OutOfMemory;
+        out.appendByte(0x0B) catch return GifError.OutOfMemory;
+        out.appendSlice("NETSCAPE2.0") catch return GifError.OutOfMemory;
+        out.appendByte(0x03) catch return GifError.OutOfMemory;
+        out.appendByte(0x01) catch return GifError.OutOfMemory;
+        appendU16LE(&out, loop_count)?;
+        out.appendByte(0x00) catch return GifError.OutOfMemory;
     }
 
     // 4. Encode each frame
@@ -264,38 +269,38 @@ pub fn encodeIndexed(
         }
 
         // Graphic Control Extension (8 bytes)
-        out.append(allocator, 0x21) catch return GifError.OutOfMemory;
-        out.append(allocator, 0xF9) catch return GifError.OutOfMemory;
-        out.append(allocator, 0x04) catch return GifError.OutOfMemory;
+        out.appendByte(0x21) catch return GifError.OutOfMemory;
+        out.appendByte(0xF9) catch return GifError.OutOfMemory;
+        out.appendByte(0x04) catch return GifError.OutOfMemory;
         const trans_flag: u8 = if (f.transparent_index != null) { 1 as u8 } else { 0 as u8 };
         const gce_packed: u8 = ((f.disposal as u8) << 2) | trans_flag;
-        out.append(allocator, gce_packed) catch return GifError.OutOfMemory;
-        appendU16LE(allocator, &out, f.delay_cs)?;
+        out.appendByte(gce_packed) catch return GifError.OutOfMemory;
+        appendU16LE(&out, f.delay_cs)?;
         let trans_val: u8 = 0;
         if (ti := f.transparent_index) {
             trans_val = ti;
         }
-        out.append(allocator, trans_val) catch return GifError.OutOfMemory;
-        out.append(allocator, 0x00) catch return GifError.OutOfMemory;
+        out.appendByte(trans_val) catch return GifError.OutOfMemory;
+        out.appendByte(0x00) catch return GifError.OutOfMemory;
 
         // Image Descriptor (10 bytes)
-        out.append(allocator, 0x2C) catch return GifError.OutOfMemory;
-        appendU16LE(allocator, &out, f.left)?;
-        appendU16LE(allocator, &out, f.top)?;
-        appendU16LE(allocator, &out, f.width)?;
-        appendU16LE(allocator, &out, f.height)?;
+        out.appendByte(0x2C) catch return GifError.OutOfMemory;
+        appendU16LE(&out, f.left)?;
+        appendU16LE(&out, f.top)?;
+        appendU16LE(&out, f.width)?;
+        appendU16LE(&out, f.height)?;
 
         if (lp := f.local_palette) {
             const lct_code = paletteSizeCode(lp.len)?;
-            out.append(allocator, (0x80 as u8) | lct_code) catch return GifError.OutOfMemory;
-            writeColorTable(allocator, &out, lp, lct_code)?;
+            out.appendByte((0x80 as u8) | lct_code) catch return GifError.OutOfMemory;
+            writeColorTable(&out, lp, lct_code)?;
         } else {
-            out.append(allocator, 0x00) catch return GifError.OutOfMemory;
+            out.appendByte(0x00) catch return GifError.OutOfMemory;
         }
 
         // LZW Image Data
         const min_code_size = minCodeSizeForPalette(active_palette.len)?;
-        out.append(allocator, min_code_size) catch return GifError.OutOfMemory;
+        out.appendByte(min_code_size) catch return GifError.OutOfMemory;
 
         const lzw_cfg = LzwConfig{
             min_code_size: min_code_size,
@@ -305,24 +310,24 @@ pub fn encodeIndexed(
         const compressed = compress(allocator, f.indices, lzw_cfg) catch e => {
             return mapLzwError(e);
         };
-        defer allocator.free(compressed);
+        defer unsafe { allocator.free(compressed); }
 
         // Emit <= 255-byte sub-blocks
         let offset: usize = 0;
         while (offset < compressed.len) {
             const rem = compressed.len - offset;
             const chunk_len: usize = if (rem > 255) { 255 } else { rem };
-            out.append(allocator, chunk_len as u8) catch return GifError.OutOfMemory;
-            out.appendSlice(allocator, compressed[offset .. (offset + chunk_len)]) catch return GifError.OutOfMemory;
+            out.appendByte(chunk_len as u8) catch return GifError.OutOfMemory;
+            out.appendSlice(compressed[offset .. (offset + chunk_len)]) catch return GifError.OutOfMemory;
             offset += chunk_len;
         }
-        out.append(allocator, 0x00) catch return GifError.OutOfMemory;
+        out.appendByte(0x00) catch return GifError.OutOfMemory;
     }
 
     // 5. GIF Trailer
-    out.append(allocator, 0x3B) catch return GifError.OutOfMemory;
+    out.appendByte(0x3B) catch return GifError.OutOfMemory;
 
-    return out.toOwnedSlice(allocator) catch return GifError.OutOfMemory;
+    return out.toOwnedSlice() catch return GifError.OutOfMemory;
 }
 
 /// Decodes a GIF87a / GIF89a byte stream using default dimension and frame limits.
@@ -366,10 +371,10 @@ pub fn decodeWithLimits(
 
     let pos: usize = 13;
 
-    let global_palette: []GifColor = allocator.alloc(GifColor, 0) catch return GifError.OutOfMemory;
+    let global_palette: []GifColor = unsafe { allocator.alloc(GifColor, 0) catch return GifError.OutOfMemory };
     errdefer {
         if (global_palette.len > 0) {
-            allocator.free(global_palette);
+            unsafe { allocator.free(global_palette); }
         }
     }
 
@@ -379,8 +384,8 @@ pub fn decodeWithLimits(
         if (pos + gct_bytes > gif_bytes.len) {
             return GifError.TruncatedData;
         }
-        allocator.free(global_palette);
-        global_palette = allocator.alloc(GifColor, gct_count) catch return GifError.OutOfMemory;
+        unsafe { allocator.free(global_palette); }
+        global_palette = unsafe { allocator.alloc(GifColor, gct_count) catch return GifError.OutOfMemory };
         let ci: usize = 0;
         while (ci < gct_count) : (ci += 1) {
             global_palette[ci] = GifColor{
@@ -392,13 +397,13 @@ pub fn decodeWithLimits(
         }
     }
 
-    let frames = std.ArrayList(GifFrame).empty;
+    let frames = ManagedVec<GifFrame>.init(allocator);
     errdefer {
         let fi: usize = 0;
-        while (fi < frames.items.len) : (fi += 1) {
-            frames.items[fi].deinit(allocator);
+        while (fi < frames.length()) : (fi += 1) {
+            frames.atMut(fi).deinit(allocator);
         }
-        frames.deinit(allocator);
+        frames.deinit();
     }
 
     let loop_count: u16 = 0;
@@ -487,7 +492,7 @@ pub fn decodeWithLimits(
         }
 
         if (block_id == 0x2C) {
-            if (frames.items.len >= max_frames) {
+            if (frames.length() >= max_frames) {
                 return GifError.TooManyFrames;
             }
             if (pos + 9 > gif_bytes.len) {
@@ -515,7 +520,7 @@ pub fn decodeWithLimits(
             let local_pal_opt: ([]GifColor)? = null;
             errdefer {
                 if (lp := local_pal_opt) {
-                    allocator.free(lp);
+                    unsafe { allocator.free(lp); }
                 }
             }
 
@@ -525,7 +530,7 @@ pub fn decodeWithLimits(
                 if (pos + lct_bytes > gif_bytes.len) {
                     return GifError.TruncatedData;
                 }
-                let lp = allocator.alloc(GifColor, lct_count) catch return GifError.OutOfMemory;
+                let lp = unsafe { allocator.alloc(GifColor, lct_count) catch return GifError.OutOfMemory };
                 let ci: usize = 0;
                 while (ci < lct_count) : (ci += 1) {
                     lp[ci] = GifColor{
@@ -556,8 +561,8 @@ pub fn decodeWithLimits(
             }
 
             // Collect LZW sub-blocks
-            let lzw_stream = std.ArrayList(u8).empty;
-            defer lzw_stream.deinit(allocator);
+            let lzw_stream = OwnedBytes.init(allocator);
+            defer lzw_stream.deinit();
 
             while (true) {
                 if (pos >= gif_bytes.len) {
@@ -571,7 +576,7 @@ pub fn decodeWithLimits(
                 if (pos + sub_len > gif_bytes.len) {
                     return GifError.TruncatedData;
                 }
-                lzw_stream.appendSlice(allocator, gif_bytes[pos .. (pos + sub_len)]) catch return GifError.OutOfMemory;
+                lzw_stream.appendSlice(gif_bytes[pos .. (pos + sub_len)]) catch return GifError.OutOfMemory;
                 pos += sub_len;
             }
 
@@ -581,20 +586,20 @@ pub fn decodeWithLimits(
                 bit_order: LzwBitOrder.LsbFirst,
                 max_code_size: 12,
             };
-            const raw_indices = decompressWithMaxSize(allocator, lzw_stream.items, lzw_cfg, expected_pixels) catch e => {
+            const raw_indices = decompressWithMaxSize(allocator, lzw_stream.asSlice(), lzw_cfg, expected_pixels) catch e => {
                 return mapLzwError(e);
             };
             if (raw_indices.len < expected_pixels) {
-                allocator.free(raw_indices);
+                unsafe { allocator.free(raw_indices); }
                 return GifError.TruncatedData;
             }
 
             let indices: []u8 = raw_indices;
             if (is_interlaced) {
-                let deinterlaced = allocator.alloc(u8, expected_pixels) catch {
+                let deinterlaced = unsafe { allocator.alloc(u8, expected_pixels) catch {
                     allocator.free(raw_indices);
                     return GifError.OutOfMemory;
-                };
+                } };
                 const fw = f_width as usize;
                 const fh = f_height as usize;
                 let src_row: usize = 0;
@@ -610,13 +615,13 @@ pub fn decodeWithLimits(
                         src_row += 1;
                     }
                 }
-                allocator.free(raw_indices);
+                unsafe { allocator.free(raw_indices); }
                 indices = deinterlaced;
             }
-            errdefer allocator.free(indices);
+            errdefer unsafe { allocator.free(indices); }
 
-            let pixels_rgba = allocator.alloc(u8, expected_pixels * 4) catch return GifError.OutOfMemory;
-            errdefer allocator.free(pixels_rgba);
+            let pixels_rgba = unsafe { allocator.alloc(u8, expected_pixels * 4) catch return GifError.OutOfMemory };
+            errdefer unsafe { allocator.free(pixels_rgba); }
 
             let pi: usize = 0;
             while (pi < expected_pixels) : (pi += 1) {
@@ -651,7 +656,7 @@ pub fn decodeWithLimits(
             }
             local_pal_opt = null;
 
-            frames.append(allocator, GifFrame{
+            frames.push(GifFrame{
                 left: f_left,
                 top: f_top,
                 width: f_width,
@@ -677,7 +682,7 @@ pub fn decodeWithLimits(
         return GifError.TruncatedData;
     }
 
-    const owned_frames = frames.toOwnedSlice(allocator) catch return GifError.OutOfMemory;
+    const owned_frames = frames.toOwnedSlice() catch return GifError.OutOfMemory;
     return GifImage{
         width: width,
         height: height,

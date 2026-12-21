@@ -1,6 +1,7 @@
 // Source: cp/lib/jsonpath/ast.cp (RFC 9535 JSONPath AST & Compiler)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err JsonPathError {
     EmptyQuery,
@@ -107,7 +108,7 @@ pub struct JsonPathQuery {
 
 fn deinitFilterVal(v: *FilterVal, alloc: std.mem.Allocator) {
     if (v.kind == FilterValKind.String and v.str_val.len > 0) {
-        alloc.free(v.str_val);
+        unsafe { alloc.free(v.str_val); }
     }
     if (v.query != null) {
         let q = v.query.?;
@@ -134,25 +135,25 @@ fn deinitFilterExpr(expr: *FilterExpr, alloc: std.mem.Allocator) {
         let tq = expr.test_query.?;
         deinitSegments(tq.segments, alloc);
     }
-    alloc.destroy(expr);
+    unsafe { alloc.destroy(expr); }
 }
 
 fn deinitSegments(segs: []Segment, alloc: std.mem.Allocator) {
     for (seg of segs) {
         for (sel of seg.selectors) {
             if (sel.kind == SelectorKind.Name and sel.name.len > 0) {
-                alloc.free(sel.name);
+                unsafe { alloc.free(sel.name); }
             }
             if (sel.filter != null) {
                 deinitFilterExpr(sel.filter.?, alloc);
             }
         }
         if (seg.selectors.len > 0) {
-            alloc.free(seg.selectors);
+            unsafe { alloc.free(seg.selectors); }
         }
     }
     if (segs.len > 0) {
-        alloc.free(segs);
+        unsafe { alloc.free(segs); }
     }
 }
 
@@ -194,7 +195,7 @@ fn parseMemberNameShorthand(p: *Parser): JsonPathError![]const u8 {
     while (p.pos < p.src.len and isNameChar(p.src[p.pos])) {
         p.pos += 1;
     }
-    const copy = try p.alloc.alloc(u8, p.pos - start);
+    const copy = try unsafe { p.alloc.alloc(u8, p.pos - start) };
     @memcpy(copy, p.src[start..p.pos]);
     return copy;
 }
@@ -232,14 +233,13 @@ fn parseQuotedString(p: *Parser): JsonPathError![]const u8 {
         return JsonPathError.InvalidSyntax;
     }
     p.pos += 1;
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(p.alloc);
+    let buf = OwnedBytes.init(p.alloc);
 
     while (p.pos < p.src.len) {
         const c = p.src[p.pos];
         if (c == quote) {
             p.pos += 1;
-            return try buf.toOwnedSlice(p.alloc);
+            return buf.toOwnedSlice() catch return JsonPathError.OutOfMemory;
         }
         if (c == '\\') {
             p.pos += 1;
@@ -249,15 +249,15 @@ fn parseQuotedString(p: *Parser): JsonPathError![]const u8 {
             const esc = p.src[p.pos];
             p.pos += 1;
             switch (esc) {
-                '\'' => try buf.append(p.alloc, '\''),
-                '"' => try buf.append(p.alloc, '"'),
-                '\\' => try buf.append(p.alloc, '\\'),
-                '/' => try buf.append(p.alloc, '/'),
-                'b' => try buf.append(p.alloc, 0x08),
-                'f' => try buf.append(p.alloc, 0x0c),
-                'n' => try buf.append(p.alloc, '\n'),
-                'r' => try buf.append(p.alloc, '\r'),
-                't' => try buf.append(p.alloc, '\t'),
+                '\'' => buf.appendByte('\'') catch return JsonPathError.OutOfMemory,
+                '"' => buf.appendByte('"') catch return JsonPathError.OutOfMemory,
+                '\\' => buf.appendByte('\\') catch return JsonPathError.OutOfMemory,
+                '/' => buf.appendByte('/') catch return JsonPathError.OutOfMemory,
+                'b' => buf.appendByte(0x08) catch return JsonPathError.OutOfMemory,
+                'f' => buf.appendByte(0x0c) catch return JsonPathError.OutOfMemory,
+                'n' => buf.appendByte('\n') catch return JsonPathError.OutOfMemory,
+                'r' => buf.appendByte('\r') catch return JsonPathError.OutOfMemory,
+                't' => buf.appendByte('\t') catch return JsonPathError.OutOfMemory,
                 'u' => {
                     if (p.pos + 4 > p.src.len) {
                         return JsonPathError.InvalidEscape;
@@ -279,12 +279,12 @@ fn parseQuotedString(p: *Parser): JsonPathError![]const u8 {
                     }
                     let utf8_buf: [4]u8 = undefined;
                     const len = std.unicode.utf8Encode(cp, &utf8_buf) catch return JsonPathError.InvalidEscape;
-                    try buf.appendSlice(p.alloc, utf8_buf[0..len]);
+                    buf.appendSlice(utf8_buf[0..len]) catch return JsonPathError.OutOfMemory;
                 },
                 else => return JsonPathError.InvalidEscape,
             }
         } else {
-            try buf.append(p.alloc, c);
+            buf.appendByte(c) catch return JsonPathError.OutOfMemory;
             p.pos += 1;
         }
     }
@@ -477,7 +477,7 @@ fn parseFilterVal(p: *Parser): JsonPathError!FilterVal {
 }
 
 fn allocFilterExpr(p: *Parser, val: FilterExpr): JsonPathError!*FilterExpr {
-    let node = try p.alloc.create(FilterExpr);
+    let node = try unsafe { p.alloc.create(FilterExpr) };
     node.* = val;
     return node;
 }
@@ -731,22 +731,21 @@ fn parseBracketSelectors(p: *Parser): JsonPathError![]Selector {
         return JsonPathError.InvalidSyntax;
     }
     p.pos += 1;
-    let sels = std.ArrayList(Selector).empty;
+    let sels = ManagedVec<Selector>.init(p.alloc);
     errdefer {
         for (*sel of sels.items) {
             if (sel.kind == SelectorKind.Name and sel.name.len > 0) {
-                p.alloc.free(sel.name);
+                unsafe { p.alloc.free(sel.name); }
             }
             if (sel.filter != null) {
                 deinitFilterExpr(sel.filter.?, p.alloc);
             }
         }
-        sels.deinit(p.alloc);
     }
 
     while (true) {
         const sel = try parseSelector(p);
-        try sels.append(p.alloc, sel);
+        sels.push(sel) catch return JsonPathError.OutOfMemory;
         skipWs(p);
         if (p.pos >= p.src.len) {
             return JsonPathError.UnterminatedBracket;
@@ -761,12 +760,26 @@ fn parseBracketSelectors(p: *Parser): JsonPathError![]Selector {
         }
         return JsonPathError.InvalidSyntax;
     }
-    return try sels.toOwnedSlice(p.alloc);
+    return unsafe { p.alloc.dupe(Selector, sels.asSlice()) } catch return JsonPathError.OutOfMemory;
 }
 
 fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
-    let segs = std.ArrayList(Segment).empty;
-    errdefer deinitSegments(segs.items, p.alloc);
+    let segs = ManagedVec<Segment>.init(p.alloc);
+    errdefer {
+        for (seg of segs.items) {
+            for (sel of seg.selectors) {
+                if (sel.kind == SelectorKind.Name and sel.name.len > 0) {
+                    unsafe { p.alloc.free(sel.name); }
+                }
+                if (sel.filter != null) {
+                    deinitFilterExpr(sel.filter.?, p.alloc);
+                }
+            }
+            if (seg.selectors.len > 0) {
+                unsafe { p.alloc.free(seg.selectors); }
+            }
+        }
+    }
 
     while (p.pos < p.src.len) {
         if (!in_filter) {
@@ -782,10 +795,10 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
             }
             if (p.src[p.pos] == '[') {
                 const sels = try parseBracketSelectors(p);
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Descendant, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Descendant, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             } else if (p.src[p.pos] == '*') {
                 p.pos += 1;
-                let sels = try p.alloc.alloc(Selector, 1);
+                let sels = try unsafe { p.alloc.alloc(Selector, 1) };
                 sels[0] = Selector{
                     .kind = SelectorKind.Wildcard,
                     .name = "",
@@ -793,11 +806,11 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,
                 };
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Descendant, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Descendant, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             } else if (p.src[p.pos] == '\'' or p.src[p.pos] == '"') {
                 const name = try parseQuotedString(p);
-                errdefer p.alloc.free(name);
-                let sels = try p.alloc.alloc(Selector, 1);
+                errdefer unsafe { p.alloc.free(name); }
+                let sels = try unsafe { p.alloc.alloc(Selector, 1) };
                 sels[0] = Selector{
                     .kind = SelectorKind.Name,
                     .name = name,
@@ -805,11 +818,11 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,
                 };
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Descendant, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Descendant, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             } else {
                 const name = try parseMemberNameShorthand(p);
-                errdefer p.alloc.free(name);
-                let sels = try p.alloc.alloc(Selector, 1);
+                errdefer unsafe { p.alloc.free(name); }
+                let sels = try unsafe { p.alloc.alloc(Selector, 1) };
                 sels[0] = Selector{
                     .kind = SelectorKind.Name,
                     .name = name,
@@ -817,7 +830,7 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,
                 };
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Descendant, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Descendant, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             }
         } else if (p.src[p.pos] == '.') {
             p.pos += 1;
@@ -826,7 +839,7 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
             }
             if (p.src[p.pos] == '*') {
                 p.pos += 1;
-                let sels = try p.alloc.alloc(Selector, 1);
+                let sels = try unsafe { p.alloc.alloc(Selector, 1) };
                 sels[0] = Selector{
                     .kind = SelectorKind.Wildcard,
                     .name = "",
@@ -834,11 +847,11 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,
                 };
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Child, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Child, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             } else if (p.src[p.pos] == '\'' or p.src[p.pos] == '"') {
                 const name = try parseQuotedString(p);
-                errdefer p.alloc.free(name);
-                let sels = try p.alloc.alloc(Selector, 1);
+                errdefer unsafe { p.alloc.free(name); }
+                let sels = try unsafe { p.alloc.alloc(Selector, 1) };
                 sels[0] = Selector{
                     .kind = SelectorKind.Name,
                     .name = name,
@@ -846,11 +859,11 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,
                 };
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Child, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Child, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             } else {
                 const name = try parseMemberNameShorthand(p);
-                errdefer p.alloc.free(name);
-                let sels = try p.alloc.alloc(Selector, 1);
+                errdefer unsafe { p.alloc.free(name); }
+                let sels = try unsafe { p.alloc.alloc(Selector, 1) };
                 sels[0] = Selector{
                     .kind = SelectorKind.Name,
                     .name = name,
@@ -858,11 +871,11 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,
                 };
-                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Child, .selectors = sels });
+                segs.push(Segment{ .kind = SegmentKind.Child, .selectors = sels }) catch return JsonPathError.OutOfMemory;
             }
         } else if (p.src[p.pos] == '[') {
             const sels = try parseBracketSelectors(p);
-            try segs.append(p.alloc, Segment{ .kind = SegmentKind.Child, .selectors = sels });
+            segs.push(Segment{ .kind = SegmentKind.Child, .selectors = sels }) catch return JsonPathError.OutOfMemory;
         } else {
             if (in_filter) {
                 break;
@@ -870,7 +883,7 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
             return JsonPathError.InvalidSyntax;
         }
     }
-    return try segs.toOwnedSlice(p.alloc);
+    return unsafe { p.alloc.dupe(Segment, segs.asSlice()) } catch return JsonPathError.OutOfMemory;
 }
 
 pub fn compileJsonPath(alloc: std.mem.Allocator, expr: []const u8): JsonPathError!JsonPathQuery {

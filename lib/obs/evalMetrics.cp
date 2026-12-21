@@ -2,6 +2,7 @@
 // Pure CP, zero-external-dependency evaluation metrics for AI Agents and LLM outputs.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { JSON } from "cap:json";
 import { JsonValue } from "../json/value.cp";
 
@@ -45,7 +46,7 @@ fn isTokenChar(c: u8): bool {
 }
 
 fn toLowerAsciiSlice(alloc: std.mem.Allocator, s: string): string ! EvalError {
-    let buf = alloc.alloc(u8, s.len) catch return EvalError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, s.len) } catch return EvalError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
@@ -61,7 +62,7 @@ fn toLowerAsciiSlice(alloc: std.mem.Allocator, s: string): string ! EvalError {
 fn tokenizeLower(
     arena_alloc: std.mem.Allocator,
     text: string,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 ): void ! EvalError {
     let i: usize = 0;
     while (i < text.len) {
@@ -70,7 +71,7 @@ fn tokenizeLower(
         const start = i;
         while (i < text.len && isTokenChar(text[i])) : (i += 1) {}
         const lower = toLowerAsciiSlice(arena_alloc, text[start..i])?;
-        out.append(arena_alloc, lower) catch return EvalError.OutOfMemory;
+        out.push(lower) catch return EvalError.OutOfMemory;
     }
 }
 
@@ -169,8 +170,8 @@ pub static class EvalScorer {
         defer arena_state.deinit();
         const aa = arena_state.allocator();
 
-        let exp_tokens: std.ArrayList(string) = .empty;
-        let act_tokens: std.ArrayList(string) = .empty;
+        let exp_tokens = ManagedVec<string>.init(aa);
+        let act_tokens = ManagedVec<string>.init(aa);
         tokenizeLower(aa, expected, *exp_tokens)?;
         tokenizeLower(aa, actual, *act_tokens)?;
 
@@ -181,15 +182,14 @@ pub static class EvalScorer {
             return 0.0;
         }
 
-        let counts = std.StringHashMap(usize).init(aa);
+        let counts = ManagedStringMap<usize>.init(aa);
         let i: usize = 0;
         while (i < exp_tokens.items.len) : (i += 1) {
             const tok = exp_tokens.items[i];
-            const gop = counts.getOrPut(tok) catch return EvalError.OutOfMemory;
-            if (gop.found_existing) {
-                gop.value_ptr.* += 1;
+            if (ptr := counts.getPtr(tok)) {
+                ptr.* += 1;
             } else {
-                gop.value_ptr.* = 1;
+                counts.put(tok, 1) catch return EvalError.OutOfMemory;
             }
         }
 

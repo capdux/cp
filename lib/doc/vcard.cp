@@ -3,6 +3,7 @@
 // Zero external C dependencies; supports 16-lane SIMD scanning, line unfolding, escaping, group prefixes, TYPE params, N/ADR fields, and round-trip generation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { simdCalFindLineDelim, simdCalHasControlByte } from "./ical.cp";
 
 pub const VCARD_MAX_LINE_BYTES: usize = 65536;
@@ -43,11 +44,13 @@ pub struct StructuredName {
     suffix: string = "",
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.family.len > 0) alloc.free(_.family);
-        if (_.given.len > 0) alloc.free(_.given);
-        if (_.additional.len > 0) alloc.free(_.additional);
-        if (_.prefix.len > 0) alloc.free(_.prefix);
-        if (_.suffix.len > 0) alloc.free(_.suffix);
+        unsafe {
+            if (_.family.len > 0) alloc.free(_.family);
+            if (_.given.len > 0) alloc.free(_.given);
+            if (_.additional.len > 0) alloc.free(_.additional);
+            if (_.prefix.len > 0) alloc.free(_.prefix);
+            if (_.suffix.len > 0) alloc.free(_.suffix);
+        }
         _.family = "";
         _.given = "";
         _.additional = "";
@@ -61,11 +64,13 @@ pub struct TypedValue {
     value: string = "",
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        for (t of _.types) {
-            if (t.len > 0) alloc.free(t);
+        unsafe {
+            for (t of _.types) {
+                if (t.len > 0) alloc.free(t);
+            }
+            if (_.types.len > 0) alloc.free(_.types);
+            if (_.value.len > 0) alloc.free(_.value);
         }
-        if (_.types.len > 0) alloc.free(_.types);
-        if (_.value.len > 0) alloc.free(_.value);
         _.types = [];
         _.value = "";
     }
@@ -80,15 +85,17 @@ pub struct VCardAddress {
     country: string = "",
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        for (t of _.types) {
-            if (t.len > 0) alloc.free(t);
+        unsafe {
+            for (t of _.types) {
+                if (t.len > 0) alloc.free(t);
+            }
+            if (_.types.len > 0) alloc.free(_.types);
+            if (_.street.len > 0) alloc.free(_.street);
+            if (_.city.len > 0) alloc.free(_.city);
+            if (_.region.len > 0) alloc.free(_.region);
+            if (_.postal_code.len > 0) alloc.free(_.postal_code);
+            if (_.country.len > 0) alloc.free(_.country);
         }
-        if (_.types.len > 0) alloc.free(_.types);
-        if (_.street.len > 0) alloc.free(_.street);
-        if (_.city.len > 0) alloc.free(_.city);
-        if (_.region.len > 0) alloc.free(_.region);
-        if (_.postal_code.len > 0) alloc.free(_.postal_code);
-        if (_.country.len > 0) alloc.free(_.country);
         _.types = [];
         _.street = "";
         _.city = "";
@@ -120,34 +127,38 @@ pub struct VCardContact {
 
     fn deinit(*_) {
         let alloc = _.alloc ?? return;
-        if (_.uid.len > 0) alloc.free(_.uid);
-        if (_.fn_name.len > 0) alloc.free(_.fn_name);
+        unsafe {
+            if (_.uid.len > 0) alloc.free(_.uid);
+            if (_.fn_name.len > 0) alloc.free(_.fn_name);
+        }
         if (*n := _.name) {
             n.deinit(alloc);
         }
-        if (_.org.len > 0) alloc.free(_.org);
-        if (_.title.len > 0) alloc.free(_.title);
-        if (_.note.len > 0) alloc.free(_.note);
+        unsafe {
+            if (_.org.len > 0) alloc.free(_.org);
+            if (_.title.len > 0) alloc.free(_.title);
+            if (_.note.len > 0) alloc.free(_.note);
+        }
 
         for (*p of _.phones) {
             p.deinit(alloc);
         }
-        if (_.phones.len > 0) alloc.free(_.phones);
+        if (_.phones.len > 0) unsafe { alloc.free(_.phones); }
 
         for (*e of _.emails) {
             e.deinit(alloc);
         }
-        if (_.emails.len > 0) alloc.free(_.emails);
+        if (_.emails.len > 0) unsafe { alloc.free(_.emails); }
 
         for (*u of _.urls) {
             u.deinit(alloc);
         }
-        if (_.urls.len > 0) alloc.free(_.urls);
+        if (_.urls.len > 0) unsafe { alloc.free(_.urls); }
 
         for (*a of _.addresses) {
             a.deinit(alloc);
         }
-        if (_.addresses.len > 0) alloc.free(_.addresses);
+        if (_.addresses.len > 0) unsafe { alloc.free(_.addresses); }
 
         _.uid = "";
         _.fn_name = "";
@@ -225,7 +236,7 @@ fn vcAsciiEqlIgnoreCase(a: string, b: string): bool {
 
 fn vcDupSlice(alloc: std.mem.Allocator, s: string): string ! VCardError {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return VCardError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return VCardError.OutOfMemory;
 }
 
 fn vcHasCrLfOrControl(s: string): bool {
@@ -246,14 +257,14 @@ fn vcHasCrLfOrControl(s: string): bool {
 /// Unfolds RFC 6350 / 2426 folded lines via 16-lane SIMD delimiter scanning: removes CRLF (or LF)
 /// followed by a single SPACE or TAB. Rejects bare `\r` not followed by `\n`.
 fn vcUnfoldLines(alloc: std.mem.Allocator, text: string): ([]u8) ! VCardError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < text.len) {
         const hit = simdCalFindLineDelim(text, i);
         if (hit > i) {
-            out.appendSlice(alloc, text[i..hit]) catch return VCardError.OutOfMemory;
+            out.appendSlice(text[i..hit]) catch return VCardError.OutOfMemory;
             i = hit;
             if (i >= text.len) break;
         }
@@ -266,28 +277,28 @@ fn vcUnfoldLines(alloc: std.mem.Allocator, text: string): ([]u8) ! VCardError {
                 i += 3;
                 continue;
             }
-            out.append(alloc, '\n') catch return VCardError.OutOfMemory;
+            out.appendByte('\n') catch return VCardError.OutOfMemory;
             i += 2;
         } else if (ch == '\n') {
             if (i + 1 < text.len && (text[i + 1] == ' ' || text[i + 1] == '\t')) {
                 i += 2;
                 continue;
             }
-            out.append(alloc, '\n') catch return VCardError.OutOfMemory;
+            out.appendByte('\n') catch return VCardError.OutOfMemory;
             i += 1;
         } else {
-            out.append(alloc, ch) catch return VCardError.OutOfMemory;
+            out.appendByte(ch) catch return VCardError.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+    return out.toOwnedSlice() catch return VCardError.OutOfMemory;
 }
 
 fn vcUnescapeText(alloc: std.mem.Allocator, text: string): string ! VCardError {
     if (text.len == 0) return "";
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     const vbs: VCardVec16 = @splat(92 as u8);
@@ -299,43 +310,43 @@ fn vcUnescapeText(alloc: std.mem.Allocator, text: string): string ! VCardError {
         }
         while (i < text.len && text[i] != '\\') : (i += 1) {}
         if (i > run_start) {
-            out.appendSlice(alloc, text[run_start..i]) catch return VCardError.OutOfMemory;
+            out.appendSlice(text[run_start..i]) catch return VCardError.OutOfMemory;
         }
         if (i >= text.len) break;
         if (i + 1 < text.len) {
             let next = text[i + 1];
             switch (next) {
                 'n' | 'N' => {
-                    out.append(alloc, '\n') catch return VCardError.OutOfMemory;
+                    out.appendByte('\n') catch return VCardError.OutOfMemory;
                     i += 2;
                 },
                 ',' => {
-                    out.append(alloc, ',') catch return VCardError.OutOfMemory;
+                    out.appendByte(',') catch return VCardError.OutOfMemory;
                     i += 2;
                 },
                 ';' => {
-                    out.append(alloc, ';') catch return VCardError.OutOfMemory;
+                    out.appendByte(';') catch return VCardError.OutOfMemory;
                     i += 2;
                 },
                 '\\' => {
-                    out.append(alloc, '\\') catch return VCardError.OutOfMemory;
+                    out.appendByte('\\') catch return VCardError.OutOfMemory;
                     i += 2;
                 },
                 else => {
-                    out.append(alloc, text[i]) catch return VCardError.OutOfMemory;
+                    out.appendByte(text[i]) catch return VCardError.OutOfMemory;
                     i += 1;
                 },
             }
         } else {
-            out.append(alloc, text[i]) catch return VCardError.OutOfMemory;
+            out.appendByte(text[i]) catch return VCardError.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+    return out.toOwnedSlice() catch return VCardError.OutOfMemory;
 }
 
-fn vcAppendEscapedText(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, text: string): void ! VCardError {
+fn vcAppendEscapedText(buf: *OwnedBytes, text: string): void ! VCardError {
     let i: usize = 0;
     const vbs: VCardVec16 = @splat(92 as u8);
     const vsemi: VCardVec16 = @splat(59 as u8);
@@ -350,30 +361,30 @@ fn vcAppendEscapedText(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, text: 
         }
         while (i < text.len && VC_ESC_LUT[usize(text[i])] == 0) : (i += 1) {}
         if (i > run_start) {
-            buf.appendSlice(alloc, text[run_start..i]) catch return VCardError.OutOfMemory;
+            buf.appendSlice(text[run_start..i]) catch return VCardError.OutOfMemory;
         }
         if (i >= text.len) break;
         const c = text[i];
         i += 1;
         switch (c) {
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return VCardError.OutOfMemory,
-            ';' => buf.appendSlice(alloc, "\\;") catch return VCardError.OutOfMemory,
-            ',' => buf.appendSlice(alloc, "\\,") catch return VCardError.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return VCardError.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return VCardError.OutOfMemory,
+            ';' => buf.appendSlice("\\;") catch return VCardError.OutOfMemory,
+            ',' => buf.appendSlice("\\,") catch return VCardError.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return VCardError.OutOfMemory,
             '\r' => {},
-            else => buf.append(alloc, c) catch return VCardError.OutOfMemory,
+            else => buf.appendByte(c) catch return VCardError.OutOfMemory,
         }
     }
 }
 
 /// Splits a structured value (like N or ADR) by unescaped `;` and unescapes each component.
 fn splitStructuredComponents(alloc: std.mem.Allocator, raw: string, max_parts: usize): ([]string) ! VCardError {
-    let parts: std.ArrayList(string) = .empty;
+    let parts = ManagedVec<string>.init(alloc);
     errdefer {
-        for (p of parts.items) {
-            if (p.len > 0) alloc.free(p);
+        for (p of parts.asSlice()) {
+            if (p.len > 0) unsafe { alloc.free(p); }
         }
-        parts.deinit(alloc);
+        parts.deinit();
     }
 
     let start: usize = 0;
@@ -389,10 +400,10 @@ fn splitStructuredComponents(alloc: std.mem.Allocator, raw: string, max_parts: u
             escaped = true;
             continue;
         }
-        if (ch == ';' && parts.items.len + 1 < max_parts) {
+        if (ch == ';' && parts.length() + 1 < max_parts) {
             let comp = vcUnescapeText(alloc, raw[start..i])?;
-            parts.append(alloc, comp) catch {
-                if (comp.len > 0) alloc.free(comp);
+            parts.push(comp) catch {
+                if (comp.len > 0) unsafe { alloc.free(comp); }
                 return VCardError.OutOfMemory;
             };
             start = i + 1;
@@ -400,19 +411,21 @@ fn splitStructuredComponents(alloc: std.mem.Allocator, raw: string, max_parts: u
     }
 
     let last = vcUnescapeText(alloc, raw[start..])?;
-    parts.append(alloc, last) catch {
-        if (last.len > 0) alloc.free(last);
+    parts.push(last) catch {
+        if (last.len > 0) unsafe { alloc.free(last); }
         return VCardError.OutOfMemory;
     };
 
-    return parts.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+    return parts.toOwnedSlice() catch return VCardError.OutOfMemory;
 }
 
 fn freeStringSlice(alloc: std.mem.Allocator, items: []string) {
-    for (s of items) {
-        if (s.len > 0) alloc.free(s);
+    unsafe {
+        for (s of items) {
+            if (s.len > 0) alloc.free(s);
+        }
+        if (items.len > 0) alloc.free(items);
     }
-    if (items.len > 0) alloc.free(items);
 }
 
 struct ContentLine {
@@ -471,12 +484,12 @@ fn parseContentLine(line: string): ContentLine? {
 /// Extracts all `TYPE=...` values from property parameters, splitting comma-separated values.
 fn parseTypeParams(alloc: std.mem.Allocator, params: string): ([]string) ! VCardError {
     if (params.len == 0) return [];
-    let types: std.ArrayList(string) = .empty;
+    let types = ManagedVec<string>.init(alloc);
     errdefer {
-        for (t of types.items) {
-            if (t.len > 0) alloc.free(t);
+        for (t of types.asSlice()) {
+            if (t.len > 0) unsafe { alloc.free(t); }
         }
-        types.deinit(alloc);
+        types.deinit();
     }
 
     // Split params by `;` outside quotes
@@ -506,8 +519,8 @@ fn parseTypeParams(alloc: std.mem.Allocator, params: string): ([]string) ! VCard
                         let t = vcTrimSpaces(tok);
                         if (t.len == 0) continue;
                         let dup = vcDupSlice(alloc, t)?;
-                        types.append(alloc, dup) catch {
-                            if (dup.len > 0) alloc.free(dup);
+                        types.push(dup) catch {
+                            if (dup.len > 0) unsafe { alloc.free(dup); }
                             return VCardError.OutOfMemory;
                         };
                     }
@@ -516,18 +529,18 @@ fn parseTypeParams(alloc: std.mem.Allocator, params: string): ([]string) ! VCard
         }
     }
 
-    if (types.items.len == 0) {
-        types.deinit(alloc);
+    if (types.length() == 0) {
+        types.deinit();
         return [];
     }
-    return types.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+    return types.toOwnedSlice() catch return VCardError.OutOfMemory;
 }
 
 /// Appends a line with optional RFC 6350 75-octet line folding (`\r\n ` continuation).
-fn appendFoldedLine(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, line: string, fold_75: bool): void ! VCardError {
+fn appendFoldedLine(buf: *OwnedBytes, line: string, fold_75: bool): void ! VCardError {
     if (!fold_75 || line.len <= 75) {
-        buf.appendSlice(alloc, line) catch return VCardError.OutOfMemory;
-        buf.appendSlice(alloc, "\r\n") catch return VCardError.OutOfMemory;
+        buf.appendSlice(line) catch return VCardError.OutOfMemory;
+        buf.appendSlice("\r\n") catch return VCardError.OutOfMemory;
         return;
     }
 
@@ -538,10 +551,10 @@ fn appendFoldedLine(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, line: str
         let remain = line.len - pos;
         if (remain <= max_bytes) {
             if (!first) {
-                buf.append(alloc, ' ') catch return VCardError.OutOfMemory;
+                buf.appendByte(' ') catch return VCardError.OutOfMemory;
             }
-            buf.appendSlice(alloc, line[pos..]) catch return VCardError.OutOfMemory;
-            buf.appendSlice(alloc, "\r\n") catch return VCardError.OutOfMemory;
+            buf.appendSlice(line[pos..]) catch return VCardError.OutOfMemory;
+            buf.appendSlice("\r\n") catch return VCardError.OutOfMemory;
             break;
         }
 
@@ -555,38 +568,37 @@ fn appendFoldedLine(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, line: str
         }
 
         if (!first) {
-            buf.append(alloc, ' ') catch return VCardError.OutOfMemory;
+            buf.appendByte(' ') catch return VCardError.OutOfMemory;
         }
-        buf.appendSlice(alloc, line[pos..end]) catch return VCardError.OutOfMemory;
-        buf.appendSlice(alloc, "\r\n") catch return VCardError.OutOfMemory;
+        buf.appendSlice(line[pos..end]) catch return VCardError.OutOfMemory;
+        buf.appendSlice("\r\n") catch return VCardError.OutOfMemory;
         pos = end;
         first = false;
     }
 }
 
 fn appendTypedProperty(
-    buf: *std.ArrayList(u8),
-    line_buf: *std.ArrayList(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
+    line_buf: *OwnedBytes,
     prop_name: string,
     tv: TypedValue,
     fold_75: bool,
 ): void ! VCardError {
     line_buf.clearRetainingCapacity();
-    line_buf.appendSlice(alloc, prop_name) catch return VCardError.OutOfMemory;
+    line_buf.appendSlice(prop_name) catch return VCardError.OutOfMemory;
     if (tv.types.len > 0) {
-        line_buf.appendSlice(alloc, ";TYPE=") catch return VCardError.OutOfMemory;
+        line_buf.appendSlice(";TYPE=") catch return VCardError.OutOfMemory;
         let idx: usize = 0;
         for (t of tv.types) {
             if (vcHasCrLfOrControl(t)) return VCardError.InvalidFormat;
-            if (idx > 0) line_buf.append(alloc, ',') catch return VCardError.OutOfMemory;
-            line_buf.appendSlice(alloc, t) catch return VCardError.OutOfMemory;
+            if (idx > 0) line_buf.appendByte(',') catch return VCardError.OutOfMemory;
+            line_buf.appendSlice(t) catch return VCardError.OutOfMemory;
             idx += 1;
         }
     }
-    line_buf.append(alloc, ':') catch return VCardError.OutOfMemory;
-    vcAppendEscapedText(line_buf, alloc, tv.value)?;
-    appendFoldedLine(buf, alloc, line_buf.items, fold_75)?;
+    line_buf.appendByte(':') catch return VCardError.OutOfMemory;
+    vcAppendEscapedText(line_buf, tv.value)?;
+    appendFoldedLine(buf, line_buf.asSlice(), fold_75)?;
 }
 
 // ============================================================================
@@ -603,34 +615,34 @@ pub static class VCardCodec {
             return VCardError.InvalidFormat;
         }
         let unfolded = vcUnfoldLines(alloc, src)?;
-        defer alloc.free(unfolded);
+        defer unsafe { alloc.free(unfolded); }
 
-        let contacts: std.ArrayList(VCardContact) = .empty;
+        let contacts = ManagedVec<VCardContact>.init(alloc);
         errdefer {
-            for (*c of contacts.items) {
+            for (*c of contacts.asMutSlice()) {
                 c.deinit();
             }
-            contacts.deinit(alloc);
+            contacts.deinit();
         }
 
         let in_card: bool = false;
         let saw_fn: bool = false;
         let current = VCardContact.init(alloc);
-        let phones_list: std.ArrayList(TypedValue) = .empty;
-        let emails_list: std.ArrayList(TypedValue) = .empty;
-        let urls_list: std.ArrayList(TypedValue) = .empty;
-        let addrs_list: std.ArrayList(VCardAddress) = .empty;
+        let phones_list = ManagedVec<TypedValue>.init(alloc);
+        let emails_list = ManagedVec<TypedValue>.init(alloc);
+        let urls_list = ManagedVec<TypedValue>.init(alloc);
+        let addrs_list = ManagedVec<VCardAddress>.init(alloc);
 
         errdefer {
             current.deinit();
-            for (*p of phones_list.items) p.deinit(alloc);
-            phones_list.deinit(alloc);
-            for (*e of emails_list.items) e.deinit(alloc);
-            emails_list.deinit(alloc);
-            for (*u of urls_list.items) u.deinit(alloc);
-            urls_list.deinit(alloc);
-            for (*a of addrs_list.items) a.deinit(alloc);
-            addrs_list.deinit(alloc);
+            for (*p of phones_list.asMutSlice()) p.deinit(alloc);
+            phones_list.deinit();
+            for (*e of emails_list.asMutSlice()) e.deinit(alloc);
+            emails_list.deinit();
+            for (*u of urls_list.asMutSlice()) u.deinit(alloc);
+            urls_list.deinit();
+            for (*a of addrs_list.asMutSlice()) a.deinit(alloc);
+            addrs_list.deinit();
         }
 
         let prop_count: usize = 0;
@@ -673,12 +685,12 @@ pub static class VCardCodec {
                     return VCardError.MissingFn;
                 }
 
-                current.phones = phones_list.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
-                current.emails = emails_list.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
-                current.urls = urls_list.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
-                current.addresses = addrs_list.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+                current.phones = phones_list.toOwnedSlice() catch return VCardError.OutOfMemory;
+                current.emails = emails_list.toOwnedSlice() catch return VCardError.OutOfMemory;
+                current.urls = urls_list.toOwnedSlice() catch return VCardError.OutOfMemory;
+                current.addresses = addrs_list.toOwnedSlice() catch return VCardError.OutOfMemory;
 
-                contacts.append(alloc, current) catch return VCardError.OutOfMemory;
+                contacts.push(current) catch return VCardError.OutOfMemory;
                 current = VCardContact.init(alloc);
                 in_card = false;
                 continue;
@@ -692,20 +704,20 @@ pub static class VCardCodec {
                 let ver = VCardVersion.fromStr(parts.value) ?? return VCardError.UnsupportedVersion;
                 current.version = ver;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "UID")) {
-                if (current.uid.len > 0) alloc.free(current.uid);
+                if (current.uid.len > 0) unsafe { alloc.free(current.uid); }
                 current.uid = vcUnescapeText(alloc, parts.value)?;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "FN")) {
-                if (current.fn_name.len > 0) alloc.free(current.fn_name);
+                if (current.fn_name.len > 0) unsafe { alloc.free(current.fn_name); }
                 current.fn_name = vcUnescapeText(alloc, parts.value)?;
                 saw_fn = true;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "ORG")) {
-                if (current.org.len > 0) alloc.free(current.org);
+                if (current.org.len > 0) unsafe { alloc.free(current.org); }
                 current.org = vcUnescapeText(alloc, parts.value)?;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "TITLE")) {
-                if (current.title.len > 0) alloc.free(current.title);
+                if (current.title.len > 0) unsafe { alloc.free(current.title); }
                 current.title = vcUnescapeText(alloc, parts.value)?;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "NOTE")) {
-                if (current.note.len > 0) alloc.free(current.note);
+                if (current.note.len > 0) unsafe { alloc.free(current.note); }
                 current.note = vcUnescapeText(alloc, parts.value)?;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "N")) {
                 let comps = splitStructuredComponents(alloc, parts.value, 5)?;
@@ -718,33 +730,35 @@ pub static class VCardCodec {
                 if (comps.len > 2) sn.additional = comps[2];
                 if (comps.len > 3) sn.prefix = comps[3];
                 if (comps.len > 4) sn.suffix = comps[4];
-                if (comps.len > 0) alloc.free(comps);
+                if (comps.len > 0) unsafe { alloc.free(comps); }
                 current.name = sn;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "TEL")) {
                 let types = parseTypeParams(alloc, parts.params)?;
                 errdefer freeStringSlice(alloc, types);
                 let val = vcUnescapeText(alloc, parts.value)?;
-                errdefer if (val.len > 0) alloc.free(val);
-                phones_list.append(alloc, TypedValue{ types: types, value: val }) catch return VCardError.OutOfMemory;
+                errdefer if (val.len > 0) unsafe { alloc.free(val); }
+                phones_list.push(TypedValue{ types: types, value: val }) catch return VCardError.OutOfMemory;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "EMAIL")) {
                 let types = parseTypeParams(alloc, parts.params)?;
                 errdefer freeStringSlice(alloc, types);
                 let val = vcUnescapeText(alloc, parts.value)?;
-                errdefer if (val.len > 0) alloc.free(val);
-                emails_list.append(alloc, TypedValue{ types: types, value: val }) catch return VCardError.OutOfMemory;
+                errdefer if (val.len > 0) unsafe { alloc.free(val); }
+                emails_list.push(TypedValue{ types: types, value: val }) catch return VCardError.OutOfMemory;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "URL")) {
                 let types = parseTypeParams(alloc, parts.params)?;
                 errdefer freeStringSlice(alloc, types);
                 let val = vcUnescapeText(alloc, parts.value)?;
-                errdefer if (val.len > 0) alloc.free(val);
-                urls_list.append(alloc, TypedValue{ types: types, value: val }) catch return VCardError.OutOfMemory;
+                errdefer if (val.len > 0) unsafe { alloc.free(val); }
+                urls_list.push(TypedValue{ types: types, value: val }) catch return VCardError.OutOfMemory;
             } else if (vcAsciiEqlIgnoreCase(parts.name, "ADR")) {
                 let types = parseTypeParams(alloc, parts.params)?;
                 errdefer freeStringSlice(alloc, types);
                 let comps = splitStructuredComponents(alloc, parts.value, 7)?;
                 // PO Box [0] and Extended [1] are not stored in VCardAddress, free them
-                if (comps.len > 0 && comps[0].len > 0) alloc.free(comps[0]);
-                if (comps.len > 1 && comps[1].len > 0) alloc.free(comps[1]);
+                unsafe {
+                    if (comps.len > 0 && comps[0].len > 0) alloc.free(comps[0]);
+                    if (comps.len > 1 && comps[1].len > 0) alloc.free(comps[1]);
+                }
 
                 let addr = VCardAddress{ types: types };
                 if (comps.len > 2) addr.street = comps[2];
@@ -752,9 +766,9 @@ pub static class VCardCodec {
                 if (comps.len > 4) addr.region = comps[4];
                 if (comps.len > 5) addr.postal_code = comps[5];
                 if (comps.len > 6) addr.country = comps[6];
-                if (comps.len > 0) alloc.free(comps);
+                if (comps.len > 0) unsafe { alloc.free(comps); }
 
-                addrs_list.append(alloc, addr) catch {
+                addrs_list.push(addr) catch {
                     addr.deinit(alloc);
                     return VCardError.OutOfMemory;
                 };
@@ -765,13 +779,13 @@ pub static class VCardCodec {
             return VCardError.UnbalancedCard;
         }
 
-        return contacts.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+        return contacts.toOwnedSlice() catch return VCardError.OutOfMemory;
     }
 
     static fn parseOne(alloc: std.mem.Allocator, vcf_text: string): VCardContact ! VCardError {
         let list = VCardCodec.parseAll(alloc, vcf_text)?;
         if (list.len == 0) {
-            alloc.free(list);
+            unsafe { alloc.free(list); }
             return VCardError.InvalidFormat;
         }
         let first = list[0];
@@ -779,7 +793,7 @@ pub static class VCardCodec {
         while (i < list.len) : (i += 1) {
             list[i].deinit();
         }
-        alloc.free(list);
+        unsafe { alloc.free(list); }
         return first;
     }
 
@@ -788,7 +802,7 @@ pub static class VCardCodec {
             let item = c;
             item.deinit();
         }
-        if (list.len > 0) alloc.free(list);
+        if (list.len > 0) unsafe { alloc.free(list); }
     }
 
     static fn toVcf(alloc: std.mem.Allocator, contacts: []const VCardContact): ([]u8) ! VCardError {
@@ -796,109 +810,109 @@ pub static class VCardCodec {
     }
 
     static fn toVcfWithOptions(alloc: std.mem.Allocator, contacts: []const VCardContact, fold_75: bool): ([]u8) ! VCardError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        let line_buf: std.ArrayList(u8) = .empty;
-        defer line_buf.deinit(alloc);
+        let line_buf = OwnedBytes.init(alloc);
+        defer line_buf.deinit();
 
         for (c of contacts) {
             if (c.fn_name.len == 0) return VCardError.MissingFn;
 
-            out.appendSlice(alloc, "BEGIN:VCARD\r\n") catch return VCardError.OutOfMemory;
-            out.appendSlice(alloc, "VERSION:") catch return VCardError.OutOfMemory;
-            out.appendSlice(alloc, c.version.toStr()) catch return VCardError.OutOfMemory;
-            out.appendSlice(alloc, "\r\n") catch return VCardError.OutOfMemory;
+            out.appendSlice("BEGIN:VCARD\r\n") catch return VCardError.OutOfMemory;
+            out.appendSlice("VERSION:") catch return VCardError.OutOfMemory;
+            out.appendSlice(c.version.toStr()) catch return VCardError.OutOfMemory;
+            out.appendSlice("\r\n") catch return VCardError.OutOfMemory;
 
             if (c.uid.len > 0) {
                 line_buf.clearRetainingCapacity();
-                line_buf.appendSlice(alloc, "UID:") catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, c.uid)?;
-                appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+                line_buf.appendSlice("UID:") catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, c.uid)?;
+                appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
             }
 
             line_buf.clearRetainingCapacity();
-            line_buf.appendSlice(alloc, "FN:") catch return VCardError.OutOfMemory;
-            vcAppendEscapedText(*line_buf, alloc, c.fn_name)?;
-            appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+            line_buf.appendSlice("FN:") catch return VCardError.OutOfMemory;
+            vcAppendEscapedText(*line_buf, c.fn_name)?;
+            appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
 
             if (sn := c.name) {
                 line_buf.clearRetainingCapacity();
-                line_buf.appendSlice(alloc, "N:") catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, sn.family)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, sn.given)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, sn.additional)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, sn.prefix)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, sn.suffix)?;
-                appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+                line_buf.appendSlice("N:") catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, sn.family)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, sn.given)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, sn.additional)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, sn.prefix)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, sn.suffix)?;
+                appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
             }
 
             if (c.org.len > 0) {
                 line_buf.clearRetainingCapacity();
-                line_buf.appendSlice(alloc, "ORG:") catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, c.org)?;
-                appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+                line_buf.appendSlice("ORG:") catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, c.org)?;
+                appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
             }
 
             if (c.title.len > 0) {
                 line_buf.clearRetainingCapacity();
-                line_buf.appendSlice(alloc, "TITLE:") catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, c.title)?;
-                appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+                line_buf.appendSlice("TITLE:") catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, c.title)?;
+                appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
             }
 
             for (p of c.phones) {
-                appendTypedProperty(*out, *line_buf, alloc, "TEL", p, fold_75)?;
+                appendTypedProperty(*out, *line_buf, "TEL", p, fold_75)?;
             }
 
             for (e of c.emails) {
-                appendTypedProperty(*out, *line_buf, alloc, "EMAIL", e, fold_75)?;
+                appendTypedProperty(*out, *line_buf, "EMAIL", e, fold_75)?;
             }
 
             for (u of c.urls) {
-                appendTypedProperty(*out, *line_buf, alloc, "URL", u, fold_75)?;
+                appendTypedProperty(*out, *line_buf, "URL", u, fold_75)?;
             }
 
             for (a of c.addresses) {
                 line_buf.clearRetainingCapacity();
-                line_buf.appendSlice(alloc, "ADR") catch return VCardError.OutOfMemory;
+                line_buf.appendSlice("ADR") catch return VCardError.OutOfMemory;
                 if (a.types.len > 0) {
-                    line_buf.appendSlice(alloc, ";TYPE=") catch return VCardError.OutOfMemory;
+                    line_buf.appendSlice(";TYPE=") catch return VCardError.OutOfMemory;
                     let idx: usize = 0;
                     for (t of a.types) {
-                        if (idx > 0) line_buf.append(alloc, ',') catch return VCardError.OutOfMemory;
-                        line_buf.appendSlice(alloc, t) catch return VCardError.OutOfMemory;
+                        if (idx > 0) line_buf.appendByte(',') catch return VCardError.OutOfMemory;
+                        line_buf.appendSlice(t) catch return VCardError.OutOfMemory;
                         idx += 1;
                     }
                 }
-                line_buf.appendSlice(alloc, ":;;") catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, a.street)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, a.city)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, a.region)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, a.postal_code)?;
-                line_buf.append(alloc, ';') catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, a.country)?;
-                appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+                line_buf.appendSlice(":;;") catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, a.street)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, a.city)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, a.region)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, a.postal_code)?;
+                line_buf.appendByte(';') catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, a.country)?;
+                appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
             }
 
             if (c.note.len > 0) {
                 line_buf.clearRetainingCapacity();
-                line_buf.appendSlice(alloc, "NOTE:") catch return VCardError.OutOfMemory;
-                vcAppendEscapedText(*line_buf, alloc, c.note)?;
-                appendFoldedLine(*out, alloc, line_buf.items, fold_75)?;
+                line_buf.appendSlice("NOTE:") catch return VCardError.OutOfMemory;
+                vcAppendEscapedText(*line_buf, c.note)?;
+                appendFoldedLine(*out, line_buf.asSlice(), fold_75)?;
             }
 
-            out.appendSlice(alloc, "END:VCARD\r\n") catch return VCardError.OutOfMemory;
+            out.appendSlice("END:VCARD\r\n") catch return VCardError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return VCardError.OutOfMemory;
+        return out.toOwnedSlice() catch return VCardError.OutOfMemory;
     }
 }
 

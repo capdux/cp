@@ -3,6 +3,7 @@
 //! with `~init()` deterministic RAII cleanup.
 
 import std from "std";
+import { OwnedBytes } from "cap:col";
 
 export const DEFAULT_DELIMITER: u8 = std.fs.path.delimiter;
 
@@ -63,13 +64,13 @@ export struct EnvPathIterator {
 /// Dynamic `PATH` environment string builder with `~init()` RAII cleanup.
 export struct EnvPath {
     allocator: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     delimiter: u8 = DEFAULT_DELIMITER,
 
     pub static fn init(allocator: std.mem.Allocator): EnvPath {
         return EnvPath{
             allocator: allocator,
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(allocator),
             delimiter: DEFAULT_DELIMITER,
         };
     }
@@ -77,13 +78,13 @@ export struct EnvPath {
     pub static fn initWithDelimiter(allocator: std.mem.Allocator, delimiter: u8): EnvPath {
         return EnvPath{
             allocator: allocator,
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(allocator),
             delimiter: delimiter,
         };
     }
 
     ~init() {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn slice(): []const u8 {
@@ -99,7 +100,7 @@ export struct EnvPath {
     }
 
     pub fn clear(*_) {
-        _.buf.shrinkRetainingCapacity(0);
+        _.buf.clearRetainingCapacity();
     }
 
     pub fn iterator(): EnvPathIterator {
@@ -122,11 +123,11 @@ export struct EnvPath {
         if (trimmed.len == 0) return;
 
         if (_.buf.items.len != 0) {
-            _.buf.ensureUnusedCapacity(_.allocator, trimmed.len + 1)?;
-            _.buf.appendAssumeCapacity(_.delimiter);
-            _.buf.appendSliceAssumeCapacity(trimmed);
+            _.buf.ensureUnusedCapacity(trimmed.len + 1) catch return error.OutOfMemory;
+            _.buf.appendByte(_.delimiter) catch return error.OutOfMemory;
+            _.buf.appendSlice(trimmed) catch return error.OutOfMemory;
         } else {
-            _.buf.appendSlice(_.allocator, trimmed)?;
+            _.buf.appendSlice(trimmed) catch return error.OutOfMemory;
         }
     }
 
@@ -143,13 +144,17 @@ export struct EnvPath {
         if (trimmed.len == 0) return;
 
         if (_.buf.items.len == 0) {
-            _.buf.appendSlice(_.allocator, trimmed)?;
+            _.buf.appendSlice(trimmed) catch return error.OutOfMemory;
             return;
         }
 
         const old_len = _.buf.items.len;
         const shift = trimmed.len + 1;
-        _.buf.resize(_.allocator, old_len + shift)?;
+        _.buf.ensureUnusedCapacity(shift) catch return error.OutOfMemory;
+        let k: usize = 0;
+        while (k < shift) : (k += 1) {
+            _.buf.appendByte(0) catch return error.OutOfMemory;
+        }
         let i = old_len;
         while (i > 0) {
             i -= 1;

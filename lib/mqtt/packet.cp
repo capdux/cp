@@ -3,6 +3,7 @@
 // incremental streaming packet decoder with remaining-length bounds & OOM safety.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Maximum MQTT 3.1.1 Remaining Length representable in 4 variable-length bytes (2^28 - 1).
 pub const MAX_REMAINING_LENGTH: usize = 268435455;
@@ -145,41 +146,43 @@ pub enum MqttPacket {
 
     /// Releases heap-allocated slices owned by decoded packets.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        switch (_.*) {
-            .Connect c => {
-                if (c.protocol_name.len > 0) alloc.free(c.protocol_name);
-                if (c.client_id.len > 0) alloc.free(c.client_id);
-                if (w := c.will) {
-                    if (w.topic.len > 0) alloc.free(w.topic);
-                    if (w.message.len > 0) alloc.free(w.message);
-                }
-                if (u := c.username) {
-                    if (u.len > 0) alloc.free(u);
-                }
-                if (pw := c.password) {
-                    if (pw.len > 0) alloc.free(pw);
-                }
-            },
-            .Publish p => {
-                if (p.topic.len > 0) alloc.free(p.topic);
-                if (p.payload.len > 0) alloc.free(p.payload);
-            },
-            .Subscribe s => {
-                for (tf of s.topics) {
-                    if (tf.topic.len > 0) alloc.free(tf.topic);
-                }
-                if (s.topics.len > 0) alloc.free(s.topics);
-            },
-            .SubAck sa => {
-                if (sa.return_codes.len > 0) alloc.free(sa.return_codes);
-            },
-            .Unsubscribe u => {
-                for (t of u.topics) {
-                    if (t.len > 0) alloc.free(t);
-                }
-                if (u.topics.len > 0) alloc.free(u.topics);
-            },
-            else => {},
+        unsafe {
+            switch (_.*) {
+                .Connect c => {
+                    if (c.protocol_name.len > 0) alloc.free(c.protocol_name);
+                    if (c.client_id.len > 0) alloc.free(c.client_id);
+                    if (w := c.will) {
+                        if (w.topic.len > 0) alloc.free(w.topic);
+                        if (w.message.len > 0) alloc.free(w.message);
+                    }
+                    if (u := c.username) {
+                        if (u.len > 0) alloc.free(u);
+                    }
+                    if (pw := c.password) {
+                        if (pw.len > 0) alloc.free(pw);
+                    }
+                },
+                .Publish p => {
+                    if (p.topic.len > 0) alloc.free(p.topic);
+                    if (p.payload.len > 0) alloc.free(p.payload);
+                },
+                .Subscribe s => {
+                    for (tf of s.topics) {
+                        if (tf.topic.len > 0) alloc.free(tf.topic);
+                    }
+                    if (s.topics.len > 0) alloc.free(s.topics);
+                },
+                .SubAck sa => {
+                    if (sa.return_codes.len > 0) alloc.free(sa.return_codes);
+                },
+                .Unsubscribe u => {
+                    for (t of u.topics) {
+                        if (t.len > 0) alloc.free(t);
+                    }
+                    if (u.topics.len > 0) alloc.free(u.topics);
+                },
+                else => {},
+            }
         }
     }
 }
@@ -241,18 +244,18 @@ pub static class MqttCodec {
         }
     }
 
-    fn writeU16(list: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16) ! MqttError {
-        list.append(alloc, ((v >> 8) & 0xFF) as u8) catch return MqttError.OutOfMemory;
-        list.append(alloc, (v & 0xFF) as u8) catch return MqttError.OutOfMemory;
+    fn writeU16(list: *OwnedBytes, v: u16) ! MqttError {
+        list.appendByte(((v >> 8) & 0xFF) as u8) catch return MqttError.OutOfMemory;
+        list.appendByte((v & 0xFF) as u8) catch return MqttError.OutOfMemory;
     }
 
-    fn writeLenPrefixed(list: *std.ArrayList(u8), alloc: std.mem.Allocator, data: []const u8) ! MqttError {
+    fn writeLenPrefixed(list: *OwnedBytes, data: []const u8) ! MqttError {
         if (data.len > 65535) {
             return MqttError.PacketTooLarge;
         }
-        writeU16(list, alloc, data.len as u16)?;
+        writeU16(list, data.len as u16)?;
         if (data.len > 0) {
-            list.appendSlice(alloc, data) catch return MqttError.OutOfMemory;
+            list.appendSlice(data) catch return MqttError.OutOfMemory;
         }
     }
 
@@ -274,7 +277,7 @@ pub static class MqttCodec {
         if (slen == 0) {
             return "";
         }
-        const out = alloc.dupe(u8, bytes[offset.* .. offset.* + slen]) catch return MqttError.OutOfMemory;
+        const out = unsafe { alloc.dupe(u8, bytes[offset.* .. offset.* + slen]) } catch return MqttError.OutOfMemory;
         offset.* += slen;
         return out;
     }
@@ -320,8 +323,8 @@ pub static class MqttCodec {
 
     /// Encodes an `MqttPacket` into a newly allocated wire-format byte slice.
     pub fn encode(alloc: std.mem.Allocator, pkt: MqttPacket): []u8 ! MqttError {
-        let body: std.ArrayList(u8) = .empty;
-        defer body.deinit(alloc);
+        let body = OwnedBytes.init(alloc);
+        defer body.deinit();
 
         let header_byte: u8 = 0;
 
@@ -331,8 +334,8 @@ pub static class MqttCodec {
                     return MqttError.InvalidProtocolName;
                 }
                 header_byte = (MqttPacketType.Connect as u8) << 4;
-                writeLenPrefixed(*body, alloc, c.protocol_name)?;
-                body.append(alloc, c.protocol_level) catch return MqttError.OutOfMemory;
+                writeLenPrefixed(*body, c.protocol_name)?;
+                body.appendByte(c.protocol_level) catch return MqttError.OutOfMemory;
 
                 let flags: u8 = 0;
                 if (c.clean_session) flags |= 0x02;
@@ -344,26 +347,26 @@ pub static class MqttCodec {
                 if (c.username != null) flags |= 0x80;
                 if (c.password != null) flags |= 0x40;
 
-                body.append(alloc, flags) catch return MqttError.OutOfMemory;
-                writeU16(*body, alloc, c.keep_alive)?;
+                body.appendByte(flags) catch return MqttError.OutOfMemory;
+                writeU16(*body, c.keep_alive)?;
 
-                writeLenPrefixed(*body, alloc, c.client_id)?;
+                writeLenPrefixed(*body, c.client_id)?;
                 if (w := c.will) {
-                    writeLenPrefixed(*body, alloc, w.topic)?;
-                    writeLenPrefixed(*body, alloc, w.message)?;
+                    writeLenPrefixed(*body, w.topic)?;
+                    writeLenPrefixed(*body, w.message)?;
                 }
                 if (u := c.username) {
-                    writeLenPrefixed(*body, alloc, u)?;
+                    writeLenPrefixed(*body, u)?;
                 }
                 if (pw := c.password) {
-                    writeLenPrefixed(*body, alloc, pw)?;
+                    writeLenPrefixed(*body, pw)?;
                 }
             },
             .ConnAck ca => {
                 header_byte = (MqttPacketType.ConnAck as u8) << 4;
                 const sp: u8 = if (ca.session_present) 1 else 0;
-                body.append(alloc, sp) catch return MqttError.OutOfMemory;
-                body.append(alloc, ca.return_code as u8) catch return MqttError.OutOfMemory;
+                body.appendByte(sp) catch return MqttError.OutOfMemory;
+                body.appendByte(ca.return_code as u8) catch return MqttError.OutOfMemory;
             },
             .Publish p => {
                 let flags: u8 = 0;
@@ -372,7 +375,7 @@ pub static class MqttCodec {
                 if (p.retain) flags |= 0x01;
                 header_byte = ((MqttPacketType.Publish as u8) << 4) | flags;
 
-                writeLenPrefixed(*body, alloc, p.topic)?;
+                writeLenPrefixed(*body, p.topic)?;
                 if (p.qos != .AtMostOnce) {
                     if (p.packet_id == null) {
                         return MqttError.MissingPacketId;
@@ -381,62 +384,62 @@ pub static class MqttCodec {
                     if (pid == 0) {
                         return MqttError.MissingPacketId;
                     }
-                    writeU16(*body, alloc, pid)?;
+                    writeU16(*body, pid)?;
                 }
                 if (p.payload.len > 0) {
-                    body.appendSlice(alloc, p.payload) catch return MqttError.OutOfMemory;
+                    body.appendSlice(p.payload) catch return MqttError.OutOfMemory;
                 }
             },
             .PubAck ack => {
                 if (ack.packet_id == 0) return MqttError.MissingPacketId;
                 header_byte = (MqttPacketType.PubAck as u8) << 4;
-                writeU16(*body, alloc, ack.packet_id)?;
+                writeU16(*body, ack.packet_id)?;
             },
             .PubRec rec => {
                 if (rec.packet_id == 0) return MqttError.MissingPacketId;
                 header_byte = (MqttPacketType.PubRec as u8) << 4;
-                writeU16(*body, alloc, rec.packet_id)?;
+                writeU16(*body, rec.packet_id)?;
             },
             .PubRel rel => {
                 if (rel.packet_id == 0) return MqttError.MissingPacketId;
                 header_byte = ((MqttPacketType.PubRel as u8) << 4) | 0x02;
-                writeU16(*body, alloc, rel.packet_id)?;
+                writeU16(*body, rel.packet_id)?;
             },
             .PubComp comp => {
                 if (comp.packet_id == 0) return MqttError.MissingPacketId;
                 header_byte = (MqttPacketType.PubComp as u8) << 4;
-                writeU16(*body, alloc, comp.packet_id)?;
+                writeU16(*body, comp.packet_id)?;
             },
             .Subscribe sub => {
                 if (sub.packet_id == 0) return MqttError.MissingPacketId;
                 if (sub.topics.len == 0) return MqttError.EmptyTopics;
                 header_byte = ((MqttPacketType.Subscribe as u8) << 4) | 0x02;
-                writeU16(*body, alloc, sub.packet_id)?;
+                writeU16(*body, sub.packet_id)?;
                 for (tf of sub.topics) {
-                    writeLenPrefixed(*body, alloc, tf.topic)?;
-                    body.append(alloc, tf.qos as u8) catch return MqttError.OutOfMemory;
+                    writeLenPrefixed(*body, tf.topic)?;
+                    body.appendByte(tf.qos as u8) catch return MqttError.OutOfMemory;
                 }
             },
             .SubAck sa => {
                 if (sa.packet_id == 0) return MqttError.MissingPacketId;
                 if (sa.return_codes.len == 0) return MqttError.EmptyTopics;
                 header_byte = (MqttPacketType.SubAck as u8) << 4;
-                writeU16(*body, alloc, sa.packet_id)?;
-                body.appendSlice(alloc, sa.return_codes) catch return MqttError.OutOfMemory;
+                writeU16(*body, sa.packet_id)?;
+                body.appendSlice(sa.return_codes) catch return MqttError.OutOfMemory;
             },
             .Unsubscribe unsub => {
                 if (unsub.packet_id == 0) return MqttError.MissingPacketId;
                 if (unsub.topics.len == 0) return MqttError.EmptyTopics;
                 header_byte = ((MqttPacketType.Unsubscribe as u8) << 4) | 0x02;
-                writeU16(*body, alloc, unsub.packet_id)?;
+                writeU16(*body, unsub.packet_id)?;
                 for (t of unsub.topics) {
-                    writeLenPrefixed(*body, alloc, t)?;
+                    writeLenPrefixed(*body, t)?;
                 }
             },
             .UnsubAck ua => {
                 if (ua.packet_id == 0) return MqttError.MissingPacketId;
                 header_byte = (MqttPacketType.UnsubAck as u8) << 4;
-                writeU16(*body, alloc, ua.packet_id)?;
+                writeU16(*body, ua.packet_id)?;
             },
             .PingReq => {
                 header_byte = (MqttPacketType.PingReq as u8) << 4;
@@ -450,16 +453,16 @@ pub static class MqttCodec {
         }
 
         let rem_buf: [4]u8 = [0; 4];
-        const rem_len_bytes = encodeRemainingLength(body.items.len, rem_buf[0..])?;
+        const rem_len_bytes = encodeRemainingLength(body.length(), rem_buf[0..])?;
 
-        const total_len: usize = (1 as usize) + rem_len_bytes + body.items.len;
-        let out = alloc.alloc(u8, total_len) catch return MqttError.OutOfMemory;
-        out[0] = header_byte;
-        std.mem.copyForwards(u8, out[1 .. 1 + rem_len_bytes], rem_buf[0..rem_len_bytes]);
-        if (body.items.len > 0) {
-            std.mem.copyForwards(u8, out[1 + rem_len_bytes ..], body.items);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendByte(header_byte) catch return MqttError.OutOfMemory;
+        out.appendSlice(rem_buf[0..rem_len_bytes]) catch return MqttError.OutOfMemory;
+        if (body.length() > 0) {
+            out.appendSlice(body.asSlice()) catch return MqttError.OutOfMemory;
         }
-        return out;
+        return out.toOwnedSlice() catch return MqttError.OutOfMemory;
     }
 
     /// Decodes a single MQTT 3.1.1 packet from `buf`, returning the owned `MqttPacket` and bytes consumed.
@@ -485,7 +488,9 @@ pub static class MqttCodec {
             .Connect => {
                 if (flags != 0) return MqttError.InvalidPacketType;
                 const proto_name = readLenPrefixedOwned(alloc, body, *off)?;
-                errdefer if (proto_name.len > 0) alloc.free(proto_name);
+                errdefer {
+                    if (proto_name.len > 0) unsafe { alloc.free(proto_name); }
+                }
                 if (!std.mem.eql(u8, proto_name, "MQTT")) {
                     return MqttError.InvalidProtocolName;
                 }
@@ -509,16 +514,24 @@ pub static class MqttCodec {
                 const has_pass = (conn_flags & 0x40) != 0;
 
                 const client_id = readLenPrefixedOwned(alloc, body, *off)?;
-                errdefer if (client_id.len > 0) alloc.free(client_id);
+                errdefer {
+                    if (client_id.len > 0) unsafe { alloc.free(client_id); }
+                }
 
                 let will: MqttWill? = null;
-                errdefer if (w := will) {
-                    if (w.topic.len > 0) alloc.free(w.topic);
-                    if (w.message.len > 0) alloc.free(w.message);
+                errdefer {
+                    if (w := will) {
+                        unsafe {
+                            if (w.topic.len > 0) alloc.free(w.topic);
+                            if (w.message.len > 0) alloc.free(w.message);
+                        }
+                    }
                 }
                 if (has_will) {
                     const wtopic = readLenPrefixedOwned(alloc, body, *off)?;
-                    errdefer if (wtopic.len > 0) alloc.free(wtopic);
+                    errdefer {
+                        if (wtopic.len > 0) unsafe { alloc.free(wtopic); }
+                    }
                     const wmsg = readLenPrefixedOwned(alloc, body, *off)?;
                     will = MqttWill{
                         topic: wtopic,
@@ -529,16 +542,20 @@ pub static class MqttCodec {
                 }
 
                 let username: string? = null;
-                errdefer if (u := username) {
-                    if (u.len > 0) alloc.free(u);
+                errdefer {
+                    if (u := username) {
+                        if (u.len > 0) unsafe { alloc.free(u); }
+                    }
                 }
                 if (has_user) {
                     username = readLenPrefixedOwned(alloc, body, *off)?;
                 }
 
                 let password: ([]const u8)? = null;
-                errdefer if (pw := password) {
-                    if (pw.len > 0) alloc.free(pw);
+                errdefer {
+                    if (pw := password) {
+                        if (pw.len > 0) unsafe { alloc.free(pw); }
+                    }
                 }
                 if (has_pass) {
                     password = readLenPrefixedOwned(alloc, body, *off)?;
@@ -584,7 +601,9 @@ pub static class MqttCodec {
                 const retain = (flags & 0x01) != 0;
 
                 const topic = readLenPrefixedOwned(alloc, body, *off)?;
-                errdefer if (topic.len > 0) alloc.free(topic);
+                errdefer {
+                    if (topic.len > 0) unsafe { alloc.free(topic); }
+                }
 
                 let pid: u16? = null;
                 if (qos != .AtMostOnce) {
@@ -595,7 +614,7 @@ pub static class MqttCodec {
 
                 const payload_slice = body[off..];
                 const payload = if (payload_slice.len > 0)
-                    (alloc.dupe(u8, payload_slice) catch return MqttError.OutOfMemory)
+                    (unsafe { alloc.dupe(u8, payload_slice) } catch return MqttError.OutOfMemory)
                 else
                     "";
 
@@ -633,27 +652,36 @@ pub static class MqttCodec {
                 const pid = readU16(body, *off)?;
                 if (pid == 0) return MqttError.MissingPacketId;
 
-                let list: std.ArrayList(TopicFilter) = .empty;
-                errdefer {
-                    for (tf of list.items) {
-                        if (tf.topic.len > 0) alloc.free(tf.topic);
+                let list = ManagedVec<TopicFilter>.init(alloc);
+                let transferred = false;
+                defer {
+                    if (!transferred) {
+                        unsafe {
+                            for (tf of list.asSlice()) {
+                                if (tf.topic.len > 0) alloc.free(tf.topic);
+                            }
+                        }
                     }
-                    list.deinit(alloc);
+                    list.deinit();
                 }
 
                 while (off < body.len) {
                     const t = readLenPrefixedOwned(alloc, body, *off)?;
-                    errdefer if (t.len > 0) alloc.free(t);
+                    errdefer {
+                        if (t.len > 0) unsafe { alloc.free(t); }
+                    }
                     if (off >= body.len) return MqttError.Truncated;
                     const qraw = body[off];
                     off += 1;
                     if (qraw > 2) return MqttError.InvalidQos;
                     const q = parseQos(qraw)?;
-                    list.append(alloc, TopicFilter{ topic: t, qos: q }) catch return MqttError.OutOfMemory;
+                    list.push(TopicFilter{ topic: t, qos: q }) catch return MqttError.OutOfMemory;
                 }
-                if (list.items.len == 0) return MqttError.EmptyTopics;
+                if (list.length() == 0) return MqttError.EmptyTopics;
 
-                const owned_topics = list.toOwnedSlice(alloc) catch return MqttError.OutOfMemory;
+                const owned_topics = unsafe { alloc.alloc(TopicFilter, list.length()) } catch return MqttError.OutOfMemory;
+                @memcpy(owned_topics, list.asSlice());
+                transferred = true;
                 return DecodeResult{
                     packet: MqttPacket{
                         Subscribe: SubscribePacket{
@@ -670,7 +698,7 @@ pub static class MqttCodec {
                 if (pid == 0) return MqttError.MissingPacketId;
                 const rc_slice = body[off..];
                 if (rc_slice.len == 0) return MqttError.EmptyTopics;
-                const owned_codes = alloc.dupe(u8, rc_slice) catch return MqttError.OutOfMemory;
+                const owned_codes = unsafe { alloc.dupe(u8, rc_slice) } catch return MqttError.OutOfMemory;
                 return DecodeResult{
                     packet: MqttPacket{
                         SubAck: SubAckPacket{
@@ -686,24 +714,31 @@ pub static class MqttCodec {
                 const pid = readU16(body, *off)?;
                 if (pid == 0) return MqttError.MissingPacketId;
 
-                let list: std.ArrayList(string) = .empty;
-                errdefer {
-                    for (t of list.items) {
-                        if (t.len > 0) alloc.free(t);
+                let list = ManagedVec<string>.init(alloc);
+                let transferred = false;
+                defer {
+                    if (!transferred) {
+                        unsafe {
+                            for (t of list.asSlice()) {
+                                if (t.len > 0) alloc.free(t);
+                            }
+                        }
                     }
-                    list.deinit(alloc);
+                    list.deinit();
                 }
 
                 while (off < body.len) {
                     const t = readLenPrefixedOwned(alloc, body, *off)?;
-                    list.append(alloc, t) catch {
-                        if (t.len > 0) alloc.free(t);
+                    list.push(t) catch {
+                        if (t.len > 0) unsafe { alloc.free(t); }
                         return MqttError.OutOfMemory;
                     };
                 }
-                if (list.items.len == 0) return MqttError.EmptyTopics;
+                if (list.length() == 0) return MqttError.EmptyTopics;
 
-                const owned_topics = list.toOwnedSlice(alloc) catch return MqttError.OutOfMemory;
+                const owned_topics = unsafe { alloc.alloc(string, list.length()) } catch return MqttError.OutOfMemory;
+                @memcpy(owned_topics, list.asSlice());
+                transferred = true;
                 return DecodeResult{
                     packet: MqttPacket{
                         Unsubscribe: UnsubscribePacket{
@@ -737,7 +772,7 @@ pub static class MqttCodec {
 /// coalesced multi-packet frames, and `max_packet_bytes` DoS protection.
 pub struct MqttStreamDecoder {
     priv allocator: std.mem.Allocator;
-    priv buf: std.ArrayList(u8) = .empty;
+    priv buf: OwnedBytes;
     priv read_pos: usize = 0;
     priv max_packet_bytes: usize;
 
@@ -745,7 +780,7 @@ pub struct MqttStreamDecoder {
     pub static fn init(alloc: std.mem.Allocator, max_packet_bytes: usize): MqttStreamDecoder {
         return MqttStreamDecoder{
             allocator: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             read_pos: 0,
             max_packet_bytes: max_packet_bytes,
         };
@@ -753,35 +788,37 @@ pub struct MqttStreamDecoder {
 
     /// Releases the internal stream buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
         _.read_pos = 0;
     }
 
     /// Feeds an arbitrary chunk of incoming wire bytes into the decoder buffer.
     pub fn feed(*_, chunk: []const u8) ! MqttError {
         if (chunk.len > 0) {
-            if (_.read_pos == _.buf.items.len) {
-                _.buf.items.len = 0;
+            if (_.read_pos == _.buf.length()) {
+                _.buf.clearRetainingCapacity();
                 _.read_pos = 0;
-            } else if (_.read_pos >= 4096 && _.read_pos * 2 >= _.buf.items.len) {
-                const rem = _.buf.items.len - _.read_pos;
-                std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.read_pos..]);
-                _.buf.items.len = rem;
+            } else if (_.read_pos >= 4096 && _.read_pos * 2 >= _.buf.length()) {
+                const rem = _.buf.length() - _.read_pos;
+                const slice = _.buf.asMutSlice();
+                std.mem.copyForwards(u8, slice[0..rem], slice[_.read_pos..]);
+                _.buf.len = rem;
+                _.buf.items = _.buf.buf[0..rem];
                 _.read_pos = 0;
             }
-            _.buf.appendSlice(_.allocator, chunk) catch return MqttError.OutOfMemory;
+            _.buf.appendSlice(chunk) catch return MqttError.OutOfMemory;
         }
     }
 
     /// Returns the number of unconsumed bytes currently buffered.
     pub fn bufferedLen(): usize {
-        return _.buf.items.len - _.read_pos;
+        return _.buf.length() - _.read_pos;
     }
 
     /// Attempts to decode the next complete packet from the internal buffer.
     /// Returns `null` if more bytes are required.
     pub fn nextPacket(*_, alloc: std.mem.Allocator): MqttPacket? ! MqttError {
-        const avail = _.buf.items[_.read_pos..];
+        const avail = _.buf.asSlice()[_.read_pos..];
         if (avail.len < 2) {
             return null;
         }
@@ -803,8 +840,8 @@ pub struct MqttStreamDecoder {
 
         const res = MqttCodec.decodeOne(alloc, avail[0..total_len])?;
         _.read_pos += res.consumed;
-        if (_.read_pos == _.buf.items.len) {
-            _.buf.items.len = 0;
+        if (_.read_pos == _.buf.length()) {
+            _.buf.clearRetainingCapacity();
             _.read_pos = 0;
         }
         return res.packet;

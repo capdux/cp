@@ -2,6 +2,8 @@
 // Servo Stylo-inspired CascadePriority, CssWideKeyword & Arena Prefix-Sharing RuleTree
 // Zero external dependencies, Pure CP
 
+import { ManagedVec } from "cap:col";
+
 pub const UNLAYERED_ORDER: u16 = 0x0FFF;
 pub const ROOT_RULE_NODE: u32 = 0;
 
@@ -153,31 +155,32 @@ pub struct RuleNode {
 /// Arena-backed prefix-sharing RuleTree (Servo Stylo style).
 /// Elements matching the same ordered cascade rule chain share the exact same RuleNode ID.
 pub struct RuleTree {
-    nodes: std.ArrayListUnmanaged(RuleNode) = .empty,
+    nodes: ManagedVec<RuleNode>,
     allocator: std.mem.Allocator,
 
     static fn init(allocator: std.mem.Allocator): RuleTree! {
         let tree = RuleTree{
-            nodes: .empty,
+            nodes: ManagedVec<RuleNode>.init(allocator),
             allocator: allocator,
         };
-        tree.nodes.append(allocator, RuleNode{
+        tree.nodes.push(RuleNode{
             parent: ROOT_RULE_NODE,
             rule: StyleRuleRef{},
             depth: 0,
             first_child: 0,
             next_sibling: 0,
-        })?;
+        }) catch return error.OutOfMemory;
         return tree;
     }
 
     fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
     }
 
     fn reset(*_) {
         if (_.nodes.items.len > 0) {
-            _.nodes.items.len = 1;
+            _.nodes.len = 1;
+            _.nodes.items = _.nodes.buf[0..1];
             _.nodes.items[0].first_child = 0;
             _.nodes.items[0].next_sibling = 0;
         }
@@ -212,13 +215,13 @@ pub struct RuleTree {
         const parent_depth = _.nodes.items[pidx].depth;
         const old_first = _.nodes.items[pidx].first_child;
 
-        _.nodes.append(_.allocator, RuleNode{
+        _.nodes.push(RuleNode{
             parent: parent_id,
             rule: rule,
             depth: parent_depth + 1,
             first_child: 0,
             next_sibling: old_first,
-        })?;
+        }) catch return error.OutOfMemory;
 
         _.nodes.items[pidx].first_child = new_id;
         return new_id;

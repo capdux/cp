@@ -3,6 +3,7 @@
 // embedded quote escaping, configurable CRLF/LF line endings & formula injection defense.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CsvRow } from "./parser.cp";
 
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
@@ -30,21 +31,21 @@ pub struct CsvWriteOptions {
 
 pub struct CsvWriter {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = undefined,
     opts: CsvWriteOptions = CsvWriteOptions{},
     row_count: usize = 0,
 
     pub static fn init(allocator: std.mem.Allocator, opts: CsvWriteOptions): CsvWriter {
         return CsvWriter{
             allocator: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             opts: opts,
             row_count: 0,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn count(): usize {
@@ -52,7 +53,7 @@ pub struct CsvWriter {
     }
 
     pub fn slice(): []const u8 {
-        return _.buf.items;
+        return _.buf.asSlice();
     }
 
     pub fn clear(*_) {
@@ -62,7 +63,7 @@ pub struct CsvWriter {
 
     pub fn toOwnedSlice(*_): ([]u8)! {
         _.row_count = 0;
-        return _.buf.toOwnedSlice(_.allocator);
+        return _.buf.toOwnedSlice();
     }
 
     static fn isFormulaTrigger(c: u8): bool {
@@ -87,16 +88,16 @@ pub struct CsvWriter {
 
         if (!quote_it) {
             if (prefix_formula) {
-                _.buf.append(_.allocator, '\'')?;
+                _.buf.appendByte('\'')?;
             }
-            _.buf.appendSlice(_.allocator, field)?;
+            _.buf.appendSlice(field)?;
             return;
         }
 
         const q = _.opts.quote;
-        _.buf.append(_.allocator, q)?;
+        _.buf.appendByte(q)?;
         if (prefix_formula) {
-            _.buf.append(_.allocator, '\'')?;
+            _.buf.appendByte('\'')?;
         }
 
         let i: usize = 0;
@@ -104,31 +105,31 @@ pub struct CsvWriter {
         while (i < field.len) : (i += 1) {
             if (field[i] == q) {
                 if (i > flush_start) {
-                    _.buf.appendSlice(_.allocator, field[flush_start..i])?;
+                    _.buf.appendSlice(field[flush_start..i])?;
                 }
-                _.buf.append(_.allocator, q)?;
-                _.buf.append(_.allocator, q)?;
+                _.buf.appendByte(q)?;
+                _.buf.appendByte(q)?;
                 flush_start = i + 1;
             }
         }
         if (i > flush_start) {
-            _.buf.appendSlice(_.allocator, field[flush_start..i])?;
+            _.buf.appendSlice(field[flush_start..i])?;
         }
-        _.buf.append(_.allocator, q)?;
+        _.buf.appendByte(q)?;
     }
 
     pub fn writeRow(*_, fields: []const []const u8): ! {
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
             if (i > 0) {
-                _.buf.append(_.allocator, _.opts.delimiter)?;
+                _.buf.appendByte(_.opts.delimiter)?;
             }
             _.writeField(fields[i])?;
         }
         if (_.opts.use_crlf) {
-            _.buf.appendSlice(_.allocator, "\r\n")?;
+            _.buf.appendSlice("\r\n")?;
         } else {
-            _.buf.append(_.allocator, '\n')?;
+            _.buf.appendByte('\n')?;
         }
         _.row_count += 1;
     }

@@ -1,5 +1,6 @@
 // Source: Absorbed from /data/dev/bun/src/sql/mysql/protocol/ | Synced: 2026-11-22T12:49:17Z (packet framing, wire auth, text resultset & COM_* protocol)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const MAX_DEFAULT_PACKET_BYTES: usize = 16 * 1024 * 1024;
 
@@ -24,7 +25,7 @@ pub struct MysqlPacket {
     payload: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.payload); }
     }
 }
 
@@ -70,7 +71,33 @@ pub fn readLenEncInt(data: []const u8, offset: *usize): !LenEncInt {
     return error.InvalidLengthEncodedInt;
 }
 
-pub fn writeLenEncInt(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u64): !void {
+pub fn writeLenEncInt(alloc: std.mem.Allocator, out: auto, value: u64): !void {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        * = alloc;
+        if (value < 251) {
+            out.appendByte(@truncate(value)) catch return error.OutOfMemory;
+            return;
+        }
+        if (value < 65536) {
+            out.appendByte(0xFC) catch return error.OutOfMemory;
+            let buf: [2]u8 = undefined;
+            std.mem.writeInt(u16, &buf, @truncate(value), .little);
+            out.appendSlice(&buf) catch return error.OutOfMemory;
+            return;
+        }
+        if (value < 16777216) {
+            out.appendByte(0xFD) catch return error.OutOfMemory;
+            out.appendByte(@truncate(value)) catch return error.OutOfMemory;
+            out.appendByte(@truncate(value >> 8)) catch return error.OutOfMemory;
+            out.appendByte(@truncate(value >> 16)) catch return error.OutOfMemory;
+            return;
+        }
+        out.appendByte(0xFE) catch return error.OutOfMemory;
+        let buf: [8]u8 = undefined;
+        std.mem.writeInt(u64, &buf, value, .little);
+        out.appendSlice(&buf) catch return error.OutOfMemory;
+        return;
+    }
     if (value < 251) {
         try out.append(alloc, @truncate(value));
         return;
@@ -95,8 +122,13 @@ pub fn writeLenEncInt(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: 
     try out.appendSlice(alloc, &buf);
 }
 
-pub fn writeLenEncNull(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-    try out.append(alloc, 0xFB);
+pub fn writeLenEncNull(alloc: std.mem.Allocator, out: auto): !void {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        * = alloc;
+        out.appendByte(0xFB) catch return error.OutOfMemory;
+    } else {
+        try out.append(alloc, 0xFB);
+    }
 }
 
 pub fn readLenEncStr(data: []const u8, offset: *usize): !(([]const u8)?) {
@@ -113,9 +145,13 @@ pub fn readLenEncStr(data: []const u8, offset: *usize): !(([]const u8)?) {
     return slice;
 }
 
-pub fn writeLenEncStr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: []const u8): !void {
+pub fn writeLenEncStr(alloc: std.mem.Allocator, out: auto, value: []const u8): !void {
     try writeLenEncInt(alloc, out, @as(u64, value.len));
-    try out.appendSlice(alloc, value);
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendSlice(value) catch return error.OutOfMemory;
+    } else {
+        try out.appendSlice(alloc, value);
+    }
 }
 
 pub fn readNullTermStr(data: []const u8, offset: *usize): !([]const u8) {
@@ -136,7 +172,7 @@ pub fn encodePacketFrame(alloc: std.mem.Allocator, sequence_id: u8, payload: []c
         return error.PacketTooLarge;
     }
     const total = 4 + payload.len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     const plen: u32 = @intCast(payload.len);
     out[0] = @truncate(plen);
     out[1] = @truncate(plen >> 8);
@@ -149,20 +185,26 @@ pub fn encodePacketFrame(alloc: std.mem.Allocator, sequence_id: u8, payload: []c
 }
 
 pub struct MysqlStreamFramer {
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
+    buf_initialized: bool,
     read_pos: usize,
     max_packet_bytes: usize,
 
     pub static fn init(max_packet_bytes: usize): MysqlStreamFramer {
         return MysqlStreamFramer{
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(std.heap.page_allocator),
+            .buf_initialized = false,
             .read_pos = 0,
             .max_packet_bytes = max_packet_bytes,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        if (_.buf_initialized) {
+            _.buf.deinit();
+            _.buf_initialized = false;
+        }
     }
 
     pub fn pendingBytes(): usize {
@@ -173,16 +215,21 @@ pub struct MysqlStreamFramer {
         if (chunk.len == 0) {
             return;
         }
+        if (!_.buf_initialized) {
+            _.buf = OwnedBytes.init(alloc);
+            _.buf_initialized = true;
+        }
         if (_.read_pos > 0 and _.read_pos == _.buf.items.len) {
             _.buf.clearRetainingCapacity();
             _.read_pos = 0;
         } else if (_.read_pos > 4096) {
             const rem = _.buf.items.len - _.read_pos;
             std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.read_pos..]);
-            _.buf.items.len = rem;
+            _.buf.len = rem;
+            _.buf.items = _.buf.buf[0..rem];
             _.read_pos = 0;
         }
-        try _.buf.appendSlice(alloc, chunk);
+        _.buf.appendSlice(chunk) catch return error.OutOfMemory;
     }
 
     pub fn nextPacket(*_, alloc: std.mem.Allocator): !(MysqlPacket?) {
@@ -202,7 +249,7 @@ pub struct MysqlStreamFramer {
             return null;
         }
         const seq_id = hdr[3];
-        const payload = try alloc.alloc(u8, payload_len);
+        const payload = try unsafe { alloc.alloc(u8, payload_len) };
         if (payload_len > 0) {
             @memcpy(payload, _.buf.items[_.read_pos + 4 .. _.read_pos + frame_len]);
         }
@@ -248,53 +295,55 @@ pub struct HandshakeV10 {
     auth_plugin_name: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.server_version);
-        alloc.free(_.auth_plugin_name);
+        unsafe {
+            alloc.free(_.server_version);
+            alloc.free(_.auth_plugin_name);
+        }
     }
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        try out.append(alloc, _.protocol_version);
-        try out.appendSlice(alloc, _.server_version);
-        try out.append(alloc, 0);
+        out.appendByte(_.protocol_version) catch return error.OutOfMemory;
+        out.appendSlice(_.server_version) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
 
         let conn_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &conn_buf, _.connection_id, .little);
-        try out.appendSlice(alloc, &conn_buf);
+        out.appendSlice(&conn_buf) catch return error.OutOfMemory;
 
-        try out.appendSlice(alloc, _.auth_plugin_data[0..8]);
-        try out.append(alloc, 0);
+        out.appendSlice(_.auth_plugin_data[0..8]) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
 
         const cap_low: u16 = @truncate(_.capability_flags);
         let cap_low_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &cap_low_buf, cap_low, .little);
-        try out.appendSlice(alloc, &cap_low_buf);
+        out.appendSlice(&cap_low_buf) catch return error.OutOfMemory;
 
-        try out.append(alloc, _.character_set);
+        out.appendByte(_.character_set) catch return error.OutOfMemory;
 
         let status_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &status_buf, _.status_flags, .little);
-        try out.appendSlice(alloc, &status_buf);
+        out.appendSlice(&status_buf) catch return error.OutOfMemory;
 
         const cap_high: u16 = @truncate(_.capability_flags >> 16);
         let cap_high_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &cap_high_buf, cap_high, .little);
-        try out.appendSlice(alloc, &cap_high_buf);
+        out.appendSlice(&cap_high_buf) catch return error.OutOfMemory;
 
-        try out.append(alloc, 21);
+        out.appendByte(21) catch return error.OutOfMemory;
 
         let reserved = std.mem.zeroes([10]u8);
-        try out.appendSlice(alloc, &reserved);
+        out.appendSlice(&reserved) catch return error.OutOfMemory;
 
-        try out.appendSlice(alloc, _.auth_plugin_data[8..20]);
-        try out.append(alloc, 0);
+        out.appendSlice(_.auth_plugin_data[8..20]) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
 
-        try out.appendSlice(alloc, _.auth_plugin_name);
-        try out.append(alloc, 0);
+        out.appendSlice(_.auth_plugin_name) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
 
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn decode(alloc: std.mem.Allocator, payload: []const u8): !HandshakeV10 {
@@ -357,9 +406,11 @@ pub struct HandshakeV10 {
             plugin_slice = try readNullTermStr(payload, &offset);
         }
 
-        const srv_ver = try alloc.dupe(u8, srv_ver_slice);
-        errdefer alloc.free(srv_ver);
-        const plugin_name = try alloc.dupe(u8, plugin_slice);
+        const srv_ver = try unsafe { alloc.dupe(u8, srv_ver_slice) };
+        errdefer {
+            unsafe { alloc.free(srv_ver); }
+        }
+        const plugin_name = try unsafe { alloc.dupe(u8, plugin_slice) };
 
         return HandshakeV10{
             .protocol_version = proto,
@@ -380,7 +431,7 @@ pub fn computeNativePasswordAuth(
     scramble_20: [20]u8,
 ): !([]u8) {
     if (password.len == 0) {
-        return try alloc.alloc(u8, 0);
+        return try unsafe { alloc.alloc(u8, 0) };
     }
 
     let stage1: [20]u8 = undefined;
@@ -399,7 +450,7 @@ pub fn computeNativePasswordAuth(
     h3.update(&stage2);
     h3.final(&challenge);
 
-    let out = try alloc.alloc(u8, 20);
+    let out = try unsafe { alloc.alloc(u8, 20) };
     let i: usize = 0;
     while (i < 20) {
         out[i] = stage1[i] ^ challenge[i];
@@ -418,19 +469,21 @@ pub struct HandshakeResponse41 {
     auth_plugin_name: ([]u8)?,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.username);
-        alloc.free(_.auth_response);
+        unsafe {
+            alloc.free(_.username);
+            alloc.free(_.auth_response);
+        }
         if (db := _.database) {
-            alloc.free(db);
+            unsafe { alloc.free(db); }
         }
         if (pn := _.auth_plugin_name) {
-            alloc.free(pn);
+            unsafe { alloc.free(pn); }
         }
     }
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let caps = _.capability_flags | CLIENT_PROTOCOL_41;
         if (_.database != null) {
@@ -442,38 +495,38 @@ pub struct HandshakeResponse41 {
 
         let cap_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &cap_buf, caps, .little);
-        try out.appendSlice(alloc, &cap_buf);
+        out.appendSlice(&cap_buf) catch return error.OutOfMemory;
 
         let max_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &max_buf, _.max_packet_size, .little);
-        try out.appendSlice(alloc, &max_buf);
+        out.appendSlice(&max_buf) catch return error.OutOfMemory;
 
-        try out.append(alloc, _.character_set);
+        out.appendByte(_.character_set) catch return error.OutOfMemory;
 
         let reserved = std.mem.zeroes([23]u8);
-        try out.appendSlice(alloc, &reserved);
+        out.appendSlice(&reserved) catch return error.OutOfMemory;
 
-        try out.appendSlice(alloc, _.username);
-        try out.append(alloc, 0);
+        out.appendSlice(_.username) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
 
         if ((caps & CLIENT_SECURE_CONNECTION) != 0) {
             try writeLenEncStr(alloc, &out, _.auth_response);
         } else {
-            try out.appendSlice(alloc, _.auth_response);
-            try out.append(alloc, 0);
+            out.appendSlice(_.auth_response) catch return error.OutOfMemory;
+            out.appendByte(0) catch return error.OutOfMemory;
         }
 
         if (db := _.database) {
-            try out.appendSlice(alloc, db);
-            try out.append(alloc, 0);
+            out.appendSlice(db) catch return error.OutOfMemory;
+            out.appendByte(0) catch return error.OutOfMemory;
         }
 
         if (pn := _.auth_plugin_name) {
-            try out.appendSlice(alloc, pn);
-            try out.append(alloc, 0);
+            out.appendSlice(pn) catch return error.OutOfMemory;
+            out.appendByte(0) catch return error.OutOfMemory;
         }
 
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn decode(alloc: std.mem.Allocator, payload: []const u8): !HandshakeResponse41 {
@@ -505,20 +558,28 @@ pub struct HandshakeResponse41 {
             plugin_slice = try readNullTermStr(payload, &offset);
         }
 
-        const username = try alloc.dupe(u8, user_slice);
-        errdefer alloc.free(username);
-        const auth_response = try alloc.dupe(u8, auth_slice);
-        errdefer alloc.free(auth_response);
+        const username = try unsafe { alloc.dupe(u8, user_slice) };
+        errdefer {
+            unsafe { alloc.free(username); }
+        }
+        const auth_response = try unsafe { alloc.dupe(u8, auth_slice) };
+        errdefer {
+            unsafe { alloc.free(auth_response); }
+        }
 
         let db_owned: ([]u8)? = null;
         if (d := db_slice) {
-            db_owned = try alloc.dupe(u8, d);
+            db_owned = try unsafe { alloc.dupe(u8, d) };
         }
-        errdefer if (d := db_owned) alloc.free(d);
+        errdefer {
+            if (d := db_owned) {
+                unsafe { alloc.free(d); }
+            }
+        }
 
         let plugin_owned: ([]u8)? = null;
         if (p := plugin_slice) {
-            plugin_owned = try alloc.dupe(u8, p);
+            plugin_owned = try unsafe { alloc.dupe(u8, p) };
         }
 
         return HandshakeResponse41{
@@ -550,29 +611,29 @@ pub struct OkPacket {
     info: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.info);
+        unsafe { alloc.free(_.info); }
     }
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        try out.append(alloc, OK_HEADER);
+        out.appendByte(OK_HEADER) catch return error.OutOfMemory;
         try writeLenEncInt(alloc, &out, _.affected_rows);
         try writeLenEncInt(alloc, &out, _.last_insert_id);
 
         let st_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &st_buf, _.status_flags, .little);
-        try out.appendSlice(alloc, &st_buf);
+        out.appendSlice(&st_buf) catch return error.OutOfMemory;
 
         let warn_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &warn_buf, _.warnings, .little);
-        try out.appendSlice(alloc, &warn_buf);
+        out.appendSlice(&warn_buf) catch return error.OutOfMemory;
 
         if (_.info.len > 0) {
-            try out.appendSlice(alloc, _.info);
+            out.appendSlice(_.info) catch return error.OutOfMemory;
         }
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn decode(alloc: std.mem.Allocator, payload: []const u8): !OkPacket {
@@ -589,7 +650,7 @@ pub struct OkPacket {
         offset += 2;
         const warnings = std.mem.readInt(u16, payload[offset..][0..2], .little);
         offset += 2;
-        const info = try alloc.dupe(u8, payload[offset..]);
+        const info = try unsafe { alloc.dupe(u8, payload[offset..]) };
 
         return OkPacket{
             .affected_rows = aff.value,
@@ -608,22 +669,22 @@ pub struct ErrPacket {
     error_message: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.error_message);
+        unsafe { alloc.free(_.error_message); }
     }
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        try out.append(alloc, ERR_HEADER);
+        out.appendByte(ERR_HEADER) catch return error.OutOfMemory;
         let code_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &code_buf, _.error_code, .little);
-        try out.appendSlice(alloc, &code_buf);
+        out.appendSlice(&code_buf) catch return error.OutOfMemory;
 
-        try out.append(alloc, _.sql_state_marker);
-        try out.appendSlice(alloc, &_.sql_state);
-        try out.appendSlice(alloc, _.error_message);
-        return try out.toOwnedSlice(alloc);
+        out.appendByte(_.sql_state_marker) catch return error.OutOfMemory;
+        out.appendSlice(&_.sql_state) catch return error.OutOfMemory;
+        out.appendSlice(_.error_message) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn decode(alloc: std.mem.Allocator, payload: []const u8): !ErrPacket {
@@ -642,7 +703,7 @@ pub struct ErrPacket {
             @memcpy(&state, payload[offset .. offset + 5]);
             offset += 5;
         }
-        const msg = try alloc.dupe(u8, payload[offset..]);
+        const msg = try unsafe { alloc.dupe(u8, payload[offset..]) };
 
         return ErrPacket{
             .error_code = code,
@@ -658,7 +719,7 @@ pub struct EofPacket {
     status_flags: u16,
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = try alloc.alloc(u8, 5);
+        let out = try unsafe { alloc.alloc(u8, 5) };
         out[0] = EOF_HEADER;
         std.mem.writeInt(u16, out[1..3], _.warnings, .little);
         std.mem.writeInt(u16, out[3..5], _.status_flags, .little);
@@ -681,11 +742,11 @@ pub struct ComPacket {
     argument: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.argument);
+        unsafe { alloc.free(_.argument); }
     }
 
     pub static fn encodeComQuery(alloc: std.mem.Allocator, sql: []const u8): !([]u8) {
-        let out = try alloc.alloc(u8, 1 + sql.len);
+        let out = try unsafe { alloc.alloc(u8, 1 + sql.len) };
         out[0] = COM_QUERY;
         if (sql.len > 0) {
             @memcpy(out[1..], sql);
@@ -694,13 +755,13 @@ pub struct ComPacket {
     }
 
     pub static fn encodeComPing(alloc: std.mem.Allocator): !([]u8) {
-        let out = try alloc.alloc(u8, 1);
+        let out = try unsafe { alloc.alloc(u8, 1) };
         out[0] = COM_PING;
         return out;
     }
 
     pub static fn encodeComQuit(alloc: std.mem.Allocator): !([]u8) {
-        let out = try alloc.alloc(u8, 1);
+        let out = try unsafe { alloc.alloc(u8, 1) };
         out[0] = COM_QUIT;
         return out;
     }
@@ -709,7 +770,7 @@ pub struct ComPacket {
         if (payload.len < 1) {
             return error.UnexpectedEof;
         }
-        const arg = try alloc.dupe(u8, payload[1..]);
+        const arg = try unsafe { alloc.dupe(u8, payload[1..]) };
         return ComPacket{
             .command = payload[0],
             .argument = arg,
@@ -731,17 +792,19 @@ pub struct ColumnDef41 {
     decimals: u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.catalog);
-        alloc.free(_.schema);
-        alloc.free(_.table);
-        alloc.free(_.org_table);
-        alloc.free(_.name);
-        alloc.free(_.org_name);
+        unsafe {
+            alloc.free(_.catalog);
+            alloc.free(_.schema);
+            alloc.free(_.table);
+            alloc.free(_.org_table);
+            alloc.free(_.name);
+            alloc.free(_.org_name);
+        }
     }
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         try writeLenEncStr(alloc, &out, _.catalog);
         try writeLenEncStr(alloc, &out, _.schema);
@@ -750,27 +813,27 @@ pub struct ColumnDef41 {
         try writeLenEncStr(alloc, &out, _.name);
         try writeLenEncStr(alloc, &out, _.org_name);
 
-        try out.append(alloc, 0x0C);
+        out.appendByte(0x0C) catch return error.OutOfMemory;
 
         let cs_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &cs_buf, _.character_set, .little);
-        try out.appendSlice(alloc, &cs_buf);
+        out.appendSlice(&cs_buf) catch return error.OutOfMemory;
 
         let len_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &len_buf, _.column_length, .little);
-        try out.appendSlice(alloc, &len_buf);
+        out.appendSlice(&len_buf) catch return error.OutOfMemory;
 
-        try out.append(alloc, _.column_type);
+        out.appendByte(_.column_type) catch return error.OutOfMemory;
 
         let fl_buf: [2]u8 = undefined;
         std.mem.writeInt(u16, &fl_buf, _.flags, .little);
-        try out.appendSlice(alloc, &fl_buf);
+        out.appendSlice(&fl_buf) catch return error.OutOfMemory;
 
-        try out.append(alloc, _.decimals);
-        try out.append(alloc, 0);
-        try out.append(alloc, 0);
+        out.appendByte(_.decimals) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
 
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn decode(alloc: std.mem.Allocator, payload: []const u8): !ColumnDef41 {
@@ -798,17 +861,27 @@ pub struct ColumnDef41 {
         offset += 2;
         const decimals = payload[offset];
 
-        const catalog = try alloc.dupe(u8, catalog_s);
-        errdefer alloc.free(catalog);
-        const schema = try alloc.dupe(u8, schema_s);
-        errdefer alloc.free(schema);
-        const table = try alloc.dupe(u8, table_s);
-        errdefer alloc.free(table);
-        const org_table = try alloc.dupe(u8, org_table_s);
-        errdefer alloc.free(org_table);
-        const name = try alloc.dupe(u8, name_s);
-        errdefer alloc.free(name);
-        const org_name = try alloc.dupe(u8, org_name_s);
+        const catalog = try unsafe { alloc.dupe(u8, catalog_s) };
+        errdefer {
+            unsafe { alloc.free(catalog); }
+        }
+        const schema = try unsafe { alloc.dupe(u8, schema_s) };
+        errdefer {
+            unsafe { alloc.free(schema); }
+        }
+        const table = try unsafe { alloc.dupe(u8, table_s) };
+        errdefer {
+            unsafe { alloc.free(table); }
+        }
+        const org_table = try unsafe { alloc.dupe(u8, org_table_s) };
+        errdefer {
+            unsafe { alloc.free(org_table); }
+        }
+        const name = try unsafe { alloc.dupe(u8, name_s) };
+        errdefer {
+            unsafe { alloc.free(name); }
+        }
+        const org_name = try unsafe { alloc.dupe(u8, org_name_s) };
 
         return ColumnDef41{
             .catalog = catalog,
@@ -835,16 +908,16 @@ pub struct TextResultRow {
         let i: usize = 0;
         while (i < _.values.len) {
             if (v := _.values[i]) {
-                alloc.free(v);
+                unsafe { alloc.free(v); }
             }
             i += 1;
         }
-        alloc.free(_.values);
+        unsafe { alloc.free(_.values); }
     }
 
     pub fn encode(alloc: std.mem.Allocator): !([]u8) {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let i: usize = 0;
         while (i < _.values.len) {
@@ -855,28 +928,28 @@ pub struct TextResultRow {
             }
             i += 1;
         }
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn decode(alloc: std.mem.Allocator, payload: []const u8, col_count: usize): !TextResultRow {
-        let vals = try alloc.alloc(CellValue, col_count);
+        let vals = try unsafe { alloc.alloc(CellValue, col_count) };
         let filled: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < filled) {
                 if (v := vals[j]) {
-                    alloc.free(v);
+                    unsafe { alloc.free(v); }
                 }
                 j += 1;
             }
-            alloc.free(vals);
+            unsafe { alloc.free(vals); }
         }
 
         let offset: usize = 0;
         while (filled < col_count) {
             const maybe_slice = try readLenEncStr(payload, &offset);
             if (s := maybe_slice) {
-                vals[filled] = try alloc.dupe(u8, s);
+                vals[filled] = try unsafe { alloc.dupe(u8, s) };
             } else {
                 vals[filled] = null;
             }

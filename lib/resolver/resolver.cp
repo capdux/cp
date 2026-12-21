@@ -197,20 +197,20 @@ fn joinTwoPosix(allocator: std.mem.Allocator, a: []const u8, b: []const u8): ([]
         std.fmt.allocPrint(allocator, "{s}{s}", .{ a, b })?
     else
         std.fmt.allocPrint(allocator, "{s}/{s}", .{ a, b })?;
-    defer allocator.free(raw);
+    defer unsafe { allocator.free(raw); }
 
     let norm_buf: [2048]u8 = undefined;
     const normed = normalizePosix(raw, &norm_buf);
-    return allocator.dupe(u8, normed);
+    return unsafe { allocator.dupe(u8, normed) };
 }
 
 fn tryReadPackageJson(allocator: std.mem.Allocator, pkg_dir: []const u8): PackageJson? {
     const pkg_json_path = joinTwoPosix(allocator, pkg_dir, "package.json") catch return null;
-    defer allocator.free(pkg_json_path);
+    defer unsafe { allocator.free(pkg_json_path); }
     if (!exists(pkg_json_path) || isDirectory(pkg_json_path)) return null;
     const raw = readFileSync(pkg_json_path);
     if (raw.len == 0) return null;
-    const owned = allocator.dupe(u8, raw) catch {
+    const owned = unsafe { allocator.dupe(u8, raw) } catch {
         return null;
     };
     const parsed = PackageJson.parse(allocator, owned) catch {
@@ -280,7 +280,7 @@ pub struct ModuleResolver {
             if (exists(with_ext) && !isDirectory(with_ext)) {
                 return with_ext;
             }
-            allocator.free(with_ext);
+            unsafe { allocator.free(with_ext); }
         }
         return null;
     }
@@ -303,7 +303,7 @@ pub struct ModuleResolver {
                     if (found_entry := _.probeExactOrExt(allocator, joined)) {
                         return found_entry;
                     }
-                    allocator.free(joined);
+                    unsafe { allocator.free(joined); }
                 }
             }
             // Fallback to index.<ext>
@@ -312,12 +312,12 @@ pub struct ModuleResolver {
                 const ext = _.extensions[i];
                 if (ext.len == 0) continue;
                 const idx_name = std.fmt.allocPrint(allocator, "index{s}", .{ext}) catch continue;
-                defer allocator.free(idx_name);
+                defer unsafe { allocator.free(idx_name); }
                 const idx_path = joinTwoPosix(allocator, candidate, idx_name) catch continue;
                 if (exists(idx_path) && !isDirectory(idx_path)) {
                     return idx_path;
                 }
-                allocator.free(idx_path);
+                unsafe { allocator.free(idx_path); }
             }
         }
         return null;
@@ -539,12 +539,12 @@ pub struct ModuleResolver {
             while (m_i < 2) : (m_i += 1) {
                 const mod_root = dirs[m_i];
                 const mod_base = joinTwoPosix(allocator, cur_dir, mod_root)?;
-                defer allocator.free(mod_base);
+                defer unsafe { allocator.free(mod_base); }
                 const pkg_dir = joinTwoPosix(allocator, mod_base, pkg_name)?;
                 if (res_opt := _.resolvePackageInDir(allocator, pkg_dir, subpath, conditions)?) {
                     return res_opt;
                 }
-                allocator.free(pkg_dir);
+                unsafe { allocator.free(pkg_dir); }
             }
 
             const parent = PosixPath.dirname(cur_dir);

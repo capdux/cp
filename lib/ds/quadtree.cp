@@ -3,6 +3,7 @@
 // rectangular AOI queries, circular radius queries, and priority-queue pruned K-NN.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const NULL_NODE: usize = std.math.maxInt(usize);
 
@@ -41,7 +42,7 @@ struct QuadNode {
     depth: usize;
     is_divided: bool = false;
     children: [4]usize = [NULL_NODE, NULL_NODE, NULL_NODE, NULL_NODE];
-    entries: std.ArrayList(QuadEntry) = .empty;
+    entries: ManagedVec<QuadEntry>;
 }
 
 struct NodeCand {
@@ -86,8 +87,8 @@ fn hitIsBetter(a: QuadHit, b: QuadHit): bool {
     return a.id < b.id;
 }
 
-fn pushNodeMinHeap(alloc: std.mem.Allocator, heap: *std.ArrayList(NodeCand), item: NodeCand): void ! QuadError {
-    heap.append(alloc, item) catch return QuadError.OutOfMemory;
+fn pushNodeMinHeap(heap: *ManagedVec<NodeCand>, item: NodeCand): void ! QuadError {
+    heap.push(item) catch return QuadError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -102,10 +103,9 @@ fn pushNodeMinHeap(alloc: std.mem.Allocator, heap: *std.ArrayList(NodeCand), ite
     }
 }
 
-fn popNodeMinHeap(heap: *std.ArrayList(NodeCand)): NodeCand {
+fn popNodeMinHeap(heap: *ManagedVec<NodeCand>): NodeCand {
     const top = heap.items[0];
-    const last = heap.items[heap.items.len - 1];
-    heap.items.len -= 1;
+    const last = heap.pop().?;
     if (heap.items.len > 0) {
         heap.items[0] = last;
         let idx: usize = 0;
@@ -130,7 +130,7 @@ fn popNodeMinHeap(heap: *std.ArrayList(NodeCand)): NodeCand {
     return top;
 }
 
-fn siftDownHitMaxHeap(heap: *std.ArrayList(QuadHit), start: usize) {
+fn siftDownHitMaxHeap(heap: *ManagedVec<QuadHit>, start: usize) {
     let idx = start;
     const n = heap.items.len;
     while (true) {
@@ -152,8 +152,8 @@ fn siftDownHitMaxHeap(heap: *std.ArrayList(QuadHit), start: usize) {
     }
 }
 
-fn pushHitMaxHeap(alloc: std.mem.Allocator, heap: *std.ArrayList(QuadHit), item: QuadHit): void ! QuadError {
-    heap.append(alloc, item) catch return QuadError.OutOfMemory;
+fn pushHitMaxHeap(heap: *ManagedVec<QuadHit>, item: QuadHit): void ! QuadError {
+    heap.push(item) catch return QuadError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -209,8 +209,8 @@ fn siftDownSliceMax(hits: []QuadHit, start: usize, n: usize) {
 /// Dynamic split/merge 2D QuadTree spatial index backed by an arena-style node pool.
 pub struct QuadTree {
     alloc: std.mem.Allocator;
-    nodes: std.ArrayList(QuadNode) = .empty;
-    free_slots: std.ArrayList(usize) = .empty;
+    nodes: ManagedVec<QuadNode>;
+    free_slots: ManagedVec<usize>;
     root: usize = 0;
     bucket_capacity: usize;
     max_depth: usize;
@@ -239,8 +239,8 @@ pub struct QuadTree {
 
         let tree = QuadTree{
             alloc: alloc,
-            nodes: .empty,
-            free_slots: .empty,
+            nodes: ManagedVec<QuadNode>.init(alloc),
+            free_slots: ManagedVec<usize>.init(alloc),
             root: 0,
             bucket_capacity: bucket_capacity,
             max_depth: max_depth,
@@ -257,10 +257,10 @@ pub struct QuadTree {
     /// Releases all node storage and internal entry lists.
     pub fn deinit(*_) {
         for (*node of _.nodes.items) {
-            node.entries.deinit(_.alloc);
+            node.entries.deinit();
         }
-        _.nodes.deinit(_.alloc);
-        _.free_slots.deinit(_.alloc);
+        _.nodes.deinit();
+        _.free_slots.deinit();
         _.root = NULL_NODE;
         _.total_len = 0;
         _.active_nodes = 0;
@@ -287,26 +287,25 @@ pub struct QuadTree {
             depth: depth,
             is_divided: false,
             children: [NULL_NODE, NULL_NODE, NULL_NODE, NULL_NODE],
-            entries: .empty,
+            entries: ManagedVec<QuadEntry>.init(_.alloc),
         };
         if (_.free_slots.items.len > 0) {
-            const slot = _.free_slots.items[_.free_slots.items.len - 1];
-            _.free_slots.items.len -= 1;
+            const slot = _.free_slots.pop().?;
             _.nodes.items[slot] = node;
             _.active_nodes += 1;
             return slot;
         }
-        _.nodes.append(_.alloc, node) catch return QuadError.OutOfMemory;
+        _.nodes.push(node) catch return QuadError.OutOfMemory;
         _.active_nodes += 1;
         return _.nodes.items.len - 1;
     }
 
     priv fn freeNode(*_, idx: usize) {
-        _.nodes.items[idx].entries.deinit(_.alloc);
-        _.nodes.items[idx].entries = .empty;
+        _.nodes.items[idx].entries.deinit();
+        _.nodes.items[idx].entries = ManagedVec<QuadEntry>.init(_.alloc);
         _.nodes.items[idx].is_divided = false;
         _.nodes.items[idx].children = [NULL_NODE; 4];
-        _.free_slots.append(_.alloc, idx) catch {};
+        _.free_slots.push(idx) catch {};
         _.active_nodes -= 1;
     }
 
@@ -337,11 +336,11 @@ pub struct QuadTree {
         for (e of parent_snapshot.entries.items) {
             const q = childQuadrant(parent_snapshot, e.x, e.y);
             const c_idx = child_ids[q];
-            _.nodes.items[c_idx].entries.append(_.alloc, e) catch return QuadError.OutOfMemory;
+            _.nodes.items[c_idx].entries.push(e) catch return QuadError.OutOfMemory;
         }
 
-        _.nodes.items[node_idx].entries.deinit(_.alloc);
-        _.nodes.items[node_idx].entries = .empty;
+        _.nodes.items[node_idx].entries.deinit();
+        _.nodes.items[node_idx].entries = ManagedVec<QuadEntry>.init(_.alloc);
         _.nodes.items[node_idx].children = child_ids;
         _.nodes.items[node_idx].is_divided = true;
     }
@@ -358,7 +357,7 @@ pub struct QuadTree {
             const cur = _.nodes.items[cur_idx];
             if (!cur.is_divided) {
                 if (cur.entries.items.len < _.bucket_capacity || cur.depth >= _.max_depth || !QuadTree.canSubdivide(cur, x, y)) {
-                    _.nodes.items[cur_idx].entries.append(_.alloc, QuadEntry{ id: id, x: x, y: y }) catch return QuadError.OutOfMemory;
+                    _.nodes.items[cur_idx].entries.push(QuadEntry{ id: id, x: x, y: y }) catch return QuadError.OutOfMemory;
                     _.total_len += 1;
                     return;
                 }
@@ -383,7 +382,7 @@ pub struct QuadTree {
         if (total_entries > _.bucket_capacity) return false;
 
         if (total_entries > 0) {
-            _.nodes.items[node_idx].entries.ensureTotalCapacity(_.alloc, total_entries) catch return false;
+            _.nodes.items[node_idx].entries.ensureUnusedCapacity(total_entries) catch return false;
             for (c_idx of parent.children) {
                 for (e of _.nodes.items[c_idx].entries.items) {
                     _.nodes.items[node_idx].entries.appendAssumeCapacity(e);
@@ -405,14 +404,14 @@ pub struct QuadTree {
             return false;
         }
 
-        let path: std.ArrayList(usize) = .empty;
-        defer path.deinit(_.alloc);
+        let path = ManagedVec<usize>.init(_.alloc);
+        defer path.deinit();
 
         let cur_idx = _.root;
         while (true) {
             const cur = _.nodes.items[cur_idx];
             if (!cur.is_divided) break;
-            path.append(_.alloc, cur_idx) catch return false;
+            path.push(cur_idx) catch return false;
             const q = childQuadrant(cur, x, y);
             cur_idx = cur.children[q];
         }
@@ -462,16 +461,15 @@ pub struct QuadTree {
             return QuadError.InvalidBounds;
         }
 
-        let results: std.ArrayList(QuadEntry) = .empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<QuadEntry>.init(alloc);
+        defer results.deinit();
 
-        let stack: std.ArrayList(usize) = .empty;
-        defer stack.deinit(alloc);
-        stack.append(alloc, _.root) catch return QuadError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(alloc);
+        defer stack.deinit();
+        stack.push(_.root) catch return QuadError.OutOfMemory;
 
         while (stack.items.len > 0) {
-            const idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const idx = stack.pop().?;
             const node = _.nodes.items[idx];
             if (!nodeIntersectsRect(node, min_x, min_y, max_x, max_y)) {
                 continue;
@@ -479,19 +477,19 @@ pub struct QuadTree {
             if (!node.is_divided) {
                 for (e of node.entries.items) {
                     if (e.x >= min_x && e.x <= max_x && e.y >= min_y && e.y <= max_y) {
-                        results.append(alloc, e) catch return QuadError.OutOfMemory;
+                        results.push(e) catch return QuadError.OutOfMemory;
                     }
                 }
             } else {
                 for (c_idx of node.children) {
                     if (nodeIntersectsRect(_.nodes.items[c_idx], min_x, min_y, max_x, max_y)) {
-                        stack.append(alloc, c_idx) catch return QuadError.OutOfMemory;
+                        stack.push(c_idx) catch return QuadError.OutOfMemory;
                     }
                 }
             }
         }
 
-        return results.toOwnedSlice(alloc) catch return QuadError.OutOfMemory;
+        return unsafe { alloc.dupe(QuadEntry, results.asSlice()) } catch return QuadError.OutOfMemory;
     }
 
     /// Queries all entries within Euclidean distance `radius` from `(cx, cy)`.
@@ -501,16 +499,15 @@ pub struct QuadTree {
         }
 
         const r_sq = radius * radius;
-        let results: std.ArrayList(QuadHit) = .empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<QuadHit>.init(alloc);
+        defer results.deinit();
 
-        let stack: std.ArrayList(usize) = .empty;
-        defer stack.deinit(alloc);
-        stack.append(alloc, _.root) catch return QuadError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(alloc);
+        defer stack.deinit();
+        stack.push(_.root) catch return QuadError.OutOfMemory;
 
         while (stack.items.len > 0) {
-            const idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const idx = stack.pop().?;
             const node = _.nodes.items[idx];
             if (nodeBoxDistSq(node, cx, cy) > r_sq) {
                 continue;
@@ -521,7 +518,7 @@ pub struct QuadTree {
                     const dy = e.y - cy;
                     const d2 = dx * dx + dy * dy;
                     if (d2 <= r_sq) {
-                        results.append(alloc, QuadHit{
+                        results.push(QuadHit{
                             id: e.id,
                             x: e.x,
                             y: e.y,
@@ -532,13 +529,13 @@ pub struct QuadTree {
             } else {
                 for (c_idx of node.children) {
                     if (nodeBoxDistSq(_.nodes.items[c_idx], cx, cy) <= r_sq) {
-                        stack.append(alloc, c_idx) catch return QuadError.OutOfMemory;
+                        stack.push(c_idx) catch return QuadError.OutOfMemory;
                     }
                 }
             }
         }
 
-        return results.toOwnedSlice(alloc) catch return QuadError.OutOfMemory;
+        return unsafe { alloc.dupe(QuadHit, results.asSlice()) } catch return QuadError.OutOfMemory;
     }
 
     /// Finds up to `k` nearest neighbors to `(qx, qy)` sorted ascending by `dist_sq`,
@@ -548,17 +545,17 @@ pub struct QuadTree {
             return QuadError.InvalidBounds;
         }
         if (k == 0 || _.total_len == 0) {
-            return alloc.alloc(QuadHit, 0) catch return QuadError.OutOfMemory;
+            return unsafe { alloc.alloc(QuadHit, 0) } catch return QuadError.OutOfMemory;
         }
 
-        let node_heap: std.ArrayList(NodeCand) = .empty;
-        defer node_heap.deinit(alloc);
+        let node_heap = ManagedVec<NodeCand>.init(alloc);
+        defer node_heap.deinit();
 
-        let hit_heap: std.ArrayList(QuadHit) = .empty;
-        errdefer hit_heap.deinit(alloc);
+        let hit_heap = ManagedVec<QuadHit>.init(alloc);
+        defer hit_heap.deinit();
 
         const root_d2 = nodeBoxDistSq(_.nodes.items[_.root], qx, qy);
-        pushNodeMinHeap(alloc, *node_heap, NodeCand{ node_idx: _.root, min_dist_sq: root_d2 })?;
+        pushNodeMinHeap(*node_heap, NodeCand{ node_idx: _.root, min_dist_sq: root_d2 })?;
 
         while (node_heap.items.len > 0) {
             const cand = popNodeMinHeap(*node_heap);
@@ -573,7 +570,7 @@ pub struct QuadTree {
                     const d2 = dx * dx + dy * dy;
                     const h = QuadHit{ id: e.id, x: e.x, y: e.y, dist_sq: d2 };
                     if (hit_heap.items.len < k) {
-                        pushHitMaxHeap(alloc, *hit_heap, h)?;
+                        pushHitMaxHeap(*hit_heap, h)?;
                     } else if (hitIsBetter(h, hit_heap.items[0])) {
                         hit_heap.items[0] = h;
                         siftDownHitMaxHeap(*hit_heap, 0);
@@ -583,13 +580,13 @@ pub struct QuadTree {
                 for (c_idx of node.children) {
                     const d2 = nodeBoxDistSq(_.nodes.items[c_idx], qx, qy);
                     if (hit_heap.items.len < k || d2 <= hit_heap.items[0].dist_sq) {
-                        pushNodeMinHeap(alloc, *node_heap, NodeCand{ node_idx: c_idx, min_dist_sq: d2 })?;
+                        pushNodeMinHeap(*node_heap, NodeCand{ node_idx: c_idx, min_dist_sq: d2 })?;
                     }
                 }
             }
         }
 
-        const out = hit_heap.toOwnedSlice(alloc) catch return QuadError.OutOfMemory;
+        const out = unsafe { alloc.dupe(QuadHit, hit_heap.asSlice()) } catch return QuadError.OutOfMemory;
         sortHitsAsc(out);
         return out;
     }

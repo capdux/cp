@@ -3,6 +3,7 @@
 // hierarchical grouping, coordinate validation, and strict XML entity escaping.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for SVG canvas, path construction, and chart rendering.
 pub err SvgError {
@@ -32,16 +33,16 @@ fn isFinite(v: f64): bool {
     return !std.math.isNan(v) && !std.math.isInf(v);
 }
 
-fn appendSliceChecked(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! SvgError {
-    buf.appendSlice(alloc, s) catch return SvgError.OutOfMemory;
+fn appendSliceChecked(buf: *OwnedBytes, s: string): void ! SvgError {
+    buf.appendSlice(s) catch return SvgError.OutOfMemory;
 }
 
-fn appendByteChecked(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), b: u8): void ! SvgError {
-    buf.append(alloc, b) catch return SvgError.OutOfMemory;
+fn appendByteChecked(buf: *OwnedBytes, b: u8): void ! SvgError {
+    buf.appendByte(b) catch return SvgError.OutOfMemory;
 }
 
 /// Formats a finite `f64` compactly (up to 2 decimal places, trimming trailing zeros).
-pub fn appendFmtNum(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: f64): void ! SvgError {
+pub fn appendFmtNum(buf: *OwnedBytes, val: f64): void ! SvgError {
     if (!isFinite(val)) {
         return SvgError.InvalidValue;
     }
@@ -70,74 +71,74 @@ pub fn appendFmtNum(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: f64)
     if (std.mem.eql(u8, formatted, "-0")) {
         formatted = "0";
     }
-    appendSliceChecked(alloc, buf, formatted)?;
+    appendSliceChecked(buf, formatted)?;
 }
 
 /// Escapes XML special characters (`&`, `<`, `>`, `"`, `'`) for safe attribute values.
-fn appendEscapedAttr(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! SvgError {
+fn appendEscapedAttr(buf: *OwnedBytes, s: string): void ! SvgError {
     let i: usize = 0;
     let flush_start: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '&' || c == '<' || c == '>' || c == '"' || c == '\'') {
             if (i > flush_start) {
-                appendSliceChecked(alloc, buf, s[flush_start..i])?;
+                appendSliceChecked(buf, s[flush_start..i])?;
             }
             switch (c) {
-                '&' => appendSliceChecked(alloc, buf, "&amp;")?,
-                '<' => appendSliceChecked(alloc, buf, "&lt;")?,
-                '>' => appendSliceChecked(alloc, buf, "&gt;")?,
-                '"' => appendSliceChecked(alloc, buf, "&quot;")?,
-                '\'' => appendSliceChecked(alloc, buf, "&apos;")?,
+                '&' => appendSliceChecked(buf, "&amp;")?,
+                '<' => appendSliceChecked(buf, "&lt;")?,
+                '>' => appendSliceChecked(buf, "&gt;")?,
+                '"' => appendSliceChecked(buf, "&quot;")?,
+                '\'' => appendSliceChecked(buf, "&apos;")?,
                 else => {},
             }
             flush_start = i + 1;
         }
     }
     if (i > flush_start) {
-        appendSliceChecked(alloc, buf, s[flush_start..i])?;
+        appendSliceChecked(buf, s[flush_start..i])?;
     }
 }
 
 /// Escapes XML special characters (`&`, `<`, `>`, `"`, `'`) for safe element text content.
-fn appendEscapedText(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! SvgError {
-    appendEscapedAttr(alloc, buf, s)?;
+fn appendEscapedText(buf: *OwnedBytes, s: string): void ! SvgError {
+    appendEscapedAttr(buf, s)?;
 }
 
-fn appendStyleAttrs(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), style: SvgStyle, include_text_attrs: bool): void ! SvgError {
+fn appendStyleAttrs(buf: *OwnedBytes, style: SvgStyle, include_text_attrs: bool): void ! SvgError {
     if (!isFinite(style.stroke_width) || !isFinite(style.opacity) || !isFinite(style.font_size)) {
         return SvgError.InvalidValue;
     }
     if (style.fill.len > 0) {
-        appendSliceChecked(alloc, buf, " fill=\"")?;
-        appendEscapedAttr(alloc, buf, style.fill)?;
-        appendByteChecked(alloc, buf, '"')?;
+        appendSliceChecked(buf, " fill=\"")?;
+        appendEscapedAttr(buf, style.fill)?;
+        appendByteChecked(buf, '"')?;
     }
     if (style.stroke.len > 0 && !std.mem.eql(u8, style.stroke, "none")) {
-        appendSliceChecked(alloc, buf, " stroke=\"")?;
-        appendEscapedAttr(alloc, buf, style.stroke)?;
-        appendByteChecked(alloc, buf, '"')?;
+        appendSliceChecked(buf, " stroke=\"")?;
+        appendEscapedAttr(buf, style.stroke)?;
+        appendByteChecked(buf, '"')?;
         if (style.stroke_width > 0.0) {
-            appendSliceChecked(alloc, buf, " stroke-width=\"")?;
-            appendFmtNum(alloc, buf, style.stroke_width)?;
-            appendByteChecked(alloc, buf, '"')?;
+            appendSliceChecked(buf, " stroke-width=\"")?;
+            appendFmtNum(buf, style.stroke_width)?;
+            appendByteChecked(buf, '"')?;
         }
     }
     if (style.opacity < 0.9999) {
-        appendSliceChecked(alloc, buf, " opacity=\"")?;
-        appendFmtNum(alloc, buf, style.opacity)?;
-        appendByteChecked(alloc, buf, '"')?;
+        appendSliceChecked(buf, " opacity=\"")?;
+        appendFmtNum(buf, style.opacity)?;
+        appendByteChecked(buf, '"')?;
     }
     if (include_text_attrs) {
         if (style.font_size > 0.0) {
-            appendSliceChecked(alloc, buf, " font-size=\"")?;
-            appendFmtNum(alloc, buf, style.font_size)?;
-            appendByteChecked(alloc, buf, '"')?;
+            appendSliceChecked(buf, " font-size=\"")?;
+            appendFmtNum(buf, style.font_size)?;
+            appendByteChecked(buf, '"')?;
         }
         if (style.anchor.len > 0) {
-            appendSliceChecked(alloc, buf, " text-anchor=\"")?;
-            appendEscapedAttr(alloc, buf, style.anchor)?;
-            appendByteChecked(alloc, buf, '"')?;
+            appendSliceChecked(buf, " text-anchor=\"")?;
+            appendEscapedAttr(buf, style.anchor)?;
+            appendByteChecked(buf, '"')?;
         }
     }
 }
@@ -145,24 +146,24 @@ fn appendStyleAttrs(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), style: Sv
 /// Fluent builder for SVG `<path d="...">` command strings.
 pub struct SvgPathBuilder {
     alloc: std.mem.Allocator;
-    buf: std.ArrayList(u8) = .empty;
+    buf: OwnedBytes;
 
     /// Initializes an empty `SvgPathBuilder`.
     pub static fn init(alloc: std.mem.Allocator): SvgPathBuilder {
         return SvgPathBuilder{
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     /// Releases the internal path command buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn appendSep(*_): void ! SvgError {
-        if (_.buf.items.len > 0) {
-            appendByteChecked(_.alloc, *_.buf, ' ')?;
+        if (_.buf.length() > 0) {
+            appendByteChecked(*_.buf, ' ')?;
         }
     }
 
@@ -170,20 +171,20 @@ pub struct SvgPathBuilder {
     pub fn moveTo(*_, x: f64, y: f64): void ! SvgError {
         if (!isFinite(x) || !isFinite(y)) return SvgError.InvalidValue;
         _.appendSep()?;
-        appendSliceChecked(_.alloc, *_.buf, "M ")?;
-        appendFmtNum(_.alloc, *_.buf, x)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, y)?;
+        appendSliceChecked(*_.buf, "M ")?;
+        appendFmtNum(*_.buf, x)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, y)?;
     }
 
     /// Appends an absolute `L x y` line-to command.
     pub fn lineTo(*_, x: f64, y: f64): void ! SvgError {
         if (!isFinite(x) || !isFinite(y)) return SvgError.InvalidValue;
         _.appendSep()?;
-        appendSliceChecked(_.alloc, *_.buf, "L ")?;
-        appendFmtNum(_.alloc, *_.buf, x)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, y)?;
+        appendSliceChecked(*_.buf, "L ")?;
+        appendFmtNum(*_.buf, x)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, y)?;
     }
 
     /// Appends an absolute cubic Bezier `C cx1 cy1 cx2 cy2 x y` command.
@@ -192,18 +193,18 @@ pub struct SvgPathBuilder {
             return SvgError.InvalidValue;
         }
         _.appendSep()?;
-        appendSliceChecked(_.alloc, *_.buf, "C ")?;
-        appendFmtNum(_.alloc, *_.buf, cx1)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, cy1)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, cx2)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, cy2)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, x)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, y)?;
+        appendSliceChecked(*_.buf, "C ")?;
+        appendFmtNum(*_.buf, cx1)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, cy1)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, cx2)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, cy2)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, x)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, y)?;
     }
 
     /// Appends an absolute elliptical arc `A rx ry rot large sweep x y` command.
@@ -212,33 +213,33 @@ pub struct SvgPathBuilder {
             return SvgError.InvalidValue;
         }
         _.appendSep()?;
-        appendSliceChecked(_.alloc, *_.buf, "A ")?;
-        appendFmtNum(_.alloc, *_.buf, rx)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, ry)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, x_axis_rotation)?;
-        appendSliceChecked(_.alloc, *_.buf, if (large_arc) " 1 " else " 0 ")?;
-        appendSliceChecked(_.alloc, *_.buf, if (sweep) "1 " else "0 ")?;
-        appendFmtNum(_.alloc, *_.buf, x)?;
-        appendByteChecked(_.alloc, *_.buf, ' ')?;
-        appendFmtNum(_.alloc, *_.buf, y)?;
+        appendSliceChecked(*_.buf, "A ")?;
+        appendFmtNum(*_.buf, rx)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, ry)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, x_axis_rotation)?;
+        appendSliceChecked(*_.buf, if (large_arc) " 1 " else " 0 ")?;
+        appendSliceChecked(*_.buf, if (sweep) "1 " else "0 ")?;
+        appendFmtNum(*_.buf, x)?;
+        appendByteChecked(*_.buf, ' ')?;
+        appendFmtNum(*_.buf, y)?;
     }
 
     /// Appends a `Z` close-path command.
     pub fn close(*_): void ! SvgError {
         _.appendSep()?;
-        appendByteChecked(_.alloc, *_.buf, 'Z')?;
+        appendByteChecked(*_.buf, 'Z')?;
     }
 
     /// Returns a read-only slice view of the built path data.
     pub fn slice(): string {
-        return _.buf.items;
+        return _.buf.asSlice();
     }
 
     /// Transfers ownership of the built path data buffer to the caller.
     pub fn toOwnedSlice(*_): ([]u8) ! SvgError {
-        return _.buf.toOwnedSlice(_.alloc) catch SvgError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch SvgError.OutOfMemory;
     }
 }
 
@@ -248,7 +249,7 @@ pub struct SvgCanvas {
     width: f64;
     height: f64;
     background: string = "";
-    body: std.ArrayList(u8) = .empty;
+    body: OwnedBytes;
     group_depth: usize = 0;
 
     /// Initializes a new `SvgCanvas` with positive finite dimensions `width` x `height`.
@@ -261,14 +262,14 @@ pub struct SvgCanvas {
             width: width,
             height: height,
             background: "",
-            body: .empty,
+            body: OwnedBytes.init(alloc),
             group_depth: 0,
         };
     }
 
     /// Releases internal canvas buffers.
     pub fn deinit(*_) {
-        _.body.deinit(_.alloc);
+        _.body.deinit();
         _.group_depth = 0;
     }
 
@@ -279,25 +280,25 @@ pub struct SvgCanvas {
 
     /// Opens a `<g>` group element with optional `id` and `transform` attributes.
     pub fn beginGroup(*_, id: string, transform: string): void ! SvgError {
-        appendSliceChecked(_.alloc, *_.body, "  <g")?;
+        appendSliceChecked(*_.body, "  <g")?;
         if (id.len > 0) {
-            appendSliceChecked(_.alloc, *_.body, " id=\"")?;
-            appendEscapedAttr(_.alloc, *_.body, id)?;
-            appendByteChecked(_.alloc, *_.body, '"')?;
+            appendSliceChecked(*_.body, " id=\"")?;
+            appendEscapedAttr(*_.body, id)?;
+            appendByteChecked(*_.body, '"')?;
         }
         if (transform.len > 0) {
-            appendSliceChecked(_.alloc, *_.body, " transform=\"")?;
-            appendEscapedAttr(_.alloc, *_.body, transform)?;
-            appendByteChecked(_.alloc, *_.body, '"')?;
+            appendSliceChecked(*_.body, " transform=\"")?;
+            appendEscapedAttr(*_.body, transform)?;
+            appendByteChecked(*_.body, '"')?;
         }
-        appendSliceChecked(_.alloc, *_.body, ">\n")?;
+        appendSliceChecked(*_.body, ">\n")?;
         _.group_depth += 1;
     }
 
     /// Closes the most recently opened `<g>` group element.
     pub fn endGroup(*_): void ! SvgError {
         if (_.group_depth > 0) {
-            appendSliceChecked(_.alloc, *_.body, "  </g>\n")?;
+            appendSliceChecked(*_.body, "  </g>\n")?;
             _.group_depth -= 1;
         }
     }
@@ -307,22 +308,22 @@ pub struct SvgCanvas {
         if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || !isFinite(rx)) {
             return SvgError.InvalidValue;
         }
-        appendSliceChecked(_.alloc, *_.body, "  <rect x=\"")?;
-        appendFmtNum(_.alloc, *_.body, x)?;
-        appendSliceChecked(_.alloc, *_.body, "\" y=\"")?;
-        appendFmtNum(_.alloc, *_.body, y)?;
-        appendSliceChecked(_.alloc, *_.body, "\" width=\"")?;
-        appendFmtNum(_.alloc, *_.body, w)?;
-        appendSliceChecked(_.alloc, *_.body, "\" height=\"")?;
-        appendFmtNum(_.alloc, *_.body, h)?;
-        appendByteChecked(_.alloc, *_.body, '"')?;
+        appendSliceChecked(*_.body, "  <rect x=\"")?;
+        appendFmtNum(*_.body, x)?;
+        appendSliceChecked(*_.body, "\" y=\"")?;
+        appendFmtNum(*_.body, y)?;
+        appendSliceChecked(*_.body, "\" width=\"")?;
+        appendFmtNum(*_.body, w)?;
+        appendSliceChecked(*_.body, "\" height=\"")?;
+        appendFmtNum(*_.body, h)?;
+        appendByteChecked(*_.body, '"')?;
         if (rx > 0.0) {
-            appendSliceChecked(_.alloc, *_.body, " rx=\"")?;
-            appendFmtNum(_.alloc, *_.body, rx)?;
-            appendByteChecked(_.alloc, *_.body, '"')?;
+            appendSliceChecked(*_.body, " rx=\"")?;
+            appendFmtNum(*_.body, rx)?;
+            appendByteChecked(*_.body, '"')?;
         }
-        appendStyleAttrs(_.alloc, *_.body, style, false)?;
-        appendSliceChecked(_.alloc, *_.body, "/>\n")?;
+        appendStyleAttrs(*_.body, style, false)?;
+        appendSliceChecked(*_.body, "/>\n")?;
     }
 
     /// Draws a circle `<circle>`.
@@ -330,15 +331,15 @@ pub struct SvgCanvas {
         if (!isFinite(cx) || !isFinite(cy) || !isFinite(r) || r < 0.0) {
             return SvgError.InvalidValue;
         }
-        appendSliceChecked(_.alloc, *_.body, "  <circle cx=\"")?;
-        appendFmtNum(_.alloc, *_.body, cx)?;
-        appendSliceChecked(_.alloc, *_.body, "\" cy=\"")?;
-        appendFmtNum(_.alloc, *_.body, cy)?;
-        appendSliceChecked(_.alloc, *_.body, "\" r=\"")?;
-        appendFmtNum(_.alloc, *_.body, r)?;
-        appendByteChecked(_.alloc, *_.body, '"')?;
-        appendStyleAttrs(_.alloc, *_.body, style, false)?;
-        appendSliceChecked(_.alloc, *_.body, "/>\n")?;
+        appendSliceChecked(*_.body, "  <circle cx=\"")?;
+        appendFmtNum(*_.body, cx)?;
+        appendSliceChecked(*_.body, "\" cy=\"")?;
+        appendFmtNum(*_.body, cy)?;
+        appendSliceChecked(*_.body, "\" r=\"")?;
+        appendFmtNum(*_.body, r)?;
+        appendByteChecked(*_.body, '"')?;
+        appendStyleAttrs(*_.body, style, false)?;
+        appendSliceChecked(*_.body, "/>\n")?;
     }
 
     /// Draws a straight line `<line>`.
@@ -346,22 +347,22 @@ pub struct SvgCanvas {
         if (!isFinite(x1) || !isFinite(y1) || !isFinite(x2) || !isFinite(y2)) {
             return SvgError.InvalidValue;
         }
-        appendSliceChecked(_.alloc, *_.body, "  <line x1=\"")?;
-        appendFmtNum(_.alloc, *_.body, x1)?;
-        appendSliceChecked(_.alloc, *_.body, "\" y1=\"")?;
-        appendFmtNum(_.alloc, *_.body, y1)?;
-        appendSliceChecked(_.alloc, *_.body, "\" x2=\"")?;
-        appendFmtNum(_.alloc, *_.body, x2)?;
-        appendSliceChecked(_.alloc, *_.body, "\" y2=\"")?;
-        appendFmtNum(_.alloc, *_.body, y2)?;
-        appendByteChecked(_.alloc, *_.body, '"')?;
-        appendStyleAttrs(_.alloc, *_.body, style, false)?;
-        appendSliceChecked(_.alloc, *_.body, "/>\n")?;
+        appendSliceChecked(*_.body, "  <line x1=\"")?;
+        appendFmtNum(*_.body, x1)?;
+        appendSliceChecked(*_.body, "\" y1=\"")?;
+        appendFmtNum(*_.body, y1)?;
+        appendSliceChecked(*_.body, "\" x2=\"")?;
+        appendFmtNum(*_.body, x2)?;
+        appendSliceChecked(*_.body, "\" y2=\"")?;
+        appendFmtNum(*_.body, y2)?;
+        appendByteChecked(*_.body, '"')?;
+        appendStyleAttrs(*_.body, style, false)?;
+        appendSliceChecked(*_.body, "/>\n")?;
     }
 
     /// Draws a `<polyline>` connecting `points`.
     pub fn polyline(*_, points: []const SvgPoint, style: SvgStyle): void ! SvgError {
-        appendSliceChecked(_.alloc, *_.body, "  <polyline points=\"")?;
+        appendSliceChecked(*_.body, "  <polyline points=\"")?;
         let i: usize = 0;
         while (i < points.len) : (i += 1) {
             const pt = points[i];
@@ -369,24 +370,24 @@ pub struct SvgCanvas {
                 return SvgError.InvalidValue;
             }
             if (i > 0) {
-                appendByteChecked(_.alloc, *_.body, ' ')?;
+                appendByteChecked(*_.body, ' ')?;
             }
-            appendFmtNum(_.alloc, *_.body, pt.x)?;
-            appendByteChecked(_.alloc, *_.body, ',')?;
-            appendFmtNum(_.alloc, *_.body, pt.y)?;
+            appendFmtNum(*_.body, pt.x)?;
+            appendByteChecked(*_.body, ',')?;
+            appendFmtNum(*_.body, pt.y)?;
         }
-        appendByteChecked(_.alloc, *_.body, '"')?;
-        appendStyleAttrs(_.alloc, *_.body, style, false)?;
-        appendSliceChecked(_.alloc, *_.body, "/>\n")?;
+        appendByteChecked(*_.body, '"')?;
+        appendStyleAttrs(*_.body, style, false)?;
+        appendSliceChecked(*_.body, "/>\n")?;
     }
 
     /// Draws a `<path>` with raw `d` command string (attribute-escaped).
     pub fn path(*_, d: string, style: SvgStyle): void ! SvgError {
-        appendSliceChecked(_.alloc, *_.body, "  <path d=\"")?;
-        appendEscapedAttr(_.alloc, *_.body, d)?;
-        appendByteChecked(_.alloc, *_.body, '"')?;
-        appendStyleAttrs(_.alloc, *_.body, style, false)?;
-        appendSliceChecked(_.alloc, *_.body, "/>\n")?;
+        appendSliceChecked(*_.body, "  <path d=\"")?;
+        appendEscapedAttr(*_.body, d)?;
+        appendByteChecked(*_.body, '"')?;
+        appendStyleAttrs(*_.body, style, false)?;
+        appendSliceChecked(*_.body, "/>\n")?;
     }
 
     /// Draws a `<text>` element with strict XML escaping on `content` to prevent XSS.
@@ -394,46 +395,46 @@ pub struct SvgCanvas {
         if (!isFinite(x) || !isFinite(y)) {
             return SvgError.InvalidValue;
         }
-        appendSliceChecked(_.alloc, *_.body, "  <text x=\"")?;
-        appendFmtNum(_.alloc, *_.body, x)?;
-        appendSliceChecked(_.alloc, *_.body, "\" y=\"")?;
-        appendFmtNum(_.alloc, *_.body, y)?;
-        appendByteChecked(_.alloc, *_.body, '"')?;
-        appendStyleAttrs(_.alloc, *_.body, style, true)?;
-        appendByteChecked(_.alloc, *_.body, '>')?;
-        appendEscapedText(_.alloc, *_.body, content)?;
-        appendSliceChecked(_.alloc, *_.body, "</text>\n")?;
+        appendSliceChecked(*_.body, "  <text x=\"")?;
+        appendFmtNum(*_.body, x)?;
+        appendSliceChecked(*_.body, "\" y=\"")?;
+        appendFmtNum(*_.body, y)?;
+        appendByteChecked(*_.body, '"')?;
+        appendStyleAttrs(*_.body, style, true)?;
+        appendByteChecked(*_.body, '>')?;
+        appendEscapedText(*_.body, content)?;
+        appendSliceChecked(*_.body, "</text>\n")?;
     }
 
     /// Renders a complete, valid SVG 1.1 document string owned by the caller.
     pub fn render(alloc: std.mem.Allocator): ([]u8) ! SvgError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        appendSliceChecked(alloc, *out, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")?;
-        appendFmtNum(alloc, *out, _.width)?;
-        appendSliceChecked(alloc, *out, "\" height=\"")?;
-        appendFmtNum(alloc, *out, _.height)?;
-        appendSliceChecked(alloc, *out, "\" viewBox=\"0 0 ")?;
-        appendFmtNum(alloc, *out, _.width)?;
-        appendByteChecked(alloc, *out, ' ')?;
-        appendFmtNum(alloc, *out, _.height)?;
-        appendSliceChecked(alloc, *out, "\">\n")?;
+        appendSliceChecked(*out, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")?;
+        appendFmtNum(*out, _.width)?;
+        appendSliceChecked(*out, "\" height=\"")?;
+        appendFmtNum(*out, _.height)?;
+        appendSliceChecked(*out, "\" viewBox=\"0 0 ")?;
+        appendFmtNum(*out, _.width)?;
+        appendByteChecked(*out, ' ')?;
+        appendFmtNum(*out, _.height)?;
+        appendSliceChecked(*out, "\">\n")?;
 
         if (_.background.len > 0) {
-            appendSliceChecked(alloc, *out, "  <rect width=\"100%\" height=\"100%\" fill=\"")?;
-            appendEscapedAttr(alloc, *out, _.background)?;
-            appendSliceChecked(alloc, *out, "\"/>\n")?;
+            appendSliceChecked(*out, "  <rect width=\"100%\" height=\"100%\" fill=\"")?;
+            appendEscapedAttr(*out, _.background)?;
+            appendSliceChecked(*out, "\"/>\n")?;
         }
 
-        appendSliceChecked(alloc, *out, _.body.items)?;
+        appendSliceChecked(*out, _.body.asSlice())?;
 
         let rem = _.group_depth;
         while (rem > 0) : (rem -= 1) {
-            appendSliceChecked(alloc, *out, "  </g>\n")?;
+            appendSliceChecked(*out, "  </g>\n")?;
         }
 
-        appendSliceChecked(alloc, *out, "</svg>\n")?;
-        return out.toOwnedSlice(alloc) catch SvgError.OutOfMemory;
+        appendSliceChecked(*out, "</svg>\n")?;
+        return out.toOwnedSlice() catch SvgError.OutOfMemory;
     }
 }

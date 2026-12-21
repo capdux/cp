@@ -1,6 +1,7 @@
 // Source: bun/src/crash_handler/crash_handler.cp -> cp/lib/crash_handler/types.cp
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub enum SignalKind {
     Segv,
@@ -165,13 +166,13 @@ pub struct CrashReport {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
             if (_.frames.len > 0) {
-                alloc.free(_.frames);
+                unsafe { alloc.free(_.frames); }
             }
             if (_.breadcrumbs.len > 0) {
-                alloc.free(_.breadcrumbs);
+                unsafe { alloc.free(_.breadcrumbs); }
             }
             if (_.metadata.len > 0) {
-                alloc.free(_.metadata);
+                unsafe { alloc.free(_.metadata); }
             }
             _.frames = [];
             _.breadcrumbs = [];
@@ -187,9 +188,9 @@ pub struct CrashReportBuilder {
     fault_addr: usize,
     thread_id: u64,
     timestamp_ms: u64,
-    frames: std.ArrayList(StackFrame),
-    breadcrumbs: std.ArrayList(Breadcrumb),
-    metadata: std.ArrayList(MetadataEntry),
+    frames: ManagedVec<StackFrame>,
+    breadcrumbs: ManagedVec<Breadcrumb>,
+    metadata: ManagedVec<MetadataEntry>,
 
     pub static fn init(reason: CrashReason, fault_addr: usize, thread_id: u64, timestamp_ms: u64): CrashReportBuilder {
         return CrashReportBuilder{
@@ -198,36 +199,65 @@ pub struct CrashReportBuilder {
             .fault_addr = fault_addr,
             .thread_id = thread_id,
             .timestamp_ms = timestamp_ms,
-            .frames = std.ArrayList(StackFrame).empty,
-            .breadcrumbs = std.ArrayList(Breadcrumb).empty,
-            .metadata = std.ArrayList(MetadataEntry).empty,
+            .frames = ManagedVec<StackFrame>.init(undefined),
+            .breadcrumbs = ManagedVec<Breadcrumb>.init(undefined),
+            .metadata = ManagedVec<MetadataEntry>.init(undefined),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.frames.deinit(alloc);
-        _.breadcrumbs.deinit(alloc);
-        _.metadata.deinit(alloc);
+        _.frames.alloc = alloc;
+        _.breadcrumbs.alloc = alloc;
+        _.metadata.alloc = alloc;
+        _.frames.deinit();
+        _.breadcrumbs.deinit();
+        _.metadata.deinit();
     }
 
     pub fn addFrame(*_, alloc: std.mem.Allocator, frame: StackFrame): ! {
-        _.frames.append(alloc, frame)?;
+        _.frames.alloc = alloc;
+        _.frames.push(frame)?;
     }
 
     pub fn addBreadcrumb(*_, alloc: std.mem.Allocator, crumb: Breadcrumb): ! {
-        _.breadcrumbs.append(alloc, crumb)?;
+        _.breadcrumbs.alloc = alloc;
+        _.breadcrumbs.push(crumb)?;
     }
 
     pub fn addMetadata(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): ! {
-        _.metadata.append(alloc, MetadataEntry{ .key = key, .value = value })?;
+        _.metadata.alloc = alloc;
+        _.metadata.push(MetadataEntry{ .key = key, .value = value })?;
     }
 
     pub fn build(*_, alloc: std.mem.Allocator): !CrashReport {
-        let frames_slice = _.frames.toOwnedSlice(alloc)?;
-        errdefer alloc.free(frames_slice);
-        let crumbs_slice = _.breadcrumbs.toOwnedSlice(alloc)?;
-        errdefer alloc.free(crumbs_slice);
-        let meta_slice = _.metadata.toOwnedSlice(alloc)?;
+        let frames_slice: []StackFrame = unsafe { alloc.alloc(StackFrame, _.frames.items.len) }?;
+        if (_.frames.items.len > 0) {
+            @memcpy(frames_slice, _.frames.items);
+        }
+        errdefer {
+            if (frames_slice.len > 0) {
+                unsafe { alloc.free(frames_slice); }
+            }
+        }
+        let crumbs_slice: []Breadcrumb = unsafe { alloc.alloc(Breadcrumb, _.breadcrumbs.items.len) }?;
+        if (_.breadcrumbs.items.len > 0) {
+            @memcpy(crumbs_slice, _.breadcrumbs.items);
+        }
+        errdefer {
+            if (crumbs_slice.len > 0) {
+                unsafe { alloc.free(crumbs_slice); }
+            }
+        }
+        let meta_slice: []MetadataEntry = unsafe { alloc.alloc(MetadataEntry, _.metadata.items.len) }?;
+        if (_.metadata.items.len > 0) {
+            @memcpy(meta_slice, _.metadata.items);
+        }
+        _.frames.alloc = alloc;
+        _.breadcrumbs.alloc = alloc;
+        _.metadata.alloc = alloc;
+        _.frames.deinit();
+        _.breadcrumbs.deinit();
+        _.metadata.deinit();
         return CrashReport{
             .reason = _.reason,
             .signal = _.signal,

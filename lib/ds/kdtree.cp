@@ -4,6 +4,7 @@
 // pruned exact nearest neighbor, max-heap K-NN, spherical radius search, and AABB range search.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const NULL_NODE: usize = std.math.maxInt(usize);
 
@@ -65,8 +66,8 @@ fn pointInBox(coords: []const f64, min_bounds: []const f64, max_bounds: []const 
     return true;
 }
 
-fn pushMaxHeap(alloc: std.mem.Allocator, heap: *std.ArrayListUnmanaged(KnnCand), item: KnnCand): void ! KdError {
-    heap.append(alloc, item) catch return KdError.OutOfMemory;
+fn pushMaxHeap(heap: *ManagedVec<KnnCand>, item: KnnCand): void ! KdError {
+    heap.push(item) catch return KdError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -81,7 +82,7 @@ fn pushMaxHeap(alloc: std.mem.Allocator, heap: *std.ArrayListUnmanaged(KnnCand),
     }
 }
 
-fn siftDownMaxHeap(heap: *std.ArrayListUnmanaged(KnnCand)) {
+fn siftDownMaxHeap(heap: *ManagedVec<KnnCand>) {
     const n = heap.items.len;
     let idx: usize = 0;
     while (true) {
@@ -107,7 +108,7 @@ fn siftDownMaxHeap(heap: *std.ArrayListUnmanaged(KnnCand)) {
 pub struct KdTree<V> {
     allocator: std.mem.Allocator;
     dims_val: usize;
-    nodes: std.ArrayListUnmanaged(KdNode(V)) = .empty;
+    nodes: ManagedVec<KdNode(V)>;
     root: usize = NULL_NODE;
 
     /// Initializes an empty `KdTree<V>` for points of dimensionality `dim_count >= 1`.
@@ -116,7 +117,7 @@ pub struct KdTree<V> {
         return KdTree<V>{
             allocator: allocator,
             dims_val: dim_count,
-            nodes: .empty,
+            nodes: ManagedVec<KdNode(V)>.init(allocator),
             root: NULL_NODE,
         };
     }
@@ -132,7 +133,7 @@ pub struct KdTree<V> {
         let tree = KdTree<V>{
             allocator: allocator,
             dims_val: dim_count,
-            nodes: .empty,
+            nodes: ManagedVec<KdNode(V)>.init(allocator),
             root: NULL_NODE,
         };
         if (entries.len == 0) {
@@ -141,10 +142,10 @@ pub struct KdTree<V> {
 
         errdefer tree.deinit();
 
-        tree.nodes.ensureTotalCapacity(allocator, entries.len) catch return KdError.OutOfMemory;
+        tree.nodes.ensureUnusedCapacity(entries.len) catch return KdError.OutOfMemory;
 
-        let indices = allocator.alloc(usize, entries.len) catch return KdError.OutOfMemory;
-        defer allocator.free(indices);
+        let indices = unsafe { allocator.alloc(usize, entries.len) } catch return KdError.OutOfMemory;
+        defer unsafe { allocator.free(indices); }
         let i: usize = 0;
         while (i < entries.len) : (i += 1) {
             indices[i] = i;
@@ -157,9 +158,9 @@ pub struct KdTree<V> {
     /// Releases all node storage and owned coordinate buffers.
     pub fn deinit(*_) {
         for (node of _.nodes.items) {
-            _.allocator.free(node.coords);
+            unsafe { _.allocator.free(node.coords); }
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.root = NULL_NODE;
     }
 
@@ -239,11 +240,11 @@ pub struct KdTree<V> {
         }
 
         const entry = entries[indices[mid]];
-        const coords_copy = _.allocator.dupe(f64, entry.coords) catch return KdError.OutOfMemory;
-        errdefer _.allocator.free(coords_copy);
+        const coords_copy = unsafe { _.allocator.dupe(f64, entry.coords) } catch return KdError.OutOfMemory;
+        errdefer unsafe { _.allocator.free(coords_copy); }
 
         const node_idx = _.nodes.items.len;
-        _.nodes.append(_.allocator, KdNode<V>{
+        _.nodes.push(KdNode<V>{
             coords: coords_copy,
             value: entry.value,
             split_dim: split_dim,
@@ -263,13 +264,13 @@ pub struct KdTree<V> {
     pub fn insert(*_, coords: []const f64, value: V): void ! KdError {
         if (coords.len != _.dims_val) return KdError.DimensionMismatch;
 
-        const coords_copy = _.allocator.dupe(f64, coords) catch return KdError.OutOfMemory;
-        errdefer _.allocator.free(coords_copy);
+        const coords_copy = unsafe { _.allocator.dupe(f64, coords) } catch return KdError.OutOfMemory;
+        errdefer unsafe { _.allocator.free(coords_copy); }
 
         const new_idx = _.nodes.items.len;
 
         if (_.root == NULL_NODE) {
-            _.nodes.append(_.allocator, KdNode<V>{
+            _.nodes.push(KdNode<V>{
                 coords: coords_copy,
                 value: value,
                 split_dim: 0,
@@ -299,7 +300,7 @@ pub struct KdTree<V> {
             }
         }
 
-        _.nodes.append(_.allocator, KdNode<V>{
+        _.nodes.push(KdNode<V>{
             coords: coords_copy,
             value: value,
             split_dim: next_split_dim,
@@ -354,11 +355,10 @@ pub struct KdTree<V> {
     }
 
     fn kNearestRec(
-        alloc: std.mem.Allocator,
         node_idx: usize,
         query: []const f64,
         k: usize,
-        heap: *std.ArrayListUnmanaged(KnnCand),
+        heap: *ManagedVec<KnnCand>,
     ): void ! KdError {
         if (node_idx == NULL_NODE) return;
 
@@ -366,7 +366,7 @@ pub struct KdTree<V> {
         const d_sq = squaredDist(node.coords, query);
 
         if (heap.items.len < k) {
-            pushMaxHeap(alloc, heap, KnnCand{ node_idx: node_idx, dist_sq: d_sq })?;
+            pushMaxHeap(heap, KnnCand{ node_idx: node_idx, dist_sq: d_sq })?;
         } else if (d_sq < heap.items[0].dist_sq) {
             heap.items[0] = KnnCand{ node_idx: node_idx, dist_sq: d_sq };
             siftDownMaxHeap(heap);
@@ -376,11 +376,11 @@ pub struct KdTree<V> {
         const near_child = if (diff < 0.0) node.left else node.right;
         const far_child = if (diff < 0.0) node.right else node.left;
 
-        _.kNearestRec(alloc, near_child, query, k, heap)?;
+        _.kNearestRec(near_child, query, k, heap)?;
 
         const tau = if (heap.items.len < k) std.math.inf(f64) else heap.items[0].dist_sq;
         if (diff * diff <= tau) {
-            _.kNearestRec(alloc, far_child, query, k, heap)?;
+            _.kNearestRec(far_child, query, k, heap)?;
         }
     }
 
@@ -402,15 +402,15 @@ pub struct KdTree<V> {
     pub fn kNearest(allocator: std.mem.Allocator, query: []const f64, k: usize): []KdNeighbor<V> ! KdError {
         if (query.len != _.dims_val) return KdError.DimensionMismatch;
         if (_.root == NULL_NODE || k == 0) {
-            return allocator.alloc(KdNeighbor(V), 0) catch return KdError.OutOfMemory;
+            return unsafe { allocator.alloc(KdNeighbor(V), 0) } catch return KdError.OutOfMemory;
         }
 
-        let heap: std.ArrayListUnmanaged(KnnCand) = .empty;
-        defer heap.deinit(allocator);
+        let heap = ManagedVec<KnnCand>.init(allocator);
+        defer heap.deinit();
 
-        _.kNearestRec(allocator, _.root, query, k, *heap)?;
+        _.kNearestRec(_.root, query, k, *heap)?;
 
-        let out = allocator.alloc(KdNeighbor(V), heap.items.len) catch return KdError.OutOfMemory;
+        let out = unsafe { allocator.alloc(KdNeighbor(V), heap.items.len) } catch return KdError.OutOfMemory;
         let i: usize = 0;
         while (i < heap.items.len) : (i += 1) {
             const cand = heap.items[i];
@@ -427,18 +427,17 @@ pub struct KdTree<V> {
     }
 
     fn withinRadiusRec(
-        alloc: std.mem.Allocator,
         node_idx: usize,
         query: []const f64,
         r_sq: f64,
-        out: *std.ArrayListUnmanaged(KdNeighbor(V)),
+        out: *ManagedVec<KdNeighbor(V)>,
     ): void ! KdError {
         if (node_idx == NULL_NODE) return;
 
         const node = _.nodes.items[node_idx];
         const d_sq = squaredDist(node.coords, query);
         if (d_sq <= r_sq) {
-            out.append(alloc, KdNeighbor<V>{
+            out.push(KdNeighbor<V>{
                 coords: node.coords,
                 value: node.value,
                 dist_sq: d_sq,
@@ -450,9 +449,9 @@ pub struct KdTree<V> {
         const near_child = if (diff < 0.0) node.left else node.right;
         const far_child = if (diff < 0.0) node.right else node.left;
 
-        _.withinRadiusRec(alloc, near_child, query, r_sq, out)?;
+        _.withinRadiusRec(near_child, query, r_sq, out)?;
         if (diff * diff <= r_sq) {
-            _.withinRadiusRec(alloc, far_child, query, r_sq, out)?;
+            _.withinRadiusRec(far_child, query, r_sq, out)?;
         }
     }
 
@@ -462,31 +461,30 @@ pub struct KdTree<V> {
         if (query.len != _.dims_val) return KdError.DimensionMismatch;
         if (!std.math.isFinite(radius) || radius < 0.0) return KdError.InvalidRadius;
         if (_.root == NULL_NODE) {
-            return allocator.alloc(KdNeighbor(V), 0) catch return KdError.OutOfMemory;
+            return unsafe { allocator.alloc(KdNeighbor(V), 0) } catch return KdError.OutOfMemory;
         }
 
         const r_sq = radius * radius;
-        let list: std.ArrayListUnmanaged(KdNeighbor(V)) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<KdNeighbor(V)>.init(allocator);
+        defer list.deinit();
 
-        _.withinRadiusRec(allocator, _.root, query, r_sq, *list)?;
-        const out = list.toOwnedSlice(allocator) catch return KdError.OutOfMemory;
+        _.withinRadiusRec(_.root, query, r_sq, *list)?;
+        const out = unsafe { allocator.dupe(KdNeighbor(V), list.asSlice()) } catch return KdError.OutOfMemory;
         KdTree<V>.sortNeighborsAsc(out);
         return out;
     }
 
     fn rangeSearchRec(
-        alloc: std.mem.Allocator,
         node_idx: usize,
         min_bounds: []const f64,
         max_bounds: []const f64,
-        out: *std.ArrayListUnmanaged(KdPointEntry(V)),
+        out: *ManagedVec<KdPointEntry(V)>,
     ): void ! KdError {
         if (node_idx == NULL_NODE) return;
 
         const node = _.nodes.items[node_idx];
         if (pointInBox(node.coords, min_bounds, max_bounds)) {
-            out.append(alloc, KdPointEntry<V>{
+            out.push(KdPointEntry<V>{
                 coords: node.coords,
                 value: node.value,
             }) catch return KdError.OutOfMemory;
@@ -495,10 +493,10 @@ pub struct KdTree<V> {
         const s = node.split_dim;
         const val = node.coords[s];
         if (min_bounds[s] <= val && node.left != NULL_NODE) {
-            _.rangeSearchRec(alloc, node.left, min_bounds, max_bounds, out)?;
+            _.rangeSearchRec(node.left, min_bounds, max_bounds, out)?;
         }
         if (max_bounds[s] >= val && node.right != NULL_NODE) {
-            _.rangeSearchRec(alloc, node.right, min_bounds, max_bounds, out)?;
+            _.rangeSearchRec(node.right, min_bounds, max_bounds, out)?;
         }
     }
 
@@ -517,14 +515,14 @@ pub struct KdTree<V> {
             }
         }
         if (_.root == NULL_NODE) {
-            return allocator.alloc(KdPointEntry(V), 0) catch return KdError.OutOfMemory;
+            return unsafe { allocator.alloc(KdPointEntry(V), 0) } catch return KdError.OutOfMemory;
         }
 
-        let list: std.ArrayListUnmanaged(KdPointEntry(V)) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<KdPointEntry(V)>.init(allocator);
+        defer list.deinit();
 
-        _.rangeSearchRec(allocator, _.root, min_bounds, max_bounds, *list)?;
-        return list.toOwnedSlice(allocator) catch return KdError.OutOfMemory;
+        _.rangeSearchRec(_.root, min_bounds, max_bounds, *list)?;
+        return unsafe { allocator.dupe(KdPointEntry(V), list.asSlice()) } catch return KdError.OutOfMemory;
     }
 
     /// Returns the total number of points stored in the tree.

@@ -3,6 +3,7 @@
 // row filtering & compact NDJSON (JSON Lines) export for AI data pipelines.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { CsvOptions, CsvRow, CsvParser } from "./parser.cp";
 import { CsvWriteOptions, CsvWriter } from "./writer.cp";
 
@@ -64,7 +65,7 @@ pub struct CsvTable {
         const headers = parsed[0].fields;
         const data_len = parsed.len - 1;
         if (data_len == 0) {
-            allocator.free(parsed);
+            unsafe { allocator.free(parsed); }
             return CsvTable{
                 allocator: allocator,
                 headers: headers,
@@ -72,12 +73,12 @@ pub struct CsvTable {
             };
         }
 
-        let data_rows = allocator.alloc(CsvRow, data_len)?;
+        let data_rows = unsafe { allocator.alloc(CsvRow, data_len) }?;
         let i: usize = 0;
         while (i < data_len) : (i += 1) {
             data_rows[i] = parsed[i + 1];
         }
-        allocator.free(parsed);
+        unsafe { allocator.free(parsed); }
 
         return CsvTable{
             allocator: allocator,
@@ -89,17 +90,17 @@ pub struct CsvTable {
     pub fn deinit(*_) {
         for (h of _.headers) {
             if (h.len > 0) {
-                _.allocator.free(h);
+                unsafe { _.allocator.free(h); }
             }
         }
         if (_.headers.len > 0) {
-            _.allocator.free(_.headers);
+            unsafe { _.allocator.free(_.headers); }
         }
         for (*r of _.rows) {
             r.deinit();
         }
         if (_.rows.len > 0) {
-            _.allocator.free(_.rows);
+            unsafe { _.allocator.free(_.rows); }
         }
         _.headers = [];
         _.rows = [];
@@ -156,8 +157,8 @@ pub struct CsvTable {
         col_name: []const u8,
         expected: []const u8,
     ): ([]usize)! {
-        let matched: std.ArrayList(usize) = .empty;
-        errdefer matched.deinit(allocator);
+        let matched = ManagedVec<usize>.init(allocator);
+        errdefer matched.deinit();
 
         const col_opt = _.columnIndex(col_name);
         if (col := col_opt) {
@@ -165,91 +166,90 @@ pub struct CsvTable {
             while (r < _.rows.len) : (r += 1) {
                 if (val := _.rows[r].get(col)) {
                     if (std.mem.eql(u8, val, expected)) {
-                        matched.append(allocator, r)?;
+                        matched.push(r)?;
                     }
                 }
             }
         }
 
-        return matched.toOwnedSlice(allocator);
+        return matched.toOwnedSlice();
     }
 
     pub fn filterRowsWhere(
         allocator: std.mem.Allocator,
         pred: fn (row: *const CsvRow, headers: []const []const u8) bool,
     ): ([]usize)! {
-        let matched: std.ArrayList(usize) = .empty;
-        errdefer matched.deinit(allocator);
+        let matched = ManagedVec<usize>.init(allocator);
+        errdefer matched.deinit();
 
         let r: usize = 0;
         while (r < _.rows.len) : (r += 1) {
             if (pred(&_.rows[r], _.headers)) {
-                matched.append(allocator, r)?;
+                matched.push(r)?;
             }
         }
 
-        return matched.toOwnedSlice(allocator);
+        return matched.toOwnedSlice();
     }
 
     static fn appendJsonString(
-        out: *std.ArrayList(u8),
-        allocator: std.mem.Allocator,
+        out: *OwnedBytes,
         s: []const u8,
     ): ! {
-        out.append(allocator, '"')?;
+        out.appendByte('"')?;
         let i: usize = 0;
         while (i < s.len) {
             const hit = simdFindJsonEscapeByte(s, i);
             if (hit > i) {
-                out.appendSlice(allocator, s[i..hit])?;
+                out.appendSlice(s[i..hit])?;
                 i = hit;
             }
             if (i >= s.len) break;
             const c = s[i];
             switch (c) {
-                '"' => out.appendSlice(allocator, "\\\"")?,
-                '\\' => out.appendSlice(allocator, "\\\\")?,
-                0x08 => out.appendSlice(allocator, "\\b")?,
-                0x0C => out.appendSlice(allocator, "\\f")?,
-                '\n' => out.appendSlice(allocator, "\\n")?,
-                '\r' => out.appendSlice(allocator, "\\r")?,
-                '\t' => out.appendSlice(allocator, "\\t")?,
+                '"' => out.appendSlice("\\\"")?,
+                '\\' => out.appendSlice("\\\\")?,
+                0x08 => out.appendSlice("\\b")?,
+                0x0C => out.appendSlice("\\f")?,
+                '\n' => out.appendSlice("\\n")?,
+                '\r' => out.appendSlice("\\r")?,
+                '\t' => out.appendSlice("\\t")?,
                 else => {
                     const hex_digits = "0123456789abcdef";
                     let seq: [6]u8 = ['\\', 'u', '0', '0', hex_digits[(c >> 4) & 0xF], hex_digits[c & 0xF]];
-                    out.appendSlice(allocator, seq[0..6])?;
+                    out.appendSlice(seq[0..6])?;
                 },
             }
             i += 1;
         }
-        out.append(allocator, '"')?;
+        out.appendByte('"')?;
     }
 
     pub fn toJsonLines(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let key_buf: [32]u8 = undefined;
         for (row of _.rows) {
-            out.append(allocator, '{')?;
+            out.appendByte('{')?;
             let c: usize = 0;
             while (c < row.fields.len) : (c += 1) {
                 if (c > 0) {
-                    out.append(allocator, ',')?;
+                    out.appendByte(',')?;
                 }
                 if (c < _.headers.len) {
-                    CsvTable.appendJsonString(&out, allocator, _.headers[c])?;
+                    CsvTable.appendJsonString(&out, _.headers[c])?;
                 } else {
                     const auto_key = std.fmt.bufPrint(&key_buf, "col_{d}", .{c}) catch "col";
-                    CsvTable.appendJsonString(&out, allocator, auto_key)?;
+                    CsvTable.appendJsonString(&out, auto_key)?;
                 }
-                out.append(allocator, ':')?;
-                CsvTable.appendJsonString(&out, allocator, row.fields[c])?;
+                out.appendByte(':')?;
+                CsvTable.appendJsonString(&out, row.fields[c])?;
             }
-            out.appendSlice(allocator, "}\n")?;
+            out.appendSlice("}\n")?;
         }
 
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn toCsv(allocator: std.mem.Allocator, opts: CsvWriteOptions): ([]u8)! {

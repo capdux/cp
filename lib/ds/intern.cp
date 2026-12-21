@@ -3,6 +3,7 @@
 // and strict 1:1 bidirectional unique string map (StringBiMap).
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 /// Error set for string interning and bidirectional map operations.
 pub err InternError {
@@ -21,34 +22,34 @@ const DEFAULT_CHUNK_SIZE: usize = 4096;
 /// and a hash index mapping unique strings to compact `u32` `SymbolId` values.
 pub struct StringInterner {
     alloc: std.mem.Allocator;
-    chunks: std.ArrayList([]u8) = .empty;
+    chunks: ManagedVec<[]u8>;
     cur_chunk_used: usize = 0;
-    entries: std.ArrayList(string) = .empty;
-    map: std.StringHashMapUnmanaged(SymbolId) = .empty;
+    entries: ManagedVec<string>;
+    map: ManagedStringMap<SymbolId>;
     total_bytes: usize = 0;
 
     /// Initialize an empty `StringInterner` (zero heap allocation until first `intern`).
     pub static fn init(alloc: std.mem.Allocator): StringInterner {
         return StringInterner{
             alloc: alloc,
-            chunks: .empty,
+            chunks: ManagedVec<[]u8>.init(alloc),
             cur_chunk_used: 0,
-            entries: .empty,
-            map: .empty,
+            entries: ManagedVec<string>.init(alloc),
+            map: ManagedStringMap<SymbolId>.init(alloc),
             total_bytes: 0,
         };
     }
 
     /// Release all Arena chunks, entry table, and hash index storage.
     pub fn deinit(*_) {
-        _.map.deinit(_.alloc);
-        _.entries.deinit(_.alloc);
+        _.map.deinit();
+        _.entries.deinit();
         for (chunk of _.chunks.items) {
             if (chunk.len > 0) {
-                _.alloc.free(chunk);
+                unsafe { _.alloc.free(chunk); }
             }
         }
-        _.chunks.deinit(_.alloc);
+        _.chunks.deinit();
         _.cur_chunk_used = 0;
         _.total_bytes = 0;
     }
@@ -74,9 +75,9 @@ pub struct StringInterner {
             }
             if (need_new_chunk) {
                 const chunk_cap = if (s.len > DEFAULT_CHUNK_SIZE) s.len else DEFAULT_CHUNK_SIZE;
-                const new_chunk = _.alloc.alloc(u8, chunk_cap) catch return InternError.OutOfMemory;
-                _.chunks.append(_.alloc, new_chunk) catch {
-                    _.alloc.free(new_chunk);
+                const new_chunk = unsafe { _.alloc.alloc(u8, chunk_cap) } catch return InternError.OutOfMemory;
+                _.chunks.push(new_chunk) catch {
+                    unsafe { _.alloc.free(new_chunk); }
                     return InternError.OutOfMemory;
                 };
                 _.cur_chunk_used = 0;
@@ -90,8 +91,8 @@ pub struct StringInterner {
         }
 
         const id: SymbolId = u32(_.entries.items.len);
-        _.entries.append(_.alloc, stored) catch return InternError.OutOfMemory;
-        _.map.put(_.alloc, stored, id) catch {
+        _.entries.push(stored) catch return InternError.OutOfMemory;
+        _.map.put(stored, id) catch {
             * = _.entries.pop();
             return InternError.OutOfMemory;
         };
@@ -138,27 +139,34 @@ pub struct StringInterner {
 /// Owns independent heap copies of all stored keys and values.
 pub struct StringBiMap {
     alloc: std.mem.Allocator;
-    forward: std.StringHashMapUnmanaged([]u8) = .empty;
-    backward: std.StringHashMapUnmanaged([]u8) = .empty;
+    forward: ManagedStringMap<[]u8>;
+    backward: ManagedStringMap<[]u8>;
 
     /// Initialize an empty `StringBiMap`.
     pub static fn init(alloc: std.mem.Allocator): StringBiMap {
         return StringBiMap{
             alloc: alloc,
-            forward: .empty,
-            backward: .empty,
+            forward: ManagedStringMap<[]u8>.init(alloc),
+            backward: ManagedStringMap<[]u8>.init(alloc),
         };
     }
 
     /// Release all owned key/value strings and hash tables.
     pub fn deinit(*_) {
-        let it = _.forward.iterator();
-        while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+        let i: usize = 0;
+        while (i < _.forward.slotCount()) : (i += 1) {
+            if (_.forward.isOccupied(i)) {
+                unsafe { _.alloc.free(_.forward.valueAt(i)); }
+            }
         }
-        _.forward.deinit(_.alloc);
-        _.backward.deinit(_.alloc);
+        let j: usize = 0;
+        while (j < _.backward.slotCount()) : (j += 1) {
+            if (_.backward.isOccupied(j)) {
+                unsafe { _.alloc.free(_.backward.valueAt(j)); }
+            }
+        }
+        _.forward.deinit();
+        _.backward.deinit();
     }
 
     /// Insert a strict 1:1 `(key, val)` mapping.
@@ -175,21 +183,24 @@ pub struct StringBiMap {
             return InternError.ValueAlreadyExists;
         }
 
-        const owned_k = _.alloc.dupe(u8, key) catch return InternError.OutOfMemory;
-        const owned_v = _.alloc.dupe(u8, val) catch {
-            _.alloc.free(owned_k);
+        const owned_k = unsafe { _.alloc.dupe(u8, key) } catch return InternError.OutOfMemory;
+        const owned_v = unsafe { _.alloc.dupe(u8, val) } catch {
+            unsafe { _.alloc.free(owned_k); }
             return InternError.OutOfMemory;
         };
 
-        _.forward.put(_.alloc, owned_k, owned_v) catch {
-            _.alloc.free(owned_k);
-            _.alloc.free(owned_v);
+        _.forward.put(key, owned_v) catch {
+            unsafe {
+                _.alloc.free(owned_k);
+                _.alloc.free(owned_v);
+            }
             return InternError.OutOfMemory;
         };
-        _.backward.put(_.alloc, owned_v, owned_k) catch {
-            * = _.forward.remove(owned_k);
-            _.alloc.free(owned_k);
-            _.alloc.free(owned_v);
+        _.backward.put(val, owned_k) catch {
+            if (rem_v := _.forward.fetchRemove(key)) {
+                unsafe { _.alloc.free(rem_v); }
+            }
+            unsafe { _.alloc.free(owned_k); }
             return InternError.OutOfMemory;
         };
     }
@@ -203,28 +214,29 @@ pub struct StringBiMap {
             }
         }
 
-        const owned_k = _.alloc.dupe(u8, key) catch return InternError.OutOfMemory;
-        const owned_v = _.alloc.dupe(u8, val) catch {
-            _.alloc.free(owned_k);
-            return InternError.OutOfMemory;
-        };
-
-        _.forward.ensureUnusedCapacity(_.alloc, 1) catch {
-            _.alloc.free(owned_k);
-            _.alloc.free(owned_v);
-            return InternError.OutOfMemory;
-        };
-        _.backward.ensureUnusedCapacity(_.alloc, 1) catch {
-            _.alloc.free(owned_k);
-            _.alloc.free(owned_v);
+        const owned_k = unsafe { _.alloc.dupe(u8, key) } catch return InternError.OutOfMemory;
+        const owned_v = unsafe { _.alloc.dupe(u8, val) } catch {
+            unsafe { _.alloc.free(owned_k); }
             return InternError.OutOfMemory;
         };
 
         * = _.removeByKey(key);
         * = _.removeByVal(val);
 
-        _.forward.putAssumeCapacity(owned_k, owned_v);
-        _.backward.putAssumeCapacity(owned_v, owned_k);
+        _.forward.put(key, owned_v) catch {
+            unsafe {
+                _.alloc.free(owned_k);
+                _.alloc.free(owned_v);
+            }
+            return InternError.OutOfMemory;
+        };
+        _.backward.put(val, owned_k) catch {
+            if (rem_v := _.forward.fetchRemove(key)) {
+                unsafe { _.alloc.free(rem_v); }
+            }
+            unsafe { _.alloc.free(owned_k); }
+            return InternError.OutOfMemory;
+        };
     }
 
     /// Look up the value associated with `key`, or `null` if absent.
@@ -246,10 +258,11 @@ pub struct StringBiMap {
     /// Remove the mapping for `key` and its reverse `val` entry.
     /// Returns `true` if a mapping was removed.
     pub fn removeByKey(*_, key: string): bool {
-        if (kv := _.forward.fetchRemove(key)) {
-            * = _.backward.remove(kv.value);
-            _.alloc.free(kv.key);
-            _.alloc.free(kv.value);
+        if (v := _.forward.fetchRemove(key)) {
+            defer unsafe { _.alloc.free(v); }
+            if (k := _.backward.fetchRemove(v)) {
+                unsafe { _.alloc.free(k); }
+            }
             return true;
         }
         return false;
@@ -258,10 +271,11 @@ pub struct StringBiMap {
     /// Remove the mapping for `val` and its forward `key` entry.
     /// Returns `true` if a mapping was removed.
     pub fn removeByVal(*_, val: string): bool {
-        if (vk := _.backward.fetchRemove(val)) {
-            * = _.forward.remove(vk.value);
-            _.alloc.free(vk.value);
-            _.alloc.free(vk.key);
+        if (k := _.backward.fetchRemove(val)) {
+            defer unsafe { _.alloc.free(k); }
+            if (v := _.forward.fetchRemove(k)) {
+                unsafe { _.alloc.free(v); }
+            }
             return true;
         }
         return false;

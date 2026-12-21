@@ -3,6 +3,7 @@
 // pinned system protection, orphaned tool-result pruning, and OpenAI/Anthropic JSON export.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TokenEstimator } from "cap:text";
 
 /// Error set shared across `cap:prompt` context window and extraction operations.
@@ -63,13 +64,13 @@ const MSG_PROTOCOL_OVERHEAD_TOKENS: usize = 4;
 
 fn dupOwnedSlice(alloc: std.mem.Allocator, s: string): string ! PromptError {
     if (s.len == 0) return "";
-    const copy = alloc.dupe(u8, s) catch return PromptError.OutOfMemory;
+    const copy = unsafe { alloc.dupe(u8, s) catch return PromptError.OutOfMemory };
     return copy;
 }
 
 fn freeOwnedSlice(alloc: std.mem.Allocator, s: string) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
     }
 }
 
@@ -87,37 +88,37 @@ fn estimateMessageTokens(content: string, name: string): usize {
     return total;
 }
 
-fn appendJsonEscapedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: string): void ! PromptError {
-    out.append(alloc, '"') catch return PromptError.OutOfMemory;
+fn appendJsonEscapedString(out: *OwnedBytes, s: string): void ! PromptError {
+    out.appendByte('"') catch return PromptError.OutOfMemory;
     let i: usize = 0;
     let flush_start: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '"' || c == '\\' || c < 0x20) {
             if (i > flush_start) {
-                out.appendSlice(alloc, s[flush_start..i]) catch return PromptError.OutOfMemory;
+                out.appendSlice(s[flush_start..i]) catch return PromptError.OutOfMemory;
             }
             switch (c) {
-                '"' => out.appendSlice(alloc, "\\\"") catch return PromptError.OutOfMemory,
-                '\\' => out.appendSlice(alloc, "\\\\") catch return PromptError.OutOfMemory,
-                0x08 => out.appendSlice(alloc, "\\b") catch return PromptError.OutOfMemory,
-                0x0C => out.appendSlice(alloc, "\\f") catch return PromptError.OutOfMemory,
-                '\n' => out.appendSlice(alloc, "\\n") catch return PromptError.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return PromptError.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return PromptError.OutOfMemory,
+                '"' => out.appendSlice("\\\"") catch return PromptError.OutOfMemory,
+                '\\' => out.appendSlice("\\\\") catch return PromptError.OutOfMemory,
+                0x08 => out.appendSlice("\\b") catch return PromptError.OutOfMemory,
+                0x0C => out.appendSlice("\\f") catch return PromptError.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return PromptError.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return PromptError.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return PromptError.OutOfMemory,
                 else => {
                     const hex = "0123456789abcdef";
                     let seq: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0xF], hex[c & 0xF]];
-                    out.appendSlice(alloc, seq[0..6]) catch return PromptError.OutOfMemory;
+                    out.appendSlice(seq[0..6]) catch return PromptError.OutOfMemory;
                 },
             }
             flush_start = i + 1;
         }
     }
     if (i > flush_start) {
-        out.appendSlice(alloc, s[flush_start..i]) catch return PromptError.OutOfMemory;
+        out.appendSlice(s[flush_start..i]) catch return PromptError.OutOfMemory;
     }
-    out.append(alloc, '"') catch return PromptError.OutOfMemory;
+    out.appendByte('"') catch return PromptError.OutOfMemory;
 }
 
 /// Manages an LLM conversation window under a strict token budget with pinned-message
@@ -126,7 +127,7 @@ pub struct ContextWindow {
     allocator: std.mem.Allocator = undefined,
     max_tokens: usize = 0,
     reserve_output_tokens: usize = 0,
-    messages: std.ArrayList(PromptMessage) = .empty,
+    messages: ManagedVec<PromptMessage> = undefined,
 
     /// Initializes a `ContextWindow` with `max_tokens` total window and `reserve_output_tokens` output reserve.
     /// Returns `PromptError.InvalidBudget` if `max_tokens == 0` or `reserve_output_tokens >= max_tokens`.
@@ -142,14 +143,14 @@ pub struct ContextWindow {
             allocator: alloc,
             max_tokens: max_tokens,
             reserve_output_tokens: reserve_output_tokens,
-            messages: .empty,
+            messages: ManagedVec<PromptMessage>.init(alloc),
         };
     }
 
     /// Releases all owned message strings and backing buffer.
     fn deinit(*_) {
         _.clear();
-        _.messages.deinit(_.allocator);
+        _.messages.deinit();
     }
 
     /// Removes and frees all messages currently stored in the window.
@@ -158,7 +159,7 @@ pub struct ContextWindow {
         while (i < _.messages.items.len) : (i += 1) {
             freePromptMessage(_.allocator, _.messages.items[i]);
         }
-        _.messages.items.len = 0;
+        _.messages.clearRetainingCapacity();
     }
 
     /// Returns the maximum input token budget (`max_tokens - reserve_output_tokens`).
@@ -203,7 +204,7 @@ pub struct ContextWindow {
         errdefer freeOwnedSlice(_.allocator, owned_call_id);
 
         const tokens = estimateMessageTokens(owned_content, owned_name);
-        _.messages.append(_.allocator, PromptMessage{
+        _.messages.push(PromptMessage{
             role: role,
             content: owned_content,
             name: owned_name,
@@ -338,8 +339,8 @@ pub struct ContextWindow {
             };
         }
 
-        let keep = _.allocator.alloc(bool, total) catch return PromptError.OutOfMemory;
-        defer _.allocator.free(keep);
+        let keep = unsafe { _.allocator.alloc(bool, total) catch return PromptError.OutOfMemory };
+        defer unsafe { _.allocator.free(keep); }
         i = 0;
         while (i < total) : (i += 1) {
             keep[i] = true;
@@ -356,12 +357,12 @@ pub struct ContextWindow {
                 },
                 .KeepHeadAndTail => {
                     // Locate unpinned message indices in chronological order.
-                    let unpinned_indices: std.ArrayList(usize) = .empty;
-                    defer unpinned_indices.deinit(_.allocator);
+                    let unpinned_indices = ManagedVec<usize>.init(_.allocator);
+                    defer unpinned_indices.deinit();
                     let k: usize = 0;
                     while (k < total) : (k += 1) {
                         if (!_.messages.items[k].pinned) {
-                            unpinned_indices.append(_.allocator, k) catch return PromptError.OutOfMemory;
+                            unpinned_indices.push(k) catch return PromptError.OutOfMemory;
                         }
                     }
 
@@ -409,6 +410,7 @@ pub struct ContextWindow {
                 freePromptMessage(_.allocator, _.messages.items[read_idx]);
             }
         }
+        _.messages.len = write_idx;
         _.messages.items.len = write_idx;
 
         const avail: usize = if (budget >= final_tokens) budget - final_tokens else 0;
@@ -424,33 +426,33 @@ pub struct ContextWindow {
     /// Exports messages as standard OpenAI Chat Completions JSON: `{"messages":[...]}`.
     /// Caller owns the returned slice and must free it with the window's allocator.
     fn toOpenAiJson(): ([]u8) ! PromptError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
-        out.appendSlice(_.allocator, "{\"messages\":[") catch return PromptError.OutOfMemory;
+        out.appendSlice("{\"messages\":[") catch return PromptError.OutOfMemory;
         let i: usize = 0;
         while (i < _.messages.items.len) : (i += 1) {
             if (i > 0) {
-                out.append(_.allocator, ',') catch return PromptError.OutOfMemory;
+                out.appendByte(',') catch return PromptError.OutOfMemory;
             }
             const msg = _.messages.items[i];
-            out.appendSlice(_.allocator, "{\"role\":") catch return PromptError.OutOfMemory;
-            appendJsonEscapedString(*out, _.allocator, msg.role.roleStr())?;
-            out.appendSlice(_.allocator, ",\"content\":") catch return PromptError.OutOfMemory;
-            appendJsonEscapedString(*out, _.allocator, msg.content)?;
+            out.appendSlice("{\"role\":") catch return PromptError.OutOfMemory;
+            appendJsonEscapedString(*out, msg.role.roleStr())?;
+            out.appendSlice(",\"content\":") catch return PromptError.OutOfMemory;
+            appendJsonEscapedString(*out, msg.content)?;
             if (msg.name.len > 0) {
-                out.appendSlice(_.allocator, ",\"name\":") catch return PromptError.OutOfMemory;
-                appendJsonEscapedString(*out, _.allocator, msg.name)?;
+                out.appendSlice(",\"name\":") catch return PromptError.OutOfMemory;
+                appendJsonEscapedString(*out, msg.name)?;
             }
             if (msg.tool_call_id.len > 0) {
-                out.appendSlice(_.allocator, ",\"tool_call_id\":") catch return PromptError.OutOfMemory;
-                appendJsonEscapedString(*out, _.allocator, msg.tool_call_id)?;
+                out.appendSlice(",\"tool_call_id\":") catch return PromptError.OutOfMemory;
+                appendJsonEscapedString(*out, msg.tool_call_id)?;
             }
-            out.append(_.allocator, '}') catch return PromptError.OutOfMemory;
+            out.appendByte('}') catch return PromptError.OutOfMemory;
         }
-        out.appendSlice(_.allocator, "]}") catch return PromptError.OutOfMemory;
+        out.appendSlice("]}") catch return PromptError.OutOfMemory;
 
-        const slice = out.toOwnedSlice(_.allocator) catch return PromptError.OutOfMemory;
+        const slice = out.toOwnedSlice() catch return PromptError.OutOfMemory;
         return slice;
     }
 
@@ -459,8 +461,8 @@ pub struct ContextWindow {
     /// and exports remaining turns into `"messages":[...]`.
     /// Caller owns the returned slice and must free it with the window's allocator.
     fn toAnthropicJson(): ([]u8) ! PromptError {
-        let sys_buf: std.ArrayList(u8) = .empty;
-        defer sys_buf.deinit(_.allocator);
+        let sys_buf = OwnedBytes.init(_.allocator);
+        defer sys_buf.deinit();
 
         let sys_count: usize = 0;
         let i: usize = 0;
@@ -468,24 +470,24 @@ pub struct ContextWindow {
             const msg = _.messages.items[i];
             if (msg.role == PromptRole.System || msg.role == PromptRole.Developer) {
                 if (sys_count > 0) {
-                    sys_buf.appendSlice(_.allocator, "\n\n") catch return PromptError.OutOfMemory;
+                    sys_buf.appendSlice("\n\n") catch return PromptError.OutOfMemory;
                 }
-                sys_buf.appendSlice(_.allocator, msg.content) catch return PromptError.OutOfMemory;
+                sys_buf.appendSlice(msg.content) catch return PromptError.OutOfMemory;
                 sys_count += 1;
             }
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
-        out.append(_.allocator, '{') catch return PromptError.OutOfMemory;
+        out.appendByte('{') catch return PromptError.OutOfMemory;
         if (sys_count > 0) {
-            out.appendSlice(_.allocator, "\"system\":") catch return PromptError.OutOfMemory;
-            appendJsonEscapedString(*out, _.allocator, sys_buf.items)?;
-            out.append(_.allocator, ',') catch return PromptError.OutOfMemory;
+            out.appendSlice("\"system\":") catch return PromptError.OutOfMemory;
+            appendJsonEscapedString(*out, sys_buf.items)?;
+            out.appendByte(',') catch return PromptError.OutOfMemory;
         }
 
-        out.appendSlice(_.allocator, "\"messages\":[") catch return PromptError.OutOfMemory;
+        out.appendSlice("\"messages\":[") catch return PromptError.OutOfMemory;
         let emitted: usize = 0;
         i = 0;
         while (i < _.messages.items.len) : (i += 1) {
@@ -494,34 +496,34 @@ pub struct ContextWindow {
                 continue;
             }
             if (emitted > 0) {
-                out.append(_.allocator, ',') catch return PromptError.OutOfMemory;
+                out.appendByte(',') catch return PromptError.OutOfMemory;
             }
             emitted += 1;
 
             if (msg.role == PromptRole.Tool) {
                 if (msg.tool_call_id.len > 0) {
-                    out.appendSlice(_.allocator, "{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":") catch return PromptError.OutOfMemory;
-                    appendJsonEscapedString(*out, _.allocator, msg.tool_call_id)?;
-                    out.appendSlice(_.allocator, ",\"content\":") catch return PromptError.OutOfMemory;
-                    appendJsonEscapedString(*out, _.allocator, msg.content)?;
-                    out.appendSlice(_.allocator, "}]}") catch return PromptError.OutOfMemory;
+                    out.appendSlice("{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":") catch return PromptError.OutOfMemory;
+                    appendJsonEscapedString(*out, msg.tool_call_id)?;
+                    out.appendSlice(",\"content\":") catch return PromptError.OutOfMemory;
+                    appendJsonEscapedString(*out, msg.content)?;
+                    out.appendSlice("}]}") catch return PromptError.OutOfMemory;
                 } else {
-                    out.appendSlice(_.allocator, "{\"role\":\"user\",\"content\":") catch return PromptError.OutOfMemory;
-                    appendJsonEscapedString(*out, _.allocator, msg.content)?;
-                    out.append(_.allocator, '}') catch return PromptError.OutOfMemory;
+                    out.appendSlice("{\"role\":\"user\",\"content\":") catch return PromptError.OutOfMemory;
+                    appendJsonEscapedString(*out, msg.content)?;
+                    out.appendByte('}') catch return PromptError.OutOfMemory;
                 }
             } else {
                 const role_str = if (msg.role == PromptRole.Assistant) "assistant" else "user";
-                out.appendSlice(_.allocator, "{\"role\":") catch return PromptError.OutOfMemory;
-                appendJsonEscapedString(*out, _.allocator, role_str)?;
-                out.appendSlice(_.allocator, ",\"content\":") catch return PromptError.OutOfMemory;
-                appendJsonEscapedString(*out, _.allocator, msg.content)?;
-                out.append(_.allocator, '}') catch return PromptError.OutOfMemory;
+                out.appendSlice("{\"role\":") catch return PromptError.OutOfMemory;
+                appendJsonEscapedString(*out, role_str)?;
+                out.appendSlice(",\"content\":") catch return PromptError.OutOfMemory;
+                appendJsonEscapedString(*out, msg.content)?;
+                out.appendByte('}') catch return PromptError.OutOfMemory;
             }
         }
-        out.appendSlice(_.allocator, "]}") catch return PromptError.OutOfMemory;
+        out.appendSlice("]}") catch return PromptError.OutOfMemory;
 
-        const slice = out.toOwnedSlice(_.allocator) catch return PromptError.OutOfMemory;
+        const slice = out.toOwnedSlice() catch return PromptError.OutOfMemory;
         return slice;
     }
 }

@@ -2,6 +2,7 @@
 // Pure CP descriptive statistics, quantiles, Pearson correlation, and OLS linear regression.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set for statistical operations.
 pub err StatsErr {
@@ -54,9 +55,13 @@ pub static struct Stats {
     static fn summarize(alloc: std.mem.Allocator, data: []const f64): StatsSummary! {
         if (data.len == 0) return StatsErr.EmptyInput;
 
-        let sorted = alloc.alloc(f64, data.len)?;
-        defer alloc.free(sorted);
-        @memcpy(sorted, data);
+        let sorted_vec = ManagedVec<f64>.init(alloc);
+        defer sorted_vec.deinit();
+        sorted_vec.reserve(data.len) catch return error.OutOfMemory;
+        for (i of 0..data.len) {
+            sorted_vec.appendAssumeCapacity(data[i]);
+        }
+        const sorted = sorted_vec.asMutSlice();
         zig {
             std.sort.pdq(f64, sorted, {}, std.sort.asc(f64));
         }

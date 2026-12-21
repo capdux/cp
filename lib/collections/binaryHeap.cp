@@ -1,22 +1,23 @@
 // Source: cp/lib/collections/binary_heap.cp (Generic BinaryHeap)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub fn BinaryHeap(comptime T: type, comptime cmp: fn (a: T, b: T) std.math.Order): type {
     return struct {
         const Self = @This();
 
         alloc: std.mem.Allocator,
-        items: std.ArrayList(T),
+        items: ManagedVec<T>,
 
         pub static fn init(alloc: std.mem.Allocator): Self {
             return Self{
                 alloc: alloc,
-                items: std.ArrayList(T).empty,
+                items: ManagedVec<T>.init(alloc),
             };
         }
 
         pub fn deinit(*_) {
-            _.items.deinit(_.alloc);
+            _.items.deinit();
         }
 
         pub fn len(): usize {
@@ -39,7 +40,7 @@ pub fn BinaryHeap(comptime T: type, comptime cmp: fn (a: T, b: T) std.math.Order
         }
 
         pub fn push(*_, item: T): !void {
-            try _.items.append(_.alloc, item);
+            _.items.push(item) catch return error.OutOfMemory;
             _.siftUp(_.items.items.len - 1);
         }
 

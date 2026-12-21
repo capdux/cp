@@ -2,6 +2,7 @@
 // Zero-C-dependency bit-level I/O, H.264/HEVC 0-th order Exp-Golomb, and ULEB128/SLEB128 varint engine.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Unified error set returned by `cap:bitstream` operations.
 pub err BitStreamError {
@@ -35,7 +36,7 @@ pub struct Sleb128Result {
 pub struct BitWriter {
     alloc: std.mem.Allocator,
     order: BitOrder,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
     cur_byte: u8 = 0,
     bit_pos: u4 = 0,
 
@@ -44,7 +45,7 @@ pub struct BitWriter {
         return BitWriter{
             alloc: allocator,
             order: order,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             cur_byte: 0,
             bit_pos: 0,
         };
@@ -52,7 +53,7 @@ pub struct BitWriter {
 
     /// Releases all internal buffer memory owned by this `BitWriter`.
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
         _.cur_byte = 0;
         _.bit_pos = 0;
     }
@@ -71,7 +72,7 @@ pub struct BitWriter {
         }
         _.bit_pos += 1;
         if (_.bit_pos == 8) {
-            _.buf.append(_.alloc, _.cur_byte) catch return BitStreamError.OutOfMemory;
+            _.buf.appendByte(_.cur_byte) catch return BitStreamError.OutOfMemory;
             _.cur_byte = 0;
             _.bit_pos = 0;
         }
@@ -139,7 +140,7 @@ pub struct BitWriter {
     /// Zero-pads the current partial byte (if any) to align the writer to a byte boundary.
     pub fn alignToByte(*_): void ! BitStreamError {
         if (_.bit_pos > 0) {
-            _.buf.append(_.alloc, _.cur_byte) catch return BitStreamError.OutOfMemory;
+            _.buf.appendByte(_.cur_byte) catch return BitStreamError.OutOfMemory;
             _.cur_byte = 0;
             _.bit_pos = 0;
         }
@@ -149,14 +150,14 @@ pub struct BitWriter {
     pub fn writeAlignedBytes(*_, data: []const u8): void ! BitStreamError {
         _.alignToByte()?;
         if (data.len > 0) {
-            _.buf.appendSlice(_.alloc, data) catch return BitStreamError.OutOfMemory;
+            _.buf.appendSlice(data) catch return BitStreamError.OutOfMemory;
         }
     }
 
     /// Aligns to the next byte boundary and transfers ownership of the written bytes to the caller.
     pub fn finish(*_): []u8 ! BitStreamError {
         _.alignToByte()?;
-        return _.buf.toOwnedSlice(_.alloc) catch return BitStreamError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return BitStreamError.OutOfMemory;
     }
 
     /// Returns a read-only view of all complete flushed bytes currently in the buffer.
@@ -319,8 +320,8 @@ pub struct BitReader {
 pub struct Leb128 {
     /// Encodes an unsigned 64-bit integer as ULEB128. Caller owns the returned slice.
     pub static fn encodeUleb128(allocator: std.mem.Allocator, v: u64): []u8 ! BitStreamError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let val: u64 = v;
         while (true) {
@@ -329,10 +330,10 @@ pub struct Leb128 {
             if (val != 0) {
                 byte |= 0x80;
             }
-            out.append(allocator, byte) catch return BitStreamError.OutOfMemory;
+            out.appendByte(byte) catch return BitStreamError.OutOfMemory;
             if (val == 0) break;
         }
-        return out.toOwnedSlice(allocator) catch return BitStreamError.OutOfMemory;
+        return out.toOwnedSlice() catch return BitStreamError.OutOfMemory;
     }
 
     /// Decodes a ULEB128 integer from `bytes`.
@@ -372,8 +373,8 @@ pub struct Leb128 {
 
     /// Encodes a signed 64-bit integer as SLEB128. Caller owns the returned slice.
     pub static fn encodeSleb128(allocator: std.mem.Allocator, v: i64): []u8 ! BitStreamError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let val: i64 = v;
         let more = true;
@@ -386,9 +387,9 @@ pub struct Leb128 {
             } else {
                 byte |= 0x80;
             }
-            out.append(allocator, byte) catch return BitStreamError.OutOfMemory;
+            out.appendByte(byte) catch return BitStreamError.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator) catch return BitStreamError.OutOfMemory;
+        return out.toOwnedSlice() catch return BitStreamError.OutOfMemory;
     }
 
     /// Decodes an SLEB128 integer from `bytes` with proper sign extension.

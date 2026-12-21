@@ -3,6 +3,7 @@
 // compact human notation (K/M/B/T), English ordinals (1st/2nd/3rd/11th), and percentages.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set returned by `cap:intl` number formatting operations.
 pub err IntlError {
@@ -19,17 +20,18 @@ pub struct NumberFormatOptions {
 
 fn appendReversedGroupedDigits(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     digits: []const u8,
     sep: u8,
 )! {
+    * = alloc;
     const n = digits.len;
     let i: usize = 0;
     while (i < n) : (i += 1) {
         if (sep != 0 && i > 0 && ((n - i) % 3) == 0) {
-            out.append(alloc, sep) catch return IntlError.OutOfMemory;
+            out.appendByte(sep) catch return IntlError.OutOfMemory;
         }
-        out.append(alloc, digits[i]) catch return IntlError.OutOfMemory;
+        out.appendByte(digits[i]) catch return IntlError.OutOfMemory;
     }
 }
 
@@ -55,12 +57,12 @@ fn writeU64ToBuf(buf: []u8, val: u64): []const u8 {
 
 fn formatNonFinite(alloc: std.mem.Allocator, val: f64): ([]u8)! {
     if (std.math.isNan(val)) {
-        return alloc.dupe(u8, "NaN") catch return IntlError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "NaN") } catch return IntlError.OutOfMemory;
     }
     if (val < 0.0) {
-        return alloc.dupe(u8, "-Infinity") catch return IntlError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "-Infinity") } catch return IntlError.OutOfMemory;
     }
-    return alloc.dupe(u8, "Infinity") catch return IntlError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "Infinity") } catch return IntlError.OutOfMemory;
 }
 
 /// Locale-aware number formatter for integers, decimals, compact metrics, ordinals, and percents.
@@ -79,14 +81,14 @@ pub static struct NumberFormatter {
         let dbuf: [32]u8 = undefined;
         const digits = writeU64ToBuf(&dbuf, mag);
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (is_neg) {
-            out.append(alloc, '-') catch return IntlError.OutOfMemory;
+            out.appendByte('-') catch return IntlError.OutOfMemory;
         }
         appendReversedGroupedDigits(alloc, *out, digits, sep)?;
-        return out.toOwnedSlice(alloc) catch return IntlError.OutOfMemory;
+        return out.toOwnedSlice() catch return IntlError.OutOfMemory;
     }
 
     /// Formats a 64-bit float using `NumberFormatOptions` (grouped integer part + custom decimal separator).
@@ -127,15 +129,15 @@ pub static struct NumberFormatter {
             int_work[ci + 1] = src_int[ci];
         }
 
-        let frac_work: std.ArrayList(u8) = .empty;
-        defer frac_work.deinit(alloc);
+        let frac_work = OwnedBytes.init(alloc);
+        defer frac_work.deinit();
 
         if (dec_cnt > 0) {
-            frac_work.ensureTotalCapacity(alloc, dec_cnt) catch return IntlError.OutOfMemory;
+            frac_work.reserve(dec_cnt) catch return IntlError.OutOfMemory;
             let fi: usize = 0;
             while (fi < dec_cnt) : (fi += 1) {
                 const ch = if (fi < src_frac.len) src_frac[fi] else '0';
-                frac_work.appendAssumeCapacity(ch);
+                frac_work.appendByte(ch) catch return IntlError.OutOfMemory;
             }
         }
 
@@ -189,18 +191,18 @@ pub static struct NumberFormatter {
         }
         if (all_zero) is_neg = false;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (is_neg) {
-            out.append(alloc, '-') catch return IntlError.OutOfMemory;
+            out.appendByte('-') catch return IntlError.OutOfMemory;
         }
         appendReversedGroupedDigits(alloc, *out, final_int, opts.thousands_sep)?;
         if (dec_cnt > 0) {
-            out.append(alloc, opts.decimal_sep) catch return IntlError.OutOfMemory;
-            out.appendSlice(alloc, frac_work.items) catch return IntlError.OutOfMemory;
+            out.appendByte(opts.decimal_sep) catch return IntlError.OutOfMemory;
+            out.appendSlice(frac_work.items) catch return IntlError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return IntlError.OutOfMemory;
+        return out.toOwnedSlice() catch return IntlError.OutOfMemory;
     }
 
     /// Formats a number into compact human-readable notation (`1.2K`, `3.4M`, `5.6B`, `7.8T`).
@@ -235,7 +237,7 @@ pub static struct NumberFormatter {
         }
 
         if (tenths == 0.0) {
-            return alloc.dupe(u8, "0") catch return IntlError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, "0") } catch return IntlError.OutOfMemory;
         }
 
         // Extremely large numbers beyond u64 tenths fall back to 1-decimal formatted trillion count.
@@ -245,14 +247,14 @@ pub static struct NumberFormatter {
                 decimal_sep: '.',
                 decimals: 1,
             })?;
-            defer alloc.free(base_str);
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
-            out.appendSlice(alloc, base_str) catch return IntlError.OutOfMemory;
+            defer { unsafe { alloc.free(base_str); } }
+            let out = OwnedBytes.init(alloc);
+            errdefer out.deinit();
+            out.appendSlice(base_str) catch return IntlError.OutOfMemory;
             if (suffixes[tier] != 0) {
-                out.append(alloc, suffixes[tier]) catch return IntlError.OutOfMemory;
+                out.appendByte(suffixes[tier]) catch return IntlError.OutOfMemory;
             }
-            return out.toOwnedSlice(alloc) catch return IntlError.OutOfMemory;
+            return out.toOwnedSlice() catch return IntlError.OutOfMemory;
         }
 
         const tenths_u64: u64 = @intFromFloat(tenths);
@@ -262,21 +264,21 @@ pub static struct NumberFormatter {
         let wbuf: [32]u8 = undefined;
         const wdigits = writeU64ToBuf(&wbuf, whole);
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (is_neg) {
-            out.append(alloc, '-') catch return IntlError.OutOfMemory;
+            out.appendByte('-') catch return IntlError.OutOfMemory;
         }
-        out.appendSlice(alloc, wdigits) catch return IntlError.OutOfMemory;
+        out.appendSlice(wdigits) catch return IntlError.OutOfMemory;
         if (frac != 0) {
-            out.append(alloc, '.') catch return IntlError.OutOfMemory;
-            out.append(alloc, ('0' as u8) + frac) catch return IntlError.OutOfMemory;
+            out.appendByte('.') catch return IntlError.OutOfMemory;
+            out.appendByte(('0' as u8) + frac) catch return IntlError.OutOfMemory;
         }
         if (suffixes[tier] != 0) {
-            out.append(alloc, suffixes[tier]) catch return IntlError.OutOfMemory;
+            out.appendByte(suffixes[tier]) catch return IntlError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return IntlError.OutOfMemory;
+        return out.toOwnedSlice() catch return IntlError.OutOfMemory;
     }
 
     /// Formats an unsigned integer as an English ordinal (`1st`, `2nd`, `3rd`, `4th`, `11th`, `21st`, `112th`).
@@ -297,11 +299,11 @@ pub static struct NumberFormatter {
         let dbuf: [32]u8 = undefined;
         const digits = writeU64ToBuf(&dbuf, n);
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, digits) catch return IntlError.OutOfMemory;
-        out.appendSlice(alloc, suffix) catch return IntlError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return IntlError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendSlice(digits) catch return IntlError.OutOfMemory;
+        out.appendSlice(suffix) catch return IntlError.OutOfMemory;
+        return out.toOwnedSlice() catch return IntlError.OutOfMemory;
     }
 
     /// Formats a ratio (`0.256 -> "25.60%"`) as a percentage string with `decimals` fractional places.
@@ -316,12 +318,12 @@ pub static struct NumberFormatter {
             decimal_sep: '.',
             decimals: decimals,
         })?;
-        defer alloc.free(num_str);
+        defer { unsafe { alloc.free(num_str); } }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, num_str) catch return IntlError.OutOfMemory;
-        out.append(alloc, '%') catch return IntlError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return IntlError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendSlice(num_str) catch return IntlError.OutOfMemory;
+        out.appendByte('%') catch return IntlError.OutOfMemory;
+        return out.toOwnedSlice() catch return IntlError.OutOfMemory;
     }
 }

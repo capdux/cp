@@ -1,7 +1,7 @@
 // Core NATS Client, Message, Subscription, Queue Group Router, and In-Process NatsBroker
 // Ported from crates.io/async-nats@0.53.0 src/{client,message,lib}.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 import { NatsErr, StatusCode } from "./errors.cp";
 import { isValidPublishSubject, isValidSubscribeSubject, subjectMatches, Nuid } from "./subject.cp";
@@ -211,8 +211,7 @@ pub struct Client {
         _.stats.out_bytes += payload.len as u64;
 
         // Track already-dispatched queue groups for this publish
-        let dispatched_groups = std.StringHashMapUnmanaged(bool).empty;
-        defer dispatched_groups.deinit(_.alloc);
+        let dispatched_groups = ManagedStringMap<bool>.init(_.alloc);
 
         let i: usize = 0;
         while (i < _.subs.items.len) {
@@ -244,7 +243,7 @@ pub struct Client {
                     const chosen_idx = group_indices.items[(_.queue_rr as usize) % group_indices.items.len];
                     _.queue_rr += 1;
                     _.deliverToSub(&_.subs.items[chosen_idx], subject, reply, headers, payload)?;
-                    dispatched_groups.put(_.alloc, qg, true)?;
+                    dispatched_groups.put(qg, true)?;
                 }
             } else {
                 _.deliverToSub(sub, subject, reply, headers, payload)?;

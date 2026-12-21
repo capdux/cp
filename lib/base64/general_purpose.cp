@@ -3,6 +3,7 @@
 // 32-byte unrolled fast encode/decode loops, and standard RFC 4648 engine presets.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     Alphabet,
     ALPHABET_STANDARD,
@@ -355,7 +356,7 @@ pub struct GeneralPurpose {
     pub fn encodeAlloc(alloc: std.mem.Allocator, input: []const u8): EngineEncodeErr![]u8 {
         let maybe_len = engineEncodedLen(input.len, _.config.encode_padding);
         let encoded_size = maybe_len orelse return err.LengthOverflow;
-        let buf = alloc.alloc(u8, encoded_size) catch return err.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, encoded_size) } catch return err.OutOfMemory;
         let written = _.internalEncode(input, buf);
         if (_.config.encode_padding) {
             * = addPadding(written, buf[written..]);
@@ -365,18 +366,21 @@ pub struct GeneralPurpose {
 
     /// Append encoded Base64 bytes for `input` onto `out`.
     @cfg(FEATURE_ALLOC)
-    pub fn encodeString(alloc: std.mem.Allocator, input: []const u8, out: *std.ArrayList(u8)): EngineEncodeErr!void {
+    pub fn encodeString(alloc: std.mem.Allocator, input: []const u8, out: *OwnedBytes): EngineEncodeErr!void {
+        * = alloc;
         let maybe_len = engineEncodedLen(input.len, _.config.encode_padding);
         let encoded_size = maybe_len orelse return err.LengthOverflow;
         if (encoded_size == 0) {
             return;
         }
-        let start = out.items.len;
-        out.resize(alloc, start + encoded_size) catch return err.OutOfMemory;
-        let written = _.internalEncode(input, out.items[start..start + encoded_size]);
+        let start = out.len;
+        out.reserve(encoded_size) catch return err.OutOfMemory;
+        let written = _.internalEncode(input, out.buf[start..start + encoded_size]);
         if (_.config.encode_padding) {
-            * = addPadding(written, out.items[start + written..start + encoded_size]);
+            * = addPadding(written, out.buf[start + written..start + encoded_size]);
         }
+        out.len = start + encoded_size;
+        out.items = out.buf[0..out.len];
     }
 
     /// Decode `input` into a newly allocated byte slice using `alloc`.
@@ -384,7 +388,7 @@ pub struct GeneralPurpose {
     pub fn decodeAlloc(alloc: std.mem.Allocator, input: []const u8): EngineDecodeErr![]u8 {
         let est = GeneralPurposeEstimate.new(input.len);
         let cap = est.decodedLenEstimate();
-        let buf = alloc.alloc(u8, cap) catch return err.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, cap) } catch return err.OutOfMemory;
         let outcome = decodeHelper(
             input,
             est,
@@ -394,7 +398,7 @@ pub struct GeneralPurpose {
             _.config.decode_padding_mode,
         );
         if (!outcome.ok) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             * = outcome.toResult()?;
             return err.InvalidPadding;
         }
@@ -402,7 +406,7 @@ pub struct GeneralPurpose {
         if (exact == cap) {
             return buf;
         }
-        let shrunk = alloc.realloc(buf, exact) catch {
+        let shrunk = unsafe { alloc.realloc(buf, exact) } catch {
             return buf[0..exact];
         };
         return shrunk;
@@ -410,8 +414,9 @@ pub struct GeneralPurpose {
 
     /// Decode `input` and append the decoded bytes onto `buffer`.
     @cfg(FEATURE_ALLOC)
-    pub fn decodeVec(alloc: std.mem.Allocator, input: []const u8, buffer: *std.ArrayList(u8)): EngineDecodeErr!void {
-        let start_len = buffer.items.len;
+    pub fn decodeVec(alloc: std.mem.Allocator, input: []const u8, buffer: *OwnedBytes): EngineDecodeErr!void {
+        * = alloc;
+        let start_len = buffer.len;
         let est = GeneralPurposeEstimate.new(input.len);
         let est_len = est.decodedLenEstimate();
         if (est_len == 0) {
@@ -426,21 +431,23 @@ pub struct GeneralPurpose {
             * = outcome.toResult()?;
             return;
         }
-        buffer.resize(alloc, start_len + est_len) catch return err.OutOfMemory;
+        buffer.reserve(est_len) catch return err.OutOfMemory;
         let outcome = decodeHelper(
             input,
             est,
-            buffer.items[start_len..start_len + est_len],
+            buffer.buf[start_len..start_len + est_len],
             _.decode_table,
             _.config.decode_allow_trailing_bits,
             _.config.decode_padding_mode,
         );
         if (!outcome.ok) {
-            buffer.items.len = start_len;
+            buffer.len = start_len;
+            buffer.items = if (start_len == 0) buffer.buf[0..0] else buffer.buf[0..start_len];
             * = outcome.toResult()?;
             return;
         }
-        buffer.items.len = start_len + outcome.metadata.decoded_len;
+        buffer.len = start_len + outcome.metadata.decoded_len;
+        buffer.items = if (buffer.len == 0) buffer.buf[0..0] else buffer.buf[0..buffer.len];
     }
 }
 

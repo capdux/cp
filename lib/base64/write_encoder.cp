@@ -2,6 +2,7 @@
 // Module: write_encoder.cp — Buffered streaming EncoderWriter & EncoderStringWriter mirroring base64::write.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Engine } from "./engine.cp";
 import {
     GeneralPurpose,
@@ -153,7 +154,7 @@ impl StrConsumer for SliceStrConsumer {
     }
 }
 
-/// Heap-backed `StrConsumer` appending into an `std.ArrayList(u8)`.
+/// Heap-backed `StrConsumer` appending into an `OwnedBytes`.
 ///
 /// Mirrors `impl StrConsumer for String` in `base64::write::encoder_string_writer`.
 @cfg(FEATURE_ALLOC)
@@ -161,10 +162,10 @@ pub struct StringConsumer {
     /// Allocator used for buffer growth.
     pub alloc: std.mem.Allocator,
     /// Target UTF-8 byte buffer.
-    pub list: *std.ArrayList(u8),
+    pub list: *OwnedBytes,
 
     /// Construct a `StringConsumer` targeting `list`.
-    pub static fn new(alloc: std.mem.Allocator, list: *std.ArrayList(u8)): StringConsumer {
+    pub static fn new(alloc: std.mem.Allocator, list: *OwnedBytes): StringConsumer {
         return StringConsumer {
             alloc: alloc,
             list: list,
@@ -180,7 +181,7 @@ pub struct StringConsumer {
 @cfg(FEATURE_ALLOC)
 impl StrConsumer for StringConsumer {
     pub fn consume(*_, buf: []const u8): WriterErr!void {
-        _.list.appendSlice(_.alloc, buf) catch return err.OutOfMemory;
+        _.list.appendSlice(buf) catch return err.OutOfMemory;
     }
 }
 

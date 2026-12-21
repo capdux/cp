@@ -3,6 +3,7 @@
 // to reject stale-leader writes after lease expiration or network partition.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Snapshot of an active leader lease and its monotonic fencing token.
 pub struct LeaseInfo {
@@ -14,7 +15,8 @@ pub struct LeaseInfo {
 /// Monotonic fencing-token leader lease coordinator with deterministic `now_ms` clock injection.
 pub struct LeaderLease {
     allocator: std.mem.Allocator = undefined,
-    holder_buf: ([]u8)? = null,
+    holder_buf: OwnedBytes = undefined,
+    has_holder: bool = false,
     current_token: u64 = 0,
     expires_at_ms: i64 = 0,
     active: bool = false,
@@ -23,7 +25,8 @@ pub struct LeaderLease {
     static fn init(alloc: std.mem.Allocator): LeaderLease {
         return LeaderLease{
             allocator: alloc,
-            holder_buf: null,
+            holder_buf: OwnedBytes.init(alloc),
+            has_holder: false,
             current_token: 0,
             expires_at_ms: 0,
             active: false,
@@ -32,10 +35,8 @@ pub struct LeaderLease {
 
     /// Releases any owned holder identifier buffer.
     fn deinit(*_) {
-        if (buf := _.holder_buf) {
-            _.allocator.free(buf);
-            _.holder_buf = null;
-        }
+        _.holder_buf.deinit();
+        _.has_holder = false;
         _.active = false;
     }
 
@@ -48,17 +49,16 @@ pub struct LeaderLease {
             return null;
         }
 
-        const owned_holder = _.allocator.dupe(u8, candidate_id) catch return null;
-        if (old_buf := _.holder_buf) {
-            _.allocator.free(old_buf);
-        }
-        _.holder_buf = owned_holder;
+        let next = OwnedBytes.fromSlice(_.allocator, candidate_id) catch return null;
+        _.holder_buf.deinit();
+        _.holder_buf = next;
+        _.has_holder = true;
         _.current_token += 1;
         _.expires_at_ms = now_ms + ttl_ms;
         _.active = true;
 
         return LeaseInfo{
-            holder_id: owned_holder,
+            holder_id: _.holder_buf.asSlice(),
             fencing_token: _.current_token,
             expires_at_ms: _.expires_at_ms,
         };
@@ -75,7 +75,8 @@ pub struct LeaderLease {
             return null;
         }
 
-        if (buf := _.holder_buf) {
+        if (_.has_holder) {
+            const buf = _.holder_buf.asSlice();
             if (!std.mem.eql(u8, buf, holder_id)) {
                 return null;
             }
@@ -93,12 +94,13 @@ pub struct LeaderLease {
     /// Preserves `current_token` monotonicity for subsequent acquisitions.
     fn releaseLease(*_, holder_id: string): bool {
         if (!_.active || holder_id.len == 0) return false;
-        if (buf := _.holder_buf) {
+        if (_.has_holder) {
+            const buf = _.holder_buf.asSlice();
             if (!std.mem.eql(u8, buf, holder_id)) {
                 return false;
             }
-            _.allocator.free(buf);
-            _.holder_buf = null;
+            _.holder_buf.clear();
+            _.has_holder = false;
             _.active = false;
             return true;
         }
@@ -117,9 +119,9 @@ pub struct LeaderLease {
     /// Returns the active leader lease snapshot at `now_ms`, or `null` if free or expired.
     fn currentLeader(now_ms: i64): LeaseInfo? {
         if (!_.active || now_ms >= _.expires_at_ms) return null;
-        if (buf := _.holder_buf) {
+        if (_.has_holder) {
             return LeaseInfo{
-                holder_id: buf,
+                holder_id: _.holder_buf.asSlice(),
                 fencing_token: _.current_token,
                 expires_at_ms: _.expires_at_ms,
             };

@@ -4,6 +4,7 @@
 // Absorbed from Bun src/patch/
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum DiffOpKind: u8 {
     Equal = 0,
@@ -47,9 +48,9 @@ pub struct LineDiffer {
         return count;
     }
 
-    pub static fn splitLinesAlloc(allocator: std.mem.Allocator, text: []const u8, has_trailing_nl: *bool): std.ArrayListUnmanaged(string)! {
-        let list: std.ArrayListUnmanaged(string) = .empty;
-        errdefer list.deinit(allocator);
+    pub static fn splitLinesAlloc(allocator: std.mem.Allocator, text: []const u8, has_trailing_nl: *bool): ManagedVec<string>! {
+        let list = ManagedVec<string>.init(allocator);
+        errdefer list.deinit();
         has_trailing_nl.* = text.len > 0 && text[text.len - 1] == '\n';
         if (text.len == 0) {
             return list;
@@ -60,7 +61,7 @@ pub struct LineDiffer {
             if (line.len == 0 && iter.peek() == null) {
                 break;
             }
-            try list.append(allocator, line);
+            list.push(line) catch return error.OutOfMemory;
         }
         return list;
     }
@@ -331,13 +332,13 @@ pub struct LineDiffer {
     }
 
     /// Unbounded heap-backed Myers O(ND) line diff for arbitrary file lengths.
-    pub static fn diffLinesAlloc(allocator: std.mem.Allocator, old_text: []const u8, new_text: []const u8): std.ArrayListUnmanaged(DiffOp)! {
+    pub static fn diffLinesAlloc(allocator: std.mem.Allocator, old_text: []const u8, new_text: []const u8): ManagedVec<DiffOp>! {
         let old_nl = false;
         let new_nl = false;
         let old_list = try LineDiffer.splitLinesAlloc(allocator, old_text, &old_nl);
-        defer old_list.deinit(allocator);
+        defer old_list.deinit();
         let new_list = try LineDiffer.splitLinesAlloc(allocator, new_text, &new_nl);
-        defer new_list.deinit(allocator);
+        defer new_list.deinit();
 
         const old_lines = old_list.items;
         const new_lines = new_list.items;
@@ -355,17 +356,17 @@ pub struct LineDiffer {
             suffix += 1;
         }
 
-        let ops: std.ArrayListUnmanaged(DiffOp) = .empty;
-        errdefer ops.deinit(allocator);
+        let ops = ManagedVec<DiffOp>.init(allocator);
+        errdefer ops.deinit();
 
         let i: usize = 0;
         while (i < prefix) {
-            try ops.append(allocator, DiffOp {
+            ops.push(DiffOp {
                 kind: DiffOpKind.Equal,
                 line: old_lines[i],
                 old_line_no: i + 1,
                 new_line_no: i + 1,
-            });
+            }) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -375,23 +376,23 @@ pub struct LineDiffer {
         if (a.len == 0) {
             let ni: usize = 0;
             while (ni < b.len) {
-                try ops.append(allocator, DiffOp {
+                ops.push(DiffOp {
                     kind: DiffOpKind.Insert,
                     line: b[ni],
                     old_line_no: 0,
                     new_line_no: prefix + ni + 1,
-                });
+                }) catch return error.OutOfMemory;
                 ni += 1;
             }
         } else if (b.len == 0) {
             let oi: usize = 0;
             while (oi < a.len) {
-                try ops.append(allocator, DiffOp {
+                ops.push(DiffOp {
                     kind: DiffOpKind.Delete,
                     line: a[oi],
                     old_line_no: prefix + oi + 1,
                     new_line_no: 0,
-                });
+                }) catch return error.OutOfMemory;
                 oi += 1;
             }
         } else {
@@ -399,14 +400,14 @@ pub struct LineDiffer {
             const m = b.len;
             const max_d = n + m;
             const v_len = 2 * max_d + 3;
-            let v = try allocator.alloc(isize, v_len);
-            defer allocator.free(v);
+            let v = try unsafe { allocator.alloc(isize, v_len) };
+            defer unsafe { allocator.free(v); }
             @memset(v, 0);
 
-            let trace: std.ArrayListUnmanaged(isize) = .empty;
-            defer trace.deinit(allocator);
-            let trace_starts: std.ArrayListUnmanaged(usize) = .empty;
-            defer trace_starts.deinit(allocator);
+            let trace = ManagedVec<isize>.init(allocator);
+            defer trace.deinit();
+            let trace_starts = ManagedVec<usize>.init(allocator);
+            defer trace_starts.deinit();
 
             const off: isize = (max_d as isize) + 1;
             v[(off + 1) as usize] = 0;
@@ -415,9 +416,9 @@ pub struct LineDiffer {
             let d: usize = 0;
             while (d <= max_d) {
                 const d_i: isize = d as isize;
-                try trace_starts.append(allocator, trace.items.len);
+                trace_starts.push(trace.items.len) catch return error.OutOfMemory;
                 const row_len = 2 * d + 1;
-                try trace.ensureUnusedCapacity(allocator, row_len);
+                trace.ensureUnusedCapacity(row_len) catch return error.OutOfMemory;
 
                 let k: isize = -d_i;
                 while (k <= d_i) {
@@ -434,9 +435,9 @@ pub struct LineDiffer {
                     }
                     v[(off + k) as usize] = x;
                     // Fill trace slot sequentially for k = -d..d step 2
-                    try trace.append(allocator, x);
+                    trace.push(x) catch return error.OutOfMemory;
                     if (k + 1 <= d_i) {
-                        try trace.append(allocator, 0);
+                        trace.push(0) catch return error.OutOfMemory;
                     }
                     if (x >= (n as isize) && y >= (m as isize)) {
                         found_d = d;
@@ -450,8 +451,8 @@ pub struct LineDiffer {
                 d += 1;
             }
 
-            let mid_rev: std.ArrayListUnmanaged(DiffOp) = .empty;
-            defer mid_rev.deinit(allocator);
+            let mid_rev = ManagedVec<DiffOp>.init(allocator);
+            defer mid_rev.deinit();
 
             let cx: isize = n as isize;
             let cy: isize = m as isize;
@@ -477,28 +478,28 @@ pub struct LineDiffer {
                 while (cx > prev_x && cy > prev_y) {
                     cx -= 1;
                     cy -= 1;
-                    try mid_rev.append(allocator, DiffOp {
+                    mid_rev.push(DiffOp {
                         kind: DiffOpKind.Equal,
                         line: a[cx as usize],
                         old_line_no: prefix + (cx as usize) + 1,
                         new_line_no: prefix + (cy as usize) + 1,
-                    });
+                    }) catch return error.OutOfMemory;
                 }
 
                 if (cx == prev_x) {
-                    try mid_rev.append(allocator, DiffOp {
+                    mid_rev.push(DiffOp {
                         kind: DiffOpKind.Insert,
                         line: b[prev_y as usize],
                         old_line_no: 0,
                         new_line_no: prefix + (prev_y as usize) + 1,
-                    });
+                    }) catch return error.OutOfMemory;
                 } else {
-                    try mid_rev.append(allocator, DiffOp {
+                    mid_rev.push(DiffOp {
                         kind: DiffOpKind.Delete,
                         line: a[prev_x as usize],
                         old_line_no: prefix + (prev_x as usize) + 1,
                         new_line_no: 0,
-                    });
+                    }) catch return error.OutOfMemory;
                 }
 
                 cx = prev_x;
@@ -509,18 +510,18 @@ pub struct LineDiffer {
             while (cx > 0 && cy > 0) {
                 cx -= 1;
                 cy -= 1;
-                try mid_rev.append(allocator, DiffOp {
+                mid_rev.push(DiffOp {
                     kind: DiffOpKind.Equal,
                     line: a[cx as usize],
                     old_line_no: prefix + (cx as usize) + 1,
                     new_line_no: prefix + (cy as usize) + 1,
-                });
+                }) catch return error.OutOfMemory;
             }
 
             let r: usize = mid_rev.items.len;
             while (r > 0) {
                 r -= 1;
-                try ops.append(allocator, mid_rev.items[r]);
+                ops.push(mid_rev.items[r]) catch return error.OutOfMemory;
             }
         }
 
@@ -530,12 +531,12 @@ pub struct LineDiffer {
         while (s < suffix) {
             const old_idx = old_mid_end + s;
             const new_idx = new_mid_end + s;
-            try ops.append(allocator, DiffOp {
+            ops.push(DiffOp {
                 kind: DiffOpKind.Equal,
                 line: old_lines[old_idx],
                 old_line_no: old_idx + 1,
                 new_line_no: new_idx + 1,
-            });
+            }) catch return error.OutOfMemory;
             s += 1;
         }
 
@@ -588,14 +589,14 @@ pub struct LineDiffer {
         new_path: []const u8,
         context_lines: usize,
     ): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         const old_has_nl = old_text.len > 0 && old_text[old_text.len - 1] == '\n';
         const new_has_nl = new_text.len > 0 && new_text[new_text.len - 1] == '\n';
 
         let ops_list = try LineDiffer.diffLinesAlloc(allocator, old_text, new_text);
-        defer ops_list.deinit(allocator);
+        defer ops_list.deinit();
         const ops = ops_list.items;
 
         let has_changes = false;
@@ -606,23 +607,23 @@ pub struct LineDiffer {
             }
         }
         if (!has_changes && old_has_nl == new_has_nl) {
-            return try out.toOwnedSlice(allocator);
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         // Header lines
         if (old_text.len == 0) {
-            try out.appendSlice(allocator, "--- /dev/null\n");
+            out.appendSlice("--- /dev/null\n") catch return error.OutOfMemory;
         } else {
-            try out.appendSlice(allocator, "--- a/");
-            try out.appendSlice(allocator, old_path);
-            try out.append(allocator, '\n');
+            out.appendSlice("--- a/") catch return error.OutOfMemory;
+            out.appendSlice(old_path) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
         if (new_text.len == 0) {
-            try out.appendSlice(allocator, "+++ /dev/null\n");
+            out.appendSlice("+++ /dev/null\n") catch return error.OutOfMemory;
         } else {
-            try out.appendSlice(allocator, "+++ b/");
-            try out.appendSlice(allocator, new_path);
-            try out.append(allocator, '\n');
+            out.appendSlice("+++ b/") catch return error.OutOfMemory;
+            out.appendSlice(new_path) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
 
         // Handle pure newline difference with identical text lines
@@ -633,27 +634,27 @@ pub struct LineDiffer {
             const start_no = start_idx + 1;
             let hdr_buf: [128]u8 = undefined;
             const hdr = std.fmt.bufPrint(&hdr_buf, "@@ -{d},{d} +{d},{d} @@\n", .{ start_no, count, start_no, count }) catch "";
-            try out.appendSlice(allocator, hdr);
+            out.appendSlice(hdr) catch return error.OutOfMemory;
             let k: usize = start_idx;
             while (k < last_idx) {
-                try out.append(allocator, ' ');
-                try out.appendSlice(allocator, ops[k].line);
-                try out.append(allocator, '\n');
+                out.appendByte(' ') catch return error.OutOfMemory;
+                out.appendSlice(ops[k].line) catch return error.OutOfMemory;
+                out.appendByte('\n') catch return error.OutOfMemory;
                 k += 1;
             }
-            try out.append(allocator, '-');
-            try out.appendSlice(allocator, ops[last_idx].line);
-            try out.append(allocator, '\n');
+            out.appendByte('-') catch return error.OutOfMemory;
+            out.appendSlice(ops[last_idx].line) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
             if (!old_has_nl) {
-                try out.appendSlice(allocator, "\\ No newline at end of file\n");
+                out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
             }
-            try out.append(allocator, '+');
-            try out.appendSlice(allocator, ops[last_idx].line);
-            try out.append(allocator, '\n');
+            out.appendByte('+') catch return error.OutOfMemory;
+            out.appendSlice(ops[last_idx].line) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
             if (!new_has_nl) {
-                try out.appendSlice(allocator, "\\ No newline at end of file\n");
+                out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
             }
-            return try out.toOwnedSlice(allocator);
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         // Group ops into hunks with context_lines
@@ -723,7 +724,7 @@ pub struct LineDiffer {
 
             let hdr_buf: [128]u8 = undefined;
             const hdr = std.fmt.bufPrint(&hdr_buf, "@@ -{d},{d} +{d},{d} @@\n", .{ old_start, old_count, new_start, new_count }) catch "";
-            try out.appendSlice(allocator, hdr);
+            out.appendSlice(hdr) catch return error.OutOfMemory;
 
             // Emit hunk body with accurate "\ No newline at end of file" pragmas
             const touches_eof = (hunk_end == ops.len);
@@ -745,22 +746,22 @@ pub struct LineDiffer {
                 let ch: u8 = ' ';
                 if (op.kind == DiffOpKind.Insert) ch = '+';
                 if (op.kind == DiffOpKind.Delete) ch = '-';
-                try out.append(allocator, ch);
-                try out.appendSlice(allocator, op.line);
-                try out.append(allocator, '\n');
+                out.appendByte(ch) catch return error.OutOfMemory;
+                out.appendSlice(op.line) catch return error.OutOfMemory;
+                out.appendByte('\n') catch return error.OutOfMemory;
 
                 if (touches_eof) {
                     if (op.kind == DiffOpKind.Equal) {
                         if (!old_has_nl && !new_has_nl && last_old_idx != null && h == last_old_idx.?) {
-                            try out.appendSlice(allocator, "\\ No newline at end of file\n");
+                            out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
                         }
                     } else if (op.kind == DiffOpKind.Delete) {
                         if (!old_has_nl && last_old_idx != null && h == last_old_idx.?) {
-                            try out.appendSlice(allocator, "\\ No newline at end of file\n");
+                            out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
                         }
                     } else if (op.kind == DiffOpKind.Insert) {
                         if (!new_has_nl && last_new_idx != null && h == last_new_idx.?) {
-                            try out.appendSlice(allocator, "\\ No newline at end of file\n");
+                            out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
                         }
                     }
                 }
@@ -770,7 +771,7 @@ pub struct LineDiffer {
             idx = hunk_end;
         }
 
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Computes the Myers edit distance D (number of inserted + deleted lines) from a `DiffOp` slice.

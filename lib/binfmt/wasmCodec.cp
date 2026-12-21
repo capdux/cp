@@ -1,6 +1,7 @@
 // Source: cp/lib/wasm_fmt/codec.cp (Pure CP WebAssembly binary parser, encoder & helpers)
 // Reference-hardened against bytecodealliance/wasm-tools (Apache-2.0)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 import {
     WASM_MAGIC,
@@ -78,7 +79,7 @@ fn readNameSlice(data: []const u8, offset: *usize): ([]const u8) ! WasmError {
 
 fn readName(alloc: std.mem.Allocator, data: []const u8, offset: *usize): ([]u8) ! WasmError {
     const raw = try readNameSlice(data, offset);
-    let dup = try alloc.alloc(u8, raw.len);
+    let dup = try unsafe { alloc.alloc(u8, raw.len) };
     const copied = simdWasmCopyPayload(dup, raw);
     if (copied != raw.len) return WasmError.UnexpectedEof;
     return dup;
@@ -114,15 +115,15 @@ fn parseTypeSection(alloc: std.mem.Allocator, payload: []const u8): ([]FuncType)
     let off: usize = 0;
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
-    let list: std.ArrayList(FuncType) = .empty;
+    let list = ManagedVec<FuncType>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < list.items.len) {
-            alloc.free(list.items[j].params);
-            alloc.free(list.items[j].results);
+            unsafe { alloc.free(list.items[j].params); }
+            unsafe { alloc.free(list.items[j].results); }
             j += 1;
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     let i: u32 = 0;
@@ -134,8 +135,8 @@ fn parseTypeSection(alloc: std.mem.Allocator, payload: []const u8): ([]FuncType)
 
         const p_count = try readUleb128(payload, &off);
         try checkVectorCount(p_count, payload.len - off);
-        let params = try alloc.alloc(ValType, @as(usize, p_count));
-        errdefer alloc.free(params);
+        let params = try unsafe { alloc.alloc(ValType, @as(usize, p_count)) };
+        errdefer { unsafe { alloc.free(params); } }
         let pi: u32 = 0;
         while (pi < p_count) {
             const pb = try readByte(payload, &off);
@@ -145,8 +146,8 @@ fn parseTypeSection(alloc: std.mem.Allocator, payload: []const u8): ([]FuncType)
 
         const r_count = try readUleb128(payload, &off);
         try checkVectorCount(r_count, payload.len - off);
-        let results = try alloc.alloc(ValType, @as(usize, r_count));
-        errdefer alloc.free(results);
+        let results = try unsafe { alloc.alloc(ValType, @as(usize, r_count)) };
+        errdefer { unsafe { alloc.free(results); } }
         let ri: u32 = 0;
         while (ri < r_count) {
             const rb = try readByte(payload, &off);
@@ -154,37 +155,42 @@ fn parseTypeSection(alloc: std.mem.Allocator, payload: []const u8): ([]FuncType)
             ri += 1;
         }
 
-        try list.append(alloc, FuncType{ .params = params, .results = results });
+        list.push(FuncType{ .params = params, .results = results }) catch return WasmError.OutOfMemory;
         i += 1;
     }
 
     if (off != payload.len) {
         return WasmError.SectionLengthMismatch;
     }
-    return try list.toOwnedSlice(alloc);
+    const owned = unsafe { alloc.alloc(FuncType, list.length()) } catch return WasmError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(owned, list.asSlice());
+    }
+    list.deinit();
+    return owned;
 }
 
 fn parseImportSection(alloc: std.mem.Allocator, payload: []const u8): ([]WasmImport) ! WasmError {
     let off: usize = 0;
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
-    let list: std.ArrayList(WasmImport) = .empty;
+    let list = ManagedVec<WasmImport>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < list.items.len) {
-            alloc.free(list.items[j].module);
-            alloc.free(list.items[j].name);
+            unsafe { alloc.free(list.items[j].module); }
+            unsafe { alloc.free(list.items[j].name); }
             j += 1;
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     let i: u32 = 0;
     while (i < count) {
         const mod_name = try readName(alloc, payload, &off);
-        errdefer alloc.free(mod_name);
+        errdefer { unsafe { alloc.free(mod_name); } }
         const item_name = try readName(alloc, payload, &off);
-        errdefer alloc.free(item_name);
+        errdefer { unsafe { alloc.free(item_name); } }
 
         const kind_b = try readByte(payload, &off);
         const kind = try ExternalKind.fromByte(kind_b);
@@ -212,22 +218,27 @@ fn parseImportSection(alloc: std.mem.Allocator, payload: []const u8): ([]WasmImp
             }
         }
 
-        try list.append(alloc, imp);
+        list.push(imp) catch return WasmError.OutOfMemory;
         i += 1;
     }
 
     if (off != payload.len) {
         return WasmError.SectionLengthMismatch;
     }
-    return try list.toOwnedSlice(alloc);
+    const owned = unsafe { alloc.alloc(WasmImport, list.length()) } catch return WasmError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(owned, list.asSlice());
+    }
+    list.deinit();
+    return owned;
 }
 
 fn parseFunctionSection(alloc: std.mem.Allocator, payload: []const u8): ([]u32) ! WasmError {
     let off: usize = 0;
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
-    let funcs = try alloc.alloc(u32, @as(usize, count));
-    errdefer alloc.free(funcs);
+    let funcs = try unsafe { alloc.alloc(u32, @as(usize, count)) };
+    errdefer { unsafe { alloc.free(funcs); } }
 
     let i: u32 = 0;
     while (i < count) {
@@ -245,8 +256,8 @@ fn parseMemorySection(alloc: std.mem.Allocator, payload: []const u8): ([]WasmMem
     let off: usize = 0;
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
-    let mems = try alloc.alloc(WasmMemory, @as(usize, count));
-    errdefer alloc.free(mems);
+    let mems = try unsafe { alloc.alloc(WasmMemory, @as(usize, count)) };
+    errdefer { unsafe { alloc.free(mems); } }
 
     let i: u32 = 0;
     while (i < count) {
@@ -265,14 +276,14 @@ fn parseGlobalSection(alloc: std.mem.Allocator, payload: []const u8): ([]WasmGlo
     let off: usize = 0;
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
-    let list: std.ArrayList(WasmGlobal) = .empty;
+    let list = ManagedVec<WasmGlobal>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < list.items.len) {
-            alloc.free(list.items[j].init_expr);
+            unsafe { alloc.free(list.items[j].init_expr); }
             j += 1;
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     let i: u32 = 0;
@@ -289,56 +300,66 @@ fn parseGlobalSection(alloc: std.mem.Allocator, payload: []const u8): ([]WasmGlo
                 break;
             }
         }
-        const expr_dup = try alloc.dupe(u8, payload[expr_start..off]);
-        errdefer alloc.free(expr_dup);
+        const expr_dup = try unsafe { alloc.dupe(u8, payload[expr_start..off]) };
+        errdefer { unsafe { alloc.free(expr_dup); } }
 
-        try list.append(alloc, WasmGlobal{
+        list.push(WasmGlobal{
             .val_type = vt,
             .mutable = mut_b == 1,
             .init_expr = expr_dup,
-        });
+        }) catch return WasmError.OutOfMemory;
         i += 1;
     }
 
     if (off != payload.len) {
         return WasmError.SectionLengthMismatch;
     }
-    return try list.toOwnedSlice(alloc);
+    const owned = unsafe { alloc.alloc(WasmGlobal, list.length()) } catch return WasmError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(owned, list.asSlice());
+    }
+    list.deinit();
+    return owned;
 }
 
 fn parseExportSection(alloc: std.mem.Allocator, payload: []const u8): ([]WasmExport) ! WasmError {
     let off: usize = 0;
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
-    let list: std.ArrayList(WasmExport) = .empty;
+    let list = ManagedVec<WasmExport>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < list.items.len) {
-            alloc.free(list.items[j].name);
+            unsafe { alloc.free(list.items[j].name); }
             j += 1;
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     let i: u32 = 0;
     while (i < count) {
         const exp_name = try readName(alloc, payload, &off);
-        errdefer alloc.free(exp_name);
+        errdefer { unsafe { alloc.free(exp_name); } }
         const kind = try ExternalKind.fromByte(try readByte(payload, &off));
         const idx = try readUleb128(payload, &off);
 
-        try list.append(alloc, WasmExport{
+        list.push(WasmExport{
             .name = exp_name,
             .kind = kind,
             .index = idx,
-        });
+        }) catch return WasmError.OutOfMemory;
         i += 1;
     }
 
     if (off != payload.len) {
         return WasmError.SectionLengthMismatch;
     }
-    return try list.toOwnedSlice(alloc);
+    const owned = unsafe { alloc.alloc(WasmExport, list.length()) } catch return WasmError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(owned, list.asSlice());
+    }
+    list.deinit();
+    return owned;
 }
 
 fn parseStartSection(payload: []const u8): u32 ! WasmError {
@@ -355,22 +376,22 @@ fn parseCodeSection(alloc: std.mem.Allocator, payload: []const u8): ([]const []c
     const count = try readUleb128(payload, &off);
     try checkVectorCount(count, payload.len - off);
     const empty_code: []const u8 = "";
-    let codes = try alloc.alloc(@TypeOf(empty_code), @as(usize, count));
+    let codes = try unsafe { alloc.alloc(@TypeOf(empty_code), @as(usize, count)) };
     let parsed_count: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < parsed_count) {
-            alloc.free(codes[j]);
+            unsafe { alloc.free(codes[j]); }
             j += 1;
         }
-        alloc.free(codes);
+        unsafe { alloc.free(codes); }
     }
 
     let i: u32 = 0;
     while (i < count) {
         const body_len = try readUleb128(payload, &off);
         const body_raw = try readBytesSlice(payload, &off, @as(usize, body_len));
-        let body_dup = try alloc.alloc(u8, body_raw.len);
+        let body_dup = try unsafe { alloc.alloc(u8, body_raw.len) };
         const copied = simdWasmCopyPayload(body_dup, body_raw);
         if (copied != body_raw.len) return WasmError.UnexpectedEof;
         codes[@as(usize, i)] = body_dup;
@@ -387,9 +408,9 @@ fn parseCodeSection(alloc: std.mem.Allocator, payload: []const u8): ([]const []c
 fn parseCustomSection(alloc: std.mem.Allocator, payload: []const u8): CustomSection ! WasmError {
     let off: usize = 0;
     const sec_name = try readName(alloc, payload, &off);
-    errdefer alloc.free(sec_name);
+    errdefer { unsafe { alloc.free(sec_name); } }
     const tail = payload[off..];
-    let sec_data = try alloc.alloc(u8, tail.len);
+    let sec_data = try unsafe { alloc.alloc(u8, tail.len) };
     const copied = simdWasmCopyPayload(sec_data, tail);
     if (copied != tail.len) return WasmError.UnexpectedEof;
     return CustomSection{
@@ -412,15 +433,15 @@ pub fn parseWasm(alloc: std.mem.Allocator, bytes: []const u8): WasmModule ! Wasm
     let mod = WasmModule{};
     errdefer mod.deinit(alloc);
 
-    let customs: std.ArrayList(CustomSection) = .empty;
+    let customs = ManagedVec<CustomSection>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < customs.items.len) {
-            alloc.free(customs.items[j].name);
-            alloc.free(customs.items[j].data);
+            unsafe { alloc.free(customs.items[j].name); }
+            unsafe { alloc.free(customs.items[j].data); }
             j += 1;
         }
-        customs.deinit(alloc);
+        customs.deinit();
     }
 
     let seen_sections: [13]bool = .{ false, false, false, false, false, false, false, false, false, false, false, false, false };
@@ -447,7 +468,7 @@ pub fn parseWasm(alloc: std.mem.Allocator, bytes: []const u8): WasmModule ! Wasm
         switch (sec_id) {
             .Custom => {
                 const cs = try parseCustomSection(alloc, payload);
-                try customs.append(alloc, cs);
+                customs.push(cs) catch return WasmError.OutOfMemory;
             },
             .Type => {
                 mod.types = try parseTypeSection(alloc, payload);
@@ -484,7 +505,12 @@ pub fn parseWasm(alloc: std.mem.Allocator, bytes: []const u8): WasmModule ! Wasm
         }
     }
 
-    mod.custom_sections = try customs.toOwnedSlice(alloc);
+    const owned_customs = unsafe { alloc.alloc(CustomSection, customs.length()) } catch return WasmError.OutOfMemory;
+    if (customs.length() > 0) {
+        @memcpy(owned_customs, customs.asSlice());
+    }
+    customs.deinit();
+    mod.custom_sections = owned_customs;
     return mod;
 }
 
@@ -641,37 +667,37 @@ pub fn validateWasmModule(bytes: []const u8): u32 ! WasmError {
     return sec_count;
 }
 
-fn appendSection(out: *std.ArrayList(u8), alloc: std.mem.Allocator, sec_id: SectionId, payload: []const u8): ! {
-    try out.append(alloc, sec_id.toByte());
+fn appendSection(out: *OwnedBytes, alloc: std.mem.Allocator, sec_id: SectionId, payload: []const u8): ! {
+    try out.appendByte(sec_id.toByte());
     try writeUleb128(out, alloc, @as(u32, @intCast(payload.len)));
-    try out.appendSlice(alloc, payload);
+    try out.appendSlice(payload);
 }
 
-fn appendName(out: *std.ArrayList(u8), alloc: std.mem.Allocator, name: []const u8): ! {
+fn appendName(out: *OwnedBytes, alloc: std.mem.Allocator, name: []const u8): ! {
     try writeUleb128(out, alloc, @as(u32, @intCast(name.len)));
-    try out.appendSlice(alloc, name);
+    try out.appendSlice(name);
 }
 
-fn appendLimits(out: *std.ArrayList(u8), alloc: std.mem.Allocator, lim: WasmLimits): ! {
+fn appendLimits(out: *OwnedBytes, alloc: std.mem.Allocator, lim: WasmLimits): ! {
     if (m := lim.max) {
-        try out.append(alloc, 0x01);
+        try out.appendByte(0x01);
         try writeUleb128(out, alloc, lim.min);
         try writeUleb128(out, alloc, m);
     } else {
-        try out.append(alloc, 0x00);
+        try out.appendByte(0x00);
         try writeUleb128(out, alloc, lim.min);
     }
 }
 
 pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    try out.appendSlice(alloc, WASM_MAGIC[0..]);
-    try out.appendSlice(alloc, &WASM_VERSION);
+    try out.appendSlice(WASM_MAGIC[0..]);
+    try out.appendSlice(&WASM_VERSION);
 
-    let sec: std.ArrayList(u8) = .empty;
-    defer sec.deinit(alloc);
+    let sec = OwnedBytes.init(alloc);
+    defer sec.deinit();
 
     if (mod.types.len > 0) {
         sec.clearRetainingCapacity();
@@ -679,17 +705,17 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
         let i: usize = 0;
         while (i < mod.types.len) {
             const ft = mod.types[i];
-            try sec.append(alloc, 0x60);
+            try sec.appendByte(0x60);
             try writeUleb128(&sec, alloc, @as(u32, @intCast(ft.params.len)));
             let pi: usize = 0;
             while (pi < ft.params.len) {
-                try sec.append(alloc, ft.params[pi].toByte());
+                try sec.appendByte(ft.params[pi].toByte());
                 pi += 1;
             }
             try writeUleb128(&sec, alloc, @as(u32, @intCast(ft.results.len)));
             let ri: usize = 0;
             while (ri < ft.results.len) {
-                try sec.append(alloc, ft.results[ri].toByte());
+                try sec.appendByte(ft.results[ri].toByte());
                 ri += 1;
             }
             i += 1;
@@ -705,7 +731,7 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
             const imp = mod.imports[i];
             try appendName(&sec, alloc, imp.module);
             try appendName(&sec, alloc, imp.name);
-            try sec.append(alloc, imp.kind.toByte());
+            try sec.appendByte(imp.kind.toByte());
             if (imp.kind == .Func) {
                 try writeUleb128(&sec, alloc, imp.type_index);
             } else if (imp.kind == .Memory) {
@@ -745,9 +771,9 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
         let i: usize = 0;
         while (i < mod.globals.len) {
             const g = mod.globals[i];
-            try sec.append(alloc, g.val_type.toByte());
-            try sec.append(alloc, if (g.mutable) @as(u8, 1) else @as(u8, 0));
-            try sec.appendSlice(alloc, g.init_expr);
+            try sec.appendByte(g.val_type.toByte());
+            try sec.appendByte(if (g.mutable) @as(u8, 1) else @as(u8, 0));
+            try sec.appendSlice(g.init_expr);
             i += 1;
         }
         try appendSection(&out, alloc, .Global, sec.items);
@@ -760,7 +786,7 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
         while (i < mod.exports.len) {
             const exp = mod.exports[i];
             try appendName(&sec, alloc, exp.name);
-            try sec.append(alloc, exp.kind.toByte());
+            try sec.appendByte(exp.kind.toByte());
             try writeUleb128(&sec, alloc, exp.index);
             i += 1;
         }
@@ -780,7 +806,7 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
         while (i < mod.codes.len) {
             const body = mod.codes[i];
             try writeUleb128(&sec, alloc, @as(u32, @intCast(body.len)));
-            try sec.appendSlice(alloc, body);
+            try sec.appendSlice(body);
             i += 1;
         }
         try appendSection(&out, alloc, .Code, sec.items);
@@ -791,12 +817,12 @@ pub fn encodeWasm(alloc: std.mem.Allocator, mod: WasmModule): ([]u8) ! {
         const cs = mod.custom_sections[ci];
         sec.clearRetainingCapacity();
         try appendName(&sec, alloc, cs.name);
-        try sec.appendSlice(alloc, cs.data);
+        try sec.appendSlice(cs.data);
         try appendSection(&out, alloc, .Custom, sec.items);
         ci += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn findExport(mod: WasmModule, name: []const u8): WasmExport? {
@@ -864,17 +890,17 @@ pub fn addCustomSection(alloc: std.mem.Allocator, wasm_bytes: []const u8, name: 
         return WasmError.UnsupportedVersion;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    try out.appendSlice(alloc, wasm_bytes);
+    try out.appendSlice(wasm_bytes);
 
-    let sec: std.ArrayList(u8) = .empty;
-    defer sec.deinit(alloc);
+    let sec = OwnedBytes.init(alloc);
+    defer sec.deinit();
 
     try appendName(&sec, alloc, name);
-    try sec.appendSlice(alloc, data);
+    try sec.appendSlice(data);
     try appendSection(&out, alloc, .Custom, sec.items);
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

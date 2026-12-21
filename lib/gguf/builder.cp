@@ -1,6 +1,7 @@
 // Source: cp/lib/gguf/builder.cp (GGUF v3 binary builder with automatic alignment padding)
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     GGUF_MAGIC,
     GGUF_VERSION_3,
@@ -24,37 +25,37 @@ const BuilderTensor = struct {
     data: []const u8,
 };
 
-fn appendInt(comptime T: type, list: *std.ArrayList(u8), alloc: Allocator, val: T): GgufError!void {
+fn appendInt(comptime T: type, list: *OwnedBytes, val: T): GgufError!void {
     let buf: [@sizeOf(T)]u8 = undefined;
     std.mem.writeInt(T, &buf, val, .little);
-    list.appendSlice(alloc, &buf) catch return GgufError.OutOfMemory;
+    list.appendSlice(&buf) catch return GgufError.OutOfMemory;
 }
 
-fn appendString(list: *std.ArrayList(u8), alloc: Allocator, s: []const u8): GgufError!void {
-    try appendInt(u64, list, alloc, @as(u64, s.len));
-    list.appendSlice(alloc, s) catch return GgufError.OutOfMemory;
+fn appendString(list: *OwnedBytes, s: []const u8): GgufError!void {
+    try appendInt(u64, list, @as(u64, s.len));
+    list.appendSlice(s) catch return GgufError.OutOfMemory;
 }
 
-fn appendValue(list: *std.ArrayList(u8), alloc: Allocator, val: *const GgufValue): GgufError!void {
+fn appendValue(list: *OwnedBytes, val: *const GgufValue): GgufError!void {
     switch (val.*) {
-        .u8_val => |v| list.append(alloc, v) catch return GgufError.OutOfMemory,
-        .i8_val => |v| list.append(alloc, @bitCast(v)) catch return GgufError.OutOfMemory,
-        .u16_val => |v| try appendInt(u16, list, alloc, v),
-        .i16_val => |v| try appendInt(i16, list, alloc, v),
-        .u32_val => |v| try appendInt(u32, list, alloc, v),
-        .i32_val => |v| try appendInt(i32, list, alloc, v),
-        .f32_val => |v| try appendInt(u32, list, alloc, @bitCast(v)),
-        .bool_val => |v| list.append(alloc, if (v) 1 else 0) catch return GgufError.OutOfMemory,
-        .string_val => |s| try appendString(list, alloc, s),
-        .u64_val => |v| try appendInt(u64, list, alloc, v),
-        .i64_val => |v| try appendInt(i64, list, alloc, v),
-        .f64_val => |v| try appendInt(u64, list, alloc, @bitCast(v)),
+        .u8_val => |v| list.appendByte(v) catch return GgufError.OutOfMemory,
+        .i8_val => |v| list.appendByte(@bitCast(v)) catch return GgufError.OutOfMemory,
+        .u16_val => |v| try appendInt(u16, list, v),
+        .i16_val => |v| try appendInt(i16, list, v),
+        .u32_val => |v| try appendInt(u32, list, v),
+        .i32_val => |v| try appendInt(i32, list, v),
+        .f32_val => |v| try appendInt(u32, list, @bitCast(v)),
+        .bool_val => |v| list.appendByte(if (v) 1 else 0) catch return GgufError.OutOfMemory,
+        .string_val => |s| try appendString(list, s),
+        .u64_val => |v| try appendInt(u64, list, v),
+        .i64_val => |v| try appendInt(i64, list, v),
+        .f64_val => |v| try appendInt(u64, list, @bitCast(v)),
         .array_val => |arr| {
-            try appendInt(u32, list, alloc, @intFromEnum(arr.elem_type));
-            try appendInt(u64, list, alloc, @as(u64, arr.items.len));
+            try appendInt(u32, list, @intFromEnum(arr.elem_type));
+            try appendInt(u64, list, @as(u64, arr.items.len));
             let idx: usize = 0;
             while (idx < arr.items.len) : (idx += 1) {
-                try appendValue(list, alloc, &arr.items[idx]);
+                try appendValue(list, &arr.items[idx]);
             }
         },
     }
@@ -63,30 +64,34 @@ fn appendValue(list: *std.ArrayList(u8), alloc: Allocator, val: *const GgufValue
 pub const GgufBuilder = struct {
     alloc: Allocator,
     alignment: u64,
-    kvs: std.ArrayList(GgufKv),
-    tensors: std.ArrayList(BuilderTensor),
+    kvs: ManagedVec<GgufKv>,
+    tensors: ManagedVec<BuilderTensor>,
 
     pub static fn init(alloc: Allocator): GgufBuilder {
         return GgufBuilder{
             .alloc = alloc,
             .alignment = GGUF_DEFAULT_ALIGNMENT,
-            .kvs = std.ArrayList(GgufKv).empty,
-            .tensors = std.ArrayList(BuilderTensor).empty,
+            .kvs = ManagedVec<GgufKv>.init(alloc),
+            .tensors = ManagedVec<BuilderTensor>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         for (*kv of _.kvs.items) {
-            _.alloc.free(kv.key);
+            unsafe {
+                _.alloc.free(kv.key);
+            }
             kv.value.deinit(_.alloc);
         }
-        _.kvs.deinit(_.alloc);
+        _.kvs.deinit();
 
         for (t of _.tensors.items) {
-            _.alloc.free(t.name);
-            _.alloc.free(t.data);
+            unsafe {
+                _.alloc.free(t.name);
+                _.alloc.free(t.data);
+            }
         }
-        _.tensors.deinit(_.alloc);
+        _.tensors.deinit();
     }
 
     pub fn setAlignment(*_, alignment: u64): GgufError!void {
@@ -105,13 +110,17 @@ pub const GgufBuilder = struct {
     }
 
     pub fn addKv(*_, key: []const u8, val: GgufValue): GgufError!void {
-        const key_dup = _.alloc.dupe(u8, key) catch return GgufError.OutOfMemory;
-        errdefer _.alloc.free(key_dup);
+        const key_dup = unsafe { _.alloc.dupe(u8, key) } catch return GgufError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(key_dup);
+            }
+        }
 
         let val_dup = try val.clone(_.alloc);
         errdefer val_dup.deinit(_.alloc);
 
-        _.kvs.append(_.alloc, GgufKv{
+        _.kvs.push(GgufKv{
             .key = key_dup,
             .value = val_dup,
         }) catch return GgufError.OutOfMemory;
@@ -142,21 +151,27 @@ pub const GgufBuilder = struct {
     }
 
     pub fn addStringArray(*_, key: []const u8, items: []const []const u8): GgufError!void {
-        const key_dup = _.alloc.dupe(u8, key) catch return GgufError.OutOfMemory;
-        errdefer _.alloc.free(key_dup);
+        const key_dup = unsafe { _.alloc.dupe(u8, key) } catch return GgufError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(key_dup);
+            }
+        }
 
-        let arr_items = _.alloc.alloc(GgufValue, items.len) catch return GgufError.OutOfMemory;
+        let arr_items = unsafe { _.alloc.alloc(GgufValue, items.len) } catch return GgufError.OutOfMemory;
         let init_count: usize = 0;
         errdefer {
             let i: usize = 0;
             while (i < init_count) : (i += 1) {
                 arr_items[i].deinit(_.alloc);
             }
-            _.alloc.free(arr_items);
+            unsafe {
+                _.alloc.free(arr_items);
+            }
         }
 
         for (s of items) {
-            const s_dup = _.alloc.dupe(u8, s) catch return GgufError.OutOfMemory;
+            const s_dup = unsafe { _.alloc.dupe(u8, s) } catch return GgufError.OutOfMemory;
             arr_items[init_count] = GgufValue{ .string_val = s_dup };
             init_count += 1;
         }
@@ -167,7 +182,7 @@ pub const GgufBuilder = struct {
                 .items = arr_items,
             },
         };
-        _.kvs.append(_.alloc, GgufKv{
+        _.kvs.push(GgufKv{
             .key = key_dup,
             .value = val,
         }) catch {
@@ -199,13 +214,21 @@ pub const GgufBuilder = struct {
             return GgufError.TensorOutOfBounds;
         }
 
-        const name_dup = _.alloc.dupe(u8, name) catch return GgufError.OutOfMemory;
-        errdefer _.alloc.free(name_dup);
+        const name_dup = unsafe { _.alloc.dupe(u8, name) } catch return GgufError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(name_dup);
+            }
+        }
 
-        const data_dup = _.alloc.dupe(u8, data) catch return GgufError.OutOfMemory;
-        errdefer _.alloc.free(data_dup);
+        const data_dup = unsafe { _.alloc.dupe(u8, data) } catch return GgufError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(data_dup);
+            }
+        }
 
-        _.tensors.append(_.alloc, BuilderTensor{
+        _.tensors.push(BuilderTensor{
             .name = name_dup,
             .n_dims = @intCast(dims.len),
             .dims = dims_arr,
@@ -215,33 +238,33 @@ pub const GgufBuilder = struct {
     }
 
     pub fn build(alloc: Allocator): GgufError![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         // Header: magic, version, tensor_count, kv_count
-        try appendInt(u32, &out, alloc, GGUF_MAGIC);
-        try appendInt(u32, &out, alloc, GGUF_VERSION_3);
-        try appendInt(u64, &out, alloc, @as(u64, _.tensors.items.len));
-        try appendInt(u64, &out, alloc, @as(u64, _.kvs.items.len));
+        try appendInt(u32, &out, GGUF_MAGIC);
+        try appendInt(u32, &out, GGUF_VERSION_3);
+        try appendInt(u64, &out, @as(u64, _.tensors.items.len));
+        try appendInt(u64, &out, @as(u64, _.kvs.items.len));
 
         // KVs
         for (kv of _.kvs.items) {
-            try appendString(&out, alloc, kv.key);
-            try appendInt(u32, &out, alloc, @intFromEnum(kv.value.valueType()));
-            try appendValue(&out, alloc, &kv.value);
+            try appendString(&out, kv.key);
+            try appendInt(u32, &out, @intFromEnum(kv.value.valueType()));
+            try appendValue(&out, &kv.value);
         }
 
         // Tensor infos with aligned relative offsets
         let rel_offset: u64 = 0;
         for (t of _.tensors.items) {
-            try appendString(&out, alloc, t.name);
-            try appendInt(u32, &out, alloc, t.n_dims);
+            try appendString(&out, t.name);
+            try appendInt(u32, &out, t.n_dims);
             let d: u32 = 0;
             while (d < t.n_dims) : (d += 1) {
-                try appendInt(u64, &out, alloc, t.dims[d]);
+                try appendInt(u64, &out, t.dims[d]);
             }
-            try appendInt(u32, &out, alloc, @intFromEnum(t.ggml_type));
-            try appendInt(u64, &out, alloc, rel_offset);
+            try appendInt(u32, &out, @intFromEnum(t.ggml_type));
+            try appendInt(u64, &out, rel_offset);
 
             const padded_size = try alignUp(@as(u64, t.data.len), _.alignment);
             rel_offset = std.math.add(u64, rel_offset, padded_size) catch return GgufError.TensorOutOfBounds;
@@ -250,19 +273,19 @@ pub const GgufBuilder = struct {
         // Pad header to alignment before tensor data section
         const data_start = try alignUp(@as(u64, out.items.len), _.alignment);
         while (out.items.len < data_start) {
-            out.append(alloc, 0) catch return GgufError.OutOfMemory;
+            out.appendByte(0) catch return GgufError.OutOfMemory;
         }
 
         // Tensor data payloads with alignment padding
         for (t of _.tensors.items) {
-            out.appendSlice(alloc, t.data) catch return GgufError.OutOfMemory;
+            out.appendSlice(t.data) catch return GgufError.OutOfMemory;
             const padded_size = try alignUp(@as(u64, t.data.len), _.alignment);
             let pad = padded_size - @as(u64, t.data.len);
             while (pad > 0) : (pad -= 1) {
-                out.append(alloc, 0) catch return GgufError.OutOfMemory;
+                out.appendByte(0) catch return GgufError.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch GgufError.OutOfMemory;
+        return out.toOwnedSlice() catch GgufError.OutOfMemory;
     }
 };

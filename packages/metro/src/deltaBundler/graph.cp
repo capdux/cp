@@ -10,7 +10,7 @@
 //   - src/DeltaBundler/WorkerFarm.js
 //   - src/DeltaBundler/Transformer.js
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { stableHashHex } from "../../../metro-cache/src/index.cp";
@@ -435,13 +435,12 @@ pub struct Graph {
         errdefer delta.deinit(allocator);
 
         let queue = ManagedVec<[]const u8>.init(allocator);
-        let queued_set = std.StringHashMapUnmanaged(bool).empty;
-        defer queued_set.deinit(allocator);
+        let queued_set = ManagedStringMap<bool>.init(allocator);
 
         for (r of roots) {
             if (!queued_set.contains(r)) {
                 try queue.push(r);
-                try queued_set.put(allocator, r, true);
+                try queued_set.put(r, true);
             }
         }
 
@@ -528,7 +527,7 @@ pub struct Graph {
                     if (!_.isWeakOrLazy(edge, opts)) {
                         if (!_.dependencies.contains(res.file_path) && !queued_set.contains(res.file_path)) {
                             try queue.push(res.file_path);
-                            try queued_set.put(allocator, res.file_path, true);
+                            try queued_set.put(res.file_path, true);
                         }
                     }
                 } else {

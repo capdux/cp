@@ -3,6 +3,7 @@
 // 1-hop pivot triangulation, and minor-unit-aware cross-currency conversion.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     FxError,
     RoundingMode,
@@ -96,19 +97,19 @@ pub struct FxRate {
 /// Foreign exchange rate book supporting direct, inverse, and 1-hop pivot triangulation.
 pub struct FxBook {
     alloc: std.mem.Allocator;
-    rates: std.ArrayListUnmanaged(FxRate) = .empty;
+    rates: ManagedVec<FxRate> = ManagedVec<FxRate>.init(std.heap.page_allocator);
 
     /// Creates an empty `FxBook` backed by `allocator`.
     pub static fn init(allocator: std.mem.Allocator): FxBook {
         return FxBook {
             alloc: allocator,
-            rates: .empty,
+            rates: ManagedVec<FxRate>.init(allocator),
         };
     }
 
     /// Releases all memory owned by the `FxBook`.
     pub fn deinit(*_) {
-        _.rates.deinit(_.alloc);
+        _.rates.deinit();
     }
 
     /// Registers or updates a direct exchange rate `base -> quote` from a positive finite `f64`.
@@ -134,7 +135,7 @@ pub struct FxBook {
                 return;
             }
         }
-        _.rates.append(_.alloc, entry) catch return FxError.OutOfMemory;
+        _.rates.push(entry) catch return FxError.OutOfMemory;
     }
 
     fn findDirectOrInverse(base: [3]u8, quote: [3]u8): RationalRate? {

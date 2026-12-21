@@ -1,5 +1,6 @@
 // Source: bun/src/exe_format/elf.cp -> cp/lib/exe_format/elf.cp (Zero-copy ELF64 header & section parser)
 import std from "std";
+import { ManagedVec } from "cap:col";
 import { ExeArch, archFromElfMachine, readU16Le, readU32Le, readU64Le } from "./exeTypes.cp";
 
 pub const ELF64_EHDR_SIZE: usize = 64;
@@ -151,16 +152,20 @@ pub fn listElf64Sections(alloc: std.mem.Allocator, bytes: []const u8): []Elf64Se
     const hdr = parseElf64Header(bytes)?;
     const strtab = resolveShstrtab(bytes, hdr)?;
 
-    let list = std.ArrayList(Elf64Section).empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<Elf64Section>.init(alloc);
+    defer list.deinit();
 
     let i: usize = 0;
     while (i < (hdr.e_shnum as usize)) : (i += 1) {
         const sec = parseSectionAt(bytes, hdr, strtab, i)?;
-        list.append(alloc, sec)?;
+        list.push(sec) catch return error.OutOfMemory;
     }
 
-    return list.toOwnedSlice(alloc);
+    const out = unsafe { alloc.alloc(Elf64Section, list.length()) } catch return error.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(out, list.asSlice());
+    }
+    return out;
 }
 
 pub fn findElf64Section(bytes: []const u8, name: []const u8): Elf64Section?! {

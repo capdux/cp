@@ -2,6 +2,7 @@
 // Zero-C-dependency industrial multi-radix & checksum codec suite.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 
 /// Unified error set returned by all `cap:codec` encoders and decoders.
@@ -88,7 +89,9 @@ pub struct Base58 {
     /// Encodes `bytes` into Base58 using the provided `alloc`.
     static fn encodeAlloc(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! CodecError {
         if (bytes.len == 0) {
-            return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            }
         }
 
         let zeros: usize = 0;
@@ -98,8 +101,11 @@ pub struct Base58 {
 
         const rem_len = bytes.len - zeros;
         const cap = (rem_len * 138) / 100 + 2;
-        let digits = alloc.alloc(u8, cap) catch return CodecError.OutOfMemory;
-        defer alloc.free(digits);
+        let digits: []u8 = undefined;
+        unsafe {
+            digits = alloc.alloc(u8, cap) catch return CodecError.OutOfMemory;
+        }
+        defer unsafe { alloc.free(digits); }
         @memset(digits, 0);
 
         let size: usize = 0;
@@ -119,7 +125,10 @@ pub struct Base58 {
         }
 
         const out_len = zeros + size;
-        let out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        }
         let k: usize = 0;
         while (k < zeros) : (k += 1) {
             out[k] = '1';
@@ -141,7 +150,9 @@ pub struct Base58 {
     /// Decodes Base58 `encoded` text into raw bytes using the provided `alloc`.
     static fn decodeAlloc(alloc: std.mem.Allocator, encoded: []const u8): ([]u8) ! CodecError {
         if (encoded.len == 0) {
-            return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            }
         }
 
         let zeros: usize = 0;
@@ -151,8 +162,11 @@ pub struct Base58 {
 
         const rem_len = encoded.len - zeros;
         const cap = (rem_len * 733) / 1000 + 2;
-        let bytes_rev = alloc.alloc(u8, cap) catch return CodecError.OutOfMemory;
-        defer alloc.free(bytes_rev);
+        let bytes_rev: []u8 = undefined;
+        unsafe {
+            bytes_rev = alloc.alloc(u8, cap) catch return CodecError.OutOfMemory;
+        }
+        defer unsafe { alloc.free(bytes_rev); }
         @memset(bytes_rev, 0);
 
         let size: usize = 0;
@@ -176,7 +190,10 @@ pub struct Base58 {
         }
 
         const out_len = zeros + size;
-        let out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        }
         let k: usize = 0;
         while (k < zeros) : (k += 1) {
             out[k] = 0x00;
@@ -198,13 +215,14 @@ pub struct Base58 {
     /// Encodes `payload` with a 4-byte Double-SHA256 checksum suffix using `alloc`.
     static fn encodeCheckAlloc(alloc: std.mem.Allocator, payload: []const u8): ([]u8) ! CodecError {
         const digest = doubleSha256(payload);
-        let buf = alloc.alloc(u8, payload.len + 4) catch return CodecError.OutOfMemory;
-        defer alloc.free(buf);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
+        buf.reserve(payload.len + 4) catch return CodecError.OutOfMemory;
         if (payload.len > 0) {
-            @memcpy(buf[0..payload.len], payload);
+            buf.appendSlice(payload) catch return CodecError.OutOfMemory;
         }
-        @memcpy(buf[payload.len .. payload.len + 4], digest[0..4]);
-        return Base58.encodeAlloc(alloc, buf);
+        buf.appendSlice(digest[0..4]) catch return CodecError.OutOfMemory;
+        return Base58.encodeAlloc(alloc, buf.asSlice());
     }
 
     /// Decodes Base58Check `encoded` text, verifying the 4-byte Double-SHA256 checksum.
@@ -215,7 +233,7 @@ pub struct Base58 {
     /// Decodes Base58Check `encoded` text using `alloc`, verifying the 4-byte Double-SHA256 checksum.
     static fn decodeCheckAlloc(alloc: std.mem.Allocator, encoded: []const u8): ([]u8) ! CodecError {
         const raw = Base58.decodeAlloc(alloc, encoded)?;
-        defer alloc.free(raw);
+        defer unsafe { alloc.free(raw); }
 
         if (raw.len < 4) {
             return CodecError.InvalidLength;
@@ -234,7 +252,10 @@ pub struct Base58 {
             return CodecError.InvalidChecksum;
         }
 
-        let out = alloc.alloc(u8, payload_len) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, payload_len) catch return CodecError.OutOfMemory;
+        }
         if (payload_len > 0) {
             @memcpy(out, payload);
         }
@@ -264,11 +285,11 @@ pub struct Base85 {
         bytes: []const u8,
         wrap_delimiters: bool,
     ): ([]u8) ! CodecError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (wrap_delimiters) {
-            out.appendSlice(alloc, "<~") catch return CodecError.OutOfMemory;
+            out.appendSlice("<~") catch return CodecError.OutOfMemory;
         }
 
         let pos: usize = 0;
@@ -278,7 +299,7 @@ pub struct Base85 {
                 ((bytes[pos + 2] as u32) << 8) |
                 (bytes[pos + 3] as u32);
             if (val == 0) {
-                out.append(alloc, 'z') catch return CodecError.OutOfMemory;
+                out.appendByte('z') catch return CodecError.OutOfMemory;
             } else {
                 let v = val;
                 let digits: [5]u8 = [0; 5];
@@ -288,7 +309,7 @@ pub struct Base85 {
                     digits[d] = ('!' as u8) + ((v % 85) as u8);
                     v /= 85;
                 }
-                out.appendSlice(alloc, digits[0..5]) catch return CodecError.OutOfMemory;
+                out.appendSlice(digits[0..5]) catch return CodecError.OutOfMemory;
             }
         }
 
@@ -310,14 +331,14 @@ pub struct Base85 {
                 digits[d] = ('!' as u8) + ((v % 85) as u8);
                 v /= 85;
             }
-            out.appendSlice(alloc, digits[0 .. rem + 1]) catch return CodecError.OutOfMemory;
+            out.appendSlice(digits[0 .. rem + 1]) catch return CodecError.OutOfMemory;
         }
 
         if (wrap_delimiters) {
-            out.appendSlice(alloc, "~>") catch return CodecError.OutOfMemory;
+            out.appendSlice("~>") catch return CodecError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return CodecError.OutOfMemory;
+        return out.toOwnedSlice() catch return CodecError.OutOfMemory;
     }
 
     /// Decodes Adobe ASCII85 text (with or without `<~...~>`, ignoring whitespace, supporting `'z'`).
@@ -327,8 +348,8 @@ pub struct Base85 {
 
     /// Decodes Adobe ASCII85 text using `alloc`.
     static fn decodeAscii85Alloc(alloc: std.mem.Allocator, encoded: []const u8): ([]u8) ! CodecError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let pos: usize = 0;
         while (pos < encoded.len && isAsciiWhitespace(encoded[pos])) {
@@ -370,7 +391,7 @@ pub struct Base85 {
                     return CodecError.InvalidCharacter;
                 }
                 const zeros: [4]u8 = [0, 0, 0, 0];
-                out.appendSlice(alloc, zeros[0..4]) catch return CodecError.OutOfMemory;
+                out.appendSlice(zeros[0..4]) catch return CodecError.OutOfMemory;
                 pos += 1;
                 continue;
             }
@@ -397,7 +418,7 @@ pub struct Base85 {
                     ((u >> 8) & 0xFF) as u8,
                     (u & 0xFF) as u8,
                 ];
-                out.appendSlice(alloc, chunk[0..4]) catch return CodecError.OutOfMemory;
+                out.appendSlice(chunk[0..4]) catch return CodecError.OutOfMemory;
                 count = 0;
             }
         }
@@ -438,10 +459,10 @@ pub struct Base85 {
                 ((u >> 8) & 0xFF) as u8,
                 (u & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, chunk[0..emit_bytes]) catch return CodecError.OutOfMemory;
+            out.appendSlice(chunk[0..emit_bytes]) catch return CodecError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return CodecError.OutOfMemory;
+        return out.toOwnedSlice() catch return CodecError.OutOfMemory;
     }
 
     /// Encodes `bytes` using the RFC 1924 Base85 alphabet (4-byte chunking, arbitrary length).
@@ -452,12 +473,17 @@ pub struct Base85 {
     /// Encodes `bytes` using the RFC 1924 Base85 alphabet and `alloc`.
     static fn encodeRfc1924Alloc(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! CodecError {
         if (bytes.len == 0) {
-            return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            }
         }
         const full_chunks = bytes.len / 4;
         const rem = bytes.len % 4;
         const out_len = full_chunks * 5 + (if (rem > 0) (rem + 1) else 0);
-        let out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        }
 
         let in_pos: usize = 0;
         let out_pos: usize = 0;
@@ -509,7 +535,9 @@ pub struct Base85 {
     /// Decodes RFC 1924 Base85 text into raw bytes using `alloc`.
     static fn decodeRfc1924Alloc(alloc: std.mem.Allocator, encoded: []const u8): ([]u8) ! CodecError {
         if (encoded.len == 0) {
-            return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            }
         }
         const rem = encoded.len % 5;
         if (rem == 1) {
@@ -517,8 +545,11 @@ pub struct Base85 {
         }
         const full_groups = encoded.len / 5;
         const out_len = full_groups * 4 + (if (rem > 0) (rem - 1) else 0);
-        let out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return CodecError.OutOfMemory;
+        }
+        errdefer unsafe { alloc.free(out); }
 
         let in_pos: usize = 0;
         let out_pos: usize = 0;

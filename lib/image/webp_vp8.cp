@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub err WebpError {
     InvalidDimensions,
@@ -152,7 +153,7 @@ const COEFF_UPDATE_PROBS: [4][8][3][11]u8 = [
 // RFC 6386 §7.3 Arithmetic Boolean Encoder
 struct Vp8BoolEncoder {
     alloc: std.mem.Allocator,
-    out: std.ArrayList(u8),
+    out: OwnedBytes,
     range: u32,
     bottom: u32,
     bit_count: i32,
@@ -160,7 +161,7 @@ struct Vp8BoolEncoder {
     static fn init(alloc: std.mem.Allocator): Vp8BoolEncoder {
         return Vp8BoolEncoder{
             alloc: alloc,
-            out: .empty,
+            out: OwnedBytes.init(alloc),
             range: 255,
             bottom: 0,
             bit_count: 24,
@@ -168,17 +169,18 @@ struct Vp8BoolEncoder {
     }
 
     fn deinit(*_) {
-        _.out.deinit(_.alloc);
+        _.out.deinit();
     }
 
     fn addOneToOutput(*_) {
-        let i: usize = _.out.items.len;
+        let buf = _.out.asMutSlice();
+        let i: usize = buf.len;
         while (i > 0) {
             i -= 1;
-            if (_.out.items[i] == 255) {
-                _.out.items[i] = 0;
+            if (buf[i] == 255) {
+                buf[i] = 0;
             } else {
-                _.out.items[i] += 1;
+                buf[i] += 1;
                 return;
             }
         }
@@ -200,7 +202,7 @@ struct Vp8BoolEncoder {
             _.bottom <<= 1;
             _.bit_count -= 1;
             if (_.bit_count == 0) {
-                _.out.append(_.alloc, ((_.bottom >> 24) & 0xFF) as u8) catch return WebpError.OutOfMemory;
+                _.out.appendByte(((_.bottom >> 24) & 0xFF) as u8) catch return WebpError.OutOfMemory;
                 _.bottom &= 0x00FFFFFF;
                 _.bit_count = 8;
             }
@@ -493,14 +495,14 @@ fn dcPredPlane(plane: []const u8, stride: usize, bx: usize, by: usize, size: usi
     return ((sum + (size as u32)) >> (shift + 1)) as u8;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! WebpError {
+fn appendU32LE(out: *OwnedBytes, v: u32): void ! WebpError {
     const bytes: [4]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 24) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, bytes[0..4]) catch return WebpError.OutOfMemory;
+    out.appendSlice(bytes[0..4]) catch return WebpError.OutOfMemory;
 }
 
 /// Encodes RGBA8 pixels into a standards-compliant RFC 6386 VP8 lossy WebP (`RIFF`/`WEBP`/`VP8 `) stream.
@@ -526,19 +528,19 @@ pub fn webpEncodeLossyVp8(
     const uv_h: usize = mb_h * 8;
 
     // Allocate padded Y, U, V source planes and reconstruction planes
-    let y_src = allocator.alloc(u8, y_stride * y_h) catch return WebpError.OutOfMemory;
-    defer allocator.free(y_src);
-    let u_src = allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory;
-    defer allocator.free(u_src);
-    let v_src = allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory;
-    defer allocator.free(v_src);
+    let y_src = unsafe { allocator.alloc(u8, y_stride * y_h) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(y_src); }
+    let u_src = unsafe { allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(u_src); }
+    let v_src = unsafe { allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(v_src); }
 
-    let y_rec = allocator.alloc(u8, y_stride * y_h) catch return WebpError.OutOfMemory;
-    defer allocator.free(y_rec);
-    let u_rec = allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory;
-    defer allocator.free(u_rec);
-    let v_rec = allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory;
-    defer allocator.free(v_rec);
+    let y_rec = unsafe { allocator.alloc(u8, y_stride * y_h) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(y_rec); }
+    let u_rec = unsafe { allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(u_rec); }
+    let v_rec = unsafe { allocator.alloc(u8, uv_stride * uv_h) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(v_rec); }
 
     // Convert RGBA8 -> BT.601 YUV420 (with edge clamping for macroblock padding)
     let py: usize = 0;
@@ -659,14 +661,14 @@ pub fn webpEncodeLossyVp8(
     defer p1.deinit();
 
     // Non-zero context tracking across macroblocks
-    let above_y2_nz = allocator.alloc(u8, mb_w) catch return WebpError.OutOfMemory;
-    defer allocator.free(above_y2_nz);
-    let above_y_nz = allocator.alloc(u8, mb_w * 4) catch return WebpError.OutOfMemory;
-    defer allocator.free(above_y_nz);
-    let above_u_nz = allocator.alloc(u8, mb_w * 2) catch return WebpError.OutOfMemory;
-    defer allocator.free(above_u_nz);
-    let above_v_nz = allocator.alloc(u8, mb_w * 2) catch return WebpError.OutOfMemory;
-    defer allocator.free(above_v_nz);
+    let above_y2_nz = unsafe { allocator.alloc(u8, mb_w) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(above_y2_nz); }
+    let above_y_nz = unsafe { allocator.alloc(u8, mb_w * 4) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(above_y_nz); }
+    let above_u_nz = unsafe { allocator.alloc(u8, mb_w * 2) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(above_u_nz); }
+    let above_v_nz = unsafe { allocator.alloc(u8, mb_w * 2) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(above_v_nz); }
     @memset(above_y2_nz, 0);
     @memset(above_y_nz, 0);
     @memset(above_u_nz, 0);
@@ -852,20 +854,20 @@ pub fn webpEncodeLossyVp8(
     p1.flush()?;
 
     // Assemble RIFF / WEBP / "VP8 " container
-    const p0_len: u32 = p0.out.items.len as u32;
-    const vp8_len: u32 = 10 + p0_len + (p1.out.items.len as u32);
+    const p0_len: u32 = p0.out.length() as u32;
+    const vp8_len: u32 = 10 + p0_len + (p1.out.length() as u32);
     const pad: u32 = vp8_len & 1;
     const riff_size: u32 = 4 + 8 + vp8_len + pad;
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    out.ensureTotalCapacity(allocator, (riff_size + 8) as usize) catch return WebpError.OutOfMemory;
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    out.reserve((riff_size + 8) as usize) catch return WebpError.OutOfMemory;
 
-    out.appendSlice(allocator, "RIFF") catch return WebpError.OutOfMemory;
-    appendU32LE(allocator, &out, riff_size)?;
-    out.appendSlice(allocator, "WEBP") catch return WebpError.OutOfMemory;
-    out.appendSlice(allocator, "VP8 ") catch return WebpError.OutOfMemory;
-    appendU32LE(allocator, &out, vp8_len)?;
+    out.appendSlice("RIFF") catch return WebpError.OutOfMemory;
+    appendU32LE(&out, riff_size)?;
+    out.appendSlice("WEBP") catch return WebpError.OutOfMemory;
+    out.appendSlice("VP8 ") catch return WebpError.OutOfMemory;
+    appendU32LE(&out, vp8_len)?;
 
     // 10-byte VP8 uncompressed frame header
     const frame_tag: u32 = (p0_len << 5) | (1 << 4); // keyframe=0, version=0, show_frame=1
@@ -881,12 +883,12 @@ pub fn webpEncodeLossyVp8(
         (height & 0xFF) as u8,
         ((height >> 8) & 0x3F) as u8,
     ];
-    out.appendSlice(allocator, hdr[0..10]) catch return WebpError.OutOfMemory;
-    out.appendSlice(allocator, p0.out.items) catch return WebpError.OutOfMemory;
-    out.appendSlice(allocator, p1.out.items) catch return WebpError.OutOfMemory;
+    out.appendSlice(hdr[0..10]) catch return WebpError.OutOfMemory;
+    out.appendSlice(p0.out.asSlice()) catch return WebpError.OutOfMemory;
+    out.appendSlice(p1.out.asSlice()) catch return WebpError.OutOfMemory;
     if (pad != 0) {
-        out.append(allocator, 0) catch return WebpError.OutOfMemory;
+        out.appendByte(0) catch return WebpError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(allocator) catch return WebpError.OutOfMemory;
+    return out.toOwnedSlice() catch return WebpError.OutOfMemory;
 }

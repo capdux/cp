@@ -2,6 +2,7 @@
 // Pure CP Data Model & Mustache Context Stack for cap:template
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub enum TemplateValueTag: u8 {
     Null = 0,
@@ -189,28 +190,29 @@ pub struct TemplateValue {
     }
 
     /// Appends the plain (unescaped) string representation of this value to `out`.
-    pub fn appendPlain(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): ! {
+    pub fn appendPlain(allocator: std.mem.Allocator, out: *OwnedBytes): ! {
+        * = allocator;
         switch (_.tag) {
             .Null => {},
             .Bool => {
                 if (_.bool_val) {
-                    out.appendSlice(allocator, "true")?;
+                    out.appendSlice("true") catch return error.OutOfMemory;
                 } else {
-                    out.appendSlice(allocator, "false")?;
+                    out.appendSlice("false") catch return error.OutOfMemory;
                 }
             },
             .Int => {
                 let buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{ _.int_val }) catch "";
-                out.appendSlice(allocator, s)?;
+                out.appendSlice(s) catch return error.OutOfMemory;
             },
             .Float => {
                 let buf: [128]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{ _.float_val }) catch "";
-                out.appendSlice(allocator, s)?;
+                out.appendSlice(s) catch return error.OutOfMemory;
             },
             .Str => {
-                out.appendSlice(allocator, _.str_val)?;
+                out.appendSlice(_.str_val) catch return error.OutOfMemory;
             },
             .List => {},
             .Map => {},

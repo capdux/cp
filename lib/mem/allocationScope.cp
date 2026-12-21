@@ -3,6 +3,7 @@
 // Production-grade AllocationScope with live leak tracking, peak bytes, dangling/double-free detection & reporting
 
 const std = @import("std");
+import { ManagedAutoMap } from "cap:col";
 
 pub err ScopeError {
     OutOfMemory,
@@ -41,7 +42,7 @@ struct FreedRecord {
 
 struct ScopeState {
     parent: std.mem.Allocator = std.heap.page_allocator;
-    live: std.AutoHashMapUnmanaged(usize, TrackedAllocation) = .empty;
+    live: ManagedAutoMap<usize, TrackedAllocation> = ManagedAutoMap<usize, TrackedAllocation>.init(std.heap.page_allocator);
     freed_ring: [1024]FreedRecord = undefined;
     freed_count: usize = 0;
     freed_cursor: usize = 0;
@@ -61,7 +62,7 @@ struct ScopeState {
             const st_ptr = parent.create(ScopeState) catch return error.OutOfMemory;
             st_ptr.* = ScopeState{
                 .parent = parent,
-                .live = .empty,
+                .live = .{ .alloc = parent },
                 .freed_ring = undefined,
                 .freed_count = 0,
                 .freed_cursor = 0,
@@ -81,7 +82,7 @@ struct ScopeState {
 
     fn destroy(*_) {
         const p = _.parent;
-        _.live.deinit(p);
+        _.live.deinit();
         zig {
             p.destroy(self);
         }
@@ -90,7 +91,7 @@ struct ScopeState {
     fn recordAlloc(*_, addr: usize, len: usize, tag: []const u8): ! {
         const seq = _.next_seq;
         _.next_seq += 1;
-        _.live.put(_.parent, addr, TrackedAllocation{
+        _.live.put(addr, TrackedAllocation{
             addr: addr,
             len: len,
             seq: seq,
@@ -130,12 +131,7 @@ struct ScopeState {
     }
 
     fn recordFree(*_, addr: usize): ! {
-        let removed_opt: TrackedAllocation? = null;
-        zig {
-            if (self.live.fetchRemove(addr)) |kv| {
-                removed_opt = kv.value;
-            }
-        }
+        const removed_opt = _.live.fetchRemove(addr);
         if (entry := removed_opt) {
             if (_.live_allocations > 0) {
                 _.live_allocations -= 1;
@@ -325,10 +321,12 @@ pub struct AllocationScope {
             let empty_slice: []u8 = [];
             return empty_slice;
         }
-        const buf = st.parent.alloc(u8, len) catch return ScopeError.OutOfMemory;
+        const buf = unsafe { st.parent.alloc(u8, len) } catch return ScopeError.OutOfMemory;
         const addr = unsafe { @intFromPtr(buf.ptr) };
         st.recordAlloc(addr, len, tag) catch {
-            st.parent.free(buf);
+            unsafe {
+                st.parent.free(buf);
+            }
             return ScopeError.OutOfMemory;
         };
         return buf;
@@ -341,7 +339,9 @@ pub struct AllocationScope {
         }
         const addr = unsafe { @intFromPtr(slice.ptr) };
         st.recordFree(addr)?;
-        st.parent.free(slice);
+        unsafe {
+            st.parent.free(slice);
+        }
     }
 
     pub fn trackExternalAlloc(*_, slice: []const u8, tag: []const u8 = "external"): ! {
@@ -414,11 +414,12 @@ pub struct AllocationScope {
             if (s.live_allocations > 0 && pos < out_buf.len) {
                 const lhdr = std.fmt.bufPrint(out_buf[pos..], "  leaks:\n", .{}) catch return out_buf[0..pos];
                 pos += lhdr.len;
-                let it = st.live.iterator();
+                let slot: usize = 0;
                 let shown: usize = 0;
-                while (entry := it.next()) {
+                while (slot < st.live.slotCount()) : (slot += 1) {
+                    if (!st.live.isOccupied(slot)) continue;
                     if (shown >= 8) break;
-                    const item = entry.value_ptr.*;
+                    const item = st.live.valueAt(slot);
                     const line = std.fmt.bufPrint(
                         out_buf[pos..],
                         "    - #{d} addr=0x{x} len={d} tag={s}\n",
@@ -435,6 +436,6 @@ pub struct AllocationScope {
     pub fn formatReportAlloc(alloc: std.mem.Allocator): ([]u8)! {
         let tmp: [4096]u8 = undefined;
         const rep = _.formatReport(&tmp);
-        return alloc.dupe(u8, rep);
+        return unsafe { alloc.dupe(u8, rep) };
     }
 }

@@ -9,6 +9,7 @@
 //   - 4-lane `@Vector(4, f32)` + `@mulAdd` FMA SIMD batch AABB kernels (`minDistSqBatchSimd`, `overlapBatchSimd`)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const NULL_NODE: usize = std.math.maxInt(usize);
 const DEFAULT_MAX_ENTRIES: usize = 16;
@@ -250,8 +251,8 @@ struct RTreeNode<V> {
     is_leaf: bool = true;
     parent: usize = NULL_NODE;
     mbr: Rect = Rect{ min_x: 0.0, min_y: 0.0, max_x: 0.0, max_y: 0.0 };
-    entries: std.ArrayListUnmanaged(RTreeEntry(V)) = .empty;
-    children: std.ArrayListUnmanaged(usize) = .empty;
+    entries: ManagedVec<RTreeEntry(V)>;
+    children: ManagedVec<usize>;
 }
 
 struct BfsItem {
@@ -261,8 +262,8 @@ struct BfsItem {
     entry_idx: usize;
 }
 
-fn pushMinHeap(alloc: std.mem.Allocator, heap: *std.ArrayListUnmanaged(BfsItem), item: BfsItem): void ! RTreeError {
-    heap.append(alloc, item) catch return RTreeError.OutOfMemory;
+fn pushMinHeap(heap: *ManagedVec<BfsItem>, item: BfsItem): void ! RTreeError {
+    heap.push(item) catch return RTreeError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -277,23 +278,21 @@ fn pushMinHeap(alloc: std.mem.Allocator, heap: *std.ArrayListUnmanaged(BfsItem),
     }
 }
 
-fn popMinHeap(heap: *std.ArrayListUnmanaged(BfsItem)): BfsItem {
+fn popMinHeap(heap: *ManagedVec<BfsItem>): BfsItem {
     const top = heap.items[0];
-    const last = heap.items.len - 1;
-    if (last > 0) {
-        heap.items[0] = heap.items[last];
-    }
-    heap.items.len = last;
-    if (last > 0) {
+    const last_item = heap.pop().?;
+    const n = heap.items.len;
+    if (n > 0) {
+        heap.items[0] = last_item;
         let idx: usize = 0;
         while (true) {
             const left = idx * 2 + 1;
             const right = idx * 2 + 2;
             let smallest = idx;
-            if (left < last && heap.items[left].dist_sq < heap.items[smallest].dist_sq) {
+            if (left < n && heap.items[left].dist_sq < heap.items[smallest].dist_sq) {
                 smallest = left;
             }
-            if (right < last && heap.items[right].dist_sq < heap.items[smallest].dist_sq) {
+            if (right < n && heap.items[right].dist_sq < heap.items[smallest].dist_sq) {
                 smallest = right;
             }
             if (smallest == idx) break;
@@ -313,8 +312,8 @@ pub struct RTree<V> {
     allocator: std.mem.Allocator;
     max_entries: usize;
     min_entries: usize;
-    nodes: std.ArrayListUnmanaged(RTreeNode(V)) = .empty;
-    free_slots: std.ArrayListUnmanaged(usize) = .empty;
+    nodes: ManagedVec<RTreeNode(V)>;
+    free_slots: ManagedVec<usize>;
     root: usize = NULL_NODE;
     count: usize = 0;
 
@@ -332,8 +331,8 @@ pub struct RTree<V> {
             allocator: allocator,
             max_entries: max_entries,
             min_entries: max_entries / 2,
-            nodes: .empty,
-            free_slots: .empty,
+            nodes: ManagedVec<RTreeNode(V)>.init(allocator),
+            free_slots: ManagedVec<usize>.init(allocator),
             root: NULL_NODE,
             count: 0,
         };
@@ -343,11 +342,11 @@ pub struct RTree<V> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].entries.deinit(_.allocator);
-            _.nodes.items[i].children.deinit(_.allocator);
+            _.nodes.items[i].entries.deinit();
+            _.nodes.items[i].children.deinit();
         }
-        _.nodes.deinit(_.allocator);
-        _.free_slots.deinit(_.allocator);
+        _.nodes.deinit();
+        _.free_slots.deinit();
         _.root = NULL_NODE;
         _.count = 0;
     }
@@ -356,8 +355,8 @@ pub struct RTree<V> {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].entries.clearRetainingCapacity();
-            _.nodes.items[i].children.clearRetainingCapacity();
+            _.nodes.items[i].entries.deinit();
+            _.nodes.items[i].children.deinit();
         }
         _.nodes.clearRetainingCapacity();
         _.free_slots.clearRetainingCapacity();
@@ -385,8 +384,7 @@ pub struct RTree<V> {
 
     fn allocNode(*_, is_leaf: bool): usize ! RTreeError {
         if (_.free_slots.items.len > 0) {
-            const idx = _.free_slots.items[_.free_slots.items.len - 1];
-            _.free_slots.items.len -= 1;
+            const idx = _.free_slots.pop().?;
             _.nodes.items[idx].is_leaf = is_leaf;
             _.nodes.items[idx].parent = NULL_NODE;
             _.nodes.items[idx].mbr = Rect{ min_x: 0.0, min_y: 0.0, max_x: 0.0, max_y: 0.0 };
@@ -399,10 +397,10 @@ pub struct RTree<V> {
             is_leaf: is_leaf,
             parent: NULL_NODE,
             mbr: Rect{ min_x: 0.0, min_y: 0.0, max_x: 0.0, max_y: 0.0 },
-            entries: .empty,
-            children: .empty,
+            entries: ManagedVec<RTreeEntry(V)>.init(_.allocator),
+            children: ManagedVec<usize>.init(_.allocator),
         };
-        _.nodes.append(_.allocator, new_node) catch return RTreeError.OutOfMemory;
+        _.nodes.push(new_node) catch return RTreeError.OutOfMemory;
         return idx;
     }
 
@@ -410,7 +408,7 @@ pub struct RTree<V> {
         _.nodes.items[idx].parent = NULL_NODE;
         _.nodes.items[idx].entries.clearRetainingCapacity();
         _.nodes.items[idx].children.clearRetainingCapacity();
-        _.free_slots.append(_.allocator, idx) catch {};
+        _.free_slots.push(idx) catch {};
     }
 
     fn recomputeMbr(*_, idx: usize) {
@@ -491,10 +489,10 @@ pub struct RTree<V> {
         const is_leaf = _.nodes.items[node_idx].is_leaf;
         const n: usize = if (is_leaf) _.nodes.items[node_idx].entries.items.len else _.nodes.items[node_idx].children.items.len;
 
-        let rects = _.allocator.alloc(Rect, n) catch return RTreeError.OutOfMemory;
-        defer _.allocator.free(rects);
-        let assigned = _.allocator.alloc(bool, n) catch return RTreeError.OutOfMemory;
-        defer _.allocator.free(assigned);
+        let rects = unsafe { _.allocator.alloc(Rect, n) } catch return RTreeError.OutOfMemory;
+        defer unsafe { _.allocator.free(rects); }
+        let assigned = unsafe { _.allocator.alloc(bool, n) } catch return RTreeError.OutOfMemory;
+        defer unsafe { _.allocator.free(assigned); }
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
@@ -511,13 +509,13 @@ pub struct RTree<V> {
         let seed_b: usize = 1;
         RTree<V>.quadraticPickSeeds(rects, &seed_a, &seed_b);
 
-        let group_a: std.ArrayListUnmanaged(usize) = .empty;
-        defer group_a.deinit(_.allocator);
-        let group_b: std.ArrayListUnmanaged(usize) = .empty;
-        defer group_b.deinit(_.allocator);
+        let group_a = ManagedVec<usize>.init(_.allocator);
+        defer group_a.deinit();
+        let group_b = ManagedVec<usize>.init(_.allocator);
+        defer group_b.deinit();
 
-        group_a.append(_.allocator, seed_a) catch return RTreeError.OutOfMemory;
-        group_b.append(_.allocator, seed_b) catch return RTreeError.OutOfMemory;
+        group_a.push(seed_a) catch return RTreeError.OutOfMemory;
+        group_b.push(seed_b) catch return RTreeError.OutOfMemory;
         assigned[seed_a] = true;
         assigned[seed_b] = true;
 
@@ -530,7 +528,7 @@ pub struct RTree<V> {
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
                     if (!assigned[k]) {
-                        group_a.append(_.allocator, k) catch return RTreeError.OutOfMemory;
+                        group_a.push(k) catch return RTreeError.OutOfMemory;
                         mbr_a = mbr_a.enlarge(rects[k]);
                         assigned[k] = true;
                         remaining -= 1;
@@ -542,7 +540,7 @@ pub struct RTree<V> {
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
                     if (!assigned[k]) {
-                        group_b.append(_.allocator, k) catch return RTreeError.OutOfMemory;
+                        group_b.push(k) catch return RTreeError.OutOfMemory;
                         mbr_b = mbr_b.enlarge(rects[k]);
                         assigned[k] = true;
                         remaining -= 1;
@@ -590,10 +588,10 @@ pub struct RTree<V> {
             }
 
             if (pick_a) {
-                group_a.append(_.allocator, best_idx) catch return RTreeError.OutOfMemory;
+                group_a.push(best_idx) catch return RTreeError.OutOfMemory;
                 mbr_a = mbr_a.enlarge(rects[best_idx]);
             } else {
-                group_b.append(_.allocator, best_idx) catch return RTreeError.OutOfMemory;
+                group_b.push(best_idx) catch return RTreeError.OutOfMemory;
                 mbr_b = mbr_b.enlarge(rects[best_idx]);
             }
             assigned[best_idx] = true;
@@ -604,31 +602,31 @@ pub struct RTree<V> {
         _.nodes.items[new_idx].parent = _.nodes.items[node_idx].parent;
 
         if (is_leaf) {
-            let old_entries = _.allocator.alloc(RTreeEntry(V), n) catch return RTreeError.OutOfMemory;
-            defer _.allocator.free(old_entries);
+            let old_entries = unsafe { _.allocator.alloc(RTreeEntry(V), n) } catch return RTreeError.OutOfMemory;
+            defer unsafe { _.allocator.free(old_entries); }
             @memcpy(old_entries, _.nodes.items[node_idx].entries.items);
 
             _.nodes.items[node_idx].entries.clearRetainingCapacity();
             for (idx_a of group_a.items) {
-                _.nodes.items[node_idx].entries.append(_.allocator, old_entries[idx_a]) catch return RTreeError.OutOfMemory;
+                _.nodes.items[node_idx].entries.push(old_entries[idx_a]) catch return RTreeError.OutOfMemory;
             }
             for (idx_b of group_b.items) {
-                _.nodes.items[new_idx].entries.append(_.allocator, old_entries[idx_b]) catch return RTreeError.OutOfMemory;
+                _.nodes.items[new_idx].entries.push(old_entries[idx_b]) catch return RTreeError.OutOfMemory;
             }
         } else {
-            let old_children = _.allocator.alloc(usize, n) catch return RTreeError.OutOfMemory;
-            defer _.allocator.free(old_children);
+            let old_children = unsafe { _.allocator.alloc(usize, n) } catch return RTreeError.OutOfMemory;
+            defer unsafe { _.allocator.free(old_children); }
             @memcpy(old_children, _.nodes.items[node_idx].children.items);
 
             _.nodes.items[node_idx].children.clearRetainingCapacity();
             for (idx_a of group_a.items) {
                 const c = old_children[idx_a];
-                _.nodes.items[node_idx].children.append(_.allocator, c) catch return RTreeError.OutOfMemory;
+                _.nodes.items[node_idx].children.push(c) catch return RTreeError.OutOfMemory;
                 _.nodes.items[c].parent = node_idx;
             }
             for (idx_b of group_b.items) {
                 const c = old_children[idx_b];
-                _.nodes.items[new_idx].children.append(_.allocator, c) catch return RTreeError.OutOfMemory;
+                _.nodes.items[new_idx].children.push(c) catch return RTreeError.OutOfMemory;
                 _.nodes.items[c].parent = new_idx;
             }
         }
@@ -652,7 +650,7 @@ pub struct RTree<V> {
                 box_rect: box_rect,
                 value: value,
             };
-            _.nodes.items[root_idx].entries.append(_.allocator, entry_val) catch return RTreeError.OutOfMemory;
+            _.nodes.items[root_idx].entries.push(entry_val) catch return RTreeError.OutOfMemory;
             _.nodes.items[root_idx].mbr = box_rect;
             _.root = root_idx;
             _.count = 1;
@@ -665,7 +663,7 @@ pub struct RTree<V> {
             box_rect: box_rect,
             value: value,
         };
-        _.nodes.items[leaf_idx].entries.append(_.allocator, leaf_entry) catch return RTreeError.OutOfMemory;
+        _.nodes.items[leaf_idx].entries.push(leaf_entry) catch return RTreeError.OutOfMemory;
         _.count += 1;
 
         let curr = leaf_idx;
@@ -682,8 +680,8 @@ pub struct RTree<V> {
             if (p == NULL_NODE) {
                 if (split_sibling != NULL_NODE) {
                     const new_root = _.allocNode(false)?;
-                    _.nodes.items[new_root].children.append(_.allocator, curr) catch return RTreeError.OutOfMemory;
-                    _.nodes.items[new_root].children.append(_.allocator, split_sibling) catch return RTreeError.OutOfMemory;
+                    _.nodes.items[new_root].children.push(curr) catch return RTreeError.OutOfMemory;
+                    _.nodes.items[new_root].children.push(split_sibling) catch return RTreeError.OutOfMemory;
                     _.nodes.items[curr].parent = new_root;
                     _.nodes.items[split_sibling].parent = new_root;
                     _.nodes.items[new_root].mbr = _.nodes.items[curr].mbr.enlarge(_.nodes.items[split_sibling].mbr);
@@ -693,7 +691,7 @@ pub struct RTree<V> {
             }
 
             if (split_sibling != NULL_NODE) {
-                _.nodes.items[p].children.append(_.allocator, split_sibling) catch return RTreeError.OutOfMemory;
+                _.nodes.items[p].children.push(split_sibling) catch return RTreeError.OutOfMemory;
                 _.nodes.items[split_sibling].parent = p;
                 if (_.nodes.items[p].children.items.len > _.max_entries) {
                     curr = p;
@@ -715,16 +713,15 @@ pub struct RTree<V> {
             return false;
         }
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(_.allocator);
-        stack.append(_.allocator, _.root) catch return false;
+        let stack = ManagedVec<usize>.init(_.allocator);
+        defer stack.deinit();
+        stack.push(_.root) catch return false;
 
         let found_leaf: usize = NULL_NODE;
         let found_idx: usize = 0;
 
         while (stack.items.len > 0) {
-            const node_idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const node_idx = stack.pop().?;
 
             if (_.nodes.items[node_idx].is_leaf) {
                 const items = _.nodes.items[node_idx].entries.items;
@@ -740,7 +737,7 @@ pub struct RTree<V> {
             } else {
                 const kids = _.nodes.items[node_idx].children.items;
                 for (c of kids) {
-                    stack.append(_.allocator, c) catch return false;
+                    stack.push(c) catch return false;
                 }
             }
         }
@@ -815,41 +812,40 @@ pub struct RTree<V> {
             return RTreeError.InvalidBox;
         }
 
-        let results: std.ArrayListUnmanaged(RTreeEntry(V)) = .empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec<RTreeEntry(V)>.init(allocator);
+        defer results.deinit();
 
         if (_.root == NULL_NODE || _.count == 0) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
         if (!_.nodes.items[_.root].mbr.overlaps(query_rect)) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(allocator);
-        stack.append(allocator, _.root) catch return RTreeError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(allocator);
+        defer stack.deinit();
+        stack.push(_.root) catch return RTreeError.OutOfMemory;
 
         while (stack.items.len > 0) {
-            const node_idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const node_idx = stack.pop().?;
 
             if (_.nodes.items[node_idx].is_leaf) {
                 for (e of _.nodes.items[node_idx].entries.items) {
                     if (e.box_rect.overlaps(query_rect)) {
-                        results.append(allocator, e) catch return RTreeError.OutOfMemory;
+                        results.push(e) catch return RTreeError.OutOfMemory;
                     }
                 }
             } else {
                 for (c of _.nodes.items[node_idx].children.items) {
                     if (_.nodes.items[c].mbr.overlaps(query_rect)) {
-                        stack.append(allocator, c) catch return RTreeError.OutOfMemory;
+                        stack.push(c) catch return RTreeError.OutOfMemory;
                     }
                 }
             }
         }
 
-        return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+        return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
     }
 
     /// Returns all entries whose rectangles contain `(x, y)`.
@@ -859,41 +855,40 @@ pub struct RTree<V> {
             return RTreeError.InvalidBox;
         }
 
-        let results: std.ArrayListUnmanaged(RTreeEntry(V)) = .empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec<RTreeEntry(V)>.init(allocator);
+        defer results.deinit();
 
         if (_.root == NULL_NODE || _.count == 0) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
         if (!_.nodes.items[_.root].mbr.containsPoint(x, y)) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(allocator);
-        stack.append(allocator, _.root) catch return RTreeError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(allocator);
+        defer stack.deinit();
+        stack.push(_.root) catch return RTreeError.OutOfMemory;
 
         while (stack.items.len > 0) {
-            const node_idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const node_idx = stack.pop().?;
 
             if (_.nodes.items[node_idx].is_leaf) {
                 for (e of _.nodes.items[node_idx].entries.items) {
                     if (e.box_rect.containsPoint(x, y)) {
-                        results.append(allocator, e) catch return RTreeError.OutOfMemory;
+                        results.push(e) catch return RTreeError.OutOfMemory;
                     }
                 }
             } else {
                 for (c of _.nodes.items[node_idx].children.items) {
                     if (_.nodes.items[c].mbr.containsPoint(x, y)) {
-                        stack.append(allocator, c) catch return RTreeError.OutOfMemory;
+                        stack.push(c) catch return RTreeError.OutOfMemory;
                     }
                 }
             }
         }
 
-        return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+        return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
     }
 
     /// Best-First Branch-and-Bound search for the `k` nearest rectangles to `(x, y)`,
@@ -904,17 +899,17 @@ pub struct RTree<V> {
             return RTreeError.InvalidBox;
         }
 
-        let results: std.ArrayListUnmanaged(NearestRect(V)) = .empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec<NearestRect(V)>.init(allocator);
+        defer results.deinit();
 
         if (k == 0 || _.root == NULL_NODE || _.count == 0) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(NearestRect(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
-        let heap: std.ArrayListUnmanaged(BfsItem) = .empty;
-        defer heap.deinit(allocator);
+        let heap = ManagedVec<BfsItem>.init(allocator);
+        defer heap.deinit();
 
-        pushMinHeap(allocator, &heap, BfsItem{
+        pushMinHeap(&heap, BfsItem{
             is_entry: false,
             dist_sq: _.nodes.items[_.root].mbr.distanceSqToPoint(x, y),
             node_idx: _.root,
@@ -929,14 +924,14 @@ pub struct RTree<V> {
                     entry: e,
                     dist_sq: item.dist_sq,
                 };
-                results.append(allocator, nr) catch return RTreeError.OutOfMemory;
+                results.push(nr) catch return RTreeError.OutOfMemory;
             } else {
                 const node_idx = item.node_idx;
                 if (_.nodes.items[node_idx].is_leaf) {
                     const items = _.nodes.items[node_idx].entries.items;
                     let ei: usize = 0;
                     while (ei < items.len) : (ei += 1) {
-                        pushMinHeap(allocator, &heap, BfsItem{
+                        pushMinHeap(&heap, BfsItem{
                             is_entry: true,
                             dist_sq: items[ei].box_rect.distanceSqToPoint(x, y),
                             node_idx: node_idx,
@@ -945,7 +940,7 @@ pub struct RTree<V> {
                     }
                 } else {
                     for (c of _.nodes.items[node_idx].children.items) {
-                        pushMinHeap(allocator, &heap, BfsItem{
+                        pushMinHeap(&heap, BfsItem{
                             is_entry: false,
                             dist_sq: _.nodes.items[c].mbr.distanceSqToPoint(x, y),
                             node_idx: c,
@@ -956,7 +951,7 @@ pub struct RTree<V> {
             }
         }
 
-        return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+        return unsafe { allocator.dupe(NearestRect(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
     }
 
     // ========================================================================
@@ -1099,8 +1094,8 @@ pub struct RTree<V> {
             if (!entries[vi].box_rect.isValid()) return RTreeError.InvalidBox;
         }
 
-        let work = allocator.alloc(RTreeEntry(V), entries.len) catch return RTreeError.OutOfMemory;
-        defer allocator.free(work);
+        let work = unsafe { allocator.alloc(RTreeEntry(V), entries.len) } catch return RTreeError.OutOfMemory;
+        defer unsafe { allocator.free(work); }
         @memcpy(work, entries);
 
         // Step 1: STR 2D tiling at leaf level (sort X -> vertical slices -> sort Y -> pack leaves)
@@ -1111,8 +1106,8 @@ pub struct RTree<V> {
 
         RTree<V>.sortEntriesHeapsort(work, false);
 
-        let cur_level: std.ArrayListUnmanaged(usize) = .empty;
-        defer cur_level.deinit(allocator);
+        let cur_level = ManagedVec<usize>.init(allocator);
+        defer cur_level.deinit();
 
         let s_start: usize = 0;
         while (s_start < n) {
@@ -1125,18 +1120,18 @@ pub struct RTree<V> {
                 const leaf_idx = tree.allocNode(true)?;
                 let ci: usize = pos;
                 while (ci < chunk_end) : (ci += 1) {
-                    tree.nodes.items[leaf_idx].entries.append(allocator, work[ci]) catch return RTreeError.OutOfMemory;
+                    tree.nodes.items[leaf_idx].entries.push(work[ci]) catch return RTreeError.OutOfMemory;
                 }
                 tree.recomputeMbr(leaf_idx);
-                cur_level.append(allocator, leaf_idx) catch return RTreeError.OutOfMemory;
+                cur_level.push(leaf_idx) catch return RTreeError.OutOfMemory;
                 pos = chunk_end;
             }
             s_start = s_end;
         }
 
         // Step 2: Bottom-up STR packing of parent levels until a single root remains
-        let next_level: std.ArrayListUnmanaged(usize) = .empty;
-        defer next_level.deinit(allocator);
+        let next_level = ManagedVec<usize>.init(allocator);
+        defer next_level.deinit();
 
         while (cur_level.items.len > 1) {
             const m: usize = cur_level.items.len;
@@ -1159,11 +1154,11 @@ pub struct RTree<V> {
                     let ci: usize = pos;
                     while (ci < c_end) : (ci += 1) {
                         const child_id = cur_level.items[ci];
-                        tree.nodes.items[p_idx].children.append(allocator, child_id) catch return RTreeError.OutOfMemory;
+                        tree.nodes.items[p_idx].children.push(child_id) catch return RTreeError.OutOfMemory;
                         tree.nodes.items[child_id].parent = p_idx;
                     }
                     tree.recomputeMbr(p_idx);
-                    next_level.append(allocator, p_idx) catch return RTreeError.OutOfMemory;
+                    next_level.push(p_idx) catch return RTreeError.OutOfMemory;
                     pos = c_end;
                 }
                 ps = pe;
@@ -1171,7 +1166,7 @@ pub struct RTree<V> {
 
             cur_level.clearRetainingCapacity();
             for (nid of next_level.items) {
-                cur_level.append(allocator, nid) catch return RTreeError.OutOfMemory;
+                cur_level.push(nid) catch return RTreeError.OutOfMemory;
             }
         }
 
@@ -1181,20 +1176,19 @@ pub struct RTree<V> {
         return tree;
     }
 
-    fn collectSubtreeEntries(*_, start_node: usize, out_entries: *std.ArrayListUnmanaged(RTreeEntry(V))) {
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(_.allocator);
-        stack.append(_.allocator, start_node) catch return;
+    fn collectSubtreeEntries(*_, start_node: usize, out_entries: *ManagedVec<RTreeEntry(V)>) {
+        let stack = ManagedVec<usize>.init(_.allocator);
+        defer stack.deinit();
+        stack.push(start_node) catch return;
         while (stack.items.len > 0) {
-            const nid = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const nid = stack.pop().?;
             if (_.nodes.items[nid].is_leaf) {
                 for (e of _.nodes.items[nid].entries.items) {
-                    out_entries.append(_.allocator, e) catch {};
+                    out_entries.push(e) catch {};
                 }
             } else {
                 for (c of _.nodes.items[nid].children.items) {
-                    stack.append(_.allocator, c) catch {};
+                    stack.push(c) catch {};
                 }
             }
             _.releaseSlot(nid);
@@ -1206,16 +1200,15 @@ pub struct RTree<V> {
     pub fn remove(*_, id: u64): RTreeEntry<V>? {
         if (_.root == NULL_NODE || _.count == 0) return null;
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(_.allocator);
-        stack.append(_.allocator, _.root) catch return null;
+        let stack = ManagedVec<usize>.init(_.allocator);
+        defer stack.deinit();
+        stack.push(_.root) catch return null;
 
         let found_leaf: usize = NULL_NODE;
         let found_idx: usize = 0;
 
         while (stack.items.len > 0) {
-            const node_idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const node_idx = stack.pop().?;
             if (_.nodes.items[node_idx].is_leaf) {
                 const items = _.nodes.items[node_idx].entries.items;
                 let i: usize = 0;
@@ -1229,14 +1222,14 @@ pub struct RTree<V> {
                 if (found_leaf != NULL_NODE) break;
             } else {
                 for (c of _.nodes.items[node_idx].children.items) {
-                    stack.append(_.allocator, c) catch return null;
+                    stack.push(c) catch return null;
                 }
             }
         }
 
         if (found_leaf == NULL_NODE) return null;
 
-        const removed: RTreeEntry<V> = _.nodes.items[found_leaf].entries.swapRemove(found_idx);
+        const removed: RTreeEntry<V> = _.nodes.items[found_leaf].entries.swapRemove(found_idx).?;
         _.count -= 1;
 
         if (found_leaf == _.root) {
@@ -1250,8 +1243,8 @@ pub struct RTree<V> {
         }
 
         // CondenseTree: walk upward collecting underflowing non-root subtrees for reinsertion
-        let orphans: std.ArrayListUnmanaged(RTreeEntry(V)) = .empty;
-        defer orphans.deinit(_.allocator);
+        let orphans = ManagedVec<RTreeEntry(V)>.init(_.allocator);
+        defer orphans.deinit();
 
         let curr: usize = found_leaf;
         while (curr != _.root && curr != NULL_NODE) {
@@ -1319,38 +1312,37 @@ pub struct RTree<V> {
     pub fn locateInEnvelopeContained(allocator: std.mem.Allocator, query_rect: Rect): []RTreeEntry<V> ! RTreeError {
         if (!query_rect.isValid()) return RTreeError.InvalidBox;
 
-        let results: std.ArrayListUnmanaged(RTreeEntry(V)) = .empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec<RTreeEntry(V)>.init(allocator);
+        defer results.deinit();
 
         if (_.root == NULL_NODE || _.count == 0) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
         if (!_.nodes.items[_.root].mbr.overlaps(query_rect)) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(allocator);
-        stack.append(allocator, _.root) catch return RTreeError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(allocator);
+        defer stack.deinit();
+        stack.push(_.root) catch return RTreeError.OutOfMemory;
 
         while (stack.items.len > 0) {
-            const node_idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const node_idx = stack.pop().?;
             if (_.nodes.items[node_idx].is_leaf) {
                 for (e of _.nodes.items[node_idx].entries.items) {
                     if (query_rect.containsRect(e.box_rect)) {
-                        results.append(allocator, e) catch return RTreeError.OutOfMemory;
+                        results.push(e) catch return RTreeError.OutOfMemory;
                     }
                 }
             } else {
                 for (c of _.nodes.items[node_idx].children.items) {
                     if (_.nodes.items[c].mbr.overlaps(query_rect)) {
-                        stack.append(allocator, c) catch return RTreeError.OutOfMemory;
+                        stack.push(c) catch return RTreeError.OutOfMemory;
                     }
                 }
             }
         }
-        return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+        return unsafe { allocator.dupe(RTreeEntry(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
     }
 
     /// Returns all entries whose squared Euclidean distance to `(x, y)` is `<= max_dist_sq`.
@@ -1364,23 +1356,22 @@ pub struct RTree<V> {
         if (!std.math.isFinite(x) || !std.math.isFinite(y)) return RTreeError.InvalidBox;
         if (!std.math.isFinite(max_dist_sq) || max_dist_sq < 0.0) return RTreeError.InvalidDistance;
 
-        let results: std.ArrayListUnmanaged(NearestRect(V)) = .empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec<NearestRect(V)>.init(allocator);
+        defer results.deinit();
 
         if (_.root == NULL_NODE || _.count == 0) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(NearestRect(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
         if (_.nodes.items[_.root].mbr.distanceSqToPoint(x, y) > max_dist_sq) {
-            return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+            return unsafe { allocator.dupe(NearestRect(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
         }
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(allocator);
-        stack.append(allocator, _.root) catch return RTreeError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(allocator);
+        defer stack.deinit();
+        stack.push(_.root) catch return RTreeError.OutOfMemory;
 
         while (stack.items.len > 0) {
-            const node_idx = stack.items[stack.items.len - 1];
-            stack.items.len -= 1;
+            const node_idx = stack.pop().?;
             if (_.nodes.items[node_idx].is_leaf) {
                 for (e of _.nodes.items[node_idx].entries.items) {
                     const d2: f64 = e.box_rect.distanceSqToPoint(x, y);
@@ -1389,18 +1380,18 @@ pub struct RTree<V> {
                             entry: e,
                             dist_sq: d2,
                         };
-                        results.append(allocator, nr) catch return RTreeError.OutOfMemory;
+                        results.push(nr) catch return RTreeError.OutOfMemory;
                     }
                 }
             } else {
                 for (c of _.nodes.items[node_idx].children.items) {
                     if (_.nodes.items[c].mbr.distanceSqToPoint(x, y) <= max_dist_sq) {
-                        stack.append(allocator, c) catch return RTreeError.OutOfMemory;
+                        stack.push(c) catch return RTreeError.OutOfMemory;
                     }
                 }
             }
         }
-        return results.toOwnedSlice(allocator) catch return RTreeError.OutOfMemory;
+        return unsafe { allocator.dupe(NearestRect(V), results.asSlice()) } catch return RTreeError.OutOfMemory;
     }
 
     /// Best-First Branch-and-Bound K-nearest-neighbor search (`georust/rstar` naming parity).
@@ -1411,7 +1402,7 @@ pub struct RTree<V> {
     /// Returns the single nearest entry to `(x, y)` (or `null` if the tree is empty).
     pub fn nearestNeighbor(x: f64, y: f64): NearestRect<V>? ! RTreeError {
         const res = _.kNearestPoint(_.allocator, x, y, 1)?;
-        defer _.allocator.free(res);
+        defer unsafe { _.allocator.free(res); }
         if (res.len == 0) return null;
         return res[0];
     }
@@ -1425,23 +1416,21 @@ pub struct RTree<V> {
         if (_.count == 0) return false;
         if (_.nodes.items[_.root].parent != NULL_NODE) return false;
 
-        let stack_node: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack_node.deinit(_.allocator);
-        let stack_depth: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack_depth.deinit(_.allocator);
+        let stack_node = ManagedVec<usize>.init(_.allocator);
+        defer stack_node.deinit();
+        let stack_depth = ManagedVec<usize>.init(_.allocator);
+        defer stack_depth.deinit();
 
-        stack_node.append(_.allocator, _.root) catch return false;
-        stack_depth.append(_.allocator, 0) catch return false;
+        stack_node.push(_.root) catch return false;
+        stack_depth.push(0) catch return false;
 
         let total_entries: usize = 0;
         let has_leaf_depth: bool = false;
         let expected_leaf_depth: usize = 0;
 
         while (stack_node.items.len > 0) {
-            const nid = stack_node.items[stack_node.items.len - 1];
-            const dep = stack_depth.items[stack_depth.items.len - 1];
-            stack_node.items.len -= 1;
-            stack_depth.items.len -= 1;
+            const nid = stack_node.pop().?;
+            const dep = stack_depth.pop().?;
 
             const nd = _.nodes.items[nid];
             if (!nd.mbr.isValid()) return false;
@@ -1464,8 +1453,8 @@ pub struct RTree<V> {
                 for (c of nd.children.items) {
                     if (_.nodes.items[c].parent != nid) return false;
                     if (!nd.mbr.containsRect(_.nodes.items[c].mbr)) return false;
-                    stack_node.append(_.allocator, c) catch return false;
-                    stack_depth.append(_.allocator, dep + 1) catch return false;
+                    stack_node.push(c) catch return false;
+                    stack_depth.push(dep + 1) catch return false;
                 }
             }
         }

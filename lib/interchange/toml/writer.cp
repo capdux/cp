@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_writer` (`TomlWrite`, `ToTomlKey`, `WriteTomlKey`, `ToTomlValue`, `WriteTomlValue`, string/integer/float encoders).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Datetime } from "./datetime.cp";
 
 /// Compile-time feature gate for `toml_writer` formatting primitives.
@@ -85,25 +86,25 @@ pub trait WriteTomlValue {
     fn writeTomlValue(writer: *BufferTomlWriter): !void;
 }
 
-/// Concrete in-memory `TomlWrite` sink backed by `std.ArrayListUnmanaged(u8)`.
+/// Concrete in-memory `TomlWrite` sink backed by `OwnedBytes`.
 pub struct BufferTomlWriter {
     /// Allocator used for growing the output buffer.
     pub allocator: std.mem.Allocator,
     /// Accumulated UTF-8 TOML output bytes.
-    pub buf: std.ArrayListUnmanaged(u8) = .{},
+    pub buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     /// Creates a new empty `BufferTomlWriter`.
     pub static fn init(allocator: std.mem.Allocator): BufferTomlWriter {
         return BufferTomlWriter{
             allocator: allocator,
-            buf: .{},
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     /// Creates a `BufferTomlWriter` with pre-allocated capacity.
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): !BufferTomlWriter {
-        let b: std.ArrayListUnmanaged(u8) = .{};
-        try b.ensureTotalCapacity(allocator, cap);
+        let b = OwnedBytes.init(allocator);
+        b.reserve(cap) catch return error.OutOfMemory;
         return BufferTomlWriter{
             allocator: allocator,
             buf: b,
@@ -112,7 +113,7 @@ pub struct BufferTomlWriter {
 
     /// Releases the internal buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     /// Clears the buffer without freeing capacity.
@@ -132,17 +133,17 @@ pub struct BufferTomlWriter {
 
     /// Detaches and returns the owned slice.
     pub fn toOwnedSlice(*_): ![]u8 {
-        return try _.buf.toOwnedSlice(_.allocator);
+        return _.buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Appends a raw string slice.
     pub fn writeStr(*_, s: []const u8): !void {
-        try _.buf.appendSlice(_.allocator, s);
+        _.buf.appendSlice(s) catch return error.OutOfMemory;
     }
 
     /// Appends a single byte.
     pub fn writeByte(*_, b: u8): !void {
-        try _.buf.append(_.allocator, b);
+        _.buf.appendByte(b) catch return error.OutOfMemory;
     }
 
     /// Writes `[`.

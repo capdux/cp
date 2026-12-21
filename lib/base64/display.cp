@@ -2,6 +2,7 @@
 // Module: display.cp — Base64Display wrapper for zero-allocation formatted Base64 output.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Engine, addPadding, engineEncodedLen } from "./engine.cp";
 import { GeneralPurpose, ENGINE_STANDARD, ENGINE_URL_SAFE_NO_PAD } from "./general_purpose.cp";
 import {
@@ -62,16 +63,16 @@ impl DisplayFormatter for SliceFormatter {
     }
 }
 
-/// Heap-backed formatter implementing `DisplayFormatter` via `std.ArrayList(u8)`.
+/// Heap-backed formatter implementing `DisplayFormatter` via `OwnedBytes`.
 @cfg(FEATURE_ALLOC)
 pub struct AllocFormatter {
     /// Allocator used for buffer growth.
     pub alloc: std.mem.Allocator,
     /// Accumulated UTF-8 output buffer.
-    pub list: *std.ArrayList(u8),
+    pub list: *OwnedBytes,
 
     /// Construct an `AllocFormatter` appending into `list`.
-    pub static fn new(alloc: std.mem.Allocator, list: *std.ArrayList(u8)): AllocFormatter {
+    pub static fn new(alloc: std.mem.Allocator, list: *OwnedBytes): AllocFormatter {
         return AllocFormatter {
             alloc: alloc,
             list: list,
@@ -82,7 +83,7 @@ pub struct AllocFormatter {
 @cfg(FEATURE_ALLOC)
 impl DisplayFormatter for AllocFormatter {
     pub fn writeStr(*_, text: []const u8): SinkErr!void {
-        _.list.appendSlice(_.alloc, text) catch return err.OutOfMemory;
+        _.list.appendSlice(text) catch return err.OutOfMemory;
     }
 }
 

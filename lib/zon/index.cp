@@ -3,6 +3,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err ZonError {
     UnexpectedEof,
@@ -254,7 +255,7 @@ struct Parser {
 
     fn parseString(*_): ZonValue! {
         _.pos += 1;
-        let out = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(_.alloc);
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             if (c == '"') {
@@ -268,28 +269,28 @@ struct Parser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 if (esc == 'n') {
-                    try out.append(_.alloc, '\n');
+                    out.appendByte('\n') catch return error.OutOfMemory;
                 } else if (esc == 'r') {
-                    try out.append(_.alloc, '\r');
+                    out.appendByte('\r') catch return error.OutOfMemory;
                 } else if (esc == 't') {
-                    try out.append(_.alloc, '\t');
+                    out.appendByte('\t') catch return error.OutOfMemory;
                 } else if (esc == '\\') {
-                    try out.append(_.alloc, '\\');
+                    out.appendByte('\\') catch return error.OutOfMemory;
                 } else if (esc == '"') {
-                    try out.append(_.alloc, '"');
+                    out.appendByte('"') catch return error.OutOfMemory;
                 } else if (esc == '\'') {
-                    try out.append(_.alloc, '\'');
+                    out.appendByte('\'') catch return error.OutOfMemory;
                 } else if (esc == 'x') {
                     if (_.pos + 2 > _.src.len) return error.InvalidEscape;
                     const hi = hexDigit(_.src[_.pos]) orelse return error.InvalidEscape;
                     const lo = hexDigit(_.src[_.pos + 1]) orelse return error.InvalidEscape;
                     _.pos += 2;
-                    try out.append(_.alloc, (hi << 4) | lo);
+                    out.appendByte((hi << 4) | lo) catch return error.OutOfMemory;
                 } else {
                     return error.InvalidEscape;
                 }
             } else {
-                try out.append(_.alloc, c);
+                out.appendByte(c) catch return error.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -297,11 +298,11 @@ struct Parser {
     }
 
     fn parseMultilineString(*_): ZonValue! {
-        let out = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(_.alloc);
         let first_line = true;
         while (_.pos + 1 < _.src.len && _.src[_.pos] == '\\' && _.src[_.pos + 1] == '\\') {
             if (!first_line) {
-                try out.append(_.alloc, '\n');
+                out.appendByte('\n') catch return error.OutOfMemory;
             }
             first_line = false;
             _.pos += 2;
@@ -313,7 +314,7 @@ struct Parser {
             if (end > start && _.src[end - 1] == '\r') {
                 end -= 1;
             }
-            try out.appendSlice(_.alloc, _.src[start .. end]);
+            out.appendSlice(_.src[start .. end]) catch return error.OutOfMemory;
             if (_.pos < _.src.len && _.src[_.pos] == '\n') {
                 _.pos += 1;
             }
@@ -439,7 +440,7 @@ struct Parser {
         }
 
         if (_.isFieldStart()) {
-            let fields = std.ArrayList(ZonField).empty;
+            let fields = ManagedVec<ZonField>.init(_.alloc);
             while (_.pos < _.src.len) {
                 _.skipWsAndComments();
                 if (_.pos < _.src.len && _.src[_.pos] == '}') {
@@ -453,7 +454,7 @@ struct Parser {
                 if (_.pos >= _.src.len || _.src[_.pos] != '=') return error.UnexpectedToken;
                 _.pos += 1;
                 const val = try _.parseValue();
-                try fields.append(_.alloc, ZonField{ key: key, value: val });
+                fields.push(ZonField{ key: key, value: val }) catch return error.OutOfMemory;
                 _.skipWsAndComments();
                 if (_.pos < _.src.len && _.src[_.pos] == ',') {
                     _.pos += 1;
@@ -466,7 +467,7 @@ struct Parser {
             }
             return error.UnexpectedEof;
         } else {
-            let items = std.ArrayList(ZonValue).empty;
+            let items = ManagedVec<ZonValue>.init(_.alloc);
             while (_.pos < _.src.len) {
                 _.skipWsAndComments();
                 if (_.pos < _.src.len && _.src[_.pos] == '}') {
@@ -475,7 +476,7 @@ struct Parser {
                 }
                 if (_.isFieldStart()) return error.MixedContainer;
                 const val = try _.parseValue();
-                try items.append(_.alloc, val);
+                items.push(val) catch return error.OutOfMemory;
                 _.skipWsAndComments();
                 if (_.pos < _.src.len && _.src[_.pos] == ',') {
                     _.pos += 1;
@@ -491,33 +492,33 @@ struct Parser {
     }
 }
 
-fn writeIndent(out: *std.ArrayList(u8), alloc: std.mem.Allocator, spaces: usize): void! {
+fn writeIndent(out: *OwnedBytes, spaces: usize): void! {
     let i: usize = 0;
     while (i < spaces) : (i += 1) {
-        try out.append(alloc, ' ');
+        out.appendByte(' ') catch return error.OutOfMemory;
     }
 }
 
-fn writeEscapedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    try out.append(alloc, '"');
+fn writeEscapedString(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '"') {
-            try out.appendSlice(alloc, "\\\"");
+            out.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (c == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (c == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            out.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (c == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            out.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (c == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            out.appendSlice("\\t") catch return error.OutOfMemory;
         } else {
-            try out.append(alloc, c);
+            out.appendByte(c) catch return error.OutOfMemory;
         }
     }
-    try out.append(alloc, '"');
+    out.appendByte('"') catch return error.OutOfMemory;
 }
 
 fn isSimpleIdent(s: []const u8): bool {
@@ -529,89 +530,89 @@ fn isSimpleIdent(s: []const u8): bool {
     return true;
 }
 
-fn writeValue(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: ZonValue, indent: usize, level: usize): void! {
+fn writeValue(out: *OwnedBytes, val: ZonValue, indent: usize, level: usize): void! {
     if (val.tag == .Null) {
-        try out.appendSlice(alloc, "null");
+        out.appendSlice("null") catch return error.OutOfMemory;
         return;
     }
     if (val.tag == .Bool) {
-        try out.appendSlice(alloc, if (val.bool_val) "true" else "false");
+        out.appendSlice(if (val.bool_val) "true" else "false") catch return error.OutOfMemory;
         return;
     }
     if (val.tag == .Int) {
         let buf: [32]u8 = undefined;
         const s = std.fmt.bufPrint(&buf, "{d}", .{val.int_val}) catch "";
-        try out.appendSlice(alloc, s);
+        out.appendSlice(s) catch return error.OutOfMemory;
         return;
     }
     if (val.tag == .Float) {
         let buf: [64]u8 = undefined;
         const s = std.fmt.bufPrint(&buf, "{d}", .{val.float_val}) catch "";
-        try out.appendSlice(alloc, s);
+        out.appendSlice(s) catch return error.OutOfMemory;
         return;
     }
     if (val.tag == .String) {
-        try writeEscapedString(out, alloc, val.str_val);
+        try writeEscapedString(out, val.str_val);
         return;
     }
     if (val.tag == .EnumLit) {
-        try out.append(alloc, '.');
+        out.appendByte('.') catch return error.OutOfMemory;
         if (isSimpleIdent(val.str_val)) {
-            try out.appendSlice(alloc, val.str_val);
+            out.appendSlice(val.str_val) catch return error.OutOfMemory;
         } else {
-            try out.append(alloc, '@');
-            try writeEscapedString(out, alloc, val.str_val);
+            out.appendByte('@') catch return error.OutOfMemory;
+            try writeEscapedString(out, val.str_val);
         }
         return;
     }
     if (val.tag == .Struct) {
         if (val.fields.len == 0) {
-            try out.appendSlice(alloc, ".{}");
+            out.appendSlice(".{}") catch return error.OutOfMemory;
             return;
         }
-        try out.appendSlice(alloc, ".{");
-        if (indent > 0) try out.append(alloc, '\n') else try out.append(alloc, ' ');
+        out.appendSlice(".{") catch return error.OutOfMemory;
+        if (indent > 0) out.appendByte('\n') catch return error.OutOfMemory else out.appendByte(' ') catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < val.fields.len) : (i += 1) {
-            if (indent > 0) try writeIndent(out, alloc, (level + 1) * indent);
-            try out.append(alloc, '.');
+            if (indent > 0) try writeIndent(out, (level + 1) * indent);
+            out.appendByte('.') catch return error.OutOfMemory;
             if (isSimpleIdent(val.fields[i].key)) {
-                try out.appendSlice(alloc, val.fields[i].key);
+                out.appendSlice(val.fields[i].key) catch return error.OutOfMemory;
             } else {
-                try out.append(alloc, '@');
-                try writeEscapedString(out, alloc, val.fields[i].key);
+                out.appendByte('@') catch return error.OutOfMemory;
+                try writeEscapedString(out, val.fields[i].key);
             }
-            try out.appendSlice(alloc, " = ");
-            try writeValue(out, alloc, val.fields[i].value, indent, level + 1);
+            out.appendSlice(" = ") catch return error.OutOfMemory;
+            try writeValue(out, val.fields[i].value, indent, level + 1);
             if (indent > 0) {
-                try out.appendSlice(alloc, ",\n");
+                out.appendSlice(",\n") catch return error.OutOfMemory;
             } else if (i + 1 < val.fields.len) {
-                try out.appendSlice(alloc, ", ");
+                out.appendSlice(", ") catch return error.OutOfMemory;
             }
         }
-        if (indent > 0) try writeIndent(out, alloc, level * indent) else try out.append(alloc, ' ');
-        try out.append(alloc, '}');
+        if (indent > 0) try writeIndent(out, level * indent) else out.appendByte(' ') catch return error.OutOfMemory;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
     if (val.tag == .Array) {
         if (val.items.len == 0) {
-            try out.appendSlice(alloc, ".{}");
+            out.appendSlice(".{}") catch return error.OutOfMemory;
             return;
         }
-        try out.appendSlice(alloc, ".{");
-        if (indent > 0) try out.append(alloc, '\n') else try out.append(alloc, ' ');
+        out.appendSlice(".{") catch return error.OutOfMemory;
+        if (indent > 0) out.appendByte('\n') catch return error.OutOfMemory else out.appendByte(' ') catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < val.items.len) : (i += 1) {
-            if (indent > 0) try writeIndent(out, alloc, (level + 1) * indent);
-            try writeValue(out, alloc, val.items[i], indent, level + 1);
+            if (indent > 0) try writeIndent(out, (level + 1) * indent);
+            try writeValue(out, val.items[i], indent, level + 1);
             if (indent > 0) {
-                try out.appendSlice(alloc, ",\n");
+                out.appendSlice(",\n") catch return error.OutOfMemory;
             } else if (i + 1 < val.items.len) {
-                try out.appendSlice(alloc, ", ");
+                out.appendSlice(", ") catch return error.OutOfMemory;
             }
         }
-        if (indent > 0) try writeIndent(out, alloc, level * indent) else try out.append(alloc, ' ');
-        try out.append(alloc, '}');
+        if (indent > 0) try writeIndent(out, level * indent) else out.appendByte(' ') catch return error.OutOfMemory;
+        out.appendByte('}') catch return error.OutOfMemory;
         return;
     }
 }
@@ -630,10 +631,10 @@ pub fn validateZon(src: []const u8): bool {
 
 /// Formats a `ZonValue` into ZON text (`indent == 0` for compact, `indent > 0` for pretty).
 pub fn formatZon(allocator: std.mem.Allocator, val: ZonValue, indent: usize): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try writeValue(&out, allocator, val, indent, 0);
-    return out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    try writeValue(&out, val, indent, 0);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Formats a `ZonValue` into single-line compact ZON text.

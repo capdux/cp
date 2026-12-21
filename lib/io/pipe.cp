@@ -5,6 +5,7 @@
  */
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Reader, Writer, Closer } from "./traits";
 import { IoStatus, PollResult } from "./source";
 import { MaxBuf } from "./maxBuf";
@@ -153,8 +154,8 @@ pub class PipeReader implements Reader, Closer {
 
     pub fn readToEnd(*_, allocator: std.mem.Allocator): ([]u8)! {
         if (_.closed || _.fd < 0) return err.Closed;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let chunk: [4096]u8 = undefined;
         while (true) {
@@ -162,7 +163,7 @@ pub class PipeReader implements Reader, Closer {
             match (res.status) {
                 IoStatus.Ok => {
                     if (res.bytes > 0) {
-                        try out.appendSlice(allocator, chunk[0..res.bytes]);
+                        out.appendSlice(chunk[0..res.bytes]) catch return error.OutOfMemory;
                     }
                 },
                 IoStatus.EndOfFile => break,
@@ -179,7 +180,7 @@ pub class PipeReader implements Reader, Closer {
                 else => return err.EndOfStream,
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn close(*_) {

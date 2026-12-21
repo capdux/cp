@@ -1,17 +1,18 @@
 // Source: cp/lib/jq/eval.cp (Multi-Output Stream Evaluator for cap:jq)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JqError, JqTag, JqObjEntry, JqValue, freeValues, parseJson, stringifyJson } from "./value.cp";
 import { INVALID_NODE, JqBinOp, JqBuiltin, JqExpr, JqNode, compileJq } from "./ast.cp";
 
 pub const MAX_JQ_OUTPUTS: usize = 65536;
 pub const MAX_JQ_EVAL_DEPTH: usize = 128;
 
-fn emitVal(alloc: std.mem.Allocator, out: *std.ArrayList(JqValue), val: JqValue): JqError!void {
+fn emitVal(alloc: std.mem.Allocator, out: *ManagedVec<JqValue>, val: JqValue): JqError!void {
     if (out.items.len >= MAX_JQ_OUTPUTS) {
         val.freeContents(alloc);
         return JqError.OutputLimitExceeded;
     }
-    out.append(alloc, val) catch {
+    out.push(val) catch {
         val.freeContents(alloc);
         return JqError.OutOfMemory;
     };
@@ -63,14 +64,14 @@ fn addValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
         return JqValue.floatVal(fa + fb);
     }
     if (a.tag == .String and b.tag == .String) {
-        let buf = alloc.alloc(u8, a.str_val.len + b.str_val.len) catch return JqError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, a.str_val.len + b.str_val.len) } catch return JqError.OutOfMemory;
         @memcpy(buf[0..a.str_val.len], a.str_val);
         @memcpy(buf[a.str_val.len..], b.str_val);
         return .{ .tag = .String, .str_val = buf };
     }
     if (a.tag == .Array and b.tag == .Array) {
         const total = a.arr_val.len + b.arr_val.len;
-        let arr = alloc.alloc(JqValue, total) catch return JqError.OutOfMemory;
+        let arr = unsafe { alloc.alloc(JqValue, total) } catch return JqError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -78,7 +79,9 @@ fn addValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
                 arr[j].deinit(alloc);
                 j += 1;
             }
-            alloc.free(arr);
+            unsafe {
+                alloc.free(arr);
+            }
         }
         for (item of a.arr_val) {
             arr[filled] = try item.clone(alloc);
@@ -91,19 +94,25 @@ fn addValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
         return JqValue.arrayVal(arr);
     }
     if (a.tag == .Object and b.tag == .Object) {
-        let entries = std.ArrayList(JqObjEntry).empty;
+        let entries = ManagedVec<JqObjEntry>.init(alloc);
+        defer entries.deinit();
         errdefer {
             for (*en of entries.items) {
-                alloc.free(en.key);
+                unsafe {
+                    alloc.free(en.key);
+                }
                 en.value.deinit(alloc);
             }
-            entries.deinit(alloc);
         }
         for (en of a.obj_val) {
-            const k = alloc.dupe(u8, en.key) catch return JqError.OutOfMemory;
-            errdefer alloc.free(k);
+            const k = unsafe { alloc.dupe(u8, en.key) } catch return JqError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(k);
+                }
+            }
             const v = try en.value.clone(alloc);
-            entries.append(alloc, .{ .key = k, .value = v }) catch {
+            entries.push(.{ .key = k, .value = v }) catch {
                 let vv = v;
                 vv.deinit(alloc);
                 return JqError.OutOfMemory;
@@ -120,17 +129,23 @@ fn addValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
                 }
             }
             if (!replaced) {
-                const k = alloc.dupe(u8, ben.key) catch return JqError.OutOfMemory;
-                errdefer alloc.free(k);
+                const k = unsafe { alloc.dupe(u8, ben.key) } catch return JqError.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        alloc.free(k);
+                    }
+                }
                 const v = try ben.value.clone(alloc);
-                entries.append(alloc, .{ .key = k, .value = v }) catch {
+                entries.push(.{ .key = k, .value = v }) catch {
                     let vv = v;
                     vv.deinit(alloc);
                     return JqError.OutOfMemory;
                 };
             }
         }
-        return JqValue.objectVal(entries.toOwnedSlice(alloc) catch return JqError.OutOfMemory);
+        const out_obj = unsafe { alloc.alloc(JqObjEntry, entries.len) } catch return JqError.OutOfMemory;
+        if (entries.len > 0) @memcpy(out_obj, entries.asSlice());
+        return JqValue.objectVal(out_obj);
     }
     return JqError.TypeError;
 }
@@ -145,10 +160,10 @@ fn subValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
         return JqValue.floatVal(fa - fb);
     }
     if (a.tag == .Array and b.tag == .Array) {
-        let res = std.ArrayList(JqValue).empty;
+        let res = ManagedVec<JqValue>.init(alloc);
+        defer res.deinit();
         errdefer {
             for (*it of res.items) it.deinit(alloc);
-            res.deinit(alloc);
         }
         for (item of a.arr_val) {
             let in_b = false;
@@ -160,14 +175,16 @@ fn subValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
             }
             if (!in_b) {
                 const c = try item.clone(alloc);
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let vc = c;
                     vc.deinit(alloc);
                     return JqError.OutOfMemory;
                 };
             }
         }
-        return JqValue.arrayVal(res.toOwnedSlice(alloc) catch return JqError.OutOfMemory);
+        const out_arr = unsafe { alloc.alloc(JqValue, res.len) } catch return JqError.OutOfMemory;
+        if (res.len > 0) @memcpy(out_arr, res.asSlice());
+        return JqValue.arrayVal(out_arr);
     }
     return JqError.TypeError;
 }
@@ -185,7 +202,7 @@ fn mulValues(alloc: std.mem.Allocator, a: JqValue, b: JqValue): JqError!JqValue 
         if (b.int_val <= 0) return JqValue.nullVal();
         const count: usize = @as(usize, @intCast(b.int_val));
         if (count > 1024 * 1024) return JqError.OutputLimitExceeded;
-        let buf = alloc.alloc(u8, a.str_val.len * count) catch return JqError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, a.str_val.len * count) } catch return JqError.OutOfMemory;
         let i: usize = 0;
         while (i < count) {
             @memcpy(buf[i * a.str_val.len .. (i + 1) * a.str_val.len], a.str_val);
@@ -235,7 +252,7 @@ fn sortStringSlice(items: [][]const u8) {
     }
 }
 
-fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: JqValue, out: *std.ArrayList(JqValue), depth: usize): JqError!void {
+fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: JqValue, out: *ManagedVec<JqValue>, depth: usize): JqError!void {
     if (depth >= MAX_JQ_EVAL_DEPTH) return JqError.MaxDepthExceeded;
     const node = expr.nodes[node_id];
 
@@ -311,13 +328,13 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                 if (s < 0) s = 0;
                 if (e > len_i) e = len_i;
                 if (s >= e) {
-                    const empty_arr = alloc.alloc(JqValue, 0) catch return JqError.OutOfMemory;
+                    const empty_arr = unsafe { alloc.alloc(JqValue, 0) } catch return JqError.OutOfMemory;
                     try emitVal(alloc, out, JqValue.arrayVal(empty_arr));
                 } else {
                     const su: usize = @as(usize, @intCast(s));
                     const eu: usize = @as(usize, @intCast(e));
                     const sub_len = eu - su;
-                    let arr = alloc.alloc(JqValue, sub_len) catch return JqError.OutOfMemory;
+                    let arr = unsafe { alloc.alloc(JqValue, sub_len) } catch return JqError.OutOfMemory;
                     let filled: usize = 0;
                     errdefer {
                         let j: usize = 0;
@@ -325,7 +342,9 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                             arr[j].deinit(alloc);
                             j += 1;
                         }
-                        alloc.free(arr);
+                        unsafe {
+                            alloc.free(arr);
+                        }
                     }
                     while (filled < sub_len) {
                         arr[filled] = try input.arr_val[su + filled].clone(alloc);
@@ -370,10 +389,10 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
             }
         },
         .Pipe => {
-            let mid = std.ArrayList(JqValue).empty;
+            let mid = ManagedVec<JqValue>.init(alloc);
             defer {
                 for (*m of mid.items) m.deinit(alloc);
-                mid.deinit(alloc);
+                mid.deinit();
             }
             try evalNode(alloc, expr, node.lhs, input, &mid, depth + 1);
             for (mval of mid.items) {
@@ -386,16 +405,17 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
         },
         .ArrayConstruct => {
             if (node.lhs == INVALID_NODE) {
-                const empty_arr = alloc.alloc(JqValue, 0) catch return JqError.OutOfMemory;
+                const empty_arr = unsafe { alloc.alloc(JqValue, 0) } catch return JqError.OutOfMemory;
                 try emitVal(alloc, out, JqValue.arrayVal(empty_arr));
             } else {
-                let items = std.ArrayList(JqValue).empty;
+                let items = ManagedVec<JqValue>.init(alloc);
+                defer items.deinit();
                 errdefer {
                     for (*it of items.items) it.deinit(alloc);
-                    items.deinit(alloc);
                 }
                 try evalNode(alloc, expr, node.lhs, input, &items, depth + 1);
-                const slice = items.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
+                const slice = unsafe { alloc.alloc(JqValue, items.len) } catch return JqError.OutOfMemory;
+                if (items.len > 0) @memcpy(slice, items.asSlice());
                 try emitVal(alloc, out, JqValue.arrayVal(slice));
             }
         },
@@ -403,18 +423,20 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
             const fstart: usize = @as(usize, node.field_start);
             const flen: usize = @as(usize, node.field_len);
             if (flen == 0) {
-                const empty_obj = alloc.alloc(JqObjEntry, 0) catch return JqError.OutOfMemory;
+                const empty_obj = unsafe { alloc.alloc(JqObjEntry, 0) } catch return JqError.OutOfMemory;
                 try emitVal(alloc, out, JqValue.objectVal(empty_obj));
                 return;
             }
             // Evaluate each field (using first output for simplicity, or cartesian? single output per field is standard for {k:v} when deterministic)
-            let entries = std.ArrayList(JqObjEntry).empty;
+            let entries = ManagedVec<JqObjEntry>.init(alloc);
+            defer entries.deinit();
             errdefer {
                 for (*en of entries.items) {
-                    alloc.free(en.key);
+                    unsafe {
+                        alloc.free(en.key);
+                    }
                     en.value.deinit(alloc);
                 }
-                entries.deinit(alloc);
             }
             let fi: usize = 0;
             while (fi < flen) {
@@ -422,47 +444,56 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                 let key_str: []const u8 = "";
                 let free_key = false;
                 if (f.key_node != INVALID_NODE) {
-                    let kout = std.ArrayList(JqValue).empty;
+                    let kout = ManagedVec<JqValue>.init(alloc);
                     defer {
                         for (*kv of kout.items) kv.deinit(alloc);
-                        kout.deinit(alloc);
+                        kout.deinit();
                     }
                     try evalNode(alloc, expr, f.key_node, input, &kout, depth + 1);
                     if (kout.items.len == 0 or kout.items[0].tag != .String) return JqError.TypeError;
-                    key_str = alloc.dupe(u8, kout.items[0].str_val) catch return JqError.OutOfMemory;
+                    key_str = unsafe { alloc.dupe(u8, kout.items[0].str_val) } catch return JqError.OutOfMemory;
                     free_key = true;
                 } else {
-                    key_str = alloc.dupe(u8, expr.strings[f.key_str_idx]) catch return JqError.OutOfMemory;
+                    key_str = unsafe { alloc.dupe(u8, expr.strings[f.key_str_idx]) } catch return JqError.OutOfMemory;
                     free_key = true;
                 }
-                errdefer if (free_key) alloc.free(key_str);
+                errdefer if (free_key) {
+                    unsafe {
+                        alloc.free(key_str);
+                    }
+                }
 
-                let vout = std.ArrayList(JqValue).empty;
+                let vout = ManagedVec<JqValue>.init(alloc);
                 defer {
                     for (*vv of vout.items) vv.deinit(alloc);
-                    vout.deinit(alloc);
+                    vout.deinit();
                 }
                 try evalNode(alloc, expr, f.val_node, input, &vout, depth + 1);
                 if (vout.items.len > 0) {
                     const vclone = try vout.items[0].clone(alloc);
-                    entries.append(alloc, .{ .key = key_str, .value = vclone }) catch {
+                    entries.push(.{ .key = key_str, .value = vclone }) catch {
                         let vc = vclone;
                         vc.deinit(alloc);
                         return JqError.OutOfMemory;
                     };
                 } else {
-                    if (free_key) alloc.free(key_str);
+                    if (free_key) {
+                        unsafe {
+                            alloc.free(key_str);
+                        }
+                    }
                 }
                 fi += 1;
             }
-            const slice = entries.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
+            const slice = unsafe { alloc.alloc(JqObjEntry, entries.len) } catch return JqError.OutOfMemory;
+            if (entries.len > 0) @memcpy(slice, entries.asSlice());
             try emitVal(alloc, out, JqValue.objectVal(slice));
         },
         .Neg => {
-            let sub = std.ArrayList(JqValue).empty;
+            let sub = ManagedVec<JqValue>.init(alloc);
             defer {
                 for (*sv of sub.items) sv.deinit(alloc);
-                sub.deinit(alloc);
+                sub.deinit();
             }
             try evalNode(alloc, expr, node.lhs, input, &sub, depth + 1);
             for (v of sub.items) {
@@ -477,10 +508,10 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
         },
         .BinOp => {
             if (node.bin_op == .Alt) {
-                let lout = std.ArrayList(JqValue).empty;
+                let lout = ManagedVec<JqValue>.init(alloc);
                 defer {
                     for (*lv of lout.items) lv.deinit(alloc);
-                    lout.deinit(alloc);
+                    lout.deinit();
                 }
                 try evalNode(alloc, expr, node.lhs, input, &lout, depth + 1);
                 let emitted_any = false;
@@ -497,10 +528,10 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
             }
 
             if (node.bin_op == .And or node.bin_op == .Or) {
-                let lout = std.ArrayList(JqValue).empty;
+                let lout = ManagedVec<JqValue>.init(alloc);
                 defer {
                     for (*lv of lout.items) lv.deinit(alloc);
-                    lout.deinit(alloc);
+                    lout.deinit();
                 }
                 try evalNode(alloc, expr, node.lhs, input, &lout, depth + 1);
                 for (lv of lout.items) {
@@ -508,10 +539,10 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                         if (!lv.isTruthy()) {
                             try emitVal(alloc, out, JqValue.boolVal(false));
                         } else {
-                            let rout = std.ArrayList(JqValue).empty;
+                            let rout = ManagedVec<JqValue>.init(alloc);
                             defer {
                                 for (*rv of rout.items) rv.deinit(alloc);
-                                rout.deinit(alloc);
+                                rout.deinit();
                             }
                             try evalNode(alloc, expr, node.rhs, input, &rout, depth + 1);
                             for (rv of rout.items) {
@@ -522,10 +553,10 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                         if (lv.isTruthy()) {
                             try emitVal(alloc, out, JqValue.boolVal(true));
                         } else {
-                            let rout = std.ArrayList(JqValue).empty;
+                            let rout = ManagedVec<JqValue>.init(alloc);
                             defer {
                                 for (*rv of rout.items) rv.deinit(alloc);
-                                rout.deinit(alloc);
+                                rout.deinit();
                             }
                             try evalNode(alloc, expr, node.rhs, input, &rout, depth + 1);
                             for (rv of rout.items) {
@@ -537,15 +568,15 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                 return;
             }
 
-            let lout = std.ArrayList(JqValue).empty;
+            let lout = ManagedVec<JqValue>.init(alloc);
             defer {
                 for (*lv of lout.items) lv.deinit(alloc);
-                lout.deinit(alloc);
+                lout.deinit();
             }
-            let rout = std.ArrayList(JqValue).empty;
+            let rout = ManagedVec<JqValue>.init(alloc);
             defer {
                 for (*rv of rout.items) rv.deinit(alloc);
-                rout.deinit(alloc);
+                rout.deinit();
             }
             try evalNode(alloc, expr, node.lhs, input, &lout, depth + 1);
             try evalNode(alloc, expr, node.rhs, input, &rout, depth + 1);
@@ -596,8 +627,12 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                 },
                 .Keys => {
                     if (input.tag == .Object) {
-                        let keys_tmp = alloc.alloc(string, input.obj_val.len) catch return JqError.OutOfMemory;
-                        defer alloc.free(keys_tmp);
+                        let keys_tmp = unsafe { alloc.alloc(string, input.obj_val.len) } catch return JqError.OutOfMemory;
+                        defer {
+                            unsafe {
+                                alloc.free(keys_tmp);
+                            }
+                        }
                         let ki: usize = 0;
                         for (en of input.obj_val) {
                             keys_tmp[ki] = en.key;
@@ -605,7 +640,7 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                         }
                         sortStringSlice(keys_tmp);
 
-                        let arr = alloc.alloc(JqValue, keys_tmp.len) catch return JqError.OutOfMemory;
+                        let arr = unsafe { alloc.alloc(JqValue, keys_tmp.len) } catch return JqError.OutOfMemory;
                         let filled: usize = 0;
                         errdefer {
                             let j: usize = 0;
@@ -613,7 +648,9 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                                 arr[j].deinit(alloc);
                                 j += 1;
                             }
-                            alloc.free(arr);
+                            unsafe {
+                                alloc.free(arr);
+                            }
                         }
                         while (filled < keys_tmp.len) {
                             arr[filled] = try JqValue.stringVal(alloc, keys_tmp[filled]);
@@ -621,7 +658,7 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                         }
                         try emitVal(alloc, out, JqValue.arrayVal(arr));
                     } else if (input.tag == .Array) {
-                        let arr = alloc.alloc(JqValue, input.arr_val.len) catch return JqError.OutOfMemory;
+                        let arr = unsafe { alloc.alloc(JqValue, input.arr_val.len) } catch return JqError.OutOfMemory;
                         let i: usize = 0;
                         while (i < input.arr_val.len) {
                             arr[i] = JqValue.intVal(@as(i64, @intCast(i)));
@@ -635,7 +672,7 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                 .Reverse => {
                     if (input.tag == .Array) {
                         const n = input.arr_val.len;
-                        let arr = alloc.alloc(JqValue, n) catch return JqError.OutOfMemory;
+                        let arr = unsafe { alloc.alloc(JqValue, n) } catch return JqError.OutOfMemory;
                         let filled: usize = 0;
                         errdefer {
                             let j: usize = 0;
@@ -643,7 +680,9 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                                 arr[j].deinit(alloc);
                                 j += 1;
                             }
-                            alloc.free(arr);
+                            unsafe {
+                                alloc.free(arr);
+                            }
                         }
                         while (filled < n) {
                             arr[filled] = try input.arr_val[n - 1 - filled].clone(alloc);
@@ -652,7 +691,7 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                         try emitVal(alloc, out, JqValue.arrayVal(arr));
                     } else if (input.tag == .String) {
                         const n = input.str_val.len;
-                        let buf = alloc.alloc(u8, n) catch return JqError.OutOfMemory;
+                        let buf = unsafe { alloc.alloc(u8, n) } catch return JqError.OutOfMemory;
                         let i: usize = 0;
                         while (i < n) {
                             buf[i] = input.str_val[n - 1 - i];
@@ -676,28 +715,30 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                     defer cloned.deinit(alloc);
                     sortValuesSlice(cloned.arr_val);
 
-                    let uniq = std.ArrayList(JqValue).empty;
+                    let uniq = ManagedVec<JqValue>.init(alloc);
+                    defer uniq.deinit();
                     errdefer {
                         for (*uv of uniq.items) uv.deinit(alloc);
-                        uniq.deinit(alloc);
                     }
                     for (item of cloned.arr_val) {
                         if (uniq.items.len == 0 or !uniq.items[uniq.items.len - 1].equals(item)) {
                             const c = try item.clone(alloc);
-                            uniq.append(alloc, c) catch {
+                            uniq.push(c) catch {
                                 let vc = c;
                                 vc.deinit(alloc);
                                 return JqError.OutOfMemory;
                             };
                         }
                     }
-                    try emitVal(alloc, out, JqValue.arrayVal(uniq.toOwnedSlice(alloc) catch return JqError.OutOfMemory));
+                    const out_uniq = unsafe { alloc.alloc(JqValue, uniq.len) } catch return JqError.OutOfMemory;
+                    if (uniq.len > 0) @memcpy(out_uniq, uniq.asSlice());
+                    try emitVal(alloc, out, JqValue.arrayVal(out_uniq));
                 },
                 .Select => {
-                    let cond_out = std.ArrayList(JqValue).empty;
+                    let cond_out = ManagedVec<JqValue>.init(alloc);
                     defer {
                         for (*cv of cond_out.items) cv.deinit(alloc);
-                        cond_out.deinit(alloc);
+                        cond_out.deinit();
                     }
                     try evalNode(alloc, expr, node.lhs, input, &cond_out, depth + 1);
                     for (cv of cond_out.items) {
@@ -708,21 +749,23 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                 },
                 .Map => {
                     if (input.tag != .Array) return JqError.TypeError;
-                    let mapped = std.ArrayList(JqValue).empty;
+                    let mapped = ManagedVec<JqValue>.init(alloc);
+                    defer mapped.deinit();
                     errdefer {
                         for (*mv of mapped.items) mv.deinit(alloc);
-                        mapped.deinit(alloc);
                     }
                     for (item of input.arr_val) {
                         try evalNode(alloc, expr, node.lhs, item, &mapped, depth + 1);
                     }
-                    try emitVal(alloc, out, JqValue.arrayVal(mapped.toOwnedSlice(alloc) catch return JqError.OutOfMemory));
+                    const out_mapped = unsafe { alloc.alloc(JqValue, mapped.len) } catch return JqError.OutOfMemory;
+                    if (mapped.len > 0) @memcpy(out_mapped, mapped.asSlice());
+                    try emitVal(alloc, out, JqValue.arrayVal(out_mapped));
                 },
                 .Has => {
-                    let arg_out = std.ArrayList(JqValue).empty;
+                    let arg_out = ManagedVec<JqValue>.init(alloc);
                     defer {
                         for (*av of arg_out.items) av.deinit(alloc);
-                        arg_out.deinit(alloc);
+                        arg_out.deinit();
                     }
                     try evalNode(alloc, expr, node.lhs, input, &arg_out, depth + 1);
                     for (av of arg_out.items) {
@@ -748,10 +791,10 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
                     }
                 },
                 .Contains => {
-                    let arg_out = std.ArrayList(JqValue).empty;
+                    let arg_out = ManagedVec<JqValue>.init(alloc);
                     defer {
                         for (*av of arg_out.items) av.deinit(alloc);
-                        arg_out.deinit(alloc);
+                        arg_out.deinit();
                     }
                     try evalNode(alloc, expr, node.lhs, input, &arg_out, depth + 1);
                     for (av of arg_out.items) {
@@ -764,13 +807,15 @@ fn evalNode(alloc: std.mem.Allocator, expr: *const JqExpr, node_id: u32, input: 
 }
 
 pub fn runJq(alloc: std.mem.Allocator, expr: *const JqExpr, input: JqValue): JqError![]JqValue {
-    let out = std.ArrayList(JqValue).empty;
+    let out = ManagedVec<JqValue>.init(alloc);
+    defer out.deinit();
     errdefer {
         for (*ov of out.items) ov.deinit(alloc);
-        out.deinit(alloc);
     }
     try evalNode(alloc, expr, expr.root, input, &out, 0);
-    return out.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
+    const res = unsafe { alloc.alloc(JqValue, out.len) } catch return JqError.OutOfMemory;
+    if (out.len > 0) @memcpy(res, out.asSlice());
+    return res;
 }
 
 pub fn runJqJson(alloc: std.mem.Allocator, filter: []const u8, json_input: []const u8): JqError![]u8 {
@@ -783,16 +828,20 @@ pub fn runJqJson(alloc: std.mem.Allocator, filter: []const u8, json_input: []con
     let results = try runJq(alloc, &expr, val);
     defer freeValues(alloc, results);
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
 
     let i: usize = 0;
     for (rv of results) {
-        if (i > 0) buf.append(alloc, '\n') catch return JqError.OutOfMemory;
+        if (i > 0) buf.appendByte('\n') catch return JqError.OutOfMemory;
         const s = try stringifyJson(alloc, rv);
-        defer alloc.free(s);
-        buf.appendSlice(alloc, s) catch return JqError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(s);
+            }
+        }
+        buf.appendSlice(s) catch return JqError.OutOfMemory;
         i += 1;
     }
-    return buf.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
+    return buf.toOwnedSlice() catch return JqError.OutOfMemory;
 }

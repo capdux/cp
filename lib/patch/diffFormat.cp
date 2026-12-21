@@ -3,6 +3,7 @@
 // Bun Test-Runner Style Colored Diff Renderer with Line Numbers, Context Trimming & Inline Prefix/Suffix Highlight
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DiffOpKind, DiffOp, LineDiffer } from "./myers.cp";
 
 const ANSI_RED: []const u8 = "\x1b[31m";
@@ -58,8 +59,7 @@ fn digitCount(n: usize): usize {
 }
 
 fn appendGutter(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     line_no: usize,
     width: usize,
     show_line_numbers: bool,
@@ -67,11 +67,11 @@ fn appendGutter(
 ): ! {
     if (!show_line_numbers) return;
 
-    if (use_color) try out.appendSlice(allocator, ANSI_DIM);
+    if (use_color) out.appendSlice(ANSI_DIM) catch return error.OutOfMemory;
     if (line_no == 0) {
         let i: usize = 0;
         while (i < width) {
-            try out.append(allocator, ' ');
+            out.appendByte(' ') catch return error.OutOfMemory;
             i += 1;
         }
     } else {
@@ -79,18 +79,17 @@ fn appendGutter(
         const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{line_no}) catch "";
         let pad: usize = if (width > num_str.len) width - num_str.len else 0;
         while (pad > 0) {
-            try out.append(allocator, ' ');
+            out.appendByte(' ') catch return error.OutOfMemory;
             pad -= 1;
         }
-        try out.appendSlice(allocator, num_str);
+        out.appendSlice(num_str) catch return error.OutOfMemory;
     }
-    try out.appendSlice(allocator, " | ");
-    if (use_color) try out.appendSlice(allocator, ANSI_RESET);
+    out.appendSlice(" | ") catch return error.OutOfMemory;
+    if (use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
 }
 
 fn appendHighlightedLine(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     prefix_sym: []const u8,
     color_code: []const u8,
     line_text: []const u8,
@@ -100,79 +99,77 @@ fn appendHighlightedLine(
     gutter_width: usize,
     opts: DiffFormatOptions,
 ) ! {
-    try appendGutter(allocator, out, line_no, gutter_width, opts.show_line_numbers, opts.use_color);
+    try appendGutter(out, line_no, gutter_width, opts.show_line_numbers, opts.use_color);
 
-    if (opts.use_color) try out.appendSlice(allocator, color_code);
-    try out.appendSlice(allocator, prefix_sym);
+    if (opts.use_color) out.appendSlice(color_code) catch return error.OutOfMemory;
+    out.appendSlice(prefix_sym) catch return error.OutOfMemory;
 
     const has_inline_highlight = (prefix_len > 0 || suffix_len > 0) && (prefix_len + suffix_len <= line_text.len);
     if (!has_inline_highlight) {
-        try out.appendSlice(allocator, line_text);
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
-        try out.append(allocator, '\n');
+        out.appendSlice(line_text) catch return error.OutOfMemory;
+        if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
+        out.appendByte('\n') catch return error.OutOfMemory;
         return;
     }
 
     const mid_start = prefix_len;
     const mid_end = line_text.len - suffix_len;
 
-    try out.appendSlice(allocator, line_text[0..mid_start]);
+    out.appendSlice(line_text[0..mid_start]) catch return error.OutOfMemory;
     if (mid_end > mid_start) {
         if (opts.use_color) {
-            try out.appendSlice(allocator, ANSI_INVERT);
-            try out.appendSlice(allocator, line_text[mid_start..mid_end]);
-            try out.appendSlice(allocator, ANSI_INVERT_OFF);
+            out.appendSlice(ANSI_INVERT) catch return error.OutOfMemory;
+            out.appendSlice(line_text[mid_start..mid_end]) catch return error.OutOfMemory;
+            out.appendSlice(ANSI_INVERT_OFF) catch return error.OutOfMemory;
         } else {
-            try out.appendSlice(allocator, "«");
-            try out.appendSlice(allocator, line_text[mid_start..mid_end]);
-            try out.appendSlice(allocator, "»");
+            out.appendSlice("«") catch return error.OutOfMemory;
+            out.appendSlice(line_text[mid_start..mid_end]) catch return error.OutOfMemory;
+            out.appendSlice("»") catch return error.OutOfMemory;
         }
     }
-    try out.appendSlice(allocator, line_text[mid_end..]);
+    out.appendSlice(line_text[mid_end..]) catch return error.OutOfMemory;
 
-    if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
-    try out.append(allocator, '\n');
+    if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
 }
 
 fn appendEqualLine(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     line_text: []const u8,
     line_no: usize,
     gutter_width: usize,
     opts: DiffFormatOptions,
 ) ! {
-    try appendGutter(allocator, out, line_no, gutter_width, opts.show_line_numbers, opts.use_color);
-    if (opts.use_color) try out.appendSlice(allocator, ANSI_DIM);
-    try out.appendSlice(allocator, "  ");
-    try out.appendSlice(allocator, line_text);
-    if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
-    try out.append(allocator, '\n');
+    try appendGutter(out, line_no, gutter_width, opts.show_line_numbers, opts.use_color);
+    if (opts.use_color) out.appendSlice(ANSI_DIM) catch return error.OutOfMemory;
+    out.appendSlice("  ") catch return error.OutOfMemory;
+    out.appendSlice(line_text) catch return error.OutOfMemory;
+    if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
 }
 
 fn appendSkippedMarker(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     skipped_count: usize,
     gutter_width: usize,
     opts: DiffFormatOptions,
 ) ! {
     if (opts.show_line_numbers) {
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_DIM);
+        if (opts.use_color) out.appendSlice(ANSI_DIM) catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < gutter_width) {
-            try out.append(allocator, ' ');
+            out.appendByte(' ') catch return error.OutOfMemory;
             i += 1;
         }
-        try out.appendSlice(allocator, " | ");
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
+        out.appendSlice(" | ") catch return error.OutOfMemory;
+        if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
     }
-    if (opts.use_color) try out.appendSlice(allocator, ANSI_DIM);
+    if (opts.use_color) out.appendSlice(ANSI_DIM) catch return error.OutOfMemory;
     let msg_buf: [64]u8 = undefined;
     const msg = std.fmt.bufPrint(&msg_buf, "... {d} unchanged lines ...", .{skipped_count}) catch "... unchanged lines ...";
-    try out.appendSlice(allocator, msg);
-    if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
-    try out.append(allocator, '\n');
+    out.appendSlice(msg) catch return error.OutOfMemory;
+    if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
 }
 
 pub struct DiffFormatter {
@@ -199,43 +196,43 @@ pub struct DiffFormatter {
         received: []const u8,
         opts: DiffFormatOptions = DiffFormatOptions {},
     ): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         if (std.mem.eql(u8, expected, received)) {
-            return try out.toOwnedSlice(allocator);
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         // Legend header matching bun test: green + Expected, red - Received
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_GREEN);
-        try out.appendSlice(allocator, "+ ");
-        try out.appendSlice(allocator, opts.expected_label);
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
-        try out.append(allocator, '\n');
+        if (opts.use_color) out.appendSlice(ANSI_GREEN) catch return error.OutOfMemory;
+        out.appendSlice("+ ") catch return error.OutOfMemory;
+        out.appendSlice(opts.expected_label) catch return error.OutOfMemory;
+        if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
+        out.appendByte('\n') catch return error.OutOfMemory;
 
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_RED);
-        try out.appendSlice(allocator, "- ");
-        try out.appendSlice(allocator, opts.received_label);
-        if (opts.use_color) try out.appendSlice(allocator, ANSI_RESET);
-        try out.appendSlice(allocator, "\n\n");
+        if (opts.use_color) out.appendSlice(ANSI_RED) catch return error.OutOfMemory;
+        out.appendSlice("- ") catch return error.OutOfMemory;
+        out.appendSlice(opts.received_label) catch return error.OutOfMemory;
+        if (opts.use_color) out.appendSlice(ANSI_RESET) catch return error.OutOfMemory;
+        out.appendSlice("\n\n") catch return error.OutOfMemory;
 
         // Fast path: single-line comparison with intra-line common prefix/suffix highlight
         if (std.mem.indexOfScalar(u8, expected, '\n') == null &&
             std.mem.indexOfScalar(u8, received, '\n') == null)
         {
             const span = computeInlineSpan(expected, received);
-            try appendHighlightedLine(allocator, &out, "+ ", ANSI_GREEN, expected, span.prefix_len, span.suffix_len, 1, 1, opts);
-            try appendHighlightedLine(allocator, &out, "- ", ANSI_RED, received, span.prefix_len, span.suffix_len, 1, 1, opts);
-            return try out.toOwnedSlice(allocator);
+            try appendHighlightedLine(&out, "+ ", ANSI_GREEN, expected, span.prefix_len, span.suffix_len, 1, 1, opts);
+            try appendHighlightedLine(&out, "- ", ANSI_RED, received, span.prefix_len, span.suffix_len, 1, 1, opts);
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         // Multi-line Myers O(ND) diff: old = received (-), new = expected (+)
         let ops_list = try LineDiffer.diffLinesAlloc(allocator, received, expected);
-        defer ops_list.deinit(allocator);
+        defer ops_list.deinit();
         const ops = ops_list.items;
 
         if (ops.len == 0) {
-            return try out.toOwnedSlice(allocator);
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         // Compute gutter width from max line number
@@ -247,8 +244,8 @@ pub struct DiffFormatter {
         const gutter_w = digitCount(max_line_no);
 
         // Compute visibility mask for context trimming
-        let visible = try allocator.alloc(bool, ops.len);
-        defer allocator.free(visible);
+        let visible = try unsafe { allocator.alloc(bool, ops.len) };
+        defer unsafe { allocator.free(visible); }
         @memset(visible, false);
 
         let i: usize = 0;
@@ -275,13 +272,13 @@ pub struct DiffFormatter {
                     run_len += 1;
                     idx += 1;
                 }
-                try appendSkippedMarker(allocator, &out, run_len, gutter_w, opts);
+                try appendSkippedMarker(&out, run_len, gutter_w, opts);
                 continue;
             }
 
             if (ops[idx].kind == DiffOpKind.Equal) {
                 const ln = if (ops[idx].new_line_no > 0) ops[idx].new_line_no else ops[idx].old_line_no;
-                try appendEqualLine(allocator, &out, ops[idx].line, ln, gutter_w, opts);
+                try appendEqualLine(&out, ops[idx].line, ln, gutter_w, opts);
                 idx += 1;
                 continue;
             }
@@ -310,7 +307,6 @@ pub struct DiffFormatter {
                 if (ii < paired) {
                     const span = computeInlineSpan(ins_op.line, ops[del_start + ii].line);
                     try appendHighlightedLine(
-                        allocator,
                         &out,
                         "+ ",
                         ANSI_GREEN,
@@ -323,7 +319,6 @@ pub struct DiffFormatter {
                     );
                 } else {
                     try appendHighlightedLine(
-                        allocator,
                         &out,
                         "+ ",
                         ANSI_GREEN,
@@ -344,7 +339,6 @@ pub struct DiffFormatter {
                 if (di < paired) {
                     const span = computeInlineSpan(ops[ins_start + di].line, del_op.line);
                     try appendHighlightedLine(
-                        allocator,
                         &out,
                         "- ",
                         ANSI_RED,
@@ -357,7 +351,6 @@ pub struct DiffFormatter {
                     );
                 } else {
                     try appendHighlightedLine(
-                        allocator,
                         &out,
                         "- ",
                         ANSI_RED,
@@ -373,6 +366,6 @@ pub struct DiffFormatter {
             }
         }
 
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

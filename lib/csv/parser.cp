@@ -3,6 +3,7 @@
 // comment/blank-line skipping, column count validation & DoS record-size limits.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type CsvParserVec16u8 = @Vector(16, u8);
 
@@ -98,11 +99,11 @@ pub struct CsvRow {
     pub fn deinit(*_) {
         for (f of _.fields) {
             if (f.len > 0) {
-                _.allocator.free(f);
+                unsafe { _.allocator.free(f); }
             }
         }
         if (_.fields.len > 0) {
-            _.allocator.free(_.fields);
+            unsafe { _.allocator.free(_.fields); }
         }
         _.fields = [];
     }
@@ -114,7 +115,7 @@ pub struct CsvRow {
             r.deinit();
         }
         if (rows.len > 0) {
-            allocator.free(rows);
+            unsafe { allocator.free(rows); }
         }
     }
 }
@@ -173,7 +174,7 @@ pub struct CsvParser {
         if (s.len == 0) {
             return "";
         }
-        return allocator.dupe(u8, s);
+        return unsafe { allocator.dupe(u8, s) };
     }
 
     pub static fn parseRecordLine(
@@ -187,12 +188,12 @@ pub struct CsvParser {
             line = line[0 .. line.len - 1];
         }
 
-        let fields: std.ArrayList(string) = .empty;
+        let fields = ManagedVec<string>.init(allocator);
         errdefer {
-            for (f of fields.items) {
-                if (f.len > 0) allocator.free(f);
+            for (f of fields.asSlice()) {
+                if (f.len > 0) unsafe { allocator.free(f); }
             }
-            fields.deinit(allocator);
+            fields.deinit();
         }
 
         let pos: usize = 0;
@@ -210,21 +211,21 @@ pub struct CsvParser {
             if (pos < line.len && line[pos] == opts.quote) {
                 // Quoted field
                 pos += 1;
-                let fbuf: std.ArrayList(u8) = .empty;
-                errdefer fbuf.deinit(allocator);
+                let fbuf = OwnedBytes.init(allocator);
+                errdefer fbuf.deinit();
 
                 let closed = false;
                 while (pos < line.len) {
                     const q_pos = csvSimdFindByte(line, pos, opts.quote);
                     if (q_pos > pos) {
-                        fbuf.appendSlice(allocator, line[pos..q_pos])?;
+                        fbuf.appendSlice(line[pos..q_pos])?;
                         pos = q_pos;
                     }
                     if (pos >= line.len) {
                         break;
                     }
                     if (pos + 1 < line.len && line[pos + 1] == opts.quote) {
-                        fbuf.append(allocator, opts.quote)?;
+                        fbuf.appendByte(opts.quote)?;
                         pos += 2;
                     } else {
                         pos += 1;
@@ -245,17 +246,17 @@ pub struct CsvParser {
                 // Append any unexpected trailing chars up to delimiter if malformed
                 if (pos < line.len && line[pos] != opts.delimiter) {
                     const d_pos = csvSimdFindByte(line, pos, opts.delimiter);
-                    fbuf.appendSlice(allocator, line[pos..d_pos])?;
+                    fbuf.appendSlice(line[pos..d_pos])?;
                     pos = d_pos;
                 }
 
                 let owned: []const u8 = "";
-                if (fbuf.items.len > 0) {
-                    owned = fbuf.toOwnedSlice(allocator)?;
+                if (fbuf.length() > 0) {
+                    owned = fbuf.toOwnedSlice()?;
                 } else {
-                    fbuf.deinit(allocator);
+                    fbuf.deinit();
                 }
-                fields.append(allocator, owned)?;
+                fields.push(owned)?;
             } else {
                 // Unquoted field
                 const start = pos;
@@ -265,7 +266,7 @@ pub struct CsvParser {
                     raw_field = CsvParser.trimWhitespace(raw_field, opts.delimiter);
                 }
                 const owned = CsvParser.dupeField(allocator, raw_field)?;
-                fields.append(allocator, owned)?;
+                fields.push(owned)?;
             }
 
             if (pos < line.len && line[pos] == opts.delimiter) {
@@ -274,7 +275,7 @@ pub struct CsvParser {
             }
         }
 
-        const owned_fields = fields.toOwnedSlice(allocator)?;
+        const owned_fields = fields.toOwnedSlice()?;
         return CsvRow{
             allocator: allocator,
             fields: owned_fields,
@@ -290,40 +291,46 @@ pub struct CsvParser {
         let reader = StreamingCsvReader.init(allocator, opts);
         defer reader.deinit();
 
-        let all: std.ArrayList(CsvRow) = .empty;
+        let all = ManagedVec<CsvRow>.init(allocator);
         errdefer {
-            for (*r of all.items) {
+            for (*r of all.asMutSlice()) {
                 r.deinit();
             }
-            all.deinit(allocator);
+            all.deinit();
         }
 
         const chunk_rows = reader.feed(input)?;
-        all.appendSlice(allocator, chunk_rows) catch |e| {
+        all.reserve(all.length() + chunk_rows.len) catch |e| {
             CsvRow.freeRows(allocator, chunk_rows);
             return e;
         };
+        for (r of chunk_rows) {
+            all.appendAssumeCapacity(r);
+        }
         if (chunk_rows.len > 0) {
-            allocator.free(chunk_rows);
+            unsafe { allocator.free(chunk_rows); }
         }
 
         const tail_rows = reader.finish()?;
-        all.appendSlice(allocator, tail_rows) catch |e| {
+        all.reserve(all.length() + tail_rows.len) catch |e| {
             CsvRow.freeRows(allocator, tail_rows);
             return e;
         };
+        for (r of tail_rows) {
+            all.appendAssumeCapacity(r);
+        }
         if (tail_rows.len > 0) {
-            allocator.free(tail_rows);
+            unsafe { allocator.free(tail_rows); }
         }
 
-        return all.toOwnedSlice(allocator);
+        return all.toOwnedSlice();
     }
 }
 
 pub struct StreamingCsvReader {
     allocator: std.mem.Allocator = undefined,
     opts: CsvOptions = CsvOptions{},
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = undefined,
     state: CsvScanState = .FieldStart,
     bom_done: bool = false,
     bom_buf: [3]u8 = [0, 0, 0],
@@ -336,7 +343,7 @@ pub struct StreamingCsvReader {
         return StreamingCsvReader{
             allocator: allocator,
             opts: opts,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             state: .FieldStart,
             bom_done: false,
             bom_buf: [0, 0, 0],
@@ -348,7 +355,7 @@ pub struct StreamingCsvReader {
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn totalRecords(): usize {
@@ -360,11 +367,11 @@ pub struct StreamingCsvReader {
     }
 
     pub fn bufferedBytes(): usize {
-        return _.buf.items.len;
+        return _.buf.length();
     }
 
     fn onlySpacesInBuf(): bool {
-        for (c of _.buf.items) {
+        for (c of _.buf.asSlice()) {
             if (!CsvParser.isTrimSpace(c, _.opts.delimiter)) {
                 return false;
             }
@@ -372,14 +379,15 @@ pub struct StreamingCsvReader {
         return true;
     }
 
-    fn flushBufferedRecord(*_, rows: *std.ArrayList(CsvRow)): ! {
-        if (_.buf.items.len > 0 && _.buf.items[_.buf.items.len - 1] == '\r') {
-            _.buf.items.len -= 1;
+    fn flushBufferedRecord(*_, rows: *ManagedVec<CsvRow>): ! {
+        let slice = _.buf.asSlice();
+        if (slice.len > 0 && slice[slice.len - 1] == '\r') {
+            slice = slice[0 .. slice.len - 1];
         }
         _.line_number += 1;
 
-        if (!CsvParser.isBlankOrComment(_.buf.items, _.opts)) {
-            let row = CsvParser.parseRecordLine(_.allocator, _.buf.items, _.opts, _.line_number)?;
+        if (!CsvParser.isBlankOrComment(slice, _.opts)) {
+            let row = CsvParser.parseRecordLine(_.allocator, slice, _.opts, _.line_number)?;
             errdefer row.deinit();
 
             if (!_.opts.allow_flexible_columns) {
@@ -392,7 +400,7 @@ pub struct StreamingCsvReader {
                 }
             }
 
-            rows.append(_.allocator, row)?;
+            rows.push(row)?;
             _.record_count += 1;
         }
 
@@ -400,7 +408,7 @@ pub struct StreamingCsvReader {
         _.state = .FieldStart;
     }
 
-    fn pushByte(*_, b: u8, rows: *std.ArrayList(CsvRow)): ! {
+    fn pushByte(*_, b: u8, rows: *ManagedVec<CsvRow>): ! {
         if (_.state == .InComment) {
             if (b == '\n') {
                 _.line_number += 1;
@@ -424,8 +432,8 @@ pub struct StreamingCsvReader {
                 return;
             }
 
-            _.buf.append(_.allocator, b)?;
-            if (_.buf.items.len > _.opts.max_record_bytes) {
+            _.buf.appendByte(b)?;
+            if (_.buf.length() > _.opts.max_record_bytes) {
                 return err.RecordTooLarge;
             }
 
@@ -446,8 +454,8 @@ pub struct StreamingCsvReader {
                 _.flushBufferedRecord(rows)?;
                 return;
             }
-            _.buf.append(_.allocator, b)?;
-            if (_.buf.items.len > _.opts.max_record_bytes) {
+            _.buf.appendByte(b)?;
+            if (_.buf.length() > _.opts.max_record_bytes) {
                 return err.RecordTooLarge;
             }
             if (b == _.opts.delimiter) {
@@ -457,8 +465,8 @@ pub struct StreamingCsvReader {
         }
 
         if (_.state == .InQuoted) {
-            _.buf.append(_.allocator, b)?;
-            if (_.buf.items.len > _.opts.max_record_bytes) {
+            _.buf.appendByte(b)?;
+            if (_.buf.length() > _.opts.max_record_bytes) {
                 return err.RecordTooLarge;
             }
             if (b == _.opts.quote) {
@@ -472,8 +480,8 @@ pub struct StreamingCsvReader {
             _.flushBufferedRecord(rows)?;
             return;
         }
-        _.buf.append(_.allocator, b)?;
-        if (_.buf.items.len > _.opts.max_record_bytes) {
+        _.buf.appendByte(b)?;
+        if (_.buf.length() > _.opts.max_record_bytes) {
             return err.RecordTooLarge;
         }
         if (b == _.opts.quote) {
@@ -486,12 +494,13 @@ pub struct StreamingCsvReader {
     }
 
     fn onlySpacesBeforeLast(): bool {
-        if (_.buf.items.len <= 1) return true;
+        const slice = _.buf.asSlice();
+        if (slice.len <= 1) return true;
         // Walk backwards until start of current field (start of buf or delimiter)
-        let idx = _.buf.items.len - 1;
+        let idx = slice.len - 1;
         while (idx > 0) {
             idx -= 1;
-            const c = _.buf.items[idx];
+            const c = slice[idx];
             if (c == _.opts.delimiter) {
                 return true;
             }
@@ -503,12 +512,12 @@ pub struct StreamingCsvReader {
     }
 
     pub fn feed(*_, chunk: []const u8): ([]CsvRow)! {
-        let rows: std.ArrayList(CsvRow) = .empty;
+        let rows = ManagedVec<CsvRow>.init(_.allocator);
         errdefer {
-            for (*r of rows.items) {
+            for (*r of rows.asMutSlice()) {
                 r.deinit();
             }
-            rows.deinit(_.allocator);
+            rows.deinit();
         }
 
         let pos: usize = 0;
@@ -539,10 +548,10 @@ pub struct StreamingCsvReader {
                 const hit = csvSimdFindAny2(chunk, pos, '\n', _.opts.delimiter);
                 if (hit > pos) {
                     const span = hit - pos;
-                    if (_.buf.items.len + span > _.opts.max_record_bytes) {
+                    if (_.buf.length() + span > _.opts.max_record_bytes) {
                         return err.RecordTooLarge;
                     }
-                    _.buf.appendSlice(_.allocator, chunk[pos..hit])?;
+                    _.buf.appendSlice(chunk[pos..hit])?;
                     pos = hit;
                     if (pos >= chunk.len) break;
                 }
@@ -550,10 +559,10 @@ pub struct StreamingCsvReader {
                 const hit = csvSimdFindByte(chunk, pos, _.opts.quote);
                 if (hit > pos) {
                     const span = hit - pos;
-                    if (_.buf.items.len + span > _.opts.max_record_bytes) {
+                    if (_.buf.length() + span > _.opts.max_record_bytes) {
                         return err.RecordTooLarge;
                     }
-                    _.buf.appendSlice(_.allocator, chunk[pos..hit])?;
+                    _.buf.appendSlice(chunk[pos..hit])?;
                     pos = hit;
                     if (pos >= chunk.len) break;
                 }
@@ -566,16 +575,16 @@ pub struct StreamingCsvReader {
             pos += 1;
         }
 
-        return rows.toOwnedSlice(_.allocator);
+        return rows.toOwnedSlice();
     }
 
     pub fn finish(*_): ([]CsvRow)! {
-        let rows: std.ArrayList(CsvRow) = .empty;
+        let rows = ManagedVec<CsvRow>.init(_.allocator);
         errdefer {
-            for (*r of rows.items) {
+            for (*r of rows.asMutSlice()) {
                 r.deinit();
             }
-            rows.deinit(_.allocator);
+            rows.deinit();
         }
 
         if (!_.bom_done) {
@@ -595,13 +604,13 @@ pub struct StreamingCsvReader {
             _.line_number += 1;
             _.buf.clearRetainingCapacity();
             _.state = .FieldStart;
-            return rows.toOwnedSlice(_.allocator);
+            return rows.toOwnedSlice();
         }
 
-        if (_.buf.items.len > 0) {
+        if (_.buf.length() > 0) {
             _.flushBufferedRecord(&rows)?;
         }
 
-        return rows.toOwnedSlice(_.allocator);
+        return rows.toOwnedSlice();
     }
 }

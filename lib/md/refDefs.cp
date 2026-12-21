@@ -3,6 +3,7 @@
 // CommonMark Link Reference Definition Parser, Unicode Case-Folding Normalizer & Hashtable Builder
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { decodeUtf8, encodeUtf8, isWhitespace } from "./helpers.cp";
 import { caseFold } from "./unicode.cp";
 import {
@@ -37,14 +38,14 @@ pub struct ParseTitleResult {
 }
 
 pub fn normalizeLabel(p: *Md4cParserState, raw: []const u8): []const u8 {
-    let result: std.ArrayListUnmanaged(u8) = .empty;
+    let result = OwnedBytes.init(p.allocator);
     let in_ws = true;
     let i: usize = 0;
     while (i < raw.len) {
         const c = raw[i];
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
-            if (!in_ws && result.items.len > 0) {
-                result.append(p.allocator, ' ') catch return raw;
+            if (!in_ws && result.length() > 0) {
+                result.appendByte(' ') catch return raw;
                 in_ws = true;
             }
             i += 1;
@@ -56,28 +57,29 @@ pub fn normalizeLabel(p: *Md4cParserState, raw: []const u8): []const u8 {
                 let buf: [4]u8 = undefined;
                 const len = encodeUtf8(fold.codepoints[j], &buf) as usize;
                 if (len > 0) {
-                    result.appendSlice(p.allocator, buf[0..len]) catch return raw;
+                    result.appendSlice(buf[0..len]) catch return raw;
                 }
             }
             in_ws = false;
             i += decoded.len as usize;
         } else {
-            result.append(p.allocator, std.ascii.toLower(c)) catch return raw;
+            result.appendByte(std.ascii.toLower(c)) catch return raw;
             in_ws = false;
             i += 1;
         }
     }
-    if (result.items.len > 0 && result.items[result.items.len - 1] == ' ') {
-        result.items.len -= 1;
+    if (result.length() > 0 && result.items[result.length() - 1] == ' ') {
+        result.len -= 1;
+        result.items = result.buf[0..result.len];
     }
-    return result.items;
+    return result.toOwnedSlice() catch return raw;
 }
 
 pub fn lookupRefDef(p: *Md4cParserState, raw_label: []const u8): MdRefDef? {
     if (raw_label.len == 0) return null;
     const normalized = normalizeLabel(p, raw_label);
     if (normalized.len == 0) return null;
-    defer p.allocator.free(normalized);
+    defer unsafe { p.allocator.free(normalized); }
     for (rd of p.ref_defs.items) {
         if (std.mem.eql(u8, rd.label, normalized)) return rd;
     }
@@ -286,8 +288,8 @@ pub fn buildRefDefHashtable(p: *Md4cParserState): ! {
                 }
             }
             if (!already_exists) {
-                const dest_dupe = p.allocator.dupe(u8, result.dest)?;
-                const title_dupe = p.allocator.dupe(u8, result.title)?;
+                const dest_dupe = unsafe { p.allocator.dupe(u8, result.dest) }?;
+                const title_dupe = unsafe { p.allocator.dupe(u8, result.title) }?;
                 p.ref_defs.append(p.allocator, MdRefDef{
                     label: norm_label,
                     dest: dest_dupe,
@@ -297,7 +299,7 @@ pub fn buildRefDefHashtable(p: *Md4cParserState): ! {
                     owns_title: true,
                 })?;
             } else {
-                p.allocator.free(norm_label);
+                unsafe { p.allocator.free(norm_label); }
             }
 
             let newlines: u32 = 0;

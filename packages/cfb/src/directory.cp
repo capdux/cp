@@ -2,7 +2,7 @@
 // O(1) case-insensitive name index, validation, insertion/rebalancing, and removal.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { writeU32LE } from "cap:bin";
 import {
@@ -295,8 +295,7 @@ pub struct Directory {
             return CfbError.MalformedDirectory;
         }
 
-        let visited: std.AutoHashMapUnmanaged(u32, u8) = .empty;
-        defer visited.deinit(alloc);
+        let visited = ManagedAutoMap<u32, u8>.init(alloc);
         let stack = ManagedVec<ValidateFrame>.init(alloc);
         try stack.push(ValidateFrame{
             stream_id: ROOT_STREAM_ID,
@@ -308,7 +307,7 @@ pub struct Directory {
             if (visited.contains(frame.stream_id)) {
                 return CfbError.MalformedDirectory;
             }
-            try visited.put(alloc, frame.stream_id, 1);
+            try visited.put(frame.stream_id, 1);
 
             const entry = _.dirEntry(frame.stream_id);
             if (frame.stream_id == ROOT_STREAM_ID) {

@@ -2,6 +2,7 @@
 // Implements decode, decodeWithLimits, and canonical sorted encode.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     BENCODE_MAX_DEPTH,
     BencodeError,
@@ -141,7 +142,7 @@ struct BencodeReader {
         const raw = _.src[_.pos .. _.pos + byte_len];
         _.pos += byte_len;
 
-        const owned = _.alloc.dupe(u8, raw) catch return BencodeError.OutOfMemory;
+        const owned = unsafe { _.alloc.dupe(u8, raw) } catch return BencodeError.OutOfMemory;
         return owned;
     }
 
@@ -159,13 +160,13 @@ struct BencodeReader {
             _.countItem()?;
             * = _.readByte()?;
 
-            let list: std.ArrayList(BencodeValue) = .empty;
+            let list = ManagedVec<BencodeValue>.init(_.alloc);
             errdefer {
                 let i: usize = 0;
                 while (i < list.items.len) : (i += 1) {
                     list.items[i].deinit(_.alloc);
                 }
-                list.deinit(_.alloc);
+                list.deinit();
             }
 
             while (true) {
@@ -176,10 +177,12 @@ struct BencodeReader {
                 }
                 let item = _.readValue(depth + 1)?;
                 errdefer item.deinit(_.alloc);
-                list.append(_.alloc, item) catch return BencodeError.OutOfMemory;
+                list.push(item) catch return BencodeError.OutOfMemory;
             }
 
-            const items = list.toOwnedSlice(_.alloc) catch return BencodeError.OutOfMemory;
+            const items = unsafe { _.alloc.alloc(BencodeValue, list.items.len) } catch return BencodeError.OutOfMemory;
+            @memcpy(items, list.items);
+            list.deinit();
             return BencodeValue.List(items);
         }
         if (b == 'd') {
@@ -189,14 +192,16 @@ struct BencodeReader {
             _.countItem()?;
             * = _.readByte()?;
 
-            let entries: std.ArrayList(BencodeDictEntry) = .empty;
+            let entries = ManagedVec<BencodeDictEntry>.init(_.alloc);
             errdefer {
                 let i: usize = 0;
                 while (i < entries.items.len) : (i += 1) {
-                    _.alloc.free(entries.items[i].key);
+                    unsafe {
+                        _.alloc.free(entries.items[i].key);
+                    }
                     entries.items[i].value.deinit(_.alloc);
                 }
-                entries.deinit(_.alloc);
+                entries.deinit();
             }
 
             let has_prev = false;
@@ -210,7 +215,11 @@ struct BencodeReader {
                 }
 
                 const key = _.readBytes()?;
-                errdefer _.alloc.free(key);
+                errdefer {
+                    unsafe {
+                        _.alloc.free(key);
+                    }
+                }
 
                 if (has_prev) {
                     const ord = std.mem.order(u8, prev_key, key);
@@ -225,12 +234,14 @@ struct BencodeReader {
                 let val = _.readValue(depth + 1)?;
                 errdefer val.deinit(_.alloc);
 
-                entries.append(_.alloc, BencodeDictEntry{ key: key, value: val }) catch return BencodeError.OutOfMemory;
+                entries.push(BencodeDictEntry{ key: key, value: val }) catch return BencodeError.OutOfMemory;
                 prev_key = key;
                 has_prev = true;
             }
 
-            const owned_entries = entries.toOwnedSlice(_.alloc) catch return BencodeError.OutOfMemory;
+            const owned_entries = unsafe { _.alloc.alloc(BencodeDictEntry, entries.items.len) } catch return BencodeError.OutOfMemory;
+            @memcpy(owned_entries, entries.items);
+            entries.deinit();
             return BencodeValue.Dict(owned_entries);
         }
         if (b >= '0' && b <= '9') {
@@ -271,11 +282,11 @@ pub fn decode(alloc: std.mem.Allocator, data: []const u8): BencodeValue ! Bencod
     return decodeWithLimits(alloc, data, BENCODE_MAX_DEPTH, 0);
 }
 
-fn writeBytes(out: *std.ArrayList(u8), alloc: std.mem.Allocator, bytes: []const u8) ! BencodeError {
+fn writeBytes(out: *OwnedBytes, bytes: []const u8) ! BencodeError {
     let len_buf: [32]u8 = undefined;
     const len_str = std.fmt.bufPrint(&len_buf, "{d}:", .{ bytes.len }) catch return BencodeError.OutOfMemory;
-    out.appendSlice(alloc, len_str) catch return BencodeError.OutOfMemory;
-    out.appendSlice(alloc, bytes) catch return BencodeError.OutOfMemory;
+    out.appendSlice(len_str) catch return BencodeError.OutOfMemory;
+    out.appendSlice(bytes) catch return BencodeError.OutOfMemory;
 }
 
 fn sortEntries(entries: []BencodeDictEntry) {
@@ -290,51 +301,55 @@ fn sortEntries(entries: []BencodeDictEntry) {
     }
 }
 
-fn encodeValue(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: BencodeValue, depth: usize) ! BencodeError {
+fn encodeValue(out: *OwnedBytes, alloc: std.mem.Allocator, val: BencodeValue, depth: usize) ! BencodeError {
     switch (val) {
         .Int iv => {
             let buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&buf, "i{d}e", .{ iv }) catch return BencodeError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return BencodeError.OutOfMemory;
+            out.appendSlice(s) catch return BencodeError.OutOfMemory;
         },
         .Bytes bs => {
-            writeBytes(out, alloc, bs)?;
+            writeBytes(out, bs)?;
         },
         .List items => {
             if (depth >= BENCODE_MAX_DEPTH) {
                 return BencodeError.MaxDepthExceeded;
             }
-            out.append(alloc, 'l') catch return BencodeError.OutOfMemory;
+            out.appendByte('l') catch return BencodeError.OutOfMemory;
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 encodeValue(out, alloc, items[i], depth + 1)?;
             }
-            out.append(alloc, 'e') catch return BencodeError.OutOfMemory;
+            out.appendByte('e') catch return BencodeError.OutOfMemory;
         },
         .Dict entries => {
             if (depth >= BENCODE_MAX_DEPTH) {
                 return BencodeError.MaxDepthExceeded;
             }
-            out.append(alloc, 'd') catch return BencodeError.OutOfMemory;
-            const sorted = alloc.alloc(BencodeDictEntry, entries.len) catch return BencodeError.OutOfMemory;
-            defer alloc.free(sorted);
+            out.appendByte('d') catch return BencodeError.OutOfMemory;
+            const sorted = unsafe { alloc.alloc(BencodeDictEntry, entries.len) } catch return BencodeError.OutOfMemory;
+            defer {
+                unsafe {
+                    alloc.free(sorted);
+                }
+            }
             @memcpy(sorted, entries);
             sortEntries(sorted);
 
             let i: usize = 0;
             while (i < sorted.len) : (i += 1) {
-                writeBytes(out, alloc, sorted[i].key)?;
+                writeBytes(out, sorted[i].key)?;
                 encodeValue(out, alloc, sorted[i].value, depth + 1)?;
             }
-            out.append(alloc, 'e') catch return BencodeError.OutOfMemory;
+            out.appendByte('e') catch return BencodeError.OutOfMemory;
         },
     }
 }
 
 pub fn encode(alloc: std.mem.Allocator, value: BencodeValue): ([]u8) ! BencodeError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     encodeValue(&out, alloc, value, 0)?;
-    return out.toOwnedSlice(alloc) catch return BencodeError.OutOfMemory;
+    return out.toOwnedSlice() catch return BencodeError.OutOfMemory;
 }

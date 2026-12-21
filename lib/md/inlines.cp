@@ -3,6 +3,7 @@
 // CommonMark & GFM Inline Delimiter Stack Resolution, Code Spans, Entities, Autolinks & Links
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { findPermissiveAutolink, isEmphBoundaryResolved } from "./autolinks.cp";
 import { findEntity, isAsciiPunctuation } from "./helpers.cp";
 import {
@@ -218,11 +219,19 @@ pub fn processInlineContent(p: *Md4cParserState, content: []const u8, base_off: 
     collectEmphasisDelimiters(p, content);
     resolveEmphasisDelimiters(p);
 
-    const resolved = p.allocator.dupe(EmphDelim, p.emph_delims.items) catch {
+    let resolved_vec = ManagedVec<EmphDelim>.init(p.allocator);
+    defer resolved_vec.deinit();
+    resolved_vec.reserve(p.emph_delims.items.len) catch {
         emitText(p, .normal, content)?;
         return;
     };
-    defer p.allocator.free(resolved);
+    for (d of p.emph_delims.items) {
+        resolved_vec.push(d) catch {
+            emitText(p, .normal, content)?;
+            return;
+        };
+    }
+    const resolved = resolved_vec.asSlice();
 
     let i: usize = 0;
     let text_start: usize = 0;

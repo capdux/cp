@@ -2,6 +2,7 @@
 // Source: native-cp-stdlib (Ordered SkipList Key-Value Engine)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub fn SkipList(comptime K: type, comptime V: type) -> type {
     return struct {
@@ -50,7 +51,7 @@ pub fn SkipList(comptime K: type, comptime V: type) -> type {
             let iter_opt = _.head_forward[0];
             while (node_ptr := iter_opt) {
                 const next_ptr = node_ptr.forward[0];
-                _.alloc.destroy(node_ptr);
+                unsafe { _.alloc.destroy(node_ptr); }
                 iter_opt = next_ptr;
             }
             _.head_forward = emptyForward();
@@ -162,7 +163,7 @@ pub fn SkipList(comptime K: type, comptime V: type) -> type {
                 _.level = new_lvl;
             }
 
-            let new_node = try _.alloc.create(Node);
+            let new_node = try unsafe { _.alloc.create(Node) };
             new_node.* = Node{
                 .key = key,
                 .value = val,
@@ -246,7 +247,7 @@ pub fn SkipList(comptime K: type, comptime V: type) -> type {
                         _.level -= 1;
                     }
 
-                    _.alloc.destroy(cand);
+                    unsafe { _.alloc.destroy(cand); }
                     _.size -= 1;
                     return removed_val;
                 }
@@ -291,11 +292,11 @@ pub fn SkipList(comptime K: type, comptime V: type) -> type {
         }
 
         pub fn rangeQuery(alloc: std.mem.Allocator, start_key: K, end_key: K) -> ![]Entry {
-            let out = std.ArrayList(Entry).empty;
-            errdefer out.deinit(alloc);
+            let out = ManagedVec<Entry>.init(alloc);
+            defer out.deinit();
 
             if (compareKeys(start_key, end_key) == .gt) {
-                return try out.toOwnedSlice(alloc);
+                return try unsafe { alloc.dupe(Entry, out.asSlice()) };
             }
 
             const curr = _.findPredecessor(start_key);
@@ -304,28 +305,28 @@ pub fn SkipList(comptime K: type, comptime V: type) -> type {
                 if (compareKeys(node_ptr.key, end_key) == .gt) {
                     break;
                 }
-                try out.append(alloc, Entry{
+                out.push(Entry{
                     .key = node_ptr.key,
                     .value = node_ptr.value,
-                });
+                }) catch return error.OutOfMemory;
                 iter_opt = node_ptr.forward[0];
             }
-            return try out.toOwnedSlice(alloc);
+            return try unsafe { alloc.dupe(Entry, out.asSlice()) };
         }
 
         pub fn items(alloc: std.mem.Allocator) -> ![]Entry {
-            let out = std.ArrayList(Entry).empty;
-            errdefer out.deinit(alloc);
+            let out = ManagedVec<Entry>.init(alloc);
+            defer out.deinit();
 
             let iter_opt = _.head_forward[0];
             while (node_ptr := iter_opt) {
-                try out.append(alloc, Entry{
+                out.push(Entry{
                     .key = node_ptr.key,
                     .value = node_ptr.value,
-                });
+                }) catch return error.OutOfMemory;
                 iter_opt = node_ptr.forward[0];
             }
-            return try out.toOwnedSlice(alloc);
+            return try unsafe { alloc.dupe(Entry, out.asSlice()) };
         }
     };
 }

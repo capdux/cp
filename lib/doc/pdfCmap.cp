@@ -3,6 +3,7 @@
 // UTF-8 -> big-endian 16-bit hex CID encoding, and CSS @page margin/CropBox/pagination transforms.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Mapping entry linking a Unicode codepoint to its TrueType Glyph ID (GID)
 /// and advance width in 1000-unit PDF em space.
@@ -156,7 +157,7 @@ pub fn decodeUtf8NextCodepoint(bytes: []const u8, pos: *usize): u32 {
     return 0xFFFD;
 }
 
-fn appendHexU16(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): bool {
+fn appendHexU16(out: *OwnedBytes, v: u16): bool {
     const hex = "0123456789ABCDEF";
     const buf: [4]u8 = [
         hex[((v >> 12) & 0x0F) as usize],
@@ -164,25 +165,25 @@ fn appendHexU16(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): bool
         hex[((v >> 4) & 0x0F) as usize],
         hex[(v & 0x0F) as usize],
     ];
-    out.appendSlice(alloc, buf[0..]) catch return false;
+    out.appendSlice(buf[0..]) catch return false;
     return true;
 }
 
-fn appendCodepointUtf16Hex(out: *std.ArrayList(u8), alloc: std.mem.Allocator, cp: u32): bool {
+fn appendCodepointUtf16Hex(out: *OwnedBytes, cp: u32): bool {
     if (cp <= 0xFFFF) {
-        return appendHexU16(out, alloc, cp as u16);
+        return appendHexU16(out, cp as u16);
     }
     const v: u32 = cp - 0x10000;
     const hi: u16 = ((v >> 10) + 0xD800) as u16;
     const lo: u16 = ((v & 0x3FF) + 0xDC00) as u16;
-    if (!appendHexU16(out, alloc, hi)) return false;
-    return appendHexU16(out, alloc, lo);
+    if (!appendHexU16(out, hi)) return false;
+    return appendHexU16(out, lo);
 }
 
-fn appendUsizeRaw(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: usize): bool {
+fn appendUsizeRaw(out: *OwnedBytes, v: usize): bool {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return false;
-    out.appendSlice(alloc, s) catch return false;
+    out.appendSlice(s) catch return false;
     return true;
 }
 
@@ -203,12 +204,13 @@ pub fn lookupGlyphIdForCodepoint(entries: []const PdfUnicodeGlyphEntry, cp: u32)
 /// If a codepoint is not present in `entries` (or `entries` is empty), falls back to the BMP
 /// 16-bit codepoint value (or `0xFFFD` for non-BMP unmapped codepoints).
 pub fn appendUtf8AsCidHexString(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     utf8_text: []const u8,
     entries: []const PdfUnicodeGlyphEntry,
 ): bool {
-    out.append(alloc, '<') catch return false;
+    * = alloc;
+    out.appendByte('<') catch return false;
     let pos: usize = 0;
     while (pos < utf8_text.len) {
         const cp = decodeUtf8NextCodepoint(utf8_text, &pos);
@@ -228,9 +230,9 @@ pub fn appendUtf8AsCidHexString(
                 cid = 0xFFFD;
             }
         }
-        if (!appendHexU16(out, alloc, cid)) return false;
+        if (!appendHexU16(out, cid)) return false;
     }
-    out.append(alloc, '>') catch return false;
+    out.appendByte('>') catch return false;
     return true;
 }
 
@@ -241,8 +243,8 @@ pub fn buildToUnicodeCmapStream(
     alloc: std.mem.Allocator,
     entries: []const PdfUnicodeGlyphEntry,
 ): ([]u8)? {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     const header =
         "/CIDInit /ProcSet findresource begin\n"
@@ -254,26 +256,26 @@ pub fn buildToUnicodeCmapStream(
         ++ "1 begincodespacerange\n"
         ++ "<0000> <FFFF>\n"
         ++ "endcodespacerange\n";
-    out.appendSlice(alloc, header) catch return null;
+    out.appendSlice(header) catch return null;
 
     // Emit beginbfchar/endbfchar blocks (PDF spec max 100 entries per block)
     let idx: usize = 0;
     while (idx < entries.len) {
         const remain = entries.len - idx;
         const batch: usize = if (remain > 100) 100 else remain;
-        if (!appendUsizeRaw(&out, alloc, batch)) return null;
-        out.appendSlice(alloc, " beginbfchar\n") catch return null;
+        if (!appendUsizeRaw(&out, batch)) return null;
+        out.appendSlice(" beginbfchar\n") catch return null;
 
         let bi: usize = 0;
         while (bi < batch) : (bi += 1) {
             const e = entries[idx + bi];
-            out.append(alloc, '<') catch return null;
-            if (!appendHexU16(&out, alloc, e.gid)) return null;
-            out.appendSlice(alloc, "> <") catch return null;
-            if (!appendCodepointUtf16Hex(&out, alloc, e.codepoint)) return null;
-            out.appendSlice(alloc, ">\n") catch return null;
+            out.appendByte('<') catch return null;
+            if (!appendHexU16(&out, e.gid)) return null;
+            out.appendSlice("> <") catch return null;
+            if (!appendCodepointUtf16Hex(&out, e.codepoint)) return null;
+            out.appendSlice(">\n") catch return null;
         }
-        out.appendSlice(alloc, "endbfchar\n") catch return null;
+        out.appendSlice("endbfchar\n") catch return null;
         idx += batch;
     }
 
@@ -282,23 +284,28 @@ pub fn buildToUnicodeCmapStream(
         ++ "CMapName currentdict /CMap defineresource pop\n"
         ++ "end\n"
         ++ "end\n";
-    out.appendSlice(alloc, footer) catch return null;
+    out.appendSlice(footer) catch return null;
 
-    return out.toOwnedSlice(alloc) catch return null;
+    return out.toOwnedSlice() catch return null;
 }
 
 /// Appends the PDF CIDFont `/W [...]` width array entries for `entries`.
 /// Format: `gid [width]` for each unique GID in ascending GID order.
 pub fn appendCidWidthsArray(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     entries: []const PdfUnicodeGlyphEntry,
 ): bool {
-    out.append(alloc, '[') catch return false;
+    out.appendByte('[') catch return false;
     if (entries.len > 0) {
         // Copy and sort by gid (insertion sort: fast and zero extra deps for typical glyph subsets)
-        let sorted = alloc.dupe(PdfUnicodeGlyphEntry, entries) catch return false;
-        defer alloc.free(sorted);
+        let sorted_vec = ManagedVec<PdfUnicodeGlyphEntry>.init(alloc);
+        defer sorted_vec.deinit();
+        sorted_vec.reserve(entries.len) catch return false;
+        for (e of entries) {
+            sorted_vec.appendAssumeCapacity(e);
+        }
+        let sorted = sorted_vec.asMutSlice();
 
         let i: usize = 1;
         while (i < sorted.len) : (i += 1) {
@@ -316,29 +323,29 @@ pub fn appendCidWidthsArray(
         while (k < sorted.len) {
             const start_gid = sorted[k].gid;
             if (!first_run) {
-                out.append(alloc, ' ') catch return false;
+                out.appendByte(' ') catch return false;
             }
             first_run = false;
-            if (!appendUsizeRaw(out, alloc, start_gid as usize)) return false;
-            out.appendSlice(alloc, " [") catch return false;
+            if (!appendUsizeRaw(out, start_gid as usize)) return false;
+            out.appendSlice(" [") catch return false;
 
             let expected_gid: u32 = start_gid as u32;
             let first_w = true;
             while (k < sorted.len && (sorted[k].gid as u32) == expected_gid) {
                 if (!first_w) {
-                    out.append(alloc, ' ') catch return false;
+                    out.appendByte(' ') catch return false;
                 }
                 first_w = false;
-                if (!appendUsizeRaw(out, alloc, sorted[k].width as usize)) return false;
+                if (!appendUsizeRaw(out, sorted[k].width as usize)) return false;
                 const cur_gid = sorted[k].gid;
                 // Skip duplicate GIDs
                 while (k < sorted.len && sorted[k].gid == cur_gid) : (k += 1) {}
                 expected_gid += 1;
             }
-            out.append(alloc, ']') catch return false;
+            out.appendByte(']') catch return false;
         }
     }
-    out.append(alloc, ']') catch return false;
+    out.appendByte(']') catch return false;
     return true;
 }
 
@@ -361,10 +368,10 @@ fn readU32BE(data: []const u8, off: usize): u32 {
         | (data[off + 3] as u32);
 }
 
-fn appendI32Raw(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i32): bool {
+fn appendI32Raw(out: *OwnedBytes, val: i32): bool {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return false;
-    out.appendSlice(alloc, s) catch return false;
+    out.appendSlice(s) catch return false;
     return true;
 }
 
@@ -450,21 +457,29 @@ pub struct PdfUnicodeFont {
 
 /// Heap-stable registry of embedded Unicode Type0 fonts shared safely between `PdfDocument` and `PdfPage`.
 pub struct PdfFontRegistry {
-    unicode_fonts: std.ArrayList(PdfUnicodeFont) = .empty,
+    unicode_fonts: ManagedVec<PdfUnicodeFont> = undefined,
+
+    pub static fn init(alloc: std.mem.Allocator): PdfFontRegistry {
+        return PdfFontRegistry{
+            unicode_fonts: ManagedVec<PdfUnicodeFont>.init(alloc),
+        };
+    }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (uf of _.unicode_fonts.items) {
-            if (uf.resource_name.len > 0) alloc.free(uf.resource_name);
-            if (uf.font_name.len > 0) alloc.free(uf.font_name);
-            if (uf.ttf_bytes.len > 0) alloc.free(uf.ttf_bytes);
-            if (uf.glyph_entries.len > 0) alloc.free(uf.glyph_entries);
+        for (uf of _.unicode_fonts.asSlice()) {
+            unsafe {
+                if (uf.resource_name.len > 0) alloc.free(uf.resource_name);
+                if (uf.font_name.len > 0) alloc.free(uf.font_name);
+                if (uf.ttf_bytes.len > 0) alloc.free(uf.ttf_bytes);
+                if (uf.glyph_entries.len > 0) alloc.free(uf.glyph_entries);
+            }
         }
-        _.unicode_fonts.deinit(alloc);
+        _.unicode_fonts.deinit();
     }
 
     pub fn findEntries(font_resource: []const u8): ([]const PdfUnicodeGlyphEntry)? {
         const clean = if (font_resource.len > 0 && font_resource[0] == '/') font_resource[1..] else font_resource;
-        for (uf of _.unicode_fonts.items) {
+        for (uf of _.unicode_fonts.asSlice()) {
             const uf_clean = if (uf.resource_name.len > 0 && uf.resource_name[0] == '/') uf.resource_name[1..] else uf.resource_name;
             if (std.mem.eql(u8, uf_clean, clean)) {
                 return uf.glyph_entries;
@@ -481,7 +496,7 @@ pub struct PdfFontRegistry {
 ///   `type0_oid+3`: FontFile2 stream
 ///   `type0_oid+4`: ToUnicode CMap stream
 pub fn writeUnicodeType0FontObjects(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     offsets: []usize,
     uf: PdfUnicodeFont,
@@ -494,71 +509,71 @@ pub fn writeUnicodeType0FontObjects(
     const metrics = extractPdfTtfMetrics(uf.ttf_bytes);
 
     // +0: Type0 composite font dictionary
-    offsets[type0_oid] = out.items.len;
-    if (!appendUsizeRaw(out, alloc, type0_oid)) return false;
-    out.appendSlice(alloc, " 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /") catch return false;
-    out.appendSlice(alloc, uf.font_name) catch return false;
-    out.appendSlice(alloc, " /Encoding /Identity-H /DescendantFonts [") catch return false;
-    if (!appendUsizeRaw(out, alloc, cid_oid)) return false;
-    out.appendSlice(alloc, " 0 R] /ToUnicode ") catch return false;
-    if (!appendUsizeRaw(out, alloc, cmap_oid)) return false;
-    out.appendSlice(alloc, " 0 R >>\nendobj\n") catch return false;
+    offsets[type0_oid] = out.length();
+    if (!appendUsizeRaw(out, type0_oid)) return false;
+    out.appendSlice(" 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /") catch return false;
+    out.appendSlice(uf.font_name) catch return false;
+    out.appendSlice(" /Encoding /Identity-H /DescendantFonts [") catch return false;
+    if (!appendUsizeRaw(out, cid_oid)) return false;
+    out.appendSlice(" 0 R] /ToUnicode ") catch return false;
+    if (!appendUsizeRaw(out, cmap_oid)) return false;
+    out.appendSlice(" 0 R >>\nendobj\n") catch return false;
 
     // +1: CIDFontType2 dictionary
-    offsets[cid_oid] = out.items.len;
-    if (!appendUsizeRaw(out, alloc, cid_oid)) return false;
-    out.appendSlice(alloc, " 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /") catch return false;
-    out.appendSlice(alloc, uf.font_name) catch return false;
-    out.appendSlice(alloc, " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ") catch return false;
-    if (!appendUsizeRaw(out, alloc, desc_oid)) return false;
-    out.appendSlice(alloc, " 0 R /CIDToGIDMap /Identity /DW 1000 /W ") catch return false;
+    offsets[cid_oid] = out.length();
+    if (!appendUsizeRaw(out, cid_oid)) return false;
+    out.appendSlice(" 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /") catch return false;
+    out.appendSlice(uf.font_name) catch return false;
+    out.appendSlice(" /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ") catch return false;
+    if (!appendUsizeRaw(out, desc_oid)) return false;
+    out.appendSlice(" 0 R /CIDToGIDMap /Identity /DW 1000 /W ") catch return false;
     if (!appendCidWidthsArray(out, alloc, uf.glyph_entries)) return false;
-    out.appendSlice(alloc, " >>\nendobj\n") catch return false;
+    out.appendSlice(" >>\nendobj\n") catch return false;
 
     // +2: FontDescriptor dictionary
-    offsets[desc_oid] = out.items.len;
-    if (!appendUsizeRaw(out, alloc, desc_oid)) return false;
-    out.appendSlice(alloc, " 0 obj\n<< /Type /FontDescriptor /FontName /") catch return false;
-    out.appendSlice(alloc, uf.font_name) catch return false;
-    out.appendSlice(alloc, " /Flags 4 /FontBBox [") catch return false;
-    if (!appendI32Raw(out, alloc, metrics.x_min)) return false;
-    out.append(alloc, ' ') catch return false;
-    if (!appendI32Raw(out, alloc, metrics.y_min)) return false;
-    out.append(alloc, ' ') catch return false;
-    if (!appendI32Raw(out, alloc, metrics.x_max)) return false;
-    out.append(alloc, ' ') catch return false;
-    if (!appendI32Raw(out, alloc, metrics.y_max)) return false;
-    out.appendSlice(alloc, "] /ItalicAngle 0 /Ascent ") catch return false;
-    if (!appendI32Raw(out, alloc, metrics.ascent)) return false;
-    out.appendSlice(alloc, " /Descent ") catch return false;
-    if (!appendI32Raw(out, alloc, metrics.descent)) return false;
-    out.appendSlice(alloc, " /CapHeight ") catch return false;
-    if (!appendI32Raw(out, alloc, metrics.cap_height)) return false;
-    out.appendSlice(alloc, " /StemV 80 /FontFile2 ") catch return false;
-    if (!appendUsizeRaw(out, alloc, stream_oid)) return false;
-    out.appendSlice(alloc, " 0 R >>\nendobj\n") catch return false;
+    offsets[desc_oid] = out.length();
+    if (!appendUsizeRaw(out, desc_oid)) return false;
+    out.appendSlice(" 0 obj\n<< /Type /FontDescriptor /FontName /") catch return false;
+    out.appendSlice(uf.font_name) catch return false;
+    out.appendSlice(" /Flags 4 /FontBBox [") catch return false;
+    if (!appendI32Raw(out, metrics.x_min)) return false;
+    out.appendByte(' ') catch return false;
+    if (!appendI32Raw(out, metrics.y_min)) return false;
+    out.appendByte(' ') catch return false;
+    if (!appendI32Raw(out, metrics.x_max)) return false;
+    out.appendByte(' ') catch return false;
+    if (!appendI32Raw(out, metrics.y_max)) return false;
+    out.appendSlice("] /ItalicAngle 0 /Ascent ") catch return false;
+    if (!appendI32Raw(out, metrics.ascent)) return false;
+    out.appendSlice(" /Descent ") catch return false;
+    if (!appendI32Raw(out, metrics.descent)) return false;
+    out.appendSlice(" /CapHeight ") catch return false;
+    if (!appendI32Raw(out, metrics.cap_height)) return false;
+    out.appendSlice(" /StemV 80 /FontFile2 ") catch return false;
+    if (!appendUsizeRaw(out, stream_oid)) return false;
+    out.appendSlice(" 0 R >>\nendobj\n") catch return false;
 
     // +3: FontFile2 TrueType binary stream
-    offsets[stream_oid] = out.items.len;
-    if (!appendUsizeRaw(out, alloc, stream_oid)) return false;
-    out.appendSlice(alloc, " 0 obj\n<< /Length ") catch return false;
-    if (!appendUsizeRaw(out, alloc, uf.ttf_bytes.len)) return false;
-    out.appendSlice(alloc, " /Length1 ") catch return false;
-    if (!appendUsizeRaw(out, alloc, uf.ttf_bytes.len)) return false;
-    out.appendSlice(alloc, " >>\nstream\n") catch return false;
-    out.appendSlice(alloc, uf.ttf_bytes) catch return false;
-    out.appendSlice(alloc, "\nendstream\nendobj\n") catch return false;
+    offsets[stream_oid] = out.length();
+    if (!appendUsizeRaw(out, stream_oid)) return false;
+    out.appendSlice(" 0 obj\n<< /Length ") catch return false;
+    if (!appendUsizeRaw(out, uf.ttf_bytes.len)) return false;
+    out.appendSlice(" /Length1 ") catch return false;
+    if (!appendUsizeRaw(out, uf.ttf_bytes.len)) return false;
+    out.appendSlice(" >>\nstream\n") catch return false;
+    out.appendSlice(uf.ttf_bytes) catch return false;
+    out.appendSlice("\nendstream\nendobj\n") catch return false;
 
     // +4: ToUnicode CMap stream
     const cmap_bytes = buildToUnicodeCmapStream(alloc, uf.glyph_entries) orelse return false;
-    defer alloc.free(cmap_bytes);
-    offsets[cmap_oid] = out.items.len;
-    if (!appendUsizeRaw(out, alloc, cmap_oid)) return false;
-    out.appendSlice(alloc, " 0 obj\n<< /Length ") catch return false;
-    if (!appendUsizeRaw(out, alloc, cmap_bytes.len)) return false;
-    out.appendSlice(alloc, " >>\nstream\n") catch return false;
-    out.appendSlice(alloc, cmap_bytes) catch return false;
-    out.appendSlice(alloc, "\nendstream\nendobj\n") catch return false;
+    defer unsafe { alloc.free(cmap_bytes); }
+    offsets[cmap_oid] = out.length();
+    if (!appendUsizeRaw(out, cmap_oid)) return false;
+    out.appendSlice(" 0 obj\n<< /Length ") catch return false;
+    if (!appendUsizeRaw(out, cmap_bytes.len)) return false;
+    out.appendSlice(" >>\nstream\n") catch return false;
+    out.appendSlice(cmap_bytes) catch return false;
+    out.appendSlice("\nendstream\nendobj\n") catch return false;
 
     return true;
 }

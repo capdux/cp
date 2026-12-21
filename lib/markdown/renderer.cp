@@ -7,6 +7,7 @@
 // - Safe URL filtering (blocks javascript:, vbscript:, data:text/html) & HTML escaping
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Simd } from "cap:simd";
 import {
     TableAlign,
@@ -97,7 +98,7 @@ pub fn simdIndexOfHtmlEscape(text: []const u8): usize? {
 }
 
 /// Appends HTML-escaped `text` into `out` using SIMD block-skipping (`<`, `>`, `&`, `"`).
-pub fn escapeHtmlSimd(out: *std.ArrayList(u8), allocator: std.mem.Allocator, text: []const u8): ! {
+pub fn escapeHtmlSimd(out: auto, allocator: std.mem.Allocator, text: []const u8): ! {
     let i: usize = 0;
     while (i < text.len) {
         const rem = text[i..];
@@ -120,6 +121,34 @@ pub fn escapeHtmlSimd(out: *std.ArrayList(u8), allocator: std.mem.Allocator, tex
             out.appendSlice(allocator, "&amp;")?;
         } else {
             out.appendSlice(allocator, "&quot;")?;
+        }
+        i += 1;
+    }
+}
+
+fn escapeHtmlSimdOwned(out: *OwnedBytes, text: []const u8): ! {
+    let i: usize = 0;
+    while (i < text.len) {
+        const rem = text[i..];
+        const hit_opt = simdIndexOfHtmlEscape(rem);
+        if (hit_opt == null) {
+            out.appendSlice(rem)?;
+            break;
+        }
+        const hit = hit_opt.?;
+        if (hit > 0) {
+            out.appendSlice(rem[0..hit])?;
+            i += hit;
+        }
+        const c = text[i];
+        if (c == '<') {
+            out.appendSlice("&lt;")?;
+        } else if (c == '>') {
+            out.appendSlice("&gt;")?;
+        } else if (c == '&') {
+            out.appendSlice("&amp;")?;
+        } else {
+            out.appendSlice("&quot;")?;
         }
         i += 1;
     }
@@ -250,15 +279,14 @@ fn mdRendFindClosingDelim(text: []const u8, start: usize, ch: u8, count: usize, 
 }
 
 fn mdRendRenderInline(
-    out: *std.ArrayList(u8),
-    allocator: std.mem.Allocator,
+    out: *OwnedBytes,
     text: []const u8,
     opts: RenderOptions,
     depth: usize,
     guard: *InlineGuard,
 ): ! {
     if (depth >= opts.max_depth) {
-        escapeHtmlSimd(out, allocator, text)?;
+        escapeHtmlSimdOwned(out, text)?;
         return;
     }
 
@@ -267,12 +295,12 @@ fn mdRendRenderInline(
         const rem = text[i..];
         const hit_opt = simdIndexOfInlineSpecial(rem);
         if (hit_opt == null) {
-            out.appendSlice(allocator, rem)?;
+            out.appendSlice(rem)?;
             break;
         }
         const hit = hit_opt.?;
         if (hit > 0) {
-            out.appendSlice(allocator, rem[0..hit])?;
+            out.appendSlice(rem[0..hit])?;
             i += hit;
         }
 
@@ -281,11 +309,11 @@ fn mdRendRenderInline(
         // 1. Backslash escape
         if (c == '\\') {
             if (i + 1 < text.len && mdRendIsAsciiPunct(text[i + 1])) {
-                escapeHtmlSimd(out, allocator, text[i + 1 .. i + 2])?;
+                escapeHtmlSimdOwned(out, text[i + 1 .. i + 2])?;
                 i += 2;
                 continue;
             }
-            out.append(allocator, '\\')?;
+            out.appendByte('\\')?;
             i += 1;
             continue;
         }
@@ -309,13 +337,13 @@ fn mdRendRenderInline(
                         inner = inner[1 .. inner.len - 1];
                     }
                 }
-                out.appendSlice(allocator, "<code>")?;
-                escapeHtmlSimd(out, allocator, inner)?;
-                out.appendSlice(allocator, "</code>")?;
+                out.appendSlice("<code>")?;
+                escapeHtmlSimdOwned(out, inner)?;
+                out.appendSlice("</code>")?;
                 i = close_pos + ticks;
                 continue;
             }
-            out.appendSlice(allocator, text[i .. i + ticks])?;
+            out.appendSlice(text[i .. i + ticks])?;
             i += ticks;
             continue;
         }
@@ -327,19 +355,19 @@ fn mdRendRenderInline(
                 if (link := parseAutolink(text, i)) {
                     const safe = !opts.safe_urls || isSafeUrl(link.dest);
                     if (link.kind == .autolink_email) {
-                        out.appendSlice(allocator, "<a href=\"mailto:")?;
-                        escapeHtmlSimd(out, allocator, link.dest)?;
-                        out.appendSlice(allocator, "\">")?;
-                        escapeHtmlSimd(out, allocator, link.text)?;
-                        out.appendSlice(allocator, "</a>")?;
+                        out.appendSlice("<a href=\"mailto:")?;
+                        escapeHtmlSimdOwned(out, link.dest)?;
+                        out.appendSlice("\">")?;
+                        escapeHtmlSimdOwned(out, link.text)?;
+                        out.appendSlice("</a>")?;
                     } else {
-                        out.appendSlice(allocator, "<a href=\"")?;
+                        out.appendSlice("<a href=\"")?;
                         if (safe) {
-                            escapeHtmlSimd(out, allocator, link.dest)?;
+                            escapeHtmlSimdOwned(out, link.dest)?;
                         }
-                        out.appendSlice(allocator, "\">")?;
-                        escapeHtmlSimd(out, allocator, link.text)?;
-                        out.appendSlice(allocator, "</a>")?;
+                        out.appendSlice("\">")?;
+                        escapeHtmlSimdOwned(out, link.text)?;
+                        out.appendSlice("</a>")?;
                     }
                     i = link.end_pos;
                     continue;
@@ -350,7 +378,7 @@ fn mdRendRenderInline(
                     }
                 }
             }
-            out.appendSlice(allocator, "&lt;")?;
+            out.appendSlice("&lt;")?;
             i += 1;
             continue;
         }
@@ -363,25 +391,25 @@ fn mdRendRenderInline(
                     if (link.kind == .inline_link || link.kind == .image) {
                         const safe = !opts.safe_urls || isSafeUrl(link.dest);
                         if (link.kind == .image) {
-                            out.appendSlice(allocator, "<img src=\"")?;
-                            if (safe) escapeHtmlSimd(out, allocator, link.dest)?;
-                            out.appendSlice(allocator, "\" alt=\"")?;
-                            escapeHtmlSimd(out, allocator, link.text)?;
+                            out.appendSlice("<img src=\"")?;
+                            if (safe) escapeHtmlSimdOwned(out, link.dest)?;
+                            out.appendSlice("\" alt=\"")?;
+                            escapeHtmlSimdOwned(out, link.text)?;
                             if (link.title.len > 0) {
-                                out.appendSlice(allocator, "\" title=\"")?;
-                                escapeHtmlSimd(out, allocator, link.title)?;
+                                out.appendSlice("\" title=\"")?;
+                                escapeHtmlSimdOwned(out, link.title)?;
                             }
-                            out.appendSlice(allocator, "\" />")?;
+                            out.appendSlice("\" />")?;
                         } else {
-                            out.appendSlice(allocator, "<a href=\"")?;
-                            if (safe) escapeHtmlSimd(out, allocator, link.dest)?;
+                            out.appendSlice("<a href=\"")?;
+                            if (safe) escapeHtmlSimdOwned(out, link.dest)?;
                             if (link.title.len > 0) {
-                                out.appendSlice(allocator, "\" title=\"")?;
-                                escapeHtmlSimd(out, allocator, link.title)?;
+                                out.appendSlice("\" title=\"")?;
+                                escapeHtmlSimdOwned(out, link.title)?;
                             }
-                            out.appendSlice(allocator, "\">")?;
-                            mdRendRenderInline(out, allocator, link.text, opts, depth + 1, guard)?;
-                            out.appendSlice(allocator, "</a>")?;
+                            out.appendSlice("\">")?;
+                            mdRendRenderInline(out, link.text, opts, depth + 1, guard)?;
+                            out.appendSlice("</a>")?;
                         }
                         i = link.end_pos;
                         continue;
@@ -392,7 +420,7 @@ fn mdRendRenderInline(
                     }
                 }
             }
-            out.append(allocator, c)?;
+            out.appendByte(c)?;
             i += 1;
             continue;
         }
@@ -400,13 +428,13 @@ fn mdRendRenderInline(
         // 5. GFM Strikethrough: ~~text~~
         if (opts.gfm_strikethrough && c == '~' && i + 1 < text.len && text[i + 1] == '~') {
             if (close_pos := mdRendFindClosingDelim(text, i + 2, '~', 2, guard)) {
-                out.appendSlice(allocator, "<del>")?;
-                mdRendRenderInline(out, allocator, text[i + 2 .. close_pos], opts, depth + 1, guard)?;
-                out.appendSlice(allocator, "</del>")?;
+                out.appendSlice("<del>")?;
+                mdRendRenderInline(out, text[i + 2 .. close_pos], opts, depth + 1, guard)?;
+                out.appendSlice("</del>")?;
                 i = close_pos + 2;
                 continue;
             }
-            out.appendSlice(allocator, "~~")?;
+            out.appendSlice("~~")?;
             i += 2;
             continue;
         }
@@ -415,46 +443,45 @@ fn mdRendRenderInline(
         if (c == '*' || c == '_') {
             if (i + 1 < text.len && text[i + 1] == c) {
                 if (close_pos := mdRendFindClosingDelim(text, i + 2, c, 2, guard)) {
-                    out.appendSlice(allocator, "<strong>")?;
-                    mdRendRenderInline(out, allocator, text[i + 2 .. close_pos], opts, depth + 1, guard)?;
-                    out.appendSlice(allocator, "</strong>")?;
+                    out.appendSlice("<strong>")?;
+                    mdRendRenderInline(out, text[i + 2 .. close_pos], opts, depth + 1, guard)?;
+                    out.appendSlice("</strong>")?;
                     i = close_pos + 2;
                     continue;
                 }
-                out.append(allocator, c)?;
-                out.append(allocator, c)?;
+                out.appendByte(c)?;
+                out.appendByte(c)?;
                 i += 2;
                 continue;
             }
             if (close_pos := mdRendFindClosingDelim(text, i + 1, c, 1, guard)) {
-                out.appendSlice(allocator, "<em>")?;
-                mdRendRenderInline(out, allocator, text[i + 1 .. close_pos], opts, depth + 1, guard)?;
-                out.appendSlice(allocator, "</em>")?;
+                out.appendSlice("<em>")?;
+                mdRendRenderInline(out, text[i + 1 .. close_pos], opts, depth + 1, guard)?;
+                out.appendSlice("</em>")?;
                 i = close_pos + 1;
                 continue;
             }
-            out.append(allocator, c)?;
+            out.appendByte(c)?;
             i += 1;
             continue;
         }
 
         // 7. HTML escape for raw special chars
         if (c == '>') {
-            out.appendSlice(allocator, "&gt;")?;
+            out.appendSlice("&gt;")?;
         } else if (c == '&') {
-            out.appendSlice(allocator, "&amp;")?;
+            out.appendSlice("&amp;")?;
         } else if (c == '"') {
-            out.appendSlice(allocator, "&quot;")?;
+            out.appendSlice("&quot;")?;
         } else {
-            out.append(allocator, c)?;
+            out.appendByte(c)?;
         }
         i += 1;
     }
 }
 
 fn mdRendRenderTableCells(
-    out: *std.ArrayList(u8),
-    allocator: std.mem.Allocator,
+    out: *OwnedBytes,
     line: []const u8,
     tag: []const u8,
     alignments: *const [32]TableAlign,
@@ -470,7 +497,7 @@ fn mdRendRenderTableCells(
     if (start < end && line[start] == '|') start += 1;
     if (end > start && line[end - 1] == '|') end -= 1;
 
-    out.appendSlice(allocator, "<tr>")?;
+    out.appendSlice("<tr>")?;
     let p = start;
     let col: usize = 0;
     while (col < col_count) : (col += 1) {
@@ -482,31 +509,31 @@ fn mdRendRenderTableCells(
         while (cell_beg < cell_end && (line[cell_beg] == ' ' || line[cell_beg] == '\t')) : (cell_beg += 1) {}
         while (cell_end > cell_beg && (line[cell_end - 1] == ' ' || line[cell_end - 1] == '\t')) : (cell_end -= 1) {}
 
-        out.append(allocator, '<')?;
-        out.appendSlice(allocator, tag)?;
+        out.appendByte('<')?;
+        out.appendSlice(tag)?;
         if (col < 32) {
             const al = alignments[col];
             if (al == .left) {
-                out.appendSlice(allocator, " align=\"left\"")?;
+                out.appendSlice(" align=\"left\"")?;
             } else if (al == .center) {
-                out.appendSlice(allocator, " align=\"center\"")?;
+                out.appendSlice(" align=\"center\"")?;
             } else if (al == .right) {
-                out.appendSlice(allocator, " align=\"right\"")?;
+                out.appendSlice(" align=\"right\"")?;
             }
         }
-        out.append(allocator, '>')?;
+        out.appendByte('>')?;
         if (cell_end > cell_beg) {
-            mdRendRenderInline(out, allocator, line[cell_beg..cell_end], opts, depth + 1, guard)?;
+            mdRendRenderInline(out, line[cell_beg..cell_end], opts, depth + 1, guard)?;
         }
-        out.appendSlice(allocator, "</")?;
-        out.appendSlice(allocator, tag)?;
-        out.append(allocator, '>')?;
+        out.appendSlice("</")?;
+        out.appendSlice(tag)?;
+        out.appendByte('>')?;
     }
-    out.appendSlice(allocator, "</tr>\n")?;
+    out.appendSlice("</tr>\n")?;
 }
 
 fn mdRendRenderBlocks(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     allocator: std.mem.Allocator,
     md: []const u8,
     opts: RenderOptions,
@@ -514,9 +541,9 @@ fn mdRendRenderBlocks(
     guard: *InlineGuard,
 ): ! {
     if (depth >= opts.max_depth) {
-        out.appendSlice(allocator, "<p>")?;
-        escapeHtmlSimd(out, allocator, md)?;
-        out.appendSlice(allocator, "</p>\n")?;
+        out.appendSlice("<p>")?;
+        escapeHtmlSimdOwned(out, md)?;
+        out.appendSlice("</p>\n")?;
         return;
     }
 
@@ -537,17 +564,17 @@ fn mdRendRenderBlocks(
         // 1. Fenced code block (``` or ~~~)
         const fence = isOpeningCodeFence(line, lead);
         if (fence.is_fence) {
-            out.appendSlice(allocator, "<pre><code")?;
+            out.appendSlice("<pre><code")?;
             if (fence.info.len > 0) {
                 let lang_end: usize = 0;
                 while (lang_end < fence.info.len && fence.info[lang_end] != ' ' && fence.info[lang_end] != '\t') : (lang_end += 1) {}
                 if (lang_end > 0) {
-                    out.appendSlice(allocator, " class=\"language-")?;
-                    escapeHtmlSimd(out, allocator, fence.info[0..lang_end])?;
-                    out.append(allocator, '"')?;
+                    out.appendSlice(" class=\"language-")?;
+                    escapeHtmlSimdOwned(out, fence.info[0..lang_end])?;
+                    out.appendByte('"')?;
                 }
             }
-            out.append(allocator, '>')?;
+            out.appendByte('>')?;
             pos = next_pos;
             while (pos < md.len) {
                 const c_nl = simdFindLineEnd(md[pos..]);
@@ -559,11 +586,11 @@ fn mdRendRenderBlocks(
                     pos = c_next;
                     break;
                 }
-                escapeHtmlSimd(out, allocator, c_line)?;
-                out.append(allocator, '\n')?;
+                escapeHtmlSimdOwned(out, c_line)?;
+                out.appendByte('\n')?;
                 pos = c_next;
             }
-            out.appendSlice(allocator, "</code></pre>\n")?;
+            out.appendSlice("</code></pre>\n")?;
             continue;
         }
 
@@ -572,24 +599,24 @@ fn mdRendRenderBlocks(
         if (atx.is_atx) {
             let open_tag: [4]u8 = ['<', 'h', ('0' as u8) + atx.level, '>'];
             let close_tag: [6]u8 = ['<', '/', 'h', ('0' as u8) + atx.level, '>', '\n'];
-            out.appendSlice(allocator, &open_tag)?;
-            mdRendRenderInline(out, allocator, line[atx.content_beg..atx.content_end], opts, depth + 1, guard)?;
-            out.appendSlice(allocator, &close_tag)?;
+            out.appendSlice(&open_tag)?;
+            mdRendRenderInline(out, line[atx.content_beg..atx.content_end], opts, depth + 1, guard)?;
+            out.appendSlice(&close_tag)?;
             pos = next_pos;
             continue;
         }
 
         // 3. Thematic break (--- / *** / ___)
         if (isHrLine(line, lead)) {
-            out.appendSlice(allocator, "<hr />\n")?;
+            out.appendSlice("<hr />\n")?;
             pos = next_pos;
             continue;
         }
 
         // 4. Blockquote (> ...)
         if (lead < line.len && line[lead] == '>') {
-            let bq_buf: std.ArrayList(u8) = .empty;
-            defer bq_buf.deinit(allocator);
+            let bq_buf = OwnedBytes.init(allocator);
+            defer bq_buf.deinit();
             while (pos < md.len) {
                 const q_nl = simdFindLineEnd(md[pos..]);
                 const q_line = mdRendTrimCr(md[pos .. pos + q_nl]);
@@ -598,13 +625,13 @@ fn mdRendRenderBlocks(
                 if (q_lead >= q_line.len || q_line[q_lead] != '>') break;
                 let inner_start = q_lead + 1;
                 if (inner_start < q_line.len && q_line[inner_start] == ' ') inner_start += 1;
-                bq_buf.appendSlice(allocator, q_line[inner_start..])?;
-                bq_buf.append(allocator, '\n')?;
+                bq_buf.appendSlice(q_line[inner_start..])?;
+                bq_buf.appendByte('\n')?;
                 pos = q_next;
             }
-            out.appendSlice(allocator, "<blockquote>\n")?;
-            mdRendRenderBlocks(out, allocator, bq_buf.items, opts, depth + 1, guard)?;
-            out.appendSlice(allocator, "</blockquote>\n")?;
+            out.appendSlice("<blockquote>\n")?;
+            mdRendRenderBlocks(out, allocator, bq_buf.asSlice(), opts, depth + 1, guard)?;
+            out.appendSlice("</blockquote>\n")?;
             continue;
         }
 
@@ -613,7 +640,7 @@ fn mdRendRenderBlocks(
         const ol_opt = if (ul_opt == null) mdRendParseOlMarker(line) else null;
         if (ul_opt != null || ol_opt != null) {
             const is_ol = ol_opt != null;
-            out.appendSlice(allocator, if (is_ol) "<ol>\n" else "<ul>\n")?;
+            out.appendSlice(if (is_ol) "<ol>\n" else "<ul>\n")?;
             while (pos < md.len) {
                 const l_nl = simdFindLineEnd(md[pos..]);
                 const l_line = mdRendTrimCr(md[pos .. pos + l_nl]);
@@ -621,23 +648,23 @@ fn mdRendRenderBlocks(
                 const m_opt = if (is_ol) mdRendParseOlMarker(l_line) else mdRendParseUlMarker(l_line);
                 if (m_opt == null) break;
                 let item_body = l_line[m_opt.?..];
-                out.appendSlice(allocator, "<li>")?;
+                out.appendSlice("<li>")?;
                 if (opts.gfm_tasklist && item_body.len >= 3 && item_body[0] == '[' && item_body[2] == ']' &&
                     (item_body[1] == ' ' || item_body[1] == 'x' || item_body[1] == 'X') &&
                     (item_body.len == 3 || item_body[3] == ' ' || item_body[3] == '\t'))
                 {
                     if (item_body[1] == ' ') {
-                        out.appendSlice(allocator, "<input type=\"checkbox\" disabled /> ")?;
+                        out.appendSlice("<input type=\"checkbox\" disabled /> ")?;
                     } else {
-                        out.appendSlice(allocator, "<input type=\"checkbox\" checked disabled /> ")?;
+                        out.appendSlice("<input type=\"checkbox\" checked disabled /> ")?;
                     }
                     item_body = if (item_body.len > 3) item_body[4..] else "";
                 }
-                mdRendRenderInline(out, allocator, item_body, opts, depth + 1, guard)?;
-                out.appendSlice(allocator, "</li>\n")?;
+                mdRendRenderInline(out, item_body, opts, depth + 1, guard)?;
+                out.appendSlice("</li>\n")?;
                 pos = l_next;
             }
-            out.appendSlice(allocator, if (is_ol) "</ol>\n" else "</ul>\n")?;
+            out.appendSlice(if (is_ol) "</ol>\n" else "</ul>\n")?;
             continue;
         }
 
@@ -648,25 +675,25 @@ fn mdRendRenderBlocks(
             const sep_next = if (next_pos + sep_nl < md.len) (next_pos + sep_nl + 1) else md.len;
             const tbl = isTableUnderline(sep_line, 0);
             if (tbl.is_underline && tbl.col_count > 0) {
-                out.appendSlice(allocator, "<table>\n<thead>\n")?;
-                mdRendRenderTableCells(out, allocator, line, "th", &tbl.alignments, tbl.col_count, opts, depth, guard)?;
-                out.appendSlice(allocator, "</thead>\n<tbody>\n")?;
+                out.appendSlice("<table>\n<thead>\n")?;
+                mdRendRenderTableCells(out, line, "th", &tbl.alignments, tbl.col_count, opts, depth, guard)?;
+                out.appendSlice("</thead>\n<tbody>\n")?;
                 pos = sep_next;
                 while (pos < md.len) {
                     const r_nl = simdFindLineEnd(md[pos..]);
                     const r_line = mdRendTrimCr(md[pos .. pos + r_nl]);
                     const r_next = if (pos + r_nl < md.len) (pos + r_nl + 1) else md.len;
                     if (mdRendIsBlankLine(r_line) || Simd.indexOfByte(r_line, '|') == null) break;
-                    mdRendRenderTableCells(out, allocator, r_line, "td", &tbl.alignments, tbl.col_count, opts, depth, guard)?;
+                    mdRendRenderTableCells(out, r_line, "td", &tbl.alignments, tbl.col_count, opts, depth, guard)?;
                     pos = r_next;
                 }
-                out.appendSlice(allocator, "</tbody>\n</table>\n")?;
+                out.appendSlice("</tbody>\n</table>\n")?;
                 continue;
             }
         }
 
         // 7. Paragraph
-        out.appendSlice(allocator, "<p>")?;
+        out.appendSlice("<p>")?;
         let first_line = true;
         while (pos < md.len) {
             const p_nl = simdFindLineEnd(md[pos..]);
@@ -684,13 +711,13 @@ fn mdRendRenderBlocks(
                 {
                     break;
                 }
-                out.append(allocator, '\n')?;
+                out.appendByte('\n')?;
             }
-            mdRendRenderInline(out, allocator, p_line, opts, depth + 1, guard)?;
+            mdRendRenderInline(out, p_line, opts, depth + 1, guard)?;
             first_line = false;
             pos = p_next;
         }
-        out.appendSlice(allocator, "</p>\n")?;
+        out.appendSlice("</p>\n")?;
     }
 }
 
@@ -701,13 +728,13 @@ pub fn renderToHtmlWithOptions(
     md: []const u8,
     opts: RenderOptions,
 ): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
     let guard = InlineGuard{
         .scan_budget = if (md.len * 8 + 1024 > 65536) (md.len * 8 + 1024) else 65536,
     };
     mdRendRenderBlocks(&out, allocator, md, opts, 0, &guard)?;
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Renders CommonMark 0.31.2 + GFM Markdown into safe HTML with default hardened options

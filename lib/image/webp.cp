@@ -7,6 +7,7 @@
 // Predictor/Cross-Color/SubtractGreen/Palette Transforms) & VP8X Container Parser
 // ============================================================================
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Codecs } from "./codecs";
 import { webpEncodeLossyVp8 } from "./webp_vp8";
 
@@ -47,8 +48,7 @@ const CODE_LEN_ORDER: [19]usize = [
 
 /// VP8L LSB-first 位写入器
 struct Vp8lBitWriter {
-    alloc: std.mem.Allocator,
-    buf: *std.ArrayList(u8),
+    buf: *OwnedBytes,
     bit_buf: u64,
     bit_count: u8,
 
@@ -62,7 +62,7 @@ struct Vp8lBitWriter {
         _.bit_count += nbits;
         while (_.bit_count >= 8) {
             const b: u8 = (_.bit_buf & 0xFF) as u8;
-            _.buf.append(_.alloc, b) catch return WebpError.OutOfMemory;
+            _.buf.appendByte(b) catch return WebpError.OutOfMemory;
             _.bit_buf >>= 8;
             _.bit_count -= 8;
         }
@@ -71,7 +71,7 @@ struct Vp8lBitWriter {
     fn flush(*_): void ! WebpError {
         if (_.bit_count > 0) {
             const b: u8 = (_.bit_buf & 0xFF) as u8;
-            _.buf.append(_.alloc, b) catch return WebpError.OutOfMemory;
+            _.buf.appendByte(b) catch return WebpError.OutOfMemory;
             _.bit_buf = 0;
             _.bit_count = 0;
         }
@@ -557,14 +557,14 @@ fn pixelAtQuantized(rgba: []const u8, idx: usize, shift: u8): u32 {
     return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
-fn webpAppendU32LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! WebpError {
+fn webpAppendU32LE(out: *OwnedBytes, v: u32): void ! WebpError {
     const bytes: [4]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 24) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, bytes[0..4]) catch return WebpError.OutOfMemory;
+    out.appendSlice(bytes[0..4]) catch return WebpError.OutOfMemory;
 }
 
 /// 将 RGBA8 像素编码为合标 RFC 9649 WebP (VP8L) 字节流。
@@ -606,8 +606,8 @@ pub fn webpEncode(
     const shift = qualityToShift(quality);
 
     // 预生成量化后的 ARGB 像素数组（单次遍历，便于高速 LZ77 匹配与 Alpha 检测）
-    let pixels = allocator.alloc(u32, num_pixels) catch return WebpError.OutOfMemory;
-    defer allocator.free(pixels);
+    let pixels = unsafe { allocator.alloc(u32, num_pixels) catch return WebpError.OutOfMemory };
+    defer unsafe { allocator.free(pixels); }
 
     let alpha_used = false;
     let i: usize = 0;
@@ -620,8 +620,8 @@ pub fn webpEncode(
     }
 
     // Pass 1: 水平（左邻 dist_code=1）与垂直（上邻 dist_code=0）LZ77 匹配 + 直方图统计
-    let tokens: std.ArrayList(Vp8lToken) = .empty;
-    defer tokens.deinit(allocator);
+    let tokens = ManagedVec<Vp8lToken>.init(allocator);
+    defer tokens.deinit();
 
     let green_freq: [280]u32 = [0; 280];
     let red_freq: [256]u32 = [0; 256];
@@ -664,7 +664,7 @@ pub fn webpEncode(
             const lc = encodeLengthPrefix(best_len);
             green_freq[256 + (lc.code as usize)] += 1;
             dist_freq[best_dist as usize] += 1;
-            tokens.append(allocator, Vp8lToken{
+            tokens.push(Vp8lToken{
                 is_copy: true,
                 g: 0,
                 r: 0,
@@ -689,7 +689,7 @@ pub fn webpEncode(
             blue_freq[b_sg as usize] += 1;
             alpha_freq[a as usize] += 1;
 
-            tokens.append(allocator, Vp8lToken{
+            tokens.push(Vp8lToken{
                 is_copy: false,
                 g: g,
                 r: r_sg,
@@ -703,19 +703,18 @@ pub fn webpEncode(
     }
 
     // Pass 2: 编码 VP8L payload
-    let payload: std.ArrayList(u8) = .empty;
-    defer payload.deinit(allocator);
+    let payload = OwnedBytes.init(allocator);
+    defer payload.deinit();
 
     // 5 字节 VP8L 头部
-    payload.append(allocator, 0x2F) catch return WebpError.OutOfMemory;
+    payload.appendByte(0x2F) catch return WebpError.OutOfMemory;
     const w_m1: u32 = width - 1;
     const h_m1: u32 = height - 1;
     const alpha_bit: u32 = if (alpha_used) 1 else 0;
     const hdr_bits: u32 = (w_m1 & 0x3FFF) | ((h_m1 & 0x3FFF) << 14) | (alpha_bit << 28);
-    webpAppendU32LE(allocator, &payload, hdr_bits)?;
+    webpAppendU32LE(&payload, hdr_bits)?;
 
     let bw = Vp8lBitWriter{
-        alloc: allocator,
         buf: &payload,
         bit_buf: 0,
         bit_count: 0,
@@ -744,9 +743,10 @@ pub fn webpEncode(
     writePrefixCode(&bw, dist_freq[0..40], &dist_tbl)?;
 
     // 写入像素与 LZ77 符号位流
+    const tok_slice = tokens.asSlice();
     let ti: usize = 0;
-    while (ti < tokens.items.len) : (ti += 1) {
-        const tok = tokens.items[ti];
+    while (ti < tok_slice.len) : (ti += 1) {
+        const tok = tok_slice[ti];
         if (tok.is_copy) {
             const lc = encodeLengthPrefix(tok.copy_len as usize);
             const g_sym = 256 + (lc.code as usize);
@@ -767,25 +767,25 @@ pub fn webpEncode(
     bw.flush()?;
 
     // 封装 RIFF / WEBP / VP8L 容器（chunk 字节偶数对齐）
-    const vp8l_len: u32 = payload.items.len as u32;
+    const vp8l_len: u32 = payload.length() as u32;
     const pad: u32 = vp8l_len & 1;
     const hdr_overhead: u32 = 12;
     const riff_size: u32 = hdr_overhead + vp8l_len + pad;
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
-    out.appendSlice(allocator, "RIFF") catch return WebpError.OutOfMemory;
-    webpAppendU32LE(allocator, &out, riff_size)?;
-    out.appendSlice(allocator, "WEBP") catch return WebpError.OutOfMemory;
-    out.appendSlice(allocator, "VP8L") catch return WebpError.OutOfMemory;
-    webpAppendU32LE(allocator, &out, vp8l_len)?;
-    out.appendSlice(allocator, payload.items) catch return WebpError.OutOfMemory;
+    out.appendSlice("RIFF") catch return WebpError.OutOfMemory;
+    webpAppendU32LE(&out, riff_size)?;
+    out.appendSlice("WEBP") catch return WebpError.OutOfMemory;
+    out.appendSlice("VP8L") catch return WebpError.OutOfMemory;
+    webpAppendU32LE(&out, vp8l_len)?;
+    out.appendSlice(payload.asSlice()) catch return WebpError.OutOfMemory;
     if (pad == 1) {
-        out.append(allocator, 0x00) catch return WebpError.OutOfMemory;
+        out.appendByte(0x00) catch return WebpError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(allocator) catch return WebpError.OutOfMemory;
+    return out.toOwnedSlice() catch return WebpError.OutOfMemory;
 }
 
 /// 将 RGBA8 像素严格逐比特无损编码为 RFC 9649 WebP (VP8L) 字节流（等价于 `webpEncode(..., 100)`）。
@@ -1012,7 +1012,7 @@ struct Vp8lHuffTree {
 
     static fn twoNode(alloc: std.mem.Allocator, zero_sym: u16, one_sym: u16): Vp8lHuffTree ! WebpError {
         let t = Vp8lHuffTree{ is_single: false, max_bits: 1 };
-        let syms = alloc.alloc(u16, 2) catch return WebpError.OutOfMemory;
+        let syms = unsafe { alloc.alloc(u16, 2) catch return WebpError.OutOfMemory };
         syms[0] = zero_sym;
         syms[1] = one_sym;
         t.syms = syms;
@@ -1063,7 +1063,7 @@ struct Vp8lHuffTree {
             is_single: false,
             max_bits: @as(u8, @intCast(max_len)),
         };
-        let syms = alloc.alloc(u16, num_syms) catch return WebpError.OutOfMemory;
+        let syms = unsafe { alloc.alloc(u16, num_syms) catch return WebpError.OutOfMemory };
         t.syms = syms;
 
         let next_sym_idx: [16]u16 = [0; 16];
@@ -1211,7 +1211,7 @@ fn vp8lReadHuffCode(alloc: std.mem.Allocator, br: *Vp8lBitReader, alphabet_size:
         max_symbol = @as(usize, 2) + max_minus_two;
     }
 
-    let lengths = alloc.alloc(u8, @as(usize, alphabet_size)) catch return WebpError.OutOfMemory;
+    let lengths = unsafe { alloc.alloc(u8, @as(usize, alphabet_size)) catch return WebpError.OutOfMemory };
     i = 0;
     while (i < lengths.len) : (i += 1) {
         lengths[i] = 0;
@@ -1298,7 +1298,7 @@ fn vp8lDecodeImageStream(
         const cc_bits: u8 = @as(u8, @intCast(br.readBits(4)?));
         if (cc_bits < 1 || cc_bits > 11) return WebpError.InvalidColorCacheBits;
         const cc_size: usize = @as(usize, 1) << @as(u6, @intCast(cc_bits));
-        let tbl = alloc.alloc([4]u8, cc_size) catch return WebpError.OutOfMemory;
+        let tbl = unsafe { alloc.alloc([4]u8, cc_size) catch return WebpError.OutOfMemory };
         const zero_px: [4]u8 = [0; 4];
         let ci: usize = 0;
         while (ci < cc_size) : (ci += 1) {
@@ -1312,17 +1312,17 @@ fn vp8lDecodeImageStream(
     let huff_bits: u8 = 0;
     let huff_xsize: u32 = 1;
     let num_groups: usize = 1;
-    let entropy_ids: []u16 = alloc.alloc(u16, 0) catch return WebpError.OutOfMemory;
+    let entropy_ids: []u16 = unsafe { alloc.alloc(u16, 0) catch return WebpError.OutOfMemory };
 
     if (is_argb_img && br.readBits(1)? == 1) {
         huff_bits = @as(u8, @intCast(br.readBits(3)?)) + 2;
         huff_xsize = vp8lSubsampleSize(xsize, huff_bits);
         const huff_ysize: u32 = vp8lSubsampleSize(ysize, huff_bits);
         const ent_pixels: usize = @as(usize, huff_xsize) * @as(usize, huff_ysize);
-        let ent_rgba = alloc.alloc(u8, ent_pixels * 4) catch return WebpError.OutOfMemory;
+        let ent_rgba = unsafe { alloc.alloc(u8, ent_pixels * 4) catch return WebpError.OutOfMemory };
         vp8lDecodeImageStream(alloc, br, huff_xsize, huff_ysize, false, ent_rgba)?;
 
-        entropy_ids = alloc.alloc(u16, ent_pixels) catch return WebpError.OutOfMemory;
+        entropy_ids = unsafe { alloc.alloc(u16, ent_pixels) catch return WebpError.OutOfMemory };
         let ei: usize = 0;
         while (ei < ent_pixels) : (ei += 1) {
             const gid: u16 = (@as(u16, ent_rgba[ei * 4]) << 8) | @as(u16, ent_rgba[ei * 4 + 1]);
@@ -1334,7 +1334,7 @@ fn vp8lDecodeImageStream(
     }
 
     // 3. Read `num_groups` * 5 Canonical Huffman Trees
-    let groups = alloc.alloc(Vp8lHuffGroup, num_groups) catch return WebpError.OutOfMemory;
+    let groups = unsafe { alloc.alloc(Vp8lHuffGroup, num_groups) catch return WebpError.OutOfMemory };
     const cc_extra: u16 = if (cc.bits > 0) @as(u16, 1) << @as(u4, @intCast(cc.bits)) else 0;
     let gi: usize = 0;
     while (gi < num_groups) : (gi += 1) {
@@ -1746,7 +1746,7 @@ pub fn webpDecodeLosslessInto(bytes: []const u8, out_rgba: []u8): WebpHeader ! W
             const sbits: u8 = @as(u8, @intCast(br.readBits(3)?)) + 2;
             const bw: u32 = vp8lSubsampleSize(cur_width, sbits);
             const bh: u32 = vp8lSubsampleSize(height, sbits);
-            const sub_buf = alloc.alloc(u8, @as(usize, bw) * @as(usize, bh) * 4) catch return WebpError.OutOfMemory;
+            const sub_buf = unsafe { alloc.alloc(u8, @as(usize, bw) * @as(usize, bh) * 4) catch return WebpError.OutOfMemory };
             vp8lDecodeImageStream(alloc, &br, bw, bh, false, sub_buf)?;
             transforms[ttype as usize].size_bits = sbits;
             transforms[ttype as usize].data = sub_buf;
@@ -1755,7 +1755,7 @@ pub fn webpDecodeLosslessInto(bytes: []const u8, out_rgba: []u8): WebpHeader ! W
         } else {
             // Color Indexing / Palette (3)
             const table_size: u32 = br.readBits(8)? + 1;
-            let cmap = alloc.alloc(u8, @as(usize, table_size) * 4) catch return WebpError.OutOfMemory;
+            let cmap = unsafe { alloc.alloc(u8, @as(usize, table_size) * 4) catch return WebpError.OutOfMemory };
             vp8lDecodeImageStream(alloc, &br, table_size, 1, false, cmap)?;
             let ci: usize = 4;
             while (ci < cmap.len) : (ci += 1) {
@@ -1828,7 +1828,7 @@ pub struct WebpDecodedImage {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (rgba.len > 0) {
-            allocator.free(rgba);
+            unsafe { allocator.free(rgba); }
             rgba = [];
         }
     }
@@ -1854,9 +1854,9 @@ pub fn webpDecodeLossless(
     }
 
     const total: usize = @as(usize, w) * @as(usize, h) * 4;
-    const out = allocator.alloc(u8, total) catch return WebpError.OutOfMemory;
+    const out = unsafe { allocator.alloc(u8, total) catch return WebpError.OutOfMemory };
     const hdr = webpDecodeLosslessInto(info.vp8l_payload, out) catch |e| {
-        allocator.free(out);
+        unsafe { allocator.free(out); }
         return e;
     };
     return WebpDecodedImage{

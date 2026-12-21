@@ -4,6 +4,7 @@
 // Absorbed from Bun src/md/entity.cp & HTML escaping utilities
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Utf8 } from "cap:string";
 
 type HtmlVec16 = @Vector(16, u8);
@@ -264,27 +265,27 @@ pub struct HtmlEscape {
 
     /// Allocates and escapes `&`, `<`, `>`, `"`, `'` into standard HTML entities.
     pub static fn escapeAlloc(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < input.len) {
             const next_sp = htmlFindNextSpecial(input, i);
             if (next_sp > i) {
-                out.appendSlice(allocator, input[i..next_sp])?;
+                out.appendSlice(input[i..next_sp])?;
                 i = next_sp;
                 if (i >= input.len) break;
             }
             switch (input[i]) {
-                '&' => out.appendSlice(allocator, "&amp;")?,
-                '<' => out.appendSlice(allocator, "&lt;")?,
-                '>' => out.appendSlice(allocator, "&gt;")?,
-                '"' => out.appendSlice(allocator, "&quot;")?,
-                '\'' => out.appendSlice(allocator, "&#39;")?,
-                else => out.append(allocator, input[i])?,
+                '&' => out.appendSlice("&amp;")?,
+                '<' => out.appendSlice("&lt;")?,
+                '>' => out.appendSlice("&gt;")?,
+                '"' => out.appendSlice("&quot;")?,
+                '\'' => out.appendSlice("&#39;")?,
+                else => out.appendByte(input[i])?,
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     static fn decodeNumericEntity(body: []const u8): u32? {
@@ -370,13 +371,13 @@ pub struct HtmlEscape {
 
     /// Allocates and unescapes all HTML5 named and numeric entities.
     pub static fn unescapeAlloc(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < input.len) {
             const next_amp = htmlFindNextAmp(input, i);
             if (next_amp > i) {
-                out.appendSlice(allocator, input[i..next_amp])?;
+                out.appendSlice(input[i..next_amp])?;
                 i = next_amp;
                 if (i >= input.len) break;
             }
@@ -399,21 +400,21 @@ pub struct HtmlEscape {
                             let utf8_tmp: [4]u8 = undefined;
                             const n = Utf8.encodeCodepoint(cp, &utf8_tmp);
                             if (n > 0) {
-                                out.appendSlice(allocator, utf8_tmp[0..n])?;
+                                out.appendSlice(utf8_tmp[0..n])?;
                                 i = semi + 1;
                                 continue;
                             }
                         }
                     } else if (decoded := HtmlEscape.lookupNamedEntity(ent)) {
-                        out.appendSlice(allocator, decoded)?;
+                        out.appendSlice(decoded)?;
                         i = semi + 1;
                         continue;
                     }
                 }
             }
-            out.append(allocator, input[i])?;
+            out.appendByte(input[i])?;
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

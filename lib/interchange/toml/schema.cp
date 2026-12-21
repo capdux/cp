@@ -2,6 +2,7 @@
 // Typed TOML schema validation, constraint enforcement, and default-value hydration engine.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlValue, TomlValueKind, TomlTable, TomlArray } from "./map.cp";
 
 /// Compile-time feature gate for TOML schema validation & default hydration.
@@ -97,7 +98,9 @@ pub struct SchemaViolation {
     /// Releases the owned path string.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.path.len > 0) {
-            allocator.free(_.path);
+            unsafe {
+                allocator.free(_.path);
+            }
         }
     }
 }
@@ -223,7 +226,7 @@ pub struct TomlSchema {
     /// Whether unknown keys not declared in `fields` should be rejected.
     pub deny_unknown_fields: bool = false,
     /// Declared fields for this table.
-    pub fields: std.ArrayListUnmanaged(TomlSchemaField) = .{},
+    pub fields: ManagedVec<TomlSchemaField> = ManagedVec<TomlSchemaField>.init(std.heap.page_allocator),
 
     /// Creates a new `TomlSchema`.
     pub static fn init(allocator: std.mem.Allocator, title: []const u8, deny_unknown: bool): TomlSchema {
@@ -231,18 +234,18 @@ pub struct TomlSchema {
             allocator: allocator,
             title: title,
             deny_unknown_fields: deny_unknown,
-            fields: .{},
+            fields: ManagedVec<TomlSchemaField>.init(allocator),
         };
     }
 
     /// Frees the internal field list.
     pub fn deinit(*_) {
-        _.fields.deinit(_.allocator);
+        _.fields.deinit();
     }
 
     /// Registers a `TomlSchemaField` on this schema.
     pub fn addField(*_, field: TomlSchemaField): !void {
-        try _.fields.append(_.allocator, field);
+        _.fields.push(field) catch return error.OutOfMemory;
     }
 
     /// Returns `true` if a field named `name` is declared on this schema.
@@ -263,10 +266,10 @@ pub struct SchemaValidationReport {
     /// Allocator owning `violations`.
     pub allocator: std.mem.Allocator,
     /// All collected violations.
-    pub violations: std.ArrayListUnmanaged(SchemaViolation) = .{},
+    pub violations: ManagedVec<SchemaViolation> = ManagedVec<SchemaViolation>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): SchemaValidationReport {
-        return SchemaValidationReport{ allocator: allocator, violations: .{} };
+        return SchemaValidationReport{ allocator: allocator, violations: ManagedVec<SchemaViolation>.init(allocator) };
     }
 
     pub fn deinit(*_) {
@@ -275,7 +278,7 @@ pub struct SchemaValidationReport {
             _.violations.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.violations.deinit(_.allocator);
+        _.violations.deinit();
     }
 
     /// Returns `true` if zero non-deprecation violations were recorded.
@@ -297,17 +300,15 @@ pub struct SchemaValidationReport {
 
     /// Formats all violations into a human-readable multi-line report.
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.violations.items.len) {
             let v = &_.violations.items[i];
-            let line = try std.fmt.allocPrint(allocator, "[{s}] {s}\n", .{ v.path, v.message });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            out.appendFmt("[{s}] {s}\n", .{ v.path, v.message }) catch return error.OutOfMemory;
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
@@ -320,8 +321,8 @@ pub fn validateTableAgainstSchema(
 ): !SchemaValidationReport {
     let report = SchemaValidationReport.init(allocator);
     errdefer report.deinit();
-    let prefix: std.ArrayListUnmanaged(u8) = .{};
-    defer prefix.deinit(allocator);
+    let prefix = OwnedBytes.init(allocator);
+    defer prefix.deinit();
     try validateTableRec(allocator, table, schema, &prefix, &report);
     return report;
 }
@@ -330,18 +331,18 @@ fn validateTableRec(
     allocator: std.mem.Allocator,
     table: *const TomlTable,
     schema: *const TomlSchema,
-    prefix: *std.ArrayListUnmanaged(u8),
+    prefix: *OwnedBytes,
     report: *SchemaValidationReport,
 ): !void {
     // Pass 1: check required fields and validate present declared fields
     let i: usize = 0;
     while (i < schema.fields.items.len) {
         let field = &schema.fields.items[i];
-        let saved_len = prefix.items.len;
+        let saved_len = prefix.len;
         if (saved_len > 0) {
-            try prefix.append(allocator, '.');
+            prefix.appendByte('.') catch return error.OutOfMemory;
         }
-        try prefix.appendSlice(allocator, field.name);
+        prefix.appendSlice(field.name) catch return error.OutOfMemory;
 
         if (idx := table.indexOf(field.name)) {
             let val = &table.slots.items[idx].value;
@@ -353,7 +354,8 @@ fn validateTableRec(
             try pushViolation(allocator, report, .MissingRequired, prefix.items, "missing required field");
         }
 
-        prefix.items.len = saved_len;
+        prefix.len = saved_len;
+        prefix.items = if (saved_len == 0) { prefix.buf[0..0] } else { prefix.buf[0..saved_len] };
         i += 1;
     }
 
@@ -363,13 +365,14 @@ fn validateTableRec(
         while (j < table.slots.items.len) {
             let slot = &table.slots.items[j];
             if (!schema.hasField(slot.key)) {
-                let saved_len = prefix.items.len;
+                let saved_len = prefix.len;
                 if (saved_len > 0) {
-                    try prefix.append(allocator, '.');
+                    prefix.appendByte('.') catch return error.OutOfMemory;
                 }
-                try prefix.appendSlice(allocator, slot.key);
+                prefix.appendSlice(slot.key) catch return error.OutOfMemory;
                 try pushViolation(allocator, report, .UnknownField, prefix.items, "unknown field not permitted by schema");
-                prefix.items.len = saved_len;
+                prefix.len = saved_len;
+                prefix.items = if (saved_len == 0) { prefix.buf[0..0] } else { prefix.buf[0..saved_len] };
             }
             j += 1;
         }
@@ -380,7 +383,7 @@ fn validateFieldValue(
     allocator: std.mem.Allocator,
     val: *const TomlValue,
     field: *const TomlSchemaField,
-    prefix: *std.ArrayListUnmanaged(u8),
+    prefix: *OwnedBytes,
     report: *SchemaValidationReport,
 ): !void {
     if (!field.expected_type.matches(val.kind, field.allow_int_as_float)) {
@@ -496,12 +499,12 @@ fn pushViolation(
     path: []const u8,
     msg: []const u8,
 ): !void {
-    let pdup = try allocator.dupe(u8, path);
-    try report.violations.append(allocator, SchemaViolation{
+    let pdup = try unsafe { allocator.dupe(u8, path) };
+    report.violations.push(SchemaViolation{
         kind: kind,
         path: pdup,
         message: msg,
-    });
+    }) catch return error.OutOfMemory;
 }
 
 /// Injects missing default values declared in `schema` into `table` recursively. Returns count of injected fields.
@@ -517,7 +520,7 @@ pub fn hydrateTableDefaults(
         let field = &schema.fields.items[i];
         if (!table.containsKey(field.name)) {
             if (def := field.default_value) {
-                let kdup = try allocator.dupe(u8, field.name);
+                let kdup = try unsafe { allocator.dupe(u8, field.name) };
                 let vdup = try def.deepClone(allocator);
                 * = try table.insert(allocator, kdup, vdup);
                 injected += 1;
@@ -525,7 +528,7 @@ pub fn hydrateTableDefaults(
                 let child = TomlTable.new();
                 let sub_inj = try hydrateTableDefaults(allocator, &child, sub);
                 if (sub_inj > 0) {
-                    let kdup = try allocator.dupe(u8, field.name);
+                    let kdup = try unsafe { allocator.dupe(u8, field.name) };
                     * = try table.insert(allocator, kdup, TomlValue.fromTable(child));
                     injected += sub_inj;
                 } else {

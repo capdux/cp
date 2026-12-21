@@ -6,6 +6,7 @@
 // and 16-lane @Vector(16, u8) SIMD hot-path scanning.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Utf8 } from "cap:string";
 
 type XmlVec16u8 = @Vector(16, u8);
@@ -77,17 +78,17 @@ pub struct XmlNode {
     /// Returns all direct child elements whose tag name matches `tag`.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn findAllChildren(alloc: std.mem.Allocator, tag: []const u8): ([]XmlNode)! {
-        let out: std.ArrayList(XmlNode) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<XmlNode>.init(alloc);
+        defer out.deinit();
 
         if (_.kind == .Element) {
             for (c of _.children) {
                 if (c.kind == .Element && std.mem.eql(u8, c.tag, tag)) {
-                    out.append(alloc, c)?;
+                    out.push(c) catch return error.OutOfMemory;
                 }
             }
         }
-        return out.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(XmlNode, out.items) };
     }
 
     /// Traverses a slash-separated relative element path such as `"channel/item/title"`.
@@ -127,16 +128,16 @@ pub struct XmlNode {
         return cur;
     }
 
-    static fn appendInnerText(out: *std.ArrayList(u8), alloc: std.mem.Allocator, node: XmlNode): ! {
+    static fn appendInnerText(out: *OwnedBytes, node: XmlNode): ! {
         switch (node.kind) {
             .Text | .CData => {
                 if (node.text.len > 0) {
-                    out.appendSlice(alloc, node.text)?;
+                    out.appendSlice(node.text) catch return error.OutOfMemory;
                 }
             },
             .Element => {
                 for (c of node.children) {
-                    XmlNode.appendInnerText(out, alloc, c)?;
+                    XmlNode.appendInnerText(out, c)?;
                 }
             },
         }
@@ -145,8 +146,8 @@ pub struct XmlNode {
     /// Concatenates all Text and CData descendant contents in document order.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn innerText(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         const self_copy = XmlNode{
             kind: _.kind,
             tag: _.tag,
@@ -154,8 +155,8 @@ pub struct XmlNode {
             attrs: _.attrs,
             children: _.children,
         };
-        XmlNode.appendInnerText(&out, alloc, self_copy)?;
-        return out.toOwnedSlice(alloc);
+        XmlNode.appendInnerText(&out, self_copy)?;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
@@ -171,7 +172,7 @@ pub struct XmlDocument {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe { p.destroy(owned); }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -398,13 +399,13 @@ pub struct XmlParser {
             return err.InvalidControlChar;
         }
 
-        let doc_arena = alloc.create(std.heap.ArenaAllocator)?;
+        let doc_arena = unsafe { alloc.create(std.heap.ArenaAllocator)? };
         unsafe {
             doc_arena.* = std.heap.ArenaAllocator.init(alloc);
         }
         errdefer {
             doc_arena.deinit();
-            alloc.destroy(doc_arena);
+            unsafe { alloc.destroy(doc_arena); }
         }
 
         let p = XmlParser{
@@ -522,12 +523,12 @@ pub struct XmlParser {
         expansions: *usize,
     ): ([]const u8)! {
         if (std.mem.indexOfScalar(u8, raw, '&') == null) {
-            return alloc.dupe(u8, raw);
+            return unsafe { alloc.dupe(u8, raw) };
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.ensureTotalCapacity(alloc, raw.len)?;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.reserve(raw.len) catch return error.OutOfMemory;
 
         let i: usize = 0;
         while (i < raw.len) {
@@ -564,17 +565,17 @@ pub struct XmlParser {
                     if (n == 0) {
                         return err.InvalidEntity;
                     }
-                    out.appendSlice(alloc, utf8_buf[0..n])?;
+                    out.appendSlice(utf8_buf[0..n]) catch return error.OutOfMemory;
                 } else if (std.mem.eql(u8, body, "amp")) {
-                    out.append(alloc, '&')?;
+                    out.appendByte('&') catch return error.OutOfMemory;
                 } else if (std.mem.eql(u8, body, "lt")) {
-                    out.append(alloc, '<')?;
+                    out.appendByte('<') catch return error.OutOfMemory;
                 } else if (std.mem.eql(u8, body, "gt")) {
-                    out.append(alloc, '>')?;
+                    out.appendByte('>') catch return error.OutOfMemory;
                 } else if (std.mem.eql(u8, body, "quot")) {
-                    out.append(alloc, '"')?;
+                    out.appendByte('"') catch return error.OutOfMemory;
                 } else if (std.mem.eql(u8, body, "apos")) {
-                    out.append(alloc, '\'')?;
+                    out.appendByte('\'') catch return error.OutOfMemory;
                 } else {
                     return err.InvalidEntity;
                 }
@@ -584,10 +585,10 @@ pub struct XmlParser {
                 while (i < raw.len && raw[i] != '&') {
                     i += 1;
                 }
-                out.appendSlice(alloc, raw[start..i])?;
+                out.appendSlice(raw[start..i]) catch return error.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Decodes XML 1.0 predefined entities and decimal/hex numeric references.
@@ -629,7 +630,7 @@ pub struct XmlParser {
         while (_.pos < _.src.len && XmlParser.isNameChar(_.src[_.pos])) {
             _.pos += 1;
         }
-        return _.doc_alloc.dupe(u8, _.src[start.._.pos]);
+        return unsafe { _.doc_alloc.dupe(u8, _.src[start.._.pos]) };
     }
 
     fn skipComment(*_): XmlError!void {
@@ -745,13 +746,13 @@ pub struct XmlParser {
                     return err.MalformedTag;
                 }
                 seen_version = true;
-                _.version = _.doc_alloc.dupe(u8, val)?;
+                _.version = unsafe { _.doc_alloc.dupe(u8, val)? };
             } else if (std.mem.eql(u8, key, "encoding")) {
                 if (seen_encoding || !seen_version || val.len == 0) {
                     return err.MalformedTag;
                 }
                 seen_encoding = true;
-                _.encoding = _.doc_alloc.dupe(u8, val)?;
+                _.encoding = unsafe { _.doc_alloc.dupe(u8, val)? };
             } else if (std.mem.eql(u8, key, "standalone")) {
                 if (seen_standalone || !seen_version) {
                     return err.MalformedTag;
@@ -811,7 +812,7 @@ pub struct XmlParser {
             if (_.src[_.pos] == ']' && _.src[_.pos + 1] == ']' && _.src[_.pos + 2] == '>') {
                 const raw = _.src[start.._.pos];
                 _.pos += 3;
-                return _.doc_alloc.dupe(u8, raw);
+                return unsafe { _.doc_alloc.dupe(u8, raw) };
             }
             _.pos += 1;
         }
@@ -891,7 +892,7 @@ pub struct XmlParser {
 
         const tag_name = _.parseName()?;
 
-        let attrs: std.ArrayList(XmlAttr) = .empty;
+        let attrs = ManagedVec<XmlAttr>.init(_.doc_alloc);
         let self_closing = false;
 
         while (true) {
@@ -968,14 +969,14 @@ pub struct XmlParser {
             const decoded_val = if (has_amp)
                 XmlParser.decodeEntitiesTracked(_.doc_alloc, raw_val, *_.entity_expansions)?
             else
-                _.doc_alloc.dupe(u8, raw_val)?;
-            attrs.append(_.doc_alloc, XmlAttr{
+                unsafe { _.doc_alloc.dupe(u8, raw_val)? };
+            attrs.push(XmlAttr{
                 name: attr_name,
                 value: decoded_val,
-            })?;
+            }) catch return error.OutOfMemory;
         }
 
-        const attr_slice = attrs.toOwnedSlice(_.doc_alloc)?;
+        const attr_slice = attrs.items;
         if (self_closing) {
             return XmlNode{
                 kind: .Element,
@@ -986,7 +987,7 @@ pub struct XmlParser {
             };
         }
 
-        let raw_children: std.ArrayList(XmlNode) = .empty;
+        let raw_children = ManagedVec<XmlNode>.init(_.doc_alloc);
         let has_element_child = false;
 
         while (true) {
@@ -1014,13 +1015,13 @@ pub struct XmlParser {
                 } else if (_.matchPrefix("<![CDATA[")) {
                     _.bumpNodeCount()?;
                     const cdata_txt = _.parseCData()?;
-                    raw_children.append(_.doc_alloc, XmlNode{
+                    raw_children.push(XmlNode{
                         kind: .CData,
                         tag: "",
                         text: cdata_txt,
                         attrs: [],
                         children: [],
-                    })?;
+                    }) catch return error.OutOfMemory;
                 } else if (_.matchPrefix("<?")) {
                     _.parseProcessingInstruction(false)?;
                 } else if (_.matchPrefix("<!")) {
@@ -1028,7 +1029,7 @@ pub struct XmlParser {
                 } else {
                     const child_elem = _.parseElement(depth + 1)?;
                     has_element_child = true;
-                    raw_children.append(_.doc_alloc, child_elem)?;
+                    raw_children.push(child_elem) catch return error.OutOfMemory;
                 }
             } else {
                 const txt_start = _.pos;
@@ -1060,32 +1061,32 @@ pub struct XmlParser {
                 const decoded_txt = if (has_amp)
                     XmlParser.decodeEntitiesTracked(_.doc_alloc, raw_txt, *_.entity_expansions)?
                 else
-                    _.doc_alloc.dupe(u8, raw_txt)?;
+                    unsafe { _.doc_alloc.dupe(u8, raw_txt)? };
                 if (decoded_txt.len > 0) {
                     _.bumpNodeCount()?;
-                    raw_children.append(_.doc_alloc, XmlNode{
+                    raw_children.push(XmlNode{
                         kind: .Text,
                         tag: "",
                         text: decoded_txt,
                         attrs: [],
                         children: [],
-                    })?;
+                    }) catch return error.OutOfMemory;
                 }
             }
         }
 
         let final_children: []XmlNode = [];
         if (has_element_child) {
-            let filtered: std.ArrayList(XmlNode) = .empty;
+            let filtered = ManagedVec<XmlNode>.init(_.doc_alloc);
             for (c of raw_children.items) {
                 if (c.kind == .Text && XmlParser.isAllWhitespace(c.text)) {
                     continue;
                 }
-                filtered.append(_.doc_alloc, c)?;
+                filtered.push(c) catch return error.OutOfMemory;
             }
-            final_children = filtered.toOwnedSlice(_.doc_alloc)?;
+            final_children = filtered.items;
         } else {
-            final_children = raw_children.toOwnedSlice(_.doc_alloc)?;
+            final_children = raw_children.items;
         }
 
         return XmlNode{

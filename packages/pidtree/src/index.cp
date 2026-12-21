@@ -1,6 +1,6 @@
 // Source: npm/pidtree@1.0.0 (https://github.com/simonepri/pidtree, MIT) | Upstream LOC: 519 -> CP LOC: 480 (92.5%)
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedAutoMap } from "cap:col";
 
 import { isSpace, trim } from "cap:ascii";
 import { startsWithBytes } from "cap:bin";
@@ -439,8 +439,7 @@ fn formatBranchRec(
 
 /// Renders an ASCII/Unicode process tree matching `bin/pidtree.js`.
 pub fn formatTree(alloc: std.mem.Allocator, entries: []const PidEntry, root_pid: i32): ([]u8)!PidTreeError {
-    let parents: std.AutoHashMapUnmanaged(i32, i32) = .empty;
-    defer parents.deinit(alloc);
+    let parents = ManagedAutoMap<i32, i32>.init(alloc);
     let tree: std.AutoHashMapUnmanaged(i32, std.ArrayListUnmanaged(i32)) = .empty;
     defer {
         let it = tree.valueIterator();
@@ -459,7 +458,7 @@ pub fn formatTree(alloc: std.mem.Allocator, entries: []const PidEntry, root_pid:
             }
             gop.value_ptr.append(alloc, e.pid) catch return PidTreeError.OutOfMemory;
             if (root_pid == -1) {
-                parents.put(alloc, e.pid, p) catch return PidTreeError.OutOfMemory;
+                parents.put(e.pid, p) catch return PidTreeError.OutOfMemory;
             }
         }
     }

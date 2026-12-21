@@ -2,6 +2,7 @@
 // Streaming TOML token/event utilities: comment extraction, document outline builder, line-ending normalization, and token stats.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlSpan, SpanLineCol } from "./spanned.cp";
 import { Source, LineIndex } from "./source.cp";
 import { VecErrorSink } from "./error.cp";
@@ -33,7 +34,7 @@ pub struct TomlCommentRecord {
 pub fn extractComments(
     allocator: std.mem.Allocator,
     input: []const u8,
-    out: *std.ArrayListUnmanaged(TomlCommentRecord),
+    out: *ManagedVec<TomlCommentRecord>,
 ): !void {
     let source = Source.new(input);
     let line_index = try LineIndex.build(allocator, input);
@@ -56,14 +57,14 @@ pub fn extractComments(
                     body = body[1..body.len];
                 }
                 let lc = line_index.resolve(input, tok.span.start);
-                try out.append(allocator, TomlCommentRecord{
+                out.push(TomlCommentRecord{
                     span: tok.span.toTomlSpan(),
                     line: lc.line,
                     column: lc.column,
                     raw_text: raw,
                     body_text: body,
                     is_inline: saw_code_on_line,
-                });
+                }) catch return error.OutOfMemory;
             } else if (tok.kind != .Whitespace) {
                 saw_code_on_line = true;
             }
@@ -78,8 +79,8 @@ pub fn extractComments(
 pub fn stripCommentsFromSource(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     let source = Source.new(input);
     let lex = Lexer.new(source);
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let pending_ws: []const u8 = "";
     let line_has_code = false;
@@ -93,23 +94,23 @@ pub fn stripCommentsFromSource(allocator: std.mem.Allocator, input: []const u8):
                 pending_ws = "";
             } else if (tok.kind == .Newline) {
                 if (line_has_code) {
-                    try out.appendSlice(allocator, tok.rawSlice(source));
+                    out.appendSlice(tok.rawSlice(source)) catch return error.OutOfMemory;
                 }
                 pending_ws = "";
                 line_has_code = false;
             } else {
                 if (pending_ws.len > 0) {
-                    try out.appendSlice(allocator, pending_ws);
+                    out.appendSlice(pending_ws) catch return error.OutOfMemory;
                     pending_ws = "";
                 }
-                try out.appendSlice(allocator, tok.rawSlice(source));
+                out.appendSlice(tok.rawSlice(source)) catch return error.OutOfMemory;
                 line_has_code = true;
             }
         } else {
             break;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Normalizes all line endings in `input` to either LF (`\n`) or CRLF (`\r\n`), leaving string interiors intact.
@@ -117,26 +118,26 @@ pub fn stripCommentsFromSource(allocator: std.mem.Allocator, input: []const u8):
 pub fn normalizeLineEndings(allocator: std.mem.Allocator, input: []const u8, use_crlf: bool): ![]u8 {
     let source = Source.new(input);
     let lex = Lexer.new(source);
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     while (true) {
         let tok_opt = lex.nextToken();
         if (tok := tok_opt) {
             if (tok.kind == .Newline) {
                 if (use_crlf) {
-                    try out.appendSlice(allocator, "\r\n");
+                    out.appendSlice("\r\n") catch return error.OutOfMemory;
                 } else {
-                    try out.append(allocator, '\n');
+                    out.appendByte('\n') catch return error.OutOfMemory;
                 }
             } else {
-                try out.appendSlice(allocator, tok.rawSlice(source));
+                out.appendSlice(tok.rawSlice(source)) catch return error.OutOfMemory;
             }
         } else {
             break;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Outline symbol kind for IDE/LSP document symbol trees (`TomlOutlineItem`).
@@ -166,7 +167,9 @@ pub struct TomlOutlineItem {
     /// Releases the owned name slice.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.name.len > 0) {
-            allocator.free(_.name);
+            unsafe {
+                allocator.free(_.name);
+            }
         }
     }
 }
@@ -176,7 +179,7 @@ pub struct TomlOutlineItem {
 pub fn buildDocumentOutline(
     allocator: std.mem.Allocator,
     input: []const u8,
-    out: *std.ArrayListUnmanaged(TomlOutlineItem),
+    out: *ManagedVec<TomlOutlineItem>,
 ): !void {
     let source = Source.new(input);
     let line_index = try LineIndex.build(allocator, input);
@@ -215,8 +218,8 @@ pub fn buildDocumentOutline(
             let kind: TomlOutlineKind = if (ev.kind == .ArrayTableOpen) { .ArrayTableHeader } else { .TableHeader };
             let start_pos = ev.span.start;
             let end_pos = ev.span.end;
-            let name_buf: std.ArrayListUnmanaged(u8) = .{};
-            errdefer name_buf.deinit(allocator);
+            let name_buf = OwnedBytes.init(allocator);
+            errdefer name_buf.deinit();
             i += 1;
             while (i < evs.len) {
                 let cur = evs[i];
@@ -227,39 +230,39 @@ pub fn buildDocumentOutline(
                 }
                 if (cur.kind == .SimpleKey) {
                     if (name_buf.items.len > 0) {
-                        try name_buf.append(allocator, '.');
+                        name_buf.appendByte('.') catch return error.OutOfMemory;
                     }
                     if (raw := source.getSpan(cur.span)) {
-                        try name_buf.appendSlice(allocator, raw.asStr());
+                        name_buf.appendSlice(raw.asStr()) catch return error.OutOfMemory;
                     }
                 }
                 i += 1;
             }
             let lc = line_index.resolve(input, start_pos);
-            let owned = try name_buf.toOwnedSlice(allocator);
-            try out.append(allocator, TomlOutlineItem{
+            let owned = name_buf.toOwnedSlice() catch return error.OutOfMemory;
+            out.push(TomlOutlineItem{
                 kind: kind,
                 name: owned,
                 span: TomlSpan.new(start_pos, end_pos),
                 line: lc.line,
                 column: lc.column,
-            });
+            }) catch return error.OutOfMemory;
             continue;
         }
 
         if (ev.kind == .SimpleKey) {
             let start_pos = ev.span.start;
             let end_pos = ev.span.end;
-            let name_buf: std.ArrayListUnmanaged(u8) = .{};
-            errdefer name_buf.deinit(allocator);
+            let name_buf = OwnedBytes.init(allocator);
+            errdefer name_buf.deinit();
             while (i < evs.len) {
                 let cur = evs[i];
                 if (cur.kind == .SimpleKey) {
                     if (name_buf.items.len > 0) {
-                        try name_buf.append(allocator, '.');
+                        name_buf.appendByte('.') catch return error.OutOfMemory;
                     }
                     if (raw := source.getSpan(cur.span)) {
-                        try name_buf.appendSlice(allocator, raw.asStr());
+                        name_buf.appendSlice(raw.asStr()) catch return error.OutOfMemory;
                     }
                     end_pos = cur.span.end;
                     i += 1;
@@ -272,14 +275,14 @@ pub fn buildDocumentOutline(
                 break;
             }
             let lc = line_index.resolve(input, start_pos);
-            let owned = try name_buf.toOwnedSlice(allocator);
-            try out.append(allocator, TomlOutlineItem{
+            let owned = name_buf.toOwnedSlice() catch return error.OutOfMemory;
+            out.push(TomlOutlineItem{
                 kind: .KeyValue,
                 name: owned,
                 span: TomlSpan.new(start_pos, end_pos),
                 line: lc.line,
                 column: lc.column,
-            });
+            }) catch return error.OutOfMemory;
             continue;
         }
         i += 1;

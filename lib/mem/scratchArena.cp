@@ -1,6 +1,7 @@
 // Source: cp/lib/bun_alloc/scratch.cp (scoped arena with mark/rewind checkpoints)
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
@@ -18,7 +19,7 @@ const Chunk = struct {
 
 pub struct ScratchArena {
     backing_allocator: Allocator,
-    chunks: std.ArrayList(Chunk),
+    chunks: ManagedVec<Chunk>,
     current_chunk: usize,
     default_chunk_size: usize,
 
@@ -30,7 +31,7 @@ pub struct ScratchArena {
         const effective = if (chunk_size < 64) 64 else chunk_size;
         return ScratchArena{
             backing_allocator: backing,
-            chunks: std.ArrayList(Chunk).empty,
+            chunks: ManagedVec<Chunk>.init(backing),
             current_chunk: 0,
             default_chunk_size: effective,
         };
@@ -38,9 +39,11 @@ pub struct ScratchArena {
 
     pub fn deinit(*_) {
         for (chunk of _.chunks.items) {
-            _.backing_allocator.free(chunk.buffer);
+            unsafe {
+                _.backing_allocator.free(chunk.buffer);
+            }
         }
-        _.chunks.deinit(_.backing_allocator);
+        _.chunks.deinit();
         _.current_chunk = 0;
     }
 
@@ -132,12 +135,14 @@ pub struct ScratchArena {
 
         const min_needed = len + align_bytes;
         const new_size = if (min_needed > _.default_chunk_size) min_needed else _.default_chunk_size;
-        const buf = _.backing_allocator.alloc(u8, new_size) catch return null;
-        _.chunks.append(_.backing_allocator, Chunk{
+        const buf = unsafe { _.backing_allocator.alloc(u8, new_size) } catch return null;
+        _.chunks.push(Chunk{
             buffer: buf,
             used: 0,
         }) catch {
-            _.backing_allocator.free(buf);
+            unsafe {
+                _.backing_allocator.free(buf);
+            }
             return null;
         };
         _.current_chunk = _.chunks.items.len - 1;

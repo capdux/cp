@@ -4,6 +4,7 @@
 // attribute/text entity escaping, CDATA `]]>` validation, and compact/pretty modes.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { XmlNode, XmlNodeKind, XmlError } from "./parser.cp";
 
 struct WriterFrame {
@@ -15,8 +16,8 @@ struct WriterFrame {
 
 pub struct XmlWriter {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
-    stack: std.ArrayList(WriterFrame) = .empty,
+    buf: OwnedBytes = undefined,
+    stack: ManagedVec<WriterFrame> = undefined,
     pretty: bool = false,
     indent: usize = 2,
 
@@ -24,8 +25,8 @@ pub struct XmlWriter {
     pub static fn init(alloc: std.mem.Allocator): XmlWriter {
         return XmlWriter{
             allocator: alloc,
-            buf: .empty,
-            stack: .empty,
+            buf: OwnedBytes.init(alloc),
+            stack: ManagedVec<WriterFrame>.init(alloc),
             pretty: false,
             indent: 0,
         };
@@ -35,8 +36,8 @@ pub struct XmlWriter {
     pub static fn initPretty(alloc: std.mem.Allocator, indent: usize): XmlWriter {
         return XmlWriter{
             allocator: alloc,
-            buf: .empty,
-            stack: .empty,
+            buf: OwnedBytes.init(alloc),
+            stack: ManagedVec<WriterFrame>.init(alloc),
             pretty: true,
             indent: indent,
         };
@@ -44,13 +45,15 @@ pub struct XmlWriter {
 
     /// Releases all internal buffers held by the writer.
     pub fn deinit(*_) {
-        for (frame of _.stack.items) {
-            if (frame.name.len > 0) {
-                _.allocator.free(frame.name);
+        unsafe {
+            for (frame of _.stack.items) {
+                if (frame.name.len > 0) {
+                    _.allocator.free(frame.name);
+                }
             }
         }
-        _.stack.deinit(_.allocator);
-        _.buf.deinit(_.allocator);
+        _.stack.deinit();
+        _.buf.deinit();
     }
 
     /// Returns a read-only view of the currently written XML bytes.
@@ -60,14 +63,14 @@ pub struct XmlWriter {
 
     /// Transfers ownership of the generated XML buffer to the caller.
     pub fn toOwnedSlice(*_): ([]u8)! {
-        return _.buf.toOwnedSlice(_.allocator);
+        return _.buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     fn appendIndent(*_, depth: usize): ! {
         let count = depth * _.indent;
         let i: usize = 0;
         while (i < count) : (i += 1) {
-            _.buf.append(_.allocator, ' ')?;
+            _.buf.appendByte(' ') catch return error.OutOfMemory;
         }
     }
 
@@ -75,7 +78,7 @@ pub struct XmlWriter {
         if (_.stack.items.len > 0) {
             const top_idx = _.stack.items.len - 1;
             if (_.stack.items[top_idx].start_tag_open) {
-                _.buf.append(_.allocator, '>')?;
+                _.buf.appendByte('>') catch return error.OutOfMemory;
                 _.stack.items[top_idx].start_tag_open = false;
             }
         }
@@ -88,19 +91,19 @@ pub struct XmlWriter {
             const c = s[i];
             if (c == '&' || c == '<' || c == '>') {
                 if (i > flush_start) {
-                    _.buf.appendSlice(_.allocator, s[flush_start..i])?;
+                    _.buf.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
                 }
                 switch (c) {
-                    '&' => _.buf.appendSlice(_.allocator, "&amp;")?,
-                    '<' => _.buf.appendSlice(_.allocator, "&lt;")?,
-                    '>' => _.buf.appendSlice(_.allocator, "&gt;")?,
+                    '&' => _.buf.appendSlice("&amp;") catch return error.OutOfMemory,
+                    '<' => _.buf.appendSlice("&lt;") catch return error.OutOfMemory,
+                    '>' => _.buf.appendSlice("&gt;") catch return error.OutOfMemory,
                     else => {},
                 }
                 flush_start = i + 1;
             }
         }
         if (i > flush_start) {
-            _.buf.appendSlice(_.allocator, s[flush_start..i])?;
+            _.buf.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
         }
     }
 
@@ -111,30 +114,30 @@ pub struct XmlWriter {
             const c = s[i];
             if (c == '&' || c == '<' || c == '>' || c == '"' || c == '\'' || c == '\n' || c == '\r' || c == '\t') {
                 if (i > flush_start) {
-                    _.buf.appendSlice(_.allocator, s[flush_start..i])?;
+                    _.buf.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
                 }
                 switch (c) {
-                    '&' => _.buf.appendSlice(_.allocator, "&amp;")?,
-                    '<' => _.buf.appendSlice(_.allocator, "&lt;")?,
-                    '>' => _.buf.appendSlice(_.allocator, "&gt;")?,
-                    '"' => _.buf.appendSlice(_.allocator, "&quot;")?,
-                    '\'' => _.buf.appendSlice(_.allocator, "&apos;")?,
-                    '\n' => _.buf.appendSlice(_.allocator, "&#10;")?,
-                    '\r' => _.buf.appendSlice(_.allocator, "&#13;")?,
-                    '\t' => _.buf.appendSlice(_.allocator, "&#9;")?,
+                    '&' => _.buf.appendSlice("&amp;") catch return error.OutOfMemory,
+                    '<' => _.buf.appendSlice("&lt;") catch return error.OutOfMemory,
+                    '>' => _.buf.appendSlice("&gt;") catch return error.OutOfMemory,
+                    '"' => _.buf.appendSlice("&quot;") catch return error.OutOfMemory,
+                    '\'' => _.buf.appendSlice("&apos;") catch return error.OutOfMemory,
+                    '\n' => _.buf.appendSlice("&#10;") catch return error.OutOfMemory,
+                    '\r' => _.buf.appendSlice("&#13;") catch return error.OutOfMemory,
+                    '\t' => _.buf.appendSlice("&#9;") catch return error.OutOfMemory,
                     else => {},
                 }
                 flush_start = i + 1;
             }
         }
         if (i > flush_start) {
-            _.buf.appendSlice(_.allocator, s[flush_start..i])?;
+            _.buf.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
         }
     }
 
     /// Writes the standard XML 1.0 UTF-8 declaration `<?xml version="1.0" encoding="UTF-8"?>`.
     pub fn writeDeclaration(*_): ! {
-        _.buf.appendSlice(_.allocator, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>")?;
+        _.buf.appendSlice("<?xml version=\"1.0\" encoding=\"UTF-8\"?>") catch return error.OutOfMemory;
     }
 
     /// Opens a new XML element tag `<name`. Attributes may follow via `attr()`.
@@ -147,25 +150,25 @@ pub struct XmlWriter {
             const parent_idx = _.stack.items.len - 1;
             _.stack.items[parent_idx].has_child_elements = true;
             if (_.pretty && !_.stack.items[parent_idx].has_inline_content) {
-                _.buf.append(_.allocator, '\n')?;
+                _.buf.appendByte('\n') catch return error.OutOfMemory;
                 _.appendIndent(_.stack.items.len)?;
             }
         } else if (_.pretty && _.buf.items.len > 0) {
-            _.buf.append(_.allocator, '\n')?;
+            _.buf.appendByte('\n') catch return error.OutOfMemory;
         }
 
-        const owned_name = _.allocator.dupe(u8, name)?;
-        errdefer _.allocator.free(owned_name);
+        const owned_name = unsafe { _.allocator.dupe(u8, name)? };
+        errdefer unsafe { _.allocator.free(owned_name); }
 
-        _.stack.append(_.allocator, WriterFrame{
+        _.stack.push(WriterFrame{
             name: owned_name,
             start_tag_open: true,
             has_child_elements: false,
             has_inline_content: false,
-        })?;
+        }) catch return error.OutOfMemory;
 
-        _.buf.append(_.allocator, '<')?;
-        _.buf.appendSlice(_.allocator, name)?;
+        _.buf.appendByte('<') catch return error.OutOfMemory;
+        _.buf.appendSlice(name) catch return error.OutOfMemory;
     }
 
     /// Appends an XML attribute `name="value"` to the currently open start tag.
@@ -177,11 +180,11 @@ pub struct XmlWriter {
         if (!_.stack.items[top_idx].start_tag_open) {
             return err.MalformedTag;
         }
-        _.buf.append(_.allocator, ' ')?;
-        _.buf.appendSlice(_.allocator, name)?;
-        _.buf.appendSlice(_.allocator, "=\"")?;
+        _.buf.appendByte(' ') catch return error.OutOfMemory;
+        _.buf.appendSlice(name) catch return error.OutOfMemory;
+        _.buf.appendSlice("=\"") catch return error.OutOfMemory;
         _.appendEscapedAttr(value)?;
-        _.buf.append(_.allocator, '"')?;
+        _.buf.appendByte('"') catch return error.OutOfMemory;
     }
 
     /// Writes escaped character data (`&`, `<`, `>` escaped) inside the current element.
@@ -204,9 +207,9 @@ pub struct XmlWriter {
             const top_idx = _.stack.items.len - 1;
             _.stack.items[top_idx].has_inline_content = true;
         }
-        _.buf.appendSlice(_.allocator, "<![CDATA[")?;
-        _.buf.appendSlice(_.allocator, content)?;
-        _.buf.appendSlice(_.allocator, "]]>")?;
+        _.buf.appendSlice("<![CDATA[") catch return error.OutOfMemory;
+        _.buf.appendSlice(content) catch return error.OutOfMemory;
+        _.buf.appendSlice("]]>") catch return error.OutOfMemory;
     }
 
     /// Writes a self-closing empty element `<name/>`.
@@ -219,16 +222,16 @@ pub struct XmlWriter {
             const parent_idx = _.stack.items.len - 1;
             _.stack.items[parent_idx].has_child_elements = true;
             if (_.pretty && !_.stack.items[parent_idx].has_inline_content) {
-                _.buf.append(_.allocator, '\n')?;
+                _.buf.appendByte('\n') catch return error.OutOfMemory;
                 _.appendIndent(_.stack.items.len)?;
             }
         } else if (_.pretty && _.buf.items.len > 0) {
-            _.buf.append(_.allocator, '\n')?;
+            _.buf.appendByte('\n') catch return error.OutOfMemory;
         }
 
-        _.buf.append(_.allocator, '<')?;
-        _.buf.appendSlice(_.allocator, name)?;
-        _.buf.appendSlice(_.allocator, "/>")?;
+        _.buf.appendByte('<') catch return error.OutOfMemory;
+        _.buf.appendSlice(name) catch return error.OutOfMemory;
+        _.buf.appendSlice("/>") catch return error.OutOfMemory;
     }
 
     /// Closes the most recently opened tag (`/>` if empty, or `</name>` otherwise).
@@ -239,20 +242,20 @@ pub struct XmlWriter {
         const frame = _.stack.pop().?;
         defer {
             if (frame.name.len > 0) {
-                _.allocator.free(frame.name);
+                unsafe { _.allocator.free(frame.name); }
             }
         }
 
         if (frame.start_tag_open) {
-            _.buf.appendSlice(_.allocator, "/>")?;
+            _.buf.appendSlice("/>") catch return error.OutOfMemory;
         } else {
             if (_.pretty && frame.has_child_elements && !frame.has_inline_content) {
-                _.buf.append(_.allocator, '\n')?;
+                _.buf.appendByte('\n') catch return error.OutOfMemory;
                 _.appendIndent(_.stack.items.len)?;
             }
-            _.buf.appendSlice(_.allocator, "</")?;
-            _.buf.appendSlice(_.allocator, frame.name)?;
-            _.buf.append(_.allocator, '>')?;
+            _.buf.appendSlice("</") catch return error.OutOfMemory;
+            _.buf.appendSlice(frame.name) catch return error.OutOfMemory;
+            _.buf.appendByte('>') catch return error.OutOfMemory;
         }
     }
 }

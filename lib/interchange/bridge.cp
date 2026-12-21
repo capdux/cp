@@ -2,6 +2,7 @@
 // Bridges pure CP cap:toml and cap:yaml parsers to InterchangeValue and provides TOML/YAML serializers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { TomlParser, TomlDoc, TomlValue, TomlError } from "cap:toml";
 import { YamlParser, YamlDoc, YamlValue, YamlError } from "cap:yaml";
 import {
@@ -52,24 +53,24 @@ pub class TomlYamlBridge {
         if (depth > INTERCHANGE_MAX_DEPTH) return InterchangeError.MaxDepthExceeded;
         const src_entries = tbl.entries.items;
         if (src_entries.len == 0) return InterchangeValue.fromObject([]);
-        let out = alloc.alloc(InterchangeEntry, src_entries.len) catch return InterchangeError.OutOfMemory;
+        let out = unsafe { alloc.alloc(InterchangeEntry, src_entries.len) } catch return InterchangeError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < filled) : (j += 1) {
-                if (out[j].key.len > 0) alloc.free(out[j].key);
+                if (out[j].key.len > 0) unsafe { alloc.free(out[j].key); }
                 out[j].value.deinit(alloc);
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         while (filled < src_entries.len) : (filled += 1) {
             const e = src_entries[filled];
             const k: []const u8 = if (e.key.len > 0)
-                (alloc.dupe(u8, e.key) catch return InterchangeError.OutOfMemory)
+                (unsafe { alloc.dupe(u8, e.key) } catch return InterchangeError.OutOfMemory)
             else
                 "";
             errdefer {
-                if (k.len > 0) alloc.free(k);
+                if (k.len > 0) unsafe { alloc.free(k); }
             }
             const v = TomlYamlBridge.fromTomlValue(alloc, e.value, depth + 1)?;
             out[filled] = InterchangeEntry{ key: k, value: v };
@@ -87,14 +88,14 @@ pub class TomlYamlBridge {
             .Array => {
                 const src_items = tv.arr_val.items.items;
                 if (src_items.len == 0) return InterchangeValue.fromArray([]);
-                let out = alloc.alloc(InterchangeValue, src_items.len) catch return InterchangeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(InterchangeValue, src_items.len) } catch return InterchangeError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < filled) : (j += 1) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (filled < src_items.len) : (filled += 1) {
                     out[filled] = TomlYamlBridge.fromTomlValue(alloc, src_items[filled], depth + 1)?;
@@ -123,14 +124,14 @@ pub class TomlYamlBridge {
             .String => return InterchangeValue.fromString(alloc, yv.str_val),
             .Sequence => {
                 if (yv.seq_val.len == 0) return InterchangeValue.fromArray([]);
-                let out = alloc.alloc(InterchangeValue, yv.seq_val.len) catch return InterchangeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(InterchangeValue, yv.seq_val.len) } catch return InterchangeError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < filled) : (j += 1) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (filled < yv.seq_val.len) : (filled += 1) {
                     out[filled] = TomlYamlBridge.fromYamlValue(alloc, yv.seq_val[filled], depth + 1)?;
@@ -139,24 +140,24 @@ pub class TomlYamlBridge {
             },
             .Mapping => {
                 if (yv.map_val.len == 0) return InterchangeValue.fromObject([]);
-                let out = alloc.alloc(InterchangeEntry, yv.map_val.len) catch return InterchangeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(InterchangeEntry, yv.map_val.len) } catch return InterchangeError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < filled) : (j += 1) {
-                        if (out[j].key.len > 0) alloc.free(out[j].key);
+                        if (out[j].key.len > 0) unsafe { alloc.free(out[j].key); }
                         out[j].value.deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (filled < yv.map_val.len) : (filled += 1) {
                     const e = yv.map_val[filled];
                     const k: []const u8 = if (e.key.len > 0)
-                        (alloc.dupe(u8, e.key) catch return InterchangeError.OutOfMemory)
+                        (unsafe { alloc.dupe(u8, e.key) } catch return InterchangeError.OutOfMemory)
                     else
                         "";
                     errdefer {
-                        if (k.len > 0) alloc.free(k);
+                        if (k.len > 0) unsafe { alloc.free(k); }
                     }
                     const v = TomlYamlBridge.fromYamlValue(alloc, e.value, depth + 1)?;
                     out[filled] = InterchangeEntry{ key: k, value: v };
@@ -168,10 +169,9 @@ pub class TomlYamlBridge {
 
     pub static fn stringifyToml(alloc: std.mem.Allocator, val: InterchangeValue): ([]u8)! {
         if (val.kind != .Object) return InterchangeError.TypeConflict;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         TomlYamlBridge.writeTomlTable(alloc, &out, val.obj_val, "", 0)?;
-        return out.toOwnedSlice(alloc) catch return InterchangeError.OutOfMemory;
+        return out.toOwnedSlice() catch return InterchangeError.OutOfMemory;
     }
 
     static fn isBareTomlKey(k: []const u8): bool {
@@ -183,38 +183,38 @@ pub class TomlYamlBridge {
         return true;
     }
 
-    static fn writeTomlKey(alloc: std.mem.Allocator, out: *std.ArrayList(u8), key: []const u8): ! {
+    static fn writeTomlKey(out: *OwnedBytes, key: []const u8): ! {
         if (TomlYamlBridge.isBareTomlKey(key)) {
-            out.appendSlice(alloc, key) catch return InterchangeError.OutOfMemory;
+            out.appendSlice(key) catch return InterchangeError.OutOfMemory;
         } else {
-            TomlYamlBridge.writeTomlString(alloc, out, key)?;
+            TomlYamlBridge.writeTomlString(out, key)?;
         }
     }
 
-    static fn writeTomlString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): ! {
-        out.append(alloc, '"') catch return InterchangeError.OutOfMemory;
+    static fn writeTomlString(out: *OwnedBytes, s: []const u8): ! {
+        out.appendByte('"') catch return InterchangeError.OutOfMemory;
         for (c of s) {
             switch (c) {
-                '"' => out.appendSlice(alloc, "\\\"") catch return InterchangeError.OutOfMemory,
-                '\\' => out.appendSlice(alloc, "\\\\") catch return InterchangeError.OutOfMemory,
-                '\n' => out.appendSlice(alloc, "\\n") catch return InterchangeError.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return InterchangeError.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return InterchangeError.OutOfMemory,
-                0x08 => out.appendSlice(alloc, "\\b") catch return InterchangeError.OutOfMemory,
-                0x0C => out.appendSlice(alloc, "\\f") catch return InterchangeError.OutOfMemory,
+                '"' => out.appendSlice("\\\"") catch return InterchangeError.OutOfMemory,
+                '\\' => out.appendSlice("\\\\") catch return InterchangeError.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return InterchangeError.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return InterchangeError.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return InterchangeError.OutOfMemory,
+                0x08 => out.appendSlice("\\b") catch return InterchangeError.OutOfMemory,
+                0x0C => out.appendSlice("\\f") catch return InterchangeError.OutOfMemory,
                 else => {
                     if (c < 0x20) {
                         const hex = "0123456789abcdef";
-                        out.appendSlice(alloc, "\\u00") catch return InterchangeError.OutOfMemory;
-                        out.append(alloc, hex[(c >> 4) & 0x0F]) catch return InterchangeError.OutOfMemory;
-                        out.append(alloc, hex[c & 0x0F]) catch return InterchangeError.OutOfMemory;
+                        out.appendSlice("\\u00") catch return InterchangeError.OutOfMemory;
+                        out.appendByte(hex[(c >> 4) & 0x0F]) catch return InterchangeError.OutOfMemory;
+                        out.appendByte(hex[c & 0x0F]) catch return InterchangeError.OutOfMemory;
                     } else {
-                        out.append(alloc, c) catch return InterchangeError.OutOfMemory;
+                        out.appendByte(c) catch return InterchangeError.OutOfMemory;
                     }
                 },
             }
         }
-        out.append(alloc, '"') catch return InterchangeError.OutOfMemory;
+        out.appendByte('"') catch return InterchangeError.OutOfMemory;
     }
 
     static fn isArrayOfObjects(items: []InterchangeValue): bool {
@@ -225,68 +225,67 @@ pub class TomlYamlBridge {
         return true;
     }
 
-    static fn writeTomlInlineValue(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: InterchangeValue, depth: usize): ! {
+    static fn writeTomlInlineValue(out: *OwnedBytes, val: InterchangeValue, depth: usize): ! {
         if (depth > INTERCHANGE_MAX_DEPTH) return InterchangeError.MaxDepthExceeded;
         switch (val.kind) {
-            .Null => out.appendSlice(alloc, "\"\"") catch return InterchangeError.OutOfMemory,
-            .Bool => out.appendSlice(alloc, if (val.bool_val) "true" else "false") catch return InterchangeError.OutOfMemory,
+            .Null => out.appendSlice("\"\"") catch return InterchangeError.OutOfMemory,
+            .Bool => out.appendSlice(if (val.bool_val) "true" else "false") catch return InterchangeError.OutOfMemory,
             .Int => {
                 let buf: [32]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{val.int_val}) catch return InterchangeError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+                out.appendSlice(s) catch return InterchangeError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val)) {
-                    out.appendSlice(alloc, "nan") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("nan") catch return InterchangeError.OutOfMemory;
                 } else if (std.math.isInf(val.float_val)) {
-                    out.appendSlice(alloc, if (val.float_val < 0) "-inf" else "inf") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(if (val.float_val < 0) "-inf" else "inf") catch return InterchangeError.OutOfMemory;
                 } else {
                     let buf: [64]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "{d}", .{val.float_val}) catch return InterchangeError.OutOfMemory;
-                    out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(s) catch return InterchangeError.OutOfMemory;
                     if (std.mem.indexOfScalar(u8, s, '.') == null && std.mem.indexOfScalar(u8, s, 'e') == null && std.mem.indexOfScalar(u8, s, 'E') == null) {
-                        out.appendSlice(alloc, ".0") catch return InterchangeError.OutOfMemory;
+                        out.appendSlice(".0") catch return InterchangeError.OutOfMemory;
                     }
                 }
             },
-            .String => TomlYamlBridge.writeTomlString(alloc, out, val.str_val)?,
+            .String => TomlYamlBridge.writeTomlString(out, val.str_val)?,
             .Array => {
-                out.append(alloc, '[') catch return InterchangeError.OutOfMemory;
+                out.appendByte('[') catch return InterchangeError.OutOfMemory;
                 let i: usize = 0;
                 while (i < val.arr_val.len) : (i += 1) {
-                    if (i > 0) out.appendSlice(alloc, ", ") catch return InterchangeError.OutOfMemory;
-                    TomlYamlBridge.writeTomlInlineValue(alloc, out, val.arr_val[i], depth + 1)?;
+                    if (i > 0) out.appendSlice(", ") catch return InterchangeError.OutOfMemory;
+                    TomlYamlBridge.writeTomlInlineValue(out, val.arr_val[i], depth + 1)?;
                 }
-                out.append(alloc, ']') catch return InterchangeError.OutOfMemory;
+                out.appendByte(']') catch return InterchangeError.OutOfMemory;
             },
             .Object => {
-                out.appendSlice(alloc, "{ ") catch return InterchangeError.OutOfMemory;
+                out.appendSlice("{ ") catch return InterchangeError.OutOfMemory;
                 let i: usize = 0;
                 while (i < val.obj_val.len) : (i += 1) {
-                    if (i > 0) out.appendSlice(alloc, ", ") catch return InterchangeError.OutOfMemory;
-                    TomlYamlBridge.writeTomlKey(alloc, out, val.obj_val[i].key)?;
-                    out.appendSlice(alloc, " = ") catch return InterchangeError.OutOfMemory;
-                    TomlYamlBridge.writeTomlInlineValue(alloc, out, val.obj_val[i].value, depth + 1)?;
+                    if (i > 0) out.appendSlice(", ") catch return InterchangeError.OutOfMemory;
+                    TomlYamlBridge.writeTomlKey(out, val.obj_val[i].key)?;
+                    out.appendSlice(" = ") catch return InterchangeError.OutOfMemory;
+                    TomlYamlBridge.writeTomlInlineValue(out, val.obj_val[i].value, depth + 1)?;
                 }
-                out.appendSlice(alloc, " }") catch return InterchangeError.OutOfMemory;
+                out.appendSlice(" }") catch return InterchangeError.OutOfMemory;
             },
         }
     }
 
-    static fn buildTomlPath(alloc: std.mem.Allocator, prefix: []const u8, key: []const u8): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+    static fn buildTomlPath(alloc: std.mem.Allocator, prefix: []const u8, key: []const u8): OwnedBytes! {
+        let buf = OwnedBytes.init(alloc);
         if (prefix.len > 0) {
-            buf.appendSlice(alloc, prefix) catch return InterchangeError.OutOfMemory;
-            buf.append(alloc, '.') catch return InterchangeError.OutOfMemory;
+            buf.appendSlice(prefix) catch return InterchangeError.OutOfMemory;
+            buf.appendByte('.') catch return InterchangeError.OutOfMemory;
         }
-        TomlYamlBridge.writeTomlKey(alloc, &buf, key)?;
-        return buf.toOwnedSlice(alloc) catch return InterchangeError.OutOfMemory;
+        TomlYamlBridge.writeTomlKey(&buf, key)?;
+        return buf;
     }
 
     static fn writeTomlTable(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         entries: []InterchangeEntry,
         prefix: []const u8,
         depth: usize,
@@ -296,49 +295,46 @@ pub class TomlYamlBridge {
         for (entry of entries) {
             if (entry.value.kind == .Object) continue;
             if (entry.value.kind == .Array && TomlYamlBridge.isArrayOfObjects(entry.value.arr_val)) continue;
-            TomlYamlBridge.writeTomlKey(alloc, out, entry.key)?;
-            out.appendSlice(alloc, " = ") catch return InterchangeError.OutOfMemory;
-            TomlYamlBridge.writeTomlInlineValue(alloc, out, entry.value, depth + 1)?;
-            out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
+            TomlYamlBridge.writeTomlKey(out, entry.key)?;
+            out.appendSlice(" = ") catch return InterchangeError.OutOfMemory;
+            TomlYamlBridge.writeTomlInlineValue(out, entry.value, depth + 1)?;
+            out.appendByte('\n') catch return InterchangeError.OutOfMemory;
         }
 
         for (entry of entries) {
             if (entry.value.kind == .Object) {
                 const sub_path = TomlYamlBridge.buildTomlPath(alloc, prefix, entry.key)?;
-                defer alloc.free(sub_path);
-                if (out.items.len > 0) out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                out.append(alloc, '[') catch return InterchangeError.OutOfMemory;
-                out.appendSlice(alloc, sub_path) catch return InterchangeError.OutOfMemory;
-                out.appendSlice(alloc, "]\n") catch return InterchangeError.OutOfMemory;
-                TomlYamlBridge.writeTomlTable(alloc, out, entry.value.obj_val, sub_path, depth + 1)?;
+                if (out.items.len > 0) out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                out.appendByte('[') catch return InterchangeError.OutOfMemory;
+                out.appendSlice(sub_path.asSlice()) catch return InterchangeError.OutOfMemory;
+                out.appendSlice("]\n") catch return InterchangeError.OutOfMemory;
+                TomlYamlBridge.writeTomlTable(alloc, out, entry.value.obj_val, sub_path.asSlice(), depth + 1)?;
             } else if (entry.value.kind == .Array && TomlYamlBridge.isArrayOfObjects(entry.value.arr_val)) {
                 const sub_path = TomlYamlBridge.buildTomlPath(alloc, prefix, entry.key)?;
-                defer alloc.free(sub_path);
                 for (item of entry.value.arr_val) {
-                    if (out.items.len > 0) out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                    out.appendSlice(alloc, "[[") catch return InterchangeError.OutOfMemory;
-                    out.appendSlice(alloc, sub_path) catch return InterchangeError.OutOfMemory;
-                    out.appendSlice(alloc, "]]\n") catch return InterchangeError.OutOfMemory;
-                    TomlYamlBridge.writeTomlTable(alloc, out, item.obj_val, sub_path, depth + 1)?;
+                    if (out.items.len > 0) out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("[[") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(sub_path.asSlice()) catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("]]\n") catch return InterchangeError.OutOfMemory;
+                    TomlYamlBridge.writeTomlTable(alloc, out, item.obj_val, sub_path.asSlice(), depth + 1)?;
                 }
             }
         }
     }
 
     pub static fn stringifyYaml(alloc: std.mem.Allocator, val: InterchangeValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        TomlYamlBridge.writeYamlValue(alloc, &out, val, 0, false)?;
+        let out = OwnedBytes.init(alloc);
+        TomlYamlBridge.writeYamlValue(&out, val, 0, false)?;
         if (out.items.len == 0 || out.items[out.items.len - 1] != '\n') {
-            out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
+            out.appendByte('\n') catch return InterchangeError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return InterchangeError.OutOfMemory;
+        return out.toOwnedSlice() catch return InterchangeError.OutOfMemory;
     }
 
-    static fn writeIndent(alloc: std.mem.Allocator, out: *std.ArrayList(u8), level: usize): ! {
+    static fn writeIndent(out: *OwnedBytes, level: usize): ! {
         let i: usize = 0;
         while (i < level) : (i += 1) {
-            out.appendSlice(alloc, "  ") catch return InterchangeError.OutOfMemory;
+            out.appendSlice("  ") catch return InterchangeError.OutOfMemory;
         }
     }
 
@@ -365,98 +361,97 @@ pub class TomlYamlBridge {
         return false;
     }
 
-    static fn writeYamlString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): ! {
+    static fn writeYamlString(out: *OwnedBytes, s: []const u8): ! {
         if (!TomlYamlBridge.needsYamlQuotes(s)) {
-            out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+            out.appendSlice(s) catch return InterchangeError.OutOfMemory;
             return;
         }
-        TomlYamlBridge.writeTomlString(alloc, out, s)?;
+        TomlYamlBridge.writeTomlString(out, s)?;
     }
 
     static fn writeYamlValue(
-        alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         val: InterchangeValue,
         indent: usize,
         inline_prefix: bool,
     ): ! {
         if (indent > INTERCHANGE_MAX_DEPTH) return InterchangeError.MaxDepthExceeded;
         switch (val.kind) {
-            .Null => out.appendSlice(alloc, "null") catch return InterchangeError.OutOfMemory,
-            .Bool => out.appendSlice(alloc, if (val.bool_val) "true" else "false") catch return InterchangeError.OutOfMemory,
+            .Null => out.appendSlice("null") catch return InterchangeError.OutOfMemory,
+            .Bool => out.appendSlice(if (val.bool_val) "true" else "false") catch return InterchangeError.OutOfMemory,
             .Int => {
                 let buf: [32]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{val.int_val}) catch return InterchangeError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+                out.appendSlice(s) catch return InterchangeError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val)) {
-                    out.appendSlice(alloc, ".nan") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(".nan") catch return InterchangeError.OutOfMemory;
                 } else if (std.math.isInf(val.float_val)) {
-                    out.appendSlice(alloc, if (val.float_val < 0) "-.inf" else ".inf") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(if (val.float_val < 0) "-.inf" else ".inf") catch return InterchangeError.OutOfMemory;
                 } else {
                     let buf: [64]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "{d}", .{val.float_val}) catch return InterchangeError.OutOfMemory;
-                    out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(s) catch return InterchangeError.OutOfMemory;
                 }
             },
-            .String => TomlYamlBridge.writeYamlString(alloc, out, val.str_val)?,
+            .String => TomlYamlBridge.writeYamlString(out, val.str_val)?,
             .Array => {
                 if (val.arr_val.len == 0) {
-                    out.appendSlice(alloc, "[]") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("[]") catch return InterchangeError.OutOfMemory;
                     return;
                 }
                 let i: usize = 0;
                 while (i < val.arr_val.len) : (i += 1) {
                     if (i > 0 || inline_prefix) {
-                        out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                        TomlYamlBridge.writeIndent(alloc, out, indent)?;
+                        out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                        TomlYamlBridge.writeIndent(out, indent)?;
                     }
-                    out.appendSlice(alloc, "- ") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("- ") catch return InterchangeError.OutOfMemory;
                     const item = val.arr_val[i];
                     if (item.kind == .Object && item.obj_val.len > 0) {
                         let k: usize = 0;
                         while (k < item.obj_val.len) : (k += 1) {
                             if (k > 0) {
-                                out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                                TomlYamlBridge.writeIndent(alloc, out, indent + 1)?;
+                                out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                                TomlYamlBridge.writeIndent(out, indent + 1)?;
                             }
                             const e = item.obj_val[k];
-                            TomlYamlBridge.writeYamlString(alloc, out, e.key)?;
-                            out.append(alloc, ':') catch return InterchangeError.OutOfMemory;
+                            TomlYamlBridge.writeYamlString(out, e.key)?;
+                            out.appendByte(':') catch return InterchangeError.OutOfMemory;
                             if ((e.value.kind == .Object && e.value.obj_val.len > 0) || (e.value.kind == .Array && e.value.arr_val.len > 0)) {
-                                TomlYamlBridge.writeYamlValue(alloc, out, e.value, indent + 2, true)?;
+                                TomlYamlBridge.writeYamlValue(out, e.value, indent + 2, true)?;
                             } else {
-                                out.append(alloc, ' ') catch return InterchangeError.OutOfMemory;
-                                TomlYamlBridge.writeYamlValue(alloc, out, e.value, indent + 2, false)?;
+                                out.appendByte(' ') catch return InterchangeError.OutOfMemory;
+                                TomlYamlBridge.writeYamlValue(out, e.value, indent + 2, false)?;
                             }
                         }
                     } else if (item.kind == .Array && item.arr_val.len > 0) {
-                        TomlYamlBridge.writeYamlValue(alloc, out, item, indent + 1, true)?;
+                        TomlYamlBridge.writeYamlValue(out, item, indent + 1, true)?;
                     } else {
-                        TomlYamlBridge.writeYamlValue(alloc, out, item, indent + 1, false)?;
+                        TomlYamlBridge.writeYamlValue(out, item, indent + 1, false)?;
                     }
                 }
             },
             .Object => {
                 if (val.obj_val.len == 0) {
-                    out.appendSlice(alloc, "{}") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("{}") catch return InterchangeError.OutOfMemory;
                     return;
                 }
                 let i: usize = 0;
                 while (i < val.obj_val.len) : (i += 1) {
                     if (i > 0 || inline_prefix) {
-                        out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                        TomlYamlBridge.writeIndent(alloc, out, indent)?;
+                        out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                        TomlYamlBridge.writeIndent(out, indent)?;
                     }
                     const e = val.obj_val[i];
-                    TomlYamlBridge.writeYamlString(alloc, out, e.key)?;
-                    out.append(alloc, ':') catch return InterchangeError.OutOfMemory;
+                    TomlYamlBridge.writeYamlString(out, e.key)?;
+                    out.appendByte(':') catch return InterchangeError.OutOfMemory;
                     if ((e.value.kind == .Object && e.value.obj_val.len > 0) || (e.value.kind == .Array && e.value.arr_val.len > 0)) {
-                        TomlYamlBridge.writeYamlValue(alloc, out, e.value, indent + 1, true)?;
+                        TomlYamlBridge.writeYamlValue(out, e.value, indent + 1, true)?;
                     } else {
-                        out.append(alloc, ' ') catch return InterchangeError.OutOfMemory;
-                        TomlYamlBridge.writeYamlValue(alloc, out, e.value, indent + 1, false)?;
+                        out.appendByte(' ') catch return InterchangeError.OutOfMemory;
+                        TomlYamlBridge.writeYamlValue(out, e.value, indent + 1, false)?;
                     }
                 }
             },

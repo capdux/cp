@@ -3,6 +3,7 @@
 // and intrusive doubly-linked slot pool for AI Agent response/prompt caching.
 
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 
 const NULL_IDX: usize = std.math.maxInt(usize);
 
@@ -53,7 +54,7 @@ pub struct LruNode<V> {
 pub struct LruCache<V> {
     allocator: std.mem.Allocator,
     nodes: []LruNode<V>,
-    map: std.StringHashMapUnmanaged(usize) = .empty,
+    map: ManagedStringMap<usize>,
     max_cap: usize = 0,
     count: usize = 0,
     head: usize = NULL_IDX,
@@ -68,7 +69,7 @@ pub struct LruCache<V> {
     pub static fn init(alloc: std.mem.Allocator, max_capacity: usize): LruCache<V>! {
         if (max_capacity == 0) return CacheErr.InvalidCapacity;
 
-        let nodes = alloc.alloc(LruNode(V), max_capacity) catch return CacheErr.OutOfMemory;
+        let nodes = unsafe { alloc.alloc(LruNode(V), max_capacity) } catch return CacheErr.OutOfMemory;
         let i: usize = 0;
         while (i < max_capacity) : (i += 1) {
             nodes[i] = LruNode<V>{
@@ -85,7 +86,7 @@ pub struct LruCache<V> {
         return LruCache<V>{
             allocator: alloc,
             nodes: nodes,
-            map: .empty,
+            map: ManagedStringMap<usize>.init(alloc),
             max_cap: max_capacity,
             count: 0,
             head: NULL_IDX,
@@ -103,13 +104,13 @@ pub struct LruCache<V> {
         let i: usize = 0;
         while (i < _.max_cap) : (i += 1) {
             if (_.nodes[i].occupied) {
-                _.allocator.free(_.nodes[i].key);
+                unsafe { _.allocator.free(_.nodes[i].key); }
                 _.nodes[i].occupied = false;
             }
         }
-        _.map.deinit(_.allocator);
+        _.map.deinit();
         if (_.max_cap > 0) {
-            _.allocator.free(_.nodes);
+            unsafe { _.allocator.free(_.nodes); }
         }
         _.nodes = [];
         _.max_cap = 0;
@@ -171,7 +172,7 @@ pub struct LruCache<V> {
     fn releaseSlot(*_, idx: usize) {
         const owned_key = _.nodes[idx].key;
         * = _.map.remove(owned_key);
-        _.allocator.free(owned_key);
+        unsafe { _.allocator.free(owned_key); }
         _.nodes[idx].key = undefined;
         _.nodes[idx].value = undefined;
         _.nodes[idx].occupied = false;
@@ -192,8 +193,8 @@ pub struct LruCache<V> {
             return;
         }
 
-        const owned_key = _.allocator.dupe(u8, key) catch return CacheErr.OutOfMemory;
-        errdefer _.allocator.free(owned_key);
+        const owned_key = unsafe { _.allocator.dupe(u8, key) } catch return CacheErr.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(owned_key); } }
 
         if (_.free_head == NULL_IDX) {
             if (_.tail == NULL_IDX) return CacheErr.InvalidCapacity;
@@ -204,7 +205,7 @@ pub struct LruCache<V> {
         const slot = _.free_head;
         _.free_head = _.nodes[slot].next;
 
-        _.map.put(_.allocator, owned_key, slot) catch {
+        _.map.put(owned_key, slot) catch {
             _.nodes[slot].next = _.free_head;
             _.free_head = slot;
             return CacheErr.OutOfMemory;
@@ -332,7 +333,7 @@ pub struct LruCache<V> {
         let i: usize = 0;
         while (i < _.max_cap) : (i += 1) {
             if (_.nodes[i].occupied) {
-                _.allocator.free(_.nodes[i].key);
+                unsafe { _.allocator.free(_.nodes[i].key); }
             }
             _.nodes[i] = LruNode<V>{
                 key: undefined,

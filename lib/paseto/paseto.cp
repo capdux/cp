@@ -37,11 +37,11 @@ pub struct PasetoParsed {
 
     pub fn deinit(*_) {
         if (_.payload_json.len > 0) {
-            _.allocator.free(_.payload_json);
+            unsafe { _.allocator.free(_.payload_json); }
             _.payload_json = "";
         }
         if (_.footer.len > 0) {
-            _.allocator.free(_.footer);
+            unsafe { _.allocator.free(_.footer); }
             _.footer = "";
         }
     }
@@ -63,7 +63,7 @@ pub fn paeEncode(alloc: std.mem.Allocator, pieces: []const []const u8): PasetoEr
         total_len += 8 + p.len;
     }
 
-    let out = alloc.alloc(u8, total_len) catch return err.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return err.OutOfMemory;
     writeLe64(out[0..8], u64(pieces.len));
 
     let pos: usize = 8;
@@ -89,7 +89,7 @@ fn writeLe64(dst: []u8, val: u64) {
 fn b64UrlEncodeAlloc(alloc: std.mem.Allocator, data: []const u8): PasetoError![]u8 {
     const encoder = std.base64.url_safe_no_pad.Encoder;
     const enc_len = encoder.calcSize(data.len);
-    let out = alloc.alloc(u8, enc_len) catch return err.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, enc_len) } catch return err.OutOfMemory;
     zig {
         _ = encoder.encode(out, data);
     }
@@ -99,9 +99,9 @@ fn b64UrlEncodeAlloc(alloc: std.mem.Allocator, data: []const u8): PasetoError![]
 fn b64UrlDecodeAlloc(alloc: std.mem.Allocator, encoded: []const u8): PasetoError![]u8 {
     const decoder = std.base64.url_safe_no_pad.Decoder;
     const dec_len = decoder.calcSizeForSlice(encoded) catch return err.InvalidTokenFormat;
-    let out = alloc.alloc(u8, dec_len) catch return err.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, dec_len) } catch return err.OutOfMemory;
     decoder.decode(out, encoded) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return err.InvalidTokenFormat;
     };
     return out;
@@ -140,21 +140,21 @@ fn formatPasetoToken(
     footer: string,
 ): PasetoError![]u8 {
     const body_b64 = b64UrlEncodeAlloc(alloc, raw_body)?;
-    defer alloc.free(body_b64);
+    defer unsafe { alloc.free(body_b64); }
 
     if (footer.len == 0) {
         const total = header.len + body_b64.len;
-        let out = alloc.alloc(u8, total) catch return err.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total) } catch return err.OutOfMemory;
         @memcpy(out[0..header.len], header);
         @memcpy(out[header.len..total], body_b64);
         return out;
     }
 
     const footer_b64 = b64UrlEncodeAlloc(alloc, footer)?;
-    defer alloc.free(footer_b64);
+    defer unsafe { alloc.free(footer_b64); }
 
     const total = header.len + body_b64.len + 1 + footer_b64.len;
-    let out = alloc.alloc(u8, total) catch return err.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return err.OutOfMemory;
     @memcpy(out[0..header.len], header);
     @memcpy(out[header.len .. header.len + body_b64.len], body_b64);
     out[header.len + body_b64.len] = '.';
@@ -207,11 +207,11 @@ pub class PasetoV4 {
         const keys = deriveLocalKeys(key32, nonce);
         let pieces: [4][]const u8 = [ V4_LOCAL_HEADER, &nonce, footer, implicit ];
         const aad = paeEncode(alloc, &pieces)?;
-        defer alloc.free(aad);
+        defer unsafe { alloc.free(aad); }
 
         const raw_len = LOCAL_NONCE_LEN + payload_json.len + LOCAL_TAG_LEN;
-        let raw = alloc.alloc(u8, raw_len) catch return err.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(u8, raw_len) } catch return err.OutOfMemory;
+        defer unsafe { alloc.free(raw); }
 
         @memcpy(raw[0..LOCAL_NONCE_LEN], &nonce);
         const ct_slice = raw[LOCAL_NONCE_LEN .. LOCAL_NONCE_LEN + payload_json.len];
@@ -242,7 +242,7 @@ pub class PasetoV4 {
         const split = splitBodyAndFooter(token[V4_LOCAL_HEADER.len..])?;
 
         const raw = b64UrlDecodeAlloc(alloc, split.body_b64)?;
-        defer alloc.free(raw);
+        defer unsafe { alloc.free(raw); }
 
         if (raw.len < LOCAL_NONCE_LEN + LOCAL_TAG_LEN) {
             return err.InvalidTokenFormat;
@@ -252,7 +252,7 @@ pub class PasetoV4 {
         if (split.has_footer) {
             footer_owned = b64UrlDecodeAlloc(alloc, split.footer_b64)?;
         }
-        errdefer if (footer_owned.len > 0) alloc.free(footer_owned);
+        errdefer if (footer_owned.len > 0) unsafe { alloc.free(footer_owned); }
 
         let nonce: [32]u8 = undefined;
         @memcpy(&nonce, raw[0..LOCAL_NONCE_LEN]);
@@ -264,13 +264,13 @@ pub class PasetoV4 {
         const keys = deriveLocalKeys(key32, nonce);
         let pieces: [4][]const u8 = [ V4_LOCAL_HEADER, &nonce, footer_owned, implicit ];
         const aad = paeEncode(alloc, &pieces)?;
-        defer alloc.free(aad);
+        defer unsafe { alloc.free(aad); }
 
         let plaintext: []u8 = "";
         if (ct_len > 0) {
-            plaintext = alloc.alloc(u8, ct_len) catch return err.OutOfMemory;
+            plaintext = unsafe { alloc.alloc(u8, ct_len) } catch return err.OutOfMemory;
         }
-        errdefer if (plaintext.len > 0) alloc.free(plaintext);
+        errdefer if (plaintext.len > 0) unsafe { alloc.free(plaintext); }
 
         std.crypto.aead.chacha_poly.XChaCha20Poly1305.decrypt(
             plaintext,
@@ -303,14 +303,14 @@ pub class PasetoV4 {
 
         let pieces: [4][]const u8 = [ V4_PUBLIC_HEADER, payload_json, footer, implicit ];
         const m2 = paeEncode(alloc, &pieces)?;
-        defer alloc.free(m2);
+        defer unsafe { alloc.free(m2); }
 
         const sig = kp.sign(m2, null) catch return err.InvalidKey;
         const sig_bytes = sig.toBytes();
 
         const raw_len = payload_json.len + PUBLIC_SIG_LEN;
-        let raw = alloc.alloc(u8, raw_len) catch return err.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(u8, raw_len) } catch return err.OutOfMemory;
+        defer unsafe { alloc.free(raw); }
 
         if (payload_json.len > 0) {
             @memcpy(raw[0..payload_json.len], payload_json);
@@ -333,7 +333,7 @@ pub class PasetoV4 {
         const split = splitBodyAndFooter(token[V4_PUBLIC_HEADER.len..])?;
 
         const raw = b64UrlDecodeAlloc(alloc, split.body_b64)?;
-        defer alloc.free(raw);
+        defer unsafe { alloc.free(raw); }
 
         if (raw.len < PUBLIC_SIG_LEN) {
             return err.InvalidTokenFormat;
@@ -343,7 +343,7 @@ pub class PasetoV4 {
         if (split.has_footer) {
             footer_owned = b64UrlDecodeAlloc(alloc, split.footer_b64)?;
         }
-        errdefer if (footer_owned.len > 0) alloc.free(footer_owned);
+        errdefer if (footer_owned.len > 0) unsafe { alloc.free(footer_owned); }
 
         const payload_len = raw.len - PUBLIC_SIG_LEN;
         const payload_slice = raw[0..payload_len];
@@ -355,13 +355,13 @@ pub class PasetoV4 {
 
         let pieces: [4][]const u8 = [ V4_PUBLIC_HEADER, payload_slice, footer_owned, implicit ];
         const m2 = paeEncode(alloc, &pieces)?;
-        defer alloc.free(m2);
+        defer unsafe { alloc.free(m2); }
 
         parsed_sig.verify(m2, pk) catch return err.InvalidSignature;
 
         let payload_owned: []u8 = "";
         if (payload_len > 0) {
-            payload_owned = alloc.alloc(u8, payload_len) catch return err.OutOfMemory;
+            payload_owned = unsafe { alloc.alloc(u8, payload_len) } catch return err.OutOfMemory;
             @memcpy(payload_owned, payload_slice);
         }
 

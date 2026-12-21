@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { VLQ } from "./vlq.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub struct LineColumnOffset {
@@ -98,8 +99,8 @@ pub fn sortMappingsSlice(items: []SourceMapping) {
 
 /// 编码映射列表为 SourceMap v3 标准 VLQ mappings 字符串
 pub fn encodeMappingsList(allocator: std.mem.Allocator, items: []const SourceMapping): []u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
 
     let last_gen_line: i32 = 0;
     let last_gen_col: i32 = 0;
@@ -113,50 +114,40 @@ pub fn encodeMappingsList(allocator: std.mem.Allocator, items: []const SourceMap
     for (m in items) {
         if (m.generated_line > last_gen_line) {
             while (last_gen_line < m.generated_line) {
-                try buf.append(allocator, 59); // ';'
+                buf.appendByte(59) catch return error.OutOfMemory; // ';'
                 last_gen_line += 1;
             }
             last_gen_col = 0;
             is_first_in_line = true;
         } else if (!is_first_in_line) {
-            try buf.append(allocator, 44); // ','
+            buf.appendByte(44) catch return error.OutOfMemory; // ','
         }
 
         const d_gen_col = m.generated_column - last_gen_col;
         let vlq_gen_col = VLQ.encode(d_gen_col);
-        for (b in vlq_gen_col.slice()) {
-            try buf.append(allocator, b);
-        }
+        buf.appendSlice(vlq_gen_col.slice()) catch return error.OutOfMemory;
         last_gen_col = m.generated_column;
 
         if (m.hasOriginal()) {
             const d_src = m.source_index - last_src_idx;
             let vlq_src = VLQ.encode(d_src);
-            for (b in vlq_src.slice()) {
-                try buf.append(allocator, b);
-            }
+            buf.appendSlice(vlq_src.slice()) catch return error.OutOfMemory;
             last_src_idx = m.source_index;
 
             const d_orig_line = m.original_line - last_orig_line;
             let vlq_orig_line = VLQ.encode(d_orig_line);
-            for (b in vlq_orig_line.slice()) {
-                try buf.append(allocator, b);
-            }
+            buf.appendSlice(vlq_orig_line.slice()) catch return error.OutOfMemory;
             last_orig_line = m.original_line;
 
             const d_orig_col = m.original_column - last_orig_col;
             let vlq_orig_col = VLQ.encode(d_orig_col);
-            for (b in vlq_orig_col.slice()) {
-                try buf.append(allocator, b);
-            }
+            buf.appendSlice(vlq_orig_col.slice()) catch return error.OutOfMemory;
             last_orig_col = m.original_column;
 
             if (m.hasName()) {
                 const d_name = m.name_index - last_name_idx;
                 let vlq_name = VLQ.encode(d_name);
-                for (b in vlq_name.slice()) {
-                    try buf.append(allocator, b);
-                }
+                buf.appendSlice(vlq_name.slice()) catch return error.OutOfMemory;
                 last_name_idx = m.name_index;
             }
         }
@@ -164,42 +155,47 @@ pub fn encodeMappingsList(allocator: std.mem.Allocator, items: []const SourceMap
         is_first_in_line = false;
     }
 
-    return try buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// 动态可扩展映射表（对标 Bun Mapping.List：支持 append, sort, 二分查找 find/findIndex 与 VLQ 导出）
 pub struct MappingList {
-    items: std.ArrayListUnmanaged(SourceMapping) = .empty,
+    items: ManagedVec<SourceMapping>? = null,
     is_sorted: bool = true,
 
     pub static fn init(): MappingList {
         return MappingList{
-            items: .empty,
+            items: null,
             is_sorted: true,
         };
     }
 
     pub fn len(): usize {
-        return _.items.items.len;
+        if (_.items == null) return 0;
+        return _.items.?.length();
     }
 
     pub fn get(index: usize): SourceMapping? {
-        if (index >= _.items.items.len) return null;
-        return _.items.items[index];
+        if (_.items == null) return null;
+        return _.items.?.get(index);
     }
 
     pub fn slice(): []const SourceMapping {
-        return _.items.items;
+        if (_.items == null) return &.{};
+        return _.items.?.asSlice();
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, m: SourceMapping): !void {
-        if (_.items.items.len > 0) {
-            let last = _.items.items[_.items.items.len - 1];
+        if (_.items == null) {
+            _.items = ManagedVec<SourceMapping>.init(allocator);
+        }
+        if (_.items.?.length() > 0) {
+            let last = _.items.?.items[_.items.?.length() - 1];
             if (SourceMapping.lessThan(m, last)) {
                 _.is_sorted = false;
             }
         }
-        try _.items.append(allocator, m);
+        _.items.?.push(m) catch return error.OutOfMemory;
     }
 
     pub fn appendParts(
@@ -224,7 +220,9 @@ pub struct MappingList {
 
     pub fn sort(*_) {
         if (!_.is_sorted) {
-            sortMappingsSlice(_.items.items);
+            if (_.items != null) {
+                sortMappingsSlice(_.items.?.asMutSlice());
+            }
             _.is_sorted = true;
         }
     }
@@ -233,12 +231,12 @@ pub struct MappingList {
         if (!_.is_sorted) {
             _.sort();
         }
-        return binarySearchMappings(_.items.items, generated_line, generated_col);
+        return binarySearchMappings(_.slice(), generated_line, generated_col);
     }
 
     pub fn find(*_, generated_line: i32, generated_col: i32): SourceMapping? {
         if (idx := _.findIndex(generated_line, generated_col)) {
-            return _.items.items[idx];
+            return _.items.?.items[idx];
         }
         return null;
     }
@@ -246,7 +244,7 @@ pub struct MappingList {
     /// 精确匹配同一生成行上的最近左侧映射（严格要求 generated_line 一致）
     pub fn findOnLine(*_, generated_line: i32, generated_col: i32): SourceMapping? {
         if (idx := _.findIndex(generated_line, generated_col)) {
-            let m = _.items.items[idx];
+            let m = _.items.?.items[idx];
             if (m.generated_line == generated_line) {
                 return m;
             }
@@ -325,16 +323,34 @@ pub struct MappingList {
         if (!_.is_sorted) {
             _.sort();
         }
-        return encodeMappingsList(allocator, _.items.items);
+        return encodeMappingsList(allocator, _.slice());
+    }
+
+    pub fn toOwnedSlice(*_, allocator: std.mem.Allocator): ![]SourceMapping {
+        if (_.items == null || _.items.?.length() == 0) {
+            _.deinit(allocator);
+            return &.{};
+        }
+        const n = _.items.?.length();
+        const out = unsafe { allocator.alloc(SourceMapping, n) } catch return error.OutOfMemory;
+        @memcpy(out, _.items.?.asSlice());
+        _.deinit(allocator);
+        return out;
     }
 
     pub fn clear(*_) {
-        _.items.clearRetainingCapacity();
+        if (_.items != null) {
+            _.items.?.clearRetainingCapacity();
+        }
         _.is_sorted = true;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        if (_.items != null) {
+            _.items.?.deinit();
+            _.items = null;
+        }
         _.is_sorted = true;
     }
 }

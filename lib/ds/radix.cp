@@ -6,6 +6,7 @@
 //     and lexicographical scanPrefix
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set for RadixTree and RadixRouter operations.
 pub err RadixError {
@@ -33,17 +34,17 @@ struct RadixNode<T> {
     full_key: []u8,
     value: T?,
     is_terminal: bool,
-    children: std.ArrayList(*@This()) = .empty,
+    children: ManagedVec<*@This()>,
 }
 
 fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): []u8 ! RadixError {
     if (s.len == 0) return [];
-    return alloc.dupe(u8, s) catch return RadixError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return RadixError.OutOfMemory;
 }
 
 fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
     }
 }
 
@@ -155,24 +156,24 @@ pub struct RadixTree<T> {
     /// Return all entries whose keys start with `prefix`, sorted in lexicographical order.
     /// Caller owns the returned slice and must free it with `allocator.free(entries)`.
     pub fn scanPrefix(allocator: std.mem.Allocator, prefix: []const u8): []RadixEntry<T> ! RadixError {
-        let results: std.ArrayList(RadixEntry(T)) = .empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec<RadixEntry(T)>.init(allocator);
+        defer results.deinit();
 
         if (_.root == null) {
-            return results.toOwnedSlice(allocator) catch return RadixError.OutOfMemory;
+            return unsafe { allocator.dupe(RadixEntry(T), results.asSlice()) } catch return RadixError.OutOfMemory;
         }
 
         let curr = _.root.?;
         let rem = prefix;
         while (rem.len > 0) {
             const idx = findChildIndex(curr, rem[0]) orelse {
-                return results.toOwnedSlice(allocator) catch return RadixError.OutOfMemory;
+                return unsafe { allocator.dupe(RadixEntry(T), results.asSlice()) } catch return RadixError.OutOfMemory;
             };
             const child = curr.children.items[idx];
             const lcp = commonPrefixLen(child.prefix, rem);
             if (lcp < rem.len) {
                 if (lcp < child.prefix.len) {
-                    return results.toOwnedSlice(allocator) catch return RadixError.OutOfMemory;
+                    return unsafe { allocator.dupe(RadixEntry(T), results.asSlice()) } catch return RadixError.OutOfMemory;
                 }
                 rem = rem[lcp..];
                 curr = child;
@@ -183,8 +184,8 @@ pub struct RadixTree<T> {
             }
         }
 
-        collectSubtree(allocator, curr, &results)?;
-        return results.toOwnedSlice(allocator) catch return RadixError.OutOfMemory;
+        collectSubtree(curr, &results)?;
+        return unsafe { allocator.dupe(RadixEntry(T), results.asSlice()) } catch return RadixError.OutOfMemory;
     }
 
     /// Return the total number of internal and terminal nodes in the tree.
@@ -211,13 +212,13 @@ pub struct RadixTree<T> {
     // -------------------------------------------------------------------------
 
     fn createNode(*_, prefix: []u8, full_key: []u8, value: T?, is_terminal: bool): (*RadixNode<T>) ! RadixError {
-        let node = _.alloc.create(@This().NodeType) catch return RadixError.OutOfMemory;
+        let node = unsafe { _.alloc.create(@This().NodeType) } catch return RadixError.OutOfMemory;
         node.* = RadixNode<T>{
             prefix: prefix,
             full_key: full_key,
             value: value,
             is_terminal: is_terminal,
-            children: .empty,
+            children: ManagedVec<*RadixNode(T)>.init(_.alloc),
         };
         return node;
     }
@@ -226,10 +227,10 @@ pub struct RadixTree<T> {
         for (child of node.children.items) {
             _.destroySubtree(child);
         }
-        node.children.deinit(_.alloc);
+        node.children.deinit();
         freeBytes(_.alloc, node.prefix);
         freeBytes(_.alloc, node.full_key);
-        _.alloc.destroy(node);
+        unsafe { _.alloc.destroy(node); }
     }
 
     fn ensureRoot(*_): (*RadixNode<T>) ! RadixError {
@@ -265,10 +266,10 @@ pub struct RadixTree<T> {
                 errdefer freeBytes(_.alloc, fk);
                 const leaf = _.createNode(pfx, fk, value, true)?;
                 errdefer {
-                    leaf.children.deinit(_.alloc);
-                    _.alloc.destroy(leaf);
+                    leaf.children.deinit();
+                    unsafe { _.alloc.destroy(leaf); }
                 }
-                insertChildSorted(_.alloc, curr, leaf)?;
+                insertChildSorted(curr, leaf)?;
                 _.len += 1;
                 return;
             }
@@ -292,10 +293,10 @@ pub struct RadixTree<T> {
 
                     const split_node = _.createNode(split_pfx, fk, value, true)?;
                     errdefer {
-                        split_node.children.deinit(_.alloc);
-                        _.alloc.destroy(split_node);
+                        split_node.children.deinit();
+                        unsafe { _.alloc.destroy(split_node); }
                     }
-                    split_node.children.append(_.alloc, child) catch return RadixError.OutOfMemory;
+                    split_node.children.push(child) catch return RadixError.OutOfMemory;
 
                     // Commit mutation
                     freeBytes(_.alloc, child.prefix);
@@ -311,21 +312,21 @@ pub struct RadixTree<T> {
 
                     const split_node = _.createNode(split_pfx, [], null, false)?;
                     errdefer {
-                        split_node.children.deinit(_.alloc);
-                        _.alloc.destroy(split_node);
+                        split_node.children.deinit();
+                        unsafe { _.alloc.destroy(split_node); }
                     }
                     const leaf = _.createNode(leaf_pfx, fk, value, true)?;
                     errdefer {
-                        leaf.children.deinit(_.alloc);
-                        _.alloc.destroy(leaf);
+                        leaf.children.deinit();
+                        unsafe { _.alloc.destroy(leaf); }
                     }
 
                     if (new_child_pfx[0] < leaf_pfx[0]) {
-                        split_node.children.append(_.alloc, child) catch return RadixError.OutOfMemory;
-                        split_node.children.append(_.alloc, leaf) catch return RadixError.OutOfMemory;
+                        split_node.children.push(child) catch return RadixError.OutOfMemory;
+                        split_node.children.push(leaf) catch return RadixError.OutOfMemory;
                     } else {
-                        split_node.children.append(_.alloc, leaf) catch return RadixError.OutOfMemory;
-                        split_node.children.append(_.alloc, child) catch return RadixError.OutOfMemory;
+                        split_node.children.push(leaf) catch return RadixError.OutOfMemory;
+                        split_node.children.push(child) catch return RadixError.OutOfMemory;
                     }
 
                     // Commit mutation
@@ -385,14 +386,14 @@ pub struct RadixTree<T> {
             if (child.children.items.len == 0) {
                 // Prune dead non-terminal leaf
                 * = curr.children.orderedRemove(idx);
-                child.children.deinit(_.alloc);
+                child.children.deinit();
                 freeBytes(_.alloc, child.prefix);
                 freeBytes(_.alloc, child.full_key);
-                _.alloc.destroy(child);
+                unsafe { _.alloc.destroy(child); }
             } else if (child.children.items.len == 1) {
                 // Merge isolated single-child node to preserve compressed Patricia height
                 let gc = child.children.items[0];
-                const merged = _.alloc.alloc(u8, child.prefix.len + gc.prefix.len) catch return removed;
+                const merged = unsafe { _.alloc.alloc(u8, child.prefix.len + gc.prefix.len) } catch return removed;
                 @memcpy(merged[0..child.prefix.len], child.prefix);
                 @memcpy(merged[child.prefix.len..], gc.prefix);
 
@@ -400,10 +401,10 @@ pub struct RadixTree<T> {
                 gc.prefix = merged;
                 curr.children.items[idx] = gc;
 
-                child.children.deinit(_.alloc);
+                child.children.deinit();
                 freeBytes(_.alloc, child.prefix);
                 freeBytes(_.alloc, child.full_key);
-                _.alloc.destroy(child);
+                unsafe { _.alloc.destroy(child); }
             }
         }
 
@@ -427,7 +428,7 @@ pub struct RadixTree<T> {
         return null;
     }
 
-    static fn insertChildSorted(alloc: std.mem.Allocator, parent: *RadixNode<T>, child: *RadixNode<T>): void ! RadixError {
+    static fn insertChildSorted(parent: *RadixNode<T>, child: *RadixNode<T>): void ! RadixError {
         const items = parent.children.items;
         const target = child.prefix[0];
         let lo: usize = 0;
@@ -440,18 +441,18 @@ pub struct RadixTree<T> {
                 hi = mid;
             }
         }
-        parent.children.insert(alloc, lo, child) catch return RadixError.OutOfMemory;
+        parent.children.insert(lo, child) catch return RadixError.OutOfMemory;
     }
 
-    fn collectSubtree(alloc: std.mem.Allocator, node: *RadixNode<T>, out: *std.ArrayList(RadixEntry(T))): void ! RadixError {
+    fn collectSubtree(node: *RadixNode<T>, out: *ManagedVec<RadixEntry(T)>): void ! RadixError {
         if (node.is_terminal) {
-            out.append(alloc, RadixEntry<T>{
+            out.push(RadixEntry<T>{
                 key: node.full_key,
                 value: node.value.?,
             }) catch return RadixError.OutOfMemory;
         }
         for (child of node.children.items) {
-            collectSubtree(alloc, child, out)?;
+            collectSubtree(child, out)?;
         }
     }
 

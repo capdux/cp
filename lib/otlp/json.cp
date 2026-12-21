@@ -1,6 +1,6 @@
 // Source: cp/lib/otlp/json.cp (OTLP/HTTP JSON exporter)
 const std = @import("std");
-import { writeHexLower } from "./context.cp";
+import { OwnedBytes } from "cap:col";
 import {
     AnyValue,
     KeyValue,
@@ -12,123 +12,125 @@ import {
     ResourceInfo,
 } from "./model.cp";
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {
-    try out.append(alloc, '"');
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8) !void {
+    try out.appendByte('"');
     const digits = "0123456789abcdef";
     for (c of s) {
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\x08' => try out.appendSlice(alloc, "\\b"),
-            '\x0c' => try out.appendSlice(alloc, "\\f"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\x08' => try out.appendSlice("\\b"),
+            '\x0c' => try out.appendSlice("\\f"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
             else => {
                 if (c < @as(u8, 0x20)) {
-                    try out.appendSlice(alloc, "\\u00");
-                    try out.append(alloc, digits[c >> 4]);
-                    try out.append(alloc, digits[c & @as(u8, 0x0f)]);
+                    try out.appendSlice("\\u00");
+                    try out.appendByte(digits[c >> 4]);
+                    try out.appendByte(digits[c & @as(u8, 0x0f)]);
                 } else {
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 }
             },
         }
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
-fn appendHexString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), bytes: []const u8) !void {
-    try out.append(alloc, '"');
-    const start_len = out.items.len;
-    try out.resize(alloc, start_len + bytes.len * 2);
-    writeHexLower(out.items[start_len..], bytes);
-    try out.append(alloc, '"');
+fn appendHexString(out: *OwnedBytes, bytes: []const u8) !void {
+    const digits = "0123456789abcdef";
+    try out.appendByte('"');
+    for (b of bytes) {
+        try out.appendByte(digits[b >> 4]);
+        try out.appendByte(digits[b & @as(u8, 0x0f)]);
+    }
+    try out.appendByte('"');
 }
 
-fn appendU64String(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: u64) !void {
+fn appendU64String(out: *OwnedBytes, val: u64) !void {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "\"{d}\"", .{val}) catch unreachable;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
-fn appendI64String(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: i64) !void {
+fn appendI64String(out: *OwnedBytes, val: i64) !void {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "\"{d}\"", .{val}) catch unreachable;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
-fn appendUInt(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: u64) !void {
+fn appendUInt(out: *OwnedBytes, val: u64) !void {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch unreachable;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
-fn appendFloat(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: f64) !void {
+fn appendFloat(out: *OwnedBytes, val: f64) !void {
     let buf: [64]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch unreachable;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
-fn appendAnyValue(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: AnyValue) !void {
-    try out.append(alloc, '{');
+fn appendAnyValue(out: *OwnedBytes, val: AnyValue) !void {
+    try out.appendByte('{');
     switch (val) {
         .string_value => |sv| {
-            try out.appendSlice(alloc, "\"stringValue\":");
-            try appendJsonEscaped(alloc, out, sv);
+            try out.appendSlice("\"stringValue\":");
+            try appendJsonEscaped(out, sv);
         },
         .bool_value => |bv| {
-            try out.appendSlice(alloc, "\"boolValue\":");
-            try out.appendSlice(alloc, if (bv) "true" else "false");
+            try out.appendSlice("\"boolValue\":");
+            try out.appendSlice(if (bv) "true" else "false");
         },
         .int_value => |iv| {
-            try out.appendSlice(alloc, "\"intValue\":");
-            try appendI64String(alloc, out, iv);
+            try out.appendSlice("\"intValue\":");
+            try appendI64String(out, iv);
         },
         .double_value => |dv| {
-            try out.appendSlice(alloc, "\"doubleValue\":");
-            try appendFloat(alloc, out, dv);
+            try out.appendSlice("\"doubleValue\":");
+            try appendFloat(out, dv);
         },
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
-fn appendAttributes(alloc: std.mem.Allocator, out: *std.ArrayList(u8), attrs: []const KeyValue) !void {
-    try out.append(alloc, '[');
+fn appendAttributes(out: *OwnedBytes, attrs: []const KeyValue) !void {
+    try out.appendByte('[');
     let i: usize = 0;
     while (i < attrs.len) : (i += 1) {
         if (i > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
-        try out.appendSlice(alloc, "{\"key\":");
-        try appendJsonEscaped(alloc, out, attrs[i].key);
-        try out.appendSlice(alloc, ",\"value\":");
-        try appendAnyValue(alloc, out, attrs[i].value);
-        try out.append(alloc, '}');
+        try out.appendSlice("{\"key\":");
+        try appendJsonEscaped(out, attrs[i].key);
+        try out.appendSlice(",\"value\":");
+        try appendAnyValue(out, attrs[i].value);
+        try out.appendByte('}');
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
-fn appendResource(alloc: std.mem.Allocator, out: *std.ArrayList(u8), resource: *const ResourceInfo) !void {
-    try out.appendSlice(alloc, "{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":");
-    try appendJsonEscaped(alloc, out, resource.service_name);
-    try out.appendSlice(alloc, "}}");
+fn appendResource(out: *OwnedBytes, resource: *const ResourceInfo) !void {
+    try out.appendSlice("{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":");
+    try appendJsonEscaped(out, resource.service_name);
+    try out.appendSlice("}}");
 
     if (ver := resource.service_version) {
-        try out.appendSlice(alloc, ",{\"key\":\"service.version\",\"value\":{\"stringValue\":");
-        try appendJsonEscaped(alloc, out, ver);
-        try out.appendSlice(alloc, "}}");
+        try out.appendSlice(",{\"key\":\"service.version\",\"value\":{\"stringValue\":");
+        try appendJsonEscaped(out, ver);
+        try out.appendSlice("}}");
     }
 
     for (kv of resource.attributes) {
-        try out.appendSlice(alloc, ",{\"key\":");
-        try appendJsonEscaped(alloc, out, kv.key);
-        try out.appendSlice(alloc, ",\"value\":");
-        try appendAnyValue(alloc, out, kv.value);
-        try out.append(alloc, '}');
+        try out.appendSlice(",{\"key\":");
+        try appendJsonEscaped(out, kv.key);
+        try out.appendSlice(",\"value\":");
+        try appendAnyValue(out, kv.value);
+        try out.appendByte('}');
     }
 
-    try out.appendSlice(alloc, "]}");
+    try out.appendSlice("]}");
 }
 
 pub fn encodeExportTraceRequestJson(
@@ -136,150 +138,150 @@ pub fn encodeExportTraceRequestJson(
     resource: *const ResourceInfo,
     spans: []const OtlpSpan,
 ) ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    try out.appendSlice(alloc, "{\"resourceSpans\":[{\"resource\":");
-    try appendResource(alloc, &out, resource);
-    try out.appendSlice(alloc, ",\"scopeSpans\":[{\"scope\":{\"name\":\"cap.otlp\"},\"spans\":[");
+    try out.appendSlice("{\"resourceSpans\":[{\"resource\":");
+    try appendResource(&out, resource);
+    try out.appendSlice(",\"scopeSpans\":[{\"scope\":{\"name\":\"cap.otlp\"},\"spans\":[");
 
     let i: usize = 0;
     while (i < spans.len) : (i += 1) {
         if (i > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
         const sp = spans[i];
-        try out.appendSlice(alloc, "{\"traceId\":");
-        try appendHexString(alloc, &out, &sp.trace_id);
-        try out.appendSlice(alloc, ",\"spanId\":");
-        try appendHexString(alloc, &out, &sp.span_id);
+        try out.appendSlice("{\"traceId\":");
+        try appendHexString(&out, &sp.trace_id);
+        try out.appendSlice(",\"spanId\":");
+        try appendHexString(&out, &sp.span_id);
         if (pid := sp.parent_span_id) {
-            try out.appendSlice(alloc, ",\"parentSpanId\":");
-            try appendHexString(alloc, &out, &pid);
+            try out.appendSlice(",\"parentSpanId\":");
+            try appendHexString(&out, &pid);
         }
-        try out.appendSlice(alloc, ",\"name\":");
-        try appendJsonEscaped(alloc, &out, sp.name);
-        try out.appendSlice(alloc, ",\"kind\":");
-        try appendUInt(alloc, &out, @intFromEnum(sp.kind));
-        try out.appendSlice(alloc, ",\"startTimeUnixNano\":");
-        try appendU64String(alloc, &out, sp.start_time_unix_nano);
-        try out.appendSlice(alloc, ",\"endTimeUnixNano\":");
-        try appendU64String(alloc, &out, sp.end_time_unix_nano);
+        try out.appendSlice(",\"name\":");
+        try appendJsonEscaped(&out, sp.name);
+        try out.appendSlice(",\"kind\":");
+        try appendUInt(&out, @intFromEnum(sp.kind));
+        try out.appendSlice(",\"startTimeUnixNano\":");
+        try appendU64String(&out, sp.start_time_unix_nano);
+        try out.appendSlice(",\"endTimeUnixNano\":");
+        try appendU64String(&out, sp.end_time_unix_nano);
 
         if (sp.attributes.len > 0) {
-            try out.appendSlice(alloc, ",\"attributes\":");
-            try appendAttributes(alloc, &out, sp.attributes);
+            try out.appendSlice(",\"attributes\":");
+            try appendAttributes(&out, sp.attributes);
         }
 
         if (sp.events.len > 0) {
-            try out.appendSlice(alloc, ",\"events\":[");
+            try out.appendSlice(",\"events\":[");
             let ei: usize = 0;
             while (ei < sp.events.len) : (ei += 1) {
                 if (ei > 0) {
-                    try out.append(alloc, ',');
+                    try out.appendByte(',');
                 }
                 const ev = sp.events[ei];
-                try out.appendSlice(alloc, "{\"timeUnixNano\":");
-                try appendU64String(alloc, &out, ev.time_unix_nano);
-                try out.appendSlice(alloc, ",\"name\":");
-                try appendJsonEscaped(alloc, &out, ev.name);
+                try out.appendSlice("{\"timeUnixNano\":");
+                try appendU64String(&out, ev.time_unix_nano);
+                try out.appendSlice(",\"name\":");
+                try appendJsonEscaped(&out, ev.name);
                 if (ev.attributes.len > 0) {
-                    try out.appendSlice(alloc, ",\"attributes\":");
-                    try appendAttributes(alloc, &out, ev.attributes);
+                    try out.appendSlice(",\"attributes\":");
+                    try appendAttributes(&out, ev.attributes);
                 }
-                try out.append(alloc, '}');
+                try out.appendByte('}');
             }
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         }
 
         if (sp.links.len > 0) {
-            try out.appendSlice(alloc, ",\"links\":[");
+            try out.appendSlice(",\"links\":[");
             let li: usize = 0;
             while (li < sp.links.len) : (li += 1) {
                 if (li > 0) {
-                    try out.append(alloc, ',');
+                    try out.appendByte(',');
                 }
                 const lk = sp.links[li];
-                try out.appendSlice(alloc, "{\"traceId\":");
-                try appendHexString(alloc, &out, &lk.trace_id);
-                try out.appendSlice(alloc, ",\"spanId\":");
-                try appendHexString(alloc, &out, &lk.span_id);
+                try out.appendSlice("{\"traceId\":");
+                try appendHexString(&out, &lk.trace_id);
+                try out.appendSlice(",\"spanId\":");
+                try appendHexString(&out, &lk.span_id);
                 if (ts := lk.trace_state) {
-                    try out.appendSlice(alloc, ",\"traceState\":");
-                    try appendJsonEscaped(alloc, &out, ts);
+                    try out.appendSlice(",\"traceState\":");
+                    try appendJsonEscaped(&out, ts);
                 }
                 if (lk.attributes.len > 0) {
-                    try out.appendSlice(alloc, ",\"attributes\":");
-                    try appendAttributes(alloc, &out, lk.attributes);
+                    try out.appendSlice(",\"attributes\":");
+                    try appendAttributes(&out, lk.attributes);
                 }
-                try out.append(alloc, '}');
+                try out.appendByte('}');
             }
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         }
 
-        try out.appendSlice(alloc, ",\"status\":{\"code\":");
-        try appendUInt(alloc, &out, @intFromEnum(sp.status.code));
+        try out.appendSlice(",\"status\":{\"code\":");
+        try appendUInt(&out, @intFromEnum(sp.status.code));
         if (msg := sp.status.message) {
-            try out.appendSlice(alloc, ",\"message\":");
-            try appendJsonEscaped(alloc, &out, msg);
+            try out.appendSlice(",\"message\":");
+            try appendJsonEscaped(&out, msg);
         }
-        try out.appendSlice(alloc, "}}");
+        try out.appendSlice("}}");
     }
 
-    try out.appendSlice(alloc, "]}]}]}");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("]}]}]}");
+    return out.toOwnedSlice();
 }
 
-fn appendNumberDataPoint(alloc: std.mem.Allocator, out: *std.ArrayList(u8), dp: MetricDataPoint) !void {
-    try out.appendSlice(alloc, "{\"timeUnixNano\":");
-    try appendU64String(alloc, out, dp.time_unix_nano);
+fn appendNumberDataPoint(out: *OwnedBytes, dp: MetricDataPoint) !void {
+    try out.appendSlice("{\"timeUnixNano\":");
+    try appendU64String(out, dp.time_unix_nano);
     if (iv := dp.value_int) {
-        try out.appendSlice(alloc, ",\"asInt\":");
-        try appendI64String(alloc, out, iv);
+        try out.appendSlice(",\"asInt\":");
+        try appendI64String(out, iv);
     } else if (dv := dp.value_double) {
-        try out.appendSlice(alloc, ",\"asDouble\":");
-        try appendFloat(alloc, out, dv);
+        try out.appendSlice(",\"asDouble\":");
+        try appendFloat(out, dv);
     }
     if (dp.attributes.len > 0) {
-        try out.appendSlice(alloc, ",\"attributes\":");
-        try appendAttributes(alloc, out, dp.attributes);
+        try out.appendSlice(",\"attributes\":");
+        try appendAttributes(out, dp.attributes);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
-fn appendHistogramDataPoint(alloc: std.mem.Allocator, out: *std.ArrayList(u8), dp: MetricDataPoint) !void {
-    try out.appendSlice(alloc, "{\"timeUnixNano\":");
-    try appendU64String(alloc, out, dp.time_unix_nano);
+fn appendHistogramDataPoint(out: *OwnedBytes, dp: MetricDataPoint) !void {
+    try out.appendSlice("{\"timeUnixNano\":");
+    try appendU64String(out, dp.time_unix_nano);
     if (c := dp.count) {
-        try out.appendSlice(alloc, ",\"count\":");
-        try appendU64String(alloc, out, c);
+        try out.appendSlice(",\"count\":");
+        try appendU64String(out, c);
     }
     if (s := dp.sum) {
-        try out.appendSlice(alloc, ",\"sum\":");
-        try appendFloat(alloc, out, s);
+        try out.appendSlice(",\"sum\":");
+        try appendFloat(out, s);
     }
-    try out.appendSlice(alloc, ",\"bucketCounts\":[");
+    try out.appendSlice(",\"bucketCounts\":[");
     let bi: usize = 0;
     while (bi < dp.bucket_counts.len) : (bi += 1) {
         if (bi > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
-        try appendU64String(alloc, out, dp.bucket_counts[bi]);
+        try appendU64String(out, dp.bucket_counts[bi]);
     }
-    try out.appendSlice(alloc, "],\"explicitBounds\":[");
+    try out.appendSlice("],\"explicitBounds\":[");
     let ei: usize = 0;
     while (ei < dp.explicit_bounds.len) : (ei += 1) {
         if (ei > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
-        try appendFloat(alloc, out, dp.explicit_bounds[ei]);
+        try appendFloat(out, dp.explicit_bounds[ei]);
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
     if (dp.attributes.len > 0) {
-        try out.appendSlice(alloc, ",\"attributes\":");
-        try appendAttributes(alloc, out, dp.attributes);
+        try out.appendSlice(",\"attributes\":");
+        try appendAttributes(out, dp.attributes);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 pub fn encodeExportMetricsRequestJson(
@@ -287,72 +289,72 @@ pub fn encodeExportMetricsRequestJson(
     resource: *const ResourceInfo,
     metrics: []const OtlpMetric,
 ) ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    try out.appendSlice(alloc, "{\"resourceMetrics\":[{\"resource\":");
-    try appendResource(alloc, &out, resource);
-    try out.appendSlice(alloc, ",\"scopeMetrics\":[{\"scope\":{\"name\":\"cap.otlp\"},\"metrics\":[");
+    try out.appendSlice("{\"resourceMetrics\":[{\"resource\":");
+    try appendResource(&out, resource);
+    try out.appendSlice(",\"scopeMetrics\":[{\"scope\":{\"name\":\"cap.otlp\"},\"metrics\":[");
 
     let i: usize = 0;
     while (i < metrics.len) : (i += 1) {
         if (i > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
         const m = metrics[i];
-        try out.appendSlice(alloc, "{\"name\":");
-        try appendJsonEscaped(alloc, &out, m.name);
+        try out.appendSlice("{\"name\":");
+        try appendJsonEscaped(&out, m.name);
         if (m.description.len > 0) {
-            try out.appendSlice(alloc, ",\"description\":");
-            try appendJsonEscaped(alloc, &out, m.description);
+            try out.appendSlice(",\"description\":");
+            try appendJsonEscaped(&out, m.description);
         }
         if (m.unit.len > 0) {
-            try out.appendSlice(alloc, ",\"unit\":");
-            try appendJsonEscaped(alloc, &out, m.unit);
+            try out.appendSlice(",\"unit\":");
+            try appendJsonEscaped(&out, m.unit);
         }
 
         switch (m.kind) {
             MetricKind.COUNTER => {
-                try out.appendSlice(alloc, ",\"sum\":{\"aggregationTemporality\":2,\"isMonotonic\":");
-                try out.appendSlice(alloc, if (m.is_monotonic) "true" else "false");
-                try out.appendSlice(alloc, ",\"dataPoints\":[");
+                try out.appendSlice(",\"sum\":{\"aggregationTemporality\":2,\"isMonotonic\":");
+                try out.appendSlice(if (m.is_monotonic) "true" else "false");
+                try out.appendSlice(",\"dataPoints\":[");
                 let di: usize = 0;
                 while (di < m.data_points.len) : (di += 1) {
                     if (di > 0) {
-                        try out.append(alloc, ',');
+                        try out.appendByte(',');
                     }
-                    try appendNumberDataPoint(alloc, &out, m.data_points[di]);
+                    try appendNumberDataPoint(&out, m.data_points[di]);
                 }
-                try out.appendSlice(alloc, "]}");
+                try out.appendSlice("]}");
             },
             MetricKind.GAUGE => {
-                try out.appendSlice(alloc, ",\"gauge\":{\"dataPoints\":[");
+                try out.appendSlice(",\"gauge\":{\"dataPoints\":[");
                 let di: usize = 0;
                 while (di < m.data_points.len) : (di += 1) {
                     if (di > 0) {
-                        try out.append(alloc, ',');
+                        try out.appendByte(',');
                     }
-                    try appendNumberDataPoint(alloc, &out, m.data_points[di]);
+                    try appendNumberDataPoint(&out, m.data_points[di]);
                 }
-                try out.appendSlice(alloc, "]}");
+                try out.appendSlice("]}");
             },
             MetricKind.HISTOGRAM => {
-                try out.appendSlice(alloc, ",\"histogram\":{\"aggregationTemporality\":2,\"dataPoints\":[");
+                try out.appendSlice(",\"histogram\":{\"aggregationTemporality\":2,\"dataPoints\":[");
                 let di: usize = 0;
                 while (di < m.data_points.len) : (di += 1) {
                     if (di > 0) {
-                        try out.append(alloc, ',');
+                        try out.appendByte(',');
                     }
-                    try appendHistogramDataPoint(alloc, &out, m.data_points[di]);
+                    try appendHistogramDataPoint(&out, m.data_points[di]);
                 }
-                try out.appendSlice(alloc, "]}");
+                try out.appendSlice("]}");
             },
         }
-        try out.append(alloc, '}');
+        try out.appendByte('}');
     }
 
-    try out.appendSlice(alloc, "]}]}]}");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("]}]}]}");
+    return out.toOwnedSlice();
 }
 
 pub fn encodeExportLogsRequestJson(
@@ -360,42 +362,42 @@ pub fn encodeExportLogsRequestJson(
     resource: *const ResourceInfo,
     logs: []const OtlpLogRecord,
 ) ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    try out.appendSlice(alloc, "{\"resourceLogs\":[{\"resource\":");
-    try appendResource(alloc, &out, resource);
-    try out.appendSlice(alloc, ",\"scopeLogs\":[{\"scope\":{\"name\":\"cap.otlp\"},\"logRecords\":[");
+    try out.appendSlice("{\"resourceLogs\":[{\"resource\":");
+    try appendResource(&out, resource);
+    try out.appendSlice(",\"scopeLogs\":[{\"scope\":{\"name\":\"cap.otlp\"},\"logRecords\":[");
 
     let i: usize = 0;
     while (i < logs.len) : (i += 1) {
         if (i > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
         const lr = logs[i];
-        try out.appendSlice(alloc, "{\"timeUnixNano\":");
-        try appendU64String(alloc, &out, lr.time_unix_nano);
-        try out.appendSlice(alloc, ",\"severityNumber\":");
-        try appendUInt(alloc, &out, @intFromEnum(lr.severity_number));
-        try out.appendSlice(alloc, ",\"severityText\":");
-        try appendJsonEscaped(alloc, &out, lr.severity_text);
-        try out.appendSlice(alloc, ",\"body\":");
-        try appendAnyValue(alloc, &out, lr.body);
+        try out.appendSlice("{\"timeUnixNano\":");
+        try appendU64String(&out, lr.time_unix_nano);
+        try out.appendSlice(",\"severityNumber\":");
+        try appendUInt(&out, @intFromEnum(lr.severity_number));
+        try out.appendSlice(",\"severityText\":");
+        try appendJsonEscaped(&out, lr.severity_text);
+        try out.appendSlice(",\"body\":");
+        try appendAnyValue(&out, lr.body);
         if (lr.attributes.len > 0) {
-            try out.appendSlice(alloc, ",\"attributes\":");
-            try appendAttributes(alloc, &out, lr.attributes);
+            try out.appendSlice(",\"attributes\":");
+            try appendAttributes(&out, lr.attributes);
         }
         if (tid := lr.trace_id) {
-            try out.appendSlice(alloc, ",\"traceId\":");
-            try appendHexString(alloc, &out, &tid);
+            try out.appendSlice(",\"traceId\":");
+            try appendHexString(&out, &tid);
         }
         if (sid := lr.span_id) {
-            try out.appendSlice(alloc, ",\"spanId\":");
-            try appendHexString(alloc, &out, &sid);
+            try out.appendSlice(",\"spanId\":");
+            try appendHexString(&out, &sid);
         }
-        try out.append(alloc, '}');
+        try out.appendByte('}');
     }
 
-    try out.appendSlice(alloc, "]}]}]}");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("]}]}]}");
+    return out.toOwnedSlice();
 }

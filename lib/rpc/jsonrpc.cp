@@ -4,6 +4,7 @@
 // request/notification/response parsing & zero-leak Arena-isolated DOM validation.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { JsonValue, JsonTag } from "../json/value.cp";
 import { JsonParser } from "../json/parser.cp";
 import { JsonSerializer } from "../json/serializer.cp";
@@ -73,7 +74,7 @@ pub enum JsonRpcId {
             .Null => JsonRpcId.Null,
             .Int v => JsonRpcId.Int(v),
             .Str s => {
-                const duped = alloc.dupe(u8, s)?;
+                const duped = unsafe { alloc.dupe(u8, s)? };
                 return JsonRpcId.Str(duped);
             },
         };
@@ -82,7 +83,7 @@ pub enum JsonRpcId {
     fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .Str s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) unsafe { alloc.free(s); }
             },
             else => {},
         }
@@ -124,9 +125,11 @@ pub struct JsonRpcError {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
-        if (d := _.data_json) {
-            if (d.len > 0) alloc.free(d);
+        unsafe {
+            if (_.message.len > 0) alloc.free(_.message);
+            if (d := _.data_json) {
+                if (d.len > 0) alloc.free(d);
+            }
         }
         _.message = "";
         _.data_json = null;
@@ -151,8 +154,10 @@ pub struct JsonRpcRequest {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.id.deinit(alloc);
-        if (_.method.len > 0) alloc.free(_.method);
-        if (_.params_json.len > 0) alloc.free(_.params_json);
+        unsafe {
+            if (_.method.len > 0) alloc.free(_.method);
+            if (_.params_json.len > 0) alloc.free(_.params_json);
+        }
         _.method = "";
         _.params_json = "";
         _.has_id = false;
@@ -175,7 +180,7 @@ pub struct JsonRpcResponse {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.id.deinit(alloc);
         if (res := _.result_json) {
-            if (res.len > 0) alloc.free(res);
+            if (res.len > 0) unsafe { alloc.free(res); }
         }
         if (*err_val := _.rpc_error) {
             err_val.deinit(alloc);
@@ -186,40 +191,40 @@ pub struct JsonRpcResponse {
 }
 
 pub struct JsonRpcCodec {
-    pub static fn appendEscapedJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: string): ! {
-        out.append(alloc, '"')?;
+    pub static fn appendEscapedJsonString(out: *OwnedBytes, s: string): ! {
+        out.appendByte('"') catch return error.OutOfMemory;
         let i: usize = 0;
         let flush_start: usize = 0;
         while (i < s.len) : (i += 1) {
             const c = s[i];
             if (c == '"' || c == '\\' || c < 0x20) {
                 if (i > flush_start) {
-                    out.appendSlice(alloc, s[flush_start..i])?;
+                    out.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
                 }
                 switch (c) {
-                    '"' => out.appendSlice(alloc, "\\\"")?,
-                    '\\' => out.appendSlice(alloc, "\\\\")?,
-                    0x08 => out.appendSlice(alloc, "\\b")?,
-                    0x0C => out.appendSlice(alloc, "\\f")?,
-                    '\n' => out.appendSlice(alloc, "\\n")?,
-                    '\r' => out.appendSlice(alloc, "\\r")?,
-                    '\t' => out.appendSlice(alloc, "\\t")?,
+                    '"' => out.appendSlice("\\\"") catch return error.OutOfMemory,
+                    '\\' => out.appendSlice("\\\\") catch return error.OutOfMemory,
+                    0x08 => out.appendSlice("\\b") catch return error.OutOfMemory,
+                    0x0C => out.appendSlice("\\f") catch return error.OutOfMemory,
+                    '\n' => out.appendSlice("\\n") catch return error.OutOfMemory,
+                    '\r' => out.appendSlice("\\r") catch return error.OutOfMemory,
+                    '\t' => out.appendSlice("\\t") catch return error.OutOfMemory,
                     else => {
                         const hex = "0123456789abcdef";
                         let seq: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0xF], hex[c & 0xF]];
-                        out.appendSlice(alloc, seq[0..6])?;
+                        out.appendSlice(seq[0..6]) catch return error.OutOfMemory;
                     },
                 }
                 flush_start = i + 1;
             }
         }
         if (i > flush_start) {
-            out.appendSlice(alloc, s[flush_start..i])?;
+            out.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
         }
-        out.append(alloc, '"')?;
+        out.appendByte('"') catch return error.OutOfMemory;
     }
 
-    static fn appendI64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: i64): ! {
+    static fn appendI64(out: *OwnedBytes, v: i64): ! {
         let buf: [32]u8 = [0; 32];
         let idx: usize = 32;
         const neg = v < 0;
@@ -238,14 +243,14 @@ pub struct JsonRpcCodec {
             idx -= 1;
             buf[idx] = '-';
         }
-        out.appendSlice(alloc, buf[idx..32])?;
+        out.appendSlice(buf[idx..32]) catch return error.OutOfMemory;
     }
 
-    static fn appendId(out: *std.ArrayList(u8), alloc: std.mem.Allocator, id: JsonRpcId): ! {
+    static fn appendId(out: *OwnedBytes, id: JsonRpcId): ! {
         switch (id) {
-            .Null => out.appendSlice(alloc, "null")?,
-            .Int v => JsonRpcCodec.appendI64(out, alloc, v)?,
-            .Str s => JsonRpcCodec.appendEscapedJsonString(out, alloc, s)?,
+            .Null => out.appendSlice("null") catch return error.OutOfMemory,
+            .Int v => JsonRpcCodec.appendI64(out, v)?,
+            .Str s => JsonRpcCodec.appendEscapedJsonString(out, s)?,
         }
     }
 
@@ -267,7 +272,7 @@ pub struct JsonRpcCodec {
                 return JsonRpcId.Int(int_v);
             },
             .String => {
-                const duped = alloc.dupe(u8, val.str_val)?;
+                const duped = unsafe { alloc.dupe(u8, val.str_val)? };
                 return JsonRpcId.Str(duped);
             },
             else => return JsonRpcCodecError.InvalidId,
@@ -304,8 +309,8 @@ pub struct JsonRpcCodec {
         }
         errdefer parsed_id.deinit(alloc);
 
-        const owned_method = alloc.dupe(u8, method_str)?;
-        errdefer alloc.free(owned_method);
+        const owned_method = unsafe { alloc.dupe(u8, method_str)? };
+        errdefer unsafe { alloc.free(owned_method); }
 
         let owned_params: []u8 = [];
         if (params_val := root.get("params")) {
@@ -324,64 +329,64 @@ pub struct JsonRpcCodec {
     }
 
     pub static fn encodeRequest(alloc: std.mem.Allocator, req: JsonRpcRequest): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\"")?;
+        out.appendSlice("{\"jsonrpc\":\"2.0\"") catch return error.OutOfMemory;
         if (!req.isNotification()) {
-            out.appendSlice(alloc, ",\"id\":")?;
-            JsonRpcCodec.appendId(&out, alloc, req.id)?;
+            out.appendSlice(",\"id\":") catch return error.OutOfMemory;
+            JsonRpcCodec.appendId(&out, req.id)?;
         }
-        out.appendSlice(alloc, ",\"method\":")?;
-        JsonRpcCodec.appendEscapedJsonString(&out, alloc, req.method)?;
+        out.appendSlice(",\"method\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendEscapedJsonString(&out, req.method)?;
 
         const trimmed_params = std.mem.trim(u8, req.params_json, " \t\r\n");
         if (trimmed_params.len > 0) {
-            out.appendSlice(alloc, ",\"params\":")?;
-            out.appendSlice(alloc, trimmed_params)?;
+            out.appendSlice(",\"params\":") catch return error.OutOfMemory;
+            out.appendSlice(trimmed_params) catch return error.OutOfMemory;
         }
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}') catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn encodeSuccess(alloc: std.mem.Allocator, id: JsonRpcId, result_json: string): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":")?;
-        JsonRpcCodec.appendId(&out, alloc, id)?;
-        out.appendSlice(alloc, ",\"result\":")?;
+        out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendId(&out, id)?;
+        out.appendSlice(",\"result\":") catch return error.OutOfMemory;
 
         const trimmed = std.mem.trim(u8, result_json, " \t\r\n");
         if (trimmed.len > 0) {
-            out.appendSlice(alloc, trimmed)?;
+            out.appendSlice(trimmed) catch return error.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "null")?;
+            out.appendSlice("null") catch return error.OutOfMemory;
         }
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}') catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn encodeError(alloc: std.mem.Allocator, id: JsonRpcId, rpc_err: JsonRpcError): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":")?;
-        JsonRpcCodec.appendId(&out, alloc, id)?;
-        out.appendSlice(alloc, ",\"error\":{\"code\":")?;
-        JsonRpcCodec.appendI64(&out, alloc, rpc_err.code as i64)?;
-        out.appendSlice(alloc, ",\"message\":")?;
-        JsonRpcCodec.appendEscapedJsonString(&out, alloc, rpc_err.message)?;
+        out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendId(&out, id)?;
+        out.appendSlice(",\"error\":{\"code\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendI64(&out, rpc_err.code as i64)?;
+        out.appendSlice(",\"message\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendEscapedJsonString(&out, rpc_err.message)?;
 
         if (data := rpc_err.data_json) {
             const trimmed = std.mem.trim(u8, data, " \t\r\n");
             if (trimmed.len > 0) {
-                out.appendSlice(alloc, ",\"data\":")?;
-                out.appendSlice(alloc, trimmed)?;
+                out.appendSlice(",\"data\":") catch return error.OutOfMemory;
+                out.appendSlice(trimmed) catch return error.OutOfMemory;
             }
         }
-        out.appendSlice(alloc, "}}")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("}}") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn parseResponse(alloc: std.mem.Allocator, json_str: string): JsonRpcResponse! {
@@ -436,8 +441,8 @@ pub struct JsonRpcCodec {
 
         const msg_val = err_val.get("message") ?? return JsonRpcCodecError.InvalidResponse;
         const msg_str = msg_val.asString() ?? return JsonRpcCodecError.InvalidResponse;
-        const owned_msg = alloc.dupe(u8, msg_str)?;
-        errdefer alloc.free(owned_msg);
+        const owned_msg = unsafe { alloc.dupe(u8, msg_str)? };
+        errdefer unsafe { alloc.free(owned_msg); }
 
         let owned_data: string? = null;
         if (data_val := err_val.get("data")) {

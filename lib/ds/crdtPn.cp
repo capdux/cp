@@ -1,5 +1,6 @@
 // Source: native-cp-stdlib (State-Based CRDTs: GCounter, PNCounter, GSet, LWW)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CounterEntry {
@@ -12,17 +13,17 @@ pub struct CounterEntry {
 /// idempotent join-semilattice merge via element-wise maximum.
 pub struct GCounter {
     alloc: std.mem.Allocator,
-    entries: std.ArrayList(CounterEntry),
+    entries: ManagedVec<CounterEntry>,
 
     pub static fn init(alloc: std.mem.Allocator): GCounter {
         return GCounter{
             .alloc = alloc,
-            .entries = std.ArrayList(CounterEntry).empty,
+            .entries = ManagedVec<CounterEntry>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn increment(*_, node_id: u64, delta: u64): !void {
@@ -35,10 +36,10 @@ pub struct GCounter {
             }
             i = i + 1;
         }
-        try _.entries.append(_.alloc, CounterEntry{
+        _.entries.push(CounterEntry{
             .node_id = node_id,
             .count = delta,
-        });
+        }) catch return error.OutOfMemory;
     }
 
     pub fn value(): u64 {
@@ -64,7 +65,7 @@ pub struct GCounter {
                 i = i + 1;
             }
             if (!found) {
-                try _.entries.append(_.alloc, other_entry);
+                _.entries.push(other_entry) catch return error.OutOfMemory;
             }
         }
     }
@@ -154,19 +155,19 @@ pub fn LWWRegister(comptime T: type): type {
 pub fn GSet(comptime T: type): type {
     return struct {
         alloc: std.mem.Allocator,
-        items: std.ArrayList(T),
+        items: ManagedVec<T>,
 
         const Self = @This();
 
         pub static fn init(alloc: std.mem.Allocator): Self {
             return Self{
                 .alloc = alloc,
-                .items = std.ArrayList(T).empty,
+                .items = ManagedVec<T>.init(alloc),
             };
         }
 
         pub fn deinit(*_) {
-            _.items.deinit(_.alloc);
+            _.items.deinit();
         }
 
         pub fn contains(item: T): bool {
@@ -180,7 +181,7 @@ pub fn GSet(comptime T: type): type {
 
         pub fn add(*_, item: T): !void {
             if (!_.contains(item)) {
-                try _.items.append(_.alloc, item);
+                _.items.push(item) catch return error.OutOfMemory;
             }
         }
 

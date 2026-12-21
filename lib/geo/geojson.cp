@@ -4,6 +4,7 @@
 // and iterative Douglas-Peucker polyline simplifier.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const BOUNDARY_EPS: f64 = 0.000000000001;
 
@@ -40,12 +41,12 @@ pub struct PolygonData {
         let i: usize = 0;
         while (i < _.rings.len) {
             if (_.rings[i].len > 0) {
-                allocator.free(_.rings[i]);
+                unsafe { allocator.free(_.rings[i]); }
             }
             i += 1;
         }
         if (_.rings.len > 0) {
-            allocator.free(_.rings);
+            unsafe { allocator.free(_.rings); }
         }
         _.rings = _.rings[0..0];
     }
@@ -66,18 +67,18 @@ pub enum Geometry {
         switch (_.*) {
             .point => {},
             .multi_point => |pts| {
-                if (pts.len > 0) allocator.free(pts);
+                if (pts.len > 0) unsafe { allocator.free(pts); }
             },
             .line_string => |pts| {
-                if (pts.len > 0) allocator.free(pts);
+                if (pts.len > 0) unsafe { allocator.free(pts); }
             },
             .multi_line_string => |lines| {
                 let i: usize = 0;
                 while (i < lines.len) {
-                    if (lines[i].len > 0) allocator.free(lines[i]);
+                    if (lines[i].len > 0) unsafe { allocator.free(lines[i]); }
                     i += 1;
                 }
-                if (lines.len > 0) allocator.free(lines);
+                if (lines.len > 0) unsafe { allocator.free(lines); }
             },
             .polygon => |*poly| {
                 poly.deinit(allocator);
@@ -88,7 +89,7 @@ pub enum Geometry {
                     polys[i].deinit(allocator);
                     i += 1;
                 }
-                if (polys.len > 0) allocator.free(polys);
+                if (polys.len > 0) unsafe { allocator.free(polys); }
             },
             .geometry_collection => |geoms| {
                 let i: usize = 0;
@@ -96,7 +97,7 @@ pub enum Geometry {
                     geoms[i].deinit(allocator);
                     i += 1;
                 }
-                if (geoms.len > 0) allocator.free(geoms);
+                if (geoms.len > 0) unsafe { allocator.free(geoms); }
             },
         }
     }
@@ -111,7 +112,7 @@ pub struct Feature {
     /// Releases owned `id`, `geometry`, and `properties_json` buffers.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (id_val := _.id) {
-            allocator.free(id_val);
+            unsafe { allocator.free(id_val); }
             _.id = null;
         }
         if (_.geometry != null) {
@@ -119,7 +120,7 @@ pub struct Feature {
             _.geometry = null;
         }
         if (_.properties_json.len > 0) {
-            allocator.free(_.properties_json);
+            unsafe { allocator.free(_.properties_json); }
             _.properties_json = "";
         }
     }
@@ -136,7 +137,7 @@ pub struct FeatureCollection {
             _.features[i].deinit(allocator);
             i += 1;
         }
-        if (_.features.len > 0) allocator.free(_.features);
+        if (_.features.len > 0) unsafe { allocator.free(_.features); }
         _.features = _.features[0..0];
     }
 }
@@ -215,8 +216,8 @@ fn parsePositionList(allocator: std.mem.Allocator, val: std.json.Value): ([]Posi
         .array => |a| a,
         else => return GeoJsonError.InvalidCoordinates,
     };
-    let out = allocator.alloc(Position, arr.items.len) catch return GeoJsonError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(Position, arr.items.len) } catch return GeoJsonError.OutOfMemory;
+    errdefer unsafe { allocator.free(out); }
     let i: usize = 0;
     while (i < arr.items.len) {
         out[i] = parsePosition(arr.items[i])?;
@@ -230,15 +231,15 @@ fn parseMultiPositionList(allocator: std.mem.Allocator, val: std.json.Value): ([
         .array => |a| a,
         else => return GeoJsonError.InvalidCoordinates,
     };
-    let out = allocator.alloc([]Position, arr.items.len) catch return GeoJsonError.OutOfMemory;
+    let out = unsafe { allocator.alloc([]Position, arr.items.len) } catch return GeoJsonError.OutOfMemory;
     let count: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < count) {
-            if (out[j].len > 0) allocator.free(out[j]);
+            if (out[j].len > 0) unsafe { allocator.free(out[j]); }
             j += 1;
         }
-        allocator.free(out);
+        unsafe { allocator.free(out); }
     }
     while (count < arr.items.len) {
         out[count] = parsePositionList(allocator, arr.items[count])?;
@@ -255,8 +256,8 @@ fn parseRing(allocator: std.mem.Allocator, val: std.json.Value): ([]Position) ! 
     if (arr.items.len < 4) {
         return GeoJsonError.InvalidRing;
     }
-    let pts = allocator.alloc(Position, arr.items.len) catch return GeoJsonError.OutOfMemory;
-    errdefer allocator.free(pts);
+    let pts = unsafe { allocator.alloc(Position, arr.items.len) } catch return GeoJsonError.OutOfMemory;
+    errdefer unsafe { allocator.free(pts); }
     let i: usize = 0;
     while (i < arr.items.len) {
         pts[i] = parsePosition(arr.items[i])?;
@@ -276,15 +277,15 @@ fn parsePolygonData(allocator: std.mem.Allocator, val: std.json.Value): PolygonD
     if (arr.items.len == 0) {
         return GeoJsonError.InvalidRing;
     }
-    let rings = allocator.alloc([]Position, arr.items.len) catch return GeoJsonError.OutOfMemory;
+    let rings = unsafe { allocator.alloc([]Position, arr.items.len) } catch return GeoJsonError.OutOfMemory;
     let count: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < count) {
-            if (rings[j].len > 0) allocator.free(rings[j]);
+            if (rings[j].len > 0) unsafe { allocator.free(rings[j]); }
             j += 1;
         }
-        allocator.free(rings);
+        unsafe { allocator.free(rings); }
     }
     while (count < arr.items.len) {
         rings[count] = parseRing(allocator, arr.items[count])?;
@@ -298,7 +299,7 @@ fn parseMultiPolygonData(allocator: std.mem.Allocator, val: std.json.Value): ([]
         .array => |a| a,
         else => return GeoJsonError.InvalidCoordinates,
     };
-    let polys = allocator.alloc(PolygonData, arr.items.len) catch return GeoJsonError.OutOfMemory;
+    let polys = unsafe { allocator.alloc(PolygonData, arr.items.len) } catch return GeoJsonError.OutOfMemory;
     let count: usize = 0;
     errdefer {
         let j: usize = 0;
@@ -306,7 +307,7 @@ fn parseMultiPolygonData(allocator: std.mem.Allocator, val: std.json.Value): ([]
             polys[j].deinit(allocator);
             j += 1;
         }
-        allocator.free(polys);
+        unsafe { allocator.free(polys); }
     }
     while (count < arr.items.len) {
         polys[count] = parsePolygonData(allocator, arr.items[count])?;
@@ -370,7 +371,7 @@ fn parseGeometry(allocator: std.mem.Allocator, obj: std.json.ObjectMap): Geometr
             .array => |a| a,
             else => return GeoJsonError.InvalidType,
         };
-        let geoms = allocator.alloc(Geometry, arr.items.len) catch return GeoJsonError.OutOfMemory;
+        let geoms = unsafe { allocator.alloc(Geometry, arr.items.len) } catch return GeoJsonError.OutOfMemory;
         let count: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -378,7 +379,7 @@ fn parseGeometry(allocator: std.mem.Allocator, obj: std.json.ObjectMap): Geometr
                 geoms[j].deinit(allocator);
                 j += 1;
             }
-            allocator.free(geoms);
+            unsafe { allocator.free(geoms); }
         }
         while (count < arr.items.len) {
             const g_obj = switch (arr.items[count]) {
@@ -397,14 +398,14 @@ fn parseFeature(allocator: std.mem.Allocator, obj: std.json.ObjectMap): Feature 
     let owned_id: ([]const u8)? = null;
     errdefer {
         if (id_v := owned_id) {
-            allocator.free(id_v);
+            unsafe { allocator.free(id_v); }
         }
     }
     if (id_val := obj.get("id")) {
         switch (id_val) {
             .null => {},
             .string => |s| {
-                owned_id = allocator.dupe(u8, s) catch return GeoJsonError.OutOfMemory;
+                owned_id = unsafe { allocator.dupe(u8, s) } catch return GeoJsonError.OutOfMemory;
             },
             .integer => |i| {
                 owned_id = std.fmt.allocPrint(allocator, "{d}", .{i}) catch return GeoJsonError.OutOfMemory;
@@ -414,7 +415,7 @@ fn parseFeature(allocator: std.mem.Allocator, obj: std.json.ObjectMap): Feature 
                 owned_id = std.fmt.allocPrint(allocator, "{d}", .{f}) catch return GeoJsonError.OutOfMemory;
             },
             .number_string => |s| {
-                owned_id = allocator.dupe(u8, s) catch return GeoJsonError.OutOfMemory;
+                owned_id = unsafe { allocator.dupe(u8, s) } catch return GeoJsonError.OutOfMemory;
             },
             else => return GeoJsonError.InvalidType,
         }
@@ -440,7 +441,7 @@ fn parseFeature(allocator: std.mem.Allocator, obj: std.json.ObjectMap): Feature 
     if (props_val := obj.get("properties")) {
         props_json = std.json.Stringify.valueAlloc(allocator, props_val, .{}) catch return GeoJsonError.OutOfMemory;
     } else {
-        props_json = allocator.dupe(u8, "null") catch return GeoJsonError.OutOfMemory;
+        props_json = unsafe { allocator.dupe(u8, "null") } catch return GeoJsonError.OutOfMemory;
     }
 
     return Feature{
@@ -456,7 +457,7 @@ fn parseFeatureCollection(allocator: std.mem.Allocator, obj: std.json.ObjectMap)
         .array => |a| a,
         else => return GeoJsonError.InvalidType,
     };
-    let features = allocator.alloc(Feature, arr.items.len) catch return GeoJsonError.OutOfMemory;
+    let features = unsafe { allocator.alloc(Feature, arr.items.len) } catch return GeoJsonError.OutOfMemory;
     let count: usize = 0;
     errdefer {
         let j: usize = 0;
@@ -464,7 +465,7 @@ fn parseFeatureCollection(allocator: std.mem.Allocator, obj: std.json.ObjectMap)
             features[j].deinit(allocator);
             j += 1;
         }
-        allocator.free(features);
+        unsafe { allocator.free(features); }
     }
     while (count < arr.items.len) {
         const f_obj = switch (arr.items[count]) {
@@ -508,180 +509,180 @@ pub fn parse(allocator: std.mem.Allocator, json_str: []const u8): GeoJsonDoc ! G
     return GeoJsonDoc{ .geometry = geom };
 }
 
-fn appendStr(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void ! GeoJsonError {
-    out.appendSlice(alloc, s) catch return GeoJsonError.OutOfMemory;
+fn appendStr(out: *OwnedBytes, s: []const u8): void ! GeoJsonError {
+    out.appendSlice(s) catch return GeoJsonError.OutOfMemory;
 }
 
-fn appendF64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: f64): void ! GeoJsonError {
+fn appendF64(out: *OwnedBytes, v: f64): void ! GeoJsonError {
     if (!isFiniteF64(v)) return GeoJsonError.InvalidCoordinates;
     let buf: [64]u8 = undefined;
     const formatted = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GeoJsonError.OutOfMemory;
-    appendStr(out, alloc, formatted)?;
+    appendStr(out, formatted)?;
 }
 
-fn appendPosition(out: *std.ArrayList(u8), alloc: std.mem.Allocator, pos: Position): void ! GeoJsonError {
-    appendStr(out, alloc, "[")?;
-    appendF64(out, alloc, pos.lon)?;
-    appendStr(out, alloc, ",")?;
-    appendF64(out, alloc, pos.lat)?;
+fn appendPosition(out: *OwnedBytes, pos: Position): void ! GeoJsonError {
+    appendStr(out, "[")?;
+    appendF64(out, pos.lon)?;
+    appendStr(out, ",")?;
+    appendF64(out, pos.lat)?;
     if (alt := pos.alt) {
-        appendStr(out, alloc, ",")?;
-        appendF64(out, alloc, alt)?;
+        appendStr(out, ",")?;
+        appendF64(out, alt)?;
     }
-    appendStr(out, alloc, "]")?;
+    appendStr(out, "]")?;
 }
 
-fn appendPositionSlice(out: *std.ArrayList(u8), alloc: std.mem.Allocator, pts: []const Position): void ! GeoJsonError {
-    appendStr(out, alloc, "[")?;
+fn appendPositionSlice(out: *OwnedBytes, pts: []const Position): void ! GeoJsonError {
+    appendStr(out, "[")?;
     let i: usize = 0;
     while (i < pts.len) {
-        if (i > 0) appendStr(out, alloc, ",")?;
-        appendPosition(out, alloc, pts[i])?;
+        if (i > 0) appendStr(out, ",")?;
+        appendPosition(out, pts[i])?;
         i += 1;
     }
-    appendStr(out, alloc, "]")?;
+    appendStr(out, "]")?;
 }
 
-fn appendPolygonRings(out: *std.ArrayList(u8), alloc: std.mem.Allocator, poly: PolygonData): void ! GeoJsonError {
-    appendStr(out, alloc, "[")?;
+fn appendPolygonRings(out: *OwnedBytes, poly: PolygonData): void ! GeoJsonError {
+    appendStr(out, "[")?;
     let i: usize = 0;
     while (i < poly.rings.len) {
-        if (i > 0) appendStr(out, alloc, ",")?;
-        appendPositionSlice(out, alloc, poly.rings[i])?;
+        if (i > 0) appendStr(out, ",")?;
+        appendPositionSlice(out, poly.rings[i])?;
         i += 1;
     }
-    appendStr(out, alloc, "]")?;
+    appendStr(out, "]")?;
 }
 
-fn appendBBoxField(out: *std.ArrayList(u8), alloc: std.mem.Allocator, bbox: BBox): void ! GeoJsonError {
-    appendStr(out, alloc, ",\"bbox\":[")?;
-    appendF64(out, alloc, bbox.min_lon)?;
-    appendStr(out, alloc, ",")?;
-    appendF64(out, alloc, bbox.min_lat)?;
-    appendStr(out, alloc, ",")?;
-    appendF64(out, alloc, bbox.max_lon)?;
-    appendStr(out, alloc, ",")?;
-    appendF64(out, alloc, bbox.max_lat)?;
-    appendStr(out, alloc, "]")?;
+fn appendBBoxField(out: *OwnedBytes, bbox: BBox): void ! GeoJsonError {
+    appendStr(out, ",\"bbox\":[")?;
+    appendF64(out, bbox.min_lon)?;
+    appendStr(out, ",")?;
+    appendF64(out, bbox.min_lat)?;
+    appendStr(out, ",")?;
+    appendF64(out, bbox.max_lon)?;
+    appendStr(out, ",")?;
+    appendF64(out, bbox.max_lat)?;
+    appendStr(out, "]")?;
 }
 
-fn appendGeometry(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: Geometry, include_bbox: bool): void ! GeoJsonError {
+fn appendGeometry(out: *OwnedBytes, geom: Geometry, include_bbox: bool): void ! GeoJsonError {
     switch (geom) {
         .point => |pt| {
-            appendStr(out, alloc, "{\"type\":\"Point\",\"coordinates\":")?;
-            appendPosition(out, alloc, pt)?;
+            appendStr(out, "{\"type\":\"Point\",\"coordinates\":")?;
+            appendPosition(out, pt)?;
         },
         .multi_point => |pts| {
-            appendStr(out, alloc, "{\"type\":\"MultiPoint\",\"coordinates\":")?;
-            appendPositionSlice(out, alloc, pts)?;
+            appendStr(out, "{\"type\":\"MultiPoint\",\"coordinates\":")?;
+            appendPositionSlice(out, pts)?;
         },
         .line_string => |pts| {
-            appendStr(out, alloc, "{\"type\":\"LineString\",\"coordinates\":")?;
-            appendPositionSlice(out, alloc, pts)?;
+            appendStr(out, "{\"type\":\"LineString\",\"coordinates\":")?;
+            appendPositionSlice(out, pts)?;
         },
         .multi_line_string => |lines| {
-            appendStr(out, alloc, "{\"type\":\"MultiLineString\",\"coordinates\":[")?;
+            appendStr(out, "{\"type\":\"MultiLineString\",\"coordinates\":[")?;
             let i: usize = 0;
             while (i < lines.len) {
-                if (i > 0) appendStr(out, alloc, ",")?;
-                appendPositionSlice(out, alloc, lines[i])?;
+                if (i > 0) appendStr(out, ",")?;
+                appendPositionSlice(out, lines[i])?;
                 i += 1;
             }
-            appendStr(out, alloc, "]")?;
+            appendStr(out, "]")?;
         },
         .polygon => |poly| {
-            appendStr(out, alloc, "{\"type\":\"Polygon\",\"coordinates\":")?;
-            appendPolygonRings(out, alloc, poly)?;
+            appendStr(out, "{\"type\":\"Polygon\",\"coordinates\":")?;
+            appendPolygonRings(out, poly)?;
         },
         .multi_polygon => |polys| {
-            appendStr(out, alloc, "{\"type\":\"MultiPolygon\",\"coordinates\":[")?;
+            appendStr(out, "{\"type\":\"MultiPolygon\",\"coordinates\":[")?;
             let i: usize = 0;
             while (i < polys.len) {
-                if (i > 0) appendStr(out, alloc, ",")?;
-                appendPolygonRings(out, alloc, polys[i])?;
+                if (i > 0) appendStr(out, ",")?;
+                appendPolygonRings(out, polys[i])?;
                 i += 1;
             }
-            appendStr(out, alloc, "]")?;
+            appendStr(out, "]")?;
         },
         .geometry_collection => |geoms| {
-            appendStr(out, alloc, "{\"type\":\"GeometryCollection\",\"geometries\":[")?;
+            appendStr(out, "{\"type\":\"GeometryCollection\",\"geometries\":[")?;
             let i: usize = 0;
             while (i < geoms.len) {
-                if (i > 0) appendStr(out, alloc, ",")?;
-                appendGeometry(out, alloc, geoms[i], false)?;
+                if (i > 0) appendStr(out, ",")?;
+                appendGeometry(out, geoms[i], false)?;
                 i += 1;
             }
-            appendStr(out, alloc, "]")?;
+            appendStr(out, "]")?;
         },
     }
     if (include_bbox) {
         if (bbox := computeBBox(geom)) {
-            appendBBoxField(out, alloc, bbox)?;
+            appendBBoxField(out, bbox)?;
         }
     }
-    appendStr(out, alloc, "}")?;
+    appendStr(out, "}")?;
 }
 
-fn appendFeature(out: *std.ArrayList(u8), alloc: std.mem.Allocator, feat: Feature, include_bbox: bool): void ! GeoJsonError {
-    appendStr(out, alloc, "{\"type\":\"Feature\"")?;
+fn appendFeature(out: *OwnedBytes, alloc: std.mem.Allocator, feat: Feature, include_bbox: bool): void ! GeoJsonError {
+    appendStr(out, "{\"type\":\"Feature\"")?;
     if (id_val := feat.id) {
         const quoted = std.json.Stringify.valueAlloc(alloc, id_val, .{}) catch return GeoJsonError.OutOfMemory;
-        defer alloc.free(quoted);
-        appendStr(out, alloc, ",\"id\":")?;
-        appendStr(out, alloc, quoted)?;
+        defer unsafe { alloc.free(quoted); }
+        appendStr(out, ",\"id\":")?;
+        appendStr(out, quoted)?;
     }
-    appendStr(out, alloc, ",\"geometry\":")?;
+    appendStr(out, ",\"geometry\":")?;
     if (g := feat.geometry) {
-        appendGeometry(out, alloc, g, false)?;
+        appendGeometry(out, g, false)?;
     } else {
-        appendStr(out, alloc, "null")?;
+        appendStr(out, "null")?;
     }
-    appendStr(out, alloc, ",\"properties\":")?;
+    appendStr(out, ",\"properties\":")?;
     if (feat.properties_json.len > 0) {
-        appendStr(out, alloc, feat.properties_json)?;
+        appendStr(out, feat.properties_json)?;
     } else {
-        appendStr(out, alloc, "null")?;
+        appendStr(out, "null")?;
     }
     if (include_bbox) {
         if (g := feat.geometry) {
             if (bbox := computeBBox(g)) {
-                appendBBoxField(out, alloc, bbox)?;
+                appendBBoxField(out, bbox)?;
             }
         }
     }
-    appendStr(out, alloc, "}")?;
+    appendStr(out, "}")?;
 }
 
 /// Canonicalizes and serializes a `GeoJsonDoc` into an owned JSON byte slice,
 /// automatically embedding `"bbox"` when a non-empty bounding box exists.
 pub fn stringify(allocator: std.mem.Allocator, doc: GeoJsonDoc): ([]u8) ! GeoJsonError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     switch (doc) {
         .geometry => |g| {
-            appendGeometry(&out, allocator, g, true)?;
+            appendGeometry(&out, g, true)?;
         },
         .feature => |f| {
             appendFeature(&out, allocator, f, true)?;
         },
         .feature_collection => |fc| {
-            appendStr(&out, allocator, "{\"type\":\"FeatureCollection\",\"features\":[")?;
+            appendStr(&out, "{\"type\":\"FeatureCollection\",\"features\":[")?;
             let i: usize = 0;
             while (i < fc.features.len) {
-                if (i > 0) appendStr(&out, allocator, ",")?;
+                if (i > 0) appendStr(&out, ",")?;
                 appendFeature(&out, allocator, fc.features[i], false)?;
                 i += 1;
             }
-            appendStr(&out, allocator, "]")?;
+            appendStr(&out, "]")?;
             if (bbox := computeDocBBox(doc)) {
-                appendBBoxField(&out, allocator, bbox)?;
+                appendBBoxField(&out, bbox)?;
             }
-            appendStr(&out, allocator, "}")?;
+            appendStr(&out, "}")?;
         },
     }
 
-    return out.toOwnedSlice(allocator) catch return GeoJsonError.OutOfMemory;
+    return out.toOwnedSlice() catch return GeoJsonError.OutOfMemory;
 }
 
 fn extendBBox(bbox: *(BBox?), pos: Position) {
@@ -865,21 +866,21 @@ struct SegRange {
 /// distance exceeds `epsilon` (in coordinate units).
 pub fn simplifyDouglasPeucker(allocator: std.mem.Allocator, pts: []const Position, epsilon: f64): ([]Position) ! GeoJsonError {
     if (pts.len == 0) {
-        return allocator.alloc(Position, 0) catch return GeoJsonError.OutOfMemory;
+        return unsafe { allocator.alloc(Position, 0) } catch return GeoJsonError.OutOfMemory;
     }
     if (pts.len <= 2 || epsilon <= 0.0 || !isFiniteF64(epsilon)) {
-        return allocator.dupe(Position, pts) catch return GeoJsonError.OutOfMemory;
+        return unsafe { allocator.dupe(Position, pts) } catch return GeoJsonError.OutOfMemory;
     }
 
-    let keep = allocator.alloc(bool, pts.len) catch return GeoJsonError.OutOfMemory;
-    defer allocator.free(keep);
+    let keep = unsafe { allocator.alloc(bool, pts.len) } catch return GeoJsonError.OutOfMemory;
+    defer unsafe { allocator.free(keep); }
     @memset(keep, false);
     keep[0] = true;
     keep[pts.len - 1] = true;
 
-    let stack: std.ArrayList(SegRange) = .empty;
-    defer stack.deinit(allocator);
-    stack.append(allocator, SegRange{ start: 0, end: pts.len - 1 }) catch return GeoJsonError.OutOfMemory;
+    let stack = ManagedVec<SegRange>.init(allocator);
+    defer stack.deinit();
+    stack.push(SegRange{ start: 0, end: pts.len - 1 }) catch return GeoJsonError.OutOfMemory;
 
     while (stack.items.len > 0) {
         const seg = stack.pop().?;
@@ -899,8 +900,8 @@ pub fn simplifyDouglasPeucker(allocator: std.mem.Allocator, pts: []const Positio
 
         if (max_dist > epsilon) {
             keep[max_idx] = true;
-            stack.append(allocator, SegRange{ start: seg.start, end: max_idx }) catch return GeoJsonError.OutOfMemory;
-            stack.append(allocator, SegRange{ start: max_idx, end: seg.end }) catch return GeoJsonError.OutOfMemory;
+            stack.push(SegRange{ start: seg.start, end: max_idx }) catch return GeoJsonError.OutOfMemory;
+            stack.push(SegRange{ start: max_idx, end: seg.end }) catch return GeoJsonError.OutOfMemory;
         }
     }
 
@@ -909,7 +910,7 @@ pub fn simplifyDouglasPeucker(allocator: std.mem.Allocator, pts: []const Positio
         if (flag) kept_count += 1;
     }
 
-    let out = allocator.alloc(Position, kept_count) catch return GeoJsonError.OutOfMemory;
+    let out = unsafe { allocator.alloc(Position, kept_count) } catch return GeoJsonError.OutOfMemory;
     let write_idx: usize = 0;
     let i: usize = 0;
     while (i < pts.len) {

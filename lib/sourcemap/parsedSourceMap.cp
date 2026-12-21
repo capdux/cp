@@ -6,6 +6,7 @@
 
 import { SourceMapping, MappingList, binarySearchMappings, encodeMappingsList } from "./mapping.cp";
 import { VLQ } from "./vlq.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub struct OriginalPosition {
@@ -28,7 +29,7 @@ pub struct ParsedSourceMapRecord {
 
     pub static fn parseMappingsOnly(allocator: std.mem.Allocator, mappings_str: string): ![]SourceMapping {
         let mlist = try MappingList.parseMappings(allocator, mappings_str);
-        return try mlist.items.toOwnedSlice(allocator);
+        return try mlist.toOwnedSlice(allocator);
     }
 
     /// 解析完整 SourceMap v3 JSON 报文（支持转义字符串、null sourcesContent、sourceRoot、version）
@@ -85,7 +86,7 @@ pub struct ParsedSourceMapRecord {
                 if (json_content[pos] == '"') {
                     let val_res = readJsonStringRaw(json_content, pos);
                     if (val_res.valid) {
-                        if (record.file.len > 0) allocator.free(record.file);
+                        if (record.file.len > 0) unsafe { allocator.free(record.file); }
                         record.file = try unescapeJsonStringAlloc(allocator, json_content[val_res.start..val_res.end]);
                         pos = val_res.next_pos;
                     } else {
@@ -98,7 +99,7 @@ pub struct ParsedSourceMapRecord {
                 if (json_content[pos] == '"') {
                     let val_res = readJsonStringRaw(json_content, pos);
                     if (val_res.valid) {
-                        if (record.source_root.len > 0) allocator.free(record.source_root);
+                        if (record.source_root.len > 0) unsafe { allocator.free(record.source_root); }
                         record.source_root = try unescapeJsonStringAlloc(allocator, json_content[val_res.start..val_res.end]);
                         pos = val_res.next_pos;
                     } else {
@@ -111,7 +112,7 @@ pub struct ParsedSourceMapRecord {
                 if (json_content[pos] == '"') {
                     let val_res = readJsonStringRaw(json_content, pos);
                     if (val_res.valid) {
-                        if (record.mappings.len > 0) allocator.free(record.mappings);
+                        if (record.mappings.len > 0) unsafe { allocator.free(record.mappings); }
                         record.mappings = try parseMappingsOnly(allocator, json_content[val_res.start..val_res.end]);
                         pos = val_res.next_pos;
                     } else {
@@ -143,10 +144,10 @@ pub struct ParsedSourceMapRecord {
     /// 序列化为标准 SourceMap v3 JSON 字符串
     pub fn toJSON(*_, allocator: std.mem.Allocator, include_contents: bool): []u8! {
         const mappings_str = try encodeMappingsList(allocator, _.mappings);
-        defer allocator.free(mappings_str);
+        defer { unsafe { allocator.free(mappings_str); } }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         try appendBytes(&out, allocator, "{\n  \"version\": 3,\n  \"file\": ");
         try appendJsonQuoted(&out, allocator, _.file);
@@ -185,7 +186,7 @@ pub struct ParsedSourceMapRecord {
         try appendJsonQuoted(&out, allocator, mappings_str);
         try appendBytes(&out, allocator, "\n}\n");
 
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// 二分查找给定 (line, column) 对应的映射项
@@ -230,36 +231,36 @@ pub struct ParsedSourceMapRecord {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.file.len > 0) {
-            allocator.free(_.file);
+            unsafe { allocator.free(_.file); }
             _.file = "";
         }
         if (_.source_root.len > 0) {
-            allocator.free(_.source_root);
+            unsafe { allocator.free(_.source_root); }
             _.source_root = "";
         }
         for (s in _.sources) {
-            if (s.len > 0) allocator.free(s);
+            if (s.len > 0) unsafe { allocator.free(s); }
         }
         if (_.sources.len > 0) {
-            allocator.free(_.sources);
+            unsafe { allocator.free(_.sources); }
             _.sources = [];
         }
         for (sc in _.sources_content) {
-            if (sc.len > 0) allocator.free(sc);
+            if (sc.len > 0) unsafe { allocator.free(sc); }
         }
         if (_.sources_content.len > 0) {
-            allocator.free(_.sources_content);
+            unsafe { allocator.free(_.sources_content); }
             _.sources_content = [];
         }
         for (n in _.names) {
-            if (n.len > 0) allocator.free(n);
+            if (n.len > 0) unsafe { allocator.free(n); }
         }
         if (_.names.len > 0) {
-            allocator.free(_.names);
+            unsafe { allocator.free(_.names); }
             _.names = [];
         }
         if (_.mappings.len > 0) {
-            allocator.free(_.mappings);
+            unsafe { allocator.free(_.mappings); }
             _.mappings = [];
         }
     }
@@ -401,20 +402,20 @@ fn decodeJsonStringInto(raw: string, out: []u8): usize {
 }
 
 fn unescapeJsonStringAlloc(allocator: std.mem.Allocator, raw: string): []u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\\' && i + 1 < raw.len) {
             let esc = raw[i + 1];
-            if (esc == '"') { try buf.append(allocator, '"'); i += 2; continue; }
-            if (esc == '\\') { try buf.append(allocator, '\\'); i += 2; continue; }
-            if (esc == '/') { try buf.append(allocator, '/'); i += 2; continue; }
-            if (esc == 'n') { try buf.append(allocator, '\n'); i += 2; continue; }
-            if (esc == 'r') { try buf.append(allocator, '\r'); i += 2; continue; }
-            if (esc == 't') { try buf.append(allocator, '\t'); i += 2; continue; }
-            if (esc == 'b') { try buf.append(allocator, 8); i += 2; continue; }
-            if (esc == 'f') { try buf.append(allocator, 12); i += 2; continue; }
+            if (esc == '"') { buf.appendByte('"') catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == '\\') { buf.appendByte('\\') catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == '/') { buf.appendByte('/') catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == 'n') { buf.appendByte('\n') catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == 'r') { buf.appendByte('\r') catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == 't') { buf.appendByte('\t') catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == 'b') { buf.appendByte(8) catch return error.OutOfMemory; i += 2; continue; }
+            if (esc == 'f') { buf.appendByte(12) catch return error.OutOfMemory; i += 2; continue; }
             if (esc == 'u' && i + 5 < raw.len) {
                 let d0 = hexDigit(raw[i + 2]);
                 let d1 = hexDigit(raw[i + 3]);
@@ -429,18 +430,16 @@ fn unescapeJsonStringAlloc(allocator: std.mem.Allocator, raw: string): []u8! {
                     let cp: u21 = @intCast(codepoint_val);
                     let utf8_buf: [4]u8 = undefined;
                     let utf8_len = std.unicode.utf8Encode(cp, &utf8_buf) catch 0;
-                    for (b in utf8_buf[0..utf8_len]) {
-                        try buf.append(allocator, b);
-                    }
+                    buf.appendSlice(utf8_buf[0..utf8_len]) catch return error.OutOfMemory;
                     i += 6;
                     continue;
                 }
             }
         }
-        try buf.append(allocator, raw[i]);
+        buf.appendByte(raw[i]) catch return error.OutOfMemory;
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn readJsonStringArray(allocator: std.mem.Allocator, json: string, start: usize): !JsonArrayResult {
@@ -450,12 +449,12 @@ fn readJsonStringArray(allocator: std.mem.Allocator, json: string, start: usize)
     }
     pos += 1;
 
-    let list: std.ArrayListUnmanaged(string) = .empty;
+    let list = ManagedVec<string>.init(allocator);
+    defer list.deinit();
     errdefer {
-        for (item in list.items) {
-            if (item.len > 0) allocator.free(item);
+        for (item in list.asSlice()) {
+            if (item.len > 0) unsafe { allocator.free(item); }
         }
-        list.deinit(allocator);
     }
 
     while (pos < json.len) {
@@ -473,48 +472,51 @@ fn readJsonStringArray(allocator: std.mem.Allocator, json: string, start: usize)
             let str_res = readJsonStringRaw(json, pos);
             if (!str_res.valid) break;
             let unesc = try unescapeJsonStringAlloc(allocator, json[str_res.start..str_res.end]);
-            try list.append(allocator, unesc);
+            errdefer { if (unesc.len > 0) unsafe { allocator.free(unesc); } }
+            list.push(unesc) catch return error.OutOfMemory;
             pos = str_res.next_pos;
         } else if (pos + 4 <= json.len && std.mem.eql(u8, json[pos .. pos + 4], "null")) {
-            try list.append(allocator, "");
+            list.push("") catch return error.OutOfMemory;
             pos += 4;
         } else {
             pos = skipJsonValue(json, pos);
         }
     }
 
+    const out = unsafe { allocator.alloc(string, list.length()) } catch return error.OutOfMemory;
+    if (list.length() > 0) @memcpy(out, list.asSlice());
     return JsonArrayResult{
-        items: try list.toOwnedSlice(allocator),
+        items: out,
         next_pos: pos,
     };
 }
 
-pub fn appendBytes(list: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): !void {
-    for (b in s) {
-        try list.append(allocator, b);
-    }
+pub fn appendBytes(list: *OwnedBytes, allocator: std.mem.Allocator, s: []const u8): !void {
+    * = allocator;
+    list.appendSlice(s) catch return error.OutOfMemory;
 }
 
-pub fn appendJsonQuoted(list: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): !void {
-    try list.append(allocator, '"');
+pub fn appendJsonQuoted(list: *OwnedBytes, allocator: std.mem.Allocator, s: []const u8): !void {
+    * = allocator;
+    list.appendByte('"') catch return error.OutOfMemory;
     for (c in s) {
         if (c == '"') {
-            try appendBytes(list, allocator, "\\\"");
+            list.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (c == '\\') {
-            try appendBytes(list, allocator, "\\\\");
+            list.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (c == '\n') {
-            try appendBytes(list, allocator, "\\n");
+            list.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (c == '\r') {
-            try appendBytes(list, allocator, "\\r");
+            list.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (c == '\t') {
-            try appendBytes(list, allocator, "\\t");
+            list.appendSlice("\\t") catch return error.OutOfMemory;
         } else if (c == 8) {
-            try appendBytes(list, allocator, "\\b");
+            list.appendSlice("\\b") catch return error.OutOfMemory;
         } else if (c == 12) {
-            try appendBytes(list, allocator, "\\f");
+            list.appendSlice("\\f") catch return error.OutOfMemory;
         } else {
-            try list.append(allocator, c);
+            list.appendByte(c) catch return error.OutOfMemory;
         }
     }
-    try list.append(allocator, '"');
+    list.appendByte('"') catch return error.OutOfMemory;
 }

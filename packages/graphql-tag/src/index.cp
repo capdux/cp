@@ -1,6 +1,6 @@
 // Source: npm/graphql-tag@2.12.7 (https://github.com/apollographql/graphql-tag, MIT) | Upstream LOC: 372 -> CP LOC: 420 (112.9%)
 const std = @import("std");
-import { OwnedBytes, ManagedVec } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 import {
     GqlLexer, parseGraphql, GQL_TOK_EOF, GQL_TOK_ERROR, GQL_TOK_NAME,
@@ -370,8 +370,7 @@ pub struct GqlTagContext {
         }
         if (root_idx == null) return GqlTagError.OperationNotFound;
 
-        let all_refs: std.StringHashMapUnmanaged(u8) = .empty;
-        defer all_refs.deinit(_.allocator);
+        let all_refs = ManagedStringMap<u8>.init(_.allocator);
         let queue = ManagedVec<[]const u8>.init(_.allocator);
 
         const root_def = doc.definitions[root_idx.?];
@@ -380,7 +379,7 @@ pub struct GqlTagContext {
         while (queue.items.len > 0) {
             const ref_name = queue.orderedRemove(0);
             if (all_refs.contains(ref_name)) continue;
-            try all_refs.put(_.allocator, ref_name, 0);
+            try all_refs.put(ref_name, 0);
             for (j of 0..doc.definitions.len) {
                 const d = doc.definitions[j];
                 if (d.name != null && std.mem.eql(u8, d.name.?, ref_name)) {

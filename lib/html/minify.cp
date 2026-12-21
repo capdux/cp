@@ -4,6 +4,7 @@
 // boolean attribute normalization, and empty `href=""` -> `href="javascript:;"` rewriting.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub struct HtmlMinifyOptions {
     pub collapse_whitespace: bool = true,
@@ -43,7 +44,9 @@ pub struct HtmlMinifyResult {
     pub stats: HtmlMinifyStats,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.html);
+        unsafe {
+            allocator.free(_.html);
+        }
         _.html = "";
     }
 }
@@ -56,8 +59,8 @@ pub fn minifyHtml(allocator: std.mem.Allocator, html_src: []const u8, opts: Html
 
 /// Minify an HTML document string and return both the minified output and compression statistics.
 pub fn minifyHtmlWithStats(allocator: std.mem.Allocator, html_src: []const u8, opts: HtmlMinifyOptions): !HtmlMinifyResult {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let comments_removed: usize = 0;
     let i: usize = 0;
@@ -67,12 +70,12 @@ pub fn minifyHtmlWithStats(allocator: std.mem.Allocator, html_src: []const u8, o
         // Inside raw-text / whitespace-sensitive tags (`<pre>`, `<code>`, `<textarea>`, `<script>`, `<style>`)
         if (raw_tag.len > 0) {
             if (end_idx := findClosingTag(html_src, i, raw_tag)) {
-                try out.appendSlice(allocator, html_src[i..end_idx]);
+                try out.appendSlice(html_src[i..end_idx]);
                 i = end_idx;
                 raw_tag = "";
                 continue;
             }
-            try out.appendSlice(allocator, html_src[i..]);
+            try out.appendSlice(html_src[i..]);
             break;
         }
 
@@ -82,7 +85,7 @@ pub fn minifyHtmlWithStats(allocator: std.mem.Allocator, html_src: []const u8, o
             const end_pos = if (close_c + 3 <= html_src.len) close_c + 3 else html_src.len;
             const is_cond = std.mem.startsWith(u8, html_src[i..], "<!--[if");
             if (!opts.remove_comments or (opts.keep_conditional_comments and is_cond)) {
-                try out.appendSlice(allocator, html_src[i..end_pos]);
+                try out.appendSlice(html_src[i..end_pos]);
             } else {
                 comments_removed += 1;
             }
@@ -106,7 +109,7 @@ pub fn minifyHtmlWithStats(allocator: std.mem.Allocator, html_src: []const u8, o
                 }
             }
 
-            try emitMinifiedTag(allocator, raw_slice, opts, &out);
+            try emitMinifiedTag(raw_slice, opts, &out);
             i = tag_end;
             continue;
         }
@@ -115,14 +118,14 @@ pub fn minifyHtmlWithStats(allocator: std.mem.Allocator, html_src: []const u8, o
         const next_lt = std.mem.indexOfScalarPos(u8, html_src, i, '<') orelse html_src.len;
         const text = html_src[i..next_lt];
         if (opts.collapse_whitespace) {
-            try appendCollapsedText(allocator, text, &out);
+            try appendCollapsedText(text, &out);
         } else {
-            try out.appendSlice(allocator, text);
+            try out.appendSlice(text);
         }
         i = next_lt;
     }
 
-    const final_html = try out.toOwnedSlice(allocator);
+    const final_html = try out.toOwnedSlice();
     return HtmlMinifyResult{
         .html = final_html,
         .stats = HtmlMinifyStats{
@@ -134,13 +137,12 @@ pub fn minifyHtmlWithStats(allocator: std.mem.Allocator, html_src: []const u8, o
 }
 
 fn emitMinifiedTag(
-    allocator: std.mem.Allocator,
     tag: []const u8,
     opts: HtmlMinifyOptions,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
     if (!opts.remove_attribute_whitespace and !opts.fix_empty_href) {
-        try out.appendSlice(allocator, tag);
+        try out.appendSlice(tag);
         return;
     }
 
@@ -149,7 +151,7 @@ fn emitMinifiedTag(
     while (i < tag.len) {
         const ch = tag[i];
         if (in_q != 0) {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
             if (ch == in_q) in_q = 0;
             i += 1;
             continue;
@@ -165,7 +167,7 @@ fn emitMinifiedTag(
                     let q2 = p + 1;
                     while (q2 < tag.len and isWs(tag[q2])) q2 += 1;
                     if (q2 < tag.len and tag[q2] == q) {
-                        try out.appendSlice(allocator, "href=\"javascript:;\"");
+                        try out.appendSlice("href=\"javascript:;\"");
                         i = q2 + 1;
                         continue;
                     }
@@ -174,7 +176,7 @@ fn emitMinifiedTag(
         }
         if (ch == '"' or ch == '\'') {
             in_q = ch;
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
             i += 1;
             continue;
         }
@@ -183,16 +185,16 @@ fn emitMinifiedTag(
             const prev = if (out.items.len > 0) out.items[out.items.len - 1] else 0;
             const next = if (i < tag.len) tag[i] else 0;
             if (prev != '<' and prev != '=' and next != '>' and next != '=' and next != '/') {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
             }
             continue;
         }
-        try out.append(allocator, ch);
+        try out.appendByte(ch);
         i += 1;
     }
 }
 
-fn appendCollapsedText(allocator: std.mem.Allocator, text: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
+fn appendCollapsedText(text: []const u8, out: *OwnedBytes): !void {
     // Check if text is pure whitespace between tags
     let all_ws = true;
     let k: usize = 0;
@@ -207,7 +209,7 @@ fn appendCollapsedText(allocator: std.mem.Allocator, text: []const u8, out: *std
         // Drop pure inter-tag indentation/newlines; keep a single space only if no newline was present.
         const has_nl = std.mem.indexOfScalar(u8, text, '\n') != null or std.mem.indexOfScalar(u8, text, '\r') != null;
         if (!has_nl and text.len > 0 and out.items.len > 0 and out.items[out.items.len - 1] != ' ') {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
         }
         return;
     }
@@ -217,11 +219,11 @@ fn appendCollapsedText(allocator: std.mem.Allocator, text: []const u8, out: *std
     while (i < text.len) {
         if (isWs(text[i])) {
             if (!in_ws) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 in_ws = true;
             }
         } else {
-            try out.append(allocator, text[i]);
+            try out.appendByte(text[i]);
             in_ws = false;
         }
         i += 1;

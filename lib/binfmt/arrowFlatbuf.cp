@@ -2,6 +2,7 @@
 // Reference-hardened against apache/arrow-rs (Apache-2.0)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ARROW_MAX_ROWS,
     ARROW_MAX_FIELDS,
@@ -46,10 +47,10 @@ pub struct FbDecodedMessage {
             s.deinit(alloc);
         }
         if (_.nodes.len > 0) {
-            alloc.free(_.nodes);
+            unsafe { alloc.free(_.nodes); }
         }
         if (_.buffers.len > 0) {
-            alloc.free(_.buffers);
+            unsafe { alloc.free(_.buffers); }
         }
         _.nodes = &.{};
         _.buffers = &.{};
@@ -62,7 +63,7 @@ pub struct FbDecodedFooter {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.schema.deinit(alloc);
-        alloc.free(_.record_batches);
+        unsafe { alloc.free(_.record_batches); }
         _.record_batches = &.{};
     }
 }
@@ -73,14 +74,15 @@ struct EncodedType {
 }
 
 struct FbBuilder {
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
-    static fn init(): FbBuilder {
-        return FbBuilder{ .buf = std.ArrayList(u8).empty };
+    static fn init(alloc: std.mem.Allocator): FbBuilder {
+        return FbBuilder{ .buf = OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     fn offset(): u32 {
@@ -88,16 +90,18 @@ struct FbBuilder {
     }
 
     fn pushBytesRev(*_, alloc: std.mem.Allocator, data: []const u8): bool ! ArrowError {
+        * = alloc;
         let i: usize = data.len;
         while (i > 0) {
             i -= 1;
-            _.buf.append(alloc, data[i]) catch return ArrowError.OutOfMemory;
+            _.buf.appendByte(data[i]) catch return ArrowError.OutOfMemory;
         }
         return true;
     }
 
     fn pushU8(*_, alloc: std.mem.Allocator, v: u8): bool ! ArrowError {
-        _.buf.append(alloc, v) catch return ArrowError.OutOfMemory;
+        * = alloc;
+        _.buf.appendByte(v) catch return ArrowError.OutOfMemory;
         return true;
     }
 
@@ -155,7 +159,7 @@ struct FbBuilder {
 
     fn finish(*_, alloc: std.mem.Allocator, root_table: u32): ([]u8) ! ArrowError {
         * = try _.pushOffset(alloc, root_table);
-        const out = _.buf.toOwnedSlice(alloc) catch return ArrowError.OutOfMemory;
+        const out = _.buf.toOwnedSlice() catch return ArrowError.OutOfMemory;
         std.mem.reverse(u8, out);
         return out;
     }
@@ -227,8 +231,8 @@ fn encodeTypeTable(b: *FbBuilder, alloc: std.mem.Allocator, t: ArrowType): Encod
 }
 
 fn encodeSchemaTable(b: *FbBuilder, alloc: std.mem.Allocator, schema: *const ArrowSchema): u32 ! ArrowError {
-    let field_offs = alloc.alloc(u32, schema.fields.len) catch return ArrowError.OutOfMemory;
-    defer alloc.free(field_offs);
+    let field_offs = unsafe { alloc.alloc(u32, schema.fields.len) } catch return ArrowError.OutOfMemory;
+    defer { unsafe { alloc.free(field_offs); } }
 
     let i: usize = 0;
     while (i < schema.fields.len) {
@@ -274,7 +278,7 @@ fn encodeSchemaTable(b: *FbBuilder, alloc: std.mem.Allocator, schema: *const Arr
 }
 
 pub fn encodeSchemaMessage(alloc: std.mem.Allocator, schema: *const ArrowSchema): ([]u8) ! ArrowError {
-    let b = FbBuilder.init();
+    let b = FbBuilder.init(alloc);
     defer b.deinit(alloc);
 
     const schema_off = try encodeSchemaTable(&b, alloc, schema);
@@ -308,7 +312,7 @@ pub fn encodeRecordBatchMessage(
     nodes: []const FbNode,
     buffers: []const FbBuffer,
 ): ([]u8) ! ArrowError {
-    let b = FbBuilder.init();
+    let b = FbBuilder.init(alloc);
     defer b.deinit(alloc);
 
     let i: usize = buffers.len;
@@ -368,7 +372,7 @@ pub fn encodeRecordBatchMessage(
 }
 
 pub fn encodeFooter(alloc: std.mem.Allocator, schema: *const ArrowSchema, blocks: []const FbBlock): ([]u8) ! ArrowError {
-    let b = FbBuilder.init();
+    let b = FbBuilder.init(alloc);
     defer b.deinit(alloc);
 
     const schema_off = try encodeSchemaTable(&b, alloc, schema);
@@ -504,15 +508,15 @@ fn decodeSchemaTable(r: *const FbReader, alloc: std.mem.Allocator, schema_pos: u
         return ArrowError.InvalidFlatbuffer;
     }
 
-    let fields = alloc.alloc(ArrowField, vec_len) catch return ArrowError.OutOfMemory;
+    let fields = unsafe { alloc.alloc(ArrowField, vec_len) } catch return ArrowError.OutOfMemory;
     let initialized: usize = 0;
     errdefer {
         let k: usize = 0;
         while (k < initialized) {
-            alloc.free(fields[k].name);
+            unsafe { alloc.free(fields[k].name); }
             k += 1;
         }
-        alloc.free(fields);
+        unsafe { alloc.free(fields); }
     }
 
     let i: usize = 0;
@@ -560,7 +564,7 @@ fn decodeSchemaTable(r: *const FbReader, alloc: std.mem.Allocator, schema_pos: u
             return ArrowError.TypeMismatch;
         }
 
-        const name_copy = alloc.dupe(u8, name_slice) catch return ArrowError.OutOfMemory;
+        const name_copy = unsafe { alloc.dupe(u8, name_slice) } catch return ArrowError.OutOfMemory;
         fields[i] = ArrowField{
             .name = name_copy,
             .arrow_type = arrow_type,
@@ -628,8 +632,8 @@ pub fn decodeMessage(alloc: std.mem.Allocator, bytes: []const u8): FbDecodedMess
             return ArrowError.InvalidFlatbuffer;
         }
 
-        let nodes = alloc.alloc(FbNode, nodes_len) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(nodes);
+        let nodes = unsafe { alloc.alloc(FbNode, nodes_len) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(nodes); } }
         let i: usize = 0;
         while (i < nodes_len) {
             const p = nodes_vec + 4 + i * 16;
@@ -648,7 +652,7 @@ pub fn decodeMessage(alloc: std.mem.Allocator, bytes: []const u8): FbDecodedMess
             return ArrowError.InvalidFlatbuffer;
         }
 
-        let buffers = alloc.alloc(FbBuffer, bufs_len) catch return ArrowError.OutOfMemory;
+        let buffers = unsafe { alloc.alloc(FbBuffer, bufs_len) } catch return ArrowError.OutOfMemory;
         i = 0;
         while (i < bufs_len) {
             const p = bufs_vec + 4 + i * 16;
@@ -692,7 +696,7 @@ pub fn decodeFooter(alloc: std.mem.Allocator, bytes: []const u8): FbDecodedFoote
         if (@as(usize, vec_len) > (bytes.len - (vec_pos + 4)) / 24) {
             return ArrowError.InvalidFooter;
         }
-        blocks = alloc.alloc(FbBlock, vec_len) catch return ArrowError.OutOfMemory;
+        blocks = unsafe { alloc.alloc(FbBlock, vec_len) } catch return ArrowError.OutOfMemory;
         let i: usize = 0;
         while (i < vec_len) {
             const p = vec_pos + 4 + i * 24;
@@ -704,7 +708,7 @@ pub fn decodeFooter(alloc: std.mem.Allocator, bytes: []const u8): FbDecodedFoote
             i += 1;
         }
     } else {
-        blocks = alloc.alloc(FbBlock, 0) catch return ArrowError.OutOfMemory;
+        blocks = unsafe { alloc.alloc(FbBlock, 0) } catch return ArrowError.OutOfMemory;
     }
     return FbDecodedFooter{
         .schema = schema,

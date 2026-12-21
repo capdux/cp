@@ -4,6 +4,10 @@
 // Absorbed from Bun: src/bundler/linker_context/findImportedCSSFilesInJSOrder.cp
 // ============================================================================
 
+import { ManagedVec } from "cap:col";
+
+type U32Vec = ManagedVec<u32>;
+
 /// CSS 导入顺序图构建与遍历错误集
 pub err CssOrderError {
     OutOfMemory,
@@ -35,12 +39,14 @@ struct PostorderFrame {
 /// 内部使用显式迭代栈 + `visited` 表，完全环路安全且无深层递归栈溢出风险。
 pub struct CssOrderGraph {
     allocator: std.mem.Allocator,
-    loaders: std.ArrayListUnmanaged(CssOrderLoaderKind) = .empty,
-    imports: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
+    loaders: ManagedVec<CssOrderLoaderKind>,
+    imports: ManagedVec<U32Vec>,
 
     static fn init(allocator: std.mem.Allocator): CssOrderGraph {
         return CssOrderGraph{
             allocator: allocator,
+            loaders: ManagedVec<CssOrderLoaderKind>.init(allocator),
+            imports: ManagedVec<U32Vec>.init(allocator),
         };
     }
 
@@ -55,23 +61,21 @@ pub struct CssOrderGraph {
     fn freeAll(*_) {
         let i: usize = 0;
         while (i < _.imports.items.len) {
-            _.imports.items[i].deinit(_.allocator);
+            _.imports.items[i].deinit();
             i += 1;
         }
-        _.imports.deinit(_.allocator);
-        _.imports = .empty;
+        _.imports.deinit();
 
-        _.loaders.deinit(_.allocator);
-        _.loaders = .empty;
+        _.loaders.deinit();
     }
 
     /// 注册一个文件节点并返回其 `source_index`
     fn addFile(*_, loader: CssOrderLoaderKind): u32! {
         const idx: u32 = @intCast(_.loaders.items.len);
-        _.loaders.append(_.allocator, loader) catch {
+        _.loaders.push(loader) catch {
             return err.OutOfMemory;
         };
-        _.imports.append(_.allocator, .empty) catch {
+        _.imports.push(ManagedVec<u32>.init(_.allocator)) catch {
             * = _.loaders.pop();
             return err.OutOfMemory;
         };
@@ -83,7 +87,7 @@ pub struct CssOrderGraph {
         if (from_idx >= _.loaders.items.len || to_idx >= _.loaders.items.len) {
             return err.SourceIndexOutOfRange;
         }
-        _.imports.items[from_idx].append(_.allocator, to_idx) catch {
+        _.imports.items[from_idx].push(to_idx) catch {
             return err.OutOfMemory;
         };
     }
@@ -138,38 +142,40 @@ pub struct CssOrderGraph {
         css_only: bool,
     ): []u32! {
         const n = _.loaders.items.len;
-        let order: std.ArrayListUnmanaged(u32) = .empty;
-        errdefer order.deinit(out_alloc);
-
         if (n == 0 || entries.len == 0) {
-            return order.toOwnedSlice(out_alloc) catch {
+            return unsafe { out_alloc.alloc(u32, 0) } catch {
                 return err.OutOfMemory;
             };
         }
 
-        let visited = out_alloc.alloc(bool, n) catch {
+        let order = ManagedVec<u32>.init(out_alloc);
+        defer order.deinit();
+
+        let visited = ManagedVec<bool>.init(out_alloc);
+        defer visited.deinit();
+        visited.ensureUnusedCapacity(n) catch {
             return err.OutOfMemory;
         };
-        defer out_alloc.free(visited);
         let z: usize = 0;
         while (z < n) {
-            visited[z] = false;
+            visited.appendAssumeCapacity(false);
             z += 1;
         }
+        let vis_slice = visited.asMutSlice();
 
-        let stack: std.ArrayListUnmanaged(PostorderFrame) = .empty;
-        defer stack.deinit(out_alloc);
+        let stack = ManagedVec<PostorderFrame>.init(out_alloc);
+        defer stack.deinit();
 
         let ei: usize = 0;
         while (ei < entries.len) {
             const root = entries[ei];
             ei += 1;
-            if (visited[root]) {
+            if (vis_slice[root]) {
                 continue;
             }
-            visited[root] = true;
+            vis_slice[root] = true;
             // 对齐 Bun 原版：入口节点本身传 is_css = false（仅收集被导入的 CSS）
-            stack.append(out_alloc, PostorderFrame{
+            stack.push(PostorderFrame{
                 node: root,
                 next_edge: 0,
                 is_css: false,
@@ -186,9 +192,9 @@ pub struct CssOrderGraph {
                 if (edge_idx < edges.len) {
                     stack.items[top_idx].next_edge = edge_idx + 1;
                     const dep = edges[edge_idx];
-                    if (!visited[dep]) {
-                        visited[dep] = true;
-                        stack.append(out_alloc, PostorderFrame{
+                    if (!vis_slice[dep]) {
+                        vis_slice[dep] = true;
+                        stack.push(PostorderFrame{
                             node: dep,
                             next_edge: 0,
                             is_css: _.loaders.items[dep].isCss(),
@@ -199,7 +205,7 @@ pub struct CssOrderGraph {
                 } else {
                     const done = stack.pop() ?? break;
                     if (!css_only || done.is_css) {
-                        order.append(out_alloc, done.node) catch {
+                        order.push(done.node) catch {
                             return err.OutOfMemory;
                         };
                     }
@@ -207,7 +213,7 @@ pub struct CssOrderGraph {
             }
         }
 
-        return order.toOwnedSlice(out_alloc) catch {
+        return unsafe { out_alloc.dupe(u32, order.asSlice()) } catch {
             return err.OutOfMemory;
         };
     }

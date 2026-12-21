@@ -2,6 +2,7 @@
 // Single-Pass Streaming HTML5 Metadata, Link, Heading & Clean Text Extractor for RAG / AI Agents
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { HtmlEntities } from "./entities";
 import { HtmlToken, HtmlTokenKind, HtmlAttribute, HtmlTokenizer } from "./tokenizer";
 
@@ -33,29 +34,31 @@ pub struct HtmlDocumentSummary {
     plain_text: []const u8 = "",
 
     pub fn deinit(*_) {
-        if (_.title.len > 0) _.allocator.free(_.title);
-        if (_.description.len > 0) _.allocator.free(_.description);
-        if (_.canonical_url.len > 0) _.allocator.free(_.canonical_url);
-        if (_.og_title.len > 0) _.allocator.free(_.og_title);
-        if (_.og_image.len > 0) _.allocator.free(_.og_image);
-        if (_.plain_text.len > 0) _.allocator.free(_.plain_text);
+        unsafe {
+            if (_.title.len > 0) _.allocator.free(_.title);
+            if (_.description.len > 0) _.allocator.free(_.description);
+            if (_.canonical_url.len > 0) _.allocator.free(_.canonical_url);
+            if (_.og_title.len > 0) _.allocator.free(_.og_title);
+            if (_.og_image.len > 0) _.allocator.free(_.og_image);
+            if (_.plain_text.len > 0) _.allocator.free(_.plain_text);
 
-        for (lnk of _.links) {
-            if (lnk.href.len > 0) _.allocator.free(lnk.href);
-            if (lnk.text.len > 0) _.allocator.free(lnk.text);
-        }
-        if (_.links.len > 0) _.allocator.free(_.links);
+            for (lnk of _.links) {
+                if (lnk.href.len > 0) _.allocator.free(lnk.href);
+                if (lnk.text.len > 0) _.allocator.free(lnk.text);
+            }
+            if (_.links.len > 0) _.allocator.free(_.links);
 
-        for (h of _.headings) {
-            if (h.text.len > 0) _.allocator.free(h.text);
-        }
-        if (_.headings.len > 0) _.allocator.free(_.headings);
+            for (h of _.headings) {
+                if (h.text.len > 0) _.allocator.free(h.text);
+            }
+            if (_.headings.len > 0) _.allocator.free(_.headings);
 
-        for (m of _.metas) {
-            if (m.name.len > 0) _.allocator.free(m.name);
-            if (m.content.len > 0) _.allocator.free(m.content);
+            for (m of _.metas) {
+                if (m.name.len > 0) _.allocator.free(m.name);
+                if (m.content.len > 0) _.allocator.free(m.content);
+            }
+            if (_.metas.len > 0) _.allocator.free(_.metas);
         }
-        if (_.metas.len > 0) _.allocator.free(_.metas);
     }
 }
 
@@ -64,13 +67,19 @@ struct SkipTagFrame {
 }
 
 struct ExtractorTextNorm {
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
     pending_space: bool = false,
     pending_newline: bool = false,
     has_emitted: bool = false,
 
-    pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+    pub static fn init(alloc: std.mem.Allocator): ExtractorTextNorm {
+        return ExtractorTextNorm{
+            buf: OwnedBytes.init(alloc),
+        };
+    }
+
+    pub fn deinit(*_) {
+        _.buf.deinit();
     }
 
     pub fn clear(*_) {
@@ -95,7 +104,9 @@ struct ExtractorTextNorm {
 
     pub fn appendText(*_, alloc: std.mem.Allocator, raw_text: []const u8): ! {
         const decoded = HtmlEntities.decode(alloc, raw_text)?;
-        defer alloc.free(decoded);
+        defer unsafe {
+            alloc.free(decoded);
+        }
 
         for (c of decoded) {
             if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0C) {
@@ -105,14 +116,14 @@ struct ExtractorTextNorm {
             } else {
                 if (_.has_emitted) {
                     if (_.pending_newline) {
-                        _.buf.append(alloc, '\n')?;
+                        _.buf.appendByte('\n')?;
                     } else if (_.pending_space) {
-                        _.buf.append(alloc, ' ')?;
+                        _.buf.appendByte(' ')?;
                     }
                 }
                 _.pending_newline = false;
                 _.pending_space = false;
-                _.buf.append(alloc, c)?;
+                _.buf.appendByte(c)?;
                 _.has_emitted = true;
             }
         }
@@ -190,52 +201,60 @@ pub struct HtmlExtractor {
         };
         errdefer summary.deinit();
 
-        let plain_norm = ExtractorTextNorm{};
-        defer plain_norm.deinit(alloc);
+        let plain_norm = ExtractorTextNorm.init(alloc);
+        defer plain_norm.deinit();
 
-        let title_norm = ExtractorTextNorm{};
-        defer title_norm.deinit(alloc);
+        let title_norm = ExtractorTextNorm.init(alloc);
+        defer title_norm.deinit();
 
-        let link_norm = ExtractorTextNorm{};
-        defer link_norm.deinit(alloc);
+        let link_norm = ExtractorTextNorm.init(alloc);
+        defer link_norm.deinit();
 
-        let heading_norm = ExtractorTextNorm{};
-        defer heading_norm.deinit(alloc);
+        let heading_norm = ExtractorTextNorm.init(alloc);
+        defer heading_norm.deinit();
 
-        let links_list: std.ArrayList(HtmlLink) = .empty;
+        let links_list = ManagedVec<HtmlLink>.init(alloc);
         errdefer {
-            for (l of links_list.items) {
-                if (l.href.len > 0) alloc.free(l.href);
-                if (l.text.len > 0) alloc.free(l.text);
+            unsafe {
+                for (l of links_list.items) {
+                    if (l.href.len > 0) alloc.free(l.href);
+                    if (l.text.len > 0) alloc.free(l.text);
+                }
             }
-            links_list.deinit(alloc);
+            links_list.deinit();
         }
 
-        let headings_list: std.ArrayList(HtmlHeading) = .empty;
+        let headings_list = ManagedVec<HtmlHeading>.init(alloc);
         errdefer {
-            for (h of headings_list.items) {
-                if (h.text.len > 0) alloc.free(h.text);
+            unsafe {
+                for (h of headings_list.items) {
+                    if (h.text.len > 0) alloc.free(h.text);
+                }
             }
-            headings_list.deinit(alloc);
+            headings_list.deinit();
         }
 
-        let metas_list: std.ArrayList(HtmlMeta) = .empty;
+        let metas_list = ManagedVec<HtmlMeta>.init(alloc);
         errdefer {
-            for (m of metas_list.items) {
-                if (m.name.len > 0) alloc.free(m.name);
-                if (m.content.len > 0) alloc.free(m.content);
+            unsafe {
+                for (m of metas_list.items) {
+                    if (m.name.len > 0) alloc.free(m.name);
+                    if (m.content.len > 0) alloc.free(m.content);
+                }
             }
-            metas_list.deinit(alloc);
+            metas_list.deinit();
         }
 
-        let skip_stack: std.ArrayList(SkipTagFrame) = .empty;
-        defer skip_stack.deinit(alloc);
+        let skip_stack = ManagedVec<SkipTagFrame>.init(alloc);
+        defer skip_stack.deinit();
 
         let in_title = false;
         let active_link_href: ([]u8)? = null;
         defer {
             if (href_buf := active_link_href) {
-                alloc.free(href_buf);
+                unsafe {
+                    alloc.free(href_buf);
+                }
             }
         }
         let active_heading_level: u8 = 0;
@@ -248,17 +267,25 @@ pub struct HtmlExtractor {
 
                 if (skip_stack.items.len > 0) {
                     if (!is_self && skip_stack.items.len < 256) {
-                        skip_stack.append(alloc, SkipTagFrame{ name: t.tag_name })?;
+                        skip_stack.push(SkipTagFrame{ name: t.tag_name })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 if (HtmlExtractor.isIgnoredContainerTag(t.tag_name)) {
                     if (!is_self) {
-                        skip_stack.append(alloc, SkipTagFrame{ name: t.tag_name })?;
+                        skip_stack.push(SkipTagFrame{ name: t.tag_name })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
@@ -267,7 +294,11 @@ pub struct HtmlExtractor {
                         in_title = true;
                         title_norm.clear();
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
@@ -276,24 +307,32 @@ pub struct HtmlExtractor {
                     const content_raw = t.getAttribute("content") ?? "";
                     if (name_raw.len > 0 && content_raw.len > 0) {
                         const dec_name = HtmlEntities.decode(alloc, name_raw)?;
-                        errdefer alloc.free(dec_name);
+                        errdefer unsafe {
+                            alloc.free(dec_name);
+                        }
                         const dec_content = HtmlEntities.decode(alloc, content_raw)?;
-                        errdefer alloc.free(dec_content);
-
-                        if (summary.description.len == 0 && std.ascii.eqlIgnoreCase(dec_name, "description")) {
-                            summary.description = alloc.dupe(u8, dec_content)?;
-                        } else if (summary.og_title.len == 0 && std.ascii.eqlIgnoreCase(dec_name, "og:title")) {
-                            summary.og_title = alloc.dupe(u8, dec_content)?;
-                        } else if (summary.og_image.len == 0 && std.ascii.eqlIgnoreCase(dec_name, "og:image")) {
-                            summary.og_image = alloc.dupe(u8, dec_content)?;
+                        errdefer unsafe {
+                            alloc.free(dec_content);
                         }
 
-                        metas_list.append(alloc, HtmlMeta{
+                        if (summary.description.len == 0 && std.ascii.eqlIgnoreCase(dec_name, "description")) {
+                            summary.description = try unsafe { alloc.dupe(u8, dec_content) };
+                        } else if (summary.og_title.len == 0 && std.ascii.eqlIgnoreCase(dec_name, "og:title")) {
+                            summary.og_title = try unsafe { alloc.dupe(u8, dec_content) };
+                        } else if (summary.og_image.len == 0 && std.ascii.eqlIgnoreCase(dec_name, "og:image")) {
+                            summary.og_image = try unsafe { alloc.dupe(u8, dec_content) };
+                        }
+
+                        metas_list.push(HtmlMeta{
                             name: dec_name,
                             content: dec_content,
                         })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
@@ -307,15 +346,19 @@ pub struct HtmlExtractor {
                             }
                         }
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 if (std.ascii.eqlIgnoreCase(t.tag_name, "a")) {
                     // Flush any previous unclosed <a>
                     if (prev_href := active_link_href) {
-                        const link_text = link_norm.buf.toOwnedSlice(alloc)?;
-                        links_list.append(alloc, HtmlLink{
+                        const link_text = link_norm.buf.toOwnedSlice()?;
+                        links_list.push(HtmlLink{
                             href: prev_href,
                             text: link_text,
                         })?;
@@ -329,19 +372,23 @@ pub struct HtmlExtractor {
                         }
                     } else if (href_attr := t.getAttribute("href")) {
                         const dec_href = HtmlEntities.decode(alloc, href_attr)?;
-                        links_list.append(alloc, HtmlLink{
+                        links_list.push(HtmlLink{
                             href: dec_href,
                             text: "",
                         })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 if (h_lvl := HtmlExtractor.parseHeadingLevel(t.tag_name)) {
                     if (active_heading_level > 0) {
-                        const h_text = heading_norm.buf.toOwnedSlice(alloc)?;
-                        headings_list.append(alloc, HtmlHeading{
+                        const h_text = heading_norm.buf.toOwnedSlice()?;
+                        headings_list.push(HtmlHeading{
                             level: active_heading_level,
                             text: h_text,
                         })?;
@@ -352,7 +399,11 @@ pub struct HtmlExtractor {
                         heading_norm.clear();
                     }
                     plain_norm.markBlockBreak();
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
@@ -363,7 +414,11 @@ pub struct HtmlExtractor {
                     if (active_link_href != null) link_norm.markSpace();
                 }
 
-                if (t.attrs.len > 0) alloc.free(t.attrs);
+                if (t.attrs.len > 0) {
+                    unsafe {
+                        alloc.free(t.attrs);
+                    }
+                }
             } else if (t.kind == .EndTag) {
                 if (skip_stack.items.len > 0) {
                     let match_skip: usize? = null;
@@ -387,7 +442,7 @@ pub struct HtmlExtractor {
                     if (in_title) {
                         in_title = false;
                         if (summary.title.len == 0 && title_norm.buf.items.len > 0) {
-                            summary.title = title_norm.buf.toOwnedSlice(alloc)?;
+                            summary.title = title_norm.buf.toOwnedSlice()?;
                         }
                         title_norm.clear();
                     }
@@ -396,8 +451,8 @@ pub struct HtmlExtractor {
 
                 if (std.ascii.eqlIgnoreCase(t.tag_name, "a")) {
                     if (cur_href := active_link_href) {
-                        const link_text = link_norm.buf.toOwnedSlice(alloc)?;
-                        links_list.append(alloc, HtmlLink{
+                        const link_text = link_norm.buf.toOwnedSlice()?;
+                        links_list.push(HtmlLink{
                             href: cur_href,
                             text: link_text,
                         })?;
@@ -409,8 +464,8 @@ pub struct HtmlExtractor {
 
                 if (h_lvl := HtmlExtractor.parseHeadingLevel(t.tag_name)) {
                     if (active_heading_level > 0 && active_heading_level == h_lvl) {
-                        const h_text = heading_norm.buf.toOwnedSlice(alloc)?;
-                        headings_list.append(alloc, HtmlHeading{
+                        const h_text = heading_norm.buf.toOwnedSlice()?;
+                        headings_list.push(HtmlHeading{
                             level: active_heading_level,
                             text: h_text,
                         })?;
@@ -446,29 +501,38 @@ pub struct HtmlExtractor {
 
         // Flush any unclosed title, link, or heading at EOF
         if (in_title && summary.title.len == 0 && title_norm.buf.items.len > 0) {
-            summary.title = title_norm.buf.toOwnedSlice(alloc)?;
+            summary.title = title_norm.buf.toOwnedSlice()?;
         }
         if (cur_href := active_link_href) {
-            const link_text = link_norm.buf.toOwnedSlice(alloc)?;
-            links_list.append(alloc, HtmlLink{
+            const link_text = link_norm.buf.toOwnedSlice()?;
+            links_list.push(HtmlLink{
                 href: cur_href,
                 text: link_text,
             })?;
             active_link_href = null;
         }
         if (active_heading_level > 0) {
-            const h_text = heading_norm.buf.toOwnedSlice(alloc)?;
-            headings_list.append(alloc, HtmlHeading{
+            const h_text = heading_norm.buf.toOwnedSlice()?;
+            headings_list.push(HtmlHeading{
                 level: active_heading_level,
                 text: h_text,
             })?;
             active_heading_level = 0;
         }
 
-        summary.links = links_list.toOwnedSlice(alloc)?;
-        summary.headings = headings_list.toOwnedSlice(alloc)?;
-        summary.metas = metas_list.toOwnedSlice(alloc)?;
-        summary.plain_text = plain_norm.buf.toOwnedSlice(alloc)?;
+        summary.links = try unsafe { alloc.dupe(HtmlLink, links_list.asSlice()) };
+        links_list.clear();
+        links_list.deinit();
+
+        summary.headings = try unsafe { alloc.dupe(HtmlHeading, headings_list.asSlice()) };
+        headings_list.clear();
+        headings_list.deinit();
+
+        summary.metas = try unsafe { alloc.dupe(HtmlMeta, metas_list.asSlice()) };
+        metas_list.clear();
+        metas_list.deinit();
+
+        summary.plain_text = plain_norm.buf.toOwnedSlice()?;
         return summary;
     }
 }

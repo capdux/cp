@@ -1,5 +1,6 @@
 // Source: cp/lib/parquet/thrift.cp (Thrift TCompactProtocol encoder and decoder)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ParquetError } from "./types.cp";
 
 pub const MAX_THRIFT_DEPTH: usize = 32;
@@ -51,21 +52,21 @@ pub struct ThriftListHeader {
 
 pub struct ThriftWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     last_field_stack: [32]i16,
     depth: usize,
 
     pub static fn init(alloc: std.mem.Allocator): ThriftWriter {
         return ThriftWriter{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
             .last_field_stack = std.mem.zeroes([32]i16),
             .depth = 0,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn bytes(): []const u8 {
@@ -73,11 +74,11 @@ pub struct ThriftWriter {
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {
-        return _.buf.toOwnedSlice(_.alloc);
+        return _.buf.toOwnedSlice();
     }
 
     pub fn writeByte(*_, b: u8): !void {
-        try _.buf.append(_.alloc, b);
+        try _.buf.appendByte(b);
     }
 
     pub fn writeVarintU64(*_, value: u64): !void {
@@ -159,12 +160,12 @@ pub struct ThriftWriter {
         const bits: u64 = @bitCast(val);
         let buf: [8]u8 = std.mem.zeroes([8]u8);
         std.mem.writeInt(u64, &buf, bits, .little);
-        try _.buf.appendSlice(_.alloc, &buf);
+        try _.buf.appendSlice(&buf);
     }
 
     pub fn writeBinary(*_, data: []const u8): !void {
         try _.writeVarintU64(@as(u64, data.len));
-        try _.buf.appendSlice(_.alloc, data);
+        try _.buf.appendSlice(data);
     }
 
     pub fn writeBinaryField(*_, field_id: i16, data: []const u8): !void {

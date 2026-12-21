@@ -19,6 +19,7 @@
 /// - `tests.rs` & `packed/tests.rs`: `t!` -> `AcTestCase`, `testconfig!` -> `AcTestConfig`, `testcombo!` -> `AcTestCombo`, `packed::t!` -> `AcPackedTestCase`, `packed::testconfig!` -> `AcPackedTestConfig`
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 
 const NO_PAT: u32 = 0xFFFF_FFFF;
@@ -173,8 +174,8 @@ fn copyBytes(dst: *[]u8, dst_off: usize, src: []const u8) {
 /// Multi-pattern Aho-Corasick automaton with `Standard` / `LeftmostFirst` / `LeftmostLongest`
 /// semantics, ASCII case-insensitivity, zero-heap scan/replace APIs, and `cap:simd` prefiltering.
 pub const AhoCorasick = struct {
-    nodes: std.ArrayList(Node),
-    dups: std.ArrayList(DupEntry),
+    nodes: ManagedVec<Node>,
+    dups: ManagedVec<DupEntry>,
     pattern_count: usize,
     match_kind: MatchKind,
     ascii_case_insensitive: bool,
@@ -200,12 +201,12 @@ pub const AhoCorasick = struct {
         patterns: []const []const u8,
         opts: AhoCorasickOptions,
     ): !AhoCorasick {
-        let nodes = std.ArrayList(Node).empty;
-        errdefer nodes.deinit(alloc);
-        let dups = std.ArrayList(DupEntry).empty;
-        errdefer dups.deinit(alloc);
+        let nodes = ManagedVec<Node>.init(alloc);
+        errdefer nodes.deinit();
+        let dups = ManagedVec<DupEntry>.init(alloc);
+        errdefer dups.deinit();
 
-        try nodes.append(alloc, Node.create(0));
+        nodes.push(Node.create(0)) catch return error.OutOfMemory;
 
         let has_empty: bool = false;
         let empty_pid: u32 = NO_PAT;
@@ -225,11 +226,11 @@ pub const AhoCorasick = struct {
                     nodes.items[0].pattern_len = 0;
                 } else {
                     const dup_idx: u32 = @intCast(dups.items.len);
-                    try dups.append(alloc, DupEntry{
+                    dups.push(DupEntry{
                         .pattern_id = pid32,
                         .pattern_len = 0,
                         .next = NO_PAT,
-                    });
+                    }) catch return error.OutOfMemory;
                     if (nodes.items[0].dup_head == NO_PAT) {
                         nodes.items[0].dup_head = dup_idx;
                     } else {
@@ -251,7 +252,7 @@ pub const AhoCorasick = struct {
                 depth += 1;
                 if (nodes.items[cur].next[b_idx] == 0) {
                     const new_idx: u32 = @intCast(nodes.items.len);
-                    try nodes.append(alloc, Node.create(depth));
+                    nodes.push(Node.create(depth)) catch return error.OutOfMemory;
                     nodes.items[cur].next[b_idx] = new_idx;
                 }
                 cur = @intCast(nodes.items[cur].next[b_idx]);
@@ -263,11 +264,11 @@ pub const AhoCorasick = struct {
                 nodes.items[cur].pattern_len = pat.len;
             } else {
                 const dup_idx: u32 = @intCast(dups.items.len);
-                try dups.append(alloc, DupEntry{
+                dups.push(DupEntry{
                     .pattern_id = pid32,
                     .pattern_len = pat.len,
                     .next = NO_PAT,
-                });
+                }) catch return error.OutOfMemory;
                 if (nodes.items[cur].dup_head == NO_PAT) {
                     nodes.items[cur].dup_head = dup_idx;
                 } else {
@@ -281,8 +282,8 @@ pub const AhoCorasick = struct {
         }
 
         // Build failure & dictionary suffix (`out_link`) chains via BFS
-        let queue = std.ArrayList(u32).empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<u32>.init(alloc);
+        defer queue.deinit();
 
         let c: usize = 0;
         while (c < 256) : (c += 1) {
@@ -290,7 +291,7 @@ pub const AhoCorasick = struct {
             if (child != 0) {
                 const ch_idx: usize = @intCast(child);
                 nodes.items[ch_idx].fail = 0;
-                try queue.append(alloc, child);
+                queue.push(child) catch return error.OutOfMemory;
             }
         }
 
@@ -317,7 +318,7 @@ pub const AhoCorasick = struct {
                 } else {
                     nodes.items[v_idx].out_link = nodes.items[t_idx].out_link;
                 }
-                try queue.append(alloc, v);
+                queue.push(v) catch return error.OutOfMemory;
             }
         }
 
@@ -364,8 +365,9 @@ pub const AhoCorasick = struct {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.nodes.deinit(alloc);
-        _.dups.deinit(alloc);
+        * = alloc;
+        _.nodes.deinit();
+        _.dups.deinit();
     }
 
     /// Returns `true` if `cap:simd` root-state prefiltering is active for this automaton.
@@ -763,23 +765,23 @@ pub const AhoCorasick = struct {
 
     /// Backward-compatible allocator-backed overlapping scan.
     pub fn findAllOverlapping(alloc: std.mem.Allocator, text: []const u8): ![]Match {
-        let out = std.ArrayList(Match).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Match>.init(alloc);
+        defer out.deinit();
 
         if (_.has_empty_pattern && _.nodes.items[0].pattern_id != NO_PAT) {
-            try out.append(alloc, Match{
+            out.push(Match{
                 .pattern_id = @intCast(_.nodes.items[0].pattern_id),
                 .start = 0,
                 .end = 0,
-            });
+            }) catch return error.OutOfMemory;
             let d: u32 = _.nodes.items[0].dup_head;
             while (d != NO_PAT) {
                 const de = _.dups.items[@as(usize, @intCast(d))];
-                try out.append(alloc, Match{
+                out.push(Match{
                     .pattern_id = @intCast(de.pattern_id),
                     .start = 0,
                     .end = 0,
-                });
+                }) catch return error.OutOfMemory;
                 d = de.next;
             }
         }
@@ -800,19 +802,19 @@ pub const AhoCorasick = struct {
             while (cur != 0) {
                 const nd = _.nodes.items[cur];
                 if (nd.pattern_id != NO_PAT) {
-                    try out.append(alloc, Match{
+                    out.push(Match{
                         .pattern_id = @intCast(nd.pattern_id),
                         .start = i + 1 - nd.pattern_len,
                         .end = i + 1,
-                    });
+                    }) catch return error.OutOfMemory;
                     let d: u32 = nd.dup_head;
                     while (d != NO_PAT) {
                         const de = _.dups.items[@as(usize, @intCast(d))];
-                        try out.append(alloc, Match{
+                        out.push(Match{
                             .pattern_id = @intCast(de.pattern_id),
                             .start = i + 1 - de.pattern_len,
                             .end = i + 1,
-                        });
+                        }) catch return error.OutOfMemory;
                         d = de.next;
                     }
                 }
@@ -820,25 +822,25 @@ pub const AhoCorasick = struct {
             }
 
             if (_.has_empty_pattern && _.nodes.items[0].pattern_id != NO_PAT) {
-                try out.append(alloc, Match{
+                out.push(Match{
                     .pattern_id = @intCast(_.nodes.items[0].pattern_id),
                     .start = i + 1,
                     .end = i + 1,
-                });
+                }) catch return error.OutOfMemory;
                 let d: u32 = _.nodes.items[0].dup_head;
                 while (d != NO_PAT) {
                     const de = _.dups.items[@as(usize, @intCast(d))];
-                    try out.append(alloc, Match{
+                    out.push(Match{
                         .pattern_id = @intCast(de.pattern_id),
                         .start = i + 1,
                         .end = i + 1,
-                    });
+                    }) catch return error.OutOfMemory;
                     d = de.next;
                 }
             }
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return try unsafe { alloc.dupe(Match, out.asSlice()) };
     }
 
     /// Fast zero-alloc existence check (accelerated by `cap:simd` prefilter when active).

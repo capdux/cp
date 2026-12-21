@@ -1,5 +1,6 @@
 // Source: cp/lib/onnx/wire.cp (Deterministic Protobuf wire reader/writer for ONNX)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const MAX_PROTO_DEPTH: usize = 32;
 
@@ -195,21 +196,21 @@ pub const PbWireReader = struct {
 
 pub const PbWireWriter = struct {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator): PbWireWriter {
         return .{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {
-        return _.buf.toOwnedSlice(_.alloc);
+        return _.buf.toOwnedSlice() catch return OnnxError.OutOfMemory;
     }
 
     pub fn writeVarint(*_, value: u64): !void {
@@ -218,10 +219,10 @@ pub const PbWireWriter = struct {
             const byte: u8 = @truncate(v & 0x7f);
             v >>= 7;
             if (v == 0) {
-                try _.buf.append(_.alloc, byte);
+                _.buf.appendByte(byte) catch return OnnxError.OutOfMemory;
                 return;
             } else {
-                try _.buf.append(_.alloc, byte | 0x80);
+                _.buf.appendByte(byte | 0x80) catch return OnnxError.OutOfMemory;
             }
         }
     }
@@ -238,13 +239,13 @@ pub const PbWireWriter = struct {
     pub fn writeFixed32(*_, value: u32): !void {
         let bytes: [4]u8 = undefined;
         std.mem.writeInt(u32, &bytes, value, .little);
-        try _.buf.appendSlice(_.alloc, &bytes);
+        _.buf.appendSlice(&bytes) catch return OnnxError.OutOfMemory;
     }
 
     pub fn writeFixed64(*_, value: u64): !void {
         let bytes: [8]u8 = undefined;
         std.mem.writeInt(u64, &bytes, value, .little);
-        try _.buf.appendSlice(_.alloc, &bytes);
+        _.buf.appendSlice(&bytes) catch return OnnxError.OutOfMemory;
     }
 
     pub fn writeF32(*_, value: f32): !void {
@@ -258,7 +259,7 @@ pub const PbWireWriter = struct {
     pub fn writeBytes(*_, field_number: u32, data: []const u8): !void {
         try _.writeTag(field_number, .length_delimited);
         try _.writeVarint(@intCast(data.len));
-        try _.buf.appendSlice(_.alloc, data);
+        _.buf.appendSlice(data) catch return OnnxError.OutOfMemory;
     }
 
     pub fn writeString(*_, field_number: u32, text: []const u8): !void {

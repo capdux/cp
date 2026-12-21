@@ -1,6 +1,7 @@
 // Reference-hardened against rust-lang/rust BTree & rust-bio IntervalTree (MIT OR Apache-2.0)
 // Source: cp/lib/interval_tree/interval_tree.cp (Pure CP Augmented Interval Tree with 4-Lane SIMD Overlap Batching & Invariant Verification)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const IntervalError = error{
     InvalidInterval,
@@ -116,7 +117,7 @@ pub fn IntervalTree(comptime T: type, comptime V: type): type {
             if (n := maybe_node) {
                 freeNode(alloc, n.left);
                 freeNode(alloc, n.right);
-                alloc.destroy(n);
+                unsafe { alloc.destroy(n); }
             }
         }
 
@@ -146,7 +147,7 @@ pub fn IntervalTree(comptime T: type, comptime V: type): type {
                 }
                 return n;
             }
-            let node = try alloc.create(Node);
+            let node = try unsafe { alloc.create(Node) };
             node.* = Node{
                 .low = low,
                 .high = high,
@@ -168,32 +169,32 @@ pub fn IntervalTree(comptime T: type, comptime V: type): type {
             return a_low <= b_high and b_low <= a_high;
         }
 
-        static fn searchOverlap(maybe_node: (*Node)?, low: T, high: T, alloc: std.mem.Allocator, out: *std.ArrayList(Entry)): !void {
+        static fn searchOverlap(maybe_node: (*Node)?, low: T, high: T, out: *ManagedVec<Entry>): !void {
             if (n := maybe_node) {
                 if (left := n.left) {
                     if (left.max_high >= low) {
-                        try searchOverlap(left, low, high, alloc, out);
+                        try searchOverlap(left, low, high, out);
                     }
                 }
                 if (overlaps(n.low, n.high, low, high)) {
-                    try out.append(alloc, Entry{
+                    out.push(Entry{
                         .low = n.low,
                         .high = n.high,
                         .value = n.value,
-                    });
+                    }) catch return error.OutOfMemory;
                 }
                 if (n.low <= high) {
-                    try searchOverlap(n.right, low, high, alloc, out);
+                    try searchOverlap(n.right, low, high, out);
                 }
             }
         }
 
         pub fn queryOverlap(alloc: std.mem.Allocator, low: T, high: T): ![]Entry {
             if (low > high) { return IntervalError.InvalidInterval; }
-            let out = std.ArrayList(Entry).empty;
-            errdefer out.deinit(alloc);
-            try searchOverlap(_.root, low, high, alloc, &out);
-            return out.toOwnedSlice(alloc);
+            let out = ManagedVec<Entry>.init(alloc);
+            defer out.deinit();
+            try searchOverlap(_.root, low, high, &out);
+            return try unsafe { alloc.dupe(Entry, out.asSlice()) };
         }
 
         pub fn queryPoint(alloc: std.mem.Allocator, point: T): ![]Entry {

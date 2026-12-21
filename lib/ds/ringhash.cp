@@ -5,6 +5,7 @@
 //   - RendezvousHasher: Highest Random Weight (HRW) weighted consistent hasher
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set for consistent hashing operations.
 pub err RingHashError {
@@ -62,8 +63,8 @@ fn vnodeLessThan(_: void, a: VNode, b: VNode): bool {
 pub struct ConsistentRing {
     alloc: std.mem.Allocator,
     default_vnodes: usize,
-    nodes: std.ArrayListUnmanaged(PhysicalNode),
-    vnodes: std.ArrayListUnmanaged(VNode),
+    nodes: ManagedVec<PhysicalNode>,
+    vnodes: ManagedVec<VNode>,
 
     /// Initialize an empty consistent hash ring with `default_vnodes` virtual nodes per unit weight.
     pub static fn init(allocator: std.mem.Allocator, default_vnodes: usize): ConsistentRing ! RingHashError {
@@ -73,18 +74,18 @@ pub struct ConsistentRing {
         return ConsistentRing{
             alloc: allocator,
             default_vnodes: default_vnodes,
-            nodes: .empty,
-            vnodes: .empty,
+            nodes: ManagedVec<PhysicalNode>.init(allocator),
+            vnodes: ManagedVec<VNode>.init(allocator),
         };
     }
 
     /// Release all owned node identifiers and internal ring buffers.
     pub fn deinit(*_) {
         for (n of _.nodes.items) {
-            _.alloc.free(n.id);
+            unsafe { _.alloc.free(n.id); }
         }
-        _.nodes.deinit(_.alloc);
-        _.vnodes.deinit(_.alloc);
+        _.nodes.deinit();
+        _.vnodes.deinit();
     }
 
     fn findNodeIndex(node_id: []const u8): usize? {
@@ -107,11 +108,11 @@ pub struct ConsistentRing {
         }
         const total_vnodes = std.math.mul(usize, weight, _.default_vnodes) catch return RingHashError.InvalidWeight;
 
-        const owned_id = _.alloc.dupe(u8, node_id) catch return RingHashError.OutOfMemory;
-        errdefer _.alloc.free(owned_id);
+        const owned_id = unsafe { _.alloc.dupe(u8, node_id) } catch return RingHashError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(owned_id); }
 
-        _.nodes.ensureUnusedCapacity(_.alloc, 1) catch return RingHashError.OutOfMemory;
-        _.vnodes.ensureUnusedCapacity(_.alloc, total_vnodes) catch return RingHashError.OutOfMemory;
+        _.nodes.ensureUnusedCapacity(1) catch return RingHashError.OutOfMemory;
+        _.vnodes.ensureUnusedCapacity(total_vnodes) catch return RingHashError.OutOfMemory;
 
         _.nodes.appendAssumeCapacity(PhysicalNode{
             id: owned_id,
@@ -132,8 +133,8 @@ pub struct ConsistentRing {
     /// Remove a physical node and all of its virtual nodes from the ring.
     pub fn removeNode(*_, node_id: []const u8): void ! RingHashError {
         const idx = _.findNodeIndex(node_id) orelse return RingHashError.NodeNotFound;
-        const removed = _.nodes.swapRemove(idx);
-        defer _.alloc.free(removed.id);
+        const removed = _.nodes.swapRemove(idx).?;
+        defer unsafe { _.alloc.free(removed.id); }
 
         // Compact vnodes in-place; preserves existing sorted hash order.
         let write_idx: usize = 0;
@@ -145,7 +146,8 @@ pub struct ConsistentRing {
                 write_idx += 1;
             }
         }
-        _.vnodes.items.len = write_idx;
+        _.vnodes.len = write_idx;
+        _.vnodes.items = if (write_idx == 0) _.vnodes.buf[0..0] else _.vnodes.buf[0..write_idx];
     }
 
     fn lowerBound(h: u64): usize {
@@ -181,7 +183,7 @@ pub struct ConsistentRing {
             return RingHashError.EmptyRing;
         }
         const target = @min(count, _.nodes.items.len);
-        let res = allocator.alloc(string, target) catch return RingHashError.OutOfMemory;
+        let res = unsafe { allocator.alloc(string, target) } catch return RingHashError.OutOfMemory;
         if (target == 0) {
             return res;
         }
@@ -263,22 +265,22 @@ fn computeHrwScore(node_id: []const u8, weight: usize, key: []const u8): f64 {
 /// Owns copies of all registered `node_id` strings.
 pub struct RendezvousHasher {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(PhysicalNode),
+    nodes: ManagedVec<PhysicalNode>,
 
     /// Initialize an empty RendezvousHasher.
     pub static fn init(allocator: std.mem.Allocator): RendezvousHasher {
         return RendezvousHasher{
             alloc: allocator,
-            nodes: .empty,
+            nodes: ManagedVec<PhysicalNode>.init(allocator),
         };
     }
 
     /// Release all owned node identifiers and internal node list.
     pub fn deinit(*_) {
         for (n of _.nodes.items) {
-            _.alloc.free(n.id);
+            unsafe { _.alloc.free(n.id); }
         }
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     fn findNodeIndex(node_id: []const u8): usize? {
@@ -299,10 +301,10 @@ pub struct RendezvousHasher {
         if (_.findNodeIndex(node_id) != null) {
             return RingHashError.DuplicateNode;
         }
-        const owned_id = _.alloc.dupe(u8, node_id) catch return RingHashError.OutOfMemory;
-        errdefer _.alloc.free(owned_id);
+        const owned_id = unsafe { _.alloc.dupe(u8, node_id) } catch return RingHashError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(owned_id); }
 
-        _.nodes.append(_.alloc, PhysicalNode{
+        _.nodes.push(PhysicalNode{
             id: owned_id,
             weight: weight,
         }) catch return RingHashError.OutOfMemory;
@@ -311,8 +313,8 @@ pub struct RendezvousHasher {
     /// Remove a physical node from the hasher.
     pub fn removeNode(*_, node_id: []const u8): void ! RingHashError {
         const idx = _.findNodeIndex(node_id) orelse return RingHashError.NodeNotFound;
-        const removed = _.nodes.swapRemove(idx);
-        _.alloc.free(removed.id);
+        const removed = _.nodes.swapRemove(idx).?;
+        unsafe { _.alloc.free(removed.id); }
     }
 
     /// Select the highest-weighted-random-score node for `key`.
@@ -342,14 +344,14 @@ pub struct RendezvousHasher {
             return RingHashError.EmptyRing;
         }
         const target = @min(count, _.nodes.items.len);
-        let res = allocator.alloc(string, target) catch return RingHashError.OutOfMemory;
+        let res = unsafe { allocator.alloc(string, target) } catch return RingHashError.OutOfMemory;
         if (target == 0) {
             return res;
         }
-        errdefer allocator.free(res);
+        errdefer unsafe { allocator.free(res); }
 
-        let scored = allocator.alloc(ScoredNode, _.nodes.items.len) catch return RingHashError.OutOfMemory;
-        defer allocator.free(scored);
+        let scored = unsafe { allocator.alloc(ScoredNode, _.nodes.items.len) } catch return RingHashError.OutOfMemory;
+        defer unsafe { allocator.free(scored); }
 
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {

@@ -4,6 +4,7 @@
 // flow collections, and RFC 8259 JSON export.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     YamlError,
     YamlKind,
@@ -140,7 +141,7 @@ pub struct YamlParser {
     alloc: std.mem.Allocator,
     src: []const u8,
     pos: usize = 0,
-    anchors: std.ArrayList(AnchorEntry) = .empty,
+    anchors: ManagedVec<AnchorEntry>,
 
     static fn init(alloc: std.mem.Allocator, src: []const u8): YamlParser {
         let start: usize = 0;
@@ -151,16 +152,16 @@ pub struct YamlParser {
             alloc: alloc,
             src: src,
             pos: start,
-            anchors: .empty,
+            anchors: ManagedVec<AnchorEntry>.init(alloc),
         };
     }
 
     fn deinit(*_) {
         for (*a of _.anchors.items) {
-            if (a.name.len > 0) _.alloc.free(a.name);
+            if (a.name.len > 0) unsafe { _.alloc.free(a.name); }
             a.value.deinit(_.alloc);
         }
-        _.anchors.deinit(_.alloc);
+        _.anchors.deinit();
     }
 
     fn eof(): bool {
@@ -207,7 +208,7 @@ pub struct YamlParser {
 
     fn dupStr(s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        return _.alloc.dupe(u8, s) catch return YamlError.OutOfMemory;
+        return unsafe { _.alloc.dupe(u8, s) } catch return YamlError.OutOfMemory;
     }
 
     fn registerAnchor(*_, name: []const u8, val: YamlValue): ! {
@@ -225,9 +226,9 @@ pub struct YamlParser {
         }
         const name_dup = _.dupStr(name)?;
         errdefer {
-            if (name_dup.len > 0) _.alloc.free(name_dup);
+            if (name_dup.len > 0) unsafe { _.alloc.free(name_dup); }
         }
-        _.anchors.append(_.alloc, AnchorEntry{ name: name_dup, value: cloned }) catch return YamlError.OutOfMemory;
+        _.anchors.push(AnchorEntry{ name: name_dup, value: cloned }) catch return YamlError.OutOfMemory;
     }
 
     fn resolveAlias(name: []const u8): YamlValue! {
@@ -362,20 +363,20 @@ pub struct YamlParser {
     fn parseDoubleQuoted(*_): ([]const u8)! {
         if (_.pos >= _.src.len || _.src[_.pos] != '"') return YamlError.UnterminatedString;
         _.pos += 1;
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        errdefer buf.deinit();
 
         while (_.pos < _.src.len) {
             const hit = yamlSimdFindDqSpecial(_.src, _.pos);
             if (hit > _.pos) {
-                buf.appendSlice(_.alloc, _.src[_.pos..hit]) catch return YamlError.OutOfMemory;
+                buf.appendSlice(_.src[_.pos..hit]) catch return YamlError.OutOfMemory;
                 _.pos = hit;
             }
             if (_.pos >= _.src.len) break;
             const c = _.src[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return buf.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                return buf.toOwnedSlice() catch return YamlError.OutOfMemory;
             }
             if (c == '\\') {
                 _.pos += 1;
@@ -383,19 +384,19 @@ pub struct YamlParser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    'n' => buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory,
-                    'r' => buf.append(_.alloc, '\r') catch return YamlError.OutOfMemory,
-                    't' => buf.append(_.alloc, '\t') catch return YamlError.OutOfMemory,
-                    '\\' => buf.append(_.alloc, '\\') catch return YamlError.OutOfMemory,
-                    '"' => buf.append(_.alloc, '"') catch return YamlError.OutOfMemory,
-                    '/' => buf.append(_.alloc, '/') catch return YamlError.OutOfMemory,
-                    '0' => buf.append(_.alloc, 0) catch return YamlError.OutOfMemory,
-                    'a' => buf.append(_.alloc, 0x07) catch return YamlError.OutOfMemory,
-                    'b' => buf.append(_.alloc, 0x08) catch return YamlError.OutOfMemory,
-                    'e' => buf.append(_.alloc, 0x1B) catch return YamlError.OutOfMemory,
-                    'f' => buf.append(_.alloc, 0x0C) catch return YamlError.OutOfMemory,
-                    'v' => buf.append(_.alloc, 0x0B) catch return YamlError.OutOfMemory,
-                    ' ' => buf.append(_.alloc, ' ') catch return YamlError.OutOfMemory,
+                    'n' => buf.appendByte('\n') catch return YamlError.OutOfMemory,
+                    'r' => buf.appendByte('\r') catch return YamlError.OutOfMemory,
+                    't' => buf.appendByte('\t') catch return YamlError.OutOfMemory,
+                    '\\' => buf.appendByte('\\') catch return YamlError.OutOfMemory,
+                    '"' => buf.appendByte('"') catch return YamlError.OutOfMemory,
+                    '/' => buf.appendByte('/') catch return YamlError.OutOfMemory,
+                    '0' => buf.appendByte(0) catch return YamlError.OutOfMemory,
+                    'a' => buf.appendByte(0x07) catch return YamlError.OutOfMemory,
+                    'b' => buf.appendByte(0x08) catch return YamlError.OutOfMemory,
+                    'e' => buf.appendByte(0x1B) catch return YamlError.OutOfMemory,
+                    'f' => buf.appendByte(0x0C) catch return YamlError.OutOfMemory,
+                    'v' => buf.appendByte(0x0B) catch return YamlError.OutOfMemory,
+                    ' ' => buf.appendByte(' ') catch return YamlError.OutOfMemory,
                     '\n' => {
                         while (_.pos < _.src.len && (_.src[_.pos] == ' ' || _.src[_.pos] == '\t')) {
                             _.pos += 1;
@@ -425,58 +426,58 @@ pub struct YamlParser {
                         _.pos += 8;
                         _.appendUtf8(&buf, cp)?;
                     },
-                    else => buf.append(_.alloc, esc) catch return YamlError.OutOfMemory,
+                    else => buf.appendByte(esc) catch return YamlError.OutOfMemory,
                 }
                 continue;
             }
             if (c == '\r') {
                 _.pos += 1;
                 if (_.pos < _.src.len && _.src[_.pos] == '\n') _.pos += 1;
-                buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                buf.appendByte('\n') catch return YamlError.OutOfMemory;
                 continue;
             }
-            buf.append(_.alloc, c) catch return YamlError.OutOfMemory;
+            buf.appendByte(c) catch return YamlError.OutOfMemory;
             _.pos += 1;
         }
         return YamlError.UnterminatedString;
     }
 
-    fn appendUtf8(*_, buf: *std.ArrayList(u8), cp: u21): ! {
+    fn appendUtf8(*_, buf: *OwnedBytes, cp: u21): ! {
         let tmp: [4]u8 = undefined;
         const len = std.unicode.utf8Encode(cp, &tmp) catch return YamlError.UnterminatedString;
-        buf.appendSlice(_.alloc, tmp[0..len]) catch return YamlError.OutOfMemory;
+        buf.appendSlice(tmp[0..len]) catch return YamlError.OutOfMemory;
     }
 
     fn parseSingleQuoted(*_): ([]const u8)! {
         if (_.pos >= _.src.len || _.src[_.pos] != '\'') return YamlError.UnterminatedString;
         _.pos += 1;
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        errdefer buf.deinit();
 
         while (_.pos < _.src.len) {
             const hit = yamlSimdFindSqSpecial(_.src, _.pos);
             if (hit > _.pos) {
-                buf.appendSlice(_.alloc, _.src[_.pos..hit]) catch return YamlError.OutOfMemory;
+                buf.appendSlice(_.src[_.pos..hit]) catch return YamlError.OutOfMemory;
                 _.pos = hit;
             }
             if (_.pos >= _.src.len) break;
             const c = _.src[_.pos];
             if (c == '\'') {
                 if (_.pos + 1 < _.src.len && _.src[_.pos + 1] == '\'') {
-                    buf.append(_.alloc, '\'') catch return YamlError.OutOfMemory;
+                    buf.appendByte('\'') catch return YamlError.OutOfMemory;
                     _.pos += 2;
                     continue;
                 }
                 _.pos += 1;
-                return buf.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                return buf.toOwnedSlice() catch return YamlError.OutOfMemory;
             }
             if (c == '\r') {
                 _.pos += 1;
                 if (_.pos < _.src.len && _.src[_.pos] == '\n') _.pos += 1;
-                buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                buf.appendByte('\n') catch return YamlError.OutOfMemory;
                 continue;
             }
-            buf.append(_.alloc, c) catch return YamlError.OutOfMemory;
+            buf.appendByte(c) catch return YamlError.OutOfMemory;
             _.pos += 1;
         }
         return YamlError.UnterminatedString;
@@ -620,8 +621,8 @@ pub struct YamlParser {
         _.skipToNextLine();
 
         let content_indent: usize = if (explicit_indent > 0) parent_indent + explicit_indent else 0;
-        let lines: std.ArrayList(string) = .empty;
-        defer lines.deinit(_.alloc);
+        let lines = ManagedVec<string>.init(_.alloc);
+        defer lines.deinit();
 
         while (_.pos < _.src.len) {
             const line_start = _.pos;
@@ -635,9 +636,9 @@ pub struct YamlParser {
             if (cur >= _.src.len || _.isEolChar(_.src[cur])) {
                 // Blank line
                 if (content_indent > 0 && spaces > content_indent) {
-                    lines.append(_.alloc, _.src[line_start + content_indent..cur]) catch return YamlError.OutOfMemory;
+                    lines.push(_.src[line_start + content_indent..cur]) catch return YamlError.OutOfMemory;
                 } else {
-                    lines.append(_.alloc, "") catch return YamlError.OutOfMemory;
+                    lines.push("") catch return YamlError.OutOfMemory;
                 }
                 _.pos = _.consumeNewlineAt(cur);
                 continue;
@@ -654,7 +655,7 @@ pub struct YamlParser {
             }
 
             const eol = yamlSimdFindEol(_.src, cur);
-            lines.append(_.alloc, _.src[line_start + content_indent..eol]) catch return YamlError.OutOfMemory;
+            lines.push(_.src[line_start + content_indent..eol]) catch return YamlError.OutOfMemory;
             _.pos = _.consumeNewlineAt(eol);
         }
 
@@ -665,27 +666,27 @@ pub struct YamlParser {
         }
         if (last_non_empty == 0) {
             if (chomp == 'k') {
-                let empty_buf: std.ArrayList(u8) = .empty;
-                errdefer empty_buf.deinit(_.alloc);
+                let empty_buf = OwnedBytes.init(_.alloc);
+                errdefer empty_buf.deinit();
                 let li: usize = 0;
                 while (li < lines.items.len) {
-                    empty_buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                    empty_buf.appendByte('\n') catch return YamlError.OutOfMemory;
                     li += 1;
                 }
-                const out_k = empty_buf.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                const out_k = empty_buf.toOwnedSlice() catch return YamlError.OutOfMemory;
                 return YamlValue{ kind: .String, str_val: out_k };
             }
             return YamlValue{ kind: .String, str_val: "" };
         }
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        errdefer buf.deinit();
 
         if (!is_folded) {
             let idx: usize = 0;
             while (idx < last_non_empty) {
-                if (idx > 0) buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
-                buf.appendSlice(_.alloc, lines.items[idx]) catch return YamlError.OutOfMemory;
+                if (idx > 0) buf.appendByte('\n') catch return YamlError.OutOfMemory;
+                buf.appendSlice(lines.items[idx]) catch return YamlError.OutOfMemory;
                 idx += 1;
             }
         } else {
@@ -698,17 +699,17 @@ pub struct YamlParser {
                 const is_indented = !is_empty && (ln[0] == ' ' || ln[0] == '\t');
                 if (idx > 0) {
                     if (is_empty) {
-                        buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                        buf.appendByte('\n') catch return YamlError.OutOfMemory;
                     } else if (prev_was_empty) {
-                        if (prev_was_indented) buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                        if (prev_was_indented) buf.appendByte('\n') catch return YamlError.OutOfMemory;
                     } else if (prev_was_indented || is_indented) {
-                        buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                        buf.appendByte('\n') catch return YamlError.OutOfMemory;
                     } else {
-                        buf.append(_.alloc, ' ') catch return YamlError.OutOfMemory;
+                        buf.appendByte(' ') catch return YamlError.OutOfMemory;
                     }
                 }
                 if (!is_empty) {
-                    buf.appendSlice(_.alloc, ln) catch return YamlError.OutOfMemory;
+                    buf.appendSlice(ln) catch return YamlError.OutOfMemory;
                     prev_was_indented = is_indented;
                 }
                 prev_was_empty = is_empty;
@@ -717,17 +718,17 @@ pub struct YamlParser {
         }
 
         if (chomp == 'c') {
-            buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+            buf.appendByte('\n') catch return YamlError.OutOfMemory;
         } else if (chomp == 'k') {
             let k_idx = last_non_empty;
-            buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+            buf.appendByte('\n') catch return YamlError.OutOfMemory;
             while (k_idx < lines.items.len) {
-                buf.append(_.alloc, '\n') catch return YamlError.OutOfMemory;
+                buf.appendByte('\n') catch return YamlError.OutOfMemory;
                 k_idx += 1;
             }
         }
 
-        const out_str = buf.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+        const out_str = buf.toOwnedSlice() catch return YamlError.OutOfMemory;
         return YamlValue{ kind: .String, str_val: out_str };
     }
 
@@ -809,10 +810,10 @@ pub struct YamlParser {
     fn parseFlowSeq(*_, depth: usize): YamlValue! {
         if (depth >= MAX_YAML_DEPTH) return YamlError.MaxDepthExceeded;
         _.pos += 1; // skip '['
-        let items: std.ArrayList(YamlValue) = .empty;
+        let items = ManagedVec<YamlValue>.init(_.alloc);
+        defer items.deinit();
         errdefer {
-            for (*it of items.items) it.deinit(_.alloc);
-            items.deinit(_.alloc);
+            for (*it of items.asMutSlice()) it.deinit(_.alloc);
         }
 
         while (true) {
@@ -820,12 +821,13 @@ pub struct YamlParser {
             if (_.pos >= _.src.len) return YamlError.UnterminatedFlow;
             if (_.src[_.pos] == ']') {
                 _.pos += 1;
-                const slice = items.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                const slice = unsafe { _.alloc.alloc(YamlValue, items.length()) } catch return YamlError.OutOfMemory;
+                if (items.length() > 0) @memcpy(slice, items.asSlice());
                 return YamlValue{ kind: .Sequence, seq_val: slice };
             }
             let elem = _.parseFlowValue(depth + 1)?;
             errdefer elem.deinit(_.alloc);
-            items.append(_.alloc, elem) catch return YamlError.OutOfMemory;
+            items.push(elem) catch return YamlError.OutOfMemory;
 
             _.skipFlowWsAndComments();
             if (_.pos >= _.src.len) return YamlError.UnterminatedFlow;
@@ -835,7 +837,8 @@ pub struct YamlParser {
             }
             if (_.src[_.pos] == ']') {
                 _.pos += 1;
-                const slice = items.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                const slice = unsafe { _.alloc.alloc(YamlValue, items.length()) } catch return YamlError.OutOfMemory;
+                if (items.length() > 0) @memcpy(slice, items.asSlice());
                 return YamlValue{ kind: .Sequence, seq_val: slice };
             }
             return YamlError.UnterminatedFlow;
@@ -845,13 +848,13 @@ pub struct YamlParser {
     fn parseFlowMap(*_, depth: usize): YamlValue! {
         if (depth >= MAX_YAML_DEPTH) return YamlError.MaxDepthExceeded;
         _.pos += 1; // skip '{'
-        let entries: std.ArrayList(YamlEntry) = .empty;
+        let entries = ManagedVec<YamlEntry>.init(_.alloc);
+        defer entries.deinit();
         errdefer {
-            for (*e of entries.items) {
-                if (e.key.len > 0) _.alloc.free(e.key);
+            for (*e of entries.asMutSlice()) {
+                if (e.key.len > 0) unsafe { _.alloc.free(e.key); }
                 e.value.deinit(_.alloc);
             }
-            entries.deinit(_.alloc);
         }
 
         while (true) {
@@ -859,7 +862,8 @@ pub struct YamlParser {
             if (_.pos >= _.src.len) return YamlError.UnterminatedFlow;
             if (_.src[_.pos] == '}') {
                 _.pos += 1;
-                const slice = entries.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                const slice = unsafe { _.alloc.alloc(YamlEntry, entries.length()) } catch return YamlError.OutOfMemory;
+                if (entries.length() > 0) @memcpy(slice, entries.asSlice());
                 return YamlValue{ kind: .Mapping, map_val: slice };
             }
 
@@ -878,10 +882,10 @@ pub struct YamlParser {
                 key = _.dupStr(_.trimRightWs(_.src[kstart.._.pos]))?;
             }
             errdefer {
-                if (key.len > 0) _.alloc.free(key);
+                if (key.len > 0) unsafe { _.alloc.free(key); }
             }
 
-            for (existing of entries.items) {
+            for (existing of entries.asSlice()) {
                 if (std.mem.eql(u8, existing.key, key)) {
                     return YamlError.DuplicateKey;
                 }
@@ -898,7 +902,7 @@ pub struct YamlParser {
             }
             errdefer val.deinit(_.alloc);
 
-            entries.append(_.alloc, YamlEntry{ key: key, value: val }) catch return YamlError.OutOfMemory;
+            entries.push(YamlEntry{ key: key, value: val }) catch return YamlError.OutOfMemory;
 
             _.skipFlowWsAndComments();
             if (_.pos >= _.src.len) return YamlError.UnterminatedFlow;
@@ -908,7 +912,8 @@ pub struct YamlParser {
             }
             if (_.src[_.pos] == '}') {
                 _.pos += 1;
-                const slice = entries.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+                const slice = unsafe { _.alloc.alloc(YamlEntry, entries.length()) } catch return YamlError.OutOfMemory;
+                if (entries.length() > 0) @memcpy(slice, entries.asSlice());
                 return YamlValue{ kind: .Mapping, map_val: slice };
             }
             return YamlError.UnterminatedFlow;
@@ -1025,13 +1030,13 @@ pub struct YamlParser {
 
     fn parseBlockMap(*_, map_indent: usize, depth: usize): YamlValue! {
         if (depth >= MAX_YAML_DEPTH) return YamlError.MaxDepthExceeded;
-        let entries: std.ArrayList(YamlEntry) = .empty;
+        let entries = ManagedVec<YamlEntry>.init(_.alloc);
+        defer entries.deinit();
         errdefer {
-            for (*e of entries.items) {
-                if (e.key.len > 0) _.alloc.free(e.key);
+            for (*e of entries.asMutSlice()) {
+                if (e.key.len > 0) unsafe { _.alloc.free(e.key); }
                 e.value.deinit(_.alloc);
             }
-            entries.deinit(_.alloc);
         }
 
         while (true) {
@@ -1044,28 +1049,29 @@ pub struct YamlParser {
             _.pos = lp.content_pos;
             const key = _.parseBlockKey()?;
             errdefer {
-                if (key.len > 0) _.alloc.free(key);
+                if (key.len > 0) unsafe { _.alloc.free(key); }
             }
-            for (existing of entries.items) {
+            for (existing of entries.asSlice()) {
                 if (std.mem.eql(u8, existing.key, key)) {
                     return YamlError.DuplicateKey;
                 }
             }
             let val = _.parseMapValueAfterColon(map_indent, depth)?;
             errdefer val.deinit(_.alloc);
-            entries.append(_.alloc, YamlEntry{ key: key, value: val }) catch return YamlError.OutOfMemory;
+            entries.push(YamlEntry{ key: key, value: val }) catch return YamlError.OutOfMemory;
         }
 
-        const slice = entries.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+        const slice = unsafe { _.alloc.alloc(YamlEntry, entries.length()) } catch return YamlError.OutOfMemory;
+        if (entries.length() > 0) @memcpy(slice, entries.asSlice());
         return YamlValue{ kind: .Mapping, map_val: slice };
     }
 
     fn parseBlockSeq(*_, seq_indent: usize, depth: usize): YamlValue! {
         if (depth >= MAX_YAML_DEPTH) return YamlError.MaxDepthExceeded;
-        let items: std.ArrayList(YamlValue) = .empty;
+        let items = ManagedVec<YamlValue>.init(_.alloc);
+        defer items.deinit();
         errdefer {
-            for (*it of items.items) it.deinit(_.alloc);
-            items.deinit(_.alloc);
+            for (*it of items.asMutSlice()) it.deinit(_.alloc);
         }
 
         while (true) {
@@ -1099,33 +1105,34 @@ pub struct YamlParser {
             }
 
             errdefer elem.deinit(_.alloc);
-            items.append(_.alloc, elem) catch return YamlError.OutOfMemory;
+            items.push(elem) catch return YamlError.OutOfMemory;
         }
 
-        const slice = items.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+        const slice = unsafe { _.alloc.alloc(YamlValue, items.length()) } catch return YamlError.OutOfMemory;
+        if (items.length() > 0) @memcpy(slice, items.asSlice());
         return YamlValue{ kind: .Sequence, seq_val: slice };
     }
 
     /// Parses `- key: val` where the first key-value pair sits on the same line as `-`.
     fn parseInlineSeqMapping(*_, map_indent: usize, depth: usize): YamlValue! {
         if (depth >= MAX_YAML_DEPTH) return YamlError.MaxDepthExceeded;
-        let entries: std.ArrayList(YamlEntry) = .empty;
+        let entries = ManagedVec<YamlEntry>.init(_.alloc);
+        defer entries.deinit();
         errdefer {
-            for (*e of entries.items) {
-                if (e.key.len > 0) _.alloc.free(e.key);
+            for (*e of entries.asMutSlice()) {
+                if (e.key.len > 0) unsafe { _.alloc.free(e.key); }
                 e.value.deinit(_.alloc);
             }
-            entries.deinit(_.alloc);
         }
 
         // First entry on the `- ` line
         const first_key = _.parseBlockKey()?;
         errdefer {
-            if (first_key.len > 0) _.alloc.free(first_key);
+            if (first_key.len > 0) unsafe { _.alloc.free(first_key); }
         }
         let first_val = _.parseMapValueAfterColon(map_indent, depth)?;
         errdefer first_val.deinit(_.alloc);
-        entries.append(_.alloc, YamlEntry{ key: first_key, value: first_val }) catch return YamlError.OutOfMemory;
+        entries.push(YamlEntry{ key: first_key, value: first_val }) catch return YamlError.OutOfMemory;
 
         // Subsequent sibling entries at `map_indent`
         while (true) {
@@ -1138,19 +1145,20 @@ pub struct YamlParser {
             _.pos = lp.content_pos;
             const key = _.parseBlockKey()?;
             errdefer {
-                if (key.len > 0) _.alloc.free(key);
+                if (key.len > 0) unsafe { _.alloc.free(key); }
             }
-            for (existing of entries.items) {
+            for (existing of entries.asSlice()) {
                 if (std.mem.eql(u8, existing.key, key)) {
                     return YamlError.DuplicateKey;
                 }
             }
             let val = _.parseMapValueAfterColon(map_indent, depth)?;
             errdefer val.deinit(_.alloc);
-            entries.append(_.alloc, YamlEntry{ key: key, value: val }) catch return YamlError.OutOfMemory;
+            entries.push(YamlEntry{ key: key, value: val }) catch return YamlError.OutOfMemory;
         }
 
-        const slice = entries.toOwnedSlice(_.alloc) catch return YamlError.OutOfMemory;
+        const slice = unsafe { _.alloc.alloc(YamlEntry, entries.length()) } catch return YamlError.OutOfMemory;
+        if (entries.length() > 0) @memcpy(slice, entries.asSlice());
         return YamlValue{ kind: .Mapping, map_val: slice };
     }
 
@@ -1216,10 +1224,10 @@ pub struct YamlParser {
         let parser = YamlParser.init(alloc, input);
         defer parser.deinit();
 
-        let docs: std.ArrayList(YamlValue) = .empty;
+        let docs = ManagedVec<YamlValue>.init(alloc);
+        defer docs.deinit();
         errdefer {
-            for (*d of docs.items) d.deinit(alloc);
-            docs.deinit(alloc);
+            for (*d of docs.asMutSlice()) d.deinit(alloc);
         }
 
         while (true) {
@@ -1237,12 +1245,14 @@ pub struct YamlParser {
             }
             let val = parser.parseBlockNode(0, 0)?;
             errdefer val.deinit(alloc);
-            docs.append(alloc, val) catch return YamlError.OutOfMemory;
+            docs.push(val) catch return YamlError.OutOfMemory;
         }
 
         let doc = YamlDoc.init(alloc);
-        if (docs.items.len > 0) {
-            doc.documents = docs.toOwnedSlice(alloc) catch return YamlError.OutOfMemory;
+        if (docs.length() > 0) {
+            const slice = unsafe { alloc.alloc(YamlValue, docs.length()) } catch return YamlError.OutOfMemory;
+            @memcpy(slice, docs.asSlice());
+            doc.documents = slice;
             doc.root = doc.documents[0];
         }
         return doc;
@@ -1255,13 +1265,13 @@ pub static class YamlSerializer {
     }
 
     pub fn stringifyValue(alloc: std.mem.Allocator, val: YamlValue): ([]const u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         YamlSerializer.writeYamlNode(alloc, &buf, val, 0)?;
-        if (buf.items.len == 0 || buf.items[buf.items.len - 1] != '\n') {
-            buf.append(alloc, '\n') catch return YamlError.OutOfMemory;
+        if (buf.length() == 0 || buf.items[buf.length() - 1] != '\n') {
+            buf.appendByte('\n') catch return YamlError.OutOfMemory;
         }
-        return buf.toOwnedSlice(alloc) catch return YamlError.OutOfMemory;
+        return buf.toOwnedSlice() catch return YamlError.OutOfMemory;
     }
 
     pub fn toJson(alloc: std.mem.Allocator, doc: YamlDoc): ([]const u8)! {
@@ -1269,16 +1279,17 @@ pub static class YamlSerializer {
     }
 
     pub fn valueToJson(alloc: std.mem.Allocator, val: YamlValue): ([]const u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         YamlSerializer.writeJsonNode(alloc, &buf, val)?;
-        return buf.toOwnedSlice(alloc) catch return YamlError.OutOfMemory;
+        return buf.toOwnedSlice() catch return YamlError.OutOfMemory;
     }
 
-    fn writeIndent(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), spaces: usize): ! {
+    fn writeIndent(alloc: std.mem.Allocator, buf: *OwnedBytes, spaces: usize): ! {
+        * = alloc;
         let i: usize = 0;
         while (i < spaces) {
-            buf.append(alloc, ' ') catch return YamlError.OutOfMemory;
+            buf.appendByte(' ') catch return YamlError.OutOfMemory;
             i += 1;
         }
     }
@@ -1312,64 +1323,65 @@ pub static class YamlSerializer {
         return false;
     }
 
-    fn writeQuotedString(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): ! {
-        buf.append(alloc, '"') catch return YamlError.OutOfMemory;
+    fn writeQuotedString(alloc: std.mem.Allocator, buf: *OwnedBytes, s: []const u8): ! {
+        * = alloc;
+        buf.appendByte('"') catch return YamlError.OutOfMemory;
         let i: usize = 0;
         while (i < s.len) {
             const hit = yamlSimdFindQuoteEsc(s, i);
             if (hit > i) {
-                buf.appendSlice(alloc, s[i..hit]) catch return YamlError.OutOfMemory;
+                buf.appendSlice(s[i..hit]) catch return YamlError.OutOfMemory;
                 i = hit;
             }
             if (i >= s.len) break;
             const c = s[i];
             switch (c) {
-                '"' => buf.appendSlice(alloc, "\\\"") catch return YamlError.OutOfMemory,
-                '\\' => buf.appendSlice(alloc, "\\\\") catch return YamlError.OutOfMemory,
-                '\n' => buf.appendSlice(alloc, "\\n") catch return YamlError.OutOfMemory,
-                '\r' => buf.appendSlice(alloc, "\\r") catch return YamlError.OutOfMemory,
-                '\t' => buf.appendSlice(alloc, "\\t") catch return YamlError.OutOfMemory,
+                '"' => buf.appendSlice("\\\"") catch return YamlError.OutOfMemory,
+                '\\' => buf.appendSlice("\\\\") catch return YamlError.OutOfMemory,
+                '\n' => buf.appendSlice("\\n") catch return YamlError.OutOfMemory,
+                '\r' => buf.appendSlice("\\r") catch return YamlError.OutOfMemory,
+                '\t' => buf.appendSlice("\\t") catch return YamlError.OutOfMemory,
                 else => {
                     const hex = "0123456789ABCDEF";
                     let esc: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0xF], hex[c & 0xF]];
-                    buf.appendSlice(alloc, &esc) catch return YamlError.OutOfMemory;
+                    buf.appendSlice(&esc) catch return YamlError.OutOfMemory;
                 },
             }
             i += 1;
         }
-        buf.append(alloc, '"') catch return YamlError.OutOfMemory;
+        buf.appendByte('"') catch return YamlError.OutOfMemory;
     }
 
-    fn writeYamlScalar(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: YamlValue): ! {
+    fn writeYamlScalar(alloc: std.mem.Allocator, buf: *OwnedBytes, val: YamlValue): ! {
         switch (val.kind) {
-            .Null => buf.appendSlice(alloc, "null") catch return YamlError.OutOfMemory,
+            .Null => buf.appendSlice("null") catch return YamlError.OutOfMemory,
             .Bool => {
                 if (val.bool_val) {
-                    buf.appendSlice(alloc, "true") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("true") catch return YamlError.OutOfMemory;
                 } else {
-                    buf.appendSlice(alloc, "false") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("false") catch return YamlError.OutOfMemory;
                 }
             },
             .Int => {
                 let num_buf: [32]u8 = undefined;
                 const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{val.int_val}) catch return YamlError.OutOfMemory;
-                buf.appendSlice(alloc, num_str) catch return YamlError.OutOfMemory;
+                buf.appendSlice(num_str) catch return YamlError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val)) {
-                    buf.appendSlice(alloc, ".nan") catch return YamlError.OutOfMemory;
+                    buf.appendSlice(".nan") catch return YamlError.OutOfMemory;
                 } else if (std.math.isInf(val.float_val)) {
                     if (val.float_val < 0) {
-                        buf.appendSlice(alloc, "-.inf") catch return YamlError.OutOfMemory;
+                        buf.appendSlice("-.inf") catch return YamlError.OutOfMemory;
                     } else {
-                        buf.appendSlice(alloc, ".inf") catch return YamlError.OutOfMemory;
+                        buf.appendSlice(".inf") catch return YamlError.OutOfMemory;
                     }
                 } else {
                     let f_buf: [64]u8 = undefined;
                     const f_str = std.fmt.bufPrint(&f_buf, "{d}", .{val.float_val}) catch return YamlError.OutOfMemory;
-                    buf.appendSlice(alloc, f_str) catch return YamlError.OutOfMemory;
+                    buf.appendSlice(f_str) catch return YamlError.OutOfMemory;
                     if (std.mem.indexOfScalar(u8, f_str, '.') == null && std.mem.indexOfScalar(u8, f_str, 'e') == null) {
-                        buf.appendSlice(alloc, ".0") catch return YamlError.OutOfMemory;
+                        buf.appendSlice(".0") catch return YamlError.OutOfMemory;
                     }
                 }
             },
@@ -1377,36 +1389,36 @@ pub static class YamlSerializer {
                 if (YamlSerializer.needsYamlQuotes(val.str_val)) {
                     YamlSerializer.writeQuotedString(alloc, buf, val.str_val)?;
                 } else {
-                    buf.appendSlice(alloc, val.str_val) catch return YamlError.OutOfMemory;
+                    buf.appendSlice(val.str_val) catch return YamlError.OutOfMemory;
                 }
             },
-            .Sequence => buf.appendSlice(alloc, "[]") catch return YamlError.OutOfMemory,
-            .Mapping => buf.appendSlice(alloc, "{}") catch return YamlError.OutOfMemory,
+            .Sequence => buf.appendSlice("[]") catch return YamlError.OutOfMemory,
+            .Mapping => buf.appendSlice("{}") catch return YamlError.OutOfMemory,
         }
     }
 
-    fn writeYamlKey(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), key: []const u8): ! {
+    fn writeYamlKey(alloc: std.mem.Allocator, buf: *OwnedBytes, key: []const u8): ! {
         if (YamlSerializer.needsYamlQuotes(key)) {
             YamlSerializer.writeQuotedString(alloc, buf, key)?;
         } else {
-            buf.appendSlice(alloc, key) catch return YamlError.OutOfMemory;
+            buf.appendSlice(key) catch return YamlError.OutOfMemory;
         }
     }
 
-    fn writeYamlNode(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: YamlValue, indent: usize): ! {
+    fn writeYamlNode(alloc: std.mem.Allocator, buf: *OwnedBytes, val: YamlValue, indent: usize): ! {
         switch (val.kind) {
             .Sequence => {
                 if (val.seq_val.len == 0) {
-                    buf.appendSlice(alloc, "[]") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("[]") catch return YamlError.OutOfMemory;
                     return;
                 }
                 let idx: usize = 0;
                 for (item of val.seq_val) {
-                    if (idx > 0) buf.append(alloc, '\n') catch return YamlError.OutOfMemory;
+                    if (idx > 0) buf.appendByte('\n') catch return YamlError.OutOfMemory;
                     YamlSerializer.writeIndent(alloc, buf, indent)?;
-                    buf.appendSlice(alloc, "- ") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("- ") catch return YamlError.OutOfMemory;
                     if (item.kind == .Sequence && item.seq_val.len > 0) {
-                        buf.append(alloc, '\n') catch return YamlError.OutOfMemory;
+                        buf.appendByte('\n') catch return YamlError.OutOfMemory;
                         YamlSerializer.writeYamlNode(alloc, buf, item, indent + 2)?;
                     } else if (item.kind == .Mapping && item.map_val.len > 0) {
                         YamlSerializer.writeYamlMappingInlineFirst(alloc, buf, item.map_val, indent + 2)?;
@@ -1418,21 +1430,21 @@ pub static class YamlSerializer {
             },
             .Mapping => {
                 if (val.map_val.len == 0) {
-                    buf.appendSlice(alloc, "{}") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("{}") catch return YamlError.OutOfMemory;
                     return;
                 }
                 let idx: usize = 0;
                 for (entry of val.map_val) {
-                    if (idx > 0) buf.append(alloc, '\n') catch return YamlError.OutOfMemory;
+                    if (idx > 0) buf.appendByte('\n') catch return YamlError.OutOfMemory;
                     YamlSerializer.writeIndent(alloc, buf, indent)?;
                     YamlSerializer.writeYamlKey(alloc, buf, entry.key)?;
                     if ((entry.value.kind == .Mapping && entry.value.map_val.len > 0) ||
                         (entry.value.kind == .Sequence && entry.value.seq_val.len > 0))
                     {
-                        buf.appendSlice(alloc, ":\n") catch return YamlError.OutOfMemory;
+                        buf.appendSlice(":\n") catch return YamlError.OutOfMemory;
                         YamlSerializer.writeYamlNode(alloc, buf, entry.value, indent + 2)?;
                     } else {
-                        buf.appendSlice(alloc, ": ") catch return YamlError.OutOfMemory;
+                        buf.appendSlice(": ") catch return YamlError.OutOfMemory;
                         YamlSerializer.writeYamlScalar(alloc, buf, entry.value)?;
                     }
                     idx += 1;
@@ -1444,73 +1456,73 @@ pub static class YamlSerializer {
         }
     }
 
-    fn writeYamlMappingInlineFirst(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), entries: []YamlEntry, indent: usize): ! {
+    fn writeYamlMappingInlineFirst(alloc: std.mem.Allocator, buf: *OwnedBytes, entries: []YamlEntry, indent: usize): ! {
         let idx: usize = 0;
         for (entry of entries) {
             if (idx > 0) {
-                buf.append(alloc, '\n') catch return YamlError.OutOfMemory;
+                buf.appendByte('\n') catch return YamlError.OutOfMemory;
                 YamlSerializer.writeIndent(alloc, buf, indent)?;
             }
             YamlSerializer.writeYamlKey(alloc, buf, entry.key)?;
             if ((entry.value.kind == .Mapping && entry.value.map_val.len > 0) ||
                 (entry.value.kind == .Sequence && entry.value.seq_val.len > 0))
             {
-                buf.appendSlice(alloc, ":\n") catch return YamlError.OutOfMemory;
+                buf.appendSlice(":\n") catch return YamlError.OutOfMemory;
                 YamlSerializer.writeYamlNode(alloc, buf, entry.value, indent + 2)?;
             } else {
-                buf.appendSlice(alloc, ": ") catch return YamlError.OutOfMemory;
+                buf.appendSlice(": ") catch return YamlError.OutOfMemory;
                 YamlSerializer.writeYamlScalar(alloc, buf, entry.value)?;
             }
             idx += 1;
         }
     }
 
-    fn writeJsonNode(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: YamlValue): ! {
+    fn writeJsonNode(alloc: std.mem.Allocator, buf: *OwnedBytes, val: YamlValue): ! {
         switch (val.kind) {
-            .Null => buf.appendSlice(alloc, "null") catch return YamlError.OutOfMemory,
+            .Null => buf.appendSlice("null") catch return YamlError.OutOfMemory,
             .Bool => {
                 if (val.bool_val) {
-                    buf.appendSlice(alloc, "true") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("true") catch return YamlError.OutOfMemory;
                 } else {
-                    buf.appendSlice(alloc, "false") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("false") catch return YamlError.OutOfMemory;
                 }
             },
             .Int => {
                 let num_buf: [32]u8 = undefined;
                 const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{val.int_val}) catch return YamlError.OutOfMemory;
-                buf.appendSlice(alloc, num_str) catch return YamlError.OutOfMemory;
+                buf.appendSlice(num_str) catch return YamlError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val) || std.math.isInf(val.float_val)) {
-                    buf.appendSlice(alloc, "null") catch return YamlError.OutOfMemory;
+                    buf.appendSlice("null") catch return YamlError.OutOfMemory;
                 } else {
                     let f_buf: [64]u8 = undefined;
                     const f_str = std.fmt.bufPrint(&f_buf, "{d}", .{val.float_val}) catch return YamlError.OutOfMemory;
-                    buf.appendSlice(alloc, f_str) catch return YamlError.OutOfMemory;
+                    buf.appendSlice(f_str) catch return YamlError.OutOfMemory;
                 }
             },
             .String => YamlSerializer.writeQuotedString(alloc, buf, val.str_val)?,
             .Sequence => {
-                buf.append(alloc, '[') catch return YamlError.OutOfMemory;
+                buf.appendByte('[') catch return YamlError.OutOfMemory;
                 let idx: usize = 0;
                 for (item of val.seq_val) {
-                    if (idx > 0) buf.append(alloc, ',') catch return YamlError.OutOfMemory;
+                    if (idx > 0) buf.appendByte(',') catch return YamlError.OutOfMemory;
                     YamlSerializer.writeJsonNode(alloc, buf, item)?;
                     idx += 1;
                 }
-                buf.append(alloc, ']') catch return YamlError.OutOfMemory;
+                buf.appendByte(']') catch return YamlError.OutOfMemory;
             },
             .Mapping => {
-                buf.append(alloc, '{') catch return YamlError.OutOfMemory;
+                buf.appendByte('{') catch return YamlError.OutOfMemory;
                 let idx: usize = 0;
                 for (entry of val.map_val) {
-                    if (idx > 0) buf.append(alloc, ',') catch return YamlError.OutOfMemory;
+                    if (idx > 0) buf.appendByte(',') catch return YamlError.OutOfMemory;
                     YamlSerializer.writeQuotedString(alloc, buf, entry.key)?;
-                    buf.append(alloc, ':') catch return YamlError.OutOfMemory;
+                    buf.appendByte(':') catch return YamlError.OutOfMemory;
                     YamlSerializer.writeJsonNode(alloc, buf, entry.value)?;
                     idx += 1;
                 }
-                buf.append(alloc, '}') catch return YamlError.OutOfMemory;
+                buf.appendByte('}') catch return YamlError.OutOfMemory;
             },
         }
     }

@@ -2,6 +2,7 @@
 // Zero external C dependency implementation using pure CP and std.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for DEFLATE, GZIP, and ZLIB compression and decompression.
 pub err DeflateError {
@@ -81,23 +82,23 @@ fn readU32BE(buf: []const u8, pos: usize): u32 {
         (buf[pos + 3] as u32);
 }
 
-fn appendU16LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u16): void ! DeflateError {
-    out.append(alloc, (v & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+fn appendU16LE(out: *OwnedBytes, v: u16): void ! DeflateError {
+    out.appendByte((v & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return DeflateError.OutOfMemory;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! DeflateError {
-    out.append(alloc, (v & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, ((v >> 16) & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, ((v >> 24) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+fn appendU32LE(out: *OwnedBytes, v: u32): void ! DeflateError {
+    out.appendByte((v & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte(((v >> 16) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte(((v >> 24) & 0xff) as u8) catch return DeflateError.OutOfMemory;
 }
 
-fn appendU32BE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! DeflateError {
-    out.append(alloc, ((v >> 24) & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, ((v >> 16) & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return DeflateError.OutOfMemory;
-    out.append(alloc, (v & 0xff) as u8) catch return DeflateError.OutOfMemory;
+fn appendU32BE(out: *OwnedBytes, v: u32): void ! DeflateError {
+    out.appendByte(((v >> 24) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte(((v >> 16) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return DeflateError.OutOfMemory;
+    out.appendByte((v & 0xff) as u8) catch return DeflateError.OutOfMemory;
 }
 
 struct BitReader {
@@ -142,12 +143,12 @@ struct BitReader {
 
 struct BitWriter {
     alloc: std.mem.Allocator,
-    out: std.ArrayList(u8) = .empty,
+    out: OwnedBytes,
     bit_buf: u64 = 0,
     bit_count: u6 = 0,
 
     fn freeAll(*_) {
-        _.out.deinit(_.alloc);
+        _.out.deinit();
     }
 
     fn writeBits(*_, val: u32, n: u6): void ! DeflateError {
@@ -157,7 +158,7 @@ struct BitWriter {
         _.bit_buf |= (val as u64) << _.bit_count;
         _.bit_count += n;
         while (_.bit_count >= 8) {
-            _.out.append(_.alloc, (_.bit_buf & 0xff) as u8) catch return DeflateError.OutOfMemory;
+            _.out.appendByte((_.bit_buf & 0xff) as u8) catch return DeflateError.OutOfMemory;
             _.bit_buf >>= 8;
             _.bit_count -= 8;
         }
@@ -176,7 +177,7 @@ struct BitWriter {
 
     fn flushBits(*_): void ! DeflateError {
         if (_.bit_count > 0) {
-            _.out.append(_.alloc, (_.bit_buf & 0xff) as u8) catch return DeflateError.OutOfMemory;
+            _.out.appendByte((_.bit_buf & 0xff) as u8) catch return DeflateError.OutOfMemory;
             _.bit_buf = 0;
             _.bit_count = 0;
         }
@@ -298,9 +299,8 @@ fn buildFixedDistTree(): HuffTree ! DeflateError {
 }
 
 fn decodeHuffmanBlock(
-    alloc: std.mem.Allocator,
     br: *BitReader,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     lit_tree: *const HuffTree,
     dist_tree: *const HuffTree,
     max_bytes: usize,
@@ -311,7 +311,7 @@ fn decodeHuffmanBlock(
             if (out.items.len >= max_bytes) {
                 return DeflateError.OutputTooLarge;
             }
-            out.append(alloc, sym as u8) catch return DeflateError.OutOfMemory;
+            out.appendByte(sym as u8) catch return DeflateError.OutOfMemory;
         } else if (sym == 256) {
             break;
         } else {
@@ -339,7 +339,7 @@ fn decodeHuffmanBlock(
             let copy_i: usize = 0;
             while (copy_i < match_len) : (copy_i += 1) {
                 const b = out.items[out.items.len - dist];
-                out.append(alloc, b) catch return DeflateError.OutOfMemory;
+                out.appendByte(b) catch return DeflateError.OutOfMemory;
             }
         }
     }
@@ -356,8 +356,8 @@ fn decompressDeflateStream(
     max_bytes: usize,
 ): DecompressStreamResult ! DeflateError {
     let br = BitReader{ data: compressed };
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let bfinal: u32 = 0;
     while (bfinal == 0) {
@@ -381,12 +381,12 @@ fn decompressDeflateStream(
             if (len > max_bytes || out.items.len > max_bytes - len) {
                 return DeflateError.OutputTooLarge;
             }
-            out.appendSlice(allocator, compressed[br.byte_pos .. (br.byte_pos + len)]) catch return DeflateError.OutOfMemory;
+            out.appendSlice(compressed[br.byte_pos .. (br.byte_pos + len)]) catch return DeflateError.OutOfMemory;
             br.byte_pos += len;
         } else if (btype == 1) {
             const lit_tree = buildFixedLitTree()?;
             const dist_tree = buildFixedDistTree()?;
-            decodeHuffmanBlock(allocator, &br, &out, &lit_tree, &dist_tree, max_bytes)?;
+            decodeHuffmanBlock(&br, &out, &lit_tree, &dist_tree, max_bytes)?;
         } else if (btype == 2) {
             const hlit = (br.readBits(5)? as usize) + 257;
             const hdist = (br.readBits(5)? as usize) + 1;
@@ -445,7 +445,7 @@ fn decompressDeflateStream(
 
             const lit_tree = HuffTree.build(all_lens[0..hlit])?;
             const dist_tree = HuffTree.build(all_lens[hlit..total_codes])?;
-            decodeHuffmanBlock(allocator, &br, &out, &lit_tree, &dist_tree, max_bytes)?;
+            decodeHuffmanBlock(&br, &out, &lit_tree, &dist_tree, max_bytes)?;
         } else {
             return DeflateError.InvalidBlockType;
         }
@@ -453,7 +453,7 @@ fn decompressDeflateStream(
 
     br.alignAndRewind();
     const consumed = br.byte_pos;
-    const owned = out.toOwnedSlice(allocator) catch return DeflateError.OutOfMemory;
+    const owned = out.toOwnedSlice() catch return DeflateError.OutOfMemory;
     return DecompressStreamResult{
         data: owned,
         bytes_consumed: consumed,
@@ -469,7 +469,7 @@ pub fn decompressDeflateWithMaxSize(
 ): ([]u8) ! DeflateError {
     const res = decompressDeflateStream(allocator, compressed, max_bytes)?;
     if (res.bytes_consumed < compressed.len) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.TrailingBytes;
     }
     return res.data;
@@ -537,7 +537,7 @@ fn compressFixedChunk(
     head: []i32,
     prev: []i32,
 ): ([]u8) ! DeflateError {
-    let bw = BitWriter{ alloc: alloc };
+    let bw = BitWriter{ alloc: alloc, out: OwnedBytes.init(alloc) };
     errdefer bw.freeAll();
 
     bw.writeBits(if (is_final) 1 else 0, 1)?;
@@ -606,27 +606,27 @@ fn compressFixedChunk(
 
     writeFixedLit(&bw, 256)?; // EOB
     bw.flushBits()?;
-    return bw.out.toOwnedSlice(alloc) catch return DeflateError.OutOfMemory;
+    return bw.out.toOwnedSlice() catch return DeflateError.OutOfMemory;
 }
 
 /// Compresses `input` into a raw RFC 1951 DEFLATE stream using LZ77 + Fixed Huffman / Stored fallback.
 /// Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn compressDeflate(allocator: std.mem.Allocator, input: []const u8): ([]u8) ! DeflateError {
     if (input.len == 0) {
-        let out = allocator.alloc(u8, 2) catch return DeflateError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, 2) } catch return DeflateError.OutOfMemory;
         out[0] = 0x03;
         out[1] = 0x00;
         return out;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
-    const head = allocator.alloc(i32, DEFLATE_HASH_SIZE) catch return DeflateError.OutOfMemory;
-    defer allocator.free(head);
+    const head = unsafe { allocator.alloc(i32, DEFLATE_HASH_SIZE) } catch return DeflateError.OutOfMemory;
+    defer { unsafe { allocator.free(head); } }
     const prev_len = if (input.len < CHUNK_SIZE) input.len else CHUNK_SIZE;
-    const prev = allocator.alloc(i32, prev_len) catch return DeflateError.OutOfMemory;
-    defer allocator.free(prev);
+    const prev = unsafe { allocator.alloc(i32, prev_len) } catch return DeflateError.OutOfMemory;
+    defer { unsafe { allocator.free(prev); } }
 
     let offset: usize = 0;
     while (offset < input.len) {
@@ -638,44 +638,44 @@ pub fn compressDeflate(allocator: std.mem.Allocator, input: []const u8): ([]u8) 
         const is_final = (end == input.len);
 
         const fixed_buf = compressFixedChunk(allocator, chunk, is_final, head, prev[0..chunk.len])?;
-        defer allocator.free(fixed_buf);
+        defer { unsafe { allocator.free(fixed_buf); } }
 
         if (fixed_buf.len <= 5 + chunk.len) {
-            out.appendSlice(allocator, fixed_buf) catch return DeflateError.OutOfMemory;
+            out.appendSlice(fixed_buf) catch return DeflateError.OutOfMemory;
         } else {
             const hdr_byte: u8 = if (is_final) 0x01 else 0x00;
-            out.append(allocator, hdr_byte) catch return DeflateError.OutOfMemory;
+            out.appendByte(hdr_byte) catch return DeflateError.OutOfMemory;
             const len16 = chunk.len as u16;
             const nlen16 = len16 ^ 0xffff;
-            appendU16LE(allocator, &out, len16)?;
-            appendU16LE(allocator, &out, nlen16)?;
-            out.appendSlice(allocator, chunk) catch return DeflateError.OutOfMemory;
+            appendU16LE(&out, len16)?;
+            appendU16LE(&out, nlen16)?;
+            out.appendSlice(chunk) catch return DeflateError.OutOfMemory;
         }
         offset = end;
     }
 
-    return out.toOwnedSlice(allocator) catch return DeflateError.OutOfMemory;
+    return out.toOwnedSlice() catch return DeflateError.OutOfMemory;
 }
 
 /// Compresses `input` into an RFC 1952 GZIP container.
 /// Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn compressGzip(allocator: std.mem.Allocator, input: []const u8): ([]u8) ! DeflateError {
     const deflated = compressDeflate(allocator, input)?;
-    defer allocator.free(deflated);
+    defer { unsafe { allocator.free(deflated); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     const hdr: [10]u8 = [0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
-    out.appendSlice(allocator, hdr[0..10]) catch return DeflateError.OutOfMemory;
-    out.appendSlice(allocator, deflated) catch return DeflateError.OutOfMemory;
+    out.appendSlice(hdr[0..10]) catch return DeflateError.OutOfMemory;
+    out.appendSlice(deflated) catch return DeflateError.OutOfMemory;
 
     const crc = crc32(input);
     const input_isize = (input.len & 0xffffffff) as u32;
-    appendU32LE(allocator, &out, crc)?;
-    appendU32LE(allocator, &out, input_isize)?;
+    appendU32LE(&out, crc)?;
+    appendU32LE(&out, input_isize)?;
 
-    return out.toOwnedSlice(allocator) catch return DeflateError.OutOfMemory;
+    return out.toOwnedSlice() catch return DeflateError.OutOfMemory;
 }
 
 /// Decompresses an RFC 1952 GZIP container and verifies CRC-32 and ISIZE.
@@ -740,11 +740,11 @@ pub fn decompressGzip(allocator: std.mem.Allocator, gz_bytes: []const u8): ([]u8
     const res = decompressDeflateStream(allocator, gz_bytes[pos..], std.math.maxInt(usize))?;
     const trailer_pos = pos + res.bytes_consumed;
     if (trailer_pos + 8 > gz_bytes.len) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.UnexpectedEof;
     }
     if (trailer_pos + 8 < gz_bytes.len) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.TrailingBytes;
     }
 
@@ -754,7 +754,7 @@ pub fn decompressGzip(allocator: std.mem.Allocator, gz_bytes: []const u8): ([]u8
     const actual_isize = (res.data.len & 0xffffffff) as u32;
 
     if (actual_crc != expected_crc || actual_isize != expected_isize) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.ChecksumMismatch;
     }
 
@@ -765,19 +765,19 @@ pub fn decompressGzip(allocator: std.mem.Allocator, gz_bytes: []const u8): ([]u8
 /// Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn compressZlib(allocator: std.mem.Allocator, input: []const u8): ([]u8) ! DeflateError {
     const deflated = compressDeflate(allocator, input)?;
-    defer allocator.free(deflated);
+    defer { unsafe { allocator.free(deflated); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     const hdr: [2]u8 = [0x78, 0x9c];
-    out.appendSlice(allocator, hdr[0..2]) catch return DeflateError.OutOfMemory;
-    out.appendSlice(allocator, deflated) catch return DeflateError.OutOfMemory;
+    out.appendSlice(hdr[0..2]) catch return DeflateError.OutOfMemory;
+    out.appendSlice(deflated) catch return DeflateError.OutOfMemory;
 
     const adler = adler32(input);
-    appendU32BE(allocator, &out, adler)?;
+    appendU32BE(&out, adler)?;
 
-    return out.toOwnedSlice(allocator) catch return DeflateError.OutOfMemory;
+    return out.toOwnedSlice() catch return DeflateError.OutOfMemory;
 }
 
 /// Decompresses an RFC 1950 ZLIB container and verifies the big-endian Adler-32 checksum.
@@ -796,18 +796,18 @@ pub fn decompressZlib(allocator: std.mem.Allocator, zlib_bytes: []const u8): ([]
     const res = decompressDeflateStream(allocator, zlib_bytes[2..], std.math.maxInt(usize))?;
     const trailer_pos = 2 + res.bytes_consumed;
     if (trailer_pos + 4 > zlib_bytes.len) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.UnexpectedEof;
     }
     if (trailer_pos + 4 < zlib_bytes.len) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.TrailingBytes;
     }
 
     const expected_adler = readU32BE(zlib_bytes, trailer_pos);
     const actual_adler = adler32(res.data);
     if (actual_adler != expected_adler) {
-        allocator.free(res.data);
+        unsafe { allocator.free(res.data); }
         return DeflateError.ChecksumMismatch;
     }
 

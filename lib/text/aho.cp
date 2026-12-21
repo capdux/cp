@@ -4,6 +4,7 @@
 // non-overlapping disambiguation, zero-allocation containsAny, and replaceAll.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const NONE_STATE: u32 = std.math.maxInt(u32);
 const NONE_OUT: u32 = std.math.maxInt(u32);
@@ -118,9 +119,9 @@ pub struct AhoCorasick {
     alloc: std.mem.Allocator;
     case_insensitive: bool = false;
     built: bool = false;
-    states: std.ArrayList(AhoState) = .empty;
-    outputs: std.ArrayList(OutputNode) = .empty;
-    pattern_lens: std.ArrayList(usize) = .empty;
+    states: ManagedVec<AhoState>;
+    outputs: ManagedVec<OutputNode>;
+    pattern_lens: ManagedVec<usize>;
 
     /// Initialize a case-sensitive Aho-Corasick automaton.
     pub static fn init(alloc: std.mem.Allocator): AhoCorasick {
@@ -128,9 +129,9 @@ pub struct AhoCorasick {
             alloc: alloc,
             case_insensitive: false,
             built: false,
-            states: .empty,
-            outputs: .empty,
-            pattern_lens: .empty,
+            states: ManagedVec<AhoState>.init(alloc),
+            outputs: ManagedVec<OutputNode>.init(alloc),
+            pattern_lens: ManagedVec<usize>.init(alloc),
         };
     }
 
@@ -140,17 +141,17 @@ pub struct AhoCorasick {
             alloc: alloc,
             case_insensitive: true,
             built: false,
-            states: .empty,
-            outputs: .empty,
-            pattern_lens: .empty,
+            states: ManagedVec<AhoState>.init(alloc),
+            outputs: ManagedVec<OutputNode>.init(alloc),
+            pattern_lens: ManagedVec<usize>.init(alloc),
         };
     }
 
     /// Release all automaton states, output chains, and pattern metadata.
     pub fn deinit(*_) {
-        _.pattern_lens.deinit(_.alloc);
-        _.outputs.deinit(_.alloc);
-        _.states.deinit(_.alloc);
+        _.pattern_lens.deinit();
+        _.outputs.deinit();
+        _.states.deinit();
     }
 
     /// Return the number of registered patterns.
@@ -165,7 +166,7 @@ pub struct AhoCorasick {
 
     fn ensureRoot(*_): void ! AhoError {
         if (_.states.items.len == 0) {
-            _.states.append(_.alloc, makeEmptyState()) catch return AhoError.OutOfMemory;
+            _.states.push(makeEmptyState()) catch return AhoError.OutOfMemory;
         }
     }
 
@@ -182,17 +183,17 @@ pub struct AhoCorasick {
             let next_state = _.states.items[usize(cur)].trie_next[usize(b)];
             if (next_state == NONE_STATE) {
                 next_state = _.states.items.len as u32;
-                _.states.append(_.alloc, makeEmptyState()) catch return AhoError.OutOfMemory;
+                _.states.push(makeEmptyState()) catch return AhoError.OutOfMemory;
                 _.states.items[usize(cur)].trie_next[usize(b)] = next_state;
             }
             cur = next_state;
         }
 
         const pid = _.pattern_lens.items.len;
-        _.pattern_lens.append(_.alloc, pattern.len) catch return AhoError.OutOfMemory;
+        _.pattern_lens.push(pattern.len) catch return AhoError.OutOfMemory;
 
         const out_idx = _.outputs.items.len as u32;
-        _.outputs.append(_.alloc, OutputNode{
+        _.outputs.push(OutputNode{
             pattern_id: pid as u32,
             prev: _.states.items[usize(cur)].out_head,
         }) catch {
@@ -219,8 +220,8 @@ pub struct AhoCorasick {
         }
         try _.ensureRoot();
 
-        let queue: std.ArrayList(u32) = .empty;
-        defer queue.deinit(_.alloc);
+        let queue = ManagedVec<u32>.init(_.alloc);
+        defer queue.deinit();
 
         // Initialize root state transitions and depth-1 failure links.
         _.states.items[0].fail = 0;
@@ -232,7 +233,7 @@ pub struct AhoCorasick {
                 _.states.items[0].dfa_next[c] = child;
                 _.states.items[usize(child)].fail = 0;
                 _.states.items[usize(child)].dict_link = if (_.states.items[0].out_head != NONE_OUT) 0 else NONE_STATE;
-                queue.append(_.alloc, child) catch return AhoError.OutOfMemory;
+                queue.push(child) catch return AhoError.OutOfMemory;
             } else {
                 _.states.items[0].dfa_next[c] = 0;
             }
@@ -257,7 +258,7 @@ pub struct AhoCorasick {
                     } else {
                         _.states.items[usize(v)].dict_link = _.states.items[usize(vf)].dict_link;
                     }
-                    queue.append(_.alloc, v) catch return AhoError.OutOfMemory;
+                    queue.push(v) catch return AhoError.OutOfMemory;
                 } else {
                     _.states.items[usize(u)].dfa_next[ch] = _.states.items[usize(f)].dfa_next[ch];
                 }
@@ -273,11 +274,11 @@ pub struct AhoCorasick {
             return AhoError.PatternNotCompiled;
         }
         if (text.len == 0) {
-            return alloc.alloc(AhoMatch, 0) catch return AhoError.OutOfMemory;
+            return unsafe { alloc.alloc(AhoMatch, 0) } catch return AhoError.OutOfMemory;
         }
 
-        let matches: std.ArrayList(AhoMatch) = .empty;
-        errdefer matches.deinit(alloc);
+        let matches = ManagedVec<AhoMatch>.init(alloc);
+        defer matches.deinit();
 
         let state: u32 = 0;
         let i: usize = 0;
@@ -293,7 +294,7 @@ pub struct AhoCorasick {
                     const pid = usize(node.pattern_id);
                     const plen = _.pattern_lens.items[pid];
                     const end_pos = i + 1;
-                    matches.append(alloc, AhoMatch{
+                    matches.push(AhoMatch{
                         pattern_id: pid,
                         start: end_pos - plen,
                         end: end_pos,
@@ -304,7 +305,11 @@ pub struct AhoCorasick {
             }
         }
 
-        return matches.toOwnedSlice(alloc) catch return AhoError.OutOfMemory;
+        const out = unsafe { alloc.alloc(AhoMatch, matches.len) } catch return AhoError.OutOfMemory;
+        if (matches.len > 0) {
+            @memcpy(out, matches.items);
+        }
+        return out;
     }
 
     /// Find non-overlapping matches using `LeftmostFirst` or `LeftmostLongest` semantics.
@@ -320,30 +325,34 @@ pub struct AhoCorasick {
             return AhoError.InvalidOption;
         }
         if (text.len == 0) {
-            return alloc.alloc(AhoMatch, 0) catch return AhoError.OutOfMemory;
+            return unsafe { alloc.alloc(AhoMatch, 0) } catch return AhoError.OutOfMemory;
         }
 
         const all = try _.findAll(alloc, text);
-        defer alloc.free(all);
+        defer { unsafe { alloc.free(all); } }
 
         if (all.len == 0) {
-            return alloc.alloc(AhoMatch, 0) catch return AhoError.OutOfMemory;
+            return unsafe { alloc.alloc(AhoMatch, 0) } catch return AhoError.OutOfMemory;
         }
 
         sortMatches(all, kind);
 
-        let selected: std.ArrayList(AhoMatch) = .empty;
-        errdefer selected.deinit(alloc);
+        let selected = ManagedVec<AhoMatch>.init(alloc);
+        defer selected.deinit();
 
         let cursor: usize = 0;
         for (m of all) {
             if (m.start >= cursor) {
-                selected.append(alloc, m) catch return AhoError.OutOfMemory;
+                selected.push(m) catch return AhoError.OutOfMemory;
                 cursor = m.end;
             }
         }
 
-        return selected.toOwnedSlice(alloc) catch return AhoError.OutOfMemory;
+        const out = unsafe { alloc.alloc(AhoMatch, selected.len) } catch return AhoError.OutOfMemory;
+        if (selected.len > 0) {
+            @memcpy(out, selected.items);
+        }
+        return out;
     }
 
     /// Zero-allocation check returning `true` immediately on the first match.
@@ -374,32 +383,32 @@ pub struct AhoCorasick {
             return AhoError.PatternNotCompiled;
         }
         if (text.len == 0) {
-            return alloc.dupe(u8, text) catch return AhoError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, text) } catch return AhoError.OutOfMemory;
         }
 
         const matches = try _.findLeftmost(alloc, text, MatchKind.LeftmostLongest);
-        defer alloc.free(matches);
+        defer { unsafe { alloc.free(matches); } }
 
         if (matches.len == 0) {
-            return alloc.dupe(u8, text) catch return AhoError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, text) } catch return AhoError.OutOfMemory;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let pos: usize = 0;
         for (m of matches) {
             if (m.start > pos) {
-                out.appendSlice(alloc, text[pos..m.start]) catch return AhoError.OutOfMemory;
+                out.appendSlice(text[pos..m.start]) catch return AhoError.OutOfMemory;
             }
-            out.appendSlice(alloc, replacement) catch return AhoError.OutOfMemory;
+            out.appendSlice(replacement) catch return AhoError.OutOfMemory;
             pos = m.end;
         }
         if (pos < text.len) {
-            out.appendSlice(alloc, text[pos..text.len]) catch return AhoError.OutOfMemory;
+            out.appendSlice(text[pos..text.len]) catch return AhoError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return AhoError.OutOfMemory;
+        return out.toOwnedSlice() catch return AhoError.OutOfMemory;
     }
 }
 
@@ -407,14 +416,14 @@ pub struct AhoCorasick {
 pub struct AhoBuilder {
     alloc: std.mem.Allocator;
     case_insensitive: bool = false;
-    patterns: std.ArrayList([]u8) = .empty;
+    patterns: ManagedVec<[]u8>;
 
     /// Create a case-sensitive `AhoBuilder`.
     pub static fn init(alloc: std.mem.Allocator): AhoBuilder {
         return AhoBuilder{
             alloc: alloc,
             case_insensitive: false,
-            patterns: .empty,
+            patterns: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -423,16 +432,16 @@ pub struct AhoBuilder {
         return AhoBuilder{
             alloc: alloc,
             case_insensitive: true,
-            patterns: .empty,
+            patterns: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     /// Free all buffered pattern copies.
     pub fn deinit(*_) {
         for (p of _.patterns.items) {
-            _.alloc.free(p);
+            unsafe { _.alloc.free(p); }
         }
-        _.patterns.deinit(_.alloc);
+        _.patterns.deinit();
     }
 
     /// Add a single pattern to the builder and return its 0-based `pattern_id`.
@@ -440,10 +449,10 @@ pub struct AhoBuilder {
         if (pattern.len == 0) {
             return AhoError.EmptyPattern;
         }
-        const copy = _.alloc.dupe(u8, pattern) catch return AhoError.OutOfMemory;
-        errdefer _.alloc.free(copy);
+        const copy = unsafe { _.alloc.dupe(u8, pattern) } catch return AhoError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(copy); } }
         const pid = _.patterns.items.len;
-        _.patterns.append(_.alloc, copy) catch return AhoError.OutOfMemory;
+        _.patterns.push(copy) catch return AhoError.OutOfMemory;
         return pid;
     }
 

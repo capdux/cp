@@ -2,6 +2,7 @@
 // Pure CP zero-dependency PII & credential scanner and redactor with Luhn validation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Error set shared across `cap:guardrail` scanning and policy evaluation operations.
 pub err GuardrailError {
@@ -50,7 +51,7 @@ pub struct RedactionResult {
     /// Releases all heap allocations owned by this redaction result.
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
             _.text = "";
         }
         PiiScanner.freeFindings(alloc, _.findings);
@@ -422,21 +423,21 @@ fn matchPhone(text: string, pos: usize): usize? {
 }
 
 fn buildMaskedPreview(alloc: std.mem.Allocator, kind: PiiKind, raw: string): string ! GuardrailError {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     if (raw.len <= 4) {
-        buf.appendSlice(alloc, "****") catch return GuardrailError.OutOfMemory;
-        return buf.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+        buf.appendSlice("****") catch return GuardrailError.OutOfMemory;
+        return buf.toOwnedSlice() catch return GuardrailError.OutOfMemory;
     }
 
     switch (kind) {
         .Email => {
             const at_idx = std.mem.indexOfScalar(u8, raw, '@') ?? 0;
-            buf.append(alloc, raw[0]) catch return GuardrailError.OutOfMemory;
-            buf.appendSlice(alloc, "***") catch return GuardrailError.OutOfMemory;
+            buf.appendByte(raw[0]) catch return GuardrailError.OutOfMemory;
+            buf.appendSlice("***") catch return GuardrailError.OutOfMemory;
             if (at_idx < raw.len) {
-                buf.appendSlice(alloc, raw[at_idx..]) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(raw[at_idx..]) catch return GuardrailError.OutOfMemory;
             }
         },
         .CreditCard => {
@@ -450,26 +451,26 @@ fn buildMaskedPreview(alloc: std.mem.Allocator, kind: PiiKind, raw: string): str
                     tlen += 1;
                 }
             }
-            buf.appendSlice(alloc, "****-****-****-") catch return GuardrailError.OutOfMemory;
+            buf.appendSlice("****-****-****-") catch return GuardrailError.OutOfMemory;
             if (tlen == 4) {
-                buf.appendSlice(alloc, tail[0..4]) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(tail[0..4]) catch return GuardrailError.OutOfMemory;
             } else {
-                buf.appendSlice(alloc, raw[raw.len - 4 ..]) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(raw[raw.len - 4 ..]) catch return GuardrailError.OutOfMemory;
             }
         },
         else => {
             if (raw.len >= 10) {
-                buf.appendSlice(alloc, raw[0..3]) catch return GuardrailError.OutOfMemory;
-                buf.appendSlice(alloc, "***") catch return GuardrailError.OutOfMemory;
-                buf.appendSlice(alloc, raw[raw.len - 4 ..]) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(raw[0..3]) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice("***") catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(raw[raw.len - 4 ..]) catch return GuardrailError.OutOfMemory;
             } else {
-                buf.appendSlice(alloc, "***") catch return GuardrailError.OutOfMemory;
-                buf.appendSlice(alloc, raw[raw.len - 2 ..]) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice("***") catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(raw[raw.len - 2 ..]) catch return GuardrailError.OutOfMemory;
             }
         },
     }
 
-    return buf.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+    return buf.toOwnedSlice() catch return GuardrailError.OutOfMemory;
 }
 
 /// Stateless scanner and redactor for PII and high-risk credentials.
@@ -481,12 +482,12 @@ pub static class PiiScanner {
 
     /// Scans `text` and returns all non-overlapping sensitive findings in left-to-right order.
     fn scan(alloc: std.mem.Allocator, text: string): []PiiFinding ! GuardrailError {
-        let findings: std.ArrayList(PiiFinding) = .empty;
+        let findings = ManagedVec<PiiFinding>.init(alloc);
+        defer findings.deinit();
         errdefer {
             for (f of findings.items) {
-                if (f.masked_preview.len > 0) alloc.free(f.masked_preview);
+                if (f.masked_preview.len > 0) unsafe { alloc.free(f.masked_preview); }
             }
-            findings.deinit(alloc);
         }
 
         let pos: usize = 0;
@@ -519,13 +520,13 @@ pub static class PiiScanner {
 
             if (end_pos := matched_end) {
                 const preview = buildMaskedPreview(alloc, matched_kind, text[pos..end_pos])?;
-                findings.append(alloc, PiiFinding{
+                findings.push(PiiFinding{
                     kind: matched_kind,
                     start: pos,
                     end: end_pos,
                     masked_preview: preview,
                 }) catch {
-                    alloc.free(preview);
+                    unsafe { alloc.free(preview); }
                     return GuardrailError.OutOfMemory;
                 };
                 pos = end_pos;
@@ -534,18 +535,22 @@ pub static class PiiScanner {
             }
         }
 
-        return findings.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+        const out = unsafe { alloc.alloc(PiiFinding, findings.items.len) } catch return GuardrailError.OutOfMemory;
+        if (findings.items.len > 0) {
+            @memcpy(out, findings.items);
+        }
+        return out;
     }
 
     /// Frees a slice of findings previously returned by `PiiScanner.scan`.
     fn freeFindings(alloc: std.mem.Allocator, findings: []PiiFinding) {
         for (f of findings) {
             if (f.masked_preview.len > 0) {
-                alloc.free(f.masked_preview);
+                unsafe { alloc.free(f.masked_preview); }
             }
         }
         if (findings.len > 0) {
-            alloc.free(findings);
+            unsafe { alloc.free(findings); }
         }
     }
 
@@ -555,22 +560,22 @@ pub static class PiiScanner {
         const findings = PiiScanner.scan(alloc, text)?;
         errdefer PiiScanner.freeFindings(alloc, findings);
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let cursor: usize = 0;
         for (f of findings) {
             if (f.start > cursor) {
-                out.appendSlice(alloc, text[cursor..f.start]) catch return GuardrailError.OutOfMemory;
+                out.appendSlice(text[cursor..f.start]) catch return GuardrailError.OutOfMemory;
             }
-            out.appendSlice(alloc, mask_token) catch return GuardrailError.OutOfMemory;
+            out.appendSlice(mask_token) catch return GuardrailError.OutOfMemory;
             cursor = f.end;
         }
         if (cursor < text.len) {
-            out.appendSlice(alloc, text[cursor..]) catch return GuardrailError.OutOfMemory;
+            out.appendSlice(text[cursor..]) catch return GuardrailError.OutOfMemory;
         }
 
-        const owned_text = out.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+        const owned_text = out.toOwnedSlice() catch return GuardrailError.OutOfMemory;
         return RedactionResult{
             text: owned_text,
             finding_count: findings.len,
@@ -583,24 +588,24 @@ pub static class PiiScanner {
         const findings = PiiScanner.scan(alloc, text)?;
         errdefer PiiScanner.freeFindings(alloc, findings);
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let cursor: usize = 0;
         for (f of findings) {
             if (f.start > cursor) {
-                out.appendSlice(alloc, text[cursor..f.start]) catch return GuardrailError.OutOfMemory;
+                out.appendSlice(text[cursor..f.start]) catch return GuardrailError.OutOfMemory;
             }
-            out.appendSlice(alloc, "[REDACTED:") catch return GuardrailError.OutOfMemory;
-            out.appendSlice(alloc, f.kind.label()) catch return GuardrailError.OutOfMemory;
-            out.append(alloc, ']') catch return GuardrailError.OutOfMemory;
+            out.appendSlice("[REDACTED:") catch return GuardrailError.OutOfMemory;
+            out.appendSlice(f.kind.label()) catch return GuardrailError.OutOfMemory;
+            out.appendByte(']') catch return GuardrailError.OutOfMemory;
             cursor = f.end;
         }
         if (cursor < text.len) {
-            out.appendSlice(alloc, text[cursor..]) catch return GuardrailError.OutOfMemory;
+            out.appendSlice(text[cursor..]) catch return GuardrailError.OutOfMemory;
         }
 
-        const owned_text = out.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+        const owned_text = out.toOwnedSlice() catch return GuardrailError.OutOfMemory;
         return RedactionResult{
             text: owned_text,
             finding_count: findings.len,

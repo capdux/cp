@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml::ser::document` strategies (`TomlDocumentBuffer`, `TomlTableStrategy`, `toDottedToml`, `toCanonicalToml`, `toMinifiedToml`).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Datetime } from "./datetime.cp";
 import {
     BufferTomlWriter,
@@ -41,10 +42,14 @@ pub struct TomlBufferSection {
     /// Releases owned header and body slices.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.header.len > 0) {
-            allocator.free(_.header);
+            unsafe {
+                allocator.free(_.header);
+            }
         }
         if (_.body.len > 0) {
-            allocator.free(_.body);
+            unsafe {
+                allocator.free(_.body);
+            }
         }
     }
 }
@@ -59,14 +64,14 @@ pub struct TomlDocumentBuffer {
     /// Root-level key-value buffer.
     pub root_body: BufferTomlWriter,
     /// Deferred child table / array-of-tables sections.
-    pub sections: std.ArrayListUnmanaged(TomlBufferSection) = .{},
+    pub sections: ManagedVec<TomlBufferSection> = ManagedVec<TomlBufferSection>.init(std.heap.page_allocator),
 
     /// Creates a new empty `TomlDocumentBuffer`.
     pub static fn init(allocator: std.mem.Allocator): TomlDocumentBuffer {
         return TomlDocumentBuffer{
             allocator: allocator,
             root_body: BufferTomlWriter.init(allocator),
-            sections: .{},
+            sections: ManagedVec<TomlBufferSection>.init(allocator),
         };
     }
 
@@ -78,41 +83,41 @@ pub struct TomlDocumentBuffer {
             _.sections.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.sections.deinit(_.allocator);
+        _.sections.deinit();
     }
 
     /// Appends a deferred section to the buffer.
     pub fn pushSection(*_, header: []u8, body: []u8, is_aot: bool): !void {
-        try _.sections.append(_.allocator, TomlBufferSection{
+        _.sections.push(TomlBufferSection{
             header: header,
             body: body,
             is_aot: is_aot,
-        });
+        }) catch return error.OutOfMemory;
     }
 
     /// Flushes `root_body` followed by all deferred `sections` into a single owned TOML string.
     pub fn finish(*_): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
         if (_.root_body.len() > 0) {
-            try out.appendSlice(_.allocator, _.root_body.items());
+            out.appendSlice(_.root_body.items()) catch return error.OutOfMemory;
         }
         let i: usize = 0;
         while (i < _.sections.items.len) {
             let sec = &_.sections.items[i];
             if (out.items.len > 0) {
-                try out.append(_.allocator, '\n');
+                out.appendByte('\n') catch return error.OutOfMemory;
             }
             if (sec.header.len > 0) {
-                try out.appendSlice(_.allocator, sec.header);
-                try out.append(_.allocator, '\n');
+                out.appendSlice(sec.header) catch return error.OutOfMemory;
+                out.appendByte('\n') catch return error.OutOfMemory;
             }
             if (sec.body.len > 0) {
-                try out.appendSlice(_.allocator, sec.body);
+                out.appendSlice(sec.body) catch return error.OutOfMemory;
             }
             i += 1;
         }
-        return try out.toOwnedSlice(_.allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
@@ -168,7 +173,7 @@ pub struct TomlStrategySerializer {
     /// Output writer.
     pub writer: BufferTomlWriter,
     /// Active key path stack.
-    pub path: std.ArrayListUnmanaged([]const u8) = .{},
+    pub path: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     /// Creates a new `TomlStrategySerializer`.
     pub static fn init(allocator: std.mem.Allocator, opts: TomlStrategyOptions): TomlStrategySerializer {
@@ -176,14 +181,14 @@ pub struct TomlStrategySerializer {
             allocator: allocator,
             opts: opts,
             writer: BufferTomlWriter.init(allocator),
-            path: .{},
+            path: ManagedVec<[]const u8>.init(allocator),
         };
     }
 
     /// Releases internal buffers.
     pub fn deinit(*_) {
         _.writer.deinit();
-        _.path.deinit(_.allocator);
+        _.path.deinit();
     }
 
     /// Serializes `table` according to `_.opts` and returns the owned UTF-8 TOML string.
@@ -234,7 +239,7 @@ pub struct TomlStrategySerializer {
                 let was_inlined = _.opts.strategy == .InlineSmallTables
                     and isShallowSmallTable(&slot.value.table_val, _.opts.inline_max_keys);
                 if (!was_inlined) {
-                    try _.path.append(_.allocator, slot.key);
+                    _.path.push(slot.key) catch return error.OutOfMemory;
                     let sub = &slot.value.table_val;
                     let emit_header = sub.isEmpty() or _.hasNonHeaderChild(sub);
                     if (emit_header) {
@@ -248,7 +253,7 @@ pub struct TomlStrategySerializer {
                     * = _.path.pop();
                 }
             } else if (slot.value.kind == .Array and isArrayOfTables(&slot.value.array_val)) {
-                try _.path.append(_.allocator, slot.key);
+                _.path.push(slot.key) catch return error.OutOfMemory;
                 let k: usize = 0;
                 while (k < slot.value.array_val.items.len) {
                     if (_.writer.len() > 0 and !_.opts.minify) {
@@ -271,7 +276,7 @@ pub struct TomlStrategySerializer {
         let i: usize = 0;
         while (i < table.slots.items.len) {
             let slot = &table.slots.items[i];
-            try _.path.append(_.allocator, slot.key);
+            _.path.push(slot.key) catch return error.OutOfMemory;
             if (slot.value.kind == .Table and !slot.value.table_val.isEmpty()) {
                 try _.emitDottedTable(&slot.value.table_val);
             } else {

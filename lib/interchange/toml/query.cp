@@ -2,6 +2,7 @@
 // TOML path query engine, wildcard/slice selector, table flattening/unflattening, and environment overlay.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlValue, TomlValueKind, TomlTable, TomlArray } from "./map.cp";
 import { EditValue } from "./edit_value.cp";
 import { EditItem, EditTable } from "./edit_table.cp";
@@ -83,16 +84,16 @@ pub struct TomlPath {
     /// Allocator owning `segments` and any unescaped key slices.
     pub allocator: std.mem.Allocator,
     /// Ordered navigation segments.
-    pub segments: std.ArrayListUnmanaged(TomlPathSegment) = .{},
+    pub segments: ManagedVec<TomlPathSegment> = ManagedVec<TomlPathSegment>.init(std.heap.page_allocator),
 
     /// Creates an empty `TomlPath`.
     pub static fn init(allocator: std.mem.Allocator): TomlPath {
-        return TomlPath{ allocator: allocator, segments: .{} };
+        return TomlPath{ allocator: allocator, segments: ManagedVec<TomlPathSegment>.init(allocator) };
     }
 
     /// Frees internal segment storage.
     pub fn deinit(*_) {
-        _.segments.deinit(_.allocator);
+        _.segments.deinit();
     }
 
     /// Returns the number of segments.
@@ -107,7 +108,7 @@ pub struct TomlPath {
 
     /// Appends a segment to the path.
     pub fn push(*_, seg: TomlPathSegment): !void {
-        try _.segments.append(_.allocator, seg);
+        _.segments.push(seg) catch return error.OutOfMemory;
     }
 
     /// Parses a TOML path expression (supports `a.b`, `a."b.c"`, `arr[0]`, `arr[-1]`, `arr[1:3]`, `*`, `..key`).
@@ -253,48 +254,42 @@ pub struct TomlPath {
 
     /// Formats the parsed path back into canonical string form.
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.segments.items.len) {
             let seg = _.segments.items[i];
             switch (seg.kind) {
                 .Key => {
                     if (i > 0) {
-                        try out.append(allocator, '.');
+                        out.appendByte('.') catch return error.OutOfMemory;
                     }
-                    try out.appendSlice(allocator, seg.key);
+                    out.appendSlice(seg.key) catch return error.OutOfMemory;
                 },
                 .Index => {
-                    let tmp = try std.fmt.allocPrint(allocator, "[{d}]", .{seg.index});
-                    defer allocator.free(tmp);
-                    try out.appendSlice(allocator, tmp);
+                    out.appendFmt("[{d}]", .{seg.index}) catch return error.OutOfMemory;
                 },
                 .Wildcard => {
                     if (i > 0) {
-                        try out.append(allocator, '.');
+                        out.appendByte('.') catch return error.OutOfMemory;
                     }
-                    try out.append(allocator, '*');
+                    out.appendByte('*') catch return error.OutOfMemory;
                 },
                 .Slice => {
                     if (e := seg.slice_end) {
-                        let tmp = try std.fmt.allocPrint(allocator, "[{d}:{d}]", .{ seg.slice_start, e });
-                        defer allocator.free(tmp);
-                        try out.appendSlice(allocator, tmp);
+                        out.appendFmt("[{d}:{d}]", .{ seg.slice_start, e }) catch return error.OutOfMemory;
                     } else {
-                        let tmp = try std.fmt.allocPrint(allocator, "[{d}:]", .{seg.slice_start});
-                        defer allocator.free(tmp);
-                        try out.appendSlice(allocator, tmp);
+                        out.appendFmt("[{d}:]", .{seg.slice_start}) catch return error.OutOfMemory;
                     }
                 },
                 .RecursiveKey => {
-                    try out.appendSlice(allocator, "..");
-                    try out.appendSlice(allocator, seg.key);
+                    out.appendSlice("..") catch return error.OutOfMemory;
+                    out.appendSlice(seg.key) catch return error.OutOfMemory;
                 },
             }
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
@@ -331,7 +326,7 @@ pub struct TomlQueryEngine {
         *_,
         root_val: *const TomlValue,
         path: *const TomlPath,
-        out: *std.ArrayListUnmanaged(*const TomlValue),
+        out: *ManagedVec<*const TomlValue>,
     ): !void {
         try _.evalStep(root_val, path.segments.items, 0, out);
     }
@@ -344,8 +339,8 @@ pub struct TomlQueryEngine {
         }
         let path = parsed.path;
         defer path.deinit();
-        let results: std.ArrayListUnmanaged(*const TomlValue) = .{};
-        defer results.deinit(_.allocator);
+        let results = ManagedVec<*const TomlValue>.init(_.allocator);
+        defer results.deinit();
         try _.selectValues(root_val, &path, &results);
         if (results.items.len == 0) {
             return null;
@@ -359,10 +354,10 @@ pub struct TomlQueryEngine {
         cur: *const TomlValue,
         segments: []const TomlPathSegment,
         depth: usize,
-        out: *std.ArrayListUnmanaged(*const TomlValue),
+        out: *ManagedVec<*const TomlValue>,
     ): !void {
         if (depth >= segments.len) {
-            try out.append(_.allocator, cur);
+            out.push(cur) catch return error.OutOfMemory;
             return;
         }
         let seg = segments[depth];
@@ -429,7 +424,7 @@ pub struct TomlQueryEngine {
         target_key: []const u8,
         segments: []const TomlPathSegment,
         next_depth: usize,
-        out: *std.ArrayListUnmanaged(*const TomlValue),
+        out: *ManagedVec<*const TomlValue>,
     ): !void {
         if (cur.kind == .Table) {
             let i: usize = 0;
@@ -482,10 +477,10 @@ pub fn flattenTable(
     table: *const TomlTable,
     separator: []const u8,
     flatten_arrays: bool,
-    out: *std.ArrayListUnmanaged(FlattenedEntry),
+    out: *ManagedVec<FlattenedEntry>,
 ): !void {
-    let prefix: std.ArrayListUnmanaged(u8) = .{};
-    defer prefix.deinit(allocator);
+    let prefix = OwnedBytes.init(allocator);
+    defer prefix.deinit();
     try flattenTableRec(allocator, table, separator, flatten_arrays, &prefix, out);
 }
 
@@ -494,28 +489,29 @@ fn flattenTableRec(
     table: *const TomlTable,
     separator: []const u8,
     flatten_arrays: bool,
-    prefix: *std.ArrayListUnmanaged(u8),
-    out: *std.ArrayListUnmanaged(FlattenedEntry),
+    prefix: *OwnedBytes,
+    out: *ManagedVec<FlattenedEntry>,
 ): !void {
     let i: usize = 0;
     while (i < table.slots.items.len) {
         let slot = &table.slots.items[i];
-        let saved_len = prefix.items.len;
+        let saved_len = prefix.len;
         if (saved_len > 0) {
-            try prefix.appendSlice(allocator, separator);
+            prefix.appendSlice(separator) catch return error.OutOfMemory;
         }
-        try prefix.appendSlice(allocator, slot.key);
+        prefix.appendSlice(slot.key) catch return error.OutOfMemory;
 
         if (slot.value.kind == .Table and !slot.value.table_val.isEmpty()) {
             try flattenTableRec(allocator, &slot.value.table_val, separator, flatten_arrays, prefix, out);
         } else if (flatten_arrays and slot.value.kind == .Array and slot.value.array_val.items.len > 0) {
             try flattenArrayRec(allocator, &slot.value.array_val, separator, flatten_arrays, prefix, out);
         } else {
-            let pdup = try allocator.dupe(u8, prefix.items);
+            let pdup = try unsafe { allocator.dupe(u8, prefix.items) };
             let vdup = try slot.value.deepClone(allocator);
-            try out.append(allocator, FlattenedEntry{ path: pdup, value: vdup });
+            out.push(FlattenedEntry{ path: pdup, value: vdup }) catch return error.OutOfMemory;
         }
-        prefix.items.len = saved_len;
+        prefix.len = saved_len;
+        prefix.items = if (saved_len == 0) { prefix.buf[0..0] } else { prefix.buf[0..saved_len] };
         i += 1;
     }
 }
@@ -525,16 +521,14 @@ fn flattenArrayRec(
     arr: *const TomlArray,
     separator: []const u8,
     flatten_arrays: bool,
-    prefix: *std.ArrayListUnmanaged(u8),
-    out: *std.ArrayListUnmanaged(FlattenedEntry),
+    prefix: *OwnedBytes,
+    out: *ManagedVec<FlattenedEntry>,
 ): !void {
     let i: usize = 0;
     while (i < arr.items.len) {
-        let saved_len = prefix.items.len;
-        try prefix.appendSlice(allocator, separator);
-        let idx_str = try std.fmt.allocPrint(allocator, "{d}", .{i});
-        defer allocator.free(idx_str);
-        try prefix.appendSlice(allocator, idx_str);
+        let saved_len = prefix.len;
+        prefix.appendSlice(separator) catch return error.OutOfMemory;
+        prefix.appendFmt("{d}", .{i}) catch return error.OutOfMemory;
 
         let elem = &arr.items[i];
         if (elem.kind == .Table and !elem.table_val.isEmpty()) {
@@ -542,11 +536,12 @@ fn flattenArrayRec(
         } else if (elem.kind == .Array and elem.array_val.items.len > 0) {
             try flattenArrayRec(allocator, &elem.array_val, separator, flatten_arrays, prefix, out);
         } else {
-            let pdup = try allocator.dupe(u8, prefix.items);
+            let pdup = try unsafe { allocator.dupe(u8, prefix.items) };
             let vdup = try elem.deepClone(allocator);
-            try out.append(allocator, FlattenedEntry{ path: pdup, value: vdup });
+            out.push(FlattenedEntry{ path: pdup, value: vdup }) catch return error.OutOfMemory;
         }
-        prefix.items.len = saved_len;
+        prefix.len = saved_len;
+        prefix.items = if (saved_len == 0) { prefix.buf[0..0] } else { prefix.buf[0..saved_len] };
         i += 1;
     }
 }
@@ -586,7 +581,7 @@ fn insertSeparatedPath(
         if (i == path.len or path[i] == sep_byte) {
             let seg = path[start..i];
             if (i == path.len) {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 if (old := try cur.insert(allocator, kdup, value)) {
                     let mut_old = old;
                     mut_old.deinit(allocator);
@@ -600,7 +595,7 @@ fn insertSeparatedPath(
                 }
                 cur = &existing.table_val;
             } else {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 * = try cur.insert(allocator, kdup, TomlValue.emptyTable());
                 if (created := cur.getMut(seg)) {
                     cur = &created.table_val;
@@ -646,20 +641,20 @@ pub fn applyEnvOverlay(
             continue;
         }
         // Convert uppercase + nested_delim into lowercase dotted path
-        let path_buf: std.ArrayListUnmanaged(u8) = .{};
-        defer path_buf.deinit(allocator);
+        let path_buf = OwnedBytes.init(allocator);
+        defer path_buf.deinit();
         let p: usize = 0;
         while (p < rest.len) {
             if (nested_delim.len > 0 and p + nested_delim.len <= rest.len
                 and std.mem.eql(u8, rest[p..p + nested_delim.len], nested_delim)) {
-                try path_buf.append(allocator, '.');
+                path_buf.appendByte('.') catch return error.OutOfMemory;
                 p += nested_delim.len;
             } else {
                 let c = rest[p];
                 if (c >= 'A' and c <= 'Z') {
-                    try path_buf.append(allocator, c + 32);
+                    path_buf.appendByte(c + 32) catch return error.OutOfMemory;
                 } else {
-                    try path_buf.append(allocator, c);
+                    path_buf.appendByte(c) catch return error.OutOfMemory;
                 }
                 p += 1;
             }
@@ -701,6 +696,6 @@ pub fn parseEnvScalar(allocator: std.mem.Allocator, raw: []const u8): !TomlValue
             }
         }
     }
-    let dup = try allocator.dupe(u8, raw);
+    let dup = try unsafe { allocator.dupe(u8, raw) };
     return TomlValue.fromString(dup);
 }

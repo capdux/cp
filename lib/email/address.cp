@@ -2,6 +2,7 @@
 // Pure CP RFC 5322 email address parser, validator, formatter, and CRLF header injection guard.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Unified error set for `cap:email` address parsing, MIME, and SMTP codec operations.
 pub err EmailError {
@@ -248,7 +249,7 @@ pub struct EmailAddress {
     /// Formats the bare `local_part@domain` address without any display name.
     pub fn emailOnly(alloc: std.mem.Allocator): ([]u8) ! EmailError {
         const total = _.local_part.len + 1 + _.domain.len;
-        let out = alloc.alloc(u8, total) catch return EmailError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total) } catch return EmailError.OutOfMemory;
         @memcpy(out[0.._.local_part.len], _.local_part);
         out[_.local_part.len] = '@';
         @memcpy(out[_.local_part.len + 1 .. total], _.domain);
@@ -264,31 +265,31 @@ pub struct EmailAddress {
             return _.emailOnly(alloc);
         }
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
 
         const quote = displayNeedsQuoting(_.display_name);
         if (quote) {
-            buf.append(alloc, '"') catch return EmailError.OutOfMemory;
+            buf.appendByte('"') catch return EmailError.OutOfMemory;
             let i: usize = 0;
             while (i < _.display_name.len) : (i += 1) {
                 const ch = _.display_name[i];
                 if (ch == '"' || ch == '\\') {
-                    buf.append(alloc, '\\') catch return EmailError.OutOfMemory;
+                    buf.appendByte('\\') catch return EmailError.OutOfMemory;
                 }
-                buf.append(alloc, ch) catch return EmailError.OutOfMemory;
+                buf.appendByte(ch) catch return EmailError.OutOfMemory;
             }
-            buf.append(alloc, '"') catch return EmailError.OutOfMemory;
+            buf.appendByte('"') catch return EmailError.OutOfMemory;
         } else {
-            buf.appendSlice(alloc, _.display_name) catch return EmailError.OutOfMemory;
+            buf.appendSlice(_.display_name) catch return EmailError.OutOfMemory;
         }
 
-        buf.appendSlice(alloc, " <") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, _.local_part) catch return EmailError.OutOfMemory;
-        buf.append(alloc, '@') catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, _.domain) catch return EmailError.OutOfMemory;
-        buf.append(alloc, '>') catch return EmailError.OutOfMemory;
+        buf.appendSlice(" <") catch return EmailError.OutOfMemory;
+        buf.appendSlice(_.local_part) catch return EmailError.OutOfMemory;
+        buf.appendByte('@') catch return EmailError.OutOfMemory;
+        buf.appendSlice(_.domain) catch return EmailError.OutOfMemory;
+        buf.appendByte('>') catch return EmailError.OutOfMemory;
 
-        return buf.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        return buf.toOwnedSlice() catch return EmailError.OutOfMemory;
     }
 }

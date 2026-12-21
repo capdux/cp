@@ -1,6 +1,7 @@
 // Source: cp/lib/paseto/v4_local.cp (PASETO v4.local XChaCha20 + BLAKE2b Authenticated Encryption)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     PasetoError,
     PasetoPurpose,
@@ -72,8 +73,8 @@ pub fn encryptV4Local(
     const enc = deriveEncryptionKeyAndNonce(key_32, n);
     const ak = deriveAuthKey(key_32, n);
 
-    const raw = alloc.alloc(u8, 32 + payload.len + 32) catch return PasetoError.OutOfMemory;
-    defer alloc.free(raw);
+    const raw = unsafe { alloc.alloc(u8, 32 + payload.len + 32) } catch return PasetoError.OutOfMemory;
+    defer unsafe { alloc.free(raw); }
 
     @memcpy(raw[0..32], &n);
     const c = raw[32 .. 32 + payload.len];
@@ -81,28 +82,28 @@ pub fn encryptV4Local(
 
     const pieces: [5][]const u8 = [ HEADER_LOCAL, &n, c, footer, implicit_assertion ];
     const pre_auth = paeEncode(alloc, &pieces) ?;
-    defer alloc.free(pre_auth);
+    defer unsafe { alloc.free(pre_auth); }
 
     const tag = computeLocalTag(ak, pre_auth);
     @memcpy(raw[32 + payload.len .. 32 + payload.len + 32], &tag);
 
     const payload_b64 = encodeBase64Url(alloc, raw) ?;
-    defer alloc.free(payload_b64);
+    defer unsafe { alloc.free(payload_b64); }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, HEADER_LOCAL) catch return PasetoError.OutOfMemory;
-    out.appendSlice(alloc, payload_b64) catch return PasetoError.OutOfMemory;
+    out.appendSlice(HEADER_LOCAL) catch return PasetoError.OutOfMemory;
+    out.appendSlice(payload_b64) catch return PasetoError.OutOfMemory;
 
     if (footer.len > 0) {
         const footer_b64 = encodeBase64Url(alloc, footer) ?;
-        defer alloc.free(footer_b64);
-        out.append(alloc, '.') catch return PasetoError.OutOfMemory;
-        out.appendSlice(alloc, footer_b64) catch return PasetoError.OutOfMemory;
+        defer unsafe { alloc.free(footer_b64); }
+        out.appendByte('.') catch return PasetoError.OutOfMemory;
+        out.appendSlice(footer_b64) catch return PasetoError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(alloc) catch return PasetoError.OutOfMemory;
+    return out.toOwnedSlice() catch return PasetoError.OutOfMemory;
 }
 
 /// Decrypts and authenticates a PASETO `v4.local.` token, returning the owned plaintext payload.
@@ -118,7 +119,7 @@ pub fn decryptV4Local(
     }
 
     const raw = decodeBase64Url(alloc, parsed.payload_b64) ?;
-    defer alloc.free(raw);
+    defer unsafe { alloc.free(raw); }
 
     if (raw.len < 64) {
         return PasetoError.InvalidFormat;
@@ -129,17 +130,17 @@ pub fn decryptV4Local(
     const c = raw[32 .. 32 + c_len];
     const t = raw[32 + c_len .. raw.len];
 
-    let footer: []u8 = alloc.alloc(u8, 0) catch return PasetoError.OutOfMemory;
+    let footer: []u8 = unsafe { alloc.alloc(u8, 0) } catch return PasetoError.OutOfMemory;
     if (parsed.footer_b64.len > 0) {
-        alloc.free(footer);
+        unsafe { alloc.free(footer); }
         footer = decodeBase64Url(alloc, parsed.footer_b64) ?;
     }
-    defer alloc.free(footer);
+    defer unsafe { alloc.free(footer); }
 
     const ak = deriveAuthKey(key_32, n);
     const pieces: [5][]const u8 = [ HEADER_LOCAL, &n, c, footer, implicit_assertion ];
     const pre_auth = paeEncode(alloc, &pieces) ?;
-    defer alloc.free(pre_auth);
+    defer unsafe { alloc.free(pre_auth); }
 
     const t2 = computeLocalTag(ak, pre_auth);
     if (!std.crypto.timing_safe.eql([32]u8, t[0..32].*, t2)) {
@@ -147,7 +148,7 @@ pub fn decryptV4Local(
     }
 
     const enc = deriveEncryptionKeyAndNonce(key_32, n);
-    const out = alloc.alloc(u8, c_len) catch return PasetoError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, c_len) } catch return PasetoError.OutOfMemory;
     std.crypto.stream.chacha.XChaCha20IETF.xor(out, c, 0, enc.ek, enc.n2);
     return out;
 }

@@ -3,6 +3,7 @@
 // and exact Haversine nearest-K proximity ranking.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { GeoError, LatLng, Geo } from "./coord.cp";
 
 // Minimum meters per degree of latitude along a meridian (conservative lower bound for pruning).
@@ -67,25 +68,25 @@ fn sortEntriesAsc(items: []GeoPointEntry) {
 /// and exact nearest-K proximity ranking.
 pub struct SpatialIndex {
     alloc: std.mem.Allocator = undefined;
-    entries: std.ArrayList(StoredGeoPoint) = .empty;
-    id_to_index: std.StringHashMapUnmanaged(usize) = .empty;
+    entries: ManagedVec<StoredGeoPoint> = undefined;
+    id_to_index: ManagedStringMap<usize> = undefined;
 
     /// Initializes an empty `SpatialIndex` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): SpatialIndex {
         return SpatialIndex {
             alloc: alloc,
-            entries: .empty,
-            id_to_index: .empty,
+            entries: ManagedVec<StoredGeoPoint>.init(alloc),
+            id_to_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
     /// Releases all owned entry IDs and backing storage.
     pub fn deinit(*_) {
         for (e of _.entries.items) {
-            if (e.id.len > 0) _.alloc.free(e.id);
+            if (e.id.len > 0) unsafe { _.alloc.free(e.id); }
         }
-        _.entries.deinit(_.alloc);
-        _.id_to_index.deinit(_.alloc);
+        _.entries.deinit();
+        _.id_to_index.deinit();
     }
 
     /// Returns the number of points currently stored in the index.
@@ -102,19 +103,19 @@ pub struct SpatialIndex {
             _.entries.items[existing_idx].coord = pt;
         } else {
             const owned_id: []u8 = if (id.len > 0)
-                (_.alloc.dupe(u8, id) catch return GeoError.OutOfMemory)
+                (unsafe { _.alloc.dupe(u8, id) } catch return GeoError.OutOfMemory)
             else
                 [];
-            errdefer if (owned_id.len > 0) _.alloc.free(owned_id);
+            errdefer if (owned_id.len > 0) unsafe { _.alloc.free(owned_id); }
 
             const new_idx = _.entries.items.len;
-            _.entries.append(_.alloc, StoredGeoPoint {
+            _.entries.push(StoredGeoPoint {
                 id: owned_id,
                 coord: pt,
             }) catch return GeoError.OutOfMemory;
             errdefer * = _.entries.pop();
 
-            _.id_to_index.put(_.alloc, owned_id, new_idx) catch return GeoError.OutOfMemory;
+            _.id_to_index.put(owned_id, new_idx) catch return GeoError.OutOfMemory;
         }
     }
 
@@ -124,7 +125,7 @@ pub struct SpatialIndex {
         * = _.id_to_index.remove(id);
 
         const removed = _.entries.items[idx];
-        if (removed.id.len > 0) _.alloc.free(removed.id);
+        if (removed.id.len > 0) unsafe { _.alloc.free(removed.id); }
 
         const last_idx = _.entries.items.len - 1;
         if (idx != last_idx) {
@@ -150,12 +151,12 @@ pub struct SpatialIndex {
             return GeoError.InvalidCoordinate;
         }
         if (radius_m < 0.0 || _.entries.items.len == 0) {
-            return alloc.alloc(GeoPointEntry, 0) catch return GeoError.OutOfMemory;
+            return unsafe { alloc.alloc(GeoPointEntry, 0) } catch return GeoError.OutOfMemory;
         }
 
         const max_dlat = radius_m / MIN_METERS_PER_LAT_DEG;
-        let hits: std.ArrayList(GeoPointEntry) = .empty;
-        defer hits.deinit(alloc);
+        let hits = ManagedVec<GeoPointEntry>.init(alloc);
+        defer hits.deinit();
 
         for (e of _.entries.items) {
             if (@abs(e.coord.lat - center.lat) > max_dlat) {
@@ -163,7 +164,7 @@ pub struct SpatialIndex {
             }
             const dist = Geo.haversineMeters(center, e.coord);
             if (dist <= radius_m) {
-                hits.append(alloc, GeoPointEntry {
+                hits.push(GeoPointEntry {
                     id: e.id,
                     coord: e.coord,
                     distance_m: dist,
@@ -172,11 +173,11 @@ pub struct SpatialIndex {
         }
 
         if (hits.items.len == 0) {
-            return alloc.alloc(GeoPointEntry, 0) catch return GeoError.OutOfMemory;
+            return unsafe { alloc.alloc(GeoPointEntry, 0) } catch return GeoError.OutOfMemory;
         }
 
         sortEntriesAsc(hits.items);
-        const out = alloc.alloc(GeoPointEntry, hits.items.len) catch return GeoError.OutOfMemory;
+        const out = unsafe { alloc.alloc(GeoPointEntry, hits.items.len) } catch return GeoError.OutOfMemory;
         @memcpy(out, hits.items);
         return out;
     }
@@ -190,11 +191,11 @@ pub struct SpatialIndex {
     ): ([]GeoPointEntry) ! GeoError {
         if (!center.isValid()) return GeoError.InvalidCoordinate;
         if (k == 0 || _.entries.items.len == 0) {
-            return alloc.alloc(GeoPointEntry, 0) catch return GeoError.OutOfMemory;
+            return unsafe { alloc.alloc(GeoPointEntry, 0) } catch return GeoError.OutOfMemory;
         }
 
-        let candidates = alloc.alloc(GeoPointEntry, _.entries.items.len) catch return GeoError.OutOfMemory;
-        defer alloc.free(candidates);
+        let candidates = unsafe { alloc.alloc(GeoPointEntry, _.entries.items.len) } catch return GeoError.OutOfMemory;
+        defer unsafe { alloc.free(candidates); }
 
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
@@ -208,7 +209,7 @@ pub struct SpatialIndex {
 
         sortEntriesAsc(candidates);
         const out_len = if (k < candidates.len) k else candidates.len;
-        const out = alloc.alloc(GeoPointEntry, out_len) catch return GeoError.OutOfMemory;
+        const out = unsafe { alloc.alloc(GeoPointEntry, out_len) } catch return GeoError.OutOfMemory;
         @memcpy(out, candidates[0..out_len]);
         return out;
     }

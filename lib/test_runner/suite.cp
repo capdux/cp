@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { monotonicNs } from "../sys/process";
 import { TestOrderMode, TestOrder, Prng64 } from "./order";
 
@@ -98,20 +99,20 @@ pub struct TestContext {
 
     pub fn fail(*_, msg: []const u8) {
         _.failed = true;
-        _.failure_message = _.allocator.dupe(u8, msg) catch msg;
+        _.failure_message = unsafe { _.allocator.dupe(u8, msg) } catch msg;
     }
 
     pub fn failDiff(*_, msg: []const u8, expected: []const u8, received: []const u8) {
         _.failed = true;
-        _.failure_message = _.allocator.dupe(u8, msg) catch msg;
-        _.expected = _.allocator.dupe(u8, expected) catch expected;
-        _.received = _.allocator.dupe(u8, received) catch received;
+        _.failure_message = unsafe { _.allocator.dupe(u8, msg) } catch msg;
+        _.expected = unsafe { _.allocator.dupe(u8, expected) } catch expected;
+        _.received = unsafe { _.allocator.dupe(u8, received) } catch received;
     }
 
     pub fn timeout(*_, msg: []const u8) {
         _.timed_out = true;
         _.failed = true;
-        _.failure_message = _.allocator.dupe(u8, msg) catch msg;
+        _.failure_message = unsafe { _.allocator.dupe(u8, msg) } catch msg;
     }
 
     pub fn expectTrue(*_, cond: bool, msg: []const u8): bool {
@@ -176,18 +177,41 @@ pub struct TestGroup {
     name: []const u8 = "",
     full_name: []const u8 = "",
     mode: TestMode = .Normal,
-    before_all: std.ArrayList(HookCallback) = .empty,
-    before_each: std.ArrayList(HookCallback) = .empty,
-    after_each: std.ArrayList(HookCallback) = .empty,
-    after_all: std.ArrayList(HookCallback) = .empty,
-    items: std.ArrayList(GroupItem) = .empty,
+    before_all: ManagedVec<HookCallback>,
+    before_each: ManagedVec<HookCallback>,
+    after_each: ManagedVec<HookCallback>,
+    after_all: ManagedVec<HookCallback>,
+    items: ManagedVec<GroupItem>,
+
+    static fn init(
+        allocator: std.mem.Allocator,
+        id: usize,
+        parent_id: usize?,
+        name: []const u8,
+        full_name: []const u8,
+        mode: TestMode,
+    ): TestGroup {
+        return TestGroup{
+            id: id,
+            parent_id: parent_id,
+            name: name,
+            full_name: full_name,
+            mode: mode,
+            before_all: ManagedVec<HookCallback>.init(allocator),
+            before_each: ManagedVec<HookCallback>.init(allocator),
+            after_each: ManagedVec<HookCallback>.init(allocator),
+            after_all: ManagedVec<HookCallback>.init(allocator),
+            items: ManagedVec<GroupItem>.init(allocator),
+        };
+    }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.before_all.deinit(allocator);
-        _.before_each.deinit(allocator);
-        _.after_each.deinit(allocator);
-        _.after_all.deinit(allocator);
-        _.items.deinit(allocator);
+        * = allocator;
+        _.before_all.deinit();
+        _.before_each.deinit();
+        _.after_each.deinit();
+        _.after_all.deinit();
+        _.items.deinit();
     }
 }
 
@@ -213,8 +237,8 @@ pub struct TestRunSummary {
 /// name/tag filtering, and deterministic declaration/random/reverse ordering.
 pub struct TestRunner {
     allocator: std.mem.Allocator,
-    groups: std.ArrayList(TestGroup) = .empty,
-    tests: std.ArrayList(TestCase) = .empty,
+    groups: ManagedVec<TestGroup>,
+    tests: ManagedVec<TestCase>,
     current_group_id: usize = 0,
     order_mode: TestOrderMode = .Declaration,
     seed: u64 = 0,
@@ -225,28 +249,24 @@ pub struct TestRunner {
     pub static fn init(allocator: std.mem.Allocator): TestRunner {
         let runner = TestRunner{
             allocator: allocator,
+            groups: ManagedVec<TestGroup>.init(allocator),
+            tests: ManagedVec<TestCase>.init(allocator),
         };
-        const root = TestGroup{
-            id: 0,
-            parent_id: null,
-            name: "",
-            full_name: "",
-            mode: .Normal,
-        };
-        runner.groups.append(allocator, root) catch {};
+        const root = TestGroup.init(allocator, 0, null, "", "", .Normal);
+        runner.groups.push(root) catch {};
         return runner;
     }
 
     pub fn deinit(*_) {
         for (*g of _.groups.items) {
-            if (g.full_name.len > 0) _.allocator.free(g.full_name);
+            if (g.full_name.len > 0) unsafe { _.allocator.free(g.full_name); }
             g.deinit(_.allocator);
         }
-        _.groups.deinit(_.allocator);
+        _.groups.deinit();
         for (t of _.tests.items) {
-            if (t.full_name.len > 0) _.allocator.free(t.full_name);
+            if (t.full_name.len > 0) unsafe { _.allocator.free(t.full_name); }
         }
-        _.tests.deinit(_.allocator);
+        _.tests.deinit();
     }
 
     pub fn setOrderMode(*_, mode: TestOrderMode, seed: u64) {
@@ -264,7 +284,7 @@ pub struct TestRunner {
 
     fn makeFullName(parent_full: []const u8, name: []const u8): ([]const u8)! {
         if (parent_full.len == 0) {
-            return _.allocator.dupe(u8, name);
+            return unsafe { _.allocator.dupe(u8, name) } catch return error.OutOfMemory;
         }
         return std.fmt.allocPrint(_.allocator, "{s} > {s}", .{ parent_full, name });
     }
@@ -280,18 +300,12 @@ pub struct TestRunner {
         const full = _.makeFullName(parent_full, name)?;
 
         const new_id = _.groups.items.len;
-        const grp = TestGroup{
-            id: new_id,
-            parent_id: parent_id,
-            name: name,
-            full_name: full,
-            mode: mode,
-        };
-        _.groups.append(_.allocator, grp)?;
-        _.groups.items[parent_id].items.append(_.allocator, GroupItem{
+        const grp = TestGroup.init(_.allocator, new_id, parent_id, name, full, mode);
+        _.groups.push(grp) catch return error.OutOfMemory;
+        _.groups.items[parent_id].items.push(GroupItem{
             is_group: true,
             index: new_id,
-        })?;
+        }) catch return error.OutOfMemory;
         _.current_group_id = new_id;
         return new_id;
     }
@@ -323,10 +337,10 @@ pub struct TestRunner {
     pub fn addHook(*_, kind: HookKind, cb: HookCallback): ! {
         const g = &_.groups.items[_.current_group_id];
         switch (kind) {
-            .BeforeAll => g.before_all.append(_.allocator, cb)?,
-            .BeforeEach => g.before_each.append(_.allocator, cb)?,
-            .AfterEach => g.after_each.append(_.allocator, cb)?,
-            .AfterAll => g.after_all.append(_.allocator, cb)?,
+            .BeforeAll => g.before_all.push(cb) catch return error.OutOfMemory,
+            .BeforeEach => g.before_each.push(cb) catch return error.OutOfMemory,
+            .AfterEach => g.after_each.push(cb) catch return error.OutOfMemory,
+            .AfterAll => g.after_all.push(cb) catch return error.OutOfMemory,
         }
     }
 
@@ -360,7 +374,7 @@ pub struct TestRunner {
         const full = _.makeFullName(grp.full_name, name)?;
 
         const tid = _.tests.items.len;
-        _.tests.append(_.allocator, TestCase{
+        _.tests.push(TestCase{
             id: tid,
             group_id: gid,
             name: name,
@@ -371,11 +385,11 @@ pub struct TestRunner {
             timeout_ms: timeout_ms,
             callback: cb,
             status: .Pending,
-        })?;
-        grp.items.append(_.allocator, GroupItem{
+        }) catch return error.OutOfMemory;
+        grp.items.push(GroupItem{
             is_group: false,
             index: tid,
-        })?;
+        }) catch return error.OutOfMemory;
         return tid;
     }
 
@@ -430,19 +444,19 @@ pub struct TestRunner {
         return false;
     }
 
-    fn collectAncestorChain(group_id: usize, out_ids: *std.ArrayList(usize)): ! {
-        let chain: std.ArrayList(usize) = .empty;
-        defer chain.deinit(_.allocator);
+    fn collectAncestorChain(group_id: usize, out_ids: *ManagedVec<usize>): ! {
+        let chain = ManagedVec<usize>.init(_.allocator);
+        defer chain.deinit();
         let cur: usize? = group_id;
         while (gid := cur) {
-            chain.append(_.allocator, gid)?;
+            chain.push(gid) catch return error.OutOfMemory;
             cur = _.groups.items[gid].parent_id;
         }
         // Reverse so root (outermost) is first, target group (innermost) is last
         let i: usize = chain.items.len;
         while (i > 0) {
             i -= 1;
-            out_ids.append(_.allocator, chain.items[i])?;
+            out_ids.push(chain.items[i]) catch return error.OutOfMemory;
         }
     }
 
@@ -457,7 +471,7 @@ pub struct TestRunner {
         test_id: usize,
         ancestor_mode: TestMode,
         eff_filter: TestFilter,
-        results_out: *std.ArrayList(TestCase),
+        results_out: *ManagedVec<TestCase>,
     ): ! {
         let tc = _.tests.items[test_id];
         const eff_mode = TestRunner.effectiveTestMode(tc, ancestor_mode);
@@ -465,18 +479,18 @@ pub struct TestRunner {
         if (eff_mode == .Todo) {
             tc.status = .Todo;
             _.tests.items[test_id] = tc;
-            results_out.append(_.allocator, tc)?;
+            results_out.push(tc) catch return error.OutOfMemory;
             return;
         }
         if (eff_mode == .Skip || !eff_filter.matches(tc.full_name, tc.tags, eff_mode == .Only)) {
             tc.status = .Skipped;
             _.tests.items[test_id] = tc;
-            results_out.append(_.allocator, tc)?;
+            results_out.push(tc) catch return error.OutOfMemory;
             return;
         }
 
-        let ancestors: std.ArrayList(usize) = .empty;
-        defer ancestors.deinit(_.allocator);
+        let ancestors = ManagedVec<usize>.init(_.allocator);
+        defer ancestors.deinit();
         _.collectAncestorChain(tc.group_id, &ancestors)?;
 
         let ctx = TestContext{
@@ -527,7 +541,7 @@ pub struct TestRunner {
         }
 
         _.tests.items[test_id] = tc;
-        results_out.append(_.allocator, tc)?;
+        results_out.push(tc) catch return error.OutOfMemory;
     }
 
     fn executeGroup(
@@ -535,7 +549,7 @@ pub struct TestRunner {
         group_id: usize,
         ancestor_mode: TestMode,
         eff_filter: TestFilter,
-        results_out: *std.ArrayList(TestCase),
+        results_out: *ManagedVec<TestCase>,
     ): ! {
         const grp = _.groups.items[group_id];
         const cur_mode = if (ancestor_mode == .Skip || grp.mode == .Skip)
@@ -567,7 +581,7 @@ pub struct TestRunner {
         const n = grp.items.items.len;
         const group_seed = Prng64.deriveSeed(_.seed, grp.full_name);
         const item_order = TestOrder.orderIndices(_.allocator, n, _.order_mode, group_seed)?;
-        defer _.allocator.free(item_order);
+        defer { unsafe { _.allocator.free(item_order); } }
 
         for (idx of item_order) {
             const item = grp.items.items[idx];
@@ -578,7 +592,7 @@ pub struct TestRunner {
                 tc.status = .Failed;
                 tc.failure_message = if (before_all_err.len > 0) before_all_err else "beforeAll hook failed";
                 _.tests.items[item.index] = tc;
-                results_out.append(_.allocator, tc)?;
+                results_out.push(tc) catch return error.OutOfMemory;
             } else {
                 _.executeSingleTest(item.index, cur_mode, eff_filter, results_out)?;
             }
@@ -601,8 +615,8 @@ pub struct TestRunner {
             eff_filter.has_only = true;
         }
 
-        let results_list: std.ArrayList(TestCase) = .empty;
-        errdefer results_list.deinit(_.allocator);
+        let results_list = ManagedVec<TestCase>.init(_.allocator);
+        defer results_list.deinit();
 
         const suite_start = monotonicNs();
         _.executeGroup(0, .Normal, eff_filter, &results_list)?;
@@ -625,7 +639,9 @@ pub struct TestRunner {
                 .Pending => {},
             }
         }
-        summary.results = results_list.toOwnedSlice(_.allocator)?;
+        const owned_results = unsafe { _.allocator.alloc(TestCase, results_list.length()) } catch return error.OutOfMemory;
+        if (results_list.length() > 0) @memcpy(owned_results, results_list.asSlice());
+        summary.results = owned_results;
         return summary;
     }
 }

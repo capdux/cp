@@ -2,6 +2,7 @@
 // Pure CP zero-C-dependency RFC 9535 JSONPath parser, validator, and AST pool.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_QUERY_DEPTH: usize = 32;
 
@@ -73,33 +74,33 @@ pub struct FilterNode {
 
 pub struct CompiledProgram {
     alloc: std.mem.Allocator,
-    queries: std.ArrayList(QueryPlan) = .empty,
-    filter_nodes: std.ArrayList(FilterNode) = .empty,
+    queries: ManagedVec<QueryPlan>,
+    filter_nodes: ManagedVec<FilterNode>,
 
     pub fn deinit(*_) {
         for (q of _.queries.items) {
             for (seg of q.segments) {
                 for (sel of seg.selectors) {
                     if (sel.name.len > 0) {
-                        _.alloc.free(sel.name);
+                        unsafe { _.alloc.free(sel.name); }
                     }
                 }
                 if (seg.selectors.len > 0) {
-                    _.alloc.free(seg.selectors);
+                    unsafe { _.alloc.free(seg.selectors); }
                 }
             }
             if (q.segments.len > 0) {
-                _.alloc.free(q.segments);
+                unsafe { _.alloc.free(q.segments); }
             }
         }
-        _.queries.deinit(_.alloc);
+        _.queries.deinit();
 
         for (fn_node of _.filter_nodes.items) {
             if (fn_node.str_val.len > 0) {
-                _.alloc.free(fn_node.str_val);
+                unsafe { _.alloc.free(fn_node.str_val); }
             }
         }
-        _.filter_nodes.deinit(_.alloc);
+        _.filter_nodes.deinit();
     }
 
     pub fn isSingularQuery(query_id: usize): bool {
@@ -115,7 +116,11 @@ pub struct CompiledProgram {
     }
 
     pub static fn compile(alloc: std.mem.Allocator, expr: []const u8): CompiledProgram ! JsonPathError {
-        let prog = CompiledProgram{ alloc: alloc };
+        let prog = CompiledProgram{
+            alloc: alloc,
+            queries: ManagedVec<QueryPlan>.init(alloc),
+            filter_nodes: ManagedVec<FilterNode>.init(alloc),
+        };
         errdefer prog.deinit();
 
         let parser = Parser{
@@ -174,14 +179,14 @@ struct Parser {
 
     fn addFilterNode(*_, node: FilterNode): usize ! JsonPathError {
         const idx = _.prog.filter_nodes.items.len;
-        _.prog.filter_nodes.append(_.alloc, node) catch return err.OutOfMemory;
+        _.prog.filter_nodes.push(node) catch return err.OutOfMemory;
         return idx;
     }
 
     fn parseQuery(*_, is_root: bool, is_filter_query: bool, depth: usize): usize ! JsonPathError {
         if (depth > MAX_QUERY_DEPTH) return err.MaxDepthExceeded;
         const qid = _.prog.queries.items.len;
-        _.prog.queries.append(_.alloc, QueryPlan{ is_root: is_root, segments: [] }) catch return err.OutOfMemory;
+        _.prog.queries.push(QueryPlan{ is_root: is_root, segments: [] }) catch return err.OutOfMemory;
 
         const segs = _.parseSegments(is_filter_query, depth)?;
         _.prog.queries.items[qid].segments = segs;
@@ -189,15 +194,14 @@ struct Parser {
     }
 
     fn parseSegments(*_, is_filter_query: bool, base_depth: usize): ([]Segment) ! JsonPathError {
-        let segs: std.ArrayList(Segment) = .empty;
+        let segs = ManagedVec<Segment>.init(_.alloc);
         errdefer {
             for (seg of segs.items) {
                 for (sel of seg.selectors) {
-                    if (sel.name.len > 0) _.alloc.free(sel.name);
+                    if (sel.name.len > 0) unsafe { _.alloc.free(sel.name); }
                 }
-                if (seg.selectors.len > 0) _.alloc.free(seg.selectors);
+                if (seg.selectors.len > 0) unsafe { _.alloc.free(seg.selectors); }
             }
-            segs.deinit(_.alloc);
         }
 
         while (true) {
@@ -227,31 +231,31 @@ struct Parser {
                     const nxt = _.src[_.pos];
                     if (nxt == '*') {
                         _.pos += 1;
-                        let sels = _.alloc.alloc(Selector, 1) catch return err.OutOfMemory;
+                        let sels = unsafe { _.alloc.alloc(Selector, 1) } catch return err.OutOfMemory;
                         sels[0] = Selector{ kind: .Wildcard };
-                        segs.append(_.alloc, Segment{ is_descendant: true, selectors: sels }) catch {
-                            _.alloc.free(sels);
+                        segs.push(Segment{ is_descendant: true, selectors: sels }) catch {
+                            unsafe { _.alloc.free(sels); }
                             return err.OutOfMemory;
                         };
                     } else if (nxt == '[') {
                         const sels = _.parseBracketed(seg_depth)?;
-                        segs.append(_.alloc, Segment{ is_descendant: true, selectors: sels }) catch {
+                        segs.push(Segment{ is_descendant: true, selectors: sels }) catch {
                             for (s of sels) {
-                                if (s.name.len > 0) _.alloc.free(s.name);
+                                if (s.name.len > 0) unsafe { _.alloc.free(s.name); }
                             }
-                            _.alloc.free(sels);
+                            unsafe { _.alloc.free(sels); }
                             return err.OutOfMemory;
                         };
                     } else if (Parser.isNameFirst(nxt)) {
                         const name = _.parseMemberName()?;
-                        let sels = _.alloc.alloc(Selector, 1) catch {
-                            _.alloc.free(name);
+                        let sels = unsafe { _.alloc.alloc(Selector, 1) } catch {
+                            unsafe { _.alloc.free(name); }
                             return err.OutOfMemory;
                         };
                         sels[0] = Selector{ kind: .Name, name: name };
-                        segs.append(_.alloc, Segment{ is_descendant: true, selectors: sels }) catch {
-                            _.alloc.free(name);
-                            _.alloc.free(sels);
+                        segs.push(Segment{ is_descendant: true, selectors: sels }) catch {
+                            unsafe { _.alloc.free(name); }
+                            unsafe { _.alloc.free(sels); }
                             return err.OutOfMemory;
                         };
                     } else {
@@ -264,22 +268,22 @@ struct Parser {
                     const nxt = _.src[_.pos];
                     if (nxt == '*') {
                         _.pos += 1;
-                        let sels = _.alloc.alloc(Selector, 1) catch return err.OutOfMemory;
+                        let sels = unsafe { _.alloc.alloc(Selector, 1) } catch return err.OutOfMemory;
                         sels[0] = Selector{ kind: .Wildcard };
-                        segs.append(_.alloc, Segment{ is_descendant: false, selectors: sels }) catch {
-                            _.alloc.free(sels);
+                        segs.push(Segment{ is_descendant: false, selectors: sels }) catch {
+                            unsafe { _.alloc.free(sels); }
                             return err.OutOfMemory;
                         };
                     } else if (Parser.isNameFirst(nxt)) {
                         const name = _.parseMemberName()?;
-                        let sels = _.alloc.alloc(Selector, 1) catch {
-                            _.alloc.free(name);
+                        let sels = unsafe { _.alloc.alloc(Selector, 1) } catch {
+                            unsafe { _.alloc.free(name); }
                             return err.OutOfMemory;
                         };
                         sels[0] = Selector{ kind: .Name, name: name };
-                        segs.append(_.alloc, Segment{ is_descendant: false, selectors: sels }) catch {
-                            _.alloc.free(name);
-                            _.alloc.free(sels);
+                        segs.push(Segment{ is_descendant: false, selectors: sels }) catch {
+                            unsafe { _.alloc.free(name); }
+                            unsafe { _.alloc.free(sels); }
                             return err.OutOfMemory;
                         };
                     } else {
@@ -289,17 +293,17 @@ struct Parser {
             } else {
                 // Bracketed child segment: [...]
                 const sels = _.parseBracketed(seg_depth)?;
-                segs.append(_.alloc, Segment{ is_descendant: false, selectors: sels }) catch {
+                segs.push(Segment{ is_descendant: false, selectors: sels }) catch {
                     for (s of sels) {
-                        if (s.name.len > 0) _.alloc.free(s.name);
+                        if (s.name.len > 0) unsafe { _.alloc.free(s.name); }
                     }
-                    _.alloc.free(sels);
+                    unsafe { _.alloc.free(sels); }
                     return err.OutOfMemory;
                 };
             }
         }
 
-        return segs.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
+        return unsafe { _.alloc.dupe(Segment, segs.asSlice()) } catch return err.OutOfMemory;
     }
 
     fn parseMemberName(*_): ([]u8) ! JsonPathError {
@@ -312,7 +316,7 @@ struct Parser {
             _.pos += 1;
         }
         const slice = _.src[start.._.pos];
-        const copy = _.alloc.alloc(u8, slice.len) catch return err.OutOfMemory;
+        const copy = unsafe { _.alloc.alloc(u8, slice.len) } catch return err.OutOfMemory;
         @memcpy(copy, slice);
         return copy;
     }
@@ -324,12 +328,11 @@ struct Parser {
         if (_.pos >= _.src.len) return err.UnclosedBracket;
         if (_.src[_.pos] == ']') return err.InvalidExpression;
 
-        let sels: std.ArrayList(Selector) = .empty;
+        let sels = ManagedVec<Selector>.init(_.alloc);
         errdefer {
             for (s of sels.items) {
-                if (s.name.len > 0) _.alloc.free(s.name);
+                if (s.name.len > 0) unsafe { _.alloc.free(s.name); }
             }
-            sels.deinit(_.alloc);
         }
 
         while (true) {
@@ -339,22 +342,22 @@ struct Parser {
             const c = _.src[_.pos];
             if (c == '\'' || c == '"') {
                 const name = _.parseQuotedString()?;
-                sels.append(_.alloc, Selector{ kind: .Name, name: name }) catch {
-                    _.alloc.free(name);
+                sels.push(Selector{ kind: .Name, name: name }) catch {
+                    unsafe { _.alloc.free(name); }
                     return err.OutOfMemory;
                 };
             } else if (c == '*') {
                 _.pos += 1;
-                sels.append(_.alloc, Selector{ kind: .Wildcard }) catch return err.OutOfMemory;
+                sels.push(Selector{ kind: .Wildcard }) catch return err.OutOfMemory;
             } else if (c == '?') {
                 _.pos += 1;
                 _.skipWs();
                 if (_.pos >= _.src.len) return err.UnclosedBracket;
                 const froot = _.parseFilterOr(depth + 1)?;
-                sels.append(_.alloc, Selector{ kind: .Filter, filter_root: froot }) catch return err.OutOfMemory;
+                sels.push(Selector{ kind: .Filter, filter_root: froot }) catch return err.OutOfMemory;
             } else if (c == ':' || c == '-' || Parser.isDigit(c)) {
                 const sel = _.parseIndexOrSlice()?;
-                sels.append(_.alloc, sel) catch return err.OutOfMemory;
+                sels.push(sel) catch return err.OutOfMemory;
             } else {
                 return err.UnexpectedToken;
             }
@@ -375,7 +378,7 @@ struct Parser {
             }
         }
 
-        return sels.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
+        return unsafe { _.alloc.dupe(Selector, sels.asSlice()) } catch return err.OutOfMemory;
     }
 
     fn parseIntLiteral(*_): i64 ! JsonPathError {
@@ -457,14 +460,13 @@ struct Parser {
         if (quote != '\'' && quote != '"') return err.UnexpectedToken;
         _.pos += 1;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             if (c == quote) {
                 _.pos += 1;
-                return out.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
+                return out.toOwnedSlice() catch return err.OutOfMemory;
             }
             if (c == '\\') {
                 _.pos += 1;
@@ -472,21 +474,21 @@ struct Parser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => out.append(_.alloc, '"') catch return err.OutOfMemory,
-                    '\'' => out.append(_.alloc, '\'') catch return err.OutOfMemory,
-                    '\\' => out.append(_.alloc, '\\') catch return err.OutOfMemory,
-                    '/' => out.append(_.alloc, '/') catch return err.OutOfMemory,
-                    'b' => out.append(_.alloc, 0x08) catch return err.OutOfMemory,
-                    'f' => out.append(_.alloc, 0x0C) catch return err.OutOfMemory,
-                    'n' => out.append(_.alloc, '\n') catch return err.OutOfMemory,
-                    'r' => out.append(_.alloc, '\r') catch return err.OutOfMemory,
-                    't' => out.append(_.alloc, '\t') catch return err.OutOfMemory,
+                    '"' => out.appendByte('"') catch return err.OutOfMemory,
+                    '\'' => out.appendByte('\'') catch return err.OutOfMemory,
+                    '\\' => out.appendByte('\\') catch return err.OutOfMemory,
+                    '/' => out.appendByte('/') catch return err.OutOfMemory,
+                    'b' => out.appendByte(0x08) catch return err.OutOfMemory,
+                    'f' => out.appendByte(0x0C) catch return err.OutOfMemory,
+                    'n' => out.appendByte('\n') catch return err.OutOfMemory,
+                    'r' => out.appendByte('\r') catch return err.OutOfMemory,
+                    't' => out.appendByte('\t') catch return err.OutOfMemory,
                     else => return err.InvalidExpression,
                 }
             } else if (c < 0x20) {
                 return err.InvalidExpression;
             } else {
-                out.append(_.alloc, c) catch return err.OutOfMemory;
+                out.appendByte(c) catch return err.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -648,7 +650,7 @@ struct Parser {
         if (c == '\'' || c == '"') {
             const s = _.parseQuotedString() catch return err.InvalidFilter;
             return _.addFilterNode(FilterNode{ kind: .LitString, str_val: s }) catch {
-                _.alloc.free(s);
+                unsafe { _.alloc.free(s); }
                 return err.OutOfMemory;
             };
         }

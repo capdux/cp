@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_edit::key` (`Key`, `KeyMut`, `DottedKey`, `parseKeySegments`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Source, SourceSpan } from "./source.cp";
 import { VecErrorSink, TomlError } from "./error.cp";
@@ -55,7 +56,7 @@ pub struct Key {
     pub static fn parseSegments(
         allocator: std.mem.Allocator,
         input: []const u8,
-        out: *std.ArrayListUnmanaged(Key),
+        out: *ManagedVec<Key>,
     ): !TomlError? {
         let source = Source.new(input);
         let events = VecEventReceiver.init(allocator);
@@ -90,7 +91,7 @@ pub struct Key {
                     if (first_err := errors.first()) {
                         return TomlError.fromParseError(first_err, source);
                     }
-                    let owned = try allocator.dupe(u8, sb.asStr());
+                    let owned = try unsafe { allocator.dupe(u8, sb.asStr()) };
                     let k = Key{
                         key: owned,
                         repr: RawString.spanned(ev.span.toTomlSpan()),
@@ -98,7 +99,7 @@ pub struct Key {
                         dotted_decor: Decor.fromRaw(pending_prefix, null),
                     };
                     pending_prefix = null;
-                    try out.append(allocator, k);
+                    try out.push(k);
                 }
             } else if (ev.kind == .KeySep) {
                 pending_prefix = null;

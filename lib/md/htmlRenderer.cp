@@ -3,6 +3,7 @@
 // Industrial-Grade CommonMark + GFM HTML Renderer (Heading IDs, Autolink Headings, Tag Filter, Escaping)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     HeadingIdTracker,
     decodeEntityToUtf8,
@@ -26,20 +27,20 @@ import {
 } from "./types.cp";
 
 pub struct HtmlOutputBuffer {
-    list: std.ArrayListUnmanaged(u8) = .empty,
+    list: OwnedBytes,
     allocator: std.mem.Allocator,
     oom: bool = false,
 
     pub fn write(*_, data: []const u8) {
         if (_.oom) return;
-        _.list.appendSlice(_.allocator, data) catch {
+        _.list.appendSlice(data) catch {
             _.oom = true;
         };
     }
 
     pub fn writeByte(*_, b: u8) {
         if (_.oom) return;
-        _.list.append(_.allocator, b) catch {
+        _.list.appendByte(b) catch {
             _.oom = true;
         };
     }
@@ -55,30 +56,31 @@ pub struct HtmlRenderer {
     tag_filter_raw_depth: u32 = 0,
     autolink_headings: bool = false,
     sanitize_html: bool = false,
-    heading_buf: std.ArrayListUnmanaged(u8) = .empty,
+    heading_buf: OwnedBytes,
     heading_tracker: HeadingIdTracker = HeadingIdTracker.init(false),
 
     pub static fn init(allocator: std.mem.Allocator, src_text: []const u8, render_opts: RenderOptions): HtmlRenderer {
         return HtmlRenderer{
-            out: HtmlOutputBuffer{ list: .empty, allocator: allocator, oom: false },
+            out: HtmlOutputBuffer{ list: OwnedBytes.init(allocator), allocator: allocator, oom: false },
             allocator: allocator,
             src_text: src_text,
             tag_filter: render_opts.tag_filter,
             autolink_headings: render_opts.autolink_headings,
             sanitize_html: render_opts.sanitize_html,
+            heading_buf: OwnedBytes.init(allocator),
             heading_tracker: HeadingIdTracker.init(render_opts.heading_ids),
         };
     }
 
     pub fn deinit(*_) {
-        _.out.list.deinit(_.allocator);
-        _.heading_buf.deinit(_.allocator);
+        _.out.list.deinit();
+        _.heading_buf.deinit();
         _.heading_tracker.deinit(_.allocator);
     }
 
     pub fn toOwnedSlice(*_): ([]u8)! {
         if (_.out.oom) return error.OutOfMemory;
-        return _.out.list.toOwnedSlice(_.allocator);
+        return _.out.list.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn renderer(*_): Renderer {
@@ -418,7 +420,7 @@ pub struct HtmlRenderer {
 
     pub fn write(*_, data: []const u8) {
         if (_.heading_tracker.in_heading) {
-            _.heading_buf.appendSlice(_.allocator, data) catch {
+            _.heading_buf.appendSlice(data) catch {
                 _.out.oom = true;
             };
         } else {
@@ -428,7 +430,7 @@ pub struct HtmlRenderer {
 
     fn writeByte(*_, b: u8) {
         if (_.heading_tracker.in_heading) {
-            _.heading_buf.append(_.allocator, b) catch {
+            _.heading_buf.appendByte(b) catch {
                 _.out.oom = true;
             };
         } else {
@@ -469,7 +471,7 @@ pub struct HtmlRenderer {
         if (_.heading_tracker.in_heading) {
             const items = _.heading_buf.items;
             if (items.len > 0 && items[items.len - 1] != '\n') {
-                _.heading_buf.append(_.allocator, '\n') catch {
+                _.heading_buf.appendByte('\n') catch {
                     _.out.oom = true;
                 };
             }

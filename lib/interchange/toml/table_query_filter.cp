@@ -2,6 +2,7 @@
 // Predicate-based filtering, grouping, aggregation, and CSV export over TOML `[[array.of.tables]]` collections.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlValue, TomlValueKind, TomlTable, TomlArray } from "./map.cp";
 
 /// Compile-time feature gate for `[[array.of.tables]]` predicate queries and aggregations.
@@ -160,8 +161,8 @@ pub fn filterArrayOfTables(
     rows: *const TomlArray,
     predicates: []const TomlFilterPredicate,
 ): !TomlArray {
-    let out: std.ArrayListUnmanaged(TomlValue) = .{};
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<TomlValue>.init(allocator);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < rows.items.len) {
         if (rows.items[i].kind == .Table) {
@@ -175,7 +176,7 @@ pub fn filterArrayOfTables(
                 p += 1;
             }
             if (all_ok) {
-                try out.append(allocator, try rows.items[i].deepClone(allocator));
+                out.push(try rows.items[i].deepClone(allocator)) catch return error.OutOfMemory;
             }
         }
         i += 1;
@@ -240,17 +241,17 @@ pub fn exportArrayOfTablesToCsv(
     rows: *const TomlArray,
     columns: []const []const u8,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     // Header row
     let c: usize = 0;
     while (c < columns.len) {
-        if (c > 0) { try out.append(allocator, ','); }
+        if (c > 0) { out.appendByte(',') catch return error.OutOfMemory; }
         try writeCsvCell(allocator, columns[c], &out);
         c += 1;
     }
-    try out.append(allocator, '\n');
+    out.appendByte('\n') catch return error.OutOfMemory;
 
     // Data rows
     let r: usize = 0;
@@ -259,45 +260,49 @@ pub fn exportArrayOfTablesToCsv(
             let tbl = &rows.items[r].table_val;
             let col: usize = 0;
             while (col < columns.len) {
-                if (col > 0) { try out.append(allocator, ','); }
+                if (col > 0) { out.appendByte(',') catch return error.OutOfMemory; }
                 if (idx := tbl.indexOf(columns[col])) {
                     try writeCsvValue(allocator, &tbl.slots.items[idx].value, &out);
                 }
                 col += 1;
             }
-            try out.append(allocator, '\n');
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
         r += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
-fn writeCsvValue(allocator: std.mem.Allocator, v: *const TomlValue, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeCsvValue(allocator: std.mem.Allocator, v: *const TomlValue, out: *OwnedBytes): !void {
     switch (v.kind) {
         .String => try writeCsvCell(allocator, v.str_val, out),
         .Boolean => {
-            if (v.bool_val) { try out.appendSlice(allocator, "true"); } else { try out.appendSlice(allocator, "false"); }
+            if (v.bool_val) { out.appendSlice("true") catch return error.OutOfMemory; } else { out.appendSlice("false") catch return error.OutOfMemory; }
         },
         .Integer => {
             let tmp: [32]u8 = undefined;
             let s = std.fmt.bufPrint(&tmp, "{d}", .{v.int_val}) catch return error.OutOfMemory;
-            try out.appendSlice(allocator, s);
+            out.appendSlice(s) catch return error.OutOfMemory;
         },
         .Float => {
             let tmp: [64]u8 = undefined;
             let s = std.fmt.bufPrint(&tmp, "{d}", .{v.float_val}) catch return error.OutOfMemory;
-            try out.appendSlice(allocator, s);
+            out.appendSlice(s) catch return error.OutOfMemory;
         },
         .Datetime => {
             let s = try v.datetime_val.toTomlString(allocator);
-            defer allocator.free(s);
+            defer {
+                unsafe {
+                    allocator.free(s);
+                }
+            }
             try writeCsvCell(allocator, s, out);
         },
         else => {},
     }
 }
 
-fn writeCsvCell(allocator: std.mem.Allocator, text: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeCsvCell(allocator: std.mem.Allocator, text: []const u8, out: *OwnedBytes): !void {
     let needs_quote = false;
     let i: usize = 0;
     while (i < text.len) {
@@ -309,18 +314,18 @@ fn writeCsvCell(allocator: std.mem.Allocator, text: []const u8, out: *std.ArrayL
         i += 1;
     }
     if (!needs_quote) {
-        try out.appendSlice(allocator, text);
+        out.appendSlice(text) catch return error.OutOfMemory;
         return;
     }
-    try out.append(allocator, '"');
+    out.appendByte('"') catch return error.OutOfMemory;
     let j: usize = 0;
     while (j < text.len) {
         if (text[j] == '"') {
-            try out.appendSlice(allocator, "\"\"");
+            out.appendSlice("\"\"") catch return error.OutOfMemory;
         } else {
-            try out.append(allocator, text[j]);
+            out.appendByte(text[j]) catch return error.OutOfMemory;
         }
         j += 1;
     }
-    try out.append(allocator, '"');
+    out.appendByte('"') catch return error.OutOfMemory;
 }

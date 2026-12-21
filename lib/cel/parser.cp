@@ -1,5 +1,6 @@
 // Source: cp/lib/cel/parser.cp (CEL Lexer & Recursive-Descent AST Compiler)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { CelError } from "./types.cp";
 
 pub const CelUnaryOp = enum {
@@ -104,20 +105,24 @@ pub const CelExpr = union(enum) {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .null_lit, .bool_lit, .int_lit, .uint_lit, .double_lit => {},
-            .string_lit => |s| alloc.free(s),
-            .ident => |s| alloc.free(s),
+            .string_lit => |s| unsafe { alloc.free(s); },
+            .ident => |s| unsafe { alloc.free(s); },
             .list_lit => |items| {
                 for (it of items) {
                     it.deinit(alloc);
                 }
-                alloc.free(items);
+                unsafe {
+                    alloc.free(items);
+                }
             },
             .map_lit => |entries| {
                 for (e of entries) {
                     e.key.deinit(alloc);
                     e.value.deinit(alloc);
                 }
-                alloc.free(entries);
+                unsafe {
+                    alloc.free(entries);
+                }
             },
             .unary => |u| {
                 u.operand.deinit(alloc);
@@ -133,7 +138,9 @@ pub const CelExpr = union(enum) {
             },
             .member => |m| {
                 m.target.deinit(alloc);
-                alloc.free(m.field);
+                unsafe {
+                    alloc.free(m.field);
+                }
             },
             .index => |ix| {
                 ix.target.deinit(alloc);
@@ -143,23 +150,33 @@ pub const CelExpr = union(enum) {
                 if (tgt := c.target) {
                     tgt.deinit(alloc);
                 }
-                alloc.free(c.name);
+                unsafe {
+                    alloc.free(c.name);
+                }
                 for (a of c.args) {
                     a.deinit(alloc);
                 }
-                alloc.free(c.args);
+                unsafe {
+                    alloc.free(c.args);
+                }
             },
             .has_field => |h| {
                 h.target.deinit(alloc);
-                alloc.free(h.field);
+                unsafe {
+                    alloc.free(h.field);
+                }
             },
             .macro_call => |mc| {
                 mc.target.deinit(alloc);
-                alloc.free(mc.iter_var);
+                unsafe {
+                    alloc.free(mc.iter_var);
+                }
                 mc.body.deinit(alloc);
             },
         }
-        alloc.destroy(_);
+        unsafe {
+            alloc.destroy(_);
+        }
     }
 };
 
@@ -325,14 +342,14 @@ struct Lexer {
 
     fn lexString(*_: *Lexer, alloc: std.mem.Allocator, quote: u8): CelError!Token {
         _.pos += 1; // skip opening quote
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         while (_.pos < _.src.len) {
             const ch = _.src[_.pos];
             if (ch == quote) {
                 _.pos += 1;
-                const owned = buf.toOwnedSlice(alloc) catch return error.OutOfMemory;
+                const owned = buf.toOwnedSlice() catch return error.OutOfMemory;
                 return Token{ .kind = .string_lit, .lexeme = "", .string_owned = owned, .int_val = 0, .uint_val = 0, .double_val = 0.0 };
             }
             if (ch == '\\') {
@@ -351,12 +368,12 @@ struct Lexer {
                     '\'' => '\'',
                     else => return error.SyntaxError,
                 };
-                buf.append(alloc, mapped) catch return error.OutOfMemory;
+                buf.appendByte(mapped) catch return error.OutOfMemory;
             } else if (ch == '\n') {
                 return error.SyntaxError;
             } else {
                 _.pos += 1;
-                buf.append(alloc, ch) catch return error.OutOfMemory;
+                buf.appendByte(ch) catch return error.OutOfMemory;
             }
         }
         return error.SyntaxError;
@@ -468,7 +485,9 @@ struct Parser {
 
     fn deinitCur(*_: *Parser)  {
         if (s := _.cur.string_owned) {
-            _.alloc.free(s);
+            unsafe {
+                _.alloc.free(s);
+            }
             _.cur.string_owned = null;
         }
     }
@@ -492,7 +511,7 @@ struct Parser {
     }
 
     fn allocNode(*_: *Parser, val: CelExpr): CelError!*CelExpr {
-        let node = _.alloc.create(CelExpr) catch return error.OutOfMemory;
+        let node = unsafe { _.alloc.create(CelExpr) } catch return error.OutOfMemory;
         node.* = val;
         return node;
     }
@@ -638,20 +657,30 @@ struct Parser {
                 if (_.cur.kind != .ident) {
                     return error.SyntaxError;
                 }
-                const field_name = _.alloc.dupe(u8, _.cur.lexeme) catch return error.OutOfMemory;
-                errdefer _.alloc.free(field_name);
+                const field_name = unsafe { _.alloc.dupe(u8, _.cur.lexeme) } catch return error.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        _.alloc.free(field_name);
+                    }
+                }
                 try _.advance();
 
                 if (_.cur.kind == .lparen) {
                     // Method call or macro call
                     if (mk := macroFromName(field_name)) {
-                        _.alloc.free(field_name);
+                        unsafe {
+                            _.alloc.free(field_name);
+                        }
                         try _.advance(); // consume '('
                         if (_.cur.kind != .ident) {
                             return error.SyntaxError;
                         }
-                        const iter_var = _.alloc.dupe(u8, _.cur.lexeme) catch return error.OutOfMemory;
-                        errdefer _.alloc.free(iter_var);
+                        const iter_var = unsafe { _.alloc.dupe(u8, _.cur.lexeme) } catch return error.OutOfMemory;
+                        errdefer {
+                            unsafe {
+                                _.alloc.free(iter_var);
+                            }
+                        }
                         try _.advance();
                         if (_.cur.kind != .comma) {
                             return error.SyntaxError;
@@ -672,7 +701,9 @@ struct Parser {
                             for (a of args) {
                                 a.deinit(_.alloc);
                             }
-                            _.alloc.free(args);
+                            unsafe {
+                                _.alloc.free(args);
+                            }
                         }
                         expr = try _.allocNode(CelExpr{
                             .call = .{ .target = expr, .name = field_name, .args = args },
@@ -707,17 +738,17 @@ struct Parser {
             return error.SyntaxError;
         }
         try _.advance();
-        let args = std.ArrayList(*CelExpr).empty;
+        let args = ManagedVec<*CelExpr>.init(_.alloc);
         errdefer {
             for (a of args.items) {
                 a.deinit(_.alloc);
             }
-            args.deinit(_.alloc);
+            args.deinit();
         }
         if (_.cur.kind != .rparen) {
             while (true) {
                 const arg = try _.parseExpr();
-                args.append(_.alloc, arg) catch {
+                args.push(arg) catch {
                     arg.deinit(_.alloc);
                     return error.OutOfMemory;
                 };
@@ -735,7 +766,10 @@ struct Parser {
             return error.SyntaxError;
         }
         try _.advance();
-        return args.toOwnedSlice(_.alloc) catch return error.OutOfMemory;
+        const slice = unsafe { _.alloc.alloc(*CelExpr, args.items.len) } catch return error.OutOfMemory;
+        @memcpy(slice, args.items);
+        args.deinit();
+        return slice;
     }
 
     fn parsePrimary(*_: *Parser): CelError!*CelExpr {
@@ -770,17 +804,27 @@ struct Parser {
             .string_lit => {
                 const s = _.cur.string_owned orelse "";
                 _.cur.string_owned = null;
-                errdefer _.alloc.free(s);
+                errdefer {
+                    unsafe {
+                        _.alloc.free(s);
+                    }
+                }
                 try _.advance();
                 return _.allocNode(CelExpr{ .string_lit = s });
             },
             .ident => {
-                const name = _.alloc.dupe(u8, _.cur.lexeme) catch return error.OutOfMemory;
-                errdefer _.alloc.free(name);
+                const name = unsafe { _.alloc.dupe(u8, _.cur.lexeme) } catch return error.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        _.alloc.free(name);
+                    }
+                }
                 try _.advance();
                 if (_.cur.kind == .lparen) {
                     if (std.mem.eql(u8, name, "has")) {
-                        _.alloc.free(name);
+                        unsafe {
+                            _.alloc.free(name);
+                        }
                         try _.advance(); // '('
                         const inner = try _.parseExpr();
                         errdefer inner.deinit(_.alloc);
@@ -792,7 +836,9 @@ struct Parser {
                             .member => |m| {
                                 const tgt = m.target;
                                 const fld = m.field;
-                                _.alloc.destroy(inner);
+                                unsafe {
+                                    _.alloc.destroy(inner);
+                                }
                                 return _.allocNode(CelExpr{
                                     .has_field = .{ .target = tgt, .field = fld },
                                 });
@@ -805,7 +851,9 @@ struct Parser {
                         for (a of args) {
                             a.deinit(_.alloc);
                         }
-                        _.alloc.free(args);
+                        unsafe {
+                            _.alloc.free(args);
+                        }
                     }
                     return _.allocNode(CelExpr{
                         .call = .{ .target = null, .name = name, .args = args },
@@ -825,17 +873,17 @@ struct Parser {
             },
             .lbracket => {
                 try _.advance();
-                let items = std.ArrayList(*CelExpr).empty;
+                let items = ManagedVec<*CelExpr>.init(_.alloc);
                 errdefer {
                     for (it of items.items) {
                         it.deinit(_.alloc);
                     }
-                    items.deinit(_.alloc);
+                    items.deinit();
                 }
                 if (_.cur.kind != .rbracket) {
                     while (true) {
                         const it = try _.parseExpr();
-                        items.append(_.alloc, it) catch {
+                        items.push(it) catch {
                             it.deinit(_.alloc);
                             return error.OutOfMemory;
                         };
@@ -853,18 +901,20 @@ struct Parser {
                     return error.SyntaxError;
                 }
                 try _.advance();
-                const slice = items.toOwnedSlice(_.alloc) catch return error.OutOfMemory;
+                const slice = unsafe { _.alloc.alloc(*CelExpr, items.items.len) } catch return error.OutOfMemory;
+                @memcpy(slice, items.items);
+                items.deinit();
                 return _.allocNode(CelExpr{ .list_lit = slice });
             },
             .lbrace => {
                 try _.advance();
-                let entries = std.ArrayList(CelMapAstEntry).empty;
+                let entries = ManagedVec<CelMapAstEntry>.init(_.alloc);
                 errdefer {
                     for (e of entries.items) {
                         e.key.deinit(_.alloc);
                         e.value.deinit(_.alloc);
                     }
-                    entries.deinit(_.alloc);
+                    entries.deinit();
                 }
                 if (_.cur.kind != .rbrace) {
                     while (true) {
@@ -876,7 +926,7 @@ struct Parser {
                         try _.advance();
                         const v = try _.parseExpr();
                         errdefer v.deinit(_.alloc);
-                        entries.append(_.alloc, CelMapAstEntry{ .key = k, .value = v }) catch return error.OutOfMemory;
+                        entries.push(CelMapAstEntry{ .key = k, .value = v }) catch return error.OutOfMemory;
                         if (_.cur.kind == .comma) {
                             try _.advance();
                             if (_.cur.kind == .rbrace) {
@@ -891,7 +941,9 @@ struct Parser {
                     return error.SyntaxError;
                 }
                 try _.advance();
-                const slice = entries.toOwnedSlice(_.alloc) catch return error.OutOfMemory;
+                const slice = unsafe { _.alloc.alloc(CelMapAstEntry, entries.items.len) } catch return error.OutOfMemory;
+                @memcpy(slice, entries.items);
+                entries.deinit();
                 return _.allocNode(CelExpr{ .map_lit = slice });
             },
             else => return error.SyntaxError,

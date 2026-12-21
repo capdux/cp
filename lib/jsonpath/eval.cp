@@ -3,6 +3,7 @@
 const std = @import("std");
 import jv from "./jsonVal.cp";
 import ast from "./ast.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const JsonKind = jv.JsonKind;
 const FilterValKind = ast.FilterValKind;
@@ -35,10 +36,10 @@ pub struct NodeMatch {
 
 pub fn deinitMatches(matches: []NodeMatch, alloc: std.mem.Allocator) {
     for (m of matches) {
-        alloc.free(m.path);
+        unsafe { alloc.free(m.path); }
     }
     if (matches.len > 0) {
-        alloc.free(matches);
+        unsafe { alloc.free(matches); }
     }
 }
 
@@ -60,12 +61,12 @@ struct NodeRef {
 
 fn deinitNodeRef(nr: *NodeRef, alloc: std.mem.Allocator) {
     if (nr.steps.len > 0) {
-        alloc.free(nr.steps);
+        unsafe { alloc.free(nr.steps); }
     }
 }
 
 fn appendStep(alloc: std.mem.Allocator, base: []const PathStep, step: PathStep): anyerror![]PathStep {
-    let next = try alloc.alloc(PathStep, base.len + 1);
+    let next = try unsafe { alloc.alloc(PathStep, base.len + 1) };
     if (base.len > 0) {
         @memcpy(next[0..base.len], base);
     }
@@ -74,43 +75,42 @@ fn appendStep(alloc: std.mem.Allocator, base: []const PathStep, step: PathStep):
 }
 
 pub fn formatNormalizedPath(alloc: std.mem.Allocator, steps: []const PathStep): anyerror![]const u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
-    try buf.append(alloc, '$');
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendByte('$');
     for (st of steps) {
         switch (st.kind) {
             PathStepKind.Key => {
-                try buf.appendSlice(alloc, "['");
+                try buf.appendSlice("['");
                 for (c of st.key) {
                     switch (c) {
-                        '\'' => try buf.appendSlice(alloc, "\\'"),
-                        '\\' => try buf.appendSlice(alloc, "\\\\"),
-                        '\n' => try buf.appendSlice(alloc, "\\n"),
-                        '\r' => try buf.appendSlice(alloc, "\\r"),
-                        '\t' => try buf.appendSlice(alloc, "\\t"),
-                        0x08 => try buf.appendSlice(alloc, "\\b"),
-                        0x0c => try buf.appendSlice(alloc, "\\f"),
+                        '\'' => try buf.appendSlice("\\'"),
+                        '\\' => try buf.appendSlice("\\\\"),
+                        '\n' => try buf.appendSlice("\\n"),
+                        '\r' => try buf.appendSlice("\\r"),
+                        '\t' => try buf.appendSlice("\\t"),
+                        0x08 => try buf.appendSlice("\\b"),
+                        0x0c => try buf.appendSlice("\\f"),
                         else => {
                             if (c < 0x20) {
                                 let hex_buf: [6]u8 = undefined;
                                 const formatted = try std.fmt.bufPrint(&hex_buf, "\\u{x:0>4}", .{c});
-                                try buf.appendSlice(alloc, formatted);
+                                try buf.appendSlice(formatted);
                             } else {
-                                try buf.append(alloc, c);
+                                try buf.appendByte(c);
                             }
                         },
                     }
                 }
-                try buf.appendSlice(alloc, "']");
+                try buf.appendSlice("']");
             },
             PathStepKind.Index => {
                 let idx_buf: [32]u8 = undefined;
                 const formatted = try std.fmt.bufPrint(&idx_buf, "[{d}]", .{st.index});
-                try buf.appendSlice(alloc, formatted);
+                try buf.appendSlice(formatted);
             },
         }
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 struct EvalCtx {
@@ -124,7 +124,7 @@ fn collectDescendants(
     node: *const jv.JsonVal,
     steps: []const PathStep,
     depth: usize,
-    out: *std.ArrayList(NodeRef),
+    out: *ManagedVec<NodeRef>,
 ): QueryError!void {
     if (depth > ctx.limits.max_depth) {
         return QueryError.MaxDepthExceeded;
@@ -132,11 +132,14 @@ fn collectDescendants(
     if (out.items.len >= ctx.limits.max_nodes) {
         return QueryError.MaxNodesExceeded;
     }
-    let copy_steps = ctx.alloc.alloc(PathStep, steps.len) catch return QueryError.OutOfMemory;
+    let copy_steps = unsafe { ctx.alloc.alloc(PathStep, steps.len) } catch return QueryError.OutOfMemory;
     if (steps.len > 0) {
         @memcpy(copy_steps, steps);
     }
-    out.append(ctx.alloc, NodeRef{ .val = node, .steps = copy_steps }) catch return QueryError.OutOfMemory;
+    out.push(NodeRef{ .val = node, .steps = copy_steps }) catch {
+        if (copy_steps.len > 0) unsafe { ctx.alloc.free(copy_steps); }
+        return QueryError.OutOfMemory;
+    };
 
     switch (node.kind) {
         JsonKind.Array => {
@@ -147,7 +150,7 @@ fn collectDescendants(
                     .key = "",
                     .index = i,
                 }) catch return QueryError.OutOfMemory;
-                defer ctx.alloc.free(next_steps);
+                defer unsafe { ctx.alloc.free(next_steps); }
                 try collectDescendants(ctx, &node.arr_val[i], next_steps, depth + 1, out);
                 i += 1;
             }
@@ -160,7 +163,7 @@ fn collectDescendants(
                     .key = node.obj_val[i].key,
                     .index = 0,
                 }) catch return QueryError.OutOfMemory;
-                defer ctx.alloc.free(next_steps);
+                defer unsafe { ctx.alloc.free(next_steps); }
                 try collectDescendants(ctx, &node.obj_val[i].value, next_steps, depth + 1, out);
                 i += 1;
             }
@@ -257,44 +260,44 @@ fn evalSegmentsOnNode(
     ctx: *EvalCtx,
     start_node: *const jv.JsonVal,
     segments: []const ast.Segment,
-    out: *std.ArrayList(NodeRef),
+    out: *ManagedVec<NodeRef>,
 ): QueryError!void {
-    let current = std.ArrayList(NodeRef).empty;
+    let current = ManagedVec<NodeRef>.init(ctx.alloc);
     defer {
         for (*nr of current.items) {
             deinitNodeRef(&nr, ctx.alloc);
         }
-        current.deinit(ctx.alloc);
     }
-    const empty_steps = ctx.alloc.alloc(PathStep, 0) catch return QueryError.OutOfMemory;
-    current.append(ctx.alloc, NodeRef{ .val = start_node, .steps = empty_steps }) catch return QueryError.OutOfMemory;
+    const empty_steps = unsafe { ctx.alloc.alloc(PathStep, 0) } catch return QueryError.OutOfMemory;
+    current.push(NodeRef{ .val = start_node, .steps = empty_steps }) catch return QueryError.OutOfMemory;
 
     for (seg of segments) {
-        let next = std.ArrayList(NodeRef).empty;
+        let next = ManagedVec<NodeRef>.init(ctx.alloc);
         errdefer {
             for (*nr of next.items) {
                 deinitNodeRef(&nr, ctx.alloc);
             }
-            next.deinit(ctx.alloc);
         }
 
         for (nr of current.items) {
-            let targets = std.ArrayList(NodeRef).empty;
+            let targets = ManagedVec<NodeRef>.init(ctx.alloc);
             defer {
                 for (*t of targets.items) {
                     deinitNodeRef(&t, ctx.alloc);
                 }
-                targets.deinit(ctx.alloc);
             }
 
             if (seg.kind == ast.SegmentKind.Descendant) {
                 try collectDescendants(ctx, nr.val, nr.steps, 0, &targets);
             } else {
-                let copy_steps = ctx.alloc.alloc(PathStep, nr.steps.len) catch return QueryError.OutOfMemory;
+                let copy_steps = unsafe { ctx.alloc.alloc(PathStep, nr.steps.len) } catch return QueryError.OutOfMemory;
                 if (nr.steps.len > 0) {
                     @memcpy(copy_steps, nr.steps);
                 }
-                targets.append(ctx.alloc, NodeRef{ .val = nr.val, .steps = copy_steps }) catch return QueryError.OutOfMemory;
+                targets.push(NodeRef{ .val = nr.val, .steps = copy_steps }) catch {
+                    if (copy_steps.len > 0) unsafe { ctx.alloc.free(copy_steps); }
+                    return QueryError.OutOfMemory;
+                };
             }
 
             for (t of targets.items) {
@@ -310,19 +313,23 @@ fn evalSegmentsOnNode(
         for (*nr of current.items) {
             deinitNodeRef(&nr, ctx.alloc);
         }
-        current.deinit(ctx.alloc);
+        current.deinit();
         current = next;
+        next = ManagedVec<NodeRef>.init(ctx.alloc);
     }
 
     for (nr of current.items) {
         if (out.items.len >= ctx.limits.max_nodes) {
             return QueryError.MaxNodesExceeded;
         }
-        let copy_steps = ctx.alloc.alloc(PathStep, nr.steps.len) catch return QueryError.OutOfMemory;
+        let copy_steps = unsafe { ctx.alloc.alloc(PathStep, nr.steps.len) } catch return QueryError.OutOfMemory;
         if (nr.steps.len > 0) {
             @memcpy(copy_steps, nr.steps);
         }
-        out.append(ctx.alloc, NodeRef{ .val = nr.val, .steps = copy_steps }) catch return QueryError.OutOfMemory;
+        out.push(NodeRef{ .val = nr.val, .steps = copy_steps }) catch {
+            if (copy_steps.len > 0) unsafe { ctx.alloc.free(copy_steps); }
+            return QueryError.OutOfMemory;
+        };
     }
 }
 
@@ -335,12 +342,11 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
         FilterValKind.Query => {
             const fq = fv.query.?;
             const start = if (fq.is_root) ctx.root else cur;
-            let res = std.ArrayList(NodeRef).empty;
+            let res = ManagedVec<NodeRef>.init(ctx.alloc);
             defer {
                 for (*nr of res.items) {
                     deinitNodeRef(&nr, ctx.alloc);
                 }
-                res.deinit(ctx.alloc);
             }
             try evalSegmentsOnNode(ctx, start, fq.segments, &res);
             if (res.items.len == 1) {
@@ -351,12 +357,11 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
         FilterValKind.FuncValue => {
             const fq = fv.query.?;
             const start = if (fq.is_root) ctx.root else cur;
-            let res = std.ArrayList(NodeRef).empty;
+            let res = ManagedVec<NodeRef>.init(ctx.alloc);
             defer {
                 for (*nr of res.items) {
                     deinitNodeRef(&nr, ctx.alloc);
                 }
-                res.deinit(ctx.alloc);
             }
             try evalSegmentsOnNode(ctx, start, fq.segments, &res);
             if (res.items.len == 1) {
@@ -367,12 +372,11 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
         FilterValKind.FuncCount => {
             const fq = fv.query.?;
             const start = if (fq.is_root) ctx.root else cur;
-            let res = std.ArrayList(NodeRef).empty;
+            let res = ManagedVec<NodeRef>.init(ctx.alloc);
             defer {
                 for (*nr of res.items) {
                     deinitNodeRef(&nr, ctx.alloc);
                 }
-                res.deinit(ctx.alloc);
             }
             try evalSegmentsOnNode(ctx, start, fq.segments, &res);
             return ResolvedVal{
@@ -386,12 +390,11 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
         FilterValKind.FuncLength => {
             const fq = fv.query.?;
             const start = if (fq.is_root) ctx.root else cur;
-            let res = std.ArrayList(NodeRef).empty;
+            let res = ManagedVec<NodeRef>.init(ctx.alloc);
             defer {
                 for (*nr of res.items) {
                     deinitNodeRef(&nr, ctx.alloc);
                 }
-                res.deinit(ctx.alloc);
             }
             try evalSegmentsOnNode(ctx, start, fq.segments, &res);
             if (res.items.len != 1) {
@@ -478,12 +481,11 @@ fn evalFilterExpr(ctx: *EvalCtx, cur: *const jv.JsonVal, expr: *const ast.Filter
         FilterExprKind.TestQuery => {
             const fq = expr.test_query.?;
             const start = if (fq.is_root) ctx.root else cur;
-            let res = std.ArrayList(NodeRef).empty;
+            let res = ManagedVec<NodeRef>.init(ctx.alloc);
             defer {
                 for (*nr of res.items) {
                     deinitNodeRef(&nr, ctx.alloc);
                 }
-                res.deinit(ctx.alloc);
             }
             try evalSegmentsOnNode(ctx, start, fq.segments, &res);
             return res.items.len > 0;
@@ -501,7 +503,7 @@ fn applySelector(
     node: *const jv.JsonVal,
     steps: []const PathStep,
     sel: ast.Selector,
-    out: *std.ArrayList(NodeRef),
+    out: *ManagedVec<NodeRef>,
 ): QueryError!void {
     switch (sel.kind) {
         SelectorKind.Name => {
@@ -514,7 +516,10 @@ fn applySelector(
                             .key = node.obj_val[i].key,
                             .index = 0,
                         }) catch return QueryError.OutOfMemory;
-                        out.append(ctx.alloc, NodeRef{ .val = &node.obj_val[i].value, .steps = next_steps }) catch return QueryError.OutOfMemory;
+                        out.push(NodeRef{ .val = &node.obj_val[i].value, .steps = next_steps }) catch {
+                            if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                            return QueryError.OutOfMemory;
+                        };
                         break;
                     }
                     i += 1;
@@ -533,7 +538,10 @@ fn applySelector(
                         .key = node.obj_val[i].key,
                         .index = 0,
                     }) catch return QueryError.OutOfMemory;
-                    out.append(ctx.alloc, NodeRef{ .val = &node.obj_val[i].value, .steps = next_steps }) catch return QueryError.OutOfMemory;
+                    out.push(NodeRef{ .val = &node.obj_val[i].value, .steps = next_steps }) catch {
+                        if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                        return QueryError.OutOfMemory;
+                    };
                     i += 1;
                 }
             } else if (node.kind == JsonKind.Array) {
@@ -547,7 +555,10 @@ fn applySelector(
                         .key = "",
                         .index = i,
                     }) catch return QueryError.OutOfMemory;
-                    out.append(ctx.alloc, NodeRef{ .val = &node.arr_val[i], .steps = next_steps }) catch return QueryError.OutOfMemory;
+                    out.push(NodeRef{ .val = &node.arr_val[i], .steps = next_steps }) catch {
+                        if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                        return QueryError.OutOfMemory;
+                    };
                     i += 1;
                 }
             }
@@ -563,7 +574,10 @@ fn applySelector(
                         .key = "",
                         .index = u_idx,
                     }) catch return QueryError.OutOfMemory;
-                    out.append(ctx.alloc, NodeRef{ .val = &node.arr_val[u_idx], .steps = next_steps }) catch return QueryError.OutOfMemory;
+                    out.push(NodeRef{ .val = &node.arr_val[u_idx], .steps = next_steps }) catch {
+                        if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                        return QueryError.OutOfMemory;
+                    };
                 }
             }
         },
@@ -582,7 +596,10 @@ fn applySelector(
                             .key = "",
                             .index = u_idx,
                         }) catch return QueryError.OutOfMemory;
-                        out.append(ctx.alloc, NodeRef{ .val = &node.arr_val[u_idx], .steps = next_steps }) catch return QueryError.OutOfMemory;
+                        out.push(NodeRef{ .val = &node.arr_val[u_idx], .steps = next_steps }) catch {
+                            if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                            return QueryError.OutOfMemory;
+                        };
                         i += b.step;
                     }
                 } else {
@@ -596,7 +613,10 @@ fn applySelector(
                             .key = "",
                             .index = u_idx,
                         }) catch return QueryError.OutOfMemory;
-                        out.append(ctx.alloc, NodeRef{ .val = &node.arr_val[u_idx], .steps = next_steps }) catch return QueryError.OutOfMemory;
+                        out.push(NodeRef{ .val = &node.arr_val[u_idx], .steps = next_steps }) catch {
+                            if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                            return QueryError.OutOfMemory;
+                        };
                         i += b.step;
                     }
                 }
@@ -616,7 +636,10 @@ fn applySelector(
                             .key = "",
                             .index = i,
                         }) catch return QueryError.OutOfMemory;
-                        out.append(ctx.alloc, NodeRef{ .val = &node.arr_val[i], .steps = next_steps }) catch return QueryError.OutOfMemory;
+                        out.push(NodeRef{ .val = &node.arr_val[i], .steps = next_steps }) catch {
+                            if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                            return QueryError.OutOfMemory;
+                        };
                     }
                     i += 1;
                 }
@@ -632,7 +655,10 @@ fn applySelector(
                             .key = node.obj_val[i].key,
                             .index = 0,
                         }) catch return QueryError.OutOfMemory;
-                        out.append(ctx.alloc, NodeRef{ .val = &node.obj_val[i].value, .steps = next_steps }) catch return QueryError.OutOfMemory;
+                        out.push(NodeRef{ .val = &node.obj_val[i].value, .steps = next_steps }) catch {
+                            if (next_steps.len > 0) unsafe { ctx.alloc.free(next_steps); }
+                            return QueryError.OutOfMemory;
+                        };
                     }
                     i += 1;
                 }
@@ -652,22 +678,28 @@ pub fn queryJsonPathWithLimits(
         .root = root,
         .limits = limits,
     };
-    let raw = std.ArrayList(NodeRef).empty;
+    let raw = ManagedVec<NodeRef>.init(alloc);
     defer {
         for (*nr of raw.items) {
             deinitNodeRef(&nr, alloc);
         }
-        raw.deinit(alloc);
     }
     try evalSegmentsOnNode(&ctx, root, query.segments, &raw);
 
-    let matches = std.ArrayList(NodeMatch).empty;
-    errdefer deinitMatches(matches.items, alloc);
+    let matches = ManagedVec<NodeMatch>.init(alloc);
+    errdefer {
+        for (m of matches.items) {
+            unsafe { alloc.free(m.path); }
+        }
+    }
     for (nr of raw.items) {
         const path = formatNormalizedPath(alloc, nr.steps) catch return QueryError.OutOfMemory;
-        matches.append(alloc, NodeMatch{ .value = nr.val, .path = path }) catch return QueryError.OutOfMemory;
+        matches.push(NodeMatch{ .value = nr.val, .path = path }) catch {
+            unsafe { alloc.free(path); }
+            return QueryError.OutOfMemory;
+        };
     }
-    return matches.toOwnedSlice(alloc) catch return QueryError.OutOfMemory;
+    return unsafe { alloc.dupe(NodeMatch, matches.asSlice()) } catch return QueryError.OutOfMemory;
 }
 
 pub fn queryJsonPath(
@@ -685,7 +717,7 @@ pub fn queryJsonPathValues(
 ): QueryError![]*const jv.JsonVal {
     const matches = try queryJsonPath(alloc, root, query);
     defer deinitMatches(matches, alloc);
-    let vals = alloc.alloc(*const jv.JsonVal, matches.len) catch return QueryError.OutOfMemory;
+    let vals = unsafe { alloc.alloc(*const jv.JsonVal, matches.len) } catch return QueryError.OutOfMemory;
     let i: usize = 0;
     while (i < matches.len) {
         vals[i] = matches[i].value;
@@ -701,12 +733,12 @@ pub fn queryJsonPathStrings(
 ): anyerror![]string {
     const matches = queryJsonPath(alloc, root, query) catch |e| return e;
     defer deinitMatches(matches, alloc);
-    let out = alloc.alloc(string, matches.len) catch return QueryError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(string, matches.len) } catch return QueryError.OutOfMemory;
+    errdefer unsafe { alloc.free(out); }
     let filled: usize = 0;
     errdefer {
         for (s of out[0..filled]) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
     }
     let i: usize = 0;
@@ -720,9 +752,9 @@ pub fn queryJsonPathStrings(
 
 pub fn deinitStrings(strs: []string, alloc: std.mem.Allocator) {
     for (s of strs) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
     }
     if (strs.len > 0) {
-        alloc.free(strs);
+        unsafe { alloc.free(strs); }
     }
 }

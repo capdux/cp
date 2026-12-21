@@ -3,6 +3,7 @@
 // RFC 4647 Accept-Language negotiation, CLDR cardinal plural rules, and safe message catalog interpolation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { JsonParser, JsonValue, JsonTag } from "cap:json";
 
 /// Error set returned by `cap:i18n` operations.
@@ -175,8 +176,8 @@ pub static struct LocaleNegotiator {
         const trimmed = trimAscii(tag);
         if (trimmed.len == 0) return I18nError.InvalidLocale;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let subtag_idx: usize = 0;
         let in_extension = false;
@@ -193,7 +194,7 @@ pub static struct LocaleNegotiator {
             }
 
             if (subtag_idx > 0) {
-                out.append(alloc, '-') catch return I18nError.OutOfMemory;
+                out.appendByte('-') catch return I18nError.OutOfMemory;
             }
 
             if (subtag_idx == 0) {
@@ -201,26 +202,26 @@ pub static struct LocaleNegotiator {
                     return I18nError.InvalidLocale;
                 }
                 for (ch of part) {
-                    out.append(alloc, i18nToLowerAscii(ch)) catch return I18nError.OutOfMemory;
+                    out.appendByte(i18nToLowerAscii(ch)) catch return I18nError.OutOfMemory;
                 }
             } else if (!in_extension && part.len == 1) {
                 in_extension = true;
-                out.append(alloc, i18nToLowerAscii(part[0])) catch return I18nError.OutOfMemory;
+                out.appendByte(i18nToLowerAscii(part[0])) catch return I18nError.OutOfMemory;
             } else if (!in_extension && part.len == 4 && isAllAlpha(part)) {
                 // Script subtag: TitleCase (e.g. Hans, Latn)
-                out.append(alloc, i18nToUpperAscii(part[0])) catch return I18nError.OutOfMemory;
+                out.appendByte(i18nToUpperAscii(part[0])) catch return I18nError.OutOfMemory;
                 let k: usize = 1;
                 while (k < part.len) : (k += 1) {
-                    out.append(alloc, i18nToLowerAscii(part[k])) catch return I18nError.OutOfMemory;
+                    out.appendByte(i18nToLowerAscii(part[k])) catch return I18nError.OutOfMemory;
                 }
             } else if (!in_extension && part.len == 2 && isAllAlpha(part)) {
                 // Region subtag: UPPERCASE (e.g. CN, US, GB)
                 for (ch of part) {
-                    out.append(alloc, i18nToUpperAscii(ch)) catch return I18nError.OutOfMemory;
+                    out.appendByte(i18nToUpperAscii(ch)) catch return I18nError.OutOfMemory;
                 }
             } else {
                 for (ch of part) {
-                    out.append(alloc, i18nToLowerAscii(ch)) catch return I18nError.OutOfMemory;
+                    out.appendByte(i18nToLowerAscii(ch)) catch return I18nError.OutOfMemory;
                 }
             }
 
@@ -233,21 +234,21 @@ pub static struct LocaleNegotiator {
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return I18nError.OutOfMemory;
+        return out.toOwnedSlice() catch return I18nError.OutOfMemory;
     }
 
     /// Generates hierarchical fallback chain (e.g. `"zh-Hans-CN"` -> `["zh-Hans-CN", "zh-Hans", "zh"]`).
     /// Caller owns returned slice and each element (use `freeFallbackChain`).
     static fn fallbackChain(alloc: std.mem.Allocator, locale: string): ([][]u8) ! I18nError {
         const norm = LocaleNegotiator.normalizeLocale(alloc, locale)?;
-        let list: std.ArrayList([]u8) = .empty;
+        let list = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (item of list.items) alloc.free(item);
-            list.deinit(alloc);
+            for (item of list.items) { unsafe { alloc.free(item); } }
+            list.deinit();
         }
 
-        list.append(alloc, norm) catch {
-            alloc.free(norm);
+        list.push(norm) catch {
+            unsafe { alloc.free(norm); }
             return I18nError.OutOfMemory;
         };
 
@@ -264,9 +265,9 @@ pub static struct LocaleNegotiator {
             }
             if (idx := dash_idx) {
                 if (idx == 0) break;
-                const parent = alloc.dupe(u8, norm[0..idx]) catch return I18nError.OutOfMemory;
-                list.append(alloc, parent) catch {
-                    alloc.free(parent);
+                const parent = unsafe { alloc.dupe(u8, norm[0..idx]) } catch return I18nError.OutOfMemory;
+                list.push(parent) catch {
+                    unsafe { alloc.free(parent); }
                     return I18nError.OutOfMemory;
                 };
                 cur_len = idx;
@@ -275,15 +276,20 @@ pub static struct LocaleNegotiator {
             }
         }
 
-        return list.toOwnedSlice(alloc) catch return I18nError.OutOfMemory;
+        const out = unsafe { alloc.alloc([]u8, list.len) } catch return I18nError.OutOfMemory;
+        if (list.len > 0) {
+            @memcpy(out, list.items);
+        }
+        list.deinit();
+        return out;
     }
 
     /// Frees a fallback chain returned by `fallbackChain`.
     static fn freeFallbackChain(alloc: std.mem.Allocator, chain: [][]u8) {
         for (item of chain) {
-            alloc.free(item);
+            unsafe { alloc.free(item); }
         }
-        alloc.free(chain);
+        unsafe { alloc.free(chain); }
     }
 
     /// Negotiates the best supported locale from an HTTP `Accept-Language` header per RFC 4647.
@@ -299,13 +305,15 @@ pub static struct LocaleNegotiator {
 
         const norm_default = LocaleNegotiator.normalizeLocale(tmp, default_locale)?;
 
-        let norm_supported: std.ArrayList([]u8) = .empty;
+        let norm_supported = ManagedVec<[]u8>.init(tmp);
+        defer norm_supported.deinit();
         for (sup of supported_locales) {
             const ns = LocaleNegotiator.normalizeLocale(tmp, sup)?;
-            norm_supported.append(tmp, ns) catch return I18nError.OutOfMemory;
+            norm_supported.push(ns) catch return I18nError.OutOfMemory;
         }
 
-        let candidates: std.ArrayList(NegotiateCandidate) = .empty;
+        let candidates = ManagedVec<NegotiateCandidate>.init(tmp);
+        defer candidates.deinit();
         let order: usize = 0;
         let pos: usize = 0;
         while (pos < accept_language_header.len) {
@@ -350,7 +358,7 @@ pub static struct LocaleNegotiator {
 
             if (!valid_q || q_milli == 0 || raw_tag.len == 0) continue;
 
-            candidates.append(tmp, NegotiateCandidate{
+            candidates.push(NegotiateCandidate{
                 tag: raw_tag,
                 q_milli: q_milli,
                 order: order,
@@ -377,7 +385,7 @@ pub static struct LocaleNegotiator {
 
         for (cand of candidates.items) {
             if (std.mem.eql(u8, cand.tag, "*")) {
-                return alloc.dupe(u8, norm_default) catch return I18nError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, norm_default) } catch return I18nError.OutOfMemory;
             }
 
             const norm_req = LocaleNegotiator.normalizeLocale(tmp, cand.tag) catch continue;
@@ -385,7 +393,7 @@ pub static struct LocaleNegotiator {
             // 1. Exact match
             for (sup of norm_supported.items) {
                 if (eqlIgnoreCase(norm_req, sup)) {
-                    return alloc.dupe(u8, sup) catch return I18nError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, sup) } catch return I18nError.OutOfMemory;
                 }
             }
 
@@ -395,7 +403,7 @@ pub static struct LocaleNegotiator {
             while (ci < chain.len) : (ci += 1) {
                 for (sup of norm_supported.items) {
                     if (eqlIgnoreCase(chain[ci], sup)) {
-                        return alloc.dupe(u8, sup) catch return I18nError.OutOfMemory;
+                        return unsafe { alloc.dupe(u8, sup) } catch return I18nError.OutOfMemory;
                     }
                 }
             }
@@ -403,12 +411,12 @@ pub static struct LocaleNegotiator {
             // 3. Supported locale starts with requested tag (e.g. en -> en-US)
             for (sup of norm_supported.items) {
                 if (startsWithLocalePrefix(sup, norm_req)) {
-                    return alloc.dupe(u8, sup) catch return I18nError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, sup) } catch return I18nError.OutOfMemory;
                 }
             }
         }
 
-        return alloc.dupe(u8, norm_default) catch return I18nError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, norm_default) } catch return I18nError.OutOfMemory;
     }
 }
 
@@ -507,8 +515,8 @@ struct PluralForms {
 }
 
 struct LocaleBundle {
-    messages: std.StringHashMapUnmanaged([]u8) = .empty;
-    plurals: std.StringHashMapUnmanaged(PluralForms) = .empty;
+    messages: ManagedStringMap<[]u8>;
+    plurals: ManagedStringMap<PluralForms>;
 }
 
 fn pluralIndex(cat: PluralCategory): usize {
@@ -535,15 +543,15 @@ fn interpolateTemplate(
     params: []const I18nParam,
     implicit_count: string?,
 ): ([]u8) ! I18nError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < tmpl.len) {
         const ch = tmpl[i];
         if (ch == '{') {
             if (i + 1 < tmpl.len && tmpl[i + 1] == '{') {
-                out.append(alloc, '{') catch return I18nError.OutOfMemory;
+                out.appendByte('{') catch return I18nError.OutOfMemory;
                 i += 2;
                 continue;
             }
@@ -562,37 +570,37 @@ fn interpolateTemplate(
                 const pname = tmpl[(i + 1)..cidx];
                 if (pval := findParam(params, pname)) {
                     // Single-pass append: never re-scans pval for placeholders
-                    out.appendSlice(alloc, pval) catch return I18nError.OutOfMemory;
+                    out.appendSlice(pval) catch return I18nError.OutOfMemory;
                 } else if (std.mem.eql(u8, pname, "count")) {
                     if (cstr_val := implicit_count) {
-                        out.appendSlice(alloc, cstr_val) catch return I18nError.OutOfMemory;
+                        out.appendSlice(cstr_val) catch return I18nError.OutOfMemory;
                     } else {
-                        out.appendSlice(alloc, tmpl[i..(cidx + 1)]) catch return I18nError.OutOfMemory;
+                        out.appendSlice(tmpl[i..(cidx + 1)]) catch return I18nError.OutOfMemory;
                     }
                 } else {
                     // Unknown placeholder: preserve literally
-                    out.appendSlice(alloc, tmpl[i..(cidx + 1)]) catch return I18nError.OutOfMemory;
+                    out.appendSlice(tmpl[i..(cidx + 1)]) catch return I18nError.OutOfMemory;
                 }
                 i = cidx + 1;
                 continue;
             }
-            out.append(alloc, '{') catch return I18nError.OutOfMemory;
+            out.appendByte('{') catch return I18nError.OutOfMemory;
             i += 1;
         } else if (ch == '}') {
             if (i + 1 < tmpl.len && tmpl[i + 1] == '}') {
-                out.append(alloc, '}') catch return I18nError.OutOfMemory;
+                out.appendByte('}') catch return I18nError.OutOfMemory;
                 i += 2;
                 continue;
             }
-            out.append(alloc, '}') catch return I18nError.OutOfMemory;
+            out.appendByte('}') catch return I18nError.OutOfMemory;
             i += 1;
         } else {
-            out.append(alloc, ch) catch return I18nError.OutOfMemory;
+            out.appendByte(ch) catch return I18nError.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return I18nError.OutOfMemory;
+    return out.toOwnedSlice() catch return I18nError.OutOfMemory;
 }
 
 /// Multi-locale message catalog with hierarchical fallback, JSON dictionary loading,
@@ -600,7 +608,7 @@ fn interpolateTemplate(
 pub struct I18nCatalog {
     alloc: std.mem.Allocator;
     default_locale: []u8;
-    locales: std.StringHashMapUnmanaged(LocaleBundle) = .empty;
+    locales: ManagedStringMap<LocaleBundle>;
 
     /// Initializes a new `I18nCatalog` with the given `default_locale`.
     pub static fn init(alloc: std.mem.Allocator, default_locale: string): I18nCatalog ! I18nError {
@@ -608,108 +616,106 @@ pub struct I18nCatalog {
         return I18nCatalog{
             alloc: alloc,
             default_locale: norm_def,
-            locales: .empty,
+            locales: ManagedStringMap<LocaleBundle>.init(alloc),
         };
     }
 
     /// Releases all memory owned by the catalog.
     pub fn deinit(*_) {
-        let loc_it = _.locales.iterator();
-        while (entry := loc_it.next()) {
-            let msg_it = entry.value_ptr.messages.iterator();
-            while (me := msg_it.next()) {
-                _.alloc.free(me.key_ptr.*);
-                _.alloc.free(me.value_ptr.*);
-            }
-            entry.value_ptr.messages.deinit(_.alloc);
+        let loc_slot: usize = 0;
+        while (loc_slot < _.locales.slotCount()) : (loc_slot += 1) {
+            if (!_.locales.isOccupied(loc_slot)) continue;
+            const bundle = _.locales.valuePtrAt(loc_slot);
 
-            let pl_it = entry.value_ptr.plurals.iterator();
-            while (pe := pl_it.next()) {
-                _.alloc.free(pe.key_ptr.*);
+            let msg_slot: usize = 0;
+            while (msg_slot < bundle.messages.slotCount()) : (msg_slot += 1) {
+                if (!bundle.messages.isOccupied(msg_slot)) continue;
+                unsafe { _.alloc.free(bundle.messages.valueAt(msg_slot)); }
+            }
+            bundle.messages.deinit();
+
+            let pl_slot: usize = 0;
+            while (pl_slot < bundle.plurals.slotCount()) : (pl_slot += 1) {
+                if (!bundle.plurals.isOccupied(pl_slot)) continue;
+                const pforms = bundle.plurals.valuePtrAt(pl_slot);
                 let fi: usize = 0;
                 while (fi < 6) : (fi += 1) {
-                    if (f := pe.value_ptr.forms[fi]) {
-                        _.alloc.free(f);
+                    if (f := pforms.forms[fi]) {
+                        unsafe { _.alloc.free(f); }
                     }
                 }
             }
-            entry.value_ptr.plurals.deinit(_.alloc);
-
-            _.alloc.free(entry.key_ptr.*);
+            bundle.plurals.deinit();
         }
-        _.locales.deinit(_.alloc);
-        _.alloc.free(_.default_locale);
+        _.locales.deinit();
+        unsafe { _.alloc.free(_.default_locale); }
     }
 
     fn getOrCreateBundle(*_, norm_locale: string): (*LocaleBundle) ! I18nError {
         if (existing := _.locales.getPtr(norm_locale)) {
             return existing;
         }
-        const key_copy = _.alloc.dupe(u8, norm_locale) catch return I18nError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
-        const gop = _.locales.getOrPut(_.alloc, key_copy) catch return I18nError.OutOfMemory;
-        if (!gop.found_existing) {
-            gop.value_ptr.* = LocaleBundle{};
-        }
-        return gop.value_ptr;
+        const new_bundle = LocaleBundle{
+            messages: ManagedStringMap<[]u8>.init(_.alloc),
+            plurals: ManagedStringMap<PluralForms>.init(_.alloc),
+        };
+        _.locales.put(norm_locale, new_bundle) catch return I18nError.OutOfMemory;
+        return _.locales.getPtr(norm_locale).?;
     }
 
     fn addNormalized(*_, norm_locale: string, key: string, template: string): ! {
         const bundle = _.getOrCreateBundle(norm_locale)?;
-        const val_copy = _.alloc.dupe(u8, template) catch return I18nError.OutOfMemory;
-        errdefer _.alloc.free(val_copy);
+        const val_copy = unsafe { _.alloc.dupe(u8, template) } catch return I18nError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(val_copy); } }
 
         if (existing := bundle.messages.getPtr(key)) {
-            _.alloc.free(existing.*);
+            unsafe { _.alloc.free(existing.*); }
             existing.* = val_copy;
             return;
         }
-        const key_copy = _.alloc.dupe(u8, key) catch return I18nError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
-        bundle.messages.put(_.alloc, key_copy, val_copy) catch return I18nError.OutOfMemory;
+        bundle.messages.put(key, val_copy) catch return I18nError.OutOfMemory;
     }
 
     /// Registers or replaces a message template for `(locale, key)`.
     pub fn add(*_, locale: string, key: string, template: string): ! {
         const norm = LocaleNegotiator.normalizeLocale(_.alloc, locale)?;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         return _.addNormalized(norm, key, template);
     }
 
     /// Registers or replaces a plural template for `(locale, key, category)`.
     pub fn addPlural(*_, locale: string, key: string, category: PluralCategory, template: string): ! {
         const norm = LocaleNegotiator.normalizeLocale(_.alloc, locale)?;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         const bundle = _.getOrCreateBundle(norm)?;
-        const val_copy = _.alloc.dupe(u8, template) catch return I18nError.OutOfMemory;
-        errdefer _.alloc.free(val_copy);
+        const val_copy = unsafe { _.alloc.dupe(u8, template) } catch return I18nError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(val_copy); } }
         const idx = pluralIndex(category);
 
         if (existing := bundle.plurals.getPtr(key)) {
             if (old := existing.forms[idx]) {
-                _.alloc.free(old);
+                unsafe { _.alloc.free(old); }
             }
             existing.forms[idx] = val_copy;
             return;
         }
 
-        const key_copy = _.alloc.dupe(u8, key) catch return I18nError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
         let forms = PluralForms{};
         forms.forms[idx] = val_copy;
-        bundle.plurals.put(_.alloc, key_copy, forms) catch return I18nError.OutOfMemory;
+        bundle.plurals.put(key, forms) catch return I18nError.OutOfMemory;
     }
 
     fn loadJsonObject(*_, norm_locale: string, prefix: string, obj: JsonValue, tmp_alloc: std.mem.Allocator): ! {
         const fields = obj.asObject() orelse return I18nError.InvalidJson;
         for (field of fields) {
+            let buf = OwnedBytes.init(tmp_alloc);
+            defer buf.deinit();
             let full_key: string = field.key;
             if (prefix.len > 0) {
-                let buf: std.ArrayList(u8) = .empty;
-                buf.appendSlice(tmp_alloc, prefix) catch return I18nError.OutOfMemory;
-                buf.append(tmp_alloc, '.') catch return I18nError.OutOfMemory;
-                buf.appendSlice(tmp_alloc, field.key) catch return I18nError.OutOfMemory;
+                buf.appendSlice(prefix) catch return I18nError.OutOfMemory;
+                buf.appendByte('.') catch return I18nError.OutOfMemory;
+                buf.appendSlice(field.key) catch return I18nError.OutOfMemory;
                 full_key = buf.items;
             }
             switch (field.value.tag) {
@@ -727,7 +733,7 @@ pub struct I18nCatalog {
     /// Parses a JSON object (flat or nested) and loads all `"dot.separated.key": "template"` entries for `locale`.
     pub fn loadJson(*_, locale: string, json_str: string): ! {
         const norm = LocaleNegotiator.normalizeLocale(_.alloc, locale)?;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         let arena_state = std.heap.ArenaAllocator.init(_.alloc);
         defer arena_state.deinit();

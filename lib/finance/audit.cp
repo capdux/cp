@@ -5,6 +5,7 @@
 // queries, and canonical JSONL / RFC-4180 CSV export & verified JSONL import.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 
 pub const GENESIS_HASH: string = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -79,15 +80,15 @@ pub struct ChainVerifyResult {
     reason: string;
 }
 
-fn appendU64Be(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! AuditError {
+fn appendU64Be(buf: *OwnedBytes, val: u64): void ! AuditError {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .big);
-    buf.appendSlice(alloc, bytes[0..8]) catch return AuditError.OutOfMemory;
+    buf.appendSlice(bytes[0..8]) catch return AuditError.OutOfMemory;
 }
 
-fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! AuditError {
-    appendU64Be(buf, alloc, u64(s.len))?;
-    buf.appendSlice(alloc, s) catch return AuditError.OutOfMemory;
+fn appendLenPrefixed(buf: *OwnedBytes, s: string): void ! AuditError {
+    appendU64Be(buf, u64(s.len))?;
+    buf.appendSlice(s) catch return AuditError.OutOfMemory;
 }
 
 fn computeEntryHashHex(
@@ -102,59 +103,59 @@ fn computeEntryHashHex(
     severity: AuditSeverity,
     metadata_json: string,
 ): [64]u8 ! AuditError {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
 
     // Domain separation tag prevents cross-protocol hash collisions.
-    buf.appendSlice(alloc, "CP-AUDIT-V1\x00") catch return AuditError.OutOfMemory;
-    appendU64Be(&buf, alloc, seq)?;
-    appendU64Be(&buf, alloc, timestamp_ms)?;
-    appendLenPrefixed(&buf, alloc, prev_hash)?;
-    appendLenPrefixed(&buf, alloc, actor)?;
-    appendLenPrefixed(&buf, alloc, action)?;
-    appendLenPrefixed(&buf, alloc, resource)?;
-    appendLenPrefixed(&buf, alloc, outcome.toString())?;
-    appendLenPrefixed(&buf, alloc, severity.toString())?;
-    appendLenPrefixed(&buf, alloc, metadata_json)?;
+    buf.appendSlice("CP-AUDIT-V1\x00") catch return AuditError.OutOfMemory;
+    appendU64Be(&buf, seq)?;
+    appendU64Be(&buf, timestamp_ms)?;
+    appendLenPrefixed(&buf, prev_hash)?;
+    appendLenPrefixed(&buf, actor)?;
+    appendLenPrefixed(&buf, action)?;
+    appendLenPrefixed(&buf, resource)?;
+    appendLenPrefixed(&buf, outcome.toString())?;
+    appendLenPrefixed(&buf, severity.toString())?;
+    appendLenPrefixed(&buf, metadata_json)?;
 
     let digest: [32]u8 = undefined;
     sha256Raw(&digest, buf.items);
     return std.fmt.bytesToHex(digest, .lower);
 }
 
-fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! AuditError {
-    buf.append(alloc, '"') catch return AuditError.OutOfMemory;
+fn appendJsonEscaped(buf: *OwnedBytes, s: string): void ! AuditError {
+    buf.appendByte('"') catch return AuditError.OutOfMemory;
     const hex_digits = "0123456789abcdef";
     for (c of s) {
         if (c == '"') {
-            buf.appendSlice(alloc, "\\\"") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\\"") catch return AuditError.OutOfMemory;
         } else if (c == '\\') {
-            buf.appendSlice(alloc, "\\\\") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\\\") catch return AuditError.OutOfMemory;
         } else if (c == '\n') {
-            buf.appendSlice(alloc, "\\n") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\n") catch return AuditError.OutOfMemory;
         } else if (c == '\r') {
-            buf.appendSlice(alloc, "\\r") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\r") catch return AuditError.OutOfMemory;
         } else if (c == '\t') {
-            buf.appendSlice(alloc, "\\t") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\t") catch return AuditError.OutOfMemory;
         } else if (c == 0x08) {
-            buf.appendSlice(alloc, "\\b") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\b") catch return AuditError.OutOfMemory;
         } else if (c == 0x0c) {
-            buf.appendSlice(alloc, "\\f") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\\f") catch return AuditError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = [
                 '\\', 'u', '0', '0',
                 hex_digits[(c >> 4) & 0x0f],
                 hex_digits[c & 0x0f],
             ];
-            buf.appendSlice(alloc, esc[0..6]) catch return AuditError.OutOfMemory;
+            buf.appendSlice(esc[0..6]) catch return AuditError.OutOfMemory;
         } else {
-            buf.append(alloc, c) catch return AuditError.OutOfMemory;
+            buf.appendByte(c) catch return AuditError.OutOfMemory;
         }
     }
-    buf.append(alloc, '"') catch return AuditError.OutOfMemory;
+    buf.appendByte('"') catch return AuditError.OutOfMemory;
 }
 
-fn appendCsvEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! AuditError {
+fn appendCsvEscaped(buf: *OwnedBytes, s: string): void ! AuditError {
     let needs_quote = false;
     for (c of s) {
         if (c == ',' || c == '"' || c == '\n' || c == '\r') {
@@ -163,24 +164,24 @@ fn appendCsvEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, 
         }
     }
     if (!needs_quote) {
-        buf.appendSlice(alloc, s) catch return AuditError.OutOfMemory;
+        buf.appendSlice(s) catch return AuditError.OutOfMemory;
         return;
     }
-    buf.append(alloc, '"') catch return AuditError.OutOfMemory;
+    buf.appendByte('"') catch return AuditError.OutOfMemory;
     for (c of s) {
         if (c == '"') {
-            buf.appendSlice(alloc, "\"\"") catch return AuditError.OutOfMemory;
+            buf.appendSlice("\"\"") catch return AuditError.OutOfMemory;
         } else {
-            buf.append(alloc, c) catch return AuditError.OutOfMemory;
+            buf.appendByte(c) catch return AuditError.OutOfMemory;
         }
     }
-    buf.append(alloc, '"') catch return AuditError.OutOfMemory;
+    buf.appendByte('"') catch return AuditError.OutOfMemory;
 }
 
-fn appendDecimalU64(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! AuditError {
+fn appendDecimalU64(buf: *OwnedBytes, val: u64): void ! AuditError {
     let tmp: [32]u8 = undefined;
     const formatted = std.fmt.bufPrint(&tmp, "{d}", .{ val }) catch return AuditError.OutOfMemory;
-    buf.appendSlice(alloc, formatted) catch return AuditError.OutOfMemory;
+    buf.appendSlice(formatted) catch return AuditError.OutOfMemory;
 }
 
 struct JsonLineCursor {
@@ -236,46 +237,46 @@ struct JsonLineCursor {
 
     fn parseString(*_, alloc: std.mem.Allocator): []u8 ! AuditError {
         _.expectChar('"')?;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+                return out.toOwnedSlice() catch return AuditError.OutOfMemory;
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) return AuditError.InvalidJsonl;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 if (esc == '"') {
-                    out.append(alloc, '"') catch return AuditError.OutOfMemory;
+                    out.appendByte('"') catch return AuditError.OutOfMemory;
                 } else if (esc == '\\') {
-                    out.append(alloc, '\\') catch return AuditError.OutOfMemory;
+                    out.appendByte('\\') catch return AuditError.OutOfMemory;
                 } else if (esc == '/') {
-                    out.append(alloc, '/') catch return AuditError.OutOfMemory;
+                    out.appendByte('/') catch return AuditError.OutOfMemory;
                 } else if (esc == 'b') {
-                    out.append(alloc, 0x08) catch return AuditError.OutOfMemory;
+                    out.appendByte(0x08) catch return AuditError.OutOfMemory;
                 } else if (esc == 'f') {
-                    out.append(alloc, 0x0c) catch return AuditError.OutOfMemory;
+                    out.appendByte(0x0c) catch return AuditError.OutOfMemory;
                 } else if (esc == 'n') {
-                    out.append(alloc, '\n') catch return AuditError.OutOfMemory;
+                    out.appendByte('\n') catch return AuditError.OutOfMemory;
                 } else if (esc == 'r') {
-                    out.append(alloc, '\r') catch return AuditError.OutOfMemory;
+                    out.appendByte('\r') catch return AuditError.OutOfMemory;
                 } else if (esc == 't') {
-                    out.append(alloc, '\t') catch return AuditError.OutOfMemory;
+                    out.appendByte('\t') catch return AuditError.OutOfMemory;
                 } else if (esc == 'u') {
                     const code = _.parseHex4()?;
                     let utf8_buf: [4]u8 = undefined;
                     const n = std.unicode.utf8Encode(code as u21, &utf8_buf) catch return AuditError.InvalidJsonl;
-                    out.appendSlice(alloc, utf8_buf[0..n]) catch return AuditError.OutOfMemory;
+                    out.appendSlice(utf8_buf[0..n]) catch return AuditError.OutOfMemory;
                 } else {
                     return AuditError.InvalidJsonl;
                 }
             } else {
                 if (c < 0x20) return AuditError.InvalidJsonl;
-                out.append(alloc, c) catch return AuditError.OutOfMemory;
+                out.appendByte(c) catch return AuditError.OutOfMemory;
             }
         }
         return AuditError.InvalidJsonl;
@@ -300,35 +301,45 @@ struct JsonLineCursor {
 
 pub struct AuditTrail {
     alloc: std.mem.Allocator;
-    entries: std.ArrayListUnmanaged(AuditEntry) = .empty;
-    owned_allocs: std.ArrayListUnmanaged([]u8) = .empty;
+    entries: ManagedVec<AuditEntry> = ManagedVec<AuditEntry>.init(std.heap.page_allocator);
+    owned_allocs: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator);
 
     pub static fn init(alloc: std.mem.Allocator): AuditTrail {
         return AuditTrail{
             alloc: alloc,
-            entries: .empty,
-            owned_allocs: .empty,
+            entries: ManagedVec<AuditEntry>.init(alloc),
+            owned_allocs: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         for (slice of _.owned_allocs.items) {
-            _.alloc.free(slice);
+            unsafe {
+                _.alloc.free(slice);
+            }
         }
-        _.owned_allocs.deinit(_.alloc);
-        _.entries.deinit(_.alloc);
+        _.owned_allocs.deinit();
+        _.entries.deinit();
     }
 
     fn ownSlice(*_, s: string): string ! AuditError {
-        const dup = _.alloc.dupe(u8, s) catch return AuditError.OutOfMemory;
-        errdefer _.alloc.free(dup);
-        _.owned_allocs.append(_.alloc, dup) catch return AuditError.OutOfMemory;
+        const dup = unsafe { _.alloc.dupe(u8, s) } catch return AuditError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(dup);
+            }
+        }
+        _.owned_allocs.push(dup) catch return AuditError.OutOfMemory;
         return dup;
     }
 
     fn ownOwnedSlice(*_, dup: []u8): string ! AuditError {
-        errdefer _.alloc.free(dup);
-        _.owned_allocs.append(_.alloc, dup) catch return AuditError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(dup);
+            }
+        }
+        _.owned_allocs.push(dup) catch return AuditError.OutOfMemory;
         return dup;
     }
 
@@ -391,7 +402,7 @@ pub struct AuditTrail {
             entry_hash: owned_hash,
         };
 
-        _.entries.append(_.alloc, entry) catch return AuditError.OutOfMemory;
+        _.entries.push(entry) catch return AuditError.OutOfMemory;
         return entry;
     }
 
@@ -468,70 +479,76 @@ pub struct AuditTrail {
     }
 
     pub fn queryByActor(alloc: std.mem.Allocator, actor: string): []AuditEntry ! AuditError {
-        let out: std.ArrayListUnmanaged(AuditEntry) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<AuditEntry>.init(alloc);
+        defer out.deinit();
         for (entry of _.entries.items) {
             if (std.mem.eql(u8, entry.actor, actor)) {
-                out.append(alloc, entry) catch return AuditError.OutOfMemory;
+                out.push(entry) catch return AuditError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+        const res = unsafe { alloc.alloc(AuditEntry, out.len) } catch return AuditError.OutOfMemory;
+        if (out.len > 0) @memcpy(res, out.asSlice());
+        return res;
     }
 
     pub fn queryByAction(alloc: std.mem.Allocator, action: string): []AuditEntry ! AuditError {
-        let out: std.ArrayListUnmanaged(AuditEntry) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<AuditEntry>.init(alloc);
+        defer out.deinit();
         for (entry of _.entries.items) {
             if (std.mem.eql(u8, entry.action, action)) {
-                out.append(alloc, entry) catch return AuditError.OutOfMemory;
+                out.push(entry) catch return AuditError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+        const res = unsafe { alloc.alloc(AuditEntry, out.len) } catch return AuditError.OutOfMemory;
+        if (out.len > 0) @memcpy(res, out.asSlice());
+        return res;
     }
 
     pub fn queryRange(alloc: std.mem.Allocator, start_ms: u64, end_ms: u64): []AuditEntry ! AuditError {
-        let out: std.ArrayListUnmanaged(AuditEntry) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<AuditEntry>.init(alloc);
+        defer out.deinit();
         if (end_ms < start_ms) {
-            return out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+            return unsafe { alloc.alloc(AuditEntry, 0) } catch return AuditError.OutOfMemory;
         }
         for (entry of _.entries.items) {
             if (entry.timestamp_ms >= start_ms && entry.timestamp_ms <= end_ms) {
-                out.append(alloc, entry) catch return AuditError.OutOfMemory;
+                out.push(entry) catch return AuditError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+        const res = unsafe { alloc.alloc(AuditEntry, out.len) } catch return AuditError.OutOfMemory;
+        if (out.len > 0) @memcpy(res, out.asSlice());
+        return res;
     }
 
     pub fn exportJsonl(): string ! AuditError {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        defer buf.deinit();
 
         for (entry of _.entries.items) {
-            buf.appendSlice(_.alloc, "{\"seq\":") catch return AuditError.OutOfMemory;
-            appendDecimalU64(&buf, _.alloc, entry.seq)?;
-            buf.appendSlice(_.alloc, ",\"timestamp_ms\":") catch return AuditError.OutOfMemory;
-            appendDecimalU64(&buf, _.alloc, entry.timestamp_ms)?;
-            buf.appendSlice(_.alloc, ",\"actor\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.actor)?;
-            buf.appendSlice(_.alloc, ",\"action\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.action)?;
-            buf.appendSlice(_.alloc, ",\"resource\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.resource)?;
-            buf.appendSlice(_.alloc, ",\"outcome\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.outcome.toString())?;
-            buf.appendSlice(_.alloc, ",\"severity\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.severity.toString())?;
-            buf.appendSlice(_.alloc, ",\"metadata_json\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.metadata_json)?;
-            buf.appendSlice(_.alloc, ",\"prev_hash\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.prev_hash)?;
-            buf.appendSlice(_.alloc, ",\"entry_hash\":") catch return AuditError.OutOfMemory;
-            appendJsonEscaped(&buf, _.alloc, entry.entry_hash)?;
-            buf.appendSlice(_.alloc, "}\n") catch return AuditError.OutOfMemory;
+            buf.appendSlice("{\"seq\":") catch return AuditError.OutOfMemory;
+            appendDecimalU64(&buf, entry.seq)?;
+            buf.appendSlice(",\"timestamp_ms\":") catch return AuditError.OutOfMemory;
+            appendDecimalU64(&buf, entry.timestamp_ms)?;
+            buf.appendSlice(",\"actor\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.actor)?;
+            buf.appendSlice(",\"action\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.action)?;
+            buf.appendSlice(",\"resource\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.resource)?;
+            buf.appendSlice(",\"outcome\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.outcome.toString())?;
+            buf.appendSlice(",\"severity\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.severity.toString())?;
+            buf.appendSlice(",\"metadata_json\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.metadata_json)?;
+            buf.appendSlice(",\"prev_hash\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.prev_hash)?;
+            buf.appendSlice(",\"entry_hash\":") catch return AuditError.OutOfMemory;
+            appendJsonEscaped(&buf, entry.entry_hash)?;
+            buf.appendSlice("}\n") catch return AuditError.OutOfMemory;
         }
 
-        return buf.toOwnedSlice(_.alloc) catch return AuditError.OutOfMemory;
+        return buf.toOwnedSlice() catch return AuditError.OutOfMemory;
     }
 
     pub static fn importJsonl(alloc: std.mem.Allocator, jsonl_text: string): AuditTrail ! AuditError {
@@ -584,7 +601,11 @@ pub struct AuditTrail {
                 first_field = false;
 
                 const key = cur.parseString(alloc)?;
-                defer alloc.free(key);
+                defer {
+                    unsafe {
+                        alloc.free(key);
+                    }
+                }
                 cur.expectChar(':')?;
 
                 if (std.mem.eql(u8, key, "seq")) {
@@ -607,12 +628,20 @@ pub struct AuditTrail {
                     has_resource = true;
                 } else if (std.mem.eql(u8, key, "outcome")) {
                     const s = cur.parseString(alloc)?;
-                    defer alloc.free(s);
+                    defer {
+                        unsafe {
+                            alloc.free(s);
+                        }
+                    }
                     outcome_val = AuditOutcome.fromString(s) ?? return AuditError.InvalidJsonl;
                     has_outcome = true;
                 } else if (std.mem.eql(u8, key, "severity")) {
                     const s = cur.parseString(alloc)?;
-                    defer alloc.free(s);
+                    defer {
+                        unsafe {
+                            alloc.free(s);
+                        }
+                    }
                     severity_val = AuditSeverity.fromString(s) ?? return AuditError.InvalidJsonl;
                     has_severity = true;
                 } else if (std.mem.eql(u8, key, "metadata_json")) {
@@ -652,7 +681,7 @@ pub struct AuditTrail {
                 prev_hash: prev_val,
                 entry_hash: hash_val,
             };
-            trail.entries.append(alloc, entry) catch return AuditError.OutOfMemory;
+            trail.entries.push(entry) catch return AuditError.OutOfMemory;
         }
 
         if (line_count == 0) {
@@ -663,37 +692,36 @@ pub struct AuditTrail {
     }
 
     pub fn exportCsv(): string ! AuditError {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        defer buf.deinit();
 
         buf.appendSlice(
-            _.alloc,
             "seq,timestamp_ms,actor,action,resource,outcome,severity,metadata_json,prev_hash,entry_hash\n",
         ) catch return AuditError.OutOfMemory;
 
         for (entry of _.entries.items) {
-            appendDecimalU64(&buf, _.alloc, entry.seq)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendDecimalU64(&buf, _.alloc, entry.timestamp_ms)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.actor)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.action)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.resource)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.outcome.toString())?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.severity.toString())?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.metadata_json)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.prev_hash)?;
-            buf.append(_.alloc, ',') catch return AuditError.OutOfMemory;
-            appendCsvEscaped(&buf, _.alloc, entry.entry_hash)?;
-            buf.append(_.alloc, '\n') catch return AuditError.OutOfMemory;
+            appendDecimalU64(&buf, entry.seq)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendDecimalU64(&buf, entry.timestamp_ms)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.actor)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.action)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.resource)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.outcome.toString())?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.severity.toString())?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.metadata_json)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.prev_hash)?;
+            buf.appendByte(',') catch return AuditError.OutOfMemory;
+            appendCsvEscaped(&buf, entry.entry_hash)?;
+            buf.appendByte('\n') catch return AuditError.OutOfMemory;
         }
 
-        return buf.toOwnedSlice(_.alloc) catch return AuditError.OutOfMemory;
+        return buf.toOwnedSlice() catch return AuditError.OutOfMemory;
     }
 }

@@ -3,6 +3,7 @@
 // 5-byte (32-bit) and 10-byte (64-bit) overflow, sign-bit, and EOF validation.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Errors produced by WebAssembly LEB128 encoding/decoding and module parsing/building.
 pub err WasmError {
@@ -20,29 +21,29 @@ pub err WasmError {
 /// WebAssembly 1.0 Unsigned and Signed LEB128 codec (`u32`, `u64`, `i32`, `i64`).
 pub static class Leb128 {
     /// Appends an unsigned 32-bit integer as canonical LEB128 (1..5 bytes) into `out`.
-    fn writeU32(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u32): void ! WasmError {
+    fn writeU32(out: *OwnedBytes, value: u32): void ! WasmError {
         let v: u32 = value;
         while (v >= 0x80) {
             const byte: u8 = ((v & 0x7F) as u8) | 0x80;
-            out.append(alloc, byte) catch return WasmError.OutOfMemory;
+            out.appendByte(byte) catch return WasmError.OutOfMemory;
             v >>= 7;
         }
-        out.append(alloc, (v & 0x7F) as u8) catch return WasmError.OutOfMemory;
+        out.appendByte((v & 0x7F) as u8) catch return WasmError.OutOfMemory;
     }
 
     /// Appends an unsigned 64-bit integer as canonical LEB128 (1..10 bytes) into `out`.
-    fn writeU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64): void ! WasmError {
+    fn writeU64(out: *OwnedBytes, value: u64): void ! WasmError {
         let v: u64 = value;
         while (v >= 0x80) {
             const byte: u8 = ((v & 0x7F) as u8) | 0x80;
-            out.append(alloc, byte) catch return WasmError.OutOfMemory;
+            out.appendByte(byte) catch return WasmError.OutOfMemory;
             v >>= 7;
         }
-        out.append(alloc, (v & 0x7F) as u8) catch return WasmError.OutOfMemory;
+        out.appendByte((v & 0x7F) as u8) catch return WasmError.OutOfMemory;
     }
 
     /// Appends a signed 32-bit integer as canonical two's-complement LEB128 (1..5 bytes) into `out`.
-    fn writeI32(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: i32): void ! WasmError {
+    fn writeI32(out: *OwnedBytes, value: i32): void ! WasmError {
         let v: i32 = value;
         while (true) {
             const raw: u32 = @bitCast(v);
@@ -50,16 +51,16 @@ pub static class Leb128 {
             const sign_bit = (byte & 0x40) != 0;
             v = v >> 7;
             if ((v == 0 && !sign_bit) || (v == -1 && sign_bit)) {
-                out.append(alloc, byte) catch return WasmError.OutOfMemory;
+                out.appendByte(byte) catch return WasmError.OutOfMemory;
                 break;
             }
             byte |= 0x80;
-            out.append(alloc, byte) catch return WasmError.OutOfMemory;
+            out.appendByte(byte) catch return WasmError.OutOfMemory;
         }
     }
 
     /// Appends a signed 64-bit integer as canonical two's-complement LEB128 (1..10 bytes) into `out`.
-    fn writeI64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: i64): void ! WasmError {
+    fn writeI64(out: *OwnedBytes, value: i64): void ! WasmError {
         let v: i64 = value;
         while (true) {
             const raw: u64 = @bitCast(v);
@@ -67,44 +68,44 @@ pub static class Leb128 {
             const sign_bit = (byte & 0x40) != 0;
             v = v >> 7;
             if ((v == 0 && !sign_bit) || (v == -1 && sign_bit)) {
-                out.append(alloc, byte) catch return WasmError.OutOfMemory;
+                out.appendByte(byte) catch return WasmError.OutOfMemory;
                 break;
             }
             byte |= 0x80;
-            out.append(alloc, byte) catch return WasmError.OutOfMemory;
+            out.appendByte(byte) catch return WasmError.OutOfMemory;
         }
     }
 
     /// Encodes a `u32` into an owned LEB128 byte slice. Caller owns the slice.
     fn encodeU32(alloc: std.mem.Allocator, value: u32): ([]u8) ! WasmError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        Leb128.writeU32(&out, alloc, value)?;
-        return out.toOwnedSlice(alloc) catch return WasmError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        Leb128.writeU32(&out, value)?;
+        return out.toOwnedSlice() catch return WasmError.OutOfMemory;
     }
 
     /// Encodes a `u64` into an owned LEB128 byte slice. Caller owns the slice.
     fn encodeU64(alloc: std.mem.Allocator, value: u64): ([]u8) ! WasmError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        Leb128.writeU64(&out, alloc, value)?;
-        return out.toOwnedSlice(alloc) catch return WasmError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        Leb128.writeU64(&out, value)?;
+        return out.toOwnedSlice() catch return WasmError.OutOfMemory;
     }
 
     /// Encodes an `i32` into an owned signed LEB128 byte slice. Caller owns the slice.
     fn encodeI32(alloc: std.mem.Allocator, value: i32): ([]u8) ! WasmError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        Leb128.writeI32(&out, alloc, value)?;
-        return out.toOwnedSlice(alloc) catch return WasmError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        Leb128.writeI32(&out, value)?;
+        return out.toOwnedSlice() catch return WasmError.OutOfMemory;
     }
 
     /// Encodes an `i64` into an owned signed LEB128 byte slice. Caller owns the slice.
     fn encodeI64(alloc: std.mem.Allocator, value: i64): ([]u8) ! WasmError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        Leb128.writeI64(&out, alloc, value)?;
-        return out.toOwnedSlice(alloc) catch return WasmError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        Leb128.writeI64(&out, value)?;
+        return out.toOwnedSlice() catch return WasmError.OutOfMemory;
     }
 
     /// Decodes an unsigned 32-bit LEB128 integer at `bytes[pos.*..]`, advancing `pos.*`.

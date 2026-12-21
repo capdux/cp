@@ -1,27 +1,24 @@
 // Source: cp/lib/sql_ast/analyzer.cp (SQL Fingerprint Normalization, Table Extraction & Read-Only Guard)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { SqlError, SqlTokenKind, SqlToken, tokenizeSql, eqIgnoreCase } from "./lexer.cp";
 import { parseSql } from "./parser.cp";
 
-fn appendUpper(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: string): !void {
+fn appendUpper(out: *OwnedBytes, s: string): !void {
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
         if (c >= 'a' && c <= 'z') {
             c = c - 32;
         }
-        out.append(alloc, c) catch return SqlError.OutOfMemory;
+        out.appendByte(c) catch return SqlError.OutOfMemory;
         i += 1;
     }
 }
 
-fn appendStr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: string): !void {
-    let i: usize = 0;
-    while (i < s.len) {
-        out.append(alloc, s[i]) catch return SqlError.OutOfMemory;
-        i += 1;
-    }
+fn appendStr(out: *OwnedBytes, s: string): !void {
+    out.appendSlice(s) catch return SqlError.OutOfMemory;
 }
 
 fn needsSpaceBetween(prev: SqlToken, curr: SqlToken): bool {
@@ -45,10 +42,10 @@ fn needsSpaceBetween(prev: SqlToken, curr: SqlToken): bool {
 
 pub fn normalizeSqlFingerprint(alloc: std.mem.Allocator, sql: string): !string {
     const tokens = try tokenizeSql(alloc, sql);
-    defer alloc.free(tokens);
+    defer unsafe { alloc.free(tokens); }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let has_prev = false;
     let prev = SqlToken{ .kind = SqlTokenKind.Eof, .lexeme = "", .line = 0, .col = 0 };
@@ -61,15 +58,15 @@ pub fn normalizeSqlFingerprint(alloc: std.mem.Allocator, sql: string): !string {
         }
 
         if (has_prev && needsSpaceBetween(prev, tok)) {
-            out.append(alloc, ' ') catch return SqlError.OutOfMemory;
+            out.appendByte(' ') catch return SqlError.OutOfMemory;
         }
 
         if (tok.kind == SqlTokenKind.StringLiteral || tok.kind == SqlTokenKind.NumberLiteral || tok.kind == SqlTokenKind.Placeholder) {
-            out.append(alloc, '?') catch return SqlError.OutOfMemory;
+            out.appendByte('?') catch return SqlError.OutOfMemory;
         } else if (tok.kind == SqlTokenKind.Keyword) {
-            try appendUpper(alloc, &out, tok.lexeme);
+            try appendUpper(&out, tok.lexeme);
         } else {
-            try appendStr(alloc, &out, tok.lexeme);
+            try appendStr(&out, tok.lexeme);
         }
 
         prev = tok;
@@ -77,10 +74,10 @@ pub fn normalizeSqlFingerprint(alloc: std.mem.Allocator, sql: string): !string {
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return SqlError.OutOfMemory;
+    return out.toOwnedSlice() catch return SqlError.OutOfMemory;
 }
 
-fn addUniqueTable(alloc: std.mem.Allocator, list: *std.ArrayList(string), name: string): !void {
+fn addUniqueTable(list: *ManagedVec<string>, name: string): !void {
     let i: usize = 0;
     while (i < list.items.len) {
         if (std.mem.eql(u8, list.items[i], name)) {
@@ -88,36 +85,41 @@ fn addUniqueTable(alloc: std.mem.Allocator, list: *std.ArrayList(string), name: 
         }
         i += 1;
     }
-    list.append(alloc, name) catch return SqlError.OutOfMemory;
+    list.push(name) catch return SqlError.OutOfMemory;
 }
 
 pub fn extractTableNames(alloc: std.mem.Allocator, sql: string): ![]string {
     let stmt = try parseSql(alloc, sql);
     defer stmt.deinit(alloc);
 
-    let tables = std.ArrayList(string).empty;
-    errdefer tables.deinit(alloc);
+    let tables = ManagedVec<string>.init(alloc);
+    errdefer tables.deinit();
 
     if (sel := stmt.select_stmt) {
         if (ft := sel.from_table) {
-            try addUniqueTable(alloc, &tables, ft);
+            try addUniqueTable(&tables, ft);
         }
         let i: usize = 0;
         while (i < sel.joins.len) {
-            try addUniqueTable(alloc, &tables, sel.joins[i].table_name);
+            try addUniqueTable(&tables, sel.joins[i].table_name);
             i += 1;
         }
     } else if (ins := stmt.insert_stmt) {
-        try addUniqueTable(alloc, &tables, ins.table_name);
+        try addUniqueTable(&tables, ins.table_name);
     } else if (upd := stmt.update_stmt) {
-        try addUniqueTable(alloc, &tables, upd.table_name);
+        try addUniqueTable(&tables, upd.table_name);
     } else if (del := stmt.delete_stmt) {
-        try addUniqueTable(alloc, &tables, del.table_name);
+        try addUniqueTable(&tables, del.table_name);
     } else if (ct := stmt.create_table_stmt) {
-        try addUniqueTable(alloc, &tables, ct.table_name);
+        try addUniqueTable(&tables, ct.table_name);
     }
 
-    return tables.toOwnedSlice(alloc) catch return SqlError.OutOfMemory;
+    const slice = unsafe { alloc.alloc(string, tables.items.len) } catch return SqlError.OutOfMemory;
+    if (tables.items.len > 0) {
+        @memcpy(slice, tables.items);
+    }
+    tables.deinit();
+    return slice;
 }
 
 pub fn isReadOnlyQuery(sql: string): bool {

@@ -5,6 +5,7 @@
 // validation, strict RFC 8259 number grammar, and max-depth recursion guard (default 128).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue, JsonField, JsonTag } from "./value";
 import { Utf8 } from "cap:string";
 import { Simd } from "cap:simd";
@@ -439,12 +440,12 @@ pub struct JsonParser {
         }
 
         // Slow path: string contains backslash escape sequences
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         if (hit_pos > start) {
             const prefix = src[start..hit_pos];
             if (!isValidUtf8Slice(prefix)) return err.InvalidUnicode;
-            out.appendSlice(allocator, prefix)?;
+            out.appendSlice(prefix) catch return error.OutOfMemory;
         }
         pos = hit_pos;
 
@@ -454,7 +455,7 @@ pub struct JsonParser {
             if (seg_hit > 0) {
                 const seg = rem[0..seg_hit];
                 if (!isValidUtf8Slice(seg)) return err.InvalidUnicode;
-                out.appendSlice(allocator, seg)?;
+                out.appendSlice(seg) catch return error.OutOfMemory;
                 pos += seg_hit;
             }
 
@@ -464,7 +465,7 @@ pub struct JsonParser {
             }
             if (ch == '"') {
                 pos += 1;
-                return out.toOwnedSlice(allocator);
+                return out.toOwnedSlice() catch return error.OutOfMemory;
             }
 
             // ch == '\\'
@@ -473,14 +474,14 @@ pub struct JsonParser {
             pos += 2;
 
             switch (esc) {
-                '"' => out.append(allocator, '"')?,
-                '\\' => out.append(allocator, '\\')?,
-                '/' => out.append(allocator, '/')?,
-                'b' => out.append(allocator, 0x08)?,
-                'f' => out.append(allocator, 0x0C)?,
-                'n' => out.append(allocator, '\n')?,
-                'r' => out.append(allocator, '\r')?,
-                't' => out.append(allocator, '\t')?,
+                '"' => out.appendByte('"') catch return error.OutOfMemory,
+                '\\' => out.appendByte('\\') catch return error.OutOfMemory,
+                '/' => out.appendByte('/') catch return error.OutOfMemory,
+                'b' => out.appendByte(0x08) catch return error.OutOfMemory,
+                'f' => out.appendByte(0x0C) catch return error.OutOfMemory,
+                'n' => out.appendByte('\n') catch return error.OutOfMemory,
+                'r' => out.appendByte('\r') catch return error.OutOfMemory,
+                't' => out.appendByte('\t') catch return error.OutOfMemory,
                 'u' => {
                     if (pos + 4 > src.len) return err.UnexpectedEof;
                     const code = JsonParser.parseHex4(src[pos .. pos + 4])?;
@@ -502,7 +503,7 @@ pub struct JsonParser {
                     let utf8_buf: [4]u8 = undefined;
                     const n_bytes = Utf8.encodeCodepoint(cp, &utf8_buf);
                     if (n_bytes == 0) return err.InvalidUnicode;
-                    out.appendSlice(allocator, utf8_buf[0..n_bytes])?;
+                    out.appendSlice(utf8_buf[0..n_bytes]) catch return error.OutOfMemory;
                 },
                 else => return err.InvalidEscape,
             }
@@ -637,13 +638,13 @@ pub struct JsonParser {
         pos += 1; // skip '['
         skipWhitespace();
 
-        let list: std.ArrayList(JsonValue) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<JsonValue>.init(allocator);
+        defer list.deinit();
 
         if (next_ch := _.peek()) {
             if (next_ch == ']') {
                 pos += 1;
-                return JsonValue{ .tag = .Array, .arr_val = list.toOwnedSlice(allocator)? };
+                return JsonValue{ .tag = .Array, .arr_val = unsafe { allocator.dupe(JsonValue, list.asSlice()) } catch return error.OutOfMemory };
             }
         } else {
             return err.UnexpectedEof;
@@ -651,7 +652,7 @@ pub struct JsonParser {
 
         while (true) {
             const val = parseValue()?;
-            list.append(allocator, val)?;
+            list.push(val) catch return error.OutOfMemory;
 
             skipWhitespace();
             if (pos >= src.len) return err.UnexpectedEof;
@@ -669,7 +670,7 @@ pub struct JsonParser {
             }
         }
 
-        return JsonValue{ .tag = .Array, .arr_val = list.toOwnedSlice(allocator)? };
+        return JsonValue{ .tag = .Array, .arr_val = unsafe { allocator.dupe(JsonValue, list.asSlice()) } catch return error.OutOfMemory };
     }
 
     fn parseObject(*_): JsonValue! {
@@ -680,13 +681,13 @@ pub struct JsonParser {
         pos += 1; // skip '{'
         skipWhitespace();
 
-        let list: std.ArrayList(JsonField) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<JsonField>.init(allocator);
+        defer list.deinit();
 
         if (next_ch := _.peek()) {
             if (next_ch == '}') {
                 pos += 1;
-                return JsonValue{ .tag = .Object, .obj_val = list.toOwnedSlice(allocator)? };
+                return JsonValue{ .tag = .Object, .obj_val = unsafe { allocator.dupe(JsonField, list.asSlice()) } catch return error.OutOfMemory };
             }
         } else {
             return err.UnexpectedEof;
@@ -701,7 +702,7 @@ pub struct JsonParser {
             pos += 1; // skip ':'
 
             const val = parseValue()?;
-            list.append(allocator, JsonField{ .key = key, .value = val })?;
+            list.push(JsonField{ .key = key, .value = val }) catch return error.OutOfMemory;
 
             skipWhitespace();
             if (pos >= src.len) return err.UnexpectedEof;
@@ -719,7 +720,7 @@ pub struct JsonParser {
             }
         }
 
-        return JsonValue{ .tag = .Object, .obj_val = list.toOwnedSlice(allocator)? };
+        return JsonValue{ .tag = .Object, .obj_val = unsafe { allocator.dupe(JsonField, list.asSlice()) } catch return error.OutOfMemory };
     }
 
     /// Parse JSON directly into CP dynamic JsonValue AST (strict RFC 8259).
@@ -804,18 +805,18 @@ pub fn fastParseType(comptime T: type, allocator: std.mem.Allocator, src: []cons
                 if (pos.* >= src.len || src[pos.*] != '[') return err.InvalidToken;
                 pos.* += 1;
 
-                let list: std.ArrayList(ptr.child) = .empty;
-                errdefer list.deinit(allocator);
+                let list = ManagedVec<ptr.child>.init(allocator);
+                defer list.deinit();
 
                 pos.* += FastJsonScanner.skipWhitespace(src[pos.*..]);
                 if (pos.* < src.len && src[pos.*] == ']') {
                     pos.* += 1;
-                    return list.toOwnedSlice(allocator);
+                    return unsafe { allocator.dupe(ptr.child, list.asSlice()) } catch return error.OutOfMemory;
                 }
 
                 while (true) {
                     const item = fastParseType(ptr.child, allocator, src, pos, depth + 1)?;
-                    list.append(allocator, item)?;
+                    list.push(item) catch return error.OutOfMemory;
 
                     pos.* += FastJsonScanner.skipWhitespace(src[pos.*..]);
                     if (pos.* >= src.len) return err.UnexpectedEof;
@@ -831,7 +832,7 @@ pub fn fastParseType(comptime T: type, allocator: std.mem.Allocator, src: []cons
                         return err.ExpectedComma;
                     }
                 }
-                return list.toOwnedSlice(allocator);
+                return unsafe { allocator.dupe(ptr.child, list.asSlice()) } catch return error.OutOfMemory;
             }
             @compileError("Unsupported pointer type in fast JSON deserializer: " ++ @typeName(T));
         },

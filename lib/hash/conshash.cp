@@ -1,5 +1,6 @@
 // Source: cp/lib/consistent_hash/consistent_hash.cp (Pure CP Virtual-Node Consistent Hashing Ring)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 type StrSlice = []const u8;
 
 pub const ConsistentHashError = error{
@@ -34,16 +35,16 @@ fn hashVNode(node_id: []const u8, vnode_idx: usize): u64 {
 }
 
 pub const HashRing = struct {
-    nodes: std.ArrayList(StrSlice),
-    points: std.ArrayList(RingPoint),
+    nodes: ManagedVec<StrSlice>,
+    points: ManagedVec<RingPoint>,
     vnodes_per_node: usize,
     alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator, vnodes_per_node: usize): ConsistentHashError!HashRing {
         if (vnodes_per_node == 0) { return ConsistentHashError.InvalidVirtualNodes; }
         return HashRing{
-            .nodes = std.ArrayList(StrSlice).empty,
-            .points = std.ArrayList(RingPoint).empty,
+            .nodes = ManagedVec<StrSlice>.init(alloc),
+            .points = ManagedVec<RingPoint>.init(alloc),
             .vnodes_per_node = vnodes_per_node,
             .alloc = alloc,
         };
@@ -51,10 +52,12 @@ pub const HashRing = struct {
 
     pub fn deinit(*_) {
         for (n of _.nodes.items) {
-            _.alloc.free(n);
+            unsafe {
+                _.alloc.free(n);
+            }
         }
-        _.nodes.deinit(_.alloc);
-        _.points.deinit(_.alloc);
+        _.nodes.deinit();
+        _.points.deinit();
     }
 
     pub fn nodeCount(): usize {
@@ -65,19 +68,21 @@ pub const HashRing = struct {
         for (existing of _.nodes.items) {
             if (std.mem.eql(u8, existing, node_id)) { return; }
         }
-        const dup = try _.alloc.dupe(u8, node_id);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, node_id) };
+        errdefer unsafe {
+            _.alloc.free(dup);
+        }
         const node_idx = _.nodes.items.len;
-        try _.nodes.append(_.alloc, dup);
+        try _.nodes.push(dup);
 
         let v: usize = 0;
         while (v < _.vnodes_per_node) : (v += 1) {
-            try _.points.append(_.alloc, RingPoint{
+            try _.points.push(RingPoint{
                 .hash = hashVNode(dup, v),
                 .node_idx = node_idx,
             });
         }
-        std.mem.sort(RingPoint, _.points.items, {}, ringPointLess);
+        std.mem.sort(RingPoint, _.points.asMutSlice(), {}, ringPointLess);
     }
 
     pub fn removeNode(*_, node_id: []const u8): ConsistentHashError!void {
@@ -91,7 +96,9 @@ pub const HashRing = struct {
         }
         const target_idx = found_idx orelse return ConsistentHashError.NodeNotFound;
 
-        _.alloc.free(_.nodes.items[target_idx]);
+        unsafe {
+            _.alloc.free(_.nodes.items[target_idx]);
+        }
         * = _.nodes.orderedRemove(target_idx);
 
         // Rebuild ring points cleanly
@@ -100,13 +107,13 @@ pub const HashRing = struct {
         while (ni < _.nodes.items.len) : (ni += 1) {
             let v: usize = 0;
             while (v < _.vnodes_per_node) : (v += 1) {
-                _.points.append(_.alloc, RingPoint{
+                _.points.push(RingPoint{
                     .hash = hashVNode(_.nodes.items[ni], v),
                     .node_idx = ni,
                 }) catch unreachable;
             }
         }
-        std.mem.sort(RingPoint, _.points.items, {}, ringPointLess);
+        std.mem.sort(RingPoint, _.points.asMutSlice(), {}, ringPointLess);
     }
 
     fn lowerBound(h: u64): usize {
@@ -133,8 +140,8 @@ pub const HashRing = struct {
     pub fn getReplicas(alloc: std.mem.Allocator, key: []const u8, count: usize): ![]const []const u8 {
         if (_.points.items.len == 0) { return ConsistentHashError.EmptyRing; }
         const max_n = @min(count, _.nodes.items.len);
-        let out = std.ArrayList(StrSlice).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<StrSlice>.init(alloc);
+        defer out.deinit();
 
         let start = _.lowerBound(hashKey(key));
         let visited: usize = 0;
@@ -149,9 +156,9 @@ pub const HashRing = struct {
                 }
             }
             if (!dup) {
-                try out.append(alloc, candidate);
+                try out.push(candidate);
             }
         }
-        return out.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(StrSlice, out.asSlice()) };
     }
 };

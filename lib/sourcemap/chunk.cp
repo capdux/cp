@@ -7,6 +7,7 @@
 import { SourceMapping, binarySearchMappings, sortMappingsSlice, encodeMappingsList } from "./mapping.cp";
 import { ParsedSourceMapRecord, appendBytes, appendJsonQuoted } from "./parsedSourceMap.cp";
 import { VLQ } from "./vlq.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub struct Chunk {
@@ -16,10 +17,10 @@ pub struct Chunk {
     should_ignore: bool = false,
     source_root: string = "",
 
-    sources: std.ArrayListUnmanaged(string) = .empty,
-    sources_content: std.ArrayListUnmanaged(string) = .empty,
-    names: std.ArrayListUnmanaged(string) = .empty,
-    mappings: std.ArrayListUnmanaged(SourceMapping) = .empty,
+    sources: ManagedVec<string>? = null,
+    sources_content: ManagedVec<string>? = null,
+    names: ManagedVec<string>? = null,
+    mappings: ManagedVec<SourceMapping>? = null,
 
     pub static fn init(): Chunk {
         return Chunk{
@@ -28,120 +29,148 @@ pub struct Chunk {
             final_generated_column: 0,
             should_ignore: false,
             source_root: "",
-            sources: .empty,
-            sources_content: .empty,
-            names: .empty,
-            mappings: .empty,
+            sources: null,
+            sources_content: null,
+            names: null,
+            mappings: null,
         };
     }
 
     pub fn setSourceRoot(*_, allocator: std.mem.Allocator, root: string): !void {
         if (_.source_root.len > 0) {
-            allocator.free(_.source_root);
+            unsafe { allocator.free(_.source_root); }
             _.source_root = "";
         }
         if (root.len > 0) {
-            _.source_root = try allocator.dupe(u8, root);
+            _.source_root = unsafe { allocator.dupe(u8, root) } catch return error.OutOfMemory;
         }
     }
 
     pub fn addSource(*_, allocator: std.mem.Allocator, source_path: string, content: string): i32! {
+        if (_.sources == null) {
+            _.sources = ManagedVec<string>.init(allocator);
+        }
+        if (_.sources_content == null) {
+            _.sources_content = ManagedVec<string>.init(allocator);
+        }
         let idx: usize = 0;
-        for (s in _.sources.items) {
+        for (s in _.sources.?.asSlice()) {
             if (std.mem.eql(u8, s, source_path)) {
-                if (content.len > 0 && idx < _.sources_content.items.len && _.sources_content.items[idx].len == 0) {
-                    _.sources_content.items[idx] = try allocator.dupe(u8, content);
+                if (content.len > 0 && idx < _.sources_content.?.length() && _.sources_content.?.items[idx].len == 0) {
+                    _.sources_content.?.items[idx] = unsafe { allocator.dupe(u8, content) } catch return error.OutOfMemory;
                 }
                 return idx as i32;
             }
             idx += 1;
         }
 
-        const new_idx = _.sources.items.len as i32;
-        const dup_path = try allocator.dupe(u8, source_path);
-        try _.sources.append(allocator, dup_path);
+        const new_idx = _.sources.?.length() as i32;
+        const dup_path = unsafe { allocator.dupe(u8, source_path) } catch return error.OutOfMemory;
+        errdefer { if (dup_path.len > 0) unsafe { allocator.free(dup_path); } }
+        _.sources.?.push(dup_path) catch return error.OutOfMemory;
 
-        const dup_content = if (content.len > 0) try allocator.dupe(u8, content) else "";
-        try _.sources_content.append(allocator, dup_content);
+        const dup_content = if (content.len > 0) (unsafe { allocator.dupe(u8, content) } catch return error.OutOfMemory) else "";
+        errdefer { if (dup_content.len > 0) unsafe { allocator.free(dup_content); } }
+        _.sources_content.?.push(dup_content) catch return error.OutOfMemory;
 
         return new_idx;
     }
 
     pub fn addName(*_, allocator: std.mem.Allocator, name: string): i32! {
+        if (_.names == null) {
+            _.names = ManagedVec<string>.init(allocator);
+        }
         let idx: usize = 0;
-        for (n in _.names.items) {
+        for (n in _.names.?.asSlice()) {
             if (std.mem.eql(u8, n, name)) {
                 return idx as i32;
             }
             idx += 1;
         }
 
-        const new_idx = _.names.items.len as i32;
-        const dup_name = try allocator.dupe(u8, name);
-        try _.names.append(allocator, dup_name);
+        const new_idx = _.names.?.length() as i32;
+        const dup_name = unsafe { allocator.dupe(u8, name) } catch return error.OutOfMemory;
+        errdefer { if (dup_name.len > 0) unsafe { allocator.free(dup_name); } }
+        _.names.?.push(dup_name) catch return error.OutOfMemory;
         return new_idx;
     }
 
     pub fn addMapping(*_, allocator: std.mem.Allocator, m: SourceMapping): !void {
-        try _.mappings.append(allocator, m);
+        if (_.mappings == null) {
+            _.mappings = ManagedVec<SourceMapping>.init(allocator);
+        }
+        _.mappings.?.push(m) catch return error.OutOfMemory;
         _.mappings_count += 1;
         _.final_generated_line = m.generated_line;
         _.final_generated_column = m.generated_column;
     }
 
     pub fn sortMappings(*_) {
-        sortMappingsSlice(_.mappings.items);
-        if (_.mappings.items.len > 0) {
-            let last = _.mappings.items[_.mappings.items.len - 1];
-            _.final_generated_line = last.generated_line;
-            _.final_generated_column = last.generated_column;
+        if (_.mappings != null) {
+            sortMappingsSlice(_.mappings.?.asMutSlice());
+            if (_.mappings.?.length() > 0) {
+                let last = _.mappings.?.items[_.mappings.?.length() - 1];
+                _.final_generated_line = last.generated_line;
+                _.final_generated_column = last.generated_column;
+            }
         }
     }
 
     pub fn find(*_, generated_line: i32, generated_col: i32): SourceMapping? {
-        if (idx := binarySearchMappings(_.mappings.items, generated_line, generated_col)) {
-            return _.mappings.items[idx];
+        if (_.mappings == null) return null;
+        if (idx := binarySearchMappings(_.mappings.?.asSlice(), generated_line, generated_col)) {
+            return _.mappings.?.items[idx];
         }
         return null;
     }
 
     /// 将另一段 SourceMapChunk 拼接合并到当前 Chunk 中（自动去重合并 sources/sourcesContent/names 并重映射行列与索引）
     pub fn appendChunk(*_, allocator: std.mem.Allocator, other: &Chunk, line_offset: i32, col_offset: i32): !void {
-        let src_remap: std.ArrayListUnmanaged(i32) = .empty;
-        defer src_remap.deinit(allocator);
-        let i: usize = 0;
-        while (i < other.sources.items.len) {
-            let content: string = if (i < other.sources_content.items.len) other.sources_content.items[i] else "";
-            let new_src_idx = try _.addSource(allocator, other.sources.items[i], content);
-            try src_remap.append(allocator, new_src_idx);
-            i += 1;
+        let src_remap = ManagedVec<i32>.init(allocator);
+        defer src_remap.deinit();
+        if (other.sources != null) {
+            let i: usize = 0;
+            const other_sources = other.sources.?.asSlice();
+            while (i < other_sources.len) {
+                let content: string = "";
+                if (other.sources_content != null && i < other.sources_content.?.length()) {
+                    content = other.sources_content.?.asSlice()[i];
+                }
+                let new_src_idx = try _.addSource(allocator, other_sources[i], content);
+                src_remap.push(new_src_idx) catch return error.OutOfMemory;
+                i += 1;
+            }
         }
 
-        let name_remap: std.ArrayListUnmanaged(i32) = .empty;
-        defer name_remap.deinit(allocator);
-        for (n in other.names.items) {
-            let new_name_idx = try _.addName(allocator, n);
-            try name_remap.append(allocator, new_name_idx);
+        let name_remap = ManagedVec<i32>.init(allocator);
+        defer name_remap.deinit();
+        if (other.names != null) {
+            for (n in other.names.?.asSlice()) {
+                let new_name_idx = try _.addName(allocator, n);
+                name_remap.push(new_name_idx) catch return error.OutOfMemory;
+            }
         }
 
-        for (m in other.mappings.items) {
-            let remapped_src: i32 = -1;
-            if (m.source_index >= 0 && (m.source_index as usize) < src_remap.items.len) {
-                remapped_src = src_remap.items[m.source_index as usize];
+        if (other.mappings != null) {
+            for (m in other.mappings.?.asSlice()) {
+                let remapped_src: i32 = -1;
+                if (m.source_index >= 0 && (m.source_index as usize) < src_remap.length()) {
+                    remapped_src = src_remap.asSlice()[m.source_index as usize];
+                }
+                let remapped_name: i32 = -1;
+                if (m.name_index >= 0 && (m.name_index as usize) < name_remap.length()) {
+                    remapped_name = name_remap.asSlice()[m.name_index as usize];
+                }
+                let adj_col: i32 = if (m.generated_line == 0) (m.generated_column + col_offset) else m.generated_column;
+                try _.addMapping(allocator, SourceMapping{
+                    generated_line: m.generated_line + line_offset,
+                    generated_column: adj_col,
+                    source_index: remapped_src,
+                    original_line: m.original_line,
+                    original_column: m.original_column,
+                    name_index: remapped_name,
+                });
             }
-            let remapped_name: i32 = -1;
-            if (m.name_index >= 0 && (m.name_index as usize) < name_remap.items.len) {
-                remapped_name = name_remap.items[m.name_index as usize];
-            }
-            let adj_col: i32 = if (m.generated_line == 0) (m.generated_column + col_offset) else m.generated_column;
-            try _.addMapping(allocator, SourceMapping{
-                generated_line: m.generated_line + line_offset,
-                generated_column: adj_col,
-                source_index: remapped_src,
-                original_line: m.original_line,
-                original_column: m.original_column,
-                name_index: remapped_name,
-            });
         }
     }
 
@@ -185,16 +214,17 @@ pub struct Chunk {
 
     /// 生成符合 SourceMap v3 规范的标准 mappings 字符串
     pub fn generateMappingsString(*_, allocator: std.mem.Allocator): []u8! {
-        return encodeMappingsList(allocator, _.mappings.items);
+        const slice: []const SourceMapping = if (_.mappings != null) _.mappings.?.asSlice() else &.{};
+        return encodeMappingsList(allocator, slice);
     }
 
     /// 渲染完整的 SourceMap v3 JSON 字符串
     pub fn printSourceMapJSON(*_, allocator: std.mem.Allocator, file_name: string, include_contents: bool): []u8! {
         const mappings_str = try _.generateMappingsString(allocator);
-        defer allocator.free(mappings_str);
+        defer { unsafe { allocator.free(mappings_str); } }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         try appendBytes(&out, allocator, "{\n  \"version\": 3,\n  \"file\": ");
         try appendJsonQuoted(&out, allocator, file_name);
@@ -204,18 +234,20 @@ pub struct Chunk {
         }
         try appendBytes(&out, allocator, ",\n  \"sources\": [");
 
-        let i: usize = 0;
-        for (s in _.sources.items) {
-            if (i > 0) try appendBytes(&out, allocator, ", ");
-            try appendJsonQuoted(&out, allocator, s);
-            i += 1;
+        if (_.sources != null) {
+            let i: usize = 0;
+            for (s in _.sources.?.asSlice()) {
+                if (i > 0) try appendBytes(&out, allocator, ", ");
+                try appendJsonQuoted(&out, allocator, s);
+                i += 1;
+            }
         }
         try appendBytes(&out, allocator, "]");
 
-        if (include_contents && _.sources_content.items.len > 0) {
+        if (include_contents && _.sources_content != null && _.sources_content.?.length() > 0) {
             try appendBytes(&out, allocator, ",\n  \"sourcesContent\": [");
             let j: usize = 0;
-            for (sc in _.sources_content.items) {
+            for (sc in _.sources_content.?.asSlice()) {
                 if (j > 0) try appendBytes(&out, allocator, ", ");
                 try appendJsonQuoted(&out, allocator, sc);
                 j += 1;
@@ -224,40 +256,54 @@ pub struct Chunk {
         }
 
         try appendBytes(&out, allocator, ",\n  \"names\": [");
-        let k: usize = 0;
-        for (n in _.names.items) {
-            if (k > 0) try appendBytes(&out, allocator, ", ");
-            try appendJsonQuoted(&out, allocator, n);
-            k += 1;
+        if (_.names != null) {
+            let k: usize = 0;
+            for (n in _.names.?.asSlice()) {
+                if (k > 0) try appendBytes(&out, allocator, ", ");
+                try appendJsonQuoted(&out, allocator, n);
+                k += 1;
+            }
         }
         try appendBytes(&out, allocator, "],\n  \"mappings\": ");
         try appendJsonQuoted(&out, allocator, mappings_str);
         try appendBytes(&out, allocator, "\n}\n");
 
-        return try out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.source_root.len > 0) {
-            allocator.free(_.source_root);
+            unsafe { allocator.free(_.source_root); }
             _.source_root = "";
         }
-        for (s in _.sources.items) {
-            if (s.len > 0) allocator.free(s);
+        if (_.sources != null) {
+            for (s in _.sources.?.asSlice()) {
+                if (s.len > 0) unsafe { allocator.free(s); }
+            }
+            _.sources.?.deinit();
+            _.sources = null;
         }
-        _.sources.deinit(allocator);
 
-        for (sc in _.sources_content.items) {
-            if (sc.len > 0) allocator.free(sc);
+        if (_.sources_content != null) {
+            for (sc in _.sources_content.?.asSlice()) {
+                if (sc.len > 0) unsafe { allocator.free(sc); }
+            }
+            _.sources_content.?.deinit();
+            _.sources_content = null;
         }
-        _.sources_content.deinit(allocator);
 
-        for (n in _.names.items) {
-            if (n.len > 0) allocator.free(n);
+        if (_.names != null) {
+            for (n in _.names.?.asSlice()) {
+                if (n.len > 0) unsafe { allocator.free(n); }
+            }
+            _.names.?.deinit();
+            _.names = null;
         }
-        _.names.deinit(allocator);
 
-        _.mappings.deinit(allocator);
+        if (_.mappings != null) {
+            _.mappings.?.deinit();
+            _.mappings = null;
+        }
         _.mappings_count = 0;
     }
 }

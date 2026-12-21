@@ -1,6 +1,7 @@
 // Source: cp/lib/sql_ast/lexer.cp (Pure CP SQL Lexer)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub error SqlError {
     UnterminatedString,
@@ -227,8 +228,8 @@ pub fn isSqlKeyword(word: string): bool {
 }
 
 pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
-    let list = std.ArrayList(SqlToken).empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<SqlToken>.init(alloc);
+    errdefer list.deinit();
 
     let i: usize = 0;
     let line: usize = 1;
@@ -329,7 +330,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
             if (!closed) {
                 return SqlError.UnterminatedString;
             }
-            list.append(alloc, SqlToken{
+            list.push(SqlToken{
                 .kind = SqlTokenKind.StringLiteral,
                 .lexeme = sql[start..i],
                 .line = tok_line,
@@ -374,7 +375,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
             if (!closed) {
                 return SqlError.UnterminatedString;
             }
-            list.append(alloc, SqlToken{
+            list.push(SqlToken{
                 .kind = SqlTokenKind.QuotedIdentifier,
                 .lexeme = sql[start..i],
                 .line = tok_line,
@@ -385,7 +386,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
 
         // Positional placeholders: ? or $1
         if (c == '?') {
-            list.append(alloc, SqlToken{
+            list.push(SqlToken{
                 .kind = SqlTokenKind.Placeholder,
                 .lexeme = sql[i..i + 1],
                 .line = tok_line,
@@ -407,7 +408,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
                 i += 1;
                 col += 1;
             }
-            list.append(alloc, SqlToken{
+            list.push(SqlToken{
                 .kind = SqlTokenKind.Placeholder,
                 .lexeme = sql[start..i],
                 .line = tok_line,
@@ -433,7 +434,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
                     }
                 }
             }
-            list.append(alloc, SqlToken{
+            list.push(SqlToken{
                 .kind = SqlTokenKind.NumberLiteral,
                 .lexeme = sql[start..i],
                 .line = tok_line,
@@ -450,7 +451,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
             i = end_idx;
             const word = sql[start..i];
             const kind = if (isSqlKeyword(word)) SqlTokenKind.Keyword else SqlTokenKind.Identifier;
-            list.append(alloc, SqlToken{
+            list.push(SqlToken{
                 .kind = kind,
                 .lexeme = word,
                 .line = tok_line,
@@ -467,7 +468,7 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
                 (c == '!' && c2 == '=') ||
                 (c == '|' && c2 == '|') ||
                 (c == ':' && c2 == ':')) {
-                list.append(alloc, SqlToken{
+                list.push(SqlToken{
                     .kind = SqlTokenKind.Operator,
                     .lexeme = sql[i..i + 2],
                     .line = tok_line,
@@ -481,43 +482,43 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
 
         // Single-character punctuation & operators
         if (c == ',') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.Comma, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.Comma, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
         }
         if (c == ';') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.Semicolon, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.Semicolon, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
         }
         if (c == '(') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.LParen, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.LParen, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
         }
         if (c == ')') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.RParen, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.RParen, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
         }
         if (c == '.') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.Dot, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.Dot, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
         }
         if (c == '*') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.Star, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.Star, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
         }
         if (c == '=' || c == '<' || c == '>' || c == '+' || c == '-' || c == '/' || c == '%') {
-            list.append(alloc, SqlToken{ .kind = SqlTokenKind.Operator, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
+            list.push(SqlToken{ .kind = SqlTokenKind.Operator, .lexeme = sql[i..i + 1], .line = tok_line, .col = tok_col }) catch return SqlError.OutOfMemory;
             i += 1;
             col += 1;
             continue;
@@ -526,12 +527,17 @@ pub fn tokenizeSql(alloc: std.mem.Allocator, sql: string): ![]SqlToken {
         return SqlError.InvalidCharacter;
     }
 
-    list.append(alloc, SqlToken{
+    list.push(SqlToken{
         .kind = SqlTokenKind.Eof,
         .lexeme = "",
         .line = line,
         .col = col,
     }) catch return SqlError.OutOfMemory;
 
-    return list.toOwnedSlice(alloc) catch return SqlError.OutOfMemory;
+    const slice = unsafe { alloc.alloc(SqlToken, list.items.len) } catch return SqlError.OutOfMemory;
+    if (list.items.len > 0) {
+        @memcpy(slice, list.items);
+    }
+    list.deinit();
+    return slice;
 }

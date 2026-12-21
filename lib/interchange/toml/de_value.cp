@@ -2,10 +2,11 @@
 // 1:1 CP port of `toml::de::parser::devalue`, `detable`, & `dearray` (`DeValue`, `DeTable`, `DeTableEntry`, `DeValueIndex`, `DeValueSealed`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Datetime } from "./datetime.cp";
 import { IntegerRadix } from "./decoder_scalar.cp";
-import { TomlValue, TomlTable } from "./map.cp";
+import { TomlValue, TomlTable, TomlArray } from "./map.cp";
 
 /// Compile-time feature gate for `toml::de` span-preserving IR value types.
 const FEATURE_TOML_DE_VALUE: bool = true;
@@ -113,7 +114,7 @@ pub struct DeTableEntry {
 /// Direct deserialization table IR mirroring `toml::de::DeTable`.
 pub struct DeTable {
     /// Ordered key-value entries.
-    pub entries: std.ArrayListUnmanaged(DeTableEntry) = .{},
+    pub entries: ManagedVec<DeTableEntry> = ManagedVec<DeTableEntry>.init(std.heap.page_allocator),
     /// Whether this table was implicitly created as an intermediate parent header.
     pub implicit: bool = false,
     /// Whether this table was created via dotted key syntax.
@@ -127,7 +128,7 @@ pub struct DeTable {
 
     /// Creates a new empty `DeTable`.
     pub static fn new(): DeTable {
-        return DeTable{ entries: .{} };
+        return DeTable{ entries: ManagedVec<DeTableEntry>.init(std.heap.page_allocator) };
     }
 
     /// Recursively frees all entries.
@@ -137,7 +138,7 @@ pub struct DeTable {
             _.entries.items[i].value.deinit(allocator);
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     /// Returns the number of entries.
@@ -181,7 +182,10 @@ pub struct DeTable {
 
     /// Appends a new entry without duplicate checking (caller validates).
     pub fn pushEntry(*_, allocator: std.mem.Allocator, key: []const u8, key_span: TomlSpan, value: DeValue): !void {
-        try _.entries.append(allocator, DeTableEntry{
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = allocator;
+        }
+        try _.entries.push(DeTableEntry{
             key: key,
             key_span: key_span,
             value: value,
@@ -195,7 +199,7 @@ pub struct DeTable {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             let e = &_.entries.items[i];
-            let kdup = try allocator.dupe(u8, e.key);
+            let kdup = try unsafe { allocator.dupe(u8, e.key) };
             let v = try e.value.toTomlValue(allocator);
             * = try out.insert(allocator, kdup, v);
             i += 1;
@@ -223,7 +227,7 @@ pub struct DeValue {
     /// Datetime payload.
     pub datetime_val: Datetime = Datetime{},
     /// Array payload.
-    pub array_val: std.ArrayListUnmanaged(DeValue) = .{},
+    pub array_val: ManagedVec<DeValue> = ManagedVec<DeValue>.init(std.heap.page_allocator),
     /// Table payload.
     pub table_val: DeTable = DeTable{},
     /// Whether this array was created by `[[array.of.tables]]` (eligible for further `[[...]]` pushes).
@@ -255,7 +259,7 @@ pub struct DeValue {
     }
 
     /// Creates an array `DeValue`.
-    pub static fn fromArray(arr: std.ArrayListUnmanaged(DeValue), span: TomlSpan, is_aot: bool): DeValue {
+    pub static fn fromArray(arr: ManagedVec<DeValue>, span: TomlSpan, is_aot: bool): DeValue {
         return DeValue{ kind: .Array, span: span, array_val: arr, is_aot_array: is_aot };
     }
 
@@ -272,7 +276,7 @@ pub struct DeValue {
                 _.array_val.items[i].deinit(allocator);
                 i += 1;
             }
-            _.array_val.deinit(allocator);
+            _.array_val.deinit();
         } else if (_.kind == .Table) {
             _.table_val.deinit(allocator);
         }
@@ -287,7 +291,7 @@ pub struct DeValue {
     pub fn toTomlValue(allocator: std.mem.Allocator): !TomlValue {
         switch (_.kind) {
             .String => {
-                let dup = try allocator.dupe(u8, _.str_val);
+                let dup = try unsafe { allocator.dupe(u8, _.str_val) };
                 return TomlValue.fromString(dup);
             },
             .Integer => return TomlValue.fromInt(_.int_val),
@@ -295,12 +299,11 @@ pub struct DeValue {
             .Boolean => return TomlValue.fromBool(_.bool_val),
             .Datetime => return TomlValue.fromDatetime(_.datetime_val),
             .Array => {
-                let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-                errdefer arr.deinit(allocator);
+                let arr = TomlArray.init(allocator);
                 let i: usize = 0;
                 while (i < _.array_val.items.len) {
                     let v = try _.array_val.items[i].toTomlValue(allocator);
-                    try arr.append(allocator, v);
+                    try arr.push(v);
                     i += 1;
                 }
                 return TomlValue.fromArray(arr);
@@ -314,4 +317,4 @@ pub struct DeValue {
 }
 
 /// Alias matching `toml::de::DeArray`.
-pub const DeArray = std.ArrayListUnmanaged(DeValue);
+pub type DeArray = ManagedVec<DeValue>;

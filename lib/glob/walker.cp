@@ -3,6 +3,7 @@
 // Industrial-grade directory traversal and file scanner in pure CP
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Matcher, GlobMatcher, GlobMatchOptions } from "./matcher.cp";
 
 pub struct GlobWalkerOptions {
@@ -71,12 +72,12 @@ pub class GlobWalker {
     }
 
     pub fn walk(allocator: std.mem.Allocator): [][]const u8! {
-        let results: std.ArrayListUnmanaged(string) = .empty;
+        let results = ManagedVec<string>.init(allocator);
         errdefer {
             for (item of results.items) {
-                allocator.free(item);
+                unsafe { allocator.free(item); }
             }
-            results.deinit(allocator);
+            results.deinit();
         }
 
         const effective_base = if (_.base_dir.len > 0) _.base_dir else _.options.cwd;
@@ -84,7 +85,7 @@ pub class GlobWalker {
         let owned_abs_base: ([]u8)? = null;
         defer {
             if (ab := owned_abs_base) {
-                allocator.free(ab);
+                unsafe { allocator.free(ab); }
             }
         }
 
@@ -98,7 +99,7 @@ pub class GlobWalker {
             if (effective_base.len > 0 && effective_base[0] == '/') {
                 let norm_buf: [4096]u8 = undefined;
                 const norm = Matcher.normalizePath(effective_base, &norm_buf, false);
-                const dup_ab = try allocator.dupe(u8, norm);
+                const dup_ab = try unsafe { allocator.dupe(u8, norm) };
                 abs_base = dup_ab;
                 owned_abs_base = dup_ab;
             } else {
@@ -109,7 +110,7 @@ pub class GlobWalker {
                     @memcpy(join_buf[cwd_str.len + 1 .. cwd_str.len + 1 + effective_base.len], effective_base);
                     let norm_buf: [4096]u8 = undefined;
                     const norm = Matcher.normalizePath(join_buf[0 .. cwd_str.len + 1 + effective_base.len], &norm_buf, false);
-                    const dup_ab = try allocator.dupe(u8, norm);
+                    const dup_ab = try unsafe { allocator.dupe(u8, norm) };
                     abs_base = dup_ab;
                     owned_abs_base = dup_ab;
                 } else {
@@ -119,7 +120,12 @@ pub class GlobWalker {
         }
 
         try walkDir(allocator, effective_base, abs_base, "", _.pattern, _.options, 0, &results);
-        return try results.toOwnedSlice(allocator);
+        const out = unsafe { allocator.alloc(string, results.length()) } catch return error.OutOfMemory;
+        if (results.length() > 0) {
+            @memcpy(out, results.asSlice());
+        }
+        results.deinit();
+        return out;
     }
 
     pub fn walkAll(allocator: std.mem.Allocator): [][]const u8! {
@@ -142,7 +148,7 @@ fn emitMatch(
     abs_base: []const u8,
     child_rel: []const u8,
     options: GlobWalkerOptions,
-    results: *std.ArrayListUnmanaged(string),
+    results: *ManagedVec<string>,
 ): !void {
     if (options.absolute && abs_base.len > 0) {
         let out_buf: [4096]u8 = undefined;
@@ -158,13 +164,19 @@ fn emitMatch(
                 out_buf[base_trimmed.len] = '/';
             }
             @memcpy(out_buf[base_trimmed.len + extra .. base_trimmed.len + extra + child_rel.len], child_rel);
-            const dup = try allocator.dupe(u8, out_buf[0 .. base_trimmed.len + extra + child_rel.len]);
-            try results.append(allocator, dup);
+            const dup = try unsafe { allocator.dupe(u8, out_buf[0 .. base_trimmed.len + extra + child_rel.len]) };
+            results.push(dup) catch {
+                unsafe { allocator.free(dup); }
+                return error.OutOfMemory;
+            };
             return;
         }
     }
-    const dup = try allocator.dupe(u8, child_rel);
-    try results.append(allocator, dup);
+    const dup = try unsafe { allocator.dupe(u8, child_rel) };
+    results.push(dup) catch {
+        unsafe { allocator.free(dup); }
+        return error.OutOfMemory;
+    };
 }
 
 fn walkDir(
@@ -175,7 +187,7 @@ fn walkDir(
     pattern: []const u8,
     options: GlobWalkerOptions,
     depth: usize,
-    results: *std.ArrayListUnmanaged(string),
+    results: *ManagedVec<string>,
 ): !void {
     if (depth > options.max_depth) return;
 

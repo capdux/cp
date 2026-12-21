@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub error ChromeTraceError {
     OutOfMemory,
@@ -41,44 +42,42 @@ pub struct ChromeTraceEvent {
     pub args_json: []const u8 = "",
 }
 
-fn ctAppendEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void!ChromeTraceError {
+fn ctAppendEscaped(out: *OwnedBytes, s: []const u8): void!ChromeTraceError {
     for (b of s) {
         if (b == '"' || b == '\\') {
-            out.append(alloc, '\\') catch return ChromeTraceError.OutOfMemory;
-            out.append(alloc, b) catch return ChromeTraceError.OutOfMemory;
+            out.appendByte('\\') catch return ChromeTraceError.OutOfMemory;
+            out.appendByte(b) catch return ChromeTraceError.OutOfMemory;
         } else if (b == '\n') {
-            out.appendSlice(alloc, "\\n") catch return ChromeTraceError.OutOfMemory;
+            out.appendSlice("\\n") catch return ChromeTraceError.OutOfMemory;
         } else if (b == '\r') {
-            out.appendSlice(alloc, "\\r") catch return ChromeTraceError.OutOfMemory;
+            out.appendSlice("\\r") catch return ChromeTraceError.OutOfMemory;
         } else if (b == '\t') {
-            out.appendSlice(alloc, "\\t") catch return ChromeTraceError.OutOfMemory;
+            out.appendSlice("\\t") catch return ChromeTraceError.OutOfMemory;
         } else {
-            out.append(alloc, b) catch return ChromeTraceError.OutOfMemory;
+            out.appendByte(b) catch return ChromeTraceError.OutOfMemory;
         }
     }
 }
 
 pub struct ChromeTraceRecorder {
     allocator: std.mem.Allocator = undefined,
-    pub events: std.ArrayList(ChromeTraceEvent) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    pub events: ManagedVec<ChromeTraceEvent> = ManagedVec<ChromeTraceEvent>.init(undefined),
+    owned_strings: ManagedVec<[]u8> = ManagedVec<[]u8>.init(undefined),
 
     pub static fn init(alloc: std.mem.Allocator): ChromeTraceRecorder {
         return ChromeTraceRecorder{
             allocator: alloc,
-            events: .empty,
-            owned_strings: .empty,
+            events: ManagedVec<ChromeTraceEvent>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.events.deinit(_.allocator);
-        _.events = .empty;
+        _.events.deinit();
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -87,9 +86,9 @@ pub struct ChromeTraceRecorder {
 
     fn intern(*_, s: []const u8): ([]const u8)!ChromeTraceError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return ChromeTraceError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return ChromeTraceError.OutOfMemory;
+        _.owned_strings.push(duped) catch {
+            unsafe { _.allocator.free(duped); }
             return ChromeTraceError.OutOfMemory;
         };
         return duped;
@@ -99,7 +98,7 @@ pub struct ChromeTraceRecorder {
         const n = _.intern(ev.name)?;
         const c = _.intern(if (ev.cat.len > 0) ev.cat else "default")?;
         const a = _.intern(ev.args_json)?;
-        _.events.append(_.allocator, ChromeTraceEvent{
+        _.events.push(ChromeTraceEvent{
             name: n,
             cat: c,
             ph: ev.ph,
@@ -174,35 +173,35 @@ pub struct ChromeTraceRecorder {
 
     /// Serialize all recorded events to Chrome Trace Event Format JSON (compatible with Perfetto & chrome://tracing).
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)!ChromeTraceError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"traceEvents\":[") catch return ChromeTraceError.OutOfMemory;
+        out.appendSlice("{\"traceEvents\":[") catch return ChromeTraceError.OutOfMemory;
         let idx: usize = 0;
         let num_buf: [128]u8 = undefined;
         while (idx < _.events.items.len) : (idx += 1) {
             if (idx > 0) {
-                out.append(alloc, ',') catch return ChromeTraceError.OutOfMemory;
+                out.appendByte(',') catch return ChromeTraceError.OutOfMemory;
             }
             const ev = _.events.items[idx];
-            out.appendSlice(alloc, "{\"name\":\"") catch return ChromeTraceError.OutOfMemory;
-            ctAppendEscaped(alloc, &out, ev.name)?;
-            out.appendSlice(alloc, "\",\"cat\":\"") catch return ChromeTraceError.OutOfMemory;
-            ctAppendEscaped(alloc, &out, ev.cat)?;
-            out.appendSlice(alloc, "\",\"ph\":\"") catch return ChromeTraceError.OutOfMemory;
-            out.appendSlice(alloc, ev.ph.asStr()) catch return ChromeTraceError.OutOfMemory;
+            out.appendSlice("{\"name\":\"") catch return ChromeTraceError.OutOfMemory;
+            ctAppendEscaped(&out, ev.name)?;
+            out.appendSlice("\",\"cat\":\"") catch return ChromeTraceError.OutOfMemory;
+            ctAppendEscaped(&out, ev.cat)?;
+            out.appendSlice("\",\"ph\":\"") catch return ChromeTraceError.OutOfMemory;
+            out.appendSlice(ev.ph.asStr()) catch return ChromeTraceError.OutOfMemory;
             const tail = if (ev.ph == ChromeTracePhase.Complete)
                 std.fmt.bufPrint(&num_buf, "\",\"ts\":{d},\"dur\":{d},\"pid\":{d},\"tid\":{d}", .{ ev.ts_us, ev.dur_us, ev.pid, ev.tid }) catch return ChromeTraceError.OutOfMemory
             else
                 std.fmt.bufPrint(&num_buf, "\",\"ts\":{d},\"pid\":{d},\"tid\":{d}", .{ ev.ts_us, ev.pid, ev.tid }) catch return ChromeTraceError.OutOfMemory;
-            out.appendSlice(alloc, tail) catch return ChromeTraceError.OutOfMemory;
+            out.appendSlice(tail) catch return ChromeTraceError.OutOfMemory;
             if (ev.args_json.len > 0) {
-                out.appendSlice(alloc, ",\"args\":") catch return ChromeTraceError.OutOfMemory;
-                out.appendSlice(alloc, ev.args_json) catch return ChromeTraceError.OutOfMemory;
+                out.appendSlice(",\"args\":") catch return ChromeTraceError.OutOfMemory;
+                out.appendSlice(ev.args_json) catch return ChromeTraceError.OutOfMemory;
             }
-            out.append(alloc, '}') catch return ChromeTraceError.OutOfMemory;
+            out.appendByte('}') catch return ChromeTraceError.OutOfMemory;
         }
-        out.appendSlice(alloc, "]}") catch return ChromeTraceError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return ChromeTraceError.OutOfMemory;
+        out.appendSlice("]}") catch return ChromeTraceError.OutOfMemory;
+        return out.toOwnedSlice() catch return ChromeTraceError.OutOfMemory;
     }
 }

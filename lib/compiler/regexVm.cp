@@ -5,6 +5,7 @@
 // word boundaries (\b/\B), replaceAll ($0-$9), split, and cap:simd literal/first-byte prefiltering.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 import {
     RegexError,
@@ -34,7 +35,9 @@ pub struct Captures {
 
     pub fn deinit(*_) {
         if (_.spans.len > 0) {
-            _.alloc.free(_.spans);
+            unsafe {
+                _.alloc.free(_.spans);
+            }
             _.spans = [];
         }
     }
@@ -132,8 +135,8 @@ pub struct Regex {
     }
 
     pub fn findAll(alloc: std.mem.Allocator, text: []const u8): ([]MatchSpan)! {
-        let matches: std.ArrayList(MatchSpan) = .empty;
-        defer matches.deinit(alloc);
+        let matches = ManagedVec<MatchSpan>.init(alloc);
+        defer matches.deinit();
 
         let search_pos: usize = 0;
         let last_non_empty_end: usize? = null;
@@ -155,11 +158,11 @@ pub struct Regex {
                 continue;
             }
 
-            matches.append(alloc, MatchSpan{
+            matches.push(MatchSpan{
                 start: s,
                 end: e,
                 text: text[s..e],
-            })?;
+            }) catch return RegexError.OutOfMemory;
 
             if (e > s) {
                 last_non_empty_end = e;
@@ -169,7 +172,7 @@ pub struct Regex {
             }
         }
 
-        let out = alloc.alloc(MatchSpan, matches.items.len)?;
+        let out = unsafe { alloc.alloc(MatchSpan, matches.items.len) }?;
         for (i of 0..matches.items.len) {
             out[i] = matches.items[i];
         }
@@ -182,7 +185,7 @@ pub struct Regex {
         if (!ok) return null;
 
         const total_groups = _.program.num_groups + 1;
-        let spans = alloc.alloc(OptMatchSpan, total_groups)?;
+        let spans = unsafe { alloc.alloc(OptMatchSpan, total_groups) }?;
         for (i of 0..total_groups) {
             const s = out_slots[i * 2];
             const e = out_slots[i * 2 + 1];
@@ -204,8 +207,8 @@ pub struct Regex {
     }
 
     pub fn replaceAll(alloc: std.mem.Allocator, text: []const u8, replacement: []const u8): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
 
         let search_pos: usize = 0;
         let last_end: usize = 0;
@@ -221,16 +224,16 @@ pub struct Regex {
             if (s == UNSET_POS || e == UNSET_POS || s > e || e > text.len) break;
 
             if (s > last_end) {
-                buf.appendSlice(alloc, text[last_end..s])?;
+                buf.appendSlice(text[last_end..s]) catch return RegexError.OutOfMemory;
             }
-            _.appendReplacement(alloc, *buf, text, replacement, out_slots)?;
+            _.appendReplacement(*buf, text, replacement, out_slots)?;
 
             last_end = e;
             if (e > s) {
                 search_pos = e;
             } else {
                 if (e < text.len) {
-                    buf.append(alloc, text[e])?;
+                    buf.appendByte(text[e]) catch return RegexError.OutOfMemory;
                     last_end = e + 1;
                 }
                 search_pos = e + 1;
@@ -238,17 +241,15 @@ pub struct Regex {
         }
 
         if (last_end < text.len) {
-            buf.appendSlice(alloc, text[last_end..])?;
+            buf.appendSlice(text[last_end..]) catch return RegexError.OutOfMemory;
         }
 
-        let out = alloc.alloc(u8, buf.items.len)?;
-        @memcpy(out, buf.items);
-        return out;
+        return buf.toOwnedSlice() catch return RegexError.OutOfMemory;
     }
 
     pub fn split(alloc: std.mem.Allocator, text: []const u8): ([]string)! {
-        let parts: std.ArrayList(string) = .empty;
-        defer parts.deinit(alloc);
+        let parts = ManagedVec<string>.init(alloc);
+        defer parts.deinit();
 
         let search_pos: usize = 0;
         let last_end: usize = 0;
@@ -263,7 +264,7 @@ pub struct Regex {
             const e = out_slots[1];
             if (s == UNSET_POS || e == UNSET_POS || s > e || e > text.len) break;
 
-            parts.append(alloc, text[last_end..s])?;
+            parts.push(text[last_end..s]) catch return RegexError.OutOfMemory;
             last_end = e;
 
             if (e > s) {
@@ -273,9 +274,9 @@ pub struct Regex {
             }
         }
 
-        parts.append(alloc, text[last_end..])?;
+        parts.push(text[last_end..]) catch return RegexError.OutOfMemory;
 
-        let out = alloc.alloc(string, parts.items.len)?;
+        let out = unsafe { alloc.alloc(string, parts.items.len) }?;
         for (i of 0..parts.items.len) {
             out[i] = parts.items[i];
         }
@@ -283,8 +284,7 @@ pub struct Regex {
     }
 
     fn appendReplacement(
-        alloc: std.mem.Allocator,
-        buf: *std.ArrayList(u8),
+        buf: *OwnedBytes,
         text: []const u8,
         replacement: []const u8,
         slots: [MAX_SLOTS]usize,
@@ -294,7 +294,7 @@ pub struct Regex {
             if (replacement[i] == '$' && i + 1 < replacement.len) {
                 const next_c = replacement[i + 1];
                 if (next_c == '$') {
-                    buf.append(alloc, '$')?;
+                    buf.appendByte('$') catch return RegexError.OutOfMemory;
                     i += 2;
                     continue;
                 }
@@ -304,14 +304,14 @@ pub struct Regex {
                         const s = slots[g * 2];
                         const e = slots[g * 2 + 1];
                         if (s != UNSET_POS && e != UNSET_POS && s <= e && e <= text.len) {
-                            buf.appendSlice(alloc, text[s..e])?;
+                            buf.appendSlice(text[s..e]) catch return RegexError.OutOfMemory;
                         }
                     }
                     i += 2;
                     continue;
                 }
             }
-            buf.append(alloc, replacement[i])?;
+            buf.appendByte(replacement[i]) catch return RegexError.OutOfMemory;
             i += 1;
         }
     }
@@ -360,7 +360,7 @@ pub struct Regex {
     }
 
     fn addThread(
-        list: *std.ArrayList(Thread),
+        list: *ManagedVec<Thread>,
         pc: usize,
         slots: [MAX_SLOTS]usize,
         text: []const u8,
@@ -427,7 +427,7 @@ pub struct Regex {
                 }
             },
             .Char | .Any | .AnyAll | .Class | .Match => {
-                list.append(_.alloc, Thread{ pc: pc, slots: slots })?;
+                list.push(Thread{ pc: pc, slots: slots }) catch return RegexError.OutOfMemory;
             },
         }
     }
@@ -464,14 +464,18 @@ pub struct Regex {
             }
         }
 
-        let clist: std.ArrayList(Thread) = .empty;
-        defer clist.deinit(_.alloc);
+        let clist = ManagedVec<Thread>.init(_.alloc);
+        defer clist.deinit();
 
-        let nlist: std.ArrayList(Thread) = .empty;
-        defer nlist.deinit(_.alloc);
+        let nlist = ManagedVec<Thread>.init(_.alloc);
+        defer nlist.deinit();
 
-        let visited_gen = _.alloc.alloc(usize, num_insts)?;
-        defer _.alloc.free(visited_gen);
+        let visited_gen = unsafe { _.alloc.alloc(usize, num_insts) }?;
+        defer {
+            unsafe {
+                _.alloc.free(visited_gen);
+            }
+        }
         for (i of 0..num_insts) {
             visited_gen[i] = 0;
         }

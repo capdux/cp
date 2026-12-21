@@ -3,6 +3,7 @@
 // canonical Git tree binary codec, and commit header/message parser & encoder.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Unified error set for `cap:git` object hashing, codec parsing, `.gitignore`, and `.git` inspection.
 pub err GitError {
@@ -105,7 +106,7 @@ pub struct GitOid {
 
     /// Allocates and returns a 40-character lowercase hex string for this OID.
     pub fn toHexAlloc(alloc: std.mem.Allocator): ([]u8) ! GitError {
-        let out = alloc.alloc(u8, 40) catch return GitError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 40) } catch return GitError.OutOfMemory;
         GitOid.formatHexInto(_.bytes, out);
         return out;
     }
@@ -176,8 +177,9 @@ fn compareGitTreeEntries(a: GitTreeEntry, b: GitTreeEntry): i32 {
 pub static struct GitTreeCodec {
     /// Encodes `entries` in canonical Git tree sort order (`/` appended virtually for tree entries).
     pub static fn encode(alloc: std.mem.Allocator, entries: []const GitTreeEntry): ([]u8) ! GitError {
-        let sorted = alloc.alloc(GitTreeEntry, entries.len) catch return GitError.OutOfMemory;
-        defer alloc.free(sorted);
+        let sorted_vec = ManagedVec<GitTreeEntry>.init(alloc);
+        defer sorted_vec.deinit();
+        sorted_vec.reserve(entries.len) catch return GitError.OutOfMemory;
         for (i of 0..entries.len) {
             const e = entries[i];
             if (e.name.len == 0 || std.mem.indexOfScalar(u8, e.name, '/') != null || std.mem.indexOfScalar(u8, e.name, 0) != null) {
@@ -186,8 +188,9 @@ pub static struct GitTreeCodec {
             if (std.mem.eql(u8, e.name, ".") || std.mem.eql(u8, e.name, "..")) {
                 return GitError.InvalidObject;
             }
-            sorted[i] = e;
+            sorted_vec.push(e) catch return GitError.OutOfMemory;
         }
+        let sorted = sorted_vec.asMutSlice();
 
         // Insertion sort in canonical Git tree order (stable & zero extra allocation)
         let idx: usize = 1;
@@ -200,28 +203,28 @@ pub static struct GitTreeCodec {
             sorted[j] = key;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let mode_buf: [16]u8 = undefined;
         for (i of 0..sorted.len) {
             const entry = sorted[i];
             const mode_str = std.fmt.bufPrint(&mode_buf, "{o}", .{entry.mode}) catch return GitError.InvalidObject;
-            out.appendSlice(alloc, mode_str) catch return GitError.OutOfMemory;
-            out.append(alloc, ' ') catch return GitError.OutOfMemory;
-            out.appendSlice(alloc, entry.name) catch return GitError.OutOfMemory;
-            out.append(alloc, 0) catch return GitError.OutOfMemory;
-            out.appendSlice(alloc, &entry.oid.bytes) catch return GitError.OutOfMemory;
+            out.appendSlice(mode_str) catch return GitError.OutOfMemory;
+            out.appendByte(' ') catch return GitError.OutOfMemory;
+            out.appendSlice(entry.name) catch return GitError.OutOfMemory;
+            out.appendByte(0) catch return GitError.OutOfMemory;
+            out.appendSlice(&entry.oid.bytes) catch return GitError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return GitError.OutOfMemory;
+        return out.toOwnedSlice() catch return GitError.OutOfMemory;
     }
 
     /// Decodes a raw Git tree payload into a slice of `GitTreeEntry`.
     /// Each `entry.name` borrows from `raw_tree`; caller owns the returned slice (`alloc.free`).
     pub static fn decode(alloc: std.mem.Allocator, raw_tree: []const u8): ([]GitTreeEntry) ! GitError {
-        let entries: std.ArrayList(GitTreeEntry) = .empty;
-        errdefer entries.deinit(alloc);
+        let entries = ManagedVec<GitTreeEntry>.init(alloc);
+        errdefer entries.deinit();
 
         let pos: usize = 0;
         while (pos < raw_tree.len) {
@@ -250,7 +253,7 @@ pub static struct GitTreeCodec {
             let oid_bytes: [20]u8 = undefined;
             @memcpy(&oid_bytes, raw_tree[oid_start .. oid_start + 20]);
 
-            entries.append(alloc, GitTreeEntry{
+            entries.push(GitTreeEntry{
                 mode: mode,
                 name: name,
                 oid: GitOid{ bytes: oid_bytes },
@@ -259,7 +262,7 @@ pub static struct GitTreeCodec {
             pos = oid_start + 20;
         }
 
-        return entries.toOwnedSlice(alloc) catch return GitError.OutOfMemory;
+        return entries.toOwnedSlice() catch return GitError.OutOfMemory;
     }
 }
 
@@ -275,7 +278,7 @@ pub struct GitCommit {
     /// Releases the `parents` slice allocated during `GitCommitCodec.parse`.
     pub fn deinit(*_) {
         if (_.parents.len > 0) {
-            _.alloc.free(_.parents);
+            unsafe { _.alloc.free(_.parents); }
             _.parents = &.{};
         }
     }
@@ -286,8 +289,8 @@ pub static struct GitCommitCodec {
     /// Parses a raw Git commit payload. `author`, `committer`, and `message` borrow from `raw_commit`;
     /// call `commit.deinit()` to release the allocated `parents` slice.
     pub static fn parse(alloc: std.mem.Allocator, raw_commit: []const u8): GitCommit ! GitError {
-        let parents: std.ArrayList(GitOid) = .empty;
-        errdefer parents.deinit(alloc);
+        let parents = ManagedVec<GitOid>.init(alloc);
+        errdefer parents.deinit();
 
         let has_tree = false;
         let has_author = false;
@@ -324,7 +327,7 @@ pub static struct GitCommitCodec {
                 has_tree = true;
             } else if (std.mem.startsWith(u8, line, "parent ")) {
                 const p_oid = GitOid.parseHex(line[7..])?;
-                parents.append(alloc, p_oid) catch return GitError.OutOfMemory;
+                parents.push(p_oid) catch return GitError.OutOfMemory;
             } else if (std.mem.startsWith(u8, line, "author ")) {
                 if (has_author) return GitError.InvalidObject;
                 author_val = line[7..];
@@ -348,7 +351,7 @@ pub static struct GitCommitCodec {
             return GitError.InvalidObject;
         }
 
-        const owned_parents = parents.toOwnedSlice(alloc) catch return GitError.OutOfMemory;
+        const owned_parents = parents.toOwnedSlice() catch return GitError.OutOfMemory;
         return GitCommit{
             alloc: alloc,
             tree: tree_oid,
@@ -364,30 +367,30 @@ pub static struct GitCommitCodec {
         if (commit.author.len == 0 || commit.committer.len == 0) {
             return GitError.InvalidObject;
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let hex_buf: [40]u8 = undefined;
 
-        out.appendSlice(alloc, "tree ") catch return GitError.OutOfMemory;
-        out.appendSlice(alloc, commit.tree.toHex(&hex_buf)) catch return GitError.OutOfMemory;
-        out.append(alloc, '\n') catch return GitError.OutOfMemory;
+        out.appendSlice("tree ") catch return GitError.OutOfMemory;
+        out.appendSlice(commit.tree.toHex(&hex_buf)) catch return GitError.OutOfMemory;
+        out.appendByte('\n') catch return GitError.OutOfMemory;
 
         for (i of 0..commit.parents.len) {
-            out.appendSlice(alloc, "parent ") catch return GitError.OutOfMemory;
-            out.appendSlice(alloc, commit.parents[i].toHex(&hex_buf)) catch return GitError.OutOfMemory;
-            out.append(alloc, '\n') catch return GitError.OutOfMemory;
+            out.appendSlice("parent ") catch return GitError.OutOfMemory;
+            out.appendSlice(commit.parents[i].toHex(&hex_buf)) catch return GitError.OutOfMemory;
+            out.appendByte('\n') catch return GitError.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "author ") catch return GitError.OutOfMemory;
-        out.appendSlice(alloc, commit.author) catch return GitError.OutOfMemory;
-        out.append(alloc, '\n') catch return GitError.OutOfMemory;
+        out.appendSlice("author ") catch return GitError.OutOfMemory;
+        out.appendSlice(commit.author) catch return GitError.OutOfMemory;
+        out.appendByte('\n') catch return GitError.OutOfMemory;
 
-        out.appendSlice(alloc, "committer ") catch return GitError.OutOfMemory;
-        out.appendSlice(alloc, commit.committer) catch return GitError.OutOfMemory;
-        out.appendSlice(alloc, "\n\n") catch return GitError.OutOfMemory;
+        out.appendSlice("committer ") catch return GitError.OutOfMemory;
+        out.appendSlice(commit.committer) catch return GitError.OutOfMemory;
+        out.appendSlice("\n\n") catch return GitError.OutOfMemory;
 
-        out.appendSlice(alloc, commit.message) catch return GitError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return GitError.OutOfMemory;
+        out.appendSlice(commit.message) catch return GitError.OutOfMemory;
+        return out.toOwnedSlice() catch return GitError.OutOfMemory;
     }
 }

@@ -1,6 +1,7 @@
 // Source: cp/lib/bun_alloc/pool.cp (fixed-size O(1) object pool allocator)
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 
 const Allocator = std.mem.Allocator;
 
@@ -15,7 +16,7 @@ pub static fn PoolAllocator(comptime T: type): type {
         const NodeSlice = []Node;
 
         backing_allocator: Allocator,
-        chunks: std.ArrayList(NodeSlice),
+        chunks: ManagedVec<NodeSlice>,
         free_list: (*Node)?,
         active_count: usize,
         total_capacity: usize,
@@ -30,7 +31,7 @@ pub static fn PoolAllocator(comptime T: type): type {
             const effective_chunk = if (chunk_size == 0) 1 else chunk_size;
             return Self{
                 backing_allocator: allocator,
-                chunks: std.ArrayList(NodeSlice).empty,
+                chunks: ManagedVec<NodeSlice>.init(allocator),
                 free_list: null,
                 active_count: 0,
                 total_capacity: 0,
@@ -41,9 +42,11 @@ pub static fn PoolAllocator(comptime T: type): type {
 
         pub fn deinit(*_) {
             for (chunk of _.chunks.items) {
-                _.backing_allocator.free(chunk);
+                unsafe {
+                    _.backing_allocator.free(chunk);
+                }
             }
-            _.chunks.deinit(_.backing_allocator);
+            _.chunks.deinit();
             _.free_list = null;
             _.active_count = 0;
             _.total_capacity = 0;
@@ -63,9 +66,13 @@ pub static fn PoolAllocator(comptime T: type): type {
                     alloc_count = avail;
                 }
             }
-            let chunk = _.backing_allocator.alloc(Node, alloc_count)?;
-            errdefer _.backing_allocator.free(chunk);
-            _.chunks.append(_.backing_allocator, chunk)?;
+            let chunk = unsafe { _.backing_allocator.alloc(Node, alloc_count) }?;
+            errdefer {
+                unsafe {
+                    _.backing_allocator.free(chunk);
+                }
+            }
+            _.chunks.push(chunk) catch return error.OutOfMemory;
 
             let i: usize = alloc_count;
             while (i > 0) {

@@ -3,6 +3,7 @@
 // patch applier, and 3-way merge conflict detector.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DiffError,
     DiffOpKind,
@@ -46,14 +47,14 @@ struct ChangeHunk {
     rep_end: usize = 0,
 }
 
-fn appendUsize(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: usize) ! DiffError {
+fn appendUsize(buf: *OwnedBytes, val: usize) ! DiffError {
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return DiffError.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return DiffError.OutOfMemory;
+    buf.appendSlice(s) catch return DiffError.OutOfMemory;
 }
 
-fn appendStr(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string) ! DiffError {
-    buf.appendSlice(alloc, s) catch return DiffError.OutOfMemory;
+fn appendStr(buf: *OwnedBytes, s: string) ! DiffError {
+    buf.appendSlice(s) catch return DiffError.OutOfMemory;
 }
 
 fn parseUsize(s: string): usize? {
@@ -164,9 +165,9 @@ fn isPatchHeaderMeta(line: string): bool {
            std.mem.startsWith(u8, line, "deleted file mode ");
 }
 
-fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const DiffEdit): ([]ChangeHunk) ! DiffError {
-    let hunks: std.ArrayListUnmanaged(ChangeHunk) = .empty;
-    errdefer hunks.deinit(alloc);
+fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const DiffEdit): ManagedVec<ChangeHunk> ! DiffError {
+    let hunks = ManagedVec<ChangeHunk>.init(alloc);
+    errdefer hunks.deinit();
 
     let base_pos: usize = 0;
     let rep_pos: usize = 0;
@@ -189,7 +190,7 @@ fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const DiffEdit): ([]Cha
             }
             i += 1;
         }
-        hunks.append(alloc, ChangeHunk{
+        hunks.push(ChangeHunk{
             base_start: b_start,
             base_end: base_pos,
             rep_start: r_start,
@@ -197,7 +198,7 @@ fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const DiffEdit): ([]Cha
         }) catch return DiffError.OutOfMemory;
     }
 
-    return hunks.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return hunks;
 }
 
 fn hunksOverlap(a: ChangeHunk, b: ChangeHunk): bool {
@@ -222,32 +223,32 @@ fn buildRegionLines(
     h_end: usize,
     win_start: usize,
     win_end: usize
-): ([]string) ! DiffError {
-    let out: std.ArrayListUnmanaged(string) = .empty;
-    errdefer out.deinit(alloc);
+): ManagedVec<string> ! DiffError {
+    let out = ManagedVec<string>.init(alloc);
+    errdefer out.deinit();
 
     let pos = win_start;
     let hi = h_start;
     while (hi < h_end) {
         const h = hunks[hi];
         while (pos < h.base_start) {
-            out.append(alloc, base_lines[pos]) catch return DiffError.OutOfMemory;
+            out.push(base_lines[pos]) catch return DiffError.OutOfMemory;
             pos += 1;
         }
         let ri = h.rep_start;
         while (ri < h.rep_end) {
-            out.append(alloc, side_lines[ri]) catch return DiffError.OutOfMemory;
+            out.push(side_lines[ri]) catch return DiffError.OutOfMemory;
             ri += 1;
         }
         pos = h.base_end;
         hi += 1;
     }
     while (pos < win_end) {
-        out.append(alloc, base_lines[pos]) catch return DiffError.OutOfMemory;
+        out.push(base_lines[pos]) catch return DiffError.OutOfMemory;
         pos += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return out;
 }
 
 fn lineSlicesEqual(a: []const string, b: []const string): bool {
@@ -266,20 +267,20 @@ fn lineSlicesEqual(a: []const string, b: []const string): bool {
 
 fn joinLinesAlloc(alloc: std.mem.Allocator, lines: []const string, trailing_nl: bool): string ! DiffError {
     if (lines.len == 0) {
-        return alloc.alloc(u8, 0) catch return DiffError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return DiffError.OutOfMemory;
     }
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
 
     let i: usize = 0;
     while (i < lines.len) {
-        buf.appendSlice(alloc, lines[i]) catch return DiffError.OutOfMemory;
+        buf.appendSlice(lines[i]) catch return DiffError.OutOfMemory;
         if (i + 1 < lines.len || trailing_nl) {
-            buf.append(alloc, '\n') catch return DiffError.OutOfMemory;
+            buf.appendByte('\n') catch return DiffError.OutOfMemory;
         }
         i += 1;
     }
-    return buf.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return buf.toOwnedSlice() catch return DiffError.OutOfMemory;
 }
 
 /// Standard Unified Diff generator, strict patch applier, and 3-way merge engine.
@@ -295,24 +296,33 @@ pub static class UnifiedDiff {
         context_lines: usize
     ): string ! DiffError {
         if (std.mem.eql(u8, old_text, new_text)) {
-            return alloc.alloc(u8, 0) catch return DiffError.OutOfMemory;
+            return unsafe { alloc.alloc(u8, 0) } catch return DiffError.OutOfMemory;
         }
 
         const old_has_nl = old_text.len > 0 && old_text[old_text.len - 1] == '\n';
         const new_has_nl = new_text.len > 0 && new_text[new_text.len - 1] == '\n';
 
         const old_lines = splitLinesAlloc(alloc, old_text)?;
-        defer alloc.free(old_lines);
+        defer {
+            unsafe { alloc.free(old_lines); }
+        }
         const new_lines = splitLinesAlloc(alloc, new_text)?;
-        defer alloc.free(new_lines);
+        defer {
+            unsafe { alloc.free(new_lines); }
+        }
 
         const raw_edits = DiffEngine.diffLines(alloc, old_text, new_text)?;
-        defer alloc.free(raw_edits);
+        defer {
+            unsafe { alloc.free(raw_edits); }
+        }
 
         // Copy into a mutable list so we can split the final Equal line when only trailing newline differs.
-        let edits: std.ArrayListUnmanaged(DiffEdit) = .empty;
-        defer edits.deinit(alloc);
-        edits.appendSlice(alloc, raw_edits) catch return DiffError.OutOfMemory;
+        let edits = ManagedVec<DiffEdit>.init(alloc);
+        defer edits.deinit();
+        edits.ensureUnusedCapacity(raw_edits.len) catch return DiffError.OutOfMemory;
+        for (re of raw_edits) {
+            edits.appendAssumeCapacity(re);
+        }
 
         let has_change = false;
         let ci: usize = 0;
@@ -333,7 +343,7 @@ pub static class UnifiedDiff {
                 old_line: last_edit.old_line,
                 new_line: 0,
             };
-            edits.append(alloc, DiffEdit{
+            edits.push(DiffEdit{
                 kind: DiffOpKind.Insert,
                 text: last_edit.text,
                 old_line: 0,
@@ -341,21 +351,21 @@ pub static class UnifiedDiff {
             }) catch return DiffError.OutOfMemory;
         }
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
 
         // Emit file headers
-        appendStr(&buf, alloc, "--- ")?;
+        appendStr(&buf, "--- ")?;
         if (!std.mem.startsWith(u8, old_name, "a/") && !std.mem.eql(u8, old_name, "/dev/null")) {
-            appendStr(&buf, alloc, "a/")?;
+            appendStr(&buf, "a/")?;
         }
-        appendStr(&buf, alloc, old_name)?;
-        appendStr(&buf, alloc, "\n+++ ")?;
+        appendStr(&buf, old_name)?;
+        appendStr(&buf, "\n+++ ")?;
         if (!std.mem.startsWith(u8, new_name, "b/") && !std.mem.eql(u8, new_name, "/dev/null")) {
-            appendStr(&buf, alloc, "b/")?;
+            appendStr(&buf, "b/")?;
         }
-        appendStr(&buf, alloc, new_name)?;
-        appendStr(&buf, alloc, "\n")?;
+        appendStr(&buf, new_name)?;
+        appendStr(&buf, "\n")?;
 
         // Group non-Equal runs into Unified Diff hunks
         let idx: usize = 0;
@@ -420,42 +430,42 @@ pub static class UnifiedDiff {
             const old_start = if (old_count == 0) old_before else old_before + 1;
             const new_start = if (new_count == 0) new_before else new_before + 1;
 
-            appendStr(&buf, alloc, "@@ -")?;
-            appendUsize(&buf, alloc, old_start)?;
-            appendStr(&buf, alloc, ",")?;
-            appendUsize(&buf, alloc, old_count)?;
-            appendStr(&buf, alloc, " +")?;
-            appendUsize(&buf, alloc, new_start)?;
-            appendStr(&buf, alloc, ",")?;
-            appendUsize(&buf, alloc, new_count)?;
-            appendStr(&buf, alloc, " @@\n")?;
+            appendStr(&buf, "@@ -")?;
+            appendUsize(&buf, old_start)?;
+            appendStr(&buf, ",")?;
+            appendUsize(&buf, old_count)?;
+            appendStr(&buf, " +")?;
+            appendUsize(&buf, new_start)?;
+            appendStr(&buf, ",")?;
+            appendUsize(&buf, new_count)?;
+            appendStr(&buf, " @@\n")?;
 
             hi = h_start;
             while (hi < h_end) {
                 const e = edits.items[hi];
                 switch (e.kind) {
                     .Equal => {
-                        appendStr(&buf, alloc, " ")?;
-                        appendStr(&buf, alloc, e.text)?;
-                        appendStr(&buf, alloc, "\n")?;
+                        appendStr(&buf, " ")?;
+                        appendStr(&buf, e.text)?;
+                        appendStr(&buf, "\n")?;
                         if (e.old_line == old_lines.len && !old_has_nl && e.new_line == new_lines.len && !new_has_nl) {
-                            appendStr(&buf, alloc, "\\ No newline at end of file\n")?;
+                            appendStr(&buf, "\\ No newline at end of file\n")?;
                         }
                     },
                     .Delete => {
-                        appendStr(&buf, alloc, "-")?;
-                        appendStr(&buf, alloc, e.text)?;
-                        appendStr(&buf, alloc, "\n")?;
+                        appendStr(&buf, "-")?;
+                        appendStr(&buf, e.text)?;
+                        appendStr(&buf, "\n")?;
                         if (e.old_line == old_lines.len && !old_has_nl) {
-                            appendStr(&buf, alloc, "\\ No newline at end of file\n")?;
+                            appendStr(&buf, "\\ No newline at end of file\n")?;
                         }
                     },
                     .Insert => {
-                        appendStr(&buf, alloc, "+")?;
-                        appendStr(&buf, alloc, e.text)?;
-                        appendStr(&buf, alloc, "\n")?;
+                        appendStr(&buf, "+")?;
+                        appendStr(&buf, e.text)?;
+                        appendStr(&buf, "\n")?;
                         if (e.new_line == new_lines.len && !new_has_nl) {
-                            appendStr(&buf, alloc, "\\ No newline at end of file\n")?;
+                            appendStr(&buf, "\\ No newline at end of file\n")?;
                         }
                     },
                 }
@@ -465,27 +475,31 @@ pub static class UnifiedDiff {
             idx = h_end;
         }
 
-        return buf.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+        return buf.toOwnedSlice() catch return DiffError.OutOfMemory;
     }
 
     /// Strictly parses and applies a Unified Diff `patch_text` to `original_text`.
     /// Validates hunk headers, line counts, and exact context/deleted line contents.
     pub fn applyPatch(alloc: std.mem.Allocator, original_text: string, patch_text: string): string ! DiffError {
         if (patch_text.len == 0) {
-            return alloc.dupe(u8, original_text) catch return DiffError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, original_text) } catch return DiffError.OutOfMemory;
         }
 
         const orig_has_nl = original_text.len > 0 && original_text[original_text.len - 1] == '\n';
         const orig_lines = splitLinesAlloc(alloc, original_text)?;
-        defer alloc.free(orig_lines);
+        defer {
+            unsafe { alloc.free(orig_lines); }
+        }
 
         const patch_lines = splitLinesAlloc(alloc, patch_text)?;
-        defer alloc.free(patch_lines);
+        defer {
+            unsafe { alloc.free(patch_lines); }
+        }
 
-        let hunks: std.ArrayListUnmanaged(ParsedHunk) = .empty;
-        defer hunks.deinit(alloc);
-        let plines: std.ArrayListUnmanaged(PatchLine) = .empty;
-        defer plines.deinit(alloc);
+        let hunks = ManagedVec<ParsedHunk>.init(alloc);
+        defer hunks.deinit();
+        let plines = ManagedVec<PatchLine>.init(alloc);
+        defer plines.deinit();
 
         let pi: usize = 0;
         while (pi < patch_lines.len) {
@@ -530,16 +544,16 @@ pub static class UnifiedDiff {
                 const prefix = body_line[0];
                 const content = body_line[1..body_line.len];
                 if (prefix == ' ') {
-                    plines.append(alloc, PatchLine{ kind: PatchLineKind.Context, text: content }) catch return DiffError.OutOfMemory;
+                    plines.push(PatchLine{ kind: PatchLineKind.Context, text: content }) catch return DiffError.OutOfMemory;
                     seen_old += 1;
                     seen_new += 1;
                     last_kind = PatchLineKind.Context;
                 } else if (prefix == '-') {
-                    plines.append(alloc, PatchLine{ kind: PatchLineKind.Delete, text: content }) catch return DiffError.OutOfMemory;
+                    plines.push(PatchLine{ kind: PatchLineKind.Delete, text: content }) catch return DiffError.OutOfMemory;
                     seen_old += 1;
                     last_kind = PatchLineKind.Delete;
                 } else if (prefix == '+') {
-                    plines.append(alloc, PatchLine{ kind: PatchLineKind.Insert, text: content }) catch return DiffError.OutOfMemory;
+                    plines.push(PatchLine{ kind: PatchLineKind.Insert, text: content }) catch return DiffError.OutOfMemory;
                     seen_new += 1;
                     last_kind = PatchLineKind.Insert;
                 } else if (prefix == '\\') {
@@ -558,7 +572,7 @@ pub static class UnifiedDiff {
                 return DiffError.InvalidPatch;
             }
 
-            hunks.append(alloc, ParsedHunk{
+            hunks.push(ParsedHunk{
                 old_start: old_start,
                 old_len: old_len,
                 new_start: new_start,
@@ -573,8 +587,8 @@ pub static class UnifiedDiff {
             return DiffError.InvalidPatch;
         }
 
-        let out_lines: std.ArrayListUnmanaged(string) = .empty;
-        defer out_lines.deinit(alloc);
+        let out_lines = ManagedVec<string>.init(alloc);
+        defer out_lines.deinit();
 
         let cursor: usize = 0;
         let touched_eof = false;
@@ -598,7 +612,7 @@ pub static class UnifiedDiff {
             }
 
             while (cursor < start_idx) {
-                out_lines.append(alloc, orig_lines[cursor]) catch return DiffError.OutOfMemory;
+                out_lines.push(orig_lines[cursor]) catch return DiffError.OutOfMemory;
                 cursor += 1;
             }
 
@@ -611,7 +625,7 @@ pub static class UnifiedDiff {
                         if (!std.mem.eql(u8, orig_lines[orig_idx], pl.text)) {
                             return DiffError.HunkMismatch;
                         }
-                        out_lines.append(alloc, pl.text) catch return DiffError.OutOfMemory;
+                        out_lines.push(pl.text) catch return DiffError.OutOfMemory;
                         orig_idx += 1;
                     },
                     .Delete => {
@@ -621,7 +635,7 @@ pub static class UnifiedDiff {
                         orig_idx += 1;
                     },
                     .Insert => {
-                        out_lines.append(alloc, pl.text) catch return DiffError.OutOfMemory;
+                        out_lines.push(pl.text) catch return DiffError.OutOfMemory;
                     },
                 }
                 li += 1;
@@ -636,7 +650,7 @@ pub static class UnifiedDiff {
         }
 
         while (cursor < orig_lines.len) {
-            out_lines.append(alloc, orig_lines[cursor]) catch return DiffError.OutOfMemory;
+            out_lines.push(orig_lines[cursor]) catch return DiffError.OutOfMemory;
             cursor += 1;
         }
 
@@ -659,24 +673,36 @@ pub static class UnifiedDiff {
         const out_has_nl = base_has_nl || ours_has_nl || theirs_has_nl;
 
         const base_lines = splitLinesAlloc(alloc, base_text)?;
-        defer alloc.free(base_lines);
+        defer {
+            unsafe { alloc.free(base_lines); }
+        }
         const ours_lines = splitLinesAlloc(alloc, ours_text)?;
-        defer alloc.free(ours_lines);
+        defer {
+            unsafe { alloc.free(ours_lines); }
+        }
         const theirs_lines = splitLinesAlloc(alloc, theirs_text)?;
-        defer alloc.free(theirs_lines);
+        defer {
+            unsafe { alloc.free(theirs_lines); }
+        }
 
         const ours_edits = DiffEngine.diffLines(alloc, base_text, ours_text)?;
-        defer alloc.free(ours_edits);
+        defer {
+            unsafe { alloc.free(ours_edits); }
+        }
         const theirs_edits = DiffEngine.diffLines(alloc, base_text, theirs_text)?;
-        defer alloc.free(theirs_edits);
+        defer {
+            unsafe { alloc.free(theirs_edits); }
+        }
 
-        const ours_hunks = extractChangeHunks(alloc, ours_edits)?;
-        defer alloc.free(ours_hunks);
-        const theirs_hunks = extractChangeHunks(alloc, theirs_edits)?;
-        defer alloc.free(theirs_hunks);
+        let ours_hunks_vec = extractChangeHunks(alloc, ours_edits)?;
+        defer ours_hunks_vec.deinit();
+        const ours_hunks = ours_hunks_vec.asSlice();
+        let theirs_hunks_vec = extractChangeHunks(alloc, theirs_edits)?;
+        defer theirs_hunks_vec.deinit();
+        const theirs_hunks = theirs_hunks_vec.asSlice();
 
-        let out_lines: std.ArrayListUnmanaged(string) = .empty;
-        defer out_lines.deinit(alloc);
+        let out_lines = ManagedVec<string>.init(alloc);
+        defer out_lines.deinit();
 
         let base_pos: usize = 0;
         let oi: usize = 0;
@@ -690,24 +716,24 @@ pub static class UnifiedDiff {
             if (!hunksOverlap(oh, th)) {
                 if (oh.base_end <= th.base_start && (oh.base_start < th.base_start || oh.base_end < th.base_end)) {
                     while (base_pos < oh.base_start) {
-                        out_lines.append(alloc, base_lines[base_pos]) catch return DiffError.OutOfMemory;
+                        out_lines.push(base_lines[base_pos]) catch return DiffError.OutOfMemory;
                         base_pos += 1;
                     }
                     let ri = oh.rep_start;
                     while (ri < oh.rep_end) {
-                        out_lines.append(alloc, ours_lines[ri]) catch return DiffError.OutOfMemory;
+                        out_lines.push(ours_lines[ri]) catch return DiffError.OutOfMemory;
                         ri += 1;
                     }
                     base_pos = oh.base_end;
                     oi += 1;
                 } else {
                     while (base_pos < th.base_start) {
-                        out_lines.append(alloc, base_lines[base_pos]) catch return DiffError.OutOfMemory;
+                        out_lines.push(base_lines[base_pos]) catch return DiffError.OutOfMemory;
                         base_pos += 1;
                     }
                     let ri = th.rep_start;
                     while (ri < th.rep_end) {
-                        out_lines.append(alloc, theirs_lines[ri]) catch return DiffError.OutOfMemory;
+                        out_lines.push(theirs_lines[ri]) catch return DiffError.OutOfMemory;
                         ri += 1;
                     }
                     base_pos = th.base_end;
@@ -742,36 +768,38 @@ pub static class UnifiedDiff {
             }
 
             while (base_pos < win_start) {
-                out_lines.append(alloc, base_lines[base_pos]) catch return DiffError.OutOfMemory;
+                out_lines.push(base_lines[base_pos]) catch return DiffError.OutOfMemory;
                 base_pos += 1;
             }
 
-            const ours_reg = buildRegionLines(alloc, base_lines, ours_lines, ours_hunks, oi, oi_end, win_start, win_end)?;
-            defer alloc.free(ours_reg);
-            const theirs_reg = buildRegionLines(alloc, base_lines, theirs_lines, theirs_hunks, ti, ti_end, win_start, win_end)?;
-            defer alloc.free(theirs_reg);
+            let ours_reg_vec = buildRegionLines(alloc, base_lines, ours_lines, ours_hunks, oi, oi_end, win_start, win_end)?;
+            defer ours_reg_vec.deinit();
+            const ours_reg = ours_reg_vec.asSlice();
+            let theirs_reg_vec = buildRegionLines(alloc, base_lines, theirs_lines, theirs_hunks, ti, ti_end, win_start, win_end)?;
+            defer theirs_reg_vec.deinit();
+            const theirs_reg = theirs_reg_vec.asSlice();
 
             if (lineSlicesEqual(ours_reg, theirs_reg)) {
                 let k: usize = 0;
                 while (k < ours_reg.len) {
-                    out_lines.append(alloc, ours_reg[k]) catch return DiffError.OutOfMemory;
+                    out_lines.push(ours_reg[k]) catch return DiffError.OutOfMemory;
                     k += 1;
                 }
             } else {
                 conflict_count += 1;
-                out_lines.append(alloc, "<<<<<<< ours") catch return DiffError.OutOfMemory;
+                out_lines.push("<<<<<<< ours") catch return DiffError.OutOfMemory;
                 let k: usize = 0;
                 while (k < ours_reg.len) {
-                    out_lines.append(alloc, ours_reg[k]) catch return DiffError.OutOfMemory;
+                    out_lines.push(ours_reg[k]) catch return DiffError.OutOfMemory;
                     k += 1;
                 }
-                out_lines.append(alloc, "=======") catch return DiffError.OutOfMemory;
+                out_lines.push("=======") catch return DiffError.OutOfMemory;
                 k = 0;
                 while (k < theirs_reg.len) {
-                    out_lines.append(alloc, theirs_reg[k]) catch return DiffError.OutOfMemory;
+                    out_lines.push(theirs_reg[k]) catch return DiffError.OutOfMemory;
                     k += 1;
                 }
-                out_lines.append(alloc, ">>>>>>> theirs") catch return DiffError.OutOfMemory;
+                out_lines.push(">>>>>>> theirs") catch return DiffError.OutOfMemory;
             }
 
             base_pos = win_end;
@@ -782,12 +810,12 @@ pub static class UnifiedDiff {
         while (oi < ours_hunks.len) {
             const oh = ours_hunks[oi];
             while (base_pos < oh.base_start) {
-                out_lines.append(alloc, base_lines[base_pos]) catch return DiffError.OutOfMemory;
+                out_lines.push(base_lines[base_pos]) catch return DiffError.OutOfMemory;
                 base_pos += 1;
             }
             let ri = oh.rep_start;
             while (ri < oh.rep_end) {
-                out_lines.append(alloc, ours_lines[ri]) catch return DiffError.OutOfMemory;
+                out_lines.push(ours_lines[ri]) catch return DiffError.OutOfMemory;
                 ri += 1;
             }
             base_pos = oh.base_end;
@@ -797,12 +825,12 @@ pub static class UnifiedDiff {
         while (ti < theirs_hunks.len) {
             const th = theirs_hunks[ti];
             while (base_pos < th.base_start) {
-                out_lines.append(alloc, base_lines[base_pos]) catch return DiffError.OutOfMemory;
+                out_lines.push(base_lines[base_pos]) catch return DiffError.OutOfMemory;
                 base_pos += 1;
             }
             let ri = th.rep_start;
             while (ri < th.rep_end) {
-                out_lines.append(alloc, theirs_lines[ri]) catch return DiffError.OutOfMemory;
+                out_lines.push(theirs_lines[ri]) catch return DiffError.OutOfMemory;
                 ri += 1;
             }
             base_pos = th.base_end;
@@ -810,7 +838,7 @@ pub static class UnifiedDiff {
         }
 
         while (base_pos < base_lines.len) {
-            out_lines.append(alloc, base_lines[base_pos]) catch return DiffError.OutOfMemory;
+            out_lines.push(base_lines[base_pos]) catch return DiffError.OutOfMemory;
             base_pos += 1;
         }
 

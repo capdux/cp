@@ -3,6 +3,7 @@
 // and `mkserialize!` macro helper.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CborValue } from "./value.cp";
 import { encode, encodeCanonical } from "./cbor.cp";
 
@@ -113,31 +114,31 @@ pub trait CborWrite {
 /// Growable byte-buffer writer implementing `CborWrite`.
 pub struct BufferCborWriter {
     /// Backing byte storage.
-    pub buf: std.ArrayListUnmanaged(u8) = .{},
+    pub buf: OwnedBytes,
     /// Allocator used to grow `buf`.
     pub allocator: std.mem.Allocator,
 
     /// Construct a new empty `BufferCborWriter`.
     pub static fn init(allocator: std.mem.Allocator): BufferCborWriter {
         return BufferCborWriter{
-            buf: .{},
+            buf: OwnedBytes.init(allocator),
             allocator: allocator,
         };
     }
 
     /// Release all backing memory.
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     /// Return the currently written bytes as a slice.
     pub fn items(): []const u8 {
-        return _.buf.items;
+        return _.buf.asSlice();
     }
 
     /// Return the current byte length.
     pub fn len(): usize {
-        return _.buf.items.len;
+        return _.buf.length();
     }
 
     /// Clear written bytes while retaining capacity.
@@ -148,7 +149,7 @@ pub struct BufferCborWriter {
 
 impl CborWrite for BufferCborWriter {
     pub fn writeAll(*_, data: []const u8): CborSerResult {
-        _.buf.appendSlice(_.allocator, data) catch {
+        _.buf.appendSlice(data) catch {
             return CborSerResult{ .err = CborSerError.io("out of memory") };
         };
         return CborSerResult{ .ok = data.len };
@@ -169,7 +170,7 @@ pub fn intoWriter(
     const encoded = encode(allocator, value) catch {
         return CborSerResult{ .err = CborSerError.value("CBOR encode failed") };
     };
-    defer allocator.free(encoded);
+    defer unsafe { allocator.free(encoded); }
     return writer.writeAll(encoded);
 }
 
@@ -184,7 +185,7 @@ pub fn intoWriterCanonical(
     const encoded = encodeCanonical(allocator, value) catch {
         return CborSerResult{ .err = CborSerError.value("CBOR canonical encode failed") };
     };
-    defer allocator.free(encoded);
+    defer unsafe { allocator.free(encoded); }
     return writer.writeAll(encoded);
 }
 

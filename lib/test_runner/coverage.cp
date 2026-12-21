@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct CoverageRange {
     pub start_offset: usize = 0,
@@ -76,66 +77,68 @@ pub struct CoverageEngine {
         nested_ranges: []const CoverageRange,
     ): ([]ByteRange)! {
         if (nested_ranges.len == 0) {
-            return alloc.alloc(ByteRange, 0);
+            return unsafe { alloc.alloc(ByteRange, 0) } catch return error.OutOfMemory;
         }
 
-        let points: std.ArrayList(RangePoint) = .empty;
-        defer points.deinit(alloc);
+        let points = ManagedVec<RangePoint>.init(alloc);
+        defer points.deinit();
 
         for (r of nested_ranges) {
             if (r.end_offset <= r.start_offset) continue;
             const len = r.end_offset - r.start_offset;
-            points.append(alloc, RangePoint{
+            points.push(RangePoint{
                 offset: r.start_offset,
                 kind: 0,
                 length: len,
                 count: r.count,
-            })?;
-            points.append(alloc, RangePoint{
+            }) catch return error.OutOfMemory;
+            points.push(RangePoint{
                 offset: r.end_offset,
                 kind: 1,
                 length: len,
                 count: r.count,
-            })?;
+            }) catch return error.OutOfMemory;
         }
 
-        if (points.items.len == 0) {
-            return alloc.alloc(ByteRange, 0);
+        if (points.length() == 0) {
+            return unsafe { alloc.alloc(ByteRange, 0) } catch return error.OutOfMemory;
         }
 
-        std.mem.sort(RangePoint, points.items, {}, rangePointLessThan);
+        std.mem.sort(RangePoint, points.asMutSlice(), {}, rangePointLessThan);
 
-        let hit_stack: std.ArrayList(u32) = .empty;
-        defer hit_stack.deinit(alloc);
+        let hit_stack = ManagedVec<u32>.init(alloc);
+        defer hit_stack.deinit();
 
-        let out: std.ArrayList(ByteRange) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<ByteRange>.init(alloc);
+        defer out.deinit();
 
         let last_offset: usize = 0;
 
-        for (pt of points.items) {
-            if (hit_stack.items.len > 0 && last_offset < pt.offset && hit_stack.items[hit_stack.items.len - 1] > 0) {
-                if (out.items.len > 0 && out.items[out.items.len - 1].end == last_offset) {
-                    out.items[out.items.len - 1].end = pt.offset;
+        for (pt of points.asSlice()) {
+            if (hit_stack.length() > 0 && last_offset < pt.offset && hit_stack.items[hit_stack.length() - 1] > 0) {
+                if (out.length() > 0 && out.items[out.length() - 1].end == last_offset) {
+                    out.items[out.length() - 1].end = pt.offset;
                 } else {
-                    out.append(alloc, ByteRange{
+                    out.push(ByteRange{
                         start: last_offset,
                         end: pt.offset,
-                    })?;
+                    }) catch return error.OutOfMemory;
                 }
             }
 
             last_offset = pt.offset;
             if (pt.kind == 0) {
-                hit_stack.append(alloc, pt.count)?;
+                hit_stack.push(pt.count) catch return error.OutOfMemory;
             } else {
-                if (hit_stack.items.len > 0) {
-                    hit_stack.items.len -= 1;
+                if (hit_stack.length() > 0) {
+                    * = hit_stack.pop();
                 }
             }
         }
 
-        return out.toOwnedSlice(alloc);
+        const owned = unsafe { alloc.alloc(ByteRange, out.length()) } catch return error.OutOfMemory;
+        if (out.length() > 0) @memcpy(owned, out.asSlice());
+        return owned;
     }
 
     /// Zero-heap-allocation scanline variant writing merged disjoint byte ranges into caller buffer.
@@ -269,15 +272,15 @@ pub struct CoverageEngine {
         alloc: std.mem.Allocator,
         entries: []const ScriptCoverageEntry,
     ): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let num_buf: [64]u8 = undefined;
 
         for (entry of entries) {
-            out.appendSlice(alloc, "TN:\nSF:")?;
-            out.appendSlice(alloc, entry.url)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("TN:\nSF:") catch return error.OutOfMemory;
+            out.appendSlice(entry.url) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
 
             const src = entry.source_text;
             const total_bytes = src.len;
@@ -294,7 +297,7 @@ pub struct CoverageEngine {
                     if (hit > 0) covered_lines += 1;
 
                     const da_line = std.fmt.bufPrint(&num_buf, "DA:{d},{d}\n", .{ total_lines, hit }) catch unreachable;
-                    out.appendSlice(alloc, da_line)?;
+                    out.appendSlice(da_line) catch return error.OutOfMemory;
                     line_start = i + 1;
                 }
             }
@@ -305,18 +308,18 @@ pub struct CoverageEngine {
                 if (hit > 0) covered_lines += 1;
 
                 const da_line = std.fmt.bufPrint(&num_buf, "DA:{d},{d}\n", .{ total_lines, hit }) catch unreachable;
-                out.appendSlice(alloc, da_line)?;
+                out.appendSlice(da_line) catch return error.OutOfMemory;
             }
 
             const lf_line = std.fmt.bufPrint(&num_buf, "LF:{d}\n", .{total_lines}) catch unreachable;
-            out.appendSlice(alloc, lf_line)?;
+            out.appendSlice(lf_line) catch return error.OutOfMemory;
 
             const lh_line = std.fmt.bufPrint(&num_buf, "LH:{d}\n", .{covered_lines}) catch unreachable;
-            out.appendSlice(alloc, lh_line)?;
+            out.appendSlice(lh_line) catch return error.OutOfMemory;
 
-            out.appendSlice(alloc, "end_of_record\n")?;
+            out.appendSlice("end_of_record\n") catch return error.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

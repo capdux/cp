@@ -5,6 +5,7 @@
 // OSC 8 hyperlinks, Kitty Graphics Protocol (t=d / t=f), and code block syntax highlighting.
 
 const std = @import("std");
+import { ManagedStringMap, ManagedVec, OwnedBytes } from "cap:col";
 import { decodeEntityToUtf8, decodeUtf8, utf8SeqLen } from "./helpers.cp";
 import {
     Align,
@@ -20,8 +21,8 @@ import {
     taskMarkFromData,
 } from "./types.cp";
 
-type SliceList = std.ArrayListUnmanaged(string);
-type CellStateList = std.ArrayListUnmanaged(CellAnsiState);
+type SliceList = ManagedVec<string>;
+type CellStateList = ManagedVec<CellAnsiState>;
 
 pub struct AnsiTheme {
     light: bool = false,
@@ -29,21 +30,24 @@ pub struct AnsiTheme {
     colors: bool = true,
     hyperlinks: bool = false,
     kitty_graphics: bool = false,
-    remote_image_paths: (*const std.StringHashMapUnmanaged(string))? = null,
+    remote_image_paths: (*const ManagedStringMap<string>)? = null,
     image_base_dir: ([]const u8)? = null,
 }
 
 pub struct ImageUrlCollector {
-    urls: std.ArrayListUnmanaged(string) = .empty,
+    urls: ManagedVec<string>,
     allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): ImageUrlCollector {
-        return ImageUrlCollector{ allocator: allocator };
+        return ImageUrlCollector{
+            urls: ManagedVec<string>.init(allocator),
+            allocator: allocator,
+        };
     }
 
     pub fn deinit(*_) {
-        for (u of _.urls.items) _.allocator.free(u);
-        _.urls.deinit(_.allocator);
+        for (u of _.urls.items) unsafe { _.allocator.free(u); }
+        _.urls.deinit();
     }
 
     pub fn renderer(*_): Renderer {
@@ -67,9 +71,9 @@ pub struct ImageUrlCollector {
         if (span_type != .img) return;
         const self_ptr: *ImageUrlCollector = unsafe { @ptrCast(@alignCast(ptr)) };
         if (detail.href.len == 0) return;
-        const owned = self_ptr.allocator.dupe(u8, detail.href)?;
-        errdefer self_ptr.allocator.free(owned);
-        self_ptr.urls.append(self_ptr.allocator, owned)?;
+        const owned = unsafe { self_ptr.allocator.dupe(u8, detail.href) }?;
+        errdefer unsafe { self_ptr.allocator.free(owned); }
+        self_ptr.urls.push(owned) catch return error.OutOfMemory;
     }
 }
 
@@ -132,20 +136,20 @@ struct InlineStyle {
 }
 
 pub struct AnsiOutputBuffer {
-    list: std.ArrayListUnmanaged(u8) = .empty,
+    list: OwnedBytes,
     allocator: std.mem.Allocator,
     oom: bool = false,
 
     pub fn write(*_, data: []const u8) {
         if (_.oom) return;
-        _.list.appendSlice(_.allocator, data) catch {
+        _.list.appendSlice(data) catch {
             _.oom = true;
         };
     }
 
     pub fn writeByte(*_, b: u8) {
         if (_.oom) return;
-        _.list.append(_.allocator, b) catch {
+        _.list.appendByte(b) catch {
             _.oom = true;
         };
     }
@@ -319,24 +323,24 @@ pub struct AnsiRenderer {
     allocator: std.mem.Allocator,
     src_text: []const u8 = "",
     theme: AnsiTheme = AnsiTheme{},
-    block_stack: std.ArrayListUnmanaged(BlockContext) = .empty,
+    block_stack: ManagedVec<BlockContext>,
     span_flags: u32 = 0,
     link_href: ([]const u8)? = null,
     link_depth: u32 = 0,
     image_depth: u32 = 0,
-    image_alt: std.ArrayListUnmanaged(u8) = .empty,
+    image_alt: OwnedBytes,
     image_src: ([]const u8)? = null,
     image_title: ([]const u8)? = null,
     col: u32 = 0,
     in_code_block: bool = false,
     code_lang: []const u8 = "",
     code_fenced: bool = false,
-    code_buf: std.ArrayListUnmanaged(u8) = .empty,
+    code_buf: OwnedBytes,
     heading_level: u8 = 0,
-    heading_buf: std.ArrayListUnmanaged(u8) = .empty,
-    table_cells: std.ArrayListUnmanaged(AnsiTableCell) = .empty,
-    table_rows: std.ArrayListUnmanaged(AnsiTableRow) = .empty,
-    table_cell_buf: std.ArrayListUnmanaged(u8) = .empty,
+    heading_buf: OwnedBytes,
+    table_cells: ManagedVec<AnsiTableCell>,
+    table_rows: ManagedVec<AnsiTableRow>,
+    table_cell_buf: OwnedBytes,
     in_thead: bool = false,
     in_cell: bool = false,
     cell_align: Align = .default,
@@ -345,37 +349,44 @@ pub struct AnsiRenderer {
 
     pub static fn init(allocator: std.mem.Allocator, src_text: []const u8, theme: AnsiTheme): AnsiRenderer {
         let r = AnsiRenderer{
-            out: AnsiOutputBuffer{ list: .empty, allocator: allocator, oom: false },
+            out: AnsiOutputBuffer{ list: OwnedBytes.init(allocator), allocator: allocator, oom: false },
             allocator: allocator,
             src_text: src_text,
             theme: theme,
+            block_stack: ManagedVec<BlockContext>.init(allocator),
+            image_alt: OwnedBytes.init(allocator),
+            code_buf: OwnedBytes.init(allocator),
+            heading_buf: OwnedBytes.init(allocator),
+            table_cells: ManagedVec<AnsiTableCell>.init(allocator),
+            table_rows: ManagedVec<AnsiTableRow>.init(allocator),
+            table_cell_buf: OwnedBytes.init(allocator),
         };
-        r.out.list.ensureTotalCapacity(allocator, src_text.len + src_text.len / 2) catch {};
+        r.out.list.reserve(src_text.len + src_text.len / 2) catch {};
         return r;
     }
 
     pub fn deinit(*_) {
-        _.out.list.deinit(_.allocator);
-        _.block_stack.deinit(_.allocator);
-        _.image_alt.deinit(_.allocator);
-        _.code_buf.deinit(_.allocator);
-        _.heading_buf.deinit(_.allocator);
-        if (s := _.link_href) _.allocator.free(s);
-        if (s := _.image_src) _.allocator.free(s);
-        if (s := _.image_title) _.allocator.free(s);
+        _.out.list.deinit();
+        _.block_stack.deinit();
+        _.image_alt.deinit();
+        _.code_buf.deinit();
+        _.heading_buf.deinit();
+        if (s := _.link_href) unsafe { _.allocator.free(s); }
+        if (s := _.image_src) unsafe { _.allocator.free(s); }
+        if (s := _.image_title) unsafe { _.allocator.free(s); }
         for (row of _.table_rows.items) {
-            for (cell of row.cells) _.allocator.free(cell.content);
-            _.allocator.free(row.cells);
+            for (cell of row.cells) unsafe { _.allocator.free(cell.content); }
+            unsafe { _.allocator.free(row.cells); }
         }
-        _.table_rows.deinit(_.allocator);
-        for (cell of _.table_cells.items) _.allocator.free(cell.content);
-        _.table_cells.deinit(_.allocator);
-        _.table_cell_buf.deinit(_.allocator);
+        _.table_rows.deinit();
+        for (cell of _.table_cells.items) unsafe { _.allocator.free(cell.content); }
+        _.table_cells.deinit();
+        _.table_cell_buf.deinit();
     }
 
     pub fn toOwnedSlice(*_): ([]u8)! {
         if (_.out.oom) return error.OutOfMemory;
-        return _.out.list.toOwnedSlice(_.allocator);
+        return _.out.list.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn renderer(*_): Renderer {
@@ -412,19 +423,19 @@ pub struct AnsiRenderer {
             .doc => {},
             .quote => {
                 _.ensureBlankLine();
-                _.block_stack.append(_.allocator, BlockContext{ kind: .quote, indent: 2 }) catch {
+                _.block_stack.push(BlockContext{ kind: .quote, indent: 2 }) catch {
                     _.out.oom = true;
                 };
             },
             .ul => {
                 _.ensureNewline();
-                _.block_stack.append(_.allocator, BlockContext{ kind: .ul, data: data, indent: 2 }) catch {
+                _.block_stack.push(BlockContext{ kind: .ul, data: data, indent: 2 }) catch {
                     _.out.oom = true;
                 };
             },
             .ol => {
                 _.ensureNewline();
-                _.block_stack.append(_.allocator, BlockContext{ kind: .ol, data: data, indent: 3 }) catch {
+                _.block_stack.push(BlockContext{ kind: .ol, data: data, indent: 3 }) catch {
                     _.out.oom = true;
                 };
             },
@@ -455,7 +466,7 @@ pub struct AnsiRenderer {
                 _.writeStyled(glyph_color, glyph);
                 _.writeStyled("\x1b[0m", "");
                 entry.indent = @intCast(visibleWidth(glyph));
-                _.block_stack.append(_.allocator, entry) catch {
+                _.block_stack.push(entry) catch {
                     _.out.oom = true;
                 };
             },
@@ -505,8 +516,8 @@ pub struct AnsiRenderer {
                 _.ensureBlankLine();
                 _.in_thead = false;
                 for (row of _.table_rows.items) {
-                    for (cell of row.cells) _.allocator.free(cell.content);
-                    _.allocator.free(row.cells);
+                    for (cell of row.cells) unsafe { _.allocator.free(cell.content); }
+                    unsafe { _.allocator.free(row.cells); }
                 }
                 _.table_rows.clearRetainingCapacity();
                 _.table_cells.clearRetainingCapacity();
@@ -554,18 +565,18 @@ pub struct AnsiRenderer {
             },
             .thead, .tbody => {},
             .tr => {
-                const cells = _.allocator.dupe(AnsiTableCell, _.table_cells.items) catch {
-                    for (c of _.table_cells.items) _.allocator.free(c.content);
+                const cells = unsafe { _.allocator.dupe(AnsiTableCell, _.table_cells.items) } catch {
+                    for (c of _.table_cells.items) unsafe { _.allocator.free(c.content); }
                     _.table_cells.clearRetainingCapacity();
                     _.out.oom = true;
                     return;
                 };
-                _.table_rows.append(_.allocator, AnsiTableRow{
+                _.table_rows.push(AnsiTableRow{
                     cells: cells,
                     is_header: _.in_thead,
                 }) catch {
-                    for (c of cells) _.allocator.free(c.content);
-                    _.allocator.free(cells);
+                    for (c of cells) unsafe { _.allocator.free(c.content); }
+                    unsafe { _.allocator.free(cells); }
                     _.table_cells.clearRetainingCapacity();
                     _.out.oom = true;
                     return;
@@ -574,15 +585,15 @@ pub struct AnsiRenderer {
             },
             .th, .td => {
                 _.in_cell = false;
-                const owned = _.allocator.dupe(u8, _.table_cell_buf.items) catch {
+                const owned = unsafe { _.allocator.dupe(u8, _.table_cell_buf.items) } catch {
                     _.out.oom = true;
                     return;
                 };
-                _.table_cells.append(_.allocator, AnsiTableCell{
+                _.table_cells.push(AnsiTableCell{
                     content: owned,
                     alignment: _.cell_align,
                 }) catch {
-                    _.allocator.free(owned);
+                    unsafe { _.allocator.free(owned); }
                     _.out.oom = true;
                 };
             },
@@ -618,8 +629,8 @@ pub struct AnsiRenderer {
             .img => {
                 _.image_depth += 1;
                 if (_.image_depth == 1) {
-                    _.image_src = _.allocator.dupe(u8, detail.href) catch null;
-                    _.image_title = _.allocator.dupe(u8, detail.title) catch null;
+                    _.image_src = unsafe { _.allocator.dupe(u8, detail.href) } catch null;
+                    _.image_title = unsafe { _.allocator.dupe(u8, detail.title) } catch null;
                     _.image_alt.clearRetainingCapacity();
                 }
             },
@@ -659,7 +670,7 @@ pub struct AnsiRenderer {
                             _.reapplyStyles();
                         }
                     }
-                    if (href := _.link_href) _.allocator.free(href);
+                    if (href := _.link_href) unsafe { _.allocator.free(href); }
                     _.link_href = null;
                 } else if (_.link_depth > 0) {
                     _.link_depth -= 1;
@@ -668,8 +679,8 @@ pub struct AnsiRenderer {
             .img => {
                 if (_.image_depth == 1) {
                     _.emitImage();
-                    if (src := _.image_src) _.allocator.free(src);
-                    if (title := _.image_title) _.allocator.free(title);
+                    if (src := _.image_src) unsafe { _.allocator.free(src); }
+                    if (title := _.image_title) unsafe { _.allocator.free(title); }
                     _.image_src = null;
                     _.image_title = null;
                     _.image_alt.clearRetainingCapacity();
@@ -714,25 +725,25 @@ pub struct AnsiRenderer {
 
     fn writeContent(*_, data: []const u8) {
         if (_.image_depth > 0) {
-            _.image_alt.appendSlice(_.allocator, data) catch {
+            _.image_alt.appendSlice(data) catch {
                 _.out.oom = true;
             };
             return;
         }
         if (_.in_code_block) {
-            _.code_buf.appendSlice(_.allocator, data) catch {
+            _.code_buf.appendSlice(data) catch {
                 _.out.oom = true;
             };
             return;
         }
         if (_.heading_level > 0) {
-            _.heading_buf.appendSlice(_.allocator, data) catch {
+            _.heading_buf.appendSlice(data) catch {
                 _.out.oom = true;
             };
             return;
         }
         if (_.in_cell) {
-            _.table_cell_buf.appendSlice(_.allocator, data) catch {
+            _.table_cell_buf.appendSlice(data) catch {
                 _.out.oom = true;
             };
             return;
@@ -860,7 +871,7 @@ pub struct AnsiRenderer {
                 }
                 const start = i;
                 while (i < bytes.len && bytes[i] != 0x1b) : (i += 1) {}
-                _.image_alt.appendSlice(_.allocator, bytes[start..i]) catch {
+                _.image_alt.appendSlice(bytes[start..i]) catch {
                     _.out.oom = true;
                     return;
                 };
@@ -868,13 +879,13 @@ pub struct AnsiRenderer {
             return;
         }
         if (_.in_cell) {
-            _.table_cell_buf.appendSlice(_.allocator, bytes) catch {
+            _.table_cell_buf.appendSlice(bytes) catch {
                 _.out.oom = true;
             };
             return;
         }
         if (_.heading_level > 0) {
-            _.heading_buf.appendSlice(_.allocator, bytes) catch {
+            _.heading_buf.appendSlice(bytes) catch {
                 _.out.oom = true;
             };
             return;
@@ -984,13 +995,13 @@ pub struct AnsiRenderer {
     fn writeRawNoColor(*_, data: []const u8) {
         if (!_.theme.colors || data.len == 0 || _.image_depth > 0) return;
         if (_.in_cell) {
-            _.table_cell_buf.appendSlice(_.allocator, data) catch {
+            _.table_cell_buf.appendSlice(data) catch {
                 _.out.oom = true;
             };
             return;
         }
         if (_.heading_level > 0) {
-            _.heading_buf.appendSlice(_.allocator, data) catch {
+            _.heading_buf.appendSlice(data) catch {
                 _.out.oom = true;
             };
             return;
@@ -1291,18 +1302,18 @@ pub struct AnsiRenderer {
         for (row of _.table_rows.items) col_count = @max(col_count, row.cells.len);
         if (col_count == 0) return;
 
-        let widths = _.allocator.alloc(usize, col_count) catch {
+        let widths = unsafe { _.allocator.alloc(usize, col_count) } catch {
             _.out.oom = true;
             return;
         };
-        defer _.allocator.free(widths);
+        defer unsafe { _.allocator.free(widths); }
         @memset(widths, 3);
 
-        let aligns = _.allocator.alloc(Align, col_count) catch {
+        let aligns = unsafe { _.allocator.alloc(Align, col_count) } catch {
             _.out.oom = true;
             return;
         };
-        defer _.allocator.free(aligns);
+        defer unsafe { _.allocator.free(aligns); }
         @memset(aligns, Align.default);
 
         for (row of _.table_rows.items) {
@@ -1370,8 +1381,8 @@ pub struct AnsiRenderer {
         _.col = 0;
 
         for (row of _.table_rows.items) {
-            for (cell of row.cells) _.allocator.free(cell.content);
-            _.allocator.free(row.cells);
+            for (cell of row.cells) unsafe { _.allocator.free(cell.content); }
+            unsafe { _.allocator.free(row.cells); }
         }
         _.table_rows.clearRetainingCapacity();
     }
@@ -1419,27 +1430,29 @@ pub struct AnsiRenderer {
     fn writeRowCells(*_, row: AnsiTableRow, widths: []const usize, aligns: []const Align) {
         const chars = _.boxChars();
 
-        let segments = _.allocator.alloc(SliceList, widths.len) catch {
+        let segments = unsafe { _.allocator.alloc(SliceList, widths.len) } catch {
             _.out.oom = true;
             return;
         };
+        let init_si: usize = 0;
+        while (init_si < segments.len) : (init_si += 1) segments[init_si] = SliceList.init(_.allocator);
         defer {
             let si: usize = 0;
-            while (si < segments.len) : (si += 1) segments[si].deinit(_.allocator);
-            _.allocator.free(segments);
+            while (si < segments.len) : (si += 1) segments[si].deinit();
+            unsafe { _.allocator.free(segments); }
         }
-        @memset(segments, SliceList.empty);
 
-        let state_at = _.allocator.alloc(CellStateList, widths.len) catch {
+        let state_at = unsafe { _.allocator.alloc(CellStateList, widths.len) } catch {
             _.out.oom = true;
             return;
         };
+        let init_sai: usize = 0;
+        while (init_sai < state_at.len) : (init_sai += 1) state_at[init_sai] = CellStateList.init(_.allocator);
         defer {
             let sai: usize = 0;
-            while (sai < state_at.len) : (sai += 1) state_at[sai].deinit(_.allocator);
-            _.allocator.free(state_at);
+            while (sai < state_at.len) : (sai += 1) state_at[sai].deinit();
+            unsafe { _.allocator.free(state_at); }
         }
-        @memset(state_at, CellStateList.empty);
 
         let lines: usize = 1;
         let ci: usize = 0;
@@ -1457,11 +1470,11 @@ pub struct AnsiRenderer {
                     }
                 }
                 if (cut == 0) cut = @min(rest.len, utf8SeqLenSafe(rest[0]));
-                state_at[i].append(_.allocator, state) catch {
+                state_at[i].push(state) catch {
                     _.out.oom = true;
                     return;
                 };
-                segments[i].append(_.allocator, rest[0..cut]) catch {
+                segments[i].push(rest[0..cut]) catch {
                     _.out.oom = true;
                     return;
                 };
@@ -1611,11 +1624,11 @@ pub struct AnsiRenderer {
     fn emitKittyImageFile(*_, path: []const u8) {
         const encoder = std.base64.standard.Encoder;
         const encoded_len = encoder.calcSize(path.len);
-        const encoded = _.allocator.alloc(u8, encoded_len) catch {
+        const encoded = unsafe { _.allocator.alloc(u8, encoded_len) } catch {
             _.out.oom = true;
             return;
         };
-        defer _.allocator.free(encoded);
+        defer unsafe { _.allocator.free(encoded); }
         * = encoder.encode(encoded, path);
         _.writeRawNoColor("\x1b_Ga=T,t=f,f=100,q=2;");
         _.writeRawNoColor(encoded);
@@ -1768,12 +1781,12 @@ fn resolveHrefOpt(detail: SpanDetail, allocator: std.mem.Allocator): ([]u8)? {
 }
 
 fn resolveHref(detail: SpanDetail, allocator: std.mem.Allocator): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
-    if (detail.autolink_email) buf.appendSlice(allocator, "mailto:")?;
-    if (detail.autolink_www) buf.appendSlice(allocator, "http://")?;
-    buf.appendSlice(allocator, detail.href)?;
-    return buf.toOwnedSlice(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
+    if (detail.autolink_email) buf.appendSlice("mailto:") catch return error.OutOfMemory;
+    if (detail.autolink_www) buf.appendSlice("http://") catch return error.OutOfMemory;
+    buf.appendSlice(detail.href) catch return error.OutOfMemory;
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn isCodeHighlightLang(lang: []const u8): bool {

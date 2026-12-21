@@ -5,6 +5,7 @@
 // history with reversal entries, account statements, and trial balance verification.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 pub err LedgerError {
     UnbalancedEntry,
@@ -114,51 +115,59 @@ pub struct TrialBalance {
 
 pub struct Ledger {
     alloc: std.mem.Allocator;
-    accounts: std.ArrayListUnmanaged(Account) = .empty;
-    account_index: std.StringHashMapUnmanaged(usize) = .empty;
-    entries: std.ArrayListUnmanaged(JournalEntry) = .empty;
-    tx_index: std.AutoHashMapUnmanaged(u64, usize) = .empty;
-    idempotency_index: std.StringHashMapUnmanaged(u64) = .empty;
-    owned_strs: std.ArrayListUnmanaged([]u8) = .empty;
-    owned_line_slices: std.ArrayListUnmanaged([]JournalLine) = .empty;
+    accounts: ManagedVec<Account> = ManagedVec<Account>.init(std.heap.page_allocator);
+    account_index: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator);
+    entries: ManagedVec<JournalEntry> = ManagedVec<JournalEntry>.init(std.heap.page_allocator);
+    tx_index: ManagedAutoMap<u64, usize> = ManagedAutoMap<u64, usize>.init(std.heap.page_allocator);
+    idempotency_index: ManagedStringMap<u64> = ManagedStringMap<u64>.init(std.heap.page_allocator);
+    owned_strs: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator);
+    owned_line_slices: ManagedVec<[]JournalLine> = ManagedVec<[]JournalLine>.init(std.heap.page_allocator);
     next_tx_id: u64 = 1;
 
     static fn init(alloc: std.mem.Allocator): Ledger {
         return Ledger{
             alloc: alloc,
-            accounts: .empty,
-            account_index: .empty,
-            entries: .empty,
-            tx_index: .empty,
-            idempotency_index: .empty,
-            owned_strs: .empty,
-            owned_line_slices: .empty,
+            accounts: ManagedVec<Account>.init(alloc),
+            account_index: ManagedStringMap<usize>.init(alloc),
+            entries: ManagedVec<JournalEntry>.init(alloc),
+            tx_index: ManagedAutoMap<u64, usize>.init(alloc),
+            idempotency_index: ManagedStringMap<u64>.init(alloc),
+            owned_strs: ManagedVec<[]u8>.init(alloc),
+            owned_line_slices: ManagedVec<[]JournalLine>.init(alloc),
             next_tx_id: 1,
         };
     }
 
     fn deinit(*_) {
         for (slice of _.owned_line_slices.items) {
-            _.alloc.free(slice);
+            unsafe {
+                _.alloc.free(slice);
+            }
         }
-        _.owned_line_slices.deinit(_.alloc);
+        _.owned_line_slices.deinit();
 
         for (s of _.owned_strs.items) {
-            _.alloc.free(s);
+            unsafe {
+                _.alloc.free(s);
+            }
         }
-        _.owned_strs.deinit(_.alloc);
+        _.owned_strs.deinit();
 
-        _.idempotency_index.deinit(_.alloc);
-        _.tx_index.deinit(_.alloc);
-        _.entries.deinit(_.alloc);
-        _.account_index.deinit(_.alloc);
-        _.accounts.deinit(_.alloc);
+        _.idempotency_index.deinit();
+        _.tx_index.deinit();
+        _.entries.deinit();
+        _.account_index.deinit();
+        _.accounts.deinit();
     }
 
     fn ownSlice(*_, s: string): string ! LedgerError {
-        const dup = _.alloc.dupe(u8, s) catch return LedgerError.OutOfMemory;
-        errdefer _.alloc.free(dup);
-        _.owned_strs.append(_.alloc, dup) catch return LedgerError.OutOfMemory;
+        const dup = unsafe { _.alloc.dupe(u8, s) } catch return LedgerError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(dup);
+            }
+        }
+        _.owned_strs.push(dup) catch return LedgerError.OutOfMemory;
         return dup;
     }
 
@@ -178,7 +187,7 @@ pub struct Ledger {
         const owned_name = _.ownSlice(name)?;
         const idx = _.accounts.items.len;
 
-        _.accounts.append(_.alloc, Account{
+        _.accounts.push(Account{
             id: owned_id,
             name: owned_name,
             account_type: account_type,
@@ -188,7 +197,7 @@ pub struct Ledger {
             credit_total: 0,
         }) catch return LedgerError.OutOfMemory;
 
-        _.account_index.put(_.alloc, owned_id, idx) catch {
+        _.account_index.put(owned_id, idx) catch {
             * = _.accounts.pop();
             return LedgerError.OutOfMemory;
         };
@@ -291,8 +300,12 @@ pub struct Ledger {
         const owned_key = _.ownSlice(idempotency_key)?;
         const owned_memo = _.ownSlice(memo)?;
 
-        let lines_copy = _.alloc.alloc(JournalLine, lines.len) catch return LedgerError.OutOfMemory;
-        errdefer _.alloc.free(lines_copy);
+        let lines_copy = unsafe { _.alloc.alloc(JournalLine, lines.len) } catch return LedgerError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(lines_copy);
+            }
+        }
 
         let k: usize = 0;
         while (k < lines.len) : (k += 1) {
@@ -304,10 +317,10 @@ pub struct Ledger {
             };
         }
 
-        _.owned_line_slices.append(_.alloc, lines_copy) catch return LedgerError.OutOfMemory;
+        _.owned_line_slices.push(lines_copy) catch return LedgerError.OutOfMemory;
 
         const entry_idx = _.entries.items.len;
-        _.entries.append(_.alloc, JournalEntry{
+        _.entries.push(JournalEntry{
             tx_id: tx_id,
             timestamp_ms: timestamp_ms,
             idempotency_key: owned_key,
@@ -316,13 +329,13 @@ pub struct Ledger {
             reversed_by_tx_id: null,
         }) catch return LedgerError.OutOfMemory;
 
-        _.tx_index.put(_.alloc, tx_id, entry_idx) catch {
+        _.tx_index.put(tx_id, entry_idx) catch {
             * = _.entries.pop();
             return LedgerError.OutOfMemory;
         };
 
         if (owned_key.len > 0) {
-            _.idempotency_index.put(_.alloc, owned_key, tx_id) catch {
+            _.idempotency_index.put(owned_key, tx_id) catch {
                 * = _.tx_index.remove(tx_id);
                 * = _.entries.pop();
                 return LedgerError.OutOfMemory;
@@ -348,8 +361,12 @@ pub struct Ledger {
             return LedgerError.AlreadyReversed;
         }
 
-        let rev_lines = _.alloc.alloc(JournalLine, orig.lines.len) catch return LedgerError.OutOfMemory;
-        defer _.alloc.free(rev_lines);
+        let rev_lines = unsafe { _.alloc.alloc(JournalLine, orig.lines.len) } catch return LedgerError.OutOfMemory;
+        defer {
+            unsafe {
+                _.alloc.free(rev_lines);
+            }
+        }
 
         let i: usize = 0;
         while (i < orig.lines.len) : (i += 1) {
@@ -385,8 +402,8 @@ pub struct Ledger {
         const acc = _.accounts.items[acc_idx];
         const is_debit_normal = acc.account_type.isDebitNormal();
 
-        let out: std.ArrayListUnmanaged(StatementLine) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<StatementLine>.init(alloc);
+        defer out.deinit();
 
         let running: i128 = 0;
         for (entry of _.entries.items) {
@@ -397,7 +414,7 @@ pub struct Ledger {
                         .Credit => if (is_debit_normal) -line.amount else line.amount,
                     };
                     running += delta;
-                    out.append(alloc, StatementLine{
+                    out.push(StatementLine{
                         tx_id: entry.tx_id,
                         timestamp_ms: entry.timestamp_ms,
                         memo: entry.memo,
@@ -410,7 +427,11 @@ pub struct Ledger {
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return LedgerError.OutOfMemory;
+        const res = unsafe { alloc.alloc(StatementLine, out.len) } catch return LedgerError.OutOfMemory;
+        if (out.len > 0) {
+            @memcpy(res, out.asSlice());
+        }
+        return res;
     }
 
     fn verifyTrialBalance(currency: [3]u8): TrialBalance {

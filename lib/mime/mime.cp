@@ -5,6 +5,7 @@
 
 const std = @import("std");
 import { Simd } from "cap:simd";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type MimeVec16 = @Vector(16, u8);
 
@@ -189,12 +190,14 @@ fn asciiEqlIgnoreCase(a: []const u8, b: []const u8): bool {
 }
 
 fn allocLowerCopy(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! MimeError {
-    let buf = alloc.alloc(u8, s.len) catch return MimeError.OutOfMemory;
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
+    buf.ensureUnusedCapacity(s.len) catch return MimeError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
-        buf[i] = toLowerChar(s[i]);
+        buf.appendByte(toLowerChar(s[i])) catch return MimeError.OutOfMemory;
     }
-    return buf;
+    return buf.toOwnedSlice() catch return MimeError.OutOfMemory;
 }
 
 struct EssenceSplit {
@@ -250,14 +253,17 @@ fn parseParamsList(
     alloc: std.mem.Allocator,
     raw_params: []const u8,
 ): ([]OwnedParam) ! MimeError {
-    let list: std.ArrayList(OwnedParam) = .empty;
+    let list = ManagedVec<OwnedParam>.init(alloc);
     errdefer {
         for (p of list.items) {
-            alloc.free(p.name);
-            alloc.free(p.value);
+            unsafe {
+                alloc.free(p.name);
+                alloc.free(p.value);
+            }
         }
-        list.deinit(alloc);
+        list.deinit();
     }
+    defer list.deinit();
 
     let pos: usize = 0;
     while (pos < raw_params.len) {
@@ -305,8 +311,8 @@ fn parseParamsList(
         if (raw_params[pos] == '"') {
             // Quoted-string parameter value (RFC 9110 §5.6.4)
             pos += 1;
-            let val_buf: std.ArrayList(u8) = .empty;
-            errdefer val_buf.deinit(alloc);
+            let val_buf = OwnedBytes.init(alloc);
+            defer val_buf.deinit();
             let closed = false;
             while (pos < raw_params.len) {
                 const ch = raw_params[pos];
@@ -315,7 +321,7 @@ fn parseParamsList(
                     if (pos >= raw_params.len || !isQuotedTextChar(raw_params[pos])) {
                         return MimeError.InvalidParameter;
                     }
-                    val_buf.append(alloc, raw_params[pos]) catch return MimeError.OutOfMemory;
+                    val_buf.appendByte(raw_params[pos]) catch return MimeError.OutOfMemory;
                     pos += 1;
                 } else if (ch == '"') {
                     pos += 1;
@@ -325,7 +331,7 @@ fn parseParamsList(
                     if (!isQuotedTextChar(ch)) {
                         return MimeError.InvalidParameter;
                     }
-                    val_buf.append(alloc, ch) catch return MimeError.OutOfMemory;
+                    val_buf.appendByte(ch) catch return MimeError.OutOfMemory;
                     pos += 1;
                 }
             }
@@ -339,7 +345,7 @@ fn parseParamsList(
             if (pos < raw_params.len && raw_params[pos] != ';') {
                 return MimeError.InvalidParameter;
             }
-            owned_val = val_buf.toOwnedSlice(alloc) catch return MimeError.OutOfMemory;
+            owned_val = val_buf.toOwnedSlice() catch return MimeError.OutOfMemory;
         } else {
             // Token parameter value
             const val_start = pos;
@@ -352,21 +358,26 @@ fn parseParamsList(
             if (!simdIsValidMimeToken(raw_val)) {
                 return MimeError.InvalidParameter;
             }
-            owned_val = alloc.alloc(u8, raw_val.len) catch return MimeError.OutOfMemory;
-            std.mem.copyForwards(u8, owned_val, raw_val);
+            let val_copy = OwnedBytes.fromSlice(alloc, raw_val) catch return MimeError.OutOfMemory;
+            defer val_copy.deinit();
+            owned_val = val_copy.toOwnedSlice() catch return MimeError.OutOfMemory;
         }
 
-        errdefer alloc.free(owned_val);
+        errdefer {
+            unsafe { alloc.free(owned_val); }
+        }
         const owned_name = allocLowerCopy(alloc, raw_name)?;
-        errdefer alloc.free(owned_name);
+        errdefer {
+            unsafe { alloc.free(owned_name); }
+        }
 
-        list.append(alloc, OwnedParam{
+        list.push(OwnedParam{
             name: owned_name,
             value: owned_val,
         }) catch return MimeError.OutOfMemory;
     }
 
-    return list.toOwnedSlice(alloc) catch return MimeError.OutOfMemory;
+    return unsafe { alloc.dupe(OwnedParam, list.asSlice()) } catch return MimeError.OutOfMemory;
 }
 
 /// Parsed RFC 6838 / RFC 9110 MediaType with normalized lowercase type/subtype,
@@ -392,7 +403,9 @@ pub struct MediaType {
         const meta = validateTypeSubtype(essence_slice)?;
 
         const raw_essence = allocLowerCopy(alloc, essence_slice)?;
-        errdefer alloc.free(raw_essence);
+        errdefer {
+            unsafe { alloc.free(raw_essence); }
+        }
 
         let param_slice: []const u8 = "";
         if (semi_idx < trimmed.len) {
@@ -401,13 +414,15 @@ pub struct MediaType {
         const owned_params = parseParamsList(alloc, param_slice)?;
         errdefer {
             for (p of owned_params) {
-                alloc.free(p.name);
-                alloc.free(p.value);
+                unsafe {
+                    alloc.free(p.name);
+                    alloc.free(p.value);
+                }
             }
-            alloc.free(owned_params);
+            unsafe { alloc.free(owned_params); }
         }
 
-        let params = alloc.alloc(MimeParam, owned_params.len) catch return MimeError.OutOfMemory;
+        let params = unsafe { alloc.alloc(MimeParam, owned_params.len) } catch return MimeError.OutOfMemory;
         let p_i: usize = 0;
         while (p_i < owned_params.len) : (p_i += 1) {
             params[p_i] = MimeParam{
@@ -436,18 +451,20 @@ pub struct MediaType {
 
     /// Releases all heap memory owned by this MediaType.
     pub fn deinit(*_) {
-        if (_.raw_essence.len > 0) {
-            _.alloc.free(_.raw_essence);
-        }
-        for (p of _.owned_params) {
-            _.alloc.free(p.name);
-            _.alloc.free(p.value);
-        }
-        if (_.owned_params.len > 0) {
-            _.alloc.free(_.owned_params);
-        }
-        if (_.params.len > 0) {
-            _.alloc.free(_.params);
+        unsafe {
+            if (_.raw_essence.len > 0) {
+                _.alloc.free(_.raw_essence);
+            }
+            for (p of _.owned_params) {
+                _.alloc.free(p.name);
+                _.alloc.free(p.value);
+            }
+            if (_.owned_params.len > 0) {
+                _.alloc.free(_.owned_params);
+            }
+            if (_.params.len > 0) {
+                _.alloc.free(_.params);
+            }
         }
         _.raw_essence = [];
         _.owned_params = [];
@@ -525,29 +542,29 @@ pub struct MediaType {
     /// Formats the MediaType back into a canonical RFC 6838 string.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn toString(alloc: std.mem.Allocator): ([]u8) ! MimeError {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
 
-        buf.appendSlice(alloc, _.raw_essence) catch return MimeError.OutOfMemory;
+        buf.appendSlice(_.raw_essence) catch return MimeError.OutOfMemory;
         for (p of _.params) {
-            buf.appendSlice(alloc, "; ") catch return MimeError.OutOfMemory;
-            buf.appendSlice(alloc, p.name) catch return MimeError.OutOfMemory;
-            buf.append(alloc, '=') catch return MimeError.OutOfMemory;
+            buf.appendSlice("; ") catch return MimeError.OutOfMemory;
+            buf.appendSlice(p.name) catch return MimeError.OutOfMemory;
+            buf.appendByte('=') catch return MimeError.OutOfMemory;
             if (isValidToken(p.value)) {
-                buf.appendSlice(alloc, p.value) catch return MimeError.OutOfMemory;
+                buf.appendSlice(p.value) catch return MimeError.OutOfMemory;
             } else {
-                buf.append(alloc, '"') catch return MimeError.OutOfMemory;
+                buf.appendByte('"') catch return MimeError.OutOfMemory;
                 for (ch of p.value) {
                     if (ch == '"' || ch == '\\') {
-                        buf.append(alloc, '\\') catch return MimeError.OutOfMemory;
+                        buf.appendByte('\\') catch return MimeError.OutOfMemory;
                     }
-                    buf.append(alloc, ch) catch return MimeError.OutOfMemory;
+                    buf.appendByte(ch) catch return MimeError.OutOfMemory;
                 }
-                buf.append(alloc, '"') catch return MimeError.OutOfMemory;
+                buf.appendByte('"') catch return MimeError.OutOfMemory;
             }
         }
 
-        return buf.toOwnedSlice(alloc) catch return MimeError.OutOfMemory;
+        return buf.toOwnedSlice() catch return MimeError.OutOfMemory;
     }
 }
 
@@ -571,9 +588,9 @@ struct PartSlice {
     s: []const u8;
 }
 
-fn splitAcceptRanges(alloc: std.mem.Allocator, header: []const u8): ([]PartSlice) ! MimeError {
-    let parts: std.ArrayList(PartSlice) = .empty;
-    errdefer parts.deinit(alloc);
+fn splitAcceptRanges(alloc: std.mem.Allocator, header: []const u8): ManagedVec<PartSlice> ! MimeError {
+    let parts = ManagedVec<PartSlice>.init(alloc);
+    errdefer parts.deinit();
 
     let in_quotes = false;
     let escaped = false;
@@ -596,12 +613,12 @@ fn splitAcceptRanges(alloc: std.mem.Allocator, header: []const u8): ([]PartSlice
         if (ch == '"') {
             in_quotes = true;
         } else if (ch == ',') {
-            parts.append(alloc, PartSlice{ s: trimOws(header[start..i]) }) catch return MimeError.OutOfMemory;
+            parts.push(PartSlice{ s: trimOws(header[start..i]) }) catch return MimeError.OutOfMemory;
             start = i + 1;
         }
     }
-    parts.append(alloc, PartSlice{ s: trimOws(header[start..]) }) catch return MimeError.OutOfMemory;
-    return parts.toOwnedSlice(alloc) catch return MimeError.OutOfMemory;
+    parts.push(PartSlice{ s: trimOws(header[start..]) }) catch return MimeError.OutOfMemory;
+    return parts;
 }
 
 fn rangeMatchesMediaType(range: AcceptRange, candidate: MediaType): bool {
@@ -638,15 +655,16 @@ pub static class ContentNegotiator {
             return available_types[0];
         }
 
-        const raw_parts = splitAcceptRanges(alloc, trimmed)?;
-        defer alloc.free(raw_parts);
+        let raw_parts_vec = splitAcceptRanges(alloc, trimmed)?;
+        defer raw_parts_vec.deinit();
+        const raw_parts = raw_parts_vec.asSlice();
 
-        let ranges: std.ArrayList(AcceptRange) = .empty;
+        let ranges = ManagedVec<AcceptRange>.init(alloc);
         defer {
             for (*r of ranges.items) {
                 r.mt.deinit();
             }
-            ranges.deinit(alloc);
+            ranges.deinit();
         }
 
         for (part of raw_parts) {
@@ -671,7 +689,7 @@ pub static class ContentNegotiator {
                 spec = 2;
             }
 
-            ranges.append(alloc, AcceptRange{
+            ranges.push(AcceptRange{
                 mt: mt,
                 q: q,
                 specificity: spec,

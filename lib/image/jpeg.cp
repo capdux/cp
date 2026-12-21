@@ -6,6 +6,7 @@
 // and Zero-Heap SIMD-Accelerated Baseline DCT JPEG (SOF0) Decoder
 // ============================================================================
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Codecs, ExifOrientation } from "./codecs";
 import { Exif } from "./exif";
 
@@ -232,17 +233,15 @@ fn scaleQuantTable(base: [64]u16, quality: u8): [64]u8 {
     return out;
 }
 
-/// 统一字节输出汇（支持动态 ArrayList 或固定缓冲区零堆写入）
+/// 统一字节输出汇（支持动态 OwnedBytes 或固定缓冲区零堆写入）
 struct JpegByteSink {
-    alloc: std.mem.Allocator?,
-    list: *std.ArrayList(u8)?,
+    list: *OwnedBytes?,
     fixed: []u8,
     pos: usize,
 
     fn writeByte(*_, b: u8): void ! JpegError {
         if (lst := _.list) {
-            const al = _.alloc.?;
-            lst.append(al, b) catch return JpegError.OutOfMemory;
+            lst.appendByte(b) catch return JpegError.OutOfMemory;
         } else {
             if (_.pos >= _.fixed.len) {
                 return JpegError.BufferTooSmall;
@@ -254,8 +253,7 @@ struct JpegByteSink {
 
     fn writeSlice(*_, data: []const u8): void ! JpegError {
         if (lst := _.list) {
-            const al = _.alloc.?;
-            lst.appendSlice(al, data) catch return JpegError.OutOfMemory;
+            lst.appendSlice(data) catch return JpegError.OutOfMemory;
         } else {
             if (_.pos + data.len > _.fixed.len) {
                 return JpegError.BufferTooSmall;
@@ -617,18 +615,17 @@ pub fn jpegEncode(
     height: u32,
     quality: u8,
 ): ([]u8) ! JpegError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let dummy: [1]u8 = [0];
     let sink = JpegByteSink{
-        alloc: allocator,
         list: &out,
         fixed: dummy[0..0],
         pos: 0,
     };
     encodeJpegCore(&sink, rgba, width, height, quality)?;
-    return out.toOwnedSlice(allocator) catch return JpegError.OutOfMemory;
+    return out.toOwnedSlice() catch return JpegError.OutOfMemory;
 }
 
 /// 零堆分配 Baseline DCT JPEG 编码器：直接编码至 `out` 缓冲区并返回实际写入切片。
@@ -641,7 +638,6 @@ pub fn jpegEncodeInto(
     out: []u8,
 ): ([]const u8) ! JpegError {
     let sink = JpegByteSink{
-        alloc: null,
         list: null,
         fixed: out,
         pos: 0,
@@ -704,7 +700,7 @@ pub struct JpegDecodedImage {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (rgba.len > 0) {
-            allocator.free(rgba);
+            unsafe { allocator.free(rgba); }
             rgba = [];
         }
     }
@@ -1526,9 +1522,9 @@ pub fn decodeJpegToRgba(
     const hdr = parseJpegHeader(bytes)?;
     if (hdr.is_progressive) return JpegError.UnsupportedFormat;
     const total: usize = @as(usize, hdr.width) * @as(usize, hdr.height) * 4;
-    const rgba = allocator.alloc(u8, total) catch return JpegError.OutOfMemory;
+    const rgba = unsafe { allocator.alloc(u8, total) catch return JpegError.OutOfMemory };
     const decoded_hdr = decodeJpegToRgbaInto(bytes, rgba) catch |e| {
-        allocator.free(rgba);
+        unsafe { allocator.free(rgba); }
         return e;
     };
     return JpegDecodedImage{

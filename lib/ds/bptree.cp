@@ -1,6 +1,7 @@
 // Reference-hardened against rust-lang/rust BTree & rust-bio IntervalTree (MIT OR Apache-2.0)
 // Source: native-cp-stdlib (Ordered B+ Tree Index with 4-Lane SIMD Node Search & Invariant Verification)
 import std from "std";
+import { ManagedVec } from "cap:col";
 
 const MAX_KEYS: usize = 16;
 const MIN_KEYS: usize = 8;
@@ -126,11 +127,11 @@ pub fn BPlusTree(comptime K: type, comptime V: type): type {
                     _.freeNode(node.children[i]);
                 }
             }
-            _.alloc.destroy(node);
+            unsafe { _.alloc.destroy(node); }
         }
 
         fn createNode(is_leaf: bool): !*Node {
-            let node = try _.alloc.create(Node);
+            let node = try unsafe { _.alloc.create(Node) };
             node.is_leaf = is_leaf;
             node.num_keys = 0;
             node.next = null;
@@ -329,13 +330,13 @@ pub fn BPlusTree(comptime K: type, comptime V: type): type {
 
             if (root_node.is_leaf) {
                 if (root_node.num_keys == 0) {
-                    _.alloc.destroy(root_node);
+                    unsafe { _.alloc.destroy(root_node); }
                     _.root = null;
                 }
             } else {
                 if (root_node.num_keys == 0) {
                     _.root = root_node.children[0];
-                    _.alloc.destroy(root_node);
+                    unsafe { _.alloc.destroy(root_node); }
                 }
             }
             return res.removed;
@@ -478,7 +479,7 @@ pub fn BPlusTree(comptime K: type, comptime V: type): type {
                 left.children[left.num_keys + right.num_keys] = right.children[right.num_keys];
                 left.num_keys += right.num_keys;
             }
-            _.alloc.destroy(right);
+            unsafe { _.alloc.destroy(right); }
 
             let j: usize = sep_idx;
             while (j + 1 < parent.num_keys) : (j += 1) {
@@ -498,11 +499,11 @@ pub fn BPlusTree(comptime K: type, comptime V: type): type {
         }
 
         pub fn rangeScan(alloc: std.mem.Allocator, min_key: K, max_key: K): ![]Entry {
-            let list = std.ArrayList(Entry).empty;
-            errdefer list.deinit(alloc);
+            let list = ManagedVec<Entry>.init(alloc);
+            defer list.deinit();
 
             if (min_key > max_key or _.root == null) {
-                return try list.toOwnedSlice(alloc);
+                return try unsafe { alloc.dupe(Entry, list.asSlice()) };
             }
 
             let leaf_opt: (*Node)? = _.findLeaf(min_key);
@@ -516,17 +517,17 @@ pub fn BPlusTree(comptime K: type, comptime V: type): type {
                 while (i < leaf.num_keys) : (i += 1) {
                     const k = leaf.keys[i];
                     if (k > max_key) {
-                        return try list.toOwnedSlice(alloc);
+                        return try unsafe { alloc.dupe(Entry, list.asSlice()) };
                     }
-                    try list.append(alloc, Entry{
+                    list.push(Entry{
                         .key = k,
                         .value = leaf.values[i],
-                    });
+                    }) catch return error.OutOfMemory;
                 }
                 leaf_opt = leaf.next;
             }
 
-            return try list.toOwnedSlice(alloc);
+            return try unsafe { alloc.dupe(Entry, list.asSlice()) };
         }
 
         static fn checkNodeInvariants(

@@ -1,8 +1,9 @@
 // Source: cp/lib/kmp_z_algo/kmp_z_algo.cp (Pure CP KMP, Z-Algorithm & Manacher Linear String Algorithms)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub fn computeLps(alloc: std.mem.Allocator, pattern: []const u8): ![]usize {
-    let lps = try alloc.alloc(usize, pattern.len);
+    let lps = unsafe { alloc.alloc(usize, pattern.len) } catch return error.OutOfMemory;
     if (pattern.len == 0) { return lps; }
     lps[0] = 0;
     let len: usize = 0;
@@ -27,7 +28,7 @@ pub fn kmpFindFirst(alloc: std.mem.Allocator, text: []const u8, pattern: []const
     if (pattern.len > text.len) { return null; }
 
     const lps = try computeLps(alloc, pattern);
-    defer alloc.free(lps);
+    defer { unsafe { alloc.free(lps); } }
 
     let i: usize = 0;
     let j: usize = 0;
@@ -48,14 +49,14 @@ pub fn kmpFindFirst(alloc: std.mem.Allocator, text: []const u8, pattern: []const
 }
 
 pub fn kmpFindAll(alloc: std.mem.Allocator, text: []const u8, pattern: []const u8): ![]usize {
-    let out = std.ArrayList(usize).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<usize>.init(alloc);
+    defer out.deinit();
     if (pattern.len == 0 or pattern.len > text.len) {
-        return out.toOwnedSlice(alloc);
+        return unsafe { alloc.alloc(usize, 0) } catch return error.OutOfMemory;
     }
 
     const lps = try computeLps(alloc, pattern);
-    defer alloc.free(lps);
+    defer { unsafe { alloc.free(lps); } }
 
     let i: usize = 0;
     let j: usize = 0;
@@ -64,7 +65,7 @@ pub fn kmpFindAll(alloc: std.mem.Allocator, text: []const u8, pattern: []const u
             i += 1;
             j += 1;
             if (j == pattern.len) {
-                try out.append(alloc, i - j);
+                out.push(i - j) catch return error.OutOfMemory;
                 j = lps[j - 1];
             }
         } else if (j != 0) {
@@ -73,11 +74,15 @@ pub fn kmpFindAll(alloc: std.mem.Allocator, text: []const u8, pattern: []const u
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    const res = unsafe { alloc.alloc(usize, out.len) } catch return error.OutOfMemory;
+    if (out.len > 0) {
+        @memcpy(res, out.items);
+    }
+    return res;
 }
 
 pub fn zArray(alloc: std.mem.Allocator, s: []const u8): ![]usize {
-    let z = try alloc.alloc(usize, s.len);
+    let z = unsafe { alloc.alloc(usize, s.len) } catch return error.OutOfMemory;
     if (s.len == 0) { return z; }
     @memset(z, 0);
     z[0] = s.len;
@@ -111,10 +116,10 @@ pub fn longestPalindrome(alloc: std.mem.Allocator, s: []const u8): !PalindromeSp
         return PalindromeSpan{ .start = 0, .end = s.len };
     }
     const t_len = s.len * 2 + 1;
-    let t = try alloc.alloc(u8, t_len);
-    defer alloc.free(t);
-    let p = try alloc.alloc(usize, t_len);
-    defer alloc.free(p);
+    let t = unsafe { alloc.alloc(u8, t_len) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(t); } }
+    let p = unsafe { alloc.alloc(usize, t_len) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(p); } }
     @memset(p, 0);
 
     let k: usize = 0;

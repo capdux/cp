@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct SourceLocation {
     line: u32 = 0,      // 0-based line index
@@ -203,22 +204,25 @@ pub struct DynamicLineOffsetTable {
     total_bytes: u32 = 0,
 
     pub static fn build(allocator: std.mem.Allocator, contents: []const u8): DynamicLineOffsetTable! {
-        let list: std.ArrayListUnmanaged(u32) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<u32>.init(allocator);
+        defer list.deinit();
 
-        try list.append(allocator, 0);
+        list.push(0) catch return error.OutOfMemory;
 
         let i: usize = 0;
         while (i < contents.len) {
             if (contents[i] == 10) { // '\n'
                 if (i + 1 <= contents.len) {
-                    try list.append(allocator, (i + 1) as u32);
+                    list.push((i + 1) as u32) catch return error.OutOfMemory;
                 }
             }
             i += 1;
         }
 
-        const slice = try list.toOwnedSlice(allocator);
+        const slice = unsafe { allocator.alloc(u32, list.length()) } catch return error.OutOfMemory;
+        if (list.length() > 0) {
+            @memcpy(slice, list.asSlice());
+        }
         return DynamicLineOffsetTable{
             offsets: slice,
             line_count: slice.len,
@@ -298,7 +302,9 @@ pub struct DynamicLineOffsetTable {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.offsets.len > 0) {
-            allocator.free(_.offsets);
+            unsafe {
+                allocator.free(_.offsets);
+            }
             _.offsets = [];
             _.line_count = 0;
             _.total_bytes = 0;

@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_edit::item`, `toml_edit::table`, `toml_edit::array_of_tables`, & `toml_edit::index` (`EditItem`, `EditTable`, `EditArrayOfTables`, `TableLike`, `EditIndex`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Datetime } from "./datetime.cp";
 import { BufferTomlWriter } from "./writer.cp";
@@ -122,7 +123,7 @@ pub struct EditTable {
     /// Optional byte span covering the table header or body.
     pub span: TomlSpan? = null,
     /// Ordered key-item entries.
-    pub entries: std.ArrayListUnmanaged(EditTableEntry) = .{},
+    pub entries: ManagedVec<EditTableEntry> = ManagedVec<EditTableEntry>.init(std.heap.page_allocator),
 
     /// Creates a new empty `EditTable`.
     pub static fn new(): EditTable {
@@ -132,7 +133,7 @@ pub struct EditTable {
             dotted: false,
             doc_position: null,
             span: null,
-            entries: .{},
+            entries: ManagedVec<EditTableEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -144,7 +145,7 @@ pub struct EditTable {
             dotted: false,
             doc_position: null,
             span: null,
-            entries: .{},
+            entries: ManagedVec<EditTableEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -156,7 +157,7 @@ pub struct EditTable {
             dotted: true,
             doc_position: null,
             span: null,
-            entries: .{},
+            entries: ManagedVec<EditTableEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -167,7 +168,7 @@ pub struct EditTable {
             _.entries.items[i].item.deinit(allocator);
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     /// Returns the number of direct entries.
@@ -259,7 +260,10 @@ pub struct EditTable {
             _.entries.items[idx].item = item;
             return old;
         }
-        try _.entries.append(allocator, EditTableEntry{
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = allocator;
+        }
+        try _.entries.push(EditTableEntry{
             key: key,
             item: item,
         });
@@ -269,8 +273,9 @@ pub struct EditTable {
     /// Removes and returns the `EditItem` associated with `key`, preserving order.
     pub fn remove(*_, key: []const u8): EditItem? {
         if (idx := _.indexOf(key)) {
-            let removed = _.entries.orderedRemove(idx);
-            return removed.item;
+            if (removed := _.entries.orderedRemove(idx)) {
+                return removed.item;
+            }
         }
         return null;
     }
@@ -417,13 +422,13 @@ pub struct EditArrayOfTables {
     /// Optional byte span covering the array of tables.
     pub span: TomlSpan? = null,
     /// Ordered list of `EditTable` elements.
-    pub values: std.ArrayListUnmanaged(EditTable) = .{},
+    pub values: ManagedVec<EditTable> = ManagedVec<EditTable>.init(std.heap.page_allocator),
 
     /// Creates a new empty `EditArrayOfTables`.
     pub static fn new(): EditArrayOfTables {
         return EditArrayOfTables{
             span: null,
-            values: .{},
+            values: ManagedVec<EditTable>.init(std.heap.page_allocator),
         };
     }
 
@@ -434,7 +439,7 @@ pub struct EditArrayOfTables {
             _.values.items[i].deinit(allocator);
             i += 1;
         }
-        _.values.deinit(allocator);
+        _.values.deinit();
     }
 
     /// Returns the number of tables.
@@ -459,7 +464,10 @@ pub struct EditArrayOfTables {
 
     /// Appends `table` to the array of tables.
     pub fn push(*_, allocator: std.mem.Allocator, table: EditTable): !void {
-        try _.values.append(allocator, table);
+        if (_.values.buf.len == 0) {
+            _.values.alloc = allocator;
+        }
+        try _.values.push(table);
     }
 
     /// Returns a const pointer to the table at `index`, or `null`.

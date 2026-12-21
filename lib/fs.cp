@@ -5,6 +5,7 @@
  */
 
 const builtin = @import("builtin");
+import { OwnedBytes } from "cap:col";
 import { SystemAction } from "cap:beam";
 
 // ============================================================================
@@ -263,7 +264,7 @@ pub struct PathError {
 
     /// Formats `"{err} at path \"{path}\""` into a newly allocated string.
     pub fn format(alloc: std.mem.Allocator): ([]u8) ! TempFileError {
-        return std.fmt.allocPrint(alloc, "{s} at path \"{s}\"", .{ @errorName(_.err), _.path }) catch return TempFileError.OutOfMemory;
+        return unsafe { std.fmt.allocPrint(alloc, "{s} at path \"{s}\"", .{ @errorName(_.err), _.path }) } catch return TempFileError.OutOfMemory;
     }
 
     /// Returns the underlying `TempFileError` (`Error::source` parity).
@@ -473,7 +474,7 @@ pub struct FastRng {
 /// Generates a randomized filename `<prefix><rand_len alphanumeric chars><suffix>` (`tempfile::util::tmpname`).
 pub fn tmpname(alloc: std.mem.Allocator, rng: *FastRng, prefix: string, suffix: string, rand_len: usize): ([]u8) ! TempFileError {
     const cap = prefix.len + rand_len + suffix.len;
-    let buf = alloc.alloc(u8, cap) catch return TempFileError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, cap) } catch return TempFileError.OutOfMemory;
     let pos: usize = 0;
     if (prefix.len > 0) {
         @memcpy(buf[pos .. pos + prefix.len], prefix);
@@ -494,11 +495,11 @@ pub fn tmpname(alloc: std.mem.Allocator, rng: *FastRng, prefix: string, suffix: 
 /// Joins a base directory and a child filename into a newly allocated path string.
 pub fn joinPath(alloc: std.mem.Allocator, base: string, name: string): ([]u8) ! TempFileError {
     if (base.len == 0) {
-        return alloc.dupe(u8, name) catch return TempFileError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, name) } catch return TempFileError.OutOfMemory;
     }
     const needs_sep = base[base.len - 1] != '/' && base[base.len - 1] != '\\';
     const total = base.len + (if (needs_sep) @as(usize, 1) else @as(usize, 0)) + name.len;
-    let out = alloc.alloc(u8, total) catch return TempFileError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return TempFileError.OutOfMemory;
     @memcpy(out[0..base.len], base);
     let pos = base.len;
     if (needs_sep) {
@@ -512,7 +513,7 @@ pub fn joinPath(alloc: std.mem.Allocator, base: string, name: string): ([]u8) ! 
 /// Resolves `base` to an absolute directory path so later `chdir()` calls cannot break cleanup.
 pub fn absolutizeDir(alloc: std.mem.Allocator, base: string): ([]u8) ! TempFileError {
     if (std.fs.path.isAbsolute(base)) {
-        return alloc.dupe(u8, base) catch return TempFileError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, base) } catch return TempFileError.OutOfMemory;
     }
     let cwd_buf: [std.fs.max_path_bytes]u8 = undefined;
     const cwd = std.posix.getcwd(&cwd_buf) catch return TempFileError.IoFailure;
@@ -629,7 +630,7 @@ fn impCreateNamed(path: string, opts: OpenOptions, perms: Permissions?): std.fs.
 fn impCreateUnlinked(alloc: std.mem.Allocator, path: string): std.fs.File ! TempFileError {
     let owned_abs: ([]u8)? = null;
     defer {
-        if (a := owned_abs) alloc.free(a);
+        if (a := owned_abs) unsafe { alloc.free(a); }
     }
     let target_path = path;
     if (!std.fs.path.isAbsolute(path)) {
@@ -657,7 +658,7 @@ fn impCreateAnon(alloc: std.mem.Allocator, dir: string): std.fs.File ! TempFileE
     }
 
     const abs_dir = try absolutizeDir(alloc, dir);
-    defer alloc.free(abs_dir);
+    defer unsafe { alloc.free(abs_dir); }
 
     let rng = FastRng.new();
     let i: u32 = 0;
@@ -668,9 +669,9 @@ fn impCreateAnon(alloc: std.mem.Allocator, dir: string): std.fs.File ! TempFileE
             }
         }
         const name = try tmpname(alloc, &rng, DEFAULT_TEMP_PREFIX, "", NUM_RAND_CHARS);
-        defer alloc.free(name);
+        defer unsafe { alloc.free(name); }
         const full_path = try joinPath(alloc, abs_dir, name);
-        defer alloc.free(full_path);
+        defer unsafe { alloc.free(full_path); }
 
         const f = impCreateUnlinked(alloc, full_path) catch |e| {
             if (e == TempFileError.AlreadyExists || e == TempFileError.AddrInUse) {
@@ -796,7 +797,7 @@ pub struct TempPath {
 
     /// Wraps an existing path into a `TempPath` that will be deleted on `deinit()`.
     pub static fn fromPath(alloc: std.mem.Allocator, raw_path: string): TempPath ! TempFileError {
-        const dup = alloc.dupe(u8, raw_path) catch return TempFileError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, raw_path) } catch return TempFileError.OutOfMemory;
         return TempPath{
             .alloc = alloc,
             .path_buf = dup,
@@ -845,7 +846,7 @@ pub struct TempPath {
         std.posix.unlink(_.path_buf) catch |e| {
             err_opt = mapPosixError(e);
         };
-        _.alloc.free(_.path_buf);
+        unsafe { _.alloc.free(_.path_buf); }
         _.path_buf = "";
         _.disable_cleanup = true;
         if (err := err_opt) return err;
@@ -855,7 +856,7 @@ pub struct TempPath {
     pub fn persist(*_, new_path: string): void ! TempFileError {
         if (_.path_buf.len == 0) return TempFileError.InvalidPath;
         try impPersist(_.path_buf, new_path, true);
-        _.alloc.free(_.path_buf);
+        unsafe { _.alloc.free(_.path_buf); }
         _.path_buf = "";
         _.disable_cleanup = true;
     }
@@ -864,7 +865,7 @@ pub struct TempPath {
     pub fn persistNoclobber(*_, new_path: string): void ! TempFileError {
         if (_.path_buf.len == 0) return TempFileError.InvalidPath;
         try impPersist(_.path_buf, new_path, false);
-        _.alloc.free(_.path_buf);
+        unsafe { _.alloc.free(_.path_buf); }
         _.path_buf = "";
         _.disable_cleanup = true;
     }
@@ -885,7 +886,7 @@ pub struct TempPath {
             if (!_.disable_cleanup) {
                 std.posix.unlink(_.path_buf) catch {};
             }
-            _.alloc.free(_.path_buf);
+            unsafe { _.alloc.free(_.path_buf); }
             _.path_buf = "";
         }
     }
@@ -1225,7 +1226,7 @@ pub struct TempDir {
     pub fn close(*_): void ! TempFileError {
         if (_.path_buf.len == 0) return;
         const res = removeDirAll(_.path_buf);
-        _.alloc.free(_.path_buf);
+        unsafe { _.alloc.free(_.path_buf); }
         _.path_buf = "";
         _.disable_cleanup = true;
         return res;
@@ -1237,7 +1238,7 @@ pub struct TempDir {
             if (!_.disable_cleanup) {
                 removeDirAll(_.path_buf) catch {};
             }
-            _.alloc.free(_.path_buf);
+            unsafe { _.alloc.free(_.path_buf); }
             _.path_buf = "";
         }
     }
@@ -1374,7 +1375,7 @@ pub struct Builder {
     /// Creates a `NamedTempFile` inside `dir` with collision retry and OS-entropy reseeding.
     pub fn tempfileIn(alloc: std.mem.Allocator, dir: string): NamedTempFile ! TempFileError {
         const abs_dir = try absolutizeDir(alloc, dir);
-        defer alloc.free(abs_dir);
+        defer unsafe { alloc.free(abs_dir); }
 
         const num_retries: u32 = if (_.random_len != 0) NUM_RETRIES else 1;
         const opts = OpenOptions.new().withAppend(_.append_mode);
@@ -1388,11 +1389,11 @@ pub struct Builder {
                 }
             }
             const name = try tmpname(alloc, &rng, _.prefix_str, _.suffix_str, _.random_len);
-            defer alloc.free(name);
+            defer unsafe { alloc.free(name); }
             const full_path = try joinPath(alloc, abs_dir, name);
 
             const file = impCreateNamed(full_path, opts, _.perms) catch |e| {
-                alloc.free(full_path);
+                unsafe { alloc.free(full_path); }
                 if ((e == TempFileError.AlreadyExists || e == TempFileError.AddrInUse) && num_retries > 1) {
                     continue;
                 }
@@ -1412,7 +1413,7 @@ pub struct Builder {
     /// Creates a `TempDir` inside `dir` with collision retry and OS-entropy reseeding.
     pub fn tempdirIn(alloc: std.mem.Allocator, dir: string): TempDir ! TempFileError {
         const abs_dir = try absolutizeDir(alloc, dir);
-        defer alloc.free(abs_dir);
+        defer unsafe { alloc.free(abs_dir); }
 
         const num_retries: u32 = if (_.random_len != 0) NUM_RETRIES else 1;
         let rng = FastRng.new();
@@ -1425,11 +1426,11 @@ pub struct Builder {
                 }
             }
             const name = try tmpname(alloc, &rng, _.prefix_str, _.suffix_str, _.random_len);
-            defer alloc.free(name);
+            defer unsafe { alloc.free(name); }
             const full_path = try joinPath(alloc, abs_dir, name);
 
             impCreateDir(full_path, _.perms) catch |e| {
-                alloc.free(full_path);
+                unsafe { alloc.free(full_path); }
                 if ((e == TempFileError.AlreadyExists || e == TempFileError.AddrInUse) && num_retries > 1) {
                     continue;
                 }
@@ -1452,7 +1453,7 @@ pub struct Builder {
     /// Creates a custom temporary resource inside `dir` using callback `factory` (`Builder::make_in`).
     pub fn makeIn(alloc: std.mem.Allocator, dir: string, factory: *const fn(path: string): std.fs.File ! TempFileError): NamedTempFile ! TempFileError {
         const abs_dir = try absolutizeDir(alloc, dir);
-        defer alloc.free(abs_dir);
+        defer unsafe { alloc.free(abs_dir); }
 
         const num_retries: u32 = if (_.random_len != 0) NUM_RETRIES else 1;
         let rng = FastRng.new();
@@ -1465,11 +1466,11 @@ pub struct Builder {
                 }
             }
             const name = try tmpname(alloc, &rng, _.prefix_str, _.suffix_str, _.random_len);
-            defer alloc.free(name);
+            defer unsafe { alloc.free(name); }
             const full_path = try joinPath(alloc, abs_dir, name);
 
             const file = factory(full_path) catch |e| {
-                alloc.free(full_path);
+                unsafe { alloc.free(full_path); }
                 if ((e == TempFileError.AlreadyExists || e == TempFileError.AddrInUse) && num_retries > 1) {
                     continue;
                 }
@@ -1504,7 +1505,7 @@ pub struct SpooledTempFile {
     max_size: usize,
     dir: ([]u8)?,
     state: SpooledState,
-    mem_buf: std.ArrayListUnmanaged(u8),
+    mem_buf: OwnedBytes,
     cursor: usize,
     disk_file: std.fs.File?,
 
@@ -1515,7 +1516,7 @@ pub struct SpooledTempFile {
             .max_size = max_size,
             .dir = null,
             .state = SpooledState.InMemory,
-            .mem_buf = .{},
+            .mem_buf = OwnedBytes.init(alloc),
             .cursor = 0,
             .disk_file = null,
         };
@@ -1523,13 +1524,13 @@ pub struct SpooledTempFile {
 
     /// Constructs a new `SpooledTempFile` backed by a specific `dir` upon rollover.
     pub static fn newIn(alloc: std.mem.Allocator, max_size: usize, dir_path: string): SpooledTempFile ! TempFileError {
-        const dup = alloc.dupe(u8, dir_path) catch return TempFileError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, dir_path) } catch return TempFileError.OutOfMemory;
         return SpooledTempFile{
             .alloc = alloc,
             .max_size = max_size,
             .dir = dup,
             .state = SpooledState.InMemory,
-            .mem_buf = .{},
+            .mem_buf = OwnedBytes.init(alloc),
             .cursor = 0,
             .disk_file = null,
         };
@@ -1561,13 +1562,13 @@ pub struct SpooledTempFile {
         let f = if (d := _.dir) (try tempfileIn(_.alloc, d)) else (try tempfile(_.alloc));
         errdefer f.close();
 
-        if (_.mem_buf.items.len > 0) {
-            f.writeAll(_.mem_buf.items) catch |e| return mapPosixError(e);
+        if (_.mem_buf.length() > 0) {
+            f.writeAll(_.mem_buf.asSlice()) catch |e| return mapPosixError(e);
         }
         f.seekTo(@intCast(_.cursor)) catch |e| return mapPosixError(e);
 
-        _.mem_buf.deinit(_.alloc);
-        _.mem_buf = .{};
+        _.mem_buf.deinit();
+        _.mem_buf = OwnedBytes.init(_.alloc);
         _.disk_file = f;
         _.state = SpooledState.OnDisk;
     }
@@ -1582,12 +1583,16 @@ pub struct SpooledTempFile {
             return;
         }
         const target_len: usize = @intCast(size);
-        const cur_len = _.mem_buf.items.len;
+        const cur_len = _.mem_buf.length();
         if (target_len > cur_len) {
-            _.mem_buf.resize(_.alloc, target_len) catch return TempFileError.OutOfMemory;
-            @memset(_.mem_buf.items[cur_len..target_len], 0);
+            _.mem_buf.reserve(target_len - cur_len) catch return TempFileError.OutOfMemory;
+            let k = cur_len;
+            while (k < target_len) : (k += 1) {
+                _.mem_buf.appendByte(0) catch return TempFileError.OutOfMemory;
+            }
         } else {
-            _.mem_buf.shrinkRetainingCapacity(target_len);
+            _.mem_buf.len = target_len;
+            _.mem_buf.items = _.mem_buf.buf[0..target_len];
         }
     }
 
@@ -1597,7 +1602,7 @@ pub struct SpooledTempFile {
         if (f := _.disk_file) {
             _.disk_file = null;
             if (d := _.dir) {
-                _.alloc.free(d);
+                unsafe { _.alloc.free(d); }
                 _.dir = null;
             }
             return f;
@@ -1610,10 +1615,11 @@ pub struct SpooledTempFile {
         if (f := _.disk_file) {
             return f.read(buf) catch |e| return mapPosixError(e);
         }
-        if (_.cursor >= _.mem_buf.items.len) return 0;
-        const avail = _.mem_buf.items.len - _.cursor;
+        const slice = _.mem_buf.asSlice();
+        if (_.cursor >= slice.len) return 0;
+        const avail = slice.len - _.cursor;
         const n = if (buf.len < avail) buf.len else avail;
-        @memcpy(buf[0..n], _.mem_buf.items[_.cursor .. _.cursor + n]);
+        @memcpy(buf[0..n], slice[_.cursor .. _.cursor + n]);
         _.cursor += n;
         return n;
     }
@@ -1633,12 +1639,13 @@ pub struct SpooledTempFile {
         if (f := _.disk_file) {
             return f.readToEndAlloc(alloc, 64 * 1024 * 1024) catch |e| return mapPosixError(e);
         }
-        if (_.cursor >= _.mem_buf.items.len) {
-            return alloc.alloc(u8, 0) catch return TempFileError.OutOfMemory;
+        const cur_slice = _.mem_buf.asSlice();
+        if (_.cursor >= cur_slice.len) {
+            return unsafe { alloc.alloc(u8, 0) } catch return TempFileError.OutOfMemory;
         }
-        const slice = _.mem_buf.items[_.cursor..];
-        const out = alloc.dupe(u8, slice) catch return TempFileError.OutOfMemory;
-        _.cursor = _.mem_buf.items.len;
+        const slice = cur_slice[_.cursor..];
+        const out = unsafe { alloc.dupe(u8, slice) } catch return TempFileError.OutOfMemory;
+        _.cursor = cur_slice.len;
         return out;
     }
 
@@ -1654,14 +1661,15 @@ pub struct SpooledTempFile {
             return f.write(buf) catch |e| return mapPosixError(e);
         }
         const end_pos = _.cursor + buf.len;
-        if (end_pos > _.mem_buf.items.len) {
-            const old_len = _.mem_buf.items.len;
-            _.mem_buf.resize(_.alloc, end_pos) catch return TempFileError.OutOfMemory;
-            if (_.cursor > old_len) {
-                @memset(_.mem_buf.items[old_len.._.cursor], 0);
+        if (end_pos > _.mem_buf.length()) {
+            const old_len = _.mem_buf.length();
+            _.mem_buf.reserve(end_pos - old_len) catch return TempFileError.OutOfMemory;
+            let k = old_len;
+            while (k < end_pos) : (k += 1) {
+                _.mem_buf.appendByte(0) catch return TempFileError.OutOfMemory;
             }
         }
-        @memcpy(_.mem_buf.items[_.cursor..end_pos], buf);
+        @memcpy(_.mem_buf.asMutSlice()[_.cursor..end_pos], buf);
         _.cursor = end_pos;
         return buf.len;
     }
@@ -1702,7 +1710,7 @@ pub struct SpooledTempFile {
 
         const base_signed: i64 = match (pos) {
             .Start => |off| @intCast(off),
-            .End => |off| @as(i64, @intCast(_.mem_buf.items.len)) + off,
+            .End => |off| @as(i64, @intCast(_.mem_buf.length())) + off,
             .Current => |off| @as(i64, @intCast(_.cursor)) + off,
         };
         if (base_signed < 0) return TempFileError.InvalidSeek;
@@ -1712,14 +1720,14 @@ pub struct SpooledTempFile {
 
     /// Releases in-memory buffers, directory path copy, and closes any on-disk temporary file.
     pub fn deinit(*_) {
-        _.mem_buf.deinit(_.alloc);
-        _.mem_buf = .{};
+        _.mem_buf.deinit();
+        _.mem_buf = OwnedBytes.init(_.alloc);
         if (f := _.disk_file) {
             f.close();
             _.disk_file = null;
         }
         if (d := _.dir) {
-            _.alloc.free(d);
+            unsafe { _.alloc.free(d); }
             _.dir = null;
         }
     }

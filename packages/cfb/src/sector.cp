@@ -1,7 +1,7 @@
 // CFB Sector I/O backing buffer, FAT/DIFAT Allocator, and regular Sector Chain.
 
 const std = @import("std");
-import { OwnedBytes, ManagedVec } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { writeU32LE } from "cap:bin";
 import {
@@ -507,8 +507,7 @@ pub struct Allocator {
         }
 
         // Check all FAT entries for out-of-range links, double pointees, and INVALID_SECTOR.
-        let pointees: std.AutoHashMapUnmanaged(u32, u8) = .empty;
-        defer pointees.deinit(alloc);
+        let pointees = ManagedAutoMap<u32, u8>.init(alloc);
 
         let from_sec: usize = 0;
         while (from_sec < _.fat.items.len) : (from_sec += 1) {
@@ -528,7 +527,7 @@ pub struct Allocator {
                     _.fat.items[from_sec] = END_OF_CHAIN;
                     continue;
                 }
-                try pointees.put(alloc, to_sec, 1);
+                try pointees.put(to_sec, 1);
             } else if (to_sec == INVALID_SECTOR) {
                 return CfbError.MalformedFat;
             }
@@ -899,13 +898,12 @@ pub struct Chain {
     ): !Chain {
         let ids = ManagedVec<u32>.init(alloc);
         let current = start_sector_id;
-        let seen: std.AutoHashMapUnmanaged(u32, u8) = .empty;
-        defer seen.deinit(alloc);
+        let seen = ManagedAutoMap<u32, u8>.init(alloc);
         while (current != END_OF_CHAIN) {
             if (seen.contains(current)) {
                 return CfbError.LoopInChain;
             }
-            try seen.put(alloc, current, 1);
+            try seen.put(current, 1);
             try ids.push(current);
             current = try allocator.next(current);
         }

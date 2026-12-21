@@ -2,6 +2,7 @@
 // Zero external dependency JSON, JSONC, and JSON5 parser/serializer with depth guard and zero-leak cleanup.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     INTERCHANGE_MAX_DEPTH,
     InterchangeFormat,
@@ -177,18 +178,16 @@ pub class Json5Codec {
 
     fn parseQuotedString(*_, quote: u8): ([]const u8)! {
         _.pos += 1; // skip opening quote
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             if (c == quote) {
                 _.pos += 1;
                 if (buf.items.len == 0) {
-                    buf.deinit(_.alloc);
                     return "";
                 }
-                return buf.toOwnedSlice(_.alloc) catch return InterchangeError.OutOfMemory;
+                return buf.toOwnedSlice() catch return InterchangeError.OutOfMemory;
             }
             if (c == '\n' || c == '\r') {
                 return InterchangeError.UnterminatedString;
@@ -202,28 +201,28 @@ pub class Json5Codec {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => buf.append(_.alloc, '"') catch return InterchangeError.OutOfMemory,
-                    '\\' => buf.append(_.alloc, '\\') catch return InterchangeError.OutOfMemory,
-                    '/' => buf.append(_.alloc, '/') catch return InterchangeError.OutOfMemory,
-                    'b' => buf.append(_.alloc, 0x08) catch return InterchangeError.OutOfMemory,
-                    'f' => buf.append(_.alloc, 0x0C) catch return InterchangeError.OutOfMemory,
-                    'n' => buf.append(_.alloc, '\n') catch return InterchangeError.OutOfMemory,
-                    'r' => buf.append(_.alloc, '\r') catch return InterchangeError.OutOfMemory,
-                    't' => buf.append(_.alloc, '\t') catch return InterchangeError.OutOfMemory,
+                    '"' => buf.appendByte('"') catch return InterchangeError.OutOfMemory,
+                    '\\' => buf.appendByte('\\') catch return InterchangeError.OutOfMemory,
+                    '/' => buf.appendByte('/') catch return InterchangeError.OutOfMemory,
+                    'b' => buf.appendByte(0x08) catch return InterchangeError.OutOfMemory,
+                    'f' => buf.appendByte(0x0C) catch return InterchangeError.OutOfMemory,
+                    'n' => buf.appendByte('\n') catch return InterchangeError.OutOfMemory,
+                    'r' => buf.appendByte('\r') catch return InterchangeError.OutOfMemory,
+                    't' => buf.appendByte('\t') catch return InterchangeError.OutOfMemory,
                     '\'' => {
                         if (!_.allow_json5) return InterchangeError.InvalidEscape;
-                        buf.append(_.alloc, '\'') catch return InterchangeError.OutOfMemory;
+                        buf.appendByte('\'') catch return InterchangeError.OutOfMemory;
                     },
                     'v' => {
                         if (!_.allow_json5) return InterchangeError.InvalidEscape;
-                        buf.append(_.alloc, 0x0B) catch return InterchangeError.OutOfMemory;
+                        buf.appendByte(0x0B) catch return InterchangeError.OutOfMemory;
                     },
                     '0' => {
                         if (!_.allow_json5) return InterchangeError.InvalidEscape;
                         if (_.pos < _.src.len && _.src[_.pos] >= '0' && _.src[_.pos] <= '9') {
                             return InterchangeError.InvalidEscape;
                         }
-                        buf.append(_.alloc, 0) catch return InterchangeError.OutOfMemory;
+                        buf.appendByte(0) catch return InterchangeError.OutOfMemory;
                     },
                     '\n' => {
                         if (!_.allow_json5) return InterchangeError.InvalidEscape;
@@ -246,7 +245,7 @@ pub class Json5Codec {
                         const byte: u8 = (Json5Codec.hexVal(h1) << 4) | Json5Codec.hexVal(h2);
                         let utf8_buf: [4]u8 = undefined;
                         const n = std.unicode.utf8Encode(@as(u21, byte), &utf8_buf) catch return InterchangeError.InvalidEscape;
-                        buf.appendSlice(_.alloc, utf8_buf[0..n]) catch return InterchangeError.OutOfMemory;
+                        buf.appendSlice(utf8_buf[0..n]) catch return InterchangeError.OutOfMemory;
                     },
                     'u' => {
                         const code1 = _.parseHex4()?;
@@ -266,18 +265,18 @@ pub class Json5Codec {
                         }
                         let utf8_buf: [4]u8 = undefined;
                         const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return InterchangeError.InvalidEscape;
-                        buf.appendSlice(_.alloc, utf8_buf[0..n]) catch return InterchangeError.OutOfMemory;
+                        buf.appendSlice(utf8_buf[0..n]) catch return InterchangeError.OutOfMemory;
                     },
                     else => {
                         if (_.allow_json5 && !(esc >= '1' && esc <= '9')) {
-                            buf.append(_.alloc, esc) catch return InterchangeError.OutOfMemory;
+                            buf.appendByte(esc) catch return InterchangeError.OutOfMemory;
                         } else {
                             return InterchangeError.InvalidEscape;
                         }
                     },
                 }
             } else {
-                buf.append(_.alloc, c) catch return InterchangeError.OutOfMemory;
+                buf.appendByte(c) catch return InterchangeError.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -399,25 +398,25 @@ pub class Json5Codec {
         defer _.depth -= 1;
 
         _.pos += 1; // skip '['
-        let items: std.ArrayList(InterchangeValue) = .empty;
+        let items = ManagedVec<InterchangeValue>.init(_.alloc);
         errdefer {
             for (*it of items.items) {
                 it.deinit(_.alloc);
             }
-            items.deinit(_.alloc);
         }
 
         _.skipWsAndComments()?;
         if (_.pos < _.src.len && _.src[_.pos] == ']') {
             _.pos += 1;
-            items.deinit(_.alloc);
             return InterchangeValue.fromArray([]);
         }
 
         while (true) {
             let elem = _.parseValue()?;
-            errdefer elem.deinit(_.alloc);
-            items.append(_.alloc, elem) catch return InterchangeError.OutOfMemory;
+            items.push(elem) catch {
+                elem.deinit(_.alloc);
+                return InterchangeError.OutOfMemory;
+            };
 
             _.skipWsAndComments()?;
             if (_.pos >= _.src.len) return InterchangeError.UnexpectedEof;
@@ -438,7 +437,7 @@ pub class Json5Codec {
             return InterchangeError.UnexpectedChar;
         }
 
-        const slice = items.toOwnedSlice(_.alloc) catch return InterchangeError.OutOfMemory;
+        const slice = unsafe { _.alloc.dupe(InterchangeValue, items.asSlice()) } catch return InterchangeError.OutOfMemory;
         return InterchangeValue.fromArray(slice);
     }
 
@@ -456,7 +455,7 @@ pub class Json5Codec {
             }
             const key = _.src[start.._.pos];
             if (key.len == 0) return "";
-            return _.alloc.dupe(u8, key) catch return InterchangeError.OutOfMemory;
+            return unsafe { _.alloc.dupe(u8, key) } catch return InterchangeError.OutOfMemory;
         }
         return InterchangeError.UnexpectedChar;
     }
@@ -467,26 +466,25 @@ pub class Json5Codec {
         defer _.depth -= 1;
 
         _.pos += 1; // skip '{'
-        let entries: std.ArrayList(InterchangeEntry) = .empty;
+        let entries = ManagedVec<InterchangeEntry>.init(_.alloc);
         errdefer {
             for (*e of entries.items) {
-                if (e.key.len > 0) _.alloc.free(e.key);
+                if (e.key.len > 0) unsafe { _.alloc.free(e.key); }
                 e.value.deinit(_.alloc);
             }
-            entries.deinit(_.alloc);
         }
 
         _.skipWsAndComments()?;
         if (_.pos < _.src.len && _.src[_.pos] == '}') {
             _.pos += 1;
-            entries.deinit(_.alloc);
             return InterchangeValue.fromObject([]);
         }
 
         while (true) {
             const key = _.parseObjectKey()?;
+            let key_owned = true;
             errdefer {
-                if (key.len > 0) _.alloc.free(key);
+                if (key_owned && key.len > 0) unsafe { _.alloc.free(key); }
             }
 
             _.skipWsAndComments()?;
@@ -495,9 +493,11 @@ pub class Json5Codec {
             _.pos += 1;
 
             let val = _.parseValue()?;
-            errdefer val.deinit(_.alloc);
-
-            entries.append(_.alloc, InterchangeEntry{ key: key, value: val }) catch return InterchangeError.OutOfMemory;
+            entries.push(InterchangeEntry{ key: key, value: val }) catch {
+                val.deinit(_.alloc);
+                return InterchangeError.OutOfMemory;
+            };
+            key_owned = false;
 
             _.skipWsAndComments()?;
             if (_.pos >= _.src.len) return InterchangeError.UnexpectedEof;
@@ -518,7 +518,7 @@ pub class Json5Codec {
             return InterchangeError.UnexpectedChar;
         }
 
-        const slice = entries.toOwnedSlice(_.alloc) catch return InterchangeError.OutOfMemory;
+        const slice = unsafe { _.alloc.dupe(InterchangeEntry, entries.asSlice()) } catch return InterchangeError.OutOfMemory;
         return InterchangeValue.fromObject(slice);
     }
 
@@ -528,49 +528,47 @@ pub class Json5Codec {
         format: InterchangeFormat,
         pretty: bool,
     ): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const allow_non_finite = format == .Json5;
-        Json5Codec.writeValue(alloc, &out, val, 0, pretty, allow_non_finite)?;
-        return out.toOwnedSlice(alloc) catch return InterchangeError.OutOfMemory;
+        Json5Codec.writeValue(&out, val, 0, pretty, allow_non_finite)?;
+        return out.toOwnedSlice() catch return InterchangeError.OutOfMemory;
     }
 
-    static fn writeIndent(alloc: std.mem.Allocator, out: *std.ArrayList(u8), level: usize): ! {
+    static fn writeIndent(out: *OwnedBytes, level: usize): ! {
         let i: usize = 0;
         while (i < level) : (i += 1) {
-            out.appendSlice(alloc, "  ") catch return InterchangeError.OutOfMemory;
+            out.appendSlice("  ") catch return InterchangeError.OutOfMemory;
         }
     }
 
-    static fn writeEscapedString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): ! {
-        out.append(alloc, '"') catch return InterchangeError.OutOfMemory;
+    static fn writeEscapedString(out: *OwnedBytes, s: []const u8): ! {
+        out.appendByte('"') catch return InterchangeError.OutOfMemory;
         for (c of s) {
             switch (c) {
-                '"' => out.appendSlice(alloc, "\\\"") catch return InterchangeError.OutOfMemory,
-                '\\' => out.appendSlice(alloc, "\\\\") catch return InterchangeError.OutOfMemory,
-                '\n' => out.appendSlice(alloc, "\\n") catch return InterchangeError.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return InterchangeError.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return InterchangeError.OutOfMemory,
-                0x08 => out.appendSlice(alloc, "\\b") catch return InterchangeError.OutOfMemory,
-                0x0C => out.appendSlice(alloc, "\\f") catch return InterchangeError.OutOfMemory,
+                '"' => out.appendSlice("\\\"") catch return InterchangeError.OutOfMemory,
+                '\\' => out.appendSlice("\\\\") catch return InterchangeError.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return InterchangeError.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return InterchangeError.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return InterchangeError.OutOfMemory,
+                0x08 => out.appendSlice("\\b") catch return InterchangeError.OutOfMemory,
+                0x0C => out.appendSlice("\\f") catch return InterchangeError.OutOfMemory,
                 else => {
                     if (c < 0x20) {
                         const hex = "0123456789abcdef";
-                        out.appendSlice(alloc, "\\u00") catch return InterchangeError.OutOfMemory;
-                        out.append(alloc, hex[(c >> 4) & 0x0F]) catch return InterchangeError.OutOfMemory;
-                        out.append(alloc, hex[c & 0x0F]) catch return InterchangeError.OutOfMemory;
+                        out.appendSlice("\\u00") catch return InterchangeError.OutOfMemory;
+                        out.appendByte(hex[(c >> 4) & 0x0F]) catch return InterchangeError.OutOfMemory;
+                        out.appendByte(hex[c & 0x0F]) catch return InterchangeError.OutOfMemory;
                     } else {
-                        out.append(alloc, c) catch return InterchangeError.OutOfMemory;
+                        out.appendByte(c) catch return InterchangeError.OutOfMemory;
                     }
                 },
             }
         }
-        out.append(alloc, '"') catch return InterchangeError.OutOfMemory;
+        out.appendByte('"') catch return InterchangeError.OutOfMemory;
     }
 
     static fn writeValue(
-        alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         val: InterchangeValue,
         depth: usize,
         pretty: bool,
@@ -578,72 +576,72 @@ pub class Json5Codec {
     ): ! {
         if (depth > INTERCHANGE_MAX_DEPTH) return InterchangeError.MaxDepthExceeded;
         switch (val.kind) {
-            .Null => out.appendSlice(alloc, "null") catch return InterchangeError.OutOfMemory,
-            .Bool => out.appendSlice(alloc, if (val.bool_val) "true" else "false") catch return InterchangeError.OutOfMemory,
+            .Null => out.appendSlice("null") catch return InterchangeError.OutOfMemory,
+            .Bool => out.appendSlice(if (val.bool_val) "true" else "false") catch return InterchangeError.OutOfMemory,
             .Int => {
                 let buf: [32]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{val.int_val}) catch return InterchangeError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+                out.appendSlice(s) catch return InterchangeError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val)) {
-                    out.appendSlice(alloc, if (allow_non_finite) "NaN" else "null") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(if (allow_non_finite) "NaN" else "null") catch return InterchangeError.OutOfMemory;
                 } else if (std.math.isInf(val.float_val)) {
                     if (allow_non_finite) {
-                        out.appendSlice(alloc, if (val.float_val < 0) "-Infinity" else "Infinity") catch return InterchangeError.OutOfMemory;
+                        out.appendSlice(if (val.float_val < 0) "-Infinity" else "Infinity") catch return InterchangeError.OutOfMemory;
                     } else {
-                        out.appendSlice(alloc, "null") catch return InterchangeError.OutOfMemory;
+                        out.appendSlice("null") catch return InterchangeError.OutOfMemory;
                     }
                 } else {
                     let buf: [64]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "{d}", .{val.float_val}) catch return InterchangeError.OutOfMemory;
-                    out.appendSlice(alloc, s) catch return InterchangeError.OutOfMemory;
+                    out.appendSlice(s) catch return InterchangeError.OutOfMemory;
                 }
             },
-            .String => Json5Codec.writeEscapedString(alloc, out, val.str_val)?,
+            .String => Json5Codec.writeEscapedString(out, val.str_val)?,
             .Array => {
                 if (val.arr_val.len == 0) {
-                    out.appendSlice(alloc, "[]") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("[]") catch return InterchangeError.OutOfMemory;
                     return;
                 }
-                out.append(alloc, '[') catch return InterchangeError.OutOfMemory;
+                out.appendByte('[') catch return InterchangeError.OutOfMemory;
                 let i: usize = 0;
                 while (i < val.arr_val.len) : (i += 1) {
-                    if (i > 0) out.append(alloc, ',') catch return InterchangeError.OutOfMemory;
+                    if (i > 0) out.appendByte(',') catch return InterchangeError.OutOfMemory;
                     if (pretty) {
-                        out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                        Json5Codec.writeIndent(alloc, out, depth + 1)?;
+                        out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                        Json5Codec.writeIndent(out, depth + 1)?;
                     }
-                    Json5Codec.writeValue(alloc, out, val.arr_val[i], depth + 1, pretty, allow_non_finite)?;
+                    Json5Codec.writeValue(out, val.arr_val[i], depth + 1, pretty, allow_non_finite)?;
                 }
                 if (pretty) {
-                    out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                    Json5Codec.writeIndent(alloc, out, depth)?;
+                    out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                    Json5Codec.writeIndent(out, depth)?;
                 }
-                out.append(alloc, ']') catch return InterchangeError.OutOfMemory;
+                out.appendByte(']') catch return InterchangeError.OutOfMemory;
             },
             .Object => {
                 if (val.obj_val.len == 0) {
-                    out.appendSlice(alloc, "{}") catch return InterchangeError.OutOfMemory;
+                    out.appendSlice("{}") catch return InterchangeError.OutOfMemory;
                     return;
                 }
-                out.append(alloc, '{') catch return InterchangeError.OutOfMemory;
+                out.appendByte('{') catch return InterchangeError.OutOfMemory;
                 let i: usize = 0;
                 while (i < val.obj_val.len) : (i += 1) {
-                    if (i > 0) out.append(alloc, ',') catch return InterchangeError.OutOfMemory;
+                    if (i > 0) out.appendByte(',') catch return InterchangeError.OutOfMemory;
                     if (pretty) {
-                        out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                        Json5Codec.writeIndent(alloc, out, depth + 1)?;
+                        out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                        Json5Codec.writeIndent(out, depth + 1)?;
                     }
-                    Json5Codec.writeEscapedString(alloc, out, val.obj_val[i].key)?;
-                    out.appendSlice(alloc, if (pretty) ": " else ":") catch return InterchangeError.OutOfMemory;
-                    Json5Codec.writeValue(alloc, out, val.obj_val[i].value, depth + 1, pretty, allow_non_finite)?;
+                    Json5Codec.writeEscapedString(out, val.obj_val[i].key)?;
+                    out.appendSlice(if (pretty) ": " else ":") catch return InterchangeError.OutOfMemory;
+                    Json5Codec.writeValue(out, val.obj_val[i].value, depth + 1, pretty, allow_non_finite)?;
                 }
                 if (pretty) {
-                    out.append(alloc, '\n') catch return InterchangeError.OutOfMemory;
-                    Json5Codec.writeIndent(alloc, out, depth)?;
+                    out.appendByte('\n') catch return InterchangeError.OutOfMemory;
+                    Json5Codec.writeIndent(out, depth)?;
                 }
-                out.append(alloc, '}') catch return InterchangeError.OutOfMemory;
+                out.appendByte('}') catch return InterchangeError.OutOfMemory;
             },
         }
     }

@@ -5,6 +5,7 @@
  */
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { IOError, SeekOrigin, Reader, Writer, Closer, Seeker } from "./traits";
 
 /**
@@ -329,24 +330,24 @@ pub class BufferedReader<R: Reader> implements Reader {
 
     /// 动态分配版 readUntil（读取直至 delim 或 EOF，包含 delim）
     pub fn readUntilAlloc(*_, allocator: std.mem.Allocator, delim: u8): ([]u8)! {
-        let list: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer list.deinit(allocator);
+        let list = OwnedBytes.init(allocator);
+        errdefer list.deinit();
 
         while (true) {
             if (_.cache_pos >= _.cache_len) {
                 let slice = _.cache[0..4096];
                 let n = _.reader.read(slice)?;
                 if (n == 0) {
-                    return try list.toOwnedSlice(allocator);
+                    return list.toOwnedSlice() catch return error.OutOfMemory;
                 }
                 _.cache_len = n;
                 _.cache_pos = 0;
             }
             let b = _.cache[_.cache_pos];
             _.cache_pos += 1;
-            try list.append(allocator, b);
+            list.appendByte(b) catch return error.OutOfMemory;
             if (b == delim) {
-                return try list.toOwnedSlice(allocator);
+                return list.toOwnedSlice() catch return error.OutOfMemory;
             }
         }
     }
@@ -369,7 +370,9 @@ pub class BufferedReader<R: Reader> implements Reader {
     pub fn readLineAlloc(*_, allocator: std.mem.Allocator): ([]u8)?! {
         let line = try _.readUntilAlloc(allocator, '\n');
         if (line.len == 0) {
-            allocator.free(line);
+            unsafe {
+                allocator.free(line);
+            }
             return null;
         }
         let end = line.len;
@@ -382,8 +385,10 @@ pub class BufferedReader<R: Reader> implements Reader {
         if (end == line.len) {
             return line;
         }
-        let trimmed = try allocator.dupe(u8, line[0..end]);
-        allocator.free(line);
+        let trimmed = try unsafe { allocator.dupe(u8, line[0..end]) };
+        unsafe {
+            allocator.free(line);
+        }
         return trimmed;
     }
 }
@@ -679,13 +684,13 @@ pub class CountingWriter<W: Writer> implements Writer {
  */
 pub class ChunkedBuffer implements Reader, Writer, Seeker {
     allocator: std.mem.Allocator;
-    buf: std.ArrayListUnmanaged(u8);
+    buf: OwnedBytes;
     read_pos: usize;
     chunk_size: usize;
 
     pub fn init(allocator: std.mem.Allocator) {
         _.allocator = allocator;
-        _.buf = .empty;
+        _.buf = OwnedBytes.init(allocator);
         _.read_pos = 0;
         _.chunk_size = 4096;
     }
@@ -697,38 +702,39 @@ pub class ChunkedBuffer implements Reader, Writer, Seeker {
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
         _.read_pos = 0;
     }
 
     fn growFor(*_, needed: usize): !void {
+        let cur_cap = _.buf.capacity();
         let req_cap = _.buf.items.len + needed;
-        if (req_cap <= _.buf.capacity) return;
-        let new_cap = if (_.buf.capacity == 0) _.chunk_size else _.buf.capacity;
+        if (req_cap <= cur_cap) return;
+        let new_cap = if (cur_cap == 0) _.chunk_size else cur_cap;
         while (new_cap < req_cap) {
             if (new_cap < _.chunk_size) {
                 new_cap = _.chunk_size;
             } else {
                 new_cap += _.chunk_size;
                 if (new_cap < req_cap && new_cap * 2 > new_cap) {
-                    let doubled = _.buf.capacity * 2;
+                    let doubled = cur_cap * 2;
                     if (doubled > new_cap) new_cap = doubled;
                 }
             }
         }
-        try _.buf.ensureTotalCapacityPrecise(_.allocator, new_cap);
+        _.buf.reserve(new_cap - _.buf.items.len) catch return error.OutOfMemory;
     }
 
     pub fn write(*_, data: []const u8): usize! {
         if (data.len == 0) return 0;
         try _.growFor(data.len);
-        _.buf.appendSliceAssumeCapacity(data);
+        _.buf.appendSlice(data) catch return error.OutOfMemory;
         return data.len;
     }
 
     pub fn writeByte(*_, b: u8): void! {
         try _.growFor(1);
-        _.buf.appendAssumeCapacity(b);
+        _.buf.appendByte(b) catch return error.OutOfMemory;
     }
 
     pub fn writeAll(*_, data: []const u8): void! {
@@ -800,12 +806,13 @@ pub class ChunkedBuffer implements Reader, Writer, Seeker {
     }
 
     pub fn capacity(): usize {
-        return _.buf.capacity;
+        return _.buf.capacity();
     }
 
     pub fn chunkCount(): usize {
-        if (_.buf.capacity == 0) return 0;
-        return (_.buf.capacity + _.chunk_size - 1) / _.chunk_size;
+        const cap = _.buf.capacity();
+        if (cap == 0) return 0;
+        return (cap + _.chunk_size - 1) / _.chunk_size;
     }
 
     pub fn reset(*_) {
@@ -819,7 +826,7 @@ pub class ChunkedBuffer implements Reader, Writer, Seeker {
 
     pub fn toOwnedSlice(*_): []u8! {
         _.read_pos = 0;
-        return try _.buf.toOwnedSlice(_.allocator);
+        return _.buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 

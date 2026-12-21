@@ -3,6 +3,7 @@
 // Allowlist-Based Streaming HTML5 Sanitizer with URL Protocol & Event Handler Defense
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 import { HtmlEntities } from "./entities";
 import { HtmlToken, HtmlTokenKind, HtmlAttribute, HtmlTokenizer } from "./tokenizer";
@@ -159,7 +160,9 @@ pub struct HtmlSanitizer {
     /// Decodes HTML entities before running `isSafeUrl` to catch entity-encoded scheme obfuscation.
     pub static fn isSafeUrlStrict(alloc: std.mem.Allocator, url: []const u8): bool! {
         const decoded = try HtmlEntities.decode(alloc, url);
-        defer alloc.free(decoded);
+        defer unsafe {
+            alloc.free(decoded);
+        }
         return HtmlSanitizer.isSafeUrl(decoded);
     }
 
@@ -235,9 +238,9 @@ pub struct HtmlSanitizer {
         return true;
     }
 
-    static fn appendLowerAscii(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
+    static fn appendLowerAscii(out: *OwnedBytes, s: []const u8): ! {
         for (c of s) {
-            out.append(alloc, std.ascii.toLower(c))?;
+            out.appendByte(std.ascii.toLower(c))?;
         }
     }
 
@@ -247,14 +250,14 @@ pub struct HtmlSanitizer {
 
     /// Sanitizes HTML using an allowlist streaming state machine. Caller owns returned slice.
     pub static fn sanitize(alloc: std.mem.Allocator, html: []const u8, policy: SanitizerPolicy): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        let open_stack: std.ArrayList(SanitizerTagFrame) = .empty;
-        defer open_stack.deinit(alloc);
+        let open_stack = ManagedVec<SanitizerTagFrame>.init(alloc);
+        defer open_stack.deinit();
 
-        let drop_stack: std.ArrayList(DropTagFrame) = .empty;
-        defer drop_stack.deinit(alloc);
+        let drop_stack = ManagedVec<DropTagFrame>.init(alloc);
+        defer drop_stack.deinit();
 
         const depth_limit: usize = if (policy.max_nesting_depth > 0) policy.max_nesting_depth else 256;
 
@@ -266,38 +269,54 @@ pub struct HtmlSanitizer {
 
                 if (drop_stack.items.len > 0) {
                     if (!is_self && drop_stack.items.len < depth_limit) {
-                        drop_stack.append(alloc, DropTagFrame{ name: t.tag_name })?;
+                        drop_stack.push(DropTagFrame{ name: t.tag_name })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 if (policy.drop_dangerous_content && HtmlSanitizer.isForbiddenTag(t.tag_name)) {
                     if (!is_self) {
-                        drop_stack.append(alloc, DropTagFrame{ name: t.tag_name })?;
+                        drop_stack.push(DropTagFrame{ name: t.tag_name })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 if (!policy.isTagAllowed(t.tag_name)) {
                     if (!is_self && open_stack.items.len < depth_limit) {
-                        open_stack.append(alloc, SanitizerTagFrame{
+                        open_stack.push(SanitizerTagFrame{
                             tag_name: t.tag_name,
                             emitted: false,
                         })?;
                     }
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
                 if (!is_self && open_stack.items.len >= depth_limit) {
-                    if (t.attrs.len > 0) alloc.free(t.attrs);
+                    if (t.attrs.len > 0) {
+                        unsafe {
+                            alloc.free(t.attrs);
+                        }
+                    }
                     continue;
                 }
 
-                out.append(alloc, '<')?;
-                HtmlSanitizer.appendLowerAscii(&out, alloc, t.tag_name)?;
+                out.appendByte('<')?;
+                HtmlSanitizer.appendLowerAscii(&out, t.tag_name)?;
 
                 for (a of t.attrs) {
                     if (HtmlSanitizer.isForbiddenAttr(a.name)) {
@@ -306,42 +325,54 @@ pub struct HtmlSanitizer {
                     if (policy.isUrlAttr(a.name)) {
                         if (!a.has_value) continue;
                         const decoded_url = HtmlEntities.decode(alloc, a.value)?;
-                        defer alloc.free(decoded_url);
+                        defer unsafe {
+                            alloc.free(decoded_url);
+                        }
                         if (!HtmlSanitizer.isSafeUrl(decoded_url)) {
                             continue;
                         }
                         const safe_url = HtmlEntities.encodeAttr(alloc, decoded_url)?;
-                        defer alloc.free(safe_url);
-                        out.append(alloc, ' ')?;
-                        HtmlSanitizer.appendLowerAscii(&out, alloc, a.name)?;
-                        out.appendSlice(alloc, "=\"")?;
-                        out.appendSlice(alloc, safe_url)?;
-                        out.append(alloc, '"')?;
+                        defer unsafe {
+                            alloc.free(safe_url);
+                        }
+                        out.appendByte(' ')?;
+                        HtmlSanitizer.appendLowerAscii(&out, a.name)?;
+                        out.appendSlice("=\"")?;
+                        out.appendSlice(safe_url)?;
+                        out.appendByte('"')?;
                     } else if (policy.isSafeNonUrlAttr(a.name)) {
-                        out.append(alloc, ' ')?;
-                        HtmlSanitizer.appendLowerAscii(&out, alloc, a.name)?;
+                        out.appendByte(' ')?;
+                        HtmlSanitizer.appendLowerAscii(&out, a.name)?;
                         if (a.has_value) {
                             const decoded_val = HtmlEntities.decode(alloc, a.value)?;
-                            defer alloc.free(decoded_val);
+                            defer unsafe {
+                                alloc.free(decoded_val);
+                            }
                             const safe_val = HtmlEntities.encodeAttr(alloc, decoded_val)?;
-                            defer alloc.free(safe_val);
-                            out.appendSlice(alloc, "=\"")?;
-                            out.appendSlice(alloc, safe_val)?;
-                            out.append(alloc, '"')?;
+                            defer unsafe {
+                                alloc.free(safe_val);
+                            }
+                            out.appendSlice("=\"")?;
+                            out.appendSlice(safe_val)?;
+                            out.appendByte('"')?;
                         }
                     }
                 }
 
-                if (t.attrs.len > 0) alloc.free(t.attrs);
+                if (t.attrs.len > 0) {
+                    unsafe {
+                        alloc.free(t.attrs);
+                    }
+                }
 
                 if (t.self_closing && !is_void) {
-                    out.appendSlice(alloc, "/>")?;
+                    out.appendSlice("/>")?;
                 } else {
-                    out.append(alloc, '>')?;
+                    out.appendByte('>')?;
                 }
 
                 if (!is_self) {
-                    open_stack.append(alloc, SanitizerTagFrame{
+                    open_stack.push(SanitizerTagFrame{
                         tag_name: t.tag_name,
                         emitted: true,
                     })?;
@@ -383,9 +414,9 @@ pub struct HtmlSanitizer {
                     while (open_stack.items.len > m) {
                         const fr = open_stack.pop().?;
                         if (fr.emitted) {
-                            out.appendSlice(alloc, "</")?;
-                            HtmlSanitizer.appendLowerAscii(&out, alloc, fr.tag_name)?;
-                            out.append(alloc, '>')?;
+                            out.appendSlice("</")?;
+                            HtmlSanitizer.appendLowerAscii(&out, fr.tag_name)?;
+                            out.appendByte('>')?;
                         }
                     }
                 }
@@ -394,18 +425,24 @@ pub struct HtmlSanitizer {
                     continue;
                 }
                 const decoded_text = HtmlEntities.decode(alloc, t.text)?;
-                defer alloc.free(decoded_text);
+                defer unsafe {
+                    alloc.free(decoded_text);
+                }
                 const safe_text = HtmlEntities.encodeText(alloc, decoded_text)?;
-                defer alloc.free(safe_text);
-                out.appendSlice(alloc, safe_text)?;
+                defer unsafe {
+                    alloc.free(safe_text);
+                }
+                out.appendSlice(safe_text)?;
             } else {
                 // Comment, Doctype, and CDATA tokens are stripped in sanitized output
                 if (!policy.strip_comments && t.kind == .Comment && drop_stack.items.len == 0) {
-                    out.appendSlice(alloc, "<!--")?;
+                    out.appendSlice("<!--")?;
                     const safe_comment = HtmlEntities.encodeText(alloc, t.text)?;
-                    defer alloc.free(safe_comment);
-                    out.appendSlice(alloc, safe_comment)?;
-                    out.appendSlice(alloc, "-->")?;
+                    defer unsafe {
+                        alloc.free(safe_comment);
+                    }
+                    out.appendSlice(safe_comment)?;
+                    out.appendSlice("-->")?;
                 }
             }
         }
@@ -414,12 +451,12 @@ pub struct HtmlSanitizer {
         while (open_stack.items.len > 0) {
             const fr = open_stack.pop().?;
             if (fr.emitted) {
-                out.appendSlice(alloc, "</")?;
-                HtmlSanitizer.appendLowerAscii(&out, alloc, fr.tag_name)?;
-                out.append(alloc, '>')?;
+                out.appendSlice("</")?;
+                HtmlSanitizer.appendLowerAscii(&out, fr.tag_name)?;
+                out.appendByte('>')?;
             }
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

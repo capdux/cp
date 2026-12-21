@@ -1,5 +1,6 @@
 // Source: cp/lib/mqtt/codec.cp (MQTT v3.1.1 / v5.0 Binary Packet & Variable Byte Int Codec)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     MqttError,
     MqttVersion,
@@ -91,23 +92,23 @@ pub fn validateMqttUtf8(s: []const u8): void ! MqttError {
     }
 }
 
-fn appendU16(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: u16): void ! MqttError {
-    try buf.append(alloc, @intCast((val >> 8) & 0xFF));
-    try buf.append(alloc, @intCast(val & 0xFF));
+fn appendU16(buf: *OwnedBytes, val: u16): void ! MqttError {
+    buf.appendByte(@intCast((val >> 8) & 0xFF)) catch return MqttError.OutOfMemory;
+    buf.appendByte(@intCast(val & 0xFF)) catch return MqttError.OutOfMemory;
 }
 
-fn appendMqttString(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): void ! MqttError {
+fn appendMqttString(buf: *OwnedBytes, s: []const u8): void ! MqttError {
     try validateMqttUtf8(s);
-    try appendU16(alloc, buf, @intCast(s.len));
-    try buf.appendSlice(alloc, s);
+    try appendU16(buf, @intCast(s.len));
+    buf.appendSlice(s) catch return MqttError.OutOfMemory;
 }
 
-fn appendBinaryData(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), data: []const u8): void ! MqttError {
+fn appendBinaryData(buf: *OwnedBytes, data: []const u8): void ! MqttError {
     if (data.len > 65535) {
         return MqttError.MalformedPacket;
     }
-    try appendU16(alloc, buf, @intCast(data.len));
-    try buf.appendSlice(alloc, data);
+    try appendU16(buf, @intCast(data.len));
+    buf.appendSlice(data) catch return MqttError.OutOfMemory;
 }
 
 fn readU16(data: []const u8, offset: *usize): u16 ! MqttError {
@@ -142,8 +143,8 @@ fn readBinaryData(data: []const u8, offset: *usize): ([]const u8) ! MqttError {
 }
 
 pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): ([]u8) ! MqttError {
-    let body = std.ArrayList(u8).empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
+    defer body.deinit();
 
     let header_byte: u8 = 0;
 
@@ -151,9 +152,9 @@ pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): ([]u8) ! Mqtt
         .connect => |conn| {
             header_byte = @intFromEnum(PacketType.connect) << 4;
             // Protocol Name "MQTT"
-            try appendMqttString(alloc, &body, "MQTT");
+            try appendMqttString(&body, "MQTT");
             // Protocol Level
-            try body.append(alloc, @intFromEnum(conn.version));
+            body.appendByte(@intFromEnum(conn.version)) catch return MqttError.OutOfMemory;
             // Connect Flags
             let flags: u8 = 0;
             if (conn.clean_session) {
@@ -176,33 +177,33 @@ pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): ([]u8) ! Mqtt
             if (conn.username != null) {
                 flags |= 0x80;
             }
-            try body.append(alloc, flags);
+            body.appendByte(flags) catch return MqttError.OutOfMemory;
             // Keep Alive
-            try appendU16(alloc, &body, conn.keep_alive);
+            try appendU16(&body, conn.keep_alive);
             // v5.0 Properties (length 0)
             if (conn.version == MqttVersion.v5_0) {
-                try body.append(alloc, 0);
+                body.appendByte(0) catch return MqttError.OutOfMemory;
             }
             // Payload: Client ID
-            try appendMqttString(alloc, &body, conn.client_id);
+            try appendMqttString(&body, conn.client_id);
             if (w := conn.will) {
                 if (conn.version == MqttVersion.v5_0) {
-                    try body.append(alloc, 0); // Will Properties length 0
+                    body.appendByte(0) catch return MqttError.OutOfMemory; // Will Properties length 0
                 }
-                try appendMqttString(alloc, &body, w.topic);
-                try appendBinaryData(alloc, &body, w.payload);
+                try appendMqttString(&body, w.topic);
+                try appendBinaryData(&body, w.payload);
             }
             if (u := conn.username) {
-                try appendMqttString(alloc, &body, u);
+                try appendMqttString(&body, u);
             }
             if (p := conn.password) {
-                try appendBinaryData(alloc, &body, p);
+                try appendBinaryData(&body, p);
             }
         },
         .connack => |ca| {
             header_byte = @intFromEnum(PacketType.connack) << 4;
-            try body.append(alloc, if (ca.session_present) 1 else 0);
-            try body.append(alloc, ca.return_code);
+            body.appendByte(if (ca.session_present) 1 else 0) catch return MqttError.OutOfMemory;
+            body.appendByte(ca.return_code) catch return MqttError.OutOfMemory;
         },
         .publish => |pub_pkt| {
             try validateTopicName(pub_pkt.topic);
@@ -223,64 +224,64 @@ pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): ([]u8) ! Mqtt
                 flags |= 0x01;
             }
             header_byte = (@intFromEnum(PacketType.publish) << 4) | flags;
-            try appendMqttString(alloc, &body, pub_pkt.topic);
+            try appendMqttString(&body, pub_pkt.topic);
             if (pid := pub_pkt.packet_id) {
-                try appendU16(alloc, &body, pid);
+                try appendU16(&body, pid);
             }
-            try body.appendSlice(alloc, pub_pkt.payload);
+            body.appendSlice(pub_pkt.payload) catch return MqttError.OutOfMemory;
         },
         .puback => |pid| {
             if (pid == 0) return MqttError.MissingPacketId;
             header_byte = @intFromEnum(PacketType.puback) << 4;
-            try appendU16(alloc, &body, pid);
+            try appendU16(&body, pid);
         },
         .pubrec => |pid| {
             if (pid == 0) return MqttError.MissingPacketId;
             header_byte = @intFromEnum(PacketType.pubrec) << 4;
-            try appendU16(alloc, &body, pid);
+            try appendU16(&body, pid);
         },
         .pubrel => |pid| {
             if (pid == 0) return MqttError.MissingPacketId;
             header_byte = (@intFromEnum(PacketType.pubrel) << 4) | 0x02;
-            try appendU16(alloc, &body, pid);
+            try appendU16(&body, pid);
         },
         .pubcomp => |pid| {
             if (pid == 0) return MqttError.MissingPacketId;
             header_byte = @intFromEnum(PacketType.pubcomp) << 4;
-            try appendU16(alloc, &body, pid);
+            try appendU16(&body, pid);
         },
         .subscribe => |sub| {
             if (sub.packet_id == 0) return MqttError.MissingPacketId;
             if (sub.topics.len == 0) return MqttError.MalformedPacket;
             header_byte = (@intFromEnum(PacketType.subscribe) << 4) | 0x02;
-            try appendU16(alloc, &body, sub.packet_id);
+            try appendU16(&body, sub.packet_id);
             for (t of sub.topics) {
                 try validateTopicFilter(t.filter);
-                try appendMqttString(alloc, &body, t.filter);
-                try body.append(alloc, @intFromEnum(t.qos));
+                try appendMqttString(&body, t.filter);
+                body.appendByte(@intFromEnum(t.qos)) catch return MqttError.OutOfMemory;
             }
         },
         .suback => |sa| {
             if (sa.packet_id == 0) return MqttError.MissingPacketId;
             if (sa.return_codes.len == 0) return MqttError.MalformedPacket;
             header_byte = @intFromEnum(PacketType.suback) << 4;
-            try appendU16(alloc, &body, sa.packet_id);
-            try body.appendSlice(alloc, sa.return_codes);
+            try appendU16(&body, sa.packet_id);
+            body.appendSlice(sa.return_codes) catch return MqttError.OutOfMemory;
         },
         .unsubscribe => |unsub| {
             if (unsub.packet_id == 0) return MqttError.MissingPacketId;
             if (unsub.topics.len == 0) return MqttError.MalformedPacket;
             header_byte = (@intFromEnum(PacketType.unsubscribe) << 4) | 0x02;
-            try appendU16(alloc, &body, unsub.packet_id);
+            try appendU16(&body, unsub.packet_id);
             for (t of unsub.topics) {
                 try validateTopicFilter(t.filter);
-                try appendMqttString(alloc, &body, t.filter);
+                try appendMqttString(&body, t.filter);
             }
         },
         .unsuback => |pid| {
             if (pid == 0) return MqttError.MissingPacketId;
             header_byte = @intFromEnum(PacketType.unsuback) << 4;
-            try appendU16(alloc, &body, pid);
+            try appendU16(&body, pid);
         },
         .pingreq => {
             header_byte = @intFromEnum(PacketType.pingreq) << 4;
@@ -291,20 +292,20 @@ pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): ([]u8) ! Mqtt
         .disconnect => |disc| {
             header_byte = @intFromEnum(PacketType.disconnect) << 4;
             if (disc.reason_code != 0) {
-                try body.append(alloc, disc.reason_code);
+                body.appendByte(disc.reason_code) catch return MqttError.OutOfMemory;
             }
         },
     }
 
     let var_len_buf: [4]u8 = undefined;
-    const var_len_size = try encodeVarByteInt(body.items.len, &var_len_buf);
+    const var_len_size = try encodeVarByteInt(body.length(), &var_len_buf);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, header_byte);
-    try out.appendSlice(alloc, var_len_buf[0..var_len_size]);
-    try out.appendSlice(alloc, body.items);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendByte(header_byte) catch return MqttError.OutOfMemory;
+    out.appendSlice(var_len_buf[0..var_len_size]) catch return MqttError.OutOfMemory;
+    out.appendSlice(body.asSlice()) catch return MqttError.OutOfMemory;
+    return out.toOwnedSlice() catch return MqttError.OutOfMemory;
 }
 
 pub fn decodePacket(alloc: std.mem.Allocator, data: []const u8): MqttPacket ! MqttError {
@@ -464,24 +465,26 @@ pub fn decodePacket(alloc: std.mem.Allocator, data: []const u8): MqttPacket ! Mq
             if (flags != 0x02) return MqttError.InvalidFlags;
             const pid = try readU16(body, &offset);
             if (pid == 0) return MqttError.MissingPacketId;
-            let topics = std.ArrayList(TopicSubscription).empty;
-            errdefer topics.deinit(alloc);
+            let topics = ManagedVec<TopicSubscription>.init(alloc);
+            defer topics.deinit();
             while (offset < body.len) {
                 const filter = try readMqttString(body, &offset);
                 try validateTopicFilter(filter);
                 if (offset >= body.len) return MqttError.MalformedPacket;
                 const qos = try QoS.fromU8(body[offset] & 0x03);
                 offset += 1;
-                try topics.append(alloc, TopicSubscription{
+                topics.push(TopicSubscription{
                     .filter = filter,
                     .qos = qos,
-                });
+                }) catch return MqttError.OutOfMemory;
             }
-            if (topics.items.len == 0) return MqttError.MalformedPacket;
+            if (topics.length() == 0) return MqttError.MalformedPacket;
+            const owned_topics = unsafe { alloc.alloc(TopicSubscription, topics.length()) } catch return MqttError.OutOfMemory;
+            @memcpy(owned_topics, topics.asSlice());
             return MqttPacket{
                 .subscribe = SubscribePacket{
                     .packet_id = pid,
-                    .topics = try topics.toOwnedSlice(alloc),
+                    .topics = owned_topics,
                 },
             };
         },
@@ -490,7 +493,7 @@ pub fn decodePacket(alloc: std.mem.Allocator, data: []const u8): MqttPacket ! Mq
             const pid = try readU16(body, &offset);
             if (pid == 0) return MqttError.MissingPacketId;
             if (offset >= body.len) return MqttError.MalformedPacket;
-            const codes = try alloc.dupe(u8, body[offset..]);
+            const codes = unsafe { alloc.dupe(u8, body[offset..]) } catch return MqttError.OutOfMemory;
             return MqttPacket{
                 .suback = SubackPacket{
                     .packet_id = pid,
@@ -502,18 +505,20 @@ pub fn decodePacket(alloc: std.mem.Allocator, data: []const u8): MqttPacket ! Mq
             if (flags != 0x02) return MqttError.InvalidFlags;
             const pid = try readU16(body, &offset);
             if (pid == 0) return MqttError.MissingPacketId;
-            let topics = std.ArrayList(TopicFilter).empty;
-            errdefer topics.deinit(alloc);
+            let topics = ManagedVec<TopicFilter>.init(alloc);
+            defer topics.deinit();
             while (offset < body.len) {
                 const filter = try readMqttString(body, &offset);
                 try validateTopicFilter(filter);
-                try topics.append(alloc, TopicFilter{ .filter = filter });
+                topics.push(TopicFilter{ .filter = filter }) catch return MqttError.OutOfMemory;
             }
-            if (topics.items.len == 0) return MqttError.MalformedPacket;
+            if (topics.length() == 0) return MqttError.MalformedPacket;
+            const owned_topics = unsafe { alloc.alloc(TopicFilter, topics.length()) } catch return MqttError.OutOfMemory;
+            @memcpy(owned_topics, topics.asSlice());
             return MqttPacket{
                 .unsubscribe = UnsubscribePacket{
                     .packet_id = pid,
-                    .topics = try topics.toOwnedSlice(alloc),
+                    .topics = owned_topics,
                 },
             };
         },

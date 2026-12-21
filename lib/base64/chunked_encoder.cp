@@ -2,6 +2,7 @@
 // Module: chunked_encoder.cp — Zero-allocation 1024-byte stack-buffered ChunkedEncoder and Sink trait.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ALPHABET_STANDARD, PAD_BYTE } from "./alphabet.cp";
 import { Engine, addPadding } from "./engine.cp";
 import {
@@ -40,7 +41,7 @@ pub trait Sink {
     pub fn writeEncodedBytes(*_, encoded: []const u8): SinkErr!void;
 }
 
-/// A `Sink` that appends encoded Base64 bytes into an `std.ArrayList(u8)`.
+/// A `Sink` that appends encoded Base64 bytes into an `OwnedBytes`.
 ///
 /// Mirrors `base64::chunked_encoder::StringSink`.
 @cfg(FEATURE_ALLOC)
@@ -48,10 +49,10 @@ pub struct StringSink {
     /// Allocator used when growing `buf`.
     pub alloc: std.mem.Allocator,
     /// Target byte list receiving UTF-8 Base64 output.
-    pub buf: *std.ArrayList(u8),
+    pub buf: *OwnedBytes,
 
     /// Construct a `StringSink` targeting `buf` with `alloc`.
-    pub static fn new(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): StringSink {
+    pub static fn new(alloc: std.mem.Allocator, buf: *OwnedBytes): StringSink {
         return StringSink {
             alloc: alloc,
             buf: buf,
@@ -67,7 +68,7 @@ pub struct StringSink {
 @cfg(FEATURE_ALLOC)
 impl Sink for StringSink {
     pub fn writeEncodedBytes(*_, encoded: []const u8): SinkErr!void {
-        _.buf.appendSlice(_.alloc, encoded) catch return err.OutOfMemory;
+        _.buf.appendSlice(encoded) catch return err.OutOfMemory;
     }
 }
 

@@ -154,7 +154,7 @@ fn runDescribeWithMode(name: []const u8, mode: TestMode, builder: auto) {
         reportExpectFailure("describe", "suite execution failed");
         return;
     };
-    defer alloc.free(summary.results);
+    defer { unsafe { alloc.free(summary.results); } }
 
     for (tc of summary.results) {
         if (tc.status == .Passed) {

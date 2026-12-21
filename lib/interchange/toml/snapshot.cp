@@ -2,6 +2,7 @@
 // Compact binary snapshot codec for `TomlTable` / `TomlValue` (`CPTM` wire format with magic header, version, and FNV-1a checksum).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Datetime, Date, Time, Offset, OffsetKind } from "./datetime.cp";
 import { TomlValue, TomlValueKind, TomlTable } from "./map.cp";
 
@@ -58,16 +59,16 @@ pub struct SnapshotDecodeResult {
 /// Encodes a `TomlTable` into a compact binary snapshot buffer with header and FNV-1a checksum.
 @cfg(FEATURE_TOML_SNAPSHOT)
 pub fn encodeTomlSnapshot(allocator: std.mem.Allocator, table: *const TomlTable): ![]u8 {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
 
-    try buf.appendSlice(allocator, SNAPSHOT_MAGIC[0..4]);
-    try buf.append(allocator, SNAPSHOT_VERSION);
+    buf.appendSlice(SNAPSHOT_MAGIC[0..4]) catch return error.OutOfMemory;
+    buf.appendByte(SNAPSHOT_VERSION) catch return error.OutOfMemory;
     try writeTableBin(allocator, table, &buf);
 
     let checksum = computeFnv1a64(buf.items);
-    try writeU64Le(allocator, checksum, &buf);
-    return try buf.toOwnedSlice(allocator);
+    try writeU64Le(checksum, &buf);
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Decodes and verifies a binary snapshot buffer produced by `encodeTomlSnapshot`.
@@ -106,17 +107,17 @@ pub fn decodeTomlSnapshot(allocator: std.mem.Allocator, bytes: []const u8): !Sna
     return SnapshotDecodeResult.err(.Truncated);
 }
 
-fn writeU32Le(allocator: std.mem.Allocator, v: u32, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeU32Le(v: u32, out: *OwnedBytes): !void {
     let b: [4]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 24) & 0xFF) as u8,
     ];
-    try out.appendSlice(allocator, b[0..4]);
+    out.appendSlice(b[0..4]) catch return error.OutOfMemory;
 }
 
-fn writeU64Le(allocator: std.mem.Allocator, v: u64, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeU64Le(v: u64, out: *OwnedBytes): !void {
     let b: [8]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
@@ -127,7 +128,7 @@ fn writeU64Le(allocator: std.mem.Allocator, v: u64, out: *std.ArrayListUnmanaged
         ((v >> 48) & 0xFF) as u8,
         ((v >> 56) & 0xFF) as u8,
     ];
-    try out.appendSlice(allocator, b[0..8]);
+    out.appendSlice(b[0..8]) catch return error.OutOfMemory;
 }
 
 fn readU32Le(data: []const u8, pos: usize): u32 {
@@ -148,51 +149,55 @@ fn readU64Le(data: []const u8, pos: usize): u64 {
         | ((data[pos + 7] as u64) << 56);
 }
 
-fn writeBytesLp(allocator: std.mem.Allocator, s: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
-    try writeU32Le(allocator, s.len as u32, out);
-    try out.appendSlice(allocator, s);
+fn writeBytesLp(s: []const u8, out: *OwnedBytes): !void {
+    try writeU32Le(s.len as u32, out);
+    out.appendSlice(s) catch return error.OutOfMemory;
 }
 
-fn writeTableBin(allocator: std.mem.Allocator, table: *const TomlTable, out: *std.ArrayListUnmanaged(u8)): !void {
-    try writeU32Le(allocator, table.slots.items.len as u32, out);
+fn writeTableBin(allocator: std.mem.Allocator, table: *const TomlTable, out: *OwnedBytes): !void {
+    try writeU32Le(table.slots.items.len as u32, out);
     let i: usize = 0;
     while (i < table.slots.items.len) {
         let slot = &table.slots.items[i];
-        try writeBytesLp(allocator, slot.key, out);
+        try writeBytesLp(slot.key, out);
         try writeValueBin(allocator, &slot.value, out);
         i += 1;
     }
 }
 
-fn writeValueBin(allocator: std.mem.Allocator, val: *const TomlValue, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeValueBin(allocator: std.mem.Allocator, val: *const TomlValue, out: *OwnedBytes): !void {
     switch (val.kind) {
         .String => {
-            try out.append(allocator, WIRE_TAG_STRING);
-            try writeBytesLp(allocator, val.str_val, out);
+            out.appendByte(WIRE_TAG_STRING) catch return error.OutOfMemory;
+            try writeBytesLp(val.str_val, out);
         },
         .Integer => {
-            try out.append(allocator, WIRE_TAG_INT);
+            out.appendByte(WIRE_TAG_INT) catch return error.OutOfMemory;
             let bits: u64 = @bitCast(val.int_val);
-            try writeU64Le(allocator, bits, out);
+            try writeU64Le(bits, out);
         },
         .Float => {
-            try out.append(allocator, WIRE_TAG_FLOAT);
+            out.appendByte(WIRE_TAG_FLOAT) catch return error.OutOfMemory;
             let bits: u64 = @bitCast(val.float_val);
-            try writeU64Le(allocator, bits, out);
+            try writeU64Le(bits, out);
         },
         .Boolean => {
-            try out.append(allocator, WIRE_TAG_BOOL);
-            try out.append(allocator, if (val.bool_val) { 1 as u8 } else { 0 as u8 });
+            out.appendByte(WIRE_TAG_BOOL) catch return error.OutOfMemory;
+            out.appendByte(if (val.bool_val) { 1 as u8 } else { 0 as u8 }) catch return error.OutOfMemory;
         },
         .Datetime => {
-            try out.append(allocator, WIRE_TAG_DATETIME);
+            out.appendByte(WIRE_TAG_DATETIME) catch return error.OutOfMemory;
             let dt_str = try val.datetime_val.toTomlString(allocator);
-            defer allocator.free(dt_str);
-            try writeBytesLp(allocator, dt_str, out);
+            defer {
+                unsafe {
+                    allocator.free(dt_str);
+                }
+            }
+            try writeBytesLp(dt_str, out);
         },
         .Array => {
-            try out.append(allocator, WIRE_TAG_ARRAY);
-            try writeU32Le(allocator, val.array_val.items.len as u32, out);
+            out.appendByte(WIRE_TAG_ARRAY) catch return error.OutOfMemory;
+            try writeU32Le(val.array_val.items.len as u32, out);
             let i: usize = 0;
             while (i < val.array_val.items.len) {
                 try writeValueBin(allocator, &val.array_val.items[i], out);
@@ -200,7 +205,7 @@ fn writeValueBin(allocator: std.mem.Allocator, val: *const TomlValue, out: *std.
             }
         },
         .Table => {
-            try out.append(allocator, WIRE_TAG_TABLE);
+            out.appendByte(WIRE_TAG_TABLE) catch return error.OutOfMemory;
             try writeTableBin(allocator, &val.table_val, out);
         },
     }
@@ -250,7 +255,7 @@ struct SnapshotReader {
                 _.err_kind = .Truncated;
                 return null;
             }
-            let dup = try _.allocator.dupe(u8, _.data[_.pos.._.pos + n]);
+            let dup = try unsafe { _.allocator.dupe(u8, _.data[_.pos.._.pos + n]) };
             _.pos += n;
             return dup;
         }
@@ -275,7 +280,9 @@ struct SnapshotReader {
                     if (v := v_opt) {
                         * = try tbl.insert(_.allocator, k, v);
                     } else {
-                        _.allocator.free(k);
+                        unsafe {
+                            _.allocator.free(k);
+                        }
                         tbl.deinit(_.allocator);
                         return null;
                     }
@@ -325,7 +332,11 @@ struct SnapshotReader {
             }
             if (tag == WIRE_TAG_DATETIME) {
                 if (s := try _.readStr()) {
-                    defer _.allocator.free(s);
+                    defer {
+                        unsafe {
+                            _.allocator.free(s);
+                        }
+                    }
                     let res = Datetime.fromStr(s);
                     if (!res.is_ok) {
                         _.err_kind = .InvalidTag;
@@ -338,19 +349,19 @@ struct SnapshotReader {
             if (tag == WIRE_TAG_ARRAY) {
                 if (len32 := _.readU32()) {
                     let n = len32 as usize;
-                    let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-                    errdefer arr.deinit(_.allocator);
+                    let arr = ManagedVec<TomlValue>.init(_.allocator);
+                    errdefer arr.deinit();
                     let i: usize = 0;
                     while (i < n) {
                         if (el := try _.readValue(depth + 1)) {
-                            try arr.append(_.allocator, el);
+                            arr.push(el) catch return error.OutOfMemory;
                         } else {
                             let j: usize = 0;
                             while (j < arr.items.len) {
                                 arr.items[j].deinit(_.allocator);
                                 j += 1;
                             }
-                            arr.deinit(_.allocator);
+                            arr.deinit();
                             return null;
                         }
                         i += 1;

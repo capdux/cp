@@ -3,6 +3,7 @@
 // MD4C Block-Level Rendering Dispatch (Code, HTML, Tables & Leaf Blocks)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { isBlank } from "./helpers.cp";
 import { emitText } from "./inlineCore.cp";
 import { processInlineContent } from "./inlines.cp";
@@ -90,25 +91,25 @@ pub fn processTableRow(p: *Md4cParserState, vline: VerbatimLine, is_header: bool
         if (cell_beg < cell_end) {
             const cell_content = row_text[cell_beg..cell_end];
             if (std.mem.indexOf(u8, cell_content, "\\|") != null) {
-                let buf: std.ArrayListUnmanaged(u8) = .empty;
-                defer buf.deinit(p.allocator);
+                let buf = OwnedBytes.init(p.allocator);
+                defer buf.deinit();
                 let unescaped = cell_content;
                 let cap_ok = true;
-                buf.ensureTotalCapacity(p.allocator, cell_content.len) catch {
+                buf.reserve(cell_content.len) catch {
                     cap_ok = false;
                 };
                 if (cap_ok) {
                     let ci: usize = 0;
                     while (ci < cell_content.len) {
                         if (cell_content[ci] == '\\' && ci + 1 < cell_content.len && cell_content[ci + 1] == '|') {
-                            buf.appendAssumeCapacity('|');
+                            buf.appendByte('|') catch {};
                             ci += 2;
                         } else {
-                            buf.appendAssumeCapacity(cell_content[ci]);
+                            buf.appendByte(cell_content[ci]) catch {};
                             ci += 1;
                         }
                     }
-                    unescaped = buf.items;
+                    unescaped = buf.asSlice();
                 }
                 processInlineContent(p, unescaped, vline.beg + @as(OFF, @intCast(cell_beg)))?;
             } else {

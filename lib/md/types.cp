@@ -3,6 +3,7 @@
 // Core MD4C-compatible AST, Block, Span, Renderer VTable, Flags, Marks & Parser State
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { BitSet256 } from "../col/bitSet.cp";
 
 pub type OFF = u32;
@@ -148,11 +149,11 @@ pub struct SpanDetail {
 }
 
 pub struct RendererVTable {
-    enterBlock: fn (*anyopaque, BlockType, u32, u32) !,
-    leaveBlock: fn (*anyopaque, BlockType, u32) !,
-    enterSpan: fn (*anyopaque, SpanType, SpanDetail) !,
-    leaveSpan: fn (*anyopaque, SpanType) !,
-    text: fn (*anyopaque, TextType, []const u8) !,
+    enterBlock: fn (*anyopaque, BlockType, u32, u32) anyerror!void,
+    leaveBlock: fn (*anyopaque, BlockType, u32) anyerror!void,
+    enterSpan: fn (*anyopaque, SpanType, SpanDetail) anyerror!void,
+    leaveSpan: fn (*anyopaque, SpanType) anyerror!void,
+    text: fn (*anyopaque, TextType, []const u8) anyerror!void,
 }
 
 pub struct Renderer {
@@ -378,6 +379,82 @@ pub fn isTaskChecked(task_mark: u8): bool {
     return task_mark != 0 && task_mark != ' ';
 }
 
+pub struct MdList<T> {
+    inner: ManagedVec<T>,
+    pub items: []T = &.{},
+
+    pub static fn init(alloc: std.mem.Allocator): MdList<T> {
+        return MdList<T>{
+            inner: ManagedVec<T>.init(alloc),
+            items: &.{},
+        };
+    }
+
+    pub fn append(*_, allocator: std.mem.Allocator, item: T): ! {
+        * = allocator;
+        _.inner.push(item) catch return error.OutOfMemory;
+        _.items = _.inner.items;
+    }
+
+    pub fn pop(*_): T? {
+        const v = _.inner.pop();
+        _.items = _.inner.items;
+        return v;
+    }
+
+    pub fn clearRetainingCapacity(*_) {
+        _.inner.clearRetainingCapacity();
+        _.items = _.inner.items;
+    }
+
+    pub fn shrinkRetainingCapacity(*_, new_len: usize) {
+        if (new_len < _.inner.len) {
+            _.inner.len = new_len;
+            _.inner.items = if (new_len == 0) _.inner.buf[0..0] else _.inner.buf[0..new_len];
+            _.items = _.inner.items;
+        }
+    }
+
+    pub fn deinit(*_) {
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
+
+pub struct MdByteBuf {
+    inner: OwnedBytes,
+    pub items: []u8 = &.{},
+
+    pub static fn init(alloc: std.mem.Allocator): MdByteBuf {
+        return MdByteBuf{
+            inner: OwnedBytes.init(alloc),
+            items: &.{},
+        };
+    }
+
+    pub fn append(*_, allocator: std.mem.Allocator, b: u8): ! {
+        * = allocator;
+        _.inner.appendByte(b) catch return error.OutOfMemory;
+        _.items = _.inner.items;
+    }
+
+    pub fn appendSlice(*_, allocator: std.mem.Allocator, data: []const u8): ! {
+        * = allocator;
+        _.inner.appendSlice(data) catch return error.OutOfMemory;
+        _.items = _.inner.items;
+    }
+
+    pub fn clearRetainingCapacity(*_) {
+        _.inner.clearRetainingCapacity();
+        _.items = _.inner.items;
+    }
+
+    pub fn deinit(*_) {
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
+
 pub struct Md4cParserState {
     allocator: std.mem.Allocator = std.heap.page_allocator,
     text: []const u8 = "",
@@ -389,14 +466,14 @@ pub struct Md4cParserState {
     code_indent_offset: u32 = 4,
     doc_ends_with_newline: bool = false,
     mark_char_map: BitSet256 = BitSet256.initEmpty(),
-    marks: std.ArrayListUnmanaged(Mark) = .empty,
-    containers: std.ArrayListUnmanaged(Container) = .empty,
+    marks: MdList<Mark> = MdList<Mark>.init(std.heap.page_allocator),
+    containers: MdList<Container> = MdList<Container>.init(std.heap.page_allocator),
     block_bytes: std.ArrayListAlignedUnmanaged(u8, std.mem.Alignment.fromByteUnits(4)) = .empty,
-    buffer: std.ArrayListUnmanaged(u8) = .empty,
-    emph_delims: std.ArrayListUnmanaged(EmphDelim) = .empty,
+    buffer: MdByteBuf = MdByteBuf.init(std.heap.page_allocator),
+    emph_delims: MdList<EmphDelim> = MdList<EmphDelim>.init(std.heap.page_allocator),
     n_containers: u32 = 0,
     current_block: usize? = null,
-    current_block_lines: std.ArrayListUnmanaged(VerbatimLine) = .empty,
+    current_block_lines: MdList<VerbatimLine> = MdList<VerbatimLine>.init(std.heap.page_allocator),
     opener_stacks: [NUM_OPENER_STACKS]OpenerStack = undefined,
     unresolved_link_head: i32 = -1,
     unresolved_link_tail: i32 = -1,
@@ -406,7 +483,7 @@ pub struct Md4cParserState {
     fence_indent: u32 = 0,
     table_col_count: u32 = 0,
     table_alignments: [TABLE_MAXCOLCOUNT]Align = undefined,
-    ref_defs: std.ArrayListUnmanaged(MdRefDef) = .empty,
+    ref_defs: MdList<MdRefDef> = MdList<MdRefDef>.init(std.heap.page_allocator),
     last_line_has_list_loosening_effect: bool = false,
     last_list_item_starts_with_two_blank_lines: bool = false,
     max_ref_def_output: u64 = 0,
@@ -424,6 +501,12 @@ pub struct Md4cParserState {
             size: size,
             flags: flags,
             renderer: rend,
+            marks: MdList<Mark>.init(allocator),
+            containers: MdList<Container>.init(allocator),
+            buffer: MdByteBuf.init(allocator),
+            emph_delims: MdList<EmphDelim>.init(allocator),
+            current_block_lines: MdList<VerbatimLine>.init(allocator),
+            ref_defs: MdList<MdRefDef>.init(allocator),
             code_indent_offset: if (flags.no_indented_code_blocks) 0xFFFFFFFF else 4,
             doc_ends_with_newline: ends_nl,
             max_ref_def_output: max_ref,
@@ -441,18 +524,18 @@ pub struct Md4cParserState {
     }
 
     pub fn deinit(*_) {
-        _.marks.deinit(_.allocator);
-        _.containers.deinit(_.allocator);
+        _.marks.deinit();
+        _.containers.deinit();
         _.block_bytes.deinit(_.allocator);
-        _.buffer.deinit(_.allocator);
-        _.current_block_lines.deinit(_.allocator);
+        _.buffer.deinit();
+        _.current_block_lines.deinit();
         for (rd of _.ref_defs.items) {
-            if (rd.owns_label && rd.label.len > 0) _.allocator.free(rd.label);
-            if (rd.owns_dest && rd.dest.len > 0) _.allocator.free(rd.dest);
-            if (rd.owns_title && rd.title.len > 0) _.allocator.free(rd.title);
+            if (rd.owns_label && rd.label.len > 0) unsafe { _.allocator.free(rd.label); }
+            if (rd.owns_dest && rd.dest.len > 0) unsafe { _.allocator.free(rd.dest); }
+            if (rd.owns_title && rd.title.len > 0) unsafe { _.allocator.free(rd.title); }
         }
-        _.ref_defs.deinit(_.allocator);
-        _.emph_delims.deinit(_.allocator);
+        _.ref_defs.deinit();
+        _.emph_delims.deinit();
     }
 
     pub fn ch(off: OFF): u8 {

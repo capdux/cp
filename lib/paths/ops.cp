@@ -2,6 +2,7 @@
 // Pure CP cross-platform path normalize, join, resolve, and relative operations.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     PathError,
     PathStyle,
@@ -117,11 +118,10 @@ fn splitRoot(path: string, style: PathStyle): RootSplit ! PathError {
 }
 
 fn collectSegments(
-    alloc: std.mem.Allocator,
     rest: string,
     style: PathStyle,
     is_abs: bool,
-    out_segs: *std.ArrayList(string),
+    out_segs: *ManagedVec<string>,
 ): void ! PathError {
     let i: usize = 0;
     while (i < rest.len) {
@@ -143,11 +143,11 @@ fn collectSegments(
             if (out_segs.items.len > 0 && !std.mem.eql(u8, out_segs.items[out_segs.items.len - 1], "..")) {
                 * = out_segs.pop();
             } else if (!is_abs) {
-                out_segs.append(alloc, "..") catch return PathError.OutOfMemory;
+                out_segs.push("..") catch return PathError.OutOfMemory;
             }
             continue;
         }
-        out_segs.append(alloc, seg) catch return PathError.OutOfMemory;
+        out_segs.push(seg) catch return PathError.OutOfMemory;
     }
 }
 
@@ -158,61 +158,61 @@ pub fn normalize(alloc: std.mem.Allocator, path: string, style: PathStyle): stri
         return PathError.NullByteFound;
     }
     if (path.len == 0) {
-        return alloc.dupe(u8, ".") catch return PathError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, ".") } catch return PathError.OutOfMemory;
     }
 
     const split = splitRoot(path, style)?;
-    let segs: std.ArrayList(string) = .empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<string>.init(alloc);
+    defer segs.deinit();
 
-    collectSegments(alloc, split.rest, style, split.is_abs, &segs)?;
+    collectSegments(split.rest, style, split.is_abs, &segs)?;
 
     const sep = sepChar(style);
     const trailing = path.len > 0 && isSep(path[path.len - 1], style);
 
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     if (split.is_unc) {
-        buf.appendSlice(alloc, "\\\\") catch return PathError.OutOfMemory;
-        buf.appendSlice(alloc, split.unc_server) catch return PathError.OutOfMemory;
-        buf.append(alloc, '\\') catch return PathError.OutOfMemory;
-        buf.appendSlice(alloc, split.unc_share) catch return PathError.OutOfMemory;
-        buf.append(alloc, '\\') catch return PathError.OutOfMemory;
+        buf.appendSlice("\\\\") catch return PathError.OutOfMemory;
+        buf.appendSlice(split.unc_server) catch return PathError.OutOfMemory;
+        buf.appendByte('\\') catch return PathError.OutOfMemory;
+        buf.appendSlice(split.unc_share) catch return PathError.OutOfMemory;
+        buf.appendByte('\\') catch return PathError.OutOfMemory;
     } else if (split.prefix.len > 0) {
-        buf.appendSlice(alloc, split.prefix) catch return PathError.OutOfMemory;
+        buf.appendSlice(split.prefix) catch return PathError.OutOfMemory;
         if (style == .Windows && split.is_abs && !std.mem.eql(u8, split.prefix, "\\")) {
-            buf.append(alloc, '\\') catch return PathError.OutOfMemory;
+            buf.appendByte('\\') catch return PathError.OutOfMemory;
         }
     }
 
     if (segs.items.len == 0) {
         if (!split.is_abs && split.prefix.len == 0) {
-            buf.append(alloc, '.') catch return PathError.OutOfMemory;
+            buf.appendByte('.') catch return PathError.OutOfMemory;
             if (trailing) {
-                buf.append(alloc, sep) catch return PathError.OutOfMemory;
+                buf.appendByte(sep) catch return PathError.OutOfMemory;
             }
         } else if (!split.is_abs && split.prefix.len > 0) {
             // Windows drive-relative "C:" or "C:."
-            buf.append(alloc, '.') catch return PathError.OutOfMemory;
+            buf.appendByte('.') catch return PathError.OutOfMemory;
         }
-        return buf.toOwnedSlice(alloc) catch return PathError.OutOfMemory;
+        return buf.toOwnedSlice() catch return PathError.OutOfMemory;
     }
 
     let idx: usize = 0;
     while (idx < segs.items.len) {
         if (idx > 0) {
-            buf.append(alloc, sep) catch return PathError.OutOfMemory;
+            buf.appendByte(sep) catch return PathError.OutOfMemory;
         }
-        buf.appendSlice(alloc, segs.items[idx]) catch return PathError.OutOfMemory;
+        buf.appendSlice(segs.items[idx]) catch return PathError.OutOfMemory;
         idx += 1;
     }
 
     if (trailing) {
-        buf.append(alloc, sep) catch return PathError.OutOfMemory;
+        buf.appendByte(sep) catch return PathError.OutOfMemory;
     }
 
-    return buf.toOwnedSlice(alloc) catch return PathError.OutOfMemory;
+    return buf.toOwnedSlice() catch return PathError.OutOfMemory;
 }
 
 /// Joins `parts` with the style separator and normalizes the resulting path.
@@ -227,8 +227,8 @@ pub fn join(alloc: std.mem.Allocator, parts: []const string, style: PathStyle): 
     }
 
     const sep = sepChar(style);
-    let buf: std.ArrayList(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
 
     let first = true;
     i = 0;
@@ -239,14 +239,14 @@ pub fn join(alloc: std.mem.Allocator, parts: []const string, style: PathStyle): 
             continue;
         }
         if (!first) {
-            buf.append(alloc, sep) catch return PathError.OutOfMemory;
+            buf.appendByte(sep) catch return PathError.OutOfMemory;
         }
-        buf.appendSlice(alloc, part) catch return PathError.OutOfMemory;
+        buf.appendSlice(part) catch return PathError.OutOfMemory;
         first = false;
     }
 
     if (buf.items.len == 0) {
-        return alloc.dupe(u8, ".") catch return PathError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, ".") } catch return PathError.OutOfMemory;
     }
 
     return normalize(alloc, buf.items, style);
@@ -278,11 +278,11 @@ pub fn resolve(alloc: std.mem.Allocator, parts: []const string, style: PathStyle
     }
 
     const sep = sepChar(style);
-    let buf: std.ArrayList(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
 
     if (!found_abs) {
-        buf.append(alloc, sep) catch return PathError.OutOfMemory;
+        buf.appendByte(sep) catch return PathError.OutOfMemory;
     }
 
     let idx: usize = start_idx;
@@ -293,9 +293,9 @@ pub fn resolve(alloc: std.mem.Allocator, parts: []const string, style: PathStyle
             continue;
         }
         if (buf.items.len > 0 && !isSep(buf.items[buf.items.len - 1], style)) {
-            buf.append(alloc, sep) catch return PathError.OutOfMemory;
+            buf.appendByte(sep) catch return PathError.OutOfMemory;
         }
-        buf.appendSlice(alloc, p) catch return PathError.OutOfMemory;
+        buf.appendSlice(p) catch return PathError.OutOfMemory;
     }
 
     const raw_norm = normalize(alloc, buf.items, style)?;
@@ -303,11 +303,11 @@ pub fn resolve(alloc: std.mem.Allocator, parts: []const string, style: PathStyle
     if (trimmed.len == raw_norm.len) {
         return raw_norm;
     }
-    const res = alloc.dupe(u8, trimmed) catch {
-        alloc.free(raw_norm);
+    const res = unsafe { alloc.dupe(u8, trimmed) } catch {
+        unsafe { alloc.free(raw_norm); }
         return PathError.OutOfMemory;
     };
-    alloc.free(raw_norm);
+    unsafe { alloc.free(raw_norm); }
     return res;
 }
 
@@ -342,9 +342,9 @@ pub fn relative(alloc: std.mem.Allocator, from_path: string, to_path: string, st
     }
 
     const norm_from_raw = normalize(alloc, from_path, style)?;
-    defer alloc.free(norm_from_raw);
+    defer unsafe { alloc.free(norm_from_raw); }
     const norm_to_raw = normalize(alloc, to_path, style)?;
-    defer alloc.free(norm_to_raw);
+    defer unsafe { alloc.free(norm_to_raw); }
 
     const norm_from = trimTrailingSlashes(norm_from_raw, style);
     const norm_to = trimTrailingSlashes(norm_to_raw, style);
@@ -353,16 +353,16 @@ pub fn relative(alloc: std.mem.Allocator, from_path: string, to_path: string, st
     const to_split = splitRoot(norm_to, style)?;
 
     if (!rootsEqual(from_split, to_split, style)) {
-        return alloc.dupe(u8, norm_to) catch return PathError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, norm_to) } catch return PathError.OutOfMemory;
     }
 
-    let from_segs: std.ArrayList(string) = .empty;
-    defer from_segs.deinit(alloc);
-    collectSegments(alloc, from_split.rest, style, from_split.is_abs, &from_segs)?;
+    let from_segs = ManagedVec<string>.init(alloc);
+    defer from_segs.deinit();
+    collectSegments(from_split.rest, style, from_split.is_abs, &from_segs)?;
 
-    let to_segs: std.ArrayList(string) = .empty;
-    defer to_segs.deinit(alloc);
-    collectSegments(alloc, to_split.rest, style, to_split.is_abs, &to_segs)?;
+    let to_segs = ManagedVec<string>.init(alloc);
+    defer to_segs.deinit();
+    collectSegments(to_split.rest, style, to_split.is_abs, &to_segs)?;
 
     let common: usize = 0;
     const min_len = if (from_segs.items.len < to_segs.items.len) from_segs.items.len else to_segs.items.len;
@@ -372,20 +372,20 @@ pub fn relative(alloc: std.mem.Allocator, from_path: string, to_path: string, st
 
     const up_count = from_segs.items.len - common;
     if (up_count == 0 && common == to_segs.items.len) {
-        return alloc.dupe(u8, "") catch return PathError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return PathError.OutOfMemory;
     }
 
     const sep = sepChar(style);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let first = true;
     let u: usize = 0;
     while (u < up_count) {
         if (!first) {
-            out.append(alloc, sep) catch return PathError.OutOfMemory;
+            out.appendByte(sep) catch return PathError.OutOfMemory;
         }
-        out.appendSlice(alloc, "..") catch return PathError.OutOfMemory;
+        out.appendSlice("..") catch return PathError.OutOfMemory;
         first = false;
         u += 1;
     }
@@ -393,12 +393,12 @@ pub fn relative(alloc: std.mem.Allocator, from_path: string, to_path: string, st
     let t: usize = common;
     while (t < to_segs.items.len) {
         if (!first) {
-            out.append(alloc, sep) catch return PathError.OutOfMemory;
+            out.appendByte(sep) catch return PathError.OutOfMemory;
         }
-        out.appendSlice(alloc, to_segs.items[t]) catch return PathError.OutOfMemory;
+        out.appendSlice(to_segs.items[t]) catch return PathError.OutOfMemory;
         first = false;
         t += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return PathError.OutOfMemory;
+    return out.toOwnedSlice() catch return PathError.OutOfMemory;
 }

@@ -3,6 +3,7 @@
 // Python, JSON, SQL, and Bash with lossless tokenization, ANSI SGR output, and XSS-safe HTML output.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err HighlightError {
     UnsupportedLanguage,
@@ -543,7 +544,8 @@ fn isFollowedByParen(code: string, pos: usize): bool {
     return j < code.len && code[j] == '(';
 }
 
-fn appendEscapedHtml(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, text: string) ! HighlightError {
+fn appendEscapedHtml(buf: *OwnedBytes, alloc: std.mem.Allocator, text: string) ! HighlightError {
+    * = alloc;
     const amp_v: HlVec16 = @splat('&' as u8);
     const lt_v: HlVec16 = @splat('<' as u8);
     const gt_v: HlVec16 = @splat('>' as u8);
@@ -562,14 +564,14 @@ fn appendEscapedHtml(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator,
         const c = text[i];
         if (c == '&' || c == '<' || c == '>' || c == '"' || c == '\'') {
             if (i > run_start) {
-                buf.appendSlice(alloc, text[run_start..i]) catch return HighlightError.OutOfMemory;
+                buf.appendSlice(text[run_start..i]) catch return HighlightError.OutOfMemory;
             }
             switch (c) {
-                '&' => buf.appendSlice(alloc, "&amp;") catch return HighlightError.OutOfMemory,
-                '<' => buf.appendSlice(alloc, "&lt;") catch return HighlightError.OutOfMemory,
-                '>' => buf.appendSlice(alloc, "&gt;") catch return HighlightError.OutOfMemory,
-                '"' => buf.appendSlice(alloc, "&quot;") catch return HighlightError.OutOfMemory,
-                '\'' => buf.appendSlice(alloc, "&#39;") catch return HighlightError.OutOfMemory,
+                '&' => buf.appendSlice("&amp;") catch return HighlightError.OutOfMemory,
+                '<' => buf.appendSlice("&lt;") catch return HighlightError.OutOfMemory,
+                '>' => buf.appendSlice("&gt;") catch return HighlightError.OutOfMemory,
+                '"' => buf.appendSlice("&quot;") catch return HighlightError.OutOfMemory,
+                '\'' => buf.appendSlice("&#39;") catch return HighlightError.OutOfMemory,
                 else => {},
             }
             i += 1;
@@ -579,7 +581,7 @@ fn appendEscapedHtml(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator,
         }
     }
     if (run_start < text.len) {
-        buf.appendSlice(alloc, text[run_start..text.len]) catch return HighlightError.OutOfMemory;
+        buf.appendSlice(text[run_start..text.len]) catch return HighlightError.OutOfMemory;
     }
 }
 
@@ -617,8 +619,8 @@ pub static struct Highlighter {
     }
 
     static fn tokenize(alloc: std.mem.Allocator, lang: Language, code: string): ([]HighlightToken) ! HighlightError {
-        let tokens: std.ArrayListUnmanaged(HighlightToken) = .empty;
-        errdefer tokens.deinit(alloc);
+        let tokens = ManagedVec<HighlightToken>.init(alloc);
+        defer tokens.deinit();
 
         let i: usize = 0;
         const n = code.len;
@@ -630,7 +632,7 @@ pub static struct Highlighter {
             if (isWhitespace(c)) {
                 let end = i + 1;
                 while (end < n && isWhitespace(code[end])) : (end += 1) {}
-                tokens.append(alloc, HighlightToken{ scope: .Plain, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Plain, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -638,19 +640,19 @@ pub static struct Highlighter {
             // 2. Single-line comments: //, #, --
             if (supportsSlashSlashComment(lang) && i + 1 < n && c == '/' && code[i + 1] == '/') {
                 const end = scanLineCommentEnd(code, i + 2);
-                tokens.append(alloc, HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
             if (supportsHashComment(lang) && c == '#') {
                 const end = scanLineCommentEnd(code, i + 1);
-                tokens.append(alloc, HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
             if (lang == .Sql && i + 1 < n && c == '-' && code[i + 1] == '-') {
                 const end = scanLineCommentEnd(code, i + 2);
-                tokens.append(alloc, HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -658,7 +660,7 @@ pub static struct Highlighter {
             // 3. Block comments: /* ... */
             if (supportsBlockComment(lang) && i + 1 < n && c == '/' && code[i + 1] == '*') {
                 const end = scanBlockCommentEnd(code, i);
-                tokens.append(alloc, HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Comment, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -666,32 +668,32 @@ pub static struct Highlighter {
             // 4. Strings & char literals
             if (lang == .Python && i + 2 < n && ((c == '"' && code[i + 1] == '"' && code[i + 2] == '"') || (c == '\'' && code[i + 1] == '\'' && code[i + 2] == '\''))) {
                 const end = scanTripleQuoteEnd(code, i, c);
-                tokens.append(alloc, HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
             if (c == '"') {
                 const end = scanQuotedStringEnd(code, i, '"', false);
-                tokens.append(alloc, HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
             if (c == '\'') {
                 if (supportsSingleQuoteString(lang)) {
                     const end = scanQuotedStringEnd(code, i, '\'', lang == .Sql);
-                    tokens.append(alloc, HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                    tokens.push(HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                     i = end;
                     continue;
                 }
                 if (end_char := scanCharLiteralEnd(code, i)) {
-                    tokens.append(alloc, HighlightToken{ scope: .String, text: code[i..end_char] }) catch return HighlightError.OutOfMemory;
+                    tokens.push(HighlightToken{ scope: .String, text: code[i..end_char] }) catch return HighlightError.OutOfMemory;
                     i = end_char;
                     continue;
                 }
             }
             if (c == '`' && supportsBacktickString(lang)) {
                 const end = scanQuotedStringEnd(code, i, '`', false);
-                tokens.append(alloc, HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .String, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -700,7 +702,7 @@ pub static struct Highlighter {
             if (c == '@' && i + 1 < n && isAlpha(code[i + 1])) {
                 let end = i + 2;
                 while (end < n && isIdentContinue(code[end])) : (end += 1) {}
-                tokens.append(alloc, HighlightToken{ scope: .Builtin, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Builtin, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -708,7 +710,7 @@ pub static struct Highlighter {
             // 6. Numbers
             if (isDigit(c)) {
                 const end = scanNumberEnd(code, i);
-                tokens.append(alloc, HighlightToken{ scope: .Number, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Number, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -719,7 +721,7 @@ pub static struct Highlighter {
                 while (end < n && isIdentContinue(code[end])) : (end += 1) {}
                 const word = code[i..end];
                 const scope = classifyWord(lang, word, isFollowedByParen(code, end));
-                tokens.append(alloc, HighlightToken{ scope: scope, text: word }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: scope, text: word }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
@@ -728,14 +730,14 @@ pub static struct Highlighter {
             if (isOperatorChar(c)) {
                 let end = i + 1;
                 while (end < n && isOperatorChar(code[end])) : (end += 1) {}
-                tokens.append(alloc, HighlightToken{ scope: .Operator, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Operator, text: code[i..end] }) catch return HighlightError.OutOfMemory;
                 i = end;
                 continue;
             }
 
             // 9. Punctuation
             if (isPunctChar(c)) {
-                tokens.append(alloc, HighlightToken{ scope: .Punctuation, text: code[i .. i + 1] }) catch return HighlightError.OutOfMemory;
+                tokens.push(HighlightToken{ scope: .Punctuation, text: code[i .. i + 1] }) catch return HighlightError.OutOfMemory;
                 i += 1;
                 continue;
             }
@@ -755,54 +757,58 @@ pub static struct Highlighter {
                 code[end] != '@' &&
                 code[end] != '#'
             ) : (end += 1) {}
-            tokens.append(alloc, HighlightToken{ scope: .Plain, text: code[i..end] }) catch return HighlightError.OutOfMemory;
+            tokens.push(HighlightToken{ scope: .Plain, text: code[i..end] }) catch return HighlightError.OutOfMemory;
             i = end;
         }
 
-        return tokens.toOwnedSlice(alloc) catch return HighlightError.OutOfMemory;
+        const out = unsafe { alloc.alloc(HighlightToken, tokens.len) } catch return HighlightError.OutOfMemory;
+        if (tokens.len > 0) {
+            @memcpy(out, tokens.items);
+        }
+        return out;
     }
 
     static fn toAnsi(alloc: std.mem.Allocator, lang: Language, code: string): ([]u8) ! HighlightError {
         const tokens = Highlighter.tokenize(alloc, lang, code)?;
-        defer alloc.free(tokens);
+        defer { unsafe { alloc.free(tokens); } }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         for (tok of tokens) {
             if (tok.scope == .Plain) {
-                out.appendSlice(alloc, tok.text) catch return HighlightError.OutOfMemory;
+                out.appendSlice(tok.text) catch return HighlightError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, tok.scope.ansiCode()) catch return HighlightError.OutOfMemory;
-                out.appendSlice(alloc, tok.text) catch return HighlightError.OutOfMemory;
-                out.appendSlice(alloc, ANSI_RESET) catch return HighlightError.OutOfMemory;
+                out.appendSlice(tok.scope.ansiCode()) catch return HighlightError.OutOfMemory;
+                out.appendSlice(tok.text) catch return HighlightError.OutOfMemory;
+                out.appendSlice(ANSI_RESET) catch return HighlightError.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return HighlightError.OutOfMemory;
+        return out.toOwnedSlice() catch return HighlightError.OutOfMemory;
     }
 
     static fn toHtml(alloc: std.mem.Allocator, lang: Language, code: string): ([]u8) ! HighlightError {
         const tokens = Highlighter.tokenize(alloc, lang, code)?;
-        defer alloc.free(tokens);
+        defer { unsafe { alloc.free(tokens); } }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "<pre class=\"cp-hl\"><code>") catch return HighlightError.OutOfMemory;
+        out.appendSlice("<pre class=\"cp-hl\"><code>") catch return HighlightError.OutOfMemory;
         for (tok of tokens) {
             if (tok.scope == .Plain) {
                 appendEscapedHtml(&out, alloc, tok.text)?;
             } else {
-                out.appendSlice(alloc, "<span class=\"") catch return HighlightError.OutOfMemory;
-                out.appendSlice(alloc, tok.scope.cssClass()) catch return HighlightError.OutOfMemory;
-                out.appendSlice(alloc, "\">") catch return HighlightError.OutOfMemory;
+                out.appendSlice("<span class=\"") catch return HighlightError.OutOfMemory;
+                out.appendSlice(tok.scope.cssClass()) catch return HighlightError.OutOfMemory;
+                out.appendSlice("\">") catch return HighlightError.OutOfMemory;
                 appendEscapedHtml(&out, alloc, tok.text)?;
-                out.appendSlice(alloc, "</span>") catch return HighlightError.OutOfMemory;
+                out.appendSlice("</span>") catch return HighlightError.OutOfMemory;
             }
         }
-        out.appendSlice(alloc, "</code></pre>") catch return HighlightError.OutOfMemory;
+        out.appendSlice("</code></pre>") catch return HighlightError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return HighlightError.OutOfMemory;
+        return out.toOwnedSlice() catch return HighlightError.OutOfMemory;
     }
 }

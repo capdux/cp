@@ -3,6 +3,7 @@
 // with a StringHashMap(f64) for O(1) score lookup and O(log N) rank/range queries.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 /// Error set for SortedSet operations.
 pub err ZSetError {
@@ -54,43 +55,43 @@ fn compareScoreMember(a_score: f64, a_member: string, b_score: f64, b_member: st
 /// ordered ascending by `(score, member)` with lexicographical tie-breaking.
 pub struct SortedSet {
     alloc: std.mem.Allocator;
-    nodes: std.ArrayList(SkipNode) = .empty;
-    free_slots: std.ArrayList(usize) = .empty;
+    nodes: ManagedVec<SkipNode>;
+    free_slots: ManagedVec<usize>;
     header: usize = NULL_IDX;
     tail: usize = NULL_IDX;
     length: usize = 0;
     level: usize = 1;
-    dict: std.StringHashMapUnmanaged(f64) = .empty;
+    dict: ManagedStringMap<f64>;
     rng_state: u64 = 0x9e3779b97f4a7c15;
 
     /// Initialize an empty SortedSet (zero heap allocation until first insert).
     pub static fn init(alloc: std.mem.Allocator): SortedSet {
         return SortedSet{
             alloc: alloc,
-            nodes: .empty,
-            free_slots: .empty,
+            nodes: ManagedVec<SkipNode>.init(alloc),
+            free_slots: ManagedVec<usize>.init(alloc),
             header: NULL_IDX,
             tail: NULL_IDX,
             length: 0,
             level: 1,
-            dict: .empty,
+            dict: ManagedStringMap<f64>.init(alloc),
             rng_state: 0x9e3779b97f4a7c15,
         };
     }
 
     /// Release all SkipList nodes, owned member strings, and hash index storage.
     pub fn deinit(*_) {
-        _.dict.deinit(_.alloc);
+        _.dict.deinit();
         for (node of _.nodes.items) {
             if (node.member.len > 0) {
-                _.alloc.free(node.member);
+                unsafe { _.alloc.free(node.member); }
             }
             if (node.levels.len > 0) {
-                _.alloc.free(node.levels);
+                unsafe { _.alloc.free(node.levels); }
             }
         }
-        _.nodes.deinit(_.alloc);
-        _.free_slots.deinit(_.alloc);
+        _.nodes.deinit();
+        _.free_slots.deinit();
         _.header = NULL_IDX;
         _.tail = NULL_IDX;
         _.length = 0;
@@ -101,11 +102,11 @@ pub struct SortedSet {
     pub static fn freeEntries(alloc: std.mem.Allocator, entries: []ZSetEntry) {
         for (entry of entries) {
             if (entry.member.len > 0) {
-                alloc.free(entry.member);
+                unsafe { alloc.free(entry.member); }
             }
         }
         if (entries.len > 0) {
-            alloc.free(entries);
+            unsafe { alloc.free(entries); }
         }
     }
 
@@ -127,7 +128,7 @@ pub struct SortedSet {
     }
 
     fn allocNode(*_, lvl: usize, score: f64, owned_member: []u8): usize ! ZSetError {
-        let levels = _.alloc.alloc(SkipLevel, lvl) catch return ZSetError.OutOfMemory;
+        let levels = unsafe { _.alloc.alloc(SkipLevel, lvl) } catch return ZSetError.OutOfMemory;
         for (i of 0..lvl) {
             levels[i] = SkipLevel{ forward: NULL_IDX, span: 0 };
         }
@@ -143,8 +144,8 @@ pub struct SortedSet {
             return idx;
         }
         const idx = _.nodes.items.len;
-        _.nodes.append(_.alloc, entry) catch {
-            _.alloc.free(levels);
+        _.nodes.push(entry) catch {
+            unsafe { _.alloc.free(levels); }
             return ZSetError.OutOfMemory;
         };
         return idx;
@@ -152,15 +153,15 @@ pub struct SortedSet {
 
     fn releaseNode(*_, idx: usize, free_member: bool) {
         if (free_member && _.nodes.items[idx].member.len > 0) {
-            _.alloc.free(_.nodes.items[idx].member);
+            unsafe { _.alloc.free(_.nodes.items[idx].member); }
         }
         if (_.nodes.items[idx].levels.len > 0) {
-            _.alloc.free(_.nodes.items[idx].levels);
+            unsafe { _.alloc.free(_.nodes.items[idx].levels); }
         }
         _.nodes.items[idx].member = [];
         _.nodes.items[idx].levels = [];
         _.nodes.items[idx].backward = NULL_IDX;
-        _.free_slots.append(_.alloc, idx) catch {};
+        _.free_slots.push(idx) catch {};
     }
 
     fn ensureHeader(*_): usize ! ZSetError {
@@ -329,10 +330,10 @@ pub struct SortedSet {
             return false;
         }
 
-        const owned_member = _.alloc.dupe(u8, member) catch return ZSetError.OutOfMemory;
-        errdefer _.alloc.free(owned_member);
+        const owned_member = unsafe { _.alloc.dupe(u8, member) } catch return ZSetError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(owned_member); }
 
-        _.dict.put(_.alloc, owned_member, score) catch return ZSetError.OutOfMemory;
+        _.dict.put(owned_member, score) catch return ZSetError.OutOfMemory;
         errdefer * = _.dict.remove(owned_member);
 
         * = _.insertNode(score, owned_member)?;
@@ -415,7 +416,7 @@ pub struct SortedSet {
         if (s > e || s >= len_i) return [];
 
         const count = (e - s + 1) as usize;
-        let res = alloc.alloc(ZSetEntry, count) catch return ZSetError.OutOfMemory;
+        let res = unsafe { alloc.alloc(ZSetEntry, count) } catch return ZSetError.OutOfMemory;
         let cur = _.getNodeByRank((s as usize) + 1);
         let idx: usize = 0;
         while (idx < count) : (idx += 1) {
@@ -440,7 +441,7 @@ pub struct SortedSet {
         if (s > e || s >= len_i) return [];
 
         const count = (e - s + 1) as usize;
-        let res = alloc.alloc(ZSetEntry, count) catch return ZSetError.OutOfMemory;
+        let res = unsafe { alloc.alloc(ZSetEntry, count) } catch return ZSetError.OutOfMemory;
         let cur = _.getNodeByRank(_.length - (s as usize));
         let idx: usize = 0;
         while (idx < count) : (idx += 1) {
@@ -479,20 +480,20 @@ pub struct SortedSet {
         }
         if (min_score > max_score || _.length == 0) return [];
 
-        let list: std.ArrayList(ZSetEntry) = .empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<ZSetEntry>.init(alloc);
+        defer list.deinit();
 
         let cur = _.firstNodeAtLeast(min_score);
         while (cur != NULL_IDX) {
             const sc = _.nodes.items[cur].score;
             if (sc > max_score) break;
-            list.append(alloc, ZSetEntry{
+            list.push(ZSetEntry{
                 member: _.nodes.items[cur].member,
                 score: sc,
             }) catch return ZSetError.OutOfMemory;
             cur = _.nodes.items[cur].levels[0].forward;
         }
-        return list.toOwnedSlice(alloc) catch return ZSetError.OutOfMemory;
+        return unsafe { alloc.dupe(ZSetEntry, list.asSlice()) } catch return ZSetError.OutOfMemory;
     }
 
     /// Count entries with `min_score <= score <= max_score` in O(log N) using SkipList `span`.
@@ -582,20 +583,20 @@ pub struct SortedSet {
     pub fn zpopMin(*_, alloc: std.mem.Allocator, count: usize): []ZSetEntry ! ZSetError {
         if (count == 0 || _.length == 0 || _.header == NULL_IDX) return [];
         const take = if (count < _.length) count else _.length;
-        let res = alloc.alloc(ZSetEntry, take) catch return ZSetError.OutOfMemory;
+        let res = unsafe { alloc.alloc(ZSetEntry, take) } catch return ZSetError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < filled) : (k += 1) {
-                alloc.free(res[k].member);
+                unsafe { alloc.free(res[k].member); }
             }
-            alloc.free(res);
+            unsafe { alloc.free(res); }
         }
 
         const update: [32]usize = [_.header; 32];
         while (filled < take) {
             const node_idx = _.nodes.items[_.header].levels[0].forward;
-            const dup_member = alloc.dupe(u8, _.nodes.items[node_idx].member) catch return ZSetError.OutOfMemory;
+            const dup_member = unsafe { alloc.dupe(u8, _.nodes.items[node_idx].member) } catch return ZSetError.OutOfMemory;
             res[filled] = ZSetEntry{
                 member: dup_member,
                 score: _.nodes.items[node_idx].score,
@@ -613,19 +614,19 @@ pub struct SortedSet {
     pub fn zpopMax(*_, alloc: std.mem.Allocator, count: usize): []ZSetEntry ! ZSetError {
         if (count == 0 || _.length == 0 || _.tail == NULL_IDX) return [];
         const take = if (count < _.length) count else _.length;
-        let res = alloc.alloc(ZSetEntry, take) catch return ZSetError.OutOfMemory;
+        let res = unsafe { alloc.alloc(ZSetEntry, take) } catch return ZSetError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < filled) : (k += 1) {
-                alloc.free(res[k].member);
+                unsafe { alloc.free(res[k].member); }
             }
-            alloc.free(res);
+            unsafe { alloc.free(res); }
         }
 
         while (filled < take) {
             const tail_idx = _.tail;
-            const dup_member = alloc.dupe(u8, _.nodes.items[tail_idx].member) catch return ZSetError.OutOfMemory;
+            const dup_member = unsafe { alloc.dupe(u8, _.nodes.items[tail_idx].member) } catch return ZSetError.OutOfMemory;
             const tail_score = _.nodes.items[tail_idx].score;
             res[filled] = ZSetEntry{
                 member: dup_member,

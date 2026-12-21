@@ -3,6 +3,7 @@
 // (`OrSet`) guaranteeing concurrent add-wins semantics and multi-replica convergence.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { CrdtErr } from "./vclock.cp";
 
 /// Last-Write-Wins Register (`LwwRegister`) for string values.
@@ -28,8 +29,10 @@ pub struct LwwRegister {
     /// Releases any owned value and writer node identifier buffers.
     pub fn deinit(*_) {
         if (_.has_value) {
-            _.allocator.free(_.val_buf);
-            _.allocator.free(_.node_id_buf);
+            unsafe {
+                _.allocator.free(_.val_buf);
+                _.allocator.free(_.node_id_buf);
+            }
             _.val_buf = "";
             _.node_id_buf = "";
             _.has_value = false;
@@ -54,13 +57,19 @@ pub struct LwwRegister {
             }
         }
 
-        const new_val = _.allocator.dupe(u8, val) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(new_val);
-        const new_node = _.allocator.dupe(u8, node_id) catch return CrdtErr.OutOfMemory;
+        const new_val = unsafe { _.allocator.dupe(u8, val) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(new_val);
+            }
+        }
+        const new_node = unsafe { _.allocator.dupe(u8, node_id) } catch return CrdtErr.OutOfMemory;
 
         if (_.has_value) {
-            _.allocator.free(_.val_buf);
-            _.allocator.free(_.node_id_buf);
+            unsafe {
+                _.allocator.free(_.val_buf);
+                _.allocator.free(_.node_id_buf);
+            }
         }
         _.val_buf = new_val;
         _.node_id_buf = new_node;
@@ -107,13 +116,19 @@ pub struct LwwRegister {
             }
         }
 
-        const new_val = _.allocator.dupe(u8, other.val_buf) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(new_val);
-        const new_node = _.allocator.dupe(u8, other.node_id_buf) catch return CrdtErr.OutOfMemory;
+        const new_val = unsafe { _.allocator.dupe(u8, other.val_buf) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(new_val);
+            }
+        }
+        const new_node = unsafe { _.allocator.dupe(u8, other.node_id_buf) } catch return CrdtErr.OutOfMemory;
 
         if (_.has_value) {
-            _.allocator.free(_.val_buf);
-            _.allocator.free(_.node_id_buf);
+            unsafe {
+                _.allocator.free(_.val_buf);
+                _.allocator.free(_.node_id_buf);
+            }
         }
         _.val_buf = new_val;
         _.node_id_buf = new_node;
@@ -140,8 +155,13 @@ pub struct OrSetTag {
 }
 
 struct OrSetBucket {
-    tags: std.ArrayList(OrSetTag) = .empty,
+    tags: ManagedVec<OrSetTag> = ManagedVec<OrSetTag>.init(std.heap.page_allocator),
     active_count: usize = 0,
+}
+
+struct NodeSeqEntry {
+    key: string = "",
+    seq: u64 = 0,
 }
 
 fn stringLessThan(a: string, b: string): bool {
@@ -163,65 +183,81 @@ fn sortStrings(items: []string) {
 /// only the tags currently observed on the local replica, ensuring concurrent add-wins convergence.
 pub struct OrSet {
     allocator: std.mem.Allocator = undefined,
-    node_seqs: std.StringHashMapUnmanaged(u64) = .empty,
-    entries: std.StringHashMapUnmanaged(OrSetBucket) = .empty,
+    node_seqs: ManagedStringMap<NodeSeqEntry> = ManagedStringMap<NodeSeqEntry>.init(std.heap.page_allocator),
+    entries: ManagedStringMap<OrSetBucket> = ManagedStringMap<OrSetBucket>.init(std.heap.page_allocator),
     live_count: usize = 0,
 
     /// Initializes an empty `OrSet` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): OrSet {
         return OrSet{
             allocator: alloc,
-            node_seqs: .empty,
-            entries: .empty,
+            node_seqs: ManagedStringMap<NodeSeqEntry>.init(alloc),
+            entries: ManagedStringMap<OrSetBucket>.init(alloc),
             live_count: 0,
         };
     }
 
     /// Releases all owned element keys, interned node IDs, and tag buckets.
     pub fn deinit(*_) {
-        let entry_iter = _.entries.iterator();
-        while (kv := entry_iter.next()) {
-            kv.value_ptr.tags.deinit(_.allocator);
-            _.allocator.free(kv.key_ptr.*);
+        let es: usize = 0;
+        while (es < _.entries.slotCount()) : (es += 1) {
+            if (_.entries.isOccupied(es)) {
+                _.entries.valuePtrAt(es).tags.deinit();
+                unsafe {
+                    _.allocator.free(_.entries.keyAt(es));
+                }
+            }
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
 
-        let node_iter = _.node_seqs.iterator();
-        while (kv := node_iter.next()) {
-            _.allocator.free(kv.key_ptr.*);
+        let ns: usize = 0;
+        while (ns < _.node_seqs.slotCount()) : (ns += 1) {
+            if (_.node_seqs.isOccupied(ns)) {
+                unsafe {
+                    _.allocator.free(_.node_seqs.keyAt(ns));
+                }
+            }
         }
-        _.node_seqs.deinit(_.allocator);
+        _.node_seqs.deinit();
         _.live_count = 0;
     }
 
     fn internNodeWithSeq(*_, node_id: string, seq: u64): !string {
-        if (kv := _.node_seqs.getEntry(node_id)) {
-            if (seq > kv.value_ptr.*) {
-                kv.value_ptr.* = seq;
+        if (entry := _.node_seqs.getPtr(node_id)) {
+            if (seq > entry.seq) {
+                entry.seq = seq;
             }
-            return kv.key_ptr.*;
+            return entry.key;
         }
-        const owned = _.allocator.dupe(u8, node_id) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(owned);
-        _.node_seqs.put(_.allocator, owned, seq) catch return CrdtErr.OutOfMemory;
+        const owned = unsafe { _.allocator.dupe(u8, node_id) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(owned);
+            }
+        }
+        _.node_seqs.put(owned, NodeSeqEntry{ key: owned, seq: seq }) catch return CrdtErr.OutOfMemory;
         return owned;
     }
 
     fn allocateNextTag(*_, node_id: string): !OrSetTag {
-        if (kv := _.node_seqs.getEntry(node_id)) {
-            if (kv.value_ptr.* == std.math.maxInt(u64)) {
+        if (entry := _.node_seqs.getPtr(node_id)) {
+            if (entry.seq == std.math.maxInt(u64)) {
                 return CrdtErr.Overflow;
             }
-            kv.value_ptr.* += 1;
+            entry.seq += 1;
             return OrSetTag{
-                node_id: kv.key_ptr.*,
-                seq: kv.value_ptr.*,
+                node_id: entry.key,
+                seq: entry.seq,
                 removed: false,
             };
         }
-        const owned = _.allocator.dupe(u8, node_id) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(owned);
-        _.node_seqs.put(_.allocator, owned, 1) catch return CrdtErr.OutOfMemory;
+        const owned = unsafe { _.allocator.dupe(u8, node_id) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(owned);
+            }
+        }
+        _.node_seqs.put(owned, NodeSeqEntry{ key: owned, seq: 1 }) catch return CrdtErr.OutOfMemory;
         return OrSetTag{
             node_id: owned,
             seq: 1,
@@ -233,10 +269,14 @@ pub struct OrSet {
         if (ptr := _.entries.getPtr(elem)) {
             return ptr;
         }
-        const owned_elem = _.allocator.dupe(u8, elem) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(owned_elem);
-        _.entries.put(_.allocator, owned_elem, OrSetBucket{
-            tags: .empty,
+        const owned_elem = unsafe { _.allocator.dupe(u8, elem) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(owned_elem);
+            }
+        }
+        _.entries.put(owned_elem, OrSetBucket{
+            tags: ManagedVec<OrSetTag>.init(_.allocator),
             active_count: 0,
         }) catch return CrdtErr.OutOfMemory;
         return _.entries.getPtr(owned_elem).?;
@@ -250,7 +290,7 @@ pub struct OrSet {
         }
         const tag = _.allocateNextTag(node_id)?;
         const bucket = _.getOrCreateBucket(elem)?;
-        bucket.tags.append(_.allocator, tag) catch return CrdtErr.OutOfMemory;
+        bucket.tags.push(tag) catch return CrdtErr.OutOfMemory;
         if (bucket.active_count == 0) {
             _.live_count += 1;
         }
@@ -291,15 +331,17 @@ pub struct OrSet {
     /// Returns a deterministically sorted slice of all active elements.
     /// Caller owns the returned slice (free with `alloc.free`); string elements are borrowed from `OrSet`.
     pub fn elements(alloc: std.mem.Allocator): ([]string)! {
-        let out = alloc.alloc(string, _.live_count) catch return CrdtErr.OutOfMemory;
+        let out = unsafe { alloc.alloc(string, _.live_count) } catch return CrdtErr.OutOfMemory;
         if (_.live_count == 0) return out;
 
         let idx: usize = 0;
-        let iter = _.entries.iterator();
-        while (kv := iter.next()) {
-            if (kv.value_ptr.active_count > 0) {
-                out[idx] = kv.key_ptr.*;
-                idx += 1;
+        let s: usize = 0;
+        while (s < _.entries.slotCount()) : (s += 1) {
+            if (_.entries.isOccupied(s)) {
+                if (_.entries.valueAt(s).active_count > 0) {
+                    out[idx] = _.entries.keyAt(s);
+                    idx += 1;
+                }
             }
         }
         sortStrings(out);
@@ -309,15 +351,17 @@ pub struct OrSet {
     /// Merges `other` into `this` via tag-set union and tombstone propagation (`removed = self || other`).
     /// Concurrent `add` vs `remove` strictly preserves newly added unseen tags (add-wins).
     pub fn merge(*_, other: OrSet): ! {
-        let node_iter = other.node_seqs.iterator();
-        while (nkv := node_iter.next()) {
-            * = _.internNodeWithSeq(nkv.key_ptr.*, nkv.value_ptr.*)?;
+        let ns: usize = 0;
+        while (ns < other.node_seqs.slotCount()) : (ns += 1) {
+            if (!other.node_seqs.isOccupied(ns)) continue;
+            * = _.internNodeWithSeq(other.node_seqs.keyAt(ns), other.node_seqs.valueAt(ns).seq)?;
         }
 
-        let entry_iter = other.entries.iterator();
-        while (ekv := entry_iter.next()) {
-            const elem = ekv.key_ptr.*;
-            const other_bucket = ekv.value_ptr.*;
+        let es: usize = 0;
+        while (es < other.entries.slotCount()) : (es += 1) {
+            if (!other.entries.isOccupied(es)) continue;
+            const elem = other.entries.keyAt(es);
+            const other_bucket = other.entries.valueAt(es);
             const self_bucket = _.getOrCreateBucket(elem)?;
             const was_live = self_bucket.active_count > 0;
 
@@ -341,7 +385,7 @@ pub struct OrSet {
 
                 if (!matched) {
                     const interned = _.internNodeWithSeq(otag.node_id, otag.seq)?;
-                    self_bucket.tags.append(_.allocator, OrSetTag{
+                    self_bucket.tags.push(OrSetTag{
                         node_id: interned,
                         seq: otag.seq,
                         removed: otag.removed,
@@ -366,20 +410,22 @@ pub struct OrSet {
         let copy = OrSet.init(alloc);
         errdefer copy.deinit();
 
-        let node_iter = _.node_seqs.iterator();
-        while (nkv := node_iter.next()) {
-            * = copy.internNodeWithSeq(nkv.key_ptr.*, nkv.value_ptr.*)?;
+        let ns: usize = 0;
+        while (ns < _.node_seqs.slotCount()) : (ns += 1) {
+            if (!_.node_seqs.isOccupied(ns)) continue;
+            * = copy.internNodeWithSeq(_.node_seqs.keyAt(ns), _.node_seqs.valueAt(ns).seq)?;
         }
 
-        let entry_iter = _.entries.iterator();
-        while (ekv := entry_iter.next()) {
-            const dst_bucket = copy.getOrCreateBucket(ekv.key_ptr.*)?;
-            const src_bucket = ekv.value_ptr.*;
+        let es: usize = 0;
+        while (es < _.entries.slotCount()) : (es += 1) {
+            if (!_.entries.isOccupied(es)) continue;
+            const dst_bucket = copy.getOrCreateBucket(_.entries.keyAt(es))?;
+            const src_bucket = _.entries.valueAt(es);
             let i: usize = 0;
             while (i < src_bucket.tags.items.len) : (i += 1) {
                 const src_tag = src_bucket.tags.items[i];
                 const interned = copy.internNodeWithSeq(src_tag.node_id, src_tag.seq)?;
-                dst_bucket.tags.append(alloc, OrSetTag{
+                dst_bucket.tags.push(OrSetTag{
                     node_id: interned,
                     seq: src_tag.seq,
                     removed: src_tag.removed,

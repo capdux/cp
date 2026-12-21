@@ -1,6 +1,7 @@
 // Source: cp/lib/gossip/wire.cp (Compact binary wire codec for SWIM GossipMessage)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { GossipError, MemberState, GossipUpdate } from "./types.cp";
 
 pub const WIRE_MAGIC_0: u8 = 0x47; // 'G'
@@ -40,56 +41,56 @@ pub struct OutboundMessage {
     msg: GossipMessage,
 }
 
-fn appendU16(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u16) -> GossipError!void {
-    buf.append(alloc, @intCast(val & 0xFF)) catch return GossipError.OutOfMemory;
-    buf.append(alloc, @intCast((val >> 8) & 0xFF)) catch return GossipError.OutOfMemory;
+fn appendU16(buf: *OwnedBytes, val: u16) -> GossipError!void {
+    buf.appendByte(@intCast(val & 0xFF)) catch return GossipError.OutOfMemory;
+    buf.appendByte(@intCast((val >> 8) & 0xFF)) catch return GossipError.OutOfMemory;
 }
 
-fn appendU64(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64) -> GossipError!void {
+fn appendU64(buf: *OwnedBytes, val: u64) -> GossipError!void {
     let i: u6 = 0;
     while (i < 8) {
         const shift: u6 = @intCast(i * 8);
-        buf.append(alloc, @intCast((val >> shift) & 0xFF)) catch return GossipError.OutOfMemory;
+        buf.appendByte(@intCast((val >> shift) & 0xFF)) catch return GossipError.OutOfMemory;
         i += 1;
     }
 }
 
-fn appendStr(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: string) -> GossipError!void {
+fn appendStr(buf: *OwnedBytes, s: string) -> GossipError!void {
     if (s.len > 65535) {
         return GossipError.InvalidMessage;
     }
-    try appendU16(buf, alloc, @intCast(s.len));
-    buf.appendSlice(alloc, s) catch return GossipError.OutOfMemory;
+    try appendU16(buf, @intCast(s.len));
+    buf.appendSlice(s) catch return GossipError.OutOfMemory;
 }
 
 pub fn encodeMessage(alloc: std.mem.Allocator, msg: GossipMessage) -> GossipError![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
-    buf.append(alloc, WIRE_MAGIC_0) catch return GossipError.OutOfMemory;
-    buf.append(alloc, WIRE_MAGIC_1) catch return GossipError.OutOfMemory;
-    buf.append(alloc, WIRE_VERSION) catch return GossipError.OutOfMemory;
-    buf.append(alloc, @intFromEnum(msg.kind) as u8) catch return GossipError.OutOfMemory;
+    buf.appendByte(WIRE_MAGIC_0) catch return GossipError.OutOfMemory;
+    buf.appendByte(WIRE_MAGIC_1) catch return GossipError.OutOfMemory;
+    buf.appendByte(WIRE_VERSION) catch return GossipError.OutOfMemory;
+    buf.appendByte(@intFromEnum(msg.kind) as u8) catch return GossipError.OutOfMemory;
 
-    try appendU64(&buf, alloc, msg.seq);
-    try appendStr(&buf, alloc, msg.sender_id);
-    try appendStr(&buf, alloc, msg.sender_addr);
-    try appendStr(&buf, alloc, msg.target_id);
-    try appendStr(&buf, alloc, msg.target_addr);
+    try appendU64(&buf, msg.seq);
+    try appendStr(&buf, msg.sender_id);
+    try appendStr(&buf, msg.sender_addr);
+    try appendStr(&buf, msg.target_id);
+    try appendStr(&buf, msg.target_addr);
 
     if (msg.updates.len > 65535) {
         return GossipError.InvalidMessage;
     }
-    try appendU16(&buf, alloc, @intCast(msg.updates.len));
+    try appendU16(&buf, @intCast(msg.updates.len));
 
     for (upd of msg.updates) {
-        try appendStr(&buf, alloc, upd.node_id);
-        try appendStr(&buf, alloc, upd.addr);
-        buf.append(alloc, @intFromEnum(upd.state) as u8) catch return GossipError.OutOfMemory;
-        try appendU64(&buf, alloc, upd.incarnation);
+        try appendStr(&buf, upd.node_id);
+        try appendStr(&buf, upd.addr);
+        buf.appendByte(@intFromEnum(upd.state) as u8) catch return GossipError.OutOfMemory;
+        try appendU64(&buf, upd.incarnation);
     }
 
-    return buf.toOwnedSlice(alloc) catch return GossipError.OutOfMemory;
+    return buf.toOwnedSlice() catch return GossipError.OutOfMemory;
 }
 
 struct Cursor {
@@ -138,7 +139,7 @@ struct Cursor {
         }
         const slice = _.data[_.pos .. _.pos + len];
         _.pos += len;
-        return alloc.dupe(u8, slice) catch return GossipError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, slice) } catch return GossipError.OutOfMemory;
     }
 }
 
@@ -162,40 +163,42 @@ pub fn decodeMessage(alloc: std.mem.Allocator, data: []const u8) -> GossipError!
     const seq = try cur.readU64();
 
     const sender_id = try cur.readDupStr(alloc);
-    errdefer alloc.free(sender_id);
+    errdefer unsafe { alloc.free(sender_id); }
 
     const sender_addr = try cur.readDupStr(alloc);
-    errdefer alloc.free(sender_addr);
+    errdefer unsafe { alloc.free(sender_addr); }
 
     const target_id = try cur.readDupStr(alloc);
-    errdefer alloc.free(target_id);
+    errdefer unsafe { alloc.free(target_id); }
 
     const target_addr = try cur.readDupStr(alloc);
-    errdefer alloc.free(target_addr);
+    errdefer unsafe { alloc.free(target_addr); }
 
     const upd_count: usize = try cur.readU16();
-    let updates_list = std.ArrayList(GossipUpdate).empty;
+    let updates_list = ManagedVec<GossipUpdate>.init(alloc);
+    defer updates_list.deinit();
     errdefer {
         for (u of updates_list.items) {
-            alloc.free(u.node_id);
-            alloc.free(u.addr);
+            unsafe {
+                alloc.free(u.node_id);
+                alloc.free(u.addr);
+            }
         }
-        updates_list.deinit(alloc);
     }
 
     let i: usize = 0;
     while (i < upd_count) {
         const nid = try cur.readDupStr(alloc);
-        errdefer alloc.free(nid);
+        errdefer unsafe { alloc.free(nid); }
 
         const naddr = try cur.readDupStr(alloc);
-        errdefer alloc.free(naddr);
+        errdefer unsafe { alloc.free(naddr); }
 
         const st_raw = try cur.readU8();
         const st = try MemberState.fromU8(st_raw);
         const inc = try cur.readU64();
 
-        updates_list.append(alloc, GossipUpdate{
+        updates_list.push(GossipUpdate{
             .node_id = nid,
             .addr = naddr,
             .state = st,
@@ -208,7 +211,10 @@ pub fn decodeMessage(alloc: std.mem.Allocator, data: []const u8) -> GossipError!
         return GossipError.InvalidMessage;
     }
 
-    const updates = updates_list.toOwnedSlice(alloc) catch return GossipError.OutOfMemory;
+    const updates = unsafe { alloc.alloc(GossipUpdate, updates_list.items.len) } catch return GossipError.OutOfMemory;
+    if (updates_list.items.len > 0) {
+        @memcpy(updates, updates_list.items);
+    }
     return GossipMessage{
         .kind = kind,
         .seq = seq,
@@ -221,13 +227,15 @@ pub fn decodeMessage(alloc: std.mem.Allocator, data: []const u8) -> GossipError!
 }
 
 pub fn freeMessage(alloc: std.mem.Allocator, msg: *GossipMessage) {
-    alloc.free(msg.sender_id);
-    alloc.free(msg.sender_addr);
-    alloc.free(msg.target_id);
-    alloc.free(msg.target_addr);
-    for (u of msg.updates) {
-        alloc.free(u.node_id);
-        alloc.free(u.addr);
+    unsafe {
+        alloc.free(msg.sender_id);
+        alloc.free(msg.sender_addr);
+        alloc.free(msg.target_id);
+        alloc.free(msg.target_addr);
+        for (u of msg.updates) {
+            alloc.free(u.node_id);
+            alloc.free(u.addr);
+        }
+        alloc.free(msg.updates);
     }
-    alloc.free(msg.updates);
 }

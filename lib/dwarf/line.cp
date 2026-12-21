@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import * as types from "./types.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 const DwarfError = types.DwarfError;
 const Cursor = types.Cursor;
 
@@ -95,17 +96,19 @@ pub struct LineTable {
     rows: []LineRow,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.header.standard_opcode_lengths.len > 0) {
-            alloc.free(_.header.standard_opcode_lengths);
-        }
-        if (_.header.include_directories.len > 0) {
-            alloc.free(_.header.include_directories);
-        }
-        if (_.header.file_names.len > 0) {
-            alloc.free(_.header.file_names);
-        }
-        if (_.rows.len > 0) {
-            alloc.free(_.rows);
+        unsafe {
+            if (_.header.standard_opcode_lengths.len > 0) {
+                alloc.free(_.header.standard_opcode_lengths);
+            }
+            if (_.header.include_directories.len > 0) {
+                alloc.free(_.header.include_directories);
+            }
+            if (_.header.file_names.len > 0) {
+                alloc.free(_.header.file_names);
+            }
+            if (_.rows.len > 0) {
+                alloc.free(_.rows);
+            }
         }
     }
 
@@ -239,19 +242,19 @@ struct V5FormatEntry {
     form: u64,
 }
 
-fn readV5FormatList(alloc: std.mem.Allocator, cur: *Cursor, is_64bit: bool): ![]V5FormatEntry {
+fn readV5FormatList(alloc: std.mem.Allocator, cur: *Cursor, is_64bit: bool): !ManagedVec<V5FormatEntry> {
     const count = try cur.readU8();
-    let list = std.ArrayList(V5FormatEntry).empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<V5FormatEntry>.init(alloc);
+    errdefer list.deinit();
     let i: u8 = 0;
     while (i < count) {
         const content_type = try cur.readUleb128();
         const form = try cur.readUleb128();
-        try list.append(alloc, V5FormatEntry{ .content_type = content_type, .form = form });
+        list.push(V5FormatEntry{ .content_type = content_type, .form = form }) catch return error.OutOfMemory;
         i += 1;
     }
     * = is_64bit;
-    return try list.toOwnedSlice(alloc);
+    return list;
 }
 
 fn skipOrReadV5String(cur: *Cursor, form: u64, is_64bit: bool): ![]const u8 {
@@ -346,20 +349,22 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
         return DwarfError.InvalidHeader;
     }
 
-    let std_op_lens = std.ArrayList(u8).empty;
-    errdefer std_op_lens.deinit(alloc);
+    let std_op_lens = OwnedBytes.init(alloc);
+    defer std_op_lens.deinit();
     let op_idx: u8 = 1;
     while (op_idx < opcode_base) {
-        try std_op_lens.append(alloc, try cur.readU8());
+        std_op_lens.appendByte(try cur.readU8()) catch return error.OutOfMemory;
         op_idx += 1;
     }
-    const std_op_lens_slice = try std_op_lens.toOwnedSlice(alloc);
-    errdefer alloc.free(std_op_lens_slice);
+    const std_op_lens_slice = std_op_lens.toOwnedSlice() catch return error.OutOfMemory;
+    errdefer {
+        unsafe { alloc.free(std_op_lens_slice); }
+    }
 
-    let dirs = std.ArrayList(string).empty;
-    errdefer dirs.deinit(alloc);
-    let files = std.ArrayList(FileEntry).empty;
-    errdefer files.deinit(alloc);
+    let dirs = ManagedVec<string>.init(alloc);
+    defer dirs.deinit();
+    let files = ManagedVec<FileEntry>.init(alloc);
+    defer files.deinit();
 
     if (version == 4) {
         while (true) {
@@ -371,7 +376,7 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
                 break;
             }
             const d = try cur.readCString();
-            try dirs.append(alloc, d);
+            dirs.push(d) catch return error.OutOfMemory;
         }
 
         while (true) {
@@ -386,17 +391,18 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
             const dir_idx: u32 = @intCast(try cur.readUleb128());
             const mod_time = try cur.readUleb128();
             const flen = try cur.readUleb128();
-            try files.append(alloc, FileEntry{
+            files.push(FileEntry{
                 .name = name,
                 .dir_index = dir_idx,
                 .mod_time = mod_time,
                 .length = flen,
-            });
+            }) catch return error.OutOfMemory;
         }
     } else {
         // DWARF v5 directory and file name tables
-        const dir_formats = try readV5FormatList(alloc, &cur, is_64bit);
-        defer alloc.free(dir_formats);
+        let dir_formats_vec = try readV5FormatList(alloc, &cur, is_64bit);
+        defer dir_formats_vec.deinit();
+        const dir_formats = dir_formats_vec.asSlice();
         const dir_count = try cur.readUleb128();
         let di: u64 = 0;
         while (di < dir_count) {
@@ -408,12 +414,13 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
                     * = try readV5Uint(&cur, fmt.form);
                 }
             }
-            try dirs.append(alloc, dir_path);
+            dirs.push(dir_path) catch return error.OutOfMemory;
             di += 1;
         }
 
-        const file_formats = try readV5FormatList(alloc, &cur, is_64bit);
-        defer alloc.free(file_formats);
+        let file_formats_vec = try readV5FormatList(alloc, &cur, is_64bit);
+        defer file_formats_vec.deinit();
+        const file_formats = file_formats_vec.asSlice();
         const file_count = try cur.readUleb128();
         let fi: u64 = 0;
         while (fi < file_count) {
@@ -436,20 +443,24 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
                     * = try readV5Uint(&cur, fmt.form);
                 }
             }
-            try files.append(alloc, FileEntry{
+            files.push(FileEntry{
                 .name = fname,
                 .dir_index = fdir,
                 .mod_time = fmod,
                 .length = flen,
-            });
+            }) catch return error.OutOfMemory;
             fi += 1;
         }
     }
 
-    const dirs_slice = try dirs.toOwnedSlice(alloc);
-    errdefer alloc.free(dirs_slice);
-    const files_slice = try files.toOwnedSlice(alloc);
-    errdefer alloc.free(files_slice);
+    const dirs_slice = try unsafe { alloc.dupe(string, dirs.asSlice()) };
+    errdefer {
+        unsafe { alloc.free(dirs_slice); }
+    }
+    const files_slice = try unsafe { alloc.dupe(FileEntry, files.asSlice()) };
+    errdefer {
+        unsafe { alloc.free(files_slice); }
+    }
 
     const header = LineProgramHeader{
         .unit_length = unit_length,
@@ -470,8 +481,8 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
     };
 
     cur.pos = header_end;
-    let rows = std.ArrayList(LineRow).empty;
-    errdefer rows.deinit(alloc);
+    let rows = ManagedVec<LineRow>.init(alloc);
+    defer rows.deinit();
 
     let state = LineState.reset(default_is_stmt);
     let step_count: u32 = 0;
@@ -496,7 +507,7 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
             const ext_op = try cur.readU8();
             if (ext_op == DW_LNE_end_sequence) {
                 state.end_sequence = true;
-                try rows.append(alloc, state.toRow());
+                rows.push(state.toRow()) catch return error.OutOfMemory;
                 state = LineState.reset(default_is_stmt);
             } else if (ext_op == DW_LNE_set_address) {
                 const target_addr_size: u8 = if (ext_end - cur.pos == 4) 4 else if (ext_end - cur.pos == 8) 8 else addr_size;
@@ -515,7 +526,7 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
             // Standard opcode
             if (opcode == DW_LNS_copy) {
                 try validateFileIndex(&header, state.file);
-                try rows.append(alloc, state.toRow());
+                rows.push(state.toRow()) catch return error.OutOfMemory;
                 state.discriminator = 0;
                 state.basic_block = false;
                 state.prologue_end = false;
@@ -567,7 +578,7 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
             state.line += line_inc;
 
             try validateFileIndex(&header, state.file);
-            try rows.append(alloc, state.toRow());
+            rows.push(state.toRow()) catch return error.OutOfMemory;
             state.basic_block = false;
             state.prologue_end = false;
             state.epilogue_begin = false;
@@ -575,7 +586,7 @@ pub fn parseDebugLine(alloc: std.mem.Allocator, data: []const u8, default_addr_s
         }
     }
 
-    const rows_slice = try rows.toOwnedSlice(alloc);
+    const rows_slice = try unsafe { alloc.dupe(LineRow, rows.asSlice()) };
     return LineTable{
         .header = header,
         .rows = rows_slice,
@@ -589,46 +600,46 @@ pub fn encodeDebugLineV4(
     entries: []const LineEncodeEntry,
     addr_size: u8,
 ): ![]u8 {
-    let hdr = std.ArrayList(u8).empty;
-    defer hdr.deinit(alloc);
+    let hdr = OwnedBytes.init(alloc);
+    defer hdr.deinit();
 
     const opcode_base: u8 = 13;
     const line_base: i8 = -5;
     const line_range: u8 = 14;
     const min_inst_len: u8 = 1;
 
-    try hdr.append(alloc, min_inst_len);
-    try hdr.append(alloc, 1); // maximum_operations_per_instruction
-    try hdr.append(alloc, 1); // default_is_stmt
-    try hdr.append(alloc, @bitCast(line_base));
-    try hdr.append(alloc, line_range);
-    try hdr.append(alloc, opcode_base);
+    hdr.appendByte(min_inst_len) catch return error.OutOfMemory;
+    hdr.appendByte(1) catch return error.OutOfMemory; // maximum_operations_per_instruction
+    hdr.appendByte(1) catch return error.OutOfMemory; // default_is_stmt
+    hdr.appendByte(@bitCast(line_base)) catch return error.OutOfMemory;
+    hdr.appendByte(line_range) catch return error.OutOfMemory;
+    hdr.appendByte(opcode_base) catch return error.OutOfMemory;
 
     // standard_opcode_lengths for opcodes 1..12
     const std_lens: [12]u8 = [ 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1 ];
     for (l of std_lens) {
-        try hdr.append(alloc, l);
+        hdr.appendByte(l) catch return error.OutOfMemory;
     }
 
     // include_directories
     for (d of dirs) {
-        try hdr.appendSlice(alloc, d);
-        try hdr.append(alloc, 0);
+        hdr.appendSlice(d) catch return error.OutOfMemory;
+        hdr.appendByte(0) catch return error.OutOfMemory;
     }
-    try hdr.append(alloc, 0);
+    hdr.appendByte(0) catch return error.OutOfMemory;
 
     // file_names
     for (f of files) {
-        try hdr.appendSlice(alloc, f.name);
-        try hdr.append(alloc, 0);
+        hdr.appendSlice(f.name) catch return error.OutOfMemory;
+        hdr.appendByte(0) catch return error.OutOfMemory;
         try types.writeUleb128(alloc, &hdr, @intCast(f.dir_index));
         try types.writeUleb128(alloc, &hdr, f.mod_time);
         try types.writeUleb128(alloc, &hdr, f.length);
     }
-    try hdr.append(alloc, 0);
+    hdr.appendByte(0) catch return error.OutOfMemory;
 
-    let prog = std.ArrayList(u8).empty;
-    defer prog.deinit(alloc);
+    let prog = OwnedBytes.init(alloc);
+    defer prog.deinit();
 
     let cur_addr: u64 = 0;
     let cur_line: i64 = 1;
@@ -640,9 +651,9 @@ pub fn encodeDebugLineV4(
     for (e of entries) {
         if (!has_addr) {
             // DW_LNE_set_address
-            try prog.append(alloc, 0);
+            prog.appendByte(0) catch return error.OutOfMemory;
             try types.writeUleb128(alloc, &prog, @intCast(1 + addr_size));
-            try prog.append(alloc, DW_LNE_set_address);
+            prog.appendByte(DW_LNE_set_address) catch return error.OutOfMemory;
             if (addr_size == 4) {
                 try types.writeU32(alloc, &prog, @intCast(e.address));
             } else {
@@ -653,17 +664,17 @@ pub fn encodeDebugLineV4(
         }
 
         if (e.file_index != cur_file) {
-            try prog.append(alloc, DW_LNS_set_file);
+            prog.appendByte(DW_LNS_set_file) catch return error.OutOfMemory;
             try types.writeUleb128(alloc, &prog, @intCast(e.file_index));
             cur_file = e.file_index;
         }
         if (e.column != cur_col) {
-            try prog.append(alloc, DW_LNS_set_column);
+            prog.appendByte(DW_LNS_set_column) catch return error.OutOfMemory;
             try types.writeUleb128(alloc, &prog, @intCast(e.column));
             cur_col = e.column;
         }
         if (e.is_stmt != cur_stmt) {
-            try prog.append(alloc, DW_LNS_negate_stmt);
+            prog.appendByte(DW_LNS_negate_stmt) catch return error.OutOfMemory;
             cur_stmt = e.is_stmt;
         }
 
@@ -672,12 +683,12 @@ pub fn encodeDebugLineV4(
 
         if (e.end_sequence) {
             if (addr_diff > 0) {
-                try prog.append(alloc, DW_LNS_advance_pc);
+                prog.appendByte(DW_LNS_advance_pc) catch return error.OutOfMemory;
                 try types.writeUleb128(alloc, &prog, addr_diff);
             }
-            try prog.append(alloc, 0);
+            prog.appendByte(0) catch return error.OutOfMemory;
             try types.writeUleb128(alloc, &prog, 1);
-            try prog.append(alloc, DW_LNE_end_sequence);
+            prog.appendByte(DW_LNE_end_sequence) catch return error.OutOfMemory;
             cur_addr = 0;
             cur_line = 1;
             cur_file = 1;
@@ -693,7 +704,7 @@ pub fn encodeDebugLineV4(
         if (line_diff >= lb && line_diff < lb + lr && addr_diff < 16) {
             const special: i64 = (line_diff - lb) + (lr * @as(i64, @intCast(addr_diff))) + @as(i64, @intCast(opcode_base));
             if (special >= @as(i64, @intCast(opcode_base)) && special <= 255) {
-                try prog.append(alloc, @intCast(special));
+                prog.appendByte(@intCast(special)) catch return error.OutOfMemory;
                 cur_addr = e.address;
                 cur_line = e.line;
                 continue;
@@ -701,30 +712,30 @@ pub fn encodeDebugLineV4(
         }
 
         if (addr_diff > 0) {
-            try prog.append(alloc, DW_LNS_advance_pc);
+            prog.appendByte(DW_LNS_advance_pc) catch return error.OutOfMemory;
             try types.writeUleb128(alloc, &prog, addr_diff);
             cur_addr = e.address;
         }
         if (line_diff != 0) {
-            try prog.append(alloc, DW_LNS_advance_line);
+            prog.appendByte(DW_LNS_advance_line) catch return error.OutOfMemory;
             try types.writeSleb128(alloc, &prog, line_diff);
             cur_line = e.line;
         }
-        try prog.append(alloc, DW_LNS_copy);
+        prog.appendByte(DW_LNS_copy) catch return error.OutOfMemory;
     }
 
     // Assemble full unit: unit_length (4) + version (2) + header_length (4) + hdr + prog
     const header_len: u32 = @intCast(hdr.items.len);
     const unit_len: u32 = @intCast(2 + 4 + hdr.items.len + prog.items.len);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     try types.writeU32(alloc, &out, unit_len);
     try types.writeU16(alloc, &out, 4);
     try types.writeU32(alloc, &out, header_len);
-    try out.appendSlice(alloc, hdr.items);
-    try out.appendSlice(alloc, prog.items);
+    out.appendSlice(hdr.items) catch return error.OutOfMemory;
+    out.appendSlice(prog.items) catch return error.OutOfMemory;
 
-    return try out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }

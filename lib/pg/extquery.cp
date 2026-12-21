@@ -4,6 +4,7 @@
 //! with deterministic `~init()` RAII cleanup.
 
 import std from "std";
+import { OwnedBytes } from "cap:col";
 
 export err PgExtendedQueryError {
     TooManyParameters,
@@ -30,45 +31,45 @@ export struct BindParam {
     value: ([]const u8)? = null, // null => SQL NULL (-1)
 }
 
-fn appendU16Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): void! {
+fn appendU16Be(buf: *OwnedBytes, v: u16): void! {
     const b: [2]u8 = [@truncate(v >> 8), @truncate(v)];
-    buf.appendSlice(alloc, b[0..])?;
+    buf.appendSlice(b[0..]) catch return err.OutOfMemory;
 }
 
-fn appendU32Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32Be(buf: *OwnedBytes, v: u32): void! {
     const b: [4]u8 = [
         @truncate(v >> 24),
         @truncate(v >> 16),
         @truncate(v >> 8),
         @truncate(v),
     ];
-    buf.appendSlice(alloc, b[0..])?;
+    buf.appendSlice(b[0..]) catch return err.OutOfMemory;
 }
 
-fn appendI32Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: i32): void! {
+fn appendI32Be(buf: *OwnedBytes, v: i32): void! {
     const u: u32 = @bitCast(v);
-    appendU32Be(buf, alloc, u)?;
+    appendU32Be(buf, u)?;
 }
 
-fn appendCString(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.appendSlice(alloc, s)?;
-    buf.append(alloc, 0)?;
+fn appendCString(buf: *OwnedBytes, s: []const u8): void! {
+    buf.appendSlice(s) catch return err.OutOfMemory;
+    buf.appendByte(0) catch return err.OutOfMemory;
 }
 
 /// Pipelined PostgreSQL v3 Extended Query Protocol frontend message builder.
 export struct ExtendedQueryBuilder {
     allocator: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
     pub static fn init(allocator: std.mem.Allocator): ExtendedQueryBuilder {
         return ExtendedQueryBuilder{
             allocator: allocator,
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     ~init() {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn bytes(): []const u8 {
@@ -80,13 +81,13 @@ export struct ExtendedQueryBuilder {
     }
 
     pub fn reset(*_) {
-        _.buf.shrinkRetainingCapacity(0);
+        _.buf.clearRetainingCapacity();
     }
 
     fn beginMsg(*_, tag: u8): usize! {
         const start = _.buf.items.len;
         const hdr: [5]u8 = [tag, 0, 0, 0, 0];
-        _.buf.appendSlice(_.allocator, hdr[0..])?;
+        _.buf.appendSlice(hdr[0..]) catch return err.OutOfMemory;
         return start;
     }
 
@@ -104,12 +105,12 @@ export struct ExtendedQueryBuilder {
     pub fn writeParse(*_, statement_name: []const u8, query: []const u8, param_oids: []const u32): void! {
         if (param_oids.len > 0xFFFF) return err.TooManyParameters;
         const start = _.beginMsg('P')?;
-        appendCString(*_.buf, _.allocator, statement_name)?;
-        appendCString(*_.buf, _.allocator, query)?;
-        appendU16Be(*_.buf, _.allocator, @intCast(param_oids.len))?;
+        appendCString(*_.buf, statement_name)?;
+        appendCString(*_.buf, query)?;
+        appendU16Be(*_.buf, @intCast(param_oids.len))?;
         let i: usize = 0;
         while (i < param_oids.len) : (i += 1) {
-            appendU32Be(*_.buf, _.allocator, param_oids[i])?;
+            appendU32Be(*_.buf, param_oids[i])?;
         }
         _.finishMsg(start)?;
     }
@@ -126,31 +127,31 @@ export struct ExtendedQueryBuilder {
         if (param_formats.len > 0xFFFF || params.len > 0xFFFF) return err.TooManyParameters;
         if (result_formats.len > 0xFFFF) return err.TooManyResultFormats;
         const start = _.beginMsg('B')?;
-        appendCString(*_.buf, _.allocator, portal_name)?;
-        appendCString(*_.buf, _.allocator, statement_name)?;
+        appendCString(*_.buf, portal_name)?;
+        appendCString(*_.buf, statement_name)?;
 
-        appendU16Be(*_.buf, _.allocator, @intCast(param_formats.len))?;
+        appendU16Be(*_.buf, @intCast(param_formats.len))?;
         let fi: usize = 0;
         while (fi < param_formats.len) : (fi += 1) {
-            appendU16Be(*_.buf, _.allocator, @intFromEnum(param_formats[fi]))?;
+            appendU16Be(*_.buf, @intFromEnum(param_formats[fi]))?;
         }
 
-        appendU16Be(*_.buf, _.allocator, @intCast(params.len))?;
+        appendU16Be(*_.buf, @intCast(params.len))?;
         let pi: usize = 0;
         while (pi < params.len) : (pi += 1) {
             if (val := params[pi].value) {
                 if (val.len > 0x7FFFFFFF) return err.MessageTooLarge;
-                appendI32Be(*_.buf, _.allocator, @intCast(val.len))?;
-                _.buf.appendSlice(_.allocator, val)?;
+                appendI32Be(*_.buf, @intCast(val.len))?;
+                _.buf.appendSlice(val) catch return err.OutOfMemory;
             } else {
-                appendI32Be(*_.buf, _.allocator, -1)?;
+                appendI32Be(*_.buf, -1)?;
             }
         }
 
-        appendU16Be(*_.buf, _.allocator, @intCast(result_formats.len))?;
+        appendU16Be(*_.buf, @intCast(result_formats.len))?;
         let ri: usize = 0;
         while (ri < result_formats.len) : (ri += 1) {
-            appendU16Be(*_.buf, _.allocator, @intFromEnum(result_formats[ri]))?;
+            appendU16Be(*_.buf, @intFromEnum(result_formats[ri]))?;
         }
         _.finishMsg(start)?;
     }
@@ -158,49 +159,49 @@ export struct ExtendedQueryBuilder {
     /// Encode `Describe` ('D') message for a prepared statement ('S') or portal ('P').
     pub fn writeDescribe(*_, kind: TargetKind, name: []const u8): void! {
         const start = _.beginMsg('D')?;
-        _.buf.append(_.allocator, kind.toByte())?;
-        appendCString(*_.buf, _.allocator, name)?;
+        _.buf.appendByte(kind.toByte()) catch return err.OutOfMemory;
+        appendCString(*_.buf, name)?;
         _.finishMsg(start)?;
     }
 
     /// Encode `Execute` ('E') message for a portal (`max_rows == 0` means unlimited).
     pub fn writeExecute(*_, portal_name: []const u8, max_rows: u32): void! {
         const start = _.beginMsg('E')?;
-        appendCString(*_.buf, _.allocator, portal_name)?;
-        appendU32Be(*_.buf, _.allocator, max_rows)?;
+        appendCString(*_.buf, portal_name)?;
+        appendU32Be(*_.buf, max_rows)?;
         _.finishMsg(start)?;
     }
 
     /// Encode `Close` ('C') message for a prepared statement ('S') or portal ('P').
     pub fn writeClose(*_, kind: TargetKind, name: []const u8): void! {
         const start = _.beginMsg('C')?;
-        _.buf.append(_.allocator, kind.toByte())?;
-        appendCString(*_.buf, _.allocator, name)?;
+        _.buf.appendByte(kind.toByte()) catch return err.OutOfMemory;
+        appendCString(*_.buf, name)?;
         _.finishMsg(start)?;
     }
 
     /// Encode `Sync` ('S', length 4) message.
     pub fn writeSync(*_): void! {
         const msg: [5]u8 = ['S', 0, 0, 0, 4];
-        _.buf.appendSlice(_.allocator, msg[0..])?;
+        _.buf.appendSlice(msg[0..]) catch return err.OutOfMemory;
     }
 
     /// Encode `Flush` ('H', length 4) message.
     pub fn writeFlush(*_): void! {
         const msg: [5]u8 = ['H', 0, 0, 0, 4];
-        _.buf.appendSlice(_.allocator, msg[0..])?;
+        _.buf.appendSlice(msg[0..]) catch return err.OutOfMemory;
     }
 
     /// Encode `Query` ('Q') simple query message.
     pub fn writeSimpleQuery(*_, sql: []const u8): void! {
         const start = _.beginMsg('Q')?;
-        appendCString(*_.buf, _.allocator, sql)?;
+        appendCString(*_.buf, sql)?;
         _.finishMsg(start)?;
     }
 
     /// Encode `Terminate` ('X', length 4) message.
     pub fn writeTerminate(*_): void! {
         const msg: [5]u8 = ['X', 0, 0, 0, 4];
-        _.buf.appendSlice(_.allocator, msg[0..])?;
+        _.buf.appendSlice(msg[0..]) catch return err.OutOfMemory;
     }
 }

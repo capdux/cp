@@ -80,7 +80,7 @@ pub struct BufferFallbackAllocator<const N: usize> {
                 return _.buffer[start .. start + len];
             }
         }
-        const heap_buf = _.fallback.alloc(u8, len) catch return FallbackAllocError.OutOfMemory;
+        const heap_buf = unsafe { _.fallback.alloc(u8, len) } catch return FallbackAllocError.OutOfMemory;
         _.heap_allocs += 1;
         _.heap_bytes += len;
         return heap_buf;
@@ -95,7 +95,7 @@ pub struct BufferFallbackAllocator<const N: usize> {
         if (stack_mem := _.allocStack(len)) {
             return stack_mem;
         }
-        const heap_buf = _.fallback.alloc(u8, len) catch return FallbackAllocError.OutOfMemory;
+        const heap_buf = unsafe { _.fallback.alloc(u8, len) } catch return FallbackAllocError.OutOfMemory;
         _.heap_allocs += 1;
         _.heap_bytes += len;
         return heap_buf;
@@ -113,7 +113,9 @@ pub struct BufferFallbackAllocator<const N: usize> {
             }
             return;
         }
-        _.fallback.free(slice);
+        unsafe {
+            _.fallback.free(slice);
+        }
     }
 
     pub fn stackCapacity(): usize {
@@ -272,7 +274,7 @@ pub struct MaybeOwned<T> {
                 alloc: alloc,
             };
         }
-        const duped = alloc.dupe(T, data) catch return FallbackAllocError.OutOfMemory;
+        const duped = unsafe { alloc.dupe(T, data) } catch return FallbackAllocError.OutOfMemory;
         return MaybeOwned<T>{
             slice_data: duped,
             owned_slice: duped,
@@ -307,7 +309,7 @@ pub struct MaybeOwned<T> {
             _.owned_slice = [];
             return _.owned_slice;
         }
-        const duped = _.alloc.dupe(T, _.slice_data) catch return FallbackAllocError.OutOfMemory;
+        const duped = unsafe { _.alloc.dupe(T, _.slice_data) } catch return FallbackAllocError.OutOfMemory;
         _.owned_slice = duped;
         _.slice_data = duped;
         _.owned = true;
@@ -323,7 +325,9 @@ pub struct MaybeOwned<T> {
 
     pub fn deinit(*_) {
         if (_.owned && _.owned_slice.len > 0) {
-            _.alloc.free(_.owned_slice);
+            unsafe {
+                _.alloc.free(_.owned_slice);
+            }
         }
         _.slice_data = [];
         _.owned_slice = [];

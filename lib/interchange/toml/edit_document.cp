@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_edit::document` & `toml_edit::encode` (`Document`, `DocumentMut`, `ImDocument`, `EditEncoder`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { BufferTomlWriter } from "./writer.cp";
 import { RawString, Decor } from "./edit_repr.cp";
@@ -199,8 +200,7 @@ pub struct EditEncoder {
 
     /// Encodes a complete document (`root` + `trailing`).
     pub fn encodeDocument(*_, root: *const EditTable, trailing: RawString): !void {
-        let path: std.ArrayListUnmanaged(Key) = .{};
-        defer path.deinit(_.allocator);
+        let path = ManagedVec<Key>.init(_.allocator);
         try _.encodeTableBody(root, &path, true);
         if (!trailing.isEmpty()) {
             try _.writer.writeStr(trailing.asStrWithInput(_.input));
@@ -208,7 +208,7 @@ pub struct EditEncoder {
     }
 
     /// Encodes a table's direct entries (values and dotted subtables), then its child `[table]` and `[[aot]]` sections.
-    pub fn encodeTableBody(*_, table: *const EditTable, path: *std.ArrayListUnmanaged(Key), is_root: bool): !void {
+    pub fn encodeTableBody(*_, table: *const EditTable, path: *ManagedVec<Key>, is_root: bool): !void {
         // Pass 1: direct values and dotted subtables
         let i: usize = 0;
         while (i < table.entries.items.len) {
@@ -219,9 +219,8 @@ pub struct EditEncoder {
                 try entry.item.value_val.encode(_.writer, _.input, " ", "");
                 try _.writer.newline();
             } else if (entry.item.kind == .Table and entry.item.table_val.dotted) {
-                let dotted_prefix: std.ArrayListUnmanaged(Key) = .{};
-                defer dotted_prefix.deinit(_.allocator);
-                try dotted_prefix.append(_.allocator, entry.key);
+                let dotted_prefix = ManagedVec<Key>.init(_.allocator);
+                try dotted_prefix.push(entry.key);
                 try _.encodeDottedTable(&entry.item.table_val, &dotted_prefix);
             }
             i += 1;
@@ -232,7 +231,7 @@ pub struct EditEncoder {
         while (j < table.entries.items.len) {
             let entry = table.entries.items[j];
             if (entry.item.kind == .Table and !entry.item.table_val.dotted) {
-                try path.append(_.allocator, entry.key);
+                try path.push(entry.key);
                 let sub = &entry.item.table_val;
                 let emit_header = !sub.implicit or sub.isEmpty() or sub.hasDirectValues();
                 if (emit_header) {
@@ -247,7 +246,7 @@ pub struct EditEncoder {
                 try _.encodeTableBody(sub, path, false);
                 * = path.pop();
             } else if (entry.item.kind == .ArrayOfTables) {
-                try path.append(_.allocator, entry.key);
+                try path.push(entry.key);
                 let aot = &entry.item.aot_val;
                 let k: usize = 0;
                 while (k < aot.values.items.len) {
@@ -269,7 +268,7 @@ pub struct EditEncoder {
     }
 
     /// Recursively encodes a dotted subtable (`a.b.c = val`).
-    fn encodeDottedTable(*_, table: *const EditTable, prefix: *std.ArrayListUnmanaged(Key)): !void {
+    fn encodeDottedTable(*_, table: *const EditTable, prefix: *ManagedVec<Key>): !void {
         let i: usize = 0;
         while (i < table.entries.items.len) {
             let entry = table.entries.items[i];
@@ -281,7 +280,7 @@ pub struct EditEncoder {
                 try entry.item.value_val.encode(_.writer, _.input, " ", "");
                 try _.writer.newline();
             } else if (entry.item.kind == .Table) {
-                try prefix.append(_.allocator, entry.key);
+                try prefix.push(entry.key);
                 try _.encodeDottedTable(&entry.item.table_val, prefix);
                 * = prefix.pop();
             }

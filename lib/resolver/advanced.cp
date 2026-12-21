@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { exists, isDirectory, readFileSync } from "cap:fs";
 import { PosixPath, normalizePosix, relativePosix, isAbsolutePosix } from "cap:path";
 import { Glob } from "cap:glob";
@@ -28,20 +29,20 @@ fn joinPosixOwned(allocator: std.mem.Allocator, a: []const u8, b: []const u8): (
         std.fmt.allocPrint(allocator, "{s}{s}", .{ a, b })?
     else
         std.fmt.allocPrint(allocator, "{s}/{s}", .{ a, b })?;
-    defer allocator.free(raw);
+    defer unsafe { allocator.free(raw); }
 
     let norm_buf: [2048]u8 = undefined;
     const normed = normalizePosix(raw, &norm_buf);
-    return allocator.dupe(u8, normed);
+    return unsafe { allocator.dupe(u8, normed) };
 }
 
 fn relativePosixOwned(allocator: std.mem.Allocator, from_dir: []const u8, to_path: []const u8): ([]const u8)! {
     let rel_buf: [2048]u8 = undefined;
     const rel = relativePosix(from_dir, to_path, &rel_buf);
     if (rel.len == 0) {
-        return allocator.dupe(u8, ".");
+        return unsafe { allocator.dupe(u8, ".") };
     }
-    return allocator.dupe(u8, rel);
+    return unsafe { allocator.dupe(u8, rel) };
 }
 
 fn stripLeadingDotSlash(p: []const u8): []const u8 {
@@ -53,7 +54,7 @@ fn stripLeadingDotSlash(p: []const u8): []const u8 {
 }
 
 fn normalizeForwardSlashesAlloc(allocator: std.mem.Allocator, p: []const u8): ([]u8)! {
-    let out = allocator.dupe(u8, p)?;
+    let out = unsafe { allocator.dupe(u8, p) }?;
     let i: usize = 0;
     while (i < out.len) : (i += 1) {
         if (out[i] == '\\') out[i] = '/';
@@ -67,11 +68,11 @@ fn isFileExists(path: []const u8): bool {
 
 fn tryReadPackageJsonAt(allocator: std.mem.Allocator, dir: []const u8): PackageJson? {
     const pkg_path = joinPosixOwned(allocator, dir, "package.json") catch return null;
-    defer allocator.free(pkg_path);
+    defer unsafe { allocator.free(pkg_path); }
     if (!isFileExists(pkg_path)) return null;
     const raw = readFileSync(pkg_path);
     if (raw.len == 0) return null;
-    const owned = allocator.dupe(u8, raw) catch return null;
+    const owned = unsafe { allocator.dupe(u8, raw) } catch return null;
     const pkg = PackageJson.parse(allocator, owned) catch return null;
     return pkg;
 }
@@ -109,34 +110,34 @@ pub struct TsConfigChainLoader {
             std.mem.eql(u8, extends_spec, ".."))
         {
             const base = if (isAbsolutePosix(extends_spec))
-                allocator.dupe(u8, extends_spec) catch return null
+                unsafe { allocator.dupe(u8, extends_spec) } catch return null
             else
                 joinPosixOwned(allocator, from_dir, extends_spec) catch return null;
 
             if (isFileExists(base)) return base;
             if (!std.mem.endsWith(u8, base, ".json")) {
                 const with_json = std.fmt.allocPrint(allocator, "{s}.json", .{base}) catch {
-                    allocator.free(base);
+                    unsafe { allocator.free(base); }
                     return null;
                 };
                 if (isFileExists(with_json)) {
-                    allocator.free(base);
+                    unsafe { allocator.free(base); }
                     return with_json;
                 }
-                allocator.free(with_json);
+                unsafe { allocator.free(with_json); }
             }
             if (isDirectory(base)) {
                 const idx_cfg = joinPosixOwned(allocator, base, "tsconfig.json") catch {
-                    allocator.free(base);
+                    unsafe { allocator.free(base); }
                     return null;
                 };
                 if (isFileExists(idx_cfg)) {
-                    allocator.free(base);
+                    unsafe { allocator.free(base); }
                     return idx_cfg;
                 }
-                allocator.free(idx_cfg);
+                unsafe { allocator.free(idx_cfg); }
             }
-            allocator.free(base);
+            unsafe { allocator.free(base); }
             return null;
         }
 
@@ -148,26 +149,26 @@ pub struct TsConfigChainLoader {
             let di: usize = 0;
             while (di < 2) : (di += 1) {
                 const mod_root = joinPosixOwned(allocator, cur_dir, dirs[di]) catch continue;
-                defer allocator.free(mod_root);
+                defer unsafe { allocator.free(mod_root); }
                 const cand = joinPosixOwned(allocator, mod_root, extends_spec) catch continue;
                 if (isFileExists(cand)) return cand;
                 if (!std.mem.endsWith(u8, cand, ".json")) {
                     const with_json = std.fmt.allocPrint(allocator, "{s}.json", .{cand}) catch "";
                     if (with_json.len > 0 && isFileExists(with_json)) {
-                        allocator.free(cand);
+                        unsafe { allocator.free(cand); }
                         return with_json;
                     }
-                    if (with_json.len > 0) allocator.free(with_json);
+                    if (with_json.len > 0) unsafe { allocator.free(with_json); }
                 }
                 if (isDirectory(cand)) {
                     const idx_cfg = joinPosixOwned(allocator, cand, "tsconfig.json") catch "";
                     if (idx_cfg.len > 0 && isFileExists(idx_cfg)) {
-                        allocator.free(cand);
+                        unsafe { allocator.free(cand); }
                         return idx_cfg;
                     }
-                    if (idx_cfg.len > 0) allocator.free(idx_cfg);
+                    if (idx_cfg.len > 0) unsafe { allocator.free(idx_cfg); }
                 }
-                allocator.free(cand);
+                unsafe { allocator.free(cand); }
             }
             const parent = PosixPath.dirname(cur_dir);
             if (parent.len == 0 || std.mem.eql(u8, parent, cur_dir)) break;
@@ -186,8 +187,8 @@ pub struct TsConfigChainLoader {
     static fn loadLayersRecursive(
         allocator: std.mem.Allocator,
         config_path: []const u8,
-        visited: *std.ArrayList(string),
-        layers: *std.ArrayList(LoadedTsConfigLayer),
+        visited: *ManagedVec<string>,
+        layers: *ManagedVec<LoadedTsConfigLayer>,
         depth: usize,
     ): ! {
         if (depth >= MAX_EXTENDS_DEPTH) {
@@ -196,25 +197,25 @@ pub struct TsConfigChainLoader {
 
         let norm_buf: [2048]u8 = undefined;
         const normed = normalizePosix(config_path, &norm_buf);
-        const norm_owned = allocator.dupe(u8, normed)?;
+        const norm_owned = unsafe { allocator.dupe(u8, normed) }?;
 
-        if (TsConfigChainLoader.containsVisited(visited.items, norm_owned)) {
-            allocator.free(norm_owned);
+        if (TsConfigChainLoader.containsVisited(visited.asSlice(), norm_owned)) {
+            unsafe { allocator.free(norm_owned); }
             return error.CircularExtends;
         }
         if (!isFileExists(norm_owned)) {
-            allocator.free(norm_owned);
+            unsafe { allocator.free(norm_owned); }
             return error.FileNotFound;
         }
 
         const raw = readFileSync(norm_owned);
-        const raw_owned = allocator.dupe(u8, raw)?;
+        const raw_owned = unsafe { allocator.dupe(u8, raw) }?;
         const parsed = TsConfigJson.parse(allocator, raw_owned) catch {
             return error.InvalidTsConfig;
         };
 
-        visited.append(allocator, norm_owned)?;
-        const cfg_dir = allocator.dupe(u8, PosixPath.dirname(norm_owned))?;
+        visited.push(norm_owned)?;
+        const cfg_dir = unsafe { allocator.dupe(u8, PosixPath.dirname(norm_owned)) }?;
 
         if (parsed.extends.len > 0) {
             const parent_path = TsConfigChainLoader.resolveExtendsTarget(allocator, cfg_dir, parsed.extends) orelse {
@@ -223,7 +224,7 @@ pub struct TsConfigChainLoader {
             TsConfigChainLoader.loadLayersRecursive(allocator, parent_path, visited, layers, depth + 1)?;
         }
 
-        layers.append(allocator, LoadedTsConfigLayer{
+        layers.push(LoadedTsConfigLayer{
             path: norm_owned,
             dir: cfg_dir,
             config: parsed,
@@ -232,19 +233,18 @@ pub struct TsConfigChainLoader {
     }
 
     static fn upsertPathMapping(
-        allocator: std.mem.Allocator,
-        merged_paths: *std.ArrayList(TsPathMapping),
+        merged_paths: *ManagedVec<TsPathMapping>,
         pattern: []const u8,
         targets: []const []const u8,
     ): ! {
         let i: usize = 0;
-        while (i < merged_paths.items.len) : (i += 1) {
+        while (i < merged_paths.length()) : (i += 1) {
             if (std.mem.eql(u8, merged_paths.items[i].pattern, pattern)) {
                 merged_paths.items[i].targets = targets;
                 return;
             }
         }
-        merged_paths.append(allocator, TsPathMapping{
+        merged_paths.push(TsPathMapping{
             pattern: pattern,
             targets: targets,
         })?;
@@ -257,7 +257,7 @@ pub struct TsConfigChainLoader {
         targets: []const []const u8,
     ): ([]const []const u8)! {
         if (std.mem.eql(u8, layer_dir, child_dir)) return targets;
-        let out = allocator.alloc(string, targets.len)?;
+        let out = unsafe { allocator.alloc(string, targets.len) }?;
         let i: usize = 0;
         while (i < targets.len) : (i += 1) {
             const t = targets[i];
@@ -265,7 +265,7 @@ pub struct TsConfigChainLoader {
                 out[i] = t;
             } else {
                 const abs_t = joinPosixOwned(allocator, layer_dir, t)?;
-                defer allocator.free(abs_t);
+                defer unsafe { allocator.free(abs_t); }
                 out[i] = relativePosixOwned(allocator, child_dir, abs_t)?;
             }
         }
@@ -274,26 +274,26 @@ pub struct TsConfigChainLoader {
 
     /// Loads `tsconfig_path` and resolves its full `extends` chain from base -> child.
     pub static fn loadFile(allocator: std.mem.Allocator, tsconfig_path: []const u8): TsConfigChainResult! {
-        let visited: std.ArrayList(string) = .empty;
-        defer visited.deinit(allocator);
+        let visited = ManagedVec<string>.init(allocator);
+        defer visited.deinit();
 
-        let layers: std.ArrayList(LoadedTsConfigLayer) = .empty;
-        defer layers.deinit(allocator);
+        let layers = ManagedVec<LoadedTsConfigLayer>.init(allocator);
+        defer layers.deinit();
 
         TsConfigChainLoader.loadLayersRecursive(allocator, tsconfig_path, &visited, &layers, 0)?;
 
-        const child_layer = layers.items[layers.items.len - 1];
+        const child_layer = layers.items[layers.length() - 1];
         const child_dir = child_layer.dir;
 
         let merged = TsConfigJson{};
         merged.extends = child_layer.config.extends;
 
         let abs_base_url: []const u8 = "";
-        let merged_paths: std.ArrayList(TsPathMapping) = .empty;
-        errdefer merged_paths.deinit(allocator);
+        let merged_paths = ManagedVec<TsPathMapping>.init(allocator);
+        errdefer merged_paths.deinit();
 
         // Apply layers in base -> child order so child overrides parent
-        for (layer of layers.items) {
+        for (layer of layers.asSlice()) {
             const c = layer.config;
             if (c.root_dir.len > 0) merged.root_dir = c.root_dir;
             if (c.out_dir.len > 0) merged.out_dir = c.out_dir;
@@ -305,7 +305,7 @@ pub struct TsConfigChainLoader {
 
             if (c.base_url.len > 0) {
                 abs_base_url = if (isAbsolutePosix(c.base_url))
-                    allocator.dupe(u8, c.base_url)?
+                    unsafe { allocator.dupe(u8, c.base_url) }?
                 else
                     joinPosixOwned(allocator, layer.dir, c.base_url)?;
                 merged.base_url = relativePosixOwned(allocator, child_dir, abs_base_url)?;
@@ -313,21 +313,22 @@ pub struct TsConfigChainLoader {
         }
 
         // Merge paths (relocating targets if neither parent nor merged has baseUrl)
-        for (layer of layers.items) {
+        for (layer of layers.asSlice()) {
             const c = layer.config;
             for (mapping of c.paths) {
                 const eff_targets = if (abs_base_url.len == 0)
                     TsConfigChainLoader.relocateTargetsToChildDir(allocator, layer.dir, child_dir, mapping.targets)?
                 else
                     mapping.targets;
-                TsConfigChainLoader.upsertPathMapping(allocator, &merged_paths, mapping.pattern, eff_targets)?;
+                TsConfigChainLoader.upsertPathMapping(&merged_paths, mapping.pattern, eff_targets)?;
             }
         }
-        merged.paths = merged_paths.toOwnedSlice(allocator)?;
+        merged.paths = unsafe { allocator.dupe(TsPathMapping, merged_paths.asSlice()) }?;
+        merged_paths.deinit();
 
-        let chain_paths = allocator.alloc(string, layers.items.len)?;
+        let chain_paths = unsafe { allocator.alloc(string, layers.length()) }?;
         let li: usize = 0;
-        while (li < layers.items.len) : (li += 1) {
+        while (li < layers.length()) : (li += 1) {
             chain_paths[li] = layers.items[li].path;
         }
 
@@ -370,14 +371,13 @@ pub struct BrowserFieldMap {
     entries: []BrowserMappingEntry = [],
 
     static fn normalizeBrowserKey(allocator: std.mem.Allocator, raw: []const u8): ([]const u8)! {
-        let s = raw;
-        if (std.mem.startsWith(u8, s, "./")) {
+        if (std.mem.startsWith(u8, raw, "./")) {
             let norm_buf: [1024]u8 = undefined;
-            const n = normalizePosix(s, &norm_buf);
-            s = stripLeadingDotSlash(n);
-            return std.fmt.allocPrint(allocator, "./{s}", .{s});
+            const n = normalizePosix(raw, &norm_buf);
+            const clean = stripLeadingDotSlash(n);
+            return std.fmt.allocPrint(allocator, "./{s}", .{clean});
         }
-        return allocator.dupe(u8, s);
+        return unsafe { allocator.dupe(u8, raw) };
     }
 
     pub static fn fromPackageJson(allocator: std.mem.Allocator, pkg: PackageJson): BrowserFieldMap! {
@@ -390,30 +390,31 @@ pub struct BrowserFieldMap {
         }
 
         if (bval.tag == .Object) {
-            let list: std.ArrayList(BrowserMappingEntry) = .empty;
-            errdefer list.deinit(allocator);
+            let list = ManagedVec<BrowserMappingEntry>.init(allocator);
+            errdefer list.deinit();
 
             for (field of bval.obj_val) {
                 const nk = BrowserFieldMap.normalizeBrowserKey(allocator, field.key)?;
                 if (field.value.tag == .Bool && !field.value.bool_val) {
-                    list.append(allocator, BrowserMappingEntry{
+                    list.push(BrowserMappingEntry{
                         key: field.key,
                         norm_key: nk,
                         disabled: true,
                         target: "",
                     })?;
                 } else if (field.value.tag == .String) {
-                    list.append(allocator, BrowserMappingEntry{
+                    list.push(BrowserMappingEntry{
                         key: field.key,
                         norm_key: nk,
                         disabled: false,
                         target: field.value.str_val,
                     })?;
                 } else {
-                    allocator.free(nk);
+                    unsafe { allocator.free(nk); }
                 }
             }
-            bmap.entries = list.toOwnedSlice(allocator)?;
+            bmap.entries = unsafe { allocator.dupe(BrowserMappingEntry, list.asSlice()) }?;
+            list.deinit();
         }
 
         return bmap;
@@ -546,32 +547,35 @@ pub struct SideEffectsMatcher {
                 matcher.mode = .None;
                 return matcher;
             }
-            let exacts: std.ArrayList(string) = .empty;
-            let globs: std.ArrayList(string) = .empty;
-            errdefer exacts.deinit(allocator);
-            errdefer globs.deinit(allocator);
+            let exacts = ManagedVec<string>.init(allocator);
+            let globs = ManagedVec<string>.init(allocator);
+            errdefer exacts.deinit();
+            errdefer globs.deinit();
 
             for (elem of se_val.arr_val) {
                 if (pat_raw := elem.asString()) {
                     const pat = SideEffectsMatcher.cleanPattern(allocator, pat_raw)?;
                     if (Glob.hasMagic(pat)) {
-                        globs.append(allocator, pat)?;
+                        globs.push(pat)?;
                     } else {
-                        exacts.append(allocator, pat)?;
+                        exacts.push(pat)?;
                     }
                 }
             }
 
-            if (exacts.items.len == 0 && globs.items.len == 0) {
+            if (exacts.isEmpty() && globs.isEmpty()) {
                 matcher.mode = .None;
-                exacts.deinit(allocator);
-                globs.deinit(allocator);
+                exacts.deinit();
+                globs.deinit();
                 return matcher;
             }
 
             matcher.mode = .Patterns;
-            matcher.exact_paths = exacts.toOwnedSlice(allocator)?;
-            matcher.glob_patterns = globs.toOwnedSlice(allocator)?;
+            matcher.exact_paths = unsafe { allocator.dupe(string, exacts.asSlice()) }?;
+            errdefer unsafe { allocator.free(matcher.exact_paths); }
+            matcher.glob_patterns = unsafe { allocator.dupe(string, globs.asSlice()) }?;
+            exacts.deinit();
+            globs.deinit();
             return matcher;
         }
 
@@ -676,7 +680,7 @@ pub struct SelfReferenceResolver {
             const ext = _.extensions[ei];
             const with_ext = std.fmt.allocPrint(allocator, "{s}{s}", .{ candidate, ext }) catch continue;
             if (isFileExists(with_ext)) return with_ext;
-            allocator.free(with_ext);
+            unsafe { allocator.free(with_ext); }
         }
 
         if (exists(candidate) && isDirectory(candidate)) {
@@ -684,10 +688,10 @@ pub struct SelfReferenceResolver {
             while (di < _.extensions.len) : (di += 1) {
                 const ext = _.extensions[di];
                 const idx_name = std.fmt.allocPrint(allocator, "index{s}", .{ext}) catch continue;
-                defer allocator.free(idx_name);
+                defer unsafe { allocator.free(idx_name); }
                 const idx_path = joinPosixOwned(allocator, candidate, idx_name) catch continue;
                 if (isFileExists(idx_path)) return idx_path;
-                allocator.free(idx_path);
+                unsafe { allocator.free(idx_path); }
             }
         }
         return null;
@@ -737,7 +741,7 @@ pub struct SelfReferenceResolver {
         const joined = joinPosixOwned(allocator, pkg_dir, rel)?;
         const final_path = _.probeTarget(allocator, joined) ?? {
             if (_.probe_fs) {
-                allocator.free(joined);
+                unsafe { allocator.free(joined); }
                 return SelfReferenceMatch{
                     package_name: pkg.name,
                     package_dir: pkg_dir,

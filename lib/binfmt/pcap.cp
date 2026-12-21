@@ -3,6 +3,7 @@
 // Pure CP zero-copy libpcap (.pcap) reader/writer and Ethernet/IPv4/TCP/UDP protocol dissector.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type PcapVec16u8 = @Vector(16, u8);
 
@@ -75,7 +76,7 @@ pub struct PcapFile {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.packets.len > 0) {
-            allocator.free(_.packets);
+            unsafe { allocator.free(_.packets); }
         }
         _.packets = &.{};
     }
@@ -200,24 +201,24 @@ fn pcapReadU32(bytes: []const u8, endian: PcapEndian): u32 {
     return std.mem.readInt(u32, &arr, .big);
 }
 
-fn pcapAppendU16(buf: *std.ArrayList(u8), allocator: std.mem.Allocator, val: u16, endian: PcapEndian): PcapError!void {
+fn pcapAppendU16(buf: *OwnedBytes, val: u16, endian: PcapEndian): PcapError!void {
     let raw: [2]u8 = undefined;
     if (endian == .Little) {
         std.mem.writeInt(u16, &raw, val, .little);
     } else {
         std.mem.writeInt(u16, &raw, val, .big);
     }
-    buf.appendSlice(allocator, &raw) catch { return PcapError.OutOfMemory; };
+    buf.appendSlice(&raw) catch { return PcapError.OutOfMemory; };
 }
 
-fn pcapAppendU32(buf: *std.ArrayList(u8), allocator: std.mem.Allocator, val: u32, endian: PcapEndian): PcapError!void {
+fn pcapAppendU32(buf: *OwnedBytes, val: u32, endian: PcapEndian): PcapError!void {
     let raw: [4]u8 = undefined;
     if (endian == .Little) {
         std.mem.writeInt(u32, &raw, val, .little);
     } else {
         std.mem.writeInt(u32, &raw, val, .big);
     }
-    buf.appendSlice(allocator, &raw) catch { return PcapError.OutOfMemory; };
+    buf.appendSlice(&raw) catch { return PcapError.OutOfMemory; };
 }
 
 /// Checks whether the byte slice starts with one of the 4 standard libpcap magic numbers
@@ -290,7 +291,7 @@ pub struct PcapWriter {
     precision: PcapPrecision,
     snaplen: u32,
     link_type: u32,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
     pub static fn init(
         allocator: std.mem.Allocator,
@@ -299,20 +300,20 @@ pub struct PcapWriter {
         snaplen: u32,
         link_type: u32,
     ): PcapError!PcapWriter {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
+        errdefer buf.deinit();
 
         let magic: u32 = PCAP_MAGIC_US;
         if (precision == .Nanosecond) {
             magic = PCAP_MAGIC_NS;
         }
-        pcapAppendU32(&buf, allocator, magic, endian)?;
-        pcapAppendU16(&buf, allocator, PCAP_VERSION_MAJOR, endian)?;
-        pcapAppendU16(&buf, allocator, PCAP_VERSION_MINOR, endian)?;
-        pcapAppendU32(&buf, allocator, 0, endian)?;
-        pcapAppendU32(&buf, allocator, 0, endian)?;
-        pcapAppendU32(&buf, allocator, snaplen, endian)?;
-        pcapAppendU32(&buf, allocator, link_type, endian)?;
+        pcapAppendU32(&buf, magic, endian)?;
+        pcapAppendU16(&buf, PCAP_VERSION_MAJOR, endian)?;
+        pcapAppendU16(&buf, PCAP_VERSION_MINOR, endian)?;
+        pcapAppendU32(&buf, 0, endian)?;
+        pcapAppendU32(&buf, 0, endian)?;
+        pcapAppendU32(&buf, snaplen, endian)?;
+        pcapAppendU32(&buf, link_type, endian)?;
 
         return PcapWriter {
             allocator: allocator,
@@ -335,23 +336,26 @@ pub struct PcapWriter {
             return PcapError.PacketTooLarge;
         }
         const incl_len: u32 = @intCast(data.len);
-        pcapAppendU32(&_.buf, _.allocator, ts_sec, _.endian)?;
-        pcapAppendU32(&_.buf, _.allocator, ts_subsec, _.endian)?;
-        pcapAppendU32(&_.buf, _.allocator, incl_len, _.endian)?;
-        pcapAppendU32(&_.buf, _.allocator, orig_len, _.endian)?;
+        pcapAppendU32(&_.buf, ts_sec, _.endian)?;
+        pcapAppendU32(&_.buf, ts_subsec, _.endian)?;
+        pcapAppendU32(&_.buf, incl_len, _.endian)?;
+        pcapAppendU32(&_.buf, orig_len, _.endian)?;
         if (data.len > 0) {
-            const old_len = _.buf.items.len;
-            _.buf.resize(_.allocator, old_len + data.len) catch { return PcapError.OutOfMemory; };
-            simdPcapCopyBytes(_.buf.items[old_len .. old_len + data.len], data);
+            _.buf.ensureUnusedCapacity(data.len) catch { return PcapError.OutOfMemory; };
+            const old_len = _.buf.len;
+            simdPcapCopyBytes(_.buf.buf[old_len .. old_len + data.len], data);
+            _.buf.len = old_len + data.len;
+            _.buf.items = _.buf.buf[0.._.buf.len];
         }
     }
 
     pub fn finish(*_, allocator: std.mem.Allocator): PcapError![]u8 {
-        return _.buf.toOwnedSlice(allocator) catch { return PcapError.OutOfMemory; };
+        * = allocator;
+        return _.buf.toOwnedSlice() catch { return PcapError.OutOfMemory; };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 }
 
@@ -434,12 +438,12 @@ pub fn parsePcapWithLimits(
         return PcapError.PacketTooLarge;
     }
 
-    let packets = std.ArrayList(PcapPacket).empty;
-    errdefer packets.deinit(allocator);
+    let packets = ManagedVec<PcapPacket>.init(allocator);
+    defer packets.deinit();
 
     let pos: usize = PCAP_GLOBAL_HEADER_SIZE;
     while (pos < bytes.len) {
-        if (packets.items.len >= max_packets) {
+        if (packets.length() >= max_packets) {
             return PcapError.TooManyPackets;
         }
         if (bytes.len - pos < PCAP_PACKET_HEADER_SIZE) {
@@ -465,11 +469,14 @@ pub fn parsePcapWithLimits(
             orig_len: orig_len,
             data: bytes[pos .. pos + incl_usize],
         };
-        packets.append(allocator, pkt) catch { return PcapError.OutOfMemory; };
+        packets.push(pkt) catch { return PcapError.OutOfMemory; };
         pos += incl_usize;
     }
 
-    const owned = packets.toOwnedSlice(allocator) catch { return PcapError.OutOfMemory; };
+    const owned = unsafe { allocator.alloc(PcapPacket, packets.length()) } catch { return PcapError.OutOfMemory; };
+    if (packets.length() > 0) {
+        @memcpy(owned, packets.asSlice());
+    }
     return PcapFile {
         header: header,
         packets: owned,

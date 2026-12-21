@@ -55,7 +55,7 @@ pub struct CountMinSketch {
         if (num_width == 0 || num_depth == 0) return CacheErr.InvalidParameter;
 
         const total_cells = std.math.mul(usize, num_width, num_depth) catch return CacheErr.InvalidParameter;
-        let counters = alloc.alloc(u64, total_cells) catch return CacheErr.OutOfMemory;
+        let counters = unsafe { alloc.alloc(u64, total_cells) } catch return CacheErr.OutOfMemory;
         for (i of 0..total_cells) {
             counters[i] = 0;
         }
@@ -92,7 +92,7 @@ pub struct CountMinSketch {
     /// Releases the underlying counter matrix.
     pub fn deinit(*_) {
         if (_.counters.len > 0) {
-            _.allocator.free(_.counters);
+            unsafe { _.allocator.free(_.counters); }
         }
         _.counters = [];
         _.cols = 0;

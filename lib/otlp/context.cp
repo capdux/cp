@@ -1,5 +1,6 @@
 // Source: cp/lib/otlp/context.cp (W3C TraceContext & Baggage propagation)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_BAGGAGE_BYTES: usize = 8192;
 pub const MAX_BAGGAGE_ENTRIES: usize = 180;
@@ -124,7 +125,7 @@ pub fn parseTraceParent(header: []const u8): OtlpError!TraceParent {
 }
 
 pub fn formatTraceParent(alloc: std.mem.Allocator, tp: *const TraceParent): OtlpError![]u8 {
-    let buf = alloc.alloc(u8, 55) catch return OtlpError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, 55) } catch return OtlpError.OutOfMemory;
     const digits = "0123456789abcdef";
     buf[0] = digits[tp.version >> 4];
     buf[1] = digits[tp.version & @as(u8, 0x0f)];
@@ -160,8 +161,8 @@ fn hexAnyCaseNibble(c: u8): OtlpError!u8 {
 }
 
 fn percentDecode(alloc: std.mem.Allocator, input: []const u8): OtlpError![]u8 {
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
+    errdefer list.deinit();
 
     let i: usize = 0;
     while (i < input.len) {
@@ -171,14 +172,14 @@ fn percentDecode(alloc: std.mem.Allocator, input: []const u8): OtlpError![]u8 {
             }
             const hi = try hexAnyCaseNibble(input[i + 1]);
             const lo = try hexAnyCaseNibble(input[i + 2]);
-            list.append(alloc, (hi << 4) | lo) catch return OtlpError.OutOfMemory;
+            list.appendByte((hi << 4) | lo) catch return OtlpError.OutOfMemory;
             i += 3;
         } else {
-            list.append(alloc, input[i]) catch return OtlpError.OutOfMemory;
+            list.appendByte(input[i]) catch return OtlpError.OutOfMemory;
             i += 1;
         }
     }
-    return list.toOwnedSlice(alloc) catch return OtlpError.OutOfMemory;
+    return list.toOwnedSlice() catch return OtlpError.OutOfMemory;
 }
 
 fn isUnreservedBaggageChar(c: u8): bool {
@@ -188,28 +189,30 @@ fn isUnreservedBaggageChar(c: u8): bool {
     return c == '-' or c == '.' or c == '_' or c == '~';
 }
 
-fn appendPercentEncoded(alloc: std.mem.Allocator, list: *std.ArrayList(u8), input: []const u8): OtlpError!void {
+fn appendPercentEncoded(list: *OwnedBytes, input: []const u8): OtlpError!void {
     const digits = "0123456789ABCDEF";
     for (c of input) {
         if (isUnreservedBaggageChar(c)) {
-            list.append(alloc, c) catch return OtlpError.OutOfMemory;
+            list.appendByte(c) catch return OtlpError.OutOfMemory;
         } else {
-            list.append(alloc, '%') catch return OtlpError.OutOfMemory;
-            list.append(alloc, digits[c >> 4]) catch return OtlpError.OutOfMemory;
-            list.append(alloc, digits[c & @as(u8, 0x0f)]) catch return OtlpError.OutOfMemory;
+            list.appendByte('%') catch return OtlpError.OutOfMemory;
+            list.appendByte(digits[c >> 4]) catch return OtlpError.OutOfMemory;
+            list.appendByte(digits[c & @as(u8, 0x0f)]) catch return OtlpError.OutOfMemory;
         }
     }
 }
 
 pub fn freeBaggage(alloc: std.mem.Allocator, entries: []BaggageEntry)  {
-    for (entry of entries) {
-        alloc.free(entry.key);
-        alloc.free(entry.value);
-        if (entry.metadata != null) {
-            alloc.free(entry.metadata.?);
+    unsafe {
+        for (entry of entries) {
+            alloc.free(entry.key);
+            alloc.free(entry.value);
+            if (entry.metadata != null) {
+                alloc.free(entry.metadata.?);
+            }
         }
+        alloc.free(entries);
     }
-    alloc.free(entries);
 }
 
 pub fn parseBaggage(alloc: std.mem.Allocator, header: []const u8): OtlpError![]BaggageEntry {
@@ -217,21 +220,28 @@ pub fn parseBaggage(alloc: std.mem.Allocator, header: []const u8): OtlpError![]B
         return OtlpError.BaggageLimitExceeded;
     }
 
-    let list = std.ArrayList(BaggageEntry).empty;
-    errdefer {
-        for (entry of list.items) {
-            alloc.free(entry.key);
-            alloc.free(entry.value);
-            if (entry.metadata != null) {
-                alloc.free(entry.metadata.?);
+    let list = ManagedVec<BaggageEntry>.init(alloc);
+    let transferred = false;
+    defer {
+        if (!transferred) {
+            unsafe {
+                for (entry of list.asSlice()) {
+                    alloc.free(entry.key);
+                    alloc.free(entry.value);
+                    if (entry.metadata != null) {
+                        alloc.free(entry.metadata.?);
+                    }
+                }
             }
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     const trimmed_header = trimAscii(header);
     if (trimmed_header.len == 0) {
-        return list.toOwnedSlice(alloc) catch return OtlpError.OutOfMemory;
+        const empty = unsafe { alloc.alloc(BaggageEntry, 0) } catch return OtlpError.OutOfMemory;
+        transferred = true;
+        return empty;
     }
 
     let it = std.mem.splitScalar(u8, trimmed_header, ',');
@@ -240,7 +250,7 @@ pub fn parseBaggage(alloc: std.mem.Allocator, header: []const u8): OtlpError![]B
         if (member.len == 0) {
             return OtlpError.InvalidBaggage;
         }
-        if (list.items.len >= MAX_BAGGAGE_ENTRIES) {
+        if (list.length() >= MAX_BAGGAGE_ENTRIES) {
             return OtlpError.BaggageLimitExceeded;
         }
 
@@ -262,23 +272,43 @@ pub fn parseBaggage(alloc: std.mem.Allocator, header: []const u8): OtlpError![]B
         }
 
         const key = try percentDecode(alloc, raw_key);
-        errdefer alloc.free(key);
+        errdefer {
+            unsafe {
+                alloc.free(key);
+            }
+        }
         const value = try percentDecode(alloc, raw_val);
-        errdefer alloc.free(value);
+        errdefer {
+            unsafe {
+                alloc.free(value);
+            }
+        }
 
         let metadata_copy: ([]const u8)? = null;
         if (m := meta_part) {
-            metadata_copy = alloc.dupe(u8, m) catch return OtlpError.OutOfMemory;
+            metadata_copy = unsafe { alloc.dupe(u8, m) } catch return OtlpError.OutOfMemory;
+        }
+        errdefer {
+            if (metadata_copy != null) {
+                unsafe {
+                    alloc.free(metadata_copy.?);
+                }
+            }
         }
 
-        list.append(alloc, BaggageEntry{
+        list.push(BaggageEntry{
             .key = key,
             .value = value,
             .metadata = metadata_copy,
         }) catch return OtlpError.OutOfMemory;
     }
 
-    return list.toOwnedSlice(alloc) catch return OtlpError.OutOfMemory;
+    const out = unsafe { alloc.alloc(BaggageEntry, list.length()) } catch return OtlpError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(out, list.asSlice());
+    }
+    transferred = true;
+    return out;
 }
 
 pub fn formatBaggage(alloc: std.mem.Allocator, entries: []const BaggageEntry): OtlpError![]u8 {
@@ -286,27 +316,27 @@ pub fn formatBaggage(alloc: std.mem.Allocator, entries: []const BaggageEntry): O
         return OtlpError.BaggageLimitExceeded;
     }
 
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
+    errdefer list.deinit();
 
     let i: usize = 0;
     while (i < entries.len) : (i += 1) {
         if (i > 0) {
-            list.append(alloc, ',') catch return OtlpError.OutOfMemory;
+            list.appendByte(',') catch return OtlpError.OutOfMemory;
         }
         const entry = entries[i];
-        try appendPercentEncoded(alloc, &list, entry.key);
-        list.append(alloc, '=') catch return OtlpError.OutOfMemory;
-        try appendPercentEncoded(alloc, &list, entry.value);
+        try appendPercentEncoded(&list, entry.key);
+        list.appendByte('=') catch return OtlpError.OutOfMemory;
+        try appendPercentEncoded(&list, entry.value);
         if (entry.metadata != null) {
-            list.append(alloc, ';') catch return OtlpError.OutOfMemory;
-            list.appendSlice(alloc, entry.metadata.?) catch return OtlpError.OutOfMemory;
+            list.appendByte(';') catch return OtlpError.OutOfMemory;
+            list.appendSlice(entry.metadata.?) catch return OtlpError.OutOfMemory;
         }
     }
 
-    if (list.items.len > MAX_BAGGAGE_BYTES) {
+    if (list.length() > MAX_BAGGAGE_BYTES) {
         return OtlpError.BaggageLimitExceeded;
     }
 
-    return list.toOwnedSlice(alloc) catch return OtlpError.OutOfMemory;
+    return list.toOwnedSlice() catch return OtlpError.OutOfMemory;
 }

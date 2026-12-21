@@ -5,6 +5,7 @@
 
 const std = @import("std");
 import { MAX_TOKENS, GqlError, GqlTokenKind, GqlToken, GqlLexer } from "./lexer.cp";
+import { ManagedVec } from "cap:col";
 
 pub const MAX_DEPTH: usize = 32;
 pub const MAX_NODES: usize = 16384;
@@ -398,7 +399,9 @@ pub struct GqlDocument {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe {
+                    p.destroy(owned);
+                }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -562,13 +565,15 @@ pub struct GqlParser {
     /// Parses a GraphQL executable document with explicit depth/token/node/field/alias guardrails.
     /// Call `doc.deinit()` when finished to release all document memory.
     pub static fn parseWithOptions(alloc: std.mem.Allocator, src: string, opts: GqlParseOptions): GqlDocument ! GqlError {
-        let doc_arena = alloc.create(std.heap.ArenaAllocator) catch return GqlError.OutOfMemory;
+        let doc_arena = unsafe { alloc.create(std.heap.ArenaAllocator) } catch return GqlError.OutOfMemory;
         unsafe {
             doc_arena.* = std.heap.ArenaAllocator.init(alloc);
         }
         errdefer {
             doc_arena.deinit();
-            alloc.destroy(doc_arena);
+            unsafe {
+                alloc.destroy(doc_arena);
+            }
         }
 
         let lex = GqlLexer.initWithLimit(src, opts.max_tokens);
@@ -617,7 +622,7 @@ pub struct GqlParser {
     }
 
     fn dupeStr(*_, s: string): string ! GqlError {
-        return _.doc_alloc.dupe(u8, s) catch return GqlError.OutOfMemory;
+        return unsafe { _.doc_alloc.dupe(u8, s) } catch return GqlError.OutOfMemory;
     }
 
     fn expectKind(*_, kind: GqlTokenKind): GqlToken ! GqlError {
@@ -633,14 +638,16 @@ pub struct GqlParser {
     }
 
     fn parseDocument(*_): GqlDocument ! GqlError {
-        let ops: std.ArrayList(GqlOperation) = .empty;
-        let frags: std.ArrayList(GqlFragmentDef) = .empty;
+        let ops = ManagedVec<GqlOperation>.init(_.doc_alloc);
+        defer ops.deinit();
+        let frags = ManagedVec<GqlFragmentDef>.init(_.doc_alloc);
+        defer frags.deinit();
 
         while (_.cur.kind != .Eof) {
             if (_.cur.kind == .LBrace) {
                 _.bumpNode()?;
                 const sels = _.parseSelectionSet(1)?;
-                ops.append(_.doc_alloc, GqlOperation{
+                ops.push(GqlOperation{
                     op: .Query,
                     name: null,
                     shorthand: true,
@@ -651,13 +658,13 @@ pub struct GqlParser {
             } else if (_.cur.kind == .Name) {
                 if (std.mem.eql(u8, _.cur.lexeme, "fragment")) {
                     const frag = _.parseFragmentDef()?;
-                    frags.append(_.doc_alloc, frag) catch return GqlError.OutOfMemory;
+                    frags.push(frag) catch return GqlError.OutOfMemory;
                 } else if (std.mem.eql(u8, _.cur.lexeme, "query") ||
                     std.mem.eql(u8, _.cur.lexeme, "mutation") ||
                     std.mem.eql(u8, _.cur.lexeme, "subscription"))
                 {
                     const op = _.parseOperation()?;
-                    ops.append(_.doc_alloc, op) catch return GqlError.OutOfMemory;
+                    ops.push(op) catch return GqlError.OutOfMemory;
                 } else {
                     return GqlError.UnexpectedToken;
                 }
@@ -670,8 +677,8 @@ pub struct GqlParser {
             return GqlError.UnexpectedToken;
         }
 
-        const owned_ops = ops.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
-        const owned_frags = frags.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+        const owned_ops = unsafe { _.doc_alloc.dupe(GqlOperation, ops.asSlice()) } catch return GqlError.OutOfMemory;
+        const owned_frags = unsafe { _.doc_alloc.dupe(GqlFragmentDef, frags.asSlice()) } catch return GqlError.OutOfMemory;
 
         return GqlDocument{
             operations: owned_ops,
@@ -749,7 +756,8 @@ pub struct GqlParser {
 
     fn parseVarDefs(*_): ([]GqlVarDef) ! GqlError {
         * = _.expectKind(.LParen)?;
-        let list: std.ArrayList(GqlVarDef) = .empty;
+        let list = ManagedVec<GqlVarDef>.init(_.doc_alloc);
+        defer list.deinit();
 
         if (_.cur.kind == .RParen) {
             return GqlError.UnexpectedToken;
@@ -770,7 +778,7 @@ pub struct GqlParser {
             }
 
             const dirs = _.parseDirectives(true)?;
-            list.append(_.doc_alloc, GqlVarDef{
+            list.push(GqlVarDef{
                 name: var_name,
                 var_type: var_type,
                 default_value: def_val,
@@ -779,11 +787,11 @@ pub struct GqlParser {
         }
 
         * = _.expectKind(.RParen)?;
-        return list.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+        return unsafe { _.doc_alloc.dupe(GqlVarDef, list.asSlice()) } catch return GqlError.OutOfMemory;
     }
 
     fn allocTypeBox(*_, inner: GqlType): ([]GqlType) ! GqlError {
-        let box = _.doc_alloc.alloc(GqlType, 1) catch return GqlError.OutOfMemory;
+        let box = unsafe { _.doc_alloc.alloc(GqlType, 1) } catch return GqlError.OutOfMemory;
         box[0] = inner;
         return box;
     }
@@ -817,7 +825,8 @@ pub struct GqlParser {
     }
 
     fn parseDirectives(*_, const_only: bool): ([]GqlDirective) ! GqlError {
-        let dirs: std.ArrayList(GqlDirective) = .empty;
+        let dirs = ManagedVec<GqlDirective>.init(_.doc_alloc);
+        defer dirs.deinit();
         while (_.cur.kind == .At) {
             _.bumpNode()?;
             * = _.advance()?;
@@ -826,12 +835,12 @@ pub struct GqlParser {
             if (_.cur.kind == .LParen) {
                 args = _.parseArguments(const_only)?;
             }
-            dirs.append(_.doc_alloc, GqlDirective{
+            dirs.push(GqlDirective{
                 name: dir_name,
                 args: args,
             }) catch return GqlError.OutOfMemory;
         }
-        return dirs.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+        return unsafe { _.doc_alloc.dupe(GqlDirective, dirs.asSlice()) } catch return GqlError.OutOfMemory;
     }
 
     fn parseArguments(*_, const_only: bool): ([]GqlArgument) ! GqlError {
@@ -839,20 +848,21 @@ pub struct GqlParser {
         if (_.cur.kind == .RParen) {
             return GqlError.UnexpectedToken;
         }
-        let args: std.ArrayList(GqlArgument) = .empty;
+        let args = ManagedVec<GqlArgument>.init(_.doc_alloc);
+        defer args.deinit();
         while (_.cur.kind != .RParen) {
             if (_.cur.kind == .Eof) return GqlError.UnexpectedToken;
             _.bumpNode()?;
             const arg_name = _.expectName()?;
             * = _.expectKind(.Colon)?;
             const arg_val = _.parseValue(1, const_only)?;
-            args.append(_.doc_alloc, GqlArgument{
+            args.push(GqlArgument{
                 name: arg_name,
                 value: arg_val,
             }) catch return GqlError.OutOfMemory;
         }
         * = _.expectKind(.RParen)?;
-        return args.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+        return unsafe { _.doc_alloc.dupe(GqlArgument, args.asSlice()) } catch return GqlError.OutOfMemory;
     }
 
     fn parseSelectionSet(*_, depth: usize): ([]GqlSelection) ! GqlError {
@@ -864,7 +874,8 @@ pub struct GqlParser {
             return GqlError.UnexpectedToken;
         }
 
-        let sels: std.ArrayList(GqlSelection) = .empty;
+        let sels = ManagedVec<GqlSelection>.init(_.doc_alloc);
+        defer sels.deinit();
         while (_.cur.kind != .RBrace) {
             if (_.cur.kind == .Eof) return GqlError.UnexpectedToken;
 
@@ -876,7 +887,7 @@ pub struct GqlParser {
                     const type_cond = _.expectName()?;
                     const dirs = _.parseDirectives(false)?;
                     const sub_sels = _.parseSelectionSet(depth + 1)?;
-                    sels.append(_.doc_alloc, GqlSelection.InlineFragment(GqlInlineFragment{
+                    sels.push(GqlSelection.InlineFragment(GqlInlineFragment{
                         type_condition: type_cond,
                         directives: dirs,
                         selections: sub_sels,
@@ -884,7 +895,7 @@ pub struct GqlParser {
                 } else if (_.cur.kind == .At || _.cur.kind == .LBrace) {
                     const dirs = _.parseDirectives(false)?;
                     const sub_sels = _.parseSelectionSet(depth + 1)?;
-                    sels.append(_.doc_alloc, GqlSelection.InlineFragment(GqlInlineFragment{
+                    sels.push(GqlSelection.InlineFragment(GqlInlineFragment{
                         type_condition: null,
                         directives: dirs,
                         selections: sub_sels,
@@ -892,7 +903,7 @@ pub struct GqlParser {
                 } else if (_.cur.kind == .Name) {
                     const frag_name = _.expectName()?;
                     const dirs = _.parseDirectives(false)?;
-                    sels.append(_.doc_alloc, GqlSelection.FragmentSpread(GqlFragmentSpread{
+                    sels.push(GqlSelection.FragmentSpread(GqlFragmentSpread{
                         name: frag_name,
                         directives: dirs,
                     })) catch return GqlError.OutOfMemory;
@@ -925,7 +936,7 @@ pub struct GqlParser {
                     sub_sels = _.parseSelectionSet(depth + 1)?;
                 }
 
-                sels.append(_.doc_alloc, GqlSelection.Field(GqlField{
+                sels.push(GqlSelection.Field(GqlField{
                     alias: alias_name,
                     name: field_name,
                     args: args,
@@ -938,7 +949,7 @@ pub struct GqlParser {
         }
 
         * = _.expectKind(.RBrace)?;
-        return sels.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+        return unsafe { _.doc_alloc.dupe(GqlSelection, sels.asSlice()) } catch return GqlError.OutOfMemory;
     }
 
     fn parseValue(*_, depth: usize, const_only: bool): GqlValue ! GqlError {
@@ -990,32 +1001,34 @@ pub struct GqlParser {
             },
             .LBracket => {
                 * = _.advance()?;
-                let items: std.ArrayList(GqlValue) = .empty;
+                let items = ManagedVec<GqlValue>.init(_.doc_alloc);
+                defer items.deinit();
                 while (_.cur.kind != .RBracket) {
                     if (_.cur.kind == .Eof) return GqlError.UnexpectedToken;
                     const elem = _.parseValue(depth + 1, const_only)?;
-                    items.append(_.doc_alloc, elem) catch return GqlError.OutOfMemory;
+                    items.push(elem) catch return GqlError.OutOfMemory;
                 }
                 * = _.expectKind(.RBracket)?;
-                const owned_items = items.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+                const owned_items = unsafe { _.doc_alloc.dupe(GqlValue, items.asSlice()) } catch return GqlError.OutOfMemory;
                 return GqlValue.List(owned_items);
             },
             .LBrace => {
                 * = _.advance()?;
-                let fields: std.ArrayList(GqlObjectField) = .empty;
+                let fields = ManagedVec<GqlObjectField>.init(_.doc_alloc);
+                defer fields.deinit();
                 while (_.cur.kind != .RBrace) {
                     if (_.cur.kind == .Eof) return GqlError.UnexpectedToken;
                     _.bumpNode()?;
                     const fname = _.expectName()?;
                     * = _.expectKind(.Colon)?;
                     const fval = _.parseValue(depth + 1, const_only)?;
-                    fields.append(_.doc_alloc, GqlObjectField{
+                    fields.push(GqlObjectField{
                         name: fname,
                         value: fval,
                     }) catch return GqlError.OutOfMemory;
                 }
                 * = _.expectKind(.RBrace)?;
-                const owned_fields = fields.toOwnedSlice(_.doc_alloc) catch return GqlError.OutOfMemory;
+                const owned_fields = unsafe { _.doc_alloc.dupe(GqlObjectField, fields.asSlice()) } catch return GqlError.OutOfMemory;
                 return GqlValue.Object(owned_fields);
             },
             else => return GqlError.UnexpectedToken,

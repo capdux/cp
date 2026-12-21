@@ -2,6 +2,7 @@
 // High-performance in-memory dense vector index powered by SIMD similarity kernels from cap:math.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { cosineSimilarityF32, dotF32, euclideanDistanceF32 } from "cap:math";
 
 /// Error set for dense vector index operations.
@@ -83,8 +84,8 @@ pub struct VectorIndex {
     alloc: std.mem.Allocator = undefined;
     dim: usize = 0;
     metric: DistanceMetric = .Cosine;
-    entries: std.ArrayList(VectorEntry) = .empty;
-    id_to_index: std.StringHashMapUnmanaged(usize) = .empty;
+    entries: ManagedVec<VectorEntry> = undefined;
+    id_to_index: ManagedStringMap<usize> = undefined;
 
     /// Initializes a `VectorIndex` for vectors of dimension `dim` and metric `metric`.
     pub static fn init(
@@ -97,20 +98,22 @@ pub struct VectorIndex {
             alloc: alloc,
             dim: dim,
             metric: metric,
-            entries: .empty,
-            id_to_index: .empty,
+            entries: ManagedVec<VectorEntry>.init(alloc),
+            id_to_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
     /// Releases all memory owned by the index.
     pub fn deinit(*_) {
-        for (e of _.entries.items) {
-            if (e.id.len > 0) _.alloc.free(e.id);
-            if (e.vec.len > 0) _.alloc.free(e.vec);
-            if (e.meta.len > 0) _.alloc.free(e.meta);
+        unsafe {
+            for (e of _.entries.items) {
+                if (e.id.len > 0) _.alloc.free(e.id);
+                if (e.vec.len > 0) _.alloc.free(e.vec);
+                if (e.meta.len > 0) _.alloc.free(e.meta);
+            }
         }
-        _.entries.deinit(_.alloc);
-        _.id_to_index.deinit(_.alloc);
+        _.entries.deinit();
+        _.id_to_index.deinit();
     }
 
     /// Returns the number of indexed vectors.
@@ -125,30 +128,30 @@ pub struct VectorIndex {
 
         if (existing_idx := _.id_to_index.get(id)) {
             @memcpy(_.entries.items[existing_idx].vec, vec);
-            const new_meta: []u8 = if (meta.len > 0) _.alloc.dupe(u8, meta)? else [];
+            const new_meta: []u8 = if (meta.len > 0) unsafe { _.alloc.dupe(u8, meta)? } else [];
             if (_.entries.items[existing_idx].meta.len > 0) {
-                _.alloc.free(_.entries.items[existing_idx].meta);
+                unsafe { _.alloc.free(_.entries.items[existing_idx].meta); }
             }
             _.entries.items[existing_idx].meta = new_meta;
         } else {
-            const owned_id: []u8 = if (id.len > 0) _.alloc.dupe(u8, id)? else [];
-            errdefer if (owned_id.len > 0) _.alloc.free(owned_id);
+            const owned_id: []u8 = if (id.len > 0) unsafe { _.alloc.dupe(u8, id)? } else [];
+            errdefer unsafe { if (owned_id.len > 0) _.alloc.free(owned_id); }
 
-            const owned_vec = _.alloc.dupe(f32, vec)?;
-            errdefer _.alloc.free(owned_vec);
+            const owned_vec = unsafe { _.alloc.dupe(f32, vec)? };
+            errdefer unsafe { _.alloc.free(owned_vec); }
 
-            const owned_meta: []u8 = if (meta.len > 0) _.alloc.dupe(u8, meta)? else [];
-            errdefer if (owned_meta.len > 0) _.alloc.free(owned_meta);
+            const owned_meta: []u8 = if (meta.len > 0) unsafe { _.alloc.dupe(u8, meta)? } else [];
+            errdefer unsafe { if (owned_meta.len > 0) _.alloc.free(owned_meta); }
 
             const new_idx = _.entries.items.len;
-            _.entries.append(_.alloc, VectorEntry{
+            _.entries.push(VectorEntry{
                 id: owned_id,
                 vec: owned_vec,
                 meta: owned_meta,
-            })?;
+            }) catch return VectorError.OutOfMemory;
             errdefer * = _.entries.pop();
 
-            _.id_to_index.put(_.alloc, owned_id, new_idx)?;
+            _.id_to_index.put(owned_id, new_idx) catch return VectorError.OutOfMemory;
         }
     }
 
@@ -158,9 +161,11 @@ pub struct VectorIndex {
         * = _.id_to_index.remove(id);
 
         const removed = _.entries.items[idx];
-        if (removed.id.len > 0) _.alloc.free(removed.id);
-        if (removed.vec.len > 0) _.alloc.free(removed.vec);
-        if (removed.meta.len > 0) _.alloc.free(removed.meta);
+        unsafe {
+            if (removed.id.len > 0) _.alloc.free(removed.id);
+            if (removed.vec.len > 0) _.alloc.free(removed.vec);
+            if (removed.meta.len > 0) _.alloc.free(removed.meta);
+        }
 
         const last_idx = _.entries.items.len - 1;
         if (idx != last_idx) {
@@ -186,11 +191,11 @@ pub struct VectorIndex {
     ): ([]SearchHit) ! VectorError {
         if (query.len != _.dim) return VectorError.DimensionMismatch;
         if (top_k == 0 || _.entries.items.len == 0) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
-        let candidates: std.ArrayList(SearchHit) = .empty;
-        defer candidates.deinit(alloc);
+        let candidates = ManagedVec<SearchHit>.init(alloc);
+        defer candidates.deinit();
 
         for (e of _.entries.items) {
             const score: f32 = switch (_.metric) {
@@ -199,21 +204,21 @@ pub struct VectorIndex {
                 .Euclidean => 1.0 / (1.0 + euclideanDistanceF32(query, e.vec)),
             };
             if (!std.math.isNan(score) && score >= min_score) {
-                candidates.append(alloc, SearchHit{
+                candidates.push(SearchHit{
                     id: e.id,
                     score: score,
                     meta: e.meta,
-                })?;
+                }) catch return VectorError.OutOfMemory;
             }
         }
 
         if (candidates.items.len == 0) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
         sortHitsDesc(candidates.items);
         const out_len = if (top_k < candidates.items.len) top_k else candidates.items.len;
-        let out = alloc.alloc(SearchHit, out_len)?;
+        let out = unsafe { alloc.alloc(SearchHit, out_len)? };
         @memcpy(out, candidates.items[0..out_len]);
         return out;
     }

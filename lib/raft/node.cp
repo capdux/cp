@@ -1,5 +1,6 @@
 // Source: cp/lib/raft/node.cp (Sans-IO Raft consensus state machine)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Role,
     RaftError,
@@ -44,23 +45,23 @@ pub struct RaftNode {
     pub election_timeout_max: u32,
     pub heartbeat_interval: u32,
     pub rng_state: u64,
-    pub votes_received: std.ArrayList(u64),
-    pub next_index: std.ArrayList(u64),
-    pub match_index: std.ArrayList(u64),
+    pub votes_received: ManagedVec<u64>,
+    pub next_index: ManagedVec<u64>,
+    pub match_index: ManagedVec<u64>,
 
     pub static fn init(allocator: std.mem.Allocator, config: RaftConfig): !RaftNode {
-        const peers_copy = try allocator.dupe(u64, config.peers);
-        errdefer allocator.free(peers_copy);
+        const peers_copy = try unsafe { allocator.dupe(u64, config.peers) };
+        errdefer unsafe { allocator.free(peers_copy); }
 
-        let next_idx = std.ArrayList(u64).empty;
-        errdefer next_idx.deinit(allocator);
-        let match_idx = std.ArrayList(u64).empty;
-        errdefer match_idx.deinit(allocator);
+        let next_idx = ManagedVec<u64>.init(allocator);
+        errdefer next_idx.deinit();
+        let match_idx = ManagedVec<u64>.init(allocator);
+        errdefer match_idx.deinit();
 
         let pi: usize = 0;
         while (pi < peers_copy.len) {
-            try next_idx.append(allocator, 1);
-            try match_idx.append(allocator, 0);
+            try next_idx.push(1);
+            try match_idx.push(0);
             pi += 1;
         }
 
@@ -81,7 +82,7 @@ pub struct RaftNode {
             .election_timeout_max = config.election_timeout_max,
             .heartbeat_interval = config.heartbeat_interval,
             .rng_state = if (config.seed == 0) 0x9e3779b97f4a7c15 else config.seed,
-            .votes_received = std.ArrayList(u64).empty,
+            .votes_received = ManagedVec<u64>.init(allocator),
             .next_index = next_idx,
             .match_index = match_idx,
         };
@@ -90,11 +91,17 @@ pub struct RaftNode {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.peers);
+        unsafe { _.allocator.free(_.peers); }
         _.log.deinit();
-        _.votes_received.deinit(_.allocator);
-        _.next_index.deinit(_.allocator);
-        _.match_index.deinit(_.allocator);
+        _.votes_received.deinit();
+        _.next_index.deinit();
+        _.match_index.deinit();
+    }
+
+    fn takeActions(*_, actions: *ManagedVec<RaftAction>): ![]RaftAction {
+        const owned = try unsafe { _.allocator.dupe(RaftAction, actions.asSlice()) };
+        actions.deinit();
+        return owned;
     }
 
     pub fn quorum(): usize {
@@ -126,13 +133,13 @@ pub struct RaftNode {
         return null;
     }
 
-    fn stepDown(*_, new_term: u64, actions: *std.ArrayList(RaftAction)): !void {
+    fn stepDown(*_, new_term: u64, actions: *ManagedVec<RaftAction>): !void {
         _.current_term = new_term;
         _.role = Role.Follower;
         _.voted_for = null;
         _.votes_received.clearRetainingCapacity();
         _.resetElectionTimeout();
-        try actions.append(_.allocator, RaftAction{
+        try actions.push(RaftAction{
             .PersistState = PersistState{
                 .current_term = _.current_term,
                 .voted_for = _.voted_for,
@@ -148,15 +155,15 @@ pub struct RaftNode {
         return last_log_index >= _.log.lastIndex();
     }
 
-    fn startElection(*_, actions: *std.ArrayList(RaftAction)): !void {
+    fn startElection(*_, actions: *ManagedVec<RaftAction>): !void {
         _.role = Role.Candidate;
         _.current_term += 1;
         _.voted_for = _.id;
         _.votes_received.clearRetainingCapacity();
-        try _.votes_received.append(_.allocator, _.id);
+        try _.votes_received.push(_.id);
         _.resetElectionTimeout();
 
-        try actions.append(_.allocator, RaftAction{
+        try actions.push(RaftAction{
             .PersistState = PersistState{
                 .current_term = _.current_term,
                 .voted_for = _.voted_for,
@@ -171,7 +178,7 @@ pub struct RaftNode {
         };
 
         for (peer_id of _.peers) {
-            try actions.append(_.allocator, RaftAction{
+            try actions.push(RaftAction{
                 .SendRequestVote = SendRequestVoteAction{
                     .target_id = peer_id,
                     .req = req,
@@ -179,12 +186,12 @@ pub struct RaftNode {
             });
         }
 
-        if (_.votes_received.items.len >= _.quorum()) {
+        if (_.votes_received.length() >= _.quorum()) {
             try _.becomeLeader(actions);
         }
     }
 
-    fn becomeLeader(*_, actions: *std.ArrayList(RaftAction)): !void {
+    fn becomeLeader(*_, actions: *ManagedVec<RaftAction>): !void {
         _.role = Role.Leader;
         _.heartbeat_elapsed = 0;
         const next_idx = _.log.lastIndex() + 1;
@@ -197,20 +204,22 @@ pub struct RaftNode {
         try _.broadcastAppendEntries(actions);
     }
 
-    fn sendAppendToPeer(*_, peer_slot: usize, actions: *std.ArrayList(RaftAction)): !void {
+    fn sendAppendToPeer(*_, peer_slot: usize, actions: *ManagedVec<RaftAction>): !void {
         const peer_id = _.peers[peer_slot];
         const next_idx = _.next_index.items[peer_slot];
         const prev_idx = if (next_idx > 0) next_idx - 1 else 0;
         const prev_term = _.log.termAt(prev_idx) orelse _.log.snapshot_term;
         const entries = try _.log.sliceFrom(_.allocator, next_idx);
         errdefer {
-            for (e of entries) {
-                _.allocator.free(e.command);
+            unsafe {
+                for (e of entries) {
+                    _.allocator.free(e.command);
+                }
+                _.allocator.free(entries);
             }
-            _.allocator.free(entries);
         }
 
-        try actions.append(_.allocator, RaftAction{
+        try actions.push(RaftAction{
             .SendAppendEntries = SendAppendEntriesAction{
                 .target_id = peer_id,
                 .term = _.current_term,
@@ -223,7 +232,7 @@ pub struct RaftNode {
         });
     }
 
-    fn broadcastAppendEntries(*_, actions: *std.ArrayList(RaftAction)): !void {
+    fn broadcastAppendEntries(*_, actions: *ManagedVec<RaftAction>): !void {
         let i: usize = 0;
         while (i < _.peers.len) {
             try _.sendAppendToPeer(i, actions);
@@ -231,13 +240,13 @@ pub struct RaftNode {
         }
     }
 
-    fn applyCommitted(*_, actions: *std.ArrayList(RaftAction)): !void {
+    fn applyCommitted(*_, actions: *ManagedVec<RaftAction>): !void {
         while (_.last_applied < _.commit_index) {
             const next_apply = _.last_applied + 1;
             if (entry := _.log.entryAt(next_apply)) {
-                const cmd_copy = try _.allocator.dupe(u8, entry.command);
-                errdefer _.allocator.free(cmd_copy);
-                try actions.append(_.allocator, RaftAction{
+                const cmd_copy = try unsafe { _.allocator.dupe(u8, entry.command) };
+                errdefer unsafe { _.allocator.free(cmd_copy); }
+                try actions.push(RaftAction{
                     .ApplyEntry = ApplyEntry{
                         .index = entry.index,
                         .term = entry.term,
@@ -249,7 +258,7 @@ pub struct RaftNode {
         }
     }
 
-    fn advanceCommitIndex(*_, actions: *std.ArrayList(RaftAction)): !void {
+    fn advanceCommitIndex(*_, actions: *ManagedVec<RaftAction>): !void {
         const last_idx = _.log.lastIndex();
         if (last_idx <= _.commit_index) {
             return;
@@ -260,7 +269,7 @@ pub struct RaftNode {
             if (t := _.log.termAt(n)) {
                 if (t == _.current_term) {
                     let count: usize = 1;
-                    for (m of _.match_index.items) {
+                    for (m of _.match_index.asSlice()) {
                         if (m >= n) {
                             count += 1;
                         }
@@ -277,12 +286,12 @@ pub struct RaftNode {
     }
 
     pub fn tick(*_): ![]RaftAction {
-        let actions = std.ArrayList(RaftAction).empty;
+        let actions = ManagedVec<RaftAction>.init(_.allocator);
         errdefer {
-            for (a of actions.items) {
+            for (a of actions.asSlice()) {
                 a.deinit(_.allocator);
             }
-            actions.deinit(_.allocator);
+            actions.deinit();
         }
 
         switch (_.role) {
@@ -300,34 +309,34 @@ pub struct RaftNode {
                 }
             },
         }
-        return try actions.toOwnedSlice(_.allocator);
+        return try _.takeActions(&actions);
     }
 
     pub fn propose(*_, command: []const u8): ![]RaftAction {
         if (_.role != Role.Leader) {
             return RaftError.NotLeader;
         }
-        let actions = std.ArrayList(RaftAction).empty;
+        let actions = ManagedVec<RaftAction>.init(_.allocator);
         errdefer {
-            for (a of actions.items) {
+            for (a of actions.asSlice()) {
                 a.deinit(_.allocator);
             }
-            actions.deinit(_.allocator);
+            actions.deinit();
         }
 
         * = try _.log.append(_.current_term, command);
         try _.advanceCommitIndex(&actions);
         try _.broadcastAppendEntries(&actions);
-        return try actions.toOwnedSlice(_.allocator);
+        return try _.takeActions(&actions);
     }
 
     pub fn handleRequestVote(*_, req: RequestVoteReq): !VoteResult {
-        let actions = std.ArrayList(RaftAction).empty;
+        let actions = ManagedVec<RaftAction>.init(_.allocator);
         errdefer {
-            for (a of actions.items) {
+            for (a of actions.asSlice()) {
                 a.deinit(_.allocator);
             }
-            actions.deinit(_.allocator);
+            actions.deinit();
         }
 
         if (req.term > _.current_term) {
@@ -341,7 +350,7 @@ pub struct RaftNode {
                 granted = true;
                 _.voted_for = req.candidate_id;
                 _.resetElectionTimeout();
-                try actions.append(_.allocator, RaftAction{
+                try actions.push(RaftAction{
                     .PersistState = PersistState{
                         .current_term = _.current_term,
                         .voted_for = _.voted_for,
@@ -356,54 +365,54 @@ pub struct RaftNode {
                 .voter_id = _.id,
                 .vote_granted = granted,
             },
-            .actions = try actions.toOwnedSlice(_.allocator),
+            .actions = try _.takeActions(&actions),
         };
     }
 
     pub fn handleRequestVoteResp(*_, resp: RequestVoteResp): ![]RaftAction {
-        let actions = std.ArrayList(RaftAction).empty;
+        let actions = ManagedVec<RaftAction>.init(_.allocator);
         errdefer {
-            for (a of actions.items) {
+            for (a of actions.asSlice()) {
                 a.deinit(_.allocator);
             }
-            actions.deinit(_.allocator);
+            actions.deinit();
         }
 
         if (resp.term > _.current_term) {
             try _.stepDown(resp.term, &actions);
-            return try actions.toOwnedSlice(_.allocator);
+            return try _.takeActions(&actions);
         }
 
         if (_.role != Role.Candidate or resp.term != _.current_term) {
-            return try actions.toOwnedSlice(_.allocator);
+            return try _.takeActions(&actions);
         }
 
         if (resp.vote_granted) {
             let seen = false;
-            for (v of _.votes_received.items) {
+            for (v of _.votes_received.asSlice()) {
                 if (v == resp.voter_id) {
                     seen = true;
                     break;
                 }
             }
             if (!seen) {
-                try _.votes_received.append(_.allocator, resp.voter_id);
+                try _.votes_received.push(resp.voter_id);
             }
-            if (_.votes_received.items.len >= _.quorum()) {
+            if (_.votes_received.length() >= _.quorum()) {
                 try _.becomeLeader(&actions);
             }
         }
 
-        return try actions.toOwnedSlice(_.allocator);
+        return try _.takeActions(&actions);
     }
 
     pub fn handleAppendEntries(*_, req: AppendEntriesReq): !AppendResult {
-        let actions = std.ArrayList(RaftAction).empty;
+        let actions = ManagedVec<RaftAction>.init(_.allocator);
         errdefer {
-            for (a of actions.items) {
+            for (a of actions.asSlice()) {
                 a.deinit(_.allocator);
             }
-            actions.deinit(_.allocator);
+            actions.deinit();
         }
 
         if (req.term < _.current_term) {
@@ -416,7 +425,7 @@ pub struct RaftNode {
                     .conflict_index = 0,
                     .conflict_term = 0,
                 },
-                .actions = try actions.toOwnedSlice(_.allocator),
+                .actions = try _.takeActions(&actions),
             };
         }
 
@@ -455,7 +464,7 @@ pub struct RaftNode {
                     .conflict_index = conflict_index,
                     .conflict_term = conflict_term,
                 },
-                .actions = try actions.toOwnedSlice(_.allocator),
+                .actions = try _.takeActions(&actions),
             };
         }
 
@@ -491,30 +500,30 @@ pub struct RaftNode {
                 .conflict_index = 0,
                 .conflict_term = 0,
             },
-            .actions = try actions.toOwnedSlice(_.allocator),
+            .actions = try _.takeActions(&actions),
         };
     }
 
     pub fn handleAppendEntriesResp(*_, resp: AppendEntriesResp): ![]RaftAction {
-        let actions = std.ArrayList(RaftAction).empty;
+        let actions = ManagedVec<RaftAction>.init(_.allocator);
         errdefer {
-            for (a of actions.items) {
+            for (a of actions.asSlice()) {
                 a.deinit(_.allocator);
             }
-            actions.deinit(_.allocator);
+            actions.deinit();
         }
 
         if (resp.term > _.current_term) {
             try _.stepDown(resp.term, &actions);
-            return try actions.toOwnedSlice(_.allocator);
+            return try _.takeActions(&actions);
         }
 
         if (_.role != Role.Leader or resp.term != _.current_term) {
-            return try actions.toOwnedSlice(_.allocator);
+            return try _.takeActions(&actions);
         }
 
         const slot = _.peerSlot(resp.follower_id) orelse {
-            return try actions.toOwnedSlice(_.allocator);
+            return try _.takeActions(&actions);
         };
 
         if (resp.success) {
@@ -555,6 +564,6 @@ pub struct RaftNode {
             try _.sendAppendToPeer(slot, &actions);
         }
 
-        return try actions.toOwnedSlice(_.allocator);
+        return try _.takeActions(&actions);
     }
 }

@@ -1,6 +1,7 @@
 // Reference Only: Functional overlap with lib/ds/rope.cp | Kept for comparison/analysis
 // Source: cp/lib/rope/piece_table.cp (Piece Table / Rope core engine with line/col mapping & undo/redo)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub error RopeError {
     OutOfBounds,
@@ -64,23 +65,23 @@ fn findNthNewline(bytes: []const u8, n: usize): usize {
 pub struct RopeText {
     alloc: std.mem.Allocator,
     original: []u8,
-    add_buf: std.ArrayList(u8),
-    pieces: std.ArrayList(Piece),
+    add_buf: OwnedBytes,
+    pieces: ManagedVec<Piece>,
     total_len: usize,
     total_newlines: usize,
-    undo_stack: std.ArrayList(UndoOp),
-    redo_stack: std.ArrayList(UndoOp),
+    undo_stack: ManagedVec<UndoOp>,
+    redo_stack: ManagedVec<UndoOp>,
 
     pub static fn initFromText(alloc: std.mem.Allocator, initial_text: []const u8): !RopeText {
-        const orig = alloc.dupe(u8, initial_text) catch return RopeError.OutOfMemory;
-        errdefer alloc.free(orig);
+        const orig = unsafe { alloc.dupe(u8, initial_text) } catch return RopeError.OutOfMemory;
+        errdefer unsafe { alloc.free(orig); }
 
-        let pieces = std.ArrayList(Piece).empty;
-        errdefer pieces.deinit(alloc);
+        let pieces = ManagedVec<Piece>.init(alloc);
+        errdefer pieces.deinit();
 
         const nl = countNewlines(orig);
         if (orig.len > 0) {
-            pieces.append(alloc, Piece{
+            pieces.push(Piece{
                 .kind = BufferKind.Original,
                 .start = 0,
                 .len = orig.len,
@@ -91,34 +92,34 @@ pub struct RopeText {
         return RopeText{
             .alloc = alloc,
             .original = orig,
-            .add_buf = std.ArrayList(u8).empty,
+            .add_buf = OwnedBytes.init(alloc),
             .pieces = pieces,
             .total_len = orig.len,
             .total_newlines = nl,
-            .undo_stack = std.ArrayList(UndoOp).empty,
-            .redo_stack = std.ArrayList(UndoOp).empty,
+            .undo_stack = ManagedVec<UndoOp>.init(alloc),
+            .redo_stack = ManagedVec<UndoOp>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         _.clearStack(&_.undo_stack);
         _.clearStack(&_.redo_stack);
-        _.undo_stack.deinit(_.alloc);
-        _.redo_stack.deinit(_.alloc);
-        _.pieces.deinit(_.alloc);
-        _.add_buf.deinit(_.alloc);
-        _.alloc.free(_.original);
+        _.undo_stack.deinit();
+        _.redo_stack.deinit();
+        _.pieces.deinit();
+        _.add_buf.deinit();
+        unsafe { _.alloc.free(_.original); }
     }
 
-    fn clearStack(*_, stack: *std.ArrayList(UndoOp)) {
+    fn clearStack(*_, stack: *ManagedVec<UndoOp>) {
         let i: usize = 0;
         while (i < stack.items.len) {
             if (stack.items[i].deleted_text.len > 0) {
-                _.alloc.free(stack.items[i].deleted_text);
+                unsafe { _.alloc.free(stack.items[i].deleted_text); }
             }
             i += 1;
         }
-        stack.items.len = 0;
+        stack.clearRetainingCapacity();
     }
 
     pub fn len(): usize {
@@ -171,7 +172,7 @@ pub struct RopeText {
             return RopeError.OutOfBounds;
         }
         const out_len = end - start;
-        const out = alloc.alloc(u8, out_len) catch return RopeError.OutOfMemory;
+        const out = unsafe { alloc.alloc(u8, out_len) } catch return RopeError.OutOfMemory;
         if (out_len == 0) {
             return out;
         }
@@ -235,7 +236,7 @@ pub struct RopeText {
         };
 
         if (pi == _.pieces.items.len) {
-            _.pieces.append(_.alloc, new_piece) catch return RopeError.OutOfMemory;
+            _.pieces.push(new_piece) catch return RopeError.OutOfMemory;
         } else {
             const p = _.pieces.items[pi];
             const inner = offset - cur;
@@ -287,14 +288,7 @@ pub struct RopeText {
     }
 
     fn insertPieceAt(*_, idx: usize, piece: Piece): !void {
-        const old_len = _.pieces.items.len;
-        _.pieces.resize(_.alloc, old_len + 1) catch return RopeError.OutOfMemory;
-        let j: usize = old_len;
-        while (j > idx) {
-            _.pieces.items[j] = _.pieces.items[j - 1];
-            j -= 1;
-        }
-        _.pieces.items[idx] = piece;
+        _.pieces.insert(idx, piece) catch return RopeError.OutOfMemory;
     }
 
     fn deleteRangeRaw(*_, start: usize, del_len: usize): !void {
@@ -302,8 +296,8 @@ pub struct RopeText {
             return;
         }
         const end = start + del_len;
-        let next_pieces = std.ArrayList(Piece).empty;
-        errdefer next_pieces.deinit(_.alloc);
+        let next_pieces = ManagedVec<Piece>.init(_.alloc);
+        errdefer next_pieces.deinit();
 
         let cur: usize = 0;
         let i: usize = 0;
@@ -312,13 +306,13 @@ pub struct RopeText {
             const p = _.pieces.items[i];
             const p_end = cur + p.len;
             if (p_end <= start or cur >= end) {
-                next_pieces.append(_.alloc, p) catch return RopeError.OutOfMemory;
+                next_pieces.push(p) catch return RopeError.OutOfMemory;
             } else {
                 const bytes = _.pieceBytes(p);
                 if (cur < start) {
                     const keep_left = start - cur;
                     const left_nl = countNewlines(bytes[0..keep_left]);
-                    next_pieces.append(_.alloc, Piece{
+                    next_pieces.push(Piece{
                         .kind = p.kind,
                         .start = p.start,
                         .len = keep_left,
@@ -329,7 +323,7 @@ pub struct RopeText {
                     const drop_end = end - cur;
                     const right_len = p_end - end;
                     const right_nl = countNewlines(bytes[drop_end..p.len]);
-                    next_pieces.append(_.alloc, Piece{
+                    next_pieces.push(Piece{
                         .kind = p.kind,
                         .start = p.start + drop_end,
                         .len = right_len,
@@ -344,7 +338,7 @@ pub struct RopeText {
             i += 1;
         }
 
-        _.pieces.deinit(_.alloc);
+        _.pieces.deinit();
         _.pieces = next_pieces;
         _.total_len -= del_len;
         _.total_newlines -= removed_nl;
@@ -358,12 +352,12 @@ pub struct RopeText {
             return;
         }
         const add_start = _.add_buf.items.len;
-        _.add_buf.appendSlice(_.alloc, text) catch return RopeError.OutOfMemory;
+        _.add_buf.appendSlice(text) catch return RopeError.OutOfMemory;
         const nl = countNewlines(text);
         try _.insertPieceRaw(offset, BufferKind.Add, add_start, text.len, nl);
 
         _.clearStack(&_.redo_stack);
-        _.undo_stack.append(_.alloc, UndoOp{
+        _.undo_stack.push(UndoOp{
             .offset = offset,
             .deleted_text = "",
             .add_start = add_start,
@@ -379,12 +373,12 @@ pub struct RopeText {
             return;
         }
         const deleted = try _.slice(_.alloc, start, start + del_len);
-        errdefer _.alloc.free(deleted);
+        errdefer unsafe { _.alloc.free(deleted); }
 
         try _.deleteRangeRaw(start, del_len);
 
         _.clearStack(&_.redo_stack);
-        _.undo_stack.append(_.alloc, UndoOp{
+        _.undo_stack.push(UndoOp{
             .offset = start,
             .deleted_text = deleted,
             .add_start = 0,
@@ -407,17 +401,17 @@ pub struct RopeText {
         }
 
         const deleted = try _.slice(_.alloc, start, start + del_len);
-        errdefer _.alloc.free(deleted);
+        errdefer unsafe { _.alloc.free(deleted); }
 
         const add_start = _.add_buf.items.len;
-        _.add_buf.appendSlice(_.alloc, text) catch return RopeError.OutOfMemory;
+        _.add_buf.appendSlice(text) catch return RopeError.OutOfMemory;
         const nl = countNewlines(text);
 
         try _.deleteRangeRaw(start, del_len);
         try _.insertPieceRaw(start, BufferKind.Add, add_start, text.len, nl);
 
         _.clearStack(&_.redo_stack);
-        _.undo_stack.append(_.alloc, UndoOp{
+        _.undo_stack.push(UndoOp{
             .offset = start,
             .deleted_text = deleted,
             .add_start = add_start,
@@ -429,20 +423,19 @@ pub struct RopeText {
         if (_.undo_stack.items.len == 0) {
             return false;
         }
-        const op = _.undo_stack.items[_.undo_stack.items.len - 1];
-        _.undo_stack.items.len -= 1;
+        const op = _.undo_stack.pop().?;
 
         if (op.inserted_len > 0) {
             try _.deleteRangeRaw(op.offset, op.inserted_len);
         }
         if (op.deleted_text.len > 0) {
             const add_start = _.add_buf.items.len;
-            _.add_buf.appendSlice(_.alloc, op.deleted_text) catch return RopeError.OutOfMemory;
+            _.add_buf.appendSlice(op.deleted_text) catch return RopeError.OutOfMemory;
             const nl = countNewlines(op.deleted_text);
             try _.insertPieceRaw(op.offset, BufferKind.Add, add_start, op.deleted_text.len, nl);
         }
 
-        _.redo_stack.append(_.alloc, op) catch return RopeError.OutOfMemory;
+        _.redo_stack.push(op) catch return RopeError.OutOfMemory;
         return true;
     }
 
@@ -450,8 +443,7 @@ pub struct RopeText {
         if (_.redo_stack.items.len == 0) {
             return false;
         }
-        const op = _.redo_stack.items[_.redo_stack.items.len - 1];
-        _.redo_stack.items.len -= 1;
+        const op = _.redo_stack.pop().?;
 
         if (op.deleted_text.len > 0) {
             try _.deleteRangeRaw(op.offset, op.deleted_text.len);
@@ -461,7 +453,7 @@ pub struct RopeText {
             try _.insertPieceRaw(op.offset, BufferKind.Add, op.add_start, op.inserted_len, nl);
         }
 
-        _.undo_stack.append(_.alloc, op) catch return RopeError.OutOfMemory;
+        _.undo_stack.push(op) catch return RopeError.OutOfMemory;
         return true;
     }
 

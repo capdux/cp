@@ -1,6 +1,7 @@
 // Source: cp/lib/perf/stats.cp (Hotspot aggregation: count, total, min, max, avg, p95, p99)
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 import { PerfEvent } from "./types.cp";
 
 pub struct PerfStatSummary {
@@ -16,7 +17,7 @@ pub struct PerfStatSummary {
 
 struct StatBucket {
     name: []const u8,
-    durations: std.ArrayList(u64),
+    durations: ManagedVec<u64>,
 }
 
 fn percentileIndex(percentile: usize, len: usize): usize {
@@ -35,12 +36,12 @@ fn percentileIndex(percentile: usize, len: usize): usize {
 }
 
 pub fn summarizeByName(alloc: std.mem.Allocator, events: []const PerfEvent): ![]PerfStatSummary {
-    let buckets: std.ArrayList(StatBucket) = .empty;
-    errdefer {
+    let buckets = ManagedVec<StatBucket>.init(alloc);
+    defer {
         for (*b of buckets.items) {
-            b.durations.deinit(alloc);
+            b.durations.deinit();
         }
-        buckets.deinit(alloc);
+        buckets.deinit();
     }
 
     for (ev of events) {
@@ -57,24 +58,26 @@ pub fn summarizeByName(alloc: std.mem.Allocator, events: []const PerfEvent): ![]
             idx += 1;
         }
         if (matched := found_idx) {
-            try buckets.items[matched].durations.append(alloc, ev.dur_ns);
+            buckets.items[matched].durations.push(ev.dur_ns) catch return error.OutOfMemory;
         } else {
-            let durs: std.ArrayList(u64) = .empty;
-            errdefer durs.deinit(alloc);
-            try durs.append(alloc, ev.dur_ns);
-            try buckets.append(alloc, StatBucket{
+            let durs = ManagedVec<u64>.init(alloc);
+            errdefer durs.deinit();
+            durs.push(ev.dur_ns) catch return error.OutOfMemory;
+            buckets.push(StatBucket{
                 name: ev.name,
                 durations: durs,
-            });
+            }) catch return error.OutOfMemory;
         }
     }
 
-    let out: std.ArrayList(PerfStatSummary) = .empty;
+    let out = ManagedVec<PerfStatSummary>.init(alloc);
+    defer out.deinit();
     errdefer {
-        for (s of out.items) {
-            alloc.free(s.name);
+        unsafe {
+            for (s of out.items) {
+                alloc.free(s.name);
+            }
         }
-        out.deinit(alloc);
     }
 
     for (*b of buckets.items) {
@@ -91,10 +94,10 @@ pub fn summarizeByName(alloc: std.mem.Allocator, events: []const PerfEvent): ![]
         const p95_ns = b.durations.items[percentileIndex(95, n)];
         const p99_ns = b.durations.items[percentileIndex(99, n)];
 
-        const name_copy = try alloc.dupe(u8, b.name);
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { try alloc.dupe(u8, b.name) };
+        errdefer unsafe { alloc.free(name_copy); }
 
-        try out.append(alloc, PerfStatSummary{
+        out.push(PerfStatSummary{
             name: name_copy,
             count: n,
             total_ns: total_ns,
@@ -103,20 +106,17 @@ pub fn summarizeByName(alloc: std.mem.Allocator, events: []const PerfEvent): ![]
             avg_ns: avg_ns,
             p95_ns: p95_ns,
             p99_ns: p99_ns,
-        });
+        }) catch return error.OutOfMemory;
     }
 
-    for (*b of buckets.items) {
-        b.durations.deinit(alloc);
-    }
-    buckets.deinit(alloc);
-
-    return try out.toOwnedSlice(alloc);
+    return unsafe { try alloc.dupe(PerfStatSummary, out.items) };
 }
 
 pub fn freeSummaries(alloc: std.mem.Allocator, summaries: []PerfStatSummary) {
-    for (s of summaries) {
-        alloc.free(s.name);
+    unsafe {
+        for (s of summaries) {
+            alloc.free(s.name);
+        }
+        alloc.free(summaries);
     }
-    alloc.free(summaries);
 }

@@ -3,6 +3,7 @@
 // Zero external C dependency implementation using pure CP and std.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 
 /// Unified error set for Base58, Base58Check, and Bech32/Bech32m encoding and decoding.
@@ -41,10 +42,10 @@ pub struct Bech32Decoded {
     /// Releases `hrp` and `data` buffers using the same `allocator` passed to `Bech32.decode`.
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.hrp.len > 0) {
-            allocator.free(_.hrp);
+            unsafe { allocator.free(_.hrp); }
         }
         if (_.data.len > 0) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
         }
         _.hrp = [];
         _.data = [];
@@ -145,7 +146,9 @@ pub struct Base58 {
     /// Encodes `bytes` into Base58, preserving leading `0x00` bytes as `'1'`.
     static fn encode(allocator: std.mem.Allocator, bytes: []const u8): ([]u8) ! Base58Error {
         if (bytes.len == 0) {
-            return allocator.alloc(u8, 0) catch return Base58Error.OutOfMemory;
+            unsafe {
+                return allocator.alloc(u8, 0) catch return Base58Error.OutOfMemory;
+            }
         }
 
         let zeros: usize = 0;
@@ -155,8 +158,11 @@ pub struct Base58 {
 
         const rem_len = bytes.len - zeros;
         const cap = (rem_len * 138) / 100 + 2;
-        let digits = allocator.alloc(u8, cap) catch return Base58Error.OutOfMemory;
-        defer allocator.free(digits);
+        let digits: []u8 = undefined;
+        unsafe {
+            digits = allocator.alloc(u8, cap) catch return Base58Error.OutOfMemory;
+        }
+        defer unsafe { allocator.free(digits); }
         @memset(digits, 0);
 
         let size: usize = 0;
@@ -176,7 +182,10 @@ pub struct Base58 {
         }
 
         const out_len = zeros + size;
-        let out = allocator.alloc(u8, out_len) catch return Base58Error.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = allocator.alloc(u8, out_len) catch return Base58Error.OutOfMemory;
+        }
         let k: usize = 0;
         while (k < zeros) : (k += 1) {
             out[k] = '1';
@@ -193,7 +202,9 @@ pub struct Base58 {
     /// Decodes a Base58 string `str` into raw bytes, preserving leading `'1'` as `0x00`.
     static fn decode(allocator: std.mem.Allocator, str: []const u8): ([]u8) ! Base58Error {
         if (str.len == 0) {
-            return allocator.alloc(u8, 0) catch return Base58Error.OutOfMemory;
+            unsafe {
+                return allocator.alloc(u8, 0) catch return Base58Error.OutOfMemory;
+            }
         }
 
         let zeros: usize = 0;
@@ -203,8 +214,11 @@ pub struct Base58 {
 
         const rem_len = str.len - zeros;
         const cap = (rem_len * 733) / 1000 + 2;
-        let bytes_rev = allocator.alloc(u8, cap) catch return Base58Error.OutOfMemory;
-        defer allocator.free(bytes_rev);
+        let bytes_rev: []u8 = undefined;
+        unsafe {
+            bytes_rev = allocator.alloc(u8, cap) catch return Base58Error.OutOfMemory;
+        }
+        defer unsafe { allocator.free(bytes_rev); }
         @memset(bytes_rev, 0);
 
         let size: usize = 0;
@@ -228,7 +242,10 @@ pub struct Base58 {
         }
 
         const out_len = zeros + size;
-        let out = allocator.alloc(u8, out_len) catch return Base58Error.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = allocator.alloc(u8, out_len) catch return Base58Error.OutOfMemory;
+        }
         let k: usize = 0;
         while (k < zeros) : (k += 1) {
             out[k] = 0x00;
@@ -245,19 +262,20 @@ pub struct Base58 {
     /// Encodes `version_and_payload` with a 4-byte Double-SHA256 checksum suffix (Base58Check).
     static fn encodeCheck(allocator: std.mem.Allocator, version_and_payload: []const u8): ([]u8) ! Base58Error {
         const digest = doubleSha256(version_and_payload);
-        let buf = allocator.alloc(u8, version_and_payload.len + 4) catch return Base58Error.OutOfMemory;
-        defer allocator.free(buf);
+        let buf = OwnedBytes.init(allocator);
+        defer buf.deinit();
+        buf.reserve(version_and_payload.len + 4) catch return Base58Error.OutOfMemory;
         if (version_and_payload.len > 0) {
-            @memcpy(buf[0..version_and_payload.len], version_and_payload);
+            buf.appendSlice(version_and_payload) catch return Base58Error.OutOfMemory;
         }
-        @memcpy(buf[version_and_payload.len .. version_and_payload.len + 4], digest[0..4]);
-        return Base58.encode(allocator, buf);
+        buf.appendSlice(digest[0..4]) catch return Base58Error.OutOfMemory;
+        return Base58.encode(allocator, buf.asSlice());
     }
 
     /// Decodes Base58Check `str`, verifying the 4-byte Double-SHA256 checksum.
     static fn decodeCheck(allocator: std.mem.Allocator, str: []const u8): ([]u8) ! Base58Error {
         const raw = Base58.decode(allocator, str)?;
-        defer allocator.free(raw);
+        defer unsafe { allocator.free(raw); }
 
         if (raw.len < 4) {
             return Base58Error.InvalidLength;
@@ -276,7 +294,10 @@ pub struct Base58 {
             return Base58Error.InvalidChecksum;
         }
 
-        let out = allocator.alloc(u8, payload_len) catch return Base58Error.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = allocator.alloc(u8, payload_len) catch return Base58Error.OutOfMemory;
+        }
         if (payload_len > 0) {
             @memcpy(out, payload);
         }
@@ -299,8 +320,8 @@ pub struct Bech32 {
             return Base58Error.InvalidLength;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let acc: u32 = 0;
         let bits: u8 = 0;
@@ -323,7 +344,7 @@ pub struct Bech32 {
                 bits -= to_bits;
                 const b_shift: u5 = @intCast(bits);
                 const item: u8 = ((acc >> b_shift) & maxv) as u8;
-                out.append(allocator, item) catch return Base58Error.OutOfMemory;
+                out.appendByte(item) catch return Base58Error.OutOfMemory;
             }
         }
 
@@ -331,7 +352,7 @@ pub struct Bech32 {
             if (bits > 0) {
                 const shift: u5 = @intCast(to_bits - bits);
                 const item: u8 = ((acc << shift) & maxv) as u8;
-                out.append(allocator, item) catch return Base58Error.OutOfMemory;
+                out.appendByte(item) catch return Base58Error.OutOfMemory;
             }
         } else {
             if (bits >= from_bits) {
@@ -345,7 +366,7 @@ pub struct Bech32 {
             }
         }
 
-        return out.toOwnedSlice(allocator) catch return Base58Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Base58Error.OutOfMemory;
     }
 
     /// Encodes `hrp` and 5-bit `data5` words into a Bech32 or Bech32m string.
@@ -382,8 +403,11 @@ pub struct Bech32 {
             }
         }
 
-        let out = allocator.alloc(u8, total_len) catch return Base58Error.OutOfMemory;
-        errdefer allocator.free(out);
+        let out: []u8 = undefined;
+        unsafe {
+            out = allocator.alloc(u8, total_len) catch return Base58Error.OutOfMemory;
+        }
+        errdefer unsafe { allocator.free(out); }
 
         for (i of 0..hrp.len) {
             let c = hrp[i];
@@ -453,8 +477,11 @@ pub struct Bech32 {
             return Base58Error.InvalidLength;
         }
 
-        let hrp_lower = allocator.alloc(u8, sep_pos) catch return Base58Error.OutOfMemory;
-        errdefer allocator.free(hrp_lower);
+        let hrp_lower: []u8 = undefined;
+        unsafe {
+            hrp_lower = allocator.alloc(u8, sep_pos) catch return Base58Error.OutOfMemory;
+        }
+        errdefer unsafe { allocator.free(hrp_lower); }
         let h_idx: usize = 0;
         while (h_idx < sep_pos) : (h_idx += 1) {
             let c = str[h_idx];
@@ -465,8 +492,11 @@ pub struct Bech32 {
         }
 
         const data_total = str.len - sep_pos - 1;
-        let all_vals = allocator.alloc(u8, data_total) catch return Base58Error.OutOfMemory;
-        defer allocator.free(all_vals);
+        let all_vals: []u8 = undefined;
+        unsafe {
+            all_vals = allocator.alloc(u8, data_total) catch return Base58Error.OutOfMemory;
+        }
+        defer unsafe { allocator.free(all_vals); }
 
         let d_idx: usize = 0;
         while (d_idx < data_total) : (d_idx += 1) {
@@ -483,7 +513,10 @@ pub struct Bech32 {
         }
         const encoding = enc_opt.?;
         const payload_len = data_total - 6;
-        let payload = allocator.alloc(u8, payload_len) catch return Base58Error.OutOfMemory;
+        let payload: []u8 = undefined;
+        unsafe {
+            payload = allocator.alloc(u8, payload_len) catch return Base58Error.OutOfMemory;
+        }
         if (payload_len > 0) {
             @memcpy(payload, all_vals[0..payload_len]);
         }

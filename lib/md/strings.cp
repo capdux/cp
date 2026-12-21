@@ -2,6 +2,7 @@
 // lib/md/strings.cp — InlineStr, CowStr, and CommonMark LinkLabel normalization
 
 import * as std from "std";
+import { OwnedBytes } from "cap:col";
 
 /// Feature flag enabling heap-allocated `CowStr` operations.
 const FEATURE_STRINGS_ALLOC: bool = true;
@@ -220,7 +221,7 @@ pub struct CowStr {
         if (inl := InlineStr.fromSlice(s)) {
             return CowStr.fromInlined(inl);
         }
-        const dup = try allocator.dupe(u8, s);
+        const dup = unsafe { try allocator.dupe(u8, s) };
         return CowStr.fromBoxed(dup);
     }
 
@@ -241,19 +242,19 @@ pub struct CowStr {
         if (!has_nul) {
             return CowStr.fromBorrowed(s);
         }
-        let buf: std.ArrayListUnmanaged(u8) = .{};
-        errdefer buf.deinit(allocator);
-        try buf.ensureTotalCapacity(allocator, s.len + 4);
+        let buf = OwnedBytes.init(allocator);
+        errdefer buf.deinit();
+        buf.reserve(s.len + 4) catch return error.OutOfMemory;
         let j: usize = 0;
         while (j < s.len) {
             if (s[j] == 0) {
-                try buf.appendSlice(allocator, "\xEF\xBF\xBD");
+                buf.appendSlice("\xEF\xBF\xBD") catch return error.OutOfMemory;
             } else {
-                try buf.append(allocator, s[j]);
+                buf.appendByte(s[j]) catch return error.OutOfMemory;
             }
             j += 1;
         }
-        const owned = try buf.toOwnedSlice(allocator);
+        const owned = buf.toOwnedSlice() catch return error.OutOfMemory;
         return CowStr.fromBoxed(owned);
     }
 
@@ -296,7 +297,7 @@ pub struct CowStr {
     /// Releases heap memory if this `CowStr` is `Boxed`.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.kind == CowStrKind.Boxed && _.slice.len > 0) {
-            allocator.free(_.slice);
+            unsafe { allocator.free(_.slice); }
             _.slice = "";
             _.kind = CowStrKind.Borrowed;
         }
@@ -305,7 +306,7 @@ pub struct CowStr {
     /// Converts this `CowStr` into an owned heap-allocated slice.
     @cfg(FEATURE_STRINGS_ALLOC)
     pub fn intoOwned(allocator: std.mem.Allocator): ([]u8)! {
-        return try allocator.dupe(u8, _.asStr());
+        return unsafe { try allocator.dupe(u8, _.asStr()) };
     }
 
     /// Returns `true` if this `CowStr` equals `other` byte-for-byte.
@@ -410,9 +411,9 @@ pub fn scanLinkLabelRest(data: []const u8): LinkLabelScanResult? {
 /// Mirrors `pulldown_cmark::linklabel` / Unicode case-folded label matching.
 @cfg(FEATURE_LINK_LABEL)
 pub fn normalizeLinkLabel(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
-    try out.ensureTotalCapacity(allocator, raw.len);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    out.reserve(raw.len) catch return error.OutOfMemory;
 
     let i: usize = 0;
     // Skip leading whitespace
@@ -426,20 +427,20 @@ pub fn normalizeLinkLabel(allocator: std.mem.Allocator, raw: []const u8): ([]u8)
         if (isLabelWs(c)) {
             pending_space = true;
         } else {
-            if (pending_space && out.items.len > 0) {
-                try out.append(allocator, ' ');
+            if (pending_space && out.length() > 0) {
+                out.appendByte(' ') catch return error.OutOfMemory;
             }
             pending_space = false;
             if (c >= 'A' && c <= 'Z') {
-                try out.append(allocator, c + 32);
+                out.appendByte(c + 32) catch return error.OutOfMemory;
             } else {
-                try out.append(allocator, c);
+                out.appendByte(c) catch return error.OutOfMemory;
             }
         }
         i += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Returns `true` if `c` is CommonMark link-label whitespace (` `, `\t`, `\n`, `\r`).

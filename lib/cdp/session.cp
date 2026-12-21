@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 import {
     CdpError,
     CdpMessageKind,
@@ -96,10 +97,10 @@ pub struct CdpEndpoint {
     allocator: std.mem.Allocator = undefined,
     pub state: CdpConnectionState = CdpConnectionState.Disconnected,
     pub next_id: i64 = 1,
-    sessions: std.StringHashMapUnmanaged(CdpSessionInfo) = .empty,
-    pending: std.AutoHashMapUnmanaged(i64, CdpPendingCall) = .empty,
-    listeners: std.ArrayList(CdpEventListener) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    sessions: ManagedStringMap<CdpSessionInfo>,
+    pending: ManagedAutoMap<i64, CdpPendingCall>,
+    listeners: ManagedVec<CdpEventListener>,
+    owned_strings: ManagedVec<[]u8>,
     transport_fn: CdpSendTransportFn? = null,
     transport_ctx: usize = 0,
     pub total_sent: u64 = 0,
@@ -112,10 +113,10 @@ pub struct CdpEndpoint {
             allocator: alloc,
             state: CdpConnectionState.Disconnected,
             next_id: 1,
-            sessions: .empty,
-            pending: .empty,
-            listeners: .empty,
-            owned_strings: .empty,
+            sessions: ManagedStringMap<CdpSessionInfo>.init(alloc),
+            pending: ManagedAutoMap<i64, CdpPendingCall>.init(alloc),
+            listeners: ManagedVec<CdpEventListener>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
             transport_fn: null,
             transport_ctx: 0,
             total_sent: 0,
@@ -124,17 +125,13 @@ pub struct CdpEndpoint {
     }
 
     pub fn deinit(*_) {
-        _.sessions.deinit(_.allocator);
-        _.sessions = .empty;
-        _.pending.deinit(_.allocator);
-        _.pending = .empty;
-        _.listeners.deinit(_.allocator);
-        _.listeners = .empty;
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        _.sessions.deinit();
+        _.pending.deinit();
+        _.listeners.deinit();
+        for (s of _.owned_strings.asSlice()) {
+            unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -142,9 +139,12 @@ pub struct CdpEndpoint {
     }
 
     fn intern(*_, s: []const u8): ([]const u8)!CdpError {
-        const duped = _.allocator.dupe(u8, s) catch return CdpError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        let duped: []u8 = undefined;
+        unsafe {
+            duped = _.allocator.dupe(u8, s) catch return CdpError.OutOfMemory;
+        }
+        _.owned_strings.push(duped) catch {
+            unsafe { _.allocator.free(duped); }
             return CdpError.OutOfMemory;
         };
         return duped;
@@ -166,9 +166,12 @@ pub struct CdpEndpoint {
     pub fn close(*_) {
         if (_.state == CdpConnectionState.Closed) return;
         _.state = CdpConnectionState.Closed;
-        let iter = _.sessions.iterator();
-        while (entry := iter.next()) {
-            entry.value_ptr.detached = true;
+        const sc = _.sessions.slotCount();
+        let si: usize = 0;
+        while (si < sc) : (si += 1) {
+            if (_.sessions.isOccupied(si)) {
+                _.sessions.valuePtrAt(si).detached = true;
+            }
         }
     }
 
@@ -191,7 +194,7 @@ pub struct CdpEndpoint {
         const tid = _.intern(target_id)?;
         const psid = _.intern(parent_session_id)?;
 
-        _.sessions.put(_.allocator, sid, CdpSessionInfo{
+        _.sessions.put(sid, CdpSessionInfo{
             session_id: sid,
             target_type: ttype,
             target_id: tid,
@@ -235,7 +238,7 @@ pub struct CdpEndpoint {
     ): void!CdpError {
         const mf = _.intern(method_filter)?;
         const sf = _.intern(session_filter)?;
-        _.listeners.append(_.allocator, CdpEventListener{
+        _.listeners.push(CdpEventListener{
             method_filter: mf,
             session_filter: sf,
             callback: callback,
@@ -273,7 +276,7 @@ pub struct CdpEndpoint {
 
         const m_interned = _.intern(method)?;
         const s_interned = _.intern(session_id)?;
-        _.pending.put(_.allocator, id, CdpPendingCall{
+        _.pending.put(id, CdpPendingCall{
             id: id,
             method: m_interned,
             session_id: s_interned,
@@ -324,10 +327,10 @@ pub struct CdpEndpoint {
                 }
             }
             // Dispatch to matching listeners (index-based loop so callbacks calling onEvent() cannot invalidate slice)
-            const initial_len = _.listeners.items.len;
+            const initial_len = _.listeners.length();
             let li: usize = 0;
-            while (li < initial_len && li < _.listeners.items.len) : (li += 1) {
-                const listener = _.listeners.items[li];
+            while (li < initial_len && li < _.listeners.length()) : (li += 1) {
+                const listener = _.listeners.asSlice()[li];
                 const method_match = listener.method_filter.len == 0 ||
                     std.mem.eql(u8, listener.method_filter, "*") ||
                     std.mem.eql(u8, listener.method_filter, ev.method);

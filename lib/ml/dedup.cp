@@ -2,6 +2,7 @@
 // Pure CP zero-C-dependency near-duplicate document fingerprinting and LSH engine.
 
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 /// Error set for deduplication and LSH indexing operations.
 pub err DedupError {
@@ -169,19 +170,28 @@ struct SimHashDoc {
     fp: u64;
 }
 
+type UsizeVec = ManagedVec<usize>;
+type U16BucketMap = ManagedAutoMap<u16, UsizeVec>;
+type U64BucketMap = ManagedAutoMap<u64, UsizeVec>;
+
 /// Sublinear 4x16-bit pigeonhole-partitioned SimHash near-duplicate index.
 /// Guarantees 100% exact recall for Hamming distance `<= 3` without full-table scans.
 pub struct SimHashIndex {
     alloc: std.mem.Allocator;
-    docs: std.ArrayList(SimHashDoc) = .empty;
-    bands: [4]std.AutoHashMapUnmanaged(u16, std.ArrayList(usize)) = [.empty, .empty, .empty, .empty];
+    docs: ManagedVec<SimHashDoc> = undefined;
+    bands: [4]U16BucketMap = undefined;
 
     /// Initialize an empty `SimHashIndex`.
     pub static fn init(alloc: std.mem.Allocator): SimHashIndex {
         return SimHashIndex{
             alloc: alloc,
-            docs: .empty,
-            bands: [.empty, .empty, .empty, .empty],
+            docs: ManagedVec<SimHashDoc>.init(alloc),
+            bands: [
+                U16BucketMap.init(alloc),
+                U16BucketMap.init(alloc),
+                U16BucketMap.init(alloc),
+                U16BucketMap.init(alloc),
+            ],
         };
     }
 
@@ -189,18 +199,21 @@ pub struct SimHashIndex {
     pub fn deinit(*_) {
         for (doc of _.docs.items) {
             if (doc.doc_id.len > 0) {
-                _.alloc.free(doc.doc_id);
+                unsafe { _.alloc.free(doc.doc_id); }
             }
         }
-        _.docs.deinit(_.alloc);
+        _.docs.deinit();
 
         let b: usize = 0;
         while (b < 4) : (b += 1) {
-            let it = _.bands[b].valueIterator();
-            while (list_ptr := it.next()) {
-                list_ptr.deinit(_.alloc);
+            let slot: usize = 0;
+            const sc = _.bands[b].slotCount();
+            while (slot < sc) : (slot += 1) {
+                if (_.bands[b].isOccupied(slot)) {
+                    _.bands[b].valuePtrAt(slot).deinit();
+                }
             }
-            _.bands[b].deinit(_.alloc);
+            _.bands[b].deinit();
         }
     }
 
@@ -211,24 +224,32 @@ pub struct SimHashIndex {
 
     /// Index a precomputed 64-bit SimHash `fp` under `doc_id`.
     pub fn addFingerprint(*_, doc_id: string, fp: u64): void ! DedupError {
-        const owned_id = _.alloc.dupe(u8, doc_id) catch return DedupError.OutOfMemory;
+        const owned_id = unsafe { _.alloc.dupe(u8, doc_id) } catch return DedupError.OutOfMemory;
         const doc_idx = _.docs.items.len;
-        _.docs.append(_.alloc, SimHashDoc{
+        _.docs.push(SimHashDoc{
             doc_id: owned_id,
             fp: fp,
         }) catch {
-            _.alloc.free(owned_id);
+            unsafe { _.alloc.free(owned_id); }
             return DedupError.OutOfMemory;
         };
 
         let b: usize = 0;
         while (b < 4) : (b += 1) {
             const key = u16((fp >> u6(b * 16)) & 0xFFFF);
-            const gop = _.bands[b].getOrPut(_.alloc, key) catch return DedupError.OutOfMemory;
-            if (!gop.found_existing) {
-                gop.value_ptr.* = .empty;
+            if (bucket_ptr := _.bands[b].getPtr(key)) {
+                bucket_ptr.push(doc_idx) catch return DedupError.OutOfMemory;
+            } else {
+                let vec = ManagedVec<usize>.init(_.alloc);
+                vec.push(doc_idx) catch {
+                    vec.deinit();
+                    return DedupError.OutOfMemory;
+                };
+                _.bands[b].put(key, vec) catch {
+                    vec.deinit();
+                    return DedupError.OutOfMemory;
+                };
             }
-            gop.value_ptr.append(_.alloc, doc_idx) catch return DedupError.OutOfMemory;
         }
     }
 
@@ -245,15 +266,15 @@ pub struct SimHashIndex {
             return DedupError.InvalidThreshold;
         }
         if (_.docs.items.len == 0) {
-            return alloc.alloc(SimHashHit, 0) catch return DedupError.OutOfMemory;
+            return unsafe { alloc.alloc(SimHashHit, 0) } catch return DedupError.OutOfMemory;
         }
 
-        let hits: std.ArrayList(SimHashHit) = .empty;
-        errdefer hits.deinit(alloc);
+        let hits = ManagedVec<SimHashHit>.init(alloc);
+        defer hits.deinit();
 
         if (max_hamming_dist <= 3) {
-            let seen = alloc.alloc(bool, _.docs.items.len) catch return DedupError.OutOfMemory;
-            defer alloc.free(seen);
+            let seen = unsafe { alloc.alloc(bool, _.docs.items.len) } catch return DedupError.OutOfMemory;
+            defer unsafe { alloc.free(seen); }
             @memset(seen, false);
 
             let b: usize = 0;
@@ -266,7 +287,7 @@ pub struct SimHashIndex {
                             const doc = _.docs.items[doc_idx];
                             const dist = SimHash.hammingDistance(fp, doc.fp);
                             if (dist <= max_hamming_dist) {
-                                hits.append(alloc, SimHashHit{
+                                hits.push(SimHashHit{
                                     doc_id: doc.doc_id,
                                     fingerprint: doc.fp,
                                     hamming_dist: dist,
@@ -280,7 +301,7 @@ pub struct SimHashIndex {
             for (doc of _.docs.items) {
                 const dist = SimHash.hammingDistance(fp, doc.fp);
                 if (dist <= max_hamming_dist) {
-                    hits.append(alloc, SimHashHit{
+                    hits.push(SimHashHit{
                         doc_id: doc.doc_id,
                         fingerprint: doc.fp,
                         hamming_dist: dist,
@@ -290,7 +311,11 @@ pub struct SimHashIndex {
         }
 
         sortSimHashHits(hits.items);
-        return hits.toOwnedSlice(alloc) catch return DedupError.OutOfMemory;
+        const out = unsafe { alloc.alloc(SimHashHit, hits.items.len) } catch return DedupError.OutOfMemory;
+        if (hits.items.len > 0) {
+            @memcpy(out, hits.items);
+        }
+        return out;
     }
 
     /// Query near-duplicates of `text` within `max_hamming_dist`, sorted by distance ascending.
@@ -370,8 +395,8 @@ pub struct LshIndex {
     rows_per_band: usize;
     num_hashes: usize;
     k_shingle: usize;
-    docs: std.ArrayList(LshDoc) = .empty;
-    band_buckets: []std.AutoHashMapUnmanaged(u64, std.ArrayList(usize));
+    docs: ManagedVec<LshDoc> = undefined;
+    band_buckets: []U64BucketMap;
 
     /// Initialize an `LshIndex` with `bands` bands and `rows_per_band` rows per band (default `k_shingle = 4`).
     pub static fn init(alloc: std.mem.Allocator, bands: usize, rows_per_band: usize): LshIndex ! DedupError {
@@ -384,9 +409,9 @@ pub struct LshIndex {
             return DedupError.InvalidParams;
         }
         const num_hashes = std.math.mul(usize, bands, rows_per_band) catch return DedupError.InvalidParams;
-        let buckets = alloc.alloc(std.AutoHashMapUnmanaged(u64, std.ArrayList(usize)), bands) catch return DedupError.OutOfMemory;
+        let buckets = unsafe { alloc.alloc(U64BucketMap, bands) } catch return DedupError.OutOfMemory;
         for (*bucket of buckets) {
-            bucket = .empty;
+            bucket = U64BucketMap.init(alloc);
         }
         return LshIndex{
             alloc: alloc,
@@ -394,7 +419,7 @@ pub struct LshIndex {
             rows_per_band: rows_per_band,
             num_hashes: num_hashes,
             k_shingle: k_shingle,
-            docs: .empty,
+            docs: ManagedVec<LshDoc>.init(alloc),
             band_buckets: buckets,
         };
     }
@@ -403,23 +428,26 @@ pub struct LshIndex {
     pub fn deinit(*_) {
         for (doc of _.docs.items) {
             if (doc.doc_id.len > 0) {
-                _.alloc.free(doc.doc_id);
+                unsafe { _.alloc.free(doc.doc_id); }
             }
             if (doc.sig.len > 0) {
-                _.alloc.free(doc.sig);
+                unsafe { _.alloc.free(doc.sig); }
             }
         }
-        _.docs.deinit(_.alloc);
+        _.docs.deinit();
 
         let b: usize = 0;
         while (b < _.bands) : (b += 1) {
-            let it = _.band_buckets[b].valueIterator();
-            while (list_ptr := it.next()) {
-                list_ptr.deinit(_.alloc);
+            let slot: usize = 0;
+            const sc = _.band_buckets[b].slotCount();
+            while (slot < sc) : (slot += 1) {
+                if (_.band_buckets[b].isOccupied(slot)) {
+                    _.band_buckets[b].valuePtrAt(slot).deinit();
+                }
             }
-            _.band_buckets[b].deinit(_.alloc);
+            _.band_buckets[b].deinit();
         }
-        _.alloc.free(_.band_buckets);
+        unsafe { _.alloc.free(_.band_buckets); }
     }
 
     /// Return the number of indexed documents.
@@ -429,24 +457,28 @@ pub struct LshIndex {
 
     /// Compute MinHash signature for `text` and insert it into all LSH band buckets under `doc_id`.
     pub fn insert(*_, doc_id: string, text: string): void ! DedupError {
-        const owned_id = _.alloc.dupe(u8, doc_id) catch return DedupError.OutOfMemory;
-        let sig = _.alloc.alloc(u64, _.num_hashes) catch {
-            _.alloc.free(owned_id);
+        const owned_id = unsafe { _.alloc.dupe(u8, doc_id) } catch return DedupError.OutOfMemory;
+        let sig = unsafe { _.alloc.alloc(u64, _.num_hashes) } catch {
+            unsafe { _.alloc.free(owned_id); }
             return DedupError.OutOfMemory;
         };
         MinHash.computeShingles(text, _.k_shingle, _.num_hashes, sig) catch e => {
-            _.alloc.free(owned_id);
-            _.alloc.free(sig);
+            unsafe {
+                _.alloc.free(owned_id);
+                _.alloc.free(sig);
+            }
             return e;
         };
 
         const doc_idx = _.docs.items.len;
-        _.docs.append(_.alloc, LshDoc{
+        _.docs.push(LshDoc{
             doc_id: owned_id,
             sig: sig,
         }) catch {
-            _.alloc.free(owned_id);
-            _.alloc.free(sig);
+            unsafe {
+                _.alloc.free(owned_id);
+                _.alloc.free(sig);
+            }
             return DedupError.OutOfMemory;
         };
 
@@ -454,11 +486,19 @@ pub struct LshIndex {
         while (b < _.bands) : (b += 1) {
             const start = b * _.rows_per_band;
             const band_hash = hashU64Slice(sig[start .. start + _.rows_per_band], @as(u64, b));
-            const gop = _.band_buckets[b].getOrPut(_.alloc, band_hash) catch return DedupError.OutOfMemory;
-            if (!gop.found_existing) {
-                gop.value_ptr.* = .empty;
+            if (bucket_ptr := _.band_buckets[b].getPtr(band_hash)) {
+                bucket_ptr.push(doc_idx) catch return DedupError.OutOfMemory;
+            } else {
+                let vec = ManagedVec<usize>.init(_.alloc);
+                vec.push(doc_idx) catch {
+                    vec.deinit();
+                    return DedupError.OutOfMemory;
+                };
+                _.band_buckets[b].put(band_hash, vec) catch {
+                    vec.deinit();
+                    return DedupError.OutOfMemory;
+                };
             }
-            gop.value_ptr.append(_.alloc, doc_idx) catch return DedupError.OutOfMemory;
         }
     }
 
@@ -468,19 +508,19 @@ pub struct LshIndex {
             return DedupError.InvalidThreshold;
         }
         if (_.docs.items.len == 0) {
-            return alloc.alloc(LshHit, 0) catch return DedupError.OutOfMemory;
+            return unsafe { alloc.alloc(LshHit, 0) } catch return DedupError.OutOfMemory;
         }
 
-        let q_sig = alloc.alloc(u64, _.num_hashes) catch return DedupError.OutOfMemory;
-        defer alloc.free(q_sig);
+        let q_sig = unsafe { alloc.alloc(u64, _.num_hashes) } catch return DedupError.OutOfMemory;
+        defer unsafe { alloc.free(q_sig); }
         MinHash.computeShingles(text, _.k_shingle, _.num_hashes, q_sig)?;
 
-        let seen = alloc.alloc(bool, _.docs.items.len) catch return DedupError.OutOfMemory;
-        defer alloc.free(seen);
+        let seen = unsafe { alloc.alloc(bool, _.docs.items.len) } catch return DedupError.OutOfMemory;
+        defer unsafe { alloc.free(seen); }
         @memset(seen, false);
 
-        let hits: std.ArrayList(LshHit) = .empty;
-        errdefer hits.deinit(alloc);
+        let hits = ManagedVec<LshHit>.init(alloc);
+        defer hits.deinit();
 
         let b: usize = 0;
         while (b < _.bands) : (b += 1) {
@@ -493,7 +533,7 @@ pub struct LshIndex {
                         const doc = _.docs.items[doc_idx];
                         const est = MinHash.estimateJaccard(q_sig, doc.sig)?;
                         if (est >= min_jaccard) {
-                            hits.append(alloc, LshHit{
+                            hits.push(LshHit{
                                 doc_id: doc.doc_id,
                                 estimated_jaccard: est,
                             }) catch return DedupError.OutOfMemory;
@@ -504,6 +544,10 @@ pub struct LshIndex {
         }
 
         sortLshHits(hits.items);
-        return hits.toOwnedSlice(alloc) catch return DedupError.OutOfMemory;
+        const out = unsafe { alloc.alloc(LshHit, hits.items.len) } catch return DedupError.OutOfMemory;
+        if (hits.items.len > 0) {
+            @memcpy(out, hits.items);
+        }
+        return out;
     }
 }

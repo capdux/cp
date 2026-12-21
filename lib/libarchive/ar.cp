@@ -1,6 +1,7 @@
 // Source: cp/lib/libarchive/ar.cp (pure CP Unix ar .a/.deb codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ArchiveError, ArchiveEntry, ArchiveEntryKind, ArchiveLimits, validateArchivePath, freeEntries } from "./format.cp";
 
 const AR_MAGIC = "!<arch>\n";
@@ -31,7 +32,7 @@ fn parseTrimmedUint(field: []const u8, radix: u8): ArchiveError!u64 {
     return std.fmt.parseInt(u64, trimmed, radix) catch return error.InvalidHeader;
 }
 
-fn writeArHeader(out: *std.ArrayList(u8), alloc: std.mem.Allocator, name_field: []const u8, mtime: u64, uid: u32, gid: u32, mode: u32, size: usize): ArchiveError!void {
+fn writeArHeader(out: *OwnedBytes, name_field: []const u8, mtime: u64, uid: u32, gid: u32, mode: u32, size: usize): ArchiveError!void {
     let hdr: [AR_HEADER_SIZE]u8 = undefined;
     @memset(&hdr, ' ');
     const n_len = @min(name_field.len, 16);
@@ -43,39 +44,39 @@ fn writeArHeader(out: *std.ArrayList(u8), alloc: std.mem.Allocator, name_field: 
     writePaddedDec(hdr[48..58], size);
     hdr[58] = '`';
     hdr[59] = '\n';
-    out.appendSlice(alloc, &hdr) catch return error.OutOfMemory;
+    out.appendSlice(&hdr) catch return error.OutOfMemory;
 }
 
 pub fn encodeAr(alloc: std.mem.Allocator, entries: []const ArchiveEntry): ArchiveError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, AR_MAGIC) catch return error.OutOfMemory;
+    out.appendSlice(AR_MAGIC) catch return error.OutOfMemory;
 
     // Build GNU "//" longname table if any entry name > 15 bytes
-    let longnames = std.ArrayList(u8).empty;
-    defer longnames.deinit(alloc);
+    let longnames = OwnedBytes.init(alloc);
+    defer longnames.deinit();
 
-    let offsets = std.ArrayList(usize).empty;
-    defer offsets.deinit(alloc);
+    let offsets = ManagedVec<usize>.init(alloc);
+    defer offsets.deinit();
 
     for (entry of entries) {
         validateArchivePath(entry.name, false) catch |e| return e;
         if (entry.name.len > 15) {
-            const off = longnames.items.len;
-            offsets.append(alloc, off) catch return error.OutOfMemory;
-            longnames.appendSlice(alloc, entry.name) catch return error.OutOfMemory;
-            longnames.appendSlice(alloc, "/\n") catch return error.OutOfMemory;
+            const off = longnames.length();
+            offsets.push(off) catch return error.OutOfMemory;
+            longnames.appendSlice(entry.name) catch return error.OutOfMemory;
+            longnames.appendSlice("/\n") catch return error.OutOfMemory;
         } else {
-            offsets.append(alloc, std.math.maxInt(usize)) catch return error.OutOfMemory;
+            offsets.push(std.math.maxInt(usize)) catch return error.OutOfMemory;
         }
     }
 
-    if (longnames.items.len > 0) {
-        writeArHeader(&out, alloc, "//", 0, 0, 0, 0, longnames.items.len) catch |e| return e;
-        out.appendSlice(alloc, longnames.items) catch return error.OutOfMemory;
-        if ((longnames.items.len & 1) == 1) {
-            out.append(alloc, '\n') catch return error.OutOfMemory;
+    if (longnames.length() > 0) {
+        writeArHeader(&out, "//", 0, 0, 0, 0, longnames.length()) catch |e| return e;
+        out.appendSlice(longnames.asSlice()) catch return error.OutOfMemory;
+        if ((longnames.length() & 1) == 1) {
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
     }
 
@@ -83,7 +84,7 @@ pub fn encodeAr(alloc: std.mem.Allocator, entries: []const ArchiveEntry): Archiv
     for (entry of entries) {
         let name_buf: [16]u8 = undefined;
         let name_slice: []const u8 = "";
-        const off = offsets.items[idx];
+        const off = offsets.asSlice()[idx];
         idx += 1;
         if (off == std.math.maxInt(usize)) {
             const s = std.fmt.bufPrint(&name_buf, "{s}/", .{entry.name}) catch return error.InvalidHeader;
@@ -93,14 +94,14 @@ pub fn encodeAr(alloc: std.mem.Allocator, entries: []const ArchiveEntry): Archiv
             name_slice = s;
         }
 
-        writeArHeader(&out, alloc, name_slice, entry.mtime, entry.uid, entry.gid, entry.mode, entry.data.len) catch |e| return e;
-        out.appendSlice(alloc, entry.data) catch return error.OutOfMemory;
+        writeArHeader(&out, name_slice, entry.mtime, entry.uid, entry.gid, entry.mode, entry.data.len) catch |e| return e;
+        out.appendSlice(entry.data) catch return error.OutOfMemory;
         if ((entry.data.len & 1) == 1) {
-            out.append(alloc, '\n') catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimits): ArchiveError![]ArchiveEntry {
@@ -111,14 +112,16 @@ pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimit
         return error.InvalidMagic;
     }
 
-    let entries = std.ArrayList(ArchiveEntry).empty;
+    let entries = ManagedVec<ArchiveEntry>.init(alloc);
     errdefer {
-        for (entry of entries.items) {
-            if (entry.name.len > 0) alloc.free(entry.name);
-            if (entry.data.len > 0) alloc.free(entry.data);
-            if (entry.link_name.len > 0) alloc.free(entry.link_name);
+        unsafe {
+            for (entry of entries.asSlice()) {
+                if (entry.name.len > 0) alloc.free(entry.name);
+                if (entry.data.len > 0) alloc.free(entry.data);
+                if (entry.link_name.len > 0) alloc.free(entry.link_name);
+            }
         }
-        entries.deinit(alloc);
+        entries.deinit();
     }
 
     let longname_table: []const u8 = "";
@@ -195,7 +198,7 @@ pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimit
 
         validateArchivePath(resolved_name, limits.allow_absolute_paths) catch |e| return e;
 
-        if (entries.items.len >= limits.max_entries) {
+        if (entries.length() >= limits.max_entries) {
             return error.TooManyEntries;
         }
         total_bytes += actual_payload.len;
@@ -203,11 +206,11 @@ pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimit
             return error.SizeLimitExceeded;
         }
 
-        const owned_name = alloc.dupe(u8, resolved_name) catch return error.OutOfMemory;
-        errdefer alloc.free(owned_name);
-        const owned_data = alloc.dupe(u8, actual_payload) catch return error.OutOfMemory;
+        const owned_name = unsafe { alloc.dupe(u8, resolved_name) catch return error.OutOfMemory };
+        errdefer unsafe { alloc.free(owned_name); }
+        const owned_data = unsafe { alloc.dupe(u8, actual_payload) catch return error.OutOfMemory };
 
-        entries.append(alloc, ArchiveEntry{
+        entries.push(ArchiveEntry{
             .name = owned_name,
             .data = owned_data,
             .mode = mode,
@@ -217,10 +220,10 @@ pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimit
             .kind = .File,
             .link_name = "",
         }) catch {
-            alloc.free(owned_data);
+            unsafe { alloc.free(owned_data); }
             return error.OutOfMemory;
         };
     }
 
-    return entries.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return entries.toOwnedSlice() catch return error.OutOfMemory;
 }

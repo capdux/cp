@@ -2,6 +2,7 @@
 // Configurable TOML source code formatter & style checker (`TomlFormatConfig`, `TomlFormatter`, `formatTomlSource`, `checkTomlFormatted`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BufferTomlWriter, writeTomlKeyStr } from "./writer.cp";
 import { EditValue, EditArray, EditInlineTable } from "./edit_value.cp";
 import { EditItem, EditTable, EditArrayOfTables } from "./edit_table.cp";
@@ -65,7 +66,7 @@ pub struct TomlFormatter {
     /// Target output writer.
     pub writer: BufferTomlWriter,
     /// Active table header path stack.
-    pub path: std.ArrayListUnmanaged(Key) = .{},
+    pub path: ManagedVec<Key>,
 
     /// Creates a new `TomlFormatter`.
     pub static fn init(allocator: std.mem.Allocator, config: TomlFormatConfig): TomlFormatter {
@@ -73,14 +74,14 @@ pub struct TomlFormatter {
             allocator: allocator,
             config: config,
             writer: BufferTomlWriter.init(allocator),
-            path: .{},
+            path: ManagedVec<Key>.init(allocator),
         };
     }
 
     /// Releases internal buffers.
     pub fn deinit(*_) {
         _.writer.deinit();
-        _.path.deinit(_.allocator);
+        _.path.deinit();
     }
 
     /// Formats a `DocumentMut` into an owned UTF-8 TOML string.
@@ -93,9 +94,11 @@ pub struct TomlFormatter {
         if (!_.config.trailing_newline and _.writer.len() > 0) {
             let items = _.writer.items();
             if (items[items.len - 1] == '\n') {
-                _.writer.buf.items.len -= 1;
+                _.writer.buf.len -= 1;
+                _.writer.buf.items = _.writer.buf.buf[0.._.writer.buf.len];
                 if (_.writer.len() > 0 and _.writer.items()[_.writer.len() - 1] == '\r') {
-                    _.writer.buf.items.len -= 1;
+                    _.writer.buf.len -= 1;
+                    _.writer.buf.items = _.writer.buf.buf[0.._.writer.buf.len];
                 }
             }
         }
@@ -114,9 +117,8 @@ pub struct TomlFormatter {
                 try _.emitValue(&entry.item.value_val, input, 0);
                 try _.writeNewline();
             } else if (entry.item.kind == .Table and entry.item.table_val.dotted) {
-                let dpath: std.ArrayListUnmanaged(Key) = .{};
-                defer dpath.deinit(_.allocator);
-                try dpath.append(_.allocator, entry.key);
+                let dpath = ManagedVec<Key>.init(_.allocator);
+                try dpath.push(entry.key);
                 try _.emitDottedEntries(&entry.item.table_val, &dpath, input);
             }
             i += 1;
@@ -127,7 +129,7 @@ pub struct TomlFormatter {
         while (j < tbl.entries.items.len) {
             let entry = &tbl.entries.items[j];
             if (entry.item.kind == .Table and !entry.item.table_val.dotted) {
-                try _.path.append(_.allocator, entry.key);
+                try _.path.push(entry.key);
                 let sub = &entry.item.table_val;
                 let emit_hdr = !sub.implicit or sub.isEmpty() or sub.hasDirectValues();
                 if (emit_hdr) {
@@ -142,7 +144,7 @@ pub struct TomlFormatter {
                 try _.emitTableBody(sub, input, false);
                 * = _.path.pop();
             } else if (entry.item.kind == .ArrayOfTables) {
-                try _.path.append(_.allocator, entry.key);
+                try _.path.push(entry.key);
                 let k: usize = 0;
                 while (k < entry.item.aot_val.values.items.len) {
                     if (_.config.blank_line_before_tables and _.writer.len() > 0) {
@@ -165,7 +167,7 @@ pub struct TomlFormatter {
     fn emitDottedEntries(
         *_,
         tbl: *const EditTable,
-        prefix: *std.ArrayListUnmanaged(Key),
+        prefix: *ManagedVec<Key>,
         input: ([]const u8)?,
     ): !void {
         let i: usize = 0;
@@ -183,7 +185,7 @@ pub struct TomlFormatter {
                 try _.emitValue(&entry.item.value_val, input, 0);
                 try _.writeNewline();
             } else if (entry.item.kind == .Table) {
-                try prefix.append(_.allocator, entry.key);
+                try prefix.push(entry.key);
                 try _.emitDottedEntries(&entry.item.table_val, prefix, input);
                 * = prefix.pop();
             }
@@ -332,7 +334,7 @@ pub fn checkTomlFormatted(
     config: TomlFormatConfig,
 ): !bool {
     if (formatted := try formatTomlSource(allocator, input, config)) {
-        defer allocator.free(formatted);
+        defer unsafe { allocator.free(formatted); }
         return std.mem.eql(u8, input, formatted);
     }
     return false;

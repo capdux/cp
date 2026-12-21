@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_datetime` (`Datetime`, `Date`, `Time`, `Offset`, `DatetimeParseError`, serde hooks).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Compile-time feature gate for `toml_datetime` core types and RFC 3339 parser/formatter.
 const FEATURE_TOML_DATETIME: bool = true;
@@ -95,7 +96,9 @@ pub struct DatetimeParseError {
 
     /// Formats the error message into an allocated string.
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        return try std.fmt.allocPrint(allocator, "datetime parse error at byte {d}: {s}", .{ _.position, _.message });
+        let out = OwnedBytes.init(allocator);
+        try out.appendFmt("datetime parse error at byte {d}: {s}", .{ _.position, _.message });
+        return try out.toOwnedSlice();
     }
 }
 
@@ -340,9 +343,9 @@ pub struct Date {
 impl TomlDatetimeDisplay for Date {
     pub fn toTomlString(allocator: std.mem.Allocator): ![]u8 {
         let fixed = _.formatFixed();
-        let out = try allocator.alloc(u8, 10);
-        @memcpy(out, fixed[0..10]);
-        return out;
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(fixed[0..10]);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -507,7 +510,8 @@ pub struct Time {
     }
 
     /// Appends the RFC 3339 formatted time to `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
         let hm: [5]u8 = [
             '0' + ((_.hour / 10) % 10),
             '0' + (_.hour % 10),
@@ -515,17 +519,17 @@ pub struct Time {
             '0' + ((_.minute / 10) % 10),
             '0' + (_.minute % 10),
         ];
-        try out.appendSlice(allocator, hm[0..5]);
+        try out.appendSlice(hm[0..5]);
         if (sec := _.second) {
             let sbuf: [3]u8 = [
                 ':' as u8,
                 ('0' + ((sec / 10) % 10)) as u8,
                 ('0' + (sec % 10)) as u8,
             ];
-            try out.appendSlice(allocator, sbuf[0..3]);
+            try out.appendSlice(sbuf[0..3]);
             if (ns := _.nanosecond) {
                 if (ns > 0) {
-                    try out.append(allocator, '.');
+                    try out.appendByte('.');
                     let digits: [9]u8 = ['0', '0', '0', '0', '0', '0', '0', '0', '0'];
                     let rem = ns;
                     let idx: usize = 9;
@@ -538,7 +542,7 @@ pub struct Time {
                     while (trim_len > 1 and digits[trim_len - 1] == '0') {
                         trim_len -= 1;
                     }
-                    try out.appendSlice(allocator, digits[0..trim_len]);
+                    try out.appendSlice(digits[0..trim_len]);
                 }
             }
         }
@@ -670,10 +674,9 @@ pub struct Time {
 
 impl TomlDatetimeDisplay for Time {
     pub fn toTomlString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeTo(allocator, &out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -768,9 +771,10 @@ pub struct Offset {
     }
 
     /// Appends the RFC 3339 formatted offset to `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
         if (_.kind == OffsetKind.Z) {
-            try out.append(allocator, 'Z');
+            try out.appendByte('Z');
             return;
         }
         let sign: u8 = '+';
@@ -791,7 +795,7 @@ pub struct Offset {
             '0' + ((mm / 10) % 10),
             '0' + (mm % 10),
         ];
-        try out.appendSlice(allocator, obuf[0..6]);
+        try out.appendSlice(obuf[0..6]);
     }
 
     /// Parses a timezone offset at `offset`.
@@ -890,10 +894,9 @@ pub struct Offset {
 
 impl TomlDatetimeDisplay for Offset {
     pub fn toTomlString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeTo(allocator, &out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -1087,12 +1090,12 @@ pub struct Datetime {
     }
 
     /// Appends the RFC 3339 formatted datetime to `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         if (d := _.date) {
             let fixed = d.formatFixed();
-            try out.appendSlice(allocator, fixed[0..10]);
+            try out.appendSlice(fixed[0..10]);
             if (_.time != null) {
-                try out.append(allocator, 'T');
+                try out.appendByte('T');
             }
         }
         if (t := _.time) {
@@ -1170,10 +1173,9 @@ pub struct Datetime {
 
 impl TomlDatetimeDisplay for Datetime {
     pub fn toTomlString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeTo(allocator, &out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 

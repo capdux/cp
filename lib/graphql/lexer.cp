@@ -4,6 +4,7 @@
 // multi-line block strings (`"""..."""`), spread (`...`), ints, floats, and token caps.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_TOKENS: usize = 65536;
 
@@ -89,13 +90,13 @@ fn countLeadingWhitespace(s: string): usize {
     return i;
 }
 
-fn appendUtf8Codepoint(out: *std.ArrayList(u8), alloc: std.mem.Allocator, cp: u32): void ! GqlError {
+fn appendUtf8Codepoint(out: *OwnedBytes, cp: u32): void ! GqlError {
     if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
         return GqlError.UnexpectedToken;
     }
     let buf: [4]u8 = [0; 4];
     const len = std.unicode.utf8Encode(@as(u21, @intCast(cp)), &buf) catch return GqlError.UnexpectedToken;
-    out.appendSlice(alloc, buf[0..len]) catch return GqlError.OutOfMemory;
+    out.appendSlice(buf[0..len]) catch return GqlError.OutOfMemory;
 }
 
 /// GraphQL October 2021 zero-copy lexical scanner.
@@ -509,28 +510,28 @@ pub struct GqlLexer {
 
     /// Scans all tokens up to and including `.Eof`. Caller owns the returned slice.
     pub fn tokenize(*_, alloc: std.mem.Allocator): ([]GqlToken) ! GqlError {
-        let list: std.ArrayList(GqlToken) = .empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<GqlToken>.init(alloc);
+        defer list.deinit();
 
         while (true) {
             const tok = _.nextToken()?;
-            list.append(alloc, tok) catch return GqlError.OutOfMemory;
+            list.push(tok) catch return GqlError.OutOfMemory;
             if (tok.kind == .Eof) {
                 break;
             }
         }
-        return list.toOwnedSlice(alloc) catch return GqlError.OutOfMemory;
+        return unsafe { alloc.dupe(GqlToken, list.asSlice()) } catch return GqlError.OutOfMemory;
     }
 
     static fn decodeSingleLineString(alloc: std.mem.Allocator, raw: string): ([]u8) ! GqlError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let i: usize = 0;
         while (i < raw.len) {
             const c = raw[i];
             if (c != '\\') {
-                out.append(alloc, c) catch return GqlError.OutOfMemory;
+                out.appendByte(c) catch return GqlError.OutOfMemory;
                 i += 1;
                 continue;
             }
@@ -539,14 +540,14 @@ pub struct GqlLexer {
             const esc = raw[i];
             i += 1;
             switch (esc) {
-                '"' => out.append(alloc, '"') catch return GqlError.OutOfMemory,
-                '\\' => out.append(alloc, '\\') catch return GqlError.OutOfMemory,
-                '/' => out.append(alloc, '/') catch return GqlError.OutOfMemory,
-                'b' => out.append(alloc, 0x08) catch return GqlError.OutOfMemory,
-                'f' => out.append(alloc, 0x0C) catch return GqlError.OutOfMemory,
-                'n' => out.append(alloc, '\n') catch return GqlError.OutOfMemory,
-                'r' => out.append(alloc, '\r') catch return GqlError.OutOfMemory,
-                't' => out.append(alloc, '\t') catch return GqlError.OutOfMemory,
+                '"' => out.appendByte('"') catch return GqlError.OutOfMemory,
+                '\\' => out.appendByte('\\') catch return GqlError.OutOfMemory,
+                '/' => out.appendByte('/') catch return GqlError.OutOfMemory,
+                'b' => out.appendByte(0x08) catch return GqlError.OutOfMemory,
+                'f' => out.appendByte(0x0C) catch return GqlError.OutOfMemory,
+                'n' => out.appendByte('\n') catch return GqlError.OutOfMemory,
+                'r' => out.appendByte('\r') catch return GqlError.OutOfMemory,
+                't' => out.appendByte('\t') catch return GqlError.OutOfMemory,
                 'u' => {
                     if (i < raw.len && raw[i] == '{') {
                         i += 1;
@@ -559,7 +560,7 @@ pub struct GqlLexer {
                         }
                         if (i >= raw.len || digits == 0 || digits > 6) return GqlError.UnexpectedToken;
                         i += 1;
-                        appendUtf8Codepoint(&out, alloc, cp)?;
+                        appendUtf8Codepoint(&out, cp)?;
                     } else {
                         if (i + 4 > raw.len) return GqlError.UnterminatedString;
                         let cp: u32 = 0;
@@ -581,47 +582,47 @@ pub struct GqlLexer {
                                 if (low < 0xDC00 || low > 0xDFFF) return GqlError.UnexpectedToken;
                                 i += 6;
                                 const combined = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
-                                appendUtf8Codepoint(&out, alloc, combined)?;
+                                appendUtf8Codepoint(&out, combined)?;
                             } else {
                                 return GqlError.UnexpectedToken;
                             }
                         } else {
-                            appendUtf8Codepoint(&out, alloc, cp)?;
+                            appendUtf8Codepoint(&out, cp)?;
                         }
                     }
                 },
                 else => return GqlError.UnexpectedToken,
             }
         }
-        return out.toOwnedSlice(alloc) catch return GqlError.OutOfMemory;
+        return out.toOwnedSlice() catch return GqlError.OutOfMemory;
     }
 
     static fn decodeBlockString(alloc: std.mem.Allocator, raw: string): ([]u8) ! GqlError {
         // 1. Replace \""" with """
-        let unescaped: std.ArrayList(u8) = .empty;
-        defer unescaped.deinit(alloc);
+        let unescaped = OwnedBytes.init(alloc);
+        defer unescaped.deinit();
 
         let i: usize = 0;
         while (i < raw.len) {
             if (raw[i] == '\\' && i + 3 < raw.len && raw[i + 1] == '"' && raw[i + 2] == '"' && raw[i + 3] == '"') {
-                unescaped.appendSlice(alloc, "\"\"\"") catch return GqlError.OutOfMemory;
+                unescaped.appendSlice("\"\"\"") catch return GqlError.OutOfMemory;
                 i += 4;
             } else {
-                unescaped.append(alloc, raw[i]) catch return GqlError.OutOfMemory;
+                unescaped.appendByte(raw[i]) catch return GqlError.OutOfMemory;
                 i += 1;
             }
         }
 
         // 2. Split into lines by \r\n, \r, or \n
-        let lines: std.ArrayList(string) = .empty;
-        defer lines.deinit(alloc);
+        let lines = ManagedVec<string>.init(alloc);
+        defer lines.deinit();
 
         const text = unescaped.items;
         let line_start: usize = 0;
         let scan_idx: usize = 0;
         while (scan_idx < text.len) {
             if (text[scan_idx] == '\r') {
-                lines.append(alloc, text[line_start..scan_idx]) catch return GqlError.OutOfMemory;
+                lines.push(text[line_start..scan_idx]) catch return GqlError.OutOfMemory;
                 if (scan_idx + 1 < text.len && text[scan_idx + 1] == '\n') {
                     scan_idx += 2;
                 } else {
@@ -629,14 +630,14 @@ pub struct GqlLexer {
                 }
                 line_start = scan_idx;
             } else if (text[scan_idx] == '\n') {
-                lines.append(alloc, text[line_start..scan_idx]) catch return GqlError.OutOfMemory;
+                lines.push(text[line_start..scan_idx]) catch return GqlError.OutOfMemory;
                 scan_idx += 1;
                 line_start = scan_idx;
             } else {
                 scan_idx += 1;
             }
         }
-        lines.append(alloc, text[line_start..text.len]) catch return GqlError.OutOfMemory;
+        lines.push(text[line_start..text.len]) catch return GqlError.OutOfMemory;
 
         // 3. Compute commonIndent over lines[1..]
         let has_common_indent = false;
@@ -688,16 +689,16 @@ pub struct GqlLexer {
         }
 
         // 6. Join remaining lines with '\n'
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
         let idx = first_idx;
         while (idx < end_idx) : (idx += 1) {
             if (idx > first_idx) {
-                out.append(alloc, '\n') catch return GqlError.OutOfMemory;
+                out.appendByte('\n') catch return GqlError.OutOfMemory;
             }
-            out.appendSlice(alloc, lines.items[idx]) catch return GqlError.OutOfMemory;
+            out.appendSlice(lines.items[idx]) catch return GqlError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return GqlError.OutOfMemory;
+        return out.toOwnedSlice() catch return GqlError.OutOfMemory;
     }
 
     /// Decodes a `GqlToken` of kind `.String` (either `"..."` or `"""..."""`).

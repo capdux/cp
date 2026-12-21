@@ -2,6 +2,7 @@
 // lib/md/escape.cp — HTML, attribute, body-text, and href escaping utilities (pulldown-cmark-escape)
 
 import * as std from "std";
+import { OwnedBytes } from "cap:col";
 
 /// Feature flag enabling standard allocator-backed writer adapters (`pulldown-cmark-escape` `std`).
 const FEATURE_ESCAPE_STD: bool = true;
@@ -119,14 +120,14 @@ pub trait StrWrite {
 /// Equivalent to `pulldown_cmark_escape::StrWrite for alloc::string::String`.
 pub struct StringWriter {
     /// Backing byte storage.
-    pub buf: std.ArrayListUnmanaged(u8) = .{},
+    pub buf: OwnedBytes,
     /// Allocator used for buffer growth.
     pub allocator: std.mem.Allocator,
 
     /// Creates a new empty `StringWriter`.
     pub static fn init(allocator: std.mem.Allocator): StringWriter {
         return StringWriter{
-            buf: .{},
+            buf: OwnedBytes.init(allocator),
             allocator: allocator,
         };
     }
@@ -134,16 +135,16 @@ pub struct StringWriter {
     /// Creates a `StringWriter` with pre-allocated capacity.
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): StringWriter {
         let sw = StringWriter{
-            buf: .{},
+            buf: OwnedBytes.init(allocator),
             allocator: allocator,
         };
-        sw.buf.ensureTotalCapacity(allocator, cap) catch {};
+        sw.buf.reserve(cap) catch {};
         return sw;
     }
 
     /// Releases all backing memory.
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     /// Returns the written bytes as a slice.
@@ -168,21 +169,21 @@ pub struct StringWriter {
 
     /// Transfers ownership of the written slice to the caller.
     pub fn toOwnedSlice(*_): ([]u8)! {
-        return try _.buf.toOwnedSlice(_.allocator);
+        return _.buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
 impl StrWrite for StringWriter {
     pub fn writeStr(*_, s: []const u8): WriteStatus {
         if (s.len == 0) return WriteStatus.Ok;
-        _.buf.appendSlice(_.allocator, s) catch {
+        _.buf.appendSlice(s) catch {
             return WriteStatus.OutOfMemory;
         };
         return WriteStatus.Ok;
     }
 
     pub fn writeByte(*_, b: u8): WriteStatus {
-        _.buf.append(_.allocator, b) catch {
+        _.buf.appendByte(b) catch {
             return WriteStatus.OutOfMemory;
         };
         return WriteStatus.Ok;

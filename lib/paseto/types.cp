@@ -1,6 +1,7 @@
 // Source: cp/lib/paseto/types.cp (PASETO v4 Core Types, PAE, Base64URL, Footer & Claims)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type Vec16u8 = @Vector(16, u8);
 
@@ -106,27 +107,27 @@ pub const PasetoToken = struct {
 /// Pre-Authentication Encoding (PAE) per PASETO v4 specification.
 /// Encodes count as 64-bit little-endian, followed by each piece's 64-bit LE length and bytes.
 pub fn paeEncode(alloc: std.mem.Allocator, pieces: []const []const u8): ([]u8) ! PasetoError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let len_buf: [8]u8 = undefined;
     const count_u64: u64 = @as(u64, @intCast(pieces.len)) & 0x7FFF_FFFF_FFFF_FFFF;
     std.mem.writeInt(u64, &len_buf, count_u64, .little);
-    out.appendSlice(alloc, &len_buf) catch return PasetoError.OutOfMemory;
+    out.appendSlice(&len_buf) catch return PasetoError.OutOfMemory;
 
     for (piece of pieces) {
         const piece_u64: u64 = @as(u64, @intCast(piece.len)) & 0x7FFF_FFFF_FFFF_FFFF;
         std.mem.writeInt(u64, &len_buf, piece_u64, .little);
-        out.appendSlice(alloc, &len_buf) catch return PasetoError.OutOfMemory;
-        out.appendSlice(alloc, piece) catch return PasetoError.OutOfMemory;
+        out.appendSlice(&len_buf) catch return PasetoError.OutOfMemory;
+        out.appendSlice(piece) catch return PasetoError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(alloc) catch return PasetoError.OutOfMemory;
+    return out.toOwnedSlice() catch return PasetoError.OutOfMemory;
 }
 
 pub fn encodeBase64Url(alloc: std.mem.Allocator, data: []const u8): ([]u8) ! PasetoError {
     const encoded_len = std.base64.url_safe_no_pad.Encoder.calcSize(data.len);
-    const out = alloc.alloc(u8, encoded_len) catch return PasetoError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, encoded_len) } catch return PasetoError.OutOfMemory;
     const encoded = std.base64.url_safe_no_pad.Encoder.encode(out, data);
     if (encoded.len != encoded_len) {
         return PasetoError.InvalidFormat;
@@ -138,8 +139,8 @@ pub fn decodeBase64Url(alloc: std.mem.Allocator, encoded: []const u8): ([]u8) ! 
     const decoded_len = std.base64.url_safe_no_pad.Decoder.calcSizeForSlice(encoded) catch {
         return PasetoError.InvalidBase64;
     };
-    const out = alloc.alloc(u8, decoded_len) catch return PasetoError.OutOfMemory;
-    errdefer alloc.free(out);
+    const out = unsafe { alloc.alloc(u8, decoded_len) } catch return PasetoError.OutOfMemory;
+    errdefer unsafe { alloc.free(out); }
     std.base64.url_safe_no_pad.Decoder.decode(out, encoded) catch {
         return PasetoError.InvalidBase64;
     };
@@ -186,7 +187,7 @@ pub fn parseToken(token: []const u8): PasetoToken ! PasetoError {
 pub fn extractFooter(alloc: std.mem.Allocator, token: []const u8): ([]u8) ! PasetoError {
     const parsed = parseToken(token) ?;
     if (parsed.footer_b64.len == 0) {
-        return alloc.alloc(u8, 0) catch return PasetoError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return PasetoError.OutOfMemory;
     }
     return decodeBase64Url(alloc, parsed.footer_b64);
 }

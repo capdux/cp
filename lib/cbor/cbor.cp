@@ -5,6 +5,7 @@
 // max nesting depth 64 guard, and strict EOF / trailing-bytes validation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     BinError,
     BinTag,
@@ -107,12 +108,14 @@ struct CborReader {
             return err.UnexpectedEof;
         }
         const raw = _.readSlice(len_u64 as usize)?;
-        return _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+        unsafe {
+            return _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+        }
     }
 
     fn readIndefiniteChunks(*_, expected_major: u8, validate_utf8: bool): ([]const u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
+        errdefer out.deinit();
 
         while (true) {
             const next_b = _.peekByte() ?? return err.UnexpectedEof;
@@ -134,10 +137,10 @@ struct CborReader {
             if (validate_utf8 && !std.unicode.utf8ValidateSlice(chunk)) {
                 return err.InvalidFormat;
             }
-            out.appendSlice(_.alloc, chunk) catch return err.OutOfMemory;
+            out.appendSlice(chunk) catch return err.OutOfMemory;
         }
 
-        return out.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     fn readValue(*_, depth: usize): BinValue! {
@@ -180,16 +183,18 @@ struct CborReader {
                 if (!std.unicode.utf8ValidateSlice(raw)) {
                     return err.InvalidFormat;
                 }
-                const duped = _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
-                return BinValue.Text(duped);
+                unsafe {
+                    const duped = _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+                    return BinValue.Text(duped);
+                }
             },
             4 => {
                 if (depth >= CBOR_MAX_DEPTH) {
                     return err.MaxDepthExceeded;
                 }
                 if (ai == 31) {
-                    let list: std.ArrayList(BinValue) = .empty;
-                    errdefer list.deinit(_.alloc);
+                    let list = ManagedVec<BinValue>.init(_.alloc);
+                    defer list.deinit();
                     while (true) {
                         const next_b = _.peekByte() ?? return err.UnexpectedEof;
                         if (next_b == 0xFF) {
@@ -197,17 +202,22 @@ struct CborReader {
                             break;
                         }
                         const item = _.readValue(depth + 1)?;
-                        list.append(_.alloc, item) catch return err.OutOfMemory;
+                        list.push(item) catch return err.OutOfMemory;
                     }
-                    const items = list.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
-                    return BinValue.Array(items);
+                    unsafe {
+                        const items = _.alloc.dupe(BinValue, list.asSlice()) catch return err.OutOfMemory;
+                        return BinValue.Array(items);
+                    }
                 }
                 const count_u64 = _.readArg(ai)?;
                 if (count_u64 > (_.remaining() as u64)) {
                     return err.UnexpectedEof;
                 }
                 const count = count_u64 as usize;
-                let items = _.alloc.alloc(BinValue, count) catch return err.OutOfMemory;
+                let items: []BinValue = undefined;
+                unsafe {
+                    items = _.alloc.alloc(BinValue, count) catch return err.OutOfMemory;
+                }
                 let i: usize = 0;
                 while (i < count) : (i += 1) {
                     items[i] = _.readValue(depth + 1)?;
@@ -219,8 +229,8 @@ struct CborReader {
                     return err.MaxDepthExceeded;
                 }
                 if (ai == 31) {
-                    let list: std.ArrayList(BinMapEntry) = .empty;
-                    errdefer list.deinit(_.alloc);
+                    let list = ManagedVec<BinMapEntry>.init(_.alloc);
+                    defer list.deinit();
                     while (true) {
                         const next_b = _.peekByte() ?? return err.UnexpectedEof;
                         if (next_b == 0xFF) {
@@ -229,17 +239,22 @@ struct CborReader {
                         }
                         const k = _.readValue(depth + 1)?;
                         const v = _.readValue(depth + 1)?;
-                        list.append(_.alloc, BinMapEntry{ key: k, val: v }) catch return err.OutOfMemory;
+                        list.push(BinMapEntry{ key: k, val: v }) catch return err.OutOfMemory;
                     }
-                    const entries = list.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
-                    return BinValue.Map(entries);
+                    unsafe {
+                        const entries = _.alloc.dupe(BinMapEntry, list.asSlice()) catch return err.OutOfMemory;
+                        return BinValue.Map(entries);
+                    }
                 }
                 const count_u64 = _.readArg(ai)?;
                 if (count_u64 > ((_.remaining() / 2) as u64)) {
                     return err.UnexpectedEof;
                 }
                 const count = count_u64 as usize;
-                let entries = _.alloc.alloc(BinMapEntry, count) catch return err.OutOfMemory;
+                let entries: []BinMapEntry = undefined;
+                unsafe {
+                    entries = _.alloc.alloc(BinMapEntry, count) catch return err.OutOfMemory;
+                }
                 let i: usize = 0;
                 while (i < count) : (i += 1) {
                     const k = _.readValue(depth + 1)?;
@@ -304,19 +319,18 @@ struct CborReader {
 
 pub struct Cbor {
     static fn writeTypeAndArg(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         major: u8,
         arg: u64,
     ): ! {
         const major_bits: u8 = (major & 0x07) << 5;
         if (arg <= 23) {
-            out.append(alloc, major_bits | (arg as u8)) catch return err.OutOfMemory;
+            out.appendByte(major_bits | (arg as u8)) catch return err.OutOfMemory;
             return;
         }
         if (arg <= 0xFF) {
             let buf: [2]u8 = [major_bits | 24, arg as u8];
-            out.appendSlice(alloc, buf[0..2]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..2]) catch return err.OutOfMemory;
             return;
         }
         if (arg <= 0xFFFF) {
@@ -325,7 +339,7 @@ pub struct Cbor {
                 ((arg >> 8) & 0xFF) as u8,
                 (arg & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, buf[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..3]) catch return err.OutOfMemory;
             return;
         }
         if (arg <= 0xFFFF_FFFF) {
@@ -336,7 +350,7 @@ pub struct Cbor {
                 ((arg >> 8) & 0xFF) as u8,
                 (arg & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, buf[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..5]) catch return err.OutOfMemory;
             return;
         }
         let buf: [9]u8 = [
@@ -350,17 +364,16 @@ pub struct Cbor {
             ((arg >> 8) & 0xFF) as u8,
             (arg & 0xFF) as u8,
         ];
-        out.appendSlice(alloc, buf[0..9]) catch return err.OutOfMemory;
+        out.appendSlice(buf[0..9]) catch return err.OutOfMemory;
     }
 
     static fn writeFloat(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         v: f64,
     ): ! {
         zig {
             if (std.math.isNan(v)) {
-                out.appendSlice(alloc, &[_]u8{ 0xF9, 0x7E, 0x00 }) catch return error.OutOfMemory;
+                out.appendSlice(&[_]u8{ 0xF9, 0x7E, 0x00 }) catch return error.OutOfMemory;
                 return;
             }
             const bits64: u64 = @bitCast(v);
@@ -372,7 +385,7 @@ pub struct Cbor {
                     @intCast((b16 >> 8) & 0xFF),
                     @intCast(b16 & 0xFF),
                 };
-                out.appendSlice(alloc, &buf) catch return error.OutOfMemory;
+                out.appendSlice(&buf) catch return error.OutOfMemory;
                 return;
             }
             const f32_v: f32 = @floatCast(v);
@@ -385,7 +398,7 @@ pub struct Cbor {
                     @intCast((b32 >> 8) & 0xFF),
                     @intCast(b32 & 0xFF),
                 };
-                out.appendSlice(alloc, &buf) catch return error.OutOfMemory;
+                out.appendSlice(&buf) catch return error.OutOfMemory;
                 return;
             }
             const buf = [9]u8{
@@ -399,83 +412,82 @@ pub struct Cbor {
                 @intCast((bits64 >> 8) & 0xFF),
                 @intCast(bits64 & 0xFF),
             };
-            out.appendSlice(alloc, &buf) catch return error.OutOfMemory;
+            out.appendSlice(&buf) catch return error.OutOfMemory;
         }
     }
 
     static fn encodeValue(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         val: BinValue,
         depth: usize,
     ): ! {
         switch (val) {
             .Null => {
-                out.append(alloc, 0xF6) catch return err.OutOfMemory;
+                out.appendByte(0xF6) catch return err.OutOfMemory;
             },
             .Bool b => {
-                out.append(alloc, if (b) 0xF5 else 0xF4) catch return err.OutOfMemory;
+                out.appendByte(if (b) 0xF5 else 0xF4) catch return err.OutOfMemory;
             },
             .Uint u => {
-                Cbor.writeTypeAndArg(out, alloc, 0, u)?;
+                Cbor.writeTypeAndArg(out, 0, u)?;
             },
             .Int i => {
                 if (i >= 0) {
-                    Cbor.writeTypeAndArg(out, alloc, 0, i as u64)?;
+                    Cbor.writeTypeAndArg(out, 0, i as u64)?;
                 } else {
                     let n: u64 = 0;
                     zig {
                         n = @intCast(-(i +% 1));
                     }
-                    Cbor.writeTypeAndArg(out, alloc, 1, n)?;
+                    Cbor.writeTypeAndArg(out, 1, n)?;
                 }
             },
             .Float f => {
-                Cbor.writeFloat(out, alloc, f)?;
+                Cbor.writeFloat(out, f)?;
             },
             .Bytes bs => {
-                Cbor.writeTypeAndArg(out, alloc, 2, bs.len as u64)?;
-                out.appendSlice(alloc, bs) catch return err.OutOfMemory;
+                Cbor.writeTypeAndArg(out, 2, bs.len as u64)?;
+                out.appendSlice(bs) catch return err.OutOfMemory;
             },
             .Text s => {
-                Cbor.writeTypeAndArg(out, alloc, 3, s.len as u64)?;
-                out.appendSlice(alloc, s) catch return err.OutOfMemory;
+                Cbor.writeTypeAndArg(out, 3, s.len as u64)?;
+                out.appendSlice(s) catch return err.OutOfMemory;
             },
             .Array items => {
                 if (depth >= CBOR_MAX_DEPTH) {
                     return err.MaxDepthExceeded;
                 }
-                Cbor.writeTypeAndArg(out, alloc, 4, items.len as u64)?;
+                Cbor.writeTypeAndArg(out, 4, items.len as u64)?;
                 for (item of items) {
-                    Cbor.encodeValue(out, alloc, item, depth + 1)?;
+                    Cbor.encodeValue(out, item, depth + 1)?;
                 }
             },
             .Map entries => {
                 if (depth >= CBOR_MAX_DEPTH) {
                     return err.MaxDepthExceeded;
                 }
-                Cbor.writeTypeAndArg(out, alloc, 5, entries.len as u64)?;
+                Cbor.writeTypeAndArg(out, 5, entries.len as u64)?;
                 for (entry of entries) {
-                    Cbor.encodeValue(out, alloc, entry.key, depth + 1)?;
-                    Cbor.encodeValue(out, alloc, entry.val, depth + 1)?;
+                    Cbor.encodeValue(out, entry.key, depth + 1)?;
+                    Cbor.encodeValue(out, entry.val, depth + 1)?;
                 }
             },
             .Tag t => {
                 if (depth >= CBOR_MAX_DEPTH) {
                     return err.MaxDepthExceeded;
                 }
-                Cbor.writeTypeAndArg(out, alloc, 6, t.tag)?;
-                Cbor.encodeValue(out, alloc, t.value.*, depth + 1)?;
+                Cbor.writeTypeAndArg(out, 6, t.tag)?;
+                Cbor.encodeValue(out, t.value.*, depth + 1)?;
             },
         }
     }
 
     pub static fn encode(alloc: std.mem.Allocator, val: BinValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        Cbor.encodeValue(&out, alloc, val, 0)?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        Cbor.encodeValue(&out, val, 0)?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodeDocument(alloc: std.mem.Allocator, doc: BinDocument): ([]u8)! {
@@ -524,7 +536,7 @@ fn canonicalItemLessThan(_: void, a: CanonicalMapItem, b: CanonicalMapItem): boo
 }
 
 fn encodeCborValue(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     value: CborValue,
     depth: usize,
@@ -532,32 +544,32 @@ fn encodeCborValue(
 ): ! {
     switch (value) {
         .unsigned u => {
-            Cbor.writeTypeAndArg(out, alloc, 0, u) catch return err.OutOfMemory;
+            Cbor.writeTypeAndArg(out, 0, u) catch return err.OutOfMemory;
         },
         .negative i => {
             if (i >= 0) {
-                Cbor.writeTypeAndArg(out, alloc, 0, i as u64) catch return err.OutOfMemory;
+                Cbor.writeTypeAndArg(out, 0, i as u64) catch return err.OutOfMemory;
             } else {
                 let n: u64 = 0;
                 zig {
                     n = @intCast(-(i +% 1));
                 }
-                Cbor.writeTypeAndArg(out, alloc, 1, n) catch return err.OutOfMemory;
+                Cbor.writeTypeAndArg(out, 1, n) catch return err.OutOfMemory;
             }
         },
         .bytes bs => {
-            Cbor.writeTypeAndArg(out, alloc, 2, bs.len as u64) catch return err.OutOfMemory;
-            out.appendSlice(alloc, bs) catch return err.OutOfMemory;
+            Cbor.writeTypeAndArg(out, 2, bs.len as u64) catch return err.OutOfMemory;
+            out.appendSlice(bs) catch return err.OutOfMemory;
         },
         .text s => {
-            Cbor.writeTypeAndArg(out, alloc, 3, s.len as u64) catch return err.OutOfMemory;
-            out.appendSlice(alloc, s) catch return err.OutOfMemory;
+            Cbor.writeTypeAndArg(out, 3, s.len as u64) catch return err.OutOfMemory;
+            out.appendSlice(s) catch return err.OutOfMemory;
         },
         .array items => {
             if (depth >= CBOR_MAX_DEPTH) {
                 return err.MaxDepthExceeded;
             }
-            Cbor.writeTypeAndArg(out, alloc, 4, items.len as u64) catch return err.OutOfMemory;
+            Cbor.writeTypeAndArg(out, 4, items.len as u64) catch return err.OutOfMemory;
             for (item of items) {
                 encodeCborValue(out, alloc, item, depth + 1, canonical)?;
             }
@@ -566,7 +578,7 @@ fn encodeCborValue(
             if (depth >= CBOR_MAX_DEPTH) {
                 return err.MaxDepthExceeded;
             }
-            Cbor.writeTypeAndArg(out, alloc, 5, entries.len as u64) catch return err.OutOfMemory;
+            Cbor.writeTypeAndArg(out, 5, entries.len as u64) catch return err.OutOfMemory;
             if (!canonical || entries.len <= 1) {
                 for (entry of entries) {
                     encodeCborValue(out, alloc, entry.key, depth + 1, canonical)?;
@@ -575,80 +587,84 @@ fn encodeCborValue(
                 return;
             }
 
-            let items: std.ArrayList(CanonicalMapItem) = .empty;
+            let items = ManagedVec<CanonicalMapItem>.init(alloc);
             errdefer {
-                for (it of items.items) {
-                    alloc.free(it.key_bytes);
-                    alloc.free(it.val_bytes);
+                for (it of items.asSlice()) {
+                    unsafe {
+                        alloc.free(it.key_bytes);
+                        alloc.free(it.val_bytes);
+                    }
                 }
-                items.deinit(alloc);
+                items.deinit();
             }
 
             for (entry of entries) {
-                let kbuf: std.ArrayList(u8) = .empty;
-                errdefer kbuf.deinit(alloc);
+                let kbuf = OwnedBytes.init(alloc);
+                errdefer kbuf.deinit();
                 encodeCborValue(&kbuf, alloc, entry.key, depth + 1, true)?;
-                const kb = kbuf.toOwnedSlice(alloc) catch return err.OutOfMemory;
-                errdefer alloc.free(kb);
+                const kb = kbuf.toOwnedSlice() catch return err.OutOfMemory;
+                errdefer unsafe { alloc.free(kb); }
 
-                let vbuf: std.ArrayList(u8) = .empty;
-                errdefer vbuf.deinit(alloc);
+                let vbuf = OwnedBytes.init(alloc);
+                errdefer vbuf.deinit();
                 encodeCborValue(&vbuf, alloc, entry.value, depth + 1, true)?;
-                const vb = vbuf.toOwnedSlice(alloc) catch return err.OutOfMemory;
-                errdefer alloc.free(vb);
+                const vb = vbuf.toOwnedSlice() catch return err.OutOfMemory;
+                errdefer unsafe { alloc.free(vb); }
 
-                items.append(alloc, CanonicalMapItem{ key_bytes: kb, val_bytes: vb }) catch return err.OutOfMemory;
+                items.push(CanonicalMapItem{ key_bytes: kb, val_bytes: vb }) catch return err.OutOfMemory;
             }
 
-            std.sort.pdq(CanonicalMapItem, items.items, {}, canonicalItemLessThan);
+            std.sort.pdq(CanonicalMapItem, items.asMutSlice(), {}, canonicalItemLessThan);
 
-            for (it of items.items) {
-                out.appendSlice(alloc, it.key_bytes) catch return err.OutOfMemory;
-                out.appendSlice(alloc, it.val_bytes) catch return err.OutOfMemory;
+            for (it of items.asSlice()) {
+                out.appendSlice(it.key_bytes) catch return err.OutOfMemory;
+                out.appendSlice(it.val_bytes) catch return err.OutOfMemory;
             }
 
-            for (it of items.items) {
-                alloc.free(it.key_bytes);
-                alloc.free(it.val_bytes);
+            for (it of items.asSlice()) {
+                unsafe {
+                    alloc.free(it.key_bytes);
+                    alloc.free(it.val_bytes);
+                }
             }
-            items.deinit(alloc);
+            items.deinit();
         },
         .tag t => {
             if (depth >= CBOR_MAX_DEPTH) {
                 return err.MaxDepthExceeded;
             }
-            Cbor.writeTypeAndArg(out, alloc, 6, t.tag) catch return err.OutOfMemory;
+            Cbor.writeTypeAndArg(out, 6, t.tag) catch return err.OutOfMemory;
             encodeCborValue(out, alloc, t.value.*, depth + 1, canonical)?;
         },
         .boolean b => {
-            out.append(alloc, if (b) 0xF5 else 0xF4) catch return err.OutOfMemory;
+            out.appendByte(if (b) 0xF5 else 0xF4) catch return err.OutOfMemory;
         },
         .null_val => {
-            out.append(alloc, 0xF6) catch return err.OutOfMemory;
+            out.appendByte(0xF6) catch return err.OutOfMemory;
         },
         .undefined_val => {
-            out.append(alloc, 0xF7) catch return err.OutOfMemory;
+            out.appendByte(0xF7) catch return err.OutOfMemory;
         },
         .float f => {
-            Cbor.writeFloat(out, alloc, f) catch return err.OutOfMemory;
+            Cbor.writeFloat(out, f) catch return err.OutOfMemory;
         },
     }
 }
 
 pub fn encode(allocator: std.mem.Allocator, value: CborValue): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     encodeCborValue(&out, allocator, value, 0, false)?;
-    return out.toOwnedSlice(allocator) catch return err.OutOfMemory;
+    return out.toOwnedSlice() catch return err.OutOfMemory;
 }
 
 pub fn encodeCanonical(allocator: std.mem.Allocator, value: CborValue): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     encodeCborValue(&out, allocator, value, 0, true)?;
-    return out.toOwnedSlice(allocator) catch return err.OutOfMemory;
+    return out.toOwnedSlice() catch return err.OutOfMemory;
 }
 
 struct CborValueReader {
@@ -750,8 +766,10 @@ struct CborValueReader {
                     return err.UnexpectedEof;
                 }
                 const raw = _.readSlice(len_u64 as usize)?;
-                const duped = _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
-                return CborValue.makeBytes(duped);
+                unsafe {
+                    const duped = _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+                    return CborValue.makeBytes(duped);
+                }
             },
             3 => {
                 if (ai == 31) return err.UnsupportedIndefinite;
@@ -763,8 +781,10 @@ struct CborValueReader {
                 if (!std.unicode.utf8ValidateSlice(raw)) {
                     return err.InvalidUtf8;
                 }
-                const duped = _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
-                return CborValue.makeText(duped);
+                unsafe {
+                    const duped = _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+                    return CborValue.makeText(duped);
+                }
             },
             4 => {
                 if (depth >= _.max_depth) {
@@ -776,14 +796,17 @@ struct CborValueReader {
                     return err.UnexpectedEof;
                 }
                 const count = count_u64 as usize;
-                let items = _.alloc.alloc(CborValue, count) catch return err.OutOfMemory;
+                let items: []CborValue = undefined;
+                unsafe {
+                    items = _.alloc.alloc(CborValue, count) catch return err.OutOfMemory;
+                }
                 let decoded_count: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < decoded_count) : (j += 1) {
                         items[j].deinit(_.alloc);
                     }
-                    _.alloc.free(items);
+                    unsafe { _.alloc.free(items); }
                 }
                 while (decoded_count < count) : (decoded_count += 1) {
                     items[decoded_count] = _.readCborValue(depth + 1)?;
@@ -800,7 +823,10 @@ struct CborValueReader {
                     return err.UnexpectedEof;
                 }
                 const count = count_u64 as usize;
-                let entries = _.alloc.alloc(CborMapEntry, count) catch return err.OutOfMemory;
+                let entries: []CborMapEntry = undefined;
+                unsafe {
+                    entries = _.alloc.alloc(CborMapEntry, count) catch return err.OutOfMemory;
+                }
                 let decoded_count: usize = 0;
                 errdefer {
                     let j: usize = 0;
@@ -808,7 +834,7 @@ struct CborValueReader {
                         entries[j].key.deinit(_.alloc);
                         entries[j].value.deinit(_.alloc);
                     }
-                    _.alloc.free(entries);
+                    unsafe { _.alloc.free(entries); }
                 }
                 while (decoded_count < count) : (decoded_count += 1) {
                     let k = _.readCborValue(depth + 1)?;
@@ -826,11 +852,11 @@ struct CborValueReader {
                 const tag_num = _.readArg(ai)?;
                 let inner = _.readCborValue(depth + 1)?;
                 errdefer inner.deinit(_.alloc);
-                let boxed = _.alloc.create(CborValue) catch return err.OutOfMemory;
                 unsafe {
+                    let boxed = _.alloc.create(CborValue) catch return err.OutOfMemory;
                     boxed.* = inner;
+                    return CborValue.makeTag(tag_num, boxed);
                 }
-                return CborValue.makeTag(tag_num, boxed);
             },
             7 => {
                 if (ai == 20) return CborValue.makeBool(false);

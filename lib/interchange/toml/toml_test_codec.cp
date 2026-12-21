@@ -2,6 +2,7 @@
 // 1:1 CP port of the `toml-test` tagged JSON compliance protocol (`crates/toml/tests/decoder_compliance.rs` & `encoder_compliance.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Datetime, DatetimeKind } from "./datetime.cp";
 import { TomlValue, TomlValueKind, TomlTable } from "./map.cp";
 import { fromStr } from "./de.cp";
@@ -71,10 +72,10 @@ pub fn datetimeToTestTag(dt: Datetime): TomlTestTag {
 /// Encodes a `TomlTable` into the official `toml-test` tagged JSON representation.
 @cfg(FEATURE_TOML_TEST_CODEC)
 pub fn encodeTomlTestJson(allocator: std.mem.Allocator, table: *const TomlTable): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
     try writeTestTableJson(allocator, table, &out);
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Parses a TOML document string and encodes it directly into `toml-test` tagged JSON.
@@ -92,27 +93,27 @@ pub fn tomlStrToTestJson(allocator: std.mem.Allocator, input: []const u8): !([]u
 fn writeTestTableJson(
     allocator: std.mem.Allocator,
     table: *const TomlTable,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
-    try out.append(allocator, '{');
+    out.appendByte('{') catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < table.slots.items.len) {
         if (i > 0) {
-            try out.append(allocator, ',');
+            out.appendByte(',') catch return error.OutOfMemory;
         }
         let slot = &table.slots.items[i];
         try writeTaggedJsonStr(allocator, slot.key, out);
-        try out.append(allocator, ':');
+        out.appendByte(':') catch return error.OutOfMemory;
         try writeTestValueJson(allocator, &slot.value, out);
         i += 1;
     }
-    try out.append(allocator, '}');
+    out.appendByte('}') catch return error.OutOfMemory;
 }
 
 fn writeTestValueJson(
     allocator: std.mem.Allocator,
     val: *const TomlValue,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
     switch (val.kind) {
         .String => try writeTaggedPair(allocator, TomlTestTag.String.tagName(), val.str_val, out),
@@ -140,20 +141,24 @@ fn writeTestValueJson(
         .Datetime => {
             let tag = datetimeToTestTag(val.datetime_val);
             let s = try val.datetime_val.toTomlString(allocator);
-            defer allocator.free(s);
+            defer {
+                unsafe {
+                    allocator.free(s);
+                }
+            }
             try writeTaggedPair(allocator, tag.tagName(), s, out);
         },
         .Array => {
-            try out.append(allocator, '[');
+            out.appendByte('[') catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < val.array_val.items.len) {
                 if (i > 0) {
-                    try out.append(allocator, ',');
+                    out.appendByte(',') catch return error.OutOfMemory;
                 }
                 try writeTestValueJson(allocator, &val.array_val.items[i], out);
                 i += 1;
             }
-            try out.append(allocator, ']');
+            out.appendByte(']') catch return error.OutOfMemory;
         },
         .Table => try writeTestTableJson(allocator, &val.table_val, out),
     }
@@ -163,44 +168,44 @@ fn writeTaggedPair(
     allocator: std.mem.Allocator,
     tag: []const u8,
     value_str: []const u8,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
 ): !void {
-    try out.appendSlice(allocator, "{\"type\":");
+    out.appendSlice("{\"type\":") catch return error.OutOfMemory;
     try writeTaggedJsonStr(allocator, tag, out);
-    try out.appendSlice(allocator, ",\"value\":");
+    out.appendSlice(",\"value\":") catch return error.OutOfMemory;
     try writeTaggedJsonStr(allocator, value_str, out);
-    try out.append(allocator, '}');
+    out.appendByte('}') catch return error.OutOfMemory;
 }
 
-fn writeTaggedJsonStr(allocator: std.mem.Allocator, s: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
-    try out.append(allocator, '"');
+fn writeTaggedJsonStr(allocator: std.mem.Allocator, s: []const u8, out: *OwnedBytes): !void {
+    out.appendByte('"') catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         let b = s[i];
         if (b == '"') {
-            try out.appendSlice(allocator, "\\\"");
+            out.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (b == '\\') {
-            try out.appendSlice(allocator, "\\\\");
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (b == '\n') {
-            try out.appendSlice(allocator, "\\n");
+            out.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (b == '\r') {
-            try out.appendSlice(allocator, "\\r");
+            out.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (b == '\t') {
-            try out.appendSlice(allocator, "\\t");
+            out.appendSlice("\\t") catch return error.OutOfMemory;
         } else if (b == 0x08) {
-            try out.appendSlice(allocator, "\\b");
+            out.appendSlice("\\b") catch return error.OutOfMemory;
         } else if (b == 0x0C) {
-            try out.appendSlice(allocator, "\\f");
+            out.appendSlice("\\f") catch return error.OutOfMemory;
         } else if (b < 0x20) {
             let hex = "0123456789abcdef";
             let esc: [6]u8 = ['\\', 'u', '0', '0', hex[b >> 4], hex[b & 0x0F]];
-            try out.appendSlice(allocator, esc[0..6]);
+            out.appendSlice(esc[0..6]) catch return error.OutOfMemory;
         } else {
-            try out.append(allocator, b);
+            out.appendByte(b) catch return error.OutOfMemory;
         }
         i += 1;
     }
-    try out.append(allocator, '"');
+    out.appendByte('"') catch return error.OutOfMemory;
 }
 
 /// Decodes a `toml-test` scalar pair `(tag, value_str)` back into a `TomlValue`.
@@ -212,7 +217,7 @@ pub fn decodeTomlTestScalar(
 ): !TomlValue? {
     switch (tag) {
         .String => {
-            let dup = try allocator.dupe(u8, value_str);
+            let dup = try unsafe { allocator.dupe(u8, value_str) };
             return TomlValue.fromString(dup);
         },
         .Bool => {

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 import { Simd } from "cap:simd";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// RFC 3533 Ogg 容器分页头部标志位常量
 pub const OGG_FLAG_CONTINUATION: u8 = 0x01;
@@ -299,13 +300,15 @@ pub struct OggPacket {
     pub data: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe {
+            alloc.free(_.data);
+        }
     }
 }
 
 struct OggStreamAssembly {
     serial_number: u32,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
     in_packet: bool = false,
     started_bos: bool = false,
 }
@@ -315,7 +318,7 @@ pub struct OggPacketReader {
     alloc: std.mem.Allocator,
     data: []const u8,
     pos: usize = 0,
-    streams: std.ArrayList(OggStreamAssembly) = .empty,
+    streams: ManagedVec<OggStreamAssembly>,
     cur_page: OggPage? = null,
     cur_seg_idx: usize = 0,
     cur_payload_off: usize = 0,
@@ -326,7 +329,7 @@ pub struct OggPacketReader {
             .alloc = alloc,
             .data = data,
             .pos = 0,
-            .streams = .empty,
+            .streams = ManagedVec<OggStreamAssembly>.init(alloc),
             .cur_page = null,
             .cur_seg_idx = 0,
             .cur_payload_off = 0,
@@ -336,9 +339,9 @@ pub struct OggPacketReader {
 
     pub fn deinit(*_) {
         for (*st of _.streams.items) {
-            st.buf.deinit(_.alloc);
+            st.buf.deinit();
         }
-        _.streams.deinit(_.alloc);
+        _.streams.deinit();
     }
 
     fn getOrCreateStream(*_, serial: u32): !*OggStreamAssembly {
@@ -346,7 +349,7 @@ pub struct OggPacketReader {
         while (i < _.streams.items.len) : (i += 1) {
             if (_.streams.items[i].serial_number == serial) return &_.streams.items[i];
         }
-        _.streams.append(_.alloc, OggStreamAssembly { .serial_number = serial }) catch return OggError.OutOfMemory;
+        _.streams.push(OggStreamAssembly { .serial_number = serial, .buf = OwnedBytes.init(_.alloc) }) catch return OggError.OutOfMemory;
         return &_.streams.items[_.streams.items.len - 1];
     }
 
@@ -390,16 +393,17 @@ pub struct OggPacketReader {
                     const chunk = page.payload[_.cur_payload_off .. _.cur_payload_off + seg_len];
                     _.cur_payload_off += seg_len;
                     if (seg_len >= 16) {
-                        st.buf.ensureUnusedCapacity(_.alloc, seg_len) catch return OggError.OutOfMemory;
-                        const old_len = st.buf.items.len;
-                        oggCopyPayloadSimd(st.buf.items.ptr[old_len .. old_len + seg_len], chunk);
-                        st.buf.items.len = old_len + seg_len;
+                        st.buf.ensureUnusedCapacity(seg_len) catch return OggError.OutOfMemory;
+                        const old_len = st.buf.len;
+                        oggCopyPayloadSimd(st.buf.buf[old_len .. old_len + seg_len], chunk);
+                        st.buf.len = old_len + seg_len;
+                        st.buf.items = st.buf.buf[0..st.buf.len];
                     } else {
-                        st.buf.appendSlice(_.alloc, chunk) catch return OggError.OutOfMemory;
+                        st.buf.appendSlice(chunk) catch return OggError.OutOfMemory;
                     }
                 }
                 if (seg_len < 255) {
-                    const pkt_data = st.buf.toOwnedSlice(_.alloc) catch return OggError.OutOfMemory;
+                    const pkt_data = st.buf.toOwnedSlice() catch return OggError.OutOfMemory;
                     const is_last_seg = (_.cur_seg_idx == page.segment_table.len);
                     const pkt = OggPacket {
                         .serial_number = page.serial_number,
@@ -424,33 +428,34 @@ pub struct OggPacketReader {
 /// RFC 3533 Ogg page & multi-page packet encoder with exact CRC-32 calculation.
 pub struct OggPacketWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator): OggPacketWriter {
         return OggPacketWriter {
             .alloc = alloc,
-            .buf = .empty,
+            .buf = OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn slice(): []const u8 {
-        return _.buf.items;
+        return _.buf.asSlice();
     }
 
     pub fn toOwnedSlice(*_): ([]u8)! {
-        return _.buf.toOwnedSlice(_.alloc) catch return OggError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return OggError.OutOfMemory;
     }
 
     fn emitPage(*_, header_type: u8, granule: u64, serial: u32, seq: u32, segs: []const u8, payload: []const u8): ! {
-        const page_start = _.buf.items.len;
+        const page_start = _.buf.len;
         const page_len = 27 + segs.len + payload.len;
-        _.buf.ensureUnusedCapacity(_.alloc, page_len) catch return OggError.OutOfMemory;
-        _.buf.items.len += page_len;
-        let out = _.buf.items[page_start .. page_start + page_len];
+        _.buf.ensureUnusedCapacity(page_len) catch return OggError.OutOfMemory;
+        _.buf.len += page_len;
+        _.buf.items = _.buf.buf[0.._.buf.len];
+        let out = _.buf.buf[page_start .. page_start + page_len];
 
         out[0] = 'O';
         out[1] = 'g';

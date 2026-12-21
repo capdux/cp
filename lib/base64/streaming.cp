@@ -1,6 +1,7 @@
 // Source: cp/lib/base64/streaming.cp (Incremental streaming Base64 encoder and decoder)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     Base64Variant,
     Base64Error,
@@ -146,29 +147,33 @@ pub struct StreamingBase64Encoder {
     }
 
     /// Convenience helper appending encoded bytes for `chunk` directly into `out`.
-    pub fn updateToList(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8), chunk: []const u8): Base64Error!void {
+    pub fn updateToList(*_, alloc: std.mem.Allocator, out: *OwnedBytes, chunk: []const u8): Base64Error!void {
+        * = alloc;
         let max_out = _.maxUpdateLen(chunk.len);
         if (max_out == 0) {
             * = _.update(out.items[0..0], chunk)?;
             return;
         }
-        let start = out.items.len;
-        out.resize(alloc, start + max_out) catch return err.OutOfMemory;
-        let written = _.update(out.items[start..], chunk)?;
-        out.items.len = start + written.len;
+        let start = out.len;
+        out.reserve(max_out) catch return err.OutOfMemory;
+        let written = _.update(out.buf[start..start + max_out], chunk)?;
+        out.len = start + written.len;
+        out.items = if (out.len == 0) out.buf[0..0] else out.buf[0..out.len];
     }
 
     /// Convenience helper appending final encoded bytes directly into `out`.
-    pub fn finishToList(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): Base64Error!void {
+    pub fn finishToList(*_, alloc: std.mem.Allocator, out: *OwnedBytes): Base64Error!void {
+        * = alloc;
         let needed = _.finishLen();
         if (needed == 0) {
             _.finished = true;
             return;
         }
-        let start = out.items.len;
-        out.resize(alloc, start + needed) catch return err.OutOfMemory;
-        let written = _.finish(out.items[start..])?;
-        out.items.len = start + written.len;
+        let start = out.len;
+        out.reserve(needed) catch return err.OutOfMemory;
+        let written = _.finish(out.buf[start..start + needed])?;
+        out.len = start + written.len;
+        out.items = if (out.len == 0) out.buf[0..0] else out.buf[0..out.len];
     }
 }
 
@@ -315,28 +320,32 @@ pub struct StreamingBase64Decoder {
     }
 
     /// Convenience helper appending decoded bytes for `chunk` directly into `out`.
-    pub fn updateToList(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8), chunk: []const u8): Base64Error!void {
+    pub fn updateToList(*_, alloc: std.mem.Allocator, out: *OwnedBytes, chunk: []const u8): Base64Error!void {
+        * = alloc;
         let max_out = _.maxUpdateLen(chunk.len);
         if (max_out == 0) {
             * = _.update(out.items[0..0], chunk)?;
             return;
         }
-        let start = out.items.len;
-        out.resize(alloc, start + max_out) catch return err.OutOfMemory;
-        let written = _.update(out.items[start..], chunk)?;
-        out.items.len = start + written.len;
+        let start = out.len;
+        out.reserve(max_out) catch return err.OutOfMemory;
+        let written = _.update(out.buf[start..start + max_out], chunk)?;
+        out.len = start + written.len;
+        out.items = if (out.len == 0) out.buf[0..0] else out.buf[0..out.len];
     }
 
     /// Convenience helper appending final decoded bytes directly into `out`.
-    pub fn finishToList(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): Base64Error!void {
+    pub fn finishToList(*_, alloc: std.mem.Allocator, out: *OwnedBytes): Base64Error!void {
+        * = alloc;
         let max_out = _.maxFinishLen();
         if (max_out == 0) {
             * = _.finish(out.items[0..0])?;
             return;
         }
-        let start = out.items.len;
-        out.resize(alloc, start + max_out) catch return err.OutOfMemory;
-        let written = _.finish(out.items[start..])?;
-        out.items.len = start + written.len;
+        let start = out.len;
+        out.reserve(max_out) catch return err.OutOfMemory;
+        let written = _.finish(out.buf[start..start + max_out])?;
+        out.len = start + written.len;
+        out.items = if (out.len == 0) out.buf[0..0] else out.buf[0..out.len];
     }
 }

@@ -1,6 +1,7 @@
 // Source: native-cp-stdlib (Google Maglev Consistent Hashing)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const DEFAULT_TABLE_SIZE: usize = 65537;
 
@@ -68,31 +69,35 @@ fn hash2(data: []const u8) -> u64 {
 export struct MaglevRouter {
     alloc: std.mem.Allocator,
     table_size: usize,
-    backends: std.ArrayList(Backend),
+    backends: ManagedVec<Backend>,
     table: []usize,
 
     pub static fn init(alloc: std.mem.Allocator, table_size: usize) -> MaglevError!MaglevRouter {
         if (!isPrime(table_size)) {
             return MaglevError.InvalidTableSize;
         }
-        let tbl = alloc.alloc(usize, table_size) catch return MaglevError.OutOfMemory;
+        let tbl = unsafe { alloc.alloc(usize, table_size) } catch return MaglevError.OutOfMemory;
         for (i of 0..table_size) {
             tbl[i] = EMPTY_SLOT;
         }
         return MaglevRouter{
             alloc: alloc,
             table_size: table_size,
-            backends: std.ArrayList(Backend).empty,
+            backends: ManagedVec<Backend>.init(alloc),
             table: tbl,
         };
     }
 
     pub fn deinit(*_) {
         for (b of _.backends.items) {
-            _.alloc.free(b.name);
+            unsafe {
+                _.alloc.free(b.name);
+            }
         }
-        _.backends.deinit(_.alloc);
-        _.alloc.free(_.table);
+        _.backends.deinit();
+        unsafe {
+            _.alloc.free(_.table);
+        }
     }
 
     pub fn backendCount() -> usize {
@@ -109,13 +114,15 @@ export struct MaglevRouter {
                 return MaglevError.DuplicateBackend;
             }
         }
-        const owned_name = _.alloc.dupe(u8, name) catch return MaglevError.OutOfMemory;
+        const owned_name = unsafe { _.alloc.dupe(u8, name) } catch return MaglevError.OutOfMemory;
         const w: usize = if (weight == 0) 1 else weight;
-        _.backends.append(_.alloc, Backend{
+        _.backends.push(Backend{
             name: owned_name,
             weight: w,
         }) catch {
-            _.alloc.free(owned_name);
+            unsafe {
+                _.alloc.free(owned_name);
+            }
             return MaglevError.OutOfMemory;
         };
         try _.rebuildInternal();
@@ -130,8 +137,11 @@ export struct MaglevRouter {
             }
         }
         if (idx := found_idx) {
-            const removed = _.backends.orderedRemove(idx);
-            _.alloc.free(removed.name);
+            if (removed := _.backends.orderedRemove(idx)) {
+                unsafe {
+                    _.alloc.free(removed.name);
+                }
+            }
             if (_.backends.items.len == 0) {
                 for (i of 0.._.table_size) {
                     _.table[i] = EMPTY_SLOT;
@@ -161,12 +171,15 @@ export struct MaglevRouter {
             _.table[i] = EMPTY_SLOT;
         }
 
-        let offsets = _.alloc.alloc(usize, n) catch return MaglevError.OutOfMemory;
-        defer _.alloc.free(offsets);
-        let skips = _.alloc.alloc(usize, n) catch return MaglevError.OutOfMemory;
-        defer _.alloc.free(skips);
-        let next_pos = _.alloc.alloc(usize, n) catch return MaglevError.OutOfMemory;
-        defer _.alloc.free(next_pos);
+        let offsets = ManagedVec<usize>.init(_.alloc);
+        defer offsets.deinit();
+        offsets.reserve(n) catch return MaglevError.OutOfMemory;
+        let skips = ManagedVec<usize>.init(_.alloc);
+        defer skips.deinit();
+        skips.reserve(n) catch return MaglevError.OutOfMemory;
+        let next_pos = ManagedVec<usize>.init(_.alloc);
+        defer next_pos.deinit();
+        next_pos.reserve(n) catch return MaglevError.OutOfMemory;
 
         const m_u64: u64 = @intCast(m);
         const m_minus_1_u64: u64 = @intCast(m - 1);
@@ -175,9 +188,9 @@ export struct MaglevRouter {
             const b_name = _.backends.items[i].name;
             const off_idx: usize = @intCast(hash1(b_name) % m_u64);
             const skip_idx: usize = @intCast((hash2(b_name) % m_minus_1_u64) + 1);
-            offsets[i] = off_idx;
-            skips[i] = skip_idx;
-            next_pos[i] = 0;
+            offsets.appendAssumeCapacity(off_idx);
+            skips.appendAssumeCapacity(skip_idx);
+            next_pos.appendAssumeCapacity(0);
         }
 
         let filled: usize = 0;
@@ -186,14 +199,14 @@ export struct MaglevRouter {
                 const w = _.backends.items[i].weight;
                 let turn: usize = 0;
                 while (turn < w && filled < m) {
-                    let cur_j = next_pos[i];
-                    let cand = (offsets[i] + cur_j * skips[i]) % m;
+                    let cur_j = next_pos.items[i];
+                    let cand = (offsets.items[i] + cur_j * skips.items[i]) % m;
                     while (_.table[cand] != EMPTY_SLOT) {
                         cur_j += 1;
-                        cand = (offsets[i] + cur_j * skips[i]) % m;
+                        cand = (offsets.items[i] + cur_j * skips.items[i]) % m;
                     }
                     _.table[cand] = i;
-                    next_pos[i] = cur_j + 1;
+                    next_pos.items[i] = cur_j + 1;
                     filled += 1;
                     turn += 1;
                 }

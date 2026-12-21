@@ -3,6 +3,7 @@
 // compound human durations ("1d 2h 30m 15s", "450ms"), and relative timestamps ("5 minutes ago").
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for unit parsing and formatting (`ByteSize`, `HumanDuration`, `RelativeTime`).
 pub err UnitError {
@@ -47,9 +48,10 @@ fn asciiEqlIgnoreCase(a: string, b: string): bool {
     return true;
 }
 
-fn appendU64(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: u64): void ! UnitError {
+fn appendU64(alloc: std.mem.Allocator, out: *OwnedBytes, val: u64): void ! UnitError {
+    * = alloc;
     if (val == 0) {
-        out.append(alloc, '0') catch return UnitError.OutOfMemory;
+        out.appendByte('0') catch return UnitError.OutOfMemory;
     } else {
         let tmp: [32]u8 = undefined;
         let tlen: usize = 0;
@@ -62,7 +64,7 @@ fn appendU64(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: u64): void 
         let i = tlen;
         while (i > 0) {
             i -= 1;
-            out.append(alloc, tmp[i]) catch return UnitError.OutOfMemory;
+            out.appendByte(tmp[i]) catch return UnitError.OutOfMemory;
         }
     }
 }
@@ -136,11 +138,11 @@ fn formatScaledBytes(
     units: []const []const u8,
 ): ([]u8) ! UnitError {
     if (bytes < base_u64) {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         appendU64(alloc, *out, bytes)?;
-        out.appendSlice(alloc, " B") catch return UnitError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return UnitError.OutOfMemory;
+        out.appendSlice(" B") catch return UnitError.OutOfMemory;
+        return out.toOwnedSlice() catch return UnitError.OutOfMemory;
     }
 
     const base: f64 = @floatFromInt(base_u64);
@@ -164,21 +166,21 @@ fn formatScaledBytes(
     const whole = h_u64 / 100;
     const frac = (h_u64 % 100) as u8;
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     appendU64(alloc, *out, whole)?;
     if (frac != 0) {
-        out.append(alloc, '.') catch return UnitError.OutOfMemory;
+        out.appendByte('.') catch return UnitError.OutOfMemory;
         const d1 = frac / 10;
         const d2 = frac % 10;
-        out.append(alloc, ('0' as u8) + d1) catch return UnitError.OutOfMemory;
+        out.appendByte(('0' as u8) + d1) catch return UnitError.OutOfMemory;
         if (d2 != 0) {
-            out.append(alloc, ('0' as u8) + d2) catch return UnitError.OutOfMemory;
+            out.appendByte(('0' as u8) + d2) catch return UnitError.OutOfMemory;
         }
     }
-    out.append(alloc, ' ') catch return UnitError.OutOfMemory;
-    out.appendSlice(alloc, units[idx]) catch return UnitError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return UnitError.OutOfMemory;
+    out.appendByte(' ') catch return UnitError.OutOfMemory;
+    out.appendSlice(units[idx]) catch return UnitError.OutOfMemory;
+    return out.toOwnedSlice() catch return UnitError.OutOfMemory;
 }
 
 fn byteUnitMultiplier(unit: string): u128? {
@@ -251,16 +253,16 @@ pub static struct ByteSize {
 
 fn appendDurationPart(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     val: u64,
     suffix: string,
 ): void ! UnitError {
     if (val > 0) {
         if (out.items.len > 0) {
-            out.append(alloc, ' ') catch return UnitError.OutOfMemory;
+            out.appendByte(' ') catch return UnitError.OutOfMemory;
         }
         appendU64(alloc, out, val)?;
-        out.appendSlice(alloc, suffix) catch return UnitError.OutOfMemory;
+        out.appendSlice(suffix) catch return UnitError.OutOfMemory;
     }
 }
 
@@ -269,7 +271,7 @@ pub static struct HumanDuration {
     /// Formats milliseconds into compound human-readable segments (`"1d 2h 30m 15s"`, `"450ms"`).
     static fn formatMs(alloc: std.mem.Allocator, ms: u64): ([]u8) ! UnitError {
         if (ms == 0) {
-            return alloc.dupe(u8, "0ms") catch return UnitError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, "0ms") } catch return UnitError.OutOfMemory;
         }
 
         const days = ms / 86400000;
@@ -281,14 +283,14 @@ pub static struct HumanDuration {
         const secs = rem / 1000;
         const millis = rem % 1000;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         appendDurationPart(alloc, *out, days, "d")?;
         appendDurationPart(alloc, *out, hours, "h")?;
         appendDurationPart(alloc, *out, mins, "m")?;
         appendDurationPart(alloc, *out, secs, "s")?;
         appendDurationPart(alloc, *out, millis, "ms")?;
-        return out.toOwnedSlice(alloc) catch return UnitError.OutOfMemory;
+        return out.toOwnedSlice() catch return UnitError.OutOfMemory;
     }
 
     /// Parses compound durations (`"1h30m15s"`, `"2d 4h"`, `"500ms"`, `"1.5h"`) into milliseconds with overflow protection.
@@ -343,7 +345,7 @@ pub static struct RelativeTime {
         }
 
         if (abs_sec < 5) {
-            return alloc.dupe(u8, "just now") catch return UnitError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, "just now") } catch return UnitError.OutOfMemory;
         }
 
         let count: u64 = abs_sec;
@@ -378,17 +380,17 @@ pub static struct RelativeTime {
 
         const unit_word = if (count == 1) singular else plural;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         if (!is_past) {
-            out.appendSlice(alloc, "in ") catch return UnitError.OutOfMemory;
+            out.appendSlice("in ") catch return UnitError.OutOfMemory;
         }
         appendU64(alloc, *out, count)?;
-        out.append(alloc, ' ') catch return UnitError.OutOfMemory;
-        out.appendSlice(alloc, unit_word) catch return UnitError.OutOfMemory;
+        out.appendByte(' ') catch return UnitError.OutOfMemory;
+        out.appendSlice(unit_word) catch return UnitError.OutOfMemory;
         if (is_past) {
-            out.appendSlice(alloc, " ago") catch return UnitError.OutOfMemory;
+            out.appendSlice(" ago") catch return UnitError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return UnitError.OutOfMemory;
+        return out.toOwnedSlice() catch return UnitError.OutOfMemory;
     }
 }

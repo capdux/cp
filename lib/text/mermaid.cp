@@ -3,6 +3,7 @@
 // SequenceDiagram, ErDiagram, and StateDiagram with automatic label quoting/escaping.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Error set for Mermaid diagram construction and rendering.
 pub err MermaidError {
@@ -101,15 +102,17 @@ pub enum ErCardinality {
     }
 }
 
-fn appendSlice(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! MermaidError {
-    buf.appendSlice(alloc, s) catch return MermaidError.OutOfMemory;
+fn appendSlice(alloc: std.mem.Allocator, buf: *OwnedBytes, s: string): void ! MermaidError {
+    * = alloc;
+    buf.appendSlice(s) catch return MermaidError.OutOfMemory;
 }
 
-fn appendByte(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), b: u8): void ! MermaidError {
-    buf.append(alloc, b) catch return MermaidError.OutOfMemory;
+fn appendByte(alloc: std.mem.Allocator, buf: *OwnedBytes, b: u8): void ! MermaidError {
+    * = alloc;
+    buf.appendByte(b) catch return MermaidError.OutOfMemory;
 }
 
-fn appendIndent(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), depth: usize): void ! MermaidError {
+fn appendIndent(alloc: std.mem.Allocator, buf: *OwnedBytes, depth: usize): void ! MermaidError {
     let i: usize = 0;
     while (i < depth) : (i += 1) {
         appendSlice(alloc, buf, "    ")?;
@@ -117,7 +120,7 @@ fn appendIndent(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), depth: usize)
 }
 
 fn dupeStr(alloc: std.mem.Allocator, s: string): ([]u8) ! MermaidError {
-    return alloc.dupe(u8, s) catch return MermaidError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return MermaidError.OutOfMemory;
 }
 
 /// Validates a Mermaid identifier (`[A-Za-z0-9_-]+`, non-empty).
@@ -162,7 +165,7 @@ fn needsQuoting(label: string): bool {
 }
 
 /// Appends escaped label content suitable for inside `"..."` in Mermaid syntax.
-fn appendEscapedLabelBody(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! MermaidError {
+fn appendEscapedLabelBody(alloc: std.mem.Allocator, buf: *OwnedBytes, s: string): void ! MermaidError {
     for (c of s) {
         switch (c) {
             '"' => appendSlice(alloc, buf, "#quot;")?,
@@ -177,7 +180,7 @@ fn appendEscapedLabelBody(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: 
 }
 
 /// Appends a label, automatically wrapping in `"..."` and escaping special characters if needed.
-fn appendSafeLabel(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! MermaidError {
+fn appendSafeLabel(alloc: std.mem.Allocator, buf: *OwnedBytes, s: string): void ! MermaidError {
     if (needsQuoting(s)) {
         appendByte(alloc, buf, '"')?;
         appendEscapedLabelBody(alloc, buf, s)?;
@@ -188,7 +191,7 @@ fn appendSafeLabel(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string)
 }
 
 /// Appends a single-line text value (e.g. sequence message or note), escaping newlines and HTML angle brackets.
-fn appendSafeLineText(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: string): void ! MermaidError {
+fn appendSafeLineText(alloc: std.mem.Allocator, buf: *OwnedBytes, s: string): void ! MermaidError {
     for (c of s) {
         switch (c) {
             '<' => appendSlice(alloc, buf, "&lt;")?,
@@ -202,15 +205,15 @@ fn appendSafeLineText(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: stri
 }
 
 fn wrapMarkdownFence(alloc: std.mem.Allocator, raw: []u8): ([]u8) ! MermaidError {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
     appendSlice(alloc, *buf, "```mermaid\n")?;
     appendSlice(alloc, *buf, raw)?;
     if (raw.len == 0 || raw[raw.len - 1] != '\n') {
         appendByte(alloc, *buf, '\n')?;
     }
     appendSlice(alloc, *buf, "```\n")?;
-    return buf.toOwnedSlice(alloc) catch return MermaidError.OutOfMemory;
+    return buf.toOwnedSlice() catch return MermaidError.OutOfMemory;
 }
 
 // ============================================================================
@@ -237,8 +240,8 @@ struct FlowItem {
 pub struct FlowchartBuilder {
     alloc: std.mem.Allocator;
     direction: FlowDirection;
-    items: std.ArrayList(FlowItem) = .empty;
-    node_ids: std.ArrayList([]u8) = .empty;
+    items: ManagedVec<FlowItem>;
+    node_ids: ManagedVec<[]u8>;
     subgraph_depth: usize = 0;
     strict_nodes: bool = false;
 
@@ -247,8 +250,8 @@ pub struct FlowchartBuilder {
         return FlowchartBuilder{
             alloc: alloc,
             direction: direction,
-            items: .empty,
-            node_ids: .empty,
+            items: ManagedVec<FlowItem>.init(alloc),
+            node_ids: ManagedVec<[]u8>.init(alloc),
             subgraph_depth: 0,
             strict_nodes: false,
         };
@@ -257,15 +260,15 @@ pub struct FlowchartBuilder {
     /// Releases all owned strings and internal buffers.
     pub fn deinit(*_) {
         for (item of _.items.items) {
-            _.alloc.free(item.id_or_from);
-            _.alloc.free(item.to_id);
-            _.alloc.free(item.label);
+            unsafe { _.alloc.free(item.id_or_from); }
+            unsafe { _.alloc.free(item.to_id); }
+            unsafe { _.alloc.free(item.label); }
         }
-        _.items.deinit(_.alloc);
+        _.items.deinit();
         for (nid of _.node_ids.items) {
-            _.alloc.free(nid);
+            unsafe { _.alloc.free(nid); }
         }
-        _.node_ids.deinit(_.alloc);
+        _.node_ids.deinit();
     }
 
     /// Enables or disables strict node existence checking in `addEdge`.
@@ -284,8 +287,8 @@ pub struct FlowchartBuilder {
 
     fn registerNodeId(*_, id: string): void ! MermaidError {
         const dup = dupeStr(_.alloc, id)?;
-        errdefer _.alloc.free(dup);
-        _.node_ids.append(_.alloc, dup) catch return MermaidError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(dup); } }
+        _.node_ids.push(dup) catch return MermaidError.OutOfMemory;
     }
 
     /// Adds a node with a validated identifier, label, and shape.
@@ -298,14 +301,14 @@ pub struct FlowchartBuilder {
         }
 
         const owned_id = dupeStr(_.alloc, id)?;
-        errdefer _.alloc.free(owned_id);
+        errdefer { unsafe { _.alloc.free(owned_id); } }
         const owned_empty = dupeStr(_.alloc, "")?;
-        errdefer _.alloc.free(owned_empty);
+        errdefer { unsafe { _.alloc.free(owned_empty); } }
         const owned_label = dupeStr(_.alloc, label)?;
-        errdefer _.alloc.free(owned_label);
+        errdefer { unsafe { _.alloc.free(owned_label); } }
 
         _.registerNodeId(id)?;
-        _.items.append(_.alloc, FlowItem{
+        _.items.push(FlowItem{
             kind: .Node,
             id_or_from: owned_id,
             to_id: owned_empty,
@@ -325,13 +328,13 @@ pub struct FlowchartBuilder {
         }
 
         const owned_from = dupeStr(_.alloc, from_id)?;
-        errdefer _.alloc.free(owned_from);
+        errdefer { unsafe { _.alloc.free(owned_from); } }
         const owned_to = dupeStr(_.alloc, to_id)?;
-        errdefer _.alloc.free(owned_to);
+        errdefer { unsafe { _.alloc.free(owned_to); } }
         const owned_label = dupeStr(_.alloc, label)?;
-        errdefer _.alloc.free(owned_label);
+        errdefer { unsafe { _.alloc.free(owned_label); } }
 
-        _.items.append(_.alloc, FlowItem{
+        _.items.push(FlowItem{
             kind: .Edge,
             id_or_from: owned_from,
             to_id: owned_to,
@@ -347,13 +350,13 @@ pub struct FlowchartBuilder {
             return MermaidError.InvalidIdentifier;
         }
         const owned_id = dupeStr(_.alloc, id)?;
-        errdefer _.alloc.free(owned_id);
+        errdefer { unsafe { _.alloc.free(owned_id); } }
         const owned_empty = dupeStr(_.alloc, "")?;
-        errdefer _.alloc.free(owned_empty);
+        errdefer { unsafe { _.alloc.free(owned_empty); } }
         const owned_title = dupeStr(_.alloc, title)?;
-        errdefer _.alloc.free(owned_title);
+        errdefer { unsafe { _.alloc.free(owned_title); } }
 
-        _.items.append(_.alloc, FlowItem{
+        _.items.push(FlowItem{
             kind: .BeginSubgraph,
             id_or_from: owned_id,
             to_id: owned_empty,
@@ -370,13 +373,13 @@ pub struct FlowchartBuilder {
             return MermaidError.UnbalancedBlock;
         }
         const owned_a = dupeStr(_.alloc, "")?;
-        errdefer _.alloc.free(owned_a);
+        errdefer { unsafe { _.alloc.free(owned_a); } }
         const owned_b = dupeStr(_.alloc, "")?;
-        errdefer _.alloc.free(owned_b);
+        errdefer { unsafe { _.alloc.free(owned_b); } }
         const owned_c = dupeStr(_.alloc, "")?;
-        errdefer _.alloc.free(owned_c);
+        errdefer { unsafe { _.alloc.free(owned_c); } }
 
-        _.items.append(_.alloc, FlowItem{
+        _.items.push(FlowItem{
             kind: .EndSubgraph,
             id_or_from: owned_a,
             to_id: owned_b,
@@ -396,8 +399,8 @@ pub struct FlowchartBuilder {
             return MermaidError.UnbalancedBlock;
         }
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         appendSlice(alloc, *buf, "flowchart ")?;
         appendSlice(alloc, *buf, _.direction.asStr())?;
@@ -479,13 +482,13 @@ pub struct FlowchartBuilder {
             }
         }
 
-        return buf.toOwnedSlice(alloc) catch return MermaidError.OutOfMemory;
+        return buf.toOwnedSlice() catch return MermaidError.OutOfMemory;
     }
 
     /// Renders the flowchart wrapped in a Markdown ```` ```mermaid ```` code fence.
     pub fn renderMarkdownBlock(alloc: std.mem.Allocator): ([]u8) ! MermaidError {
         const raw = _.render(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return wrapMarkdownFence(alloc, raw);
     }
 }
@@ -518,16 +521,16 @@ struct SeqItem {
 /// Declarative builder for Mermaid `sequenceDiagram` diagrams.
 pub struct SequenceBuilder {
     alloc: std.mem.Allocator;
-    items: std.ArrayList(SeqItem) = .empty;
-    participant_ids: std.ArrayList([]u8) = .empty;
+    items: ManagedVec<SeqItem>;
+    participant_ids: ManagedVec<[]u8>;
     block_depth: usize = 0;
 
     /// Initializes a new `SequenceBuilder`.
     pub static fn init(alloc: std.mem.Allocator): SequenceBuilder {
         return SequenceBuilder{
             alloc: alloc,
-            items: .empty,
-            participant_ids: .empty,
+            items: ManagedVec<SeqItem>.init(alloc),
+            participant_ids: ManagedVec<[]u8>.init(alloc),
             block_depth: 0,
         };
     }
@@ -535,15 +538,15 @@ pub struct SequenceBuilder {
     /// Releases all owned strings and internal buffers.
     pub fn deinit(*_) {
         for (item of _.items.items) {
-            _.alloc.free(item.a);
-            _.alloc.free(item.b);
-            _.alloc.free(item.text);
+            unsafe { _.alloc.free(item.a); }
+            unsafe { _.alloc.free(item.b); }
+            unsafe { _.alloc.free(item.text); }
         }
-        _.items.deinit(_.alloc);
+        _.items.deinit();
         for (pid of _.participant_ids.items) {
-            _.alloc.free(pid);
+            unsafe { _.alloc.free(pid); }
         }
-        _.participant_ids.deinit(_.alloc);
+        _.participant_ids.deinit();
     }
 
     fn hasParticipant(id: string): bool {
@@ -557,13 +560,13 @@ pub struct SequenceBuilder {
 
     fn appendSeqItem(*_, kind: SeqItemKind, a: string, b: string, text: string, arrow: MsgArrow): void ! MermaidError {
         const oa = dupeStr(_.alloc, a)?;
-        errdefer _.alloc.free(oa);
+        errdefer { unsafe { _.alloc.free(oa); } }
         const ob = dupeStr(_.alloc, b)?;
-        errdefer _.alloc.free(ob);
+        errdefer { unsafe { _.alloc.free(ob); } }
         const ot = dupeStr(_.alloc, text)?;
-        errdefer _.alloc.free(ot);
+        errdefer { unsafe { _.alloc.free(ot); } }
 
-        _.items.append(_.alloc, SeqItem{
+        _.items.push(SeqItem{
             kind: kind,
             a: oa,
             b: ob,
@@ -580,8 +583,8 @@ pub struct SequenceBuilder {
             return MermaidError.DuplicateId;
         }
         const dup = dupeStr(_.alloc, id)?;
-        errdefer _.alloc.free(dup);
-        _.participant_ids.append(_.alloc, dup) catch return MermaidError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(dup); } }
+        _.participant_ids.push(dup) catch return MermaidError.OutOfMemory;
         _.appendSeqItem(kind, id, "", alias, .Sync)?;
     }
 
@@ -665,8 +668,8 @@ pub struct SequenceBuilder {
             return MermaidError.UnbalancedBlock;
         }
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         appendSlice(alloc, *buf, "sequenceDiagram\n")?;
 
@@ -753,13 +756,13 @@ pub struct SequenceBuilder {
             }
         }
 
-        return buf.toOwnedSlice(alloc) catch return MermaidError.OutOfMemory;
+        return buf.toOwnedSlice() catch return MermaidError.OutOfMemory;
     }
 
     /// Renders the sequence diagram wrapped in a Markdown ```` ```mermaid ```` code fence.
     pub fn renderMarkdownBlock(alloc: std.mem.Allocator): ([]u8) ! MermaidError {
         const raw = _.render(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return wrapMarkdownFence(alloc, raw);
     }
 }
@@ -776,7 +779,7 @@ struct ErAttr {
 
 struct ErEntity {
     name: []u8;
-    attrs: std.ArrayList(ErAttr) = .empty;
+    attrs: ManagedVec<ErAttr>;
 }
 
 struct ErRelation {
@@ -790,38 +793,38 @@ struct ErRelation {
 /// Declarative builder for Mermaid `erDiagram` schemas.
 pub struct ErBuilder {
     alloc: std.mem.Allocator;
-    entities: std.ArrayList(ErEntity) = .empty;
-    relations: std.ArrayList(ErRelation) = .empty;
+    entities: ManagedVec<ErEntity>;
+    relations: ManagedVec<ErRelation>;
 
     /// Initializes a new `ErBuilder`.
     pub static fn init(alloc: std.mem.Allocator): ErBuilder {
         return ErBuilder{
             alloc: alloc,
-            entities: .empty,
-            relations: .empty,
+            entities: ManagedVec<ErEntity>.init(alloc),
+            relations: ManagedVec<ErRelation>.init(alloc),
         };
     }
 
     /// Releases all owned entity definitions, attributes, and relations.
     pub fn deinit(*_) {
         for (ent of _.entities.items) {
-            _.alloc.free(ent.name);
+            unsafe { _.alloc.free(ent.name); }
             for (attr of ent.attrs.items) {
-                _.alloc.free(attr.type_name);
-                _.alloc.free(attr.attr_name);
-                _.alloc.free(attr.key_tag);
+                unsafe { _.alloc.free(attr.type_name); }
+                unsafe { _.alloc.free(attr.attr_name); }
+                unsafe { _.alloc.free(attr.key_tag); }
             }
             let mut_attrs = ent.attrs;
-            mut_attrs.deinit(_.alloc);
+            mut_attrs.deinit();
         }
-        _.entities.deinit(_.alloc);
+        _.entities.deinit();
 
         for (rel of _.relations.items) {
-            _.alloc.free(rel.left);
-            _.alloc.free(rel.right);
-            _.alloc.free(rel.label);
+            unsafe { _.alloc.free(rel.left); }
+            unsafe { _.alloc.free(rel.right); }
+            unsafe { _.alloc.free(rel.label); }
         }
-        _.relations.deinit(_.alloc);
+        _.relations.deinit();
     }
 
     fn findEntityIndex(name: string): usize? {
@@ -843,11 +846,11 @@ pub struct ErBuilder {
             return MermaidError.DuplicateId;
         }
         const owned_name = dupeStr(_.alloc, name)?;
-        errdefer _.alloc.free(owned_name);
+        errdefer { unsafe { _.alloc.free(owned_name); } }
 
-        _.entities.append(_.alloc, ErEntity{
+        _.entities.push(ErEntity{
             name: owned_name,
-            attrs: .empty,
+            attrs: ManagedVec<ErAttr>.init(_.alloc),
         }) catch return MermaidError.OutOfMemory;
     }
 
@@ -859,13 +862,13 @@ pub struct ErBuilder {
         const idx = _.findEntityIndex(entity) orelse return MermaidError.UnknownNode;
 
         const ot = dupeStr(_.alloc, type_name)?;
-        errdefer _.alloc.free(ot);
+        errdefer { unsafe { _.alloc.free(ot); } }
         const oa = dupeStr(_.alloc, attr_name)?;
-        errdefer _.alloc.free(oa);
+        errdefer { unsafe { _.alloc.free(oa); } }
         const ok = dupeStr(_.alloc, key_tag)?;
-        errdefer _.alloc.free(ok);
+        errdefer { unsafe { _.alloc.free(ok); } }
 
-        _.entities.items[idx].attrs.append(_.alloc, ErAttr{
+        _.entities.items[idx].attrs.push(ErAttr{
             type_name: ot,
             attr_name: oa,
             key_tag: ok,
@@ -878,13 +881,13 @@ pub struct ErBuilder {
             return MermaidError.InvalidIdentifier;
         }
         const ol = dupeStr(_.alloc, left)?;
-        errdefer _.alloc.free(ol);
+        errdefer { unsafe { _.alloc.free(ol); } }
         const or_id = dupeStr(_.alloc, right)?;
-        errdefer _.alloc.free(or_id);
+        errdefer { unsafe { _.alloc.free(or_id); } }
         const olabel = dupeStr(_.alloc, label)?;
-        errdefer _.alloc.free(olabel);
+        errdefer { unsafe { _.alloc.free(olabel); } }
 
-        _.relations.append(_.alloc, ErRelation{
+        _.relations.push(ErRelation{
             left: ol,
             card_left: card_left,
             right: or_id,
@@ -899,8 +902,8 @@ pub struct ErBuilder {
             return MermaidError.EmptyDiagram;
         }
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         appendSlice(alloc, *buf, "erDiagram\n")?;
 
@@ -937,13 +940,13 @@ pub struct ErBuilder {
             appendByte(alloc, *buf, '\n')?;
         }
 
-        return buf.toOwnedSlice(alloc) catch return MermaidError.OutOfMemory;
+        return buf.toOwnedSlice() catch return MermaidError.OutOfMemory;
     }
 
     /// Renders the ER diagram wrapped in a Markdown ```` ```mermaid ```` code fence.
     pub fn renderMarkdownBlock(alloc: std.mem.Allocator): ([]u8) ! MermaidError {
         const raw = _.render(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return wrapMarkdownFence(alloc, raw);
     }
 }
@@ -970,16 +973,16 @@ struct StateItem {
 /// Declarative builder for Mermaid `stateDiagram-v2` state machines.
 pub struct StateBuilder {
     alloc: std.mem.Allocator;
-    items: std.ArrayList(StateItem) = .empty;
-    state_ids: std.ArrayList([]u8) = .empty;
+    items: ManagedVec<StateItem>;
+    state_ids: ManagedVec<[]u8>;
     composite_depth: usize = 0;
 
     /// Initializes a new `StateBuilder`.
     pub static fn init(alloc: std.mem.Allocator): StateBuilder {
         return StateBuilder{
             alloc: alloc,
-            items: .empty,
-            state_ids: .empty,
+            items: ManagedVec<StateItem>.init(alloc),
+            state_ids: ManagedVec<[]u8>.init(alloc),
             composite_depth: 0,
         };
     }
@@ -987,15 +990,15 @@ pub struct StateBuilder {
     /// Releases all owned state declarations and transitions.
     pub fn deinit(*_) {
         for (item of _.items.items) {
-            _.alloc.free(item.a);
-            _.alloc.free(item.b);
-            _.alloc.free(item.text);
+            unsafe { _.alloc.free(item.a); }
+            unsafe { _.alloc.free(item.b); }
+            unsafe { _.alloc.free(item.text); }
         }
-        _.items.deinit(_.alloc);
+        _.items.deinit();
         for (sid of _.state_ids.items) {
-            _.alloc.free(sid);
+            unsafe { _.alloc.free(sid); }
         }
-        _.state_ids.deinit(_.alloc);
+        _.state_ids.deinit();
     }
 
     fn hasStateId(id: string): bool {
@@ -1009,13 +1012,13 @@ pub struct StateBuilder {
 
     fn appendStateItem(*_, kind: StateItemKind, a: string, b: string, text: string): void ! MermaidError {
         const oa = dupeStr(_.alloc, a)?;
-        errdefer _.alloc.free(oa);
+        errdefer { unsafe { _.alloc.free(oa); } }
         const ob = dupeStr(_.alloc, b)?;
-        errdefer _.alloc.free(ob);
+        errdefer { unsafe { _.alloc.free(ob); } }
         const ot = dupeStr(_.alloc, text)?;
-        errdefer _.alloc.free(ot);
+        errdefer { unsafe { _.alloc.free(ot); } }
 
-        _.items.append(_.alloc, StateItem{
+        _.items.push(StateItem{
             kind: kind,
             a: oa,
             b: ob,
@@ -1032,8 +1035,8 @@ pub struct StateBuilder {
             return MermaidError.DuplicateId;
         }
         const dup = dupeStr(_.alloc, id)?;
-        errdefer _.alloc.free(dup);
-        _.state_ids.append(_.alloc, dup) catch return MermaidError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(dup); } }
+        _.state_ids.push(dup) catch return MermaidError.OutOfMemory;
         _.appendStateItem(.StateDecl, id, "", description)?;
     }
 
@@ -1080,8 +1083,8 @@ pub struct StateBuilder {
             return MermaidError.UnbalancedBlock;
         }
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         appendSlice(alloc, *buf, "stateDiagram-v2\n")?;
 
@@ -1137,13 +1140,13 @@ pub struct StateBuilder {
             }
         }
 
-        return buf.toOwnedSlice(alloc) catch return MermaidError.OutOfMemory;
+        return buf.toOwnedSlice() catch return MermaidError.OutOfMemory;
     }
 
     /// Renders the state diagram wrapped in a Markdown ```` ```mermaid ```` code fence.
     pub fn renderMarkdownBlock(alloc: std.mem.Allocator): ([]u8) ! MermaidError {
         const raw = _.render(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return wrapMarkdownFence(alloc, raw);
     }
 }

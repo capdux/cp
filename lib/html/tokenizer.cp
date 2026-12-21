@@ -3,6 +3,7 @@
 // HTML5 Spec-Compliant Streaming Tokenizer (StartTag, EndTag, SelfClosing, Comment, Doctype, CDATA, RawText)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub enum HtmlTokenKind: u8 {
     StartTag = 0,
@@ -246,8 +247,8 @@ pub struct HtmlTokenizer {
                     }
                     const tag_name = _.src[name_start.._.pos];
 
-                    let attr_list: std.ArrayList(HtmlAttribute) = .empty;
-                    errdefer attr_list.deinit(allocator);
+                    let attr_list = ManagedVec<HtmlAttribute>.init(allocator);
+                    defer attr_list.deinit();
                     let self_closing = false;
 
                     while (_.pos < _.src.len) {
@@ -313,7 +314,7 @@ pub struct HtmlTokenizer {
                             }
                         }
 
-                        attr_list.append(allocator, HtmlAttribute{
+                        attr_list.push(HtmlAttribute{
                             name: aname,
                             value: aval,
                             has_value: has_val,
@@ -325,11 +326,12 @@ pub struct HtmlTokenizer {
                         _.raw_text_tag = tag_name;
                     }
 
+                    const owned_attrs = try unsafe { allocator.dupe(HtmlAttribute, attr_list.asSlice()) };
                     return HtmlToken{
                         kind: if (self_closing) HtmlTokenKind.SelfClosingTag else HtmlTokenKind.StartTag,
                         tag_name: tag_name,
                         raw: _.src[start.._.pos],
-                        attrs: attr_list.toOwnedSlice(allocator)?,
+                        attrs: owned_attrs,
                         self_closing: self_closing || is_void,
                     };
                 }
@@ -353,11 +355,11 @@ pub struct HtmlTokenizer {
 
     pub static fn tokenizeAll(allocator: std.mem.Allocator, html: []const u8): ([]HtmlToken)! {
         let tok = HtmlTokenizer.init(html);
-        let list: std.ArrayList(HtmlToken) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<HtmlToken>.init(allocator);
+        defer list.deinit();
         while (t := tok.next(allocator)?) {
-            list.append(allocator, t)?;
+            list.push(t)?;
         }
-        return list.toOwnedSlice(allocator);
+        return unsafe { allocator.dupe(HtmlToken, list.asSlice()) };
     }
 }

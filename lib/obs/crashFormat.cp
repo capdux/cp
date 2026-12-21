@@ -1,6 +1,7 @@
 // Source: cp/lib/crash_handler/format.cp (Human-readable text & RFC 8259 JSON crash report formatting)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     SignalKind,
     CrashReason,
@@ -14,10 +15,10 @@ import {
 } from "./crashTypes.cp";
 import { FixedCrashWriter } from "./crashRing.cp";
 
-fn appendHex(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: usize): ! {
-    list.appendSlice(alloc, "0x")?;
+fn appendHex(list: *OwnedBytes, val: usize): ! {
+    list.appendSlice("0x")?;
     if (val == 0) {
-        list.append(alloc, '0')?;
+        list.appendByte('0')?;
         return;
     }
     const hex_digits = "0123456789abcdef";
@@ -31,13 +32,13 @@ fn appendHex(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: usize): ! 
     }
     while (count > 0) {
         count -= 1;
-        list.append(alloc, tmp[count])?;
+        list.appendByte(tmp[count])?;
     }
 }
 
-fn appendUint(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): ! {
+fn appendUint(list: *OwnedBytes, val: u64): ! {
     if (val == 0) {
-        list.append(alloc, '0')?;
+        list.appendByte('0')?;
         return;
     }
     let tmp: [32]u8 = undefined;
@@ -51,80 +52,80 @@ fn appendUint(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): ! {
     }
     while (count > 0) {
         count -= 1;
-        list.append(alloc, tmp[count])?;
+        list.appendByte(tmp[count])?;
     }
 }
 
-fn appendInt(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i64): ! {
+fn appendInt(list: *OwnedBytes, val: i64): ! {
     if (val < 0) {
-        list.append(alloc, '-')?;
+        list.appendByte('-')?;
         let abs_val: u64 = @intCast(-val);
-        appendUint(list, alloc, abs_val)?;
+        appendUint(list, abs_val)?;
     } else {
         let pos_val: u64 = @intCast(val);
-        appendUint(list, alloc, pos_val)?;
+        appendUint(list, pos_val)?;
     }
 }
 
-fn appendJsonString(list: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
+fn appendJsonString(list: *OwnedBytes, s: []const u8): ! {
     const hex_digits = "0123456789abcdef";
-    list.append(alloc, '"')?;
+    list.appendByte('"')?;
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
         switch (c) {
-            '"' => list.appendSlice(alloc, "\\\"")?,
-            '\\' => list.appendSlice(alloc, "\\\\")?,
-            '\n' => list.appendSlice(alloc, "\\n")?,
-            '\r' => list.appendSlice(alloc, "\\r")?,
-            '\t' => list.appendSlice(alloc, "\\t")?,
-            0x08 => list.appendSlice(alloc, "\\b")?,
-            0x0c => list.appendSlice(alloc, "\\f")?,
+            '"' => list.appendSlice("\\\"")?,
+            '\\' => list.appendSlice("\\\\")?,
+            '\n' => list.appendSlice("\\n")?,
+            '\r' => list.appendSlice("\\r")?,
+            '\t' => list.appendSlice("\\t")?,
+            0x08 => list.appendSlice("\\b")?,
+            0x0c => list.appendSlice("\\f")?,
             else => {
                 if (c < 0x20) {
-                    list.appendSlice(alloc, "\\u00")?;
-                    list.append(alloc, hex_digits[(c >> 4) & 0xf])?;
-                    list.append(alloc, hex_digits[c & 0xf])?;
+                    list.appendSlice("\\u00")?;
+                    list.appendByte(hex_digits[(c >> 4) & 0xf])?;
+                    list.appendByte(hex_digits[c & 0xf])?;
                 } else {
-                    list.append(alloc, c)?;
+                    list.appendByte(c)?;
                 }
             },
         }
         i += 1;
     }
-    list.append(alloc, '"')?;
+    list.appendByte('"')?;
 }
 
-fn appendReasonDetail(list: *std.ArrayList(u8), alloc: std.mem.Allocator, reason: CrashReason): ! {
+fn appendReasonDetail(list: *OwnedBytes, reason: CrashReason): ! {
     switch (reason) {
-        .Panic msg => list.appendSlice(alloc, msg)?,
-        .Unreachable => list.appendSlice(alloc, "reached unreachable code")?,
+        .Panic msg => list.appendSlice(msg)?,
+        .Unreachable => list.appendSlice("reached unreachable code")?,
         .SegmentationFault addr => {
-            list.appendSlice(alloc, "segmentation fault at ")?;
-            appendHex(list, alloc, addr)?;
+            list.appendSlice("segmentation fault at ")?;
+            appendHex(list, addr)?;
         },
         .IllegalInstruction addr => {
-            list.appendSlice(alloc, "illegal instruction at ")?;
-            appendHex(list, alloc, addr)?;
+            list.appendSlice("illegal instruction at ")?;
+            appendHex(list, addr)?;
         },
         .BusError addr => {
-            list.appendSlice(alloc, "bus error at ")?;
-            appendHex(list, alloc, addr)?;
+            list.appendSlice("bus error at ")?;
+            appendHex(list, addr)?;
         },
         .FloatingPointError addr => {
-            list.appendSlice(alloc, "floating point error at ")?;
-            appendHex(list, alloc, addr)?;
+            list.appendSlice("floating point error at ")?;
+            appendHex(list, addr)?;
         },
         .Trap addr => {
-            list.appendSlice(alloc, "trap at ")?;
-            appendHex(list, alloc, addr)?;
+            list.appendSlice("trap at ")?;
+            appendHex(list, addr)?;
         },
-        .Abort => list.appendSlice(alloc, "process aborted")?,
-        .OutOfMemory => list.appendSlice(alloc, "out of memory")?,
-        .AssertionFailed msg => list.appendSlice(alloc, msg)?,
+        .Abort => list.appendSlice("process aborted")?,
+        .OutOfMemory => list.appendSlice("out of memory")?,
+        .AssertionFailed msg => list.appendSlice(msg)?,
         .ErrorCode code => {
-            list.appendSlice(alloc, "error code ")?;
-            appendInt(list, alloc, @intCast(code))?;
+            list.appendSlice("error code ")?;
+            appendInt(list, @intCast(code))?;
         },
     }
 }
@@ -178,179 +179,179 @@ pub fn formatCrashTextFixed(comptime N: usize, report: *const CrashReport, write
 }
 
 pub fn formatCrashText(report: *const CrashReport, alloc: std.mem.Allocator): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "=== CRASH REPORT ===\n")?;
-    out.appendSlice(alloc, signalName(report.signal))?;
-    out.appendSlice(alloc, ": ")?;
-    out.appendSlice(alloc, signalDescription(report.signal))?;
+    out.appendSlice("=== CRASH REPORT ===\n")?;
+    out.appendSlice(signalName(report.signal))?;
+    out.appendSlice(": ")?;
+    out.appendSlice(signalDescription(report.signal))?;
     if (report.fault_addr != 0) {
-        out.appendSlice(alloc, " at ")?;
-        appendHex(&out, alloc, report.fault_addr)?;
+        out.appendSlice(" at ")?;
+        appendHex(&out, report.fault_addr)?;
     }
-    out.append(alloc, '\n')?;
+    out.appendByte('\n')?;
 
-    out.appendSlice(alloc, "Reason: ")?;
-    out.appendSlice(alloc, reasonName(report.reason))?;
-    out.appendSlice(alloc, " (")?;
-    appendReasonDetail(&out, alloc, report.reason)?;
-    out.appendSlice(alloc, ")\n")?;
+    out.appendSlice("Reason: ")?;
+    out.appendSlice(reasonName(report.reason))?;
+    out.appendSlice(" (")?;
+    appendReasonDetail(&out, report.reason)?;
+    out.appendSlice(")\n")?;
 
-    out.appendSlice(alloc, "Thread: ")?;
-    appendUint(&out, alloc, report.thread_id)?;
-    out.appendSlice(alloc, "  Timestamp(ms): ")?;
-    appendUint(&out, alloc, report.timestamp_ms)?;
-    out.append(alloc, '\n')?;
+    out.appendSlice("Thread: ")?;
+    appendUint(&out, report.thread_id)?;
+    out.appendSlice("  Timestamp(ms): ")?;
+    appendUint(&out, report.timestamp_ms)?;
+    out.appendByte('\n')?;
 
     if (report.metadata.len > 0) {
-        out.appendSlice(alloc, "Metadata:\n")?;
+        out.appendSlice("Metadata:\n")?;
         let mi: usize = 0;
         while (mi < report.metadata.len) {
             let m = report.metadata[mi];
-            out.appendSlice(alloc, "  ")?;
-            out.appendSlice(alloc, m.key)?;
-            out.appendSlice(alloc, "=")?;
-            out.appendSlice(alloc, m.value)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("  ")?;
+            out.appendSlice(m.key)?;
+            out.appendSlice("=")?;
+            out.appendSlice(m.value)?;
+            out.appendByte('\n')?;
             mi += 1;
         }
     }
 
     if (report.frames.len > 0) {
-        out.appendSlice(alloc, "Stack trace:\n")?;
+        out.appendSlice("Stack trace:\n")?;
         let fi: usize = 0;
         while (fi < report.frames.len) {
             let f = report.frames[fi];
-            out.appendSlice(alloc, "  #")?;
-            appendUint(&out, alloc, @intCast(fi))?;
-            out.append(alloc, ' ')?;
-            appendHex(&out, alloc, f.addr)?;
+            out.appendSlice("  #")?;
+            appendUint(&out, @intCast(fi))?;
+            out.appendByte(' ')?;
+            appendHex(&out, f.addr)?;
             if (f.symbol.len > 0) {
-                out.appendSlice(alloc, " in ")?;
-                out.appendSlice(alloc, f.symbol)?;
+                out.appendSlice(" in ")?;
+                out.appendSlice(f.symbol)?;
                 if (f.offset > 0) {
-                    out.append(alloc, '+')?;
-                    appendHex(&out, alloc, f.offset)?;
+                    out.appendByte('+')?;
+                    appendHex(&out, f.offset)?;
                 }
             }
             if (f.file.len > 0) {
-                out.appendSlice(alloc, " (")?;
-                out.appendSlice(alloc, f.file)?;
+                out.appendSlice(" (")?;
+                out.appendSlice(f.file)?;
                 if (f.line > 0) {
-                    out.append(alloc, ':')?;
-                    appendUint(&out, alloc, @intCast(f.line))?;
+                    out.appendByte(':')?;
+                    appendUint(&out, @intCast(f.line))?;
                     if (f.col > 0) {
-                        out.append(alloc, ':')?;
-                        appendUint(&out, alloc, @intCast(f.col))?;
+                        out.appendByte(':')?;
+                        appendUint(&out, @intCast(f.col))?;
                     }
                 }
-                out.append(alloc, ')')?;
+                out.appendByte(')')?;
             }
-            out.append(alloc, '\n')?;
+            out.appendByte('\n')?;
             fi += 1;
         }
     }
 
     if (report.breadcrumbs.len > 0) {
-        out.appendSlice(alloc, "Breadcrumbs:\n")?;
+        out.appendSlice("Breadcrumbs:\n")?;
         let bi: usize = 0;
         while (bi < report.breadcrumbs.len) {
             let b = report.breadcrumbs[bi];
-            out.appendSlice(alloc, "  [")?;
-            appendUint(&out, alloc, b.timestamp_ms)?;
-            out.appendSlice(alloc, "] ")?;
-            out.appendSlice(alloc, b.category)?;
-            out.appendSlice(alloc, ": ")?;
-            out.appendSlice(alloc, b.message)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("  [")?;
+            appendUint(&out, b.timestamp_ms)?;
+            out.appendSlice("] ")?;
+            out.appendSlice(b.category)?;
+            out.appendSlice(": ")?;
+            out.appendSlice(b.message)?;
+            out.appendByte('\n')?;
             bi += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn formatCrashJson(report: *const CrashReport, alloc: std.mem.Allocator): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"signal\":")?;
-    appendJsonString(&out, alloc, signalName(report.signal))?;
-    out.appendSlice(alloc, ",\"signal_description\":")?;
-    appendJsonString(&out, alloc, signalDescription(report.signal))?;
-    out.appendSlice(alloc, ",\"reason\":")?;
-    appendJsonString(&out, alloc, reasonName(report.reason))?;
-    out.appendSlice(alloc, ",\"reason_detail\":")?;
-    let detail_buf = std.ArrayList(u8).empty;
-    defer detail_buf.deinit(alloc);
-    appendReasonDetail(&detail_buf, alloc, report.reason)?;
-    appendJsonString(&out, alloc, detail_buf.items)?;
+    out.appendSlice("{\"signal\":")?;
+    appendJsonString(&out, signalName(report.signal))?;
+    out.appendSlice(",\"signal_description\":")?;
+    appendJsonString(&out, signalDescription(report.signal))?;
+    out.appendSlice(",\"reason\":")?;
+    appendJsonString(&out, reasonName(report.reason))?;
+    out.appendSlice(",\"reason_detail\":")?;
+    let detail_buf = OwnedBytes.init(alloc);
+    defer detail_buf.deinit();
+    appendReasonDetail(&detail_buf, report.reason)?;
+    appendJsonString(&out, detail_buf.items)?;
 
-    out.appendSlice(alloc, ",\"fault_addr\":\"")?;
-    appendHex(&out, alloc, report.fault_addr)?;
-    out.appendSlice(alloc, "\",\"thread_id\":")?;
-    appendUint(&out, alloc, report.thread_id)?;
-    out.appendSlice(alloc, ",\"timestamp_ms\":")?;
-    appendUint(&out, alloc, report.timestamp_ms)?;
+    out.appendSlice(",\"fault_addr\":\"")?;
+    appendHex(&out, report.fault_addr)?;
+    out.appendSlice("\",\"thread_id\":")?;
+    appendUint(&out, report.thread_id)?;
+    out.appendSlice(",\"timestamp_ms\":")?;
+    appendUint(&out, report.timestamp_ms)?;
 
-    out.appendSlice(alloc, ",\"frames\":[")?;
+    out.appendSlice(",\"frames\":[")?;
     let fi: usize = 0;
     while (fi < report.frames.len) {
         if (fi > 0) {
-            out.append(alloc, ',')?;
+            out.appendByte(',')?;
         }
         let f = report.frames[fi];
-        out.appendSlice(alloc, "{\"addr\":\"")?;
-        appendHex(&out, alloc, f.addr)?;
-        out.appendSlice(alloc, "\",\"symbol\":")?;
-        appendJsonString(&out, alloc, f.symbol)?;
-        out.appendSlice(alloc, ",\"file\":")?;
-        appendJsonString(&out, alloc, f.file)?;
-        out.appendSlice(alloc, ",\"line\":")?;
-        appendUint(&out, alloc, @intCast(f.line))?;
-        out.appendSlice(alloc, ",\"col\":")?;
-        appendUint(&out, alloc, @intCast(f.col))?;
-        out.appendSlice(alloc, ",\"offset\":")?;
-        appendUint(&out, alloc, @intCast(f.offset))?;
-        out.append(alloc, '}')?;
+        out.appendSlice("{\"addr\":\"")?;
+        appendHex(&out, f.addr)?;
+        out.appendSlice("\",\"symbol\":")?;
+        appendJsonString(&out, f.symbol)?;
+        out.appendSlice(",\"file\":")?;
+        appendJsonString(&out, f.file)?;
+        out.appendSlice(",\"line\":")?;
+        appendUint(&out, @intCast(f.line))?;
+        out.appendSlice(",\"col\":")?;
+        appendUint(&out, @intCast(f.col))?;
+        out.appendSlice(",\"offset\":")?;
+        appendUint(&out, @intCast(f.offset))?;
+        out.appendByte('}')?;
         fi += 1;
     }
 
-    out.appendSlice(alloc, "],\"breadcrumbs\":[")?;
+    out.appendSlice("],\"breadcrumbs\":[")?;
     let bi: usize = 0;
     while (bi < report.breadcrumbs.len) {
         if (bi > 0) {
-            out.append(alloc, ',')?;
+            out.appendByte(',')?;
         }
         let b = report.breadcrumbs[bi];
-        out.appendSlice(alloc, "{\"timestamp_ms\":")?;
-        appendUint(&out, alloc, b.timestamp_ms)?;
-        out.appendSlice(alloc, ",\"level\":")?;
-        appendUint(&out, alloc, @intCast(b.level))?;
-        out.appendSlice(alloc, ",\"category\":")?;
-        appendJsonString(&out, alloc, b.category)?;
-        out.appendSlice(alloc, ",\"message\":")?;
-        appendJsonString(&out, alloc, b.message)?;
-        out.append(alloc, '}')?;
+        out.appendSlice("{\"timestamp_ms\":")?;
+        appendUint(&out, b.timestamp_ms)?;
+        out.appendSlice(",\"level\":")?;
+        appendUint(&out, @intCast(b.level))?;
+        out.appendSlice(",\"category\":")?;
+        appendJsonString(&out, b.category)?;
+        out.appendSlice(",\"message\":")?;
+        appendJsonString(&out, b.message)?;
+        out.appendByte('}')?;
         bi += 1;
     }
 
-    out.appendSlice(alloc, "],\"metadata\":[")?;
+    out.appendSlice("],\"metadata\":[")?;
     let mi: usize = 0;
     while (mi < report.metadata.len) {
         if (mi > 0) {
-            out.append(alloc, ',')?;
+            out.appendByte(',')?;
         }
         let m = report.metadata[mi];
-        out.appendSlice(alloc, "{\"key\":")?;
-        appendJsonString(&out, alloc, m.key)?;
-        out.appendSlice(alloc, ",\"value\":")?;
-        appendJsonString(&out, alloc, m.value)?;
-        out.append(alloc, '}')?;
+        out.appendSlice("{\"key\":")?;
+        appendJsonString(&out, m.key)?;
+        out.appendSlice(",\"value\":")?;
+        appendJsonString(&out, m.value)?;
+        out.appendByte('}')?;
         mi += 1;
     }
 
-    out.appendSlice(alloc, "]}")?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice("]}")?;
+    return out.toOwnedSlice();
 }

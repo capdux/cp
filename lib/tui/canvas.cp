@@ -3,6 +3,7 @@
 // and minimal-ANSI zero-flicker diff renderer.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { TuiError, Rect } from "./layout.cp";
 
 const SPARK_BARS: [8]u21 = [
@@ -90,9 +91,9 @@ fn getBorderChars(style: BorderStyle): BorderChars {
     };
 }
 
-fn appendU32Decimal(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32): void ! TuiError {
+fn appendU32Decimal(out: *OwnedBytes, val: u32): void ! TuiError {
     if (val == 0) {
-        out.append(alloc, '0') catch return TuiError.OutOfMemory;
+        out.appendByte('0') catch return TuiError.OutOfMemory;
     } else {
         let tmp: [16]u8 = [0; 16];
         let n: usize = 0;
@@ -104,28 +105,28 @@ fn appendU32Decimal(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32)
         }
         while (n > 0) {
             n -= 1;
-            out.append(alloc, tmp[n]) catch return TuiError.OutOfMemory;
+            out.appendByte(tmp[n]) catch return TuiError.OutOfMemory;
         }
     }
 }
 
-fn appendStyleSgr(out: *std.ArrayList(u8), alloc: std.mem.Allocator, style: CellStyle): void ! TuiError {
+fn appendStyleSgr(out: *OwnedBytes, style: CellStyle): void ! TuiError {
     if (style.isDefault()) {
-        out.appendSlice(alloc, "\x1b[0m") catch return TuiError.OutOfMemory;
+        out.appendSlice("\x1b[0m") catch return TuiError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, "\x1b[0") catch return TuiError.OutOfMemory;
-        if (style.bold) out.appendSlice(alloc, ";1") catch return TuiError.OutOfMemory;
-        if (style.dim) out.appendSlice(alloc, ";2") catch return TuiError.OutOfMemory;
-        if (style.underline) out.appendSlice(alloc, ";4") catch return TuiError.OutOfMemory;
+        out.appendSlice("\x1b[0") catch return TuiError.OutOfMemory;
+        if (style.bold) out.appendSlice(";1") catch return TuiError.OutOfMemory;
+        if (style.dim) out.appendSlice(";2") catch return TuiError.OutOfMemory;
+        if (style.underline) out.appendSlice(";4") catch return TuiError.OutOfMemory;
         if (fg_val := style.fg) {
-            out.appendSlice(alloc, ";38;5;") catch return TuiError.OutOfMemory;
-            appendU32Decimal(out, alloc, u32(fg_val))?;
+            out.appendSlice(";38;5;") catch return TuiError.OutOfMemory;
+            appendU32Decimal(out, u32(fg_val))?;
         }
         if (bg_val := style.bg) {
-            out.appendSlice(alloc, ";48;5;") catch return TuiError.OutOfMemory;
-            appendU32Decimal(out, alloc, u32(bg_val))?;
+            out.appendSlice(";48;5;") catch return TuiError.OutOfMemory;
+            appendU32Decimal(out, u32(bg_val))?;
         }
-        out.append(alloc, 'm') catch return TuiError.OutOfMemory;
+        out.appendByte('m') catch return TuiError.OutOfMemory;
     }
 }
 
@@ -139,7 +140,7 @@ pub struct TuiBuffer {
     /// Allocates and clears a `w x h` cell buffer.
     static fn init(alloc: std.mem.Allocator, w: u16, h: u16): TuiBuffer ! TuiError {
         const total = usize(w) * usize(h);
-        let cells = alloc.alloc(Cell, total) catch return TuiError.OutOfMemory;
+        let cells = unsafe { alloc.alloc(Cell, total) } catch return TuiError.OutOfMemory;
         let i: usize = 0;
         while (i < total) : (i += 1) {
             cells[i] = Cell.blank();
@@ -155,7 +156,7 @@ pub struct TuiBuffer {
     /// Frees the underlying cell storage.
     fn deinit(*_) {
         if (_.cells.len > 0) {
-            _.alloc.free(_.cells);
+            unsafe { _.alloc.free(_.cells); }
         }
         _.cells = [];
         _.width = 0;
@@ -330,8 +331,8 @@ pub static struct TuiDiff {
         prev: *const TuiBuffer,
         curr: *const TuiBuffer,
     ): ([]u8) ! TuiError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let cursor_x: i32 = -1;
         let cursor_y: i32 = -1;
@@ -349,23 +350,23 @@ pub static struct TuiDiff {
 
                 // Emit cursor positioning only if not already positioned at (x, y)
                 if (cursor_y != i32(y) || cursor_x != i32(x)) {
-                    out.appendSlice(alloc, "\x1b[") catch return TuiError.OutOfMemory;
-                    appendU32Decimal(&out, alloc, u32(y) + 1)?;
-                    out.append(alloc, ';') catch return TuiError.OutOfMemory;
-                    appendU32Decimal(&out, alloc, u32(x) + 1)?;
-                    out.append(alloc, 'H') catch return TuiError.OutOfMemory;
+                    out.appendSlice("\x1b[") catch return TuiError.OutOfMemory;
+                    appendU32Decimal(&out, u32(y) + 1)?;
+                    out.appendByte(';') catch return TuiError.OutOfMemory;
+                    appendU32Decimal(&out, u32(x) + 1)?;
+                    out.appendByte('H') catch return TuiError.OutOfMemory;
                 }
 
                 // Emit SGR sequence only when cell style differs from current terminal state
                 if (!c_cell.style.eql(active_style)) {
-                    appendStyleSgr(&out, alloc, c_cell.style)?;
+                    appendStyleSgr(&out, c_cell.style)?;
                     active_style = c_cell.style;
                     style_dirty = !active_style.isDefault();
                 }
 
                 let utf8_buf: [4]u8 = [' ', 0, 0, 0];
                 const n_bytes: usize = std.unicode.utf8Encode(c_cell.ch, &utf8_buf) catch @as(usize, 1);
-                out.appendSlice(alloc, utf8_buf[0..n_bytes]) catch return TuiError.OutOfMemory;
+                out.appendSlice(utf8_buf[0..n_bytes]) catch return TuiError.OutOfMemory;
 
                 cursor_x = i32(x) + 1;
                 cursor_y = i32(y);
@@ -373,9 +374,9 @@ pub static struct TuiDiff {
         }
 
         if (style_dirty) {
-            out.appendSlice(alloc, "\x1b[0m") catch return TuiError.OutOfMemory;
+            out.appendSlice("\x1b[0m") catch return TuiError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return TuiError.OutOfMemory;
+        return out.toOwnedSlice() catch return TuiError.OutOfMemory;
     }
 }

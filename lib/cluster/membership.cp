@@ -3,6 +3,7 @@
 // and explicit now_ms timeout progression (Alive -> Suspect -> Dead).
 
 const std = @import("std");
+import { OwnedBytes, ManagedStringMap } from "cap:col";
 import { ClusterErr } from "./hashRing.cp";
 
 /// Lifecycle state of a cluster member in SWIM failure detection.
@@ -32,16 +33,16 @@ pub struct MemberInfo {
 }
 
 struct StoredMember {
-    node_id_buf: []u8 = "",
-    address_buf: []u8 = "",
+    node_id_buf: OwnedBytes,
+    address_buf: OwnedBytes,
     incarnation: u64 = 0,
     state: MemberState = MemberState.Alive,
     last_seen_ms: i64 = 0,
 
     fn toInfo(): MemberInfo {
         return MemberInfo{
-            node_id: _.node_id_buf,
-            address: _.address_buf,
+            node_id: _.node_id_buf.asSlice(),
+            address: _.address_buf.asSlice(),
             incarnation: _.incarnation,
             state: _.state,
             last_seen_ms: _.last_seen_ms,
@@ -66,24 +67,27 @@ fn sortMemberInfos(items: []MemberInfo) {
 /// SWIM-style membership table enforcing monotonic incarnation + state-severity CRDT convergence.
 pub struct MembershipTable {
     allocator: std.mem.Allocator = undefined,
-    members: std.StringHashMapUnmanaged(StoredMember) = .empty,
+    members: ManagedStringMap<StoredMember> = undefined,
 
     /// Initializes an empty `MembershipTable`.
     static fn init(alloc: std.mem.Allocator): MembershipTable {
         return MembershipTable{
             allocator: alloc,
-            members: .empty,
+            members: ManagedStringMap<StoredMember>.init(alloc),
         };
     }
 
     /// Releases all owned member IDs, addresses, and internal map memory.
     fn deinit(*_) {
-        let iter = _.members.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.value_ptr.node_id_buf);
-            _.allocator.free(entry.value_ptr.address_buf);
+        let s: usize = 0;
+        while (s < _.members.slotCount()) : (s += 1) {
+            if (_.members.isOccupied(s)) {
+                let entry = _.members.valuePtrAt(s);
+                entry.node_id_buf.deinit();
+                entry.address_buf.deinit();
+            }
         }
-        _.members.deinit(_.allocator);
+        _.members.deinit();
     }
 
     /// Returns the total number of tracked members across all states.
@@ -114,9 +118,9 @@ pub struct MembershipTable {
 
         if (existing := _.members.getPtr(info.node_id)) {
             if (info.incarnation > existing.incarnation) {
-                if (!std.mem.eql(u8, existing.address_buf, info.address)) {
-                    const new_addr = _.allocator.dupe(u8, info.address) catch return ClusterErr.OutOfMemory;
-                    _.allocator.free(existing.address_buf);
+                if (!std.mem.eql(u8, existing.address_buf.asSlice(), info.address)) {
+                    const new_addr = OwnedBytes.fromSlice(_.allocator, info.address) catch return ClusterErr.OutOfMemory;
+                    existing.address_buf.deinit();
                     existing.address_buf = new_addr;
                 }
                 existing.incarnation = info.incarnation;
@@ -134,9 +138,9 @@ pub struct MembershipTable {
             const cur_sev = existing.state.severity();
 
             if (in_sev > cur_sev) {
-                if (!std.mem.eql(u8, existing.address_buf, info.address)) {
-                    const new_addr = _.allocator.dupe(u8, info.address) catch return ClusterErr.OutOfMemory;
-                    _.allocator.free(existing.address_buf);
+                if (!std.mem.eql(u8, existing.address_buf.asSlice(), info.address)) {
+                    const new_addr = OwnedBytes.fromSlice(_.allocator, info.address) catch return ClusterErr.OutOfMemory;
+                    existing.address_buf.deinit();
                     existing.address_buf = new_addr;
                 }
                 existing.state = info.state;
@@ -148,9 +152,9 @@ pub struct MembershipTable {
 
             if (in_sev == cur_sev && info.state == MemberState.Alive) {
                 if (info.last_seen_ms >= existing.last_seen_ms) {
-                    if (!std.mem.eql(u8, existing.address_buf, info.address)) {
-                        const new_addr = _.allocator.dupe(u8, info.address) catch return ClusterErr.OutOfMemory;
-                        _.allocator.free(existing.address_buf);
+                    if (!std.mem.eql(u8, existing.address_buf.asSlice(), info.address)) {
+                        const new_addr = OwnedBytes.fromSlice(_.allocator, info.address) catch return ClusterErr.OutOfMemory;
+                        existing.address_buf.deinit();
                         existing.address_buf = new_addr;
                     }
                     existing.last_seen_ms = info.last_seen_ms;
@@ -159,11 +163,11 @@ pub struct MembershipTable {
             return;
         }
 
-        const owned_id = _.allocator.dupe(u8, info.node_id) catch return ClusterErr.OutOfMemory;
-        errdefer _.allocator.free(owned_id);
-
-        const owned_addr = _.allocator.dupe(u8, info.address) catch return ClusterErr.OutOfMemory;
-        errdefer _.allocator.free(owned_addr);
+        let owned_id = OwnedBytes.fromSlice(_.allocator, info.node_id) catch return ClusterErr.OutOfMemory;
+        let owned_addr = OwnedBytes.fromSlice(_.allocator, info.address) catch {
+            owned_id.deinit();
+            return ClusterErr.OutOfMemory;
+        };
 
         const stored = StoredMember{
             node_id_buf: owned_id,
@@ -172,7 +176,11 @@ pub struct MembershipTable {
             state: info.state,
             last_seen_ms: info.last_seen_ms,
         };
-        _.members.put(_.allocator, owned_id, stored) catch return ClusterErr.OutOfMemory;
+        _.members.put(info.node_id, stored) catch {
+            owned_id.deinit();
+            owned_addr.deinit();
+            return ClusterErr.OutOfMemory;
+        };
     }
 
     /// Deterministically advances stale members based on `now_ms - last_seen_ms`:
@@ -181,16 +189,18 @@ pub struct MembershipTable {
         const eff_suspect: i64 = if (suspect_after_ms < 0) 0 else suspect_after_ms;
         const eff_dead: i64 = if (dead_after_ms < eff_suspect) eff_suspect else dead_after_ms;
 
-        let iter = _.members.iterator();
-        while (entry := iter.next()) {
-            if (entry.value_ptr.state == MemberState.Dead) continue;
-            if (now_ms <= entry.value_ptr.last_seen_ms) continue;
+        let s: usize = 0;
+        while (s < _.members.slotCount()) : (s += 1) {
+            if (!_.members.isOccupied(s)) continue;
+            let val = _.members.valuePtrAt(s);
+            if (val.state == MemberState.Dead) continue;
+            if (now_ms <= val.last_seen_ms) continue;
 
-            const elapsed = now_ms - entry.value_ptr.last_seen_ms;
+            const elapsed = now_ms - val.last_seen_ms;
             if (elapsed >= eff_dead) {
-                entry.value_ptr.state = MemberState.Dead;
-            } else if (elapsed >= eff_suspect && entry.value_ptr.state == MemberState.Alive) {
-                entry.value_ptr.state = MemberState.Suspect;
+                val.state = MemberState.Dead;
+            } else if (elapsed >= eff_suspect && val.state == MemberState.Alive) {
+                val.state = MemberState.Suspect;
             }
         }
     }
@@ -206,10 +216,12 @@ pub struct MembershipTable {
     /// Counts how many tracked members currently match `state`.
     fn countByState(state: MemberState): usize {
         let count: usize = 0;
-        let iter = _.members.iterator();
-        while (entry := iter.next()) {
-            if (entry.value_ptr.state == state) {
-                count += 1;
+        let s: usize = 0;
+        while (s < _.members.slotCount()) : (s += 1) {
+            if (_.members.isOccupied(s)) {
+                if (_.members.valueAt(s).state == state) {
+                    count += 1;
+                }
             }
         }
         return count;
@@ -219,15 +231,18 @@ pub struct MembershipTable {
     /// Caller owns the returned slice and must free it with `alloc.free`.
     fn aliveMembers(alloc: std.mem.Allocator): ([]MemberInfo)! {
         const alive_cnt = _.countByState(MemberState.Alive);
-        let out = alloc.alloc(MemberInfo, alive_cnt) catch return ClusterErr.OutOfMemory;
+        let out = unsafe { alloc.alloc(MemberInfo, alive_cnt) } catch return ClusterErr.OutOfMemory;
         if (alive_cnt == 0) return out;
 
         let idx: usize = 0;
-        let iter = _.members.iterator();
-        while (entry := iter.next()) {
-            if (entry.value_ptr.state == MemberState.Alive) {
-                out[idx] = entry.value_ptr.toInfo();
-                idx += 1;
+        let s: usize = 0;
+        while (s < _.members.slotCount()) : (s += 1) {
+            if (_.members.isOccupied(s)) {
+                const v = _.members.valueAt(s);
+                if (v.state == MemberState.Alive) {
+                    out[idx] = v.toInfo();
+                    idx += 1;
+                }
             }
         }
         sortMemberInfos(out);
@@ -236,9 +251,10 @@ pub struct MembershipTable {
 
     /// Removes `node_id` from the membership table and frees its owned buffers.
     fn remove(*_, node_id: string): bool {
-        if (kv := _.members.fetchRemove(node_id)) {
-            _.allocator.free(kv.value.node_id_buf);
-            _.allocator.free(kv.value.address_buf);
+        if (val := _.members.fetchRemove(node_id)) {
+            let m = val;
+            m.node_id_buf.deinit();
+            m.address_buf.deinit();
             return true;
         }
         return false;

@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { JsonValue, JsonTag, JSON } from "cap:json";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     JsonPathError,
     CompiledProgram,
@@ -48,11 +49,11 @@ pub struct JsonPath {
     pub static fn freeMatches(alloc: std.mem.Allocator, matches: []PathMatch) {
         for (m of matches) {
             if (m.path.len > 0) {
-                alloc.free(m.path);
+                unsafe { alloc.free(m.path); }
             }
         }
         if (matches.len > 0) {
-            alloc.free(matches);
+            unsafe { alloc.free(matches); }
         }
     }
 
@@ -60,12 +61,11 @@ pub struct JsonPath {
         let items = _.evalQuery(alloc, 0, root, root, true)?;
         defer {
             for (it of items.items) {
-                if (it.path.len > 0) alloc.free(it.path);
+                if (it.path.len > 0) unsafe { alloc.free(it.path); }
             }
-            items.deinit(alloc);
         }
 
-        let out = alloc.alloc(PathMatch, items.items.len)?;
+        let out = unsafe { alloc.alloc(PathMatch, items.items.len) }?;
         for (i of 0..items.items.len) {
             out[i] = PathMatch{
                 path: items.items[i].path,
@@ -78,9 +78,8 @@ pub struct JsonPath {
 
     pub fn queryValues(alloc: std.mem.Allocator, root: JsonValue): ([]JsonValue)! {
         let items = _.evalQuery(alloc, 0, root, root, false)?;
-        defer items.deinit(alloc);
 
-        let out = alloc.alloc(JsonValue, items.items.len)?;
+        let out = unsafe { alloc.alloc(JsonValue, items.items.len) }?;
         for (i of 0..items.items.len) {
             out[i] = items.items[i].value;
         }
@@ -89,14 +88,12 @@ pub struct JsonPath {
 
     pub fn queryOne(root: JsonValue): JsonValue? {
         let items = _.evalQuery(_.alloc, 0, root, root, false) catch return null;
-        defer items.deinit(_.alloc);
         if (items.items.len == 0) return null;
         return items.items[0].value;
     }
 
     pub fn exists(root: JsonValue): bool {
         let items = _.evalQuery(_.alloc, 0, root, root, false) catch return false;
-        defer items.deinit(_.alloc);
         return items.items.len > 0;
     }
 
@@ -113,38 +110,36 @@ pub struct JsonPath {
         root: JsonValue,
         current: JsonValue,
         track_paths: bool,
-    ): (std.ArrayList(NodeItem))! {
+    ): (ManagedVec<NodeItem>)! {
         const plan = _.program.queries.items[query_id];
         const start_val = if (plan.is_root) root else current;
 
-        let current_list: std.ArrayList(NodeItem) = .empty;
+        let current_list = ManagedVec<NodeItem>.init(alloc);
         errdefer {
             if (track_paths) {
                 for (it of current_list.items) {
-                    if (it.path.len > 0) alloc.free(it.path);
+                    if (it.path.len > 0) unsafe { alloc.free(it.path); }
                 }
             }
-            current_list.deinit(alloc);
         }
 
         let init_path: []u8 = "";
         if (track_paths) {
-            init_path = alloc.dupe(u8, "$")?;
+            init_path = unsafe { alloc.dupe(u8, "$") }?;
         }
-        current_list.append(alloc, NodeItem{ path: init_path, value: start_val }) catch |e| {
-            if (init_path.len > 0) alloc.free(init_path);
+        current_list.push(NodeItem{ path: init_path, value: start_val }) catch |e| {
+            if (init_path.len > 0) unsafe { alloc.free(init_path); }
             return e;
         };
 
         for (seg of plan.segments) {
-            let next_list: std.ArrayList(NodeItem) = .empty;
+            let next_list = ManagedVec<NodeItem>.init(alloc);
             errdefer {
                 if (track_paths) {
                     for (it of next_list.items) {
-                        if (it.path.len > 0) alloc.free(it.path);
+                        if (it.path.len > 0) unsafe { alloc.free(it.path); }
                     }
                 }
-                next_list.deinit(alloc);
             }
 
             for (node of current_list.items) {
@@ -157,11 +152,12 @@ pub struct JsonPath {
 
             if (track_paths) {
                 for (it of current_list.items) {
-                    if (it.path.len > 0) alloc.free(it.path);
+                    if (it.path.len > 0) unsafe { alloc.free(it.path); }
                 }
             }
-            current_list.deinit(alloc);
+            current_list.deinit();
             current_list = next_list;
+            next_list = ManagedVec<NodeItem>.init(alloc);
         }
 
         return current_list;
@@ -173,7 +169,7 @@ pub struct JsonPath {
         base_path: []const u8,
         val: JsonValue,
         selectors: []Selector,
-        out: *std.ArrayList(NodeItem),
+        out: *ManagedVec<NodeItem>,
         track_paths: bool,
     ): ! {
         // Apply selectors to the current node itself first (RFC 9535 pre-order)
@@ -183,16 +179,16 @@ pub struct JsonPath {
             for (i of 0..val.arr_val.len) {
                 const idx = i as usize;
                 const child_path = if (track_paths) JsonPath.formatIndexPath(alloc, base_path, idx)? else "";
-                errdefer if (child_path.len > 0) alloc.free(child_path);
+                errdefer if (child_path.len > 0) unsafe { alloc.free(child_path); }
                 _.applyDescendant(alloc, root, child_path, val.arr_val[idx], selectors, out, track_paths)?;
-                if (child_path.len > 0) alloc.free(child_path);
+                if (child_path.len > 0) unsafe { alloc.free(child_path); }
             }
         } else if (val.tag == .Object) {
             for (field of val.obj_val) {
                 const child_path = if (track_paths) JsonPath.formatKeyPath(alloc, base_path, field.key)? else "";
-                errdefer if (child_path.len > 0) alloc.free(child_path);
+                errdefer if (child_path.len > 0) unsafe { alloc.free(child_path); }
                 _.applyDescendant(alloc, root, child_path, field.value, selectors, out, track_paths)?;
-                if (child_path.len > 0) alloc.free(child_path);
+                if (child_path.len > 0) unsafe { alloc.free(child_path); }
             }
         }
     }
@@ -203,7 +199,7 @@ pub struct JsonPath {
         base_path: []const u8,
         val: JsonValue,
         selectors: []Selector,
-        out: *std.ArrayList(NodeItem),
+        out: *ManagedVec<NodeItem>,
         track_paths: bool,
     ): ! {
         for (sel of selectors) {
@@ -213,8 +209,8 @@ pub struct JsonPath {
                         for (field of val.obj_val) {
                             if (std.mem.eql(u8, field.key, sel.name)) {
                                 const p = if (track_paths) JsonPath.formatKeyPath(alloc, base_path, field.key)? else "";
-                                out.append(alloc, NodeItem{ path: p, value: field.value }) catch |e| {
-                                    if (p.len > 0) alloc.free(p);
+                                out.push(NodeItem{ path: p, value: field.value }) catch |e| {
+                                    if (p.len > 0) unsafe { alloc.free(p); }
                                     return e;
                                 };
                             }
@@ -225,8 +221,8 @@ pub struct JsonPath {
                     if (val.tag == .Object) {
                         for (field of val.obj_val) {
                             const p = if (track_paths) JsonPath.formatKeyPath(alloc, base_path, field.key)? else "";
-                            out.append(alloc, NodeItem{ path: p, value: field.value }) catch |e| {
-                                if (p.len > 0) alloc.free(p);
+                            out.push(NodeItem{ path: p, value: field.value }) catch |e| {
+                                if (p.len > 0) unsafe { alloc.free(p); }
                                 return e;
                             };
                         }
@@ -234,8 +230,8 @@ pub struct JsonPath {
                         for (i of 0..val.arr_val.len) {
                             const idx = i as usize;
                             const p = if (track_paths) JsonPath.formatIndexPath(alloc, base_path, idx)? else "";
-                            out.append(alloc, NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
-                                if (p.len > 0) alloc.free(p);
+                            out.push(NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
+                                if (p.len > 0) unsafe { alloc.free(p); }
                                 return e;
                             };
                         }
@@ -248,8 +244,8 @@ pub struct JsonPath {
                         if (norm >= 0 && norm < len) {
                             const idx = norm as usize;
                             const p = if (track_paths) JsonPath.formatIndexPath(alloc, base_path, idx)? else "";
-                            out.append(alloc, NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
-                                if (p.len > 0) alloc.free(p);
+                            out.push(NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
+                                if (p.len > 0) unsafe { alloc.free(p); }
                                 return e;
                             };
                         }
@@ -280,8 +276,8 @@ pub struct JsonPath {
                             while (i < upper) : (i += step) {
                                 const idx = i as usize;
                                 const p = if (track_paths) JsonPath.formatIndexPath(alloc, base_path, idx)? else "";
-                                out.append(alloc, NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
-                                    if (p.len > 0) alloc.free(p);
+                                out.push(NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
+                                    if (p.len > 0) unsafe { alloc.free(p); }
                                     return e;
                                 };
                             }
@@ -295,8 +291,8 @@ pub struct JsonPath {
                             while (i > lower) : (i += step) {
                                 const idx = i as usize;
                                 const p = if (track_paths) JsonPath.formatIndexPath(alloc, base_path, idx)? else "";
-                                out.append(alloc, NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
-                                    if (p.len > 0) alloc.free(p);
+                                out.push(NodeItem{ path: p, value: val.arr_val[idx] }) catch |e| {
+                                    if (p.len > 0) unsafe { alloc.free(p); }
                                     return e;
                                 };
                             }
@@ -310,8 +306,8 @@ pub struct JsonPath {
                             const elem = val.arr_val[idx];
                             if (_.evalFilter(alloc, sel.filter_root, root, elem)?) {
                                 const p = if (track_paths) JsonPath.formatIndexPath(alloc, base_path, idx)? else "";
-                                out.append(alloc, NodeItem{ path: p, value: elem }) catch |e| {
-                                    if (p.len > 0) alloc.free(p);
+                                out.push(NodeItem{ path: p, value: elem }) catch |e| {
+                                    if (p.len > 0) unsafe { alloc.free(p); }
                                     return e;
                                 };
                             }
@@ -320,8 +316,8 @@ pub struct JsonPath {
                         for (field of val.obj_val) {
                             if (_.evalFilter(alloc, sel.filter_root, root, field.value)?) {
                                 const p = if (track_paths) JsonPath.formatKeyPath(alloc, base_path, field.key)? else "";
-                                out.append(alloc, NodeItem{ path: p, value: field.value }) catch |e| {
-                                    if (p.len > 0) alloc.free(p);
+                                out.push(NodeItem{ path: p, value: field.value }) catch |e| {
+                                    if (p.len > 0) unsafe { alloc.free(p); }
                                     return e;
                                 };
                             }
@@ -355,7 +351,6 @@ pub struct JsonPath {
             },
             .TestQuery => {
                 let items = _.evalQuery(alloc, node.query_id, root, current, false)?;
-                defer items.deinit(alloc);
                 return items.items.len > 0;
             },
             .CmpEq, .CmpNe, .CmpLt, .CmpLe, .CmpGt, .CmpGe => {
@@ -389,7 +384,6 @@ pub struct JsonPath {
             .LitString => EvalValue{ exists: true, value: JsonValue{ tag: .String, str_val: node.str_val } },
             .QueryVal => {
                 let items = _.evalQuery(alloc, node.query_id, root, current, false)?;
-                defer items.deinit(alloc);
                 if (items.items.len == 1) {
                     return EvalValue{ exists: true, value: items.items[0].value };
                 }
@@ -417,33 +411,31 @@ pub struct JsonPath {
     }
 
     static fn formatKeyPath(alloc: std.mem.Allocator, base: []const u8, key: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, base)?;
-        out.appendSlice(alloc, "['")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(base)?;
+        out.appendSlice("['")?;
         for (c of key) {
             switch (c) {
-                '\'' => out.appendSlice(alloc, "\\'")?,
-                '\\' => out.appendSlice(alloc, "\\\\")?,
-                0x08 => out.appendSlice(alloc, "\\b")?,
-                0x0C => out.appendSlice(alloc, "\\f")?,
-                '\n' => out.appendSlice(alloc, "\\n")?,
-                '\r' => out.appendSlice(alloc, "\\r")?,
-                '\t' => out.appendSlice(alloc, "\\t")?,
-                else => out.append(alloc, c)?,
+                '\'' => out.appendSlice("\\'")?,
+                '\\' => out.appendSlice("\\\\")?,
+                0x08 => out.appendSlice("\\b")?,
+                0x0C => out.appendSlice("\\f")?,
+                '\n' => out.appendSlice("\\n")?,
+                '\r' => out.appendSlice("\\r")?,
+                '\t' => out.appendSlice("\\t")?,
+                else => out.appendByte(c)?,
             }
         }
-        out.appendSlice(alloc, "']")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("']")?;
+        return out.toOwnedSlice();
     }
 
     static fn formatIndexPath(alloc: std.mem.Allocator, base: []const u8, idx: usize): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, base)?;
-        out.append(alloc, '[')?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(base)?;
+        out.appendByte('[')?;
         if (idx == 0) {
-            out.append(alloc, '0')?;
+            out.appendByte('0')?;
         } else {
             let digits: [32]u8 = undefined;
             let n = idx;
@@ -455,10 +447,10 @@ pub struct JsonPath {
             }
             while (count > 0) {
                 count -= 1;
-                out.append(alloc, digits[count])?;
+                out.appendByte(digits[count])?;
             }
         }
-        out.append(alloc, ']')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte(']')?;
+        return out.toOwnedSlice();
     }
 }

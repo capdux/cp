@@ -5,6 +5,7 @@
 // lowerBound/upperBound/predecessor/successor/floor, strict [start, end) rangeScan, and invariant verifier.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const NULL_IDX: usize = std.math.maxInt(usize);
 pub const SKIPLIST_MAX_LEVEL: usize = 32;
@@ -42,7 +43,7 @@ struct SkipNode<V> {
 /// and deep-copied byte-slice keys for dangling-pointer safety.
 pub struct SkipList<V> {
     allocator: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(SkipNode(V)),
+    nodes: ManagedVec<SkipNode(V)>,
     head_idx: usize,
     tail_idx: usize,
     free_head: usize,
@@ -73,18 +74,18 @@ pub struct SkipList<V> {
             return SkipListError.InvalidMaxLevel;
         }
 
-        let nodes = std.ArrayListUnmanaged(SkipNode(V)).empty;
-        errdefer nodes.deinit(allocator);
+        let nodes = ManagedVec<SkipNode(V)>.init(allocator);
+        errdefer nodes.deinit();
 
-        let head_forward = allocator.alloc(usize, max_level) catch return SkipListError.OutOfMemory;
-        errdefer allocator.free(head_forward);
+        let head_forward = unsafe { allocator.alloc(usize, max_level) } catch return SkipListError.OutOfMemory;
+        errdefer unsafe { allocator.free(head_forward); }
 
         let i: usize = 0;
         while (i < max_level) : (i += 1) {
             head_forward[i] = NULL_IDX;
         }
 
-        nodes.append(allocator, SkipNode<V>{
+        nodes.push(SkipNode<V>{
             key: "",
             value: undefined,
             forward: head_forward,
@@ -111,13 +112,13 @@ pub struct SkipList<V> {
         while (i < _.nodes.items.len) : (i += 1) {
             if (_.nodes.items[i].occupied) {
                 if (i > 0) {
-                    _.allocator.free(_.nodes.items[i].key);
+                    unsafe { _.allocator.free(_.nodes.items[i].key); }
                 }
-                _.allocator.free(_.nodes.items[i].forward);
+                unsafe { _.allocator.free(_.nodes.items[i].forward); }
                 _.nodes.items[i].occupied = false;
             }
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.head_idx = 0;
         _.tail_idx = NULL_IDX;
         _.free_head = NULL_IDX;
@@ -211,11 +212,11 @@ pub struct SkipList<V> {
             _.level = new_lvl;
         }
 
-        const owned_key = _.allocator.dupe(u8, key) catch return SkipListError.OutOfMemory;
-        errdefer _.allocator.free(owned_key);
+        const owned_key = unsafe { _.allocator.dupe(u8, key) } catch return SkipListError.OutOfMemory;
+        errdefer unsafe { _.allocator.free(owned_key); }
 
-        let forward = _.allocator.alloc(usize, new_lvl) catch return SkipListError.OutOfMemory;
-        errdefer _.allocator.free(forward);
+        let forward = unsafe { _.allocator.alloc(usize, new_lvl) } catch return SkipListError.OutOfMemory;
+        errdefer unsafe { _.allocator.free(forward); }
 
         let new_idx: usize = NULL_IDX;
         if (_.free_head != NULL_IDX) {
@@ -230,7 +231,7 @@ pub struct SkipList<V> {
             };
         } else {
             new_idx = _.nodes.items.len;
-            _.nodes.append(_.allocator, SkipNode<V>{
+            _.nodes.push(SkipNode<V>{
                 key: owned_key,
                 value: value,
                 forward: forward,
@@ -314,8 +315,10 @@ pub struct SkipList<V> {
             _.tail_idx = if (prev0 == _.head_idx) NULL_IDX else prev0;
         }
 
-        _.allocator.free(_.nodes.items[target_idx].key);
-        _.allocator.free(_.nodes.items[target_idx].forward);
+        unsafe {
+            _.allocator.free(_.nodes.items[target_idx].key);
+            _.allocator.free(_.nodes.items[target_idx].forward);
+        }
         _.nodes.items[target_idx].key = "";
         _.nodes.items[target_idx].value = undefined;
         _.nodes.items[target_idx].forward = [];
@@ -430,11 +433,11 @@ pub struct SkipList<V> {
             return SkipListError.InvalidRange;
         }
 
-        let result = std.ArrayListUnmanaged(SkipEntry(V)).empty;
-        errdefer result.deinit(allocator);
+        let result = ManagedVec<SkipEntry(V)>.init(allocator);
+        defer result.deinit();
 
         if (range_ord == .eq || _.count == 0) {
-            return result.toOwnedSlice(allocator) catch return SkipListError.OutOfMemory;
+            return unsafe { allocator.dupe(SkipEntry(V), result.asSlice()) } catch return SkipListError.OutOfMemory;
         }
 
         let curr = _.findFirstGreaterOrEqual(start_inclusive);
@@ -442,14 +445,14 @@ pub struct SkipList<V> {
             if (std.mem.order(u8, _.nodes.items[curr].key, end_exclusive) != .lt) {
                 break;
             }
-            result.append(allocator, SkipEntry<V>{
+            result.push(SkipEntry<V>{
                 key: _.nodes.items[curr].key,
                 value: _.nodes.items[curr].value,
             }) catch return SkipListError.OutOfMemory;
             curr = _.nodes.items[curr].forward[0];
         }
 
-        return result.toOwnedSlice(allocator) catch return SkipListError.OutOfMemory;
+        return unsafe { allocator.dupe(SkipEntry(V), result.asSlice()) } catch return SkipListError.OutOfMemory;
     }
 
     /// Verifies strict monotonic key ordering, level bounds, count accuracy, and tail pointer invariants.
@@ -520,12 +523,15 @@ pub struct SkipList<V> {
         let i: usize = 1;
         while (i < _.nodes.items.len) : (i += 1) {
             if (_.nodes.items[i].occupied) {
-                _.allocator.free(_.nodes.items[i].key);
-                _.allocator.free(_.nodes.items[i].forward);
+                unsafe {
+                    _.allocator.free(_.nodes.items[i].key);
+                    _.allocator.free(_.nodes.items[i].forward);
+                }
                 _.nodes.items[i].occupied = false;
             }
         }
-        _.nodes.shrinkRetainingCapacity(1);
+        _.nodes.len = 1;
+        _.nodes.items = _.nodes.buf[0..1];
 
         let j: usize = 0;
         while (j < _.max_level) : (j += 1) {

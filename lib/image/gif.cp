@@ -12,6 +12,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Quantizer } from "./quantize.cp";
 
 /// 单帧安全像素上限（64M 像素 = 256MB RGBA8，防畸形大尺寸内存耗尽）
@@ -75,7 +76,7 @@ pub struct GifImage {
     /// 释放像素缓冲区
     pub fn deinit(*_) {
         if (_.rgba.len > 0) {
-            std.heap.page_allocator.free(_.rgba);
+            unsafe { std.heap.page_allocator.free(_.rgba); }
             _.rgba = [];
         }
     }
@@ -96,13 +97,15 @@ pub struct GifFrame {
 
     /// 释放帧拥有的像素与索引缓冲
     pub fn deinit(*_) {
-        if (_.rgba.len > 0) {
-            std.heap.page_allocator.free(_.rgba);
-            _.rgba = [];
-        }
-        if (_.indices.len > 0) {
-            std.heap.page_allocator.free(_.indices);
-            _.indices = [];
+        unsafe {
+            if (_.rgba.len > 0) {
+                std.heap.page_allocator.free(_.rgba);
+                _.rgba = [];
+            }
+            if (_.indices.len > 0) {
+                std.heap.page_allocator.free(_.indices);
+                _.indices = [];
+            }
         }
     }
 }
@@ -123,13 +126,15 @@ pub struct GifAnimation {
         while (i < _.frames.len) : (i += 1) {
             _.frames[i].deinit();
         }
-        if (_.frames.len > 0) {
-            std.heap.page_allocator.free(_.frames);
-            _.frames = [];
-        }
-        if (_.global_palette.len > 0) {
-            std.heap.page_allocator.free(_.global_palette);
-            _.global_palette = [];
+        unsafe {
+            if (_.frames.len > 0) {
+                std.heap.page_allocator.free(_.frames);
+                _.frames = [];
+            }
+            if (_.global_palette.len > 0) {
+                std.heap.page_allocator.free(_.global_palette);
+                _.global_palette = [];
+            }
         }
     }
 
@@ -143,17 +148,17 @@ pub struct GifAnimation {
             return GifError.ImageTooLarge;
         }
         let canvas_bytes = (canvas_pix_u64 as usize) * 4;
-        let out_frames = std.heap.page_allocator.alloc(GifImage, _.frames.len) catch return GifError.OutOfMemory;
-        let canvas = std.heap.page_allocator.alloc(u8, canvas_bytes) catch {
+        let out_frames = unsafe { std.heap.page_allocator.alloc(GifImage, _.frames.len) catch return GifError.OutOfMemory };
+        let canvas = unsafe { std.heap.page_allocator.alloc(u8, canvas_bytes) catch {
             std.heap.page_allocator.free(out_frames);
             return GifError.OutOfMemory;
-        };
-        defer std.heap.page_allocator.free(canvas);
-        let prev_canvas = std.heap.page_allocator.alloc(u8, canvas_bytes) catch {
+        } };
+        defer unsafe { std.heap.page_allocator.free(canvas); }
+        let prev_canvas = unsafe { std.heap.page_allocator.alloc(u8, canvas_bytes) catch {
             std.heap.page_allocator.free(out_frames);
             return GifError.OutOfMemory;
-        };
-        defer std.heap.page_allocator.free(prev_canvas);
+        } };
+        defer unsafe { std.heap.page_allocator.free(prev_canvas); }
 
         // 初始画布清零为全透明 [0, 0, 0, 0]
         Gif.clearRectSimd(canvas, _.width, _.height, 0, 0, _.width, _.height, 0, 0, 0, 0);
@@ -167,14 +172,14 @@ pub struct GifAnimation {
 
             Gif.composeCanvasFrame(canvas, _.width, _.height, f);
 
-            const snap = std.heap.page_allocator.alloc(u8, canvas_bytes) catch {
+            const snap = unsafe { std.heap.page_allocator.alloc(u8, canvas_bytes) catch {
                 let k: usize = 0;
                 while (k < fi) : (k += 1) {
                     out_frames[k].deinit();
                 }
                 std.heap.page_allocator.free(out_frames);
                 return GifError.OutOfMemory;
-            };
+            } };
             Gif.simdCopyBytes(snap, canvas);
             out_frames[fi] = GifImage{
                 width: _.width,
@@ -310,16 +315,16 @@ struct GifBitWriter {
         };
     }
 
-    fn flushBlock(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): void!GifError {
+    fn flushBlock(*_, out: *OwnedBytes): void!GifError {
         if (_.block_len == 0) {
             return;
         }
-        out.append(alloc, _.block_len as u8) catch return GifError.OutOfMemory;
-        out.appendSlice(alloc, _.block_buf[0.._.block_len]) catch return GifError.OutOfMemory;
+        out.appendByte(_.block_len as u8) catch return GifError.OutOfMemory;
+        out.appendSlice(_.block_buf[0.._.block_len]) catch return GifError.OutOfMemory;
         _.block_len = 0;
     }
 
-    fn writeBits(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8), code: u16, n: u32): void!GifError {
+    fn writeBits(*_, out: *OwnedBytes, code: u16, n: u32): void!GifError {
         let shift: u6 = _.nbits as u6;
         _.acc = _.acc | ((code as u64) << shift);
         _.nbits += n;
@@ -329,20 +334,20 @@ struct GifBitWriter {
             _.acc = _.acc >> 8;
             _.nbits -= 8;
             if (_.block_len == 255) {
-                try _.flushBlock(alloc, out);
+                try _.flushBlock(out);
             }
         }
     }
 
-    fn finish(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): void!GifError {
+    fn finish(*_, out: *OwnedBytes): void!GifError {
         if (_.nbits > 0) {
             _.block_buf[_.block_len] = (_.acc & 0xFF) as u8;
             _.block_len += 1;
             _.acc = 0;
             _.nbits = 0;
         }
-        try _.flushBlock(alloc, out);
-        out.append(alloc, 0x00) catch return GifError.OutOfMemory;
+        try _.flushBlock(out);
+        out.appendByte(0x00) catch return GifError.OutOfMemory;
     }
 }
 
@@ -358,9 +363,9 @@ fn readU16Le(bytes: []const u8, off: usize): u16 {
 }
 
 /// 内部小端 u16 追加
-fn appendU16Le(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: u16): void!GifError {
-    out.append(alloc, (val & 0xFF) as u8) catch return GifError.OutOfMemory;
-    out.append(alloc, ((val >> 8) & 0xFF) as u8) catch return GifError.OutOfMemory;
+fn appendU16Le(out: *OwnedBytes, val: u16): void!GifError {
+    out.appendByte((val & 0xFF) as u8) catch return GifError.OutOfMemory;
+    out.appendByte(((val >> 8) & 0xFF) as u8) catch return GifError.OutOfMemory;
 }
 
 /// 解析 Disposal Method 原始位字段
@@ -399,29 +404,29 @@ fn minCodeSizeForColors(num_colors: usize): u8 {
 }
 
 /// 写入 2^(size_code+1) 项 RGB 调色板（不足补 0）
-fn writeColorTable(alloc: std.mem.Allocator, out: *std.ArrayList(u8), palette_rgb: []const u8, size_code: u8): void!GifError {
+fn writeColorTable(out: *OwnedBytes, palette_rgb: []const u8, size_code: u8): void!GifError {
     let table_colors: usize = (1 as usize) << ((size_code + 1) as u6);
     let table_bytes = table_colors * 3;
     let copy_len = if (palette_rgb.len < table_bytes) palette_rgb.len else table_bytes;
     if (copy_len > 0) {
-        out.appendSlice(alloc, palette_rgb[0..copy_len]) catch return GifError.OutOfMemory;
+        out.appendSlice(palette_rgb[0..copy_len]) catch return GifError.OutOfMemory;
     }
     let pad = table_bytes - copy_len;
     let p: usize = 0;
     while (p < pad) : (p += 1) {
-        out.append(alloc, 0) catch return GifError.OutOfMemory;
+        out.appendByte(0) catch return GifError.OutOfMemory;
     }
 }
 
 /// LZW 编码器：将调色板索引流压缩为 GIF 子块序列（含初始 min_code_size 与 0x00 终止符）
 fn lzwEncodeSubBlocks(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     indices: []const u8,
     min_code_size_in: u8,
 ): void!GifError {
     let min_code: u32 = if (min_code_size_in < 2) 2 else if (min_code_size_in > 8) 8 else (min_code_size_in as u32);
-    out.append(alloc, min_code as u8) catch return GifError.OutOfMemory;
+    out.appendByte(min_code as u8) catch return GifError.OutOfMemory;
 
     let clear: u16 = (1 as u16) << (min_code as u4);
     let eoi: u16 = clear + 1;
@@ -429,23 +434,23 @@ fn lzwEncodeSubBlocks(
     let avail: u16 = eoi + 1;
     let max_symbol: u8 = (clear - 1) as u8;
 
-    let hash_head = alloc.alloc(i16, LZW_HASH_BUCKETS) catch return GifError.OutOfMemory;
-    defer alloc.free(hash_head);
-    let hash_next = alloc.alloc(i16, LZW_MAX_CODES) catch return GifError.OutOfMemory;
-    defer alloc.free(hash_next);
-    let entry_prefix = alloc.alloc(u16, LZW_MAX_CODES) catch return GifError.OutOfMemory;
-    defer alloc.free(entry_prefix);
-    let entry_suffix = alloc.alloc(u8, LZW_MAX_CODES) catch return GifError.OutOfMemory;
-    defer alloc.free(entry_suffix);
+    let hash_head = unsafe { alloc.alloc(i16, LZW_HASH_BUCKETS) catch return GifError.OutOfMemory };
+    defer unsafe { alloc.free(hash_head); }
+    let hash_next = unsafe { alloc.alloc(i16, LZW_MAX_CODES) catch return GifError.OutOfMemory };
+    defer unsafe { alloc.free(hash_next); }
+    let entry_prefix = unsafe { alloc.alloc(u16, LZW_MAX_CODES) catch return GifError.OutOfMemory };
+    defer unsafe { alloc.free(entry_prefix); }
+    let entry_suffix = unsafe { alloc.alloc(u8, LZW_MAX_CODES) catch return GifError.OutOfMemory };
+    defer unsafe { alloc.free(entry_suffix); }
 
     @memset(hash_head, -1);
 
     let writer = GifBitWriter.init();
-    try writer.writeBits(alloc, out, clear, code_size);
+    try writer.writeBits(out, clear, code_size);
 
     if (indices.len == 0) {
-        try writer.writeBits(alloc, out, eoi, code_size);
-        try writer.finish(alloc, out);
+        try writer.writeBits(out, eoi, code_size);
+        try writer.finish(out);
         return;
     }
 
@@ -469,7 +474,7 @@ fn lzwEncodeSubBlocks(
         if (found >= 0) {
             prefix = found as u16;
         } else {
-            try writer.writeBits(alloc, out, prefix, code_size);
+            try writer.writeBits(out, prefix, code_size);
             if ((avail as usize) < LZW_MAX_CODES) {
                 let limit_code: u16 = (1 as u16) << (code_size as u4);
                 if (avail == limit_code && code_size < 12) {
@@ -483,7 +488,7 @@ fn lzwEncodeSubBlocks(
                 avail += 1;
             } else {
                 // 字典满，发送 Clear Code 并重置
-                try writer.writeBits(alloc, out, clear, code_size);
+                try writer.writeBits(out, clear, code_size);
                 @memset(hash_head, -1);
                 code_size = min_code + 1;
                 avail = eoi + 1;
@@ -492,9 +497,9 @@ fn lzwEncodeSubBlocks(
         }
     }
 
-    try writer.writeBits(alloc, out, prefix, code_size);
-    try writer.writeBits(alloc, out, eoi, code_size);
-    try writer.finish(alloc, out);
+    try writer.writeBits(out, prefix, code_size);
+    try writer.writeBits(out, eoi, code_size);
+    try writer.finish(out);
 }
 
 /// 纯 CP 工业级 GIF87a/GIF89a 编解码引擎
@@ -750,21 +755,21 @@ pub class Gif {
 
         let global_palette: []u8 = [];
         if (gct_slice.len > 0) {
-            global_palette = alloc.alloc(u8, gct_slice.len) catch return GifError.OutOfMemory;
+            global_palette = unsafe { alloc.alloc(u8, gct_slice.len) catch return GifError.OutOfMemory };
             Gif.simdCopyBytes(global_palette, gct_slice);
         }
 
-        let frames_list: std.ArrayList(GifFrame) = std.ArrayList(GifFrame).empty;
+        let frames_list = ManagedVec<GifFrame>.init(alloc);
         let cleanup_on_err = true;
         defer {
             if (cleanup_on_err) {
                 let ci: usize = 0;
-                while (ci < frames_list.items.len) : (ci += 1) {
-                    frames_list.items[ci].deinit();
+                while (ci < frames_list.length()) : (ci += 1) {
+                    frames_list.atMut(ci).deinit();
                 }
-                frames_list.deinit(alloc);
+                frames_list.deinit();
                 if (global_palette.len > 0) {
-                    alloc.free(global_palette);
+                    unsafe { alloc.free(global_palette); }
                 }
             }
         }
@@ -785,7 +790,7 @@ pub class Gif {
             if (marker == 0x21) {
                 // Extension Introducer
                 if (offset + 2 > bytes.len) {
-                    if (frames_list.items.len > 0) {
+                    if (frames_list.length() > 0) {
                         break;
                     }
                     return GifError.TruncatedStream;
@@ -833,7 +838,7 @@ pub class Gif {
                 }
             } else if (marker == 0x2C) {
                 // Image Descriptor
-                if (frames_list.items.len >= GIF_MAX_FRAMES) {
+                if (frames_list.length() >= GIF_MAX_FRAMES) {
                     return GifError.TooManyFrames;
                 }
                 if (offset + 10 > bytes.len) {
@@ -892,7 +897,7 @@ pub class Gif {
                     disposal,
                 );
                 offset = decoded.next_offset;
-                frames_list.append(alloc, decoded.frame) catch {
+                frames_list.push(decoded.frame) catch {
                     let mut_f = decoded.frame;
                     mut_f.deinit();
                     return GifError.OutOfMemory;
@@ -906,18 +911,18 @@ pub class Gif {
                 // 容错跳过偶发的额外 0x00 填充字节（常见于部分野样本）
                 offset += 1;
             } else {
-                if (frames_list.items.len > 0) {
+                if (frames_list.length() > 0) {
                     break;
                 }
                 return GifError.UnknownBlock;
             }
         }
 
-        if (frames_list.items.len == 0) {
+        if (frames_list.length() == 0) {
             return GifError.NoFrames;
         }
 
-        const owned_frames = frames_list.toOwnedSlice(alloc) catch return GifError.OutOfMemory;
+        const owned_frames = frames_list.toOwnedSlice() catch return GifError.OutOfMemory;
         cleanup_on_err = false;
         return GifAnimation{
             width: hdr.width,
@@ -936,7 +941,7 @@ pub class Gif {
         defer anim.deinit();
 
         const f = anim.frames[0];
-        let rgba_copy = std.heap.page_allocator.alloc(u8, f.rgba.len) catch return GifError.OutOfMemory;
+        let rgba_copy = unsafe { std.heap.page_allocator.alloc(u8, f.rgba.len) catch return GifError.OutOfMemory };
         Gif.simdCopyBytes(rgba_copy, f.rgba);
         return GifImage{
             width: f.width,
@@ -976,24 +981,24 @@ pub class Gif {
         }
 
         const alloc = std.heap.page_allocator;
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         // 1. Header: GIF89a
-        out.appendSlice(alloc, "GIF89a") catch return GifError.OutOfMemory;
+        out.appendSlice("GIF89a") catch return GifError.OutOfMemory;
 
         // 2. Logical Screen Descriptor
-        try appendU16Le(alloc, &out, width as u16);
-        try appendU16Le(alloc, &out, height as u16);
+        try appendU16Le(&out, width as u16);
+        try appendU16Le(&out, height as u16);
         let gct_size_code: u8 = if (has_gct) try paletteSizeCode(gct_colors) else 0;
         let lsd_packed: u8 = if (has_gct) ((0x80 as u8) | (gct_size_code << 4) | gct_size_code) else (0x70 as u8);
-        out.append(alloc, lsd_packed) catch return GifError.OutOfMemory;
-        out.append(alloc, 0) catch return GifError.OutOfMemory; // bg color index
-        out.append(alloc, 0) catch return GifError.OutOfMemory; // pixel aspect ratio
+        out.appendByte(lsd_packed) catch return GifError.OutOfMemory;
+        out.appendByte(0) catch return GifError.OutOfMemory; // bg color index
+        out.appendByte(0) catch return GifError.OutOfMemory; // pixel aspect ratio
 
         // 3. Global Color Table
         if (has_gct) {
-            try writeColorTable(alloc, &out, global_palette, gct_size_code);
+            try writeColorTable(&out, global_palette, gct_size_code);
         }
 
         // 4. NETSCAPE2.0 Application Extension (多帧或显式指定循环时写入)
@@ -1003,9 +1008,9 @@ pub class Gif {
                 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0',
                 0x03, 0x01,
             ];
-            out.appendSlice(alloc, netscape_hdr[0..]) catch return GifError.OutOfMemory;
-            try appendU16Le(alloc, &out, loop_count);
-            out.append(alloc, 0x00) catch return GifError.OutOfMemory;
+            out.appendSlice(netscape_hdr[0..]) catch return GifError.OutOfMemory;
+            try appendU16Le(&out, loop_count);
+            out.appendByte(0x00) catch return GifError.OutOfMemory;
         }
 
         // 5. 逐帧写入 GCE + Image Descriptor + LCT + LZW Image Data
@@ -1039,27 +1044,27 @@ pub class Gif {
             if (has_trns || f.delay_cs > 0 || f.disposal != GifDisposal.Unspecified || frames.len > 1) {
                 let trns_bit: u8 = if (has_trns) 1 else 0;
                 let gce_flags: u8 = ((f.disposal as u8) << 2) | trns_bit;
-                out.append(alloc, 0x21) catch return GifError.OutOfMemory;
-                out.append(alloc, 0xF9) catch return GifError.OutOfMemory;
-                out.append(alloc, 0x04) catch return GifError.OutOfMemory;
-                out.append(alloc, gce_flags) catch return GifError.OutOfMemory;
-                try appendU16Le(alloc, &out, f.delay_cs);
-                out.append(alloc, if (has_trns) (f.transparent_index as u8) else 0) catch return GifError.OutOfMemory;
-                out.append(alloc, 0x00) catch return GifError.OutOfMemory;
+                out.appendByte(0x21) catch return GifError.OutOfMemory;
+                out.appendByte(0xF9) catch return GifError.OutOfMemory;
+                out.appendByte(0x04) catch return GifError.OutOfMemory;
+                out.appendByte(gce_flags) catch return GifError.OutOfMemory;
+                try appendU16Le(&out, f.delay_cs);
+                out.appendByte(if (has_trns) (f.transparent_index as u8) else 0) catch return GifError.OutOfMemory;
+                out.appendByte(0x00) catch return GifError.OutOfMemory;
             }
 
             // Image Descriptor
-            out.append(alloc, 0x2C) catch return GifError.OutOfMemory;
-            try appendU16Le(alloc, &out, f.left as u16);
-            try appendU16Le(alloc, &out, f.top as u16);
-            try appendU16Le(alloc, &out, f.width as u16);
-            try appendU16Le(alloc, &out, f.height as u16);
+            out.appendByte(0x2C) catch return GifError.OutOfMemory;
+            try appendU16Le(&out, f.left as u16);
+            try appendU16Le(&out, f.top as u16);
+            try appendU16Le(&out, f.width as u16);
+            try appendU16Le(&out, f.height as u16);
             let lct_size_code: u8 = if (has_lct) try paletteSizeCode(lct_colors) else 0;
             let img_packed: u8 = if (has_lct) ((0x80 as u8) | lct_size_code) else 0;
-            out.append(alloc, img_packed) catch return GifError.OutOfMemory;
+            out.appendByte(img_packed) catch return GifError.OutOfMemory;
 
             if (has_lct) {
-                try writeColorTable(alloc, &out, f.local_palette, lct_size_code);
+                try writeColorTable(&out, f.local_palette, lct_size_code);
             }
 
             let min_code_size = minCodeSizeForColors(active_colors);
@@ -1067,8 +1072,8 @@ pub class Gif {
         }
 
         // 6. Trailer
-        out.append(alloc, 0x3B) catch return GifError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return GifError.OutOfMemory;
+        out.appendByte(0x3B) catch return GifError.OutOfMemory;
+        return out.toOwnedSlice() catch return GifError.OutOfMemory;
     }
 
     /// 编码 RGBA8 像素缓冲为标准 GIF89a（自动精确提取 <=256 色调色板或量化，支持 1-bit 透明色）
@@ -1093,8 +1098,8 @@ pub class Gif {
         }
 
         // 将 RGBA 调色板转换为 RGB 调色板，并检测首个透明色索引 (alpha == 0)
-        let pal_rgb = alloc.alloc(u8, num_colors * 3) catch return GifError.OutOfMemory;
-        defer alloc.free(pal_rgb);
+        let pal_rgb = unsafe { alloc.alloc(u8, num_colors * 3) catch return GifError.OutOfMemory };
+        defer unsafe { alloc.free(pal_rgb); }
         let trns_idx: i32 = -1;
 
         let ci: usize = 0;
@@ -1198,18 +1203,18 @@ pub class Gif {
         let prev_code: i32 = -1;
 
         const alloc = std.heap.page_allocator;
-        let prefix = alloc.alloc(u16, LZW_MAX_CODES) catch return GifError.OutOfMemory;
-        defer alloc.free(prefix);
-        let suffix = alloc.alloc(u8, LZW_MAX_CODES) catch return GifError.OutOfMemory;
-        defer alloc.free(suffix);
-        let scratch = alloc.alloc(u8, LZW_MAX_CODES) catch return GifError.OutOfMemory;
-        defer alloc.free(scratch);
+        let prefix = unsafe { alloc.alloc(u16, LZW_MAX_CODES) catch return GifError.OutOfMemory };
+        defer unsafe { alloc.free(prefix); }
+        let suffix = unsafe { alloc.alloc(u8, LZW_MAX_CODES) catch return GifError.OutOfMemory };
+        defer unsafe { alloc.free(suffix); }
+        let scratch = unsafe { alloc.alloc(u8, LZW_MAX_CODES) catch return GifError.OutOfMemory };
+        defer unsafe { alloc.free(scratch); }
 
-        let raw_idx = alloc.alloc(u8, npix) catch return GifError.OutOfMemory;
+        let raw_idx = unsafe { alloc.alloc(u8, npix) catch return GifError.OutOfMemory };
         let keep_raw = !interlace;
         defer {
             if (!keep_raw) {
-                alloc.free(raw_idx);
+                unsafe { alloc.free(raw_idx); }
             }
         }
         @memset(raw_idx, 0);
@@ -1285,7 +1290,7 @@ pub class Gif {
             } else {
                 // 非法超界码字：安全拦截并释放缓冲
                 if (keep_raw) {
-                    alloc.free(raw_idx);
+                    unsafe { alloc.free(raw_idx); }
                 }
                 return GifError.InvalidLzwCode;
             }
@@ -1308,7 +1313,7 @@ pub class Gif {
         // 若为 4-Pass 隔行扫描（0,8 / 4,8 / 2,4 / 1,2），去隔行还原为顺序行索引缓冲
         let final_indices: []u8 = raw_idx;
         if (interlace) {
-            let deint = alloc.alloc(u8, npix) catch return GifError.OutOfMemory;
+            let deint = unsafe { alloc.alloc(u8, npix) catch return GifError.OutOfMemory };
             @memset(deint, 0);
             let passes_start: [4]usize = [0, 4, 2, 1];
             let passes_step: [4]usize = [8, 8, 4, 2];
@@ -1331,10 +1336,10 @@ pub class Gif {
 
         // 16-lane SIMD 加速索引展开至 RGBA8
         let rgba_len = npix * 4;
-        let rgba = alloc.alloc(u8, rgba_len) catch {
+        let rgba = unsafe { alloc.alloc(u8, rgba_len) catch {
             alloc.free(final_indices);
             return GifError.OutOfMemory;
-        };
+        } };
         Gif.expandPaletteToRgbaSimd(final_indices, ct, trns_idx, rgba);
 
         return DecodedFrameInternal{

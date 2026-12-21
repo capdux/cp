@@ -4,6 +4,7 @@
 // dense storage, and EcsQuery multi-component intersection views.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const EMPTY_SPARSE: u32 = std.math.maxInt(u32);
 const INVALID_INDEX: u32 = std.math.maxInt(u32);
@@ -52,33 +53,30 @@ pub struct EntityId {
 /// Manages entity lifecycle, free-list slot recycling, and generational validation.
 pub struct EntityRegistry {
     alloc: std.mem.Allocator;
-    generations: std.ArrayList(u32) = .empty;
-    free_list: std.ArrayList(u32) = .empty;
+    generations: ManagedVec<u32>;
+    free_list: ManagedVec<u32>;
     alive_count: usize = 0;
 
     /// Initialize an empty EntityRegistry backed by the given allocator.
     pub static fn init(alloc: std.mem.Allocator): EntityRegistry {
         return EntityRegistry{
             alloc: alloc,
-            generations: .empty,
-            free_list: .empty,
+            generations: ManagedVec<u32>.init(alloc),
+            free_list: ManagedVec<u32>.init(alloc),
             alive_count: 0,
         };
     }
 
     /// Release all internal generation and free-list buffers.
     pub fn deinit(*_) {
-        _.generations.deinit(_.alloc);
-        _.free_list.deinit(_.alloc);
+        _.generations.deinit();
+        _.free_list.deinit();
         _.alive_count = 0;
     }
 
     /// Spawn a new entity, reusing a recycled slot from free_list when available.
     pub fn spawn(*_): EntityId ! EcsError {
-        if (_.free_list.items.len > 0) {
-            const last_pos = _.free_list.items.len - 1;
-            const idx = _.free_list.items[last_pos];
-            _.free_list.items.len = last_pos;
+        if (idx := _.free_list.pop()) {
             const gen = _.generations.items[usize(idx)];
             _.alive_count += 1;
             return EntityId{
@@ -92,7 +90,7 @@ pub struct EntityRegistry {
         }
 
         const idx = u32(_.generations.items.len);
-        _.generations.append(_.alloc, 1) catch return EcsError.OutOfMemory;
+        _.generations.push(1) catch return EcsError.OutOfMemory;
         _.alive_count += 1;
         return EntityId{
             index: idx,
@@ -111,7 +109,7 @@ pub struct EntityRegistry {
             next_gen = 1;
         }
         _.generations.items[idx] = next_gen;
-        _.free_list.append(_.alloc, entity.index) catch {};
+        _.free_list.push(entity.index) catch {};
         _.alive_count -= 1;
         return true;
     }
@@ -141,25 +139,25 @@ pub fn ComponentPool(comptime T: type): type {
         const Self = @This();
 
         alloc: std.mem.Allocator;
-        sparse: std.ArrayList(u32) = .empty;
-        dense_entities: std.ArrayList(EntityId) = .empty;
-        dense_data: std.ArrayList(T) = .empty;
+        sparse: ManagedVec<u32>;
+        dense_entities: ManagedVec<EntityId>;
+        dense_data: ManagedVec<T>;
 
         /// Initialize an empty ComponentPool<T>.
         pub static fn init(alloc: std.mem.Allocator): Self {
             return Self{
                 alloc: alloc,
-                sparse: .empty,
-                dense_entities: .empty,
-                dense_data: .empty,
+                sparse: ManagedVec<u32>.init(alloc),
+                dense_entities: ManagedVec<EntityId>.init(alloc),
+                dense_data: ManagedVec<T>.init(alloc),
             };
         }
 
         /// Release sparse and dense backing storage.
         pub fn deinit(*_) {
-            _.sparse.deinit(_.alloc);
-            _.dense_entities.deinit(_.alloc);
-            _.dense_data.deinit(_.alloc);
+            _.sparse.deinit();
+            _.dense_entities.deinit();
+            _.dense_data.deinit();
         }
 
         /// Remove all components while retaining allocated capacity.
@@ -178,10 +176,11 @@ pub fn ComponentPool(comptime T: type): type {
 
             const e_idx = usize(entity.index);
             if (e_idx >= _.sparse.items.len) {
-                const old_len = _.sparse.items.len;
-                const new_len = e_idx + 1;
-                _.sparse.resize(_.alloc, new_len) catch return EcsError.OutOfMemory;
-                @memset(_.sparse.items[old_len..new_len], EMPTY_SPARSE);
+                const need = e_idx + 1 - _.sparse.items.len;
+                _.sparse.ensureUnusedCapacity(need) catch return EcsError.OutOfMemory;
+                while (_.sparse.items.len <= e_idx) {
+                    _.sparse.appendAssumeCapacity(EMPTY_SPARSE);
+                }
             }
 
             const d_idx = _.sparse.items[e_idx];
@@ -192,9 +191,9 @@ pub fn ComponentPool(comptime T: type): type {
                 _.dense_data.items[u_d_idx] = val;
             } else {
                 const new_d_idx = u32(_.dense_entities.items.len);
-                _.dense_entities.append(_.alloc, entity) catch return EcsError.OutOfMemory;
-                _.dense_data.append(_.alloc, val) catch {
-                    _.dense_entities.items.len -= 1;
+                _.dense_entities.push(entity) catch return EcsError.OutOfMemory;
+                _.dense_data.push(val) catch {
+                    * = _.dense_entities.pop();
                     return EcsError.OutOfMemory;
                 };
                 _.sparse.items[e_idx] = new_d_idx;
@@ -242,8 +241,8 @@ pub fn ComponentPool(comptime T: type): type {
                 _.sparse.items[usize(moved_entity.index)] = u32(d_idx);
             }
 
-            _.dense_entities.items.len -= 1;
-            _.dense_data.items.len -= 1;
+            * = _.dense_entities.pop();
+            * = _.dense_data.pop();
             _.sparse.items[e_idx] = EMPTY_SPARSE;
             return true;
         }
@@ -286,23 +285,26 @@ pub static class EcsQuery {
         pool_a: *const ComponentPool(A),
         pool_b: *const ComponentPool(B),
     ): []EntityId ! EcsError {
-        let out: std.ArrayList(EntityId) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<EntityId>.init(alloc);
+        errdefer out.deinit();
 
         if (pool_a.len() <= pool_b.len()) {
             for (e of pool_a.entities()) {
                 if (pool_b.has(e)) {
-                    out.append(alloc, e) catch return EcsError.OutOfMemory;
+                    out.push(e) catch return EcsError.OutOfMemory;
                 }
             }
         } else {
             for (e of pool_b.entities()) {
                 if (pool_a.has(e)) {
-                    out.append(alloc, e) catch return EcsError.OutOfMemory;
+                    out.push(e) catch return EcsError.OutOfMemory;
                 }
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return EcsError.OutOfMemory;
+        const slice = unsafe { alloc.alloc(EntityId, out.items.len) } catch return EcsError.OutOfMemory;
+        @memcpy(slice, out.items);
+        out.deinit();
+        return slice;
     }
 }

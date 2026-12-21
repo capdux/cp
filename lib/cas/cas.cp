@@ -6,6 +6,7 @@
 import { Database } from "cap:sqlite";
 import { Lz4Block } from "cap:pack";
 import { HashAlg, StreamingHasher } from "cap:crypto";
+import { OwnedBytes } from "cap:col";
 
 const CAS_ZSTD_MIN_BYTES: usize = 64;
 const CAS_ZSTD_LEVEL: i32 = 3;
@@ -24,27 +25,27 @@ pub fn casNowSec(): i64 {
 }
 
 pub fn escapeJsonString(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, s.len + 16)?;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(s.len + 16) catch return error.OutOfMemory;
 
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const ch = s[i];
         if (ch == '"') {
-            out.appendSlice(alloc, "\\\"")?;
+            out.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (ch == '\\') {
-            out.appendSlice(alloc, "\\\\")?;
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (ch == '\n') {
-            out.appendSlice(alloc, "\\n")?;
+            out.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (ch == '\r') {
-            out.appendSlice(alloc, "\\r")?;
+            out.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (ch == '\t') {
-            out.appendSlice(alloc, "\\t")?;
+            out.appendSlice("\\t") catch return error.OutOfMemory;
         } else if (ch == 0x08) {
-            out.appendSlice(alloc, "\\b")?;
+            out.appendSlice("\\b") catch return error.OutOfMemory;
         } else if (ch == 0x0C) {
-            out.appendSlice(alloc, "\\f")?;
+            out.appendSlice("\\f") catch return error.OutOfMemory;
         } else if (ch < 0x20) {
             let esc: [6]u8 = undefined;
             esc[0] = '\\';
@@ -55,12 +56,12 @@ pub fn escapeJsonString(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
             const lo_nib: usize = @intCast(ch & 0x0F);
             esc[4] = CAS_HEX_LOWER[hi_nib];
             esc[5] = CAS_HEX_LOWER[lo_nib];
-            out.appendSlice(alloc, esc[0..6])?;
+            out.appendSlice(esc[0..6]) catch return error.OutOfMemory;
         } else {
-            out.append(alloc, ch)?;
+            out.appendByte(ch) catch return error.OutOfMemory;
         }
     }
-    return out.toOwnedSlice(alloc)?;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn casQuerySingleInt(db: *Database, sql: []const u8): i64! {
@@ -157,7 +158,7 @@ pub struct CasStore {
         let hasher = StreamingHasher.init(HashAlg.Sha256);
         hasher.update(raw);
         const oid = hasher.finalHex(alloc)?;
-        errdefer alloc.free(oid);
+        errdefer { unsafe { alloc.free(oid); } }
 
         // Fossil-style content deduplication check
         {
@@ -174,7 +175,7 @@ pub struct CasStore {
         let zbuf: ([]u8)? = null;
         defer {
             if (zb := zbuf) {
-                alloc.free(zb);
+                unsafe { alloc.free(zb); }
             }
         }
         let payload: []const u8 = raw;
@@ -182,7 +183,7 @@ pub struct CasStore {
         if (raw.len >= CAS_ZSTD_MIN_BYTES) {
             const bound = ZSTD_compressBound(raw.len);
             if (bound > 0) {
-                const cbuf = alloc.alloc(u8, bound)?;
+                const cbuf = unsafe { alloc.alloc(u8, bound) }?;
                 zbuf = cbuf;
                 const n = ZSTD_compress(cbuf.ptr, bound, raw.ptr, raw.len, CAS_ZSTD_LEVEL);
                 if (ZSTD_isError(n) == 0 && n > 0 && n < raw.len) {
@@ -222,11 +223,11 @@ pub struct CasStore {
         const stored_data = stmt.columnBlob(2);
 
         if (compressed_flag == 0) {
-            return alloc.dupe(u8, stored_data)?;
+            return unsafe { alloc.dupe(u8, stored_data) }?;
         }
 
         if (raw_size_i64 <= 0) {
-            return alloc.dupe(u8, "")?;
+            return unsafe { alloc.dupe(u8, "") }?;
         }
         if (stored_data.len == 0) {
             return error.DecompressFailed;
@@ -235,8 +236,8 @@ pub struct CasStore {
         if (compressed_flag == 2) {
             return Lz4Block.decompress(alloc, stored_data, max_out) catch return error.DecompressFailed;
         }
-        const out = alloc.alloc(u8, max_out)?;
-        errdefer alloc.free(out);
+        const out = unsafe { alloc.alloc(u8, max_out) }?;
+        errdefer { unsafe { alloc.free(out); } }
         const dec_n = ZSTD_decompress(out.ptr, max_out, stored_data.ptr, stored_data.len);
         if (ZSTD_isError(dec_n) != 0 || dec_n != max_out) {
             return error.DecompressFailed;

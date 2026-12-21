@@ -2,6 +2,7 @@
 // Reference-hardened against apache/arrow-rs (Apache-2.0)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ARROW_MAX_ROWS,
     ARROW_MAX_METADATA_LEN,
@@ -43,7 +44,7 @@ pub struct ArrowStreamResult {
             _.batches[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.batches);
+        unsafe { alloc.free(_.batches); }
         _.batches = &.{};
     }
 }
@@ -52,32 +53,31 @@ fn alignUp8(n: usize): usize {
     return (n + 7) & ~@as(usize, 7);
 }
 
-fn appendU32LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): bool ! ArrowError {
+fn appendU32LE(out: *OwnedBytes, v: u32): bool ! ArrowError {
     let b: [4]u8 = undefined;
     std.mem.writeInt(u32, &b, v, .little);
-    out.appendSlice(alloc, &b) catch return ArrowError.OutOfMemory;
+    out.appendSlice(&b) catch return ArrowError.OutOfMemory;
     return true;
 }
 
-fn appendI32LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: i32): bool ! ArrowError {
+fn appendI32LE(out: *OwnedBytes, v: i32): bool ! ArrowError {
     let b: [4]u8 = undefined;
     std.mem.writeInt(i32, &b, v, .little);
-    out.appendSlice(alloc, &b) catch return ArrowError.OutOfMemory;
+    out.appendSlice(&b) catch return ArrowError.OutOfMemory;
     return true;
 }
 
-fn appendZeroPad(out: *std.ArrayList(u8), alloc: std.mem.Allocator, count: usize): bool ! ArrowError {
+fn appendZeroPad(out: *OwnedBytes, count: usize): bool ! ArrowError {
     let i: usize = 0;
     while (i < count) {
-        out.append(alloc, 0) catch return ArrowError.OutOfMemory;
+        out.appendByte(0) catch return ArrowError.OutOfMemory;
         i += 1;
     }
     return true;
 }
 
 fn writeEncapsulatedMessage(
-    out: *std.ArrayList(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     meta_bytes: []const u8,
     body_bytes: []const u8,
 ): FbBlock ! ArrowError {
@@ -85,17 +85,17 @@ fn writeEncapsulatedMessage(
     const meta_padded_len = alignUp8(meta_bytes.len);
     const pad_len = meta_padded_len - meta_bytes.len;
 
-    try appendU32LE(out, alloc, IPC_CONTINUATION_TOKEN);
-    try appendI32LE(out, alloc, @intCast(meta_padded_len));
-    out.appendSlice(alloc, meta_bytes) catch return ArrowError.OutOfMemory;
-    try appendZeroPad(out, alloc, pad_len);
+    try appendU32LE(out, IPC_CONTINUATION_TOKEN);
+    try appendI32LE(out, @intCast(meta_padded_len));
+    out.appendSlice(meta_bytes) catch return ArrowError.OutOfMemory;
+    try appendZeroPad(out, pad_len);
 
     const total_meta_len: i32 = @intCast(8 + meta_padded_len);
 
     const body_padded_len = alignUp8(body_bytes.len);
     if (body_bytes.len > 0) {
-        out.appendSlice(alloc, body_bytes) catch return ArrowError.OutOfMemory;
-        try appendZeroPad(out, alloc, body_padded_len - body_bytes.len);
+        out.appendSlice(body_bytes) catch return ArrowError.OutOfMemory;
+        try appendZeroPad(out, body_padded_len - body_bytes.len);
     }
 
     return FbBlock{
@@ -114,14 +114,14 @@ fn encodeRecordBatchPayload(
     alloc: std.mem.Allocator,
     batch: *const RecordBatch,
 ): EncodedBatchPayload ! ArrowError {
-    let nodes = alloc.alloc(FbNode, batch.columns.len) catch return ArrowError.OutOfMemory;
-    defer alloc.free(nodes);
+    let nodes = unsafe { alloc.alloc(FbNode, batch.columns.len) } catch return ArrowError.OutOfMemory;
+    defer { unsafe { alloc.free(nodes); } }
 
-    let buffers_list = std.ArrayList(FbBuffer).empty;
-    defer buffers_list.deinit(alloc);
+    let buffers_list = ManagedVec<FbBuffer>.init(alloc);
+    defer buffers_list.deinit();
 
-    let body = std.ArrayList(u8).empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
+    defer body.deinit();
 
     let c: usize = 0;
     while (c < batch.columns.len) {
@@ -134,11 +134,11 @@ fn encodeRecordBatchPayload(
         if (bm := col.validity) {
             const off: i64 = @intCast(body.items.len);
             const len: i64 = @intCast(bm.bytes.len);
-            body.appendSlice(alloc, bm.bytes) catch return ArrowError.OutOfMemory;
-            try appendZeroPad(&body, alloc, alignUp8(bm.bytes.len) - bm.bytes.len);
-            buffers_list.append(alloc, FbBuffer{ .offset = off, .length = len }) catch return ArrowError.OutOfMemory;
+            body.appendSlice(bm.bytes) catch return ArrowError.OutOfMemory;
+            try appendZeroPad(&body, alignUp8(bm.bytes.len) - bm.bytes.len);
+            buffers_list.push(FbBuffer{ .offset = off, .length = len }) catch return ArrowError.OutOfMemory;
         } else {
-            buffers_list.append(alloc, FbBuffer{ .offset = @intCast(body.items.len), .length = 0 }) catch return ArrowError.OutOfMemory;
+            buffers_list.push(FbBuffer{ .offset = @intCast(body.items.len), .length = 0 }) catch return ArrowError.OutOfMemory;
         }
 
         if (col.field.arrow_type == .Utf8) {
@@ -146,28 +146,28 @@ fn encodeRecordBatchPayload(
             const off_bytes_len = col.offsets.len * 4;
             let j: usize = 0;
             while (j < col.offsets.len) {
-                try appendI32LE(&body, alloc, col.offsets[j]);
+                try appendI32LE(&body, col.offsets[j]);
                 j += 1;
             }
-            try appendZeroPad(&body, alloc, alignUp8(off_bytes_len) - off_bytes_len);
-            buffers_list.append(alloc, FbBuffer{ .offset = off1, .length = @intCast(off_bytes_len) }) catch return ArrowError.OutOfMemory;
+            try appendZeroPad(&body, alignUp8(off_bytes_len) - off_bytes_len);
+            buffers_list.push(FbBuffer{ .offset = off1, .length = @intCast(off_bytes_len) }) catch return ArrowError.OutOfMemory;
 
             const off2: i64 = @intCast(body.items.len);
-            body.appendSlice(alloc, col.data) catch return ArrowError.OutOfMemory;
-            try appendZeroPad(&body, alloc, alignUp8(col.data.len) - col.data.len);
-            buffers_list.append(alloc, FbBuffer{ .offset = off2, .length = @intCast(col.data.len) }) catch return ArrowError.OutOfMemory;
+            body.appendSlice(col.data) catch return ArrowError.OutOfMemory;
+            try appendZeroPad(&body, alignUp8(col.data.len) - col.data.len);
+            buffers_list.push(FbBuffer{ .offset = off2, .length = @intCast(col.data.len) }) catch return ArrowError.OutOfMemory;
         } else {
             const off1: i64 = @intCast(body.items.len);
-            body.appendSlice(alloc, col.data) catch return ArrowError.OutOfMemory;
-            try appendZeroPad(&body, alloc, alignUp8(col.data.len) - col.data.len);
-            buffers_list.append(alloc, FbBuffer{ .offset = off1, .length = @intCast(col.data.len) }) catch return ArrowError.OutOfMemory;
+            body.appendSlice(col.data) catch return ArrowError.OutOfMemory;
+            try appendZeroPad(&body, alignUp8(col.data.len) - col.data.len);
+            buffers_list.push(FbBuffer{ .offset = off1, .length = @intCast(col.data.len) }) catch return ArrowError.OutOfMemory;
         }
 
         c += 1;
     }
 
-    const body_slice = body.toOwnedSlice(alloc) catch return ArrowError.OutOfMemory;
-    errdefer alloc.free(body_slice);
+    const body_slice = body.toOwnedSlice() catch return ArrowError.OutOfMemory;
+    errdefer { unsafe { alloc.free(body_slice); } }
 
     const meta_slice = try encodeRecordBatchMessage(
         alloc,
@@ -214,7 +214,7 @@ fn decodeRecordBatchFromParts(
         return ArrowError.ColumnCountMismatch;
     }
 
-    let cols = alloc.alloc(ArrowColumn, schema.fields.len) catch return ArrowError.OutOfMemory;
+    let cols = unsafe { alloc.alloc(ArrowColumn, schema.fields.len) } catch return ArrowError.OutOfMemory;
     let initialized: usize = 0;
     errdefer {
         let k: usize = 0;
@@ -222,7 +222,7 @@ fn decodeRecordBatchFromParts(
             cols[k].deinit(alloc);
             k += 1;
         }
-        alloc.free(cols);
+        unsafe { alloc.free(cols); }
     }
 
     let buf_idx: usize = 0;
@@ -253,8 +253,8 @@ fn decodeRecordBatchFromParts(
             }
         }
 
-        const name_copy = alloc.dupe(u8, f.name) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, f.name) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         if (f.arrow_type == .Utf8) {
             if (buf_idx + 1 >= buffers.len) {
@@ -269,8 +269,8 @@ fn decodeRecordBatchFromParts(
                 return ArrowError.BufferOutOfBounds;
             }
 
-            let offsets = alloc.alloc(i32, row_count + 1) catch return ArrowError.OutOfMemory;
-            errdefer alloc.free(offsets);
+            let offsets = unsafe { alloc.alloc(i32, row_count + 1) } catch return ArrowError.OutOfMemory;
+            errdefer { unsafe { alloc.free(offsets); } }
 
             let prev_off: i32 = 0;
             let j: usize = 0;
@@ -300,10 +300,10 @@ fn decodeRecordBatchFromParts(
                 j += 1;
             }
 
-            let data_copy = alloc.alloc(u8, data_slice.len) catch return ArrowError.OutOfMemory;
+            let data_copy = unsafe { alloc.alloc(u8, data_slice.len) } catch return ArrowError.OutOfMemory;
             const copied = simdArrowCopyBytes(data_copy, data_slice);
             if (copied != data_slice.len) {
-                alloc.free(data_copy);
+                unsafe { alloc.free(data_copy); }
                 return ArrowError.BufferOutOfBounds;
             }
             cols[c] = ArrowColumn{
@@ -337,10 +337,10 @@ fn decodeRecordBatchFromParts(
                 return ArrowError.BufferOutOfBounds;
             }
 
-            let data_copy = alloc.alloc(u8, needed_bytes) catch return ArrowError.OutOfMemory;
+            let data_copy = unsafe { alloc.alloc(u8, needed_bytes) } catch return ArrowError.OutOfMemory;
             const copied = simdArrowCopyBytes(data_copy, data_slice[0..needed_bytes]);
             if (copied != needed_bytes) {
-                alloc.free(data_copy);
+                unsafe { alloc.free(data_copy); }
                 return ArrowError.BufferOutOfBounds;
             }
             cols[c] = ArrowColumn{
@@ -362,31 +362,31 @@ fn decodeRecordBatchFromParts(
     }
 
     const rb = try RecordBatch.init(alloc, schema.*, cols);
-    alloc.free(cols);
+    unsafe { alloc.free(cols); }
     return rb;
 }
 
 pub fn writeStream(alloc: std.mem.Allocator, schema: *const ArrowSchema, batches: []const RecordBatch): ([]u8) ! ArrowError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     const schema_meta = try encodeSchemaMessage(alloc, schema);
-    defer alloc.free(schema_meta);
-    try writeEncapsulatedMessage(&out, alloc, schema_meta, &.{});
+    defer { unsafe { alloc.free(schema_meta); } }
+    try writeEncapsulatedMessage(&out, schema_meta, &.{});
 
     let i: usize = 0;
     while (i < batches.len) {
         const enc_b = try encodeRecordBatchPayload(alloc, &batches[i]);
-        defer alloc.free(enc_b.meta);
-        defer alloc.free(enc_b.body);
-        try writeEncapsulatedMessage(&out, alloc, enc_b.meta, enc_b.body);
+        defer { unsafe { alloc.free(enc_b.meta); } }
+        defer { unsafe { alloc.free(enc_b.body); } }
+        try writeEncapsulatedMessage(&out, enc_b.meta, enc_b.body);
         i += 1;
     }
 
-    try appendU32LE(&out, alloc, IPC_CONTINUATION_TOKEN);
-    try appendU32LE(&out, alloc, 0);
+    try appendU32LE(&out, IPC_CONTINUATION_TOKEN);
+    try appendU32LE(&out, 0);
 
-    return out.toOwnedSlice(alloc) catch return ArrowError.OutOfMemory;
+    return out.toOwnedSlice() catch return ArrowError.OutOfMemory;
 }
 
 pub fn readStream(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResult ! ArrowError {
@@ -398,14 +398,14 @@ pub fn readStream(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResul
         }
     }
 
-    let batches = std.ArrayList(RecordBatch).empty;
+    let batches = ManagedVec<RecordBatch>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < batches.items.len) {
             batches.items[k].deinit(alloc);
             k += 1;
         }
-        batches.deinit(alloc);
+        batches.deinit();
     }
 
     while (pos < bytes.len) {
@@ -461,7 +461,7 @@ pub fn readStream(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResul
         } else if (msg.header_type == .RecordBatch) {
             if (s := schema) {
                 const rb = try decodeRecordBatchFromParts(alloc, &s, msg.row_count, msg.nodes, msg.buffers, body_bytes);
-                batches.append(alloc, rb) catch return ArrowError.OutOfMemory;
+                batches.push(rb) catch return ArrowError.OutOfMemory;
             } else {
                 return ArrowError.EmptySchema;
             }
@@ -469,7 +469,11 @@ pub fn readStream(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResul
     }
 
     if (final_schema := schema) {
-        const owned_batches = batches.toOwnedSlice(alloc) catch return ArrowError.OutOfMemory;
+        const owned_batches = unsafe { alloc.alloc(RecordBatch, batches.length()) } catch return ArrowError.OutOfMemory;
+        if (batches.length() > 0) {
+            @memcpy(owned_batches, batches.asSlice());
+        }
+        batches.deinit();
         return ArrowStreamResult{
             .schema = final_schema,
             .batches = owned_batches,
@@ -479,38 +483,38 @@ pub fn readStream(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResul
 }
 
 pub fn writeFile(alloc: std.mem.Allocator, schema: *const ArrowSchema, batches: []const RecordBatch): ([]u8) ! ArrowError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, ARROW_MAGIC_PADDED) catch return ArrowError.OutOfMemory;
+    out.appendSlice(ARROW_MAGIC_PADDED) catch return ArrowError.OutOfMemory;
 
     const schema_meta = try encodeSchemaMessage(alloc, schema);
-    defer alloc.free(schema_meta);
-    try writeEncapsulatedMessage(&out, alloc, schema_meta, &.{});
+    defer { unsafe { alloc.free(schema_meta); } }
+    try writeEncapsulatedMessage(&out, schema_meta, &.{});
 
-    let blocks = alloc.alloc(FbBlock, batches.len) catch return ArrowError.OutOfMemory;
-    defer alloc.free(blocks);
+    let blocks = unsafe { alloc.alloc(FbBlock, batches.len) } catch return ArrowError.OutOfMemory;
+    defer { unsafe { alloc.free(blocks); } }
 
     let i: usize = 0;
     while (i < batches.len) {
         const enc_b = try encodeRecordBatchPayload(alloc, &batches[i]);
-        defer alloc.free(enc_b.meta);
-        defer alloc.free(enc_b.body);
-        blocks[i] = try writeEncapsulatedMessage(&out, alloc, enc_b.meta, enc_b.body);
+        defer { unsafe { alloc.free(enc_b.meta); } }
+        defer { unsafe { alloc.free(enc_b.body); } }
+        blocks[i] = try writeEncapsulatedMessage(&out, enc_b.meta, enc_b.body);
         i += 1;
     }
 
-    try appendU32LE(&out, alloc, IPC_CONTINUATION_TOKEN);
-    try appendU32LE(&out, alloc, 0);
+    try appendU32LE(&out, IPC_CONTINUATION_TOKEN);
+    try appendU32LE(&out, 0);
 
     const footer_bytes = try encodeFooter(alloc, schema, blocks);
-    defer alloc.free(footer_bytes);
+    defer { unsafe { alloc.free(footer_bytes); } }
 
-    out.appendSlice(alloc, footer_bytes) catch return ArrowError.OutOfMemory;
-    try appendI32LE(&out, alloc, @intCast(footer_bytes.len));
-    out.appendSlice(alloc, ARROW_MAGIC) catch return ArrowError.OutOfMemory;
+    out.appendSlice(footer_bytes) catch return ArrowError.OutOfMemory;
+    try appendI32LE(&out, @intCast(footer_bytes.len));
+    out.appendSlice(ARROW_MAGIC) catch return ArrowError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return ArrowError.OutOfMemory;
+    return out.toOwnedSlice() catch return ArrowError.OutOfMemory;
 }
 
 pub fn readFile(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResult ! ArrowError {
@@ -541,7 +545,7 @@ pub fn readFile(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResult 
     let footer = try decodeFooter(alloc, footer_bytes);
     defer footer.deinit(alloc);
 
-    let batches = alloc.alloc(RecordBatch, footer.record_batches.len) catch return ArrowError.OutOfMemory;
+    let batches = unsafe { alloc.alloc(RecordBatch, footer.record_batches.len) } catch return ArrowError.OutOfMemory;
     let initialized: usize = 0;
     errdefer {
         let k: usize = 0;
@@ -549,7 +553,7 @@ pub fn readFile(alloc: std.mem.Allocator, bytes: []const u8): ArrowStreamResult 
             batches[k].deinit(alloc);
             k += 1;
         }
-        alloc.free(batches);
+        unsafe { alloc.free(batches); }
     }
 
     let i: usize = 0;

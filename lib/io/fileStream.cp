@@ -5,6 +5,7 @@
  */
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { IOError, SeekOrigin, Reader, Writer, Closer, Seeker } from "./traits";
 import {
     FD,
@@ -103,16 +104,16 @@ pub class FileReader implements Reader, Seeker, Closer {
 
     pub fn readToEnd(*_, allocator: std.mem.Allocator): ([]u8)! {
         if (_.closed || !_.fd.isValid()) return err.Closed;
-        let list: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer list.deinit(allocator);
+        let list = OwnedBytes.init(allocator);
+        errdefer list.deinit();
 
         let chunk: [8192]u8 = undefined;
         while (true) {
             const n = try _.read(chunk[0..chunk.len]);
             if (n == 0) break;
-            try list.appendSlice(allocator, chunk[0..n]);
+            list.appendSlice(chunk[0..n]) catch return error.OutOfMemory;
         }
-        return try list.toOwnedSlice(allocator);
+        return list.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn copyFileRangeTo(*_, dest_fd: FD, len: usize): usize! {

@@ -3,6 +3,7 @@
 // Zero external C dependency implementation using pure CP, cap:lzw, and cap:deflate.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     lzwCompressTiff,
     lzwDecompressTiff,
@@ -161,7 +162,7 @@ pub struct TiffPage {
 
     /// Frees the page-owned pixel buffer.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pixels);
+        unsafe { allocator.free(_.pixels); }
     }
 }
 
@@ -175,7 +176,7 @@ pub struct TiffDocument {
         while (i < _.pages.len) : (i += 1) {
             _.pages[i].deinit(allocator);
         }
-        allocator.free(_.pages);
+        unsafe { allocator.free(_.pages); }
     }
 }
 
@@ -215,27 +216,27 @@ fn readU32(buf: []const u8, pos: usize, is_big: bool): u32 {
         ((buf[pos + 3] as u32) << 24);
 }
 
-fn appendU16(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u16, is_big: bool): void ! TiffError {
+fn appendU16(out: *OwnedBytes, v: u16, is_big: bool): void ! TiffError {
     if (is_big) {
-        out.append(alloc, ((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, (v & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte((v & 0xff) as u8) catch return TiffError.OutOfMemory;
     } else {
-        out.append(alloc, (v & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, ((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte((v & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
     }
 }
 
-fn appendU32(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32, is_big: bool): void ! TiffError {
+fn appendU32(out: *OwnedBytes, v: u32, is_big: bool): void ! TiffError {
     if (is_big) {
-        out.append(alloc, ((v >> 24) & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, ((v >> 16) & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, ((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, (v & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 24) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 16) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte((v & 0xff) as u8) catch return TiffError.OutOfMemory;
     } else {
-        out.append(alloc, (v & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, ((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, ((v >> 16) & 0xff) as u8) catch return TiffError.OutOfMemory;
-        out.append(alloc, ((v >> 24) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte((v & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 8) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 16) & 0xff) as u8) catch return TiffError.OutOfMemory;
+        out.appendByte(((v >> 24) & 0xff) as u8) catch return TiffError.OutOfMemory;
     }
 }
 
@@ -250,13 +251,13 @@ fn readU64(buf: []const u8, pos: usize, is_big: bool): u64 {
     return (hi << 32) | lo;
 }
 
-fn appendU64(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u64, is_big: bool): void ! TiffError {
+fn appendU64(out: *OwnedBytes, v: u64, is_big: bool): void ! TiffError {
     if (is_big) {
-        appendU32(alloc, out, ((v >> 32) & 0xFFFFFFFF) as u32, true)?;
-        appendU32(alloc, out, (v & 0xFFFFFFFF) as u32, true)?;
+        appendU32(out, ((v >> 32) & 0xFFFFFFFF) as u32, true)?;
+        appendU32(out, (v & 0xFFFFFFFF) as u32, true)?;
     } else {
-        appendU32(alloc, out, (v & 0xFFFFFFFF) as u32, false)?;
-        appendU32(alloc, out, ((v >> 32) & 0xFFFFFFFF) as u32, false)?;
+        appendU32(out, (v & 0xFFFFFFFF) as u32, false)?;
+        appendU32(out, ((v >> 32) & 0xFFFFFFFF) as u32, false)?;
     }
 }
 
@@ -275,18 +276,17 @@ fn writeU32At(buf: []u8, pos: usize, v: u32, is_big: bool) {
 }
 
 fn appendIfdEntry(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     tag: u16,
     field_type: u16,
     count: u32,
     val_or_off: u32,
     is_big: bool,
 ): void ! TiffError {
-    appendU16(alloc, out, tag, is_big)?;
-    appendU16(alloc, out, field_type, is_big)?;
-    appendU32(alloc, out, count, is_big)?;
-    appendU32(alloc, out, val_or_off, is_big)?;
+    appendU16(out, tag, is_big)?;
+    appendU16(out, field_type, is_big)?;
+    appendU32(out, count, is_big)?;
+    appendU32(out, val_or_off, is_big)?;
 }
 
 fn packShortInline(v: u16, is_big: bool): u32 {
@@ -297,8 +297,8 @@ fn packShortInline(v: u16, is_big: bool): u32 {
 }
 
 fn encodePackBits(alloc: std.mem.Allocator, src: []const u8): ([]u8) ! TiffError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < src.len) {
@@ -308,8 +308,8 @@ fn encodePackBits(alloc: std.mem.Allocator, src: []const u8): ([]u8) ! TiffError
                 run_len += 1;
             }
             const hdr: u8 = (257 - run_len) as u8;
-            out.append(alloc, hdr) catch return TiffError.OutOfMemory;
-            out.append(alloc, src[i]) catch return TiffError.OutOfMemory;
+            out.appendByte(hdr) catch return TiffError.OutOfMemory;
+            out.appendByte(src[i]) catch return TiffError.OutOfMemory;
             i += run_len;
         } else {
             let lit_len: usize = 1;
@@ -323,18 +323,18 @@ fn encodePackBits(alloc: std.mem.Allocator, src: []const u8): ([]u8) ! TiffError
                 lit_len += 1;
             }
             const hdr: u8 = (lit_len - 1) as u8;
-            out.append(alloc, hdr) catch return TiffError.OutOfMemory;
-            out.appendSlice(alloc, src[i..(i + lit_len)]) catch return TiffError.OutOfMemory;
+            out.appendByte(hdr) catch return TiffError.OutOfMemory;
+            out.appendSlice(src[i..(i + lit_len)]) catch return TiffError.OutOfMemory;
             i += lit_len;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return TiffError.OutOfMemory;
+    return out.toOwnedSlice() catch return TiffError.OutOfMemory;
 }
 
 fn decodePackBits(alloc: std.mem.Allocator, src: []const u8, max_bytes: usize): ([]u8) ! TiffError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let pos: usize = 0;
     while (pos < src.len) {
@@ -345,10 +345,10 @@ fn decodePackBits(alloc: std.mem.Allocator, src: []const u8, max_bytes: usize): 
             if (pos + count > src.len) {
                 return TiffError.TruncatedData;
             }
-            if (out.items.len + count > max_bytes) {
+            if (out.length() + count > max_bytes) {
                 return TiffError.ImageTooLarge;
             }
-            out.appendSlice(alloc, src[pos..(pos + count)]) catch return TiffError.OutOfMemory;
+            out.appendSlice(src[pos..(pos + count)]) catch return TiffError.OutOfMemory;
             pos += count;
         } else if (hdr > 128) {
             const count: usize = (257 as usize) - (hdr as usize);
@@ -357,22 +357,21 @@ fn decodePackBits(alloc: std.mem.Allocator, src: []const u8, max_bytes: usize): 
             }
             const val = src[pos];
             pos += 1;
-            if (out.items.len + count > max_bytes) {
+            if (out.length() + count > max_bytes) {
                 return TiffError.ImageTooLarge;
             }
-            out.ensureUnusedCapacity(alloc, count) catch return TiffError.OutOfMemory;
-            const old_len = out.items.len;
-            tiffFillRunSimd(out.items.ptr[old_len .. old_len + count], val);
-            out.items.len = old_len + count;
+            let run_buf: [129]u8 = undefined;
+            tiffFillRunSimd(run_buf[0..count], val);
+            out.appendSlice(run_buf[0..count]) catch return TiffError.OutOfMemory;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return TiffError.OutOfMemory;
+    return out.toOwnedSlice() catch return TiffError.OutOfMemory;
 }
 
 fn compressStrip(alloc: std.mem.Allocator, raw: []const u8, compression: TiffCompression): ([]u8) ! TiffError {
     if (compression == TiffCompression.None) {
-        const copy = alloc.alloc(u8, raw.len) catch return TiffError.OutOfMemory;
+        const copy = unsafe { alloc.alloc(u8, raw.len) catch return TiffError.OutOfMemory };
         tiffCopyPayloadSimd(copy, raw);
         return copy;
     }
@@ -381,10 +380,10 @@ fn compressStrip(alloc: std.mem.Allocator, raw: []const u8, compression: TiffCom
     }
     if (compression == TiffCompression.Lzw) {
         const cap_len = raw.len * 2 + 64;
-        let tmp = alloc.alloc(u8, cap_len) catch return TiffError.OutOfMemory;
-        defer alloc.free(tmp);
+        let tmp = unsafe { alloc.alloc(u8, cap_len) catch return TiffError.OutOfMemory };
+        defer unsafe { alloc.free(tmp); }
         if (written := lzwCompressTiff(raw, tmp)) {
-            const exact = alloc.alloc(u8, written) catch return TiffError.OutOfMemory;
+            const exact = unsafe { alloc.alloc(u8, written) catch return TiffError.OutOfMemory };
             @memcpy(exact, tmp[0..written]);
             return exact;
         }
@@ -409,11 +408,11 @@ fn decompressStrip(
 ): ([]u8) ! TiffError {
     if (compression == TiffCompression.None) {
         if (compressed.len > max_bytes) {
-            const copy = alloc.alloc(u8, max_bytes) catch return TiffError.OutOfMemory;
+            const copy = unsafe { alloc.alloc(u8, max_bytes) catch return TiffError.OutOfMemory };
             tiffCopyPayloadSimd(copy, compressed[0..max_bytes]);
             return copy;
         }
-        const copy = alloc.alloc(u8, compressed.len) catch return TiffError.OutOfMemory;
+        const copy = unsafe { alloc.alloc(u8, compressed.len) catch return TiffError.OutOfMemory };
         tiffCopyPayloadSimd(copy, compressed);
         return copy;
     }
@@ -421,10 +420,10 @@ fn decompressStrip(
         return decodePackBits(alloc, compressed, max_bytes);
     }
     if (compression == TiffCompression.Lzw) {
-        let tmp = alloc.alloc(u8, max_bytes) catch return TiffError.OutOfMemory;
-        defer alloc.free(tmp);
+        let tmp = unsafe { alloc.alloc(u8, max_bytes) catch return TiffError.OutOfMemory };
+        defer unsafe { alloc.free(tmp); }
         if (written := lzwDecompressTiff(compressed, tmp)) {
-            const exact = alloc.alloc(u8, written) catch return TiffError.OutOfMemory;
+            const exact = unsafe { alloc.alloc(u8, written) catch return TiffError.OutOfMemory };
             @memcpy(exact, tmp[0..written]);
             return exact;
         }
@@ -481,18 +480,17 @@ pub fn encodeSingle(
 }
 
 fn appendBigIfdEntry(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     tag: u16,
     field_type: u16,
     count: u64,
     val_or_off: u64,
     is_big: bool,
 ): void ! TiffError {
-    appendU16(alloc, out, tag, is_big)?;
-    appendU16(alloc, out, field_type, is_big)?;
-    appendU64(alloc, out, count, is_big)?;
-    appendU64(alloc, out, val_or_off, is_big)?;
+    appendU16(out, tag, is_big)?;
+    appendU16(out, field_type, is_big)?;
+    appendU64(out, count, is_big)?;
+    appendU64(out, val_or_off, is_big)?;
 }
 
 fn packBigShortInline(v: u16, is_big: bool): u64 {
@@ -525,44 +523,44 @@ pub fn encodeBigTiffSingle(
     if (pixels.len != expected_len) return TiffError.TruncatedData;
 
     const compressed = compressStrip(allocator, pixels, compression)?;
-    defer allocator.free(compressed);
+    defer unsafe { allocator.free(compressed); }
 
     const is_big = endian == TiffEndian.Big;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     if (is_big) {
-        out.append(allocator, 'M') catch return TiffError.OutOfMemory;
-        out.append(allocator, 'M') catch return TiffError.OutOfMemory;
+        out.appendByte('M') catch return TiffError.OutOfMemory;
+        out.appendByte('M') catch return TiffError.OutOfMemory;
     } else {
-        out.append(allocator, 'I') catch return TiffError.OutOfMemory;
-        out.append(allocator, 'I') catch return TiffError.OutOfMemory;
+        out.appendByte('I') catch return TiffError.OutOfMemory;
+        out.appendByte('I') catch return TiffError.OutOfMemory;
     }
-    appendU16(allocator, &out, TIFF_BIGTIFF_MAGIC, is_big)?;
-    appendU16(allocator, &out, 8, is_big)?; // 8-byte offsets
-    appendU16(allocator, &out, 0, is_big)?; // reserved
-    appendU64(allocator, &out, 16, is_big)?; // IFD0 offset
+    appendU16(&out, TIFF_BIGTIFF_MAGIC, is_big)?;
+    appendU16(&out, 8, is_big)?; // 8-byte offsets
+    appendU16(&out, 0, is_big)?; // reserved
+    appendU64(&out, 16, is_big)?; // IFD0 offset
 
     const num_entries: u64 = 9;
-    appendU64(allocator, &out, num_entries, is_big)?;
+    appendU64(&out, num_entries, is_big)?;
 
     // Out-of-line data starts at 16 + 8 + 9*20 + 8 = 212
     const strip_offset: u64 = 212;
     const strip_byte_count: u64 = compressed.len as u64;
 
-    appendBigIfdEntry(allocator, &out, TAG_IMAGE_WIDTH, TYPE_LONG, 1, packBigLongInline(width, is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_IMAGE_LENGTH, TYPE_LONG, 1, packBigLongInline(height, is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_BITS_PER_SAMPLE, TYPE_SHORT, 1, packBigShortInline(8, is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_COMPRESSION, TYPE_SHORT, 1, packBigShortInline(compression as u16, is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_PHOTOMETRIC, TYPE_SHORT, 1, packBigShortInline(photometricForFormat(format), is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_STRIP_OFFSETS, TYPE_LONG8, 1, strip_offset, is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_SAMPLES_PER_PIXEL, TYPE_SHORT, 1, packBigShortInline(spp as u16, is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_ROWS_PER_STRIP, TYPE_LONG, 1, packBigLongInline(height, is_big), is_big)?;
-    appendBigIfdEntry(allocator, &out, TAG_STRIP_BYTE_COUNTS, TYPE_LONG8, 1, strip_byte_count, is_big)?;
+    appendBigIfdEntry(&out, TAG_IMAGE_WIDTH, TYPE_LONG, 1, packBigLongInline(width, is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_IMAGE_LENGTH, TYPE_LONG, 1, packBigLongInline(height, is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_BITS_PER_SAMPLE, TYPE_SHORT, 1, packBigShortInline(8, is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_COMPRESSION, TYPE_SHORT, 1, packBigShortInline(compression as u16, is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_PHOTOMETRIC, TYPE_SHORT, 1, packBigShortInline(photometricForFormat(format), is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_STRIP_OFFSETS, TYPE_LONG8, 1, strip_offset, is_big)?;
+    appendBigIfdEntry(&out, TAG_SAMPLES_PER_PIXEL, TYPE_SHORT, 1, packBigShortInline(spp as u16, is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_ROWS_PER_STRIP, TYPE_LONG, 1, packBigLongInline(height, is_big), is_big)?;
+    appendBigIfdEntry(&out, TAG_STRIP_BYTE_COUNTS, TYPE_LONG8, 1, strip_byte_count, is_big)?;
 
-    appendU64(allocator, &out, 0, is_big)?; // next_ifd_offset = 0
-    out.appendSlice(allocator, compressed) catch return TiffError.OutOfMemory;
-    return out.toOwnedSlice(allocator) catch return TiffError.OutOfMemory;
+    appendU64(&out, 0, is_big)?; // next_ifd_offset = 0
+    out.appendSlice(compressed) catch return TiffError.OutOfMemory;
+    return out.toOwnedSlice() catch return TiffError.OutOfMemory;
 }
 
 /// Encodes one or more TIFF pages into a multi-page TIFF container.
@@ -577,19 +575,19 @@ pub fn encodeMultiPage(
     }
 
     const is_big = endian == TiffEndian.Big;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     // 8-byte TIFF header: "II"/"MM", 42, IFD0 offset (patched after).
     if (is_big) {
-        out.append(allocator, 'M') catch return TiffError.OutOfMemory;
-        out.append(allocator, 'M') catch return TiffError.OutOfMemory;
+        out.appendByte('M') catch return TiffError.OutOfMemory;
+        out.appendByte('M') catch return TiffError.OutOfMemory;
     } else {
-        out.append(allocator, 'I') catch return TiffError.OutOfMemory;
-        out.append(allocator, 'I') catch return TiffError.OutOfMemory;
+        out.appendByte('I') catch return TiffError.OutOfMemory;
+        out.appendByte('I') catch return TiffError.OutOfMemory;
     }
-    appendU16(allocator, &out, TIFF_MAGIC, is_big)?;
-    appendU32(allocator, &out, 8, is_big)?;
+    appendU16(&out, TIFF_MAGIC, is_big)?;
+    appendU32(&out, 8, is_big)?;
 
     let prev_next_ifd_pos: usize = 4;
 
@@ -606,23 +604,23 @@ pub fn encodeMultiPage(
         }
 
         const compressed = compressStrip(allocator, page.pixels, page.compression)?;
-        defer allocator.free(compressed);
+        defer unsafe { allocator.free(compressed); }
 
         // Align IFD to 2-byte boundary if needed.
-        if ((out.items.len & 1) != 0) {
-            out.append(allocator, 0) catch return TiffError.OutOfMemory;
+        if ((out.length() & 1) != 0) {
+            out.appendByte(0) catch return TiffError.OutOfMemory;
         }
 
-        const ifd_offset = out.items.len as u32;
-        writeU32At(out.items, prev_next_ifd_pos, ifd_offset, is_big);
+        const ifd_offset = out.length() as u32;
+        writeU32At(out.asMutSlice(), prev_next_ifd_pos, ifd_offset, is_big);
 
         const has_extra_samples = page.format == TiffPixelFormat.Rgba32;
         const num_entries: u16 = if (has_extra_samples) { 10 as u16 } else { 9 as u16 };
-        appendU16(allocator, &out, num_entries, is_big)?;
+        appendU16(&out, num_entries, is_big)?;
 
         // Compute offsets of out-of-line data placed immediately after IFD + next_ifd_offset.
         const ifd_size = 2 + (num_entries as usize) * 12 + 4;
-        let cursor = out.items.len - 2 + ifd_size;
+        let cursor = out.length() - 2 + ifd_size;
 
         let bps_offset: u32 = 0;
         if (spp > 1) {
@@ -634,15 +632,14 @@ pub fn encodeMultiPage(
         const strip_byte_count: u32 = compressed.len as u32;
 
         // IFD entries MUST be sorted in ascending tag order.
-        appendIfdEntry(allocator, &out, TAG_IMAGE_WIDTH, TYPE_LONG, 1, page.width, is_big)?;
-        appendIfdEntry(allocator, &out, TAG_IMAGE_LENGTH, TYPE_LONG, 1, page.height, is_big)?;
+        appendIfdEntry(&out, TAG_IMAGE_WIDTH, TYPE_LONG, 1, page.width, is_big)?;
+        appendIfdEntry(&out, TAG_IMAGE_LENGTH, TYPE_LONG, 1, page.height, is_big)?;
         if (spp == 1) {
-            appendIfdEntry(allocator, &out, TAG_BITS_PER_SAMPLE, TYPE_SHORT, 1, packShortInline(8, is_big), is_big)?;
+            appendIfdEntry(&out, TAG_BITS_PER_SAMPLE, TYPE_SHORT, 1, packShortInline(8, is_big), is_big)?;
         } else {
-            appendIfdEntry(allocator, &out, TAG_BITS_PER_SAMPLE, TYPE_SHORT, spp as u32, bps_offset, is_big)?;
+            appendIfdEntry(&out, TAG_BITS_PER_SAMPLE, TYPE_SHORT, spp as u32, bps_offset, is_big)?;
         }
         appendIfdEntry(
-            allocator,
             &out,
             TAG_COMPRESSION,
             TYPE_SHORT,
@@ -651,7 +648,6 @@ pub fn encodeMultiPage(
             is_big,
         )?;
         appendIfdEntry(
-            allocator,
             &out,
             TAG_PHOTOMETRIC,
             TYPE_SHORT,
@@ -659,9 +655,8 @@ pub fn encodeMultiPage(
             packShortInline(photometricForFormat(page.format), is_big),
             is_big,
         )?;
-        appendIfdEntry(allocator, &out, TAG_STRIP_OFFSETS, TYPE_LONG, 1, strip_offset, is_big)?;
+        appendIfdEntry(&out, TAG_STRIP_OFFSETS, TYPE_LONG, 1, strip_offset, is_big)?;
         appendIfdEntry(
-            allocator,
             &out,
             TAG_SAMPLES_PER_PIXEL,
             TYPE_SHORT,
@@ -669,29 +664,29 @@ pub fn encodeMultiPage(
             packShortInline(spp as u16, is_big),
             is_big,
         )?;
-        appendIfdEntry(allocator, &out, TAG_ROWS_PER_STRIP, TYPE_LONG, 1, page.height, is_big)?;
-        appendIfdEntry(allocator, &out, TAG_STRIP_BYTE_COUNTS, TYPE_LONG, 1, strip_byte_count, is_big)?;
+        appendIfdEntry(&out, TAG_ROWS_PER_STRIP, TYPE_LONG, 1, page.height, is_big)?;
+        appendIfdEntry(&out, TAG_STRIP_BYTE_COUNTS, TYPE_LONG, 1, strip_byte_count, is_big)?;
         if (has_extra_samples) {
-            appendIfdEntry(allocator, &out, TAG_EXTRA_SAMPLES, TYPE_SHORT, 1, packShortInline(2, is_big), is_big)?;
+            appendIfdEntry(&out, TAG_EXTRA_SAMPLES, TYPE_SHORT, 1, packShortInline(2, is_big), is_big)?;
         }
 
         // Next IFD offset placeholder (0 for last page).
-        prev_next_ifd_pos = out.items.len;
-        appendU32(allocator, &out, 0, is_big)?;
+        prev_next_ifd_pos = out.length();
+        appendU32(&out, 0, is_big)?;
 
         // Out-of-line BitsPerSample array if spp > 1.
         if (spp > 1) {
             let s: usize = 0;
             while (s < spp) : (s += 1) {
-                appendU16(allocator, &out, 8, is_big)?;
+                appendU16(&out, 8, is_big)?;
             }
         }
 
         // Strip pixel data.
-        out.appendSlice(allocator, compressed) catch return TiffError.OutOfMemory;
+        out.appendSlice(compressed) catch return TiffError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(allocator) catch return TiffError.OutOfMemory;
+    return out.toOwnedSlice() catch return TiffError.OutOfMemory;
 }
 
 fn readIfdScalar(data: []const u8, entry_pos: usize, is_big: bool): u32 ! TiffError {
@@ -743,8 +738,8 @@ fn readIfdArray(alloc: std.mem.Allocator, data: []const u8, entry_pos: usize, is
         }
     }
 
-    let result = alloc.alloc(u32, count) catch return TiffError.OutOfMemory;
-    errdefer alloc.free(result);
+    let result = unsafe { alloc.alloc(u32, count) catch return TiffError.OutOfMemory };
+    errdefer unsafe { alloc.free(result); }
 
     let i: usize = 0;
     while (i < count) : (i += 1) {
@@ -814,8 +809,8 @@ fn readIfdArrayAny(alloc: std.mem.Allocator, data: []const u8, entry_pos: usize,
         src_pos = off_u64 as usize;
     }
 
-    let result = alloc.alloc(u64, count) catch return TiffError.OutOfMemory;
-    errdefer alloc.free(result);
+    let result = unsafe { alloc.alloc(u64, count) catch return TiffError.OutOfMemory };
+    errdefer unsafe { alloc.free(result); }
     let i: usize = 0;
     while (i < count) : (i += 1) {
         const p = src_pos + i * elem_size;
@@ -954,35 +949,35 @@ pub fn decodeWithLimits(
         if (ifd_offset < 8) return TiffError.InvalidIfd;
     }
 
-    let pages: std.ArrayList(TiffPage) = .empty;
+    let pages = ManagedVec<TiffPage>.init(allocator);
     errdefer {
         let k: usize = 0;
-        while (k < pages.items.len) : (k += 1) {
-            pages.items[k].deinit(allocator);
+        while (k < pages.length()) : (k += 1) {
+            pages.atMut(k).deinit(allocator);
         }
-        pages.deinit(allocator);
+        pages.deinit();
     }
 
-    let visited_ifds: std.ArrayList(u64) = .empty;
-    defer visited_ifds.deinit(allocator);
+    let visited_ifds = ManagedVec<u64>.init(allocator);
+    defer visited_ifds.deinit();
 
     const count_size: usize = if (is_bigtiff) 8 else 2;
     const entry_size: usize = if (is_bigtiff) 20 else 12;
     const next_size: usize = if (is_bigtiff) 8 else 4;
 
     while (ifd_offset != 0) {
-        if (pages.items.len >= max_pages) {
+        if (pages.length() >= max_pages) {
             return TiffError.TooManyPages;
         }
 
         // Cycle detection for IFD linked list.
         let v_idx: usize = 0;
-        while (v_idx < visited_ifds.items.len) : (v_idx += 1) {
-            if (visited_ifds.items[v_idx] == ifd_offset) {
+        while (v_idx < visited_ifds.length()) : (v_idx += 1) {
+            if (visited_ifds.get(v_idx) == ifd_offset) {
                 return TiffError.InvalidIfd;
             }
         }
-        visited_ifds.append(allocator, ifd_offset) catch return TiffError.OutOfMemory;
+        visited_ifds.push(ifd_offset) catch return TiffError.OutOfMemory;
 
         if (ifd_offset >= tiff_bytes.len) {
             return TiffError.InvalidIfd;
@@ -1014,13 +1009,13 @@ pub fn decodeWithLimits(
         let predictor: u32 = 1;
 
         let bps_list: ([]u64)? = null;
-        defer if (b := bps_list) { allocator.free(b); }
+        defer if (b := bps_list) { unsafe { allocator.free(b); } }
 
         let strip_offsets: ([]u64)? = null;
-        defer if (so := strip_offsets) { allocator.free(so); }
+        defer if (so := strip_offsets) { unsafe { allocator.free(so); } }
 
         let strip_byte_counts: ([]u64)? = null;
-        defer if (sbc := strip_byte_counts) { allocator.free(sbc); }
+        defer if (sbc := strip_byte_counts) { unsafe { allocator.free(sbc); } }
 
         let e_idx: usize = 0;
         while (e_idx < num_entries) : (e_idx += 1) {
@@ -1035,7 +1030,7 @@ pub fn decodeWithLimits(
                 has_height = true;
             } else if (tag == TAG_BITS_PER_SAMPLE) {
                 if (bps_list != null) {
-                    allocator.free(bps_list.?);
+                    unsafe { allocator.free(bps_list.?); }
                     bps_list = null;
                 }
                 bps_list = readIfdArrayAny(allocator, tiff_bytes, entry_pos, is_big, is_bigtiff)?;
@@ -1046,7 +1041,7 @@ pub fn decodeWithLimits(
                 has_photometric = true;
             } else if (tag == TAG_STRIP_OFFSETS) {
                 if (strip_offsets != null) {
-                    allocator.free(strip_offsets.?);
+                    unsafe { allocator.free(strip_offsets.?); }
                     strip_offsets = null;
                 }
                 strip_offsets = readIfdArrayAny(allocator, tiff_bytes, entry_pos, is_big, is_bigtiff)?;
@@ -1054,7 +1049,7 @@ pub fn decodeWithLimits(
                 spp = (readIfdScalarAny(tiff_bytes, entry_pos, is_big, is_bigtiff)?) as usize;
             } else if (tag == TAG_STRIP_BYTE_COUNTS) {
                 if (strip_byte_counts != null) {
-                    allocator.free(strip_byte_counts.?);
+                    unsafe { allocator.free(strip_byte_counts.?); }
                     strip_byte_counts = null;
                 }
                 strip_byte_counts = readIfdArrayAny(allocator, tiff_bytes, entry_pos, is_big, is_bigtiff)?;
@@ -1121,8 +1116,8 @@ pub fn decodeWithLimits(
         }
 
         const expected_total = checkedPixelBytes(width, height, spp)?;
-        let pixel_buf: std.ArrayList(u8) = .empty;
-        errdefer pixel_buf.deinit(allocator);
+        let pixel_buf = OwnedBytes.init(allocator);
+        errdefer pixel_buf.deinit();
 
         let s_idx: usize = 0;
         while (s_idx < offsets.len) : (s_idx += 1) {
@@ -1133,47 +1128,47 @@ pub fn decodeWithLimits(
             }
             const off = off_u64 as usize;
             const cnt = cnt_u64 as usize;
-            const remaining = if (expected_total > pixel_buf.items.len) {
-                expected_total - pixel_buf.items.len
+            const remaining = if (expected_total > pixel_buf.length()) {
+                expected_total - pixel_buf.length()
             } else {
                 0
             };
             const strip_raw = tiff_bytes[off..(off + cnt)];
             const strip_dec = decompressStrip(allocator, strip_raw, compression, remaining)?;
-            defer allocator.free(strip_dec);
+            defer unsafe { allocator.free(strip_dec); }
 
             const take_len = if (strip_dec.len > remaining) { remaining } else { strip_dec.len };
-            pixel_buf.appendSlice(allocator, strip_dec[0..take_len]) catch return TiffError.OutOfMemory;
+            pixel_buf.appendSlice(strip_dec[0..take_len]) catch return TiffError.OutOfMemory;
         }
 
-        if (pixel_buf.items.len < expected_total) {
+        if (pixel_buf.length() < expected_total) {
             return TiffError.TruncatedData;
         }
 
         if (predictor == 2) {
-            applyHorizontalPredictorDecode(pixel_buf.items[0..expected_total], width, height, spp);
+            applyHorizontalPredictorDecode(pixel_buf.asMutSlice()[0..expected_total], width, height, spp);
         }
 
-        const owned_pixels = pixel_buf.toOwnedSlice(allocator) catch return TiffError.OutOfMemory;
-        pages.append(allocator, TiffPage{
+        const owned_pixels = pixel_buf.toOwnedSlice() catch return TiffError.OutOfMemory;
+        pages.push(TiffPage{
             width: width,
             height: height,
             format: format,
             compression: compression,
             pixels: owned_pixels,
         }) catch {
-            allocator.free(owned_pixels);
+            unsafe { allocator.free(owned_pixels); }
             return TiffError.OutOfMemory;
         };
 
         ifd_offset = if (is_bigtiff) readU64(tiff_bytes, next_ifd_pos, is_big) else (readU32(tiff_bytes, next_ifd_pos, is_big) as u64);
     }
 
-    if (pages.items.len == 0) {
+    if (pages.length() == 0) {
         return TiffError.InvalidIfd;
     }
 
     return TiffDocument{
-        pages: pages.toOwnedSlice(allocator) catch return TiffError.OutOfMemory,
+        pages: pages.toOwnedSlice() catch return TiffError.OutOfMemory,
     };
 }

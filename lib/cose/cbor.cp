@@ -1,44 +1,59 @@
 // Source: cp/lib/cose/cbor.cp (Deterministic RFC 8949 CBOR encoder/decoder for COSE)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CoseError } from "./types.cp";
 
 pub const CborWriter = struct {
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
+    inited: bool = false,
 
     pub static fn init(): CborWriter {
-        return CborWriter{ .buf = std.ArrayList(u8).empty };
+        return CborWriter{ .buf = OwnedBytes{ alloc: undefined, buf: &.{}, len: 0, items: &.{} }, .inited = false };
+    }
+
+    fn ensureInit(*_, alloc: std.mem.Allocator) {
+        if (!_.inited) {
+            _.buf = OwnedBytes.init(alloc);
+            _.inited = true;
+        }
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        if (_.inited) {
+            _.buf.deinit();
+            _.inited = false;
+        }
     }
 
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): CoseError![]u8 {
-        return _.buf.toOwnedSlice(alloc) catch return CoseError.OutOfMemory;
+        _.ensureInit(alloc);
+        return _.buf.toOwnedSlice() catch return CoseError.OutOfMemory;
     }
 
     pub fn writeTypeAndArg(*_, alloc: std.mem.Allocator, major: u3, arg: u64): CoseError!void {
+        _.ensureInit(alloc);
         const m: u8 = @as(u8, major) << 5;
         if (arg < 24) {
-            _.buf.append(alloc, m | @as(u8, @intCast(arg))) catch return CoseError.OutOfMemory;
+            _.buf.appendByte(m | @as(u8, @intCast(arg))) catch return CoseError.OutOfMemory;
         } else if (arg <= 0xff) {
-            _.buf.append(alloc, m | 24) catch return CoseError.OutOfMemory;
-            _.buf.append(alloc, @as(u8, @intCast(arg))) catch return CoseError.OutOfMemory;
+            _.buf.appendByte(m | 24) catch return CoseError.OutOfMemory;
+            _.buf.appendByte(@as(u8, @intCast(arg))) catch return CoseError.OutOfMemory;
         } else if (arg <= 0xffff) {
-            _.buf.append(alloc, m | 25) catch return CoseError.OutOfMemory;
+            _.buf.appendByte(m | 25) catch return CoseError.OutOfMemory;
             let b: [2]u8 = undefined;
             std.mem.writeInt(u16, &b, @as(u16, @intCast(arg)), .big);
-            _.buf.appendSlice(alloc, &b) catch return CoseError.OutOfMemory;
+            _.buf.appendSlice(&b) catch return CoseError.OutOfMemory;
         } else if (arg <= 0xffffffff) {
-            _.buf.append(alloc, m | 26) catch return CoseError.OutOfMemory;
+            _.buf.appendByte(m | 26) catch return CoseError.OutOfMemory;
             let b: [4]u8 = undefined;
             std.mem.writeInt(u32, &b, @as(u32, @intCast(arg)), .big);
-            _.buf.appendSlice(alloc, &b) catch return CoseError.OutOfMemory;
+            _.buf.appendSlice(&b) catch return CoseError.OutOfMemory;
         } else {
-            _.buf.append(alloc, m | 27) catch return CoseError.OutOfMemory;
+            _.buf.appendByte(m | 27) catch return CoseError.OutOfMemory;
             let b: [8]u8 = undefined;
             std.mem.writeInt(u64, &b, arg, .big);
-            _.buf.appendSlice(alloc, &b) catch return CoseError.OutOfMemory;
+            _.buf.appendSlice(&b) catch return CoseError.OutOfMemory;
         }
     }
 
@@ -57,12 +72,12 @@ pub const CborWriter = struct {
 
     pub fn writeBstr(*_, alloc: std.mem.Allocator, data: []const u8): CoseError!void {
         try _.writeTypeAndArg(alloc, 2, @as(u64, data.len));
-        _.buf.appendSlice(alloc, data) catch return CoseError.OutOfMemory;
+        _.buf.appendSlice(data) catch return CoseError.OutOfMemory;
     }
 
     pub fn writeTstr(*_, alloc: std.mem.Allocator, text: []const u8): CoseError!void {
         try _.writeTypeAndArg(alloc, 3, @as(u64, text.len));
-        _.buf.appendSlice(alloc, text) catch return CoseError.OutOfMemory;
+        _.buf.appendSlice(text) catch return CoseError.OutOfMemory;
     }
 
     pub fn writeArrayHeader(*_, alloc: std.mem.Allocator, len: usize): CoseError!void {

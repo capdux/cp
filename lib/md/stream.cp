@@ -3,6 +3,7 @@
 //                    TextMergeWithOffset, EventTree, SmartPunctuation, and CJK helpers
 
 import * as std from "std";
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { CowStr } from "./strings.cp";
 import * as md_events from "./events.cp";
 const Event = md_events.Event;
@@ -161,21 +162,21 @@ pub struct RefDefEntry {
 /// Collection of document link reference definitions (`pulldown_cmark::RefDefs`).
 pub struct RefDefs {
     /// Stored reference definition entries.
-    pub entries: std.ArrayListUnmanaged(RefDefEntry) = .{},
+    pub entries: ManagedVec<RefDefEntry>,
     /// Allocator used for entry storage.
     pub allocator: std.mem.Allocator,
 
     /// Creates an empty `RefDefs` table.
     pub static fn init(allocator: std.mem.Allocator): RefDefs {
         return RefDefs{
-            entries: .{},
+            entries: ManagedVec<RefDefEntry>.init(allocator),
             allocator: allocator,
         };
     }
 
     /// Releases memory owned by the table.
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Returns the number of stored link reference definitions.
@@ -205,10 +206,10 @@ pub struct RefDefs {
         if (_.get(label.asStr()) != null) {
             return false;
         }
-        try _.entries.append(_.allocator, RefDefEntry{
+        _.entries.push(RefDefEntry{
             label: label,
             def: def,
-        });
+        }) catch return error.OutOfMemory;
         return true;
     }
 }
@@ -232,21 +233,21 @@ pub struct FootnoteDefEntry {
 /// Collection of document footnote definitions (`pulldown_cmark::FootnoteDefs`).
 pub struct FootnoteDefs {
     /// Stored footnote definition entries.
-    pub entries: std.ArrayListUnmanaged(FootnoteDefEntry) = .{},
+    pub entries: ManagedVec<FootnoteDefEntry>,
     /// Allocator used for entry storage.
     pub allocator: std.mem.Allocator,
 
     /// Creates an empty `FootnoteDefs` table.
     pub static fn init(allocator: std.mem.Allocator): FootnoteDefs {
         return FootnoteDefs{
-            entries: .{},
+            entries: ManagedVec<FootnoteDefEntry>.init(allocator),
             allocator: allocator,
         };
     }
 
     /// Releases memory owned by the table.
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Returns the number of footnote definitions.
@@ -276,10 +277,10 @@ pub struct FootnoteDefs {
             }
             i += 1;
         }
-        try _.entries.append(_.allocator, FootnoteDefEntry{
+        _.entries.push(FootnoteDefEntry{
             label: label,
             def: FootnoteDef{ use_count: 1 },
-        });
+        }) catch return error.OutOfMemory;
         return _.entries.items.len;
     }
 }
@@ -405,16 +406,16 @@ pub struct TextMergeWithOffset {
             if (p := prev) {
                 if (n := nxt) {
                     if (p.event.isText() && n.event.isText()) {
-                        let buf: std.ArrayListUnmanaged(u8) = .{};
+                        let buf = OwnedBytes.init(_.allocator);
                         switch (p.event) {
                             .Text => |t| {
-                                buf.appendSlice(_.allocator, t.asStr()) catch {};
+                                buf.appendSlice(t.asStr()) catch {};
                             },
                             else => {},
                         }
                         switch (n.event) {
                             .Text => |t| {
-                                buf.appendSlice(_.allocator, t.asStr()) catch {};
+                                buf.appendSlice(t.asStr()) catch {};
                             },
                             else => {},
                         }
@@ -426,7 +427,7 @@ pub struct TextMergeWithOffset {
                                 if (m.event.isText()) {
                                     switch (m.event) {
                                         .Text => |t| {
-                                            buf.appendSlice(_.allocator, t.asStr()) catch {};
+                                            buf.appendSlice(t.asStr()) catch {};
                                         },
                                         else => {},
                                     }
@@ -440,12 +441,12 @@ pub struct TextMergeWithOffset {
                             break;
                         }
 
-                        if (buf.items.len == 0) {
-                            buf.deinit(_.allocator);
+                        if (buf.length() == 0) {
+                            buf.deinit();
                             continue;
                         }
-                        const owned = buf.toOwnedSlice(_.allocator) catch {
-                            buf.deinit(_.allocator);
+                        const owned = buf.toOwnedSlice() catch {
+                            buf.deinit();
                             return null;
                         };
                         return OffsetEvent{
@@ -531,9 +532,9 @@ pub struct TreeNode {
 /// Arena-based preorder tree builder mirroring `pulldown_cmark::tree::Tree`.
 pub struct EventTree {
     /// Flat node arena (index 0 is a dummy sentinel).
-    pub nodes: std.ArrayListUnmanaged(TreeNode) = .{},
+    pub nodes: ManagedVec<TreeNode>,
     /// Stack of ancestor indices along the path to `cur`.
-    pub spine: std.ArrayListUnmanaged(TreeIndex) = .{},
+    pub spine: ManagedVec<TreeIndex>,
     /// Currently focused node index.
     pub cur: TreeIndex? = null,
     /// Allocator used for node and spine storage.
@@ -542,20 +543,20 @@ pub struct EventTree {
     /// Creates an empty `EventTree` with initial node capacity `cap`.
     pub static fn withCapacity(allocator: std.mem.Allocator, cap: usize): EventTree! {
         let tree = EventTree{
-            nodes: .{},
-            spine: .{},
+            nodes: ManagedVec<TreeNode>.init(allocator),
+            spine: ManagedVec<TreeIndex>.init(allocator),
             cur: null,
             allocator: allocator,
         };
-        try tree.nodes.ensureTotalCapacity(allocator, cap + 1);
-        try tree.nodes.append(allocator, TreeNode{});
+        tree.nodes.reserve(cap + 1) catch return error.OutOfMemory;
+        tree.nodes.push(TreeNode{}) catch return error.OutOfMemory;
         return tree;
     }
 
     /// Releases all arena and spine memory.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.spine.deinit(_.allocator);
+        _.nodes.deinit();
+        _.spine.deinit();
     }
 
     /// Returns `true` when no nodes other than the dummy sentinel exist.
@@ -571,13 +572,13 @@ pub struct EventTree {
     /// Allocates an isolated node and returns its `TreeIndex`.
     pub fn createNode(*_, start: usize, end: usize, kind: u16): TreeIndex! {
         const idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, TreeNode{
+        _.nodes.push(TreeNode{
             child: null,
             next: null,
             start: start,
             end: end,
             kind: kind,
-        });
+        }) catch return error.OutOfMemory;
         return TreeIndex.init(idx);
     }
 
@@ -597,7 +598,7 @@ pub struct EventTree {
     /// Pushes down one tree level so subsequent appends become children of `cur`.
     pub fn push(*_): TreeIndex?! {
         if (c := _.cur) {
-            try _.spine.append(_.allocator, c);
+            _.spine.push(c) catch return error.OutOfMemory;
             _.cur = _.nodes.items[c.raw].child;
             return c;
         }
@@ -606,11 +607,11 @@ pub struct EventTree {
 
     /// Pops back up one level to the parent node.
     pub fn pop(*_): TreeIndex? {
-        if (_.spine.items.len == 0) return null;
-        const ix = _.spine.items[_.spine.items.len - 1];
-        _.spine.items.len -= 1;
-        _.cur = ix;
-        return ix;
+        if (ix := _.spine.pop()) {
+            _.cur = ix;
+            return ix;
+        }
+        return null;
     }
 
     /// Returns the current parent index without popping.

@@ -4,6 +4,7 @@
 // while preserving `@keyframes`, `@font-face`, `:root`, wildcard `*`, and safelist patterns.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct CssPurgeOptions {
     pub safelist: []const []const u8 = EMPTY_STRS,
@@ -24,16 +25,16 @@ const EMPTY_STRS: []const []const u8 = EMPTY_STRS_BACKING[0..0];
 /// Collected set of `.class`, `#id`, and `<tag>` tokens referenced by HTML/JS/CP sources.
 pub struct UsedSymbols {
     pub allocator: std.mem.Allocator,
-    pub classes: std.ArrayListUnmanaged([]u8),
-    pub ids: std.ArrayListUnmanaged([]u8),
-    pub tags: std.ArrayListUnmanaged([]u8),
+    pub classes: ManagedVec<[]u8>,
+    pub ids: ManagedVec<[]u8>,
+    pub tags: ManagedVec<[]u8>,
 
     pub static fn init(allocator: std.mem.Allocator): UsedSymbols {
         return UsedSymbols{
             .allocator = allocator,
-            .classes = .empty,
-            .ids = .empty,
-            .tags = .empty,
+            .classes = ManagedVec<[]u8>.init(allocator),
+            .ids = ManagedVec<[]u8>.init(allocator),
+            .tags = ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -45,27 +46,31 @@ pub struct UsedSymbols {
 
     pub fn addClass(*_, name: []const u8): !void {
         if (name.len == 0 or _.hasClass(name)) return;
-        try _.classes.append(_.allocator, try _.allocator.dupe(u8, name));
+        const dup = try unsafe { _.allocator.dupe(u8, name) };
+        _.classes.push(dup) catch return error.OutOfMemory;
     }
 
     pub fn addId(*_, name: []const u8): !void {
         if (name.len == 0 or _.hasId(name)) return;
-        try _.ids.append(_.allocator, try _.allocator.dupe(u8, name));
+        const dup = try unsafe { _.allocator.dupe(u8, name) };
+        _.ids.push(dup) catch return error.OutOfMemory;
     }
 
     pub fn addTag(*_, name: []const u8): !void {
         if (name.len == 0) return;
-        let low = try _.allocator.alloc(u8, name.len);
+        let low = try unsafe { _.allocator.alloc(u8, name.len) };
         let i: usize = 0;
         while (i < name.len) {
             low[i] = toLower(name[i]);
             i += 1;
         }
         if (_.hasTag(low)) {
-            _.allocator.free(low);
+            unsafe {
+                _.allocator.free(low);
+            }
             return;
         }
-        try _.tags.append(_.allocator, low);
+        _.tags.push(low) catch return error.OutOfMemory;
     }
 
     pub fn hasClass(name: []const u8): bool {
@@ -182,7 +187,9 @@ pub struct PurgeResult {
     pub rules_removed: usize,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.css);
+        unsafe {
+            allocator.free(_.css);
+        }
         _.css = "";
     }
 }
@@ -194,8 +201,8 @@ pub fn purgeCss(
     used: *const UsedSymbols,
     opts: CssPurgeOptions,
 ): !PurgeResult {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let total: usize = 0;
     let kept: usize = 0;
@@ -204,7 +211,7 @@ pub fn purgeCss(
     try purgeBlock(allocator, css_src, used, opts, &out, &total, &kept, &removed);
 
     return PurgeResult{
-        .css = try out.toOwnedSlice(allocator),
+        .css = out.toOwnedSlice() catch return error.OutOfMemory,
         .rules_total = total,
         .rules_kept = kept,
         .rules_removed = removed,
@@ -240,7 +247,7 @@ fn purgeBlock(
     css: []const u8,
     used: *const UsedSymbols,
     opts: CssPurgeOptions,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     total: *usize,
     kept: *usize,
     removed: *usize,
@@ -255,8 +262,8 @@ fn purgeBlock(
         const next_semi = std.mem.indexOfScalarPos(u8, css, i, ';');
         if (css[i] == '@' and next_semi != null and (next_brace == null or next_semi.? < next_brace.?)) {
             const end_s = next_semi.? + 1;
-            try out.appendSlice(allocator, css[i..end_s]);
-            try out.append(allocator, '\n');
+            out.appendSlice(css[i..end_s]) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
             i = end_s;
             continue;
         }
@@ -270,10 +277,10 @@ fn purgeBlock(
             if (std.mem.startsWith(u8, header, "@keyframes") or std.mem.startsWith(u8, header, "@-webkit-keyframes")) {
                 total.* += 1;
                 if (opts.keep_keyframes) {
-                    try out.appendSlice(allocator, header);
-                    try out.appendSlice(allocator, " {");
-                    try out.appendSlice(allocator, body);
-                    try out.appendSlice(allocator, "}\n");
+                    out.appendSlice(header) catch return error.OutOfMemory;
+                    out.appendSlice(" {") catch return error.OutOfMemory;
+                    out.appendSlice(body) catch return error.OutOfMemory;
+                    out.appendSlice("}\n") catch return error.OutOfMemory;
                     kept.* += 1;
                 } else {
                     removed.* += 1;
@@ -281,36 +288,40 @@ fn purgeBlock(
             } else if (std.mem.startsWith(u8, header, "@font-face")) {
                 total.* += 1;
                 if (opts.keep_font_face) {
-                    try out.appendSlice(allocator, header);
-                    try out.appendSlice(allocator, " {");
-                    try out.appendSlice(allocator, body);
-                    try out.appendSlice(allocator, "}\n");
+                    out.appendSlice(header) catch return error.OutOfMemory;
+                    out.appendSlice(" {") catch return error.OutOfMemory;
+                    out.appendSlice(body) catch return error.OutOfMemory;
+                    out.appendSlice("}\n") catch return error.OutOfMemory;
                     kept.* += 1;
                 } else {
                     removed.* += 1;
                 }
             } else {
                 // Nested rule container (`@media`, `@supports`, `@layer`)
-                let inner: std.ArrayListUnmanaged(u8) = .empty;
-                defer inner.deinit(allocator);
+                let inner = OwnedBytes.init(allocator);
+                defer inner.deinit();
                 try purgeBlock(allocator, body, used, opts, &inner, total, kept, removed);
                 if (inner.items.len > 0) {
-                    try out.appendSlice(allocator, header);
-                    try out.appendSlice(allocator, " {\n");
-                    try out.appendSlice(allocator, inner.items);
-                    try out.appendSlice(allocator, "}\n");
+                    out.appendSlice(header) catch return error.OutOfMemory;
+                    out.appendSlice(" {\n") catch return error.OutOfMemory;
+                    out.appendSlice(inner.items) catch return error.OutOfMemory;
+                    out.appendSlice("}\n") catch return error.OutOfMemory;
                 }
             }
         } else {
             // Standard selector list rule
             total.* += 1;
             const kept_sels = try filterSelectorList(allocator, header, used, opts);
-            defer allocator.free(kept_sels);
+            defer {
+                unsafe {
+                    allocator.free(kept_sels);
+                }
+            }
             if (kept_sels.len > 0) {
-                try out.appendSlice(allocator, kept_sels);
-                try out.appendSlice(allocator, " {");
-                try out.appendSlice(allocator, body);
-                try out.appendSlice(allocator, "}\n");
+                out.appendSlice(kept_sels) catch return error.OutOfMemory;
+                out.appendSlice(" {") catch return error.OutOfMemory;
+                out.appendSlice(body) catch return error.OutOfMemory;
+                out.appendSlice("}\n") catch return error.OutOfMemory;
                 kept.* += 1;
             } else {
                 removed.* += 1;
@@ -327,8 +338,8 @@ fn filterSelectorList(
     used: *const UsedSymbols,
     opts: CssPurgeOptions,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let pos: usize = 0;
     let count: usize = 0;
@@ -336,13 +347,13 @@ fn filterSelectorList(
         const comma = std.mem.indexOfScalarPos(u8, selector_list, pos, ',') orelse selector_list.len;
         const sel = std.mem.trim(u8, selector_list[pos..comma], " \t\r\n");
         if (sel.len > 0 and isSelectorUsed(sel, used, opts)) {
-            if (count > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, sel);
+            if (count > 0) out.appendSlice(", ") catch return error.OutOfMemory;
+            out.appendSlice(sel) catch return error.OutOfMemory;
             count += 1;
         }
         pos = if (comma < selector_list.len) comma + 1 else selector_list.len;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Evaluate whether a single CSS selector is kept given `used` symbols and `opts`.
@@ -413,13 +424,15 @@ fn isSafelisted(token: []const u8, opts: CssPurgeOptions): bool {
     return false;
 }
 
-fn freeSliceList(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
+fn freeSliceList(allocator: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     let i: usize = 0;
     while (i < list.items.len) {
-        allocator.free(list.items[i]);
+        unsafe {
+            allocator.free(list.items[i]);
+        }
         i += 1;
     }
-    list.deinit(allocator);
+    list.deinit();
 }
 
 fn listContains(items: []const []u8, target: []const u8): bool {

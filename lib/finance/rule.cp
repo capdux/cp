@@ -3,6 +3,7 @@
 // dynamic pricing routing, and AI Agent policy decisions.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 /// Maximum allowed condition AST nesting depth before returning `MaxDepthExceeded`.
 pub const MAX_CONDITION_DEPTH: usize = 32;
@@ -44,46 +45,52 @@ pub enum FactValue {
 /// Owns all keys and string values inserted via `set*` methods.
 pub struct FactMap {
     alloc: std.mem.Allocator,
-    entries: std.StringHashMapUnmanaged(FactValue) = .empty,
+    entries: ManagedStringMap<FactValue> = ManagedStringMap<FactValue>.init(std.heap.page_allocator),
 
     /// Initialize an empty `FactMap` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): FactMap {
         return FactMap{
             alloc: alloc,
-            entries: .empty,
+            entries: ManagedStringMap<FactValue>.init(alloc),
         };
     }
 
     /// Release all owned keys, string values, and the underlying hash map.
     pub fn deinit(*_) {
-        let it = _.entries.iterator();
-        while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            switch (entry.value_ptr.*) {
-                .Str s => _.alloc.free(s),
-                else => {},
+        let s: usize = 0;
+        while (s < _.entries.slotCount()) : (s += 1) {
+            if (_.entries.isOccupied(s)) {
+                unsafe {
+                    _.alloc.free(_.entries.keyAt(s));
+                }
+                freeFactValue(_.alloc, _.entries.valueAt(s));
             }
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     fn putOwned(*_, key: string, owned_val: FactValue): void ! RuleError {
-        const owned_key = _.alloc.dupe(u8, key) catch return RuleError.OutOfMemory;
-        if (old_kv := _.entries.fetchRemove(key)) {
-            _.alloc.free(old_kv.key);
-            freeFactValue(_.alloc, old_kv.value);
+        if (ptr := _.entries.getPtr(key)) {
+            freeFactValue(_.alloc, ptr.*);
+            ptr.* = owned_val;
+            return;
         }
-        _.entries.put(_.alloc, owned_key, owned_val) catch {
-            _.alloc.free(owned_key);
+        const owned_key = unsafe { _.alloc.dupe(u8, key) } catch return RuleError.OutOfMemory;
+        _.entries.put(owned_key, owned_val) catch {
+            unsafe {
+                _.alloc.free(owned_key);
+            }
             return RuleError.OutOfMemory;
         };
     }
 
     /// Insert or update a string fact. Copies both `key` and `val`.
     pub fn setStr(*_, key: string, val: string): void ! RuleError {
-        const owned_val = _.alloc.dupe(u8, val) catch return RuleError.OutOfMemory;
+        const owned_val = unsafe { _.alloc.dupe(u8, val) } catch return RuleError.OutOfMemory;
         _.putOwned(key, FactValue.Str(owned_val)) catch e => {
-            _.alloc.free(owned_val);
+            unsafe {
+                _.alloc.free(owned_val);
+            }
             return e;
         };
     }
@@ -211,14 +218,18 @@ pub struct RuleEvalReport {
     /// Release all owned audit strings and the `matched` slice.
     pub fn deinit(*_) {
         for (item of _.matched) {
-            _.alloc.free(item.rule_id);
-            if (grp := item.activation_group) {
-                _.alloc.free(grp);
+            unsafe {
+                _.alloc.free(item.rule_id);
+                if (grp := item.activation_group) {
+                    _.alloc.free(grp);
+                }
+                _.alloc.free(item.action_tag);
+                _.alloc.free(item.action_payload);
             }
-            _.alloc.free(item.action_tag);
-            _.alloc.free(item.action_payload);
         }
-        _.alloc.free(_.matched);
+        unsafe {
+            _.alloc.free(_.matched);
+        }
     }
 
     /// Return the highest-priority matched rule, or `null` if no rule fired.
@@ -231,17 +242,24 @@ pub struct RuleEvalReport {
 }
 
 fn cloneFactValue(alloc: std.mem.Allocator, val: FactValue): FactValue ! RuleError {
-    return switch (val) {
-        .Str s => FactValue.Str(alloc.dupe(u8, s) catch return RuleError.OutOfMemory),
-        .Int v => FactValue.Int(v),
-        .Float v => FactValue.Float(v),
-        .Bool v => FactValue.Bool(v),
-    };
+    switch (val) {
+        .Str s => {
+            const dup = unsafe { alloc.dupe(u8, s) } catch return RuleError.OutOfMemory;
+            return FactValue.Str(dup);
+        },
+        .Int v => return FactValue.Int(v),
+        .Float v => return FactValue.Float(v),
+        .Bool v => return FactValue.Bool(v),
+    }
 }
 
 fn freeFactValue(alloc: std.mem.Allocator, val: FactValue) {
     switch (val) {
-        .Str s => alloc.free(s),
+        .Str s => {
+            unsafe {
+                alloc.free(s);
+            }
+        },
         else => {},
     }
 }
@@ -249,14 +267,16 @@ fn freeFactValue(alloc: std.mem.Allocator, val: FactValue) {
 fn cloneCondition(alloc: std.mem.Allocator, cond: &Condition): Condition ! RuleError {
     switch (cond.*) {
         .And children => {
-            let cloned = alloc.alloc(Condition, children.len) catch return RuleError.OutOfMemory;
+            let cloned = unsafe { alloc.alloc(Condition, children.len) } catch return RuleError.OutOfMemory;
             let initialized: usize = 0;
             errdefer {
                 let k: usize = 0;
                 while (k < initialized) : (k += 1) {
                     freeCondition(alloc, &cloned[k]);
                 }
-                alloc.free(cloned);
+                unsafe {
+                    alloc.free(cloned);
+                }
             }
             for (c of children) {
                 cloned[initialized] = cloneCondition(alloc, &c)?;
@@ -265,14 +285,16 @@ fn cloneCondition(alloc: std.mem.Allocator, cond: &Condition): Condition ! RuleE
             return Condition.And(cloned);
         },
         .Or children => {
-            let cloned = alloc.alloc(Condition, children.len) catch return RuleError.OutOfMemory;
+            let cloned = unsafe { alloc.alloc(Condition, children.len) } catch return RuleError.OutOfMemory;
             let initialized: usize = 0;
             errdefer {
                 let k: usize = 0;
                 while (k < initialized) : (k += 1) {
                     freeCondition(alloc, &cloned[k]);
                 }
-                alloc.free(cloned);
+                unsafe {
+                    alloc.free(cloned);
+                }
             }
             for (c of children) {
                 cloned[initialized] = cloneCondition(alloc, &c)?;
@@ -281,14 +303,22 @@ fn cloneCondition(alloc: std.mem.Allocator, cond: &Condition): Condition ! RuleE
             return Condition.Or(cloned);
         },
         .Not child => {
-            let ptr = alloc.create(Condition) catch return RuleError.OutOfMemory;
-            errdefer alloc.destroy(ptr);
+            let ptr = unsafe { alloc.create(Condition) } catch return RuleError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.destroy(ptr);
+                }
+            }
             ptr.* = cloneCondition(alloc, child)?;
             return Condition.Not(ptr);
         },
         .Compare spec => {
-            const owned_field = alloc.dupe(u8, spec.field) catch return RuleError.OutOfMemory;
-            errdefer alloc.free(owned_field);
+            const owned_field = unsafe { alloc.dupe(u8, spec.field) } catch return RuleError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(owned_field);
+                }
+            }
             const owned_expected = cloneFactValue(alloc, spec.expected)?;
             return Condition.Compare(CompareSpec{
                 field: owned_field,
@@ -297,20 +327,26 @@ fn cloneCondition(alloc: std.mem.Allocator, cond: &Condition): Condition ! RuleE
             });
         },
         .Exists field => {
-            const owned_field = alloc.dupe(u8, field) catch return RuleError.OutOfMemory;
+            const owned_field = unsafe { alloc.dupe(u8, field) } catch return RuleError.OutOfMemory;
             return Condition.Exists(owned_field);
         },
         .InList spec => {
-            const owned_field = alloc.dupe(u8, spec.field) catch return RuleError.OutOfMemory;
-            errdefer alloc.free(owned_field);
-            let cloned_items = alloc.alloc(FactValue, spec.items.len) catch return RuleError.OutOfMemory;
+            const owned_field = unsafe { alloc.dupe(u8, spec.field) } catch return RuleError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(owned_field);
+                }
+            }
+            let cloned_items = unsafe { alloc.alloc(FactValue, spec.items.len) } catch return RuleError.OutOfMemory;
             let initialized: usize = 0;
             errdefer {
                 let k: usize = 0;
                 while (k < initialized) : (k += 1) {
                     freeFactValue(alloc, cloned_items[k]);
                 }
-                alloc.free(cloned_items);
+                unsafe {
+                    alloc.free(cloned_items);
+                }
             }
             for (item of spec.items) {
                 cloned_items[initialized] = cloneFactValue(alloc, item)?;
@@ -330,31 +366,45 @@ fn freeCondition(alloc: std.mem.Allocator, cond: &Condition) {
             for (c of children) {
                 freeCondition(alloc, &c);
             }
-            alloc.free(children);
+            unsafe {
+                alloc.free(children);
+            }
         },
         .Or children => {
             for (c of children) {
                 freeCondition(alloc, &c);
             }
-            alloc.free(children);
+            unsafe {
+                alloc.free(children);
+            }
         },
         .Not child => {
             freeCondition(alloc, child);
-            alloc.destroy(child);
+            unsafe {
+                alloc.destroy(child);
+            }
         },
         .Compare spec => {
-            alloc.free(spec.field);
+            unsafe {
+                alloc.free(spec.field);
+            }
             freeFactValue(alloc, spec.expected);
         },
         .Exists field => {
-            alloc.free(field);
+            unsafe {
+                alloc.free(field);
+            }
         },
         .InList spec => {
-            alloc.free(spec.field);
+            unsafe {
+                alloc.free(spec.field);
+            }
             for (item of spec.items) {
                 freeFactValue(alloc, item);
             }
-            alloc.free(spec.items);
+            unsafe {
+                alloc.free(spec.items);
+            }
         },
     }
 }
@@ -576,14 +626,18 @@ struct StoredRule {
     action_payload: string;
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.name);
-        if (grp := _.activation_group) {
-            alloc.free(grp);
+        unsafe {
+            alloc.free(_.id);
+            alloc.free(_.name);
+            if (grp := _.activation_group) {
+                alloc.free(grp);
+            }
         }
         freeCondition(alloc, &_.condition);
-        alloc.free(_.action_tag);
-        alloc.free(_.action_payload);
+        unsafe {
+            alloc.free(_.action_tag);
+            alloc.free(_.action_payload);
+        }
     }
 }
 
@@ -591,15 +645,15 @@ struct StoredRule {
 /// mutually-exclusive activation groups, and evaluation audit reporting.
 pub struct RuleEngine {
     alloc: std.mem.Allocator,
-    rules: std.ArrayList(StoredRule) = .empty,
-    id_set: std.StringHashMapUnmanaged(void) = .empty,
+    rules: ManagedVec<StoredRule> = ManagedVec<StoredRule>.init(std.heap.page_allocator),
+    id_set: ManagedStringMap<u8> = ManagedStringMap<u8>.init(std.heap.page_allocator),
 
     /// Initialize an empty `RuleEngine` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): RuleEngine {
         return RuleEngine{
             alloc: alloc,
-            rules: .empty,
-            id_set: .empty,
+            rules: ManagedVec<StoredRule>.init(alloc),
+            id_set: ManagedStringMap<u8>.init(alloc),
         };
     }
 
@@ -608,8 +662,8 @@ pub struct RuleEngine {
         for (*r of _.rules.items) {
             r.deinit(_.alloc);
         }
-        _.rules.deinit(_.alloc);
-        _.id_set.deinit(_.alloc);
+        _.rules.deinit();
+        _.id_set.deinit();
     }
 
     /// Return the total number of registered rules (enabled and disabled).
@@ -624,30 +678,48 @@ pub struct RuleEngine {
             return RuleError.DuplicateRuleId;
         }
 
-        const owned_id = _.alloc.dupe(u8, spec.id) catch return RuleError.OutOfMemory;
-        errdefer _.alloc.free(owned_id);
+        const owned_id = unsafe { _.alloc.dupe(u8, spec.id) } catch return RuleError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_id);
+            }
+        }
 
-        const owned_name = _.alloc.dupe(u8, spec.name) catch return RuleError.OutOfMemory;
-        errdefer _.alloc.free(owned_name);
+        const owned_name = unsafe { _.alloc.dupe(u8, spec.name) } catch return RuleError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_name);
+            }
+        }
 
         let owned_group: string? = null;
         if (grp := spec.activation_group) {
-            owned_group = _.alloc.dupe(u8, grp) catch return RuleError.OutOfMemory;
+            owned_group = unsafe { _.alloc.dupe(u8, grp) } catch return RuleError.OutOfMemory;
         }
         errdefer {
             if (g := owned_group) {
-                _.alloc.free(g);
+                unsafe {
+                    _.alloc.free(g);
+                }
             }
         }
 
         const owned_cond = cloneCondition(_.alloc, &spec.condition)?;
         errdefer freeCondition(_.alloc, &owned_cond);
 
-        const owned_tag = _.alloc.dupe(u8, spec.action_tag) catch return RuleError.OutOfMemory;
-        errdefer _.alloc.free(owned_tag);
+        const owned_tag = unsafe { _.alloc.dupe(u8, spec.action_tag) } catch return RuleError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_tag);
+            }
+        }
 
-        const owned_payload = _.alloc.dupe(u8, spec.action_payload) catch return RuleError.OutOfMemory;
-        errdefer _.alloc.free(owned_payload);
+        const owned_payload = unsafe { _.alloc.dupe(u8, spec.action_payload) } catch return RuleError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_payload);
+            }
+        }
 
         let insert_idx: usize = _.rules.items.len;
         let i: usize = 0;
@@ -669,8 +741,8 @@ pub struct RuleEngine {
             action_payload: owned_payload,
         };
 
-        _.rules.insert(_.alloc, insert_idx, stored) catch return RuleError.OutOfMemory;
-        _.id_set.put(_.alloc, owned_id, {}) catch {
+        _.rules.insert(insert_idx, stored) catch return RuleError.OutOfMemory;
+        _.id_set.put(owned_id, 1) catch {
             * = _.rules.orderedRemove(insert_idx);
             return RuleError.OutOfMemory;
         };
@@ -690,20 +762,22 @@ pub struct RuleEngine {
     /// Evaluate all enabled rules against `facts` in salience-descending order.
     /// Non-empty `activation_group`s short-circuit lower-priority rules in the same group once matched.
     pub fn evaluate(alloc: std.mem.Allocator, facts: &FactMap): RuleEvalReport ! RuleError {
-        let fired_groups: std.StringHashMapUnmanaged(void) = .empty;
-        defer fired_groups.deinit(alloc);
+        let fired_groups = ManagedStringMap<u8>.init(alloc);
+        defer fired_groups.deinit();
 
-        let matched_list: std.ArrayList(FiredRule) = .empty;
+        let matched_list = ManagedVec<FiredRule>.init(alloc);
+        defer matched_list.deinit();
         errdefer {
             for (item of matched_list.items) {
-                alloc.free(item.rule_id);
-                if (g := item.activation_group) {
-                    alloc.free(g);
+                unsafe {
+                    alloc.free(item.rule_id);
+                    if (g := item.activation_group) {
+                        alloc.free(g);
+                    }
+                    alloc.free(item.action_tag);
+                    alloc.free(item.action_payload);
                 }
-                alloc.free(item.action_tag);
-                alloc.free(item.action_payload);
             }
-            matched_list.deinit(alloc);
         }
 
         let evaluated_count: usize = 0;
@@ -723,26 +797,40 @@ pub struct RuleEngine {
             evaluated_count += 1;
             const is_match = evalCondition(&rule.condition, facts, 0)?;
             if (is_match) {
-                const dup_id = alloc.dupe(u8, rule.id) catch return RuleError.OutOfMemory;
-                errdefer alloc.free(dup_id);
-
-                let dup_grp: string? = null;
-                if (grp := rule.activation_group) {
-                    dup_grp = alloc.dupe(u8, grp) catch return RuleError.OutOfMemory;
-                }
+                const dup_id = unsafe { alloc.dupe(u8, rule.id) } catch return RuleError.OutOfMemory;
                 errdefer {
-                    if (g := dup_grp) {
-                        alloc.free(g);
+                    unsafe {
+                        alloc.free(dup_id);
                     }
                 }
 
-                const dup_tag = alloc.dupe(u8, rule.action_tag) catch return RuleError.OutOfMemory;
-                errdefer alloc.free(dup_tag);
+                let dup_grp: string? = null;
+                if (grp := rule.activation_group) {
+                    dup_grp = unsafe { alloc.dupe(u8, grp) } catch return RuleError.OutOfMemory;
+                }
+                errdefer {
+                    if (g := dup_grp) {
+                        unsafe {
+                            alloc.free(g);
+                        }
+                    }
+                }
 
-                const dup_payload = alloc.dupe(u8, rule.action_payload) catch return RuleError.OutOfMemory;
-                errdefer alloc.free(dup_payload);
+                const dup_tag = unsafe { alloc.dupe(u8, rule.action_tag) } catch return RuleError.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        alloc.free(dup_tag);
+                    }
+                }
 
-                matched_list.append(alloc, FiredRule{
+                const dup_payload = unsafe { alloc.dupe(u8, rule.action_payload) } catch return RuleError.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        alloc.free(dup_payload);
+                    }
+                }
+
+                matched_list.push(FiredRule{
                     rule_id: dup_id,
                     salience: rule.salience,
                     activation_group: dup_grp,
@@ -752,13 +840,16 @@ pub struct RuleEngine {
 
                 if (grp := rule.activation_group) {
                     if (grp.len > 0) {
-                        fired_groups.put(alloc, grp, {}) catch return RuleError.OutOfMemory;
+                        fired_groups.put(grp, 1) catch return RuleError.OutOfMemory;
                     }
                 }
             }
         }
 
-        const matched_slice = matched_list.toOwnedSlice(alloc) catch return RuleError.OutOfMemory;
+        const matched_slice = unsafe { alloc.alloc(FiredRule, matched_list.len) } catch return RuleError.OutOfMemory;
+        if (matched_list.len > 0) {
+            @memcpy(matched_slice, matched_list.asSlice());
+        }
         return RuleEvalReport{
             alloc: alloc,
             matched: matched_slice,

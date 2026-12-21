@@ -53,8 +53,24 @@ pub error YansiError {
     BufferTooSmall,
 }
 
+pub fn yansiAppendByte(alloc: std.mem.Allocator, out: anytype, b: u8): void ! YansiError {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendByte(b) catch return YansiError.OutOfMemory;
+    } else {
+        out.append(alloc, b) catch return YansiError.OutOfMemory;
+    }
+}
+
+pub fn yansiAppendSlice(alloc: std.mem.Allocator, out: anytype, s: []const u8): void ! YansiError {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendSlice(s) catch return YansiError.OutOfMemory;
+    } else {
+        out.appendSlice(alloc, s) catch return YansiError.OutOfMemory;
+    }
+}
+
 /// Appends a decimal `u8` (`0..=255`) into a byte list.
-pub fn appendDecimalU8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: u8): void ! YansiError {
+pub fn appendDecimalU8(alloc: std.mem.Allocator, out: anytype, value: u8): void ! YansiError {
     let tmp: [3]u8 = undefined;
     let len: usize = 0;
     if (value >= 100) {
@@ -70,7 +86,7 @@ pub fn appendDecimalU8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8
         tmp[0] = '0' + value;
         len = 1;
     }
-    out.appendSlice(alloc, tmp[0..len]) catch return YansiError.OutOfMemory;
+    try yansiAppendSlice(alloc, out, tmp[0..len]);
 }
 
 // ============================================================================
@@ -212,7 +228,7 @@ pub enum Color {
     }
 
     /// Formats the SGR parameter fragment for `self` into `out` according to `variant` (`Fg` or `Bg`).
-    pub fn fmtInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), variant: ColorVariant): void ! YansiError {
+    pub fn fmtInto(alloc: std.mem.Allocator, out: anytype, variant: ColorVariant): void ! YansiError {
         const base: u8 = match (variant) {
             .Fg => _.fgBase(),
             .Bg => _.fgBase() + 10,
@@ -220,16 +236,16 @@ pub enum Color {
         match (_) {
             .Fixed => |num| {
                 try appendDecimalU8(alloc, out, base);
-                out.appendSlice(alloc, ";5;") catch return YansiError.OutOfMemory;
+                try yansiAppendSlice(alloc, out, ";5;");
                 try appendDecimalU8(alloc, out, num);
             },
             .Rgb => |rgb_val| {
                 try appendDecimalU8(alloc, out, base);
-                out.appendSlice(alloc, ";2;") catch return YansiError.OutOfMemory;
+                try yansiAppendSlice(alloc, out, ";2;");
                 try appendDecimalU8(alloc, out, rgb_val.r);
-                out.append(alloc, ';') catch return YansiError.OutOfMemory;
+                try yansiAppendByte(alloc, out, ';');
                 try appendDecimalU8(alloc, out, rgb_val.g);
-                out.append(alloc, ';') catch return YansiError.OutOfMemory;
+                try yansiAppendByte(alloc, out, ';');
                 try appendDecimalU8(alloc, out, rgb_val.b);
             },
             else => {
@@ -390,7 +406,7 @@ pub enum Attribute {
     }
 
     /// Appends the ANSI SGR code for this attribute into `out`.
-    pub fn fmtInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void ! YansiError {
+    pub fn fmtInto(alloc: std.mem.Allocator, out: anytype): void ! YansiError {
         try appendDecimalU8(alloc, out, _.code());
     }
 }

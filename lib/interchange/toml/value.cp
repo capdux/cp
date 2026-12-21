@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml::value` (`TomlValueIndex`, `TomlValueSealed`, migrated `impl_into_value!`, CST<->DOM converters, path helpers).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Datetime } from "./datetime.cp";
 import { TomlValue, TomlValueKind, TomlMap, TomlTable, TomlArray } from "./map.cp";
 import { EditValue, EditArray, EditInlineTable } from "./edit_value.cp";
@@ -163,7 +164,7 @@ impl IntoTomlValue for DatetimeIntoValue {
 pub fn editValueToTomlValue(allocator: std.mem.Allocator, ev: *const EditValue): !TomlValue {
     switch (ev.kind) {
         .String => {
-            let dup = try allocator.dupe(u8, ev.str_val.value);
+            let dup = try unsafe { allocator.dupe(u8, ev.str_val.value) };
             return TomlValue.fromString(dup);
         },
         .Integer => return TomlValue.fromInt(ev.int_val.value),
@@ -171,12 +172,12 @@ pub fn editValueToTomlValue(allocator: std.mem.Allocator, ev: *const EditValue):
         .Boolean => return TomlValue.fromBool(ev.bool_val.value),
         .Datetime => return TomlValue.fromDatetime(ev.datetime_val.value),
         .Array => {
-            let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-            errdefer arr.deinit(allocator);
+            let arr = ManagedVec<TomlValue>.init(allocator);
+            errdefer arr.deinit();
             let i: usize = 0;
             while (i < ev.array_val.values.items.len) {
                 let child = try editValueToTomlValue(allocator, &ev.array_val.values.items[i]);
-                try arr.append(allocator, child);
+                arr.push(child) catch return error.OutOfMemory;
                 i += 1;
             }
             return TomlValue.fromArray(arr);
@@ -187,7 +188,7 @@ pub fn editValueToTomlValue(allocator: std.mem.Allocator, ev: *const EditValue):
             let i: usize = 0;
             while (i < ev.inline_table_val.entries.items.len) {
                 let entry = &ev.inline_table_val.entries.items[i];
-                let kdup = try allocator.dupe(u8, entry.key.key);
+                let kdup = try unsafe { allocator.dupe(u8, entry.key.key) };
                 let v = try editValueToTomlValue(allocator, &entry.value);
                 * = try map.insert(allocator, kdup, v);
                 i += 1;
@@ -207,12 +208,12 @@ pub fn editItemToTomlValue(allocator: std.mem.Allocator, item: *const EditItem):
             return TomlValue.fromTable(tbl);
         },
         .ArrayOfTables => {
-            let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-            errdefer arr.deinit(allocator);
+            let arr = ManagedVec<TomlValue>.init(allocator);
+            errdefer arr.deinit();
             let i: usize = 0;
             while (i < item.aot_val.values.items.len) {
                 let t = try editTableToTomlTable(allocator, &item.aot_val.values.items[i]);
-                try arr.append(allocator, TomlValue.fromTable(t));
+                arr.push(TomlValue.fromTable(t)) catch return error.OutOfMemory;
                 i += 1;
             }
             return TomlValue.fromArray(arr);
@@ -229,7 +230,7 @@ pub fn editTableToTomlTable(allocator: std.mem.Allocator, tbl: *const EditTable)
         let entry = &tbl.entries.items[i];
         let val_opt = try editItemToTomlValue(allocator, &entry.item);
         if (v := val_opt) {
-            let kdup = try allocator.dupe(u8, entry.key.key);
+            let kdup = try unsafe { allocator.dupe(u8, entry.key.key) };
             * = try map.insert(allocator, kdup, v);
         }
         i += 1;
@@ -246,7 +247,7 @@ pub fn documentToTomlTable(allocator: std.mem.Allocator, doc: *const DocumentMut
 pub fn tomlValueToEditValue(allocator: std.mem.Allocator, v: *const TomlValue): !EditValue {
     switch (v.kind) {
         .String => {
-            let dup = try allocator.dupe(u8, v.str_val);
+            let dup = try unsafe { allocator.dupe(u8, v.str_val) };
             return EditValue.fromString(dup);
         },
         .Integer => return EditValue.fromInt(v.int_val),
@@ -270,7 +271,7 @@ pub fn tomlValueToEditValue(allocator: std.mem.Allocator, v: *const TomlValue): 
             let i: usize = 0;
             while (i < v.table_val.slots.items.len) {
                 let slot = &v.table_val.slots.items[i];
-                let kdup = try allocator.dupe(u8, slot.key);
+                let kdup = try unsafe { allocator.dupe(u8, slot.key) };
                 let ev = try tomlValueToEditValue(allocator, &slot.value);
                 * = try inline_tbl.insert(allocator, kdup, ev);
                 i += 1;
@@ -287,7 +288,7 @@ pub fn tomlTableToEditTable(allocator: std.mem.Allocator, tbl: *const TomlTable)
     let i: usize = 0;
     while (i < tbl.slots.items.len) {
         let slot = &tbl.slots.items[i];
-        let kdup = try allocator.dupe(u8, slot.key);
+        let kdup = try unsafe { allocator.dupe(u8, slot.key) };
         if (slot.value.kind == .Table) {
             let sub = try tomlTableToEditTable(allocator, &slot.value.table_val);
             * = try out.insert(allocator, kdup, EditItem.fromTable(sub));
@@ -383,7 +384,7 @@ pub fn setTablePath(
         if (i == dotted_path.len or dotted_path[i] == '.') {
             let seg = dotted_path[start..i];
             if (i == dotted_path.len) {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 if (old := try cur_tbl.insert(allocator, kdup, value)) {
                     let mut_old = old;
                     mut_old.deinit(allocator);
@@ -397,7 +398,7 @@ pub fn setTablePath(
                 }
                 cur_tbl = &next_val.table_val;
             } else {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 * = try cur_tbl.insert(allocator, kdup, TomlValue.emptyTable());
                 if (created := cur_tbl.getMut(seg)) {
                     cur_tbl = &created.table_val;
@@ -425,7 +426,7 @@ pub fn mergeTables(allocator: std.mem.Allocator, base: *TomlTable, overlay: *con
                 *existing = cloned;
             }
         } else {
-            let kdup = try allocator.dupe(u8, slot.key);
+            let kdup = try unsafe { allocator.dupe(u8, slot.key) };
             let cloned = try slot.value.deepClone(allocator);
             * = try base.insert(allocator, kdup, cloned);
         }

@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const STANDALONE_HEADER_MAGIC: []const u8 = "CPSG0001";
 pub const STANDALONE_TRAILER_MAGIC: []const u8 = "\n---- CP! -----\n";
@@ -85,14 +86,14 @@ fn readU64Le(src: []const u8, offset: usize): u64 {
 /// Embedded single-file executable module graph (VFS) supporting binary serialization
 /// (Header Magic + Entry Table + Payload + Footer Trailer) and zero-copy deserialization.
 pub struct StandaloneModuleGraph {
-    entries: std.ArrayList(StandaloneModuleEntry) = .empty,
+    entries: ManagedVec<StandaloneModuleEntry> = ManagedVec<StandaloneModuleEntry>.init(std.heap.page_allocator),
     entry_point_id: u32 = 0,
     flags: u32 = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): StandaloneModuleGraph {
         return StandaloneModuleGraph{
-            entries: .empty,
+            entries: ManagedVec<StandaloneModuleEntry>.init(allocator),
             entry_point_id: 0,
             flags: 0,
             allocator: allocator,
@@ -100,7 +101,7 @@ pub struct StandaloneModuleGraph {
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn count(): usize {
@@ -112,7 +113,7 @@ pub struct StandaloneModuleGraph {
         if (entry.is_entry) {
             _.entry_point_id = idx;
         }
-        _.entries.append(_.allocator, entry)?;
+        _.entries.push(entry) catch return error.OutOfMemory;
         return idx;
     }
 
@@ -152,8 +153,10 @@ pub struct StandaloneModuleGraph {
         }
 
         const total_size = payload_start + payload_len + STANDALONE_FOOTER_SIZE;
-        let buf = allocator.alloc(u8, total_size)?;
-        errdefer allocator.free(buf);
+        let buf = unsafe { allocator.alloc(u8, total_size) }?;
+        errdefer {
+            unsafe { allocator.free(buf); }
+        }
 
         // 1. Write 32-byte Header
         @memcpy(buf[0..8], STANDALONE_HEADER_MAGIC);
@@ -302,7 +305,7 @@ pub struct StandaloneModuleGraph {
             const side: StandaloneFileSide = if (side_raw == 1) .Client else .Server;
             const encoding: StandaloneEncoding = if (enc_raw == 1) .Latin1 else if (enc_raw == 2) .Utf8 else .Binary;
 
-            graph.entries.append(allocator, StandaloneModuleEntry{
+            graph.entries.push(StandaloneModuleEntry{
                 path: bytes[path_off .. path_off + path_len],
                 contents: bytes[contents_off .. contents_off + contents_len],
                 sourcemap: bytes[sm_off .. sm_off + sm_len],
@@ -310,7 +313,7 @@ pub struct StandaloneModuleGraph {
                 side: side,
                 encoding: encoding,
                 is_entry: is_entry,
-            })?;
+            }) catch return error.OutOfMemory;
         }
 
         return graph;

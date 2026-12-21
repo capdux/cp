@@ -9,6 +9,7 @@
 //   - 16-lane @Vector(16, u8) SIMD payload copy + cap:simd ASCII fast-path UTF-8 validation
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Simd } from "cap:simd";
 
 pub const DEFAULT_MAX_DEPTH: usize = 64;
@@ -369,14 +370,14 @@ pub enum MsgValue {
                 for (item of arr) {
                     item.deinit(allocator);
                 }
-                allocator.free(arr);
+                unsafe { allocator.free(arr); }
             },
             .map entries => {
                 for (entry of entries) {
                     entry.key.deinit(allocator);
                     entry.value.deinit(allocator);
                 }
-                allocator.free(entries);
+                unsafe { allocator.free(entries); }
             },
             else => {},
         }
@@ -385,17 +386,17 @@ pub enum MsgValue {
 
 pub struct MsgPackWriter {
     alloc: std.mem.Allocator = undefined,
-    buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    buf: OwnedBytes = undefined,
 
     pub static fn init(allocator: std.mem.Allocator): MsgPackWriter {
         return MsgPackWriter{
             alloc: allocator,
-            buf: std.ArrayListUnmanaged(u8).empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn bytes(): []const u8 {
@@ -403,18 +404,20 @@ pub struct MsgPackWriter {
     }
 
     pub fn toOwnedSlice(*_): ([]u8)! {
-        return _.buf.toOwnedSlice(_.alloc) catch return err.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     fn writeByte(*_, b: u8): void! {
-        _.buf.append(_.alloc, b) catch return err.OutOfMemory;
+        _.buf.appendByte(b) catch return err.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         if (s.len == 0) return;
-        const old_len = _.buf.items.len;
-        _.buf.resize(_.alloc, old_len + s.len) catch return err.OutOfMemory;
-        copyPayloadSimd(_.buf.items[old_len .. old_len + s.len], s);
+        _.buf.ensureUnusedCapacity(s.len) catch return err.OutOfMemory;
+        const old_len = _.buf.len;
+        copyPayloadSimd(_.buf.buf[old_len .. old_len + s.len], s);
+        _.buf.len = old_len + s.len;
+        _.buf.items = _.buf.buf[0.._.buf.len];
     }
 
     fn writeU16(*_, v: u16): void! {
@@ -735,14 +738,14 @@ pub struct MsgPackReader {
         if (count > _.remaining()) {
             return err.UnexpectedEof;
         }
-        let items = _.alloc.alloc(MsgValue, count) catch return err.OutOfMemory;
+        let items = unsafe { _.alloc.alloc(MsgValue, count) } catch return err.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < initialized) : (j += 1) {
                 items[j].deinit(_.alloc);
             }
-            _.alloc.free(items);
+            unsafe { _.alloc.free(items); }
         }
         while (initialized < count) : (initialized += 1) {
             items[initialized] = _.readValueAtDepth(depth + 1)?;
@@ -757,7 +760,7 @@ pub struct MsgPackReader {
         if (count > _.remaining() / 2 && count > 0) {
             return err.UnexpectedEof;
         }
-        let entries = _.alloc.alloc(MsgMapEntry, count) catch return err.OutOfMemory;
+        let entries = unsafe { _.alloc.alloc(MsgMapEntry, count) } catch return err.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -765,7 +768,7 @@ pub struct MsgPackReader {
                 entries[j].key.deinit(_.alloc);
                 entries[j].value.deinit(_.alloc);
             }
-            _.alloc.free(entries);
+            unsafe { _.alloc.free(entries); }
         }
         while (initialized < count) : (initialized += 1) {
             const k = _.readValueAtDepth(depth + 1)?;

@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { GqlError } from "./lexer.cp";
+import { OwnedBytes } from "cap:col";
 import {
     GqlValue,
     GqlArgument,
@@ -26,7 +27,7 @@ pub enum GqlPrintMode {
 /// and Minify (single-line token-minimal) output with lossless round-trips.
 pub struct GqlPrinter {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     mode: GqlPrintMode = .Pretty,
     last_was_word_or_num: bool = false,
     last_was_string: bool = false,
@@ -51,23 +52,23 @@ pub struct GqlPrinter {
     pub static fn printWithMode(alloc: std.mem.Allocator, doc: GqlDocument, mode: GqlPrintMode): ([]u8) ! GqlError {
         let p = GqlPrinter{
             allocator: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             mode: mode,
             last_was_word_or_num: false,
             last_was_string: false,
         };
-        errdefer p.buf.deinit(alloc);
+        defer p.buf.deinit();
 
         p.writeDocument(doc)?;
-        return p.buf.toOwnedSlice(alloc) catch return GqlError.OutOfMemory;
+        return p.buf.toOwnedSlice() catch return GqlError.OutOfMemory;
     }
 
     fn writeRawStr(*_, s: string): void ! GqlError {
-        _.buf.appendSlice(_.allocator, s) catch return GqlError.OutOfMemory;
+        _.buf.appendSlice(s) catch return GqlError.OutOfMemory;
     }
 
     fn writeRawByte(*_, b: u8): void ! GqlError {
-        _.buf.append(_.allocator, b) catch return GqlError.OutOfMemory;
+        _.buf.appendByte(b) catch return GqlError.OutOfMemory;
     }
 
     fn writePunct(*_, s: string): void ! GqlError {

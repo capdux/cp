@@ -5,6 +5,7 @@
 // 16-lane @Vector(16, u8) SIMD hot-path scanners & literal prefix/suffix fast-paths.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 type GlobVec16u8 = @Vector(16, u8);
 
@@ -261,7 +262,7 @@ pub struct GlobMatcher {
             if (pattern.len >= GLOB_MAX_TOKENS) {
                 return GlobError.InvalidPattern;
             }
-            const lit_copy = alloc.dupe(u8, pattern) catch return GlobError.OutOfMemory;
+            const lit_copy = unsafe { alloc.dupe(u8, pattern) } catch return GlobError.OutOfMemory;
             return GlobMatcher{
                 alloc: alloc,
                 tokens: [],
@@ -272,8 +273,8 @@ pub struct GlobMatcher {
             };
         }
 
-        let tokens: std.ArrayList(Token) = .empty;
-        errdefer tokens.deinit(alloc);
+        let tokens = ManagedVec<Token>.init(alloc);
+        defer tokens.deinit();
 
         let i: usize = 0;
         while (i < pattern.len) {
@@ -283,14 +284,14 @@ pub struct GlobMatcher {
                     return GlobError.InvalidPattern;
                 }
                 i += 1;
-                tokens.append(alloc, Token{
+                tokens.push(Token{
                     kind: .Literal,
                     byte: globFoldByte(pattern[i], opts.case_insensitive),
                     bitmap: globZeroBitmap(),
                 }) catch return GlobError.OutOfMemory;
                 i += 1;
             } else if (c == '?') {
-                tokens.append(alloc, Token{
+                tokens.push(Token{
                     kind: .AnyChar,
                     byte: 0,
                     bitmap: globZeroBitmap(),
@@ -366,7 +367,7 @@ pub struct GlobMatcher {
                     globClearBit(&bitmap, '/');
                 }
 
-                tokens.append(alloc, Token{
+                tokens.push(Token{
                     kind: .CharClass,
                     byte: 0,
                     bitmap: bitmap,
@@ -386,7 +387,7 @@ pub struct GlobMatcher {
                         i += 1;
                         // Collapse redundant consecutive `/**/**/` into a single state
                         if (tokens.items.len == 0 || tokens.items[tokens.items.len - 1].kind != .LeadingDoubleStarSlash) {
-                            tokens.append(alloc, Token{
+                            tokens.push(Token{
                                 kind: .LeadingDoubleStarSlash,
                                 byte: 0,
                                 bitmap: globZeroBitmap(),
@@ -395,7 +396,7 @@ pub struct GlobMatcher {
                     } else {
                         // Collapse redundant consecutive `**` into a single state
                         if (tokens.items.len == 0 || tokens.items[tokens.items.len - 1].kind != .DoubleStar) {
-                            tokens.append(alloc, Token{
+                            tokens.push(Token{
                                 kind: .DoubleStar,
                                 byte: 0,
                                 bitmap: globZeroBitmap(),
@@ -404,7 +405,7 @@ pub struct GlobMatcher {
                     }
                 } else {
                     if (tokens.items.len == 0 || tokens.items[tokens.items.len - 1].kind != .Star) {
-                        tokens.append(alloc, Token{
+                        tokens.push(Token{
                             kind: .Star,
                             byte: 0,
                             bitmap: globZeroBitmap(),
@@ -413,7 +414,7 @@ pub struct GlobMatcher {
                     i += 1;
                 }
             } else {
-                tokens.append(alloc, Token{
+                tokens.push(Token{
                     kind: .Literal,
                     byte: globFoldByte(c, opts.case_insensitive),
                     bitmap: globZeroBitmap(),
@@ -426,8 +427,11 @@ pub struct GlobMatcher {
             return GlobError.InvalidPattern;
         }
 
-        const owned = tokens.toOwnedSlice(alloc) catch return GlobError.OutOfMemory;
-        errdefer alloc.free(owned);
+        const owned = unsafe { alloc.alloc(Token, tokens.len) } catch return GlobError.OutOfMemory;
+        if (tokens.len > 0) {
+            @memcpy(owned, tokens.items);
+        }
+        errdefer { unsafe { alloc.free(owned); } }
 
         // Extract static literal prefix & suffix for 16-lane SIMD pre-filtering
         let prefix_bytes: []u8 = [];
@@ -438,7 +442,7 @@ pub struct GlobMatcher {
             let p_len: usize = 0;
             while (p_len < owned.len && owned[p_len].kind == .Literal) : (p_len += 1) {}
             if (p_len > 0) {
-                prefix_bytes = alloc.alloc(u8, p_len) catch return GlobError.OutOfMemory;
+                prefix_bytes = unsafe { alloc.alloc(u8, p_len) } catch return GlobError.OutOfMemory;
                 let k: usize = 0;
                 while (k < p_len) : (k += 1) {
                     prefix_bytes[k] = owned[k].byte;
@@ -450,8 +454,8 @@ pub struct GlobMatcher {
                 let s_len: usize = 0;
                 while (s_len < owned.len && owned[owned.len - 1 - s_len].kind == .Literal) : (s_len += 1) {}
                 if (s_len > 0) {
-                    suffix_bytes = alloc.alloc(u8, s_len) catch {
-                        if (prefix_bytes.len > 0) alloc.free(prefix_bytes);
+                    suffix_bytes = unsafe { alloc.alloc(u8, s_len) } catch {
+                        if (prefix_bytes.len > 0) { unsafe { alloc.free(prefix_bytes); } }
                         return GlobError.OutOfMemory;
                     };
                     let k: usize = 0;
@@ -475,15 +479,15 @@ pub struct GlobMatcher {
     /// Releases the compiled token slice and SIMD literal buffers.
     pub fn deinit(*_) {
         if (_.tokens.len > 0) {
-            _.alloc.free(_.tokens);
+            unsafe { _.alloc.free(_.tokens); }
             _.tokens = [];
         }
         if (_.prefix_bytes.len > 0) {
-            _.alloc.free(_.prefix_bytes);
+            unsafe { _.alloc.free(_.prefix_bytes); }
             _.prefix_bytes = [];
         }
         if (_.suffix_bytes.len > 0) {
-            _.alloc.free(_.suffix_bytes);
+            unsafe { _.alloc.free(_.suffix_bytes); }
             _.suffix_bytes = [];
         }
         _.is_literal_only = false;

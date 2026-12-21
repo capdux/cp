@@ -4,6 +4,7 @@
 //! and deterministic `~init()` RAII buffer management.
 
 import std from "std";
+import { OwnedBytes } from "cap:col";
 
 export const DEFAULT_MAX_PACKET_SIZE: u32 = 0xFFFFFF;
 export const DEFAULT_CHARSET_UTF8MB4: u8 = 45;
@@ -49,7 +50,9 @@ export struct EncodedHandshake {
 
     ~init() {
         if (_.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe {
+                _.allocator.free(_.data);
+            }
             _.data = [];
         }
     }
@@ -66,25 +69,25 @@ fn lenEncIntSize(v: u64): usize {
     return 9;
 }
 
-fn appendU32Le(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32Le(buf: *OwnedBytes, v: u32): void! {
     const b: [4]u8 = [
         @truncate(v),
         @truncate(v >> 8),
         @truncate(v >> 16),
         @truncate(v >> 24),
     ];
-    buf.appendSlice(alloc, b[0..])?;
+    buf.appendSlice(b[0..]) catch return error.OutOfMemory;
 }
 
-fn appendLenEncInt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendLenEncInt(buf: *OwnedBytes, v: u64): void! {
     if (v < 0xFB) {
-        buf.append(alloc, @truncate(v))?;
+        buf.appendByte(@truncate(v)) catch return error.OutOfMemory;
     } else if (v <= 0xFFFF) {
         const b: [3]u8 = [0xFC, @truncate(v), @truncate(v >> 8)];
-        buf.appendSlice(alloc, b[0..])?;
+        buf.appendSlice(b[0..]) catch return error.OutOfMemory;
     } else if (v <= 0xFFFFFF) {
         const b: [4]u8 = [0xFD, @truncate(v), @truncate(v >> 8), @truncate(v >> 16)];
-        buf.appendSlice(alloc, b[0..])?;
+        buf.appendSlice(b[0..]) catch return error.OutOfMemory;
     } else {
         const b: [9]u8 = [
             0xFE,
@@ -97,28 +100,28 @@ fn appendLenEncInt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): v
             @truncate(v >> 48),
             @truncate(v >> 56),
         ];
-        buf.appendSlice(alloc, b[0..])?;
+        buf.appendSlice(b[0..]) catch return error.OutOfMemory;
     }
 }
 
-fn appendLenEncStr(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    appendLenEncInt(buf, alloc, @as(u64, s.len))?;
-    buf.appendSlice(alloc, s)?;
+fn appendLenEncStr(buf: *OwnedBytes, s: []const u8): void! {
+    appendLenEncInt(buf, @as(u64, s.len))?;
+    buf.appendSlice(s) catch return error.OutOfMemory;
 }
 
-fn appendCString(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.appendSlice(alloc, s)?;
-    buf.append(alloc, 0)?;
+fn appendCString(buf: *OwnedBytes, s: []const u8): void! {
+    buf.appendSlice(s) catch return error.OutOfMemory;
+    buf.appendByte(0) catch return error.OutOfMemory;
 }
 
 /// Encode a `HandshakeResponse41` into a framed MySQL packet (4-byte header + payload).
 export fn encodeHandshakeResponse41(allocator: std.mem.Allocator, req: HandshakeResponse41): EncodedHandshake! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
 
     // 4-byte MySQL packet header placeholder
     const zeros4: [4]u8 = [0, 0, 0, 0];
-    buf.appendSlice(allocator, zeros4[0..])?;
+    buf.appendSlice(zeros4[0..]) catch return error.OutOfMemory;
 
     let caps = req.capability_flags;
     if (req.database.len > 0) {
@@ -132,34 +135,34 @@ export fn encodeHandshakeResponse41(allocator: std.mem.Allocator, req: Handshake
         caps &= ~CAP_CONNECT_ATTRS;
     }
 
-    appendU32Le(*buf, allocator, caps)?;
-    appendU32Le(*buf, allocator, req.max_packet_size)?;
-    buf.append(allocator, req.character_set)?;
+    appendU32Le(*buf, caps)?;
+    appendU32Le(*buf, req.max_packet_size)?;
+    buf.appendByte(req.character_set) catch return error.OutOfMemory;
 
     // 23-byte reserved filler
     const filler: [23]u8 = [0; 23];
-    buf.appendSlice(allocator, filler[0..])?;
+    buf.appendSlice(filler[0..]) catch return error.OutOfMemory;
 
     // username (NUL-terminated)
-    appendCString(*buf, allocator, req.username)?;
+    appendCString(*buf, req.username)?;
 
     // auth_response framing depends on negotiated capabilities
     if ((caps & CAP_PLUGIN_AUTH_LENENC) != 0) {
-        appendLenEncStr(*buf, allocator, req.auth_response)?;
+        appendLenEncStr(*buf, req.auth_response)?;
     } else if ((caps & CAP_SECURE_CONNECTION) != 0) {
         if (req.auth_response.len > 255) return err.InvalidLength;
-        buf.append(allocator, @truncate(req.auth_response.len))?;
-        buf.appendSlice(allocator, req.auth_response)?;
+        buf.appendByte(@truncate(req.auth_response.len)) catch return error.OutOfMemory;
+        buf.appendSlice(req.auth_response) catch return error.OutOfMemory;
     } else {
-        appendCString(*buf, allocator, req.auth_response)?;
+        appendCString(*buf, req.auth_response)?;
     }
 
     if ((caps & CAP_CONNECT_WITH_DB) != 0) {
-        appendCString(*buf, allocator, req.database)?;
+        appendCString(*buf, req.database)?;
     }
 
     if ((caps & CAP_PLUGIN_AUTH) != 0) {
-        appendCString(*buf, allocator, req.auth_plugin_name)?;
+        appendCString(*buf, req.auth_plugin_name)?;
     }
 
     if ((caps & CAP_CONNECT_ATTRS) != 0) {
@@ -170,11 +173,11 @@ export fn encodeHandshakeResponse41(allocator: std.mem.Allocator, req: Handshake
             total_attr_bytes += lenEncIntSize(@as(u64, attr.key.len)) + attr.key.len;
             total_attr_bytes += lenEncIntSize(@as(u64, attr.value.len)) + attr.value.len;
         }
-        appendLenEncInt(*buf, allocator, @as(u64, total_attr_bytes))?;
+        appendLenEncInt(*buf, @as(u64, total_attr_bytes))?;
         let j: usize = 0;
         while (j < req.connect_attrs.len) : (j += 1) {
-            appendLenEncStr(*buf, allocator, req.connect_attrs[j].key)?;
-            appendLenEncStr(*buf, allocator, req.connect_attrs[j].value)?;
+            appendLenEncStr(*buf, req.connect_attrs[j].key)?;
+            appendLenEncStr(*buf, req.connect_attrs[j].value)?;
         }
     }
 
@@ -185,7 +188,7 @@ export fn encodeHandshakeResponse41(allocator: std.mem.Allocator, req: Handshake
     buf.items[2] = @truncate(payload_len >> 16);
     buf.items[3] = req.sequence_id;
 
-    const owned = buf.toOwnedSlice(allocator)?;
+    const owned = buf.toOwnedSlice() catch return error.OutOfMemory;
     return EncodedHandshake{ allocator: allocator, data: owned };
 }
 

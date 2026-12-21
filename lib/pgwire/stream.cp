@@ -1,6 +1,7 @@
 // Source: cp/lib/pgwire/stream.cp (PostgreSQL v3.0 Incremental Streaming Packet Decoders)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import * as types from "./types.cp";
 import * as codec from "./codec.cp";
 
@@ -8,34 +9,35 @@ pub const PgError = types.PgError;
 pub const PgBackendMsg = types.PgBackendMsg;
 pub const PgFrontendMsg = types.PgFrontendMsg;
 
-fn consumePrefix(buf: *std.ArrayList(u8), total: usize) {
-    const rem = buf.items.len - total;
+fn consumePrefix(buf: *OwnedBytes, total: usize) {
+    const rem = buf.len - total;
     if (rem > 0) {
-        std.mem.copyForwards(u8, buf.items[0..rem], buf.items[total..]);
+        std.mem.copyForwards(u8, buf.buf[0..rem], buf.buf[total..buf.len]);
     }
-    buf.items.len = rem;
+    buf.len = rem;
+    buf.items = buf.buf[0..rem];
 }
 
 pub struct PgBackendStreamDecoder {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     max_packet_bytes: usize,
 
     pub static fn init(alloc: std.mem.Allocator, max_packet_bytes: usize): PgBackendStreamDecoder {
         return PgBackendStreamDecoder{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
             .max_packet_bytes = max_packet_bytes,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn feed(*_, chunk: []const u8): !void {
         if (chunk.len > 0) {
-            try _.buf.appendSlice(_.alloc, chunk);
+            _.buf.appendSlice(chunk) catch return error.OutOfMemory;
         }
     }
 
@@ -65,26 +67,26 @@ pub struct PgBackendStreamDecoder {
 
 pub struct PgFrontendStreamDecoder {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     max_packet_bytes: usize,
     expect_startup: bool,
 
     pub static fn init(alloc: std.mem.Allocator, max_packet_bytes: usize, expect_startup: bool): PgFrontendStreamDecoder {
         return PgFrontendStreamDecoder{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
             .max_packet_bytes = max_packet_bytes,
             .expect_startup = expect_startup,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn feed(*_, chunk: []const u8): !void {
         if (chunk.len > 0) {
-            try _.buf.appendSlice(_.alloc, chunk);
+            _.buf.appendSlice(chunk) catch return error.OutOfMemory;
         }
     }
 

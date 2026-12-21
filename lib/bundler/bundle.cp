@@ -4,6 +4,7 @@
 // Absorbed from Bun src/bundler/bundle_v2.cp & src/bundler/Chunk.cp
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum BundleTarget: u8 {
     Browser = 0,
@@ -215,7 +216,7 @@ pub struct ModuleNode {
     size_bytes: usize = 0;
     has_side_effects: bool = true;
     reachable: bool = false;
-    imports: std.ArrayList(ImportRecord) = .empty;
+    imports: ManagedVec<ImportRecord> = ManagedVec<ImportRecord>.init(std.heap.page_allocator);
 }
 
 pub err GraphError {
@@ -227,21 +228,21 @@ pub err GraphError {
 /// Deterministic dependency graph supporting node registration, edge tracking,
 /// cycle detection, dependency-first topological sorting, and tree-shaking reachability.
 pub struct ModuleGraph {
-    nodes: std.ArrayList(ModuleNode) = .empty;
+    nodes: ManagedVec<ModuleNode> = ManagedVec<ModuleNode>.init(std.heap.page_allocator);
     allocator: std.mem.Allocator = std.heap.page_allocator;
 
     pub static fn init(allocator: std.mem.Allocator): ModuleGraph {
         return ModuleGraph{
-            nodes: .empty,
+            nodes: ManagedVec<ModuleNode>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
         for (*node of _.nodes.items) {
-            node.imports.deinit(_.allocator);
+            node.imports.deinit();
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
     }
 
     pub fn nodeCount(): usize {
@@ -266,15 +267,15 @@ pub struct ModuleGraph {
             return existing;
         }
         const id = _.nodes.items.len as u32;
-        _.nodes.append(_.allocator, ModuleNode{
+        _.nodes.push(ModuleNode{
             id: id,
             path: path,
             is_entry: is_entry,
             size_bytes: size_bytes,
             has_side_effects: true,
             reachable: false,
-            imports: .empty,
-        })?;
+            imports: ManagedVec<ImportRecord>.init(_.allocator),
+        }) catch return error.OutOfMemory;
         return id;
     }
 
@@ -288,7 +289,7 @@ pub struct ModuleGraph {
                 return error.InvalidNode;
             }
         }
-        _.nodes.items[from_idx].imports.append(_.allocator, record)?;
+        _.nodes.items[from_idx].imports.push(record) catch return error.OutOfMemory;
     }
 
     pub fn addDependency(*_, from_id: u32, to_id: u32, specifier: []const u8, kind: ImportKind): !void {
@@ -320,30 +321,35 @@ pub struct ModuleGraph {
     pub fn hasCycle(): bool {
         const n = _.nodes.items.len;
         if (n == 0) return false;
-        let color = _.allocator.alloc(u8, n) catch return false;
-        defer _.allocator.free(color);
-        @memset(color, 0);
+        let color = OwnedBytes.init(_.allocator);
+        defer color.deinit();
+        color.ensureUnusedCapacity(n) catch return false;
+        let z: usize = 0;
+        while (z < n) : (z += 1) {
+            color.appendByte(0) catch return false;
+        }
+        const color_slice = color.asMutSlice();
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            if (color[i] == 0) {
-                if (_.dfsCycle(i, color)) return true;
+            if (color_slice[i] == 0) {
+                if (_.dfsCycle(i, color_slice)) return true;
             }
         }
         return false;
     }
 
-    fn dfsTopo(idx: usize, visited: []bool, out: *std.ArrayList(u32), allocator: std.mem.Allocator): !void {
+    fn dfsTopo(idx: usize, visited: []bool, out: *ManagedVec<u32>): !void {
         visited[idx] = true;
         for (imp of _.nodes.items[idx].imports.items) {
             if (imp.is_external || imp.resolved_index == INVALID_MODULE_INDEX) continue;
             const dep = imp.resolved_index as usize;
             if (dep >= _.nodes.items.len) continue;
             if (!visited[dep]) {
-                _.dfsTopo(dep, visited, out, allocator)?;
+                _.dfsTopo(dep, visited, out)?;
             }
         }
-        out.append(allocator, idx as u32)?;
+        out.push(idx as u32) catch return error.OutOfMemory;
     }
 
     /// Returns a deterministic dependency-first topological ordering of module node IDs.
@@ -353,28 +359,34 @@ pub struct ModuleGraph {
             return error.CyclicDependency;
         }
         const n = _.nodes.items.len;
-        let out: std.ArrayList(u32) = .empty;
-        errdefer out.deinit(allocator);
-        if (n == 0) return out.toOwnedSlice(allocator);
+        if (n == 0) return unsafe { allocator.alloc(u32, 0) };
 
-        let visited = allocator.alloc(bool, n)?;
-        defer allocator.free(visited);
-        @memset(visited, false);
+        let out = ManagedVec<u32>.init(allocator);
+        defer out.deinit();
+
+        let visited = ManagedVec<bool>.init(allocator);
+        defer visited.deinit();
+        visited.ensureUnusedCapacity(n) catch return error.OutOfMemory;
+        let z: usize = 0;
+        while (z < n) : (z += 1) {
+            visited.appendAssumeCapacity(false);
+        }
+        const vis_slice = visited.asMutSlice();
 
         // Process entry points first in deterministic order, then any remaining nodes
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            if (_.nodes.items[i].is_entry && !visited[i]) {
-                _.dfsTopo(i, visited, *out, allocator)?;
+            if (_.nodes.items[i].is_entry && !vis_slice[i]) {
+                _.dfsTopo(i, vis_slice, *out)?;
             }
         }
         i = 0;
         while (i < n) : (i += 1) {
-            if (!visited[i]) {
-                _.dfsTopo(i, visited, *out, allocator)?;
+            if (!vis_slice[i]) {
+                _.dfsTopo(i, vis_slice, *out)?;
             }
         }
-        return out.toOwnedSlice(allocator);
+        return unsafe { allocator.dupe(u32, out.asSlice()) };
     }
 
     fn dfsMarkReachable(*_, idx: usize) {

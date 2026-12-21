@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { ChunkKind, ChunkOrder, INVALID_MODULE_INDEX, ModuleGraph } from "./bundle.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err SplittingError {
     OutOfMemory,
@@ -47,30 +48,30 @@ pub struct AssetManifest {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
         let num_buf: [32]u8 = undefined;
 
-        out.appendSlice(alloc, "{\n") catch return SplittingError.OutOfMemory;
+        out.appendSlice("{\n") catch return SplittingError.OutOfMemory;
         let i: usize = 0;
         while (i < _.entries.len) : (i += 1) {
             const e = _.entries[i];
-            if (i > 0) out.appendSlice(alloc, ",\n") catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, "  \"") catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, e.logical_path) catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, "\": { \"output\": \"") catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, e.output_path) catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, "\", \"hash\": \"") catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, e.content_hash[0..8]) catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, "\", \"bytes\": ") catch return SplittingError.OutOfMemory;
+            if (i > 0) out.appendSlice(",\n") catch return SplittingError.OutOfMemory;
+            out.appendSlice("  \"") catch return SplittingError.OutOfMemory;
+            out.appendSlice(e.logical_path) catch return SplittingError.OutOfMemory;
+            out.appendSlice("\": { \"output\": \"") catch return SplittingError.OutOfMemory;
+            out.appendSlice(e.output_path) catch return SplittingError.OutOfMemory;
+            out.appendSlice("\", \"hash\": \"") catch return SplittingError.OutOfMemory;
+            out.appendSlice(e.content_hash[0..8]) catch return SplittingError.OutOfMemory;
+            out.appendSlice("\", \"bytes\": ") catch return SplittingError.OutOfMemory;
             const bstr = std.fmt.bufPrint(&num_buf, "{d}", .{e.size_bytes}) catch "0";
-            out.appendSlice(alloc, bstr) catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, ", \"isEntry\": ") catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, if (e.is_entry) "true" else "false") catch return SplittingError.OutOfMemory;
-            out.appendSlice(alloc, " }") catch return SplittingError.OutOfMemory;
+            out.appendSlice(bstr) catch return SplittingError.OutOfMemory;
+            out.appendSlice(", \"isEntry\": ") catch return SplittingError.OutOfMemory;
+            out.appendSlice(if (e.is_entry) "true" else "false") catch return SplittingError.OutOfMemory;
+            out.appendSlice(" }") catch return SplittingError.OutOfMemory;
         }
-        out.appendSlice(alloc, "\n}\n") catch return SplittingError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return SplittingError.OutOfMemory;
+        out.appendSlice("\n}\n") catch return SplittingError.OutOfMemory;
+        return out.toOwnedSlice() catch return SplittingError.OutOfMemory;
     }
 }
 
@@ -84,15 +85,23 @@ pub struct SplitResult {
 
     pub fn deinit(*_) {
         for (ch of _.chunks) {
-            if (ch.name.len > 0) _.allocator.free(ch.name);
-            if (ch.module_ids.len > 0) _.allocator.free(ch.module_ids);
-            if (ch.imports_chunks.len > 0) _.allocator.free(ch.imports_chunks);
+            unsafe {
+                if (ch.name.len > 0) _.allocator.free(ch.name);
+                if (ch.module_ids.len > 0) _.allocator.free(ch.module_ids);
+                if (ch.imports_chunks.len > 0) _.allocator.free(ch.imports_chunks);
+            }
         }
-        if (_.chunks.len > 0) _.allocator.free(_.chunks);
+        unsafe {
+            if (_.chunks.len > 0) _.allocator.free(_.chunks);
+        }
         for (me of _.manifest.entries) {
-            if (me.output_path.len > 0) _.allocator.free(me.output_path);
+            unsafe {
+                if (me.output_path.len > 0) _.allocator.free(me.output_path);
+            }
         }
-        if (_.manifest.entries.len > 0) _.allocator.free(_.manifest.entries);
+        unsafe {
+            if (_.manifest.entries.len > 0) _.allocator.free(_.manifest.entries);
+        }
         _.chunks = [];
         _.manifest.entries = [];
     }
@@ -107,14 +116,14 @@ pub struct SplitResult {
     }
 
     pub fn findSharedChunks(alloc: std.mem.Allocator): ([]SplitChunk)! {
-        let out: std.ArrayList(SplitChunk) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<SplitChunk>.init(alloc);
+        defer out.deinit();
         for (ch of _.chunks) {
             if (ch.kind == .SharedChunk) {
-                out.append(alloc, ch) catch return SplittingError.OutOfMemory;
+                out.push(ch) catch return SplittingError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return SplittingError.OutOfMemory;
+        return unsafe { alloc.dupe(SplitChunk, out.asSlice()) } catch return SplittingError.OutOfMemory;
     }
 }
 
@@ -126,14 +135,12 @@ pub struct CodeSplitter {
     }
 
     static fn hashBytes64(data: []const u8): u64 {
-        zig {
-            var h: u64 = 0xcbf29ce484222325;
-            for (data) |b| {
-                h ^= @as(u64, b);
-                h *%= 0x100000001b3;
-            }
-            return h;
+        let h: u64 = 0xcbf29ce484222325;
+        for (b of data) {
+            h ^= b as u64;
+            h *%= 0x100000001b3;
         }
+        return h;
     }
 
     static fn u32ToHex8(val: u32, out_buf: []u8): []const u8 {
@@ -206,42 +213,48 @@ pub struct CodeSplitter {
             return SplitResult{ allocator: alloc };
         }
 
-        let entry_ids: std.ArrayList(usize) = .empty;
-        defer entry_ids.deinit(alloc);
+        let entry_ids = ManagedVec<usize>.init(alloc);
+        defer entry_ids.deinit();
         let i: usize = 0;
         while (i < n) : (i += 1) {
             if (graph.nodes.items[i].is_entry) {
                 if (entry_ids.items.len >= 64) {
                     return SplittingError.TooManyEntryPoints;
                 }
-                entry_ids.append(alloc, i) catch return SplittingError.OutOfMemory;
+                entry_ids.push(i) catch return SplittingError.OutOfMemory;
             }
         }
 
-        let masks = alloc.alloc(u64, n) catch return SplittingError.OutOfMemory;
-        defer alloc.free(masks);
-        @memset(masks, 0);
+        let masks_vec = ManagedVec<u64>.init(alloc);
+        defer masks_vec.deinit();
+        masks_vec.ensureUnusedCapacity(n) catch return SplittingError.OutOfMemory;
+        let min_dist_vec = ManagedVec<u32>.init(alloc);
+        defer min_dist_vec.deinit();
+        min_dist_vec.ensureUnusedCapacity(n) catch return SplittingError.OutOfMemory;
+        let visited_vec = ManagedVec<bool>.init(alloc);
+        defer visited_vec.deinit();
+        visited_vec.ensureUnusedCapacity(n) catch return SplittingError.OutOfMemory;
 
-        let min_dist = alloc.alloc(u32, n) catch return SplittingError.OutOfMemory;
-        defer alloc.free(min_dist);
-        @memset(min_dist, std.math.maxInt(u32));
-
-        let visited = alloc.alloc(bool, n) catch return SplittingError.OutOfMemory;
-        defer alloc.free(visited);
+        let z: usize = 0;
+        while (z < n) : (z += 1) {
+            masks_vec.appendAssumeCapacity(0);
+            min_dist_vec.appendAssumeCapacity(std.math.maxInt(u32));
+            visited_vec.appendAssumeCapacity(false);
+        }
+        const masks = masks_vec.asMutSlice();
+        const min_dist = min_dist_vec.asMutSlice();
+        const visited = visited_vec.asMutSlice();
 
         let e_idx: usize = 0;
         while (e_idx < entry_ids.items.len) : (e_idx += 1) {
             @memset(visited, false);
-            let bit: u64 = 1;
-            zig {
-                bit = @as(u64, 1) << @as(u6, @intCast(e_idx));
-            }
+            const bit: u64 = @as(u64, 1) << @as(u6, @intCast(e_idx));
             CodeSplitter.dfsMarkEntry(graph, entry_ids.items[e_idx], bit, 0, masks, min_dist, visited);
         }
 
         // Collect unique non-zero entry masks in deterministic discovery order
-        let unique_masks: std.ArrayList(u64) = .empty;
-        defer unique_masks.deinit(alloc);
+        let unique_masks = ManagedVec<u64>.init(alloc);
+        defer unique_masks.deinit();
         let dead_count: usize = 0;
         i = 0;
         while (i < n) : (i += 1) {
@@ -258,17 +271,22 @@ pub struct CodeSplitter {
                 }
             }
             if (!seen) {
-                unique_masks.append(alloc, m) catch return SplittingError.OutOfMemory;
+                unique_masks.push(m) catch return SplittingError.OutOfMemory;
             }
         }
 
         // Map each module to its assigned chunk index
-        let mod_to_chunk = alloc.alloc(usize, n) catch return SplittingError.OutOfMemory;
-        defer alloc.free(mod_to_chunk);
-        @memset(mod_to_chunk, std.math.maxInt(usize));
+        let mod_to_chunk_vec = ManagedVec<usize>.init(alloc);
+        defer mod_to_chunk_vec.deinit();
+        mod_to_chunk_vec.ensureUnusedCapacity(n) catch return SplittingError.OutOfMemory;
+        z = 0;
+        while (z < n) : (z += 1) {
+            mod_to_chunk_vec.appendAssumeCapacity(std.math.maxInt(usize));
+        }
+        let mod_to_chunk = mod_to_chunk_vec.asMutSlice();
 
-        let chunks_list: std.ArrayList(SplitChunk) = .empty;
-        errdefer chunks_list.deinit(alloc);
+        let chunks_list = ManagedVec<SplitChunk>.init(alloc);
+        defer chunks_list.deinit();
 
         let entry_chunks: usize = 0;
         let shared_chunks: usize = 0;
@@ -276,15 +294,12 @@ pub struct CodeSplitter {
         let cm_idx: usize = 0;
         while (cm_idx < unique_masks.items.len) : (cm_idx += 1) {
             const mask = unique_masks.items[cm_idx];
-            let orders: std.ArrayList(ChunkOrder) = .empty;
-            defer orders.deinit(alloc);
+            let orders = ManagedVec<ChunkOrder>.init(alloc);
+            defer orders.deinit();
 
             let entry_node_id: usize? = null;
             let total_bytes: usize = 0;
-            let hash_acc: u64 = 0;
-            zig {
-                hash_acc = 0xcbf29ce484222325;
-            }
+            let hash_acc: u64 = 0xcbf29ce484222325;
 
             i = 0;
             while (i < n) : (i += 1) {
@@ -293,7 +308,7 @@ pub struct CodeSplitter {
                     if (node.is_entry && entry_node_id == null) {
                         entry_node_id = i as usize;
                     }
-                    orders.append(alloc, ChunkOrder{
+                    orders.push(ChunkOrder{
                         source_index: node.id,
                         distance: min_dist[i],
                         tie_breaker: node.id,
@@ -308,7 +323,7 @@ pub struct CodeSplitter {
 
             ChunkOrder.sort(orders.items);
 
-            let mod_ids = alloc.alloc(u32, orders.items.len) catch return SplittingError.OutOfMemory;
+            let mod_ids = unsafe { alloc.alloc(u32, orders.items.len) } catch return SplittingError.OutOfMemory;
             let oi: usize = 0;
             while (oi < orders.items.len) : (oi += 1) {
                 const mid = orders.items[oi].source_index;
@@ -327,12 +342,16 @@ pub struct CodeSplitter {
                 shared_chunks += 1;
             }
 
-            const chunk_name = if (kind == .EntryPoint)
-                std.fmt.allocPrint(alloc, "{s}-{s}.{s}", .{ CodeSplitter.pathStem(graph.nodes.items[entry_node_id.?].path), hex8[0..8], ext }) catch return SplittingError.OutOfMemory
-            else
-                std.fmt.allocPrint(alloc, "chunk-{s}.{s}", .{ hex8[0..8], ext }) catch return SplittingError.OutOfMemory;
+            let name_buf = OwnedBytes.init(alloc);
+            defer name_buf.deinit();
+            if (kind == .EntryPoint) {
+                name_buf.appendFmt("{s}-{s}.{s}", .{ CodeSplitter.pathStem(graph.nodes.items[entry_node_id.?].path), hex8[0..8], ext }) catch return SplittingError.OutOfMemory;
+            } else {
+                name_buf.appendFmt("chunk-{s}.{s}", .{ hex8[0..8], ext }) catch return SplittingError.OutOfMemory;
+            }
+            const chunk_name = name_buf.toOwnedSlice() catch return SplittingError.OutOfMemory;
 
-            chunks_list.append(alloc, SplitChunk{
+            chunks_list.push(SplitChunk{
                 id: cm_idx,
                 name: chunk_name,
                 kind: kind,
@@ -347,8 +366,8 @@ pub struct CodeSplitter {
         // Compute deterministic cross-chunk imports for every chunk
         let ci: usize = 0;
         while (ci < chunks_list.items.len) : (ci += 1) {
-            let deps_list: std.ArrayList(usize) = .empty;
-            errdefer deps_list.deinit(alloc);
+            let deps_list = ManagedVec<usize>.init(alloc);
+            defer deps_list.deinit();
             for (mid of chunks_list.items[ci].module_ids) {
                 for (imp of graph.nodes.items[mid as usize].imports.items) {
                     if (imp.is_external || imp.resolved_index == INVALID_MODULE_INDEX) continue;
@@ -362,24 +381,24 @@ pub struct CodeSplitter {
                         }
                     }
                     if (!already) {
-                        deps_list.append(alloc, dep_chunk) catch return SplittingError.OutOfMemory;
+                        deps_list.push(dep_chunk) catch return SplittingError.OutOfMemory;
                     }
                 }
             }
-            chunks_list.items[ci].imports_chunks = deps_list.toOwnedSlice(alloc) catch return SplittingError.OutOfMemory;
+            chunks_list.items[ci].imports_chunks = unsafe { alloc.dupe(usize, deps_list.asSlice()) } catch return SplittingError.OutOfMemory;
         }
 
         // Build AssetManifest mapping each reachable module / entry to its output chunk
-        let manifest_list: std.ArrayList(AssetManifestEntry) = .empty;
-        errdefer manifest_list.deinit(alloc);
+        let manifest_list = ManagedVec<AssetManifestEntry>.init(alloc);
+        defer manifest_list.deinit();
         i = 0;
         while (i < n) : (i += 1) {
             const ch_idx = mod_to_chunk[i];
             if (ch_idx == std.math.maxInt(usize)) continue;
             const ch = chunks_list.items[ch_idx];
             const node = graph.nodes.items[i];
-            const out_copy = alloc.dupe(u8, ch.name) catch return SplittingError.OutOfMemory;
-            manifest_list.append(alloc, AssetManifestEntry{
+            const out_copy = unsafe { alloc.dupe(u8, ch.name) } catch return SplittingError.OutOfMemory;
+            manifest_list.push(AssetManifestEntry{
                 logical_path: node.path,
                 output_path: out_copy,
                 content_hash: ch.content_hash,
@@ -389,9 +408,9 @@ pub struct CodeSplitter {
         }
 
         return SplitResult{
-            chunks: chunks_list.toOwnedSlice(alloc) catch return SplittingError.OutOfMemory,
+            chunks: unsafe { alloc.dupe(SplitChunk, chunks_list.asSlice()) } catch return SplittingError.OutOfMemory,
             manifest: AssetManifest{
-                entries: manifest_list.toOwnedSlice(alloc) catch return SplittingError.OutOfMemory,
+                entries: unsafe { alloc.dupe(AssetManifestEntry, manifest_list.asSlice()) } catch return SplittingError.OutOfMemory,
                 allocator: alloc,
             },
             entry_chunk_count: entry_chunks,

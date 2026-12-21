@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3ListObjectsOptions {
@@ -48,11 +49,15 @@ pub struct S3ListObjectsV2Result {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.contents.len > 0) {
-            allocator.free(_.contents);
+            unsafe {
+                allocator.free(_.contents);
+            }
             _.contents = [];
         }
         if (_.common_prefixes.len > 0) {
-            allocator.free(_.common_prefixes);
+            unsafe {
+                allocator.free(_.common_prefixes);
+            }
             _.common_prefixes = [];
         }
     }
@@ -182,11 +187,11 @@ pub fn parseS3ListObjectsResult(allocator: std.mem.Allocator, xml: string): !S3L
         common_prefixes: [],
     };
 
-    let contents_list: std.ArrayListUnmanaged(S3ListObjectsContents) = .empty;
-    errdefer contents_list.deinit(allocator);
+    let contents_list = ManagedVec<S3ListObjectsContents>.init(allocator);
+    defer contents_list.deinit();
 
-    let prefixes_list: std.ArrayListUnmanaged(string) = .empty;
-    errdefer prefixes_list.deinit(allocator);
+    let prefixes_list = ManagedVec<string>.init(allocator);
+    defer prefixes_list.deinit();
 
     // 简单标量标签提取
     if (name_val := extractXmlTag(xml, "Name")) {
@@ -252,7 +257,7 @@ pub fn parseS3ListObjectsResult(allocator: std.mem.Allocator, xml: string): !S3L
             };
         }
 
-        contents_list.append(allocator, item)?;
+        contents_list.push(item) catch return error.OutOfMemory;
         pos = c_end + end_tag.len;
     }
 
@@ -272,13 +277,26 @@ pub fn parseS3ListObjectsResult(allocator: std.mem.Allocator, xml: string): !S3L
 
         const cp_xml = xml[cp_start..cp_end];
         if (p_val := extractXmlTag(cp_xml, "Prefix")) {
-            prefixes_list.append(allocator, p_val)?;
+            prefixes_list.push(p_val) catch return error.OutOfMemory;
         }
         pos = cp_end + cp_end_tag.len;
     }
 
-    result.contents = contents_list.toOwnedSlice(allocator)?;
-    result.common_prefixes = prefixes_list.toOwnedSlice(allocator)?;
+    result.contents = if (contents_list.length() > 0)
+        unsafe { allocator.dupe(S3ListObjectsContents, contents_list.asSlice()) } catch return error.OutOfMemory
+    else
+        [];
+    errdefer {
+        if (result.contents.len > 0) {
+            unsafe {
+                allocator.free(result.contents);
+            }
+        }
+    }
+    result.common_prefixes = if (prefixes_list.length() > 0)
+        unsafe { allocator.dupe(string, prefixes_list.asSlice()) } catch return error.OutOfMemory
+    else
+        [];
     if (result.key_count == 0) {
         result.key_count = result.contents.len;
     }

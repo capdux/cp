@@ -35,16 +35,24 @@ pub fn readUleb128(data: []const u8, offset: *usize): u32 ! WasmError {
     }
 }
 
-pub fn writeUleb128(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u32): ! {
+fn appendLebByte(out: anytype, alloc: std.mem.Allocator, b: u8): !void {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        try out.appendByte(b);
+    } else {
+        try out.append(alloc, b);
+    }
+}
+
+pub fn writeUleb128(out: anytype, alloc: std.mem.Allocator, value: u32): ! {
     let v = value;
     while (true) {
         const byte_val: u8 = @intCast(v & 0x7F);
         v = v >> 7;
         if (v == 0) {
-            try out.append(alloc, byte_val);
+            try appendLebByte(out, alloc, byte_val);
             return;
         }
-        try out.append(alloc, byte_val | 0x80);
+        try appendLebByte(out, alloc, byte_val | 0x80);
     }
 }
 
@@ -97,7 +105,7 @@ pub fn readSleb128(data: []const u8, offset: *usize): i32 ! WasmError {
     }
 }
 
-pub fn writeSleb128(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: i32): ! {
+pub fn writeSleb128(out: anytype, alloc: std.mem.Allocator, value: i32): ! {
     let v = value;
     while (true) {
         const bits: u32 = @bitCast(v);
@@ -105,10 +113,10 @@ pub fn writeSleb128(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: i3
         v = v >> 7;
         const sign_bit = (byte_val & 0x40) != 0;
         if ((v == 0 and !sign_bit) or (v == -1 and sign_bit)) {
-            try out.append(alloc, byte_val);
+            try appendLebByte(out, alloc, byte_val);
             return;
         }
-        try out.append(alloc, byte_val | 0x80);
+        try appendLebByte(out, alloc, byte_val | 0x80);
     }
 }
 
@@ -148,16 +156,16 @@ pub fn readUleb128U64(data: []const u8, offset: *usize): u64 ! WasmError {
 }
 
 /// Encodes an unsigned 64-bit integer as canonical LEB128.
-pub fn writeUleb128U64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64): ! {
+pub fn writeUleb128U64(out: anytype, alloc: std.mem.Allocator, value: u64): ! {
     let v = value;
     while (true) {
         const byte_val: u8 = @intCast(v & 0x7F);
         v = v >> 7;
         if (v == 0) {
-            try out.append(alloc, byte_val);
+            try appendLebByte(out, alloc, byte_val);
             return;
         }
-        try out.append(alloc, byte_val | 0x80);
+        try appendLebByte(out, alloc, byte_val | 0x80);
     }
 }
 
@@ -212,7 +220,7 @@ pub fn readSleb128I64(data: []const u8, offset: *usize): i64 ! WasmError {
 }
 
 /// Encodes a signed 64-bit integer as canonical LEB128.
-pub fn writeSleb128I64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: i64): ! {
+pub fn writeSleb128I64(out: anytype, alloc: std.mem.Allocator, value: i64): ! {
     let v = value;
     while (true) {
         const bits: u64 = @bitCast(v);
@@ -220,9 +228,9 @@ pub fn writeSleb128I64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value:
         v = v >> 7;
         const sign_bit = (byte_val & 0x40) != 0;
         if ((v == 0 and !sign_bit) or (v == -1 and sign_bit)) {
-            try out.append(alloc, byte_val);
+            try appendLebByte(out, alloc, byte_val);
             return;
         }
-        try out.append(alloc, byte_val | 0x80);
+        try appendLebByte(out, alloc, byte_val | 0x80);
     }
 }

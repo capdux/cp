@@ -9,6 +9,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type DispatcherVec16 = @Vector(16, u8);
 
@@ -57,9 +58,9 @@ pub struct ChannelFrame {
 
 struct RegistryNode {
     meta: ObjectHandleMeta = ObjectHandleMeta{},
-    child_guids: std.ArrayList([]const u8) = .empty,
+    child_guids: ManagedVec<[]const u8> = undefined,
 
-    static fn init(guid: []const u8, type_name: []const u8, parent_guid: []const u8): RegistryNode {
+    static fn init(alloc: std.mem.Allocator, guid: []const u8, type_name: []const u8, parent_guid: []const u8): RegistryNode {
         return RegistryNode{
             meta: ObjectHandleMeta{
                 guid: guid,
@@ -67,13 +68,12 @@ struct RegistryNode {
                 parent_guid: parent_guid,
                 disposed: false,
             },
-            child_guids: .empty,
+            child_guids: ManagedVec<[]const u8>.init(alloc),
         };
     }
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.child_guids.deinit(alloc);
-        _.child_guids = .empty;
+    fn deinit(*_) {
+        _.child_guids.deinit();
         _.meta.disposed = true;
     }
 }
@@ -91,16 +91,16 @@ fn removeRegistryChildGuid(parent: *RegistryNode, target_guid: []const u8) {
 
 pub struct GuidObjectRegistry {
     allocator: std.mem.Allocator = undefined,
-    nodes: std.ArrayList(*RegistryNode) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    nodes: ManagedVec<*RegistryNode> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
     next_seq: u64 = 1,
     disposed_total: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): GuidObjectRegistry {
         return GuidObjectRegistry{
             allocator: alloc,
-            nodes: .empty,
-            owned_strings: .empty,
+            nodes: ManagedVec<*RegistryNode>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
             next_seq: 1,
             disposed_total: 0,
         };
@@ -108,17 +108,17 @@ pub struct GuidObjectRegistry {
 
     pub fn deinit(*_) {
         for (node of _.nodes.items) {
-            node.deinit(_.allocator);
-            _.allocator.destroy(node);
+            node.deinit();
+            unsafe { _.allocator.destroy(node); }
         }
-        _.nodes.deinit(_.allocator);
-        _.nodes = .empty;
+        _.nodes.deinit();
 
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        unsafe {
+            for (s of _.owned_strings.items) {
+                _.allocator.free(s);
+            }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -129,9 +129,9 @@ pub struct GuidObjectRegistry {
     /// remain valid until `deinit()`.
     pub fn intern(*_, s: []const u8): ([]const u8)!DispatcherError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return DispatcherError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        const duped = unsafe { _.allocator.dupe(u8, s) catch return DispatcherError.OutOfMemory };
+        _.owned_strings.push(duped) catch {
+            unsafe { _.allocator.free(duped); }
             return DispatcherError.OutOfMemory;
         };
         return duped;
@@ -176,21 +176,21 @@ pub struct GuidObjectRegistry {
         const interned_type = _.intern(type_name)?;
         const interned_parent = _.intern(parent_guid)?;
 
-        let node = _.allocator.create(RegistryNode) catch return DispatcherError.OutOfMemory;
-        node.* = RegistryNode.init(interned_guid, interned_type, interned_parent);
+        let node = unsafe { _.allocator.create(RegistryNode) catch return DispatcherError.OutOfMemory };
+        node.* = RegistryNode.init(_.allocator, interned_guid, interned_type, interned_parent);
 
-        _.nodes.append(_.allocator, node) catch {
-            node.deinit(_.allocator);
-            _.allocator.destroy(node);
+        _.nodes.push(node) catch {
+            node.deinit();
+            unsafe { _.allocator.destroy(node); }
             return DispatcherError.OutOfMemory;
         };
 
         if (interned_parent.len > 0) {
             if (parent := _.findNode(interned_parent)) {
-                parent.child_guids.append(_.allocator, interned_guid) catch {
+                parent.child_guids.push(interned_guid) catch {
                     * = _.nodes.pop();
-                    node.deinit(_.allocator);
-                    _.allocator.destroy(node);
+                    node.deinit();
+                    unsafe { _.allocator.destroy(node); }
                     return DispatcherError.OutOfMemory;
                 };
             }
@@ -231,7 +231,7 @@ pub struct GuidObjectRegistry {
                 removeRegistryChildGuid(old_parent, child.meta.guid);
             }
         }
-        new_parent.child_guids.append(_.allocator, child.meta.guid) catch return false;
+        new_parent.child_guids.push(child.meta.guid) catch return false;
         child.meta.parent_guid = new_parent.meta.guid;
         return true;
     }
@@ -271,8 +271,8 @@ pub struct GuidObjectRegistry {
         if (cur_idx := _.findNodeIndex(node.meta.guid)) {
             * = _.nodes.orderedRemove(cur_idx);
         }
-        node.deinit(_.allocator);
-        _.allocator.destroy(node);
+        node.deinit();
+        unsafe { _.allocator.destroy(node); }
 
         total += 1;
         _.disposed_total += 1;
@@ -410,24 +410,24 @@ struct BufWriter {
     }
 }
 
-fn appendEscapedJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void!DispatcherError {
-    out.append(alloc, '"') catch return DispatcherError.OutOfMemory;
+fn appendEscapedJsonString(out: *OwnedBytes, s: []const u8): void!DispatcherError {
+    out.appendByte('"') catch return DispatcherError.OutOfMemory;
     for (ch of s) {
         if (ch == '"') {
-            out.appendSlice(alloc, "\\\"") catch return DispatcherError.OutOfMemory;
+            out.appendSlice("\\\"") catch return DispatcherError.OutOfMemory;
         } else if (ch == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return DispatcherError.OutOfMemory;
+            out.appendSlice("\\\\") catch return DispatcherError.OutOfMemory;
         } else if (ch == '\n') {
-            out.appendSlice(alloc, "\\n") catch return DispatcherError.OutOfMemory;
+            out.appendSlice("\\n") catch return DispatcherError.OutOfMemory;
         } else if (ch == '\r') {
-            out.appendSlice(alloc, "\\r") catch return DispatcherError.OutOfMemory;
+            out.appendSlice("\\r") catch return DispatcherError.OutOfMemory;
         } else if (ch == '\t') {
-            out.appendSlice(alloc, "\\t") catch return DispatcherError.OutOfMemory;
+            out.appendSlice("\\t") catch return DispatcherError.OutOfMemory;
         } else {
-            out.append(alloc, ch) catch return DispatcherError.OutOfMemory;
+            out.appendByte(ch) catch return DispatcherError.OutOfMemory;
         }
     }
-    out.append(alloc, '"') catch return DispatcherError.OutOfMemory;
+    out.appendByte('"') catch return DispatcherError.OutOfMemory;
 }
 
 // ============================================================================
@@ -701,24 +701,24 @@ pub struct ChannelWireCodec {
         if (method.len == 0) return DispatcherError.ProtocolError;
         const effective_params = if (params_json.len > 0) params_json else "{}";
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.append(alloc, '{') catch return DispatcherError.OutOfMemory;
+        out.appendByte('{') catch return DispatcherError.OutOfMemory;
         if (id_raw.len > 0) {
-            out.appendSlice(alloc, "\"id\":") catch return DispatcherError.OutOfMemory;
-            out.appendSlice(alloc, id_raw) catch return DispatcherError.OutOfMemory;
-            out.append(alloc, ',') catch return DispatcherError.OutOfMemory;
+            out.appendSlice("\"id\":") catch return DispatcherError.OutOfMemory;
+            out.appendSlice(id_raw) catch return DispatcherError.OutOfMemory;
+            out.appendByte(',') catch return DispatcherError.OutOfMemory;
         }
-        out.appendSlice(alloc, "\"guid\":") catch return DispatcherError.OutOfMemory;
-        appendEscapedJsonString(&out, alloc, guid)?;
-        out.appendSlice(alloc, ",\"method\":") catch return DispatcherError.OutOfMemory;
-        appendEscapedJsonString(&out, alloc, method)?;
-        out.appendSlice(alloc, ",\"params\":") catch return DispatcherError.OutOfMemory;
-        out.appendSlice(alloc, effective_params) catch return DispatcherError.OutOfMemory;
-        out.append(alloc, '}') catch return DispatcherError.OutOfMemory;
+        out.appendSlice("\"guid\":") catch return DispatcherError.OutOfMemory;
+        appendEscapedJsonString(&out, guid)?;
+        out.appendSlice(",\"method\":") catch return DispatcherError.OutOfMemory;
+        appendEscapedJsonString(&out, method)?;
+        out.appendSlice(",\"params\":") catch return DispatcherError.OutOfMemory;
+        out.appendSlice(effective_params) catch return DispatcherError.OutOfMemory;
+        out.appendByte('}') catch return DispatcherError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return DispatcherError.OutOfMemory;
+        return out.toOwnedSlice() catch return DispatcherError.OutOfMemory;
     }
 
     pub static fn encodeEventAlloc(
@@ -730,18 +730,18 @@ pub struct ChannelWireCodec {
         if (event.len == 0) return DispatcherError.ProtocolError;
         const effective_params = if (params_json.len > 0) params_json else "{}";
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"guid\":") catch return DispatcherError.OutOfMemory;
-        appendEscapedJsonString(&out, alloc, guid)?;
-        out.appendSlice(alloc, ",\"event\":") catch return DispatcherError.OutOfMemory;
-        appendEscapedJsonString(&out, alloc, event)?;
-        out.appendSlice(alloc, ",\"params\":") catch return DispatcherError.OutOfMemory;
-        out.appendSlice(alloc, effective_params) catch return DispatcherError.OutOfMemory;
-        out.append(alloc, '}') catch return DispatcherError.OutOfMemory;
+        out.appendSlice("{\"guid\":") catch return DispatcherError.OutOfMemory;
+        appendEscapedJsonString(&out, guid)?;
+        out.appendSlice(",\"event\":") catch return DispatcherError.OutOfMemory;
+        appendEscapedJsonString(&out, event)?;
+        out.appendSlice(",\"params\":") catch return DispatcherError.OutOfMemory;
+        out.appendSlice(effective_params) catch return DispatcherError.OutOfMemory;
+        out.appendByte('}') catch return DispatcherError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return DispatcherError.OutOfMemory;
+        return out.toOwnedSlice() catch return DispatcherError.OutOfMemory;
     }
 
     pub static fn encodeResponseResultAlloc(
@@ -751,7 +751,10 @@ pub struct ChannelWireCodec {
     ): ([]u8)!DispatcherError {
         if (id_raw.len == 0) return DispatcherError.ProtocolError;
         const effective_result = if (result_json.len > 0) result_json else "{}";
-        return std.fmt.allocPrint(alloc, "{{\"id\":{s},\"result\":{s}}}", .{ id_raw, effective_result }) catch return DispatcherError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendFmt("{{\"id\":{s},\"result\":{s}}}", .{ id_raw, effective_result }) catch return DispatcherError.OutOfMemory;
+        return out.toOwnedSlice() catch return DispatcherError.OutOfMemory;
     }
 
     pub static fn encodeResponseErrorAlloc(
@@ -763,22 +766,22 @@ pub struct ChannelWireCodec {
     ): ([]u8)!DispatcherError {
         if (id_raw.len == 0) return DispatcherError.ProtocolError;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"id\":") catch return DispatcherError.OutOfMemory;
-        out.appendSlice(alloc, id_raw) catch return DispatcherError.OutOfMemory;
-        out.appendSlice(alloc, ",\"error\":{\"code\":") catch return DispatcherError.OutOfMemory;
+        out.appendSlice("{\"id\":") catch return DispatcherError.OutOfMemory;
+        out.appendSlice(id_raw) catch return DispatcherError.OutOfMemory;
+        out.appendSlice(",\"error\":{\"code\":") catch return DispatcherError.OutOfMemory;
         let num_buf: [32]u8 = undefined;
         const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{code}) catch return DispatcherError.OutOfMemory;
-        out.appendSlice(alloc, num_str) catch return DispatcherError.OutOfMemory;
-        out.appendSlice(alloc, ",\"name\":") catch return DispatcherError.OutOfMemory;
-        appendEscapedJsonString(&out, alloc, name)?;
-        out.appendSlice(alloc, ",\"message\":") catch return DispatcherError.OutOfMemory;
-        appendEscapedJsonString(&out, alloc, message)?;
-        out.appendSlice(alloc, "}}") catch return DispatcherError.OutOfMemory;
+        out.appendSlice(num_str) catch return DispatcherError.OutOfMemory;
+        out.appendSlice(",\"name\":") catch return DispatcherError.OutOfMemory;
+        appendEscapedJsonString(&out, name)?;
+        out.appendSlice(",\"message\":") catch return DispatcherError.OutOfMemory;
+        appendEscapedJsonString(&out, message)?;
+        out.appendSlice("}}") catch return DispatcherError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return DispatcherError.OutOfMemory;
+        return out.toOwnedSlice() catch return DispatcherError.OutOfMemory;
     }
 
     /// Splice `"id":<id_raw>,` at the front of an already-serialized JSON object envelope
@@ -789,9 +792,12 @@ pub struct ChannelWireCodec {
         body_json: []const u8,
     ): ([]u8)!DispatcherError {
         if (body_json.len >= 2 && body_json[0] == '{') {
-            return std.fmt.allocPrint(alloc, "{{\"id\":{s},{s}", .{ id_raw, body_json[1..] }) catch return DispatcherError.OutOfMemory;
+            let out = OwnedBytes.init(alloc);
+            errdefer out.deinit();
+            out.appendFmt("{{\"id\":{s},{s}", .{ id_raw, body_json[1..] }) catch return DispatcherError.OutOfMemory;
+            return out.toOwnedSlice() catch return DispatcherError.OutOfMemory;
         }
-        return alloc.dupe(u8, body_json) catch return DispatcherError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, body_json) catch return DispatcherError.OutOfMemory };
     }
 
     // ------------------------------------------------------------------------

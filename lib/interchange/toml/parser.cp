@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_parser::parser` (`EventKind`, `Event`, `EventReceiver`, `VecEventReceiver`, `RecursionCheck`, `Parser`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Source, SourceSpan, Encoding } from "./source.cp";
 import { ParseError, Expected, VecErrorSink } from "./error.cp";
 import { Token, TokenKind, Lexer, TokenStream } from "./lexer.cp";
@@ -113,24 +114,24 @@ pub trait EventReceiver {
     fn eventCount(): usize;
 }
 
-/// Concrete `EventReceiver` collecting all events into an `ArrayListUnmanaged(Event)`.
+/// Concrete `EventReceiver` collecting all events into a `ManagedVec<Event>`.
 pub struct VecEventReceiver {
     /// Allocator owning `events`.
     pub allocator: std.mem.Allocator,
     /// Collected events in source order.
-    pub events: std.ArrayListUnmanaged(Event) = .{},
+    pub events: ManagedVec<Event> = ManagedVec<Event>.init(std.heap.page_allocator),
 
     /// Creates a new `VecEventReceiver`.
     pub static fn init(allocator: std.mem.Allocator): VecEventReceiver {
         return VecEventReceiver{
             allocator: allocator,
-            events: .{},
+            events: ManagedVec<Event>.init(allocator),
         };
     }
 
     /// Releases the event buffer.
     pub fn deinit(*_) {
-        _.events.deinit(_.allocator);
+        _.events.deinit();
     }
 
     /// Clears collected events without freeing capacity.
@@ -145,7 +146,7 @@ pub struct VecEventReceiver {
 
     /// Appends an event.
     pub fn push(*_, event: Event) {
-        _.events.append(_.allocator, event) catch {};
+        _.events.push(event) catch {};
     }
 }
 
@@ -242,10 +243,12 @@ pub struct Parser {
         receiver: *VecEventReceiver,
         errors: *VecErrorSink,
     ): !void {
-        let tokens: std.ArrayListUnmanaged(Token) = .{};
-        defer tokens.deinit(allocator);
+        let tokens = ManagedVec<Token>.init(allocator);
+        defer tokens.deinit();
         let lex = Lexer.new(source);
-        try lex.collectAll(allocator, &tokens);
+        while (tok := lex.nextToken()) {
+            tokens.push(tok) catch return error.OutOfMemory;
+        }
         let p = Parser.new(tokens.items, receiver, errors);
         p.parseDocumentStream();
         validateTriviaEvents(source, receiver.items(), errors);
@@ -258,10 +261,12 @@ pub struct Parser {
         receiver: *VecEventReceiver,
         errors: *VecErrorSink,
     ): !void {
-        let tokens: std.ArrayListUnmanaged(Token) = .{};
-        defer tokens.deinit(allocator);
+        let tokens = ManagedVec<Token>.init(allocator);
+        defer tokens.deinit();
         let lex = Lexer.new(source);
-        try lex.collectAll(allocator, &tokens);
+        while (tok := lex.nextToken()) {
+            tokens.push(tok) catch return error.OutOfMemory;
+        }
         let p = Parser.new(tokens.items, receiver, errors);
         p.emitWs();
         p.parseValue();
@@ -279,10 +284,12 @@ pub struct Parser {
         receiver: *VecEventReceiver,
         errors: *VecErrorSink,
     ): !void {
-        let tokens: std.ArrayListUnmanaged(Token) = .{};
-        defer tokens.deinit(allocator);
+        let tokens = ManagedVec<Token>.init(allocator);
+        defer tokens.deinit();
         let lex = Lexer.new(source);
-        try lex.collectAll(allocator, &tokens);
+        while (tok := lex.nextToken()) {
+            tokens.push(tok) catch return error.OutOfMemory;
+        }
         let p = Parser.new(tokens.items, receiver, errors);
         p.emitWs();
         * = p.parseKey();

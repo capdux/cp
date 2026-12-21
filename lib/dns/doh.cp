@@ -5,6 +5,7 @@
 const std = @import("std");
 import { Base64 } from "cap:encoding";
 import { JSON, JsonValue } from "cap:json";
+import { ManagedVec } from "cap:col";
 import { NSType } from "./_cares.cp";
 import { DnsRCode, DnsWireCodec } from "./packet.cp";
 
@@ -52,8 +53,12 @@ pub struct DohQueryBuilder {
         const b64_len = Base64.encodeLenURLSafe(wire_query.len);
         const total_len = endpoint.len + sep.len + param_prefix.len + b64_len;
 
-        let out = alloc.alloc(u8, total_len)?;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(u8, total_len) }?;
+        errdefer {
+            unsafe {
+                alloc.free(out);
+            }
+        }
 
         let pos: usize = 0;
         @memcpy(out[pos .. pos + endpoint.len], endpoint);
@@ -135,17 +140,33 @@ pub struct DohJsonResponse {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (q of _.questions) {
-            if (q.name.len > 0) alloc.free(q.name);
+            if (q.name.len > 0) {
+                unsafe {
+                    alloc.free(q.name);
+                }
+            }
         }
         if (_.questions.len > 0) {
-            alloc.free(_.questions);
+            unsafe {
+                alloc.free(_.questions);
+            }
         }
         for (a of _.answers) {
-            if (a.name.len > 0) alloc.free(a.name);
-            if (a.data.len > 0) alloc.free(a.data);
+            if (a.name.len > 0) {
+                unsafe {
+                    alloc.free(a.name);
+                }
+            }
+            if (a.data.len > 0) {
+                unsafe {
+                    alloc.free(a.data);
+                }
+            }
         }
         if (_.answers.len > 0) {
-            alloc.free(_.answers);
+            unsafe {
+                alloc.free(_.answers);
+            }
         }
         _.questions = [];
         _.answers = [];
@@ -185,39 +206,58 @@ pub struct DohJsonResponse {
         if (q_val := root.get("Question")) {
             const q_arr = q_val.asArray() ?? return DohError.InvalidFieldType;
             if (q_arr.len > 0) {
-                let q_list: std.ArrayList(DohJsonQuestion) = .empty;
+                let q_list = ManagedVec<DohJsonQuestion>.init(alloc);
                 errdefer {
                     for (q of q_list.items) {
-                        if (q.name.len > 0) alloc.free(q.name);
+                        if (q.name.len > 0) {
+                            unsafe {
+                                alloc.free(q.name);
+                            }
+                        }
                     }
-                    q_list.deinit(alloc);
+                    q_list.deinit();
                 }
                 for (item of q_arr) {
                     if (!item.isObject()) return DohError.InvalidFieldType;
                     const name_val = item.get("name") ?? return DohError.MissingField;
                     const name_str = name_val.asString() ?? return DohError.InvalidFieldType;
                     const rtype = DohJsonResponse.readRequiredU16(item, "type")?;
-                    const owned_name = alloc.dupe(u8, name_str)?;
-                    errdefer alloc.free(owned_name);
-                    q_list.append(alloc, DohJsonQuestion{
+                    const owned_name = unsafe { alloc.dupe(u8, name_str) }?;
+                    errdefer {
+                        unsafe {
+                            alloc.free(owned_name);
+                        }
+                    }
+                    q_list.push(DohJsonQuestion{
                         name: owned_name,
                         rtype: rtype,
-                    })?;
+                    }) catch return error.OutOfMemory;
                 }
-                resp.questions = q_list.toOwnedSlice(alloc)?;
+                const owned_q = unsafe { alloc.alloc(DohJsonQuestion, q_list.items.len) }?;
+                @memcpy(owned_q, q_list.items);
+                q_list.deinit();
+                resp.questions = owned_q;
             }
         }
 
         if (a_val := root.get("Answer")) {
             const a_arr = a_val.asArray() ?? return DohError.InvalidFieldType;
             if (a_arr.len > 0) {
-                let a_list: std.ArrayList(DohJsonAnswer) = .empty;
+                let a_list = ManagedVec<DohJsonAnswer>.init(alloc);
                 errdefer {
                     for (a of a_list.items) {
-                        if (a.name.len > 0) alloc.free(a.name);
-                        if (a.data.len > 0) alloc.free(a.data);
+                        if (a.name.len > 0) {
+                            unsafe {
+                                alloc.free(a.name);
+                            }
+                        }
+                        if (a.data.len > 0) {
+                            unsafe {
+                                alloc.free(a.data);
+                            }
+                        }
                     }
-                    a_list.deinit(alloc);
+                    a_list.deinit();
                 }
                 for (item of a_arr) {
                     if (!item.isObject()) return DohError.InvalidFieldType;
@@ -230,19 +270,30 @@ pub struct DohJsonResponse {
                     const data_val = item.get("data") ?? return DohError.MissingField;
                     const data_str = data_val.asString() ?? return DohError.InvalidFieldType;
 
-                    const owned_name = alloc.dupe(u8, name_str)?;
-                    errdefer alloc.free(owned_name);
-                    const owned_data = alloc.dupe(u8, data_str)?;
-                    errdefer alloc.free(owned_data);
+                    const owned_name = unsafe { alloc.dupe(u8, name_str) }?;
+                    errdefer {
+                        unsafe {
+                            alloc.free(owned_name);
+                        }
+                    }
+                    const owned_data = unsafe { alloc.dupe(u8, data_str) }?;
+                    errdefer {
+                        unsafe {
+                            alloc.free(owned_data);
+                        }
+                    }
 
-                    a_list.append(alloc, DohJsonAnswer{
+                    a_list.push(DohJsonAnswer{
                         name: owned_name,
                         rtype: rtype,
                         ttl: ttl_num as u32,
                         data: owned_data,
-                    })?;
+                    }) catch return error.OutOfMemory;
                 }
-                resp.answers = a_list.toOwnedSlice(alloc)?;
+                const owned_a = unsafe { alloc.alloc(DohJsonAnswer, a_list.items.len) }?;
+                @memcpy(owned_a, a_list.items);
+                a_list.deinit();
+                resp.answers = owned_a;
             }
         }
 

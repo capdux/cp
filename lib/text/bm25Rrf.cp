@@ -1,5 +1,6 @@
 // Source: cp/lib/bm25/rrf.cp (Reciprocal Rank Fusion for Hybrid Search)
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 import { Bm25Hit, sortAndTruncateHits } from "./bm25.cp";
 
 pub struct RankedDoc {
@@ -15,11 +16,11 @@ pub fn rrfFuse(
     top_k: usize,
 ): ![]Bm25Hit {
     if (top_k == 0 or lists.len == 0) {
-        return alloc.alloc(Bm25Hit, 0);
+        return unsafe { alloc.alloc(Bm25Hit, 0) } catch return error.OutOfMemory;
     }
 
-    let scores = std.AutoHashMapUnmanaged(u64, f64).empty;
-    defer scores.deinit(alloc);
+    let scores = ManagedAutoMap<u64, f64>.init(alloc);
+    defer scores.deinit();
 
     let idx: usize = 0;
     for (list of lists) {
@@ -30,24 +31,25 @@ pub fn rrfFuse(
                 continue;
             }
             const contrib = w / denom;
-            const gop = try scores.getOrPut(alloc, item.doc_id);
-            if (!gop.found_existing) {
-                gop.value_ptr.* = 0.0;
+            if (sp := scores.getPtr(item.doc_id)) {
+                sp.* += contrib;
+            } else {
+                scores.put(item.doc_id, contrib) catch return error.OutOfMemory;
             }
-            gop.value_ptr.* += contrib;
         }
         idx += 1;
     }
 
-    let hits = std.ArrayList(Bm25Hit).empty;
-    defer hits.deinit(alloc);
+    let hits = ManagedVec<Bm25Hit>.init(alloc);
+    defer hits.deinit();
 
-    let it = scores.iterator();
-    while (entry := it.next()) {
-        try hits.append(alloc, Bm25Hit{
-            .doc_id = entry.key_ptr.*,
-            .score = entry.value_ptr.*,
-        });
+    let slot: usize = 0;
+    while (slot < scores.slotCount()) : (slot += 1) {
+        if (!scores.isOccupied(slot)) continue;
+        hits.push(Bm25Hit{
+            .doc_id = scores.keyAt(slot),
+            .score = scores.valueAt(slot),
+        }) catch return error.OutOfMemory;
     }
 
     return sortAndTruncateHits(alloc, &hits, top_k);

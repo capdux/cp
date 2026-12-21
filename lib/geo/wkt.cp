@@ -4,6 +4,7 @@
 // ring validation, and 32-level nesting depth protection.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const MAX_DEPTH: usize = 32;
 
@@ -44,12 +45,12 @@ pub struct WktPolygon {
         let i: usize = 0;
         while (i < _.rings.len) {
             if (_.rings[i].len > 0) {
-                allocator.free(_.rings[i]);
+                unsafe { allocator.free(_.rings[i]); }
             }
             i += 1;
         }
         if (_.rings.len > 0) {
-            allocator.free(_.rings);
+            unsafe { allocator.free(_.rings); }
         }
         _.rings = _.rings[0..0];
     }
@@ -70,21 +71,21 @@ pub enum WktGeometry {
         switch (_.*) {
             .point => {},
             .line_string => |pts| {
-                if (pts.len > 0) allocator.free(pts);
+                if (pts.len > 0) unsafe { allocator.free(pts); }
             },
             .polygon => |*poly| {
                 poly.deinit(allocator);
             },
             .multi_point => |pts| {
-                if (pts.len > 0) allocator.free(pts);
+                if (pts.len > 0) unsafe { allocator.free(pts); }
             },
             .multi_line_string => |lines| {
                 let i: usize = 0;
                 while (i < lines.len) {
-                    if (lines[i].len > 0) allocator.free(lines[i]);
+                    if (lines[i].len > 0) unsafe { allocator.free(lines[i]); }
                     i += 1;
                 }
-                if (lines.len > 0) allocator.free(lines);
+                if (lines.len > 0) unsafe { allocator.free(lines); }
             },
             .multi_polygon => |polys| {
                 let i: usize = 0;
@@ -92,7 +93,7 @@ pub enum WktGeometry {
                     polys[i].deinit(allocator);
                     i += 1;
                 }
-                if (polys.len > 0) allocator.free(polys);
+                if (polys.len > 0) unsafe { allocator.free(polys); }
             },
             .geometry_collection => |geoms| {
                 let i: usize = 0;
@@ -100,7 +101,7 @@ pub enum WktGeometry {
                     geoms[i].deinit(allocator);
                     i += 1;
                 }
-                if (geoms.len > 0) allocator.free(geoms);
+                if (geoms.len > 0) unsafe { allocator.free(geoms); }
             },
         }
     }
@@ -138,23 +139,23 @@ fn asciiEqlIgnoreCase(a: []const u8, b: []const u8): bool {
 }
 
 fn emptyCoordSlice(allocator: std.mem.Allocator): ([]WktCoord) ! WktError {
-    return allocator.alloc(WktCoord, 0) catch return WktError.OutOfMemory;
+    return unsafe { allocator.alloc(WktCoord, 0) } catch return WktError.OutOfMemory;
 }
 
 fn emptyOptCoordSlice(allocator: std.mem.Allocator): ([]WktCoord?) ! WktError {
-    return allocator.alloc(OptWktCoord, 0) catch return WktError.OutOfMemory;
+    return unsafe { allocator.alloc(OptWktCoord, 0) } catch return WktError.OutOfMemory;
 }
 
 fn emptyRingSlice(allocator: std.mem.Allocator): ([][]WktCoord) ! WktError {
-    return allocator.alloc([]WktCoord, 0) catch return WktError.OutOfMemory;
+    return unsafe { allocator.alloc([]WktCoord, 0) } catch return WktError.OutOfMemory;
 }
 
 fn emptyPolygonSlice(allocator: std.mem.Allocator): ([]WktPolygon) ! WktError {
-    return allocator.alloc(WktPolygon, 0) catch return WktError.OutOfMemory;
+    return unsafe { allocator.alloc(WktPolygon, 0) } catch return WktError.OutOfMemory;
 }
 
 fn emptyGeomSlice(allocator: std.mem.Allocator): ([]WktGeometry) ! WktError {
-    return allocator.alloc(WktGeometry, 0) catch return WktError.OutOfMemory;
+    return unsafe { allocator.alloc(WktGeometry, 0) } catch return WktError.OutOfMemory;
 }
 
 fn validateRing(ring: []const WktCoord): void ! WktError {
@@ -171,10 +172,19 @@ fn validateRing(ring: []const WktCoord): void ! WktError {
 fn freeCoordLines(allocator: std.mem.Allocator, lines: [][]WktCoord) {
     let i: usize = 0;
     while (i < lines.len) {
-        if (lines[i].len > 0) allocator.free(lines[i]);
+        if (lines[i].len > 0) unsafe { allocator.free(lines[i]); }
         i += 1;
     }
-    if (lines.len > 0) allocator.free(lines);
+    if (lines.len > 0) unsafe { allocator.free(lines); }
+}
+
+fn vecToOwnedWkt(comptime T: type, allocator: std.mem.Allocator, vec: *ManagedVec<T>): ([]T) ! WktError {
+    const out = unsafe { allocator.alloc(T, vec.items.len) } catch return WktError.OutOfMemory;
+    if (vec.items.len > 0) {
+        @memcpy(out, vec.items);
+    }
+    vec.deinit();
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -324,8 +334,8 @@ struct WktParser {
 
     fn readCoordList(*_, allocator: std.mem.Allocator, dim: DimMode): ([]WktCoord) ! WktError {
         _.consumeChar('(')?;
-        let list: std.ArrayList(WktCoord) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<WktCoord>.init(allocator);
+        errdefer list.deinit();
 
         let first = true;
         while (true) {
@@ -340,22 +350,22 @@ struct WktParser {
             }
             first = false;
             const c = _.readCoord(dim)?;
-            list.append(allocator, c) catch return WktError.OutOfMemory;
+            list.push(c) catch return WktError.OutOfMemory;
         }
 
-        return list.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+        return vecToOwnedWkt(WktCoord, allocator, &list);
     }
 
     fn readPolygonRings(*_, allocator: std.mem.Allocator, dim: DimMode): WktPolygon ! WktError {
         _.consumeChar('(')?;
-        let rings: std.ArrayList([]WktCoord) = .empty;
+        let rings = ManagedVec<[]WktCoord>.init(allocator);
         errdefer {
             let i: usize = 0;
             while (i < rings.items.len) {
-                if (rings.items[i].len > 0) allocator.free(rings.items[i]);
+                if (rings.items[i].len > 0) unsafe { allocator.free(rings.items[i]); }
                 i += 1;
             }
-            rings.deinit(allocator);
+            rings.deinit();
         }
 
         let first = true;
@@ -372,13 +382,13 @@ struct WktParser {
             first = false;
             const ring = _.readCoordList(allocator, dim)?;
             errdefer {
-                if (ring.len > 0) allocator.free(ring);
+                if (ring.len > 0) unsafe { allocator.free(ring); }
             }
             validateRing(ring)?;
-            rings.append(allocator, ring) catch return WktError.OutOfMemory;
+            rings.push(ring) catch return WktError.OutOfMemory;
         }
 
-        const slice = rings.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+        const slice = vecToOwnedWkt([]WktCoord, allocator, &rings)?;
         return WktPolygon{ rings: slice };
     }
 
@@ -419,8 +429,8 @@ struct WktParser {
                 return WktGeometry{ .multi_point = emptyOptCoordSlice(allocator)? };
             }
             _.consumeChar('(')?;
-            let pts: std.ArrayList(OptWktCoord) = .empty;
-            errdefer pts.deinit(allocator);
+            let pts = ManagedVec<OptWktCoord>.init(allocator);
+            errdefer pts.deinit();
 
             const first_ch = _.peekChar() orelse return WktError.UnexpectedEof;
             const parenthesized = first_ch == '(' or first_ch == 'E' or first_ch == 'e';
@@ -439,20 +449,20 @@ struct WktParser {
                 first = false;
                 if (parenthesized) {
                     if (_.tryConsumeEmpty()) {
-                        pts.append(allocator, null) catch return WktError.OutOfMemory;
+                        pts.push(null) catch return WktError.OutOfMemory;
                     } else {
                         _.consumeChar('(')?;
                         const c = _.readCoord(dim)?;
                         _.consumeChar(')')?;
-                        pts.append(allocator, c) catch return WktError.OutOfMemory;
+                        pts.push(c) catch return WktError.OutOfMemory;
                     }
                 } else {
                     const c = _.readCoord(dim)?;
-                    pts.append(allocator, c) catch return WktError.OutOfMemory;
+                    pts.push(c) catch return WktError.OutOfMemory;
                 }
             }
 
-            const slice = pts.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+            const slice = vecToOwnedWkt(OptWktCoord, allocator, &pts)?;
             return WktGeometry{ .multi_point = slice };
         }
 
@@ -461,14 +471,14 @@ struct WktParser {
                 return WktGeometry{ .multi_line_string = emptyRingSlice(allocator)? };
             }
             _.consumeChar('(')?;
-            let lines: std.ArrayList([]WktCoord) = .empty;
+            let lines = ManagedVec<[]WktCoord>.init(allocator);
             errdefer {
                 let i: usize = 0;
                 while (i < lines.items.len) {
-                    if (lines.items[i].len > 0) allocator.free(lines.items[i]);
+                    if (lines.items[i].len > 0) unsafe { allocator.free(lines.items[i]); }
                     i += 1;
                 }
-                lines.deinit(allocator);
+                lines.deinit();
             }
 
             let first = true;
@@ -484,13 +494,13 @@ struct WktParser {
                 }
                 first = false;
                 const line = _.readCoordList(allocator, dim)?;
-                lines.append(allocator, line) catch {
-                    if (line.len > 0) allocator.free(line);
+                lines.push(line) catch {
+                    if (line.len > 0) unsafe { allocator.free(line); }
                     return WktError.OutOfMemory;
                 };
             }
 
-            const slice = lines.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+            const slice = vecToOwnedWkt([]WktCoord, allocator, &lines)?;
             return WktGeometry{ .multi_line_string = slice };
         }
 
@@ -499,14 +509,14 @@ struct WktParser {
                 return WktGeometry{ .multi_polygon = emptyPolygonSlice(allocator)? };
             }
             _.consumeChar('(')?;
-            let polys: std.ArrayList(WktPolygon) = .empty;
+            let polys = ManagedVec<WktPolygon>.init(allocator);
             errdefer {
                 let i: usize = 0;
                 while (i < polys.items.len) {
                     polys.items[i].deinit(allocator);
                     i += 1;
                 }
-                polys.deinit(allocator);
+                polys.deinit();
             }
 
             let first = true;
@@ -522,13 +532,13 @@ struct WktParser {
                 }
                 first = false;
                 let poly = _.readPolygonRings(allocator, dim)?;
-                polys.append(allocator, poly) catch {
+                polys.push(poly) catch {
                     poly.deinit(allocator);
                     return WktError.OutOfMemory;
                 };
             }
 
-            const slice = polys.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+            const slice = vecToOwnedWkt(WktPolygon, allocator, &polys)?;
             return WktGeometry{ .multi_polygon = slice };
         }
 
@@ -537,14 +547,14 @@ struct WktParser {
                 return WktGeometry{ .geometry_collection = emptyGeomSlice(allocator)? };
             }
             _.consumeChar('(')?;
-            let geoms: std.ArrayList(WktGeometry) = .empty;
+            let geoms = ManagedVec<WktGeometry>.init(allocator);
             errdefer {
                 let i: usize = 0;
                 while (i < geoms.items.len) {
                     geoms.items[i].deinit(allocator);
                     i += 1;
                 }
-                geoms.deinit(allocator);
+                geoms.deinit();
             }
 
             let first = true;
@@ -560,13 +570,13 @@ struct WktParser {
                 }
                 first = false;
                 let child = _.parseGeometry(allocator, depth + 1)?;
-                geoms.append(allocator, child) catch {
+                geoms.push(child) catch {
                     child.deinit(allocator);
                     return WktError.OutOfMemory;
                 };
             }
 
-            const slice = geoms.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+            const slice = vecToOwnedWkt(WktGeometry, allocator, &geoms)?;
             return WktGeometry{ .geometry_collection = slice };
         }
 
@@ -612,60 +622,60 @@ fn scanCoordsDim(coords: []const WktCoord, flags: *DimFlags) {
     }
 }
 
-fn appendDimSuffix(out: *std.ArrayList(u8), alloc: std.mem.Allocator, flags: DimFlags): void ! WktError {
+fn appendDimSuffix(out: *OwnedBytes, flags: DimFlags): void ! WktError {
     if (flags.has_z and flags.has_m) {
-        out.appendSlice(alloc, " ZM") catch return WktError.OutOfMemory;
+        out.appendSlice(" ZM") catch return WktError.OutOfMemory;
     } else if (flags.has_z) {
-        out.appendSlice(alloc, " Z") catch return WktError.OutOfMemory;
+        out.appendSlice(" Z") catch return WktError.OutOfMemory;
     } else if (flags.has_m) {
-        out.appendSlice(alloc, " M") catch return WktError.OutOfMemory;
+        out.appendSlice(" M") catch return WktError.OutOfMemory;
     }
 }
 
-fn appendF64Text(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: f64): void ! WktError {
+fn appendF64Text(out: *OwnedBytes, val: f64): void ! WktError {
     let buf: [64]u8 = undefined;
     const norm = if (val == 0.0) 0.0 else val;
     const s = std.fmt.bufPrint(&buf, "{d}", .{norm}) catch return WktError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return WktError.OutOfMemory;
+    out.appendSlice(s) catch return WktError.OutOfMemory;
 }
 
-fn appendCoordText(out: *std.ArrayList(u8), alloc: std.mem.Allocator, c: WktCoord, flags: DimFlags): void ! WktError {
-    appendF64Text(out, alloc, c.x)?;
-    out.append(alloc, ' ') catch return WktError.OutOfMemory;
-    appendF64Text(out, alloc, c.y)?;
+fn appendCoordText(out: *OwnedBytes, c: WktCoord, flags: DimFlags): void ! WktError {
+    appendF64Text(out, c.x)?;
+    out.appendByte(' ') catch return WktError.OutOfMemory;
+    appendF64Text(out, c.y)?;
     if (flags.has_z) {
-        out.append(alloc, ' ') catch return WktError.OutOfMemory;
-        appendF64Text(out, alloc, c.z orelse 0.0)?;
+        out.appendByte(' ') catch return WktError.OutOfMemory;
+        appendF64Text(out, c.z orelse 0.0)?;
     }
     if (flags.has_m) {
-        out.append(alloc, ' ') catch return WktError.OutOfMemory;
-        appendF64Text(out, alloc, c.m orelse 0.0)?;
+        out.appendByte(' ') catch return WktError.OutOfMemory;
+        appendF64Text(out, c.m orelse 0.0)?;
     }
 }
 
-fn appendCoordListText(out: *std.ArrayList(u8), alloc: std.mem.Allocator, coords: []const WktCoord, flags: DimFlags): void ! WktError {
-    out.append(alloc, '(') catch return WktError.OutOfMemory;
+fn appendCoordListText(out: *OwnedBytes, coords: []const WktCoord, flags: DimFlags): void ! WktError {
+    out.appendByte('(') catch return WktError.OutOfMemory;
     let i: usize = 0;
     while (i < coords.len) {
-        if (i > 0) out.appendSlice(alloc, ", ") catch return WktError.OutOfMemory;
-        appendCoordText(out, alloc, coords[i], flags)?;
+        if (i > 0) out.appendSlice(", ") catch return WktError.OutOfMemory;
+        appendCoordText(out, coords[i], flags)?;
         i += 1;
     }
-    out.append(alloc, ')') catch return WktError.OutOfMemory;
+    out.appendByte(')') catch return WktError.OutOfMemory;
 }
 
-fn appendPolygonBodyText(out: *std.ArrayList(u8), alloc: std.mem.Allocator, poly: WktPolygon, flags: DimFlags): void ! WktError {
-    out.append(alloc, '(') catch return WktError.OutOfMemory;
+fn appendPolygonBodyText(out: *OwnedBytes, poly: WktPolygon, flags: DimFlags): void ! WktError {
+    out.appendByte('(') catch return WktError.OutOfMemory;
     let i: usize = 0;
     while (i < poly.rings.len) {
-        if (i > 0) out.appendSlice(alloc, ", ") catch return WktError.OutOfMemory;
-        appendCoordListText(out, alloc, poly.rings[i], flags)?;
+        if (i > 0) out.appendSlice(", ") catch return WktError.OutOfMemory;
+        appendCoordListText(out, poly.rings[i], flags)?;
         i += 1;
     }
-    out.append(alloc, ')') catch return WktError.OutOfMemory;
+    out.appendByte(')') catch return WktError.OutOfMemory;
 }
 
-fn formatWktInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeometry, depth: usize): void ! WktError {
+fn formatWktInto(out: *OwnedBytes, geom: WktGeometry, depth: usize): void ! WktError {
     if (depth >= MAX_DEPTH) return WktError.MaxDepthExceeded;
 
     switch (geom) {
@@ -673,30 +683,30 @@ fn formatWktInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
             if (pt := pt_opt) {
                 let flags = DimFlags{};
                 scanCoordDim(pt, &flags);
-                out.appendSlice(alloc, "POINT") catch return WktError.OutOfMemory;
-                appendDimSuffix(out, alloc, flags)?;
-                out.appendSlice(alloc, " (") catch return WktError.OutOfMemory;
-                appendCoordText(out, alloc, pt, flags)?;
-                out.append(alloc, ')') catch return WktError.OutOfMemory;
+                out.appendSlice("POINT") catch return WktError.OutOfMemory;
+                appendDimSuffix(out, flags)?;
+                out.appendSlice(" (") catch return WktError.OutOfMemory;
+                appendCoordText(out, pt, flags)?;
+                out.appendByte(')') catch return WktError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "POINT EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("POINT EMPTY") catch return WktError.OutOfMemory;
             }
         },
         .line_string => |pts| {
             if (pts.len == 0) {
-                out.appendSlice(alloc, "LINESTRING EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("LINESTRING EMPTY") catch return WktError.OutOfMemory;
                 return;
             }
             let flags = DimFlags{};
             scanCoordsDim(pts, &flags);
-            out.appendSlice(alloc, "LINESTRING") catch return WktError.OutOfMemory;
-            appendDimSuffix(out, alloc, flags)?;
-            out.append(alloc, ' ') catch return WktError.OutOfMemory;
-            appendCoordListText(out, alloc, pts, flags)?;
+            out.appendSlice("LINESTRING") catch return WktError.OutOfMemory;
+            appendDimSuffix(out, flags)?;
+            out.appendByte(' ') catch return WktError.OutOfMemory;
+            appendCoordListText(out, pts, flags)?;
         },
         .polygon => |poly| {
             if (poly.rings.len == 0) {
-                out.appendSlice(alloc, "POLYGON EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("POLYGON EMPTY") catch return WktError.OutOfMemory;
                 return;
             }
             let flags = DimFlags{};
@@ -705,14 +715,14 @@ fn formatWktInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 scanCoordsDim(poly.rings[r], &flags);
                 r += 1;
             }
-            out.appendSlice(alloc, "POLYGON") catch return WktError.OutOfMemory;
-            appendDimSuffix(out, alloc, flags)?;
-            out.append(alloc, ' ') catch return WktError.OutOfMemory;
-            appendPolygonBodyText(out, alloc, poly, flags)?;
+            out.appendSlice("POLYGON") catch return WktError.OutOfMemory;
+            appendDimSuffix(out, flags)?;
+            out.appendByte(' ') catch return WktError.OutOfMemory;
+            appendPolygonBodyText(out, poly, flags)?;
         },
         .multi_point => |pts| {
             if (pts.len == 0) {
-                out.appendSlice(alloc, "MULTIPOINT EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("MULTIPOINT EMPTY") catch return WktError.OutOfMemory;
                 return;
             }
             let flags = DimFlags{};
@@ -723,26 +733,26 @@ fn formatWktInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 }
                 i += 1;
             }
-            out.appendSlice(alloc, "MULTIPOINT") catch return WktError.OutOfMemory;
-            appendDimSuffix(out, alloc, flags)?;
-            out.appendSlice(alloc, " (") catch return WktError.OutOfMemory;
+            out.appendSlice("MULTIPOINT") catch return WktError.OutOfMemory;
+            appendDimSuffix(out, flags)?;
+            out.appendSlice(" (") catch return WktError.OutOfMemory;
             i = 0;
             while (i < pts.len) {
-                if (i > 0) out.appendSlice(alloc, ", ") catch return WktError.OutOfMemory;
+                if (i > 0) out.appendSlice(", ") catch return WktError.OutOfMemory;
                 if (pt := pts[i]) {
-                    out.append(alloc, '(') catch return WktError.OutOfMemory;
-                    appendCoordText(out, alloc, pt, flags)?;
-                    out.append(alloc, ')') catch return WktError.OutOfMemory;
+                    out.appendByte('(') catch return WktError.OutOfMemory;
+                    appendCoordText(out, pt, flags)?;
+                    out.appendByte(')') catch return WktError.OutOfMemory;
                 } else {
-                    out.appendSlice(alloc, "EMPTY") catch return WktError.OutOfMemory;
+                    out.appendSlice("EMPTY") catch return WktError.OutOfMemory;
                 }
                 i += 1;
             }
-            out.append(alloc, ')') catch return WktError.OutOfMemory;
+            out.appendByte(')') catch return WktError.OutOfMemory;
         },
         .multi_line_string => |lines| {
             if (lines.len == 0) {
-                out.appendSlice(alloc, "MULTILINESTRING EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("MULTILINESTRING EMPTY") catch return WktError.OutOfMemory;
                 return;
             }
             let flags = DimFlags{};
@@ -751,20 +761,20 @@ fn formatWktInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 scanCoordsDim(lines[i], &flags);
                 i += 1;
             }
-            out.appendSlice(alloc, "MULTILINESTRING") catch return WktError.OutOfMemory;
-            appendDimSuffix(out, alloc, flags)?;
-            out.appendSlice(alloc, " (") catch return WktError.OutOfMemory;
+            out.appendSlice("MULTILINESTRING") catch return WktError.OutOfMemory;
+            appendDimSuffix(out, flags)?;
+            out.appendSlice(" (") catch return WktError.OutOfMemory;
             i = 0;
             while (i < lines.len) {
-                if (i > 0) out.appendSlice(alloc, ", ") catch return WktError.OutOfMemory;
-                appendCoordListText(out, alloc, lines[i], flags)?;
+                if (i > 0) out.appendSlice(", ") catch return WktError.OutOfMemory;
+                appendCoordListText(out, lines[i], flags)?;
                 i += 1;
             }
-            out.append(alloc, ')') catch return WktError.OutOfMemory;
+            out.appendByte(')') catch return WktError.OutOfMemory;
         },
         .multi_polygon => |polys| {
             if (polys.len == 0) {
-                out.appendSlice(alloc, "MULTIPOLYGON EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("MULTIPOLYGON EMPTY") catch return WktError.OutOfMemory;
                 return;
             }
             let flags = DimFlags{};
@@ -777,47 +787,47 @@ fn formatWktInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 }
                 i += 1;
             }
-            out.appendSlice(alloc, "MULTIPOLYGON") catch return WktError.OutOfMemory;
-            appendDimSuffix(out, alloc, flags)?;
-            out.appendSlice(alloc, " (") catch return WktError.OutOfMemory;
+            out.appendSlice("MULTIPOLYGON") catch return WktError.OutOfMemory;
+            appendDimSuffix(out, flags)?;
+            out.appendSlice(" (") catch return WktError.OutOfMemory;
             i = 0;
             while (i < polys.len) {
-                if (i > 0) out.appendSlice(alloc, ", ") catch return WktError.OutOfMemory;
-                appendPolygonBodyText(out, alloc, polys[i], flags)?;
+                if (i > 0) out.appendSlice(", ") catch return WktError.OutOfMemory;
+                appendPolygonBodyText(out, polys[i], flags)?;
                 i += 1;
             }
-            out.append(alloc, ')') catch return WktError.OutOfMemory;
+            out.appendByte(')') catch return WktError.OutOfMemory;
         },
         .geometry_collection => |geoms| {
             if (geoms.len == 0) {
-                out.appendSlice(alloc, "GEOMETRYCOLLECTION EMPTY") catch return WktError.OutOfMemory;
+                out.appendSlice("GEOMETRYCOLLECTION EMPTY") catch return WktError.OutOfMemory;
                 return;
             }
-            out.appendSlice(alloc, "GEOMETRYCOLLECTION (") catch return WktError.OutOfMemory;
+            out.appendSlice("GEOMETRYCOLLECTION (") catch return WktError.OutOfMemory;
             let i: usize = 0;
             while (i < geoms.len) {
-                if (i > 0) out.appendSlice(alloc, ", ") catch return WktError.OutOfMemory;
-                formatWktInto(out, alloc, geoms[i], depth + 1)?;
+                if (i > 0) out.appendSlice(", ") catch return WktError.OutOfMemory;
+                formatWktInto(out, geoms[i], depth + 1)?;
                 i += 1;
             }
-            out.append(alloc, ')') catch return WktError.OutOfMemory;
+            out.appendByte(')') catch return WktError.OutOfMemory;
         },
     }
 }
 
 /// Formats a `WktGeometry` into canonical OGC WKT text.
 pub fn formatWkt(allocator: std.mem.Allocator, geom: WktGeometry): ([]u8) ! WktError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    formatWktInto(&out, allocator, geom, 0)?;
-    return out.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    formatWktInto(&out, geom, 0)?;
+    return out.toOwnedSlice() catch return WktError.OutOfMemory;
 }
 
 // ---------------------------------------------------------------------------
 // WKB Encoder
 // ---------------------------------------------------------------------------
 
-fn appendU32Wkb(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32, order: WkbByteOrder): void ! WktError {
+fn appendU32Wkb(out: *OwnedBytes, val: u32, order: WkbByteOrder): void ! WktError {
     let b: [4]u8 = [0, 0, 0, 0];
     if (order == .LittleEndian) {
         b[0] = (val & 0xFF) as u8;
@@ -830,10 +840,10 @@ fn appendU32Wkb(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32, ord
         b[2] = ((val >> 8) & 0xFF) as u8;
         b[3] = (val & 0xFF) as u8;
     }
-    out.appendSlice(alloc, &b) catch return WktError.OutOfMemory;
+    out.appendSlice(&b) catch return WktError.OutOfMemory;
 }
 
-fn appendF64Wkb(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: f64, order: WkbByteOrder): void ! WktError {
+fn appendF64Wkb(out: *OwnedBytes, val: f64, order: WkbByteOrder): void ! WktError {
     const bits: u64 = @bitCast(val);
     let b: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
     if (order == .LittleEndian) {
@@ -851,41 +861,41 @@ fn appendF64Wkb(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: f64, ord
             i += 1;
         }
     }
-    out.appendSlice(alloc, &b) catch return WktError.OutOfMemory;
+    out.appendSlice(&b) catch return WktError.OutOfMemory;
 }
 
-fn appendWkbHeader(out: *std.ArrayList(u8), alloc: std.mem.Allocator, base_type: u32, flags: DimFlags, order: WkbByteOrder): void ! WktError {
+fn appendWkbHeader(out: *OwnedBytes, base_type: u32, flags: DimFlags, order: WkbByteOrder): void ! WktError {
     const bo_byte: u8 = if (order == .LittleEndian) 1 else 0;
-    out.append(alloc, bo_byte) catch return WktError.OutOfMemory;
+    out.appendByte(bo_byte) catch return WktError.OutOfMemory;
     let wkb_type: u32 = base_type;
     if (flags.has_z) wkb_type += 1000;
     if (flags.has_m) wkb_type += 2000;
-    appendU32Wkb(out, alloc, wkb_type, order)?;
+    appendU32Wkb(out, wkb_type, order)?;
 }
 
-fn appendCoordWkb(out: *std.ArrayList(u8), alloc: std.mem.Allocator, c: WktCoord, flags: DimFlags, order: WkbByteOrder): void ! WktError {
-    appendF64Wkb(out, alloc, c.x, order)?;
-    appendF64Wkb(out, alloc, c.y, order)?;
-    if (flags.has_z) appendF64Wkb(out, alloc, c.z orelse 0.0, order)?;
-    if (flags.has_m) appendF64Wkb(out, alloc, c.m orelse 0.0, order)?;
+fn appendCoordWkb(out: *OwnedBytes, c: WktCoord, flags: DimFlags, order: WkbByteOrder): void ! WktError {
+    appendF64Wkb(out, c.x, order)?;
+    appendF64Wkb(out, c.y, order)?;
+    if (flags.has_z) appendF64Wkb(out, c.z orelse 0.0, order)?;
+    if (flags.has_m) appendF64Wkb(out, c.m orelse 0.0, order)?;
 }
 
-fn appendPolygonWkbBody(out: *std.ArrayList(u8), alloc: std.mem.Allocator, poly: WktPolygon, flags: DimFlags, order: WkbByteOrder): void ! WktError {
-    appendU32Wkb(out, alloc, poly.rings.len as u32, order)?;
+fn appendPolygonWkbBody(out: *OwnedBytes, poly: WktPolygon, flags: DimFlags, order: WkbByteOrder): void ! WktError {
+    appendU32Wkb(out, poly.rings.len as u32, order)?;
     let r: usize = 0;
     while (r < poly.rings.len) {
         const ring = poly.rings[r];
-        appendU32Wkb(out, alloc, ring.len as u32, order)?;
+        appendU32Wkb(out, ring.len as u32, order)?;
         let j: usize = 0;
         while (j < ring.len) {
-            appendCoordWkb(out, alloc, ring[j], flags, order)?;
+            appendCoordWkb(out, ring[j], flags, order)?;
             j += 1;
         }
         r += 1;
     }
 }
 
-fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeometry, order: WkbByteOrder, depth: usize): void ! WktError {
+fn encodeWkbInto(out: *OwnedBytes, geom: WktGeometry, order: WkbByteOrder, depth: usize): void ! WktError {
     if (depth >= MAX_DEPTH) return WktError.MaxDepthExceeded;
 
     switch (geom) {
@@ -893,23 +903,23 @@ fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
             let flags = DimFlags{};
             if (pt := pt_opt) {
                 scanCoordDim(pt, &flags);
-                appendWkbHeader(out, alloc, 1, flags, order)?;
-                appendCoordWkb(out, alloc, pt, flags, order)?;
+                appendWkbHeader(out, 1, flags, order)?;
+                appendCoordWkb(out, pt, flags, order)?;
             } else {
-                appendWkbHeader(out, alloc, 1, flags, order)?;
+                appendWkbHeader(out, 1, flags, order)?;
                 const nan_val = std.math.nan(f64);
-                appendF64Wkb(out, alloc, nan_val, order)?;
-                appendF64Wkb(out, alloc, nan_val, order)?;
+                appendF64Wkb(out, nan_val, order)?;
+                appendF64Wkb(out, nan_val, order)?;
             }
         },
         .line_string => |pts| {
             let flags = DimFlags{};
             scanCoordsDim(pts, &flags);
-            appendWkbHeader(out, alloc, 2, flags, order)?;
-            appendU32Wkb(out, alloc, pts.len as u32, order)?;
+            appendWkbHeader(out, 2, flags, order)?;
+            appendU32Wkb(out, pts.len as u32, order)?;
             let i: usize = 0;
             while (i < pts.len) {
-                appendCoordWkb(out, alloc, pts[i], flags, order)?;
+                appendCoordWkb(out, pts[i], flags, order)?;
                 i += 1;
             }
         },
@@ -920,8 +930,8 @@ fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 scanCoordsDim(poly.rings[r], &flags);
                 r += 1;
             }
-            appendWkbHeader(out, alloc, 3, flags, order)?;
-            appendPolygonWkbBody(out, alloc, poly, flags, order)?;
+            appendWkbHeader(out, 3, flags, order)?;
+            appendPolygonWkbBody(out, poly, flags, order)?;
         },
         .multi_point => |pts| {
             let flags = DimFlags{};
@@ -930,19 +940,19 @@ fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 if (pt := pts[i]) scanCoordDim(pt, &flags);
                 i += 1;
             }
-            appendWkbHeader(out, alloc, 4, flags, order)?;
-            appendU32Wkb(out, alloc, pts.len as u32, order)?;
+            appendWkbHeader(out, 4, flags, order)?;
+            appendU32Wkb(out, pts.len as u32, order)?;
             i = 0;
             while (i < pts.len) {
-                appendWkbHeader(out, alloc, 1, flags, order)?;
+                appendWkbHeader(out, 1, flags, order)?;
                 if (pt := pts[i]) {
-                    appendCoordWkb(out, alloc, pt, flags, order)?;
+                    appendCoordWkb(out, pt, flags, order)?;
                 } else {
                     const nan_val = std.math.nan(f64);
-                    appendF64Wkb(out, alloc, nan_val, order)?;
-                    appendF64Wkb(out, alloc, nan_val, order)?;
-                    if (flags.has_z) appendF64Wkb(out, alloc, nan_val, order)?;
-                    if (flags.has_m) appendF64Wkb(out, alloc, nan_val, order)?;
+                    appendF64Wkb(out, nan_val, order)?;
+                    appendF64Wkb(out, nan_val, order)?;
+                    if (flags.has_z) appendF64Wkb(out, nan_val, order)?;
+                    if (flags.has_m) appendF64Wkb(out, nan_val, order)?;
                 }
                 i += 1;
             }
@@ -954,15 +964,15 @@ fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 scanCoordsDim(lines[i], &flags);
                 i += 1;
             }
-            appendWkbHeader(out, alloc, 5, flags, order)?;
-            appendU32Wkb(out, alloc, lines.len as u32, order)?;
+            appendWkbHeader(out, 5, flags, order)?;
+            appendU32Wkb(out, lines.len as u32, order)?;
             i = 0;
             while (i < lines.len) {
-                appendWkbHeader(out, alloc, 2, flags, order)?;
-                appendU32Wkb(out, alloc, lines[i].len as u32, order)?;
+                appendWkbHeader(out, 2, flags, order)?;
+                appendU32Wkb(out, lines[i].len as u32, order)?;
                 let j: usize = 0;
                 while (j < lines[i].len) {
-                    appendCoordWkb(out, alloc, lines[i][j], flags, order)?;
+                    appendCoordWkb(out, lines[i][j], flags, order)?;
                     j += 1;
                 }
                 i += 1;
@@ -979,21 +989,21 @@ fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
                 }
                 i += 1;
             }
-            appendWkbHeader(out, alloc, 6, flags, order)?;
-            appendU32Wkb(out, alloc, polys.len as u32, order)?;
+            appendWkbHeader(out, 6, flags, order)?;
+            appendU32Wkb(out, polys.len as u32, order)?;
             i = 0;
             while (i < polys.len) {
-                appendWkbHeader(out, alloc, 3, flags, order)?;
-                appendPolygonWkbBody(out, alloc, polys[i], flags, order)?;
+                appendWkbHeader(out, 3, flags, order)?;
+                appendPolygonWkbBody(out, polys[i], flags, order)?;
                 i += 1;
             }
         },
         .geometry_collection => |geoms| {
-            appendWkbHeader(out, alloc, 7, DimFlags{}, order)?;
-            appendU32Wkb(out, alloc, geoms.len as u32, order)?;
+            appendWkbHeader(out, 7, DimFlags{}, order)?;
+            appendU32Wkb(out, geoms.len as u32, order)?;
             let i: usize = 0;
             while (i < geoms.len) {
-                encodeWkbInto(out, alloc, geoms[i], order, depth + 1)?;
+                encodeWkbInto(out, geoms[i], order, depth + 1)?;
                 i += 1;
             }
         },
@@ -1002,10 +1012,10 @@ fn encodeWkbInto(out: *std.ArrayList(u8), alloc: std.mem.Allocator, geom: WktGeo
 
 /// Encodes a `WktGeometry` into ISO WKB binary bytes with the specified byte order.
 pub fn encodeWkb(allocator: std.mem.Allocator, geom: WktGeometry, byte_order: WkbByteOrder): ([]u8) ! WktError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    encodeWkbInto(&out, allocator, geom, byte_order, 0)?;
-    return out.toOwnedSlice(allocator) catch return WktError.OutOfMemory;
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
+    encodeWkbInto(&out, geom, byte_order, 0)?;
+    return out.toOwnedSlice() catch return WktError.OutOfMemory;
 }
 
 // ---------------------------------------------------------------------------
@@ -1111,8 +1121,8 @@ struct WkbReader {
             return WktError.UnexpectedEof;
         }
         if (count == 0) return emptyCoordSlice(alloc)?;
-        let pts = alloc.alloc(WktCoord, count) catch return WktError.OutOfMemory;
-        errdefer alloc.free(pts);
+        let pts = unsafe { alloc.alloc(WktCoord, count) } catch return WktError.OutOfMemory;
+        errdefer unsafe { alloc.free(pts); }
         let i: usize = 0;
         while (i < count) {
             const c = _.readCoord(order, flags, false)?;
@@ -1128,21 +1138,21 @@ struct WkbReader {
             return WktError.UnexpectedEof;
         }
         if (num_rings == 0) return WktPolygon{ rings: emptyRingSlice(alloc)? };
-        let rings = alloc.alloc([]WktCoord, num_rings) catch return WktError.OutOfMemory;
+        let rings = unsafe { alloc.alloc([]WktCoord, num_rings) } catch return WktError.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < initialized) {
-                if (rings[j].len > 0) alloc.free(rings[j]);
+                if (rings[j].len > 0) unsafe { alloc.free(rings[j]); }
                 j += 1;
             }
-            alloc.free(rings);
+            unsafe { alloc.free(rings); }
         }
 
         while (initialized < num_rings) {
             const ring = _.readCoordSlice(alloc, order, flags)?;
             errdefer {
-                if (ring.len > 0) alloc.free(ring);
+                if (ring.len > 0) unsafe { alloc.free(ring); }
             }
             validateRing(ring)?;
             rings[initialized] = ring;
@@ -1191,8 +1201,8 @@ struct WkbReader {
                 const count = _.readU32(order)? as usize;
                 if (count > (_.data.len - _.pos) / 5) return WktError.UnexpectedEof;
                 if (count == 0) return WktGeometry{ .multi_point = emptyOptCoordSlice(alloc)? };
-                let pts = alloc.alloc(OptWktCoord, count) catch return WktError.OutOfMemory;
-                errdefer alloc.free(pts);
+                let pts = unsafe { alloc.alloc(OptWktCoord, count) } catch return WktError.OutOfMemory;
+                errdefer unsafe { alloc.free(pts); }
                 let i: usize = 0;
                 while (i < count) {
                     const sub_hdr = _.readHeader()?;
@@ -1206,15 +1216,15 @@ struct WkbReader {
                 const count = _.readU32(order)? as usize;
                 if (count > (_.data.len - _.pos) / 5) return WktError.UnexpectedEof;
                 if (count == 0) return WktGeometry{ .multi_line_string = emptyRingSlice(alloc)? };
-                let lines = alloc.alloc([]WktCoord, count) catch return WktError.OutOfMemory;
+                let lines = unsafe { alloc.alloc([]WktCoord, count) } catch return WktError.OutOfMemory;
                 let initialized: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < initialized) {
-                        if (lines[j].len > 0) alloc.free(lines[j]);
+                        if (lines[j].len > 0) unsafe { alloc.free(lines[j]); }
                         j += 1;
                     }
-                    alloc.free(lines);
+                    unsafe { alloc.free(lines); }
                 }
                 while (initialized < count) {
                     const sub_hdr = _.readHeader()?;
@@ -1228,7 +1238,7 @@ struct WkbReader {
                 const count = _.readU32(order)? as usize;
                 if (count > (_.data.len - _.pos) / 5) return WktError.UnexpectedEof;
                 if (count == 0) return WktGeometry{ .multi_polygon = emptyPolygonSlice(alloc)? };
-                let polys = alloc.alloc(WktPolygon, count) catch return WktError.OutOfMemory;
+                let polys = unsafe { alloc.alloc(WktPolygon, count) } catch return WktError.OutOfMemory;
                 let initialized: usize = 0;
                 errdefer {
                     let j: usize = 0;
@@ -1236,7 +1246,7 @@ struct WkbReader {
                         polys[j].deinit(alloc);
                         j += 1;
                     }
-                    alloc.free(polys);
+                    unsafe { alloc.free(polys); }
                 }
                 while (initialized < count) {
                     const sub_hdr = _.readHeader()?;
@@ -1250,7 +1260,7 @@ struct WkbReader {
                 const count = _.readU32(order)? as usize;
                 if (count > (_.data.len - _.pos) / 5) return WktError.UnexpectedEof;
                 if (count == 0) return WktGeometry{ .geometry_collection = emptyGeomSlice(alloc)? };
-                let geoms = alloc.alloc(WktGeometry, count) catch return WktError.OutOfMemory;
+                let geoms = unsafe { alloc.alloc(WktGeometry, count) } catch return WktError.OutOfMemory;
                 let initialized: usize = 0;
                 errdefer {
                     let j: usize = 0;
@@ -1258,7 +1268,7 @@ struct WkbReader {
                         geoms[j].deinit(alloc);
                         j += 1;
                     }
-                    alloc.free(geoms);
+                    unsafe { alloc.free(geoms); }
                 }
                 while (initialized < count) {
                     geoms[initialized] = _.decodeGeometry(alloc, depth + 1)?;

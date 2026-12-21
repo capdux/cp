@@ -2,6 +2,7 @@
 // Module: read_decoder.cp — Buffered streaming DecoderReader mirroring base64::read::DecoderReader.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { PAD_BYTE } from "./alphabet.cp";
 import {
     DecodeError,
@@ -262,9 +263,10 @@ pub struct DecoderReader {
         }
     }
 
-    /// Read all remaining decoded bytes into a heap-backed `std.ArrayList(u8)`.
+    /// Read all remaining decoded bytes into a heap-backed `OwnedBytes`.
     @cfg(FEATURE_ALLOC)
-    pub fn readToEnd(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): ReaderErr!usize {
+    pub fn readToEnd(*_, alloc: std.mem.Allocator, out: *OwnedBytes): ReaderErr!usize {
+        * = alloc;
         let total: usize = 0;
         let tmp: [256]u8 = [0; 256];
         while (true) {
@@ -272,7 +274,7 @@ pub struct DecoderReader {
             if (n == 0) {
                 return total;
             }
-            out.appendSlice(alloc, tmp[0..n]) catch return err.OutOfMemory;
+            out.appendSlice(tmp[0..n]) catch return err.OutOfMemory;
             total += n;
         }
     }

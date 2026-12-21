@@ -3,6 +3,7 @@
 // WHATWG HTML5 Entity Encoder & Decoder with C1 Windows-1252 Replacements & cap:simd Fast Path
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Simd } from "cap:simd";
 import { Utf8 } from "cap:string";
 
@@ -340,68 +341,68 @@ pub struct HtmlEntities {
 
     /// Escapes `&`, `<`, and `>` for HTML text nodes (`cap:simd` fast-scan). Caller owns returned slice.
     pub static fn encodeText(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.ensureTotalCapacity(alloc, text.len);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.reserve(text.len);
         let i: usize = 0;
         while (i < text.len) {
             const rest = text[i..];
             const hit = Simd.indexOfAny4(rest, '&', '<', '>', '&') orelse {
-                out.appendSlice(alloc, rest)?;
+                out.appendSlice(rest)?;
                 break;
             };
             if (hit > 0) {
-                out.appendSlice(alloc, rest[0..hit])?;
+                out.appendSlice(rest[0..hit])?;
                 i += hit;
             }
             const c = text[i];
             switch (c) {
-                '&' => out.appendSlice(alloc, "&amp;")?,
-                '<' => out.appendSlice(alloc, "&lt;")?,
-                '>' => out.appendSlice(alloc, "&gt;")?,
-                else => out.append(alloc, c)?,
+                '&' => out.appendSlice("&amp;")?,
+                '<' => out.appendSlice("&lt;")?,
+                '>' => out.appendSlice("&gt;")?,
+                else => out.appendByte(c)?,
             }
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Escapes `&`, `<`, `>`, `"`, and `'` for HTML attribute values (`cap:simd` fast-path). Caller owns returned slice.
     pub static fn encodeAttr(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.ensureTotalCapacity(alloc, text.len);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.reserve(text.len);
         if (Simd.indexOfAny4(text, '&', '<', '>', '"') == null && Simd.indexOfByte(text, '\'') == null) {
-            out.appendSlice(alloc, text)?;
-            return out.toOwnedSlice(alloc);
+            out.appendSlice(text)?;
+            return out.toOwnedSlice();
         }
         for (c of text) {
             switch (c) {
-                '&' => out.appendSlice(alloc, "&amp;")?,
-                '<' => out.appendSlice(alloc, "&lt;")?,
-                '>' => out.appendSlice(alloc, "&gt;")?,
-                '"' => out.appendSlice(alloc, "&quot;")?,
-                '\'' => out.appendSlice(alloc, "&#39;")?,
-                else => out.append(alloc, c)?,
+                '&' => out.appendSlice("&amp;")?,
+                '<' => out.appendSlice("&lt;")?,
+                '>' => out.appendSlice("&gt;")?,
+                '"' => out.appendSlice("&quot;")?,
+                '\'' => out.appendSlice("&#39;")?,
+                else => out.appendByte(c)?,
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Decodes HTML5 named entities and decimal/hex numeric character references (`cap:simd` `&` fast-scan).
     pub static fn decode(alloc: std.mem.Allocator, html: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.ensureTotalCapacity(alloc, html.len);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.reserve(html.len);
 
         let i: usize = 0;
         while (i < html.len) {
             const amp_off = Simd.indexOfByte(html[i..], '&') orelse {
-                out.appendSlice(alloc, html[i..])?;
+                out.appendSlice(html[i..])?;
                 break;
             };
             if (amp_off > 0) {
-                out.appendSlice(alloc, html[i .. i + amp_off])?;
+                out.appendSlice(html[i .. i + amp_off])?;
                 i += amp_off;
             }
             if (html[i] == '&') {
@@ -424,21 +425,21 @@ pub struct HtmlEntities {
                             let utf8_tmp: [4]u8 = undefined;
                             const n = Utf8.encodeCodepoint(cp, &utf8_tmp);
                             if (n > 0) {
-                                out.appendSlice(alloc, utf8_tmp[0..n])?;
+                                out.appendSlice(utf8_tmp[0..n])?;
                                 i = semi + 1;
                                 continue;
                             }
                         }
                     } else if (decoded := HtmlEntities.lookupNamedEntity(ent)) {
-                        out.appendSlice(alloc, decoded)?;
+                        out.appendSlice(decoded)?;
                         i = semi + 1;
                         continue;
                     }
                 }
             }
-            out.append(alloc, html[i])?;
+            out.appendByte(html[i])?;
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

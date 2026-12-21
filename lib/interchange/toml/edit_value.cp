@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_edit::value`, `toml_edit::array`, & `toml_edit::inline_table` (`EditValue`, `EditArray`, `EditInlineTable`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Datetime } from "./datetime.cp";
 import { BufferTomlWriter } from "./writer.cp";
@@ -76,7 +77,7 @@ pub struct EditInlineTable {
     /// Whether to emit a trailing comma (TOML 1.1).
     pub trailing_comma: bool = false,
     /// Ordered key-value entries.
-    pub entries: std.ArrayListUnmanaged(EditInlineTableEntry) = .{},
+    pub entries: ManagedVec<EditInlineTableEntry> = ManagedVec<EditInlineTableEntry>.init(std.heap.page_allocator),
 
     /// Creates a new empty `EditInlineTable`.
     pub static fn new(): EditInlineTable {
@@ -87,7 +88,7 @@ pub struct EditInlineTable {
             dotted: false,
             implicit: false,
             trailing_comma: false,
-            entries: .{},
+            entries: ManagedVec<EditInlineTableEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -98,7 +99,7 @@ pub struct EditInlineTable {
             _.entries.items[i].value.deinit(allocator);
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     /// Returns the number of key-value pairs.
@@ -166,7 +167,10 @@ pub struct EditInlineTable {
             _.entries.items[idx].value = value;
             return old;
         }
-        try _.entries.append(allocator, EditInlineTableEntry{
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = allocator;
+        }
+        try _.entries.push(EditInlineTableEntry{
             key: key,
             value: value,
             dotted: false,
@@ -177,8 +181,9 @@ pub struct EditInlineTable {
     /// Removes and returns the value associated with `key`, preserving relative order.
     pub fn remove(*_, key: []const u8): EditValue? {
         if (idx := _.indexOf(key)) {
-            let removed = _.entries.orderedRemove(idx);
-            return removed.value;
+            if (removed := _.entries.orderedRemove(idx)) {
+                return removed.value;
+            }
         }
         return null;
     }
@@ -264,7 +269,7 @@ pub struct EditArray {
     /// Optional byte span covering `[ ... ]`.
     pub span: TomlSpan? = null,
     /// Ordered array elements.
-    pub values: std.ArrayListUnmanaged(EditValue) = .{},
+    pub values: ManagedVec<EditValue> = ManagedVec<EditValue>.init(std.heap.page_allocator),
 
     /// Creates a new empty `EditArray`.
     pub static fn new(): EditArray {
@@ -273,7 +278,7 @@ pub struct EditArray {
             trailing_comma: false,
             decor: Decor.empty(),
             span: null,
-            values: .{},
+            values: ManagedVec<EditValue>.init(std.heap.page_allocator),
         };
     }
 
@@ -284,7 +289,7 @@ pub struct EditArray {
             _.values.items[i].deinit(allocator);
             i += 1;
         }
-        _.values.deinit(allocator);
+        _.values.deinit();
     }
 
     /// Returns the number of elements.
@@ -325,13 +330,19 @@ pub struct EditArray {
 
     /// Appends `value` to the end of the array.
     pub fn push(*_, allocator: std.mem.Allocator, value: EditValue): !void {
-        try _.values.append(allocator, value);
+        if (_.values.buf.len == 0) {
+            _.values.alloc = allocator;
+        }
+        try _.values.push(value);
     }
 
     /// Inserts `value` at `index`.
     pub fn insert(*_, allocator: std.mem.Allocator, index: usize, value: EditValue): !void {
         let clamped = if (index > _.values.items.len) { _.values.items.len } else { index };
-        try _.values.insert(allocator, clamped, value);
+        if (_.values.buf.len == 0) {
+            _.values.alloc = allocator;
+        }
+        try _.values.insert(clamped, value);
     }
 
     /// Replaces the element at `index`, returning the previous value (or `null` if out of bounds).

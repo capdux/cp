@@ -3,6 +3,7 @@
 // header field representations, dynamic table size updates, and Huffman coding.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     HpackError,
     huffmanEncodedLength,
@@ -44,11 +45,15 @@ pub struct DecodedHeaders {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.items.len) : (i += 1) {
-            _.alloc.free(_.items[i].name);
-            _.alloc.free(_.items[i].value);
+            unsafe {
+                _.alloc.free(_.items[i].name);
+                _.alloc.free(_.items[i].value);
+            }
         }
         if (_.items.len > 0) {
-            _.alloc.free(_.items);
+            unsafe {
+                _.alloc.free(_.items);
+            }
             _.items = [];
         }
     }
@@ -67,7 +72,7 @@ pub struct DecodedHeaders {
 
 /// Encode an unsigned integer with an N-bit prefix (1 <= prefix_bits <= 8) per RFC 7541 Section 5.1.
 pub fn encodeInt(
-    out: *std.ArrayList(u8),
+    out: auto,
     alloc: std.mem.Allocator,
     value: u64,
     prefix_bits: u8,
@@ -79,18 +84,34 @@ pub fn encodeInt(
     const max_prefix: u64 = if (prefix_bits == 8) 255 else (((1 as u64) << (prefix_bits as u6)) - 1);
     if (value < max_prefix) {
         const b = prefix_mask | (value as u8);
-        out.append(alloc, b) catch return HpackError.OutOfMemory;
+        if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+            out.appendByte(b) catch return HpackError.OutOfMemory;
+        } else {
+            out.append(alloc, b) catch return HpackError.OutOfMemory;
+        }
         return;
     }
 
-    out.append(alloc, prefix_mask | (max_prefix as u8)) catch return HpackError.OutOfMemory;
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendByte(prefix_mask | (max_prefix as u8)) catch return HpackError.OutOfMemory;
+    } else {
+        out.append(alloc, prefix_mask | (max_prefix as u8)) catch return HpackError.OutOfMemory;
+    }
     let rem = value - max_prefix;
     while (rem >= 128) {
         const b = ((rem & 0x7F) as u8) | 0x80;
-        out.append(alloc, b) catch return HpackError.OutOfMemory;
+        if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+            out.appendByte(b) catch return HpackError.OutOfMemory;
+        } else {
+            out.append(alloc, b) catch return HpackError.OutOfMemory;
+        }
         rem >>= 7;
     }
-    out.append(alloc, rem as u8) catch return HpackError.OutOfMemory;
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendByte(rem as u8) catch return HpackError.OutOfMemory;
+    } else {
+        out.append(alloc, rem as u8) catch return HpackError.OutOfMemory;
+    }
 }
 
 /// Decode an unsigned integer with an N-bit prefix (1 <= prefix_bits <= 8) per RFC 7541 Section 5.1.
@@ -131,20 +152,32 @@ pub fn decodeInt(input: []const u8, prefix_bits: u8): IntDecodeResult ! HpackErr
 
 /// Encode an HPACK string literal (raw or Huffman-compressed) per RFC 7541 Section 5.2.
 pub fn encodeString(
-    out: *std.ArrayList(u8),
+    out: auto,
     alloc: std.mem.Allocator,
     s: []const u8,
     use_huffman: bool,
 ): void ! HpackError {
     if (use_huffman) {
         const encoded = huffmanEncode(alloc, s)?;
-        defer alloc.free(encoded);
+        defer {
+            unsafe {
+                alloc.free(encoded);
+            }
+        }
         encodeInt(out, alloc, encoded.len as u64, 7, 0x80)?;
-        out.appendSlice(alloc, encoded) catch return HpackError.OutOfMemory;
+        if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+            out.appendSlice(encoded) catch return HpackError.OutOfMemory;
+        } else {
+            out.appendSlice(alloc, encoded) catch return HpackError.OutOfMemory;
+        }
         return;
     }
     encodeInt(out, alloc, s.len as u64, 7, 0x00)?;
-    out.appendSlice(alloc, s) catch return HpackError.OutOfMemory;
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendSlice(s) catch return HpackError.OutOfMemory;
+    } else {
+        out.appendSlice(alloc, s) catch return HpackError.OutOfMemory;
+    }
 }
 
 /// Decode an HPACK string literal (raw or Huffman-compressed) per RFC 7541 Section 5.2.
@@ -169,7 +202,7 @@ pub fn decodeString(alloc: std.mem.Allocator, input: []const u8): StringDecodeRe
             consumed: len_res.consumed + str_len,
         };
     }
-    const dup = alloc.dupe(u8, raw) catch return HpackError.OutOfMemory;
+    const dup = unsafe { alloc.dupe(u8, raw) } catch return HpackError.OutOfMemory;
     return StringDecodeResult{
         data: dup,
         consumed: len_res.consumed + str_len,
@@ -220,7 +253,7 @@ pub struct HpackEncoder {
         return _.table.currentSize();
     }
 
-    fn emitPendingSizeUpdates(*_, out: *std.ArrayList(u8)): void ! HpackError {
+    fn emitPendingSizeUpdates(*_, out: auto): void ! HpackError {
         if (!_.pending_size_update) {
             return;
         }
@@ -236,7 +269,7 @@ pub struct HpackEncoder {
     /// Encode a single header field into `out` using the specified `IndexingMode`.
     pub fn encodeHeader(
         *_,
-        out: *std.ArrayList(u8),
+        out: auto,
         name: []const u8,
         value: []const u8,
         mode: IndexingMode,
@@ -281,15 +314,15 @@ pub struct HpackEncoder {
 
     /// Encode a slice of `HeaderField`s with incremental indexing into an owned byte slice.
     pub fn encode(*_, headers: []const HeaderField): ([]u8) ! HpackError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
+        errdefer out.deinit();
 
         _.emitPendingSizeUpdates(&out)?;
         let i: usize = 0;
         while (i < headers.len) : (i += 1) {
             _.encodeHeader(&out, headers[i].name, headers[i].value, IndexingMode.Incremental)?;
         }
-        return out.toOwnedSlice(_.alloc) catch return HpackError.OutOfMemory;
+        return out.toOwnedSlice() catch return HpackError.OutOfMemory;
     }
 
     /// Encode a slice of `HeaderField`s with per-header `IndexingMode`s into an owned byte slice.
@@ -298,8 +331,8 @@ pub struct HpackEncoder {
         headers: []const HeaderField,
         modes: []const IndexingMode,
     ): ([]u8) ! HpackError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
+        errdefer out.deinit();
 
         _.emitPendingSizeUpdates(&out)?;
         let i: usize = 0;
@@ -307,7 +340,7 @@ pub struct HpackEncoder {
             const mode = if (i < modes.len) modes[i] else IndexingMode.Incremental;
             _.encodeHeader(&out, headers[i].name, headers[i].value, mode)?;
         }
-        return out.toOwnedSlice(_.alloc) catch return HpackError.OutOfMemory;
+        return out.toOwnedSlice() catch return HpackError.OutOfMemory;
     }
 }
 
@@ -347,14 +380,16 @@ pub struct HpackDecoder {
     /// Decode an HPACK header block into an owned `DecodedHeaders` container.
     /// Caller must call `result.deinit()` to free all decoded header strings.
     pub fn decode(*_, block: []const u8): DecodedHeaders ! HpackError {
-        let list: std.ArrayList(HeaderField) = .empty;
+        let list = ManagedVec<HeaderField>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < list.items.len) : (k += 1) {
-                _.alloc.free(list.items[k].name);
-                _.alloc.free(list.items[k].value);
+                unsafe {
+                    _.alloc.free(list.items[k].name);
+                    _.alloc.free(list.items[k].value);
+                }
             }
-            list.deinit(_.alloc);
+            list.deinit();
         }
 
         let pos: usize = 0;
@@ -374,14 +409,16 @@ pub struct HpackDecoder {
                 const entry = lookupEntry(&_.table, idx_res.value as usize) orelse {
                     return HpackError.IndexOutOfBounds;
                 };
-                const owned_name = _.alloc.dupe(u8, entry.name) catch return HpackError.OutOfMemory;
-                const owned_value = _.alloc.dupe(u8, entry.value) catch {
-                    _.alloc.free(owned_name);
+                const owned_name = unsafe { _.alloc.dupe(u8, entry.name) } catch return HpackError.OutOfMemory;
+                const owned_value = unsafe { _.alloc.dupe(u8, entry.value) } catch {
+                    unsafe { _.alloc.free(owned_name); }
                     return HpackError.OutOfMemory;
                 };
-                list.append(_.alloc, HeaderField{ name: owned_name, value: owned_value }) catch {
-                    _.alloc.free(owned_name);
-                    _.alloc.free(owned_value);
+                list.push(HeaderField{ name: owned_name, value: owned_value }) catch {
+                    unsafe {
+                        _.alloc.free(owned_name);
+                        _.alloc.free(owned_value);
+                    }
                     return HpackError.OutOfMemory;
                 };
             } else if ((first & 0x40) != 0) {
@@ -398,7 +435,7 @@ pub struct HpackDecoder {
                     const entry = lookupEntry(&_.table, idx_res.value as usize) orelse {
                         return HpackError.IndexOutOfBounds;
                     };
-                    owned_name = _.alloc.dupe(u8, entry.name) catch return HpackError.OutOfMemory;
+                    owned_name = unsafe { _.alloc.dupe(u8, entry.name) } catch return HpackError.OutOfMemory;
                 } else {
                     const name_res = decodeString(_.alloc, block[pos..])?;
                     pos += name_res.consumed;
@@ -406,20 +443,24 @@ pub struct HpackDecoder {
                 }
 
                 const val_res = decodeString(_.alloc, block[pos..]) catch |e| {
-                    _.alloc.free(owned_name);
+                    unsafe { _.alloc.free(owned_name); }
                     return e;
                 };
                 pos += val_res.consumed;
 
                 _.table.insert(owned_name, val_res.data) catch |e| {
-                    _.alloc.free(owned_name);
-                    _.alloc.free(val_res.data);
+                    unsafe {
+                        _.alloc.free(owned_name);
+                        _.alloc.free(val_res.data);
+                    }
                     return e;
                 };
 
-                list.append(_.alloc, HeaderField{ name: owned_name, value: val_res.data }) catch {
-                    _.alloc.free(owned_name);
-                    _.alloc.free(val_res.data);
+                list.push(HeaderField{ name: owned_name, value: val_res.data }) catch {
+                    unsafe {
+                        _.alloc.free(owned_name);
+                        _.alloc.free(val_res.data);
+                    }
                     return HpackError.OutOfMemory;
                 };
             } else if ((first & 0x20) != 0) {
@@ -447,7 +488,7 @@ pub struct HpackDecoder {
                     const entry = lookupEntry(&_.table, idx_res.value as usize) orelse {
                         return HpackError.IndexOutOfBounds;
                     };
-                    owned_name = _.alloc.dupe(u8, entry.name) catch return HpackError.OutOfMemory;
+                    owned_name = unsafe { _.alloc.dupe(u8, entry.name) } catch return HpackError.OutOfMemory;
                 } else {
                     const name_res = decodeString(_.alloc, block[pos..])?;
                     pos += name_res.consumed;
@@ -455,20 +496,23 @@ pub struct HpackDecoder {
                 }
 
                 const val_res = decodeString(_.alloc, block[pos..]) catch |e| {
-                    _.alloc.free(owned_name);
+                    unsafe { _.alloc.free(owned_name); }
                     return e;
                 };
                 pos += val_res.consumed;
 
-                list.append(_.alloc, HeaderField{ name: owned_name, value: val_res.data }) catch {
-                    _.alloc.free(owned_name);
-                    _.alloc.free(val_res.data);
+                list.push(HeaderField{ name: owned_name, value: val_res.data }) catch {
+                    unsafe {
+                        _.alloc.free(owned_name);
+                        _.alloc.free(val_res.data);
+                    }
                     return HpackError.OutOfMemory;
                 };
             }
         }
 
-        const items = list.toOwnedSlice(_.alloc) catch return HpackError.OutOfMemory;
+        const items = unsafe { _.alloc.dupe(HeaderField, list.asSlice()) } catch return HpackError.OutOfMemory;
+        list.deinit();
         return DecodedHeaders{
             alloc: _.alloc,
             items: items,

@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml/src/macros.rs` (migrating `toml!` and `toml_internal!` declarative builders + fluent `TomlTableBuilder` / `TomlArrayBuilder`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Datetime } from "./datetime.cp";
 import { TomlValue, TomlMap, TomlTable, TomlArray } from "./map.cp";
 import { EditValue, EditArray, EditInlineTable } from "./edit_value.cp";
@@ -75,7 +76,7 @@ pub fn tomlInternalInsert(
         if (i == dotted_key.len or dotted_key[i] == '.') {
             let seg = dotted_key[start..i];
             if (i == dotted_key.len) {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 if (old := try cur.insert(allocator, kdup, value)) {
                     let mut_old = old;
                     mut_old.deinit(allocator);
@@ -89,7 +90,7 @@ pub fn tomlInternalInsert(
                 }
                 cur = &existing.table_val;
             } else {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 * = try cur.insert(allocator, kdup, TomlValue.emptyTable());
                 if (created := cur.getMut(seg)) {
                     cur = &created.table_val;
@@ -120,12 +121,12 @@ pub fn tomlInternalTable(allocator: std.mem.Allocator, entries: []const TomlMacr
 /// Migrated `toml_internal!` helper: constructs a `TomlArray` from a slice of `TomlValue`s.
 @cfg(FEATURE_TOML_MACROS)
 pub fn tomlInternalArray(allocator: std.mem.Allocator, values: []const TomlValue): !TomlArray {
-    let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-    errdefer arr.deinit(allocator);
-    try arr.ensureTotalCapacity(allocator, values.len);
+    let arr = ManagedVec<TomlValue>.init(allocator);
+    errdefer arr.deinit();
+    arr.reserve(values.len) catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < values.len) {
-        try arr.append(allocator, values[i]);
+        arr.push(values[i]) catch return error.OutOfMemory;
         i += 1;
     }
     return arr;
@@ -147,13 +148,13 @@ pub fn tomlArray(allocator: std.mem.Allocator, values: []const TomlValue): !Toml
 /// Migrated `toml!` macro: builds a `TomlValue.Array` of strings declaratively.
 @cfg(FEATURE_TOML_MACROS)
 pub fn tomlStrArray(allocator: std.mem.Allocator, items: []const []const u8): !TomlValue {
-    let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-    errdefer arr.deinit(allocator);
-    try arr.ensureTotalCapacity(allocator, items.len);
+    let arr = ManagedVec<TomlValue>.init(allocator);
+    errdefer arr.deinit();
+    arr.reserve(items.len) catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < items.len) {
-        let dup = try allocator.dupe(u8, items[i]);
-        try arr.append(allocator, TomlValue.fromString(dup));
+        let dup = try unsafe { allocator.dupe(u8, items[i]) };
+        arr.push(TomlValue.fromString(dup)) catch return error.OutOfMemory;
         i += 1;
     }
     return TomlValue.fromArray(arr);
@@ -162,12 +163,12 @@ pub fn tomlStrArray(allocator: std.mem.Allocator, items: []const []const u8): !T
 /// Migrated `toml!` macro: builds a `TomlValue.Array` of integers declaratively.
 @cfg(FEATURE_TOML_MACROS)
 pub fn tomlIntArray(allocator: std.mem.Allocator, items: []const i64): !TomlValue {
-    let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-    errdefer arr.deinit(allocator);
-    try arr.ensureTotalCapacity(allocator, items.len);
+    let arr = ManagedVec<TomlValue>.init(allocator);
+    errdefer arr.deinit();
+    arr.reserve(items.len) catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < items.len) {
-        try arr.append(allocator, TomlValue.fromInt(items[i]));
+        arr.push(TomlValue.fromInt(items[i])) catch return error.OutOfMemory;
         i += 1;
     }
     return TomlValue.fromArray(arr);
@@ -203,7 +204,7 @@ pub struct TomlTableBuilder {
 
     /// Adds a string entry (supports dotted keys).
     pub fn setStr(*_, key: []const u8, val: []const u8): !void {
-        let dup = try _.allocator.dupe(u8, val);
+        let dup = try unsafe { _.allocator.dupe(u8, val) };
         try tomlInternalInsert(_.allocator, &_.table, key, TomlValue.fromString(dup));
     }
 
@@ -241,13 +242,16 @@ pub struct TomlTableBuilder {
     pub fn pushTableItem(*_, key: []const u8, elem: TomlTable): !void {
         if (existing := _.table.getMut(key)) {
             if (existing.kind == .Array) {
-                try existing.array_val.append(_.allocator, TomlValue.fromTable(elem));
+                if (existing.array_val.buf.len == 0) {
+                    existing.array_val.alloc = _.allocator;
+                }
+                existing.array_val.push(TomlValue.fromTable(elem)) catch return error.OutOfMemory;
                 return;
             }
         }
-        let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-        try arr.append(_.allocator, TomlValue.fromTable(elem));
-        let kdup = try _.allocator.dupe(u8, key);
+        let arr = ManagedVec<TomlValue>.init(_.allocator);
+        arr.push(TomlValue.fromTable(elem)) catch return error.OutOfMemory;
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try _.table.insert(_.allocator, kdup, TomlValue.fromArray(arr));
     }
 
@@ -269,13 +273,13 @@ pub struct TomlArrayBuilder {
     /// Allocator owning array elements.
     pub allocator: std.mem.Allocator,
     /// Underlying array.
-    pub items: std.ArrayListUnmanaged(TomlValue) = .{},
+    pub items: ManagedVec<TomlValue> = ManagedVec<TomlValue>.init(std.heap.page_allocator),
 
     /// Creates a new empty `TomlArrayBuilder`.
     pub static fn init(allocator: std.mem.Allocator): TomlArrayBuilder {
         return TomlArrayBuilder{
             allocator: allocator,
-            items: .{},
+            items: ManagedVec<TomlValue>.init(allocator),
         };
     }
 
@@ -286,44 +290,44 @@ pub struct TomlArrayBuilder {
             _.items.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Appends a string element.
     pub fn pushStr(*_, s: []const u8): !void {
-        let dup = try _.allocator.dupe(u8, s);
-        try _.items.append(_.allocator, TomlValue.fromString(dup));
+        let dup = try unsafe { _.allocator.dupe(u8, s) };
+        _.items.push(TomlValue.fromString(dup)) catch return error.OutOfMemory;
     }
 
     /// Appends an integer element.
     pub fn pushInt(*_, v: i64): !void {
-        try _.items.append(_.allocator, TomlValue.fromInt(v));
+        _.items.push(TomlValue.fromInt(v)) catch return error.OutOfMemory;
     }
 
     /// Appends a float element.
     pub fn pushFloat(*_, v: f64): !void {
-        try _.items.append(_.allocator, TomlValue.fromFloat(v));
+        _.items.push(TomlValue.fromFloat(v)) catch return error.OutOfMemory;
     }
 
     /// Appends a boolean element.
     pub fn pushBool(*_, v: bool): !void {
-        try _.items.append(_.allocator, TomlValue.fromBool(v));
+        _.items.push(TomlValue.fromBool(v)) catch return error.OutOfMemory;
     }
 
     /// Appends a datetime element.
     pub fn pushDatetime(*_, dt: Datetime): !void {
-        try _.items.append(_.allocator, TomlValue.fromDatetime(dt));
+        _.items.push(TomlValue.fromDatetime(dt)) catch return error.OutOfMemory;
     }
 
     /// Appends a `TomlValue` element.
     pub fn pushValue(*_, v: TomlValue): !void {
-        try _.items.append(_.allocator, v);
+        _.items.push(v) catch return error.OutOfMemory;
     }
 
     /// Detaches and returns the built `TomlArray`.
     pub fn build(*_): TomlArray {
         let out = _.items;
-        _.items = .{};
+        _.items = ManagedVec<TomlValue>.init(_.allocator);
         return out;
     }
 

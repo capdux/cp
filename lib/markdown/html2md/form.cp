@@ -3,6 +3,7 @@
 // <textarea>, <button>, <meter>, <progress>) into LLM-friendly Markdown.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DomTree,
     NodeKind,
@@ -15,40 +16,38 @@ import {
 import { isHiddenNode } from "./visibility.cp";
 
 fn collectControlText(
-    alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     const n = tree.nodes.items[node_id as usize];
     if (n.kind == NodeKind.Text) {
-        out.appendSlice(alloc, n.text)?;
+        out.appendSlice(n.text) catch return error.OutOfMemory;
         return;
     }
     if (n.kind == NodeKind.Element && isHiddenNode(tree, node_id)) return;
     let child = n.first_child;
     while (child != NO_NODE) {
-        collectControlText(alloc, tree, child, out)?;
+        collectControlText(tree, child, out)?;
         child = tree.nodes.items[child as usize].next_sibling;
     }
 }
 
 fn appendCollapsedControlText(
-    alloc: std.mem.Allocator,
     raw: string,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     const t = trimHtmlSpaces(raw);
     let i: usize = 0;
     let prev_space = false;
     while (i < t.len) : (i += 1) {
         if (isHtmlSpace(t[i])) {
-            if (!prev_space && out.items.len > 0) {
-                out.append(alloc, ' ')?;
+            if (!prev_space && out.length() > 0) {
+                out.appendByte(' ') catch return error.OutOfMemory;
                 prev_space = true;
             }
         } else {
-            out.append(alloc, t[i])?;
+            out.appendByte(t[i]) catch return error.OutOfMemory;
             prev_space = false;
         }
     }
@@ -64,8 +63,9 @@ pub fn renderInputControl(
     alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
+    * = alloc;
     const kind = trimHtmlSpaces(tree.getAttr(node_id, "type") ?? "text");
 
     // Excluded sensitive / non-visual inputs
@@ -80,9 +80,9 @@ pub fn renderInputControl(
     if (eqIgnoreCase(kind, "checkbox") || eqIgnoreCase(kind, "radio")) {
         const is_checked = tree.hasAttr(node_id, "checked");
         if (is_checked) {
-            out.appendSlice(alloc, "[x]")?;
+            out.appendSlice("[x]") catch return error.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "[ ]")?;
+            out.appendSlice("[ ]") catch return error.OutOfMemory;
         }
         return;
     }
@@ -95,7 +95,7 @@ pub fn renderInputControl(
             ?? "";
         const t = trimHtmlSpaces(label);
         if (t.len > 0) {
-            out.appendSlice(alloc, t)?;
+            out.appendSlice(t) catch return error.OutOfMemory;
         }
         return;
     }
@@ -108,9 +108,9 @@ pub fn renderInputControl(
             ?? (if (eqIgnoreCase(kind, "submit")) "Submit" else if (eqIgnoreCase(kind, "reset")) "Reset" else "");
         const t = trimHtmlSpaces(raw);
         if (t.len > 0) {
-            out.append(alloc, '[')?;
-            out.appendSlice(alloc, t)?;
-            out.append(alloc, ']')?;
+            out.appendByte('[') catch return error.OutOfMemory;
+            out.appendSlice(t) catch return error.OutOfMemory;
+            out.appendByte(']') catch return error.OutOfMemory;
         }
         return;
     }
@@ -119,16 +119,16 @@ pub fn renderInputControl(
     if (val := tree.getAttr(node_id, "value")) {
         const t = trimHtmlSpaces(val);
         if (t.len > 0) {
-            out.appendSlice(alloc, t)?;
+            out.appendSlice(t) catch return error.OutOfMemory;
             return;
         }
     }
     if (ph := tree.getAttr(node_id, "placeholder")) {
         const t = trimHtmlSpaces(ph);
         if (t.len > 0) {
-            out.append(alloc, '[')?;
-            out.appendSlice(alloc, t)?;
-            out.append(alloc, ']')?;
+            out.appendByte('[') catch return error.OutOfMemory;
+            out.appendSlice(t) catch return error.OutOfMemory;
+            out.appendByte(']') catch return error.OutOfMemory;
         }
     }
 }
@@ -137,7 +137,7 @@ fn collectOptions(
     alloc: std.mem.Allocator,
     tree: DomTree,
     parent_id: u32,
-    selected_list: *std.ArrayList([]u8),
+    selected_list: *ManagedVec<[]u8>,
     first_fallback: *([]u8)?,
 ): void ! std.mem.Allocator.Error {
     let child = tree.nodes.items[parent_id as usize].first_child;
@@ -147,24 +147,29 @@ fn collectOptions(
             if (strEq(cn.tag, "optgroup")) {
                 collectOptions(alloc, tree, child, selected_list, first_fallback)?;
             } else if (strEq(cn.tag, "option")) {
-                let txt: std.ArrayList(u8) = .empty;
-                defer txt.deinit(alloc);
-                collectControlText(alloc, tree, child, *txt)?;
-                let clean: std.ArrayList(u8) = .empty;
-                defer clean.deinit(alloc);
-                appendCollapsedControlText(alloc, txt.items, *clean)?;
+                let txt = OwnedBytes.init(alloc);
+                defer txt.deinit();
+                collectControlText(tree, child, *txt)?;
+                let clean = OwnedBytes.init(alloc);
+                defer clean.deinit();
+                appendCollapsedControlText(txt.asSlice(), *clean)?;
 
-                const label_slice = if (clean.items.len > 0)
-                    clean.items
+                const label_slice = if (clean.length() > 0)
+                    clean.asSlice()
                 else
                     trimHtmlSpaces(tree.getAttr(child, "label") ?? tree.getAttr(child, "value") ?? "");
 
                 if (label_slice.len > 0) {
                     if (tree.hasAttr(child, "selected")) {
-                        const duped = alloc.dupe(u8, label_slice)?;
-                        selected_list.append(alloc, duped)?;
+                        const duped = unsafe { alloc.dupe(u8, label_slice) }?;
+                        selected_list.push(duped) catch {
+                            unsafe {
+                                alloc.free(duped);
+                            }
+                            return error.OutOfMemory;
+                        };
                     } else if (first_fallback.* == null && !tree.hasAttr(child, "disabled")) {
-                        first_fallback.* = alloc.dupe(u8, label_slice)?;
+                        first_fallback.* = unsafe { alloc.dupe(u8, label_slice) }?;
                     }
                 }
             }
@@ -179,19 +184,25 @@ pub fn renderSelectControl(
     alloc: std.mem.Allocator,
     tree: DomTree,
     select_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
-    let selected: std.ArrayList([]u8) = .empty;
+    let selected = ManagedVec<[]u8>.init(alloc);
     defer {
-        let i: usize = 0;
-        while (i < selected.items.len) : (i += 1) {
-            alloc.free(selected.items[i]);
+        unsafe {
+            let i: usize = 0;
+            while (i < selected.items.len) : (i += 1) {
+                alloc.free(selected.items[i]);
+            }
         }
-        selected.deinit(alloc);
+        selected.deinit();
     }
     let first_fallback: ([]u8)? = null;
     defer {
-        if (fb := first_fallback) alloc.free(fb);
+        if (fb := first_fallback) {
+            unsafe {
+                alloc.free(fb);
+            }
+        }
     }
 
     collectOptions(alloc, tree, select_id, *selected, *first_fallback)?;
@@ -199,11 +210,11 @@ pub fn renderSelectControl(
     if (selected.items.len > 0) {
         let i: usize = 0;
         while (i < selected.items.len) : (i += 1) {
-            if (i > 0) out.appendSlice(alloc, ", ")?;
-            out.appendSlice(alloc, selected.items[i])?;
+            if (i > 0) out.appendSlice(", ") catch return error.OutOfMemory;
+            out.appendSlice(selected.items[i]) catch return error.OutOfMemory;
         }
     } else if (fb := first_fallback) {
-        out.appendSlice(alloc, fb)?;
+        out.appendSlice(fb) catch return error.OutOfMemory;
     }
 }
 
@@ -212,22 +223,22 @@ pub fn renderTextareaControl(
     alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
-    collectControlText(alloc, tree, node_id, *raw)?;
-    const t = trimHtmlSpaces(raw.items);
+    let raw = OwnedBytes.init(alloc);
+    defer raw.deinit();
+    collectControlText(tree, node_id, *raw)?;
+    const t = trimHtmlSpaces(raw.asSlice());
     if (t.len > 0) {
-        out.appendSlice(alloc, t)?;
+        out.appendSlice(t) catch return error.OutOfMemory;
         return;
     }
     if (ph := tree.getAttr(node_id, "placeholder")) {
         const pt = trimHtmlSpaces(ph);
         if (pt.len > 0) {
-            out.append(alloc, '[')?;
-            out.appendSlice(alloc, pt)?;
-            out.append(alloc, ']')?;
+            out.appendByte('[') catch return error.OutOfMemory;
+            out.appendSlice(pt) catch return error.OutOfMemory;
+            out.appendByte(']') catch return error.OutOfMemory;
         }
     }
 }
@@ -237,24 +248,24 @@ pub fn renderButtonControl(
     alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
-    collectControlText(alloc, tree, node_id, *raw)?;
-    let clean: std.ArrayList(u8) = .empty;
-    defer clean.deinit(alloc);
-    appendCollapsedControlText(alloc, raw.items, *clean)?;
+    let raw = OwnedBytes.init(alloc);
+    defer raw.deinit();
+    collectControlText(tree, node_id, *raw)?;
+    let clean = OwnedBytes.init(alloc);
+    defer clean.deinit();
+    appendCollapsedControlText(raw.asSlice(), *clean)?;
 
-    const label = if (clean.items.len > 0)
-        clean.items
+    const label = if (clean.length() > 0)
+        clean.asSlice()
     else
         trimHtmlSpaces(tree.getAttr(node_id, "aria-label") ?? tree.getAttr(node_id, "title") ?? "");
 
     if (label.len > 0) {
-        out.append(alloc, '[')?;
-        out.appendSlice(alloc, label)?;
-        out.append(alloc, ']')?;
+        out.appendByte('[') catch return error.OutOfMemory;
+        out.appendSlice(label) catch return error.OutOfMemory;
+        out.appendByte(']') catch return error.OutOfMemory;
     }
 }
 
@@ -263,7 +274,7 @@ pub fn renderMeterOrProgress(
     alloc: std.mem.Allocator,
     tree: DomTree,
     node_id: u32,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     const val_opt = tree.getAttr(node_id, "value");
     const max_opt = tree.getAttr(node_id, "max");
@@ -271,12 +282,12 @@ pub fn renderMeterOrProgress(
     if (v := val_opt) {
         const vt = trimHtmlSpaces(v);
         if (vt.len > 0) {
-            out.appendSlice(alloc, vt)?;
+            out.appendSlice(vt) catch return error.OutOfMemory;
             if (m := max_opt) {
                 const mt = trimHtmlSpaces(m);
                 if (mt.len > 0) {
-                    out.append(alloc, '/')?;
-                    out.appendSlice(alloc, mt)?;
+                    out.appendByte('/') catch return error.OutOfMemory;
+                    out.appendSlice(mt) catch return error.OutOfMemory;
                 }
             }
             return;
@@ -284,8 +295,8 @@ pub fn renderMeterOrProgress(
     }
 
     // Fallback to inner text
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
-    collectControlText(alloc, tree, node_id, *raw)?;
-    appendCollapsedControlText(alloc, raw.items, out)?;
+    let raw = OwnedBytes.init(alloc);
+    defer raw.deinit();
+    collectControlText(tree, node_id, *raw)?;
+    appendCollapsedControlText(raw.asSlice(), out)?;
 }

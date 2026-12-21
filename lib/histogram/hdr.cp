@@ -4,6 +4,7 @@
 // correction, lossless distributed merge, exact percentile/stddev queries, and iterator.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for HDR histogram, EWMA, and sliding window operations.
 pub err HistogramError {
@@ -152,7 +153,7 @@ pub struct HdrHistogram {
         }
 
         const counts_len: usize = (buckets_needed + 1) * sub_half_count;
-        const counts = alloc.alloc(u64, counts_len) catch return HistogramError.OutOfMemory;
+        const counts = unsafe { alloc.alloc(u64, counts_len) } catch return HistogramError.OutOfMemory;
         @memset(counts, 0);
 
         return HdrHistogram{
@@ -178,7 +179,9 @@ pub struct HdrHistogram {
     /// Release backing bucket array.
     pub fn deinit(*_) {
         if (_.counts.len > 0) {
-            _.alloc.free(_.counts);
+            unsafe {
+                _.alloc.free(_.counts);
+            }
             _.counts = [];
         }
     }
@@ -462,11 +465,10 @@ pub struct HdrHistogram {
     /// Format a human-readable summary string containing count, min, max, mean, stddev,
     /// and P50/P95/P99/P99.9/P99.99 percentiles. Caller owns returned slice.
     pub fn formatSummary(alloc: std.mem.Allocator): []u8 ! HistogramError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        const s = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "count={d} min={d} max={d} mean={d:.2} stddev={d:.2} p50={d} p95={d} p99={d} p99.9={d} p99.99={d}",
             .{
                 _.totalCount(),
@@ -481,9 +483,7 @@ pub struct HdrHistogram {
                 _.valueAtPercentile(99.99),
             },
         ) catch return HistogramError.OutOfMemory;
-        defer alloc.free(s);
-        out.appendSlice(alloc, s) catch return HistogramError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return HistogramError.OutOfMemory;
+        return out.toOwnedSlice() catch return HistogramError.OutOfMemory;
     }
 
     /// Format Prometheus histogram exposition lines for the given `metric_name` and `le_bounds`.
@@ -493,28 +493,22 @@ pub struct HdrHistogram {
         metric_name: []const u8,
         le_bounds: []const u64,
     ): []u8 ! HistogramError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         for (le of le_bounds) {
             const c = _.countAtOrBelow(le);
-            const line = std.fmt.allocPrint(
-                alloc,
+            out.appendFmt(
                 "{s}_bucket{{le=\"{d}\"}} {d}\n",
                 .{ metric_name, le, c },
             ) catch return HistogramError.OutOfMemory;
-            defer alloc.free(line);
-            out.appendSlice(alloc, line) catch return HistogramError.OutOfMemory;
         }
 
-        const tail = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "{s}_bucket{{le=\"+Inf\"}} {d}\n{s}_sum {d:.2}\n{s}_count {d}\n",
             .{ metric_name, _.totalCount(), metric_name, _.totalSumApprox(), metric_name, _.totalCount() },
         ) catch return HistogramError.OutOfMemory;
-        defer alloc.free(tail);
-        out.appendSlice(alloc, tail) catch return HistogramError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return HistogramError.OutOfMemory;
+        return out.toOwnedSlice() catch return HistogramError.OutOfMemory;
     }
 }

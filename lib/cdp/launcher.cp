@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CdpError, CdpFrameScanner } from "./protocol";
 
 pub struct CdpBrowserLaunchOptions {
@@ -63,7 +64,9 @@ pub struct CdpBrowserLauncher {
     pub static fn probeBrowserExecutable(alloc: std.mem.Allocator, preferred: []const u8): ([]u8)? {
         if (preferred.len > 0) {
             if (CdpBrowserLauncher.isExecutableReadable(preferred)) {
-                return alloc.dupe(u8, preferred) catch null;
+                unsafe {
+                    return alloc.dupe(u8, preferred) catch null;
+                }
             }
         }
 
@@ -71,11 +74,14 @@ pub struct CdpBrowserLauncher {
         const names = CdpBrowserLauncher.defaultCandidateNames();
         for (dir of dirs) {
             for (name of names) {
-                const candidate = std.fmt.allocPrint(alloc, "{s}/{s}", .{ dir, name }) catch continue;
+                let candidate: []u8 = undefined;
+                unsafe {
+                    candidate = std.fmt.allocPrint(alloc, "{s}/{s}", .{ dir, name }) catch continue;
+                }
                 if (CdpBrowserLauncher.isExecutableReadable(candidate)) {
                     return candidate;
                 }
-                alloc.free(candidate);
+                unsafe { alloc.free(candidate); }
             }
         }
         return null;
@@ -83,7 +89,8 @@ pub struct CdpBrowserLauncher {
 
     /// Build Chromium/Capsurf CLI launch flags from CdpBrowserLaunchOptions.
     pub static fn buildLaunchArgs(alloc: std.mem.Allocator, opts: CdpBrowserLaunchOptions): ([]([]u8))!CdpError {
-        let out: std.ArrayList([]u8) = .empty;
+        let out = ManagedVec<[]u8>.init(alloc);
+        defer out.deinit();
 
         const base_flags: []const []const u8 = &.{
             "--no-first-run",
@@ -104,56 +111,81 @@ pub struct CdpBrowserLauncher {
         };
 
         for (flag of base_flags) {
-            const duped = alloc.dupe(u8, flag) catch return CdpError.OutOfMemory;
-            out.append(alloc, duped) catch return CdpError.OutOfMemory;
+            let duped: []u8 = undefined;
+            unsafe {
+                duped = alloc.dupe(u8, flag) catch return CdpError.OutOfMemory;
+            }
+            out.push(duped) catch return CdpError.OutOfMemory;
         }
 
         if (opts.headless) {
-            const hf = alloc.dupe(u8, "--headless=new") catch return CdpError.OutOfMemory;
-            out.append(alloc, hf) catch return CdpError.OutOfMemory;
+            let hf: []u8 = undefined;
+            unsafe {
+                hf = alloc.dupe(u8, "--headless=new") catch return CdpError.OutOfMemory;
+            }
+            out.push(hf) catch return CdpError.OutOfMemory;
         }
 
-        const port_flag = std.fmt.allocPrint(
-            alloc,
-            "--remote-debugging-port={d}",
-            .{opts.remote_debugging_port},
-        ) catch return CdpError.OutOfMemory;
-        out.append(alloc, port_flag) catch return CdpError.OutOfMemory;
+        let port_flag: []u8 = undefined;
+        unsafe {
+            port_flag = std.fmt.allocPrint(
+                alloc,
+                "--remote-debugging-port={d}",
+                .{opts.remote_debugging_port},
+            ) catch return CdpError.OutOfMemory;
+        }
+        out.push(port_flag) catch return CdpError.OutOfMemory;
 
-        const win_flag = std.fmt.allocPrint(
-            alloc,
-            "--window-size={d},{d}",
-            .{ opts.viewport_width, opts.viewport_height },
-        ) catch return CdpError.OutOfMemory;
-        out.append(alloc, win_flag) catch return CdpError.OutOfMemory;
+        let win_flag: []u8 = undefined;
+        unsafe {
+            win_flag = std.fmt.allocPrint(
+                alloc,
+                "--window-size={d},{d}",
+                .{ opts.viewport_width, opts.viewport_height },
+            ) catch return CdpError.OutOfMemory;
+        }
+        out.push(win_flag) catch return CdpError.OutOfMemory;
 
         if (opts.user_data_dir.len > 0) {
-            const udd_flag = std.fmt.allocPrint(
-                alloc,
-                "--user-data-dir={s}",
-                .{opts.user_data_dir},
-            ) catch return CdpError.OutOfMemory;
-            out.append(alloc, udd_flag) catch return CdpError.OutOfMemory;
+            let udd_flag: []u8 = undefined;
+            unsafe {
+                udd_flag = std.fmt.allocPrint(
+                    alloc,
+                    "--user-data-dir={s}",
+                    .{opts.user_data_dir},
+                ) catch return CdpError.OutOfMemory;
+            }
+            out.push(udd_flag) catch return CdpError.OutOfMemory;
         }
 
         if (opts.ignore_https_errors) {
-            const ig = alloc.dupe(u8, "--ignore-certificate-errors") catch return CdpError.OutOfMemory;
-            out.append(alloc, ig) catch return CdpError.OutOfMemory;
+            let ig: []u8 = undefined;
+            unsafe {
+                ig = alloc.dupe(u8, "--ignore-certificate-errors") catch return CdpError.OutOfMemory;
+            }
+            out.push(ig) catch return CdpError.OutOfMemory;
         }
 
         for (extra of opts.args) {
-            const duped = alloc.dupe(u8, extra) catch return CdpError.OutOfMemory;
-            out.append(alloc, duped) catch return CdpError.OutOfMemory;
+            let duped: []u8 = undefined;
+            unsafe {
+                duped = alloc.dupe(u8, extra) catch return CdpError.OutOfMemory;
+            }
+            out.push(duped) catch return CdpError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return CdpError.OutOfMemory;
+        unsafe {
+            return alloc.dupe([]u8, out.asSlice()) catch return CdpError.OutOfMemory;
+        }
     }
 
     pub static fn freeLaunchArgs(alloc: std.mem.Allocator, args: [][]u8) {
-        for (a of args) {
-            alloc.free(a);
+        unsafe {
+            for (a of args) {
+                alloc.free(a);
+            }
+            alloc.free(args);
         }
-        alloc.free(args);
     }
 
     /// Parse `DevTools listening on ws://127.0.0.1:9222/devtools/browser/...` from stderr output.

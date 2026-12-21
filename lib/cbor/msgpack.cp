@@ -5,6 +5,7 @@
 // max nesting depth 64 guard, and strict EOF / trailing-bytes validation.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { BinError, BinMapEntry, BinValue, BinDocument } from "./value.cp";
 
 pub const MSGPACK_MAX_DEPTH: usize = 64;
@@ -67,7 +68,9 @@ struct MsgPackReader {
             return err.UnexpectedEof;
         }
         const raw = _.readSlice(len)?;
-        return _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+        unsafe {
+            return _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+        }
     }
 
     fn readTextWithLen(*_, len: usize): ([]const u8)! {
@@ -78,7 +81,9 @@ struct MsgPackReader {
         if (!std.unicode.utf8ValidateSlice(raw)) {
             return err.InvalidFormat;
         }
-        return _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+        unsafe {
+            return _.alloc.dupe(u8, raw) catch return err.OutOfMemory;
+        }
     }
 
     fn readArrayWithLen(*_, count: usize, depth: usize): BinValue! {
@@ -88,7 +93,10 @@ struct MsgPackReader {
         if (count > _.remaining()) {
             return err.UnexpectedEof;
         }
-        let items = _.alloc.alloc(BinValue, count) catch return err.OutOfMemory;
+        let items: []BinValue = undefined;
+        unsafe {
+            items = _.alloc.alloc(BinValue, count) catch return err.OutOfMemory;
+        }
         let i: usize = 0;
         while (i < count) : (i += 1) {
             items[i] = _.readValue(depth + 1)?;
@@ -103,7 +111,10 @@ struct MsgPackReader {
         if (count > _.remaining() / 2) {
             return err.UnexpectedEof;
         }
-        let entries = _.alloc.alloc(BinMapEntry, count) catch return err.OutOfMemory;
+        let entries: []BinMapEntry = undefined;
+        unsafe {
+            entries = _.alloc.alloc(BinMapEntry, count) catch return err.OutOfMemory;
+        }
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const k = _.readValue(depth + 1)?;
@@ -265,17 +276,16 @@ struct MsgPackReader {
 
 pub struct MsgPack {
     static fn writeUint(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         u: u64,
     ): ! {
         if (u <= 0x7F) {
-            out.append(alloc, u as u8) catch return err.OutOfMemory;
+            out.appendByte(u as u8) catch return err.OutOfMemory;
             return;
         }
         if (u <= 0xFF) {
             let buf: [2]u8 = [0xCC, u as u8];
-            out.appendSlice(alloc, buf[0..2]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..2]) catch return err.OutOfMemory;
             return;
         }
         if (u <= 0xFFFF) {
@@ -284,7 +294,7 @@ pub struct MsgPack {
                 ((u >> 8) & 0xFF) as u8,
                 (u & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, buf[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..3]) catch return err.OutOfMemory;
             return;
         }
         if (u <= 0xFFFF_FFFF) {
@@ -295,7 +305,7 @@ pub struct MsgPack {
                 ((u >> 8) & 0xFF) as u8,
                 (u & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, buf[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..5]) catch return err.OutOfMemory;
             return;
         }
         let buf: [9]u8 = [
@@ -309,16 +319,15 @@ pub struct MsgPack {
             ((u >> 8) & 0xFF) as u8,
             (u & 0xFF) as u8,
         ];
-        out.appendSlice(alloc, buf[0..9]) catch return err.OutOfMemory;
+        out.appendSlice(buf[0..9]) catch return err.OutOfMemory;
     }
 
     static fn writeInt(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         i: i64,
     ): ! {
         if (i >= 0) {
-            MsgPack.writeUint(out, alloc, i as u64)?;
+            MsgPack.writeUint(out, i as u64)?;
             return;
         }
         if (i >= -32) {
@@ -327,7 +336,7 @@ pub struct MsgPack {
                 const sv: i8 = @intCast(i);
                 b = @bitCast(sv);
             }
-            out.append(alloc, b) catch return err.OutOfMemory;
+            out.appendByte(b) catch return err.OutOfMemory;
             return;
         }
         if (i >= -128) {
@@ -337,7 +346,7 @@ pub struct MsgPack {
                 b = @bitCast(sv);
             }
             let buf: [2]u8 = [0xD0, b];
-            out.appendSlice(alloc, buf[0..2]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..2]) catch return err.OutOfMemory;
             return;
         }
         if (i >= -32768) {
@@ -351,7 +360,7 @@ pub struct MsgPack {
                 ((w >> 8) & 0xFF) as u8,
                 (w & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, buf[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..3]) catch return err.OutOfMemory;
             return;
         }
         if (i >= -2147483648) {
@@ -367,7 +376,7 @@ pub struct MsgPack {
                 ((d >> 8) & 0xFF) as u8,
                 (d & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, buf[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(buf[0..5]) catch return err.OutOfMemory;
             return;
         }
         let q: u64 = 0;
@@ -385,17 +394,16 @@ pub struct MsgPack {
             ((q >> 8) & 0xFF) as u8,
             (q & 0xFF) as u8,
         ];
-        out.appendSlice(alloc, buf[0..9]) catch return err.OutOfMemory;
+        out.appendSlice(buf[0..9]) catch return err.OutOfMemory;
     }
 
     static fn writeFloat(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         v: f64,
     ): ! {
         zig {
             if (std.math.isNan(v)) {
-                out.appendSlice(alloc, &[_]u8{ 0xCA, 0x7F, 0xC0, 0x00, 0x00 }) catch return error.OutOfMemory;
+                out.appendSlice(&[_]u8{ 0xCA, 0x7F, 0xC0, 0x00, 0x00 }) catch return error.OutOfMemory;
                 return;
             }
             const bits64: u64 = @bitCast(v);
@@ -409,7 +417,7 @@ pub struct MsgPack {
                     @intCast((b32 >> 8) & 0xFF),
                     @intCast(b32 & 0xFF),
                 };
-                out.appendSlice(alloc, &buf) catch return error.OutOfMemory;
+                out.appendSlice(&buf) catch return error.OutOfMemory;
                 return;
             }
             const buf = [9]u8{
@@ -423,22 +431,21 @@ pub struct MsgPack {
                 @intCast((bits64 >> 8) & 0xFF),
                 @intCast(bits64 & 0xFF),
             };
-            out.appendSlice(alloc, &buf) catch return error.OutOfMemory;
+            out.appendSlice(&buf) catch return error.OutOfMemory;
         }
     }
 
     static fn writeBytes(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         bs: []const u8,
     ): ! {
         const len = bs.len;
         if (len <= 0xFF) {
             let hdr: [2]u8 = [0xC4, len as u8];
-            out.appendSlice(alloc, hdr[0..2]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..2]) catch return err.OutOfMemory;
         } else if (len <= 0xFFFF) {
             let hdr: [3]u8 = [0xC5, ((len >> 8) & 0xFF) as u8, (len & 0xFF) as u8];
-            out.appendSlice(alloc, hdr[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..3]) catch return err.OutOfMemory;
         } else if ((len as u64) <= 0xFFFF_FFFF) {
             let hdr: [5]u8 = [
                 0xC6,
@@ -447,27 +454,26 @@ pub struct MsgPack {
                 ((len >> 8) & 0xFF) as u8,
                 (len & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, hdr[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..5]) catch return err.OutOfMemory;
         } else {
             return err.UnsupportedFeature;
         }
-        out.appendSlice(alloc, bs) catch return err.OutOfMemory;
+        out.appendSlice(bs) catch return err.OutOfMemory;
     }
 
     static fn writeText(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         s: []const u8,
     ): ! {
         const len = s.len;
         if (len <= 31) {
-            out.append(alloc, 0xA0 | (len as u8)) catch return err.OutOfMemory;
+            out.appendByte(0xA0 | (len as u8)) catch return err.OutOfMemory;
         } else if (len <= 0xFF) {
             let hdr: [2]u8 = [0xD9, len as u8];
-            out.appendSlice(alloc, hdr[0..2]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..2]) catch return err.OutOfMemory;
         } else if (len <= 0xFFFF) {
             let hdr: [3]u8 = [0xDA, ((len >> 8) & 0xFF) as u8, (len & 0xFF) as u8];
-            out.appendSlice(alloc, hdr[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..3]) catch return err.OutOfMemory;
         } else if ((len as u64) <= 0xFFFF_FFFF) {
             let hdr: [5]u8 = [
                 0xDB,
@@ -476,23 +482,22 @@ pub struct MsgPack {
                 ((len >> 8) & 0xFF) as u8,
                 (len & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, hdr[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..5]) catch return err.OutOfMemory;
         } else {
             return err.UnsupportedFeature;
         }
-        out.appendSlice(alloc, s) catch return err.OutOfMemory;
+        out.appendSlice(s) catch return err.OutOfMemory;
     }
 
     static fn writeArrayHeader(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         len: usize,
     ): ! {
         if (len <= 15) {
-            out.append(alloc, 0x90 | (len as u8)) catch return err.OutOfMemory;
+            out.appendByte(0x90 | (len as u8)) catch return err.OutOfMemory;
         } else if (len <= 0xFFFF) {
             let hdr: [3]u8 = [0xDC, ((len >> 8) & 0xFF) as u8, (len & 0xFF) as u8];
-            out.appendSlice(alloc, hdr[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..3]) catch return err.OutOfMemory;
         } else if ((len as u64) <= 0xFFFF_FFFF) {
             let hdr: [5]u8 = [
                 0xDD,
@@ -501,22 +506,21 @@ pub struct MsgPack {
                 ((len >> 8) & 0xFF) as u8,
                 (len & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, hdr[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..5]) catch return err.OutOfMemory;
         } else {
             return err.UnsupportedFeature;
         }
     }
 
     static fn writeMapHeader(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         len: usize,
     ): ! {
         if (len <= 15) {
-            out.append(alloc, 0x80 | (len as u8)) catch return err.OutOfMemory;
+            out.appendByte(0x80 | (len as u8)) catch return err.OutOfMemory;
         } else if (len <= 0xFFFF) {
             let hdr: [3]u8 = [0xDE, ((len >> 8) & 0xFF) as u8, (len & 0xFF) as u8];
-            out.appendSlice(alloc, hdr[0..3]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..3]) catch return err.OutOfMemory;
         } else if ((len as u64) <= 0xFFFF_FFFF) {
             let hdr: [5]u8 = [
                 0xDF,
@@ -525,57 +529,56 @@ pub struct MsgPack {
                 ((len >> 8) & 0xFF) as u8,
                 (len & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, hdr[0..5]) catch return err.OutOfMemory;
+            out.appendSlice(hdr[0..5]) catch return err.OutOfMemory;
         } else {
             return err.UnsupportedFeature;
         }
     }
 
     static fn encodeValue(
-        out: *std.ArrayList(u8),
-        alloc: std.mem.Allocator,
+        out: *OwnedBytes,
         val: BinValue,
         depth: usize,
     ): ! {
         switch (val) {
             .Null => {
-                out.append(alloc, 0xC0) catch return err.OutOfMemory;
+                out.appendByte(0xC0) catch return err.OutOfMemory;
             },
             .Bool b => {
-                out.append(alloc, if (b) 0xC3 else 0xC2) catch return err.OutOfMemory;
+                out.appendByte(if (b) 0xC3 else 0xC2) catch return err.OutOfMemory;
             },
             .Uint u => {
-                MsgPack.writeUint(out, alloc, u)?;
+                MsgPack.writeUint(out, u)?;
             },
             .Int i => {
-                MsgPack.writeInt(out, alloc, i)?;
+                MsgPack.writeInt(out, i)?;
             },
             .Float f => {
-                MsgPack.writeFloat(out, alloc, f)?;
+                MsgPack.writeFloat(out, f)?;
             },
             .Bytes bs => {
-                MsgPack.writeBytes(out, alloc, bs)?;
+                MsgPack.writeBytes(out, bs)?;
             },
             .Text s => {
-                MsgPack.writeText(out, alloc, s)?;
+                MsgPack.writeText(out, s)?;
             },
             .Array items => {
                 if (depth >= MSGPACK_MAX_DEPTH) {
                     return err.MaxDepthExceeded;
                 }
-                MsgPack.writeArrayHeader(out, alloc, items.len)?;
+                MsgPack.writeArrayHeader(out, items.len)?;
                 for (item of items) {
-                    MsgPack.encodeValue(out, alloc, item, depth + 1)?;
+                    MsgPack.encodeValue(out, item, depth + 1)?;
                 }
             },
             .Map entries => {
                 if (depth >= MSGPACK_MAX_DEPTH) {
                     return err.MaxDepthExceeded;
                 }
-                MsgPack.writeMapHeader(out, alloc, entries.len)?;
+                MsgPack.writeMapHeader(out, entries.len)?;
                 for (entry of entries) {
-                    MsgPack.encodeValue(out, alloc, entry.key, depth + 1)?;
-                    MsgPack.encodeValue(out, alloc, entry.val, depth + 1)?;
+                    MsgPack.encodeValue(out, entry.key, depth + 1)?;
+                    MsgPack.encodeValue(out, entry.val, depth + 1)?;
                 }
             },
             else => {
@@ -585,11 +588,11 @@ pub struct MsgPack {
     }
 
     pub static fn encode(alloc: std.mem.Allocator, val: BinValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        MsgPack.encodeValue(&out, alloc, val, 0)?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        MsgPack.encodeValue(&out, val, 0)?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodeDocument(alloc: std.mem.Allocator, doc: BinDocument): ([]u8)! {

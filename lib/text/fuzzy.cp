@@ -3,6 +3,7 @@
 // and interactive command-palette fuzzy subsequence scorer + top-K ranker.
 
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 import { TextErr } from "./chunker.cp";
 
 type FuzzyVec16 = @Vector(16, u8);
@@ -88,14 +89,18 @@ fn decodeUtf8Next(s: string, pos: *usize): u32 {
 }
 
 fn decodeCodepointsAlloc(alloc: std.mem.Allocator, s: string): ([]u32)! {
-    let list: std.ArrayList(u32) = .empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<u32>.init(alloc);
+    defer list.deinit();
     let pos: usize = 0;
     while (pos < s.len) {
         const cp = decodeUtf8Next(s, *pos);
-        list.append(alloc, cp) catch return TextErr.OutOfMemory;
+        list.push(cp) catch return TextErr.OutOfMemory;
     }
-    return list.toOwnedSlice(alloc) catch return TextErr.OutOfMemory;
+    const out = unsafe { alloc.alloc(u32, list.len) } catch return TextErr.OutOfMemory;
+    if (list.len > 0) {
+        @memcpy(out, list.items);
+    }
+    return out;
 }
 
 fn countCodepoints(s: string): usize {
@@ -137,9 +142,9 @@ pub fn levenshtein(alloc: std.mem.Allocator, a: string, b: string): usize! {
     if (b.len == 0) return countCodepoints(a);
 
     const cp_a = decodeCodepointsAlloc(alloc, a)?;
-    defer alloc.free(cp_a);
+    defer { unsafe { alloc.free(cp_a); } }
     const cp_b = decodeCodepointsAlloc(alloc, b)?;
-    defer alloc.free(cp_b);
+    defer { unsafe { alloc.free(cp_b); } }
 
     let s1 = cp_a;
     let s2 = cp_b;
@@ -152,10 +157,10 @@ pub fn levenshtein(alloc: std.mem.Allocator, a: string, b: string): usize! {
     const n = s2.len;
     if (n == 0) return m;
 
-    let prev = alloc.alloc(usize, n + 1) catch return TextErr.OutOfMemory;
-    defer alloc.free(prev);
-    let curr = alloc.alloc(usize, n + 1) catch return TextErr.OutOfMemory;
-    defer alloc.free(curr);
+    let prev = unsafe { alloc.alloc(usize, n + 1) } catch return TextErr.OutOfMemory;
+    defer { unsafe { alloc.free(prev); } }
+    let curr = unsafe { alloc.alloc(usize, n + 1) } catch return TextErr.OutOfMemory;
+    defer { unsafe { alloc.free(curr); } }
 
     let j: usize = 0;
     while (j <= n) : (j += 1) {
@@ -185,20 +190,20 @@ pub fn damerauLevenshtein(alloc: std.mem.Allocator, a: string, b: string): usize
     if (b.len == 0) return countCodepoints(a);
 
     const cp_a = decodeCodepointsAlloc(alloc, a)?;
-    defer alloc.free(cp_a);
+    defer { unsafe { alloc.free(cp_a); } }
     const cp_b = decodeCodepointsAlloc(alloc, b)?;
-    defer alloc.free(cp_b);
+    defer { unsafe { alloc.free(cp_b); } }
 
     const m = cp_a.len;
     const n = cp_b.len;
     const cols = n + 2;
     const max_dist = m + n;
 
-    let d = alloc.alloc(usize, (m + 2) * cols) catch return TextErr.OutOfMemory;
-    defer alloc.free(d);
+    let d = unsafe { alloc.alloc(usize, (m + 2) * cols) } catch return TextErr.OutOfMemory;
+    defer { unsafe { alloc.free(d); } }
 
-    let da: std.AutoHashMapUnmanaged(u32, usize) = .empty;
-    defer da.deinit(alloc);
+    let da = ManagedAutoMap<u32, usize>.init(alloc);
+    defer da.deinit();
 
     d[0] = max_dist;
     let i: usize = 0;
@@ -230,7 +235,7 @@ pub fn damerauLevenshtein(alloc: std.mem.Allocator, a: string, b: string): usize
             const trans = d[k * cols + l] + (i - k - 1) + 1 + (j - l - 1);
             d[(i + 1) * cols + (j + 1)] = min4(sub, ins, del, trans);
         }
-        da.put(alloc, cp_a[i - 1], i) catch return TextErr.OutOfMemory;
+        da.put(cp_a[i - 1], i) catch return TextErr.OutOfMemory;
     }
 
     return d[(m + 1) * cols + (n + 1)];
@@ -486,16 +491,16 @@ pub fn fuzzyTopK(
     top_k: usize,
 ): ([]FuzzyMatch)! {
     if (top_k == 0 || candidates.len == 0) {
-        return alloc.alloc(FuzzyMatch, 0) catch return TextErr.OutOfMemory;
+        return unsafe { alloc.alloc(FuzzyMatch, 0) } catch return TextErr.OutOfMemory;
     }
 
-    let matches: std.ArrayList(FuzzyMatch) = .empty;
-    defer matches.deinit(alloc);
+    let matches = ManagedVec<FuzzyMatch>.init(alloc);
+    defer matches.deinit();
 
     let i: usize = 0;
     while (i < candidates.len) : (i += 1) {
         if (s := fuzzyScore(query, candidates[i])) {
-            matches.append(alloc, FuzzyMatch{
+            matches.push(FuzzyMatch{
                 index: i,
                 score: s,
                 text: candidates[i],
@@ -504,12 +509,12 @@ pub fn fuzzyTopK(
     }
 
     if (matches.items.len == 0) {
-        return alloc.alloc(FuzzyMatch, 0) catch return TextErr.OutOfMemory;
+        return unsafe { alloc.alloc(FuzzyMatch, 0) } catch return TextErr.OutOfMemory;
     }
 
     sortFuzzyMatchesDesc(matches.items);
     const out_len = if (matches.items.len < top_k) matches.items.len else top_k;
-    let out = alloc.alloc(FuzzyMatch, out_len) catch return TextErr.OutOfMemory;
+    let out = unsafe { alloc.alloc(FuzzyMatch, out_len) } catch return TextErr.OutOfMemory;
     if (out_len > 0) {
         @memcpy(out[0..out_len], matches.items[0..out_len]);
     }

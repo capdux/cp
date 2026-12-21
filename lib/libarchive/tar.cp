@@ -1,6 +1,7 @@
 // Source: cp/lib/libarchive/tar.cp (pure CP USTAR Tar codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ArchiveError, ArchiveEntry, ArchiveEntryKind, ArchiveLimits, validateArchivePath } from "./format.cp";
 
 const TAR_BLOCK: usize = 512;
@@ -40,8 +41,8 @@ fn computeTarChecksum(hdr: []const u8): u32 {
 }
 
 pub fn encodeUstarTar(alloc: std.mem.Allocator, entries: []const ArchiveEntry): ArchiveError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     for (entry of entries) {
         validateArchivePath(entry.name, false) catch |e| return e;
@@ -77,14 +78,14 @@ pub fn encodeUstarTar(alloc: std.mem.Allocator, entries: []const ArchiveEntry): 
         writeOctalField(hdr[148..155], cksum);
         hdr[155] = ' ';
 
-        out.appendSlice(alloc, &hdr) catch return error.OutOfMemory;
+        out.appendSlice(&hdr) catch return error.OutOfMemory;
         if (payload.len > 0) {
-            out.appendSlice(alloc, payload) catch return error.OutOfMemory;
+            out.appendSlice(payload) catch return error.OutOfMemory;
             const rem = payload.len % TAR_BLOCK;
             if (rem != 0) {
                 let pad: usize = TAR_BLOCK - rem;
                 while (pad > 0) {
-                    out.append(alloc, 0) catch return error.OutOfMemory;
+                    out.appendByte(0) catch return error.OutOfMemory;
                     pad -= 1;
                 }
             }
@@ -94,22 +95,24 @@ pub fn encodeUstarTar(alloc: std.mem.Allocator, entries: []const ArchiveEntry): 
     // Two 512-byte zero blocks as EOF marker
     let z: usize = 0;
     while (z < TAR_BLOCK * 2) {
-        out.append(alloc, 0) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
         z += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn decodeUstarTar(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimits): ArchiveError![]ArchiveEntry {
-    let entries = std.ArrayList(ArchiveEntry).empty;
+    let entries = ManagedVec<ArchiveEntry>.init(alloc);
     errdefer {
-        for (entry of entries.items) {
-            if (entry.name.len > 0) alloc.free(entry.name);
-            if (entry.data.len > 0) alloc.free(entry.data);
-            if (entry.link_name.len > 0) alloc.free(entry.link_name);
+        unsafe {
+            for (entry of entries.asSlice()) {
+                if (entry.name.len > 0) alloc.free(entry.name);
+                if (entry.data.len > 0) alloc.free(entry.data);
+                if (entry.link_name.len > 0) alloc.free(entry.link_name);
+            }
         }
-        entries.deinit(alloc);
+        entries.deinit();
     }
 
     let pos: usize = 0;
@@ -160,7 +163,7 @@ pub fn decodeUstarTar(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
 
         validateArchivePath(name_part, limits.allow_absolute_paths) catch |e| return e;
 
-        if (entries.items.len >= limits.max_entries) {
+        if (entries.length() >= limits.max_entries) {
             return error.TooManyEntries;
         }
         total_bytes += size;
@@ -176,13 +179,13 @@ pub fn decodeUstarTar(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
         }
 
         const link_part = std.mem.trimEnd(u8, hdr[157..257], "\x00");
-        const owned_name = alloc.dupe(u8, name_part) catch return error.OutOfMemory;
-        errdefer alloc.free(owned_name);
-        const owned_data = alloc.dupe(u8, payload) catch return error.OutOfMemory;
-        errdefer alloc.free(owned_data);
-        const owned_link = alloc.dupe(u8, link_part) catch return error.OutOfMemory;
+        const owned_name = unsafe { alloc.dupe(u8, name_part) catch return error.OutOfMemory };
+        errdefer unsafe { alloc.free(owned_name); }
+        const owned_data = unsafe { alloc.dupe(u8, payload) catch return error.OutOfMemory };
+        errdefer unsafe { alloc.free(owned_data); }
+        const owned_link = unsafe { alloc.dupe(u8, link_part) catch return error.OutOfMemory };
 
-        entries.append(alloc, ArchiveEntry{
+        entries.push(ArchiveEntry{
             .name = owned_name,
             .data = owned_data,
             .mode = mode,
@@ -192,10 +195,10 @@ pub fn decodeUstarTar(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
             .kind = kind,
             .link_name = owned_link,
         }) catch {
-            alloc.free(owned_link);
+            unsafe { alloc.free(owned_link); }
             return error.OutOfMemory;
         };
     }
 
-    return entries.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return entries.toOwnedSlice() catch return error.OutOfMemory;
 }

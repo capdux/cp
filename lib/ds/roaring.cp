@@ -5,6 +5,7 @@
 // and Portable Roaring Serialization Format (COOKIE_NO_RUNCONTAINER=12346 / COOKIE_RUNCONTAINER=12347).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 type RoaringVec4u64 = @Vector(4, u64);
 
@@ -321,7 +322,7 @@ const Container = struct {
 
     static fn initArrayWithCap(alloc: std.mem.Allocator, key: u16, initial_cap: usize): Container ! RoaringError {
         const cap_val = if (initial_cap < 4) 4 else initial_cap;
-        let buf = alloc.alloc(u16, cap_val) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u16, cap_val) } catch return RoaringError.OutOfMemory;
         return Container{
             key: key,
             kind: ContainerKind.Array,
@@ -333,7 +334,7 @@ const Container = struct {
     }
 
     static fn initBitsetEmpty(alloc: std.mem.Allocator, key: u16): Container ! RoaringError {
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         @memset(words, 0);
         return Container{
             key: key,
@@ -348,13 +349,13 @@ const Container = struct {
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == ContainerKind.Array) {
             if (_.items.len > 0) {
-                alloc.free(_.items);
+                unsafe { alloc.free(_.items); }
                 _.items = [];
             }
             _.cap = 0;
         } else {
             if (_.words.len > 0) {
-                alloc.free(_.words);
+                unsafe { alloc.free(_.words); }
                 _.words = [];
             }
         }
@@ -367,7 +368,7 @@ const Container = struct {
             if (len == 0) {
                 return Container.initArrayWithCap(alloc, _.key, 4);
             }
-            let buf = alloc.alloc(u16, len) catch return RoaringError.OutOfMemory;
+            let buf = unsafe { alloc.alloc(u16, len) } catch return RoaringError.OutOfMemory;
             @memcpy(buf[0..len], _.items[0..len]);
             return Container{
                 key: _.key,
@@ -378,7 +379,7 @@ const Container = struct {
                 words: [],
             };
         } else {
-            let cloned_words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+            let cloned_words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
             @memcpy(cloned_words, _.words);
             return Container{
                 key: _.key,
@@ -419,7 +420,7 @@ const Container = struct {
     }
 
     fn upgradeToBitset(*_, alloc: std.mem.Allocator): void ! RoaringError {
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         @memset(words, 0);
         let i: usize = 0;
         const n = @as(usize, _.card);
@@ -430,7 +431,7 @@ const Container = struct {
             words[w_idx] |= (@as(u64, 1) << b_off);
         }
         if (_.items.len > 0) {
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = [];
         }
         _.cap = 0;
@@ -441,7 +442,7 @@ const Container = struct {
     fn downgradeToArray(*_, alloc: std.mem.Allocator): void ! RoaringError {
         const n = @as(usize, _.card);
         const cap_val = if (n < 4) 4 else n;
-        let buf = alloc.alloc(u16, cap_val) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u16, cap_val) } catch return RoaringError.OutOfMemory;
         let out: usize = 0;
         let wi: usize = 0;
         while (wi < BITSET_WORDS) : (wi += 1) {
@@ -455,7 +456,7 @@ const Container = struct {
             }
         }
         if (_.words.len > 0) {
-            alloc.free(_.words);
+            unsafe { alloc.free(_.words); }
             _.words = [];
         }
         _.items = buf;
@@ -468,12 +469,12 @@ const Container = struct {
         let new_cap = if (_.cap == 0) 8 else _.cap * 2;
         if (new_cap < needed) new_cap = needed;
         if (new_cap > @as(usize, ARRAY_MAX_CARD)) new_cap = @as(usize, ARRAY_MAX_CARD);
-        let new_buf = alloc.alloc(u16, new_cap) catch return RoaringError.OutOfMemory;
+        let new_buf = unsafe { alloc.alloc(u16, new_cap) } catch return RoaringError.OutOfMemory;
         if (_.card > 0) {
             @memcpy(new_buf[0..@as(usize, _.card)], _.items[0..@as(usize, _.card)]);
         }
         if (_.items.len > 0) {
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
         }
         _.items = new_buf;
         _.cap = new_cap;
@@ -717,7 +718,7 @@ const Container = struct {
 
     static fn finalizeBitset(alloc: std.mem.Allocator, key: u16, words: []u64, card: u32): Container ! RoaringError {
         if (card == 0) {
-            alloc.free(words);
+            unsafe { alloc.free(words); }
             return Container.emptySentinel();
         }
         let c = Container{
@@ -730,7 +731,7 @@ const Container = struct {
         };
         if (card <= ARRAY_MAX_CARD) {
             c.downgradeToArray(alloc) catch |e| {
-                alloc.free(words);
+                unsafe { alloc.free(words); }
                 return e;
             };
         }
@@ -742,7 +743,7 @@ fn containerAnd(alloc: std.mem.Allocator, a: Container, b: Container): Container
     if (a.kind == ContainerKind.Array && b.kind == ContainerKind.Array) {
         const max_n = if (a.card < b.card) @as(usize, a.card) else @as(usize, b.card);
         if (max_n == 0) return Container.emptySentinel();
-        let buf = alloc.alloc(u16, max_n) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u16, max_n) } catch return RoaringError.OutOfMemory;
         let ia: usize = 0;
         let ib: usize = 0;
         let out: usize = 0;
@@ -763,7 +764,7 @@ fn containerAnd(alloc: std.mem.Allocator, a: Container, b: Container): Container
             }
         }
         if (out == 0) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return Container.emptySentinel();
         }
         return Container{
@@ -777,7 +778,7 @@ fn containerAnd(alloc: std.mem.Allocator, a: Container, b: Container): Container
     }
 
     if (a.kind == ContainerKind.Bitset && b.kind == ContainerKind.Bitset) {
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         const card = simdBitmapAnd(words, a.words, b.words);
         return Container.finalizeBitset(alloc, a.key, words, card);
     }
@@ -786,7 +787,7 @@ fn containerAnd(alloc: std.mem.Allocator, a: Container, b: Container): Container
     const bs = if (a.kind == ContainerKind.Bitset) a else b;
     const na = @as(usize, arr.card);
     if (na == 0) return Container.emptySentinel();
-    let buf = alloc.alloc(u16, na) catch return RoaringError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u16, na) } catch return RoaringError.OutOfMemory;
     let i: usize = 0;
     let out: usize = 0;
     while (i < na) : (i += 1) {
@@ -797,7 +798,7 @@ fn containerAnd(alloc: std.mem.Allocator, a: Container, b: Container): Container
         }
     }
     if (out == 0) {
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return Container.emptySentinel();
     }
     return Container{
@@ -812,7 +813,7 @@ fn containerAnd(alloc: std.mem.Allocator, a: Container, b: Container): Container
 
 fn containerOr(alloc: std.mem.Allocator, a: Container, b: Container): Container ! RoaringError {
     if (a.kind == ContainerKind.Bitset && b.kind == ContainerKind.Bitset) {
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         const card = simdBitmapOr(words, a.words, b.words);
         return Container{
             key: a.key,
@@ -827,7 +828,7 @@ fn containerOr(alloc: std.mem.Allocator, a: Container, b: Container): Container 
     if (a.kind == ContainerKind.Array && b.kind == ContainerKind.Array) {
         const total_max = @as(usize, a.card) + @as(usize, b.card);
         if (total_max <= @as(usize, ARRAY_MAX_CARD)) {
-            let buf = alloc.alloc(u16, if (total_max < 4) 4 else total_max) catch return RoaringError.OutOfMemory;
+            let buf = unsafe { alloc.alloc(u16, if (total_max < 4) 4 else total_max) } catch return RoaringError.OutOfMemory;
             let ia: usize = 0;
             let ib: usize = 0;
             let out: usize = 0;
@@ -868,7 +869,7 @@ fn containerOr(alloc: std.mem.Allocator, a: Container, b: Container): Container 
                 words: [],
             };
         }
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         @memset(words, 0);
         let card: u32 = 0;
         let i: usize = 0;
@@ -897,7 +898,7 @@ fn containerOr(alloc: std.mem.Allocator, a: Container, b: Container): Container 
         };
         if (card <= ARRAY_MAX_CARD) {
             c.downgradeToArray(alloc) catch |e| {
-                alloc.free(words);
+                unsafe { alloc.free(words); }
                 return e;
             };
         }
@@ -925,7 +926,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
     if (a.kind == ContainerKind.Array && b.kind == ContainerKind.Array) {
         const na = @as(usize, a.card);
         if (na == 0) return Container.emptySentinel();
-        let buf = alloc.alloc(u16, na) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u16, na) } catch return RoaringError.OutOfMemory;
         let ia: usize = 0;
         let ib: usize = 0;
         let out: usize = 0;
@@ -949,7 +950,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
             out += 1;
         }
         if (out == 0) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return Container.emptySentinel();
         }
         return Container{
@@ -963,7 +964,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
     }
 
     if (a.kind == ContainerKind.Bitset && b.kind == ContainerKind.Bitset) {
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         const card = simdBitmapAndNot(words, a.words, b.words);
         return Container.finalizeBitset(alloc, a.key, words, card);
     }
@@ -971,7 +972,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
     if (a.kind == ContainerKind.Array && b.kind == ContainerKind.Bitset) {
         const na = @as(usize, a.card);
         if (na == 0) return Container.emptySentinel();
-        let buf = alloc.alloc(u16, na) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u16, na) } catch return RoaringError.OutOfMemory;
         let i: usize = 0;
         let out: usize = 0;
         while (i < na) : (i += 1) {
@@ -982,7 +983,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
             }
         }
         if (out == 0) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return Container.emptySentinel();
         }
         return Container{
@@ -996,7 +997,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
     }
 
     // a is Bitset, b is Array
-    let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+    let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
     @memcpy(words, a.words);
     let card = a.card;
     let i: usize = 0;
@@ -1015,7 +1016,7 @@ fn containerAndNot(alloc: std.mem.Allocator, a: Container, b: Container): Contai
 
 fn containerXor(alloc: std.mem.Allocator, a: Container, b: Container): Container ! RoaringError {
     if (a.kind == ContainerKind.Bitset && b.kind == ContainerKind.Bitset) {
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         const card = simdBitmapXor(words, a.words, b.words);
         return Container.finalizeBitset(alloc, a.key, words, card);
     }
@@ -1024,7 +1025,7 @@ fn containerXor(alloc: std.mem.Allocator, a: Container, b: Container): Container
         const total_max = @as(usize, a.card) + @as(usize, b.card);
         if (total_max == 0) return Container.emptySentinel();
         if (total_max <= @as(usize, ARRAY_MAX_CARD)) {
-            let buf = alloc.alloc(u16, total_max) catch return RoaringError.OutOfMemory;
+            let buf = unsafe { alloc.alloc(u16, total_max) } catch return RoaringError.OutOfMemory;
             let ia: usize = 0;
             let ib: usize = 0;
             let out: usize = 0;
@@ -1055,7 +1056,7 @@ fn containerXor(alloc: std.mem.Allocator, a: Container, b: Container): Container
                 out += 1;
             }
             if (out == 0) {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return Container.emptySentinel();
             }
             return Container{
@@ -1067,7 +1068,7 @@ fn containerXor(alloc: std.mem.Allocator, a: Container, b: Container): Container
                 words: [],
             };
         }
-        let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
         @memset(words, 0);
         let card: u32 = 0;
         let i: usize = 0;
@@ -1094,7 +1095,7 @@ fn containerXor(alloc: std.mem.Allocator, a: Container, b: Container): Container
 
     const arr = if (a.kind == ContainerKind.Array) a else b;
     const bs = if (a.kind == ContainerKind.Bitset) a else b;
-    let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+    let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
     @memcpy(words, bs.words);
     let card = bs.card;
     let i: usize = 0;
@@ -1267,7 +1268,7 @@ pub struct RoaringBitmap {
             _.containers[i].deinit(_.alloc);
         }
         if (_.containers.len > 0) {
-            _.alloc.free(_.containers);
+            unsafe { _.alloc.free(_.containers); }
             _.containers = [];
         }
         _.len = 0;
@@ -1279,7 +1280,7 @@ pub struct RoaringBitmap {
         if (_.len == 0) {
             return RoaringBitmap.init(alloc);
         }
-        let buf = alloc.alloc(Container, _.len) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Container, _.len) } catch return RoaringError.OutOfMemory;
         let i: usize = 0;
         while (i < _.len) : (i += 1) {
             buf[i] = _.containers[i].clone(alloc) catch |e| {
@@ -1287,7 +1288,7 @@ pub struct RoaringBitmap {
                 while (j < i) : (j += 1) {
                     buf[j].deinit(alloc);
                 }
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return e;
             };
         }
@@ -1320,12 +1321,12 @@ pub struct RoaringBitmap {
         if (needed <= _.cap) return;
         let new_cap = if (_.cap == 0) 4 else _.cap * 2;
         if (new_cap < needed) new_cap = needed;
-        let new_buf = _.alloc.alloc(Container, new_cap) catch return RoaringError.OutOfMemory;
+        let new_buf = unsafe { _.alloc.alloc(Container, new_cap) } catch return RoaringError.OutOfMemory;
         if (_.len > 0) {
             @memcpy(new_buf[0.._.len], _.containers[0.._.len]);
         }
         if (_.containers.len > 0) {
-            _.alloc.free(_.containers);
+            unsafe { _.alloc.free(_.containers); }
         }
         _.containers = new_buf;
         _.cap = new_cap;
@@ -1591,19 +1592,19 @@ pub struct RoaringBitmap {
             list[i].deinit(alloc);
         }
         if (list.len > 0) {
-            alloc.free(list);
+            unsafe { alloc.free(list); }
         }
     }
 
     /// Compute intersection (`self & other`) into a new RoaringBitmap.
     pub fn bitAnd(alloc: std.mem.Allocator, other: RoaringBitmap): RoaringBitmap ! RoaringError {
-        let res = std.ArrayList(Container).empty;
+        let res = ManagedVec<Container>.init(alloc);
         errdefer {
             let fi: usize = 0;
             while (fi < res.items.len) : (fi += 1) {
                 res.items[fi].deinit(alloc);
             }
-            res.deinit(alloc);
+            res.deinit();
         }
 
         let ia: usize = 0;
@@ -1614,7 +1615,7 @@ pub struct RoaringBitmap {
             if (ka == kb) {
                 const c = containerAnd(alloc, _.containers[ia], other.containers[ib])?;
                 if (c.card > 0) {
-                    res.append(alloc, c) catch {
+                    res.push(c) catch {
                         let tmp = c;
                         tmp.deinit(alloc);
                         return RoaringError.OutOfMemory;
@@ -1629,7 +1630,8 @@ pub struct RoaringBitmap {
             }
         }
         const n = res.items.len;
-        const owned = res.toOwnedSlice(alloc) catch return RoaringError.OutOfMemory;
+        const owned = unsafe { alloc.dupe(Container, res.asSlice()) } catch return RoaringError.OutOfMemory;
+        res.deinit();
         return RoaringBitmap{
             alloc: alloc,
             containers: owned,
@@ -1640,13 +1642,13 @@ pub struct RoaringBitmap {
 
     /// Compute union (`self | other`) into a new RoaringBitmap.
     pub fn bitOr(alloc: std.mem.Allocator, other: RoaringBitmap): RoaringBitmap ! RoaringError {
-        let res = std.ArrayList(Container).empty;
+        let res = ManagedVec<Container>.init(alloc);
         errdefer {
             let fi: usize = 0;
             while (fi < res.items.len) : (fi += 1) {
                 res.items[fi].deinit(alloc);
             }
-            res.deinit(alloc);
+            res.deinit();
         }
 
         let ia: usize = 0;
@@ -1656,7 +1658,7 @@ pub struct RoaringBitmap {
             const kb = other.containers[ib].key;
             if (ka == kb) {
                 const c = containerOr(alloc, _.containers[ia], other.containers[ib])?;
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return RoaringError.OutOfMemory;
@@ -1665,7 +1667,7 @@ pub struct RoaringBitmap {
                 ib += 1;
             } else if (ka < kb) {
                 const c = _.containers[ia].clone(alloc)?;
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return RoaringError.OutOfMemory;
@@ -1673,7 +1675,7 @@ pub struct RoaringBitmap {
                 ia += 1;
             } else {
                 const c = other.containers[ib].clone(alloc)?;
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return RoaringError.OutOfMemory;
@@ -1683,7 +1685,7 @@ pub struct RoaringBitmap {
         }
         while (ia < _.len) : (ia += 1) {
             const c = _.containers[ia].clone(alloc)?;
-            res.append(alloc, c) catch {
+            res.push(c) catch {
                 let tmp = c;
                 tmp.deinit(alloc);
                 return RoaringError.OutOfMemory;
@@ -1691,14 +1693,15 @@ pub struct RoaringBitmap {
         }
         while (ib < other.len) : (ib += 1) {
             const c = other.containers[ib].clone(alloc)?;
-            res.append(alloc, c) catch {
+            res.push(c) catch {
                 let tmp = c;
                 tmp.deinit(alloc);
                 return RoaringError.OutOfMemory;
             };
         }
         const n = res.items.len;
-        const owned = res.toOwnedSlice(alloc) catch return RoaringError.OutOfMemory;
+        const owned = unsafe { alloc.dupe(Container, res.asSlice()) } catch return RoaringError.OutOfMemory;
+        res.deinit();
         return RoaringBitmap{
             alloc: alloc,
             containers: owned,
@@ -1709,13 +1712,13 @@ pub struct RoaringBitmap {
 
     /// Compute difference (`self \ other`) into a new RoaringBitmap.
     pub fn bitAndNot(alloc: std.mem.Allocator, other: RoaringBitmap): RoaringBitmap ! RoaringError {
-        let res = std.ArrayList(Container).empty;
+        let res = ManagedVec<Container>.init(alloc);
         errdefer {
             let fi: usize = 0;
             while (fi < res.items.len) : (fi += 1) {
                 res.items[fi].deinit(alloc);
             }
-            res.deinit(alloc);
+            res.deinit();
         }
 
         let ia: usize = 0;
@@ -1726,7 +1729,7 @@ pub struct RoaringBitmap {
             if (ka == kb) {
                 const c = containerAndNot(alloc, _.containers[ia], other.containers[ib])?;
                 if (c.card > 0) {
-                    res.append(alloc, c) catch {
+                    res.push(c) catch {
                         let tmp = c;
                         tmp.deinit(alloc);
                         return RoaringError.OutOfMemory;
@@ -1736,7 +1739,7 @@ pub struct RoaringBitmap {
                 ib += 1;
             } else if (ka < kb) {
                 const c = _.containers[ia].clone(alloc)?;
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return RoaringError.OutOfMemory;
@@ -1748,14 +1751,15 @@ pub struct RoaringBitmap {
         }
         while (ia < _.len) : (ia += 1) {
             const c = _.containers[ia].clone(alloc)?;
-            res.append(alloc, c) catch {
+            res.push(c) catch {
                 let tmp = c;
                 tmp.deinit(alloc);
                 return RoaringError.OutOfMemory;
             };
         }
         const n = res.items.len;
-        const owned = res.toOwnedSlice(alloc) catch return RoaringError.OutOfMemory;
+        const owned = unsafe { alloc.dupe(Container, res.asSlice()) } catch return RoaringError.OutOfMemory;
+        res.deinit();
         return RoaringBitmap{
             alloc: alloc,
             containers: owned,
@@ -1766,13 +1770,13 @@ pub struct RoaringBitmap {
 
     /// Compute symmetric difference (`self ^ other`) into a new RoaringBitmap.
     pub fn bitXor(alloc: std.mem.Allocator, other: RoaringBitmap): RoaringBitmap ! RoaringError {
-        let res = std.ArrayList(Container).empty;
+        let res = ManagedVec<Container>.init(alloc);
         errdefer {
             let fi: usize = 0;
             while (fi < res.items.len) : (fi += 1) {
                 res.items[fi].deinit(alloc);
             }
-            res.deinit(alloc);
+            res.deinit();
         }
 
         let ia: usize = 0;
@@ -1783,7 +1787,7 @@ pub struct RoaringBitmap {
             if (ka == kb) {
                 const c = containerXor(alloc, _.containers[ia], other.containers[ib])?;
                 if (c.card > 0) {
-                    res.append(alloc, c) catch {
+                    res.push(c) catch {
                         let tmp = c;
                         tmp.deinit(alloc);
                         return RoaringError.OutOfMemory;
@@ -1793,7 +1797,7 @@ pub struct RoaringBitmap {
                 ib += 1;
             } else if (ka < kb) {
                 const c = _.containers[ia].clone(alloc)?;
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return RoaringError.OutOfMemory;
@@ -1801,7 +1805,7 @@ pub struct RoaringBitmap {
                 ia += 1;
             } else {
                 const c = other.containers[ib].clone(alloc)?;
-                res.append(alloc, c) catch {
+                res.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return RoaringError.OutOfMemory;
@@ -1811,7 +1815,7 @@ pub struct RoaringBitmap {
         }
         while (ia < _.len) : (ia += 1) {
             const c = _.containers[ia].clone(alloc)?;
-            res.append(alloc, c) catch {
+            res.push(c) catch {
                 let tmp = c;
                 tmp.deinit(alloc);
                 return RoaringError.OutOfMemory;
@@ -1819,14 +1823,15 @@ pub struct RoaringBitmap {
         }
         while (ib < other.len) : (ib += 1) {
             const c = other.containers[ib].clone(alloc)?;
-            res.append(alloc, c) catch {
+            res.push(c) catch {
                 let tmp = c;
                 tmp.deinit(alloc);
                 return RoaringError.OutOfMemory;
             };
         }
         const n = res.items.len;
-        const owned = res.toOwnedSlice(alloc) catch return RoaringError.OutOfMemory;
+        const owned = unsafe { alloc.dupe(Container, res.asSlice()) } catch return RoaringError.OutOfMemory;
+        res.deinit();
         return RoaringBitmap{
             alloc: alloc,
             containers: owned,
@@ -1882,9 +1887,9 @@ pub struct RoaringBitmap {
     pub fn toSlice(alloc: std.mem.Allocator): []u32 ! RoaringError {
         const total: usize = @intCast(_.cardinality());
         if (total == 0) {
-            return alloc.alloc(u32, 0) catch return RoaringError.OutOfMemory;
+            return unsafe { alloc.alloc(u32, 0) } catch return RoaringError.OutOfMemory;
         }
-        let out = alloc.alloc(u32, total) catch return RoaringError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u32, total) } catch return RoaringError.OutOfMemory;
         let pos: usize = 0;
         let i: usize = 0;
         while (i < _.len) : (i += 1) {
@@ -1906,7 +1911,7 @@ pub struct RoaringBitmap {
                 total_bytes += BITSET_WORDS * 8;
             }
         }
-        let buf = alloc.alloc(u8, total_bytes) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, total_bytes) } catch return RoaringError.OutOfMemory;
         buf[0] = SERIAL_MAGIC_0;
         buf[1] = SERIAL_MAGIC_1;
         buf[2] = SERIAL_MAGIC_2;
@@ -1968,7 +1973,7 @@ pub struct RoaringBitmap {
         }
 
         const c_count: usize = @intCast(count);
-        let list = alloc.alloc(Container, c_count) catch return RoaringError.OutOfMemory;
+        let list = unsafe { alloc.alloc(Container, c_count) } catch return RoaringError.OutOfMemory;
         let parsed: usize = 0;
         errdefer RoaringBitmap.freePartialContainers(alloc, list, parsed);
 
@@ -1997,14 +2002,14 @@ pub struct RoaringBitmap {
                 if (off + payload_bytes > bytes.len) {
                     return RoaringError.InvalidSerializedData;
                 }
-                let items = alloc.alloc(u16, n) catch return RoaringError.OutOfMemory;
+                let items = unsafe { alloc.alloc(u16, n) } catch return RoaringError.OutOfMemory;
                 let j: usize = 0;
                 let prev_low: u16 = 0;
                 while (j < n) : (j += 1) {
                     const v = readU16LE(bytes, off);
                     off += 2;
                     if (j > 0 && v <= prev_low) {
-                        alloc.free(items);
+                        unsafe { alloc.free(items); }
                         return RoaringError.InvalidSerializedData;
                     }
                     prev_low = v;
@@ -2026,7 +2031,7 @@ pub struct RoaringBitmap {
                 if (off + payload_bytes > bytes.len) {
                     return RoaringError.InvalidSerializedData;
                 }
-                let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+                let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
                 let wi: usize = 0;
                 while (wi < BITSET_WORDS) : (wi += 1) {
                     words[wi] = readU64LE(bytes, off);
@@ -2034,7 +2039,7 @@ pub struct RoaringBitmap {
                 }
                 const actual_card = simdBitmapPopcount(words);
                 if (actual_card != card) {
-                    alloc.free(words);
+                    unsafe { alloc.free(words); }
                     return RoaringError.InvalidSerializedData;
                 }
                 list[parsed] = Container{
@@ -2076,7 +2081,7 @@ pub struct RoaringBitmap {
                 data_size += BITSET_WORDS * 8;
             }
         }
-        let buf = alloc.alloc(u8, header_size + data_size) catch return RoaringError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, header_size + data_size) } catch return RoaringError.OutOfMemory;
         writeU32LE(buf, 0, ROARING_SERIAL_COOKIE_NO_RUNCONTAINER);
         writeU32LE(buf, 4, @intCast(size));
 
@@ -2182,7 +2187,7 @@ pub struct RoaringBitmap {
             pos = offsets_off + off_bytes;
         }
 
-        let list = alloc.alloc(Container, size) catch return RoaringError.OutOfMemory;
+        let list = unsafe { alloc.alloc(Container, size) } catch return RoaringError.OutOfMemory;
         let parsed: usize = 0;
         errdefer RoaringBitmap.freePartialContainers(alloc, list, parsed);
 
@@ -2219,7 +2224,7 @@ pub struct RoaringBitmap {
                 if (num_runs == 0 || pos + num_runs * 4 > bytes.len) {
                     return RoaringError.InvalidSerializedData;
                 }
-                let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+                let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
                 @memset(words, 0);
                 let tmp_c = Container{
                     key: key,
@@ -2264,14 +2269,14 @@ pub struct RoaringBitmap {
                 if (pos + payload_bytes > bytes.len) {
                     return RoaringError.InvalidSerializedData;
                 }
-                let items = alloc.alloc(u16, n) catch return RoaringError.OutOfMemory;
+                let items = unsafe { alloc.alloc(u16, n) } catch return RoaringError.OutOfMemory;
                 let j: usize = 0;
                 let prev_low: u16 = 0;
                 while (j < n) : (j += 1) {
                     const v = readU16LE(bytes, pos);
                     pos += 2;
                     if (j > 0 && v <= prev_low) {
-                        alloc.free(items);
+                        unsafe { alloc.free(items); }
                         return RoaringError.InvalidSerializedData;
                     }
                     prev_low = v;
@@ -2290,7 +2295,7 @@ pub struct RoaringBitmap {
                 if (pos + payload_bytes > bytes.len) {
                     return RoaringError.InvalidSerializedData;
                 }
-                let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+                let words = unsafe { alloc.alloc(u64, BITSET_WORDS) } catch return RoaringError.OutOfMemory;
                 let wi: usize = 0;
                 while (wi < BITSET_WORDS) : (wi += 1) {
                     words[wi] = readU64LE(bytes, pos);
@@ -2298,7 +2303,7 @@ pub struct RoaringBitmap {
                 }
                 const actual_card = simdBitmapPopcount(words);
                 if (actual_card != card) {
-                    alloc.free(words);
+                    unsafe { alloc.free(words); }
                     return RoaringError.InvalidSerializedData;
                 }
                 list[parsed] = Container{

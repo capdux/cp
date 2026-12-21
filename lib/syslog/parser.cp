@@ -3,6 +3,7 @@
 // strict PRI/version/timestamp validation, SD-ELEMENT unescaping, and UTF-8 BOM handling.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     SyslogError,
     Facility,
@@ -62,12 +63,21 @@ fn scanSdName(raw: []const u8, start: usize): usize {
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): ([]const u8) ! SyslogError {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return SyslogError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return SyslogError.OutOfMemory;
 }
 
 fn dupOptSlice(alloc: std.mem.Allocator, s: []const u8): (([]const u8)?) ! SyslogError {
     if (std.mem.eql(u8, s, "-")) return null;
-    return alloc.dupe(u8, s) catch return SyslogError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return SyslogError.OutOfMemory;
+}
+
+fn slVecToOwnedSlice(comptime T: type, alloc: std.mem.Allocator, vec: *ManagedVec<T>): ([]T) ! SyslogError {
+    const slice = unsafe { alloc.alloc(T, vec.items.len) } catch return SyslogError.OutOfMemory;
+    if (vec.items.len > 0) {
+        @memcpy(slice, vec.items);
+    }
+    vec.deinit();
+    return slice;
 }
 
 fn parseTwoDigits(a: u8, b: u8): u8? {
@@ -199,20 +209,20 @@ fn isValidRfc3164Timestamp(ts: []const u8): bool {
     return hh <= 23 && mm <= 59 && ss <= 60;
 }
 
-fn freeSdParams(alloc: std.mem.Allocator, list: *std.ArrayList(SdParam)) {
+fn freeSdParams(alloc: std.mem.Allocator, list: *ManagedVec<SdParam>) {
     let i: usize = 0;
     while (i < list.items.len) : (i += 1) {
         list.items[i].deinit(alloc);
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeSdElements(alloc: std.mem.Allocator, list: *std.ArrayList(SdElement)) {
+fn freeSdElements(alloc: std.mem.Allocator, list: *ManagedVec<SdElement>) {
     let i: usize = 0;
     while (i < list.items.len) : (i += 1) {
         list.items[i].deinit(alloc);
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn parseSdElement(alloc: std.mem.Allocator, raw: []const u8, pos: *usize): SdElement ! SyslogError {
@@ -227,9 +237,9 @@ fn parseSdElement(alloc: std.mem.Allocator, raw: []const u8, pos: *usize): SdEle
         return SyslogError.MalformedStructuredData;
     }
     let id_copy = dupSlice(alloc, raw[id_start..pos.*])?;
-    errdefer alloc.free(id_copy);
+    errdefer unsafe { alloc.free(id_copy); }
 
-    let params: std.ArrayList(SdParam) = .empty;
+    let params = ManagedVec<SdParam>.init(alloc);
     errdefer freeSdParams(alloc, &params);
 
     const vqt: SyslogVec16 = @splat('"' as u8);
@@ -260,8 +270,8 @@ fn parseSdElement(alloc: std.mem.Allocator, raw: []const u8, pos: *usize): SdEle
         let pname_slice = raw[name_start..pos.*];
         pos.* += 2; // skip ="
 
-        let val_buf: std.ArrayList(u8) = .empty;
-        errdefer val_buf.deinit(alloc);
+        let val_buf = OwnedBytes.init(alloc);
+        errdefer val_buf.deinit();
 
         let closed = false;
         while (pos.* < raw.len) {
@@ -272,7 +282,7 @@ fn parseSdElement(alloc: std.mem.Allocator, raw: []const u8, pos: *usize): SdEle
                 if (@reduce(.Or, (v == vqt) | (v == vbs) | (v == vrb))) break;
             }
             if (scan > chunk_start) {
-                val_buf.appendSlice(alloc, raw[chunk_start..scan]) catch return SyslogError.OutOfMemory;
+                val_buf.appendSlice(raw[chunk_start..scan]) catch return SyslogError.OutOfMemory;
                 pos.* = scan;
                 if (pos.* >= raw.len) break;
             }
@@ -288,16 +298,16 @@ fn parseSdElement(alloc: std.mem.Allocator, raw: []const u8, pos: *usize): SdEle
                 }
                 let esc = raw[pos.*];
                 if (esc == '"' || esc == '\\' || esc == ']') {
-                    val_buf.append(alloc, esc) catch return SyslogError.OutOfMemory;
+                    val_buf.appendByte(esc) catch return SyslogError.OutOfMemory;
                 } else {
-                    val_buf.append(alloc, '\\') catch return SyslogError.OutOfMemory;
-                    val_buf.append(alloc, esc) catch return SyslogError.OutOfMemory;
+                    val_buf.appendByte('\\') catch return SyslogError.OutOfMemory;
+                    val_buf.appendByte(esc) catch return SyslogError.OutOfMemory;
                 }
                 pos.* += 1;
             } else if (ch == ']') {
                 return SyslogError.MalformedStructuredData;
             } else {
-                val_buf.append(alloc, ch) catch return SyslogError.OutOfMemory;
+                val_buf.appendByte(ch) catch return SyslogError.OutOfMemory;
                 pos.* += 1;
             }
         }
@@ -306,14 +316,14 @@ fn parseSdElement(alloc: std.mem.Allocator, raw: []const u8, pos: *usize): SdEle
         }
 
         let pname = dupSlice(alloc, pname_slice)?;
-        errdefer alloc.free(pname);
-        let pval = val_buf.toOwnedSlice(alloc) catch return SyslogError.OutOfMemory;
-        errdefer alloc.free(pval);
+        errdefer unsafe { alloc.free(pname); }
+        let pval = val_buf.toOwnedSlice() catch return SyslogError.OutOfMemory;
+        errdefer unsafe { alloc.free(pval); }
 
-        params.append(alloc, SdParam.init(pname, pval)) catch return SyslogError.OutOfMemory;
+        params.push(SdParam.init(pname, pval)) catch return SyslogError.OutOfMemory;
     }
 
-    let owned_params = params.toOwnedSlice(alloc) catch return SyslogError.OutOfMemory;
+    let owned_params = slVecToOwnedSlice(SdParam, alloc, &params)?;
     return SdElement.init(id_copy, owned_params);
 }
 
@@ -370,22 +380,22 @@ pub fn parseRfc5424(alloc: std.mem.Allocator, raw: []const u8): SyslogMessage ! 
 
     // Allocate header fields with errdefer protection
     let timestamp = dupOptSlice(alloc, ts_tok) catch |e| return e;
-    errdefer if (ts := timestamp) alloc.free(ts);
+    errdefer if (ts := timestamp) unsafe { alloc.free(ts); }
 
     let hostname = dupOptSlice(alloc, host_tok) catch |e| return e;
-    errdefer if (h := hostname) alloc.free(h);
+    errdefer if (h := hostname) unsafe { alloc.free(h); }
 
     let app_name = dupOptSlice(alloc, app_tok) catch |e| return e;
-    errdefer if (a := app_name) alloc.free(a);
+    errdefer if (a := app_name) unsafe { alloc.free(a); }
 
     let proc_id = dupOptSlice(alloc, proc_tok) catch |e| return e;
-    errdefer if (p := proc_id) alloc.free(p);
+    errdefer if (p := proc_id) unsafe { alloc.free(p); }
 
     let msg_id = dupOptSlice(alloc, msgid_tok) catch |e| return e;
-    errdefer if (m := msg_id) alloc.free(m);
+    errdefer if (m := msg_id) unsafe { alloc.free(m); }
 
     // STRUCTURED-DATA
-    let sd_list: std.ArrayList(SdElement) = .empty;
+    let sd_list = ManagedVec<SdElement>.init(alloc);
     errdefer freeSdElements(alloc, &sd_list);
 
     if (pos >= raw.len) {
@@ -399,7 +409,7 @@ pub fn parseRfc5424(alloc: std.mem.Allocator, raw: []const u8): SyslogMessage ! 
     } else if (raw[pos] == '[') {
         while (pos < raw.len && raw[pos] == '[') {
             let elem = parseSdElement(alloc, raw, &pos)?;
-            sd_list.append(alloc, elem) catch {
+            sd_list.push(elem) catch {
                 let mut_elem = elem;
                 mut_elem.deinit(alloc);
                 return SyslogError.OutOfMemory;
@@ -425,9 +435,9 @@ pub fn parseRfc5424(alloc: std.mem.Allocator, raw: []const u8): SyslogMessage ! 
         }
         message = dupSlice(alloc, msg_slice)?;
     }
-    errdefer if (message.len > 0) alloc.free(message);
+    errdefer if (message.len > 0) unsafe { alloc.free(message); }
 
-    let owned_sd = sd_list.toOwnedSlice(alloc) catch return SyslogError.OutOfMemory;
+    let owned_sd = slVecToOwnedSlice(SdElement, alloc, &sd_list)?;
 
     return SyslogMessage{
         facility: Facility.fromCode(pri / 8).?,
@@ -532,22 +542,22 @@ pub fn parseRfc3164(alloc: std.mem.Allocator, raw: []const u8): SyslogMessage ! 
     }
 
     let timestamp: ([]const u8)? = dupSlice(alloc, ts_slice)?;
-    errdefer if (ts := timestamp) alloc.free(ts);
+    errdefer if (ts := timestamp) unsafe { alloc.free(ts); }
 
     let hostname: ([]const u8)? = dupSlice(alloc, host_slice)?;
-    errdefer if (h := hostname) alloc.free(h);
+    errdefer if (h := hostname) unsafe { alloc.free(h); }
 
     let app_name: ([]const u8)? = null;
     if (a := app_slice) {
         app_name = dupSlice(alloc, a)?;
     }
-    errdefer if (a := app_name) alloc.free(a);
+    errdefer if (a := app_name) unsafe { alloc.free(a); }
 
     let proc_id: ([]const u8)? = null;
     if (p := proc_slice) {
         proc_id = dupSlice(alloc, p)?;
     }
-    errdefer if (p := proc_id) alloc.free(p);
+    errdefer if (p := proc_id) unsafe { alloc.free(p); }
 
     let message = dupSlice(alloc, msg_slice)?;
 

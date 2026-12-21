@@ -2,6 +2,7 @@
 // lib/md/htmlWriter.cp — Streaming pull-parser Event -> HTML renderer (pulldown-cmark/src/html.rs)
 
 import * as std from "std";
+import { ManagedVec } from "cap:col";
 import * as md_escape from "./escape.cp";
 import * as md_strings from "./strings.cp";
 import * as md_events from "./events.cp";
@@ -67,7 +68,7 @@ pub struct HtmlWriter {
     /// Active column index within the current table row.
     pub table_cell_index: usize = 0,
     /// Footnote label-to-number table.
-    pub numbers: std.ArrayListUnmanaged(FootnoteNumberEntry) = .{},
+    pub numbers: ManagedVec<FootnoteNumberEntry>,
     /// Allocator used for `numbers`.
     pub allocator: std.mem.Allocator,
 
@@ -86,14 +87,14 @@ pub struct HtmlWriter {
             table_state: TableState.Head,
             table_alignments: &.{},
             table_cell_index: 0,
-            numbers: .{},
+            numbers: ManagedVec<FootnoteNumberEntry>.init(allocator),
             allocator: allocator,
         };
     }
 
     /// Releases internal state (footnote number map).
     pub fn deinit(*_) {
-        _.numbers.deinit(_.allocator);
+        _.numbers.deinit();
     }
 
     /// Pulls the next event from `_.events`, or returns `null` at EOF.
@@ -130,7 +131,7 @@ pub struct HtmlWriter {
             i += 1;
         }
         const num = _.numbers.items.len + 1;
-        _.numbers.append(_.allocator, FootnoteNumberEntry{
+        _.numbers.push(FootnoteNumberEntry{
             name: name,
             number: num,
         }) catch {};

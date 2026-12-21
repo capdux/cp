@@ -1,5 +1,6 @@
 // Source: cp/lib/jq/ast.cp (Filter AST Compiler for cap:jq)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JqError, JqTag } from "./value.cp";
 
 pub const MAX_AST_DEPTH: usize = 64;
@@ -87,11 +88,25 @@ pub struct JqExpr {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.strings) {
-            alloc.free(s);
+            unsafe {
+                alloc.free(s);
+            }
         }
-        if (_.strings.len > 0) alloc.free(_.strings);
-        if (_.nodes.len > 0) alloc.free(_.nodes);
-        if (_.obj_fields.len > 0) alloc.free(_.obj_fields);
+        if (_.strings.len > 0) {
+            unsafe {
+                alloc.free(_.strings);
+            }
+        }
+        if (_.nodes.len > 0) {
+            unsafe {
+                alloc.free(_.nodes);
+            }
+        }
+        if (_.obj_fields.len > 0) {
+            unsafe {
+                alloc.free(_.obj_fields);
+            }
+        }
         _.* = .{};
     }
 }
@@ -142,29 +157,45 @@ struct JqParser {
     src: []const u8,
     pos: usize = 0,
     depth: usize = 0,
-    nodes: std.ArrayList(JqNode) = std.ArrayList(JqNode).empty,
-    strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    obj_fields: std.ArrayList(JqObjField) = std.ArrayList(JqObjField).empty,
+    nodes: ManagedVec<JqNode>,
+    strings: ManagedVec<[]u8>,
+    obj_fields: ManagedVec<JqObjField>,
     cur: Token = .{},
 
+    static fn init(alloc: std.mem.Allocator, src: []const u8): JqParser {
+        return JqParser{
+            alloc: alloc,
+            src: src,
+            nodes: ManagedVec<JqNode>.init(alloc),
+            strings: ManagedVec<[]u8>.init(alloc),
+            obj_fields: ManagedVec<JqObjField>.init(alloc),
+        };
+    }
+
     fn deinitLists(*_) {
-        for (s of _.strings.items) _.alloc.free(s);
-        _.strings.deinit(_.alloc);
-        _.nodes.deinit(_.alloc);
-        _.obj_fields.deinit(_.alloc);
+        for (s of _.strings.items) {
+            unsafe {
+                _.alloc.free(s);
+            }
+        }
+        _.strings.deinit();
+        _.nodes.deinit();
+        _.obj_fields.deinit();
     }
 
     fn addString(*_, s: []const u8): JqError!u32 {
-        const dup = _.alloc.dupe(u8, s) catch return JqError.OutOfMemory;
-        _.strings.append(_.alloc, dup) catch {
-            _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, s) } catch return JqError.OutOfMemory;
+        _.strings.push(dup) catch {
+            unsafe {
+                _.alloc.free(dup);
+            }
             return JqError.OutOfMemory;
         };
         return @as(u32, @intCast(_.strings.items.len - 1));
     }
 
     fn addNode(*_, node: JqNode): JqError!u32 {
-        _.nodes.append(_.alloc, node) catch return JqError.OutOfMemory;
+        _.nodes.push(node) catch return JqError.OutOfMemory;
         return @as(u32, @intCast(_.nodes.items.len - 1));
     }
 
@@ -260,8 +291,8 @@ struct JqParser {
             },
             '"' => {
                 _.pos += 1;
-                var buf = std.ArrayList(u8).empty;
-                defer buf.deinit(_.alloc);
+                let buf = OwnedBytes.init(_.alloc);
+                defer buf.deinit();
                 while (_.pos < _.src.len) {
                     const ch = _.src[_.pos];
                     if (ch == '"') {
@@ -283,9 +314,9 @@ struct JqParser {
                             't' => '\t',
                             else => return JqError.InvalidSyntax,
                         };
-                        buf.append(_.alloc, mapped) catch return JqError.OutOfMemory;
+                        buf.appendByte(mapped) catch return JqError.OutOfMemory;
                     } else {
-                        buf.append(_.alloc, ch) catch return JqError.OutOfMemory;
+                        buf.appendByte(ch) catch return JqError.OutOfMemory;
                         _.pos += 1;
                     }
                 }
@@ -610,8 +641,8 @@ struct JqParser {
             },
             .LBrace => {
                 try _.advance();
-                let local_fields = std.ArrayList(JqObjField).empty;
-                defer local_fields.deinit(_.alloc);
+                let local_fields = ManagedVec<JqObjField>.init(_.alloc);
+                defer local_fields.deinit();
 
                 if (_.cur.kind != .RBrace) {
                     while (true) {
@@ -647,7 +678,7 @@ struct JqParser {
                         } else {
                             return JqError.InvalidSyntax;
                         }
-                        local_fields.append(_.alloc, f) catch return JqError.OutOfMemory;
+                        local_fields.push(f) catch return JqError.OutOfMemory;
                         if (_.cur.kind == .Comma) {
                             try _.advance();
                             continue;
@@ -660,7 +691,9 @@ struct JqParser {
 
                 const start_idx: u32 = @as(u32, @intCast(_.obj_fields.items.len));
                 const flen: u32 = @as(u32, @intCast(local_fields.items.len));
-                _.obj_fields.appendSlice(_.alloc, local_fields.items) catch return JqError.OutOfMemory;
+                for (lf of local_fields.items) {
+                    _.obj_fields.push(lf) catch return JqError.OutOfMemory;
+                }
                 return _.addNode(.{ .kind = .ObjectConstruct, .field_start = start_idx, .field_len = flen });
             },
             .Ident => {
@@ -726,7 +759,7 @@ struct JqParser {
 }
 
 pub fn compileJq(alloc: std.mem.Allocator, filter: []const u8): JqError!JqExpr {
-    let parser = JqParser{ .alloc = alloc, .src = filter };
+    let parser = JqParser.init(alloc, filter);
     errdefer parser.deinitLists();
 
     try parser.advance();
@@ -734,11 +767,26 @@ pub fn compileJq(alloc: std.mem.Allocator, filter: []const u8): JqError!JqExpr {
     const root = try parser.parsePipe();
     if (parser.cur.kind != .Eof) return JqError.InvalidSyntax;
 
-    const nodes_slice = parser.nodes.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
-    errdefer alloc.free(nodes_slice);
-    const strings_slice = parser.strings.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
-    errdefer alloc.free(strings_slice);
-    const fields_slice = parser.obj_fields.toOwnedSlice(alloc) catch return JqError.OutOfMemory;
+    const nodes_slice = unsafe { alloc.alloc(JqNode, parser.nodes.len) } catch return JqError.OutOfMemory;
+    if (parser.nodes.len > 0) @memcpy(nodes_slice, parser.nodes.asSlice());
+    errdefer {
+        unsafe {
+            alloc.free(nodes_slice);
+        }
+    }
+    const strings_slice = unsafe { alloc.alloc([]u8, parser.strings.len) } catch return JqError.OutOfMemory;
+    if (parser.strings.len > 0) @memcpy(strings_slice, parser.strings.asSlice());
+    errdefer {
+        unsafe {
+            alloc.free(strings_slice);
+        }
+    }
+    const fields_slice = unsafe { alloc.alloc(JqObjField, parser.obj_fields.len) } catch return JqError.OutOfMemory;
+    if (parser.obj_fields.len > 0) @memcpy(fields_slice, parser.obj_fields.asSlice());
+
+    parser.nodes.deinit();
+    parser.strings.deinit();
+    parser.obj_fields.deinit();
 
     return .{
         .nodes = nodes_slice,

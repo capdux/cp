@@ -7,6 +7,7 @@
 // - rankCandidates & freeMatches for ranked search
 
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 /// Error set for `cap:fuzzy` operations.
 pub err FuzzyError {
@@ -24,7 +25,7 @@ pub struct FuzzyMatch {
     /// Releases the heap-allocated `positions` slice.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.positions.len > 0) {
-            allocator.free(_.positions);
+            unsafe { allocator.free(_.positions); }
         }
         _.positions = _.positions[0..0];
     }
@@ -37,7 +38,7 @@ pub fn freeMatches(allocator: std.mem.Allocator, matches: []FuzzyMatch) {
         matches[i].deinit(allocator);
     }
     if (matches.len > 0) {
-        allocator.free(matches);
+        unsafe { allocator.free(matches); }
     }
 }
 
@@ -76,14 +77,14 @@ fn countCodepoints(s: []const u8): usize {
 }
 
 fn decodeCodepointsAlloc(allocator: std.mem.Allocator, s: []const u8): ([]u32) ! FuzzyError {
-    let list: std.ArrayList(u32) = .empty;
-    errdefer list.deinit(allocator);
+    let list = ManagedVec<u32>.init(allocator);
+    defer list.deinit();
     let pos: usize = 0;
     while (pos < s.len) {
         const cp = decodeUtf8Next(s, *pos);
-        list.append(allocator, cp) catch return FuzzyError.OutOfMemory;
+        list.push(cp) catch return FuzzyError.OutOfMemory;
     }
-    return list.toOwnedSlice(allocator) catch return FuzzyError.OutOfMemory;
+    return unsafe { allocator.dupe(u32, list.asSlice()) } catch return FuzzyError.OutOfMemory;
 }
 
 fn min3(a: usize, b: usize, c: usize): usize {
@@ -105,9 +106,9 @@ pub fn levenshtein(allocator: std.mem.Allocator, a: []const u8, b: []const u8): 
     if (b.len == 0) return countCodepoints(a);
 
     const cp_a = decodeCodepointsAlloc(allocator, a)?;
-    defer allocator.free(cp_a);
+    defer unsafe { allocator.free(cp_a); }
     const cp_b = decodeCodepointsAlloc(allocator, b)?;
-    defer allocator.free(cp_b);
+    defer unsafe { allocator.free(cp_b); }
 
     let s1 = cp_a;
     let s2 = cp_b;
@@ -120,10 +121,10 @@ pub fn levenshtein(allocator: std.mem.Allocator, a: []const u8, b: []const u8): 
     const n = s2.len;
     if (n == 0) return m;
 
-    let prev = allocator.alloc(usize, n + 1) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(prev);
-    let curr = allocator.alloc(usize, n + 1) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(curr);
+    let prev = unsafe { allocator.alloc(usize, n + 1) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(prev); }
+    let curr = unsafe { allocator.alloc(usize, n + 1) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(curr); }
 
     let j: usize = 0;
     while (j <= n) : (j += 1) {
@@ -153,20 +154,20 @@ pub fn damerauLevenshtein(allocator: std.mem.Allocator, a: []const u8, b: []cons
     if (b.len == 0) return countCodepoints(a);
 
     const cp_a = decodeCodepointsAlloc(allocator, a)?;
-    defer allocator.free(cp_a);
+    defer unsafe { allocator.free(cp_a); }
     const cp_b = decodeCodepointsAlloc(allocator, b)?;
-    defer allocator.free(cp_b);
+    defer unsafe { allocator.free(cp_b); }
 
     const m = cp_a.len;
     const n = cp_b.len;
     const cols = n + 2;
     const max_dist = m + n;
 
-    let d = allocator.alloc(usize, (m + 2) * cols) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(d);
+    let d = unsafe { allocator.alloc(usize, (m + 2) * cols) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(d); }
 
-    let da: std.AutoHashMapUnmanaged(u32, usize) = .empty;
-    defer da.deinit(allocator);
+    let da = ManagedAutoMap<u32, usize>.init(allocator);
+    defer da.deinit();
 
     d[0] = max_dist;
     let i: usize = 0;
@@ -198,7 +199,7 @@ pub fn damerauLevenshtein(allocator: std.mem.Allocator, a: []const u8, b: []cons
             const trans = d[k * cols + l] + (i - k - 1) + 1 + (j - l - 1);
             d[(i + 1) * cols + (j + 1)] = min4(sub, ins, del, trans);
         }
-        da.put(allocator, cp_a[i - 1], i) catch return FuzzyError.OutOfMemory;
+        da.put(cp_a[i - 1], i) catch return FuzzyError.OutOfMemory;
     }
 
     return d[(m + 1) * cols + (n + 1)];
@@ -217,10 +218,10 @@ fn jaroFromCodepoints(
     const max_len = if (len_a > len_b) len_a else len_b;
     const match_dist: usize = if (max_len >= 2) (max_len / 2) - 1 else 0;
 
-    let a_matched = allocator.alloc(bool, len_a) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(a_matched);
-    let b_matched = allocator.alloc(bool, len_b) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(b_matched);
+    let a_matched = unsafe { allocator.alloc(bool, len_a) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(a_matched); }
+    let b_matched = unsafe { allocator.alloc(bool, len_b) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(b_matched); }
 
     @memset(a_matched, false);
     @memset(b_matched, false);
@@ -269,9 +270,9 @@ pub fn jaro(allocator: std.mem.Allocator, a: []const u8, b: []const u8): f64 ! F
     if (std.mem.eql(u8, a, b)) return 1.0;
 
     const cp_a = decodeCodepointsAlloc(allocator, a)?;
-    defer allocator.free(cp_a);
+    defer unsafe { allocator.free(cp_a); }
     const cp_b = decodeCodepointsAlloc(allocator, b)?;
-    defer allocator.free(cp_b);
+    defer unsafe { allocator.free(cp_b); }
 
     return jaroFromCodepoints(allocator, cp_a, cp_b);
 }
@@ -292,9 +293,9 @@ pub fn jaroWinkler(
     if (std.mem.eql(u8, a, b)) return 1.0;
 
     const cp_a = decodeCodepointsAlloc(allocator, a)?;
-    defer allocator.free(cp_a);
+    defer unsafe { allocator.free(cp_a); }
     const cp_b = decodeCodepointsAlloc(allocator, b)?;
-    defer allocator.free(cp_b);
+    defer unsafe { allocator.free(cp_b); }
 
     const j = jaroFromCodepoints(allocator, cp_a, cp_b)?;
     const min_len = if (cp_a.len < cp_b.len) cp_a.len else cp_b.len;
@@ -349,8 +350,8 @@ fn fuzzyScoreGreedy(
     target: []const u8,
     case_sensitive: bool,
 ): (FuzzyMatch?) ! FuzzyError {
-    let positions = allocator.alloc(usize, query.len) catch return FuzzyError.OutOfMemory;
-    errdefer allocator.free(positions);
+    let positions = unsafe { allocator.alloc(usize, query.len) } catch return FuzzyError.OutOfMemory;
+    errdefer unsafe { allocator.free(positions); }
 
     let qi: usize = 0;
     let cj: usize = 0;
@@ -379,7 +380,7 @@ fn fuzzyScoreGreedy(
     }
 
     if (qi < query.len) {
-        allocator.free(positions);
+        unsafe { allocator.free(positions); }
         return null;
     }
 
@@ -404,7 +405,7 @@ pub fn fuzzyScore(
     case_sensitive: bool,
 ): (FuzzyMatch?) ! FuzzyError {
     if (query.len == 0) {
-        const empty_pos = allocator.alloc(usize, 0) catch return FuzzyError.OutOfMemory;
+        const empty_pos = unsafe { allocator.alloc(usize, 0) } catch return FuzzyError.OutOfMemory;
         return FuzzyMatch{
             candidate: target,
             index: 0,
@@ -430,10 +431,10 @@ pub fn fuzzyScore(
         return fuzzyScoreGreedy(allocator, query, target, case_sensitive);
     }
 
-    let dp = allocator.alloc(i64, m * n) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(dp);
-    let prev_idx = allocator.alloc(usize, m * n) catch return FuzzyError.OutOfMemory;
-    defer allocator.free(prev_idx);
+    let dp = unsafe { allocator.alloc(i64, m * n) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(dp); }
+    let prev_idx = unsafe { allocator.alloc(usize, m * n) } catch return FuzzyError.OutOfMemory;
+    defer unsafe { allocator.free(prev_idx); }
 
     // Row 0: match query[0] at target[j]
     let j: usize = 0;
@@ -508,7 +509,7 @@ pub fn fuzzyScore(
     }
     if (best_final == FUZZY_NEG_INF) return null;
 
-    let positions = allocator.alloc(usize, m) catch return FuzzyError.OutOfMemory;
+    let positions = unsafe { allocator.alloc(usize, m) } catch return FuzzyError.OutOfMemory;
     let cur = best_end_pos;
     let step = m;
     while (step > 0) {
@@ -554,13 +555,13 @@ pub fn rankCandidates(
     candidates: []const []const u8,
     case_sensitive: bool,
 ): ([]FuzzyMatch) ! FuzzyError {
-    let matches: std.ArrayList(FuzzyMatch) = .empty;
+    let matches = ManagedVec<FuzzyMatch>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < matches.items.len) : (k += 1) {
             matches.items[k].deinit(allocator);
         }
-        matches.deinit(allocator);
+        matches.deinit();
     }
 
     let i: usize = 0;
@@ -569,7 +570,7 @@ pub fn rankCandidates(
         if (m := opt_m) {
             let entry = m;
             entry.index = i;
-            matches.append(allocator, entry) catch {
+            matches.push(entry) catch {
                 entry.deinit(allocator);
                 return FuzzyError.OutOfMemory;
             };
@@ -577,5 +578,7 @@ pub fn rankCandidates(
     }
 
     sortFuzzyMatchesDesc(matches.items);
-    return matches.toOwnedSlice(allocator) catch return FuzzyError.OutOfMemory;
+    const out = unsafe { allocator.dupe(FuzzyMatch, matches.asSlice()) } catch return FuzzyError.OutOfMemory;
+    matches.deinit();
+    return out;
 }

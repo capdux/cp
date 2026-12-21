@@ -1,5 +1,6 @@
 // Source: cp/lib/parquet/codec.cp (Parquet file container, Footer PAR1, and column chunk reader/writer)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ParquetError,
     ParquetType,
@@ -47,23 +48,32 @@ struct PageHeaderInfo {
     encoding: ParquetEncoding,
 }
 
+fn pqVecToOwnedSlice(comptime T: type, alloc: std.mem.Allocator, vec: *ManagedVec<T>): ![]T {
+    const slice = try unsafe { alloc.alloc(T, vec.items.len) };
+    if (vec.items.len > 0) {
+        @memcpy(slice, vec.items);
+    }
+    vec.deinit();
+    return slice;
+}
+
 fn encodeColumnPlain(alloc: std.mem.Allocator, col: *const ColumnData): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     switch (col.col_type) {
         .INT32 => {
             let tmp: [4]u8 = std.mem.zeroes([4]u8);
             for (v of col.int32_vals) {
                 std.mem.writeInt(i32, &tmp, v, .little);
-                try buf.appendSlice(alloc, &tmp);
+                try buf.appendSlice(&tmp);
             }
         },
         .INT64 => {
             let tmp: [8]u8 = std.mem.zeroes([8]u8);
             for (v of col.int64_vals) {
                 std.mem.writeInt(i64, &tmp, v, .little);
-                try buf.appendSlice(alloc, &tmp);
+                try buf.appendSlice(&tmp);
             }
         },
         .DOUBLE => {
@@ -71,21 +81,24 @@ fn encodeColumnPlain(alloc: std.mem.Allocator, col: *const ColumnData): ![]u8 {
             for (v of col.double_vals) {
                 const bits: u64 = @bitCast(v);
                 std.mem.writeInt(u64, &tmp, bits, .little);
-                try buf.appendSlice(alloc, &tmp);
+                try buf.appendSlice(&tmp);
             }
         },
         .BYTE_ARRAY => {
             let tmp: [4]u8 = std.mem.zeroes([4]u8);
             for (s of col.byte_array_vals) {
                 std.mem.writeInt(u32, &tmp, @as(u32, @intCast(s.len)), .little);
-                try buf.appendSlice(alloc, &tmp);
-                try buf.appendSlice(alloc, s);
+                try buf.appendSlice(&tmp);
+                try buf.appendSlice(s);
             }
         },
         .BOOLEAN => {
             const num_bytes = (col.bool_vals.len + 7) / 8;
-            try buf.resize(alloc, num_bytes);
-            @memset(buf.items, 0);
+            try buf.reserve(num_bytes);
+            let z: usize = 0;
+            while (z < num_bytes) : (z += 1) {
+                try buf.appendByte(0);
+            }
             let i: usize = 0;
             while (i < col.bool_vals.len) : (i += 1) {
                 if (col.bool_vals[i]) {
@@ -98,7 +111,7 @@ fn encodeColumnPlain(alloc: std.mem.Allocator, col: *const ColumnData): ![]u8 {
         else => return ParquetError.UnsupportedType,
     }
 
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 fn writeDataPageHeader(w: *ThriftWriter, num_values: i32, payload_len: i32): !void {
@@ -127,35 +140,37 @@ pub fn writeParquet(alloc: std.mem.Allocator, columns: []const ColumnData): ![]u
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    try out.appendSlice(alloc, PARQUET_MAGIC);
+    try out.appendSlice(PARQUET_MAGIC);
 
-    let col_offsets = try alloc.alloc(i64, columns.len);
-    defer alloc.free(col_offsets);
-    let col_sizes = try alloc.alloc(i64, columns.len);
-    defer alloc.free(col_sizes);
+    let col_offsets = ManagedVec<i64>.init(alloc);
+    defer col_offsets.deinit();
+    try col_offsets.reserve(columns.len);
+    let col_sizes = ManagedVec<i64>.init(alloc);
+    defer col_sizes.deinit();
+    try col_sizes.reserve(columns.len);
 
     let total_byte_size: i64 = 0;
 
     let i: usize = 0;
     while (i < columns.len) : (i += 1) {
         const col = &columns[i];
-        col_offsets[i] = @intCast(out.items.len);
+        col_offsets.appendAssumeCapacity(@intCast(out.items.len));
 
         const payload = try encodeColumnPlain(alloc, col);
-        defer alloc.free(payload);
+        defer unsafe { alloc.free(payload); }
 
         let pw = ThriftWriter.init(alloc);
         defer pw.deinit();
         try writeDataPageHeader(&pw, @as(i32, @intCast(row_count)), @as(i32, @intCast(payload.len)));
 
-        try out.appendSlice(alloc, pw.bytes());
-        try out.appendSlice(alloc, payload);
+        try out.appendSlice(pw.bytes());
+        try out.appendSlice(payload);
 
         const chunk_size: i64 = @intCast(pw.bytes().len + payload.len);
-        col_sizes[i] = chunk_size;
+        col_sizes.appendAssumeCapacity(chunk_size);
         total_byte_size += chunk_size;
     }
 
@@ -191,7 +206,7 @@ pub fn writeParquet(alloc: std.mem.Allocator, columns: []const ColumnData): ![]u
     while (i < columns.len) : (i += 1) {
         const col = &columns[i];
         try fw.beginStruct();
-        try fw.writeI64Field(2, col_offsets[i]);
+        try fw.writeI64Field(2, col_offsets.items[i]);
         try fw.writeFieldHeader(3, .Struct);
         try fw.beginStruct();
         try fw.writeI32Field(1, @intFromEnum(col.col_type));
@@ -203,9 +218,9 @@ pub fn writeParquet(alloc: std.mem.Allocator, columns: []const ColumnData): ![]u
         try fw.writeBinary(col.name);
         try fw.writeI32Field(4, 0);
         try fw.writeI64Field(5, @as(i64, @intCast(row_count)));
-        try fw.writeI64Field(6, col_sizes[i]);
-        try fw.writeI64Field(7, col_sizes[i]);
-        try fw.writeI64Field(9, col_offsets[i]);
+        try fw.writeI64Field(6, col_sizes.items[i]);
+        try fw.writeI64Field(7, col_sizes.items[i]);
+        try fw.writeI64Field(9, col_offsets.items[i]);
         try fw.endStruct();
         try fw.endStruct();
     }
@@ -218,40 +233,40 @@ pub fn writeParquet(alloc: std.mem.Allocator, columns: []const ColumnData): ![]u
     try fw.writeFieldStop();
 
     const footer_bytes = fw.bytes();
-    try out.appendSlice(alloc, footer_bytes);
+    try out.appendSlice(footer_bytes);
 
     let len_buf: [4]u8 = std.mem.zeroes([4]u8);
     std.mem.writeInt(u32, &len_buf, @as(u32, @intCast(footer_bytes.len)), .little);
-    try out.appendSlice(alloc, &len_buf);
-    try out.appendSlice(alloc, PARQUET_MAGIC);
+    try out.appendSlice(&len_buf);
+    try out.appendSlice(PARQUET_MAGIC);
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn freeFileMetaInfo(alloc: std.mem.Allocator, meta: *FileMetaInfo) {
     for (s of meta.schemas) {
         if (s.name.len > 0) {
-            alloc.free(s.name);
+            unsafe { alloc.free(s.name); }
         }
     }
     if (meta.schemas.len > 0) {
-        alloc.free(meta.schemas);
+        unsafe { alloc.free(meta.schemas); }
     }
     for (rg of meta.row_groups) {
         for (c of rg.columns) {
             if (c.col_name.len > 0) {
-                alloc.free(c.col_name);
+                unsafe { alloc.free(c.col_name); }
             }
         }
         if (rg.columns.len > 0) {
-            alloc.free(rg.columns);
+            unsafe { alloc.free(rg.columns); }
         }
     }
     if (meta.row_groups.len > 0) {
-        alloc.free(meta.row_groups);
+        unsafe { alloc.free(meta.row_groups); }
     }
     if (meta.created_by.len > 0) {
-        alloc.free(meta.created_by);
+        unsafe { alloc.free(meta.created_by); }
     }
 }
 
@@ -259,7 +274,7 @@ fn unwrapOrEmptyBytes(alloc: std.mem.Allocator, opt: ([]u8)?): ![]u8 {
     if (n := opt) {
         return n;
     }
-    return alloc.alloc(u8, 0);
+    return unsafe { alloc.alloc(u8, 0) };
 }
 
 fn parseSchemaElement(alloc: std.mem.Allocator, r: *ThriftReader): !ParsedSchemaElement {
@@ -269,7 +284,7 @@ fn parseSchemaElement(alloc: std.mem.Allocator, r: *ThriftReader): !ParsedSchema
     let name_opt: ([]u8)? = null;
     errdefer {
         if (n := name_opt) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
         }
     }
     let col_type: ParquetType? = null;
@@ -301,9 +316,9 @@ fn parseSchemaElement(alloc: std.mem.Allocator, r: *ThriftReader): !ParsedSchema
                 if (fh.field_type == .Binary) {
                     const raw = try r.readBinary();
                     if (old := name_opt) {
-                        alloc.free(old);
+                        unsafe { alloc.free(old); }
                     }
-                    name_opt = try alloc.dupe(u8, raw);
+                    name_opt = try unsafe { alloc.dupe(u8, raw) };
                 } else {
                     try r.skipValue(fh.field_type);
                 }
@@ -340,7 +355,7 @@ fn parseColumnMetaData(alloc: std.mem.Allocator, r: *ThriftReader): !ColumnMetaI
     let name_opt: ([]u8)? = null;
     errdefer {
         if (n := name_opt) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
         }
     }
 
@@ -366,9 +381,9 @@ fn parseColumnMetaData(alloc: std.mem.Allocator, r: *ThriftReader): !ColumnMetaI
                             const s = try r.readBinary();
                             if (i == lh.count - 1) {
                                 if (old := name_opt) {
-                                    alloc.free(old);
+                                    unsafe { alloc.free(old); }
                                 }
-                                name_opt = try alloc.dupe(u8, s);
+                                name_opt = try unsafe { alloc.dupe(u8, s) };
                             }
                         } else {
                             try r.skipValue(lh.elem_type);
@@ -429,7 +444,7 @@ fn parseColumnChunk(alloc: std.mem.Allocator, r: *ThriftReader): !ColumnMetaInfo
     };
     errdefer {
         if (meta.col_name.len > 0) {
-            alloc.free(meta.col_name);
+            unsafe { alloc.free(meta.col_name); }
         }
     }
 
@@ -449,7 +464,7 @@ fn parseColumnChunk(alloc: std.mem.Allocator, r: *ThriftReader): !ColumnMetaInfo
             3 => {
                 if (fh.field_type == .Struct) {
                     if (has_meta and meta.col_name.len > 0) {
-                        alloc.free(meta.col_name);
+                        unsafe { alloc.free(meta.col_name); }
                     }
                     meta = try parseColumnMetaData(alloc, r);
                     has_meta = true;
@@ -471,14 +486,14 @@ fn parseRowGroup(alloc: std.mem.Allocator, r: *ThriftReader): !RowGroupMetaInfo 
     try r.beginStruct();
     defer r.endStruct();
 
-    let cols = std.ArrayList(ColumnMetaInfo).empty;
+    let cols = ManagedVec<ColumnMetaInfo>.init(alloc);
     errdefer {
         for (c of cols.items) {
             if (c.col_name.len > 0) {
-                alloc.free(c.col_name);
+                unsafe { alloc.free(c.col_name); }
             }
         }
-        cols.deinit(alloc);
+        cols.deinit();
     }
     let num_rows: i64 = 0;
 
@@ -494,7 +509,7 @@ fn parseRowGroup(alloc: std.mem.Allocator, r: *ThriftReader): !RowGroupMetaInfo 
                     let i: usize = 0;
                     while (i < lh.count) : (i += 1) {
                         const cm = try parseColumnChunk(alloc, r);
-                        try cols.append(alloc, cm);
+                        try cols.push(cm);
                     }
                 } else {
                     try r.skipValue(fh.field_type);
@@ -513,43 +528,43 @@ fn parseRowGroup(alloc: std.mem.Allocator, r: *ThriftReader): !RowGroupMetaInfo 
 
     return RowGroupMetaInfo{
         .num_rows = num_rows,
-        .columns = try cols.toOwnedSlice(alloc),
+        .columns = try pqVecToOwnedSlice(ColumnMetaInfo, alloc, &cols),
     };
 }
 
 fn parseFileMetaData(alloc: std.mem.Allocator, footer_bytes: []const u8): !FileMetaInfo {
     let r = ThriftReader.init(footer_bytes);
 
-    let schemas = std.ArrayList(ColumnSchema).empty;
+    let schemas = ManagedVec<ColumnSchema>.init(alloc);
     errdefer {
         for (s of schemas.items) {
             if (s.name.len > 0) {
-                alloc.free(s.name);
+                unsafe { alloc.free(s.name); }
             }
         }
-        schemas.deinit(alloc);
+        schemas.deinit();
     }
 
-    let row_groups = std.ArrayList(RowGroupMetaInfo).empty;
+    let row_groups = ManagedVec<RowGroupMetaInfo>.init(alloc);
     errdefer {
         for (rg of row_groups.items) {
             for (c of rg.columns) {
                 if (c.col_name.len > 0) {
-                    alloc.free(c.col_name);
+                    unsafe { alloc.free(c.col_name); }
                 }
             }
             if (rg.columns.len > 0) {
-                alloc.free(rg.columns);
+                unsafe { alloc.free(rg.columns); }
             }
         }
-        row_groups.deinit(alloc);
+        row_groups.deinit();
     }
 
     let num_rows: i64 = 0;
     let created_opt: ([]u8)? = null;
     errdefer {
         if (cb := created_opt) {
-            alloc.free(cb);
+            unsafe { alloc.free(cb); }
         }
     }
 
@@ -566,14 +581,14 @@ fn parseFileMetaData(alloc: std.mem.Allocator, footer_bytes: []const u8): !FileM
                     while (i < lh.count) : (i += 1) {
                         const se = try parseSchemaElement(alloc, &r);
                         if (ct := se.col_type) {
-                            try schemas.append(alloc, ColumnSchema{
+                            try schemas.push(ColumnSchema{
                                 .name = se.name,
                                 .col_type = ct,
                                 .repetition_type = se.repetition_type,
                             });
                         } else {
                             if (se.name.len > 0) {
-                                alloc.free(se.name);
+                                unsafe { alloc.free(se.name); }
                             }
                         }
                     }
@@ -594,7 +609,7 @@ fn parseFileMetaData(alloc: std.mem.Allocator, footer_bytes: []const u8): !FileM
                     let i: usize = 0;
                     while (i < lh.count) : (i += 1) {
                         const rg = try parseRowGroup(alloc, &r);
-                        try row_groups.append(alloc, rg);
+                        try row_groups.push(rg);
                     }
                 } else {
                     try r.skipValue(fh.field_type);
@@ -604,9 +619,9 @@ fn parseFileMetaData(alloc: std.mem.Allocator, footer_bytes: []const u8): !FileM
                 if (fh.field_type == .Binary) {
                     const raw = try r.readBinary();
                     if (old := created_opt) {
-                        alloc.free(old);
+                        unsafe { alloc.free(old); }
                     }
-                    created_opt = try alloc.dupe(u8, raw);
+                    created_opt = try unsafe { alloc.dupe(u8, raw) };
                 } else {
                     try r.skipValue(fh.field_type);
                 }
@@ -622,8 +637,8 @@ fn parseFileMetaData(alloc: std.mem.Allocator, footer_bytes: []const u8): !FileM
 
     return FileMetaInfo{
         .num_rows = num_rows,
-        .schemas = try schemas.toOwnedSlice(alloc),
-        .row_groups = try row_groups.toOwnedSlice(alloc),
+        .schemas = try pqVecToOwnedSlice(ColumnSchema, alloc, &schemas),
+        .row_groups = try pqVecToOwnedSlice(RowGroupMetaInfo, alloc, &row_groups),
         .created_by = final_created,
     };
 }
@@ -712,8 +727,8 @@ fn decodeColumnPlain(
             if (num_values * 4 > payload.len) {
                 return ParquetError.TruncatedData;
             }
-            let vals = try alloc.alloc(i32, num_values);
-            errdefer alloc.free(vals);
+            let vals = try unsafe { alloc.alloc(i32, num_values) };
+            errdefer unsafe { alloc.free(vals); }
             let i: usize = 0;
             while (i < num_values) : (i += 1) {
                 const off = i * 4;
@@ -725,8 +740,8 @@ fn decodeColumnPlain(
             if (num_values * 8 > payload.len) {
                 return ParquetError.TruncatedData;
             }
-            let vals = try alloc.alloc(i64, num_values);
-            errdefer alloc.free(vals);
+            let vals = try unsafe { alloc.alloc(i64, num_values) };
+            errdefer unsafe { alloc.free(vals); }
             let i: usize = 0;
             while (i < num_values) : (i += 1) {
                 const off = i * 8;
@@ -738,8 +753,8 @@ fn decodeColumnPlain(
             if (num_values * 8 > payload.len) {
                 return ParquetError.TruncatedData;
             }
-            let vals = try alloc.alloc(f64, num_values);
-            errdefer alloc.free(vals);
+            let vals = try unsafe { alloc.alloc(f64, num_values) };
+            errdefer unsafe { alloc.free(vals); }
             let i: usize = 0;
             while (i < num_values) : (i += 1) {
                 const off = i * 8;
@@ -753,8 +768,8 @@ fn decodeColumnPlain(
             if (req_bytes > payload.len) {
                 return ParquetError.TruncatedData;
             }
-            let vals = try alloc.alloc(bool, num_values);
-            errdefer alloc.free(vals);
+            let vals = try unsafe { alloc.alloc(bool, num_values) };
+            errdefer unsafe { alloc.free(vals); }
             let i: usize = 0;
             while (i < num_values) : (i += 1) {
                 const byte_idx = i >> 3;
@@ -766,16 +781,16 @@ fn decodeColumnPlain(
         .BYTE_ARRAY => {
             const empty_slice: []const u8 = "";
             const ByteSlice = @TypeOf(empty_slice);
-            let vals = try alloc.alloc(ByteSlice, num_values);
+            let vals = try unsafe { alloc.alloc(ByteSlice, num_values) };
             let filled: usize = 0;
             errdefer {
                 let j: usize = 0;
                 while (j < filled) : (j += 1) {
                     if (vals[j].len > 0) {
-                        alloc.free(vals[j]);
+                        unsafe { alloc.free(vals[j]); }
                     }
                 }
-                alloc.free(vals);
+                unsafe { alloc.free(vals); }
             }
             let pos: usize = 0;
             while (filled < num_values) : (filled += 1) {
@@ -787,7 +802,7 @@ fn decodeColumnPlain(
                 if (slen > payload.len - pos) {
                     return ParquetError.TruncatedData;
                 }
-                vals[filled] = try alloc.dupe(u8, payload[pos .. pos + slen]);
+                vals[filled] = try unsafe { alloc.dupe(u8, payload[pos .. pos + slen]) };
                 pos += slen;
             }
             return ColumnData.fromByteArray("", vals);
@@ -798,37 +813,37 @@ fn decodeColumnPlain(
 
 fn freeSingleColumnData(alloc: std.mem.Allocator, col: *const ColumnData) {
     if (col.name.len > 0) {
-        alloc.free(col.name);
+        unsafe { alloc.free(col.name); }
     }
     switch (col.col_type) {
         .INT32 => {
             if (col.int32_vals.len > 0) {
-                alloc.free(col.int32_vals);
+                unsafe { alloc.free(col.int32_vals); }
             }
         },
         .INT64 => {
             if (col.int64_vals.len > 0) {
-                alloc.free(col.int64_vals);
+                unsafe { alloc.free(col.int64_vals); }
             }
         },
         .DOUBLE => {
             if (col.double_vals.len > 0) {
-                alloc.free(col.double_vals);
+                unsafe { alloc.free(col.double_vals); }
             }
         },
         .BOOLEAN => {
             if (col.bool_vals.len > 0) {
-                alloc.free(col.bool_vals);
+                unsafe { alloc.free(col.bool_vals); }
             }
         },
         .BYTE_ARRAY => {
             for (b of col.byte_array_vals) {
                 if (b.len > 0) {
-                    alloc.free(b);
+                    unsafe { alloc.free(b); }
                 }
             }
             if (col.byte_array_vals.len > 0) {
-                alloc.free(col.byte_array_vals);
+                unsafe { alloc.free(col.byte_array_vals); }
             }
         },
         else => {},
@@ -857,34 +872,34 @@ pub fn readParquet(alloc: std.mem.Allocator, data: []const u8): !ParquetFile {
     let meta = try parseFileMetaData(alloc, footer_bytes);
     defer freeFileMetaInfo(alloc, &meta);
 
-    let out_schemas = try alloc.alloc(ColumnSchema, meta.schemas.len);
+    let out_schemas = try unsafe { alloc.alloc(ColumnSchema, meta.schemas.len) };
     let schemas_copied: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < schemas_copied) : (j += 1) {
             if (out_schemas[j].name.len > 0) {
-                alloc.free(out_schemas[j].name);
+                unsafe { alloc.free(out_schemas[j].name); }
             }
         }
-        alloc.free(out_schemas);
+        unsafe { alloc.free(out_schemas); }
     }
     while (schemas_copied < meta.schemas.len) : (schemas_copied += 1) {
         out_schemas[schemas_copied] = ColumnSchema{
-            .name = try alloc.dupe(u8, meta.schemas[schemas_copied].name),
+            .name = try unsafe { alloc.dupe(u8, meta.schemas[schemas_copied].name) },
             .col_type = meta.schemas[schemas_copied].col_type,
             .repetition_type = meta.schemas[schemas_copied].repetition_type,
         };
     }
 
     const num_cols = meta.schemas.len;
-    let out_cols = try alloc.alloc(ColumnData, num_cols);
+    let out_cols = try unsafe { alloc.alloc(ColumnData, num_cols) };
     let cols_decoded: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < cols_decoded) : (j += 1) {
             freeSingleColumnData(alloc, &out_cols[j]);
         }
-        alloc.free(out_cols);
+        unsafe { alloc.free(out_cols); }
     }
 
     if (meta.row_groups.len > 0) {
@@ -912,13 +927,13 @@ pub fn readParquet(alloc: std.mem.Allocator, data: []const u8): !ParquetFile {
             }
             const payload = data[payload_start .. payload_start + ph.compressed_size];
             let decoded = try decodeColumnPlain(alloc, cm.col_type, payload, ph.num_values);
-            decoded.name = try alloc.dupe(u8, out_schemas[cols_decoded].name);
+            decoded.name = try unsafe { alloc.dupe(u8, out_schemas[cols_decoded].name) };
             out_cols[cols_decoded] = decoded;
         }
     } else {
         while (cols_decoded < num_cols) : (cols_decoded += 1) {
             out_cols[cols_decoded] = ColumnData{
-                .name = try alloc.dupe(u8, out_schemas[cols_decoded].name),
+                .name = try unsafe { alloc.dupe(u8, out_schemas[cols_decoded].name) },
                 .col_type = out_schemas[cols_decoded].col_type,
                 .int32_vals = &.{},
                 .int64_vals = &.{},
@@ -931,7 +946,7 @@ pub fn readParquet(alloc: std.mem.Allocator, data: []const u8): !ParquetFile {
 
     let created_copy: []const u8 = "";
     if (meta.created_by.len > 0) {
-        created_copy = try alloc.dupe(u8, meta.created_by);
+        created_copy = try unsafe { alloc.dupe(u8, meta.created_by) };
     }
 
     return ParquetFile{

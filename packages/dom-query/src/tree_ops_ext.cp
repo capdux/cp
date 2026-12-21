@@ -1,7 +1,7 @@
 // Extended DOM tree operations, normalization, deep equality, statistics, and full validator.
 // Mirrors crates.io/dom_query dom_tree/{ops,validation,helpers}.rs.
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 import { isHtmlWhitespace, containsWhitespaceToken } from "./entities.cp";
 import { NodeId, NodeKind, TreeNode } from "./node_data.cp";
@@ -94,8 +94,7 @@ pub fn validateTreeFull(alloc: std.mem.Allocator, tree: *const Tree): !Validatio
     let stack = ManagedVec<NodeId>.init(alloc);
     try stack.push(tree.rootId());
 
-    let seen_ids: std.StringHashMapUnmanaged(u8) = .empty;
-    defer seen_ids.deinit(alloc);
+    let seen_ids = ManagedStringMap<u8>.init(alloc);
     let dup_ids: usize = 0;
     let reachable: usize = 0;
 
@@ -128,7 +127,7 @@ pub fn validateTreeFull(alloc: std.mem.Allocator, tree: *const Tree): !Validatio
                 if (seen_ids.contains(id_val)) {
                     dup_ids += 1;
                 } else {
-                    try seen_ids.put(alloc, id_val, 1);
+                    try seen_ids.put(id_val, 1);
                 }
             }
         }

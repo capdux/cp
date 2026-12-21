@@ -4,6 +4,7 @@
 // Absorbed from Bun src/patch/patch.cp
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { DiffOpKind, DiffOp, LineDiffer } from "./myers.cp";
 
 pub struct HunkRange {
@@ -125,12 +126,13 @@ pub struct PatchLine {
 
 pub struct PatchHunk {
     header: UnifiedHunkHeader = UnifiedHunkHeader {},
-    lines: std.ArrayListUnmanaged(PatchLine) = .empty,
+    lines: ManagedVec<PatchLine> = undefined,
     old_no_newline: bool = false,
     new_no_newline: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.lines.deinit(allocator);
+        * = allocator;
+        _.lines.deinit();
     }
 
     pub fn verifyIntegrity(): bool {
@@ -165,7 +167,7 @@ pub struct PatchFileEntry {
     is_new_file: bool = false,
     is_deleted_file: bool = false,
     is_rename: bool = false,
-    hunks: std.ArrayListUnmanaged(PatchHunk) = .empty,
+    hunks: ManagedVec<PatchHunk> = undefined,
 
     pub fn targetPath(): []const u8 {
         if (_.new_path.len > 0) return _.new_path;
@@ -178,12 +180,12 @@ pub struct PatchFileEntry {
             _.hunks.items[i].deinit(allocator);
             i += 1;
         }
-        _.hunks.deinit(allocator);
+        _.hunks.deinit();
     }
 }
 
 pub struct PatchDocument {
-    files: std.ArrayListUnmanaged(PatchFileEntry) = .empty,
+    files: ManagedVec<PatchFileEntry> = undefined,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
@@ -191,7 +193,7 @@ pub struct PatchDocument {
             _.files.items[i].deinit(allocator);
             i += 1;
         }
-        _.files.deinit(allocator);
+        _.files.deinit();
     }
 
     pub fn fileCount(): usize {
@@ -293,6 +295,33 @@ fn linesMatchSlice(
     return true;
 }
 
+fn replaceStringRange(
+    allocator: std.mem.Allocator,
+    lines: *ManagedVec<string>,
+    pos: usize,
+    del_count: usize,
+    ins_slice: []const string,
+): !void {
+    let next = ManagedVec<string>.init(allocator);
+    errdefer next.deinit();
+    const tail_start = pos + del_count;
+    const new_len = pos + ins_slice.len + (lines.items.len - tail_start);
+    next.ensureUnusedCapacity(new_len) catch return error.OutOfMemory;
+    let i: usize = 0;
+    while (i < pos) : (i += 1) {
+        next.appendAssumeCapacity(lines.items[i]);
+    }
+    for (s of ins_slice) {
+        next.appendAssumeCapacity(s);
+    }
+    let t: usize = tail_start;
+    while (t < lines.items.len) : (t += 1) {
+        next.appendAssumeCapacity(lines.items[t]);
+    }
+    lines.deinit();
+    lines.* = next;
+}
+
 pub struct UnifiedDiff {
     /// Scans a unified diff text and tallies file count, hunk count, inserted (`+`), deleted (`-`), and context (` `) lines.
     pub static fn analyzePatch(patch_text: []const u8): LineDiffStats {
@@ -344,22 +373,22 @@ pub struct UnifiedDiff {
 
     /// Parses a complete multi-file, multi-hunk Unified Diff into a `PatchDocument`.
     pub static fn parse(allocator: std.mem.Allocator, patch_text: []const u8): PatchDocument! {
-        let doc = PatchDocument {};
+        let doc = PatchDocument { files: ManagedVec<PatchFileEntry>.init(allocator) };
         errdefer doc.deinit(allocator);
 
         if (patch_text.len == 0) {
             return doc;
         }
 
-        let cur_file = PatchFileEntry {};
+        let cur_file = PatchFileEntry { hunks: ManagedVec<PatchHunk>.init(allocator) };
         let has_file = false;
         errdefer cur_file.deinit(allocator);
 
         let cur_hunk: PatchHunk? = null;
         errdefer {
-            if (ch := cur_hunk) {
-                let mut_h = ch;
-                mut_h.deinit(allocator);
+            if (cur_hunk != null) {
+                cur_hunk.?.deinit(allocator);
+                cur_hunk = null;
             }
         }
 
@@ -377,18 +406,17 @@ pub struct UnifiedDiff {
             if (std.mem.startsWith(u8, line, "diff --git ")) {
                 if (ch := cur_hunk) {
                     if (!ch.verifyIntegrity()) {
-                        let mut_h = ch;
-                        mut_h.deinit(allocator);
+                        cur_hunk.?.deinit(allocator);
                         cur_hunk = null;
                         return error.IntegrityCheckFailed;
                     }
-                    try cur_file.hunks.append(allocator, ch);
+                    cur_file.hunks.push(ch) catch return error.OutOfMemory;
                     cur_hunk = null;
                 }
                 if (has_file) {
                     finalizeFileKind(&cur_file);
-                    try doc.files.append(allocator, cur_file);
-                    cur_file = PatchFileEntry {};
+                    doc.files.push(cur_file) catch return error.OutOfMemory;
+                    cur_file = PatchFileEntry { hunks: ManagedVec<PatchHunk>.init(allocator) };
                 }
                 has_file = true;
                 in_hunks = false;
@@ -403,18 +431,17 @@ pub struct UnifiedDiff {
                 // Multi-file legacy unified diff without "diff --git"
                 if (ch := cur_hunk) {
                     if (!ch.verifyIntegrity()) {
-                        let mut_h = ch;
-                        mut_h.deinit(allocator);
+                        cur_hunk.?.deinit(allocator);
                         cur_hunk = null;
                         return error.IntegrityCheckFailed;
                     }
-                    try cur_file.hunks.append(allocator, ch);
+                    cur_file.hunks.push(ch) catch return error.OutOfMemory;
                     cur_hunk = null;
                 }
                 if (has_file) {
                     finalizeFileKind(&cur_file);
-                    try doc.files.append(allocator, cur_file);
-                    cur_file = PatchFileEntry {};
+                    doc.files.push(cur_file) catch return error.OutOfMemory;
+                    cur_file = PatchFileEntry { hunks: ManagedVec<PatchHunk>.init(allocator) };
                 }
                 has_file = true;
                 in_hunks = false;
@@ -431,7 +458,7 @@ pub struct UnifiedDiff {
                     const hdr = UnifiedHunkHeader.parse(line) orelse return error.InvalidHeader;
                     has_file = true;
                     in_hunks = true;
-                    cur_hunk = PatchHunk { header: hdr };
+                    cur_hunk = PatchHunk { header: hdr, lines: ManagedVec<PatchLine>.init(allocator) };
                     continue;
                 }
                 if (std.mem.startsWith(u8, line, "old mode ")) {
@@ -507,16 +534,15 @@ pub struct UnifiedDiff {
             if (std.mem.startsWith(u8, line, "@@ ")) {
                 if (ch := cur_hunk) {
                     if (!ch.verifyIntegrity()) {
-                        let mut_h = ch;
-                        mut_h.deinit(allocator);
+                        cur_hunk.?.deinit(allocator);
                         cur_hunk = null;
                         return error.IntegrityCheckFailed;
                     }
-                    try cur_file.hunks.append(allocator, ch);
+                    cur_file.hunks.push(ch) catch return error.OutOfMemory;
                     cur_hunk = null;
                 }
                 const hdr = UnifiedHunkHeader.parse(line) orelse return error.InvalidHeader;
-                cur_hunk = PatchHunk { header: hdr };
+                cur_hunk = PatchHunk { header: hdr, lines: ManagedVec<PatchLine>.init(allocator) };
                 continue;
             }
 
@@ -559,7 +585,7 @@ pub struct UnifiedDiff {
 
             if (line.len == 0) {
                 if (cur_old < ch.header.old_range.line_count || cur_new < ch.header.new_range.line_count) {
-                    try ch.lines.append(allocator, PatchLine { kind: PatchLineKind.Context, text: "" });
+                    ch.lines.push(PatchLine { kind: PatchLineKind.Context, text: "" }) catch return error.OutOfMemory;
                     cur_hunk = ch;
                 }
                 continue;
@@ -567,13 +593,13 @@ pub struct UnifiedDiff {
 
             const tag = line[0];
             if (tag == ' ') {
-                try ch.lines.append(allocator, PatchLine { kind: PatchLineKind.Context, text: line[1..] });
+                ch.lines.push(PatchLine { kind: PatchLineKind.Context, text: line[1..] }) catch return error.OutOfMemory;
                 cur_hunk = ch;
             } else if (tag == '-') {
-                try ch.lines.append(allocator, PatchLine { kind: PatchLineKind.Deletion, text: line[1..] });
+                ch.lines.push(PatchLine { kind: PatchLineKind.Deletion, text: line[1..] }) catch return error.OutOfMemory;
                 cur_hunk = ch;
             } else if (tag == '+') {
-                try ch.lines.append(allocator, PatchLine { kind: PatchLineKind.Insertion, text: line[1..] });
+                ch.lines.push(PatchLine { kind: PatchLineKind.Insertion, text: line[1..] }) catch return error.OutOfMemory;
                 cur_hunk = ch;
             } else {
                 // Unrecognized line outside hunk body after complete hunk
@@ -582,7 +608,7 @@ pub struct UnifiedDiff {
                     cur_hunk = null;
                     return error.IntegrityCheckFailed;
                 }
-                try cur_file.hunks.append(allocator, ch);
+                cur_file.hunks.push(ch) catch return error.OutOfMemory;
                 cur_hunk = null;
                 in_hunks = false;
             }
@@ -590,18 +616,17 @@ pub struct UnifiedDiff {
 
         if (ch := cur_hunk) {
             if (!ch.verifyIntegrity()) {
-                let mut_h = ch;
-                mut_h.deinit(allocator);
+                cur_hunk.?.deinit(allocator);
                 cur_hunk = null;
                 return error.IntegrityCheckFailed;
             }
-            try cur_file.hunks.append(allocator, ch);
+            cur_file.hunks.push(ch) catch return error.OutOfMemory;
             cur_hunk = null;
         }
 
         if (has_file) {
             finalizeFileKind(&cur_file);
-            try doc.files.append(allocator, cur_file);
+            doc.files.push(cur_file) catch return error.OutOfMemory;
         }
 
         return doc;
@@ -632,7 +657,7 @@ pub struct UnifiedDiff {
 
         if (file_patch.is_deleted_file) {
             res.ok = true;
-            res.text = try allocator.alloc(u8, 0);
+            res.text = try unsafe { allocator.alloc(u8, 0) };
             res.applied_hunks = file_patch.hunks.items.len;
             res.exact_hunks = file_patch.hunks.items.len;
             return res;
@@ -640,7 +665,7 @@ pub struct UnifiedDiff {
 
         let trailing_nl = false;
         let lines = try LineDiffer.splitLinesAlloc(allocator, original_text, &trailing_nl);
-        defer lines.deinit(allocator);
+        defer lines.deinit();
 
         let cumulative_delta: isize = 0;
 
@@ -648,10 +673,10 @@ pub struct UnifiedDiff {
         while (h_idx < file_patch.hunks.items.len) {
             const hunk = file_patch.hunks.items[h_idx];
 
-            let old_seq: std.ArrayListUnmanaged(string) = .empty;
-            defer old_seq.deinit(allocator);
-            let new_seq: std.ArrayListUnmanaged(string) = .empty;
-            defer new_seq.deinit(allocator);
+            let old_seq = ManagedVec<string>.init(allocator);
+            defer old_seq.deinit();
+            let new_seq = ManagedVec<string>.init(allocator);
+            defer new_seq.deinit();
 
             let lead_ctx: usize = 0;
             let counting_lead = true;
@@ -659,8 +684,8 @@ pub struct UnifiedDiff {
 
             for (ln of hunk.lines.items) {
                 if (ln.kind == PatchLineKind.Context) {
-                    try old_seq.append(allocator, ln.text);
-                    try new_seq.append(allocator, ln.text);
+                    old_seq.push(ln.text) catch return error.OutOfMemory;
+                    new_seq.push(ln.text) catch return error.OutOfMemory;
                     if (counting_lead) {
                         lead_ctx += 1;
                     } else {
@@ -670,9 +695,9 @@ pub struct UnifiedDiff {
                     counting_lead = false;
                     trail_ctx = 0;
                     if (ln.kind == PatchLineKind.Deletion) {
-                        try old_seq.append(allocator, ln.text);
+                        old_seq.push(ln.text) catch return error.OutOfMemory;
                     } else {
-                        try new_seq.append(allocator, ln.text);
+                        new_seq.push(ln.text) catch return error.OutOfMemory;
                     }
                 }
             }
@@ -755,7 +780,7 @@ pub struct UnifiedDiff {
             const del_count = old_seq.items.len - matched_trim_l - matched_trim_t;
             const ins_slice = new_seq.items[matched_trim_l .. new_seq.items.len - matched_trim_t];
 
-            try lines.replaceRange(allocator, pos, del_count, ins_slice);
+            try replaceStringRange(allocator, &lines, pos, del_count, ins_slice);
             cumulative_delta += (ins_slice.len as isize) - (del_count as isize);
 
             // Update trailing newline if this hunk touched the end of file
@@ -784,23 +809,23 @@ pub struct UnifiedDiff {
         }
 
         // Reconstruct output text
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let li: usize = 0;
         while (li < lines.items.len) {
             if (li > 0) {
-                try out.append(allocator, '\n');
+                out.appendByte('\n') catch return error.OutOfMemory;
             }
-            try out.appendSlice(allocator, lines.items[li]);
+            out.appendSlice(lines.items[li]) catch return error.OutOfMemory;
             li += 1;
         }
         if (trailing_nl && lines.items.len > 0) {
-            try out.append(allocator, '\n');
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
 
         res.ok = true;
-        res.text = try out.toOwnedSlice(allocator);
+        res.text = out.toOwnedSlice() catch return error.OutOfMemory;
         return res;
     }
 

@@ -2,6 +2,7 @@
 // Functional & relational algebra for `TomlTable` and `TomlArray`: projection, omission, filtering, set ops, deep search, and metrics.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlValue, TomlValueKind, TomlTable, TomlArray } from "./map.cp";
 
 /// Compile-time feature gate for `TomlTable` & `TomlArray` functional/relational utilities.
@@ -105,7 +106,7 @@ pub fn projectKeys(
     while (i < keep_keys.len) {
         let key = keep_keys[i];
         if (idx := table.indexOf(key)) {
-            let kdup = try allocator.dupe(u8, key);
+            let kdup = try unsafe { allocator.dupe(u8, key) };
             let vdup = try table.slots.items[idx].value.deepClone(allocator);
             * = try out.insert(allocator, kdup, vdup);
         }
@@ -127,7 +128,7 @@ pub fn omitKeys(
     while (i < table.slots.items.len) {
         let slot = &table.slots.items[i];
         if (!sliceContainsStr(drop_keys, slot.key)) {
-            let kdup = try allocator.dupe(u8, slot.key);
+            let kdup = try unsafe { allocator.dupe(u8, slot.key) };
             let vdup = try slot.value.deepClone(allocator);
             * = try out.insert(allocator, kdup, vdup);
         }
@@ -149,7 +150,7 @@ pub fn filterByKind(
     while (i < table.slots.items.len) {
         let slot = &table.slots.items[i];
         if (slot.value.kind == target_kind) {
-            let kdup = try allocator.dupe(u8, slot.key);
+            let kdup = try unsafe { allocator.dupe(u8, slot.key) };
             let vdup = try slot.value.deepClone(allocator);
             * = try out.insert(allocator, kdup, vdup);
         }
@@ -173,7 +174,7 @@ pub fn retainKeyPrefix(
         let slot = &table.slots.items[i];
         if (std.mem.startsWith(u8, slot.key, prefix)) {
             let new_key = if (strip_prefix) { slot.key[prefix.len..slot.key.len] } else { slot.key };
-            let kdup = try allocator.dupe(u8, new_key);
+            let kdup = try unsafe { allocator.dupe(u8, new_key) };
             let vdup = try slot.value.deepClone(allocator);
             * = try out.insert(allocator, kdup, vdup);
         }
@@ -191,9 +192,10 @@ pub fn dedupeArrayInPlace(allocator: std.mem.Allocator, arr: *TomlArray): usize 
         let j = i + 1;
         while (j < arr.items.len) {
             if (arr.items[i].deepEql(arr.items[j])) {
-                let dup = arr.orderedRemove(j);
-                let mut_dup = dup;
-                mut_dup.deinit(allocator);
+                if (dup := arr.orderedRemove(j)) {
+                    let mut_dup = dup;
+                    mut_dup.deinit(allocator);
+                }
                 removed += 1;
             } else {
                 j += 1;
@@ -211,19 +213,19 @@ pub fn unionArrays(
     a: *const TomlArray,
     b: *const TomlArray,
 ): !TomlArray {
-    let out: std.ArrayListUnmanaged(TomlValue) = .{};
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<TomlValue>.init(allocator);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < a.items.len) {
         if (!arrayContainsValue(&out, &a.items[i])) {
-            try out.append(allocator, try a.items[i].deepClone(allocator));
+            out.push(try a.items[i].deepClone(allocator)) catch return error.OutOfMemory;
         }
         i += 1;
     }
     let j: usize = 0;
     while (j < b.items.len) {
         if (!arrayContainsValue(&out, &b.items[j])) {
-            try out.append(allocator, try b.items[j].deepClone(allocator));
+            out.push(try b.items[j].deepClone(allocator)) catch return error.OutOfMemory;
         }
         j += 1;
     }
@@ -237,12 +239,12 @@ pub fn intersectArrays(
     a: *const TomlArray,
     b: *const TomlArray,
 ): !TomlArray {
-    let out: std.ArrayListUnmanaged(TomlValue) = .{};
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<TomlValue>.init(allocator);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < a.items.len) {
         if (arrayContainsValue(b, &a.items[i]) and !arrayContainsValue(&out, &a.items[i])) {
-            try out.append(allocator, try a.items[i].deepClone(allocator));
+            out.push(try a.items[i].deepClone(allocator)) catch return error.OutOfMemory;
         }
         i += 1;
     }
@@ -292,21 +294,21 @@ fn replaceAllStringsInValue(
         if (std.mem.indexOf(u8, s, needle) == null) {
             return 0;
         }
-        let buf: std.ArrayListUnmanaged(u8) = .{};
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
+        errdefer buf.deinit();
         let pos: usize = 0;
         let count: usize = 0;
         while (pos < s.len) {
             if (pos + needle.len <= s.len and std.mem.eql(u8, s[pos..pos + needle.len], needle)) {
-                try buf.appendSlice(allocator, replacement);
+                buf.appendSlice(replacement) catch return error.OutOfMemory;
                 pos += needle.len;
                 count += 1;
             } else {
-                try buf.append(allocator, s[pos]);
+                buf.appendByte(s[pos]) catch return error.OutOfMemory;
                 pos += 1;
             }
         }
-        val.str_val = try buf.toOwnedSlice(allocator);
+        val.str_val = buf.toOwnedSlice() catch return error.OutOfMemory;
         return count;
     }
     if (val.kind == .Array) {
@@ -330,13 +332,13 @@ pub fn findAllByKey(
     allocator: std.mem.Allocator,
     table: *const TomlTable,
     target_key: []const u8,
-    out: *std.ArrayListUnmanaged(*const TomlValue),
+    out: *ManagedVec<*const TomlValue>,
 ): !void {
     let i: usize = 0;
     while (i < table.slots.items.len) {
         let slot = &table.slots.items[i];
         if (std.mem.eql(u8, slot.key, target_key)) {
-            try out.append(allocator, &slot.value);
+            out.push(&slot.value) catch return error.OutOfMemory;
         }
         if (slot.value.kind == .Table) {
             try findAllByKey(allocator, &slot.value.table_val, target_key, out);
@@ -362,9 +364,10 @@ pub fn pruneEmptyTomlTables(allocator: std.mem.Allocator, table: *TomlTable): us
         if (table.slots.items[i].value.kind == .Table) {
             pruned += pruneEmptyTomlTables(allocator, &table.slots.items[i].value.table_val);
             if (table.slots.items[i].value.table_val.isEmpty()) {
-                let removed = table.slots.orderedRemove(i);
-                let mut_v = removed.value;
-                mut_v.deinit(allocator);
+                if (removed := table.slots.orderedRemove(i)) {
+                    let mut_v = removed.value;
+                    mut_v.deinit(allocator);
+                }
                 pruned += 1;
                 continue;
             }

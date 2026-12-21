@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_parser::lexer` (`TokenKind`, `Token`, `Lexer`, `TokenStream`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Source, SourceSpan, Encoding } from "./source.cp";
 
 /// Compile-time feature gate for `toml_parser` lexical analysis.
@@ -270,11 +271,12 @@ pub struct Lexer {
     }
 
     /// Tokenizes the entire remaining input into `out`.
-    pub fn collectAll(*_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Token)): !void {
+    pub fn collectAll(*_, allocator: std.mem.Allocator, out: *ManagedVec<Token>): !void {
+        * = allocator;
         while (true) {
             let tok_opt = _.nextToken();
             if (tok := tok_opt) {
-                try out.append(allocator, tok);
+                try out.push(tok);
             } else {
                 break;
             }

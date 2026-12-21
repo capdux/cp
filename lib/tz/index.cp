@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub err TzError {
     InvalidZoneName,
@@ -13,7 +14,7 @@ pub err TzError {
     ZoneFileTooLarge,
 }
 
-fn readZoneFile(allocator: std.mem.Allocator, path: []const u8): ([]u8)! {
+fn readZoneFile(allocator: std.mem.Allocator, path: []const u8): OwnedBytes! {
     let path_buf: [512]u8 = undefined;
     if (path.len == 0 || path.len >= path_buf.len) return error.InvalidZoneName;
     @memcpy(path_buf[0 .. path.len], path);
@@ -27,8 +28,8 @@ fn readZoneFile(allocator: std.mem.Allocator, path: []const u8): ([]u8)! {
         * = std.os.linux.close(fd);
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
     let chunk: [4096]u8 = undefined;
     while (true) {
         const n_rc = std.os.linux.read(fd, &chunk, chunk.len);
@@ -36,10 +37,10 @@ fn readZoneFile(allocator: std.mem.Allocator, path: []const u8): ([]u8)! {
         if (n_signed < 0) return error.ZoneReadFailed;
         if (n_signed == 0) break;
         const n: usize = @as(usize, @intCast(n_signed));
-        try out.appendSlice(allocator, chunk[0 .. n]);
-        if (out.items.len > 1024 * 1024) return error.ZoneFileTooLarge;
+        try out.appendSlice(chunk[0 .. n]);
+        if (out.length() > 1024 * 1024) return error.ZoneFileTooLarge;
     }
-    return out.toOwnedSlice(allocator);
+    return out;
 }
 
 /// Resolved UTC offset, DST flag, and short time zone abbreviation for a timestamp.
@@ -90,9 +91,9 @@ pub struct TimeZone {
 
     /// Loads and parses a TZif file from an explicit filesystem path.
     pub static fn loadFile(allocator: std.mem.Allocator, path: []const u8): TimeZone! {
-        const raw = try readZoneFile(allocator, path);
-        defer allocator.free(raw);
-        return TimeZone.parse(allocator, raw);
+        let raw = try readZoneFile(allocator, path);
+        defer raw.deinit();
+        return TimeZone.parse(allocator, raw.asSlice());
     }
 
     /// Loads an IANA time zone from `/usr/share/zoneinfo/<zone_name>`.

@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_edit::parser` (`EditDocumentBuilder`, `parseDocument`, `parseDocumentMut`, `parseEditValue`, `parseEditKey`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Source, SourceSpan } from "./source.cp";
 import { ParseError, VecErrorSink, TomlError } from "./error.cp";
@@ -159,7 +160,7 @@ pub struct EditDocumentBuilder {
     /// Trailing document whitespace/comments.
     pub trailing: RawString = RawString{},
     /// Current active table header path (`[a.b]` or `[[a.b]]`).
-    pub current_table_path: std.ArrayListUnmanaged(Key) = .{},
+    pub current_table_path: ManagedVec<Key>,
     /// Whether the current active table is an array-of-tables element.
     pub current_is_aot: bool = false,
     /// Reusable string decode buffer.
@@ -180,7 +181,7 @@ pub struct EditDocumentBuilder {
             cursor: 0,
             root: EditTable.new(),
             trailing: RawString.empty(),
-            current_table_path: .{},
+            current_table_path: ManagedVec<Key>.init(allocator),
             current_is_aot: false,
             scratch: BufferStringBuilder.init(allocator),
             decode_errors: VecErrorSink.init(allocator),
@@ -191,7 +192,7 @@ pub struct EditDocumentBuilder {
 
     /// Releases builder scratch state (does not free `root` if moved out).
     pub fn deinit(*_) {
-        _.current_table_path.deinit(_.allocator);
+        _.current_table_path.deinit();
         _.scratch.deinit();
         _.decode_errors.deinit();
         _.root.deinit(_.allocator);
@@ -250,8 +251,7 @@ pub struct EditDocumentBuilder {
         let open_span = _.events[_.cursor].span;
         _.cursor += 1; // consume StdTableOpen / ArrayTableOpen
 
-        let path: std.ArrayListUnmanaged(Key) = .{};
-        defer path.deinit(_.allocator);
+        let path = ManagedVec<Key>.init(_.allocator);
         try _.collectKeyPath(&path);
 
         let close_span = open_span;
@@ -270,7 +270,11 @@ pub struct EditDocumentBuilder {
         }
 
         _.current_table_path.clearRetainingCapacity();
-        try _.current_table_path.appendSlice(_.allocator, path.items);
+        let pi: usize = 0;
+        while (pi < path.items.len) {
+            try _.current_table_path.push(path.items[pi]);
+            pi += 1;
+        }
         _.current_is_aot = is_aot;
 
         let header_decor = Decor.fromRaw(prefix_raw, suffix_raw);
@@ -286,8 +290,7 @@ pub struct EditDocumentBuilder {
 
     /// Processes a `k1.k2 = value` key-value entry in the currently active table.
     fn handleKeyVal(*_, prefix_raw: RawString?): !void {
-        let path: std.ArrayListUnmanaged(Key) = .{};
-        defer path.deinit(_.allocator);
+        let path = ManagedVec<Key>.init(_.allocator);
         try _.collectKeyPath(&path);
 
         if (path.items.len > 0 and prefix_raw != null) {
@@ -330,7 +333,7 @@ pub struct EditDocumentBuilder {
     }
 
     /// Collects a sequence of `SimpleKey` / `KeySep` events into `path`.
-    fn collectKeyPath(*_, path: *std.ArrayListUnmanaged(Key)): !void {
+    fn collectKeyPath(*_, path: *ManagedVec<Key>): !void {
         let pending_ws: RawString? = null;
         while (_.cursor < _.events.len) {
             let ev = _.events[_.cursor];
@@ -342,7 +345,7 @@ pub struct EditDocumentBuilder {
             if (ev.kind == .SimpleKey) {
                 let k = try _.decodeKeyEvent(ev, pending_ws);
                 pending_ws = null;
-                try path.append(_.allocator, k);
+                try path.push(k);
                 _.cursor += 1;
                 continue;
             }
@@ -367,7 +370,7 @@ pub struct EditDocumentBuilder {
             if (first := _.decode_errors.first()) {
                 _.fatal_err = TomlError.fromParseError(first, _.source);
             }
-            owned = try _.allocator.dupe(u8, _.scratch.asStr());
+            owned = try unsafe { _.allocator.dupe(u8, _.scratch.asStr()) };
         }
         return Key{
             key: owned,
@@ -410,7 +413,7 @@ pub struct EditDocumentBuilder {
             }
             let repr = RawString.spanned(ev.span.toTomlSpan());
             if (decoded.kind == .String) {
-                let owned = try _.allocator.dupe(u8, decoded.str_val);
+                let owned = try unsafe { _.allocator.dupe(u8, decoded.str_val) };
                 return EditValue.fromFormattedString(FormattedString.withRepr(owned, repr, Decor.empty()));
             }
             if (decoded.kind == .Boolean) {
@@ -526,8 +529,7 @@ pub struct EditDocumentBuilder {
                 continue;
             }
             if (ev.kind == .SimpleKey) {
-                let key_path: std.ArrayListUnmanaged(Key) = .{};
-                defer key_path.deinit(_.allocator);
+                let key_path = ManagedVec<Key>.init(_.allocator);
                 try _.collectKeyPath(&key_path);
                 if (key_path.items.len > 0) {
                     if (ps := pending_start) {

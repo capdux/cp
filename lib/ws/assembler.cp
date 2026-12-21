@@ -3,6 +3,7 @@
 // RFC 6455 Fragmented Message Reassembly, UTF-8 Validation, Close Parsing & Auto-Pong
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Opcode } from "./opcode";
 import { Mask } from "./mask";
 import { FrameHeader, FrameBuilder, ClosePayload } from "./frame";
@@ -31,8 +32,8 @@ pub struct AssembleResult {
 pub struct WebSocketMessageAssembler {
     allocator: std.mem.Allocator = undefined,
     max_message_size: usize = 16 * 1024 * 1024,
-    frag_buf: std.ArrayList(u8) = .empty,
-    msg_buf: std.ArrayList(u8) = .empty,
+    frag_buf: OwnedBytes = undefined,
+    msg_buf: OwnedBytes = undefined,
     last_ping_buf: [125]u8 = undefined,
     last_ping_len: usize = 0,
     has_pending_pong: bool = false,
@@ -43,8 +44,8 @@ pub struct WebSocketMessageAssembler {
         return WebSocketMessageAssembler{
             allocator: allocator,
             max_message_size: max_message_size,
-            frag_buf: .empty,
-            msg_buf: .empty,
+            frag_buf: OwnedBytes.init(allocator),
+            msg_buf: OwnedBytes.init(allocator),
             last_ping_buf: undefined,
             last_ping_len: 0,
             has_pending_pong: false,
@@ -54,8 +55,8 @@ pub struct WebSocketMessageAssembler {
     }
 
     pub fn deinit(*_) {
-        _.frag_buf.deinit(_.allocator);
-        _.msg_buf.deinit(_.allocator);
+        _.frag_buf.deinit();
+        _.msg_buf.deinit();
     }
 
     pub fn reset(*_) {
@@ -80,10 +81,10 @@ pub struct WebSocketMessageAssembler {
         return n;
     }
 
-    fn copyAndUnmask(*_, target: *std.ArrayList(u8), payload: []const u8, masked: bool, mask_key: [4]u8): ! {
+    fn copyAndUnmask(*_, target: *OwnedBytes, payload: []const u8, masked: bool, mask_key: [4]u8): ! {
         if (payload.len == 0) return;
         const start = target.items.len;
-        target.appendSlice(_.allocator, payload)?;
+        target.appendSlice(payload) catch return error.OutOfMemory;
         if (masked) {
             Mask.apply(target.items[start .. start + payload.len], mask_key);
         }

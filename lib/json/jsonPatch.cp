@@ -1,5 +1,6 @@
 // Source: native-cp-stdlib (RFC 6902 JSON Patch & RFC 6901 Pointer)
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type StrSlice = []const u8;
 
@@ -48,10 +49,10 @@ export fn freeValue(alloc: std.mem.Allocator, val: *std.json.Value) {
     switch (val.*) {
         .bool, .integer, .float => {},
         .string => |s| {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         },
         .number_string => |s| {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         },
         .array => |*arr| {
             let i: usize = 0;
@@ -64,7 +65,7 @@ export fn freeValue(alloc: std.mem.Allocator, val: *std.json.Value) {
         .object => |*obj| {
             let it = obj.iterator();
             while (entry := it.next()) {
-                alloc.free(entry.key_ptr.*);
+                unsafe { alloc.free(entry.key_ptr.*); }
                 freeValue(alloc, entry.value_ptr);
             }
             obj.deinit(alloc);
@@ -80,11 +81,11 @@ export fn cloneValue(alloc: std.mem.Allocator, val: std.json.Value): !std.json.V
         .integer => |i| return .{ .integer = i },
         .float => |f| return .{ .float = f },
         .string => |s| {
-            const copy = try alloc.dupe(u8, s);
+            const copy = try unsafe { alloc.dupe(u8, s) };
             return .{ .string = copy };
         },
         .number_string => |s| {
-            const copy = try alloc.dupe(u8, s);
+            const copy = try unsafe { alloc.dupe(u8, s) };
             return .{ .number_string = copy };
         },
         .array => |arr| {
@@ -108,15 +109,17 @@ export fn cloneValue(alloc: std.mem.Allocator, val: std.json.Value): !std.json.V
             errdefer {
                 let it_err = new_obj.iterator();
                 while (entry := it_err.next()) {
-                    alloc.free(entry.key_ptr.*);
+                    unsafe { alloc.free(entry.key_ptr.*); }
                     freeValue(alloc, entry.value_ptr);
                 }
                 new_obj.deinit(alloc);
             }
             let it = obj.iterator();
             while (entry := it.next()) {
-                const k = try alloc.dupe(u8, entry.key_ptr.*);
-                errdefer alloc.free(k);
+                const k = try unsafe { alloc.dupe(u8, entry.key_ptr.*) };
+                errdefer {
+                    unsafe { alloc.free(k); }
+                }
                 let v = try cloneValue(alloc, entry.value_ptr.*);
                 errdefer freeValue(alloc, &v);
                 try new_obj.put(alloc, k, v);
@@ -194,8 +197,8 @@ pub fn valuesEqual(a: std.json.Value, b: std.json.Value): bool {
 }
 
 fn unescapePointerToken(alloc: std.mem.Allocator, token: []const u8): ![]const u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
     let i: usize = 0;
     while (i < token.len) {
         const ch = token[i];
@@ -205,49 +208,49 @@ fn unescapePointerToken(alloc: std.mem.Allocator, token: []const u8): ![]const u
             }
             const next_ch = token[i + 1];
             if (next_ch == '0') {
-                try buf.append(alloc, '~');
+                buf.appendByte('~') catch return error.OutOfMemory;
             } else if (next_ch == '1') {
-                try buf.append(alloc, '/');
+                buf.appendByte('/') catch return error.OutOfMemory;
             } else {
                 return error.InvalidPointer;
             }
             i = i + 2;
         } else {
-            try buf.append(alloc, ch);
+            buf.appendByte(ch) catch return error.OutOfMemory;
             i = i + 1;
         }
     }
-    return try buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn escapePointerToken(alloc: std.mem.Allocator, token: []const u8): ![]const u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
     for (ch of token) {
         if (ch == '~') {
-            try buf.appendSlice(alloc, "~0");
+            buf.appendSlice("~0") catch return error.OutOfMemory;
         } else if (ch == '/') {
-            try buf.appendSlice(alloc, "~1");
+            buf.appendSlice("~1") catch return error.OutOfMemory;
         } else {
-            try buf.append(alloc, ch);
+            buf.appendByte(ch) catch return error.OutOfMemory;
         }
     }
-    return try buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn parsePointerTokens(alloc: std.mem.Allocator, pointer: []const u8): ![]StrSlice {
     if (pointer.len == 0) {
-        return try alloc.alloc(StrSlice, 0);
+        return try unsafe { alloc.alloc(StrSlice, 0) };
     }
     if (pointer[0] != '/') {
         return error.InvalidPointer;
     }
-    let tokens = std.ArrayList(StrSlice).empty;
+    let tokens = ManagedVec<StrSlice>.init(alloc);
     errdefer {
         for (t of tokens.items) {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
         }
-        tokens.deinit(alloc);
+        tokens.deinit();
     }
     let start: usize = 1;
     let i: usize = 1;
@@ -255,20 +258,24 @@ fn parsePointerTokens(alloc: std.mem.Allocator, pointer: []const u8): ![]StrSlic
         if (i == pointer.len || pointer[i] == '/') {
             const raw = pointer[start..i];
             const decoded = try unescapePointerToken(alloc, raw);
-            errdefer alloc.free(decoded);
-            try tokens.append(alloc, decoded);
+            errdefer {
+                unsafe { alloc.free(decoded); }
+            }
+            tokens.push(decoded) catch return error.OutOfMemory;
             start = i + 1;
         }
         i = i + 1;
     }
-    return try tokens.toOwnedSlice(alloc);
+    const out = unsafe { alloc.dupe(StrSlice, tokens.asSlice()) } catch return error.OutOfMemory;
+    tokens.deinit();
+    return out;
 }
 
 fn freePointerTokens(alloc: std.mem.Allocator, tokens: []StrSlice) {
     for (t of tokens) {
-        alloc.free(t);
+        unsafe { alloc.free(t); }
     }
-    alloc.free(tokens);
+    unsafe { alloc.free(tokens); }
 }
 
 fn parseArrayIndex(token: []const u8): !usize {
@@ -381,7 +388,7 @@ fn resolveParentMut(
         }
         i = i + 1;
     }
-    last_token_out.* = try alloc.dupe(u8, tokens[tokens.len - 1]);
+    last_token_out.* = try unsafe { alloc.dupe(u8, tokens[tokens.len - 1]) };
     return curr;
 }
 
@@ -402,7 +409,9 @@ fn applyAddOwned(
         freeValue(alloc, &owned_val);
         return e;
     };
-    defer alloc.free(last_tok);
+    defer {
+        unsafe { alloc.free(last_tok); }
+    }
 
     switch (parent.*) {
         .object => |*obj| {
@@ -414,12 +423,12 @@ fn applyAddOwned(
                     return e;
                 };
             } else {
-                const key_copy = alloc.dupe(u8, last_tok) catch |e| {
+                const key_copy = unsafe { alloc.dupe(u8, last_tok) } catch |e| {
                     freeValue(alloc, &owned_val);
                     return e;
                 };
                 obj.put(alloc, key_copy, owned_val) catch |e| {
-                    alloc.free(key_copy);
+                    unsafe { alloc.free(key_copy); }
                     freeValue(alloc, &owned_val);
                     return e;
                 };
@@ -461,12 +470,14 @@ fn applyRemoveTake(
     if (path.len == 0) return error.InvalidPointer;
     let last_tok: []const u8 = "";
     const parent = try resolveParentMut(alloc, root, path, &last_tok);
-    defer alloc.free(last_tok);
+    defer {
+        unsafe { alloc.free(last_tok); }
+    }
 
     switch (parent.*) {
         .object => |*obj| {
             const removed = obj.fetchOrderedRemove(last_tok) orelse return error.PointerNotFound;
-            alloc.free(removed.key);
+            unsafe { alloc.free(removed.key); }
             return removed.value;
         },
         .array => |*arr| {
@@ -496,7 +507,9 @@ fn applyReplaceOwned(
         freeValue(alloc, &owned_val);
         return e;
     };
-    defer alloc.free(last_tok);
+    defer {
+        unsafe { alloc.free(last_tok); }
+    }
 
     switch (parent.*) {
         .object => |*obj| {
@@ -624,7 +637,7 @@ export fn mergePatch(
                 const patch_v = entry.value_ptr.*;
                 if (isJsonNull(patch_v)) {
                     if (removed := res_val.object.fetchOrderedRemove(key)) {
-                        alloc.free(removed.key);
+                        unsafe { alloc.free(removed.key); }
                         let rv = removed.value;
                         freeValue(alloc, &rv);
                     }
@@ -640,8 +653,10 @@ export fn mergePatch(
                             let mv = merged;
                             freeValue(alloc, &mv);
                         }
-                        const key_copy = try alloc.dupe(u8, key);
-                        errdefer alloc.free(key_copy);
+                        const key_copy = try unsafe { alloc.dupe(u8, key) };
+                        errdefer {
+                            unsafe { alloc.free(key_copy); }
+                        }
                         try res_val.object.put(alloc, key_copy, merged);
                     }
                 }
@@ -652,104 +667,100 @@ export fn mergePatch(
     }
 }
 
-fn appendEscapedJsonString(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): !void {
-    try buf.append(alloc, '"');
+fn appendEscapedJsonString(buf: *OwnedBytes, s: []const u8): !void {
+    buf.appendByte('"') catch return error.OutOfMemory;
     for (ch of s) {
         if (ch == '"') {
-            try buf.appendSlice(alloc, "\\\"");
+            buf.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (ch == '\\') {
-            try buf.appendSlice(alloc, "\\\\");
+            buf.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (ch == '\n') {
-            try buf.appendSlice(alloc, "\\n");
+            buf.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (ch == '\r') {
-            try buf.appendSlice(alloc, "\\r");
+            buf.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (ch == '\t') {
-            try buf.appendSlice(alloc, "\\t");
+            buf.appendSlice("\\t") catch return error.OutOfMemory;
         } else if (ch == 0x08) {
-            try buf.appendSlice(alloc, "\\b");
+            buf.appendSlice("\\b") catch return error.OutOfMemory;
         } else if (ch == 0x0c) {
-            try buf.appendSlice(alloc, "\\f");
+            buf.appendSlice("\\f") catch return error.OutOfMemory;
         } else if (ch < 0x20) {
             const hex = "0123456789abcdef";
-            try buf.appendSlice(alloc, "\\u00");
+            buf.appendSlice("\\u00") catch return error.OutOfMemory;
             const hi: usize = @intCast((ch >> 4) & 0x0f);
             const lo: usize = @intCast(ch & 0x0f);
-            try buf.append(alloc, hex[hi]);
-            try buf.append(alloc, hex[lo]);
+            buf.appendByte(hex[hi]) catch return error.OutOfMemory;
+            buf.appendByte(hex[lo]) catch return error.OutOfMemory;
         } else {
-            try buf.append(alloc, ch);
+            buf.appendByte(ch) catch return error.OutOfMemory;
         }
     }
-    try buf.append(alloc, '"');
+    buf.appendByte('"') catch return error.OutOfMemory;
 }
 
-fn stringifyInto(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: std.json.Value): !void {
+fn stringifyInto(buf: *OwnedBytes, val: std.json.Value): !void {
     switch (val) {
         .bool => |b| {
             if (b) {
-                try buf.appendSlice(alloc, "true");
+                buf.appendSlice("true") catch return error.OutOfMemory;
             } else {
-                try buf.appendSlice(alloc, "false");
+                buf.appendSlice("false") catch return error.OutOfMemory;
             }
         },
         .integer => |i| {
-            const formatted = try std.fmt.allocPrint(alloc, "{d}", .{i});
-            defer alloc.free(formatted);
-            try buf.appendSlice(alloc, formatted);
+            buf.appendFmt("{d}", .{i}) catch return error.OutOfMemory;
         },
         .float => |f| {
-            const formatted = try std.fmt.allocPrint(alloc, "{d}", .{f});
-            defer alloc.free(formatted);
-            try buf.appendSlice(alloc, formatted);
+            buf.appendFmt("{d}", .{f}) catch return error.OutOfMemory;
         },
-        .number_string => |s| try buf.appendSlice(alloc, s),
-        .string => |s| try appendEscapedJsonString(alloc, buf, s),
+        .number_string => |s| buf.appendSlice(s) catch return error.OutOfMemory,
+        .string => |s| try appendEscapedJsonString(buf, s),
         .array => |arr| {
-            try buf.append(alloc, '[');
+            buf.appendByte('[') catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < arr.items.len) {
-                if (i > 0) try buf.append(alloc, ',');
-                try stringifyInto(alloc, buf, arr.items[i]);
+                if (i > 0) buf.appendByte(',') catch return error.OutOfMemory;
+                try stringifyInto(buf, arr.items[i]);
                 i = i + 1;
             }
-            try buf.append(alloc, ']');
+            buf.appendByte(']') catch return error.OutOfMemory;
         },
         .object => |obj| {
-            try buf.append(alloc, '{');
+            buf.appendByte('{') catch return error.OutOfMemory;
             let first = true;
             let it = obj.iterator();
             while (entry := it.next()) {
-                if (!first) try buf.append(alloc, ',');
+                if (!first) buf.appendByte(',') catch return error.OutOfMemory;
                 first = false;
-                try appendEscapedJsonString(alloc, buf, entry.key_ptr.*);
-                try buf.append(alloc, ':');
-                try stringifyInto(alloc, buf, entry.value_ptr.*);
+                try appendEscapedJsonString(buf, entry.key_ptr.*);
+                buf.appendByte(':') catch return error.OutOfMemory;
+                try stringifyInto(buf, entry.value_ptr.*);
             }
-            try buf.append(alloc, '}');
+            buf.appendByte('}') catch return error.OutOfMemory;
         },
-        else => try buf.appendSlice(alloc, "null"),
+        else => buf.appendSlice("null") catch return error.OutOfMemory,
     }
 }
 
 export fn stringifyValue(alloc: std.mem.Allocator, val: std.json.Value): ![]const u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
-    try stringifyInto(alloc, &buf, val);
-    return try buf.toOwnedSlice(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    try stringifyInto(&buf, val);
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 export fn freeOps(alloc: std.mem.Allocator, ops: []JsonPatchOp) {
     for (op of ops) {
-        alloc.free(op.path);
+        unsafe { alloc.free(op.path); }
         if (f := op.from) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
         }
         if (v := op.value) {
             let mv = v;
             freeValue(alloc, &mv);
         }
     }
-    alloc.free(ops);
+    unsafe { alloc.free(ops); }
 }
 
 fn parsePatchOpsFromValue(alloc: std.mem.Allocator, patch_val: std.json.Value): ![]JsonPatchOp {
@@ -757,17 +768,19 @@ fn parsePatchOpsFromValue(alloc: std.mem.Allocator, patch_val: std.json.Value): 
         .array => |a| a,
         else => return error.InvalidPatch,
     };
-    let ops = std.ArrayList(JsonPatchOp).empty;
+    let ops = ManagedVec<JsonPatchOp>.init(alloc);
     errdefer {
         for (op of ops.items) {
-            alloc.free(op.path);
-            if (f := op.from) alloc.free(f);
+            unsafe { alloc.free(op.path); }
+            if (f := op.from) {
+                unsafe { alloc.free(f); }
+            }
             if (v := op.value) {
                 let mv = v;
                 freeValue(alloc, &mv);
             }
         }
-        ops.deinit(alloc);
+        ops.deinit();
     }
 
     for (item of arr.items) {
@@ -803,8 +816,10 @@ fn parsePatchOpsFromValue(alloc: std.mem.Allocator, patch_val: std.json.Value): 
             return error.InvalidPatch;
         }
 
-        const path_copy = try alloc.dupe(u8, path_str);
-        errdefer alloc.free(path_copy);
+        const path_copy = try unsafe { alloc.dupe(u8, path_str) };
+        errdefer {
+            unsafe { alloc.free(path_copy); }
+        }
 
         let from_copy: StrSlice? = null;
         if (fv := obj.get("from")) {
@@ -812,10 +827,12 @@ fn parsePatchOpsFromValue(alloc: std.mem.Allocator, patch_val: std.json.Value): 
                 .string => |s| s,
                 else => return error.InvalidPatch,
             };
-            from_copy = try alloc.dupe(u8, fs);
+            from_copy = try unsafe { alloc.dupe(u8, fs) };
         }
         errdefer {
-            if (fc := from_copy) alloc.free(fc);
+            if (fc := from_copy) {
+                unsafe { alloc.free(fc); }
+            }
         }
 
         let val_copy: std.json.Value? = null;
@@ -829,15 +846,17 @@ fn parsePatchOpsFromValue(alloc: std.mem.Allocator, patch_val: std.json.Value): 
             }
         }
 
-        try ops.append(alloc, .{
+        ops.push(.{
             .op = kind,
             .path = path_copy,
             .from = from_copy,
             .value = val_copy,
-        });
+        }) catch return error.OutOfMemory;
     }
 
-    return try ops.toOwnedSlice(alloc);
+    const out = unsafe { alloc.dupe(JsonPatchOp, ops.asSlice()) } catch return error.OutOfMemory;
+    ops.deinit();
+    return out;
 }
 
 export fn applyPatchJson(
@@ -869,7 +888,7 @@ fn diffRecursive(
     prefix: []const u8,
     source: std.json.Value,
     target: std.json.Value,
-    ops: *std.ArrayList(JsonPatchOp)
+    ops: *ManagedVec<JsonPatchOp>
 ): !void {
     if (valuesEqual(source, target)) return;
 
@@ -882,15 +901,19 @@ fn diffRecursive(
                         const k = entry.key_ptr.*;
                         if (dst_obj.get(k) == null) {
                             const esc = try escapePointerToken(alloc, k);
-                            defer alloc.free(esc);
+                            defer {
+                                unsafe { alloc.free(esc); }
+                            }
                             const child_path = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ prefix, esc });
-                            errdefer alloc.free(child_path);
-                            try ops.append(alloc, .{
+                            errdefer {
+                                unsafe { alloc.free(child_path); }
+                            }
+                            ops.push(.{
                                 .op = .Remove,
                                 .path = child_path,
                                 .from = null,
                                 .value = null,
-                            });
+                            }) catch return error.OutOfMemory;
                         }
                     }
 
@@ -899,21 +922,27 @@ fn diffRecursive(
                         const k = entry.key_ptr.*;
                         const dst_v = entry.value_ptr.*;
                         const esc = try escapePointerToken(alloc, k);
-                        defer alloc.free(esc);
+                        defer {
+                            unsafe { alloc.free(esc); }
+                        }
                         const child_path = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ prefix, esc });
                         if (src_v := src_obj.get(k)) {
-                            defer alloc.free(child_path);
+                            defer {
+                                unsafe { alloc.free(child_path); }
+                            }
                             try diffRecursive(alloc, child_path, src_v, dst_v, ops);
                         } else {
-                            errdefer alloc.free(child_path);
+                            errdefer {
+                                unsafe { alloc.free(child_path); }
+                            }
                             let cloned = try cloneValue(alloc, dst_v);
                             errdefer freeValue(alloc, &cloned);
-                            try ops.append(alloc, .{
+                            ops.push(.{
                                 .op = .Add,
                                 .path = child_path,
                                 .from = null,
                                 .value = cloned,
-                            });
+                            }) catch return error.OutOfMemory;
                         }
                     }
                     return;
@@ -928,7 +957,9 @@ fn diffRecursive(
                     let i: usize = 0;
                     while (i < min_len) {
                         const child_path = try std.fmt.allocPrint(alloc, "{s}/{d}", .{ prefix, i });
-                        defer alloc.free(child_path);
+                        defer {
+                            unsafe { alloc.free(child_path); }
+                        }
                         try diffRecursive(alloc, child_path, src_arr.items[i], dst_arr.items[i], ops);
                         i = i + 1;
                     }
@@ -936,15 +967,17 @@ fn diffRecursive(
                         let j: usize = src_arr.items.len;
                         while (j < dst_arr.items.len) {
                             const child_path = try std.fmt.allocPrint(alloc, "{s}/-", .{prefix});
-                            errdefer alloc.free(child_path);
+                            errdefer {
+                                unsafe { alloc.free(child_path); }
+                            }
                             let cloned = try cloneValue(alloc, dst_arr.items[j]);
                             errdefer freeValue(alloc, &cloned);
-                            try ops.append(alloc, .{
+                            ops.push(.{
                                 .op = .Add,
                                 .path = child_path,
                                 .from = null,
                                 .value = cloned,
-                            });
+                            }) catch return error.OutOfMemory;
                             j = j + 1;
                         }
                     } else if (src_arr.items.len > dst_arr.items.len) {
@@ -952,13 +985,15 @@ fn diffRecursive(
                         while (j > dst_arr.items.len) {
                             j = j - 1;
                             const child_path = try std.fmt.allocPrint(alloc, "{s}/{d}", .{ prefix, j });
-                            errdefer alloc.free(child_path);
-                            try ops.append(alloc, .{
+                            errdefer {
+                                unsafe { alloc.free(child_path); }
+                            }
+                            ops.push(.{
                                 .op = .Remove,
                                 .path = child_path,
                                 .from = null,
                                 .value = null,
-                            });
+                            }) catch return error.OutOfMemory;
                         }
                     }
                     return;
@@ -969,16 +1004,18 @@ fn diffRecursive(
         else => {},
     }
 
-    const path_copy = try alloc.dupe(u8, prefix);
-    errdefer alloc.free(path_copy);
+    const path_copy = try unsafe { alloc.dupe(u8, prefix) };
+    errdefer {
+        unsafe { alloc.free(path_copy); }
+    }
     let cloned_target = try cloneValue(alloc, target);
     errdefer freeValue(alloc, &cloned_target);
-    try ops.append(alloc, .{
+    ops.push(.{
         .op = .Replace,
         .path = path_copy,
         .from = null,
         .value = cloned_target,
-    });
+    }) catch return error.OutOfMemory;
 }
 
 export fn diff(
@@ -986,18 +1023,22 @@ export fn diff(
     source: std.json.Value,
     target: std.json.Value
 ): ![]JsonPatchOp {
-    let ops = std.ArrayList(JsonPatchOp).empty;
+    let ops = ManagedVec<JsonPatchOp>.init(alloc);
     errdefer {
         for (op of ops.items) {
-            alloc.free(op.path);
-            if (f := op.from) alloc.free(f);
+            unsafe { alloc.free(op.path); }
+            if (f := op.from) {
+                unsafe { alloc.free(f); }
+            }
             if (v := op.value) {
                 let mv = v;
                 freeValue(alloc, &mv);
             }
         }
-        ops.deinit(alloc);
+        ops.deinit();
     }
     try diffRecursive(alloc, "", source, target, &ops);
-    return try ops.toOwnedSlice(alloc);
+    const out = unsafe { alloc.dupe(JsonPatchOp, ops.asSlice()) } catch return error.OutOfMemory;
+    ops.deinit();
+    return out;
 }

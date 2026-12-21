@@ -1,5 +1,6 @@
 // Source: cp/lib/onnx/codec.cp (ONNX Protobuf encoder/decoder & DAG cycle validator)
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { OnnxError, PbWireReader, PbWireWriter } from "./wire.cp";
 import {
     OnnxDataType,
@@ -20,9 +21,18 @@ fn dupeSlice(alloc: std.mem.Allocator, src: []const u8): ![]const u8 {
     if (src.len == 0) {
         return "";
     }
-    const dst = try alloc.alloc(u8, src.len);
+    const dst = try unsafe { alloc.alloc(u8, src.len) };
     @memcpy(dst, src);
     return dst;
+}
+
+fn vecToOwned(comptime T: type, alloc: std.mem.Allocator, vec: *ManagedVec<T>): ![]T {
+    const out = try unsafe { alloc.alloc(T, vec.items.len) };
+    if (vec.items.len > 0) {
+        @memcpy(out, vec.items);
+    }
+    vec.deinit();
+    return out;
 }
 
 // --- Encoder ---
@@ -46,7 +56,7 @@ fn encodeTensorShape(alloc: std.mem.Allocator, dims: []const OnnxDim): ![]u8 {
     errdefer w.deinit();
     for (d of dims) {
         const d_bytes = try encodeDim(alloc, d);
-        defer alloc.free(d_bytes);
+        defer unsafe { alloc.free(d_bytes); }
         try w.writeBytes(1, d_bytes);
     }
     return w.toOwnedSlice();
@@ -60,7 +70,7 @@ fn encodeTypeProtoTensor(alloc: std.mem.Allocator, elem_type: OnnxDataType, dims
     }
     if (dims.len > 0) {
         const shape_bytes = try encodeTensorShape(alloc, dims);
-        defer alloc.free(shape_bytes);
+        defer unsafe { alloc.free(shape_bytes); }
         try w.writeBytes(2, shape_bytes);
     }
     return w.toOwnedSlice();
@@ -70,7 +80,7 @@ fn encodeTypeProto(alloc: std.mem.Allocator, elem_type: OnnxDataType, dims: []co
     let w = PbWireWriter.init(alloc);
     errdefer w.deinit();
     const tt_bytes = try encodeTypeProtoTensor(alloc, elem_type, dims);
-    defer alloc.free(tt_bytes);
+    defer unsafe { alloc.free(tt_bytes); }
     try w.writeBytes(1, tt_bytes);
     return w.toOwnedSlice();
 }
@@ -83,7 +93,7 @@ fn encodeValueInfo(alloc: std.mem.Allocator, vi: *const OnnxValueInfo): ![]u8 {
     }
     if (vi.elem_type != .UNDEFINED or vi.dims.len > 0) {
         const tp_bytes = try encodeTypeProto(alloc, vi.elem_type, vi.dims);
-        defer alloc.free(tp_bytes);
+        defer unsafe { alloc.free(tp_bytes); }
         try w.writeBytes(2, tp_bytes);
     }
     if (vi.doc_string.len > 0) {
@@ -146,7 +156,7 @@ fn encodeNode(alloc: std.mem.Allocator, node: *const OnnxNode): ![]u8 {
     }
     for (attr of node.attributes) {
         const ab = try encodeAttribute(alloc, &attr);
-        defer alloc.free(ab);
+        defer unsafe { alloc.free(ab); }
         try w.writeBytes(5, ab);
     }
     if (node.doc_string.len > 0) {
@@ -195,7 +205,7 @@ fn encodeGraph(alloc: std.mem.Allocator, g: *const OnnxGraph): ![]u8 {
     errdefer w.deinit();
     for (n of g.nodes) {
         const nb = try encodeNode(alloc, &n);
-        defer alloc.free(nb);
+        defer unsafe { alloc.free(nb); }
         try w.writeBytes(1, nb);
     }
     if (g.name.len > 0) {
@@ -203,7 +213,7 @@ fn encodeGraph(alloc: std.mem.Allocator, g: *const OnnxGraph): ![]u8 {
     }
     for (t of g.initializers) {
         const tb = try encodeTensor(alloc, &t);
-        defer alloc.free(tb);
+        defer unsafe { alloc.free(tb); }
         try w.writeBytes(5, tb);
     }
     if (g.doc_string.len > 0) {
@@ -211,12 +221,12 @@ fn encodeGraph(alloc: std.mem.Allocator, g: *const OnnxGraph): ![]u8 {
     }
     for (vi of g.inputs) {
         const vib = try encodeValueInfo(alloc, &vi);
-        defer alloc.free(vib);
+        defer unsafe { alloc.free(vib); }
         try w.writeBytes(11, vib);
     }
     for (vo of g.outputs) {
         const vob = try encodeValueInfo(alloc, &vo);
-        defer alloc.free(vob);
+        defer unsafe { alloc.free(vob); }
         try w.writeBytes(12, vob);
     }
     return w.toOwnedSlice();
@@ -257,12 +267,12 @@ pub fn encodeOnnxModel(alloc: std.mem.Allocator, model: *const OnnxModel): ![]u8
     }
     if (g := model.graph) {
         const gb = try encodeGraph(alloc, &g);
-        defer alloc.free(gb);
+        defer unsafe { alloc.free(gb); }
         try w.writeBytes(7, gb);
     }
     for (op of model.opset_import) {
         const opb = try encodeOpsetImport(alloc, &op);
-        defer alloc.free(opb);
+        defer unsafe { alloc.free(opb); }
         try w.writeBytes(8, opb);
     }
     return w.toOwnedSlice();
@@ -276,7 +286,7 @@ fn decodeDim(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !On
         switch (dim) {
             .dim_param => |s| {
                 if (s.len > 0) {
-                    alloc.free(s);
+                    unsafe { alloc.free(s); }
                 }
             },
             .dim_value => {},
@@ -304,19 +314,19 @@ fn decodeDim(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !On
 }
 
 fn decodeTensorShape(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): ![]OnnxDim {
-    let dims = std.ArrayList(OnnxDim).empty;
+    let dims = ManagedVec<OnnxDim>.init(alloc);
     errdefer {
         for (d of dims.items) {
             switch (d) {
                 .dim_param => |s| {
                     if (s.len > 0) {
-                        alloc.free(s);
+                        unsafe { alloc.free(s); }
                     }
                 },
                 .dim_value => {},
             }
         }
-        dims.deinit(alloc);
+        dims.deinit();
     }
     while (tag := try reader.readTag()) {
         switch (tag.field_number) {
@@ -326,12 +336,12 @@ fn decodeTensorShape(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usi
                 }
                 let sub = try reader.enterSubmessage(depth);
                 const d = try decodeDim(alloc, &sub, depth + 1);
-                try dims.append(alloc, d);
+                dims.push(d) catch return OnnxError.OutOfMemory;
             },
             else => try reader.skipField(tag.wire_type, depth + 1),
         }
     }
-    return dims.toOwnedSlice(alloc);
+    return vecToOwned(OnnxDim, alloc, &dims);
 }
 
 fn decodeTypeProtoTensor(
@@ -414,18 +424,18 @@ fn decodeAttribute(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize
     let attr = OnnxAttribute{};
     errdefer attr.deinit(alloc);
 
-    let floats_list = std.ArrayList(f32).empty;
-    errdefer floats_list.deinit(alloc);
-    let ints_list = std.ArrayList(i64).empty;
-    errdefer ints_list.deinit(alloc);
-    let strings_list = std.ArrayList(string).empty;
+    let floats_list = ManagedVec<f32>.init(alloc);
+    errdefer floats_list.deinit();
+    let ints_list = ManagedVec<i64>.init(alloc);
+    errdefer ints_list.deinit();
+    let strings_list = ManagedVec<string>.init(alloc);
     errdefer {
         for (s of strings_list.items) {
             if (s.len > 0) {
-                alloc.free(s);
+                unsafe { alloc.free(s); }
             }
         }
-        strings_list.deinit(alloc);
+        strings_list.deinit();
     }
 
     let declared_type: i32 = 0;
@@ -458,12 +468,12 @@ fn decodeAttribute(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize
             },
             7 => {
                 if (tag.wire_type == .fixed32) {
-                    try floats_list.append(alloc, try reader.readF32());
+                    floats_list.push(try reader.readF32()) catch return OnnxError.OutOfMemory;
                 } else if (tag.wire_type == .length_delimited) {
                     const packed_bytes = try reader.readBytes();
                     let pr = PbWireReader.init(packed_bytes);
                     while (!pr.isEof()) {
-                        try floats_list.append(alloc, try pr.readF32());
+                        floats_list.push(try pr.readF32()) catch return OnnxError.OutOfMemory;
                     }
                 } else {
                     return OnnxError.InvalidWireType;
@@ -471,12 +481,12 @@ fn decodeAttribute(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize
             },
             8 => {
                 if (tag.wire_type == .varint) {
-                    try ints_list.append(alloc, try reader.readI64());
+                    ints_list.push(try reader.readI64()) catch return OnnxError.OutOfMemory;
                 } else if (tag.wire_type == .length_delimited) {
                     const packed_bytes = try reader.readBytes();
                     let pr = PbWireReader.init(packed_bytes);
                     while (!pr.isEof()) {
-                        try ints_list.append(alloc, try pr.readI64());
+                        ints_list.push(try pr.readI64()) catch return OnnxError.OutOfMemory;
                     }
                 } else {
                     return OnnxError.InvalidWireType;
@@ -486,7 +496,7 @@ fn decodeAttribute(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize
                 if (tag.wire_type != .length_delimited) {
                     return OnnxError.InvalidWireType;
                 }
-                try strings_list.append(alloc, try dupeSlice(alloc, try reader.readBytes()));
+                strings_list.push(try dupeSlice(alloc, try reader.readBytes())) catch return OnnxError.OutOfMemory;
             },
             13 => {
                 if (tag.wire_type != .length_delimited) {
@@ -505,21 +515,21 @@ fn decodeAttribute(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize
     }
 
     if (floats_list.items.len > 0 or declared_type == @intFromEnum(OnnxAttrType.FLOATS)) {
-        attr.value = .{ .floats = try floats_list.toOwnedSlice(alloc) };
+        attr.value = .{ .floats = try vecToOwned(f32, alloc, &floats_list) };
     } else {
-        floats_list.deinit(alloc);
+        floats_list.deinit();
     }
 
     if (ints_list.items.len > 0 or declared_type == @intFromEnum(OnnxAttrType.INTS)) {
-        attr.value = .{ .ints = try ints_list.toOwnedSlice(alloc) };
+        attr.value = .{ .ints = try vecToOwned(i64, alloc, &ints_list) };
     } else {
-        ints_list.deinit(alloc);
+        ints_list.deinit();
     }
 
     if (strings_list.items.len > 0 or declared_type == @intFromEnum(OnnxAttrType.STRINGS)) {
-        attr.value = .{ .strings = try strings_list.toOwnedSlice(alloc) };
+        attr.value = .{ .strings = try vecToOwned(string, alloc, &strings_list) };
     } else {
-        strings_list.deinit(alloc);
+        strings_list.deinit();
     }
 
     return attr;
@@ -529,30 +539,30 @@ fn decodeNode(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !O
     let node = OnnxNode{};
     errdefer node.deinit(alloc);
 
-    let inputs = std.ArrayList(string).empty;
+    let inputs = ManagedVec<string>.init(alloc);
     errdefer {
         for (s of inputs.items) {
             if (s.len > 0) {
-                alloc.free(s);
+                unsafe { alloc.free(s); }
             }
         }
-        inputs.deinit(alloc);
+        inputs.deinit();
     }
-    let outputs = std.ArrayList(string).empty;
+    let outputs = ManagedVec<string>.init(alloc);
     errdefer {
         for (s of outputs.items) {
             if (s.len > 0) {
-                alloc.free(s);
+                unsafe { alloc.free(s); }
             }
         }
-        outputs.deinit(alloc);
+        outputs.deinit();
     }
-    let attrs = std.ArrayList(OnnxAttribute).empty;
+    let attrs = ManagedVec<OnnxAttribute>.init(alloc);
     errdefer {
         for (*a of attrs.items) {
             a.deinit(alloc);
         }
-        attrs.deinit(alloc);
+        attrs.deinit();
     }
 
     while (tag := try reader.readTag()) {
@@ -561,13 +571,13 @@ fn decodeNode(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !O
                 if (tag.wire_type != .length_delimited) {
                     return OnnxError.InvalidWireType;
                 }
-                try inputs.append(alloc, try dupeSlice(alloc, try reader.readBytes()));
+                inputs.push(try dupeSlice(alloc, try reader.readBytes())) catch return OnnxError.OutOfMemory;
             },
             2 => {
                 if (tag.wire_type != .length_delimited) {
                     return OnnxError.InvalidWireType;
                 }
-                try outputs.append(alloc, try dupeSlice(alloc, try reader.readBytes()));
+                outputs.push(try dupeSlice(alloc, try reader.readBytes())) catch return OnnxError.OutOfMemory;
             },
             3 => {
                 if (tag.wire_type != .length_delimited) {
@@ -586,7 +596,7 @@ fn decodeNode(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !O
                     return OnnxError.InvalidWireType;
                 }
                 let sub = try reader.enterSubmessage(depth);
-                try attrs.append(alloc, try decodeAttribute(alloc, &sub, depth + 1));
+                attrs.push(try decodeAttribute(alloc, &sub, depth + 1)) catch return OnnxError.OutOfMemory;
             },
             6 => {
                 if (tag.wire_type != .length_delimited) {
@@ -604,9 +614,9 @@ fn decodeNode(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !O
         }
     }
 
-    node.inputs = try inputs.toOwnedSlice(alloc);
-    node.outputs = try outputs.toOwnedSlice(alloc);
-    node.attributes = try attrs.toOwnedSlice(alloc);
+    node.inputs = try vecToOwned(string, alloc, &inputs);
+    node.outputs = try vecToOwned(string, alloc, &outputs);
+    node.attributes = try vecToOwned(OnnxAttribute, alloc, &attrs);
     return node;
 }
 
@@ -614,24 +624,24 @@ fn decodeTensor(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): 
     let t = OnnxTensor{};
     errdefer t.deinit(alloc);
 
-    let dims = std.ArrayList(i64).empty;
-    errdefer dims.deinit(alloc);
-    let floats = std.ArrayList(f32).empty;
-    errdefer floats.deinit(alloc);
-    let int32s = std.ArrayList(i32).empty;
-    errdefer int32s.deinit(alloc);
-    let int64s = std.ArrayList(i64).empty;
-    errdefer int64s.deinit(alloc);
+    let dims = ManagedVec<i64>.init(alloc);
+    errdefer dims.deinit();
+    let floats = ManagedVec<f32>.init(alloc);
+    errdefer floats.deinit();
+    let int32s = ManagedVec<i32>.init(alloc);
+    errdefer int32s.deinit();
+    let int64s = ManagedVec<i64>.init(alloc);
+    errdefer int64s.deinit();
 
     while (tag := try reader.readTag()) {
         switch (tag.field_number) {
             1 => {
                 if (tag.wire_type == .varint) {
-                    try dims.append(alloc, try reader.readI64());
+                    dims.push(try reader.readI64()) catch return OnnxError.OutOfMemory;
                 } else if (tag.wire_type == .length_delimited) {
                     let pr = PbWireReader.init(try reader.readBytes());
                     while (!pr.isEof()) {
-                        try dims.append(alloc, try pr.readI64());
+                        dims.push(try pr.readI64()) catch return OnnxError.OutOfMemory;
                     }
                 } else {
                     return OnnxError.InvalidWireType;
@@ -645,11 +655,11 @@ fn decodeTensor(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): 
             },
             4 => {
                 if (tag.wire_type == .fixed32) {
-                    try floats.append(alloc, try reader.readF32());
+                    floats.push(try reader.readF32()) catch return OnnxError.OutOfMemory;
                 } else if (tag.wire_type == .length_delimited) {
                     let pr = PbWireReader.init(try reader.readBytes());
                     while (!pr.isEof()) {
-                        try floats.append(alloc, try pr.readF32());
+                        floats.push(try pr.readF32()) catch return OnnxError.OutOfMemory;
                     }
                 } else {
                     return OnnxError.InvalidWireType;
@@ -657,11 +667,11 @@ fn decodeTensor(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): 
             },
             5 => {
                 if (tag.wire_type == .varint) {
-                    try int32s.append(alloc, try reader.readI32());
+                    int32s.push(try reader.readI32()) catch return OnnxError.OutOfMemory;
                 } else if (tag.wire_type == .length_delimited) {
                     let pr = PbWireReader.init(try reader.readBytes());
                     while (!pr.isEof()) {
-                        try int32s.append(alloc, try pr.readI32());
+                        int32s.push(try pr.readI32()) catch return OnnxError.OutOfMemory;
                     }
                 } else {
                     return OnnxError.InvalidWireType;
@@ -669,11 +679,11 @@ fn decodeTensor(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): 
             },
             7 => {
                 if (tag.wire_type == .varint) {
-                    try int64s.append(alloc, try reader.readI64());
+                    int64s.push(try reader.readI64()) catch return OnnxError.OutOfMemory;
                 } else if (tag.wire_type == .length_delimited) {
                     let pr = PbWireReader.init(try reader.readBytes());
                     while (!pr.isEof()) {
-                        try int64s.append(alloc, try pr.readI64());
+                        int64s.push(try pr.readI64()) catch return OnnxError.OutOfMemory;
                     }
                 } else {
                     return OnnxError.InvalidWireType;
@@ -701,10 +711,10 @@ fn decodeTensor(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): 
         }
     }
 
-    t.dims = try dims.toOwnedSlice(alloc);
-    t.float_data = try floats.toOwnedSlice(alloc);
-    t.int32_data = try int32s.toOwnedSlice(alloc);
-    t.int64_data = try int64s.toOwnedSlice(alloc);
+    t.dims = try vecToOwned(i64, alloc, &dims);
+    t.float_data = try vecToOwned(f32, alloc, &floats);
+    t.int32_data = try vecToOwned(i32, alloc, &int32s);
+    t.int64_data = try vecToOwned(i64, alloc, &int64s);
     return t;
 }
 
@@ -712,33 +722,33 @@ fn decodeGraph(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !
     let g = OnnxGraph{};
     errdefer g.deinit(alloc);
 
-    let nodes = std.ArrayList(OnnxNode).empty;
+    let nodes = ManagedVec<OnnxNode>.init(alloc);
     errdefer {
         for (*n of nodes.items) {
             n.deinit(alloc);
         }
-        nodes.deinit(alloc);
+        nodes.deinit();
     }
-    let inputs = std.ArrayList(OnnxValueInfo).empty;
+    let inputs = ManagedVec<OnnxValueInfo>.init(alloc);
     errdefer {
         for (*vi of inputs.items) {
             vi.deinit(alloc);
         }
-        inputs.deinit(alloc);
+        inputs.deinit();
     }
-    let outputs = std.ArrayList(OnnxValueInfo).empty;
+    let outputs = ManagedVec<OnnxValueInfo>.init(alloc);
     errdefer {
         for (*vo of outputs.items) {
             vo.deinit(alloc);
         }
-        outputs.deinit(alloc);
+        outputs.deinit();
     }
-    let inits = std.ArrayList(OnnxTensor).empty;
+    let inits = ManagedVec<OnnxTensor>.init(alloc);
     errdefer {
         for (*t of inits.items) {
             t.deinit(alloc);
         }
-        inits.deinit(alloc);
+        inits.deinit();
     }
 
     while (tag := try reader.readTag()) {
@@ -748,7 +758,7 @@ fn decodeGraph(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !
                     return OnnxError.InvalidWireType;
                 }
                 let sub = try reader.enterSubmessage(depth);
-                try nodes.append(alloc, try decodeNode(alloc, &sub, depth + 1));
+                nodes.push(try decodeNode(alloc, &sub, depth + 1)) catch return OnnxError.OutOfMemory;
             },
             2 => {
                 if (tag.wire_type != .length_delimited) {
@@ -761,7 +771,7 @@ fn decodeGraph(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !
                     return OnnxError.InvalidWireType;
                 }
                 let sub = try reader.enterSubmessage(depth);
-                try inits.append(alloc, try decodeTensor(alloc, &sub, depth + 1));
+                inits.push(try decodeTensor(alloc, &sub, depth + 1)) catch return OnnxError.OutOfMemory;
             },
             10 => {
                 if (tag.wire_type != .length_delimited) {
@@ -774,23 +784,23 @@ fn decodeGraph(alloc: std.mem.Allocator, reader: *PbWireReader, depth: usize): !
                     return OnnxError.InvalidWireType;
                 }
                 let sub = try reader.enterSubmessage(depth);
-                try inputs.append(alloc, try decodeValueInfo(alloc, &sub, depth + 1));
+                inputs.push(try decodeValueInfo(alloc, &sub, depth + 1)) catch return OnnxError.OutOfMemory;
             },
             12 => {
                 if (tag.wire_type != .length_delimited) {
                     return OnnxError.InvalidWireType;
                 }
                 let sub = try reader.enterSubmessage(depth);
-                try outputs.append(alloc, try decodeValueInfo(alloc, &sub, depth + 1));
+                outputs.push(try decodeValueInfo(alloc, &sub, depth + 1)) catch return OnnxError.OutOfMemory;
             },
             else => try reader.skipField(tag.wire_type, depth + 1),
         }
     }
 
-    g.nodes = try nodes.toOwnedSlice(alloc);
-    g.inputs = try inputs.toOwnedSlice(alloc);
-    g.outputs = try outputs.toOwnedSlice(alloc);
-    g.initializers = try inits.toOwnedSlice(alloc);
+    g.nodes = try vecToOwned(OnnxNode, alloc, &nodes);
+    g.inputs = try vecToOwned(OnnxValueInfo, alloc, &inputs);
+    g.outputs = try vecToOwned(OnnxValueInfo, alloc, &outputs);
+    g.initializers = try vecToOwned(OnnxTensor, alloc, &inits);
     return g;
 }
 
@@ -821,12 +831,12 @@ pub fn decodeOnnxModel(alloc: std.mem.Allocator, bytes: []const u8): !OnnxModel 
     let model = OnnxModel{ .ir_version = 0 };
     errdefer model.deinit(alloc);
 
-    let opsets = std.ArrayList(OnnxOpsetImport).empty;
+    let opsets = ManagedVec<OnnxOpsetImport>.init(alloc);
     errdefer {
         for (*op of opsets.items) {
             op.deinit(alloc);
         }
-        opsets.deinit(alloc);
+        opsets.deinit();
     }
 
     let reader = PbWireReader.init(bytes);
@@ -880,13 +890,13 @@ pub fn decodeOnnxModel(alloc: std.mem.Allocator, bytes: []const u8): !OnnxModel 
                     return OnnxError.InvalidWireType;
                 }
                 let sub = try reader.enterSubmessage(0);
-                try opsets.append(alloc, try decodeOpsetImport(alloc, &sub, 1));
+                opsets.push(try decodeOpsetImport(alloc, &sub, 1)) catch return OnnxError.OutOfMemory;
             },
             else => try reader.skipField(tag.wire_type, 1),
         }
     }
 
-    model.opset_import = try opsets.toOwnedSlice(alloc);
+    model.opset_import = try vecToOwned(OnnxOpsetImport, alloc, &opsets);
     return model;
 }
 
@@ -901,7 +911,7 @@ const VisitState = enum(u8) {
 fn dfsCheckCycle(
     node_idx: usize,
     nodes: []const OnnxNode,
-    producer_map: *const std.StringHashMapUnmanaged(usize),
+    producer_map: *const ManagedStringMap<usize>,
     states: []VisitState,
 ): !void {
     states[node_idx] = .visiting;
@@ -926,8 +936,8 @@ pub fn validateGraphAcyclic(alloc: std.mem.Allocator, graph: *const OnnxGraph): 
     if (graph.nodes.len == 0) {
         return;
     }
-    let producer_map = std.StringHashMapUnmanaged(usize).empty;
-    defer producer_map.deinit(alloc);
+    let producer_map = ManagedStringMap<usize>.init(alloc);
+    defer producer_map.deinit();
 
     let idx: usize = 0;
     while (idx < graph.nodes.len) {
@@ -936,17 +946,16 @@ pub fn validateGraphAcyclic(alloc: std.mem.Allocator, graph: *const OnnxGraph): 
             if (out.len == 0) {
                 continue;
             }
-            const gop = try producer_map.getOrPut(alloc, out);
-            if (gop.found_existing) {
+            if (producer_map.contains(out)) {
                 return OnnxError.DuplicateOutput;
             }
-            gop.value_ptr.* = idx;
+            producer_map.put(out, idx) catch return OnnxError.OutOfMemory;
         }
         idx += 1;
     }
 
-    const states = try alloc.alloc(VisitState, graph.nodes.len);
-    defer alloc.free(states);
+    const states = try unsafe { alloc.alloc(VisitState, graph.nodes.len) };
+    defer unsafe { alloc.free(states); }
     @memset(states, .unvisited);
 
     let i: usize = 0;

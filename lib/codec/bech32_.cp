@@ -1,6 +1,7 @@
 // Reference Only: Functional overlap with lib/codec/bech32_crockford.cp | Kept for comparison/analysis
 // Source: cp/lib/bech32/bech32.cp (Pure CP BIP-173 Bech32 & BIP-350 Bech32m)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const BECH32_CONST: u32 = 1;
 pub const BECH32M_CONST: u32 = 0x2bc830a3;
@@ -76,8 +77,11 @@ pub fn encode(alloc: std.mem.Allocator, hrp: []const u8, data5: []const u8, vari
     }
 
     let chk: u32 = 1;
-    let hrp_lower = try alloc.alloc(u8, hrp.len);
-    defer alloc.free(hrp_lower);
+    let hrp_lower: []u8 = undefined;
+    unsafe {
+        hrp_lower = alloc.alloc(u8, hrp.len) catch return Bech32Error.OutOfMemory;
+    }
+    defer unsafe { alloc.free(hrp_lower); }
     let i: usize = 0;
     while (i < hrp.len) : (i += 1) {
         hrp_lower[i] = std.ascii.toLower(hrp[i]);
@@ -93,7 +97,10 @@ pub fn encode(alloc: std.mem.Allocator, hrp: []const u8, data5: []const u8, vari
     const target_const = if (variant == .bech32) BECH32_CONST else BECH32M_CONST;
     chk ^= target_const;
 
-    let out = try alloc.alloc(u8, hrp.len + 1 + data5.len + 6);
+    let out: []u8 = undefined;
+    unsafe {
+        out = alloc.alloc(u8, hrp.len + 1 + data5.len + 6) catch return Bech32Error.OutOfMemory;
+    }
     @memcpy(out[0..hrp.len], hrp_lower);
     out[hrp.len] = '1';
     let pos: usize = hrp.len + 1;
@@ -116,8 +123,10 @@ pub const DecodedBech32 = struct {
     variant: Bech32Variant,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.hrp);
-        alloc.free(_.data5);
+        unsafe {
+            alloc.free(_.hrp);
+            alloc.free(_.data5);
+        }
     }
 };
 
@@ -140,8 +149,11 @@ pub fn decode(alloc: std.mem.Allocator, str: []const u8): Bech32Error!DecodedBec
     const sep = sep_pos orelse return Bech32Error.MissingSeparator;
     if (sep == 0 or sep + 7 > str.len) { return Bech32Error.InvalidLength; }
 
-    let hrp = try alloc.alloc(u8, sep);
-    errdefer alloc.free(hrp);
+    let hrp: []u8 = undefined;
+    unsafe {
+        hrp = alloc.alloc(u8, sep) catch return Bech32Error.OutOfMemory;
+    }
+    errdefer unsafe { alloc.free(hrp); }
     i = 0;
     while (i < sep) : (i += 1) {
         hrp[i] = std.ascii.toLower(str[i]);
@@ -150,8 +162,11 @@ pub fn decode(alloc: std.mem.Allocator, str: []const u8): Bech32Error!DecodedBec
 
     const payload_len = str.len - (sep + 1);
     const data_len = payload_len - 6;
-    let data5 = try alloc.alloc(u8, data_len);
-    errdefer alloc.free(data5);
+    let data5: []u8 = undefined;
+    unsafe {
+        data5 = alloc.alloc(u8, data_len) catch return Bech32Error.OutOfMemory;
+    }
+    errdefer unsafe { alloc.free(data5); }
 
     let chk = hrpExpand(hrp, 1);
     i = 0;
@@ -178,8 +193,8 @@ pub fn decode(alloc: std.mem.Allocator, str: []const u8): Bech32Error!DecodedBec
 pub fn convertBits(alloc: std.mem.Allocator, data: []const u8, from_bits: u5, to_bits: u5, pad: bool): Bech32Error![]u8 {
     let acc: u32 = 0;
     let bits: u6 = 0;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     const maxv: u32 = (@as(u32, 1) << to_bits) - 1;
     for (val of data) {
@@ -190,25 +205,25 @@ pub fn convertBits(alloc: std.mem.Allocator, data: []const u8, from_bits: u5, to
         bits += from_bits;
         while (bits >= to_bits) {
             bits -= to_bits;
-            try out.append(alloc, @intCast((acc >> @as(u5, @intCast(bits))) & maxv));
+            out.appendByte(@intCast((acc >> @as(u5, @intCast(bits))) & maxv)) catch return Bech32Error.OutOfMemory;
         }
     }
     if (pad) {
         if (bits > 0) {
             const sh: u5 = @intCast(to_bits - bits);
-            try out.append(alloc, @intCast((acc << sh) & maxv));
+            out.appendByte(@intCast((acc << sh) & maxv)) catch return Bech32Error.OutOfMemory;
         }
     } else {
         if (bits >= from_bits) { return Bech32Error.InvalidPadding; }
         const rem_mask: u32 = (@as(u32, 1) << @as(u5, @intCast(bits))) - 1;
         if ((acc & rem_mask) != 0) { return Bech32Error.InvalidPadding; }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return Bech32Error.OutOfMemory;
 }
 
 pub fn encodeBytes(alloc: std.mem.Allocator, hrp: []const u8, raw_bytes: []const u8, variant: Bech32Variant): Bech32Error![]u8 {
     const data5 = try convertBits(alloc, raw_bytes, 8, 5, true);
-    defer alloc.free(data5);
+    defer unsafe { alloc.free(data5); }
     return encode(alloc, hrp, data5, variant);
 }
 
@@ -218,8 +233,10 @@ pub const DecodedBytes = struct {
     variant: Bech32Variant,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.hrp);
-        alloc.free(_.bytes);
+        unsafe {
+            alloc.free(_.hrp);
+            alloc.free(_.bytes);
+        }
     }
 };
 
@@ -227,7 +244,10 @@ pub fn decodeBytes(alloc: std.mem.Allocator, str: []const u8): Bech32Error!Decod
     const dec_raw = try decode(alloc, str);
     defer dec_raw.deinit(alloc);
     const bytes = try convertBits(alloc, dec_raw.data5, 5, 8, false);
-    const hrp = try alloc.dupe(u8, dec_raw.hrp);
+    let hrp: []u8 = undefined;
+    unsafe {
+        hrp = alloc.dupe(u8, dec_raw.hrp) catch return Bech32Error.OutOfMemory;
+    }
     return DecodedBytes{
         .hrp = hrp,
         .bytes = bytes,
@@ -242,10 +262,13 @@ pub fn encodeSegwitAddr(alloc: std.mem.Allocator, hrp: []const u8, witness_ver: 
         return Bech32Error.InvalidWitnessProgram;
     }
     const conv = try convertBits(alloc, witness_prog, 8, 5, true);
-    defer alloc.free(conv);
+    defer unsafe { alloc.free(conv); }
 
-    let data5 = try alloc.alloc(u8, 1 + conv.len);
-    defer alloc.free(data5);
+    let data5: []u8 = undefined;
+    unsafe {
+        data5 = alloc.alloc(u8, 1 + conv.len) catch return Bech32Error.OutOfMemory;
+    }
+    defer unsafe { alloc.free(data5); }
     data5[0] = witness_ver;
     @memcpy(data5[1..], conv);
 

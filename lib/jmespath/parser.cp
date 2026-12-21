@@ -1,6 +1,7 @@
 // Source: cp/lib/jmespath/parser.cp (JMESPath expression AST & compiler)
 const std = @import("std");
 import { MAX_DEPTH, JmesError, JmesValue, parseJson } from "./value.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type JmesNodePtr = *JmesNode;
 
@@ -65,81 +66,81 @@ pub const JmesNode = union(enum) {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .Current, .Index, .Slice, .ListWildcard, .ObjectWildcard => {},
-            .Field => |s| alloc.free(s),
-            .RawString => |s| alloc.free(s),
+            .Field => |s| unsafe { alloc.free(s); },
+            .RawString => |s| unsafe { alloc.free(s); },
             .Literal => |*v| v.deinit(alloc),
             .SubExpr => |b| {
                 b.left.deinit(alloc);
-                alloc.destroy(b.left);
+                unsafe { alloc.destroy(b.left); }
                 b.right.deinit(alloc);
-                alloc.destroy(b.right);
+                unsafe { alloc.destroy(b.right); }
             },
             .IndexExpr => |b| {
                 b.left.deinit(alloc);
-                alloc.destroy(b.left);
+                unsafe { alloc.destroy(b.left); }
                 b.right.deinit(alloc);
-                alloc.destroy(b.right);
+                unsafe { alloc.destroy(b.right); }
             },
             .Pipe => |b| {
                 b.left.deinit(alloc);
-                alloc.destroy(b.left);
+                unsafe { alloc.destroy(b.left); }
                 b.right.deinit(alloc);
-                alloc.destroy(b.right);
+                unsafe { alloc.destroy(b.right); }
             },
             .And => |b| {
                 b.left.deinit(alloc);
-                alloc.destroy(b.left);
+                unsafe { alloc.destroy(b.left); }
                 b.right.deinit(alloc);
-                alloc.destroy(b.right);
+                unsafe { alloc.destroy(b.right); }
             },
             .Or => |b| {
                 b.left.deinit(alloc);
-                alloc.destroy(b.left);
+                unsafe { alloc.destroy(b.left); }
                 b.right.deinit(alloc);
-                alloc.destroy(b.right);
+                unsafe { alloc.destroy(b.right); }
             },
             .Compare => |c| {
                 c.left.deinit(alloc);
-                alloc.destroy(c.left);
+                unsafe { alloc.destroy(c.left); }
                 c.right.deinit(alloc);
-                alloc.destroy(c.right);
+                unsafe { alloc.destroy(c.right); }
             },
             .Flatten => |opt| {
                 if (inner := opt) {
                     inner.deinit(alloc);
-                    alloc.destroy(inner);
+                    unsafe { alloc.destroy(inner); }
                 }
             },
             .Filter => |inner| {
                 inner.deinit(alloc);
-                alloc.destroy(inner);
+                unsafe { alloc.destroy(inner); }
             },
             .Not => |inner| {
                 inner.deinit(alloc);
-                alloc.destroy(inner);
+                unsafe { alloc.destroy(inner); }
             },
             .MultiSelectList => |list| {
                 for (item of list) {
                     item.deinit(alloc);
-                    alloc.destroy(item);
+                    unsafe { alloc.destroy(item); }
                 }
-                alloc.free(list);
+                unsafe { alloc.free(list); }
             },
             .MultiSelectHash => |entries| {
                 for (entry of entries) {
-                    alloc.free(entry.key);
+                    unsafe { alloc.free(entry.key); }
                     entry.expr.deinit(alloc);
-                    alloc.destroy(entry.expr);
+                    unsafe { alloc.destroy(entry.expr); }
                 }
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             },
             .FunctionCall => |fc| {
-                alloc.free(fc.name);
+                unsafe { alloc.free(fc.name); }
                 for (arg of fc.args) {
                     arg.deinit(alloc);
-                    alloc.destroy(arg);
+                    unsafe { alloc.destroy(arg); }
                 }
-                alloc.free(fc.args);
+                unsafe { alloc.free(fc.args); }
             },
         }
     }
@@ -150,7 +151,7 @@ pub const JmesExpr = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.root.deinit(alloc);
-        alloc.destroy(_.root);
+        unsafe { alloc.destroy(_.root); }
     }
 };
 
@@ -160,14 +161,14 @@ const ExprParser = struct {
     alloc: std.mem.Allocator,
 
     fn allocNode(*_, node: JmesNode): JmesError!*JmesNode {
-        let ptr = _.alloc.create(JmesNode) catch return JmesError.OutOfMemory;
+        let ptr = unsafe { _.alloc.create(JmesNode) } catch return JmesError.OutOfMemory;
         ptr.* = node;
         return ptr;
     }
 
     fn destroyNode(*_, node: *JmesNode) {
         node.deinit(_.alloc);
-        _.alloc.destroy(node);
+        unsafe { _.alloc.destroy(node); }
     }
 
     fn skipWs(*_) {
@@ -203,19 +204,18 @@ const ExprParser = struct {
         while (_.pos < _.input.len and isIdentChar(_.input[_.pos])) {
             _.pos += 1;
         }
-        return _.alloc.dupe(u8, _.input[start.._.pos]) catch return JmesError.OutOfMemory;
+        return unsafe { _.alloc.dupe(u8, _.input[start.._.pos]) } catch return JmesError.OutOfMemory;
     }
 
     fn parseQuotedIdent(*_): JmesError![]u8 {
         if (_.pos >= _.input.len or _.input[_.pos] != '"') return JmesError.InvalidSyntax;
         _.pos += 1;
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         while (_.pos < _.input.len) {
             const c = _.input[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return out.toOwnedSlice(_.alloc) catch return JmesError.OutOfMemory;
+                return out.toOwnedSlice() catch return JmesError.OutOfMemory;
             }
             if (c == '\\') {
                 _.pos += 1;
@@ -223,15 +223,15 @@ const ExprParser = struct {
                 const esc = _.input[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => out.append(_.alloc, '"') catch return JmesError.OutOfMemory,
-                    '\\' => out.append(_.alloc, '\\') catch return JmesError.OutOfMemory,
-                    'n' => out.append(_.alloc, '\n') catch return JmesError.OutOfMemory,
-                    'r' => out.append(_.alloc, '\r') catch return JmesError.OutOfMemory,
-                    't' => out.append(_.alloc, '\t') catch return JmesError.OutOfMemory,
-                    else => out.append(_.alloc, esc) catch return JmesError.OutOfMemory,
+                    '"' => out.appendByte('"') catch return JmesError.OutOfMemory,
+                    '\\' => out.appendByte('\\') catch return JmesError.OutOfMemory,
+                    'n' => out.appendByte('\n') catch return JmesError.OutOfMemory,
+                    'r' => out.appendByte('\r') catch return JmesError.OutOfMemory,
+                    't' => out.appendByte('\t') catch return JmesError.OutOfMemory,
+                    else => out.appendByte(esc) catch return JmesError.OutOfMemory,
                 }
             } else {
-                out.append(_.alloc, c) catch return JmesError.OutOfMemory;
+                out.appendByte(c) catch return JmesError.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -241,20 +241,19 @@ const ExprParser = struct {
     fn parseRawString(*_): JmesError![]u8 {
         if (_.pos >= _.input.len or _.input[_.pos] != '\'') return JmesError.InvalidSyntax;
         _.pos += 1;
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         while (_.pos < _.input.len) {
             const c = _.input[_.pos];
             if (c == '\'') {
                 _.pos += 1;
-                return out.toOwnedSlice(_.alloc) catch return JmesError.OutOfMemory;
+                return out.toOwnedSlice() catch return JmesError.OutOfMemory;
             }
             if (c == '\\' and _.pos + 1 < _.input.len and (_.input[_.pos + 1] == '\'' or _.input[_.pos + 1] == '\\')) {
                 _.pos += 1;
-                out.append(_.alloc, _.input[_.pos]) catch return JmesError.OutOfMemory;
+                out.appendByte(_.input[_.pos]) catch return JmesError.OutOfMemory;
                 _.pos += 1;
             } else {
-                out.append(_.alloc, c) catch return JmesError.OutOfMemory;
+                out.appendByte(c) catch return JmesError.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -264,20 +263,19 @@ const ExprParser = struct {
     fn parseLiteral(*_): JmesError!JmesValue {
         if (_.pos >= _.input.len or _.input[_.pos] != '`') return JmesError.InvalidSyntax;
         _.pos += 1;
-        let raw = std.ArrayList(u8).empty;
-        defer raw.deinit(_.alloc);
+        let raw = OwnedBytes.init(_.alloc);
         while (_.pos < _.input.len) {
             const c = _.input[_.pos];
             if (c == '`') {
                 _.pos += 1;
-                return parseJson(_.alloc, raw.items) catch return JmesError.InvalidSyntax;
+                return parseJson(_.alloc, raw.asSlice()) catch return JmesError.InvalidSyntax;
             }
             if (c == '\\' and _.pos + 1 < _.input.len and _.input[_.pos + 1] == '`') {
                 _.pos += 1;
-                raw.append(_.alloc, '`') catch return JmesError.OutOfMemory;
+                raw.appendByte('`') catch return JmesError.OutOfMemory;
                 _.pos += 1;
             } else {
-                raw.append(_.alloc, c) catch return JmesError.OutOfMemory;
+                raw.appendByte(c) catch return JmesError.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -458,7 +456,7 @@ const ExprParser = struct {
         if (c == '"') {
             const name = _.parseQuotedIdent()?;
             return _.allocNode(JmesNode{ .Field = name }) catch |ce| {
-                _.alloc.free(name);
+                unsafe { _.alloc.free(name); }
                 return ce;
             };
         }
@@ -475,7 +473,7 @@ const ExprParser = struct {
                 return _.parseFunctionCall(name, depth);
             }
             return _.allocNode(JmesNode{ .Field = name }) catch |ce| {
-                _.alloc.free(name);
+                unsafe { _.alloc.free(name); }
                 return ce;
             };
         }
@@ -498,14 +496,14 @@ const ExprParser = struct {
         if (c == '"') {
             const name = _.parseQuotedIdent()?;
             return _.allocNode(JmesNode{ .Field = name }) catch |ce| {
-                _.alloc.free(name);
+                unsafe { _.alloc.free(name); }
                 return ce;
             };
         }
         if (c == '\'') {
             const s = _.parseRawString()?;
             return _.allocNode(JmesNode{ .RawString = s }) catch |ce| {
-                _.alloc.free(s);
+                unsafe { _.alloc.free(s); }
                 return ce;
             };
         }
@@ -540,7 +538,7 @@ const ExprParser = struct {
                 return _.parseFunctionCall(name, depth + 1);
             }
             return _.allocNode(JmesNode{ .Field = name }) catch |ce| {
-                _.alloc.free(name);
+                unsafe { _.alloc.free(name); }
                 return ce;
             };
         }
@@ -548,15 +546,14 @@ const ExprParser = struct {
     }
 
     fn parseFunctionCall(*_, name: []u8, depth: usize): JmesError!*JmesNode {
-        errdefer _.alloc.free(name);
+        errdefer unsafe { _.alloc.free(name); }
         if (depth > MAX_DEPTH) return JmesError.MaxDepthExceeded;
         _.pos += 1; // '('
-        let args = std.ArrayList(JmesNodePtr).empty;
+        let args = ManagedVec<JmesNodePtr>.init(_.alloc);
         errdefer {
             for (a of args.items) {
                 _.destroyNode(a);
             }
-            args.deinit(_.alloc);
         }
         _.skipWs();
         if (_.pos < _.input.len and _.input[_.pos] == ')') {
@@ -564,7 +561,7 @@ const ExprParser = struct {
         } else {
             while (true) {
                 const arg = _.parseExpr(depth + 1)?;
-                args.append(_.alloc, arg) catch |ce| {
+                args.push(arg) catch |ce| {
                     _.destroyNode(arg);
                     * = ce;
                     return JmesError.OutOfMemory;
@@ -579,7 +576,7 @@ const ExprParser = struct {
                 _.pos += 1;
             }
         }
-        const slice = args.toOwnedSlice(_.alloc) catch return JmesError.OutOfMemory;
+        const slice = unsafe { _.alloc.dupe(JmesNodePtr, args.asSlice()) } catch return JmesError.OutOfMemory;
         return _.allocNode(JmesNode{
             .FunctionCall = FunctionCallNode{
                 .name = name,
@@ -589,7 +586,7 @@ const ExprParser = struct {
             for (a of slice) {
                 _.destroyNode(a);
             }
-            _.alloc.free(slice);
+            unsafe { _.alloc.free(slice); }
             return ce;
         };
     }
@@ -691,12 +688,11 @@ const ExprParser = struct {
     fn parseMultiSelectList(*_, depth: usize): JmesError!*JmesNode {
         if (depth > MAX_DEPTH) return JmesError.MaxDepthExceeded;
         _.pos += 1; // '['
-        let items = std.ArrayList(JmesNodePtr).empty;
+        let items = ManagedVec<JmesNodePtr>.init(_.alloc);
         errdefer {
             for (it of items.items) {
                 _.destroyNode(it);
             }
-            items.deinit(_.alloc);
         }
         _.skipWs();
         if (_.pos < _.input.len and _.input[_.pos] == ']') {
@@ -704,7 +700,7 @@ const ExprParser = struct {
         }
         while (true) {
             const expr = _.parseExpr(depth + 1)?;
-            items.append(_.alloc, expr) catch |ce| {
+            items.push(expr) catch |ce| {
                 _.destroyNode(expr);
                 * = ce;
                 return JmesError.OutOfMemory;
@@ -718,12 +714,12 @@ const ExprParser = struct {
             if (_.input[_.pos] != ',') return JmesError.InvalidSyntax;
             _.pos += 1;
         }
-        const slice = items.toOwnedSlice(_.alloc) catch return JmesError.OutOfMemory;
+        const slice = unsafe { _.alloc.dupe(JmesNodePtr, items.asSlice()) } catch return JmesError.OutOfMemory;
         return _.allocNode(JmesNode{ .MultiSelectList = slice }) catch |ce| {
             for (it of slice) {
                 _.destroyNode(it);
             }
-            _.alloc.free(slice);
+            unsafe { _.alloc.free(slice); }
             return ce;
         };
     }
@@ -731,13 +727,12 @@ const ExprParser = struct {
     fn parseMultiSelectHash(*_, depth: usize): JmesError!*JmesNode {
         if (depth > MAX_DEPTH) return JmesError.MaxDepthExceeded;
         _.pos += 1; // '{'
-        let entries = std.ArrayList(MultiSelectEntry).empty;
+        let entries = ManagedVec<MultiSelectEntry>.init(_.alloc);
         errdefer {
             for (e of entries.items) {
-                _.alloc.free(e.key);
+                unsafe { _.alloc.free(e.key); }
                 _.destroyNode(e.expr);
             }
-            entries.deinit(_.alloc);
         }
         _.skipWs();
         if (_.pos < _.input.len and _.input[_.pos] == '}') {
@@ -750,12 +745,12 @@ const ExprParser = struct {
                 _.parseQuotedIdent()?
             else
                 _.parseUnquotedIdent()?;
-            errdefer _.alloc.free(key);
+            errdefer unsafe { _.alloc.free(key); }
             _.skipWs();
             if (_.pos >= _.input.len or _.input[_.pos] != ':') return JmesError.InvalidSyntax;
             _.pos += 1;
             const val_expr = _.parseExpr(depth + 1)?;
-            entries.append(_.alloc, MultiSelectEntry{ .key = key, .expr = val_expr }) catch |ce| {
+            entries.push(MultiSelectEntry{ .key = key, .expr = val_expr }) catch |ce| {
                 _.destroyNode(val_expr);
                 * = ce;
                 return JmesError.OutOfMemory;
@@ -769,13 +764,13 @@ const ExprParser = struct {
             if (_.input[_.pos] != ',') return JmesError.InvalidSyntax;
             _.pos += 1;
         }
-        const slice = entries.toOwnedSlice(_.alloc) catch return JmesError.OutOfMemory;
+        const slice = unsafe { _.alloc.dupe(MultiSelectEntry, entries.asSlice()) } catch return JmesError.OutOfMemory;
         return _.allocNode(JmesNode{ .MultiSelectHash = slice }) catch |ce| {
             for (e of slice) {
-                _.alloc.free(e.key);
+                unsafe { _.alloc.free(e.key); }
                 _.destroyNode(e.expr);
             }
-            _.alloc.free(slice);
+            unsafe { _.alloc.free(slice); }
             return ce;
         };
     }
@@ -791,7 +786,7 @@ pub fn compileJmesPath(alloc: std.mem.Allocator, expr: []const u8): JmesError!Jm
     parser.skipWs();
     if (parser.pos != parser.input.len) {
         root.deinit(alloc);
-        alloc.destroy(root);
+        unsafe { alloc.destroy(root); }
         return JmesError.InvalidSyntax;
     }
     return JmesExpr{ .root = root };

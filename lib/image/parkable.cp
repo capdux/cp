@@ -4,6 +4,7 @@
 // Modeled after moli-parkable-image (policy, registry, image, manager).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { mkdirAll, writeFile, readFile, unlink } from "cap:sys";
 
 // ============================================================================
@@ -100,43 +101,43 @@ fn lz4Hash4(seq: u32): usize {
     return @as(usize, prod >> LZ4_HASH_SHIFT);
 }
 
-fn appendByte(alloc: std.mem.Allocator, out: *std.ArrayList(u8), b: u8): void ! ParkableImageError {
-    out.append(alloc, b) catch return ParkableImageError.OutOfMemory;
+fn appendByte(out: *OwnedBytes, b: u8): void ! ParkableImageError {
+    out.appendByte(b) catch return ParkableImageError.OutOfMemory;
 }
 
-fn appendSlice(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void ! ParkableImageError {
-    out.appendSlice(alloc, s) catch return ParkableImageError.OutOfMemory;
+fn appendSlice(out: *OwnedBytes, s: []const u8): void ! ParkableImageError {
+    out.appendSlice(s) catch return ParkableImageError.OutOfMemory;
 }
 
-fn appendExtLen(alloc: std.mem.Allocator, out: *std.ArrayList(u8), extra: usize): void ! ParkableImageError {
+fn appendExtLen(out: *OwnedBytes, extra: usize): void ! ParkableImageError {
     let rem: usize = extra;
     while (rem >= 255) {
-        appendByte(alloc, out, 255)?;
+        appendByte(out, 255)?;
         rem -= 255;
     }
-    appendByte(alloc, out, @as(u8, @intCast(rem)))?;
+    appendByte(out, @as(u8, @intCast(rem)))?;
 }
 
 /// Compresses `src` using the standard LZ4 block format.
 pub fn lz4CompressBlock(alloc: std.mem.Allocator, src: []const u8): []u8 ! ParkableImageError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     const srcLen = src.len;
     if (srcLen == 0) {
-        return out.toOwnedSlice(alloc) catch return ParkableImageError.OutOfMemory;
+        return out.toOwnedSlice() catch return ParkableImageError.OutOfMemory;
     }
 
     if (srcLen < LZ4_MFLIMIT) {
         // Emit everything as a single literal sequence
         if (srcLen >= 15) {
-            appendByte(alloc, *out, 0xF0)?;
-            appendExtLen(alloc, *out, srcLen - 15)?;
+            appendByte(*out, 0xF0)?;
+            appendExtLen(*out, srcLen - 15)?;
         } else {
-            appendByte(alloc, *out, @as(u8, @intCast(srcLen << 4)))?;
+            appendByte(*out, @as(u8, @intCast(srcLen << 4)))?;
         }
-        appendSlice(alloc, *out, src)?;
-        return out.toOwnedSlice(alloc) catch return ParkableImageError.OutOfMemory;
+        appendSlice(*out, src)?;
+        return out.toOwnedSlice() catch return ParkableImageError.OutOfMemory;
     }
 
     let hashTable: [LZ4_HASH_SIZE]u32 = undefined;
@@ -190,21 +191,21 @@ pub fn lz4CompressBlock(alloc: std.mem.Allocator, src: []const u8): []u8 ! Parka
 
         const litNib: u8 = if (litLen >= 15) 15 else @as(u8, @intCast(litLen));
         const mlNib: u8 = if (mlCode >= 15) 15 else @as(u8, @intCast(mlCode));
-        appendByte(alloc, *out, (litNib << 4) | mlNib)?;
+        appendByte(*out, (litNib << 4) | mlNib)?;
 
         if (litLen >= 15) {
-            appendExtLen(alloc, *out, litLen - 15)?;
+            appendExtLen(*out, litLen - 15)?;
         }
         if (litLen > 0) {
-            appendSlice(alloc, *out, src[anchor..ip])?;
+            appendSlice(*out, src[anchor..ip])?;
         }
 
         // 16-bit little-endian offset
-        appendByte(alloc, *out, @as(u8, @intCast(offset & 0xFF)))?;
-        appendByte(alloc, *out, @as(u8, @intCast((offset >> 8) & 0xFF)))?;
+        appendByte(*out, @as(u8, @intCast(offset & 0xFF)))?;
+        appendByte(*out, @as(u8, @intCast((offset >> 8) & 0xFF)))?;
 
         if (mlCode >= 15) {
-            appendExtLen(alloc, *out, mlCode - 15)?;
+            appendExtLen(*out, mlCode - 15)?;
         }
 
         ip += matchLen;
@@ -219,27 +220,27 @@ pub fn lz4CompressBlock(alloc: std.mem.Allocator, src: []const u8): []u8 ! Parka
     // Emit trailing literals
     const lastLitLen = srcLen - anchor;
     if (lastLitLen >= 15) {
-        appendByte(alloc, *out, 0xF0)?;
-        appendExtLen(alloc, *out, lastLitLen - 15)?;
+        appendByte(*out, 0xF0)?;
+        appendExtLen(*out, lastLitLen - 15)?;
     } else {
-        appendByte(alloc, *out, @as(u8, @intCast(lastLitLen << 4)))?;
+        appendByte(*out, @as(u8, @intCast(lastLitLen << 4)))?;
     }
     if (lastLitLen > 0) {
-        appendSlice(alloc, *out, src[anchor..srcLen])?;
+        appendSlice(*out, src[anchor..srcLen])?;
     }
 
-    return out.toOwnedSlice(alloc) catch return ParkableImageError.OutOfMemory;
+    return out.toOwnedSlice() catch return ParkableImageError.OutOfMemory;
 }
 
 /// Decompresses an LZ4 block into a freshly allocated buffer of `expectedLen` bytes.
 pub fn lz4DecompressBlock(alloc: std.mem.Allocator, src: []const u8, expectedLen: usize): []u8 ! ParkableImageError {
     if (expectedLen == 0) {
         if (src.len != 0) return ParkableImageError.DecompressionFailed;
-        return alloc.alloc(u8, 0) catch return ParkableImageError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) catch return ParkableImageError.OutOfMemory };
     }
 
-    let dst = alloc.alloc(u8, expectedLen) catch return ParkableImageError.OutOfMemory;
-    errdefer alloc.free(dst);
+    let dst = unsafe { alloc.alloc(u8, expectedLen) catch return ParkableImageError.OutOfMemory };
+    errdefer unsafe { alloc.free(dst); }
 
     let ip: usize = 0;
     let op: usize = 0;
@@ -339,7 +340,7 @@ pub struct ParkableDiskPool {
     disabled: bool = false;
     writeCount: u64 = 0;
     readCount: u64 = 0;
-    extents: std.ArrayList(DiskExtentEntry) = .empty;
+    extents: ManagedVec<DiskExtentEntry>;
 
     /// Creates an in-memory disk pool with optional byte capacity (`0` = unlimited).
     pub static fn initMemory(alloc: std.mem.Allocator, capacityBytes: usize): ParkableDiskPool {
@@ -353,14 +354,14 @@ pub struct ParkableDiskPool {
             disabled: false,
             writeCount: 0,
             readCount: 0,
-            extents: .empty,
+            extents: ManagedVec<DiskExtentEntry>.init(alloc),
         };
     }
 
     /// Creates a filesystem-backed disk pool storing extents under `baseDir`.
     pub static fn initFilesystem(alloc: std.mem.Allocator, baseDir: []const u8, capacityBytes: usize): ParkableDiskPool ! ParkableImageError {
-        const dirCopy = alloc.dupe(u8, baseDir) catch return ParkableImageError.OutOfMemory;
-        errdefer alloc.free(dirCopy);
+        const dirCopy = unsafe { alloc.dupe(u8, baseDir) catch return ParkableImageError.OutOfMemory };
+        errdefer unsafe { alloc.free(dirCopy); }
         mkdirAll(dirCopy, 0o755) catch return ParkableImageError.DiskIoError;
         return ParkableDiskPool{
             alloc: alloc,
@@ -372,26 +373,27 @@ pub struct ParkableDiskPool {
             disabled: false,
             writeCount: 0,
             readCount: 0,
-            extents: .empty,
+            extents: ManagedVec<DiskExtentEntry>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
+        const exts = _.extents.asSlice();
         let i: usize = 0;
-        while (i < _.extents.items.len) {
-            const e = _.extents.items[i];
+        while (i < exts.len) {
+            const e = exts[i];
             if (e.memData.len > 0) {
-                _.alloc.free(e.memData);
+                unsafe { _.alloc.free(e.memData); }
             }
             if (e.filePath.len > 0) {
                 unlink(e.filePath) catch {};
-                _.alloc.free(e.filePath);
+                unsafe { _.alloc.free(e.filePath); }
             }
             i += 1;
         }
-        _.extents.deinit(_.alloc);
+        _.extents.deinit();
         if (_.baseDir.len > 0) {
-            _.alloc.free(_.baseDir);
+            unsafe { _.alloc.free(_.baseDir); }
             _.baseDir = emptyMutU8();
         }
         _.usedBytes = 0;
@@ -436,9 +438,9 @@ pub struct ParkableDiskPool {
         _.nextExtentId += 1;
 
         if (_.backend == DiskBackendKind.Memory) {
-            const copy = _.alloc.dupe(u8, data) catch return ParkableImageError.OutOfMemory;
-            errdefer _.alloc.free(copy);
-            _.extents.append(_.alloc, DiskExtentEntry{
+            const copy = unsafe { _.alloc.dupe(u8, data) catch return ParkableImageError.OutOfMemory };
+            errdefer unsafe { _.alloc.free(copy); }
+            _.extents.push(DiskExtentEntry{
                 id: eid,
                 size: data.len,
                 memData: copy,
@@ -448,13 +450,13 @@ pub struct ParkableDiskPool {
             _.writeCount += 1;
             return eid;
         } else {
-            const path = std.fmt.allocPrint(_.alloc, "{s}/parkable_{d}.bin", .{ _.baseDir, eid }) catch return ParkableImageError.OutOfMemory;
-            errdefer _.alloc.free(path);
+            const path = unsafe { std.fmt.allocPrint(_.alloc, "{s}/parkable_{d}.bin", .{ _.baseDir, eid }) catch return ParkableImageError.OutOfMemory };
+            errdefer unsafe { _.alloc.free(path); }
             writeFile(path, data, 0o644) catch {
                 _.disabled = true;
                 return ParkableImageError.DiskIoError;
             };
-            _.extents.append(_.alloc, DiskExtentEntry{
+            _.extents.push(DiskExtentEntry{
                 id: eid,
                 size: data.len,
                 memData: emptyMutU8(),
@@ -468,17 +470,18 @@ pub struct ParkableDiskPool {
 
     /// Reads the entire extent payload into a newly allocated slice.
     pub fn read(*_, extentId: u64): []u8 ! ParkableImageError {
+        const exts = _.extents.asSlice();
         let i: usize = 0;
-        while (i < _.extents.items.len) {
-            const e = _.extents.items[i];
+        while (i < exts.len) {
+            const e = exts[i];
             if (e.id == extentId) {
                 _.readCount += 1;
                 if (_.backend == DiskBackendKind.Memory) {
-                    return _.alloc.dupe(u8, e.memData) catch return ParkableImageError.OutOfMemory;
+                    return unsafe { _.alloc.dupe(u8, e.memData) catch return ParkableImageError.OutOfMemory };
                 } else {
                     const buf = readFile(_.alloc, e.filePath) catch return ParkableImageError.DiskIoError;
                     if (buf.len != e.size) {
-                        _.alloc.free(buf);
+                        unsafe { _.alloc.free(buf); }
                         return ParkableImageError.CorruptedData;
                     }
                     return buf;
@@ -492,8 +495,8 @@ pub struct ParkableDiskPool {
     /// Releases an extent and reclaims its capacity.
     pub fn release(*_, extentId: u64): bool {
         let i: usize = 0;
-        while (i < _.extents.items.len) {
-            if (_.extents.items[i].id == extentId) {
+        while (i < _.extents.length()) {
+            if (_.extents.asSlice()[i].id == extentId) {
                 const e = _.extents.orderedRemove(i);
                 if (_.usedBytes >= e.size) {
                     _.usedBytes -= e.size;
@@ -501,11 +504,11 @@ pub struct ParkableDiskPool {
                     _.usedBytes = 0;
                 }
                 if (e.memData.len > 0) {
-                    _.alloc.free(e.memData);
+                    unsafe { _.alloc.free(e.memData); }
                 }
                 if (e.filePath.len > 0) {
                     unlink(e.filePath) catch {};
-                    _.alloc.free(e.filePath);
+                    unsafe { _.alloc.free(e.filePath); }
                 }
                 return true;
             }
@@ -515,10 +518,11 @@ pub struct ParkableDiskPool {
     }
 
     pub fn extentSize(extentId: u64): usize {
+        const exts = _.extents.asSlice();
         let i: usize = 0;
-        while (i < _.extents.items.len) {
-            if (_.extents.items[i].id == extentId) {
-                return _.extents.items[i].size;
+        while (i < exts.len) {
+            if (exts[i].id == extentId) {
+                return exts[i].size;
             }
             i += 1;
         }
@@ -656,7 +660,7 @@ pub struct ParkableImage {
         parkingDelayMs: u64,
     ): ParkableImage ! ParkableImageError {
         const copy = if (bytes.len > 0)
-            (alloc.dupe(u8, bytes) catch return ParkableImageError.OutOfMemory)
+            (unsafe { alloc.dupe(u8, bytes) catch return ParkableImageError.OutOfMemory })
         else
             emptyMutU8();
         return ParkableImage{
@@ -683,13 +687,15 @@ pub struct ParkableImage {
     }
 
     pub fn deinit(*_) {
-        if (_.rawBytes.len > 0) {
-            _.alloc.free(_.rawBytes);
-            _.rawBytes = emptyMutU8();
-        }
-        if (_.compressedBytes.len > 0) {
-            _.alloc.free(_.compressedBytes);
-            _.compressedBytes = emptyMutU8();
+        unsafe {
+            if (_.rawBytes.len > 0) {
+                _.alloc.free(_.rawBytes);
+                _.rawBytes = emptyMutU8();
+            }
+            if (_.compressedBytes.len > 0) {
+                _.alloc.free(_.compressedBytes);
+                _.compressedBytes = emptyMutU8();
+            }
         }
         _.diskExtentId = 0;
         _.diskExtentSize = 0;
@@ -808,21 +814,21 @@ pub struct ParkableImage {
         const lz4Buf = lz4CompressBlock(_.alloc, _.rawBytes)?;
         if (lz4Buf.len < _.rawBytes.len) {
             if (_.compressedBytes.len > 0) {
-                _.alloc.free(_.compressedBytes);
+                unsafe { _.alloc.free(_.compressedBytes); }
             }
             _.compressedBytes = lz4Buf;
             _.compressedCodec = CODEC_LZ4;
         } else {
-            _.alloc.free(lz4Buf);
-            const rawCopy = _.alloc.dupe(u8, _.rawBytes) catch return ParkableImageError.OutOfMemory;
+            unsafe { _.alloc.free(lz4Buf); }
+            const rawCopy = unsafe { _.alloc.dupe(u8, _.rawBytes) catch return ParkableImageError.OutOfMemory };
             if (_.compressedBytes.len > 0) {
-                _.alloc.free(_.compressedBytes);
+                unsafe { _.alloc.free(_.compressedBytes); }
             }
             _.compressedBytes = rawCopy;
             _.compressedCodec = CODEC_RAW;
         }
 
-        _.alloc.free(_.rawBytes);
+        unsafe { _.alloc.free(_.rawBytes); }
         _.rawBytes = emptyMutU8();
         _.state = ParkableImageState.Parked;
         _.parkCount += 1;
@@ -839,10 +845,10 @@ pub struct ParkableImage {
             restored = lz4DecompressBlock(_.alloc, _.compressedBytes, _.rawLen)?;
         } else {
             if (_.compressedBytes.len != _.rawLen) return ParkableImageError.CorruptedData;
-            restored = _.alloc.dupe(u8, _.compressedBytes) catch return ParkableImageError.OutOfMemory;
+            restored = unsafe { _.alloc.dupe(u8, _.compressedBytes) catch return ParkableImageError.OutOfMemory };
         }
 
-        _.alloc.free(_.compressedBytes);
+        unsafe { _.alloc.free(_.compressedBytes); }
         _.compressedBytes = emptyMutU8();
         _.compressedCodec = CODEC_RAW;
         _.rawBytes = restored;
@@ -866,13 +872,15 @@ pub struct ParkableImage {
 
         // Fast path: reuse existing disk backup without another disk write
         if (_.diskExtentId != 0) {
-            if (_.rawBytes.len > 0) {
-                _.alloc.free(_.rawBytes);
-                _.rawBytes = emptyMutU8();
-            }
-            if (_.compressedBytes.len > 0) {
-                _.alloc.free(_.compressedBytes);
-                _.compressedBytes = emptyMutU8();
+            unsafe {
+                if (_.rawBytes.len > 0) {
+                    _.alloc.free(_.rawBytes);
+                    _.rawBytes = emptyMutU8();
+                }
+                if (_.compressedBytes.len > 0) {
+                    _.alloc.free(_.compressedBytes);
+                    _.compressedBytes = emptyMutU8();
+                }
             }
             _.state = ParkableImageState.OnDisk;
             _.parkCount += 1;
@@ -900,7 +908,7 @@ pub struct ParkableImage {
 
         _.diskExtentId = extentId;
         _.diskExtentSize = _.rawBytes.len;
-        _.alloc.free(_.rawBytes);
+        unsafe { _.alloc.free(_.rawBytes); }
         _.rawBytes = emptyMutU8();
         _.state = ParkableImageState.OnDisk;
         _.parkCount += 1;
@@ -917,7 +925,7 @@ pub struct ParkableImage {
         }
         const restored = pool.read(_.diskExtentId)?;
         if (restored.len != _.rawLen) {
-            _.alloc.free(restored);
+            unsafe { _.alloc.free(restored); }
             return ParkableImageError.CorruptedData;
         }
         _.rawBytes = restored;
@@ -974,9 +982,9 @@ pub struct ParkableImageManager {
     hasDiskPool: bool = false;
     diskPool: ParkableDiskPool;
 
-    images: std.ArrayList(ParkableImage) = .empty;
-    residentIds: std.ArrayList(u64) = .empty;
-    parkedIds: std.ArrayList(u64) = .empty;
+    images: ManagedVec<ParkableImage>;
+    residentIds: ManagedVec<u64>;
+    parkedIds: ManagedVec<u64>;
 
     nextImageId: u64 = 1;
     accessClock: u64 = 0;
@@ -996,9 +1004,9 @@ pub struct ParkableImageManager {
             policy: policy,
             hasDiskPool: false,
             diskPool: ParkableDiskPool.initMemory(alloc, 0),
-            images: .empty,
-            residentIds: .empty,
-            parkedIds: .empty,
+            images: ManagedVec<ParkableImage>.init(alloc),
+            residentIds: ManagedVec<u64>.init(alloc),
+            parkedIds: ManagedVec<u64>.init(alloc),
             nextImageId: 1,
             accessClock: 0,
             currentTimeMs: 0,
@@ -1022,9 +1030,9 @@ pub struct ParkableImageManager {
             policy: policy,
             hasDiskPool: true,
             diskPool: pool,
-            images: .empty,
-            residentIds: .empty,
-            parkedIds: .empty,
+            images: ManagedVec<ParkableImage>.init(alloc),
+            residentIds: ManagedVec<u64>.init(alloc),
+            parkedIds: ManagedVec<u64>.init(alloc),
             nextImageId: 1,
             accessClock: 0,
             currentTimeMs: 0,
@@ -1039,16 +1047,17 @@ pub struct ParkableImageManager {
 
     pub fn deinit(*_) {
         let i: usize = 0;
-        while (i < _.images.items.len) {
-            if (_.hasDiskPool && _.images.items[i].diskExtentId != 0) {
-                * = _.diskPool.release(_.images.items[i].diskExtentId);
+        while (i < _.images.length()) {
+            const imgPtr = _.images.atMut(i);
+            if (_.hasDiskPool && imgPtr.diskExtentId != 0) {
+                * = _.diskPool.release(imgPtr.diskExtentId);
             }
-            _.images.items[i].deinit();
+            imgPtr.deinit();
             i += 1;
         }
-        _.images.deinit(_.alloc);
-        _.residentIds.deinit(_.alloc);
-        _.parkedIds.deinit(_.alloc);
+        _.images.deinit();
+        _.residentIds.deinit();
+        _.parkedIds.deinit();
         _.diskPool.deinit();
     }
 
@@ -1070,18 +1079,19 @@ pub struct ParkableImageManager {
     }
 
     fn findIndex(id: u64): usize? {
+        const imgs = _.images.asSlice();
         let i: usize = 0;
-        while (i < _.images.items.len) {
-            if (_.images.items[i].id == id) return i;
+        while (i < imgs.len) {
+            if (imgs[i].id == id) return i;
             i += 1;
         }
         return null;
     }
 
-    fn removeIdFromList(list: *std.ArrayList(u64), id: u64): bool {
+    fn removeIdFromList(list: *ManagedVec<u64>, id: u64): bool {
         let i: usize = 0;
-        while (i < list.items.len) {
-            if (list.items[i] == id) {
+        while (i < list.length()) {
+            if (list.get(i) == id) {
                 * = list.orderedRemove(i);
                 return true;
             }
@@ -1090,10 +1100,11 @@ pub struct ParkableImageManager {
         return false;
     }
 
-    fn containsId(list: std.ArrayList(u64), id: u64): bool {
+    fn containsId(list: ManagedVec<u64>, id: u64): bool {
+        const items = list.asSlice();
         let i: usize = 0;
-        while (i < list.items.len) {
-            if (list.items[i] == id) return true;
+        while (i < items.len) {
+            if (items[i] == id) return true;
             i += 1;
         }
         return false;
@@ -1102,14 +1113,14 @@ pub struct ParkableImageManager {
     fn moveRegistryToParked(*_, id: u64) {
         * = _.removeIdFromList(*_.residentIds, id);
         if (!_.containsId(_.parkedIds, id)) {
-            _.parkedIds.append(_.alloc, id) catch {};
+            _.parkedIds.push(id) catch {};
         }
     }
 
     fn moveRegistryToResident(*_, id: u64) {
         * = _.removeIdFromList(*_.parkedIds, id);
         if (!_.containsId(_.residentIds, id)) {
-            _.residentIds.append(_.alloc, id) catch {};
+            _.residentIds.push(id) catch {};
         }
     }
 
@@ -1124,11 +1135,12 @@ pub struct ParkableImageManager {
     }
 
     fn currentUnparkedBytes(): usize {
+        const imgs = _.images.asSlice();
         let total: usize = 0;
         let i: usize = 0;
-        while (i < _.images.items.len) {
-            if (_.images.items[i].state == ParkableImageState.Unparked) {
-                total += _.images.items[i].rawBytes.len;
+        while (i < imgs.len) {
+            if (imgs[i].state == ParkableImageState.Unparked) {
+                total += imgs[i].rawBytes.len;
             }
             i += 1;
         }
@@ -1152,9 +1164,9 @@ pub struct ParkableImageManager {
         img.lastAccessTick = _.nextTick();
         errdefer img.deinit();
 
-        _.images.append(_.alloc, img) catch return ParkableImageError.OutOfMemory;
+        _.images.push(img) catch return ParkableImageError.OutOfMemory;
         if (bytes.len >= _.policy.minSizeToPark) {
-            _.residentIds.append(_.alloc, id) catch {};
+            _.residentIds.push(id) catch {};
             _.notifyScheduleChanged();
         }
 
@@ -1186,56 +1198,56 @@ pub struct ParkableImageManager {
     }
 
     pub fn imageCount(): usize {
-        return _.images.items.len;
+        return _.images.length();
     }
 
     pub fn residentRegistryCount(): usize {
-        return _.residentIds.items.len;
+        return _.residentIds.length();
     }
 
     pub fn parkedRegistryCount(): usize {
-        return _.parkedIds.items.len;
+        return _.parkedIds.length();
     }
 
     /// Returns per-image diagnostics for `id`.
     pub fn imageDiagnostics(id: u64): ParkableImageDiagnostics ! ParkableImageError {
         const idx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        return _.images.items[idx].diagnostics();
+        return _.images.asSlice()[idx].diagnostics();
     }
 
     /// Returns the lifecycle state of `id`.
     pub fn imageState(id: u64): ParkableImageState ! ParkableImageError {
         const idx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        return _.images.items[idx].state;
+        return _.images.asSlice()[idx].state;
     }
 
     /// Returns the active lock count of `id`.
     pub fn imageLockCount(id: u64): usize ! ParkableImageError {
         const idx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        return _.images.items[idx].lockCount;
+        return _.images.asSlice()[idx].lockCount;
     }
 
     /// Acquires a reader lock on `id`, automatically unparking if necessary,
     /// updating LRU recency, and enforcing memory budget against other unlocked images.
     pub fn lock(*_, id: u64): []const u8 ! ParkableImageError {
         const idx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        const wasLocked = _.images.items[idx].lockCount > 0;
-        const wasNonResident = _.images.items[idx].state != ParkableImageState.Unparked;
+        const wasLocked = _.images.asSlice()[idx].lockCount > 0;
+        const wasNonResident = _.images.asSlice()[idx].state != ParkableImageState.Unparked;
 
-        if (_.images.items[idx].state == ParkableImageState.Parked) {
-            _.images.items[idx].unparkLz4()?;
+        if (_.images.asSlice()[idx].state == ParkableImageState.Parked) {
+            _.images.atMut(idx).unparkLz4()?;
             _.totalUnparkCount += 1;
             _.moveRegistryToResident(id);
-        } else if (_.images.items[idx].state == ParkableImageState.OnDisk) {
+        } else if (_.images.asSlice()[idx].state == ParkableImageState.OnDisk) {
             if (!_.hasDiskPool) return ParkableImageError.DiskUnavailable;
-            _.images.items[idx].unparkFromDisk(*_.diskPool)?;
+            _.images.atMut(idx).unparkFromDisk(*_.diskPool)?;
             _.totalUnparkCount += 1;
             _.totalDiskReloadCount += 1;
             _.moveRegistryToResident(id);
         }
 
-        _.images.items[idx].lockCount += 1;
-        _.images.items[idx].lastAccessTick = _.nextTick();
+        _.images.atMut(idx).lockCount += 1;
+        _.images.atMut(idx).lastAccessTick = _.nextTick();
 
         if (!wasLocked) {
             _.notifyScheduleChanged();
@@ -1247,13 +1259,13 @@ pub struct ParkableImageManager {
 
         // Re-locate index in case future refactors mutate layout (stable here)
         const finalIdx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        return _.images.items[finalIdx].rawBytes;
+        return _.images.asSlice()[finalIdx].rawBytes;
     }
 
     /// Releases one reader lock on `id`. When count reaches 0, applies `readerReleaseDelayMs`.
     pub fn unlock(*_, id: u64): void ! ParkableImageError {
         const idx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        const becameParkable = _.images.items[idx].unlock(_.currentTimeMs, _.policy.readerReleaseDelayMs)?;
+        const becameParkable = _.images.atMut(idx).unlock(_.currentTimeMs, _.policy.readerReleaseDelayMs)?;
         if (becameParkable) {
             _.notifyScheduleChanged();
         }
@@ -1274,11 +1286,11 @@ pub struct ParkableImageManager {
         let snap = _.snapshot(id)?;
         defer snap.release(_);
         const sub = snap.readRange(offset, maxLen);
-        return outAlloc.dupe(u8, sub) catch return ParkableImageError.OutOfMemory;
+        return unsafe { outAlloc.dupe(u8, sub) catch return ParkableImageError.OutOfMemory };
     }
 
     fn parkIndexInternal(*_, idx: usize, mode: ParkMode, ignoreDeadline: bool): ParkOutcome ! ParkableImageError {
-        const id = _.images.items[idx].id;
+        const id = _.images.asSlice()[idx].id;
         let useDisk = false;
         if (mode == ParkMode.DiskPool) {
             useDisk = true;
@@ -1288,8 +1300,8 @@ pub struct ParkableImageManager {
 
         if (useDisk) {
             if (!_.hasDiskPool) return ParkOutcome.Unavailable;
-            const prevSpills = _.images.items[idx].diskSpillCount;
-            const outcome = _.images.items[idx].parkToDisk(
+            const prevSpills = _.images.asSlice()[idx].diskSpillCount;
+            const outcome = _.images.atMut(idx).parkToDisk(
                 *_.diskPool,
                 _.policy.minSizeToPark,
                 _.currentTimeMs,
@@ -1297,14 +1309,14 @@ pub struct ParkableImageManager {
             )?;
             if (outcome == ParkOutcome.Parked) {
                 _.totalParkCount += 1;
-                if (_.images.items[idx].diskSpillCount > prevSpills) {
+                if (_.images.asSlice()[idx].diskSpillCount > prevSpills) {
                     _.totalDiskSpillCount += 1;
                 }
                 _.moveRegistryToParked(id);
             }
             return outcome;
         } else {
-            const outcome = _.images.items[idx].parkLz4(
+            const outcome = _.images.atMut(idx).parkLz4(
                 _.policy.minSizeToPark,
                 _.currentTimeMs,
                 ignoreDeadline,
@@ -1338,22 +1350,22 @@ pub struct ParkableImageManager {
     /// Explicitly unparks a single image back to resident RAM.
     pub fn unparkImage(*_, id: u64): void ! ParkableImageError {
         const idx = _.findIndex(id) orelse return ParkableImageError.ImageNotFound;
-        if (_.images.items[idx].state == ParkableImageState.Unparked) {
-            _.images.items[idx].lastAccessTick = _.nextTick();
+        if (_.images.asSlice()[idx].state == ParkableImageState.Unparked) {
+            _.images.atMut(idx).lastAccessTick = _.nextTick();
             return;
         }
-        if (_.images.items[idx].state == ParkableImageState.Parked) {
-            _.images.items[idx].unparkLz4()?;
+        if (_.images.asSlice()[idx].state == ParkableImageState.Parked) {
+            _.images.atMut(idx).unparkLz4()?;
             _.totalUnparkCount += 1;
             _.moveRegistryToResident(id);
-        } else if (_.images.items[idx].state == ParkableImageState.OnDisk) {
+        } else if (_.images.asSlice()[idx].state == ParkableImageState.OnDisk) {
             if (!_.hasDiskPool) return ParkableImageError.DiskUnavailable;
-            _.images.items[idx].unparkFromDisk(*_.diskPool)?;
+            _.images.atMut(idx).unparkFromDisk(*_.diskPool)?;
             _.totalUnparkCount += 1;
             _.totalDiskReloadCount += 1;
             _.moveRegistryToResident(id);
         }
-        _.images.items[idx].lastAccessTick = _.nextTick();
+        _.images.atMut(idx).lastAccessTick = _.nextTick();
         _.notifyScheduleChanged();
 
         if (_.policy.memoryBudgetBytes > 0) {
@@ -1372,9 +1384,10 @@ pub struct ParkableImageManager {
             let found = false;
             let oldestTick: u64 = 0xFFFFFFFFFFFFFFFF;
 
+            const imgs = _.images.asSlice();
             let i: usize = 0;
-            while (i < _.images.items.len) {
-                const img = _.images.items[i];
+            while (i < imgs.len) {
+                const img = imgs[i];
                 if (img.state == ParkableImageState.Unparked &&
                     img.lockCount == 0 &&
                     img.id != excludeId &&
@@ -1408,11 +1421,13 @@ pub struct ParkableImageManager {
 
         let found = false;
         let earliest: u64 = 0;
+        const resIds = _.residentIds.asSlice();
+        const imgs = _.images.asSlice();
         let i: usize = 0;
-        while (i < _.residentIds.items.len) {
-            const id = _.residentIds.items[i];
+        while (i < resIds.len) {
+            const id = resIds[i];
             if (idx := _.findIndex(id)) {
-                const img = _.images.items[idx];
+                const img = imgs[idx];
                 if (img.state == ParkableImageState.Unparked &&
                     img.lockCount == 0 &&
                     img.rawLen >= _.policy.minSizeToPark)
@@ -1444,13 +1459,13 @@ pub struct ParkableImageManager {
         _.waitingForChange = true;
 
         // Snapshot resident IDs so registry moves during sweep don't skip entries
-        const dueIds = _.alloc.dupe(u64, _.residentIds.items) catch return ParkableImageError.OutOfMemory;
-        defer _.alloc.free(dueIds);
+        const dueIds = unsafe { _.alloc.dupe(u64, _.residentIds.asSlice()) catch return ParkableImageError.OutOfMemory };
+        defer unsafe { _.alloc.free(dueIds); }
 
         let i: usize = 0;
         while (i < dueIds.len) {
             if (idx := _.findIndex(dueIds[i])) {
-                const img = _.images.items[idx];
+                const img = _.images.asSlice()[idx];
                 if (img.state == ParkableImageState.Unparked && img.parkAfterMs <= _.currentTimeMs) {
                     report.considered += 1;
                     const res = _.parkIndexInternal(idx, _.policy.defaultParkMode, false) catch {
@@ -1483,8 +1498,8 @@ pub struct ParkableImageManager {
         let report = ParkableImageSweepReport{};
         _.waitingForChange = true;
 
-        const ids = _.alloc.dupe(u64, _.residentIds.items) catch return ParkableImageError.OutOfMemory;
-        defer _.alloc.free(ids);
+        const ids = unsafe { _.alloc.dupe(u64, _.residentIds.asSlice()) catch return ParkableImageError.OutOfMemory };
+        defer unsafe { _.alloc.free(ids); }
 
         let i: usize = 0;
         while (i < ids.len) {
@@ -1516,8 +1531,9 @@ pub struct ParkableImageManager {
 
     /// Computes fine-grained memory, lock, and compression statistics across all managed images.
     pub fn stats(): ParkableImageStats {
+        const imgs = _.images.asSlice();
         let s = ParkableImageStats{};
-        s.totalImages = _.images.items.len;
+        s.totalImages = imgs.len;
         s.parkCount = _.totalParkCount;
         s.unparkCount = _.totalUnparkCount;
         s.diskSpillCount = _.totalDiskSpillCount;
@@ -1525,8 +1541,8 @@ pub struct ParkableImageManager {
 
         let parkedRawBytes: usize = 0;
         let i: usize = 0;
-        while (i < _.images.items.len) {
-            const img = _.images.items[i];
+        while (i < imgs.len) {
+            const img = imgs[i];
             s.totalRawBytes += img.rawLen;
             if (img.lockCount > 0) {
                 s.lockedCount += 1;
@@ -1562,10 +1578,11 @@ pub struct ParkableImageManager {
 
     /// Computes moli-compatible manager diagnostics.
     pub fn diagnostics(): ParkableImageManagerDiagnostics {
+        const imgs = _.images.asSlice();
         let d = ParkableImageManagerDiagnostics{};
         let i: usize = 0;
-        while (i < _.images.items.len) {
-            const imgDiag = _.images.items[i].diagnostics();
+        while (i < imgs.len) {
+            const imgDiag = imgs[i].diagnostics();
             d.imageCount += 1;
             switch (imgDiag.storage) {
                 ParkableImageStorageState.Resident => d.residentCount += 1,

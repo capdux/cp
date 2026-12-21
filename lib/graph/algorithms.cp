@@ -3,6 +3,7 @@
 // strongly connected components, minimum spanning trees, and GraphRAG PageRank centrality.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphError, GraphEdge, Graph } from "./graph.cp";
 
 const UNVISITED: usize = std.math.maxInt(usize);
@@ -16,11 +17,13 @@ pub struct ShortestPathResult {
 
     /// Releases the owned `path` strings and backing slice.
     pub fn deinit(*_) {
-        for (seg of _.path) {
-            _.alloc.free(seg);
-        }
-        if (_.path.len > 0) {
-            _.alloc.free(_.path);
+        unsafe {
+            for (seg of _.path) {
+                _.alloc.free(seg);
+            }
+            if (_.path.len > 0) {
+                _.alloc.free(_.path);
+            }
         }
         _.path = [];
         _.found = false;
@@ -35,13 +38,15 @@ pub struct SccResult {
 
     /// Releases each component slice and the outer `components` array.
     pub fn deinit(*_) {
-        for (comp of _.components) {
-            if (comp.len > 0) {
-                _.alloc.free(comp);
+        unsafe {
+            for (comp of _.components) {
+                if (comp.len > 0) {
+                    _.alloc.free(comp);
+                }
             }
-        }
-        if (_.components.len > 0) {
-            _.alloc.free(_.components);
+            if (_.components.len > 0) {
+                _.alloc.free(_.components);
+            }
         }
         _.components = [];
     }
@@ -69,7 +74,9 @@ pub struct MstResult {
     /// Releases the MST edge slice.
     pub fn deinit(*_) {
         if (_.edges.len > 0) {
-            _.alloc.free(_.edges);
+            unsafe {
+                _.alloc.free(_.edges);
+            }
         }
         _.edges = [];
         _.total_weight = 0.0;
@@ -92,8 +99,8 @@ fn heapLess(a: HeapItem, b: HeapItem): bool {
     return a.node < b.node;
 }
 
-fn heapPush(alloc: std.mem.Allocator, heap: *std.ArrayList(HeapItem), item: HeapItem): void ! GraphError {
-    heap.append(alloc, item) catch return GraphError.OutOfMemory;
+fn heapPush(heap: *ManagedVec<HeapItem>, item: HeapItem): void ! GraphError {
+    heap.push(item) catch return GraphError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -105,7 +112,7 @@ fn heapPush(alloc: std.mem.Allocator, heap: *std.ArrayList(HeapItem), item: Heap
     }
 }
 
-fn heapPop(heap: *std.ArrayList(HeapItem)): HeapItem {
+fn heapPop(heap: *ManagedVec<HeapItem>): HeapItem {
     const top = heap.items[0];
     const last = heap.pop().?;
     if (heap.items.len > 0) {
@@ -284,38 +291,40 @@ pub static struct GraphAlgo {
         }
 
         const pos_inf = std.math.inf(f64);
-        let dist = alloc.alloc(f64, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(dist);
-        let prev = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(prev);
+        let dist = ManagedVec<f64>.init(alloc);
+        defer dist.deinit();
+        dist.reserve(n) catch return GraphError.OutOfMemory;
+        let prev = ManagedVec<usize>.init(alloc);
+        defer prev.deinit();
+        prev.reserve(n) catch return GraphError.OutOfMemory;
 
         let di: usize = 0;
         while (di < n) : (di += 1) {
-            dist[di] = pos_inf;
-            prev[di] = UNVISITED;
+            dist.appendAssumeCapacity(pos_inf);
+            prev.appendAssumeCapacity(UNVISITED);
         }
-        dist[start_idx] = 0.0;
+        dist.items[start_idx] = 0.0;
 
-        let pq: std.ArrayList(HeapItem) = .empty;
-        defer pq.deinit(alloc);
-        heapPush(alloc, &pq, HeapItem{ dist: 0.0, node: start_idx })?;
+        let pq = ManagedVec<HeapItem>.init(alloc);
+        defer pq.deinit();
+        heapPush(&pq, HeapItem{ dist: 0.0, node: start_idx })?;
 
         while (pq.items.len > 0) {
             const top = heapPop(&pq);
-            if (top.dist > dist[top.node]) continue;
+            if (top.dist > dist.items[top.node]) continue;
             if (top.node == goal_idx) break;
 
             for (e of g.neighborsAt(top.node)) {
                 const nd = top.dist + e.weight;
-                if (nd < dist[e.to]) {
-                    dist[e.to] = nd;
-                    prev[e.to] = top.node;
-                    heapPush(alloc, &pq, HeapItem{ dist: nd, node: e.to })?;
+                if (nd < dist.items[e.to]) {
+                    dist.items[e.to] = nd;
+                    prev.items[e.to] = top.node;
+                    heapPush(&pq, HeapItem{ dist: nd, node: e.to })?;
                 }
             }
         }
 
-        if (std.math.isInf(dist[goal_idx])) {
+        if (std.math.isInf(dist.items[goal_idx])) {
             return ShortestPathResult{
                 alloc: alloc,
                 found: false,
@@ -324,33 +333,35 @@ pub static struct GraphAlgo {
             };
         }
 
-        let rev_indices: std.ArrayList(usize) = .empty;
-        defer rev_indices.deinit(alloc);
+        let rev_indices = ManagedVec<usize>.init(alloc);
+        defer rev_indices.deinit();
 
         let cur = goal_idx;
         while (true) {
-            rev_indices.append(alloc, cur) catch return GraphError.OutOfMemory;
+            rev_indices.push(cur) catch return GraphError.OutOfMemory;
             if (cur == start_idx) break;
-            cur = prev[cur];
+            cur = prev.items[cur];
             if (cur == UNVISITED) break;
         }
 
         const path_len = rev_indices.items.len;
-        let path_out = alloc.alloc(string, path_len) catch return GraphError.OutOfMemory;
+        let path_out = unsafe { alloc.alloc(string, path_len) } catch return GraphError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
-            let fk: usize = 0;
-            while (fk < filled) : (fk += 1) {
-                alloc.free(path_out[fk]);
+            unsafe {
+                let fk: usize = 0;
+                while (fk < filled) : (fk += 1) {
+                    alloc.free(path_out[fk]);
+                }
+                alloc.free(path_out);
             }
-            alloc.free(path_out);
         }
 
         let k: usize = 0;
         while (k < path_len) : (k += 1) {
             const node_idx = rev_indices.items[path_len - 1 - k];
             const node_str = g.nodeId(node_idx).?;
-            const duped = alloc.dupe(u8, node_str) catch return GraphError.OutOfMemory;
+            const duped = unsafe { alloc.dupe(u8, node_str) } catch return GraphError.OutOfMemory;
             path_out[k] = duped;
             filled += 1;
         }
@@ -358,7 +369,7 @@ pub static struct GraphAlgo {
         return ShortestPathResult{
             alloc: alloc,
             found: true,
-            total_cost: dist[goal_idx],
+            total_cost: dist.items[goal_idx],
             path: path_out,
         };
     }
@@ -369,45 +380,46 @@ pub static struct GraphAlgo {
     static fn topologicalSort(alloc: std.mem.Allocator, g: Graph): ([]string) ! GraphError {
         const n = g.nodeCount();
         if (n == 0) {
-            return alloc.alloc(string, 0) catch return GraphError.OutOfMemory;
+            return unsafe { alloc.alloc(string, 0) } catch return GraphError.OutOfMemory;
         }
 
-        let in_degree = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(in_degree);
+        let in_degree = ManagedVec<usize>.init(alloc);
+        defer in_degree.deinit();
+        in_degree.reserve(n) catch return GraphError.OutOfMemory;
         let di: usize = 0;
         while (di < n) : (di += 1) {
-            in_degree[di] = 0;
+            in_degree.appendAssumeCapacity(0);
         }
 
         let u_idx: usize = 0;
         while (u_idx < n) : (u_idx += 1) {
             for (e of g.neighborsAt(u_idx)) {
-                in_degree[e.to] += 1;
+                in_degree.items[e.to] += 1;
             }
         }
 
-        let queue: std.ArrayList(usize) = .empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<usize>.init(alloc);
+        defer queue.deinit();
         let q_idx: usize = 0;
         while (q_idx < n) : (q_idx += 1) {
-            if (in_degree[q_idx] == 0) {
-                queue.append(alloc, q_idx) catch return GraphError.OutOfMemory;
+            if (in_degree.items[q_idx] == 0) {
+                queue.push(q_idx) catch return GraphError.OutOfMemory;
             }
         }
 
-        let order: std.ArrayList(string) = .empty;
-        errdefer order.deinit(alloc);
+        let order = ManagedVec<string>.init(alloc);
+        defer order.deinit();
 
         let head: usize = 0;
         while (head < queue.items.len) {
             const u = queue.items[head];
             head += 1;
-            order.append(alloc, g.nodeId(u).?) catch return GraphError.OutOfMemory;
+            order.push(g.nodeId(u).?) catch return GraphError.OutOfMemory;
 
             for (e of g.neighborsAt(u)) {
-                in_degree[e.to] -= 1;
-                if (in_degree[e.to] == 0) {
-                    queue.append(alloc, e.to) catch return GraphError.OutOfMemory;
+                in_degree.items[e.to] -= 1;
+                if (in_degree.items[e.to] == 0) {
+                    queue.push(e.to) catch return GraphError.OutOfMemory;
                 }
             }
         }
@@ -416,7 +428,7 @@ pub static struct GraphAlgo {
             return GraphError.CycleDetected;
         }
 
-        return order.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+        return unsafe { alloc.dupe(string, order.asSlice()) } catch return GraphError.OutOfMemory;
     }
 
     /// Decomposes the graph into Strongly Connected Components in O(V + E) linear time
@@ -427,45 +439,50 @@ pub static struct GraphAlgo {
             return SccResult{ alloc: alloc, components: [] };
         }
 
-        let indices = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(indices);
-        let lowlink = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(lowlink);
-        let on_stack = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(on_stack);
+        let indices = ManagedVec<usize>.init(alloc);
+        defer indices.deinit();
+        indices.reserve(n) catch return GraphError.OutOfMemory;
+        let lowlink = ManagedVec<usize>.init(alloc);
+        defer lowlink.deinit();
+        lowlink.reserve(n) catch return GraphError.OutOfMemory;
+        let on_stack = ManagedVec<bool>.init(alloc);
+        defer on_stack.deinit();
+        on_stack.reserve(n) catch return GraphError.OutOfMemory;
 
         let ti: usize = 0;
         while (ti < n) : (ti += 1) {
-            indices[ti] = UNVISITED;
-            lowlink[ti] = 0;
-            on_stack[ti] = false;
+            indices.appendAssumeCapacity(UNVISITED);
+            lowlink.appendAssumeCapacity(0);
+            on_stack.appendAssumeCapacity(false);
         }
 
-        let tarjan_stack: std.ArrayList(usize) = .empty;
-        defer tarjan_stack.deinit(alloc);
-        let call_stack: std.ArrayList(TarjanFrame) = .empty;
-        defer call_stack.deinit(alloc);
+        let tarjan_stack = ManagedVec<usize>.init(alloc);
+        defer tarjan_stack.deinit();
+        let call_stack = ManagedVec<TarjanFrame>.init(alloc);
+        defer call_stack.deinit();
 
-        let comps: std.ArrayList([]string) = .empty;
+        let comps = ManagedVec<[]string>.init(alloc);
         errdefer {
-            for (c of comps.items) {
-                if (c.len > 0) alloc.free(c);
+            unsafe {
+                for (c of comps.items) {
+                    if (c.len > 0) alloc.free(c);
+                }
             }
-            comps.deinit(alloc);
+            comps.deinit();
         }
 
         let index_counter: usize = 0;
 
         let root: usize = 0;
         while (root < n) : (root += 1) {
-            if (indices[root] != UNVISITED) continue;
+            if (indices.items[root] != UNVISITED) continue;
 
-            indices[root] = index_counter;
-            lowlink[root] = index_counter;
+            indices.items[root] = index_counter;
+            lowlink.items[root] = index_counter;
             index_counter += 1;
-            on_stack[root] = true;
-            tarjan_stack.append(alloc, root) catch return GraphError.OutOfMemory;
-            call_stack.append(alloc, TarjanFrame{ u: root, edge_idx: 0 }) catch return GraphError.OutOfMemory;
+            on_stack.items[root] = true;
+            tarjan_stack.push(root) catch return GraphError.OutOfMemory;
+            call_stack.push(TarjanFrame{ u: root, edge_idx: 0 }) catch return GraphError.OutOfMemory;
 
             while (call_stack.items.len > 0) {
                 const top_idx = call_stack.items.len - 1;
@@ -476,41 +493,43 @@ pub static struct GraphAlgo {
                 if (ei < edges.len) {
                     call_stack.items[top_idx].edge_idx = ei + 1;
                     const v = edges[ei].to;
-                    if (indices[v] == UNVISITED) {
-                        indices[v] = index_counter;
-                        lowlink[v] = index_counter;
+                    if (indices.items[v] == UNVISITED) {
+                        indices.items[v] = index_counter;
+                        lowlink.items[v] = index_counter;
                         index_counter += 1;
-                        on_stack[v] = true;
-                        tarjan_stack.append(alloc, v) catch return GraphError.OutOfMemory;
-                        call_stack.append(alloc, TarjanFrame{ u: v, edge_idx: 0 }) catch return GraphError.OutOfMemory;
-                    } else if (on_stack[v]) {
-                        if (indices[v] < lowlink[u]) {
-                            lowlink[u] = indices[v];
+                        on_stack.items[v] = true;
+                        tarjan_stack.push(v) catch return GraphError.OutOfMemory;
+                        call_stack.push(TarjanFrame{ u: v, edge_idx: 0 }) catch return GraphError.OutOfMemory;
+                    } else if (on_stack.items[v]) {
+                        if (indices.items[v] < lowlink.items[u]) {
+                            lowlink.items[u] = indices.items[v];
                         }
                     }
                 } else {
                     * = call_stack.pop();
                     if (call_stack.items.len > 0) {
                         const p = call_stack.items[call_stack.items.len - 1].u;
-                        if (lowlink[u] < lowlink[p]) {
-                            lowlink[p] = lowlink[u];
+                        if (lowlink.items[u] < lowlink.items[p]) {
+                            lowlink.items[p] = lowlink.items[u];
                         }
                     }
 
-                    if (lowlink[u] == indices[u]) {
-                        let comp: std.ArrayList(string) = .empty;
-                        errdefer comp.deinit(alloc);
+                    if (lowlink.items[u] == indices.items[u]) {
+                        let comp = ManagedVec<string>.init(alloc);
+                        defer comp.deinit();
 
                         while (true) {
                             const w = tarjan_stack.pop().?;
-                            on_stack[w] = false;
-                            comp.append(alloc, g.nodeId(w).?) catch return GraphError.OutOfMemory;
+                            on_stack.items[w] = false;
+                            comp.push(g.nodeId(w).?) catch return GraphError.OutOfMemory;
                             if (w == u) break;
                         }
 
-                        const owned_comp = comp.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
-                        comps.append(alloc, owned_comp) catch {
-                            alloc.free(owned_comp);
+                        const owned_comp = unsafe { alloc.dupe(string, comp.asSlice()) } catch return GraphError.OutOfMemory;
+                        comps.push(owned_comp) catch {
+                            unsafe {
+                                alloc.free(owned_comp);
+                            }
                             return GraphError.OutOfMemory;
                         };
                     }
@@ -518,9 +537,12 @@ pub static struct GraphAlgo {
             }
         }
 
+        const owned_comps = unsafe { alloc.dupe([]string, comps.asSlice()) } catch return GraphError.OutOfMemory;
+        comps.clear();
+        comps.deinit();
         return SccResult{
             alloc: alloc,
-            components: comps.toOwnedSlice(alloc) catch return GraphError.OutOfMemory,
+            components: owned_comps,
         };
     }
 
@@ -532,8 +554,8 @@ pub static struct GraphAlgo {
             return MstResult{ alloc: alloc, total_weight: 0.0, edges: [] };
         }
 
-        let candidates: std.ArrayList(CandidateEdge) = .empty;
-        defer candidates.deinit(alloc);
+        let candidates = ManagedVec<CandidateEdge>.init(alloc);
+        defer candidates.deinit();
 
         const is_dir = g.isDirected();
         let u: usize = 0;
@@ -541,7 +563,7 @@ pub static struct GraphAlgo {
             for (e of g.neighborsAt(u)) {
                 if (u == e.to) continue;
                 if (!is_dir && u > e.to) continue;
-                candidates.append(alloc, CandidateEdge{
+                candidates.push(CandidateEdge{
                     u: u,
                     v: e.to,
                     weight: e.weight,
@@ -550,25 +572,27 @@ pub static struct GraphAlgo {
             }
         }
 
-        sortCandidateEdges(candidates.items);
+        sortCandidateEdges(candidates.asMutSlice());
 
-        let parent = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(parent);
-        let rank = alloc.alloc(usize, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(rank);
+        let parent = ManagedVec<usize>.init(alloc);
+        defer parent.deinit();
+        parent.reserve(n) catch return GraphError.OutOfMemory;
+        let rank = ManagedVec<usize>.init(alloc);
+        defer rank.deinit();
+        rank.reserve(n) catch return GraphError.OutOfMemory;
         let di: usize = 0;
         while (di < n) : (di += 1) {
-            parent[di] = di;
-            rank[di] = 0;
+            parent.appendAssumeCapacity(di);
+            rank.appendAssumeCapacity(0);
         }
 
-        let mst_edges: std.ArrayList(MstEdge) = .empty;
-        errdefer mst_edges.deinit(alloc);
+        let mst_edges = ManagedVec<MstEdge>.init(alloc);
+        defer mst_edges.deinit();
 
         let total_w: f64 = 0.0;
         for (cand of candidates.items) {
-            if (dsuUnite(parent, rank, cand.u, cand.v)) {
-                mst_edges.append(alloc, MstEdge{
+            if (dsuUnite(parent.asMutSlice(), rank.asMutSlice(), cand.u, cand.v)) {
+                mst_edges.push(MstEdge{
                     from: g.nodeId(cand.u).?,
                     to: g.nodeId(cand.v).?,
                     weight: cand.weight,
@@ -582,7 +606,7 @@ pub static struct GraphAlgo {
         return MstResult{
             alloc: alloc,
             total_weight: total_w,
-            edges: mst_edges.toOwnedSlice(alloc) catch return GraphError.OutOfMemory,
+            edges: unsafe { alloc.dupe(MstEdge, mst_edges.asSlice()) } catch return GraphError.OutOfMemory,
         };
     }
 
@@ -598,19 +622,22 @@ pub static struct GraphAlgo {
     ): ([]PageRankEntry) ! GraphError {
         const n = g.nodeCount();
         if (n == 0) {
-            return alloc.alloc(PageRankEntry, 0) catch return GraphError.OutOfMemory;
+            return unsafe { alloc.alloc(PageRankEntry, 0) } catch return GraphError.OutOfMemory;
         }
 
-        let cur_rank = alloc.alloc(f64, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(cur_rank);
-        let next_rank = alloc.alloc(f64, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(next_rank);
+        let cur_rank = ManagedVec<f64>.init(alloc);
+        defer cur_rank.deinit();
+        cur_rank.reserve(n) catch return GraphError.OutOfMemory;
+        let next_rank = ManagedVec<f64>.init(alloc);
+        defer next_rank.deinit();
+        next_rank.reserve(n) catch return GraphError.OutOfMemory;
 
         const n_f = n as f64;
         const init_val = 1.0 / n_f;
         let i_init: usize = 0;
         while (i_init < n) : (i_init += 1) {
-            cur_rank[i_init] = init_val;
+            cur_rank.appendAssumeCapacity(init_val);
+            next_rank.appendAssumeCapacity(0.0);
         }
 
         let iter: usize = 0;
@@ -619,39 +646,39 @@ pub static struct GraphAlgo {
             let u_d: usize = 0;
             while (u_d < n) : (u_d += 1) {
                 if (g.neighborsAt(u_d).len == 0) {
-                    dangling_sum += cur_rank[u_d];
+                    dangling_sum += cur_rank.items[u_d];
                 }
             }
 
             const base = (1.0 - damping + damping * dangling_sum) / n_f;
             let i_base: usize = 0;
             while (i_base < n) : (i_base += 1) {
-                next_rank[i_base] = base;
+                next_rank.items[i_base] = base;
             }
 
             let u: usize = 0;
             while (u < n) : (u += 1) {
                 const edges = g.neighborsAt(u);
                 if (edges.len > 0) {
-                    const contrib = damping * cur_rank[u] / (edges.len as f64);
+                    const contrib = damping * cur_rank.items[u] / (edges.len as f64);
                     for (e of edges) {
-                        next_rank[e.to] += contrib;
+                        next_rank.items[e.to] += contrib;
                     }
                 }
             }
 
             let i_copy: usize = 0;
             while (i_copy < n) : (i_copy += 1) {
-                cur_rank[i_copy] = next_rank[i_copy];
+                cur_rank.items[i_copy] = next_rank.items[i_copy];
             }
         }
 
-        let out = alloc.alloc(PageRankEntry, n) catch return GraphError.OutOfMemory;
+        let out = unsafe { alloc.alloc(PageRankEntry, n) } catch return GraphError.OutOfMemory;
         let i_out: usize = 0;
         while (i_out < n) : (i_out += 1) {
             out[i_out] = PageRankEntry{
                 id: g.nodeId(i_out).?,
-                score: cur_rank[i_out],
+                score: cur_rank.items[i_out],
             };
         }
         sortPageRankDesc(out);

@@ -1,5 +1,6 @@
 // Source: cp/lib/safetensors/builder.cp (Safetensors binary serializer and builder)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Dtype, dtypeSize, dtypeName, computeShapeElements } from "./dtype.cp";
 import { f32ToBf16, f32ToF16 } from "./float16.cp";
 import { MetadataEntry } from "./parser.cp";
@@ -12,73 +13,78 @@ struct BuilderTensor {
     data_end: usize,
 }
 
-fn appendJsonString(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !void {
-    try buf.append(alloc, '"');
+fn appendJsonString(buf: *OwnedBytes, s: []const u8): !void {
+    try buf.appendByte('"');
     for (ch of s) {
         if (ch == '"') {
-            try buf.appendSlice(alloc, "\\\"");
+            try buf.appendSlice("\\\"");
         } else if (ch == '\\') {
-            try buf.appendSlice(alloc, "\\\\");
+            try buf.appendSlice("\\\\");
         } else if (ch == '\n') {
-            try buf.appendSlice(alloc, "\\n");
+            try buf.appendSlice("\\n");
         } else if (ch == '\r') {
-            try buf.appendSlice(alloc, "\\r");
+            try buf.appendSlice("\\r");
         } else if (ch == '\t') {
-            try buf.appendSlice(alloc, "\\t");
+            try buf.appendSlice("\\t");
         } else {
-            try buf.append(alloc, ch);
+            try buf.appendByte(ch);
         }
     }
-    try buf.append(alloc, '"');
+    try buf.appendByte('"');
 }
 
-fn appendUsize(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: usize): !void {
+fn appendUsize(buf: *OwnedBytes, val: usize): !void {
     let tmp: [32]u8 = undefined;
     const str = try std.fmt.bufPrint(&tmp, "{d}", .{val});
-    try buf.appendSlice(alloc, str);
+    try buf.appendSlice(str);
 }
 
 pub struct SafetensorsBuilder {
     alloc: std.mem.Allocator,
-    tensors: std.ArrayList(BuilderTensor),
-    metadata: std.ArrayList(MetadataEntry),
-    data_buf: std.ArrayList(u8),
+    tensors: ManagedVec<BuilderTensor>,
+    metadata: ManagedVec<MetadataEntry>,
+    data_buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator): SafetensorsBuilder {
         return SafetensorsBuilder{
             .alloc = alloc,
-            .tensors = .empty,
-            .metadata = .empty,
-            .data_buf = .empty,
+            .tensors = ManagedVec<BuilderTensor>.init(alloc),
+            .metadata = ManagedVec<MetadataEntry>.init(alloc),
+            .data_buf = OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        for (t of _.tensors.items) {
-            _.alloc.free(t.name);
-            _.alloc.free(t.shape);
+        for (t of _.tensors.asSlice()) {
+            unsafe {
+                _.alloc.free(t.name);
+                _.alloc.free(t.shape);
+            }
         }
-        _.tensors.deinit(_.alloc);
-        for (m of _.metadata.items) {
-            _.alloc.free(m.key);
-            _.alloc.free(m.value);
+        _.tensors.deinit();
+        for (m of _.metadata.asSlice()) {
+            unsafe {
+                _.alloc.free(m.key);
+                _.alloc.free(m.value);
+            }
         }
-        _.metadata.deinit(_.alloc);
-        _.data_buf.deinit(_.alloc);
+        _.metadata.deinit();
+        _.data_buf.deinit();
     }
 
     pub fn addMetadata(*_, key: []const u8, value: []const u8): !void {
-        const k_copy = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k_copy);
-        const v_copy = try _.alloc.dupe(u8, value);
-        try _.metadata.append(_.alloc, MetadataEntry{
+        const k_copy = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer unsafe { _.alloc.free(k_copy); }
+        const v_copy = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer unsafe { _.alloc.free(v_copy); }
+        try _.metadata.push(MetadataEntry{
             .key = k_copy,
             .value = v_copy,
         });
     }
 
     pub fn addTensorRaw(*_, name: []const u8, dtype: Dtype, shape: []const usize, raw_data: []const u8): !void {
-        for (existing of _.tensors.items) {
+        for (existing of _.tensors.asSlice()) {
             if (std.mem.eql(u8, existing.name, name)) {
                 return error.DuplicateTensorName;
             }
@@ -89,16 +95,16 @@ pub struct SafetensorsBuilder {
             return error.ShapeSizeMismatch;
         }
 
-        const name_copy = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(name_copy);
-        const shape_copy = try _.alloc.dupe(usize, shape);
-        errdefer _.alloc.free(shape_copy);
+        const name_copy = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer unsafe { _.alloc.free(name_copy); }
+        const shape_copy = try unsafe { _.alloc.dupe(usize, shape) };
+        errdefer unsafe { _.alloc.free(shape_copy); }
 
-        const begin = _.data_buf.items.len;
-        try _.data_buf.appendSlice(_.alloc, raw_data);
-        const end = _.data_buf.items.len;
+        const begin = _.data_buf.length();
+        try _.data_buf.appendSlice(raw_data);
+        const end = _.data_buf.length();
 
-        try _.tensors.append(_.alloc, BuilderTensor{
+        try _.tensors.push(BuilderTensor{
             .name = name_copy,
             .dtype = dtype,
             .shape = shape_copy,
@@ -113,15 +119,16 @@ pub struct SafetensorsBuilder {
             return error.ShapeSizeMismatch;
         }
         const byte_len = data.len * 4;
-        let tmp = try _.alloc.alloc(u8, byte_len);
-        defer _.alloc.free(tmp);
-        let i: usize = 0;
+        let tmp = OwnedBytes.init(_.alloc);
+        defer tmp.deinit();
+        try tmp.reserve(byte_len);
         for (v of data) {
+            let chunk: [4]u8 = undefined;
             const bits: u32 = @bitCast(v);
-            std.mem.writeInt(u32, tmp[i * 4 ..][0..4], bits, .little);
-            i += 1;
+            std.mem.writeInt(u32, &chunk, bits, .little);
+            try tmp.appendSlice(&chunk);
         }
-        try _.addTensorRaw(name, .F32, shape, tmp);
+        try _.addTensorRaw(name, .F32, shape, tmp.asSlice());
     }
 
     pub fn addTensorBF16FromF32(*_, name: []const u8, shape: []const usize, data: []const f32): !void {
@@ -130,15 +137,16 @@ pub struct SafetensorsBuilder {
             return error.ShapeSizeMismatch;
         }
         const byte_len = data.len * 2;
-        let tmp = try _.alloc.alloc(u8, byte_len);
-        defer _.alloc.free(tmp);
-        let i: usize = 0;
+        let tmp = OwnedBytes.init(_.alloc);
+        defer tmp.deinit();
+        try tmp.reserve(byte_len);
         for (v of data) {
+            let chunk: [2]u8 = undefined;
             const bits = f32ToBf16(v);
-            std.mem.writeInt(u16, tmp[i * 2 ..][0..2], bits, .little);
-            i += 1;
+            std.mem.writeInt(u16, &chunk, bits, .little);
+            try tmp.appendSlice(&chunk);
         }
-        try _.addTensorRaw(name, .BF16, shape, tmp);
+        try _.addTensorRaw(name, .BF16, shape, tmp.asSlice());
     }
 
     pub fn addTensorF16FromF32(*_, name: []const u8, shape: []const usize, data: []const f32): !void {
@@ -147,15 +155,16 @@ pub struct SafetensorsBuilder {
             return error.ShapeSizeMismatch;
         }
         const byte_len = data.len * 2;
-        let tmp = try _.alloc.alloc(u8, byte_len);
-        defer _.alloc.free(tmp);
-        let i: usize = 0;
+        let tmp = OwnedBytes.init(_.alloc);
+        defer tmp.deinit();
+        try tmp.reserve(byte_len);
         for (v of data) {
+            let chunk: [2]u8 = undefined;
             const bits = f32ToF16(v);
-            std.mem.writeInt(u16, tmp[i * 2 ..][0..2], bits, .little);
-            i += 1;
+            std.mem.writeInt(u16, &chunk, bits, .little);
+            try tmp.appendSlice(&chunk);
         }
-        try _.addTensorRaw(name, .F16, shape, tmp);
+        try _.addTensorRaw(name, .F16, shape, tmp.asSlice());
     }
 
     pub fn addTensorI32(*_, name: []const u8, shape: []const usize, data: []const i32): !void {
@@ -164,80 +173,85 @@ pub struct SafetensorsBuilder {
             return error.ShapeSizeMismatch;
         }
         const byte_len = data.len * 4;
-        let tmp = try _.alloc.alloc(u8, byte_len);
-        defer _.alloc.free(tmp);
-        let i: usize = 0;
+        let tmp = OwnedBytes.init(_.alloc);
+        defer tmp.deinit();
+        try tmp.reserve(byte_len);
         for (v of data) {
-            std.mem.writeInt(i32, tmp[i * 4 ..][0..4], v, .little);
-            i += 1;
+            let chunk: [4]u8 = undefined;
+            std.mem.writeInt(i32, &chunk, v, .little);
+            try tmp.appendSlice(&chunk);
         }
-        try _.addTensorRaw(name, .I32, shape, tmp);
+        try _.addTensorRaw(name, .I32, shape, tmp.asSlice());
     }
 
     pub fn build(alloc: std.mem.Allocator): ![]u8 {
-        let header: std.ArrayList(u8) = .empty;
-        defer header.deinit(alloc);
+        let header = OwnedBytes.init(alloc);
+        defer header.deinit();
 
-        try header.append(alloc, '{');
+        try header.appendByte('{');
         let need_comma = false;
 
-        if (_.metadata.items.len > 0) {
-            try header.appendSlice(alloc, "\"__metadata__\":{");
+        if (_.metadata.length() > 0) {
+            try header.appendSlice("\"__metadata__\":{");
             let idx: usize = 0;
-            for (m of _.metadata.items) {
+            for (m of _.metadata.asSlice()) {
                 if (idx > 0) {
-                    try header.append(alloc, ',');
+                    try header.appendByte(',');
                 }
-                try appendJsonString(&header, alloc, m.key);
-                try header.append(alloc, ':');
-                try appendJsonString(&header, alloc, m.value);
+                try appendJsonString(&header, m.key);
+                try header.appendByte(':');
+                try appendJsonString(&header, m.value);
                 idx += 1;
             }
-            try header.append(alloc, '}');
+            try header.appendByte('}');
             need_comma = true;
         }
 
-        for (t of _.tensors.items) {
+        for (t of _.tensors.asSlice()) {
             if (need_comma) {
-                try header.append(alloc, ',');
+                try header.appendByte(',');
             }
             need_comma = true;
 
-            try appendJsonString(&header, alloc, t.name);
-            try header.appendSlice(alloc, ":{\"dtype\":\"");
-            try header.appendSlice(alloc, dtypeName(t.dtype));
-            try header.appendSlice(alloc, "\",\"shape\":[");
+            try appendJsonString(&header, t.name);
+            try header.appendSlice(":{\"dtype\":\"");
+            try header.appendSlice(dtypeName(t.dtype));
+            try header.appendSlice("\",\"shape\":[");
             let idx: usize = 0;
             for (dim of t.shape) {
                 if (idx > 0) {
-                    try header.append(alloc, ',');
+                    try header.appendByte(',');
                 }
-                try appendUsize(&header, alloc, dim);
+                try appendUsize(&header, dim);
                 idx += 1;
             }
-            try header.appendSlice(alloc, "],\"data_offsets\":[");
-            try appendUsize(&header, alloc, t.data_begin);
-            try header.append(alloc, ',');
-            try appendUsize(&header, alloc, t.data_end);
-            try header.appendSlice(alloc, "]}");
+            try header.appendSlice("],\"data_offsets\":[");
+            try appendUsize(&header, t.data_begin);
+            try header.appendByte(',');
+            try appendUsize(&header, t.data_end);
+            try header.appendSlice("]}");
         }
-        try header.append(alloc, '}');
+        try header.appendByte('}');
 
         // Pad header to 8-byte alignment with ASCII spaces
-        const unpadded_len = header.items.len;
+        const unpadded_len = header.length();
         const pad_len = (8 - (unpadded_len % 8)) % 8;
         let p: usize = 0;
         while (p < pad_len) {
-            try header.append(alloc, ' ');
+            try header.appendByte(' ');
             p += 1;
         }
 
-        const header_len = header.items.len;
-        const total_len = 8 + header_len + _.data_buf.items.len;
-        let out = try alloc.alloc(u8, total_len);
-        std.mem.writeInt(u64, out[0..8], @as(u64, header_len), .little);
-        @memcpy(out[8 .. 8 + header_len], header.items);
-        @memcpy(out[8 + header_len .. total_len], _.data_buf.items);
-        return out;
+        const header_len = header.length();
+        const total_len = 8 + header_len + _.data_buf.length();
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.reserve(total_len);
+        let len_buf: [8]u8 = undefined;
+        std.mem.writeInt(u64, &len_buf, @as(u64, header_len), .little);
+        try out.appendSlice(&len_buf);
+        try out.appendSlice(header.asSlice());
+        try out.appendSlice(_.data_buf.asSlice());
+        return try out.toOwnedSlice();
     }
 }

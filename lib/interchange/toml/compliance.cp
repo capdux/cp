@@ -2,6 +2,7 @@
 // TOML 1.0 & 1.1 compliance verification harness (datetime, lexer, decoder, parser, CST round-trip, serializer, diff/merge).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Datetime, Date, Time, Offset } from "./datetime.cp";
 import { Source } from "./source.cp";
 import { VecErrorSink } from "./error.cp";
@@ -32,7 +33,7 @@ pub struct ComplianceReport {
     /// Allocator owning `checks`.
     pub allocator: std.mem.Allocator,
     /// Individual check outcomes.
-    pub checks: std.ArrayListUnmanaged(ComplianceCheckResult) = .{},
+    pub checks: ManagedVec<ComplianceCheckResult>,
     /// Number of passed checks.
     pub passed_count: usize = 0,
     /// Number of failed checks.
@@ -40,12 +41,15 @@ pub struct ComplianceReport {
 
     /// Creates an empty `ComplianceReport`.
     pub static fn init(allocator: std.mem.Allocator): ComplianceReport {
-        return ComplianceReport{ allocator: allocator, checks: .{} };
+        return ComplianceReport{
+            allocator: allocator,
+            checks: ManagedVec<ComplianceCheckResult>.init(allocator),
+        };
     }
 
     /// Releases check storage.
     pub fn deinit(*_) {
-        _.checks.deinit(_.allocator);
+        _.checks.deinit();
     }
 
     /// Records a single check outcome.
@@ -55,7 +59,7 @@ pub struct ComplianceReport {
         } else {
             _.failed_count += 1;
         }
-        try _.checks.append(_.allocator, ComplianceCheckResult{
+        try _.checks.push(ComplianceCheckResult{
             name: name,
             passed: ok,
             detail: detail,
@@ -69,11 +73,12 @@ pub struct ComplianceReport {
 
     /// Formats a summary string of the compliance run.
     pub fn formatSummary(allocator: std.mem.Allocator): ![]u8 {
-        return try std.fmt.allocPrint(
-            allocator,
+        let out = OwnedBytes.init(allocator);
+        try out.appendFmt(
             "TOML compliance: {d} passed, {d} failed ({d} total)",
             .{ _.passed_count, _.failed_count, _.checks.items.len },
         );
+        return try out.toOwnedSlice();
     }
 }
 
@@ -203,7 +208,7 @@ pub fn runRoundtripCompliance(allocator: std.mem.Allocator, report: *ComplianceR
         let doc = doc_res.doc;
         defer doc.deinit(allocator);
         let rendered = try doc.toTomlString(allocator);
-        defer allocator.free(rendered);
+        defer unsafe { allocator.free(rendered); }
         cst_ok = std.mem.eql(u8, sample, rendered);
     }
     try report.record("roundtrip.cst_lossless", cst_ok, "DocumentMut preserves comments and formatting");
@@ -215,7 +220,7 @@ pub fn runRoundtripCompliance(allocator: std.mem.Allocator, report: *ComplianceR
         let t1 = t1_res.table;
         defer t1.deinit(allocator);
         let serialized = try toStringPretty(allocator, &t1);
-        defer allocator.free(serialized);
+        defer unsafe { allocator.free(serialized); }
         let t2_res = try fromStr(allocator, serialized);
         if (t2_res.is_ok) {
             let t2 = t2_res.table;

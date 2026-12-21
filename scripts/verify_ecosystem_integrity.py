@@ -47,6 +47,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -658,6 +659,79 @@ def check_7_bilingual_docs_portal() -> dict[str, Any]:
     }
 
 
+STRICT_RAII_ZIG_BLOCK_ALLOWLIST: frozenset[str] = frozenset({
+    "lib/_cap/core.cp",
+    "lib/event/concurrentTask.cp",
+    "lib/event/task.cp",
+    "lib/json/pool.cp",
+    "lib/mem/allocator.cp",
+    "lib/mem/cow.cp",
+    "lib/mem/pool.cp",
+    "lib/string/joiner.cp",
+    "lib/string/smol.cp",
+    "lib/test_runner/reporter.cp",
+})
+
+
+def check_8_strict_raii_ecosystem_lock() -> dict[str, Any]:
+    cpc_bin = Path("/root/.cap/bin/cpc")
+    if not cpc_bin.is_file():
+        return {
+            "id": "strict_raii_ecosystem_lock",
+            "name": "Strict-RAII Zero-Manual-Heap Lock (@cap + acme + lib/)",
+            "ok": False,
+            "error": "missing /root/.cap/bin/cpc",
+        }
+
+    cap_files = sorted(
+        p for p in (list(PKG_CAP_DIR.rglob("*.cp")) + list((ROOT / "packages" / "acme").rglob("*.cp")))
+        if not p.name.endswith(".d.cp") and "/test" not in p.as_posix()
+    )
+    lib_files = sorted(
+        p for p in LIB_DIR.rglob("*.cp")
+        if not p.name.endswith(".d.cp")
+    )
+
+    def _scan(path: Path) -> tuple[str, bool, bool]:
+        rel = path.relative_to(ROOT).as_posix()
+        r = subprocess.run(
+            [str(cpc_bin), "brief", "--strict-raii", str(path)],
+            capture_output=True,
+            text=True,
+        )
+        ra_ok = "'raw_alloc': 0" in r.stdout
+        zu_ok = "'zig_unmanaged': 0" in r.stdout
+        return (rel, ra_ok, zu_ok)
+
+    all_targets = cap_files + lib_files
+    cap_failures: list[str] = []
+    lib_zu_failures: list[str] = []
+    lib_ra_failures: list[str] = []
+
+    with ThreadPoolExecutor(max_workers=24) as ex:
+        for rel, ra_ok, zu_ok in ex.map(_scan, all_targets):
+            if rel.startswith("packages/"):
+                if not ra_ok or not zu_ok:
+                    cap_failures.append(rel)
+            else:
+                if not zu_ok:
+                    lib_zu_failures.append(rel)
+                if not ra_ok and rel not in STRICT_RAII_ZIG_BLOCK_ALLOWLIST:
+                    lib_ra_failures.append(rel)
+
+    ok = not cap_failures and not lib_zu_failures and not lib_ra_failures
+    return {
+        "id": "strict_raii_ecosystem_lock",
+        "name": "Strict-RAII Zero-Manual-Heap Lock (@cap + acme + lib/)",
+        "ok": ok,
+        "cap_scanned": len(cap_files),
+        "cap_failures": cap_failures,
+        "lib_scanned": len(lib_files),
+        "lib_zig_unmanaged_failures": lib_zu_failures,
+        "lib_raw_alloc_failures": lib_ra_failures,
+    }
+
+
 def run_all_checks() -> dict[str, Any]:
     t0 = time.perf_counter()
     lib_ref_text = LIB_REF_PATH.read_text(encoding="utf-8") if LIB_REF_PATH.is_file() else ""
@@ -672,6 +746,7 @@ def run_all_checks() -> dict[str, Any]:
         check_5_agent_lib_ref(),
         check_6_session_audit(),
         check_7_bilingual_docs_portal(),
+        check_8_strict_raii_ecosystem_lock(),
     ]
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     all_ok = all(c["ok"] for c in checks)
@@ -732,6 +807,12 @@ def _print_human_report(report: dict[str, Any]) -> None:
                 f"broken={len(chk['broken_links'])}, "
                 f"index_en={chk['index_en_indexed']}/{chk['stdlib_total']}, "
                 f"index_zh={chk['index_zh_indexed']}/{chk['stdlib_total']}"
+            )
+        elif cid == "strict_raii_ecosystem_lock":
+            detail = (
+                f"@cap+acme={chk.get('cap_scanned', 0) - len(chk.get('cap_failures', []))}/{chk.get('cap_scanned', 0)}, "
+                f"lib={chk.get('lib_scanned', 0) - len(chk.get('lib_zig_unmanaged_failures', [])) - len(chk.get('lib_raw_alloc_failures', []))}/{chk.get('lib_scanned', 0)} "
+                f"(zig_unmanaged=0)"
             )
         else:
             detail = ""

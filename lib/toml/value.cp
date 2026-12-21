@@ -2,6 +2,7 @@
 // Pure CP TOML v1.0.0 data model with recursive ownership cleanup and path lookup.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub err TomlError {
     UnexpectedEof,
@@ -37,115 +38,134 @@ pub struct TomlEntry {
 
 pub struct TomlArray {
     allocator: std.mem.Allocator? = null,
-    items: std.ArrayList(TomlValue) = .empty,
+    items: ManagedVec<TomlValue>? = null,
 
     static fn initEmpty(): TomlArray {
         return TomlArray{
             allocator: null,
-            items: .empty,
+            items: null,
         };
     }
 
     static fn init(alloc: std.mem.Allocator): TomlArray {
         return TomlArray{
             allocator: alloc,
-            items: .empty,
+            items: ManagedVec<TomlValue>.init(alloc),
         };
     }
 
     fn len(): usize {
-        return _.items.items.len;
+        if (_.items == null) return 0;
+        return _.items.?.length();
+    }
+
+    fn slice(): []const TomlValue {
+        if (_.items == null) return &.{};
+        return _.items.?.asSlice();
     }
 
     fn get(idx: usize): TomlValue? {
-        if (idx >= _.items.items.len) return null;
-        return _.items.items[idx];
+        if (_.items == null) return null;
+        return _.items.?.get(idx);
     }
 
     fn getPtr(*_, idx: usize): *TomlValue!? {
-        if (idx >= _.items.items.len) return null;
-        return &_.items.items[idx];
+        if (_.items == null) return null;
+        return _.items.?.atMut(idx);
     }
 
     fn push(*_, val: TomlValue): ! {
         const alloc = _.allocator orelse return TomlError.OutOfMemory;
-        _.items.append(alloc, val)?;
+        if (_.items == null) {
+            _.items = ManagedVec<TomlValue>.init(alloc);
+        }
+        _.items.?.push(val) catch return TomlError.OutOfMemory;
     }
 
     fn pushWith(*_, alloc: std.mem.Allocator, val: TomlValue): ! {
         if (_.allocator == null) {
             _.allocator = alloc;
         }
-        _.items.append(alloc, val)?;
+        if (_.items == null) {
+            _.items = ManagedVec<TomlValue>.init(alloc);
+        }
+        _.items.?.push(val) catch return TomlError.OutOfMemory;
     }
 
     fn deinit(*_) {
         if (alloc := _.allocator) {
-            for (*item of _.items.items) {
-                item.deinitWith(alloc);
-            }
-            _.items.deinit(alloc);
-            _.allocator = null;
+            _.deinitWith(alloc);
         }
     }
 
     fn deinitWith(*_, alloc: std.mem.Allocator) {
-        for (*item of _.items.items) {
-            item.deinitWith(alloc);
+        if (_.items != null) {
+            for (*item of _.items.?.asMutSlice()) {
+                item.deinitWith(alloc);
+            }
+            _.items.?.deinit();
+            _.items = null;
         }
-        _.items.deinit(alloc);
         _.allocator = null;
     }
 }
 
 pub struct TomlTable {
     allocator: std.mem.Allocator? = null,
-    entries: std.ArrayList(TomlEntry) = .empty,
+    entries: ManagedVec<TomlEntry>? = null,
 
     static fn initEmpty(): TomlTable {
         return TomlTable{
             allocator: null,
-            entries: .empty,
+            entries: null,
         };
     }
 
     static fn init(alloc: std.mem.Allocator): TomlTable {
         return TomlTable{
             allocator: alloc,
-            entries: .empty,
+            entries: ManagedVec<TomlEntry>.init(alloc),
         };
     }
 
     fn len(): usize {
-        return _.entries.items.len;
+        if (_.entries == null) return 0;
+        return _.entries.?.length();
+    }
+
+    fn slice(): []const TomlEntry {
+        if (_.entries == null) return &.{};
+        return _.entries.?.asSlice();
     }
 
     fn contains(key: []const u8): bool {
-        for (entry of _.entries.items) {
+        for (entry of _.slice()) {
             if (std.mem.eql(u8, entry.key, key)) return true;
         }
         return false;
     }
 
     fn get(key: []const u8): TomlValue? {
-        for (entry of _.entries.items) {
+        for (entry of _.slice()) {
             if (std.mem.eql(u8, entry.key, key)) return entry.value;
         }
         return null;
     }
 
     fn getEntryPtr(*_, key: []const u8): *TomlEntry!? {
+        if (_.entries == null) return null;
+        let sl = _.entries.?.asMutSlice();
         let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                return &_.entries.items[i];
+        while (i < sl.len) : (i += 1) {
+            if (std.mem.eql(u8, sl[i].key, key)) {
+                return &sl[i];
             }
         }
         return null;
     }
 
     fn getEntryAtPtr(*_, idx: usize): *TomlEntry! {
-        return &_.entries.items[idx];
+        return &_.entries.?.asMutSlice()[idx];
     }
 
     fn getPath(path: []const u8): TomlValue? {
@@ -190,26 +210,32 @@ pub struct TomlTable {
         if (_.allocator == null) {
             _.allocator = alloc;
         }
-        for (*entry of _.entries.items) {
+        if (_.entries == null) {
+            _.entries = ManagedVec<TomlEntry>.init(alloc);
+        }
+        for (*entry of _.entries.?.asMutSlice()) {
             if (std.mem.eql(u8, entry.key, key)) {
                 entry.value.deinitWith(alloc);
                 entry.value = val;
                 return;
             }
         }
-        const key_copy = alloc.dupe(u8, key)?;
-        errdefer alloc.free(key_copy);
-        _.entries.append(alloc, TomlEntry{
+        const key_copy = unsafe { alloc.dupe(u8, key) } catch return TomlError.OutOfMemory;
+        errdefer { unsafe { alloc.free(key_copy); } }
+        _.entries.?.push(TomlEntry{
             key: key_copy,
             value: val,
-        })?;
+        }) catch return TomlError.OutOfMemory;
     }
 
     fn appendEntryWith(*_, alloc: std.mem.Allocator, entry: TomlEntry): ! {
         if (_.allocator == null) {
             _.allocator = alloc;
         }
-        _.entries.append(alloc, entry)?;
+        if (_.entries == null) {
+            _.entries = ManagedVec<TomlEntry>.init(alloc);
+        }
+        _.entries.?.push(entry) catch return TomlError.OutOfMemory;
     }
 
     fn deinit(*_) {
@@ -219,13 +245,16 @@ pub struct TomlTable {
     }
 
     fn deinitWith(*_, alloc: std.mem.Allocator) {
-        for (*entry of _.entries.items) {
-            if (entry.key.len > 0) {
-                alloc.free(entry.key);
+        if (_.entries != null) {
+            for (*entry of _.entries.?.asMutSlice()) {
+                if (entry.key.len > 0) {
+                    unsafe { alloc.free(entry.key); }
+                }
+                entry.value.deinitWith(alloc);
             }
-            entry.value.deinitWith(alloc);
+            _.entries.?.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(alloc);
         _.allocator = null;
     }
 }
@@ -240,7 +269,7 @@ pub struct TomlValue {
     table_val: TomlTable = TomlTable.initEmpty(),
 
     static fn fromString(alloc: std.mem.Allocator, s: []const u8): TomlValue! {
-        const copy = alloc.dupe(u8, s)?;
+        const copy = unsafe { alloc.dupe(u8, s) } catch return TomlError.OutOfMemory;
         return TomlValue{
             kind: .String,
             str_val: copy,
@@ -276,7 +305,7 @@ pub struct TomlValue {
     }
 
     static fn fromDateTime(alloc: std.mem.Allocator, s: []const u8): TomlValue! {
-        const copy = alloc.dupe(u8, s)?;
+        const copy = unsafe { alloc.dupe(u8, s) } catch return TomlError.OutOfMemory;
         return TomlValue{
             kind: .DateTime,
             str_val: copy,
@@ -373,7 +402,7 @@ pub struct TomlValue {
         switch (_.kind) {
             .String | .DateTime => {
                 if (_.str_val.len > 0) {
-                    alloc.free(_.str_val);
+                    unsafe { alloc.free(_.str_val); }
                     _.str_val = "";
                 }
             },

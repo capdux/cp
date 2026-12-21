@@ -5,6 +5,7 @@
 // tamper detection, up/down execution planning, and SqliteMigrator over cap:sqlite.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 import { Database } from "cap:sqlite";
 
@@ -76,31 +77,31 @@ pub struct MigrationStatusEntry {
     applied_checksum: string;
 }
 
-fn appendU64Be(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! MigrateError {
+fn appendU64Be(buf: *OwnedBytes, val: u64): void ! MigrateError {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .big);
-    buf.appendSlice(alloc, bytes[0..8]) catch return MigrateError.OutOfMemory;
+    buf.appendSlice(bytes[0..8]) catch return MigrateError.OutOfMemory;
 }
 
-fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! MigrateError {
-    appendU64Be(buf, alloc, u64(s.len))?;
-    buf.appendSlice(alloc, s) catch return MigrateError.OutOfMemory;
+fn appendLenPrefixed(buf: *OwnedBytes, s: string): void ! MigrateError {
+    appendU64Be(buf, u64(s.len))?;
+    buf.appendSlice(s) catch return MigrateError.OutOfMemory;
 }
 
 fn normalizeSqlOwned(alloc: std.mem.Allocator, sql: string): []u8 ! MigrateError {
     const trimmed = std.mem.trim(u8, sql, " \t\r\n");
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     for (c of trimmed) {
         if (c == '\r') continue;
-        buf.append(alloc, c) catch return MigrateError.OutOfMemory;
+        buf.appendByte(c) catch return MigrateError.OutOfMemory;
     }
-    return buf.toOwnedSlice(alloc) catch return MigrateError.OutOfMemory;
+    return buf.toOwnedSlice() catch return MigrateError.OutOfMemory;
 }
 
 fn dupSlice(alloc: std.mem.Allocator, s: string): []u8 ! MigrateError {
-    const out = alloc.alloc(u8, s.len) catch return MigrateError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, s.len) } catch return MigrateError.OutOfMemory;
     @memcpy(out, s);
     return out;
 }
@@ -112,20 +113,20 @@ fn computeMigrationChecksumHex(
     up_sql: string,
     down_sql: string,
 ): []u8 ! MigrateError {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    defer buf.deinit();
 
-    buf.appendSlice(alloc, "CP-MIGRATE-V1\x00") catch return MigrateError.OutOfMemory;
-    appendU64Be(&buf, alloc, version)?;
-    appendLenPrefixed(&buf, alloc, name)?;
-    appendLenPrefixed(&buf, alloc, up_sql)?;
-    appendLenPrefixed(&buf, alloc, down_sql)?;
+    buf.appendSlice("CP-MIGRATE-V1\x00") catch return MigrateError.OutOfMemory;
+    appendU64Be(&buf, version)?;
+    appendLenPrefixed(&buf, name)?;
+    appendLenPrefixed(&buf, up_sql)?;
+    appendLenPrefixed(&buf, down_sql)?;
 
     let digest: [32]u8 = undefined;
-    sha256Raw(&digest, buf.items);
+    sha256Raw(&digest, buf.asSlice());
     const hex = std.fmt.bytesToHex(digest, .lower);
 
-    const out = alloc.alloc(u8, 64) catch return MigrateError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, 64) } catch return MigrateError.OutOfMemory;
     @memcpy(out, hex[0..64]);
     return out;
 }
@@ -185,31 +186,31 @@ fn findApplied(items: []const AppliedMigration, version: u64): AppliedMigration?
 
 pub struct MigrationRegistry {
     alloc: std.mem.Allocator;
-    specs: std.ArrayListUnmanaged(MigrationSpec);
-    owned_strings: std.ArrayListUnmanaged([]u8);
+    specs: ManagedVec<MigrationSpec>;
+    owned_strings: ManagedVec<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator): MigrationRegistry {
         return MigrationRegistry{
             alloc: alloc,
-            specs: .empty,
-            owned_strings: .empty,
+            specs: ManagedVec<MigrationSpec>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        for (s of _.owned_strings.items) {
-            _.alloc.free(s);
+        for (s of _.owned_strings.asSlice()) {
+            unsafe { _.alloc.free(s); }
         }
-        _.owned_strings.deinit(_.alloc);
-        _.specs.deinit(_.alloc);
+        _.owned_strings.deinit();
+        _.specs.deinit();
     }
 
     pub fn len(): usize {
-        return _.specs.items.len;
+        return _.specs.length();
     }
 
     pub fn get(version: u64): MigrationSpec? {
-        for (spec of _.specs.items) {
+        for (spec of _.specs.asSlice()) {
             if (spec.version == version) return spec;
         }
         return null;
@@ -227,26 +228,26 @@ pub struct MigrationRegistry {
         const trimmed_name = std.mem.trim(u8, name, " \t\r\n");
         if (trimmed_name.len == 0) return MigrateError.InvalidMigrationFormat;
 
-        for (existing of _.specs.items) {
+        for (existing of _.specs.asSlice()) {
             if (existing.version == version) return MigrateError.DuplicateVersion;
         }
 
         const owned_name = dupSlice(_.alloc, trimmed_name)?;
-        errdefer _.alloc.free(owned_name);
+        errdefer unsafe { _.alloc.free(owned_name); }
 
         const owned_up = normalizeSqlOwned(_.alloc, up_sql)?;
-        errdefer _.alloc.free(owned_up);
+        errdefer unsafe { _.alloc.free(owned_up); }
 
         const owned_down = normalizeSqlOwned(_.alloc, down_sql)?;
-        errdefer _.alloc.free(owned_down);
+        errdefer unsafe { _.alloc.free(owned_down); }
 
         const owned_sum = computeMigrationChecksumHex(_.alloc, version, owned_name, owned_up, owned_down)?;
-        errdefer _.alloc.free(owned_sum);
+        errdefer unsafe { _.alloc.free(owned_sum); }
 
-        _.owned_strings.append(_.alloc, owned_name) catch return MigrateError.OutOfMemory;
-        _.owned_strings.append(_.alloc, owned_up) catch return MigrateError.OutOfMemory;
-        _.owned_strings.append(_.alloc, owned_down) catch return MigrateError.OutOfMemory;
-        _.owned_strings.append(_.alloc, owned_sum) catch return MigrateError.OutOfMemory;
+        _.owned_strings.push(owned_name) catch return MigrateError.OutOfMemory;
+        _.owned_strings.push(owned_up) catch return MigrateError.OutOfMemory;
+        _.owned_strings.push(owned_down) catch return MigrateError.OutOfMemory;
+        _.owned_strings.push(owned_sum) catch return MigrateError.OutOfMemory;
 
         const spec = MigrationSpec{
             version: version,
@@ -257,15 +258,15 @@ pub struct MigrationRegistry {
         };
 
         // Maintain ascending version order deterministically.
-        let insert_idx: usize = _.specs.items.len;
+        let insert_idx: usize = _.specs.length();
         let idx: usize = 0;
-        while (idx < _.specs.items.len) : (idx += 1) {
+        while (idx < _.specs.length()) : (idx += 1) {
             if (_.specs.items[idx].version > version) {
                 insert_idx = idx;
                 break;
             }
         }
-        _.specs.insert(_.alloc, insert_idx, spec) catch return MigrateError.OutOfMemory;
+        _.specs.insert(insert_idx, spec) catch return MigrateError.OutOfMemory;
         return spec;
     }
 
@@ -277,10 +278,10 @@ pub struct MigrationRegistry {
     ): MigrationSpec ! MigrateError {
         if (version == 0) return MigrateError.InvalidVersion;
 
-        let up_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer up_buf.deinit(_.alloc);
-        let down_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer down_buf.deinit(_.alloc);
+        let up_buf = OwnedBytes.init(_.alloc);
+        defer up_buf.deinit();
+        let down_buf = OwnedBytes.init(_.alloc);
+        defer down_buf.deinit();
 
         let seen_up = false;
         let seen_down = false;
@@ -312,15 +313,15 @@ pub struct MigrationRegistry {
                 .StatementSkip => {},
                 .None => {
                     if (current_section == 1) {
-                        if (up_buf.items.len > 0) {
-                            up_buf.append(_.alloc, '\n') catch return MigrateError.OutOfMemory;
+                        if (up_buf.length() > 0) {
+                            up_buf.appendByte('\n') catch return MigrateError.OutOfMemory;
                         }
-                        up_buf.appendSlice(_.alloc, clean_line) catch return MigrateError.OutOfMemory;
+                        up_buf.appendSlice(clean_line) catch return MigrateError.OutOfMemory;
                     } else if (current_section == 2) {
-                        if (down_buf.items.len > 0) {
-                            down_buf.append(_.alloc, '\n') catch return MigrateError.OutOfMemory;
+                        if (down_buf.length() > 0) {
+                            down_buf.appendByte('\n') catch return MigrateError.OutOfMemory;
                         }
-                        down_buf.appendSlice(_.alloc, clean_line) catch return MigrateError.OutOfMemory;
+                        down_buf.appendSlice(clean_line) catch return MigrateError.OutOfMemory;
                     }
                 },
             }
@@ -330,10 +331,10 @@ pub struct MigrationRegistry {
         }
 
         if (!seen_up) return MigrateError.InvalidMigrationFormat;
-        const up_trimmed = std.mem.trim(u8, up_buf.items, " \t\r\n");
+        const up_trimmed = std.mem.trim(u8, up_buf.asSlice(), " \t\r\n");
         if (up_trimmed.len == 0) return MigrateError.InvalidMigrationFormat;
 
-        return _.register(version, name, up_buf.items, down_buf.items);
+        return _.register(version, name, up_buf.asSlice(), down_buf.asSlice());
     }
 
     pub fn verify(applied: []const AppliedMigration): void ! MigrateError {
@@ -355,12 +356,12 @@ pub struct MigrationRegistry {
     ): []MigrationPlanItem ! MigrateError {
         _.verify(applied)?;
 
-        let plan: std.ArrayListUnmanaged(MigrationPlanItem) = .empty;
-        errdefer plan.deinit(alloc);
+        let plan = ManagedVec<MigrationPlanItem>.init(alloc);
+        errdefer plan.deinit();
 
-        for (spec of _.specs.items) {
+        for (spec of _.specs.asSlice()) {
             if (!hasVersion(applied, spec.version)) {
-                plan.append(alloc, MigrationPlanItem{
+                plan.push(MigrationPlanItem{
                     version: spec.version,
                     name: spec.name,
                     direction: MigrationDirection.Up,
@@ -370,7 +371,7 @@ pub struct MigrationRegistry {
             }
         }
 
-        return plan.toOwnedSlice(alloc) catch return MigrateError.OutOfMemory;
+        return plan.toOwnedSlice() catch return MigrateError.OutOfMemory;
     }
 
     pub fn planDown(
@@ -381,21 +382,21 @@ pub struct MigrationRegistry {
         _.verify(applied)?;
 
         if (steps == 0 || applied.len == 0) {
-            return alloc.alloc(MigrationPlanItem, 0) catch return MigrateError.OutOfMemory;
+            return unsafe { alloc.alloc(MigrationPlanItem, 0) } catch return MigrateError.OutOfMemory;
         }
 
-        let versions: std.ArrayListUnmanaged(u64) = .empty;
-        defer versions.deinit(alloc);
+        let versions = ManagedVec<u64>.init(alloc);
+        defer versions.deinit();
 
         for (app of applied) {
-            versions.append(alloc, app.version) catch return MigrateError.OutOfMemory;
+            versions.push(app.version) catch return MigrateError.OutOfMemory;
         }
 
         // Sort descending by version.
         let i: usize = 0;
-        while (i < versions.items.len) : (i += 1) {
+        while (i < versions.length()) : (i += 1) {
             let j: usize = i + 1;
-            while (j < versions.items.len) : (j += 1) {
+            while (j < versions.length()) : (j += 1) {
                 if (versions.items[j] > versions.items[i]) {
                     const tmp = versions.items[i];
                     versions.items[i] = versions.items[j];
@@ -404,15 +405,15 @@ pub struct MigrationRegistry {
             }
         }
 
-        const limit = if (steps < versions.items.len) steps else versions.items.len;
-        let plan: std.ArrayListUnmanaged(MigrationPlanItem) = .empty;
-        errdefer plan.deinit(alloc);
+        const limit = if (steps < versions.length()) steps else versions.length();
+        let plan = ManagedVec<MigrationPlanItem>.init(alloc);
+        errdefer plan.deinit();
 
         let k: usize = 0;
         while (k < limit) : (k += 1) {
             const ver = versions.items[k];
             const spec = _.get(ver) ?? return MigrateError.MissingAppliedMigration;
-            plan.append(alloc, MigrationPlanItem{
+            plan.push(MigrationPlanItem{
                 version: spec.version,
                 name: spec.name,
                 direction: MigrationDirection.Down,
@@ -421,23 +422,23 @@ pub struct MigrationRegistry {
             }) catch return MigrateError.OutOfMemory;
         }
 
-        return plan.toOwnedSlice(alloc) catch return MigrateError.OutOfMemory;
+        return plan.toOwnedSlice() catch return MigrateError.OutOfMemory;
     }
 
     pub fn statusReport(
         alloc: std.mem.Allocator,
         applied: []const AppliedMigration,
     ): []MigrationStatusEntry ! MigrateError {
-        let entries: std.ArrayListUnmanaged(MigrationStatusEntry) = .empty;
-        errdefer entries.deinit(alloc);
+        let entries = ManagedVec<MigrationStatusEntry>.init(alloc);
+        errdefer entries.deinit();
 
-        for (spec of _.specs.items) {
+        for (spec of _.specs.asSlice()) {
             if (app := findApplied(applied, spec.version)) {
                 const st = if (std.mem.eql(u8, spec.checksum, app.checksum))
                     MigrationStatus.Applied
                 else
                     MigrationStatus.DriftDetected;
-                entries.append(alloc, MigrationStatusEntry{
+                entries.push(MigrationStatusEntry{
                     version: spec.version,
                     name: spec.name,
                     status: st,
@@ -445,7 +446,7 @@ pub struct MigrationRegistry {
                     applied_checksum: app.checksum,
                 }) catch return MigrateError.OutOfMemory;
             } else {
-                entries.append(alloc, MigrationStatusEntry{
+                entries.push(MigrationStatusEntry{
                     version: spec.version,
                     name: spec.name,
                     status: MigrationStatus.Pending,
@@ -457,7 +458,7 @@ pub struct MigrationRegistry {
 
         for (app of applied) {
             if (_.get(app.version) == null) {
-                entries.append(alloc, MigrationStatusEntry{
+                entries.push(MigrationStatusEntry{
                     version: app.version,
                     name: app.name,
                     status: MigrationStatus.DriftDetected,
@@ -467,27 +468,27 @@ pub struct MigrationRegistry {
             }
         }
 
-        return entries.toOwnedSlice(alloc) catch return MigrateError.OutOfMemory;
+        return entries.toOwnedSlice() catch return MigrateError.OutOfMemory;
     }
 }
 
-fn appendSqlEscapedString(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! MigrateError {
-    buf.append(alloc, '\'') catch return MigrateError.OutOfMemory;
+fn appendSqlEscapedString(buf: *OwnedBytes, s: string): void ! MigrateError {
+    buf.appendByte('\'') catch return MigrateError.OutOfMemory;
     for (c of s) {
         if (c == '\'') {
-            buf.appendSlice(alloc, "''") catch return MigrateError.OutOfMemory;
+            buf.appendSlice("''") catch return MigrateError.OutOfMemory;
         } else {
-            buf.append(alloc, c) catch return MigrateError.OutOfMemory;
+            buf.appendByte(c) catch return MigrateError.OutOfMemory;
         }
     }
-    buf.append(alloc, '\'') catch return MigrateError.OutOfMemory;
+    buf.appendByte('\'') catch return MigrateError.OutOfMemory;
 }
 
 fn decodeHexOwned(alloc: std.mem.Allocator, hex_str: string): []u8 ! MigrateError {
     if (hex_str.len % 2 != 0) return MigrateError.InvalidMigrationFormat;
     const out_len = hex_str.len / 2;
-    let out = alloc.alloc(u8, out_len) catch return MigrateError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, out_len) } catch return MigrateError.OutOfMemory;
+    errdefer unsafe { alloc.free(out); }
 
     let i: usize = 0;
     while (i < out_len) : (i += 1) {
@@ -509,11 +510,13 @@ pub static class SqliteMigrator {
     }
 
     pub fn freeApplied(alloc: std.mem.Allocator, items: []AppliedMigration) {
-        for (item of items) {
-            alloc.free(item.name);
-            alloc.free(item.checksum);
+        unsafe {
+            for (item of items) {
+                alloc.free(item.name);
+                alloc.free(item.checksum);
+            }
+            alloc.free(items);
         }
-        alloc.free(items);
     }
 
     pub fn loadApplied(alloc: std.mem.Allocator, db: *Database): []AppliedMigration ! MigrateError {
@@ -527,17 +530,19 @@ pub static class SqliteMigrator {
 
         const raw = raw_opt ?? "";
         if (raw.len == 0) {
-            return alloc.alloc(AppliedMigration, 0) catch return MigrateError.OutOfMemory;
+            return unsafe { alloc.alloc(AppliedMigration, 0) } catch return MigrateError.OutOfMemory;
         }
-        defer std.heap.page_allocator.free(raw);
+        defer unsafe { std.heap.page_allocator.free(raw); }
 
-        let list: std.ArrayListUnmanaged(AppliedMigration) = .empty;
+        let list = ManagedVec<AppliedMigration>.init(alloc);
         errdefer {
-            for (item of list.items) {
-                alloc.free(item.name);
-                alloc.free(item.checksum);
+            for (item of list.asSlice()) {
+                unsafe {
+                    alloc.free(item.name);
+                    alloc.free(item.checksum);
+                }
             }
-            list.deinit(alloc);
+            list.deinit();
         }
 
         let pos: usize = 0;
@@ -555,11 +560,11 @@ pub static class SqliteMigrator {
                 const ver = std.fmt.parseInt(u64, ver_s, 10) catch return MigrateError.InvalidMigrationFormat;
                 const ts = std.fmt.parseInt(u64, ts_s, 10) catch return MigrateError.InvalidMigrationFormat;
                 const name_owned = decodeHexOwned(alloc, name_hex)?;
-                errdefer alloc.free(name_owned);
+                errdefer unsafe { alloc.free(name_owned); }
                 const sum_owned = dupSlice(alloc, sum_s)?;
-                errdefer alloc.free(sum_owned);
+                errdefer unsafe { alloc.free(sum_owned); }
 
-                list.append(alloc, AppliedMigration{
+                list.push(AppliedMigration{
                     version: ver,
                     name: name_owned,
                     checksum: sum_owned,
@@ -570,7 +575,7 @@ pub static class SqliteMigrator {
             pos = line_end + 1;
         }
 
-        return list.toOwnedSlice(alloc) catch return MigrateError.OutOfMemory;
+        return list.toOwnedSlice() catch return MigrateError.OutOfMemory;
     }
 
     pub fn migrateUp(
@@ -583,7 +588,7 @@ pub static class SqliteMigrator {
         defer freeApplied(alloc, applied);
 
         const plan = registry.planUp(alloc, applied)?;
-        defer alloc.free(plan);
+        defer unsafe { alloc.free(plan); }
 
         if (plan.len == 0) return 0;
 
@@ -597,46 +602,34 @@ pub static class SqliteMigrator {
                 };
             }
 
-            let sql_buf: std.ArrayListUnmanaged(u8) = .empty;
-            defer sql_buf.deinit(alloc);
+            let sql_buf = OwnedBytes.init(alloc);
+            defer sql_buf.deinit();
 
-            const prefix = std.fmt.allocPrint(
-                alloc,
+            sql_buf.appendFmt(
                 "INSERT INTO _cap_migrations (version, name, checksum, applied_at_ms) VALUES ({d}, ",
                 .{item.version},
             ) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
-            defer alloc.free(prefix);
-
-            sql_buf.appendSlice(alloc, prefix) catch {
+            appendSqlEscapedString(&sql_buf, item.name) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
-            appendSqlEscapedString(&sql_buf, alloc, item.name) catch {
+            sql_buf.appendSlice(", ") catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
-            sql_buf.appendSlice(alloc, ", ") catch {
+            appendSqlEscapedString(&sql_buf, item.checksum) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
-            appendSqlEscapedString(&sql_buf, alloc, item.checksum) catch {
-                db.exec("ROLLBACK;") catch {};
-                return MigrateError.OutOfMemory;
-            };
-            const suffix = std.fmt.allocPrint(alloc, ", {d});", .{now_ms}) catch {
-                db.exec("ROLLBACK;") catch {};
-                return MigrateError.OutOfMemory;
-            };
-            defer alloc.free(suffix);
-            sql_buf.appendSlice(alloc, suffix) catch {
+            sql_buf.appendFmt(", {d});", .{now_ms}) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
 
-            db.exec(sql_buf.items) catch {
+            db.exec(sql_buf.asSlice()) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.SqlExecutionFailed;
             };
@@ -660,7 +653,7 @@ pub static class SqliteMigrator {
         defer freeApplied(alloc, applied);
 
         const plan = registry.planDown(alloc, applied, steps)?;
-        defer alloc.free(plan);
+        defer unsafe { alloc.free(plan); }
 
         if (plan.len == 0) return 0;
 
@@ -674,17 +667,17 @@ pub static class SqliteMigrator {
                 };
             }
 
-            const del_sql = std.fmt.allocPrint(
-                alloc,
+            let del_sql = OwnedBytes.init(alloc);
+            defer del_sql.deinit();
+            del_sql.appendFmt(
                 "DELETE FROM _cap_migrations WHERE version = {d};",
                 .{item.version},
             ) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
-            defer alloc.free(del_sql);
 
-            db.exec(del_sql) catch {
+            db.exec(del_sql.asSlice()) catch {
                 db.exec("ROLLBACK;") catch {};
                 return MigrateError.SqlExecutionFailed;
             };

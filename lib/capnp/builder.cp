@@ -1,5 +1,6 @@
 // Source: cp/lib/capnp/builder.cp (Cap'n Proto zero-copy MessageBuilder, StructBuilder, and ListBuilder)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CapnpError,
     ElementSize,
@@ -17,7 +18,7 @@ import {
 } from "./pointer.cp";
 
 pub struct SegBuf {
-    data: std.ArrayList(u8),
+    data: OwnedBytes,
 }
 
 pub struct StructBuilder {
@@ -389,40 +390,42 @@ pub struct ListBuilder {
 
 pub struct MessageBuilder {
     alloc: std.mem.Allocator,
-    segments: std.ArrayList(SegBuf),
+    segments: ManagedVec<SegBuf>,
 
     pub static fn init(alloc: std.mem.Allocator): MessageBuilder {
         return MessageBuilder{
             .alloc = alloc,
-            .segments = std.ArrayList(SegBuf).empty,
+            .segments = ManagedVec<SegBuf>.init(alloc),
         };
     }
 
     pub fn deinit(*_)  {
         let i: usize = 0;
         while (i < _.segments.items.len) {
-            _.segments.items[i].data.deinit(_.alloc);
+            _.segments.items[i].data.deinit();
             i += 1;
         }
-        _.segments.deinit(_.alloc);
+        _.segments.deinit();
     }
 
     pub fn addSegment(*_, initial_words: usize): CapnpError!u32 {
         if (_.segments.items.len >= @as(usize, MAX_SEGMENTS)) {
             return CapnpError.TooManySegments;
         }
-        let buf = SegBuf{ .data = std.ArrayList(u8).empty };
+        let buf = SegBuf{ .data = OwnedBytes.init(_.alloc) };
         if (initial_words > 0) {
             const bytes_needed = initial_words * WORD_SIZE;
-            buf.data.resize(_.alloc, bytes_needed) catch {
-                buf.data.deinit(_.alloc);
+            buf.data.reserve(bytes_needed) catch {
+                buf.data.deinit();
                 return CapnpError.AllocationFailed;
             };
-            @memset(buf.data.items, 0);
+            @memset(buf.data.buf[0..bytes_needed], 0);
+            buf.data.len = bytes_needed;
+            buf.data.items = buf.data.buf[0..bytes_needed];
         }
         const seg_id: u32 = @intCast(_.segments.items.len);
-        _.segments.append(_.alloc, buf) catch {
-            buf.data.deinit(_.alloc);
+        _.segments.push(buf) catch {
+            buf.data.deinit();
             return CapnpError.AllocationFailed;
         };
         return seg_id;
@@ -436,10 +439,12 @@ pub struct MessageBuilder {
         const old_len = seg.data.items.len;
         const word_off: u32 = @intCast(old_len / WORD_SIZE);
         const add_bytes = word_count * WORD_SIZE;
-        seg.data.resize(_.alloc, old_len + add_bytes) catch {
+        seg.data.reserve(add_bytes) catch {
             return CapnpError.AllocationFailed;
         };
-        @memset(seg.data.items[old_len .. old_len + add_bytes], 0);
+        @memset(seg.data.buf[old_len .. old_len + add_bytes], 0);
+        seg.data.len = old_len + add_bytes;
+        seg.data.items = seg.data.buf[0..seg.data.len];
         return word_off;
     }
 
@@ -480,7 +485,7 @@ pub struct MessageBuilder {
             i += 1;
         }
 
-        const out = alloc.alloc(u8, header_bytes + total_payload_bytes) catch {
+        const out = unsafe { alloc.alloc(u8, header_bytes + total_payload_bytes) } catch {
             return CapnpError.AllocationFailed;
         };
         @memset(out[0..header_bytes], 0);

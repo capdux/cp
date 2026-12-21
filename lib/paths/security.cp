@@ -2,6 +2,7 @@
 // Pure CP path traversal guards (`isSubpath`, `safeJoin`) and zero-allocation glob helper.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     PathError,
     PathStyle,
@@ -49,10 +50,9 @@ fn rootsMatch(a_root: string, b_root: string, style: PathStyle): bool {
 }
 
 fn splitSegmentsSlice(
-    alloc: std.mem.Allocator,
     rest: string,
     style: PathStyle,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 ): void ! PathError {
     let i: usize = 0;
     while (i < rest.len) {
@@ -66,7 +66,7 @@ fn splitSegmentsSlice(
         while (i < rest.len && !isSep(rest[i], style)) {
             i += 1;
         }
-        out.append(alloc, rest[start..i]) catch return PathError.OutOfMemory;
+        out.push(rest[start..i]) catch return PathError.OutOfMemory;
     }
 }
 
@@ -83,9 +83,9 @@ pub fn isSubpath(
     }
 
     const norm_base_raw = normalize(alloc, base_dir, style)?;
-    defer alloc.free(norm_base_raw);
+    defer unsafe { alloc.free(norm_base_raw); }
     const norm_target_raw = normalize(alloc, target_path, style)?;
-    defer alloc.free(norm_target_raw);
+    defer unsafe { alloc.free(norm_target_raw); }
 
     const norm_base = trimTrailingSlashes(norm_base_raw, style);
     const norm_target = trimTrailingSlashes(norm_target_raw, style);
@@ -96,13 +96,13 @@ pub fn isSubpath(
         return false;
     }
 
-    let base_segs: std.ArrayList(string) = .empty;
-    defer base_segs.deinit(alloc);
-    splitSegmentsSlice(alloc, norm_base[base_rlen..norm_base.len], style, &base_segs)?;
+    let base_segs = ManagedVec<string>.init(alloc);
+    defer base_segs.deinit();
+    splitSegmentsSlice(norm_base[base_rlen..norm_base.len], style, &base_segs)?;
 
-    let target_segs: std.ArrayList(string) = .empty;
-    defer target_segs.deinit(alloc);
-    splitSegmentsSlice(alloc, norm_target[target_rlen..norm_target.len], style, &target_segs)?;
+    let target_segs = ManagedVec<string>.init(alloc);
+    defer target_segs.deinit();
+    splitSegmentsSlice(norm_target[target_rlen..norm_target.len], style, &target_segs)?;
 
     // Relative base starting with ".." cannot be safely checked against fewer segments
     if (target_segs.items.len < base_segs.items.len) {
@@ -148,21 +148,21 @@ pub fn safeJoin(
     }
 
     const norm_base_raw = normalize(alloc, base_dir, style)?;
-    defer alloc.free(norm_base_raw);
+    defer unsafe { alloc.free(norm_base_raw); }
     const norm_base = trimTrailingSlashes(norm_base_raw, style);
 
-    let all_parts: std.ArrayList(string) = .empty;
-    defer all_parts.deinit(alloc);
-    all_parts.append(alloc, norm_base) catch return PathError.OutOfMemory;
+    let all_parts = ManagedVec<string>.init(alloc);
+    defer all_parts.deinit();
+    all_parts.push(norm_base) catch return PathError.OutOfMemory;
 
     i = 0;
     while (i < rel_parts.len) {
-        all_parts.append(alloc, rel_parts[i]) catch return PathError.OutOfMemory;
+        all_parts.push(rel_parts[i]) catch return PathError.OutOfMemory;
         i += 1;
     }
 
     const joined = ops.join(alloc, all_parts.items, style)?;
-    errdefer alloc.free(joined);
+    errdefer unsafe { alloc.free(joined); }
 
     const ok = isSubpath(alloc, norm_base, joined, style)?;
     if (!ok) {

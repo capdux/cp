@@ -38,7 +38,7 @@ pub struct StringBuilder {
 
     pub static fn initCapacity(allocator: std.mem.Allocator, init_cap: usize): !StringBuilder {
         const c = if (init_cap == 0) (64 as usize) else init_cap;
-        const buf = try allocator.alloc(u8, c);
+        const buf = try unsafe { allocator.alloc(u8, c) };
         return StringBuilder{
             ptr: buf.ptr,
             len: 0,
@@ -76,16 +76,14 @@ pub struct StringBuilder {
         _.len = 0;
         _.allocated = true;
         const alloc = _.alloc_backing;
-        zig {
-            const buf = alloc.alloc(u8, c) catch unreachable;
-            self.ptr = buf.ptr;
-        }
+        const buf = unsafe { alloc.alloc(u8, c) } catch unreachable;
+        _.ptr = buf.ptr;
     }
 
     pub fn allocateIn(*_, allocator: std.mem.Allocator): !void {
         _.alloc_backing = allocator;
         const c = if (_.cap == 0) (64 as usize) else _.cap;
-        const buf = try allocator.alloc(u8, c);
+        const buf = try unsafe { allocator.alloc(u8, c) };
         _.ptr = buf.ptr;
         _.cap = c;
         _.len = 0;
@@ -103,17 +101,15 @@ pub struct StringBuilder {
             const old_len = _.len;
             const old_cap = _.cap;
             const alloc = _.alloc_backing;
-            zig {
-                const new_buf = alloc.alloc(u8, new_cap) catch unreachable;
-                if (old_len > 0) {
-                    @memcpy(new_buf[0..old_len], self.ptr[0..old_len]);
-                }
-                if (old_cap > 0) {
-                    alloc.free(self.ptr[0..old_cap]);
-                }
-                self.ptr = new_buf.ptr;
-                self.cap = new_cap;
+            const new_buf = unsafe { alloc.alloc(u8, new_cap) } catch unreachable;
+            if (old_len > 0) {
+                @memcpy(new_buf[0..old_len], _.ptr[0..old_len]);
             }
+            if (old_cap > 0) {
+                unsafe { alloc.free(_.ptr[0..old_cap]); }
+            }
+            _.ptr = new_buf.ptr;
+            _.cap = new_cap;
         }
     }
 
@@ -177,7 +173,7 @@ pub struct StringBuilder {
         const out = std.fmt.bufPrint(rem, fmt_str, args) catch {
             // Fallback: allocate temporary formatted string then append
             const tmp = std.fmt.allocPrint(_.alloc_backing, fmt_str, args) catch unreachable;
-            defer _.alloc_backing.free(tmp);
+            defer unsafe { _.alloc_backing.free(tmp); }
             return _.append(tmp);
         };
         _.len += out.len;
@@ -233,7 +229,7 @@ pub struct StringBuilder {
 
     pub fn toOwnedSlice(*_, allocator: std.mem.Allocator): ![]u8 {
         const cur = _.slice();
-        const duped = try allocator.dupe(u8, cur);
+        const duped = try unsafe { allocator.dupe(u8, cur) };
         _.~init();
         return duped;
     }
@@ -245,9 +241,7 @@ pub struct StringBuilder {
     ~init() {
         if (_.allocated && _.cap > 0) {
             const alloc = _.alloc_backing;
-            zig {
-                alloc.free(self.ptr[0..self.cap]);
-            }
+            unsafe { alloc.free(_.ptr[0.._.cap]); }
         }
         _.len = 0;
         _.cap = 0;

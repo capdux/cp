@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml::map` (`TomlMap`, `TomlMapEntry`, `TomlMapIter`, `TomlMapKeys`, `TomlMapValues`, migrated `delegate_iterator!`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Datetime } from "./datetime.cp";
 
 /// Compile-time feature gate mirroring `toml` `preserve_order` feature.
@@ -65,7 +66,7 @@ pub struct TomlValue {
     /// Datetime payload (when `kind == .Datetime`).
     pub datetime_val: Datetime = Datetime{},
     /// Array payload (when `kind == .Array`).
-    pub array_val: std.ArrayListUnmanaged(TomlValue) = .{},
+    pub array_val: ManagedVec<TomlValue> = ManagedVec<TomlValue>.init(std.heap.page_allocator),
     /// Table payload (when `kind == .Table`).
     pub table_val: TomlMap = TomlMap{},
 
@@ -95,13 +96,13 @@ pub struct TomlValue {
     }
 
     /// Creates an array `TomlValue`.
-    pub static fn fromArray(arr: std.ArrayListUnmanaged(TomlValue)): TomlValue {
+    pub static fn fromArray(arr: ManagedVec<TomlValue>): TomlValue {
         return TomlValue{ kind: .Array, array_val: arr };
     }
 
     /// Creates an empty array `TomlValue`.
     pub static fn emptyArray(): TomlValue {
-        return TomlValue{ kind: .Array, array_val: .{} };
+        return TomlValue{ kind: .Array, array_val: ManagedVec<TomlValue>.init(std.heap.page_allocator) };
     }
 
     /// Creates a table `TomlValue`.
@@ -122,7 +123,7 @@ pub struct TomlValue {
                 _.array_val.items[i].deinit(allocator);
                 i += 1;
             }
-            _.array_val.deinit(allocator);
+            _.array_val.deinit();
         } else if (_.kind == .Table) {
             _.table_val.deinit(allocator);
         }
@@ -184,13 +185,13 @@ pub struct TomlValue {
     }
 
     /// Returns a const pointer to the inner array if `kind == .Array`.
-    pub fn asArray(*_): (*const std.ArrayListUnmanaged(TomlValue))? {
+    pub fn asArray(*_): (*const ManagedVec<TomlValue>)? {
         if (_.kind == .Array) { return &_.array_val; }
         return null;
     }
 
     /// Returns a mutable pointer to the inner array if `kind == .Array`.
-    pub fn asArrayMut(*_): (*std.ArrayListUnmanaged(TomlValue))? {
+    pub fn asArrayMut(*_): (*ManagedVec<TomlValue>)? {
         if (_.kind == .Array) { return &_.array_val; }
         return null;
     }
@@ -268,7 +269,7 @@ pub struct TomlValue {
     pub fn deepClone(allocator: std.mem.Allocator): !TomlValue {
         switch (_.kind) {
             .String => {
-                let dup = try allocator.dupe(u8, _.str_val);
+                let dup = try unsafe { allocator.dupe(u8, _.str_val) };
                 return TomlValue.fromString(dup);
             },
             .Integer => return TomlValue.fromInt(_.int_val),
@@ -276,12 +277,12 @@ pub struct TomlValue {
             .Boolean => return TomlValue.fromBool(_.bool_val),
             .Datetime => return TomlValue.fromDatetime(_.datetime_val),
             .Array => {
-                let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-                errdefer arr.deinit(allocator);
+                let arr = ManagedVec<TomlValue>.init(allocator);
+                errdefer arr.deinit();
                 let i: usize = 0;
                 while (i < _.array_val.items.len) {
                     let c = try _.array_val.items[i].deepClone(allocator);
-                    try arr.append(allocator, c);
+                    arr.push(c) catch return error.OutOfMemory;
                     i += 1;
                 }
                 return TomlValue.fromArray(arr);
@@ -297,22 +298,22 @@ pub struct TomlValue {
 /// Ordered key-value map mirroring `toml::map::Map<String, Value>` (supports `preserve_order` and sorted modes).
 pub struct TomlMap {
     /// Ordered key-value entries.
-    pub slots: std.ArrayListUnmanaged(TomlMapSlot) = .{},
+    pub slots: ManagedVec<TomlMapSlot> = ManagedVec<TomlMapSlot>.init(std.heap.page_allocator),
     /// Whether insertion order is preserved (`true` when `FEATURE_TOML_PRESERVE_ORDER` is enabled).
     pub preserve_order: bool = FEATURE_TOML_PRESERVE_ORDER,
 
     /// Creates a new empty `TomlMap`.
     pub static fn new(): TomlMap {
         return TomlMap{
-            slots: .{},
+            slots: ManagedVec<TomlMapSlot>.init(std.heap.page_allocator),
             preserve_order: FEATURE_TOML_PRESERVE_ORDER,
         };
     }
 
     /// Creates a new `TomlMap` with pre-allocated capacity.
     pub static fn withCapacity(allocator: std.mem.Allocator, cap: usize): !TomlMap {
-        let s: std.ArrayListUnmanaged(TomlMapSlot) = .{};
-        try s.ensureTotalCapacity(allocator, cap);
+        let s = ManagedVec<TomlMapSlot>.init(allocator);
+        s.reserve(cap) catch return error.OutOfMemory;
         return TomlMap{
             slots: s,
             preserve_order: FEATURE_TOML_PRESERVE_ORDER,
@@ -326,7 +327,7 @@ pub struct TomlMap {
             _.slots.items[i].value.deinit(allocator);
             i += 1;
         }
-        _.slots.deinit(allocator);
+        _.slots.deinit();
     }
 
     /// Clears all entries without freeing capacity.
@@ -397,7 +398,10 @@ pub struct TomlMap {
             _.slots.items[idx].value = value;
             return old;
         }
-        try _.slots.append(allocator, TomlMapSlot{ key: key, value: value });
+        if (_.slots.buf.len == 0) {
+            _.slots.alloc = allocator;
+        }
+        _.slots.push(TomlMapSlot{ key: key, value: value }) catch return error.OutOfMemory;
         if (!_.preserve_order) {
             _.sortKeys();
         }
@@ -407,8 +411,9 @@ pub struct TomlMap {
     /// Removes and returns the value associated with `key`, preserving relative order.
     pub fn remove(*_, key: []const u8): TomlValue? {
         if (idx := _.indexOf(key)) {
-            let removed = _.slots.orderedRemove(idx);
-            return removed.value;
+            if (removed := _.slots.orderedRemove(idx)) {
+                return removed.value;
+            }
         }
         return null;
     }
@@ -514,7 +519,7 @@ pub struct TomlMap {
         out.preserve_order = _.preserve_order;
         let i: usize = 0;
         while (i < _.slots.items.len) {
-            let kdup = try allocator.dupe(u8, _.slots.items[i].key);
+            let kdup = try unsafe { allocator.dupe(u8, _.slots.items[i].key) };
             let vdup = try _.slots.items[i].value.deepClone(allocator);
             * = try out.insert(allocator, kdup, vdup);
             i += 1;
@@ -544,7 +549,10 @@ pub struct TomlMapEntry {
         if (_.is_occupied) {
             return &_.map.slots.items[_.index].value;
         }
-        try _.map.slots.append(allocator, TomlMapSlot{ key: _.key, value: default_val });
+        if (_.map.slots.buf.len == 0) {
+            _.map.slots.alloc = allocator;
+        }
+        _.map.slots.push(TomlMapSlot{ key: _.key, value: default_val }) catch return error.OutOfMemory;
         _.index = _.map.slots.items.len - 1;
         _.is_occupied = true;
         return &_.map.slots.items[_.index].value;
@@ -557,7 +565,10 @@ pub struct TomlMapEntry {
             _.map.slots.items[_.index].value = val;
             return old;
         }
-        try _.map.slots.append(allocator, TomlMapSlot{ key: _.key, value: val });
+        if (_.map.slots.buf.len == 0) {
+            _.map.slots.alloc = allocator;
+        }
+        _.map.slots.push(TomlMapSlot{ key: _.key, value: val }) catch return error.OutOfMemory;
         _.index = _.map.slots.items.len - 1;
         _.is_occupied = true;
         return null;
@@ -642,4 +653,4 @@ pub struct TomlMapValues {
 pub const TomlTable = TomlMap;
 
 /// Alias matching `toml::value::Array` (`Vec<Value>`).
-pub const TomlArray = std.ArrayListUnmanaged(TomlValue);
+pub type TomlArray = ManagedVec<TomlValue>;

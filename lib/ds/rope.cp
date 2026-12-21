@@ -2,6 +2,7 @@
 // Source: native-cp-stdlib (Rope Balanced Text Buffer + 16-Lane SIMD Newline Engine)
 
 import std from "std";
+import { OwnedBytes } from "cap:col";
 
 type RopeSkipVec16u8 = @Vector(16, u8);
 
@@ -187,7 +188,7 @@ fn ropeRebalance(node: *Node) -> NodePtr {
 }
 
 fn ropeCreateLeaf(alloc: std.mem.Allocator, data: []const u8) -> !NodePtr {
-    let node = try alloc.create(Node);
+    let node = try unsafe { alloc.create(Node) };
     node.leaf_len = data.len;
     let i: usize = 0;
     while (i < data.len) {
@@ -199,7 +200,7 @@ fn ropeCreateLeaf(alloc: std.mem.Allocator, data: []const u8) -> !NodePtr {
 }
 
 fn ropeCreateInternal(alloc: std.mem.Allocator, left: NodePtr, right: NodePtr) -> !NodePtr {
-    let node = try alloc.create(Node);
+    let node = try unsafe { alloc.create(Node) };
     node.is_leaf = false;
     node.left = left;
     node.right = right;
@@ -217,7 +218,7 @@ fn ropeDestroySubtree(alloc: std.mem.Allocator, node: *Node) {
             ropeDestroySubtree(alloc, r);
         }
     }
-    alloc.destroy(node);
+    unsafe { alloc.destroy(node); }
 }
 
 fn ropeBuildBalancedFromSlice(alloc: std.mem.Allocator, text: []const u8) -> !NodePtr {
@@ -241,7 +242,7 @@ fn ropeJoinTrees(alloc: std.mem.Allocator, left: *Node, right: *Node) -> !NodePt
         }
         left.leaf_len = left.leaf_len + right.leaf_len;
         ropeUpdateLeafMeta(left);
-        alloc.destroy(right);
+        unsafe { alloc.destroy(right); }
         return left;
     }
     if (left.height > right.height + 1 && !left.is_leaf) {
@@ -268,8 +269,10 @@ fn ropeJoinWithReusedParent(alloc: std.mem.Allocator, parent: *Node, left: *Node
         }
         left.leaf_len = left.leaf_len + right.leaf_len;
         ropeUpdateLeafMeta(left);
-        alloc.destroy(right);
-        alloc.destroy(parent);
+        unsafe {
+            alloc.destroy(right);
+            alloc.destroy(parent);
+        }
         return left;
     }
     if (left.height > right.height + 1 && !left.is_leaf) {
@@ -323,7 +326,7 @@ fn ropeInsertNode(alloc: std.mem.Allocator, node: *Node, pos: usize, text: []con
         errdefer ropeDestroySubtree(alloc, mid_tree);
         const right_leaf = try ropeCreateLeaf(alloc, node.leaf_buf[pos..node.leaf_len]);
         errdefer ropeDestroySubtree(alloc, right_leaf);
-        alloc.destroy(node);
+        unsafe { alloc.destroy(node); }
         let lm = try ropeJoinTrees(alloc, left_leaf, mid_tree);
         return try ropeJoinTrees(alloc, lm, right_leaf);
     }
@@ -357,7 +360,7 @@ fn ropeDeleteNode(alloc: std.mem.Allocator, node: *Node, start: usize, end: usiz
         const new_left = ropeDeleteNode(alloc, node.left.?, start, end);
         if (new_left == null) {
             const surviving = node.right.?;
-            alloc.destroy(node);
+            unsafe { alloc.destroy(node); }
             return surviving;
         }
         return ropeJoinWithReusedParent(alloc, node, new_left.?, node.right.?);
@@ -365,7 +368,7 @@ fn ropeDeleteNode(alloc: std.mem.Allocator, node: *Node, start: usize, end: usiz
         const new_right = ropeDeleteNode(alloc, node.right.?, start - lw, end - lw);
         if (new_right == null) {
             const surviving = node.left.?;
-            alloc.destroy(node);
+            unsafe { alloc.destroy(node); }
             return surviving;
         }
         return ropeJoinWithReusedParent(alloc, node, node.left.?, new_right.?);
@@ -373,15 +376,15 @@ fn ropeDeleteNode(alloc: std.mem.Allocator, node: *Node, start: usize, end: usiz
         const new_left = ropeDeleteNode(alloc, node.left.?, start, lw);
         const new_right = ropeDeleteNode(alloc, node.right.?, 0, end - lw);
         if (new_left == null && new_right == null) {
-            alloc.destroy(node);
+            unsafe { alloc.destroy(node); }
             return null;
         }
         if (new_left == null) {
-            alloc.destroy(node);
+            unsafe { alloc.destroy(node); }
             return new_right;
         }
         if (new_right == null) {
-            alloc.destroy(node);
+            unsafe { alloc.destroy(node); }
             return new_left;
         }
         return ropeJoinWithReusedParent(alloc, node, new_left.?, new_right.?);
@@ -410,7 +413,7 @@ fn ropeSplitNode(alloc: std.mem.Allocator, node: *Node, pos: usize) -> !RopeSpli
     const orig_left = node.left.?;
     const orig_right = node.right.?;
     if (pos == lw) {
-        alloc.destroy(node);
+        unsafe { alloc.destroy(node); }
         return RopeSplitPair { left: orig_left, right: orig_right };
     }
     if (pos < lw) {
@@ -419,7 +422,7 @@ fn ropeSplitNode(alloc: std.mem.Allocator, node: *Node, pos: usize) -> !RopeSpli
             const merged_r = ropeJoinWithReusedParent(alloc, node, sp_r, orig_right);
             return RopeSplitPair { left: sp.left, right: merged_r };
         }
-        alloc.destroy(node);
+        unsafe { alloc.destroy(node); }
         return RopeSplitPair { left: sp.left, right: orig_right };
     } else {
         const sp = try ropeSplitNode(alloc, orig_right, pos - lw);
@@ -427,7 +430,7 @@ fn ropeSplitNode(alloc: std.mem.Allocator, node: *Node, pos: usize) -> !RopeSpli
             const merged_l = ropeJoinWithReusedParent(alloc, node, orig_left, sp_l);
             return RopeSplitPair { left: merged_l, right: sp.right };
         }
-        alloc.destroy(node);
+        unsafe { alloc.destroy(node); }
         return RopeSplitPair { left: orig_left, right: sp.right };
     }
 }
@@ -446,23 +449,23 @@ fn ropeCharAtNode(node: NodePtr, idx: usize) -> u8 {
     return cur.leaf_buf[rem];
 }
 
-fn ropeCollectSlice(node: NodePtr, start: usize, end: usize, out: *std.ArrayList(u8), alloc: std.mem.Allocator) -> !void {
+fn ropeCollectSlice(node: NodePtr, start: usize, end: usize, out: *OwnedBytes) -> !void {
     if (start >= end) {
         return;
     }
     if (node.is_leaf) {
-        try out.appendSlice(alloc, node.leaf_buf[start..end]);
+        out.appendSlice(node.leaf_buf[start..end]) catch return error.OutOfMemory;
         return;
     }
     const lw = node.left_weight;
     if (start < lw) {
         const left_end = if (end < lw) end else lw;
-        try ropeCollectSlice(node.left.?, start, left_end, out, alloc);
+        try ropeCollectSlice(node.left.?, start, left_end, out);
     }
     if (end > lw) {
         const right_start = if (start > lw) start - lw else 0;
         const right_end = end - lw;
-        try ropeCollectSlice(node.right.?, right_start, right_end, out, alloc);
+        try ropeCollectSlice(node.right.?, right_start, right_end, out);
     }
 }
 
@@ -649,14 +652,14 @@ pub struct Rope {
         if (end > cur_len) {
             return RopeError.OutOfBounds;
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         if (start < end) {
             if (r := _.root) {
-                try ropeCollectSlice(r, start, end, &out, alloc);
+                try ropeCollectSlice(r, start, end, &out);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn lineAt(alloc: std.mem.Allocator, line_idx: usize) -> ![]u8 {
@@ -669,7 +672,7 @@ pub struct Rope {
             const end_byte: usize = if (line_idx == r.total_newlines) r.total_len else ropeFindNthNewlineOffset(r, line_idx + 1);
             return try _.sliceRange(alloc, start_byte, end_byte);
         }
-        return try alloc.alloc(u8, 0);
+        return try unsafe { alloc.alloc(u8, 0) };
     }
 
     pub fn toString(alloc: std.mem.Allocator) -> ![]u8 {

@@ -3,6 +3,7 @@
 // SHA256 fingerprint calculator, and authorized_keys policy parser.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 import { Base64 } from "cap:encoding";
 
@@ -98,15 +99,15 @@ fn decodeStrictBase64Alloc(alloc: std.mem.Allocator, b64: string): []u8 ! SshErr
     }
 
     const max_len = Base64.decodeLen(b64.len);
-    let tmp = alloc.alloc(u8, max_len) catch return SshError.OutOfMemory;
-    defer alloc.free(tmp);
+    let tmp = unsafe { alloc.alloc(u8, max_len) } catch return SshError.OutOfMemory;
+    defer unsafe { alloc.free(tmp); }
 
     const actual_len = Base64.decode(tmp, b64) catch return SshError.InvalidBase64;
     if (actual_len == 0) {
         return SshError.InvalidBase64;
     }
 
-    let out = alloc.alloc(u8, actual_len) catch return SshError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, actual_len) } catch return SshError.OutOfMemory;
     @memcpy(out, tmp[0..actual_len]);
     return out;
 }
@@ -223,16 +224,16 @@ pub struct SshPublicKey {
 
         // 4. Decode Base64 and validate RFC 4251 wire blob
         const wire_blob = decodeStrictBase64Alloc(alloc, b64_str)?;
-        errdefer alloc.free(wire_blob);
+        errdefer unsafe { alloc.free(wire_blob); }
 
         const key_type = validateWireBlob(outer_algo, wire_blob)?;
 
-        const owned_algo = alloc.dupe(u8, outer_algo) catch return SshError.OutOfMemory;
-        errdefer alloc.free(owned_algo);
+        const owned_algo = unsafe { alloc.dupe(u8, outer_algo) } catch return SshError.OutOfMemory;
+        errdefer unsafe { alloc.free(owned_algo); }
 
         let owned_comment: string = "";
         if (comment_slice.len > 0) {
-            owned_comment = alloc.dupe(u8, comment_slice) catch return SshError.OutOfMemory;
+            owned_comment = unsafe { alloc.dupe(u8, comment_slice) } catch return SshError.OutOfMemory;
         }
 
         return SshPublicKey{
@@ -247,13 +248,13 @@ pub struct SshPublicKey {
     /// Releases all heap memory owned by this `SshPublicKey`.
     pub fn deinit(*_) {
         if (_.algo_name.len > 0) {
-            _.alloc.free(_.algo_name);
+            unsafe { _.alloc.free(_.algo_name); }
         }
         if (_.wire_blob.len > 0) {
-            _.alloc.free(_.wire_blob);
+            unsafe { _.alloc.free(_.wire_blob); }
         }
         if (_.comment.len > 0) {
-            _.alloc.free(_.comment);
+            unsafe { _.alloc.free(_.comment); }
         }
     }
 
@@ -264,16 +265,16 @@ pub struct SshPublicKey {
         sha256Raw(&digest, _.wire_blob);
 
         // 32 bytes in unpadded standard Base64 is always 43 characters; "SHA256:" is 7 bytes.
-        let out = alloc.alloc(u8, 50) catch return SshError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 50) } catch return SshError.OutOfMemory;
         @memcpy(out[0..7], "SHA256:");
         const b64_len = Base64.encodeNoPad(out[7..50], &digest);
         if (b64_len != 43) {
-            let exact = alloc.alloc(u8, 7 + b64_len) catch {
-                alloc.free(out);
+            let exact = unsafe { alloc.alloc(u8, 7 + b64_len) } catch {
+                unsafe { alloc.free(out); }
                 return SshError.OutOfMemory;
             };
             @memcpy(exact, out[0 .. 7 + b64_len]);
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return exact;
         }
         return out;
@@ -288,7 +289,7 @@ pub struct SshPublicKey {
         }
         const total_len = _.algo_name.len + 1 + b64_len + comment_extra;
 
-        let out = alloc.alloc(u8, total_len) catch return SshError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total_len) } catch return SshError.OutOfMemory;
         let pos: usize = 0;
 
         @memcpy(out[pos .. pos + _.algo_name.len], _.algo_name);
@@ -308,12 +309,12 @@ pub struct SshPublicKey {
         }
 
         if (pos != total_len) {
-            let exact = alloc.alloc(u8, pos) catch {
-                alloc.free(out);
+            let exact = unsafe { alloc.alloc(u8, pos) } catch {
+                unsafe { alloc.free(out); }
                 return SshError.OutOfMemory;
             };
             @memcpy(exact, out[0..pos]);
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return exact;
         }
         return out;
@@ -340,16 +341,16 @@ pub struct AuthorizedKeyEntry {
     /// Releases all heap memory owned by this entry and its embedded `SshPublicKey`.
     pub fn deinit(*_) {
         if (_.options_raw.len > 0) {
-            _.alloc.free(_.options_raw);
+            unsafe { _.alloc.free(_.options_raw); }
         }
         if (cmd := _.command) {
-            _.alloc.free(cmd);
+            unsafe { _.alloc.free(cmd); }
         }
         if (fp := _.from_pattern) {
-            _.alloc.free(fp);
+            unsafe { _.alloc.free(fp); }
         }
         if (pr := _.principals) {
-            _.alloc.free(pr);
+            unsafe { _.alloc.free(pr); }
         }
         _.public_key.deinit();
     }
@@ -358,7 +359,7 @@ pub struct AuthorizedKeyEntry {
 fn unquoteOptionValueAlloc(alloc: std.mem.Allocator, raw: string): string ! SshError {
     if (raw.len >= 2 && raw[0] == '"' && raw[raw.len - 1] == '"') {
         const inner = raw[1 .. raw.len - 1];
-        let buf = alloc.alloc(u8, inner.len) catch return SshError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, inner.len) } catch return SshError.OutOfMemory;
         let out_len: usize = 0;
         let i: usize = 0;
         while (i < inner.len) : (i += 1) {
@@ -371,15 +372,15 @@ fn unquoteOptionValueAlloc(alloc: std.mem.Allocator, raw: string): string ! SshE
         if (out_len == buf.len) {
             return buf;
         }
-        let exact = alloc.alloc(u8, out_len) catch {
-            alloc.free(buf);
+        let exact = unsafe { alloc.alloc(u8, out_len) } catch {
+            unsafe { alloc.free(buf); }
             return SshError.OutOfMemory;
         };
         @memcpy(exact, buf[0..out_len]);
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return exact;
     }
-    return alloc.dupe(u8, raw) catch return SshError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, raw) } catch return SshError.OutOfMemory;
 }
 
 fn parseAuthorizedOptions(alloc: std.mem.Allocator, entry: *AuthorizedKeyEntry, options_str: string): void ! SshError {
@@ -435,13 +436,13 @@ fn parseAuthorizedOptions(alloc: std.mem.Allocator, entry: *AuthorizedKeyEntry, 
                     return SshError.InvalidAuthorizedKeys;
                 }
                 if (std.mem.eql(u8, opt_name, "command")) {
-                    if (prev := entry.command) alloc.free(prev);
+                    if (prev := entry.command) unsafe { alloc.free(prev); }
                     entry.command = unquoteOptionValueAlloc(alloc, opt_val_raw)?;
                 } else if (std.mem.eql(u8, opt_name, "from")) {
-                    if (prev := entry.from_pattern) alloc.free(prev);
+                    if (prev := entry.from_pattern) unsafe { alloc.free(prev); }
                     entry.from_pattern = unquoteOptionValueAlloc(alloc, opt_val_raw)?;
                 } else if (std.mem.eql(u8, opt_name, "principals")) {
-                    if (prev := entry.principals) alloc.free(prev);
+                    if (prev := entry.principals) unsafe { alloc.free(prev); }
                     entry.principals = unquoteOptionValueAlloc(alloc, opt_val_raw)?;
                 }
             } else {
@@ -513,13 +514,13 @@ pub static class AuthorizedKeys {
     /// and extracting quoted/escaped options (`command="..."`, `from="..."`, `principals="..."`,
     /// `no-port-forwarding`, `no-pty`, `cert-authority`).
     pub static fn parseFile(alloc: std.mem.Allocator, content: string): []AuthorizedKeyEntry ! SshError {
-        let entries: std.ArrayList(AuthorizedKeyEntry) = .empty;
+        let entries = ManagedVec<AuthorizedKeyEntry>.init(alloc);
         errdefer {
             let ei: usize = 0;
             while (ei < entries.items.len) : (ei += 1) {
                 entries.items[ei].deinit();
             }
-            entries.deinit(alloc);
+            entries.deinit();
         }
 
         let line_start: usize = 0;
@@ -538,9 +539,9 @@ pub static class AuthorizedKeys {
 
                 let owned_opts: string = "";
                 if (parts.options.len > 0) {
-                    owned_opts = alloc.dupe(u8, parts.options) catch return SshError.OutOfMemory;
+                    owned_opts = unsafe { alloc.dupe(u8, parts.options) } catch return SshError.OutOfMemory;
                 }
-                errdefer if (owned_opts.len > 0) alloc.free(owned_opts);
+                errdefer if (owned_opts.len > 0) unsafe { alloc.free(owned_opts); }
 
                 let pub_key = SshPublicKey.parse(alloc, parts.key_part)?;
 
@@ -563,14 +564,19 @@ pub static class AuthorizedKeys {
                     };
                 }
 
-                entries.append(alloc, entry) catch {
+                entries.push(entry) catch {
                     entry.deinit();
                     return SshError.OutOfMemory;
                 };
             }
         }
 
-        return entries.toOwnedSlice(alloc) catch return SshError.OutOfMemory;
+        const out_slice = unsafe { alloc.alloc(AuthorizedKeyEntry, entries.items.len) } catch return SshError.OutOfMemory;
+        if (entries.items.len > 0) {
+            @memcpy(out_slice, entries.items);
+        }
+        entries.deinit();
+        return out_slice;
     }
 
     /// Releases a slice of `AuthorizedKeyEntry` returned by `parseFile`.
@@ -579,7 +585,7 @@ pub static class AuthorizedKeys {
         while (i < entries.len) : (i += 1) {
             entries[i].deinit();
         }
-        alloc.free(entries);
+        unsafe { alloc.free(entries); }
     }
 
     /// Searches `entries` for the first entry matching `candidate` by wire blob equality.

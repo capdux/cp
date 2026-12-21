@@ -2,6 +2,7 @@
 // Cargo.toml / package manifest parser, dependency manager, semver bumper, and workspace inspector built on `toml_edit` & `toml`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlValue, TomlTable } from "./map.cp";
 import { fromStr } from "./de.cp";
 import { DocumentMut } from "./edit_document.cp";
@@ -54,11 +55,11 @@ pub struct DependencySpec {
     /// Whether `workspace = true`.
     pub workspace: bool = false,
     /// Enabled feature names.
-    pub features: std.ArrayListUnmanaged([]const u8) = .{},
+    pub features: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     /// Releases the feature list.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.features.deinit(allocator);
+        _.features.deinit();
     }
 
     /// Returns `true` if this dependency is a simple version-only string (`foo = "1.0"`).
@@ -175,7 +176,7 @@ pub struct TomlManifest {
     /// `true` if `[workspace]` section is present.
     pub has_workspace: bool = false,
     /// Workspace member glob/path strings.
-    pub workspace_members: std.ArrayListUnmanaged([]const u8) = .{},
+    pub workspace_members: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     /// Parses a Cargo-style TOML manifest string.
     pub static fn parse(allocator: std.mem.Allocator, input: []const u8): !TomlManifest? {
@@ -190,7 +191,7 @@ pub struct TomlManifest {
             package: PackageMeta{},
             has_package: false,
             has_workspace: false,
-            workspace_members: .{},
+            workspace_members: ManagedVec<[]const u8>.init(allocator),
         };
         try m.extractMetadata();
         return m;
@@ -198,7 +199,7 @@ pub struct TomlManifest {
 
     /// Releases manifest resources.
     pub fn deinit(*_) {
-        _.workspace_members.deinit(_.allocator);
+        _.workspace_members.deinit();
         _.table.deinit(_.allocator);
     }
 
@@ -243,7 +244,7 @@ pub struct TomlManifest {
                         let i: usize = 0;
                         while (i < mv.array_val.items.len) {
                             if (s := mv.array_val.items[i].asStr()) {
-                                try _.workspace_members.append(_.allocator, s);
+                                _.workspace_members.push(s) catch return error.OutOfMemory;
                             }
                             i += 1;
                         }
@@ -254,7 +255,7 @@ pub struct TomlManifest {
     }
 
     /// Extracts all dependencies in `section` into `out`.
-    pub fn collectDependencies(*_, section: DependencySection, out: *std.ArrayListUnmanaged(DependencySpec)): !void {
+    pub fn collectDependencies(*_, section: DependencySection, out: *ManagedVec<DependencySpec>): !void {
         if (sec_val := _.table.get(section.tableName())) {
             if (sec_val.kind != .Table) {
                 return;
@@ -263,7 +264,7 @@ pub struct TomlManifest {
             let i: usize = 0;
             while (i < st.slots.items.len) {
                 let slot = &st.slots.items[i];
-                let spec = DependencySpec{ name: slot.key };
+                let spec = DependencySpec{ name: slot.key, features: ManagedVec<[]const u8>.init(_.allocator) };
                 if (slot.value.kind == .String) {
                     spec.version = slot.value.str_val;
                 } else if (slot.value.kind == .Table) {
@@ -298,14 +299,14 @@ pub struct TomlManifest {
                             let f: usize = 0;
                             while (f < fv.array_val.items.len) {
                                 if (fs := fv.array_val.items[f].asStr()) {
-                                    try spec.features.append(_.allocator, fs);
+                                    spec.features.push(fs) catch return error.OutOfMemory;
                                 }
                                 f += 1;
                             }
                         }
                     }
                 }
-                try out.append(_.allocator, spec);
+                out.push(spec) catch return error.OutOfMemory;
                 i += 1;
             }
         }
@@ -338,7 +339,11 @@ pub fn bumpManifestVersion(
                         next = parsed.bumpMajor();
                     }
                     let next_str = try next.format(allocator);
-                    defer allocator.free(next_str);
+                    defer {
+                        unsafe {
+                            allocator.free(next_str);
+                        }
+                    }
                     try editor.setString("package", "version", next_str);
                     return try doc.toTomlString(allocator);
                 }

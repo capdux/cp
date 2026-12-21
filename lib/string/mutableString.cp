@@ -5,15 +5,16 @@
  */
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub struct MutableString {
     allocator: std.mem.Allocator,
-    list: std.ArrayListUnmanaged(u8) = .empty,
+    list: OwnedBytes,
 
     pub static fn init(allocator: std.mem.Allocator, init_cap: usize): !MutableString {
-        let list: std.ArrayListUnmanaged(u8) = .empty;
+        let list = OwnedBytes.init(allocator);
         if (init_cap > 0) {
-            list = try std.ArrayListUnmanaged(u8).initCapacity(allocator, init_cap);
+            try list.reserve(init_cap);
         }
         return MutableString{
             allocator: allocator,
@@ -24,7 +25,7 @@ pub struct MutableString {
     pub static fn initEmpty(allocator: std.mem.Allocator): MutableString {
         return MutableString{
             allocator: allocator,
-            list: .empty,
+            list: OwnedBytes.init(allocator),
         };
     }
 
@@ -40,37 +41,38 @@ pub struct MutableString {
     }
 
     pub fn deinit(*_) {
-        _.list.deinit(_.allocator);
+        _.list.deinit();
     }
 
     pub fn clone(): !MutableString {
-        return MutableString.initCopy(_.allocator, _.list.items);
+        return MutableString.initCopy(_.allocator, _.list.asSlice());
     }
 
     pub fn isEmpty(): bool {
-        return _.list.items.len == 0;
+        return _.list.isEmpty();
     }
 
     pub fn len(): usize {
-        return _.list.items.len;
+        return _.list.length();
     }
 
     pub fn capacity(): usize {
-        return _.list.capacity;
+        return _.list.capacity();
     }
 
     pub fn growIfNeeded(*_, amount: usize): !void {
-        try _.list.ensureUnusedCapacity(_.allocator, amount);
+        try _.list.ensureUnusedCapacity(amount);
     }
 
     pub fn ensureUnusedCapacity(*_, amount: usize): !void {
-        try _.list.ensureUnusedCapacity(_.allocator, amount);
+        try _.list.ensureUnusedCapacity(amount);
     }
 
     pub fn writableNBytesAssumeCapacity(*_, amount: usize): []u8 {
-        const old_len = _.list.items.len;
-        _.list.items.len = old_len + amount;
-        return _.list.items[old_len .. old_len + amount];
+        const old_len = _.list.len;
+        _.list.len = old_len + amount;
+        _.list.items = _.list.buf[0.._.list.len];
+        return _.list.buf[old_len .. old_len + amount];
     }
 
     pub fn writableNBytes(*_, amount: usize): ![]u8 {
@@ -80,7 +82,7 @@ pub struct MutableString {
 
     pub fn append(*_, bytes: []const u8): !void {
         if (bytes.len == 0) return;
-        try _.list.appendSlice(_.allocator, bytes);
+        try _.list.appendSlice(bytes);
     }
 
     pub fn appendSlice(*_, bytes: []const u8): !void {
@@ -88,15 +90,18 @@ pub struct MutableString {
     }
 
     pub fn appendAssumeCapacity(*_, bytes: []const u8) {
-        _.list.appendSliceAssumeCapacity(bytes);
+        if (bytes.len == 0) return;
+        const dst = _.writableNBytesAssumeCapacity(bytes.len);
+        @memcpy(dst, bytes);
     }
 
     pub fn appendChar(*_, ch: u8): !void {
-        try _.list.append(_.allocator, ch);
+        try _.list.appendByte(ch);
     }
 
     pub fn appendCharAssumeCapacity(*_, ch: u8) {
-        _.list.appendAssumeCapacity(ch);
+        let dst = _.writableNBytesAssumeCapacity(1);
+        dst[0] = ch;
     }
 
     pub fn appendCharNTimes(*_, ch: u8, n: usize): !void {
@@ -118,9 +123,7 @@ pub struct MutableString {
     }
 
     pub fn appendFmt(*_, comptime fmt_str: []const u8, args: auto): !void {
-        const out = try std.fmt.allocPrint(_.allocator, fmt_str, args);
-        defer _.allocator.free(out);
-        try _.append(out);
+        try _.list.appendFmt(fmt_str, args);
     }
 
     pub fn write(*_, bytes: []const u8): !usize {
@@ -137,25 +140,28 @@ pub struct MutableString {
     }
 
     pub fn resetTo(*_, new_len: usize) {
-        if (new_len < _.list.items.len) {
-            _.list.items.len = new_len;
+        if (new_len < _.list.len) {
+            _.list.len = new_len;
+            _.list.items = if (new_len == 0) &.{} else _.list.buf[0..new_len];
         }
     }
 
     pub fn slice(): []const u8 {
-        return _.list.items;
+        return _.list.asSlice();
     }
 
     pub fn mutSlice(*_): []u8 {
-        return _.list.items;
+        return _.list.asMutSlice();
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {
-        return try _.list.toOwnedSlice(_.allocator);
+        return try _.list.toOwnedSlice();
     }
 
     pub fn toOwnedSliceZ(*_): ![:0]u8 {
-        return try _.list.toOwnedSliceSentinel(_.allocator, 0);
+        const res = try unsafe { _.allocator.dupeZ(u8, _.list.asSlice()) };
+        _.list.clearRetainingCapacity();
+        return res;
     }
 
     pub fn containsChar(ch: u8): bool {
@@ -163,14 +169,14 @@ pub struct MutableString {
     }
 
     pub fn indexOfChar(ch: u8): usize? {
-        return std.mem.indexOfScalar(u8, _.list.items, ch);
+        return std.mem.indexOfScalar(u8, _.list.asSlice(), ch);
     }
 
     pub fn lastIndexOfChar(ch: u8): usize? {
-        return std.mem.lastIndexOfScalar(u8, _.list.items, ch);
+        return std.mem.lastIndexOfScalar(u8, _.list.asSlice(), ch);
     }
 
     pub fn eql(other: []const u8): bool {
-        return std.mem.eql(u8, _.list.items, other);
+        return std.mem.eql(u8, _.list.asSlice(), other);
     }
 }

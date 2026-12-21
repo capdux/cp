@@ -4,6 +4,7 @@
 // HTML Entity Decoding & Deduplicated Heading Slug Tracker
 
 const std = @import("std");
+import { ManagedStringMap, OwnedBytes } from "cap:col";
 import { lookup } from "./entity.cp";
 import { OFF, TextType } from "./types.cp";
 
@@ -339,10 +340,12 @@ pub fn decodeEntityToUtf8(entity_text: []const u8, out: *[8]u8): ([]const u8)? {
 }
 
 pub fn generateSlug(
-    text_buf: *std.ArrayListUnmanaged(u8),
-    slug_counts: *std.StringHashMapUnmanaged(u32),
+    text_buf: *OwnedBytes,
+    slug_counts: *ManagedStringMap<u32>,
     allocator: std.mem.Allocator,
 ): []const u8 {
+    if (text_buf.capacity() == 0) text_buf.alloc = allocator;
+    if (slug_counts.capacity() == 0) slug_counts.alloc = allocator;
     const text_items = text_buf.items;
     let out_len: usize = 0;
     let prev_hyphen: bool = true;
@@ -371,51 +374,43 @@ pub fn generateSlug(
 
     const base_slug = text_buf.items[0..out_len];
 
-    const gop = slug_counts.getOrPut(allocator, base_slug) catch return base_slug;
+    if (existing := slug_counts.getPtr(base_slug)) {
+        const count = unsafe { existing.* } + 1;
+        unsafe { existing.* = count; }
+        text_buf.len = out_len;
+        text_buf.items = if (out_len == 0) text_buf.buf[0..0] else text_buf.buf[0..out_len];
+        text_buf.appendByte('-') catch return base_slug;
 
-    if (!gop.found_existing) {
-        gop.key_ptr.* = allocator.dupe(u8, base_slug) catch {
-            slug_counts.removeByPtr(gop.key_ptr);
-            return base_slug;
-        };
-        gop.value_ptr.* = 0;
-        return base_slug;
+        let dec_buf: [10]u8 = undefined;
+        let v = count;
+        let i: usize = dec_buf.len;
+        while (v > 0) {
+            i -= 1;
+            dec_buf[i] = @intCast('0' + (v % 10));
+            v /= 10;
+        }
+        text_buf.appendSlice(dec_buf[i..]) catch return base_slug;
+        return text_buf.items;
     }
 
-    const count = gop.value_ptr.* + 1;
-    gop.value_ptr.* = count;
-    text_buf.shrinkRetainingCapacity(out_len);
-    text_buf.append(allocator, '-') catch return base_slug;
-
-    let dec_buf: [10]u8 = undefined;
-    let v = count;
-    let i: usize = dec_buf.len;
-    while (v > 0) {
-        i -= 1;
-        dec_buf[i] = @intCast('0' + (v % 10));
-        v /= 10;
-    }
-    text_buf.appendSlice(allocator, dec_buf[i..]) catch return base_slug;
-    return text_buf.items;
+    slug_counts.put(base_slug, 0) catch return base_slug;
+    return base_slug;
 }
 
 pub struct HeadingIdTracker {
     enabled: bool = false,
     in_heading: bool = false,
-    text_buf: std.ArrayListUnmanaged(u8) = .empty,
-    slug_counts: std.StringHashMapUnmanaged(u32) = .empty,
+    text_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    slug_counts: ManagedStringMap<u32> = ManagedStringMap<u32>.init(std.heap.page_allocator),
 
     pub static fn init(enabled: bool): HeadingIdTracker {
         return HeadingIdTracker{ enabled: enabled };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.text_buf.deinit(allocator);
-        let it = _.slug_counts.iterator();
-        while (entry := it.next()) {
-            allocator.free(unsafe { @constCast(entry.key_ptr.*) });
-        }
-        _.slug_counts.deinit(allocator);
+        * = allocator;
+        _.text_buf.deinit();
+        _.slug_counts.deinit();
     }
 
     pub fn enterHeading(*_) {
@@ -424,16 +419,17 @@ pub struct HeadingIdTracker {
 
     pub fn trackText(*_, text_type: TextType, content: []const u8, allocator: std.mem.Allocator) {
         if (!_.in_heading) return;
+        if (_.text_buf.capacity() == 0) _.text_buf.alloc = allocator;
         switch (text_type) {
-            .null_char => _.text_buf.appendSlice(allocator, "\xEF\xBF\xBD") catch {},
-            .br, .softbr => _.text_buf.appendSlice(allocator, " ") catch {},
+            .null_char => _.text_buf.appendSlice("\xEF\xBF\xBD") catch {},
+            .br, .softbr => _.text_buf.appendSlice(" ") catch {},
             .html => {},
             .entity => {
                 let buf: [8]u8 = undefined;
                 const decoded = decodeEntityToUtf8(content, &buf) ?? content;
-                _.text_buf.appendSlice(allocator, decoded) catch {};
+                _.text_buf.appendSlice(decoded) catch {};
             },
-            else => _.text_buf.appendSlice(allocator, content) catch {},
+            else => _.text_buf.appendSlice(content) catch {},
         }
     }
 

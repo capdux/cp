@@ -1,5 +1,6 @@
 // Source: cp/lib/webauthn/verify.cp (WebAuthn Registration & Assertion cryptographic verification)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CborReader, CoseKey } from "cap:cose";
 import {
     WebAuthnError,
@@ -134,7 +135,7 @@ pub fn verifyRegistrationNone(
     errdefer auth_data.deinit(alloc);
 
     if (ext := auth_data.extensions) {
-        alloc.free(ext);
+        unsafe { alloc.free(ext); }
         auth_data.extensions = null;
     }
 
@@ -152,7 +153,7 @@ pub fn verifyRegistrationNone(
     const acd = auth_data.attested_credential_data orelse return WebAuthnError.MissingCredentialData;
     auth_data.attested_credential_data = null;
     errdefer {
-        alloc.free(acd.credential_id);
+        unsafe { alloc.free(acd.credential_id); }
         let pk_tmp = acd.credential_public_key;
         pk_tmp.deinit(alloc);
     }
@@ -160,11 +161,11 @@ pub fn verifyRegistrationNone(
     if (is_packed) {
         const sig = packed_sig_opt orelse return WebAuthnError.InvalidSignature;
         const client_hash = computeClientDataHash(client_data_json);
-        let signed_buf = std.ArrayList(u8).empty;
-        defer signed_buf.deinit(alloc);
-        signed_buf.appendSlice(alloc, auth_data_bytes) catch return WebAuthnError.OutOfMemory;
-        signed_buf.appendSlice(alloc, &client_hash) catch return WebAuthnError.OutOfMemory;
-        try verifySignatureWithCoseKey(acd.credential_public_key, signed_buf.items, sig);
+        let signed_buf = OwnedBytes.init(alloc);
+        defer signed_buf.deinit();
+        signed_buf.appendSlice(auth_data_bytes) catch return WebAuthnError.OutOfMemory;
+        signed_buf.appendSlice(&client_hash) catch return WebAuthnError.OutOfMemory;
+        try verifySignatureWithCoseKey(acd.credential_public_key, signed_buf.asSlice(), sig);
     }
 
     return RegistrationResult{
@@ -220,12 +221,12 @@ pub fn verifyAssertion(
     }
 
     const client_hash = computeClientDataHash(client_data_json);
-    let signed_buf = std.ArrayList(u8).empty;
-    defer signed_buf.deinit(alloc);
-    signed_buf.appendSlice(alloc, auth_data_bytes) catch return WebAuthnError.OutOfMemory;
-    signed_buf.appendSlice(alloc, &client_hash) catch return WebAuthnError.OutOfMemory;
+    let signed_buf = OwnedBytes.init(alloc);
+    defer signed_buf.deinit();
+    signed_buf.appendSlice(auth_data_bytes) catch return WebAuthnError.OutOfMemory;
+    signed_buf.appendSlice(&client_hash) catch return WebAuthnError.OutOfMemory;
 
-    try verifySignatureWithCoseKey(public_key, signed_buf.items, signature);
+    try verifySignatureWithCoseKey(public_key, signed_buf.asSlice(), signature);
 
     return AssertionResult{
         .rp_id_hash = auth_data.rp_id_hash,

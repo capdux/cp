@@ -1,5 +1,6 @@
 // Source: cp/lib/geo_quadtree/quadtree.cp (Pure CP 2D Spatial Quadtree Index)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const QuadError = error{
     InvalidCapacity,
@@ -37,7 +38,7 @@ pub fn QuadTree(comptime V: type): type {
 
     const Node = struct {
         bounds: Rect,
-        points: std.ArrayList(Entry),
+        points: ManagedVec<Entry>,
         divided: bool,
         nw: (*@This())?,
         ne: (*@This())?,
@@ -55,10 +56,10 @@ pub fn QuadTree(comptime V: type): type {
         pub const Item = Entry;
 
         static fn createNode(alloc: std.mem.Allocator, bounds: Rect): !*Node {
-            let n = try alloc.create(Node);
+            let n = try unsafe { alloc.create(Node) };
             n.* = Node{
                 .bounds = bounds,
-                .points = std.ArrayList(Entry).empty,
+                .points = ManagedVec<Entry>.init(alloc),
                 .divided = false,
                 .nw = null,
                 .ne = null,
@@ -73,8 +74,8 @@ pub fn QuadTree(comptime V: type): type {
             if (c := node.ne) { destroyNode(alloc, c); }
             if (c := node.sw) { destroyNode(alloc, c); }
             if (c := node.se) { destroyNode(alloc, c); }
-            node.points.deinit(alloc);
-            alloc.destroy(node);
+            node.points.deinit();
+            unsafe { alloc.destroy(node); }
         }
 
         pub static fn init(alloc: std.mem.Allocator, bounds: Rect, capacity: usize): !Self {
@@ -115,7 +116,7 @@ pub fn QuadTree(comptime V: type): type {
             if (!node.bounds.contains(item.x, item.y)) { return false; }
 
             if (!node.divided and (node.points.items.len < cap_limit or depth >= 24)) {
-                try node.points.append(alloc, item);
+                node.points.push(item) catch return error.OutOfMemory;
                 return true;
             }
             if (!node.divided) {
@@ -142,44 +143,52 @@ pub fn QuadTree(comptime V: type): type {
             return ok;
         }
 
-        static fn queryRectNode(node: *Node, range: Rect, alloc: std.mem.Allocator, out: *std.ArrayList(Entry)): !void {
+        static fn queryRectNode(node: *Node, range: Rect, out: *ManagedVec<Entry>): !void {
             if (!node.bounds.intersects(range)) { return; }
             for (pt of node.points.items) {
                 if (range.contains(pt.x, pt.y)) {
-                    try out.append(alloc, pt);
+                    out.push(pt) catch return error.OutOfMemory;
                 }
             }
             if (node.divided) {
-                if (nw := node.nw) { try queryRectNode(nw, range, alloc, out); }
-                if (ne := node.ne) { try queryRectNode(ne, range, alloc, out); }
-                if (sw := node.sw) { try queryRectNode(sw, range, alloc, out); }
-                if (se := node.se) { try queryRectNode(se, range, alloc, out); }
+                if (nw := node.nw) { try queryRectNode(nw, range, out); }
+                if (ne := node.ne) { try queryRectNode(ne, range, out); }
+                if (sw := node.sw) { try queryRectNode(sw, range, out); }
+                if (se := node.se) { try queryRectNode(se, range, out); }
             }
         }
 
         pub fn queryRect(alloc: std.mem.Allocator, range: Rect): ![]Entry {
-            let out = std.ArrayList(Entry).empty;
-            errdefer out.deinit(alloc);
-            try queryRectNode(_.root, range, alloc, &out);
-            return out.toOwnedSlice(alloc);
+            let out = ManagedVec<Entry>.init(alloc);
+            defer out.deinit();
+            try queryRectNode(_.root, range, &out);
+            const res = try unsafe { alloc.alloc(Entry, out.items.len) };
+            if (out.items.len > 0) {
+                @memcpy(res, out.items);
+            }
+            return res;
         }
 
         pub fn queryRadius(alloc: std.mem.Allocator, cx: f64, cy: f64, radius: f64): ![]Entry {
             const bbox = Rect{ .cx = cx, .cy = cy, .half_w = radius, .half_h = radius };
             const candidates = try _.queryRect(alloc, bbox);
-            defer alloc.free(candidates);
+            defer unsafe { alloc.free(candidates); }
 
-            let out = std.ArrayList(Entry).empty;
-            errdefer out.deinit(alloc);
+            let out = ManagedVec<Entry>.init(alloc);
+            defer out.deinit();
             const r2 = radius * radius;
             for (pt of candidates) {
                 const dx = pt.x - cx;
                 const dy = pt.y - cy;
                 if (dx * dx + dy * dy <= r2) {
-                    try out.append(alloc, pt);
+                    out.push(pt) catch return error.OutOfMemory;
                 }
             }
-            return out.toOwnedSlice(alloc);
+            const res = try unsafe { alloc.alloc(Entry, out.items.len) };
+            if (out.items.len > 0) {
+                @memcpy(res, out.items);
+            }
+            return res;
         }
     };
 }

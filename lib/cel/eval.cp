@@ -1,5 +1,6 @@
 // Source: cp/lib/cel/eval.cp (CEL Sandbox Evaluator & Builtins)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CelError, CelMapEntry, CelValue, CelEnv } from "./types.cp";
 import { CelUnaryOp, CelBinaryOp, CelMacroKind, CelExpr } from "./parser.cp";
 
@@ -19,7 +20,7 @@ struct ScopeBinding {
 struct EvalCtx {
     alloc: std.mem.Allocator,
     env: *const CelEnv,
-    locals: std.ArrayList(ScopeBinding),
+    locals: ManagedVec<ScopeBinding>,
     steps: usize,
     max_steps: usize,
 
@@ -51,11 +52,11 @@ pub fn evalCelWithOptions(alloc: std.mem.Allocator, expr: *const CelExpr, env: *
     let ctx = EvalCtx{
         .alloc = alloc,
         .env = env,
-        .locals = std.ArrayList(ScopeBinding).empty,
+        .locals = ManagedVec<ScopeBinding>.init(alloc),
         .steps = 0,
         .max_steps = opts.max_steps,
     };
-    defer ctx.locals.deinit(alloc);
+    defer ctx.locals.deinit();
     return evalNode(&ctx, expr);
 }
 
@@ -81,7 +82,7 @@ fn evalNode(ctx: *EvalCtx, expr: *const CelExpr): CelError!CelValue {
         .uint_lit => |u| return CelValue{ .uint_val = u },
         .double_lit => |d| return CelValue{ .double_val = d },
         .string_lit => |s| {
-            const dup = ctx.alloc.dupe(u8, s) catch return error.OutOfMemory;
+            const dup = unsafe { ctx.alloc.dupe(u8, s) } catch return error.OutOfMemory;
             return CelValue{ .string_val = dup };
         },
         .ident => |name| {
@@ -91,31 +92,35 @@ fn evalNode(ctx: *EvalCtx, expr: *const CelExpr): CelError!CelValue {
             return error.UndeclaredIdentifier;
         },
         .list_lit => |items| {
-            let out = std.ArrayList(CelValue).empty;
+            let out = ManagedVec<CelValue>.init(ctx.alloc);
             errdefer {
                 for (*it of out.items) {
                     it.deinit(ctx.alloc);
                 }
-                out.deinit(ctx.alloc);
+                out.deinit();
             }
             for (item_expr of items) {
                 let v = try evalNode(ctx, item_expr);
-                out.append(ctx.alloc, v) catch {
+                out.push(v) catch {
                     v.deinit(ctx.alloc);
                     return error.OutOfMemory;
                 };
             }
-            const slice = out.toOwnedSlice(ctx.alloc) catch return error.OutOfMemory;
+            const slice = unsafe { ctx.alloc.alloc(CelValue, out.items.len) } catch return error.OutOfMemory;
+            @memcpy(slice, out.items);
+            out.deinit();
             return CelValue{ .list_val = slice };
         },
         .map_lit => |entries| {
-            let out = std.ArrayList(CelMapEntry).empty;
+            let out = ManagedVec<CelMapEntry>.init(ctx.alloc);
             errdefer {
                 for (*e of out.items) {
-                    ctx.alloc.free(e.key);
+                    unsafe {
+                        ctx.alloc.free(e.key);
+                    }
                     e.value.deinit(ctx.alloc);
                 }
-                out.deinit(ctx.alloc);
+                out.deinit();
             }
             for (entry_ast of entries) {
                 let kval = try evalNode(ctx, entry_ast.key);
@@ -124,15 +129,21 @@ fn evalNode(ctx: *EvalCtx, expr: *const CelExpr): CelError!CelValue {
                     .string_val => |s| s,
                     else => return error.TypeMismatch,
                 };
-                const kdup = ctx.alloc.dupe(u8, kstr) catch return error.OutOfMemory;
-                errdefer ctx.alloc.free(kdup);
+                const kdup = unsafe { ctx.alloc.dupe(u8, kstr) } catch return error.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        ctx.alloc.free(kdup);
+                    }
+                }
                 let vval = try evalNode(ctx, entry_ast.value);
-                out.append(ctx.alloc, CelMapEntry{ .key = kdup, .value = vval }) catch {
+                out.push(CelMapEntry{ .key = kdup, .value = vval }) catch {
                     vval.deinit(ctx.alloc);
                     return error.OutOfMemory;
                 };
             }
-            const slice = out.toOwnedSlice(ctx.alloc) catch return error.OutOfMemory;
+            const slice = unsafe { ctx.alloc.alloc(CelMapEntry, out.items.len) } catch return error.OutOfMemory;
+            @memcpy(slice, out.items);
+            out.deinit();
             return CelValue{ .map_val = slice };
         },
         .unary => |u| {
@@ -358,7 +369,7 @@ fn evalBinary(alloc: std.mem.Allocator, op: CelBinaryOp, lv: *const CelValue, rv
                 .string_val => |a| {
                     return switch (rv.*) {
                         .string_val => |b| blk: {
-                            let joined = alloc.alloc(u8, a.len + b.len) catch return error.OutOfMemory;
+                            let joined = unsafe { alloc.alloc(u8, a.len + b.len) } catch return error.OutOfMemory;
                             @memcpy(joined[0..a.len], a);
                             @memcpy(joined[a.len..], b);
                             break :blk CelValue{ .string_val = joined };
@@ -369,22 +380,24 @@ fn evalBinary(alloc: std.mem.Allocator, op: CelBinaryOp, lv: *const CelValue, rv
                 .list_val => |a| {
                     return switch (rv.*) {
                         .list_val => |b| blk: {
-                            let out = std.ArrayList(CelValue).empty;
+                            let out = ManagedVec<CelValue>.init(alloc);
                             errdefer {
                                 for (*it of out.items) {
                                     it.deinit(alloc);
                                 }
-                                out.deinit(alloc);
+                                out.deinit();
                             }
                             for (it of a) {
                                 const c = try it.clone(alloc);
-                                out.append(alloc, c) catch return error.OutOfMemory;
+                                out.push(c) catch return error.OutOfMemory;
                             }
                             for (it of b) {
                                 const c = try it.clone(alloc);
-                                out.append(alloc, c) catch return error.OutOfMemory;
+                                out.push(c) catch return error.OutOfMemory;
                             }
-                            const slice = out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+                            const slice = unsafe { alloc.alloc(CelValue, out.items.len) } catch return error.OutOfMemory;
+                            @memcpy(slice, out.items);
+                            out.deinit();
                             break :blk CelValue{ .list_val = slice };
                         },
                         else => error.TypeMismatch,
@@ -586,16 +599,16 @@ fn evalCall(ctx: *EvalCtx, target_opt: (*const CelExpr)?, name: []const u8, args
         tgt_opt = try evalNode(ctx, te);
     }
 
-    let eval_args = std.ArrayList(CelValue).empty;
+    let eval_args = ManagedVec<CelValue>.init(ctx.alloc);
     defer {
         for (*av of eval_args.items) {
             av.deinit(ctx.alloc);
         }
-        eval_args.deinit(ctx.alloc);
+        eval_args.deinit();
     }
     for (arg_expr of args) {
         let av = try evalNode(ctx, arg_expr);
-        eval_args.append(ctx.alloc, av) catch {
+        eval_args.push(av) catch {
             av.deinit(ctx.alloc);
             return error.OutOfMemory;
         };
@@ -694,11 +707,11 @@ fn evalCall(ctx: *EvalCtx, target_opt: (*const CelExpr)?, name: []const u8, args
         }
         if (std.mem.eql(u8, name, "string")) {
             const s = switch (v.*) {
-                .string_val => |sv| ctx.alloc.dupe(u8, sv) catch return error.OutOfMemory,
-                .int_val => |i| std.fmt.allocPrint(ctx.alloc, "{d}", .{i}) catch return error.OutOfMemory,
-                .uint_val => |u| std.fmt.allocPrint(ctx.alloc, "{d}", .{u}) catch return error.OutOfMemory,
-                .double_val => |d| std.fmt.allocPrint(ctx.alloc, "{d}", .{d}) catch return error.OutOfMemory,
-                .bool_val => |b| ctx.alloc.dupe(u8, if (b) "true" else "false") catch return error.OutOfMemory,
+                .string_val => |sv| unsafe { ctx.alloc.dupe(u8, sv) } catch return error.OutOfMemory,
+                .int_val => |i| unsafe { std.fmt.allocPrint(ctx.alloc, "{d}", .{i}) } catch return error.OutOfMemory,
+                .uint_val => |u| unsafe { std.fmt.allocPrint(ctx.alloc, "{d}", .{u}) } catch return error.OutOfMemory,
+                .double_val => |d| unsafe { std.fmt.allocPrint(ctx.alloc, "{d}", .{d}) } catch return error.OutOfMemory,
+                .bool_val => |b| unsafe { ctx.alloc.dupe(u8, if (b) "true" else "false") } catch return error.OutOfMemory,
                 else => return error.TypeMismatch,
             };
             return CelValue{ .string_val = s };
@@ -756,7 +769,7 @@ fn evalMacro(ctx: *EvalCtx, kind: CelMacroKind, target_expr: *const CelExpr, ite
             while (mi < items.len) {
                 defer mi += 1;
                 try ctx.step();
-                ctx.locals.append(ctx.alloc, ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
+                ctx.locals.push(ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
                 defer * = ctx.locals.pop();
                 let res = try evalNode(ctx, body);
                 defer res.deinit(ctx.alloc);
@@ -775,7 +788,7 @@ fn evalMacro(ctx: *EvalCtx, kind: CelMacroKind, target_expr: *const CelExpr, ite
             while (mi < items.len) {
                 defer mi += 1;
                 try ctx.step();
-                ctx.locals.append(ctx.alloc, ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
+                ctx.locals.push(ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
                 defer * = ctx.locals.pop();
                 let res = try evalNode(ctx, body);
                 defer res.deinit(ctx.alloc);
@@ -795,7 +808,7 @@ fn evalMacro(ctx: *EvalCtx, kind: CelMacroKind, target_expr: *const CelExpr, ite
             while (mi < items.len) {
                 defer mi += 1;
                 try ctx.step();
-                ctx.locals.append(ctx.alloc, ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
+                ctx.locals.push(ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
                 defer * = ctx.locals.pop();
                 let res = try evalNode(ctx, body);
                 defer res.deinit(ctx.alloc);
@@ -813,18 +826,18 @@ fn evalMacro(ctx: *EvalCtx, kind: CelMacroKind, target_expr: *const CelExpr, ite
             return CelValue{ .bool_val = count == 1 };
         },
         .filter => {
-            let out = std.ArrayList(CelValue).empty;
+            let out = ManagedVec<CelValue>.init(ctx.alloc);
             errdefer {
                 for (*it of out.items) {
                     it.deinit(ctx.alloc);
                 }
-                out.deinit(ctx.alloc);
+                out.deinit();
             }
             let mi: usize = 0;
             while (mi < items.len) {
                 defer mi += 1;
                 try ctx.step();
-                ctx.locals.append(ctx.alloc, ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
+                ctx.locals.push(ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
                 defer * = ctx.locals.pop();
                 let res = try evalNode(ctx, body);
                 defer res.deinit(ctx.alloc);
@@ -834,36 +847,40 @@ fn evalMacro(ctx: *EvalCtx, kind: CelMacroKind, target_expr: *const CelExpr, ite
                 };
                 if (b) {
                     let cloned = try items[mi].clone(ctx.alloc);
-                    out.append(ctx.alloc, cloned) catch {
+                    out.push(cloned) catch {
                         cloned.deinit(ctx.alloc);
                         return error.OutOfMemory;
                     };
                 }
             }
-            const slice = out.toOwnedSlice(ctx.alloc) catch return error.OutOfMemory;
+            const slice = unsafe { ctx.alloc.alloc(CelValue, out.items.len) } catch return error.OutOfMemory;
+            @memcpy(slice, out.items);
+            out.deinit();
             return CelValue{ .list_val = slice };
         },
         .map => {
-            let out = std.ArrayList(CelValue).empty;
+            let out = ManagedVec<CelValue>.init(ctx.alloc);
             errdefer {
                 for (*it of out.items) {
                     it.deinit(ctx.alloc);
                 }
-                out.deinit(ctx.alloc);
+                out.deinit();
             }
             let mi: usize = 0;
             while (mi < items.len) {
                 defer mi += 1;
                 try ctx.step();
-                ctx.locals.append(ctx.alloc, ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
+                ctx.locals.push(ScopeBinding{ .name = iter_var, .val = &items[mi] }) catch return error.OutOfMemory;
                 defer * = ctx.locals.pop();
                 let mapped = try evalNode(ctx, body);
-                out.append(ctx.alloc, mapped) catch {
+                out.push(mapped) catch {
                     mapped.deinit(ctx.alloc);
                     return error.OutOfMemory;
                 };
             }
-            const slice = out.toOwnedSlice(ctx.alloc) catch return error.OutOfMemory;
+            const slice = unsafe { ctx.alloc.alloc(CelValue, out.items.len) } catch return error.OutOfMemory;
+            @memcpy(slice, out.items);
+            out.deinit();
             return CelValue{ .list_val = slice };
         },
     }

@@ -1,6 +1,7 @@
 // Source: cp/lib/sql_ast/parser.cp (Pure CP SQL Recursive Descent Parser)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { SqlError, SqlTokenKind, SqlToken, tokenizeSql, eqIgnoreCase } from "./lexer.cp";
 import {
     SqlExprKind,
@@ -19,6 +20,15 @@ import {
     SqlStmtKind,
     SqlStmt,
 } from "./ast.cp";
+
+fn sqlVecToOwnedSlice(comptime T: type, alloc: std.mem.Allocator, vec: *ManagedVec<T>): ![]T {
+    const slice = unsafe { alloc.alloc(T, vec.items.len) } catch return SqlError.OutOfMemory;
+    if (vec.items.len > 0) {
+        @memcpy(slice, vec.items);
+    }
+    vec.deinit();
+    return slice;
+}
 
 struct Parser {
     alloc: std.mem.Allocator,
@@ -72,7 +82,7 @@ struct Parser {
     }
 
     fn allocExpr(expr: SqlExpr): !*SqlExpr {
-        let ptr = _.alloc.create(SqlExpr) catch return SqlError.OutOfMemory;
+        let ptr = unsafe { _.alloc.create(SqlExpr) } catch return SqlError.OutOfMemory;
         ptr.* = expr;
         return ptr;
     }
@@ -226,20 +236,20 @@ struct Parser {
             return SqlError.UnexpectedToken;
         }
         * = _.advance();
-        let items = std.ArrayList(*SqlExpr).empty;
+        let items = ManagedVec<*SqlExpr>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < items.items.len) {
                 items.items[k].deinit(_.alloc);
                 k += 1;
             }
-            items.deinit(_.alloc);
+            items.deinit();
         }
 
         if (_.peek().kind != SqlTokenKind.RParen) {
             while (true) {
                 const elem = try _.parseExpr();
-                items.append(_.alloc, elem) catch {
+                items.push(elem) catch {
                     elem.deinit(_.alloc);
                     return SqlError.OutOfMemory;
                 };
@@ -255,7 +265,7 @@ struct Parser {
         }
         * = _.advance();
 
-        const slice = items.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory;
+        const slice = try sqlVecToOwnedSlice(*SqlExpr, _.alloc, &items);
         return _.allocExpr(SqlExpr{
             .kind = SqlExprKind.InList,
             .text = "",
@@ -370,19 +380,19 @@ struct Parser {
             * = _.advance();
             if (_.peek().kind == SqlTokenKind.LParen) {
                 * = _.advance();
-                let args = std.ArrayList(*SqlExpr).empty;
+                let args = ManagedVec<*SqlExpr>.init(_.alloc);
                 errdefer {
                     let k: usize = 0;
                     while (k < args.items.len) {
                         args.items[k].deinit(_.alloc);
                         k += 1;
                     }
-                    args.deinit(_.alloc);
+                    args.deinit();
                 }
                 if (_.peek().kind != SqlTokenKind.RParen) {
                     while (true) {
                         const arg = try _.parseExpr();
-                        args.append(_.alloc, arg) catch {
+                        args.push(arg) catch {
                             arg.deinit(_.alloc);
                             return SqlError.OutOfMemory;
                         };
@@ -397,7 +407,7 @@ struct Parser {
                     return SqlError.UnexpectedToken;
                 }
                 * = _.advance();
-                const slice = args.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory;
+                const slice = try sqlVecToOwnedSlice(*SqlExpr, _.alloc, &args);
                 return _.allocExpr(SqlExpr{
                     .kind = SqlExprKind.FuncCall,
                     .text = tok.lexeme,
@@ -432,14 +442,14 @@ struct Parser {
         try _.expectKw("SELECT");
         const distinct = _.matchKw("DISTINCT");
 
-        let cols = std.ArrayList(SelectItem).empty;
+        let cols = ManagedVec<SelectItem>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < cols.items.len) {
                 cols.items[k].expr.deinit(_.alloc);
                 k += 1;
             }
-            cols.deinit(_.alloc);
+            cols.deinit();
         }
 
         while (true) {
@@ -454,7 +464,7 @@ struct Parser {
             } else if (_.peek().kind == SqlTokenKind.Identifier || _.peek().kind == SqlTokenKind.QuotedIdentifier) {
                 alias = _.advance().lexeme;
             }
-            cols.append(_.alloc, SelectItem{
+            cols.push(SelectItem{
                 .expr = expr,
                 .alias = alias,
                 .is_star = is_star,
@@ -480,7 +490,7 @@ struct Parser {
             }
         }
 
-        let joins = std.ArrayList(JoinClause).empty;
+        let joins = ManagedVec<JoinClause>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < joins.items.len) {
@@ -489,7 +499,7 @@ struct Parser {
                 }
                 k += 1;
             }
-            joins.deinit(_.alloc);
+            joins.deinit();
         }
 
         while (true) {
@@ -528,7 +538,7 @@ struct Parser {
                 if (_.matchKw("ON")) {
                     on_expr = try _.parseExpr();
                 }
-                joins.append(_.alloc, JoinClause{
+                joins.push(JoinClause{
                     .join_type = jt,
                     .table_name = tbl,
                     .alias = j_alias,
@@ -554,20 +564,20 @@ struct Parser {
             where_expr = try _.parseExpr();
         }
 
-        let group_by = std.ArrayList(*SqlExpr).empty;
+        let group_by = ManagedVec<*SqlExpr>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < group_by.items.len) {
                 group_by.items[k].deinit(_.alloc);
                 k += 1;
             }
-            group_by.deinit(_.alloc);
+            group_by.deinit();
         }
         if (_.matchKw("GROUP")) {
             try _.expectKw("BY");
             while (true) {
                 const gexpr = try _.parseExpr();
-                group_by.append(_.alloc, gexpr) catch {
+                group_by.push(gexpr) catch {
                     gexpr.deinit(_.alloc);
                     return SqlError.OutOfMemory;
                 };
@@ -579,14 +589,14 @@ struct Parser {
             }
         }
 
-        let order_by = std.ArrayList(OrderByItem).empty;
+        let order_by = ManagedVec<OrderByItem>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < order_by.items.len) {
                 order_by.items[k].expr.deinit(_.alloc);
                 k += 1;
             }
-            order_by.deinit(_.alloc);
+            order_by.deinit();
         }
         if (_.matchKw("ORDER")) {
             try _.expectKw("BY");
@@ -598,7 +608,7 @@ struct Parser {
                 } else {
                     * = _.matchKw("ASC");
                 }
-                order_by.append(_.alloc, OrderByItem{
+                order_by.push(OrderByItem{
                     .expr = oexpr,
                     .desc = is_desc,
                 }) catch {
@@ -635,13 +645,13 @@ struct Parser {
 
         return SelectStmt{
             .distinct = distinct,
-            .columns = cols.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
+            .columns = try sqlVecToOwnedSlice(SelectItem, _.alloc, &cols),
             .from_table = from_table,
             .from_alias = from_alias,
-            .joins = joins.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
+            .joins = try sqlVecToOwnedSlice(JoinClause, _.alloc, &joins),
             .where_expr = where_expr,
-            .group_by = group_by.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
-            .order_by = order_by.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
+            .group_by = try sqlVecToOwnedSlice(*SqlExpr, _.alloc, &group_by),
+            .order_by = try sqlVecToOwnedSlice(OrderByItem, _.alloc, &order_by),
             .limit = limit_expr,
             .offset = offset_expr,
         };
@@ -652,14 +662,14 @@ struct Parser {
         try _.expectKw("INTO");
         const table_name = try _.expectIdent();
 
-        let cols = std.ArrayList(string).empty;
-        errdefer cols.deinit(_.alloc);
+        let cols = ManagedVec<string>.init(_.alloc);
+        errdefer cols.deinit();
 
         if (_.peek().kind == SqlTokenKind.LParen) {
             * = _.advance();
             while (true) {
                 const col = try _.expectIdent();
-                cols.append(_.alloc, col) catch return SqlError.OutOfMemory;
+                cols.push(col) catch return SqlError.OutOfMemory;
                 if (_.peek().kind == SqlTokenKind.Comma) {
                     * = _.advance();
                 } else {
@@ -674,7 +684,7 @@ struct Parser {
 
         try _.expectKw("VALUES");
 
-        let rows = std.ArrayList(ValueRow).empty;
+        let rows = ManagedVec<ValueRow>.init(_.alloc);
         errdefer {
             let r: usize = 0;
             while (r < rows.items.len) {
@@ -684,11 +694,11 @@ struct Parser {
                     c += 1;
                 }
                 if (rows.items[r].items.len > 0) {
-                    _.alloc.free(rows.items[r].items);
+                    unsafe { _.alloc.free(rows.items[r].items); }
                 }
                 r += 1;
             }
-            rows.deinit(_.alloc);
+            rows.deinit();
         }
 
         while (true) {
@@ -696,18 +706,18 @@ struct Parser {
                 return SqlError.UnexpectedToken;
             }
             * = _.advance();
-            let row_items = std.ArrayList(*SqlExpr).empty;
+            let row_items = ManagedVec<*SqlExpr>.init(_.alloc);
             errdefer {
                 let k: usize = 0;
                 while (k < row_items.items.len) {
                     row_items.items[k].deinit(_.alloc);
                     k += 1;
                 }
-                row_items.deinit(_.alloc);
+                row_items.deinit();
             }
             while (true) {
                 const val = try _.parseExpr();
-                row_items.append(_.alloc, val) catch {
+                row_items.push(val) catch {
                     val.deinit(_.alloc);
                     return SqlError.OutOfMemory;
                 };
@@ -721,14 +731,14 @@ struct Parser {
                 return SqlError.UnexpectedToken;
             }
             * = _.advance();
-            const owned_row = row_items.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory;
-            rows.append(_.alloc, ValueRow{ .items = owned_row }) catch {
+            const owned_row = try sqlVecToOwnedSlice(*SqlExpr, _.alloc, &row_items);
+            rows.push(ValueRow{ .items = owned_row }) catch {
                 let k: usize = 0;
                 while (k < owned_row.len) {
                     owned_row[k].deinit(_.alloc);
                     k += 1;
                 }
-                _.alloc.free(owned_row);
+                unsafe { _.alloc.free(owned_row); }
                 return SqlError.OutOfMemory;
             };
             if (_.peek().kind == SqlTokenKind.Comma) {
@@ -740,8 +750,8 @@ struct Parser {
 
         return InsertStmt{
             .table_name = table_name,
-            .columns = cols.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
-            .rows = rows.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
+            .columns = try sqlVecToOwnedSlice(string, _.alloc, &cols),
+            .rows = try sqlVecToOwnedSlice(ValueRow, _.alloc, &rows),
         };
     }
 
@@ -750,14 +760,14 @@ struct Parser {
         const table_name = try _.expectIdent();
         try _.expectKw("SET");
 
-        let assigns = std.ArrayList(AssignItem).empty;
+        let assigns = ManagedVec<AssignItem>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < assigns.items.len) {
                 assigns.items[k].value.deinit(_.alloc);
                 k += 1;
             }
-            assigns.deinit(_.alloc);
+            assigns.deinit();
         }
 
         while (true) {
@@ -768,7 +778,7 @@ struct Parser {
             }
             * = _.advance();
             const val = try _.parseExpr();
-            assigns.append(_.alloc, AssignItem{ .column = col, .value = val }) catch {
+            assigns.push(AssignItem{ .column = col, .value = val }) catch {
                 val.deinit(_.alloc);
                 return SqlError.OutOfMemory;
             };
@@ -786,7 +796,7 @@ struct Parser {
 
         return UpdateStmt{
             .table_name = table_name,
-            .assignments = assigns.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
+            .assignments = try sqlVecToOwnedSlice(AssignItem, _.alloc, &assigns),
             .where_expr = where_expr,
         };
     }
@@ -823,8 +833,8 @@ struct Parser {
         }
         * = _.advance();
 
-        let cols = std.ArrayList(ColumnDef).empty;
-        errdefer cols.deinit(_.alloc);
+        let cols = ManagedVec<ColumnDef>.init(_.alloc);
+        errdefer cols.deinit();
 
         while (_.peek().kind != SqlTokenKind.RParen && _.peek().kind != SqlTokenKind.Eof) {
             const col_name = try _.expectIdent();
@@ -857,7 +867,7 @@ struct Parser {
                 }
             }
 
-            cols.append(_.alloc, ColumnDef{
+            cols.push(ColumnDef{
                 .name = col_name,
                 .data_type = data_type,
                 .not_null = not_null,
@@ -879,14 +889,14 @@ struct Parser {
         return CreateTableStmt{
             .table_name = table_name,
             .if_not_exists = if_not_exists,
-            .columns = cols.toOwnedSlice(_.alloc) catch return SqlError.OutOfMemory,
+            .columns = try sqlVecToOwnedSlice(ColumnDef, _.alloc, &cols),
         };
     }
 }
 
 pub fn parseSqlWithMaxDepth(alloc: std.mem.Allocator, sql: string, max_depth: usize): !SqlStmt {
     const tokens = try tokenizeSql(alloc, sql);
-    defer alloc.free(tokens);
+    defer unsafe { alloc.free(tokens); }
 
     let p = Parser{
         .alloc = alloc,

@@ -4,6 +4,7 @@
 // built-in pure functions, right-associative power (**), NaN/±Inf guards, and depth-bounded evaluator.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 type ExprSatVec16u8 = @Vector(16, u8);
 
@@ -101,18 +102,18 @@ pub enum ExprValue {
 pub struct ExprContext {
     allocator: std.mem.Allocator,
     mem_arena: std.heap.ArenaAllocator,
-    vars: std.StringHashMapUnmanaged(ExprValue),
+    vars: ManagedStringMap<ExprValue>,
 
     pub static fn init(allocator: std.mem.Allocator): ExprContext {
         return ExprContext{
             allocator: allocator,
             mem_arena: std.heap.ArenaAllocator.init(allocator),
-            vars: .{},
+            vars: ManagedStringMap<ExprValue>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.vars.deinit(_.allocator);
+        _.vars.deinit();
         _.mem_arena.deinit();
     }
 
@@ -123,7 +124,7 @@ pub struct ExprContext {
             return;
         }
         const key_copy = a.dupe(u8, name) catch return ExprError.OutOfMemory;
-        _.vars.put(_.allocator, key_copy, val) catch return ExprError.OutOfMemory;
+        _.vars.put(key_copy, val) catch return ExprError.OutOfMemory;
     }
 
     pub fn setNumber(*_, name: []const u8, v: f64): !void {
@@ -434,7 +435,8 @@ struct Lexer {
             return Token{ kind: .Str, lexeme: raw };
         }
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
+        let buf = OwnedBytes.init(_.mem_arena);
+        defer buf.deinit();
         let i: usize = 0;
         while (i < raw.len) {
             if (raw[i] == '\\') {
@@ -442,30 +444,30 @@ struct Lexer {
                 if (i >= raw.len) return ExprError.UnexpectedEof;
                 const esc = raw[i];
                 switch (esc) {
-                    'n' => buf.append(_.mem_arena, '\n') catch return ExprError.OutOfMemory,
-                    'r' => buf.append(_.mem_arena, '\r') catch return ExprError.OutOfMemory,
-                    't' => buf.append(_.mem_arena, '\t') catch return ExprError.OutOfMemory,
-                    '\\' => buf.append(_.mem_arena, '\\') catch return ExprError.OutOfMemory,
-                    '"' => buf.append(_.mem_arena, '"') catch return ExprError.OutOfMemory,
-                    '\'' => buf.append(_.mem_arena, '\'') catch return ExprError.OutOfMemory,
-                    '0' => buf.append(_.mem_arena, 0) catch return ExprError.OutOfMemory,
+                    'n' => buf.appendByte('\n') catch return ExprError.OutOfMemory,
+                    'r' => buf.appendByte('\r') catch return ExprError.OutOfMemory,
+                    't' => buf.appendByte('\t') catch return ExprError.OutOfMemory,
+                    '\\' => buf.appendByte('\\') catch return ExprError.OutOfMemory,
+                    '"' => buf.appendByte('"') catch return ExprError.OutOfMemory,
+                    '\'' => buf.appendByte('\'') catch return ExprError.OutOfMemory,
+                    '0' => buf.appendByte(0) catch return ExprError.OutOfMemory,
                     'x' => {
                         if (i + 2 >= raw.len || !exprIsHexDigit(raw[i + 1]) || !exprIsHexDigit(raw[i + 2])) {
                             return ExprError.UnexpectedToken;
                         }
                         const byte_val: u8 = (exprHexVal(raw[i + 1]) << 4) | exprHexVal(raw[i + 2]);
-                        buf.append(_.mem_arena, byte_val) catch return ExprError.OutOfMemory;
+                        buf.appendByte(byte_val) catch return ExprError.OutOfMemory;
                         i += 2;
                     },
                     else => return ExprError.UnexpectedToken,
                 }
                 i += 1;
             } else {
-                buf.append(_.mem_arena, raw[i]) catch return ExprError.OutOfMemory;
+                buf.appendByte(raw[i]) catch return ExprError.OutOfMemory;
                 i += 1;
             }
         }
-        const slice = buf.toOwnedSlice(_.mem_arena) catch return ExprError.OutOfMemory;
+        const slice = buf.toOwnedSlice() catch return ExprError.OutOfMemory;
         return Token{ kind: .Str, lexeme: slice };
     }
 
@@ -530,7 +532,7 @@ struct Parser {
     lexer: Lexer,
     cur: Token,
     mem_arena: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(AstNode),
+    nodes: ManagedVec<AstNode>,
     max_depth: usize,
 
     fn advance(*_): !void {
@@ -539,7 +541,7 @@ struct Parser {
 
     fn addNode(*_, node: AstNode): !usize {
         const idx = _.nodes.items.len;
-        _.nodes.append(_.mem_arena, node) catch return ExprError.OutOfMemory;
+        _.nodes.push(node) catch return ExprError.OutOfMemory;
         return idx;
     }
 
@@ -741,11 +743,12 @@ struct Parser {
                 _.advance()?;
                 if (_.cur.kind == .LParen) {
                     _.advance()?;
-                    let args: std.ArrayListUnmanaged(usize) = .empty;
+                    let args = ManagedVec<usize>.init(_.mem_arena);
+                    defer args.deinit();
                     if (_.cur.kind != .RParen) {
                         while (true) {
                             const arg_idx = _.parseExpr(depth + 1)?;
-                            args.append(_.mem_arena, arg_idx) catch return ExprError.OutOfMemory;
+                            args.push(arg_idx) catch return ExprError.OutOfMemory;
                             if (_.cur.kind == .Comma) {
                                 _.advance()?;
                             } else {
@@ -756,7 +759,10 @@ struct Parser {
                     if (_.cur.kind == .Eof) return ExprError.UnexpectedEof;
                     if (_.cur.kind != .RParen) return ExprError.UnexpectedToken;
                     _.advance()?;
-                    const arg_slice = args.toOwnedSlice(_.mem_arena) catch return ExprError.OutOfMemory;
+                    const arg_slice = unsafe { _.mem_arena.alloc(usize, args.len) } catch return ExprError.OutOfMemory;
+                    if (args.len > 0) {
+                        @memcpy(arg_slice, args.asSlice());
+                    }
                     return _.addNode(AstNode.call(CallNode{ name: name, args: arg_slice }));
                 }
                 return _.addNode(AstNode.ident(name));
@@ -1047,15 +1053,19 @@ pub fn compileWithMaxDepth(allocator: std.mem.Allocator, source: []const u8, max
         lexer: Lexer{ src: source, pos: 0, mem_arena: a },
         cur: Token{},
         mem_arena: a,
-        nodes: .empty,
+        nodes: ManagedVec<AstNode>.init(a),
         max_depth: eff_depth,
     };
+    defer parser.nodes.deinit();
     parser.advance()?;
     const root = parser.parseExpr(0)?;
     if (parser.cur.kind != .Eof) {
         return ExprError.UnexpectedToken;
     }
-    const nodes = parser.nodes.toOwnedSlice(a) catch return ExprError.OutOfMemory;
+    const nodes = unsafe { a.alloc(AstNode, parser.nodes.len) } catch return ExprError.OutOfMemory;
+    if (parser.nodes.len > 0) {
+        @memcpy(nodes, parser.nodes.asSlice());
+    }
     return CompiledExpr{
         allocator: allocator,
         mem_arena: mem_arena,

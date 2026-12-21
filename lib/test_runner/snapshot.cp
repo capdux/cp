@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { exists, isDirectory, readFileSync, writeFileSync, mkdir } from "cap:fs";
 import { PosixPath } from "cap:path";
 import { DiffFormatOptions, DiffFormatter } from "cap:patch";
@@ -57,21 +58,22 @@ pub struct SnapshotEntry {
 /// Escapes `\`, `` ` ``, and `${` for safe storage inside JS/Bun backtick template literals.
 fn appendEscapedBacktickValue(
     allocator: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     raw: []const u8,
 ): ! {
+    * = allocator;
     let i: usize = 0;
     while (i < raw.len) : (i += 1) {
         const c = raw[i];
         if (c == '\\') {
-            out.appendSlice(allocator, "\\\\")?;
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (c == '`') {
-            out.appendSlice(allocator, "\\`")?;
+            out.appendSlice("\\`") catch return error.OutOfMemory;
         } else if (c == '$' && i + 1 < raw.len && raw[i + 1] == '{') {
-            out.appendSlice(allocator, "\\${")?;
+            out.appendSlice("\\${") catch return error.OutOfMemory;
             i += 1;
         } else {
-            out.append(allocator, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
         }
     }
 }
@@ -84,45 +86,45 @@ struct ParsedBacktick {
 }
 
 fn parseBacktickLiteral(allocator: std.mem.Allocator, src: []const u8, start: usize): ParsedBacktick?! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let i: usize = start;
     while (i < src.len) {
         const c = src[i];
         if (c == '`') {
             return ParsedBacktick{
-                text: out.toOwnedSlice(allocator)?,
+                text: out.toOwnedSlice() catch return error.OutOfMemory,
                 next_pos: i + 1,
             };
         }
         if (c == '\\' && i + 1 < src.len) {
             const nxt = src[i + 1];
             if (nxt == '\\' || nxt == '`' || nxt == '$') {
-                out.append(allocator, nxt)?;
+                out.appendByte(nxt) catch return error.OutOfMemory;
                 i += 2;
                 continue;
             }
             if (nxt == 'n') {
-                out.append(allocator, '\n')?;
+                out.appendByte('\n') catch return error.OutOfMemory;
                 i += 2;
                 continue;
             }
             if (nxt == 'r') {
-                out.append(allocator, '\r')?;
+                out.appendByte('\r') catch return error.OutOfMemory;
                 i += 2;
                 continue;
             }
             if (nxt == 't') {
-                out.append(allocator, '\t')?;
+                out.appendByte('\t') catch return error.OutOfMemory;
                 i += 2;
                 continue;
             }
         }
-        out.append(allocator, c)?;
+        out.appendByte(c) catch return error.OutOfMemory;
         i += 1;
     }
-    out.deinit(allocator);
+    out.deinit();
     return null;
 }
 
@@ -130,8 +132,8 @@ fn parseBacktickLiteral(allocator: std.mem.Allocator, src: []const u8, start: us
 /// verification, and character-level colored diff reporting via `cap:patch` `DiffFormatter`.
 pub struct SnapshotStore {
     allocator: std.mem.Allocator,
-    entries: std.ArrayList(SnapshotEntry) = .empty,
-    index_map: std.StringHashMapUnmanaged(usize) = .empty,
+    entries: ManagedVec<SnapshotEntry>,
+    index_map: ManagedStringMap<usize>,
     file_path: []const u8 = "",
     use_color: bool = true,
     total: usize = 0,
@@ -143,6 +145,8 @@ pub struct SnapshotStore {
     pub static fn init(allocator: std.mem.Allocator): SnapshotStore {
         return SnapshotStore{
             allocator: allocator,
+            entries: ManagedVec<SnapshotEntry>.init(allocator),
+            index_map: ManagedStringMap<usize>.init(allocator),
         };
     }
 
@@ -152,12 +156,14 @@ pub struct SnapshotStore {
 
     pub fn deinit(*_) {
         for (e of _.entries.items) {
-            _.allocator.free(e.name);
-            _.allocator.free(e.value);
+            unsafe {
+                _.allocator.free(e.name);
+                _.allocator.free(e.value);
+            }
         }
-        _.entries.deinit(_.allocator);
-        _.index_map.deinit(_.allocator);
-        if (_.file_path.len > 0) _.allocator.free(_.file_path);
+        _.entries.deinit();
+        _.index_map.deinit();
+        if (_.file_path.len > 0) unsafe { _.allocator.free(_.file_path); }
     }
 
     pub fn count(): usize {
@@ -174,21 +180,21 @@ pub struct SnapshotStore {
     pub fn set(*_, name: []const u8, value: []const u8): ! {
         if (idx := _.index_map.get(name)) {
             const old_val = _.entries.items[idx].value;
-            const val_dup = _.allocator.dupe(u8, value)?;
-            _.allocator.free(old_val);
+            const val_dup = unsafe { _.allocator.dupe(u8, value) } catch return error.OutOfMemory;
+            unsafe { _.allocator.free(old_val); }
             _.entries.items[idx].value = val_dup;
             return;
         }
-        const name_dup = _.allocator.dupe(u8, name)?;
-        errdefer _.allocator.free(name_dup);
-        const val_dup = _.allocator.dupe(u8, value)?;
-        errdefer _.allocator.free(val_dup);
+        const name_dup = unsafe { _.allocator.dupe(u8, name) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(name_dup); } }
+        const val_dup = unsafe { _.allocator.dupe(u8, value) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(val_dup); } }
         const new_idx = _.entries.items.len;
-        _.entries.append(_.allocator, SnapshotEntry{
+        _.entries.push(SnapshotEntry{
             name: name_dup,
             value: val_dup,
-        })?;
-        _.index_map.put(_.allocator, name_dup, new_idx)?;
+        }) catch return error.OutOfMemory;
+        _.index_map.put(name_dup, new_idx) catch return error.OutOfMemory;
     }
 
     /// Parses `.snap` source text (`// Cap Snapshot v1` + `` exports[`name`] = `value`; ``).
@@ -200,7 +206,7 @@ pub struct SnapshotStore {
             const found = found_opt ?? break;
             const key_start = found + marker.len;
             const key_parsed = (parseBacktickLiteral(_.allocator, src, key_start)?) ?? break;
-            defer _.allocator.free(key_parsed.text);
+            defer { unsafe { _.allocator.free(key_parsed.text); } }
 
             let cur = key_parsed.next_pos;
             // Expect `] = ` with optional whitespace
@@ -211,7 +217,7 @@ pub struct SnapshotStore {
             cur += 1; // skip opening backtick of value
 
             const val_parsed = (parseBacktickLiteral(_.allocator, src, cur)?) ?? break;
-            defer _.allocator.free(val_parsed.text);
+            defer { unsafe { _.allocator.free(val_parsed.text); } }
 
             _.set(key_parsed.text, val_parsed.text)?;
             pos = val_parsed.next_pos;
@@ -220,8 +226,8 @@ pub struct SnapshotStore {
 
     /// Loads snapshots from `path` on disk. If the file does not yet exist, leaves store empty.
     pub fn load(*_, path: []const u8): ! {
-        if (_.file_path.len > 0) _.allocator.free(_.file_path);
-        _.file_path = _.allocator.dupe(u8, path)?;
+        if (_.file_path.len > 0) unsafe { _.allocator.free(_.file_path); }
+        _.file_path = unsafe { _.allocator.dupe(u8, path) } catch return error.OutOfMemory;
 
         if (!exists(path) || isDirectory(path)) {
             return;
@@ -238,19 +244,19 @@ pub struct SnapshotStore {
             ensureDirTree(dir);
         }
 
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
+        defer buf.deinit();
 
-        buf.appendSlice(_.allocator, SNAPSHOT_FILE_HEADER)?;
+        buf.appendSlice(SNAPSHOT_FILE_HEADER) catch return error.OutOfMemory;
         for (entry of _.entries.items) {
-            buf.appendSlice(_.allocator, "\nexports[`")?;
+            buf.appendSlice("\nexports[`") catch return error.OutOfMemory;
             appendEscapedBacktickValue(_.allocator, &buf, entry.name)?;
-            buf.appendSlice(_.allocator, "`] = `")?;
+            buf.appendSlice("`] = `") catch return error.OutOfMemory;
             appendEscapedBacktickValue(_.allocator, &buf, entry.value)?;
-            buf.appendSlice(_.allocator, "`;\n")?;
+            buf.appendSlice("`;\n") catch return error.OutOfMemory;
         }
 
-        writeFileSync(path, buf.items);
+        writeFileSync(path, buf.asSlice());
     }
 
     /// Matches `actual` against the stored snapshot `name` under `update_mode`.
@@ -276,7 +282,7 @@ pub struct SnapshotStore {
             }
 
             if (update_mode == .Update) {
-                const prev_expected = _.allocator.dupe(u8, expected)?;
+                const prev_expected = unsafe { _.allocator.dupe(u8, expected) } catch return error.OutOfMemory;
                 _.set(name, actual)?;
                 _.updated += 1;
                 return SnapshotMatchResult{

@@ -1,7 +1,7 @@
 // PDF Document, Writer, DateTime, ToUnicode CMap, and Bookmarks/Outlines
 // Ported from crates.io/lopdf@0.48.0 src/{document,writer,creator,datetime,encodings/cmap,bookmarks,outlines,toc}.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { PdfErr, ObjectId, Object, ObjectKind, Dictionary, Stream } from "./object.cp";
 import { Xref, XrefEntry, XrefType } from "./xref.cp";
@@ -111,12 +111,11 @@ pub struct Document {
         }
 
         // 3. Write indirect objects and record byte offsets
-        let offsets = std.AutoHashMapUnmanaged(u32, usize).empty;
-        defer offsets.deinit(alloc);
+        let offsets = ManagedAutoMap<u32, usize>.init(alloc);
         let idx: usize = 0;
         while (idx < ids.items.len) {
             const oid = ids.items[idx];
-            offsets.put(alloc, oid.num, out.items.len)?;
+            offsets.put(oid.num, out.items.len)?;
             let hdr_buf: [48]u8 = [0; 48];
             const hdr = std.fmt.bufPrint(&hdr_buf, "{d} {d} obj\n", .{ oid.num, oid.gen }) catch return PdfErr.OutOfMemory;
             out.appendSlice(alloc, hdr)?;

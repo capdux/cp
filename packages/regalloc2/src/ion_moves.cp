@@ -3,7 +3,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/moves.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Block, Inst, u64Key } from "./entity_index.cp";
 import {
@@ -519,8 +519,7 @@ pub fn resolveInsertedMoves(env: *IonEnv, inserted_moves: *InsertedMoves): !IonE
     defer class_moves[1].deinit(alloc);
     defer class_moves[2].deinit(alloc);
 
-    let rewrites = std.AutoHashMapUnmanaged(u32, Allocation).empty;
-    defer rewrites.deinit(alloc);
+    let rewrites = ManagedAutoMap<u32, Allocation>.init(alloc);
 
     while (i < inserted_moves.moves.items.len) {
         const group_start = i;
@@ -585,7 +584,7 @@ pub fn resolveInsertedMoves(env: *IonEnv, inserted_moves: *InsertedMoves): !IonE
                     try env.ctx.extra_spillslots_by_class[rc_idx].append(alloc, slot);
                 }
                 const placeholder = Allocation.stack(SpillSlot.new(SpillSlot.MAX - si));
-                try rewrites.put(alloc, placeholder.rawBits(), env.ctx.extra_spillslots_by_class[rc_idx].items[si]);
+                try rewrites.put(placeholder.rawBits(), env.ctx.extra_spillslots_by_class[rc_idx].items[si]);
             }
 
             for (m of resolved.items) {

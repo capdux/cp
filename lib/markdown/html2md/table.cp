@@ -2,6 +2,7 @@
 // GFM table structure extraction, alignment detection, and pipe-escaped rendering.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DomTree,
     NodeKind,
@@ -21,35 +22,35 @@ pub enum TableAlign: u8 {
 }
 
 pub struct TableRowNodes {
-    pub cells: std.ArrayList(u32),
+    pub cells: ManagedVec<u32>,
     pub is_header: bool,
 }
 
 pub struct TableSpec {
     alloc: std.mem.Allocator;
-    pub captions: std.ArrayList(u32);
-    pub rows: std.ArrayList(TableRowNodes);
-    pub aligns: std.ArrayList(TableAlign);
+    pub captions: ManagedVec<u32>;
+    pub rows: ManagedVec<TableRowNodes>;
+    pub aligns: ManagedVec<TableAlign>;
     pub has_header: bool;
 
     pub static fn init(alloc: std.mem.Allocator): TableSpec {
         return TableSpec{
             alloc: alloc,
-            captions: .empty,
-            rows: .empty,
-            aligns: .empty,
+            captions: ManagedVec<u32>.init(alloc),
+            rows: ManagedVec<TableRowNodes>.init(alloc),
+            aligns: ManagedVec<TableAlign>.init(alloc),
             has_header: false,
         };
     }
 
     pub fn deinit(*_) {
-        _.captions.deinit(_.alloc);
+        _.captions.deinit();
         let i: usize = 0;
         while (i < _.rows.items.len) : (i += 1) {
-            _.rows.items[i].cells.deinit(_.alloc);
+            _.rows.items[i].cells.deinit();
         }
-        _.rows.deinit(_.alloc);
-        _.aligns.deinit(_.alloc);
+        _.rows.deinit();
+        _.aligns.deinit();
     }
 }
 
@@ -113,8 +114,8 @@ fn collectRow(
 ): void ! std.mem.Allocator.Error {
     if (isHiddenNode(tree, tr_id)) return;
 
-    let row_cells: std.ArrayList(u32) = .empty;
-    errdefer row_cells.deinit(alloc);
+    let row_cells = ManagedVec<u32>.init(alloc);
+    errdefer row_cells.deinit();
 
     let all_th = true;
     let child = tree.nodes.items[tr_id as usize].first_child;
@@ -126,11 +127,11 @@ fn collectRow(
                     all_th = false;
                 }
                 const col_idx = row_cells.items.len;
-                row_cells.append(alloc, child)?;
+                row_cells.push(child) catch return error.OutOfMemory;
 
                 const al = detectCellAlign(tree, child);
                 if (col_idx >= spec.aligns.items.len) {
-                    spec.aligns.append(alloc, al)?;
+                    spec.aligns.push(al) catch return error.OutOfMemory;
                 } else if (spec.aligns.items[col_idx] == TableAlign.Default && al != TableAlign.Default) {
                     spec.aligns.items[col_idx] = al;
                 }
@@ -140,7 +141,7 @@ fn collectRow(
     }
 
     if (row_cells.items.len == 0) {
-        row_cells.deinit(alloc);
+        row_cells.deinit();
         return;
     }
 
@@ -150,10 +151,10 @@ fn collectRow(
         spec.has_header = true;
     }
 
-    spec.rows.append(alloc, TableRowNodes{
+    spec.rows.push(TableRowNodes{
         cells: row_cells,
         is_header: is_hdr,
-    })?;
+    }) catch return error.OutOfMemory;
 }
 
 /// Inspects a `<table>` element and extracts captions, rows, cells, and column alignments.
@@ -170,7 +171,7 @@ pub fn extractTableSpec(
         const cn = tree.nodes.items[child as usize];
         if (cn.kind == NodeKind.Element && !isHiddenNode(tree, child)) {
             if (strEq(cn.tag, "caption")) {
-                spec.captions.append(alloc, child)?;
+                spec.captions.push(child) catch return error.OutOfMemory;
             } else if (strEq(cn.tag, "tr")) {
                 collectRow(alloc, tree, child, false, false, *spec)?;
             } else if (strEq(cn.tag, "thead") || strEq(cn.tag, "tbody") || strEq(cn.tag, "tfoot")) {
@@ -198,28 +199,28 @@ pub fn sanitizeCellText(
     raw: string,
 ): ([]u8) ! std.mem.Allocator.Error {
     const trimmed = trimHtmlSpaces(raw);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < trimmed.len) {
         const c = trimmed[i];
         if (c == '|') {
-            out.appendSlice(alloc, "\\|")?;
+            out.appendSlice("\\|") catch return error.OutOfMemory;
             i += 1;
         } else if (c == '\r' || c == '\n') {
             // Collapse consecutive newlines into a single <br>
             while (i < trimmed.len && (trimmed[i] == '\r' || trimmed[i] == '\n' || trimmed[i] == ' ' || trimmed[i] == '\t')) : (i += 1) {}
             if (i < trimmed.len) {
-                out.appendSlice(alloc, "<br>")?;
+                out.appendSlice("<br>") catch return error.OutOfMemory;
             }
         } else {
-            out.append(alloc, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn alignSeparator(al: TableAlign): string {
@@ -237,8 +238,9 @@ pub fn renderGfmTable(
     rendered_rows: []const []const []u8,
     aligns: []const TableAlign,
     has_header: bool,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
+    * = alloc;
     if (rendered_rows.len == 0) return;
 
     let max_cols: usize = 0;
@@ -251,40 +253,40 @@ pub fn renderGfmTable(
     if (max_cols == 0) return;
 
     // Header row (either first row or synthetic empty header)
-    out.append(alloc, '|')?;
+    out.appendByte('|') catch return error.OutOfMemory;
     let c: usize = 0;
     while (c < max_cols) : (c += 1) {
-        out.append(alloc, ' ')?;
+        out.appendByte(' ') catch return error.OutOfMemory;
         if (has_header && c < rendered_rows[0].len) {
-            out.appendSlice(alloc, rendered_rows[0][c])?;
+            out.appendSlice(rendered_rows[0][c]) catch return error.OutOfMemory;
         }
-        out.appendSlice(alloc, " |")?;
+        out.appendSlice(" |") catch return error.OutOfMemory;
     }
-    out.append(alloc, '\n')?;
+    out.appendByte('\n') catch return error.OutOfMemory;
 
     // Alignment separator row
-    out.append(alloc, '|')?;
+    out.appendByte('|') catch return error.OutOfMemory;
     c = 0;
     while (c < max_cols) : (c += 1) {
         const al = if (c < aligns.len) aligns[c] else TableAlign.Default;
-        out.append(alloc, ' ')?;
-        out.appendSlice(alloc, alignSeparator(al))?;
-        out.appendSlice(alloc, " |")?;
+        out.appendByte(' ') catch return error.OutOfMemory;
+        out.appendSlice(alignSeparator(al)) catch return error.OutOfMemory;
+        out.appendSlice(" |") catch return error.OutOfMemory;
     }
 
     // Data rows
     const start_row: usize = if (has_header) 1 else 0;
     r = start_row;
     while (r < rendered_rows.len) : (r += 1) {
-        out.append(alloc, '\n')?;
-        out.append(alloc, '|')?;
+        out.appendByte('\n') catch return error.OutOfMemory;
+        out.appendByte('|') catch return error.OutOfMemory;
         c = 0;
         while (c < max_cols) : (c += 1) {
-            out.append(alloc, ' ')?;
+            out.appendByte(' ') catch return error.OutOfMemory;
             if (c < rendered_rows[r].len) {
-                out.appendSlice(alloc, rendered_rows[r][c])?;
+                out.appendSlice(rendered_rows[r][c]) catch return error.OutOfMemory;
             }
-            out.appendSlice(alloc, " |")?;
+            out.appendSlice(" |") catch return error.OutOfMemory;
         }
     }
 }

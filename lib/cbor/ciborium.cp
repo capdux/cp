@@ -4,6 +4,7 @@
 // and `cbor!` value builder macro helper.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CborValue, CborMapEntry, CborTag } from "./value.cp";
 import { encode } from "./cbor.cp";
 
@@ -356,11 +357,11 @@ fn serializedCanonicalCmp(allocator: std.mem.Allocator, v1: CborValue, v2: CborV
     const b1 = encode(allocator, v1) catch {
         return .Equal;
     };
-    defer allocator.free(b1);
+    defer unsafe { allocator.free(b1); }
     const b2 = encode(allocator, v2) catch {
         return .Equal;
     };
-    defer allocator.free(b2);
+    defer unsafe { allocator.free(b2); }
     return compareByteSlicesCanonical(b1, b2);
 }
 
@@ -648,23 +649,23 @@ pub fn cborMap(entries: []CborMapEntry): CborValue {
 /// Ergonomic builder for constructing CBOR arrays (CP equivalent of `cbor!([ ... ])`).
 pub struct CborArrayBuilder {
     /// Accumulated array elements.
-    pub items: std.ArrayListUnmanaged(CborValue) = .{},
+    pub items: ManagedVec<CborValue>,
     /// Allocator owning the element buffer.
     pub allocator: std.mem.Allocator,
 
     /// Begin a new `CborArrayBuilder`.
     pub static fn init(allocator: std.mem.Allocator): CborArrayBuilder {
-        return CborArrayBuilder{ items: .{}, allocator: allocator };
+        return CborArrayBuilder{ items: ManagedVec<CborValue>.init(allocator), allocator: allocator };
     }
 
     /// Release intermediate storage if `build()` was not called.
     pub fn deinit(*_) {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Append a `CborValue` element to the array.
     pub fn push(*_, val: CborValue): !void {
-        try _.items.append(_.allocator, val);
+        try _.items.push(val);
     }
 
     /// Append a `null` element.
@@ -689,7 +690,11 @@ pub struct CborArrayBuilder {
 
     /// Finalize into a `CborValue.array` owning its slice.
     pub fn build(*_): !CborValue {
-        const owned = try _.items.toOwnedSlice(_.allocator);
+        let owned: []CborValue = undefined;
+        unsafe {
+            owned = try _.allocator.dupe(CborValue, _.items.asSlice());
+        }
+        _.items.deinit();
         return CborValue{ .array = owned };
     }
 }
@@ -697,23 +702,23 @@ pub struct CborArrayBuilder {
 /// Ergonomic builder for constructing CBOR maps (CP equivalent of `cbor!({ k => v, ... })`).
 pub struct CborMapBuilder {
     /// Accumulated key-value map entries.
-    pub entries: std.ArrayListUnmanaged(CborMapEntry) = .{},
+    pub entries: ManagedVec<CborMapEntry>,
     /// Allocator owning the entry buffer.
     pub allocator: std.mem.Allocator,
 
     /// Begin a new `CborMapBuilder`.
     pub static fn init(allocator: std.mem.Allocator): CborMapBuilder {
-        return CborMapBuilder{ entries: .{}, allocator: allocator };
+        return CborMapBuilder{ entries: ManagedVec<CborMapEntry>.init(allocator), allocator: allocator };
     }
 
     /// Release intermediate storage if `build()` was not called.
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Insert a `(key, value)` pair into the map.
     pub fn put(*_, key: CborValue, val: CborValue): !void {
-        try _.entries.append(_.allocator, CborMapEntry{ key: key, value: val });
+        try _.entries.push(CborMapEntry{ key: key, value: val });
     }
 
     /// Insert a text-keyed entry into the map.
@@ -723,7 +728,11 @@ pub struct CborMapBuilder {
 
     /// Finalize into a `CborValue.map` owning its entry slice.
     pub fn build(*_): !CborValue {
-        const owned = try _.entries.toOwnedSlice(_.allocator);
+        let owned: []CborMapEntry = undefined;
+        unsafe {
+            owned = try _.allocator.dupe(CborMapEntry, _.entries.asSlice());
+        }
+        _.entries.deinit();
         return CborValue{ .map = owned };
     }
 }

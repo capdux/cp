@@ -1,5 +1,6 @@
 // Source: cp/lib/bm25/bm25.cp (Okapi BM25 Inverted Index & Phrase Search)
 const std = @import("std");
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 import { TokenizerConfig, tokenizeTerms, freeTerms, lowercaseTerm } from "./bm25Tokenizer.cp";
 
 pub const Bm25Error = error {
@@ -34,11 +35,13 @@ fn hitLessThan(_: void, a: Bm25Hit, b: Bm25Hit): bool {
     return a.doc_id < b.doc_id;
 }
 
-pub fn sortAndTruncateHits(alloc: std.mem.Allocator, list: *std.ArrayList(Bm25Hit), top_k: usize): ![]Bm25Hit {
+pub fn sortAndTruncateHits(alloc: std.mem.Allocator, list: *ManagedVec<Bm25Hit>, top_k: usize): ![]Bm25Hit {
     std.mem.sort(Bm25Hit, list.items, {}, hitLessThan);
     const keep = if (top_k < list.items.len) top_k else list.items.len;
-    const out = try alloc.alloc(Bm25Hit, keep);
-    @memcpy(out, list.items[0..keep]);
+    const out = unsafe { alloc.alloc(Bm25Hit, keep) } catch return error.OutOfMemory;
+    if (keep > 0) {
+        @memcpy(out, list.items[0..keep]);
+    }
     return out;
 }
 
@@ -71,9 +74,9 @@ fn findPosting(postings: []const Posting, doc_id: u64): Posting? {
 pub struct Bm25Index {
     alloc: std.mem.Allocator,
     config: Bm25Config,
-    postings: std.StringHashMapUnmanaged(std.ArrayList(Posting)),
-    doc_lengths: std.AutoHashMapUnmanaged(u64, u32),
-    doc_terms: std.AutoHashMapUnmanaged(u64, std.ArrayList([]u8)),
+    postings: ManagedStringMap<ManagedVec<Posting> >,
+    doc_lengths: ManagedAutoMap<u64, u32>,
+    doc_terms: ManagedAutoMap<u64, ManagedVec<[]u8> >,
     total_tokens: u64,
 
     pub static fn init(alloc: std.mem.Allocator, config: Bm25Config): !Bm25Index {
@@ -83,33 +86,36 @@ pub struct Bm25Index {
         return Bm25Index{
             .alloc = alloc,
             .config = config,
-            .postings = std.StringHashMapUnmanaged(std.ArrayList(Posting)).empty,
-            .doc_lengths = std.AutoHashMapUnmanaged(u64, u32).empty,
-            .doc_terms = std.AutoHashMapUnmanaged(u64, std.ArrayList([]u8)).empty,
+            .postings = ManagedStringMap<ManagedVec<Posting> >.init(alloc),
+            .doc_lengths = ManagedAutoMap<u64, u32>.init(alloc),
+            .doc_terms = ManagedAutoMap<u64, ManagedVec<[]u8> >.init(alloc),
             .total_tokens = 0,
         };
     }
 
     pub fn deinit(*_) {
-        let p_it = _.postings.iterator();
-        while (entry := p_it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            for (p of entry.value_ptr.items) {
-                _.alloc.free(p.positions);
+        let p_slot: usize = 0;
+        while (p_slot < _.postings.slotCount()) : (p_slot += 1) {
+            if (!_.postings.isOccupied(p_slot)) continue;
+            const vp = _.postings.valuePtrAt(p_slot);
+            for (p of vp.items) {
+                unsafe { _.alloc.free(p.positions); }
             }
-            entry.value_ptr.deinit(_.alloc);
+            vp.deinit();
         }
-        _.postings.deinit(_.alloc);
+        _.postings.deinit();
 
-        let dt_it = _.doc_terms.iterator();
-        while (entry := dt_it.next()) {
-            for (t of entry.value_ptr.items) {
-                _.alloc.free(t);
+        let dt_slot: usize = 0;
+        while (dt_slot < _.doc_terms.slotCount()) : (dt_slot += 1) {
+            if (!_.doc_terms.isOccupied(dt_slot)) continue;
+            const vp = _.doc_terms.valuePtrAt(dt_slot);
+            for (t of vp.items) {
+                unsafe { _.alloc.free(t); }
             }
-            entry.value_ptr.deinit(_.alloc);
+            vp.deinit();
         }
-        _.doc_terms.deinit(_.alloc);
-        _.doc_lengths.deinit(_.alloc);
+        _.doc_terms.deinit();
+        _.doc_lengths.deinit();
     }
 
     pub fn docCount(): usize {
@@ -139,7 +145,7 @@ pub struct Bm25Index {
                     let idx: usize = 0;
                     while (idx < plist.items.len) {
                         if (plist.items[idx].doc_id == doc_id) {
-                            _.alloc.free(plist.items[idx].positions);
+                            unsafe { _.alloc.free(plist.items[idx].positions); }
                             * = plist.swapRemove(idx);
                             break;
                         }
@@ -147,15 +153,14 @@ pub struct Bm25Index {
                     }
                     if (plist.items.len == 0) {
                         if (removed := _.postings.fetchRemove(term)) {
-                            _.alloc.free(removed.key);
-                            let val = removed.value;
-                            val.deinit(_.alloc);
+                            let val = removed;
+                            val.deinit();
                         }
                     }
                 }
-                _.alloc.free(term);
+                unsafe { _.alloc.free(term); }
             }
-            term_list.deinit(_.alloc);
+            term_list.deinit();
             * = _.doc_terms.remove(doc_id);
         }
         return true;
@@ -170,40 +175,54 @@ pub struct Bm25Index {
         defer freeTerms(_.alloc, terms);
 
         const doc_len: u32 = @as(u32, @intCast(terms.len));
-        try _.doc_lengths.put(_.alloc, doc_id, doc_len);
+        _.doc_lengths.put(doc_id, doc_len) catch return error.OutOfMemory;
         _.total_tokens += @as(u64, @intCast(doc_len));
 
-        let term_pos = std.StringHashMapUnmanaged(std.ArrayList(u32)).empty;
+        let term_pos = ManagedStringMap<ManagedVec<u32> >.init(_.alloc);
         defer {
-            let it = term_pos.iterator();
-            while (entry := it.next()) {
-                entry.value_ptr.deinit(_.alloc);
+            let slot: usize = 0;
+            while (slot < term_pos.slotCount()) : (slot += 1) {
+                if (!term_pos.isOccupied(slot)) continue;
+                term_pos.valuePtrAt(slot).deinit();
             }
-            term_pos.deinit(_.alloc);
+            term_pos.deinit();
         }
 
         let pos: usize = 0;
         for (term of terms) {
-            const gop = try term_pos.getOrPut(_.alloc, term);
-            if (!gop.found_existing) {
-                gop.value_ptr.* = std.ArrayList(u32).empty;
+            if (vp := term_pos.getPtr(term)) {
+                vp.push(@as(u32, @intCast(pos))) catch return error.OutOfMemory;
+            } else {
+                let vec = ManagedVec<u32>.init(_.alloc);
+                vec.push(@as(u32, @intCast(pos))) catch {
+                    vec.deinit();
+                    return error.OutOfMemory;
+                };
+                term_pos.put(term, vec) catch {
+                    vec.deinit();
+                    return error.OutOfMemory;
+                };
             }
-            try gop.value_ptr.append(_.alloc, @as(u32, @intCast(pos)));
             pos += 1;
         }
 
-        let doc_term_list = std.ArrayList([]u8).empty;
+        let doc_term_list = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             for (t of doc_term_list.items) {
-                _.alloc.free(t);
+                unsafe { _.alloc.free(t); }
             }
-            doc_term_list.deinit(_.alloc);
+            doc_term_list.deinit();
         }
 
-        let it = term_pos.iterator();
-        while (entry := it.next()) {
-            const term = entry.key_ptr.*;
-            const pos_slice = try entry.value_ptr.toOwnedSlice(_.alloc);
+        let slot: usize = 0;
+        while (slot < term_pos.slotCount()) : (slot += 1) {
+            if (!term_pos.isOccupied(slot)) continue;
+            const term = term_pos.keyAt(slot);
+            const vp = term_pos.valuePtrAt(slot);
+            const pos_slice = unsafe { _.alloc.alloc(u32, vp.len) } catch return error.OutOfMemory;
+            if (vp.len > 0) {
+                @memcpy(pos_slice, vp.items);
+            }
             const tf: u32 = @as(u32, @intCast(pos_slice.len));
 
             const posting = Posting{
@@ -212,18 +231,33 @@ pub struct Bm25Index {
                 .positions = pos_slice,
             };
 
-            const p_gop = try _.postings.getOrPut(_.alloc, term);
-            if (!p_gop.found_existing) {
-                p_gop.key_ptr.* = try _.alloc.dupe(u8, term);
-                p_gop.value_ptr.* = std.ArrayList(Posting).empty;
+            if (plist := _.postings.getPtr(term)) {
+                plist.push(posting) catch {
+                    unsafe { _.alloc.free(pos_slice); }
+                    return error.OutOfMemory;
+                };
+            } else {
+                let new_plist = ManagedVec<Posting>.init(_.alloc);
+                new_plist.push(posting) catch {
+                    unsafe { _.alloc.free(pos_slice); }
+                    new_plist.deinit();
+                    return error.OutOfMemory;
+                };
+                _.postings.put(term, new_plist) catch {
+                    unsafe { _.alloc.free(pos_slice); }
+                    new_plist.deinit();
+                    return error.OutOfMemory;
+                };
             }
-            try p_gop.value_ptr.append(_.alloc, posting);
 
-            const dt_copy = try _.alloc.dupe(u8, term);
-            try doc_term_list.append(_.alloc, dt_copy);
+            const dt_copy = unsafe { _.alloc.dupe(u8, term) } catch return error.OutOfMemory;
+            doc_term_list.push(dt_copy) catch {
+                unsafe { _.alloc.free(dt_copy); }
+                return error.OutOfMemory;
+            };
         }
 
-        try _.doc_terms.put(_.alloc, doc_id, doc_term_list);
+        _.doc_terms.put(doc_id, doc_term_list) catch return error.OutOfMemory;
     }
 
     fn computeIdf(df_usize: usize): f64 {
@@ -249,19 +283,19 @@ pub struct Bm25Index {
 
     pub fn search(alloc: std.mem.Allocator, query: []const u8, top_k: usize): ![]Bm25Hit {
         if (top_k == 0 or _.doc_lengths.count() == 0) {
-            return alloc.alloc(Bm25Hit, 0);
+            return unsafe { alloc.alloc(Bm25Hit, 0) } catch return error.OutOfMemory;
         }
 
         const q_terms = try tokenizeTerms(alloc, query, _.config.tokenizer);
         defer freeTerms(alloc, q_terms);
 
         if (q_terms.len == 0) {
-            return alloc.alloc(Bm25Hit, 0);
+            return unsafe { alloc.alloc(Bm25Hit, 0) } catch return error.OutOfMemory;
         }
 
         const avgdl = _.avgDocLen();
-        let scores = std.AutoHashMapUnmanaged(u64, f64).empty;
-        defer scores.deinit(alloc);
+        let scores = ManagedAutoMap<u64, f64>.init(alloc);
+        defer scores.deinit();
 
         for (qt of q_terms) {
             if (plist := _.postings.get(qt)) {
@@ -269,24 +303,25 @@ pub struct Bm25Index {
                 for (posting of plist.items) {
                     const dl = _.doc_lengths.get(posting.doc_id) orelse continue;
                     const s = _.bm25TermScore(idf, posting.tf, dl, avgdl);
-                    const gop = try scores.getOrPut(alloc, posting.doc_id);
-                    if (!gop.found_existing) {
-                        gop.value_ptr.* = 0.0;
+                    if (sp := scores.getPtr(posting.doc_id)) {
+                        sp.* += s;
+                    } else {
+                        scores.put(posting.doc_id, s) catch return error.OutOfMemory;
                     }
-                    gop.value_ptr.* += s;
                 }
             }
         }
 
-        let hits = std.ArrayList(Bm25Hit).empty;
-        defer hits.deinit(alloc);
+        let hits = ManagedVec<Bm25Hit>.init(alloc);
+        defer hits.deinit();
 
-        let it = scores.iterator();
-        while (entry := it.next()) {
-            try hits.append(alloc, Bm25Hit{
-                .doc_id = entry.key_ptr.*,
-                .score = entry.value_ptr.*,
-            });
+        let slot: usize = 0;
+        while (slot < scores.slotCount()) : (slot += 1) {
+            if (!scores.isOccupied(slot)) continue;
+            hits.push(Bm25Hit{
+                .doc_id = scores.keyAt(slot),
+                .score = scores.valueAt(slot),
+            }) catch return error.OutOfMemory;
         }
 
         return sortAndTruncateHits(alloc, &hits, top_k);
@@ -294,18 +329,18 @@ pub struct Bm25Index {
 
     pub fn searchPhrase(alloc: std.mem.Allocator, phrase_terms: []const []const u8, top_k: usize): ![]Bm25Hit {
         if (phrase_terms.len == 0 or top_k == 0 or _.doc_lengths.count() == 0) {
-            return alloc.alloc(Bm25Hit, 0);
+            return unsafe { alloc.alloc(Bm25Hit, 0) } catch return error.OutOfMemory;
         }
 
-        let norm_terms = try alloc.alloc([]u8, phrase_terms.len);
+        let norm_terms = unsafe { alloc.alloc([]u8, phrase_terms.len) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < built) {
-                alloc.free(norm_terms[j]);
+                unsafe { alloc.free(norm_terms[j]); }
                 j += 1;
             }
-            alloc.free(norm_terms);
+            unsafe { alloc.free(norm_terms); }
         }
         let idx: usize = 0;
         for (raw of phrase_terms) {
@@ -315,26 +350,26 @@ pub struct Bm25Index {
         }
         defer {
             for (nt of norm_terms) {
-                alloc.free(nt);
+                unsafe { alloc.free(nt); }
             }
-            alloc.free(norm_terms);
+            unsafe { alloc.free(norm_terms); }
         }
 
         const first_plist = _.postings.get(norm_terms[0]) orelse {
-            return alloc.alloc(Bm25Hit, 0);
+            return unsafe { alloc.alloc(Bm25Hit, 0) } catch return error.OutOfMemory;
         };
 
         let idf_sum: f64 = 0.0;
         for (nt of norm_terms) {
             const plist = _.postings.get(nt) orelse {
-                return alloc.alloc(Bm25Hit, 0);
+                return unsafe { alloc.alloc(Bm25Hit, 0) } catch return error.OutOfMemory;
             };
             idf_sum += _.computeIdf(plist.items.len);
         }
 
         const avgdl = _.avgDocLen();
-        let hits = std.ArrayList(Bm25Hit).empty;
-        defer hits.deinit(alloc);
+        let hits = ManagedVec<Bm25Hit>.init(alloc);
+        defer hits.deinit();
 
         for (p0 of first_plist.items) {
             let match_count: u32 = 0;
@@ -363,10 +398,10 @@ pub struct Bm25Index {
             if (match_count > 0) {
                 const dl = _.doc_lengths.get(p0.doc_id) orelse continue;
                 const score = _.bm25TermScore(idf_sum, match_count, dl, avgdl);
-                try hits.append(alloc, Bm25Hit{
+                hits.push(Bm25Hit{
                     .doc_id = p0.doc_id,
                     .score = score,
-                });
+                }) catch return error.OutOfMemory;
             }
         }
 

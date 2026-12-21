@@ -4,6 +4,7 @@
 // TrueType quadratic Bezier outline rasterization, built-in 8x8 fallback glyphs, and text shaping.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     findSfntTable,
     parseTtfHead,
@@ -206,7 +207,7 @@ pub struct Canvas2D {
         }
         const total_pixels = (@as(usize, width)) * (@as(usize, height));
         const byte_len = total_pixels * 4;
-        const buf = alloc.alloc(u8, byte_len) catch return RasterError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(u8, byte_len) } catch return RasterError.OutOfMemory;
         @memset(buf, 0);
         return Canvas2D{
             allocator: alloc,
@@ -228,7 +229,9 @@ pub struct Canvas2D {
     /// Releases the underlying pixel buffer.
     pub fn deinit(*_) {
         if (_.pixels.len > 0) {
-            _.allocator.free(_.pixels);
+            unsafe {
+                _.allocator.free(_.pixels);
+            }
             _.pixels = [];
         }
         _.width = 0;
@@ -658,11 +661,15 @@ pub struct Canvas2D {
         if (min_x >= max_x || min_y >= max_y) return;
 
         const span_w = (max_x - min_x) as usize;
-        let row_cov = _.allocator.alloc(f64, span_w) catch return RasterError.OutOfMemory;
-        defer _.allocator.free(row_cov);
+        let row_cov = unsafe { _.allocator.alloc(f64, span_w) } catch return RasterError.OutOfMemory;
+        defer {
+            unsafe {
+                _.allocator.free(row_cov);
+            }
+        }
 
-        let x_hits: std.ArrayList(f64) = .empty;
-        defer x_hits.deinit(_.allocator);
+        let x_hits = ManagedVec<f64>.init(_.allocator);
+        defer x_hits.deinit();
 
         const sub_samples: i32 = 4;
         const sub_weight: f64 = 1.0 / (sub_samples as f64);
@@ -683,7 +690,7 @@ pub struct Canvas2D {
                     if ((a.y <= sy && b.y > sy) || (b.y <= sy && a.y > sy)) {
                         const t = (sy - a.y) / (b.y - a.y);
                         const ix = a.x + t * (b.x - a.x);
-                        x_hits.append(_.allocator, ix) catch return RasterError.OutOfMemory;
+                        x_hits.push(ix) catch return RasterError.OutOfMemory;
                     }
                 }
 
@@ -910,7 +917,9 @@ pub struct GlyphBitmap {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.pixels.len > 0) {
-            alloc.free(_.pixels);
+            unsafe {
+                alloc.free(_.pixels);
+            }
             _.pixels = [];
         }
         _.width = 0;
@@ -925,7 +934,12 @@ pub struct GlyphBitmap {
 
 /// Vector glyph outline made of quadratic Bezier segments.
 pub struct GlyphOutline {
-    segments: std.ArrayList(QuadSegment) = .empty,
+    segments: ManagedVec<QuadSegment> = ManagedVec<QuadSegment>{
+        alloc: undefined,
+        buf: &.{},
+        len: 0,
+        items: &.{},
+    },
     x_min: f64 = 0.0,
     y_min: f64 = 0.0,
     x_max: f64 = 0.0,
@@ -936,15 +950,18 @@ pub struct GlyphOutline {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.segments.deinit(alloc);
+        _.segments.alloc = alloc;
+        _.segments.deinit();
     }
 
     pub fn addLine(*_, alloc: std.mem.Allocator, x0: f64, y0: f64, x1: f64, y1: f64): void ! RasterError {
-        _.segments.append(alloc, QuadSegment.line(x0, y0, x1, y1)) catch return RasterError.OutOfMemory;
+        _.segments.alloc = alloc;
+        _.segments.push(QuadSegment.line(x0, y0, x1, y1)) catch return RasterError.OutOfMemory;
     }
 
     pub fn addQuad(*_, alloc: std.mem.Allocator, x0: f64, y0: f64, cx: f64, cy: f64, x1: f64, y1: f64): void ! RasterError {
-        _.segments.append(alloc, QuadSegment.quad(x0, y0, cx, cy, x1, y1)) catch return RasterError.OutOfMemory;
+        _.segments.alloc = alloc;
+        _.segments.push(QuadSegment.quad(x0, y0, cx, cy, x1, y1)) catch return RasterError.OutOfMemory;
     }
 }
 
@@ -1125,8 +1142,12 @@ fn extractTtfGlyphOutlineRecursive(
     let pos: usize = 10;
     if (pos + num_contours * 2 + 2 > gdata.len) return RasterError.InvalidFont;
 
-    let end_pts = alloc.alloc(u16, num_contours) catch return RasterError.OutOfMemory;
-    defer alloc.free(end_pts);
+    let end_pts = unsafe { alloc.alloc(u16, num_contours) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(end_pts);
+        }
+    }
 
     let ci: usize = 0;
     while (ci < num_contours) : (ci += 1) {
@@ -1138,8 +1159,12 @@ fn extractTtfGlyphOutlineRecursive(
     pos += 2 + instr_len;
     if (pos > gdata.len) return RasterError.InvalidFont;
 
-    let flags = alloc.alloc(u8, num_pts) catch return RasterError.OutOfMemory;
-    defer alloc.free(flags);
+    let flags = unsafe { alloc.alloc(u8, num_pts) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(flags);
+        }
+    }
 
     let fi: usize = 0;
     while (fi < num_pts) {
@@ -1159,10 +1184,18 @@ fn extractTtfGlyphOutlineRecursive(
         }
     }
 
-    let xs = alloc.alloc(f64, num_pts) catch return RasterError.OutOfMemory;
-    defer alloc.free(xs);
-    let ys = alloc.alloc(f64, num_pts) catch return RasterError.OutOfMemory;
-    defer alloc.free(ys);
+    let xs = unsafe { alloc.alloc(f64, num_pts) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(xs);
+        }
+    }
+    let ys = unsafe { alloc.alloc(f64, num_pts) } catch return RasterError.OutOfMemory;
+    defer {
+        unsafe {
+            alloc.free(ys);
+        }
+    }
 
     let cur_x: i32 = 0;
     let pi: usize = 0;
@@ -1415,8 +1448,12 @@ pub struct GlyphRasterizer {
         }
 
         const byte_len = (@as(usize, width)) * (@as(usize, height));
-        let pixels = alloc.alloc(u8, byte_len) catch return RasterError.OutOfMemory;
-        errdefer alloc.free(pixels);
+        let pixels = unsafe { alloc.alloc(u8, byte_len) } catch return RasterError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(pixels);
+            }
+        }
         @memset(pixels, 0);
 
         if (segments.len == 0) {
@@ -1431,8 +1468,8 @@ pub struct GlyphRasterizer {
 
         // Flatten quadratic Bezier segments into polyline edges
         const steps: usize = if (_.subdivisions > 0) (_.subdivisions as usize) else 8;
-        let edges: std.ArrayList(EdgeSeg) = .empty;
-        defer edges.deinit(alloc);
+        let edges = ManagedVec<EdgeSeg>.init(alloc);
+        defer edges.deinit();
 
         let si: usize = 0;
         while (si < segments.len) : (si += 1) {
@@ -1448,7 +1485,7 @@ pub struct GlyphRasterizer {
                 const nx = qx * scale + offset_x;
                 const ny = qy * scale + offset_y;
                 if (absF64(ny - prev_y) > 1e-9 || absF64(nx - prev_x) > 1e-9) {
-                    edges.append(alloc, EdgeSeg{
+                    edges.push(EdgeSeg{
                         x0: prev_x,
                         y0: prev_y,
                         x1: nx,
@@ -1460,11 +1497,15 @@ pub struct GlyphRasterizer {
             }
         }
 
-        let row_cov = alloc.alloc(f64, width as usize) catch return RasterError.OutOfMemory;
-        defer alloc.free(row_cov);
+        let row_cov = unsafe { alloc.alloc(f64, width as usize) } catch return RasterError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(row_cov);
+            }
+        }
 
-        let x_hits: std.ArrayList(f64) = .empty;
-        defer x_hits.deinit(alloc);
+        let x_hits = ManagedVec<f64>.init(alloc);
+        defer x_hits.deinit();
 
         const ss: u32 = if (_.supersample_y > 0) _.supersample_y else 4;
         const ss_weight = 1.0 / (ss as f64);
@@ -1484,7 +1525,7 @@ pub struct GlyphRasterizer {
                     if ((e.y0 <= sy && e.y1 > sy) || (e.y1 <= sy && e.y0 > sy)) {
                         const t = (sy - e.y0) / (e.y1 - e.y0);
                         const ix = e.x0 + t * (e.x1 - e.x0);
-                        x_hits.append(alloc, ix) catch return RasterError.OutOfMemory;
+                        x_hits.push(ix) catch return RasterError.OutOfMemory;
                     }
                 }
 
@@ -1560,8 +1601,12 @@ pub struct GlyphRasterizer {
         const upem: u16 = head.units_per_em;
         const scale = pixel_size / (upem as f64);
         // Flip Y from font space (Y-up) to bitmap space (Y-down)
-        let flipped = alloc.alloc(QuadSegment, outline.segments.items.len) catch return RasterError.OutOfMemory;
-        defer alloc.free(flipped);
+        let flipped = unsafe { alloc.alloc(QuadSegment, outline.segments.items.len) } catch return RasterError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(flipped);
+            }
+        }
 
         const y_top = outline.y_max * scale;
         const x_left = outline.x_min * scale;
@@ -1611,7 +1656,7 @@ pub struct GlyphRasterizer {
         if (target_w < 3) target_w = 3;
 
         const byte_len = (@as(usize, target_w)) * (@as(usize, target_h));
-        let pixels = alloc.alloc(u8, byte_len) catch return RasterError.OutOfMemory;
+        let pixels = unsafe { alloc.alloc(u8, byte_len) } catch return RasterError.OutOfMemory;
 
         let py: u32 = 0;
         while (py < target_h) : (py += 1) {
@@ -1670,7 +1715,12 @@ pub struct ShapedGlyph {
 
 /// Complete shaped text run with positioned glyphs and vertical line metrics.
 pub struct ShapedRun {
-    glyphs: std.ArrayList(ShapedGlyph) = .empty,
+    glyphs: ManagedVec<ShapedGlyph> = ManagedVec<ShapedGlyph>{
+        alloc: undefined,
+        buf: &.{},
+        len: 0,
+        items: &.{},
+    },
     total_width: f64 = 0.0,
     ascent: f64 = 0.0,
     descent: f64 = 0.0,
@@ -1678,7 +1728,8 @@ pub struct ShapedRun {
     font_size: f64 = 0.0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.glyphs.deinit(alloc);
+        _.glyphs.alloc = alloc;
+        _.glyphs.deinit();
     }
 }
 
@@ -1706,13 +1757,19 @@ pub struct WrappedLine {
 
 /// Multi-line text layout result returned by `TextShaper.wrapText`.
 pub struct WrappedText {
-    lines: std.ArrayList(WrappedLine) = .empty,
+    lines: ManagedVec<WrappedLine> = ManagedVec<WrappedLine>{
+        alloc: undefined,
+        buf: &.{},
+        len: 0,
+        items: &.{},
+    },
     max_line_width: f64 = 0.0,
     total_height: f64 = 0.0,
     line_height: f64 = 0.0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.lines.deinit(alloc);
+        _.lines.alloc = alloc;
+        _.lines.deinit();
     }
 }
 
@@ -1805,7 +1862,7 @@ fn lookupTtfKern(ttf_data: []const u8, left_gid: u16, right_gid: u16): i16 {
 pub struct TextShaper {
     allocator: std.mem.Allocator = undefined,
     ttf_data: ([]const u8)? = null,
-    kerning_pairs: std.ArrayList(KernPair) = .empty,
+    kerning_pairs: ManagedVec<KernPair>,
     fallback_advance_ratio: f64 = 0.62,
 
     /// Initializes a text shaper using built-in fallback metrics & 8x8 fallback glyphs.
@@ -1813,7 +1870,7 @@ pub struct TextShaper {
         return TextShaper{
             allocator: alloc,
             ttf_data: null,
-            kerning_pairs: .empty,
+            kerning_pairs: ManagedVec<KernPair>.init(alloc),
             fallback_advance_ratio: 0.62,
         };
     }
@@ -1823,19 +1880,19 @@ pub struct TextShaper {
         return TextShaper{
             allocator: alloc,
             ttf_data: ttf_data,
-            kerning_pairs: .empty,
+            kerning_pairs: ManagedVec<KernPair>.init(alloc),
             fallback_advance_ratio: 0.62,
         };
     }
 
     /// Releases kerning overrides owned by the shaper.
     pub fn deinit(*_) {
-        _.kerning_pairs.deinit(_.allocator);
+        _.kerning_pairs.deinit();
     }
 
     /// Registers a manual kerning adjustment (in em units, e.g., `-0.08` for `'A','V'`).
     pub fn addKerning(*_, left: u32, right: u32, adjustment_em: f64): void ! RasterError {
-        _.kerning_pairs.append(_.allocator, KernPair{
+        _.kerning_pairs.push(KernPair{
             left: left,
             right: right,
             adjustment_em: adjustment_em,
@@ -1925,7 +1982,7 @@ pub struct TextShaper {
         if (font_size <= 0.0) return RasterError.InvalidArgument;
         const vm = _.verticalMetrics(font_size);
         let run = ShapedRun{
-            glyphs: .empty,
+            glyphs: ManagedVec<ShapedGlyph>.init(alloc),
             total_width: 0.0,
             ascent: vm[0],
             descent: vm[1],
@@ -1955,7 +2012,7 @@ pub struct TextShaper {
             }
 
             const adv = _.glyphAdvance(cp, gid, font_size);
-            run.glyphs.append(alloc, ShapedGlyph{
+            run.glyphs.push(ShapedGlyph{
                 codepoint: cp,
                 glyph_id: gid,
                 x_offset: 0.0,
@@ -2029,7 +2086,7 @@ pub struct TextShaper {
         if (font_size <= 0.0) return RasterError.InvalidArgument;
         const vm = _.verticalMetrics(font_size);
         let result = WrappedText{
-            lines: .empty,
+            lines: ManagedVec<WrappedLine>.init(alloc),
             max_line_width: 0.0,
             total_height: 0.0,
             line_height: vm[2],
@@ -2051,7 +2108,7 @@ pub struct TextShaper {
             }
 
             if (trim_end == para_start) {
-                result.lines.append(alloc, WrappedLine{
+                result.lines.push(WrappedLine{
                     start: para_start,
                     end: para_start,
                     width: 0.0,
@@ -2113,7 +2170,7 @@ pub struct TextShaper {
                             emit_next = break_next;
                             emit_w = break_width;
                         }
-                        result.lines.append(alloc, WrappedLine{
+                        result.lines.push(WrappedLine{
                             start: line_start,
                             end: emit_end,
                             width: emit_w,
@@ -2158,7 +2215,7 @@ pub struct TextShaper {
                 if (!wrapped_line) {
                     const final_end = if (last_non_space_end > line_start) last_non_space_end else trim_end;
                     const final_w = if (last_non_space_end > line_start) last_non_space_width else pen_x;
-                    result.lines.append(alloc, WrappedLine{
+                    result.lines.push(WrappedLine{
                         start: line_start,
                         end: final_end,
                         width: final_w,

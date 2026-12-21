@@ -3,6 +3,7 @@
 // Supports symbolic refs, loose refs, `packed-refs`, detached OIDs, and `.git` gitdir files (worktrees/submodules).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { GitError, GitOid } from "./object.cp";
 
 fn trimAsciiSpaceAndCrLf(s: string): string {
@@ -37,8 +38,8 @@ fn readSmallFileAlloc(alloc: std.mem.Allocator, path: string, max_bytes: usize):
     if (fd < 0) return GitError.IoError;
     defer * = std.c.close(fd);
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let chunk: [4096]u8 = undefined;
     while (true) {
@@ -49,10 +50,10 @@ fn readSmallFileAlloc(alloc: std.mem.Allocator, path: string, max_bytes: usize):
             return GitError.IoError;
         }
         const read_len = n as usize;
-        if (out.items.len + read_len > max_bytes) return GitError.IoError;
-        out.appendSlice(alloc, chunk[0..read_len]) catch return GitError.OutOfMemory;
+        if (out.length() + read_len > max_bytes) return GitError.IoError;
+        out.appendSlice(chunk[0..read_len]) catch return GitError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return GitError.OutOfMemory;
+    return out.toOwnedSlice() catch return GitError.OutOfMemory;
 }
 
 fn readSmallFileOpt(alloc: std.mem.Allocator, path: string, max_bytes: usize): ([]u8)? {
@@ -61,11 +62,11 @@ fn readSmallFileOpt(alloc: std.mem.Allocator, path: string, max_bytes: usize): (
 }
 
 fn lookupPackedRef(alloc: std.mem.Allocator, git_dir: string, ref_name: string): ([]u8) ! GitError {
-    const packed_path = std.fmt.allocPrint(alloc, "{s}/packed-refs", .{git_dir}) catch return GitError.OutOfMemory;
-    defer alloc.free(packed_path);
+    const packed_path = unsafe { std.fmt.allocPrint(alloc, "{s}/packed-refs", .{git_dir}) } catch return GitError.OutOfMemory;
+    defer unsafe { alloc.free(packed_path); }
 
     const content = readSmallFileAlloc(alloc, packed_path, 4 * 1024 * 1024)?;
-    defer alloc.free(content);
+    defer unsafe { alloc.free(content); }
 
     let iter = std.mem.splitScalar(u8, content, '\n');
     while (raw_line := iter.next()) {
@@ -76,7 +77,7 @@ fn lookupPackedRef(alloc: std.mem.Allocator, git_dir: string, ref_name: string):
         const name_part = trimAsciiSpaceAndCrLf(line[sp + 1 ..]);
         if (std.mem.eql(u8, name_part, ref_name)) {
             if (!GitOid.isValidHex(oid_part)) return GitError.InvalidOid;
-            return alloc.dupe(u8, oid_part) catch return GitError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, oid_part) } catch return GitError.OutOfMemory;
         }
     }
     return GitError.IoError;
@@ -84,14 +85,14 @@ fn lookupPackedRef(alloc: std.mem.Allocator, git_dir: string, ref_name: string):
 
 fn resolveGitDir(alloc: std.mem.Allocator, repo_root: string): ([]u8) ! GitError {
     const clean_root = trimRightSlashes(repo_root);
-    const dot_git = std.fmt.allocPrint(alloc, "{s}/.git", .{clean_root}) catch return GitError.OutOfMemory;
+    const dot_git = unsafe { std.fmt.allocPrint(alloc, "{s}/.git", .{clean_root}) } catch return GitError.OutOfMemory;
 
     // Check if `<repo_root>/.git/HEAD` is directly readable (standard repo)
-    const head_probe = std.fmt.allocPrint(alloc, "{s}/HEAD", .{dot_git}) catch {
-        alloc.free(dot_git);
+    const head_probe = unsafe { std.fmt.allocPrint(alloc, "{s}/HEAD", .{dot_git}) } catch {
+        unsafe { alloc.free(dot_git); }
         return GitError.OutOfMemory;
     };
-    defer alloc.free(head_probe);
+    defer unsafe { alloc.free(head_probe); }
 
     if (head_probe.len < 4096) {
         let path_buf: [4096]u8 = undefined;
@@ -107,11 +108,11 @@ fn resolveGitDir(alloc: std.mem.Allocator, repo_root: string): ([]u8) ! GitError
 
     // Fallback: `.git` may be a worktree/submodule file containing `gitdir: <path>`
     const dot_git_file = readSmallFileAlloc(alloc, dot_git, 8192) catch {
-        alloc.free(dot_git);
+        unsafe { alloc.free(dot_git); }
         return GitError.IoError;
     };
-    defer alloc.free(dot_git_file);
-    alloc.free(dot_git);
+    defer unsafe { alloc.free(dot_git_file); }
+    unsafe { alloc.free(dot_git); }
 
     const trimmed = trimAsciiSpaceAndCrLf(dot_git_file);
     if (!std.mem.startsWith(u8, trimmed, "gitdir:")) {
@@ -121,9 +122,9 @@ fn resolveGitDir(alloc: std.mem.Allocator, repo_root: string): ([]u8) ! GitError
     if (raw_target.len == 0) return GitError.IoError;
 
     if (raw_target[0] == '/') {
-        return alloc.dupe(u8, trimRightSlashes(raw_target)) catch return GitError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, trimRightSlashes(raw_target)) } catch return GitError.OutOfMemory;
     }
-    return std.fmt.allocPrint(alloc, "{s}/{s}", .{ clean_root, trimRightSlashes(raw_target) }) catch return GitError.OutOfMemory;
+    return unsafe { std.fmt.allocPrint(alloc, "{s}/{s}", .{ clean_root, trimRightSlashes(raw_target) }) } catch return GitError.OutOfMemory;
 }
 
 /// Owned `.git/HEAD` inspection result. Call `deinit()` to free owned strings.
@@ -136,11 +137,11 @@ pub struct GitHead {
     /// Releases `branch_name` and `oid_hex` owned by this `GitHead`.
     pub fn deinit(*_) {
         if (_.branch_name.len > 0) {
-            _.alloc.free(_.branch_name);
+            unsafe { _.alloc.free(_.branch_name); }
             _.branch_name = "";
         }
         if (_.oid_hex.len > 0) {
-            _.alloc.free(_.oid_hex);
+            unsafe { _.alloc.free(_.oid_hex); }
             _.oid_hex = "";
         }
     }
@@ -152,13 +153,13 @@ pub static struct GitRepo {
     /// (loose ref or `packed-refs`) or detached 40-char hex OIDs.
     pub static fn readHead(alloc: std.mem.Allocator, repo_root: string): GitHead ! GitError {
         const git_dir = resolveGitDir(alloc, repo_root)?;
-        defer alloc.free(git_dir);
+        defer unsafe { alloc.free(git_dir); }
 
-        const head_path = std.fmt.allocPrint(alloc, "{s}/HEAD", .{git_dir}) catch return GitError.OutOfMemory;
-        defer alloc.free(head_path);
+        const head_path = unsafe { std.fmt.allocPrint(alloc, "{s}/HEAD", .{git_dir}) } catch return GitError.OutOfMemory;
+        defer unsafe { alloc.free(head_path); }
 
         const head_raw = readSmallFileAlloc(alloc, head_path, 4096)?;
-        defer alloc.free(head_raw);
+        defer unsafe { alloc.free(head_raw); }
 
         const head_line = trimAsciiSpaceAndCrLf(head_raw);
         if (std.mem.startsWith(u8, head_line, "ref:")) {
@@ -170,20 +171,20 @@ pub static struct GitRepo {
             else
                 ref_path;
 
-            const loose_path = std.fmt.allocPrint(alloc, "{s}/{s}", .{ git_dir, ref_path }) catch return GitError.OutOfMemory;
-            defer alloc.free(loose_path);
+            const loose_path = unsafe { std.fmt.allocPrint(alloc, "{s}/{s}", .{ git_dir, ref_path }) } catch return GitError.OutOfMemory;
+            defer unsafe { alloc.free(loose_path); }
 
             let owned_oid: []u8 = undefined;
             const loose_opt = readSmallFileOpt(alloc, loose_path, 256);
             if (loose_raw := loose_opt) {
-                defer alloc.free(loose_raw);
+                defer unsafe { alloc.free(loose_raw); }
                 const oid_trimmed = trimAsciiSpaceAndCrLf(loose_raw);
                 if (!GitOid.isValidHex(oid_trimmed)) return GitError.InvalidOid;
-                owned_oid = alloc.dupe(u8, oid_trimmed) catch return GitError.OutOfMemory;
+                owned_oid = unsafe { alloc.dupe(u8, oid_trimmed) } catch return GitError.OutOfMemory;
             } else {
                 owned_oid = lookupPackedRef(alloc, git_dir, ref_path)?;
             }
-            errdefer alloc.free(owned_oid);
+            errdefer unsafe { alloc.free(owned_oid); }
 
             // Normalize hex to lowercase for consistent consumer comparisons
             for (i of 0..owned_oid.len) {
@@ -192,7 +193,7 @@ pub static struct GitRepo {
                 }
             }
 
-            const owned_branch = alloc.dupe(u8, branch_slice) catch return GitError.OutOfMemory;
+            const owned_branch = unsafe { alloc.dupe(u8, branch_slice) } catch return GitError.OutOfMemory;
             return GitHead{
                 alloc: alloc,
                 is_detached: false,
@@ -203,7 +204,7 @@ pub static struct GitRepo {
 
         // Detached HEAD: expect 40-char SHA-1 hex OID
         if (!GitOid.isValidHex(head_line)) return GitError.InvalidOid;
-        let owned_oid = alloc.dupe(u8, head_line) catch return GitError.OutOfMemory;
+        let owned_oid = unsafe { alloc.dupe(u8, head_line) } catch return GitError.OutOfMemory;
         for (i of 0..owned_oid.len) {
             if (owned_oid[i] >= 'A' && owned_oid[i] <= 'F') {
                 owned_oid[i] = owned_oid[i] - 'A' + 'a';

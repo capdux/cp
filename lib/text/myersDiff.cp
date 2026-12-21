@@ -4,6 +4,7 @@
 // and 16-lane @Vector(16, u8) SIMD byte/newline scanning.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type DiffVec16u8 = @Vector(16, u8);
 
@@ -73,7 +74,7 @@ pub struct LineDiffResult {
 
     ~init() {
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
             _.items = [];
         }
     }
@@ -103,7 +104,7 @@ pub struct ByteDiffResult {
 
     ~init() {
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
             _.items = [];
         }
     }
@@ -258,7 +259,7 @@ pub fn splitLines(allocator: std.mem.Allocator, text: string): ([]string) ! Diff
         count += 1;
         scan = nl_pos + 1;
     }
-    let out = allocator.alloc(string, count) catch return error.OutOfMemory;
+    let out = unsafe { allocator.alloc(string, count) } catch return error.OutOfMemory;
     let idx: usize = 0;
     let start: usize = 0;
     while (nl_pos := simdFindNewline(text, start)) {
@@ -315,7 +316,7 @@ pub fn diffLines(
     // Fast path: identical, pure insertion, or pure deletion after trimming
     if (mid_actual.len == 0 || mid_expected.len == 0) {
         const out_len = prefix + mid_actual.len + mid_expected.len + suffix;
-        let out = allocator.alloc(LineDiff, out_len) catch return error.OutOfMemory;
+        let out = unsafe { allocator.alloc(LineDiff, out_len) } catch return error.OutOfMemory;
         let w: usize = 0;
         let i: usize = 0;
         while (i < prefix) : (i += 1) {
@@ -355,25 +356,25 @@ pub fn diffLines(
     const graph_size = (2 * step_limit) + 1;
     if (graph_size > MAX_DIFF_LEN) return error.DiffTooLarge;
 
-    let graph = allocator.alloc(u32, graph_size) catch return error.OutOfMemory;
-    defer allocator.free(graph);
+    let graph = unsafe { allocator.alloc(u32, graph_size) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(graph); } }
     @memset(graph, 0);
 
-    let trace_frames = allocator.alloc([]u32, step_limit + 1) catch return error.OutOfMemory;
+    let trace_frames = unsafe { allocator.alloc([]u32, step_limit + 1) } catch return error.OutOfMemory;
     let trace_len: usize = 0;
     defer {
         let ti: usize = 0;
         while (ti < trace_len) : (ti += 1) {
-            allocator.free(trace_frames[ti]);
+            unsafe { allocator.free(trace_frames[ti]); }
         }
-        allocator.free(trace_frames);
+        unsafe { allocator.free(trace_frames); }
     }
 
     const max_i: i64 = i64(step_limit);
     let d_usize: usize = 0;
     let found = false;
     while (d_usize <= step_limit) : (d_usize += 1) {
-        const frame = allocator.dupe(u32, graph) catch return error.OutOfMemory;
+        const frame = unsafe { allocator.dupe(u32, graph) } catch return error.OutOfMemory;
         trace_frames[trace_len] = frame;
         trace_len += 1;
 
@@ -405,8 +406,8 @@ pub fn diffLines(
         return error.DiffTooLarge;
     }
 
-    let rev_list: std.ArrayList(LineDiff) = .empty;
-    defer rev_list.deinit(allocator);
+    let rev_list = ManagedVec<LineDiff>.init(allocator);
+    defer rev_list.deinit();
 
     let x_i: i64 = i64(mid_actual.len);
     let y_i: i64 = i64(mid_expected.len);
@@ -427,7 +428,7 @@ pub fn diffLines(
         while (x_i > prev_x && y_i > prev_y) {
             const ax = mid_actual[usize(x_i - 1)];
             const ex = mid_expected[usize(y_i - 1)];
-            rev_list.append(allocator, LineDiff{
+            rev_list.push(LineDiff{
                 kind: .equal,
                 value: selectEqualLineValue(ax, ex, opts.check_comma_disparity),
             }) catch return error.OutOfMemory;
@@ -436,10 +437,10 @@ pub fn diffLines(
         }
         if (level > 0) {
             if (x_i > prev_x) {
-                rev_list.append(allocator, LineDiff{ kind: .insert, value: mid_actual[usize(x_i - 1)] }) catch return error.OutOfMemory;
+                rev_list.push(LineDiff{ kind: .insert, value: mid_actual[usize(x_i - 1)] }) catch return error.OutOfMemory;
                 x_i -= 1;
             } else {
-                rev_list.append(allocator, LineDiff{ kind: .delete, value: mid_expected[usize(y_i - 1)] }) catch return error.OutOfMemory;
+                rev_list.push(LineDiff{ kind: .delete, value: mid_expected[usize(y_i - 1)] }) catch return error.OutOfMemory;
                 y_i -= 1;
             }
         }
@@ -447,7 +448,7 @@ pub fn diffLines(
 
     const mid_n = rev_list.items.len;
     const out_len = prefix + mid_n + suffix;
-    let out = allocator.alloc(LineDiff, out_len) catch return error.OutOfMemory;
+    let out = unsafe { allocator.alloc(LineDiff, out_len) } catch return error.OutOfMemory;
     let w: usize = 0;
     let i: usize = 0;
     while (i < prefix) : (i += 1) {
@@ -500,7 +501,7 @@ pub fn diffBytesWithMaxSteps(
 
     if (mid_actual.len == 0 || mid_expected.len == 0) {
         const out_len = prefix + mid_actual.len + mid_expected.len + suffix;
-        let out = allocator.alloc(ByteDiff, out_len) catch return error.OutOfMemory;
+        let out = unsafe { allocator.alloc(ByteDiff, out_len) } catch return error.OutOfMemory;
         let w: usize = 0;
         let i: usize = 0;
         while (i < prefix) : (i += 1) {
@@ -532,25 +533,25 @@ pub fn diffBytesWithMaxSteps(
     const graph_size = (2 * step_limit) + 1;
     if (graph_size > MAX_DIFF_LEN) return error.DiffTooLarge;
 
-    let graph = allocator.alloc(u32, graph_size) catch return error.OutOfMemory;
-    defer allocator.free(graph);
+    let graph = unsafe { allocator.alloc(u32, graph_size) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(graph); } }
     @memset(graph, 0);
 
-    let trace_frames = allocator.alloc([]u32, step_limit + 1) catch return error.OutOfMemory;
+    let trace_frames = unsafe { allocator.alloc([]u32, step_limit + 1) } catch return error.OutOfMemory;
     let trace_len: usize = 0;
     defer {
         let ti: usize = 0;
         while (ti < trace_len) : (ti += 1) {
-            allocator.free(trace_frames[ti]);
+            unsafe { allocator.free(trace_frames[ti]); }
         }
-        allocator.free(trace_frames);
+        unsafe { allocator.free(trace_frames); }
     }
 
     const max_i: i64 = i64(step_limit);
     let d_usize: usize = 0;
     let found = false;
     while (d_usize <= step_limit) : (d_usize += 1) {
-        const frame = allocator.dupe(u32, graph) catch return error.OutOfMemory;
+        const frame = unsafe { allocator.dupe(u32, graph) } catch return error.OutOfMemory;
         trace_frames[trace_len] = frame;
         trace_len += 1;
 
@@ -582,8 +583,8 @@ pub fn diffBytesWithMaxSteps(
         return error.DiffTooLarge;
     }
 
-    let rev_list: std.ArrayList(ByteDiff) = .empty;
-    defer rev_list.deinit(allocator);
+    let rev_list = ManagedVec<ByteDiff>.init(allocator);
+    defer rev_list.deinit();
 
     let x_i: i64 = i64(mid_actual.len);
     let y_i: i64 = i64(mid_expected.len);
@@ -602,16 +603,16 @@ pub fn diffBytesWithMaxSteps(
         const prev_y: i64 = prev_x - prev_k;
 
         while (x_i > prev_x && y_i > prev_y) {
-            rev_list.append(allocator, ByteDiff{ kind: .equal, value: mid_actual[usize(x_i - 1)] }) catch return error.OutOfMemory;
+            rev_list.push(ByteDiff{ kind: .equal, value: mid_actual[usize(x_i - 1)] }) catch return error.OutOfMemory;
             x_i -= 1;
             y_i -= 1;
         }
         if (level > 0) {
             if (x_i > prev_x) {
-                rev_list.append(allocator, ByteDiff{ kind: .insert, value: mid_actual[usize(x_i - 1)] }) catch return error.OutOfMemory;
+                rev_list.push(ByteDiff{ kind: .insert, value: mid_actual[usize(x_i - 1)] }) catch return error.OutOfMemory;
                 x_i -= 1;
             } else {
-                rev_list.append(allocator, ByteDiff{ kind: .delete, value: mid_expected[usize(y_i - 1)] }) catch return error.OutOfMemory;
+                rev_list.push(ByteDiff{ kind: .delete, value: mid_expected[usize(y_i - 1)] }) catch return error.OutOfMemory;
                 y_i -= 1;
             }
         }
@@ -619,7 +620,7 @@ pub fn diffBytesWithMaxSteps(
 
     const mid_n = rev_list.items.len;
     const out_len = prefix + mid_n + suffix;
-    let out = allocator.alloc(ByteDiff, out_len) catch return error.OutOfMemory;
+    let out = unsafe { allocator.alloc(ByteDiff, out_len) } catch return error.OutOfMemory;
     let w: usize = 0;
     let i: usize = 0;
     while (i < prefix) : (i += 1) {
@@ -650,13 +651,13 @@ pub fn diffBytes(
 
 /// Formats line diff items into a readable `+`/`-`/` ` prefixed unified block.
 pub fn formatLineDiff(allocator: std.mem.Allocator, diffs: []const LineDiff): ([]u8) ! DiffError {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
     for (d of diffs) {
-        buf.append(allocator, d.kind.prefixByte()) catch return error.OutOfMemory;
-        buf.append(allocator, ' ') catch return error.OutOfMemory;
-        buf.appendSlice(allocator, d.value) catch return error.OutOfMemory;
-        buf.append(allocator, '\n') catch return error.OutOfMemory;
+        buf.appendByte(d.kind.prefixByte()) catch return error.OutOfMemory;
+        buf.appendByte(' ') catch return error.OutOfMemory;
+        buf.appendSlice(d.value) catch return error.OutOfMemory;
+        buf.appendByte('\n') catch return error.OutOfMemory;
     }
-    return buf.toOwnedSlice(allocator) catch return error.OutOfMemory;
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }

@@ -4,6 +4,7 @@
 // and CRLF/LF line-ending preservation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Errors returned by 3-way merge operations.
 pub err Diff3Error {
@@ -54,27 +55,27 @@ pub struct MergeResult {
             switch (hunk) {
                 .ok lines => {
                     if (lines.len > 0) {
-                        allocator.free(lines);
+                        unsafe { allocator.free(lines); }
                     }
                 },
                 .conflict blk => {
                     if (blk.base.len > 0) {
-                        allocator.free(blk.base);
+                        unsafe { allocator.free(blk.base); }
                     }
                     if (blk.ours.len > 0) {
-                        allocator.free(blk.ours);
+                        unsafe { allocator.free(blk.ours); }
                     }
                     if (blk.theirs.len > 0) {
-                        allocator.free(blk.theirs);
+                        unsafe { allocator.free(blk.theirs); }
                     }
                 },
             }
         }
         if (_.hunks.len > 0) {
-            allocator.free(_.hunks);
+            unsafe { allocator.free(_.hunks); }
         }
         if (_.merged_text.len > 0) {
-            allocator.free(_.merged_text);
+            unsafe { allocator.free(_.merged_text); }
         }
         _.hunks = [];
         _.merged_text = [];
@@ -145,11 +146,11 @@ fn diffLineSlices(
     old_lines: []const []const u8,
     new_lines: []const []const u8,
 ): ([]LineEdit) ! Diff3Error {
-    let edits: std.ArrayListUnmanaged(LineEdit) = .empty;
-    errdefer edits.deinit(alloc);
+    let edits = ManagedVec<LineEdit>.init(alloc);
+    defer edits.deinit();
 
     if (old_lines.len == 0 && new_lines.len == 0) {
-        return edits.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+        return unsafe { alloc.alloc(LineEdit, 0) } catch return Diff3Error.OutOfMemory;
     }
 
     // 1. Trim common prefix
@@ -174,7 +175,7 @@ fn diffLineSlices(
     // Emit prefix equals
     let p: usize = 0;
     while (p < prefix) {
-        edits.append(alloc, LineEdit{
+        edits.push(LineEdit{
             kind: EditKind.Equal,
             old_idx: p,
             new_idx: p,
@@ -190,7 +191,7 @@ fn diffLineSlices(
     if (n == 0) {
         let j: usize = 0;
         while (j < m) {
-            edits.append(alloc, LineEdit{
+            edits.push(LineEdit{
                 kind: EditKind.Insert,
                 old_idx: prefix,
                 new_idx: prefix + j,
@@ -200,7 +201,7 @@ fn diffLineSlices(
     } else if (m == 0) {
         let i: usize = 0;
         while (i < n) {
-            edits.append(alloc, LineEdit{
+            edits.push(LineEdit{
                 kind: EditKind.Delete,
                 old_idx: prefix + i,
                 new_idx: prefix,
@@ -209,10 +210,10 @@ fn diffLineSlices(
         }
     } else {
         // Compute FNV-1a hashes for fast comparison
-        let ha = alloc.alloc(u64, n) catch return Diff3Error.OutOfMemory;
-        defer alloc.free(ha);
-        let hb = alloc.alloc(u64, m) catch return Diff3Error.OutOfMemory;
-        defer alloc.free(hb);
+        let ha = unsafe { alloc.alloc(u64, n) } catch return Diff3Error.OutOfMemory;
+        defer { unsafe { alloc.free(ha); } }
+        let hb = unsafe { alloc.alloc(u64, m) } catch return Diff3Error.OutOfMemory;
+        defer { unsafe { alloc.free(hb); } }
 
         let hi: usize = 0;
         while (hi < n) {
@@ -229,16 +230,16 @@ fn diffLineSlices(
         const v_len = 2 * max_d + 1;
         const offset: isize = @intCast(max_d);
 
-        let v = alloc.alloc(isize, v_len) catch return Diff3Error.OutOfMemory;
-        defer alloc.free(v);
+        let v = unsafe { alloc.alloc(isize, v_len) } catch return Diff3Error.OutOfMemory;
+        defer { unsafe { alloc.free(v); } }
         @memset(v, -1);
 
-        let trace: std.ArrayListUnmanaged([]isize) = .empty;
+        let trace = ManagedVec<[]isize>.init(alloc);
         defer {
             for (snap of trace.items) {
-                alloc.free(snap);
+                unsafe { alloc.free(snap); }
             }
-            trace.deinit(alloc);
+            trace.deinit();
         }
 
         const start_idx: usize = @intCast(offset + 1);
@@ -246,10 +247,10 @@ fn diffLineSlices(
         let found_d: usize? = null;
         let d: usize = 0;
         while (d <= max_d) {
-            let snap = alloc.alloc(isize, v_len) catch return Diff3Error.OutOfMemory;
+            let snap = unsafe { alloc.alloc(isize, v_len) } catch return Diff3Error.OutOfMemory;
             @memcpy(snap, v);
-            trace.append(alloc, snap) catch {
-                alloc.free(snap);
+            trace.push(snap) catch {
+                unsafe { alloc.free(snap); }
                 return Diff3Error.OutOfMemory;
             };
 
@@ -297,8 +298,8 @@ fn diffLineSlices(
         }
 
         if (final_d := found_d) {
-            let rev_edits: std.ArrayListUnmanaged(LineEdit) = .empty;
-            defer rev_edits.deinit(alloc);
+            let rev_edits = ManagedVec<LineEdit>.init(alloc);
+            defer rev_edits.deinit();
 
             let cx: isize = @intCast(n);
             let cy: isize = @intCast(m);
@@ -331,7 +332,7 @@ fn diffLineSlices(
                 while (cx > prev_x && cy > prev_y) {
                     cx -= 1;
                     cy -= 1;
-                    rev_edits.append(alloc, LineEdit{
+                    rev_edits.push(LineEdit{
                         kind: EditKind.Equal,
                         old_idx: prefix + @as(usize, @intCast(cx)),
                         new_idx: prefix + @as(usize, @intCast(cy)),
@@ -339,14 +340,14 @@ fn diffLineSlices(
                 }
                 if (cx > prev_x) {
                     cx -= 1;
-                    rev_edits.append(alloc, LineEdit{
+                    rev_edits.push(LineEdit{
                         kind: EditKind.Delete,
                         old_idx: prefix + @as(usize, @intCast(cx)),
                         new_idx: prefix + @as(usize, @intCast(cy)),
                     }) catch return Diff3Error.OutOfMemory;
                 } else if (cy > prev_y) {
                     cy -= 1;
-                    rev_edits.append(alloc, LineEdit{
+                    rev_edits.push(LineEdit{
                         kind: EditKind.Insert,
                         old_idx: prefix + @as(usize, @intCast(cx)),
                         new_idx: prefix + @as(usize, @intCast(cy)),
@@ -357,7 +358,7 @@ fn diffLineSlices(
             while (cx > 0 && cy > 0) {
                 cx -= 1;
                 cy -= 1;
-                rev_edits.append(alloc, LineEdit{
+                rev_edits.push(LineEdit{
                     kind: EditKind.Equal,
                     old_idx: prefix + @as(usize, @intCast(cx)),
                     new_idx: prefix + @as(usize, @intCast(cy)),
@@ -368,13 +369,13 @@ fn diffLineSlices(
             let ri = rev_edits.items.len;
             while (ri > 0) {
                 ri -= 1;
-                edits.append(alloc, rev_edits.items[ri]) catch return Diff3Error.OutOfMemory;
+                edits.push(rev_edits.items[ri]) catch return Diff3Error.OutOfMemory;
             }
         } else {
             // Fallback for huge diffs exceeding MYERS_MAX_D
             let i: usize = 0;
             while (i < n) {
-                edits.append(alloc, LineEdit{
+                edits.push(LineEdit{
                     kind: EditKind.Delete,
                     old_idx: prefix + i,
                     new_idx: prefix,
@@ -383,7 +384,7 @@ fn diffLineSlices(
             }
             let j: usize = 0;
             while (j < m) {
-                edits.append(alloc, LineEdit{
+                edits.push(LineEdit{
                     kind: EditKind.Insert,
                     old_idx: prefix + n,
                     new_idx: prefix + j,
@@ -396,7 +397,7 @@ fn diffLineSlices(
     // Emit suffix equals
     let s: usize = 0;
     while (s < suffix) {
-        edits.append(alloc, LineEdit{
+        edits.push(LineEdit{
             kind: EditKind.Equal,
             old_idx: old_lines.len - suffix + s,
             new_idx: new_lines.len - suffix + s,
@@ -404,12 +405,16 @@ fn diffLineSlices(
         s += 1;
     }
 
-    return edits.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+    const out = unsafe { alloc.alloc(LineEdit, edits.len) } catch return Diff3Error.OutOfMemory;
+    if (edits.len > 0) {
+        @memcpy(out, edits.items);
+    }
+    return out;
 }
 
 fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const LineEdit): ([]ChangeHunk) ! Diff3Error {
-    let hunks: std.ArrayListUnmanaged(ChangeHunk) = .empty;
-    errdefer hunks.deinit(alloc);
+    let hunks = ManagedVec<ChangeHunk>.init(alloc);
+    defer hunks.deinit();
 
     let i: usize = 0;
     let base_cursor: usize = 0;
@@ -439,7 +444,7 @@ fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const LineEdit): ([]Cha
             i += 1;
         }
 
-        hunks.append(alloc, ChangeHunk{
+        hunks.push(ChangeHunk{
             base_start: base_start,
             base_end: base_end,
             rep_start: rep_start,
@@ -447,7 +452,11 @@ fn extractChangeHunks(alloc: std.mem.Allocator, edits: []const LineEdit): ([]Cha
         }) catch return Diff3Error.OutOfMemory;
     }
 
-    return hunks.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+    const out = unsafe { alloc.alloc(ChangeHunk, hunks.len) } catch return Diff3Error.OutOfMemory;
+    if (hunks.len > 0) {
+        @memcpy(out, hunks.items);
+    }
+    return out;
 }
 
 fn hunksOverlap(a: ChangeHunk, b: ChangeHunk): bool {
@@ -483,61 +492,68 @@ fn buildRegionLines(
     win_start: usize,
     win_end: usize,
 ): ([]const []const u8) ! Diff3Error {
-    let out: std.ArrayListUnmanaged(string) = .empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<string>.init(alloc);
+    defer out.deinit();
 
     let pos = win_start;
     let hi = h_start;
     while (hi < h_end) {
         const h = hunks[hi];
         while (pos < h.base_start) {
-            out.append(alloc, base_lines[pos]) catch return Diff3Error.OutOfMemory;
+            out.push(base_lines[pos]) catch return Diff3Error.OutOfMemory;
             pos += 1;
         }
         let ri = h.rep_start;
         while (ri < h.rep_end) {
-            out.append(alloc, side_lines[ri]) catch return Diff3Error.OutOfMemory;
+            out.push(side_lines[ri]) catch return Diff3Error.OutOfMemory;
             ri += 1;
         }
         pos = h.base_end;
         hi += 1;
     }
     while (pos < win_end) {
-        out.append(alloc, base_lines[pos]) catch return Diff3Error.OutOfMemory;
+        out.push(base_lines[pos]) catch return Diff3Error.OutOfMemory;
         pos += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+    const res = unsafe { alloc.alloc(string, out.len) } catch return Diff3Error.OutOfMemory;
+    if (out.len > 0) {
+        @memcpy(res, out.items);
+    }
+    return res;
 }
 
 fn flushOkBuf(
     alloc: std.mem.Allocator,
-    hunks: *std.ArrayListUnmanaged(MergeHunk),
-    ok_buf: *std.ArrayListUnmanaged(string),
+    hunks: *ManagedVec<MergeHunk>,
+    ok_buf: *ManagedVec<string>,
 ): void ! Diff3Error {
     if (ok_buf.items.len == 0) {
         return;
     }
-    const owned = ok_buf.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
-    hunks.append(alloc, MergeHunk{ .ok = owned }) catch {
-        alloc.free(owned);
+    const owned = unsafe { alloc.alloc(string, ok_buf.len) } catch return Diff3Error.OutOfMemory;
+    @memcpy(owned, ok_buf.items);
+    ok_buf.clearRetainingCapacity();
+    hunks.push(MergeHunk{ .ok = owned }) catch {
+        unsafe { alloc.free(owned); }
         return Diff3Error.OutOfMemory;
     };
 }
 
 fn appendMarkerLine(
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     alloc: std.mem.Allocator,
     prefix: []const u8,
     label: []const u8,
     eol: []const u8,
 ): void ! Diff3Error {
-    buf.appendSlice(alloc, prefix) catch return Diff3Error.OutOfMemory;
+    * = alloc;
+    buf.appendSlice(prefix) catch return Diff3Error.OutOfMemory;
     if (label.len > 0) {
-        buf.append(alloc, ' ') catch return Diff3Error.OutOfMemory;
-        buf.appendSlice(alloc, label) catch return Diff3Error.OutOfMemory;
+        buf.appendByte(' ') catch return Diff3Error.OutOfMemory;
+        buf.appendSlice(label) catch return Diff3Error.OutOfMemory;
     }
-    buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+    buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
 }
 
 fn renderMergedText(
@@ -547,8 +563,8 @@ fn renderMergedText(
     eol: []const u8,
     trailing_eol: bool,
 ): ([]u8) ! Diff3Error {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     let total_lines: usize = 0;
     for (hunk of hunks) {
@@ -566,7 +582,7 @@ fn renderMergedText(
     }
 
     if (total_lines == 0) {
-        return buf.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+        return buf.toOwnedSlice() catch return Diff3Error.OutOfMemory;
     }
 
     let emitted: usize = 0;
@@ -574,10 +590,10 @@ fn renderMergedText(
         switch (hunk) {
             .ok lines => {
                 for (line of lines) {
-                    buf.appendSlice(alloc, line) catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(line) catch return Diff3Error.OutOfMemory;
                     emitted += 1;
                     if (emitted < total_lines || trailing_eol) {
-                        buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+                        buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
                     }
                 }
             },
@@ -585,65 +601,65 @@ fn renderMergedText(
                 appendMarkerLine(&buf, alloc, "<<<<<<<", opts.ours_label, eol)?;
                 emitted += 1;
                 for (line of blk.ours) {
-                    buf.appendSlice(alloc, line) catch return Diff3Error.OutOfMemory;
-                    buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(line) catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
                     emitted += 1;
                 }
                 if (opts.style == ConflictStyle.Diff3) {
                     appendMarkerLine(&buf, alloc, "|||||||", opts.base_label, eol)?;
                     emitted += 1;
                     for (line of blk.base) {
-                        buf.appendSlice(alloc, line) catch return Diff3Error.OutOfMemory;
-                        buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+                        buf.appendSlice(line) catch return Diff3Error.OutOfMemory;
+                        buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
                         emitted += 1;
                     }
                 }
-                buf.appendSlice(alloc, "=======") catch return Diff3Error.OutOfMemory;
-                buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+                buf.appendSlice("=======") catch return Diff3Error.OutOfMemory;
+                buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
                 emitted += 1;
                 for (line of blk.theirs) {
-                    buf.appendSlice(alloc, line) catch return Diff3Error.OutOfMemory;
-                    buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(line) catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
                     emitted += 1;
                 }
-                buf.appendSlice(alloc, ">>>>>>>") catch return Diff3Error.OutOfMemory;
+                buf.appendSlice(">>>>>>>") catch return Diff3Error.OutOfMemory;
                 if (opts.theirs_label.len > 0) {
-                    buf.append(alloc, ' ') catch return Diff3Error.OutOfMemory;
-                    buf.appendSlice(alloc, opts.theirs_label) catch return Diff3Error.OutOfMemory;
+                    buf.appendByte(' ') catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(opts.theirs_label) catch return Diff3Error.OutOfMemory;
                 }
                 emitted += 1;
                 if (emitted < total_lines || trailing_eol) {
-                    buf.appendSlice(alloc, eol) catch return Diff3Error.OutOfMemory;
+                    buf.appendSlice(eol) catch return Diff3Error.OutOfMemory;
                 }
             },
         }
     }
 
-    return buf.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+    return buf.toOwnedSlice() catch return Diff3Error.OutOfMemory;
 }
 
-fn freeHunkList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(MergeHunk)) {
+fn freeHunkList(alloc: std.mem.Allocator, list: *ManagedVec<MergeHunk>) {
     for (hunk of list.items) {
         switch (hunk) {
             .ok lines => {
                 if (lines.len > 0) {
-                    alloc.free(lines);
+                    unsafe { alloc.free(lines); }
                 }
             },
             .conflict blk => {
                 if (blk.base.len > 0) {
-                    alloc.free(blk.base);
+                    unsafe { alloc.free(blk.base); }
                 }
                 if (blk.ours.len > 0) {
-                    alloc.free(blk.ours);
+                    unsafe { alloc.free(blk.ours); }
                 }
                 if (blk.theirs.len > 0) {
-                    alloc.free(blk.theirs);
+                    unsafe { alloc.free(blk.theirs); }
                 }
             },
         }
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn mergeLinesInternal(
@@ -656,20 +672,20 @@ fn mergeLinesInternal(
     trailing_eol: bool,
 ): MergeResult ! Diff3Error {
     const ours_edits = diffLineSlices(allocator, base_lines, ours_lines)?;
-    defer allocator.free(ours_edits);
+    defer { unsafe { allocator.free(ours_edits); } }
     const theirs_edits = diffLineSlices(allocator, base_lines, theirs_lines)?;
-    defer allocator.free(theirs_edits);
+    defer { unsafe { allocator.free(theirs_edits); } }
 
     const ours_hunks = extractChangeHunks(allocator, ours_edits)?;
-    defer allocator.free(ours_hunks);
+    defer { unsafe { allocator.free(ours_hunks); } }
     const theirs_hunks = extractChangeHunks(allocator, theirs_edits)?;
-    defer allocator.free(theirs_hunks);
+    defer { unsafe { allocator.free(theirs_hunks); } }
 
-    let hunks: std.ArrayListUnmanaged(MergeHunk) = .empty;
+    let hunks = ManagedVec<MergeHunk>.init(allocator);
     errdefer freeHunkList(allocator, &hunks);
 
-    let ok_buf: std.ArrayListUnmanaged(string) = .empty;
-    defer ok_buf.deinit(allocator);
+    let ok_buf = ManagedVec<string>.init(allocator);
+    defer ok_buf.deinit();
 
     let base_pos: usize = 0;
     let oi: usize = 0;
@@ -686,24 +702,24 @@ fn mergeLinesInternal(
                     (oh.base_start < th.base_start || oh.base_end <= th.base_start));
             if (pick_ours) {
                 while (base_pos < oh.base_start) {
-                    ok_buf.append(allocator, base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
+                    ok_buf.push(base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
                     base_pos += 1;
                 }
                 let ri = oh.rep_start;
                 while (ri < oh.rep_end) {
-                    ok_buf.append(allocator, ours_lines[ri]) catch return Diff3Error.OutOfMemory;
+                    ok_buf.push(ours_lines[ri]) catch return Diff3Error.OutOfMemory;
                     ri += 1;
                 }
                 base_pos = oh.base_end;
                 oi += 1;
             } else {
                 while (base_pos < th.base_start) {
-                    ok_buf.append(allocator, base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
+                    ok_buf.push(base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
                     base_pos += 1;
                 }
                 let ri = th.rep_start;
                 while (ri < th.rep_end) {
-                    ok_buf.append(allocator, theirs_lines[ri]) catch return Diff3Error.OutOfMemory;
+                    ok_buf.push(theirs_lines[ri]) catch return Diff3Error.OutOfMemory;
                     ri += 1;
                 }
                 base_pos = th.base_end;
@@ -744,14 +760,14 @@ fn mergeLinesInternal(
         }
 
         while (base_pos < win_start) {
-            ok_buf.append(allocator, base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
+            ok_buf.push(base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
             base_pos += 1;
         }
 
         const ours_reg = buildRegionLines(allocator, base_lines, ours_lines, ours_hunks, oi, oi_end, win_start, win_end)?;
         const theirs_reg = buildRegionLines(allocator, base_lines, theirs_lines, theirs_hunks, ti, ti_end, win_start, win_end) catch {
             if (ours_reg.len > 0) {
-                allocator.free(ours_reg);
+                unsafe { allocator.free(ours_reg); }
             }
             return Diff3Error.OutOfMemory;
         };
@@ -759,38 +775,38 @@ fn mergeLinesInternal(
         if (opts.resolve_identical_changes && lineSlicesEqual(ours_reg, theirs_reg)) {
             defer {
                 if (ours_reg.len > 0) {
-                    allocator.free(ours_reg);
+                    unsafe { allocator.free(ours_reg); }
                 }
                 if (theirs_reg.len > 0) {
-                    allocator.free(theirs_reg);
+                    unsafe { allocator.free(theirs_reg); }
                 }
             }
             for (line of ours_reg) {
-                ok_buf.append(allocator, line) catch return Diff3Error.OutOfMemory;
+                ok_buf.push(line) catch return Diff3Error.OutOfMemory;
             }
         } else {
             flushOkBuf(allocator, &hunks, &ok_buf) catch {
                 if (ours_reg.len > 0) {
-                    allocator.free(ours_reg);
+                    unsafe { allocator.free(ours_reg); }
                 }
                 if (theirs_reg.len > 0) {
-                    allocator.free(theirs_reg);
+                    unsafe { allocator.free(theirs_reg); }
                 }
                 return Diff3Error.OutOfMemory;
             };
 
-            const base_reg = allocator.dupe(string, base_lines[win_start..win_end]) catch {
+            const base_reg = unsafe { allocator.dupe(string, base_lines[win_start..win_end]) } catch {
                 if (ours_reg.len > 0) {
-                    allocator.free(ours_reg);
+                    unsafe { allocator.free(ours_reg); }
                 }
                 if (theirs_reg.len > 0) {
-                    allocator.free(theirs_reg);
+                    unsafe { allocator.free(theirs_reg); }
                 }
                 return Diff3Error.OutOfMemory;
             };
 
             conflict_count += 1;
-            hunks.append(allocator, MergeHunk{
+            hunks.push(MergeHunk{
                 .conflict = ConflictBlock{
                     base: base_reg,
                     ours: ours_reg,
@@ -798,13 +814,13 @@ fn mergeLinesInternal(
                 },
             }) catch {
                 if (base_reg.len > 0) {
-                    allocator.free(base_reg);
+                    unsafe { allocator.free(base_reg); }
                 }
                 if (ours_reg.len > 0) {
-                    allocator.free(ours_reg);
+                    unsafe { allocator.free(ours_reg); }
                 }
                 if (theirs_reg.len > 0) {
-                    allocator.free(theirs_reg);
+                    unsafe { allocator.free(theirs_reg); }
                 }
                 return Diff3Error.OutOfMemory;
             };
@@ -818,12 +834,12 @@ fn mergeLinesInternal(
     while (oi < ours_hunks.len) {
         const oh = ours_hunks[oi];
         while (base_pos < oh.base_start) {
-            ok_buf.append(allocator, base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
+            ok_buf.push(base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
             base_pos += 1;
         }
         let ri = oh.rep_start;
         while (ri < oh.rep_end) {
-            ok_buf.append(allocator, ours_lines[ri]) catch return Diff3Error.OutOfMemory;
+            ok_buf.push(ours_lines[ri]) catch return Diff3Error.OutOfMemory;
             ri += 1;
         }
         base_pos = oh.base_end;
@@ -833,12 +849,12 @@ fn mergeLinesInternal(
     while (ti < theirs_hunks.len) {
         const th = theirs_hunks[ti];
         while (base_pos < th.base_start) {
-            ok_buf.append(allocator, base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
+            ok_buf.push(base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
             base_pos += 1;
         }
         let ri = th.rep_start;
         while (ri < th.rep_end) {
-            ok_buf.append(allocator, theirs_lines[ri]) catch return Diff3Error.OutOfMemory;
+            ok_buf.push(theirs_lines[ri]) catch return Diff3Error.OutOfMemory;
             ri += 1;
         }
         base_pos = th.base_end;
@@ -846,19 +862,23 @@ fn mergeLinesInternal(
     }
 
     while (base_pos < base_lines.len) {
-        ok_buf.append(allocator, base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
+        ok_buf.push(base_lines[base_pos]) catch return Diff3Error.OutOfMemory;
         base_pos += 1;
     }
 
     flushOkBuf(allocator, &hunks, &ok_buf)?;
 
     const merged_text = renderMergedText(allocator, hunks.items, opts, eol, trailing_eol)?;
-    const owned_hunks = hunks.toOwnedSlice(allocator) catch {
+    const owned_hunks = unsafe { allocator.alloc(MergeHunk, hunks.len) } catch {
         if (merged_text.len > 0) {
-            allocator.free(merged_text);
+            unsafe { allocator.free(merged_text); }
         }
         return Diff3Error.OutOfMemory;
     };
+    if (hunks.len > 0) {
+        @memcpy(owned_hunks, hunks.items);
+    }
+    hunks.deinit();
 
     return MergeResult{
         has_conflicts: conflict_count > 0,
@@ -888,28 +908,32 @@ fn trimTrailingCr(s: []const u8): []const u8 {
 }
 
 fn splitLinesZeroCopy(alloc: std.mem.Allocator, text: []const u8): ([]const []const u8) ! Diff3Error {
-    let list: std.ArrayListUnmanaged(string) = .empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<string>.init(alloc);
+    defer list.deinit();
 
     if (text.len == 0) {
-        return list.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+        return unsafe { alloc.alloc(string, 0) } catch return Diff3Error.OutOfMemory;
     }
 
     let start: usize = 0;
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == '\n') {
-            list.append(alloc, trimTrailingCr(text[start..i])) catch return Diff3Error.OutOfMemory;
+            list.push(trimTrailingCr(text[start..i])) catch return Diff3Error.OutOfMemory;
             start = i + 1;
         }
         i += 1;
     }
 
     if (start < text.len) {
-        list.append(alloc, trimTrailingCr(text[start..text.len])) catch return Diff3Error.OutOfMemory;
+        list.push(trimTrailingCr(text[start..text.len])) catch return Diff3Error.OutOfMemory;
     }
 
-    return list.toOwnedSlice(alloc) catch return Diff3Error.OutOfMemory;
+    const out = unsafe { alloc.alloc(string, list.len) } catch return Diff3Error.OutOfMemory;
+    if (list.len > 0) {
+        @memcpy(out, list.items);
+    }
+    return out;
 }
 
 fn containsCrlf(text: []const u8): bool {
@@ -930,13 +954,13 @@ pub fn mergeTexts(
     opts: MergeOptions,
 ): MergeResult ! Diff3Error {
     const base_lines = splitLinesZeroCopy(allocator, base_text)?;
-    defer if (base_lines.len > 0) allocator.free(base_lines);
+    defer { if (base_lines.len > 0) { unsafe { allocator.free(base_lines); } } }
 
     const ours_lines = splitLinesZeroCopy(allocator, ours_text)?;
-    defer if (ours_lines.len > 0) allocator.free(ours_lines);
+    defer { if (ours_lines.len > 0) { unsafe { allocator.free(ours_lines); } } }
 
     const theirs_lines = splitLinesZeroCopy(allocator, theirs_text)?;
-    defer if (theirs_lines.len > 0) allocator.free(theirs_lines);
+    defer { if (theirs_lines.len > 0) { unsafe { allocator.free(theirs_lines); } } }
 
     const is_crlf = containsCrlf(base_text) || containsCrlf(ours_text) || containsCrlf(theirs_text);
     const eol: []const u8 = if (is_crlf) "\r\n" else "\n";

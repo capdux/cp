@@ -3,6 +3,7 @@
 // term deduplication, document deletion, and exact IDF/TF-saturation scoring.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 import { SearchHit } from "./flatIndex.cp";
 
 /// Configuration parameters for Okapi BM25 scoring.
@@ -16,6 +17,8 @@ struct Posting {
     doc_slot: usize = 0;
     tf: u32 = 0;
 }
+
+type PostingList = ManagedVec<Posting>;
 
 struct DocSlot {
     active: bool = false;
@@ -118,29 +121,27 @@ fn tokenizeCount(
     alloc: std.mem.Allocator,
     text: string,
     use_stopwords: bool,
-    term_counts: *std.StringHashMapUnmanaged(u32),
+    term_counts: *ManagedStringMap<u32>,
 ): usize! {
     let total_tokens: usize = 0;
-    let scratch: std.ArrayList(u8) = .empty;
-    defer scratch.deinit(alloc);
+    let scratch = OwnedBytes.init(alloc);
+    defer scratch.deinit();
 
     let i: usize = 0;
     while (i <= text.len) : (i += 1) {
         const at_end = (i == text.len);
         if (!at_end && isAsciiAlnum(text[i])) {
-            scratch.append(alloc, toAsciiLower(text[i]))?;
+            scratch.appendByte(toAsciiLower(text[i])) catch return error.OutOfMemory;
             continue;
         }
         if (scratch.items.len > 0) {
             const tok = scratch.items;
             if (!use_stopwords || !isStopword(tok)) {
                 total_tokens += 1;
-                if (entry := term_counts.getEntry(tok)) {
-                    entry.value_ptr.* += 1;
+                if (ptr := term_counts.getPtr(tok)) {
+                    ptr.* += 1;
                 } else {
-                    const owned_tok = alloc.dupe(u8, tok)?;
-                    errdefer alloc.free(owned_tok);
-                    term_counts.put(alloc, owned_tok, 1)?;
+                    term_counts.put(tok, 1) catch return error.OutOfMemory;
                 }
             }
             scratch.clearRetainingCapacity();
@@ -149,26 +150,16 @@ fn tokenizeCount(
     return total_tokens;
 }
 
-fn freeTokenMap(alloc: std.mem.Allocator, map: *std.StringHashMapUnmanaged(u32)) {
-    let iter = map.iterator();
-    while (entry := iter.next()) {
-        if (entry.key_ptr.*.len > 0) {
-            alloc.free(entry.key_ptr.*);
-        }
-    }
-    map.deinit(alloc);
-}
-
 /// In-memory Okapi BM25 inverted index for lexical keyword search.
 /// Returned `SearchHit.id` slices borrow from the index until the document is
 /// updated, removed, or `deinit()` is called.
 pub struct Bm25Index {
     alloc: std.mem.Allocator = undefined;
     config: Bm25Config = Bm25Config{};
-    slots: std.ArrayList(DocSlot) = .empty;
-    free_slots: std.ArrayList(usize) = .empty;
-    id_to_slot: std.StringHashMapUnmanaged(usize) = .empty;
-    postings: std.StringHashMapUnmanaged(std.ArrayList(Posting)) = .empty;
+    slots: ManagedVec<DocSlot> = undefined;
+    free_slots: ManagedVec<usize> = undefined;
+    id_to_slot: ManagedStringMap<usize> = undefined;
+    postings: ManagedStringMap<PostingList> = undefined;
     active_docs: usize = 0;
     total_doc_len: usize = 0;
 
@@ -180,10 +171,10 @@ pub struct Bm25Index {
         return Bm25Index{
             alloc: alloc,
             config: config,
-            slots: .empty,
-            free_slots: .empty,
-            id_to_slot: .empty,
-            postings: .empty,
+            slots: ManagedVec<DocSlot>.init(alloc),
+            free_slots: ManagedVec<usize>.init(alloc),
+            id_to_slot: ManagedStringMap<usize>.init(alloc),
+            postings: ManagedStringMap<PostingList>.init(alloc),
             active_docs: 0,
             total_doc_len: 0,
         };
@@ -191,23 +182,29 @@ pub struct Bm25Index {
 
     /// Releases all memory owned by the BM25 index.
     pub fn deinit(*_) {
-        _.id_to_slot.deinit(_.alloc);
+        _.id_to_slot.deinit();
 
-        for (slot of _.slots.items) {
-            if (slot.active) {
-                if (slot.id.len > 0) _.alloc.free(slot.id);
-                if (slot.terms.len > 0) _.alloc.free(slot.terms);
+        unsafe {
+            for (slot of _.slots.items) {
+                if (slot.active) {
+                    if (slot.id.len > 0) _.alloc.free(slot.id);
+                    for (t of slot.terms) {
+                        if (t.len > 0) _.alloc.free(t);
+                    }
+                    if (slot.terms.len > 0) _.alloc.free(slot.terms);
+                }
             }
         }
-        _.slots.deinit(_.alloc);
-        _.free_slots.deinit(_.alloc);
+        _.slots.deinit();
+        _.free_slots.deinit();
 
-        let p_iter = _.postings.iterator();
-        while (entry := p_iter.next()) {
-            entry.value_ptr.deinit(_.alloc);
-            if (entry.key_ptr.*.len > 0) _.alloc.free(entry.key_ptr.*);
+        let p_slot: usize = 0;
+        while (p_slot < _.postings.slotCount()) : (p_slot += 1) {
+            if (_.postings.isOccupied(p_slot)) {
+                _.postings.valuePtrAt(p_slot).deinit();
+            }
         }
-        _.postings.deinit(_.alloc);
+        _.postings.deinit();
         _.active_docs = 0;
         _.total_doc_len = 0;
     }
@@ -223,17 +220,24 @@ pub struct Bm25Index {
             * = _.removeDocument(id);
         }
 
-        let term_counts: std.StringHashMapUnmanaged(u32) = .empty;
-        defer freeTokenMap(_.alloc, *term_counts);
+        let term_counts = ManagedStringMap<u32>.init(_.alloc);
+        defer term_counts.deinit();
 
         const doc_len = tokenizeCount(_.alloc, text, _.config.use_stopwords, *term_counts)?;
 
-        const owned_id: []u8 = if (id.len > 0) _.alloc.dupe(u8, id)? else [];
-        errdefer if (owned_id.len > 0) _.alloc.free(owned_id);
+        let owned_id: []u8 = [];
+        if (id.len > 0) {
+            owned_id = unsafe { _.alloc.dupe(u8, id)? };
+        }
+        errdefer {
+            if (owned_id.len > 0) {
+                unsafe { _.alloc.free(owned_id); }
+            }
+        }
 
         const unique_count = term_counts.count();
-        let doc_terms = _.alloc.alloc(string, unique_count)?;
-        errdefer _.alloc.free(doc_terms);
+        let doc_terms = unsafe { _.alloc.alloc(string, unique_count)? };
+        errdefer unsafe { _.alloc.free(doc_terms); }
 
         let slot_idx: usize = 0;
         let reused_slot = false;
@@ -242,11 +246,11 @@ pub struct Bm25Index {
             reused_slot = true;
         } else {
             slot_idx = _.slots.items.len;
-            _.slots.append(_.alloc, DocSlot{})?;
+            _.slots.push(DocSlot{}) catch return error.OutOfMemory;
         }
         errdefer {
             if (reused_slot) {
-                _.free_slots.append(_.alloc, slot_idx) catch {};
+                _.free_slots.push(slot_idx) catch {};
             } else {
                 * = _.slots.pop();
             }
@@ -256,8 +260,7 @@ pub struct Bm25Index {
         errdefer {
             for (k of 0..filled_terms) {
                 const t = doc_terms[k];
-                if (p_entry := _.postings.getEntry(t)) {
-                    let list = p_entry.value_ptr;
+                if (list := _.postings.getPtr(t)) {
                     let idx: usize = 0;
                     while (idx < list.items.len) {
                         if (list.items[idx].doc_slot == slot_idx) {
@@ -267,44 +270,46 @@ pub struct Bm25Index {
                         idx += 1;
                     }
                     if (list.items.len == 0) {
-                        const key = p_entry.key_ptr.*;
-                        list.deinit(_.alloc);
-                        * = _.postings.remove(key);
-                        _.alloc.free(key);
+                        list.deinit();
+                        * = _.postings.remove(t);
                     }
+                }
+                if (t.len > 0) {
+                    unsafe { _.alloc.free(t); }
                 }
             }
         }
 
-        let tc_iter = term_counts.iterator();
-        while (entry := tc_iter.next()) {
-            const term = entry.key_ptr.*;
-            const tf = entry.value_ptr.*;
-            if (p_entry := _.postings.getEntry(term)) {
-                p_entry.value_ptr.append(_.alloc, Posting{
+        let tc_slot: usize = 0;
+        while (tc_slot < term_counts.slotCount()) : (tc_slot += 1) {
+            if (!term_counts.isOccupied(tc_slot)) continue;
+            const term = term_counts.keyAt(tc_slot);
+            const tf = term_counts.valueAt(tc_slot);
+            const term_copy = unsafe { _.alloc.dupe(u8, term)? };
+            errdefer unsafe { _.alloc.free(term_copy); }
+
+            if (list := _.postings.getPtr(term)) {
+                list.push(Posting{
                     doc_slot: slot_idx,
                     tf: tf,
-                })?;
-                doc_terms[filled_terms] = p_entry.key_ptr.*;
+                }) catch return error.OutOfMemory;
+                doc_terms[filled_terms] = term_copy;
                 filled_terms += 1;
             } else {
-                const owned_term = _.alloc.dupe(u8, term)?;
-                errdefer _.alloc.free(owned_term);
+                let new_list = ManagedVec<Posting>.init(_.alloc);
+                errdefer new_list.deinit();
 
-                let new_list: std.ArrayList(Posting) = .empty;
-                errdefer new_list.deinit(_.alloc);
-
-                new_list.append(_.alloc, Posting{
+                new_list.push(Posting{
                     doc_slot: slot_idx,
                     tf: tf,
-                })?;
-                _.postings.put(_.alloc, owned_term, new_list)?;
-                doc_terms[filled_terms] = owned_term;
+                }) catch return error.OutOfMemory;
+                _.postings.put(term, new_list) catch return error.OutOfMemory;
+                doc_terms[filled_terms] = term_copy;
                 filled_terms += 1;
             }
         }
 
-        _.id_to_slot.put(_.alloc, owned_id, slot_idx)?;
+        _.id_to_slot.put(owned_id, slot_idx) catch return error.OutOfMemory;
         _.slots.items[slot_idx] = DocSlot{
             active: true,
             id: owned_id,
@@ -323,8 +328,7 @@ pub struct Bm25Index {
 
         const slot = _.slots.items[slot_idx];
         for (term of slot.terms) {
-            if (p_entry := _.postings.getEntry(term)) {
-                let list = p_entry.value_ptr;
+            if (list := _.postings.getPtr(term)) {
                 let idx: usize = 0;
                 while (idx < list.items.len) {
                     if (list.items[idx].doc_slot == slot_idx) {
@@ -334,18 +338,21 @@ pub struct Bm25Index {
                     idx += 1;
                 }
                 if (list.items.len == 0) {
-                    const key = p_entry.key_ptr.*;
-                    list.deinit(_.alloc);
-                    * = _.postings.remove(key);
-                    _.alloc.free(key);
+                    list.deinit();
+                    * = _.postings.remove(term);
                 }
             }
         }
 
-        if (slot.id.len > 0) _.alloc.free(slot.id);
-        if (slot.terms.len > 0) _.alloc.free(slot.terms);
+        unsafe {
+            if (slot.id.len > 0) _.alloc.free(slot.id);
+            for (term of slot.terms) {
+                if (term.len > 0) _.alloc.free(term);
+            }
+            if (slot.terms.len > 0) _.alloc.free(slot.terms);
+        }
         _.slots.items[slot_idx] = DocSlot{};
-        _.free_slots.append(_.alloc, slot_idx) catch {};
+        _.free_slots.push(slot_idx) catch {};
 
         _.active_docs -= 1;
         _.total_doc_len -= slot.doc_len;
@@ -360,36 +367,37 @@ pub struct Bm25Index {
         top_k: usize,
     ): ([]SearchHit)! {
         if (top_k == 0 || _.active_docs == 0 || query.len == 0) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
-        let query_terms: std.StringHashMapUnmanaged(u32) = .empty;
-        defer freeTokenMap(alloc, *query_terms);
+        let query_terms = ManagedStringMap<u32>.init(alloc);
+        defer query_terms.deinit();
 
         const q_len = tokenizeCount(alloc, query, _.config.use_stopwords, *query_terms)?;
         if (q_len == 0) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
-        let scores: std.AutoHashMapUnmanaged(usize, f64) = .empty;
-        defer scores.deinit(alloc);
+        let scores = ManagedAutoMap<usize, f64>.init(alloc);
+        defer scores.deinit();
 
         const n_f = _.active_docs as f64;
         const avgdl: f64 = if (_.total_doc_len > 0) (_.total_doc_len as f64) / n_f else 1.0;
         const k1 = _.config.k1;
         const b = _.config.b;
 
-        let q_iter = query_terms.iterator();
-        while (q_entry := q_iter.next()) {
-            const term = q_entry.key_ptr.*;
-            const list_ptr = _.postings.getPtr(term) ?? continue;
-            const df = list_ptr.items.len;
+        let q_slot: usize = 0;
+        while (q_slot < query_terms.slotCount()) : (q_slot += 1) {
+            if (!query_terms.isOccupied(q_slot)) continue;
+            const term = query_terms.keyAt(q_slot);
+            const list = _.postings.get(term) ?? continue;
+            const df = list.items.len;
             if (df == 0) continue;
 
             const df_f = df as f64;
             const idf = @log(1.0 + (n_f - df_f + 0.5) / (df_f + 0.5));
 
-            for (posting of list_ptr.items) {
+            for (posting of list.items) {
                 const slot = _.slots.items[posting.doc_slot];
                 if (!slot.active) continue;
 
@@ -399,35 +407,36 @@ pub struct Bm25Index {
                 const tf_sat = (tf_f * (k1 + 1.0)) / (tf_f + k1 * norm);
                 const contrib = idf * tf_sat;
 
-                if (s_entry := scores.getEntry(posting.doc_slot)) {
-                    s_entry.value_ptr.* += contrib;
+                if (s_ptr := scores.getPtr(posting.doc_slot)) {
+                    s_ptr.* += contrib;
                 } else {
-                    scores.put(alloc, posting.doc_slot, contrib)?;
+                    scores.put(posting.doc_slot, contrib) catch return error.OutOfMemory;
                 }
             }
         }
 
         if (scores.count() == 0) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
-        let candidates: std.ArrayList(SearchHit) = .empty;
-        defer candidates.deinit(alloc);
+        let candidates = ManagedVec<SearchHit>.init(alloc);
+        defer candidates.deinit();
 
-        let sc_iter = scores.iterator();
-        while (sc_entry := sc_iter.next()) {
-            const slot_idx = sc_entry.key_ptr.*;
+        let sc_slot: usize = 0;
+        while (sc_slot < scores.slotCount()) : (sc_slot += 1) {
+            if (!scores.isOccupied(sc_slot)) continue;
+            const slot_idx = scores.keyAt(sc_slot);
             const slot = _.slots.items[slot_idx];
-            candidates.append(alloc, SearchHit{
+            candidates.push(SearchHit{
                 id: slot.id,
-                score: sc_entry.value_ptr.* as f32,
+                score: scores.valueAt(sc_slot) as f32,
                 meta: "",
-            })?;
+            }) catch return error.OutOfMemory;
         }
 
         bm25SortHitsDesc(candidates.items);
         const out_len = if (top_k < candidates.items.len) top_k else candidates.items.len;
-        let out = alloc.alloc(SearchHit, out_len)?;
+        let out = unsafe { alloc.alloc(SearchHit, out_len)? };
         @memcpy(out, candidates.items[0..out_len]);
         return out;
     }

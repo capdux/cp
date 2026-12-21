@@ -3,6 +3,7 @@
 // word/character-boundary wrapping, and alignment padding.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum TextAlign {
     Left,
@@ -195,8 +196,8 @@ pub struct DisplayWidth {
 
     /// Strips all ANSI CSI sequences from `s`, returning an owned plain string.
     pub static fn stripAnsi(alloc: std.mem.Allocator, s: string): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let i: usize = 0;
         while (i < s.len) {
@@ -205,10 +206,10 @@ pub struct DisplayWidth {
                 i += seq;
                 continue;
             }
-            out.append(alloc, s[i])?;
+            out.appendByte(s[i]) catch return error.OutOfMemory;
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Truncates `s` to at most `max_width` visible columns, appending `ellipsis`
@@ -222,14 +223,14 @@ pub struct DisplayWidth {
     ): ([]u8)! {
         const total_w = DisplayWidth.visibleWidth(s);
         if (total_w <= max_width) {
-            return alloc.dupe(u8, s);
+            return unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
         }
         if (max_width == 0) {
-            return alloc.dupe(u8, "");
+            return unsafe { alloc.dupe(u8, "") } catch return error.OutOfMemory;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         const ell_w = DisplayWidth.visibleWidth(ellipsis);
         let budget: usize = max_width;
@@ -245,7 +246,7 @@ pub struct DisplayWidth {
         while (i < s.len) {
             const seq = DisplayWidth.ansiSeqLen(s, i);
             if (seq > 0) {
-                out.appendSlice(alloc, s[i..(i + seq)])?;
+                out.appendSlice(s[i..(i + seq)]) catch return error.OutOfMemory;
                 emitted_ansi = true;
                 i += seq;
                 continue;
@@ -254,23 +255,23 @@ pub struct DisplayWidth {
             if (used_w + tok.width > budget) {
                 break;
             }
-            out.appendSlice(alloc, s[i..(i + tok.byte_len)])?;
+            out.appendSlice(s[i..(i + tok.byte_len)]) catch return error.OutOfMemory;
             used_w += tok.width;
             i += tok.byte_len;
         }
 
         if (use_ellipsis && ellipsis.len > 0) {
-            out.appendSlice(alloc, ellipsis)?;
+            out.appendSlice(ellipsis) catch return error.OutOfMemory;
         }
 
         if (emitted_ansi) {
             const reset = "\x1b[0m";
             if (!std.mem.endsWith(u8, out.items, reset)) {
-                out.appendSlice(alloc, reset)?;
+                out.appendSlice(reset) catch return error.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Wraps `s` into lines each with visible width <= `max_width`,
@@ -280,12 +281,12 @@ pub struct DisplayWidth {
             return TableError.InvalidWidth;
         }
 
-        let lines: std.ArrayList([]u8) = .empty;
+        let lines = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (line of lines.items) {
-                alloc.free(line);
+                unsafe { alloc.free(line); }
             }
-            lines.deinit(alloc);
+            lines.deinit();
         }
 
         let line_start: usize = 0;
@@ -303,24 +304,29 @@ pub struct DisplayWidth {
             pos += 1;
         }
 
-        return lines.toOwnedSlice(alloc);
+        const out = unsafe { alloc.alloc([]u8, lines.len) } catch return error.OutOfMemory;
+        if (lines.len > 0) {
+            @memcpy(out, lines.items);
+        }
+        lines.deinit();
+        return out;
     }
 
     static fn wrapSingleLine(
         alloc: std.mem.Allocator,
-        lines: *std.ArrayList([]u8),
+        lines: *ManagedVec<[]u8>,
         segment: string,
         max_width: usize,
     ): ! {
         if (DisplayWidth.visibleWidth(segment) <= max_width) {
-            const dup = alloc.dupe(u8, segment)?;
-            errdefer alloc.free(dup);
-            lines.append(alloc, dup)?;
+            const dup = unsafe { alloc.dupe(u8, segment) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(dup); } }
+            lines.push(dup) catch return error.OutOfMemory;
             return;
         }
 
-        let cur: std.ArrayList(u8) = .empty;
-        defer cur.deinit(alloc);
+        let cur = OwnedBytes.init(alloc);
+        defer cur.deinit();
 
         let cur_w: usize = 0;
         let last_space_out_len: usize = 0;
@@ -331,7 +337,7 @@ pub struct DisplayWidth {
         while (i < segment.len) {
             const seq = DisplayWidth.ansiSeqLen(segment, i);
             if (seq > 0) {
-                cur.appendSlice(alloc, segment[i..(i + seq)])?;
+                cur.appendSlice(segment[i..(i + seq)]) catch return error.OutOfMemory;
                 i += seq;
                 continue;
             }
@@ -339,27 +345,27 @@ pub struct DisplayWidth {
             const tok = DisplayWidth.decodeUtf8At(segment, i);
             if (cur_w > 0 && cur_w + tok.width > max_width) {
                 if (tok.cp == ' ') {
-                    const owned = cur.toOwnedSlice(alloc)?;
-                    errdefer alloc.free(owned);
-                    lines.append(alloc, owned)?;
+                    const owned = cur.toOwnedSlice() catch return error.OutOfMemory;
+                    errdefer { unsafe { alloc.free(owned); } }
+                    lines.push(owned) catch return error.OutOfMemory;
                     cur_w = 0;
                     has_space = false;
                     i += tok.byte_len;
                     continue;
                 }
                 if (has_space) {
-                    const line_slice = alloc.dupe(u8, cur.items[0..last_space_out_len])?;
-                    errdefer alloc.free(line_slice);
-                    lines.append(alloc, line_slice)?;
+                    const line_slice = unsafe { alloc.dupe(u8, cur.items[0..last_space_out_len]) } catch return error.OutOfMemory;
+                    errdefer { unsafe { alloc.free(line_slice); } }
+                    lines.push(line_slice) catch return error.OutOfMemory;
                     cur.clearRetainingCapacity();
                     cur_w = 0;
                     has_space = false;
                     i = last_space_src_next;
                     continue;
                 }
-                const owned = cur.toOwnedSlice(alloc)?;
-                errdefer alloc.free(owned);
-                lines.append(alloc, owned)?;
+                const owned = cur.toOwnedSlice() catch return error.OutOfMemory;
+                errdefer { unsafe { alloc.free(owned); } }
+                lines.push(owned) catch return error.OutOfMemory;
                 cur_w = 0;
                 has_space = false;
             }
@@ -370,25 +376,25 @@ pub struct DisplayWidth {
                 has_space = true;
             }
 
-            cur.appendSlice(alloc, segment[i..(i + tok.byte_len)])?;
+            cur.appendSlice(segment[i..(i + tok.byte_len)]) catch return error.OutOfMemory;
             cur_w += tok.width;
             i += tok.byte_len;
         }
 
         if (cur.items.len > 0 || lines.items.len == 0) {
-            const owned = cur.toOwnedSlice(alloc)?;
-            errdefer alloc.free(owned);
-            lines.append(alloc, owned)?;
+            const owned = cur.toOwnedSlice() catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(owned); } }
+            lines.push(owned) catch return error.OutOfMemory;
         }
     }
 
     /// Frees a slice of wrapped lines returned by `wrap`.
     pub static fn freeLines(alloc: std.mem.Allocator, lines: [][]u8) {
         for (line of lines) {
-            alloc.free(line);
+            unsafe { alloc.free(line); }
         }
         if (lines.len > 0) {
-            alloc.free(lines);
+            unsafe { alloc.free(lines); }
         }
     }
 
@@ -401,7 +407,7 @@ pub struct DisplayWidth {
     ): ([]u8)! {
         const vis = DisplayWidth.visibleWidth(s);
         if (vis >= target_width) {
-            return alloc.dupe(u8, s);
+            return unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
         }
         const diff = target_width - vis;
         let left_pad: usize = 0;
@@ -419,7 +425,7 @@ pub struct DisplayWidth {
             },
         }
 
-        let out = alloc.alloc(u8, left_pad + s.len + right_pad)?;
+        let out = unsafe { alloc.alloc(u8, left_pad + s.len + right_pad) } catch return error.OutOfMemory;
         let pos: usize = 0;
         let j: usize = 0;
         while (j < left_pad) : (j += 1) {

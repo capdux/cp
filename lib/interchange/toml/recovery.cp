@@ -2,6 +2,7 @@
 // Fault-tolerant partial TOML document recovery, Levenshtein key suggestions, and automated syntax repair helpers.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Source } from "./source.cp";
 import { ParseError, VecErrorSink } from "./error.cp";
@@ -38,21 +39,25 @@ pub struct RecoveredSection {
     /// Byte span of the header.
     pub header_span: TomlSpan = TomlSpan{},
     /// Recovered entries inside this section.
-    pub entries: std.ArrayListUnmanaged(RecoveredEntry) = .{},
+    pub entries: ManagedVec<RecoveredEntry> = ManagedVec<RecoveredEntry>.init(std.heap.page_allocator),
 
     /// Releases owned header and entry keys.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.header.len > 0) {
-            allocator.free(_.header);
+            unsafe {
+                allocator.free(_.header);
+            }
         }
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (_.entries.items[i].key.len > 0) {
-                allocator.free(_.entries.items[i].key);
+                unsafe {
+                    allocator.free(_.entries.items[i].key);
+                }
             }
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 }
 
@@ -61,24 +66,24 @@ pub struct RecoveredDocument {
     /// Allocator owning all recovered sections and errors.
     pub allocator: std.mem.Allocator,
     /// Recovered sections in source order (index 0 is always root `""`).
-    pub sections: std.ArrayListUnmanaged(RecoveredSection) = .{},
+    pub sections: ManagedVec<RecoveredSection> = ManagedVec<RecoveredSection>.init(std.heap.page_allocator),
     /// All syntax/decode errors collected during recovery.
-    pub errors: std.ArrayListUnmanaged(ParseError) = .{},
+    pub errors: ManagedVec<ParseError> = ManagedVec<ParseError>.init(std.heap.page_allocator),
 
     /// Creates a new `RecoveredDocument`.
     pub static fn init(allocator: std.mem.Allocator): !RecoveredDocument {
-        let secs: std.ArrayListUnmanaged(RecoveredSection) = .{};
-        errdefer secs.deinit(allocator);
-        try secs.append(allocator, RecoveredSection{
+        let secs = ManagedVec<RecoveredSection>.init(allocator);
+        errdefer secs.deinit();
+        secs.push(RecoveredSection{
             header: "",
             is_array_table: false,
             header_span: TomlSpan{},
-            entries: .{},
-        });
+            entries: ManagedVec<RecoveredEntry>.init(allocator),
+        }) catch return error.OutOfMemory;
         return RecoveredDocument{
             allocator: allocator,
             sections: secs,
-            errors: .{},
+            errors: ManagedVec<ParseError>.init(allocator),
         };
     }
 
@@ -89,8 +94,8 @@ pub struct RecoveredDocument {
             _.sections.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.sections.deinit(_.allocator);
-        _.errors.deinit(_.allocator);
+        _.sections.deinit();
+        _.errors.deinit();
     }
 
     /// Returns total number of recovered entries across all sections.
@@ -123,7 +128,12 @@ pub fn parseRecoveredDocument(allocator: std.mem.Allocator, input: []const u8): 
     defer errors.deinit();
 
     try Parser.parseDocument(allocator, source, &events, &errors);
-    try doc.errors.appendSlice(allocator, errors.items());
+    let err_items = errors.items();
+    let ei: usize = 0;
+    while (ei < err_items.len) {
+        doc.errors.push(err_items[ei]) catch return error.OutOfMemory;
+        ei += 1;
+    }
 
     let sb = BufferStringBuilder.init(allocator);
     defer sb.deinit();
@@ -157,8 +167,8 @@ pub fn parseRecoveredDocument(allocator: std.mem.Allocator, input: []const u8): 
             let is_aot = ev.kind == .ArrayTableOpen;
             let start_pos = ev.span.start;
             let end_pos = ev.span.end;
-            let hbuf: std.ArrayListUnmanaged(u8) = .{};
-            errdefer hbuf.deinit(allocator);
+            let hbuf = OwnedBytes.init(allocator);
+            errdefer hbuf.deinit();
             i += 1;
             while (i < evs.len) {
                 let cur = evs[i];
@@ -169,41 +179,41 @@ pub fn parseRecoveredDocument(allocator: std.mem.Allocator, input: []const u8): 
                 }
                 if (cur.kind == .SimpleKey) {
                     if (hbuf.items.len > 0) {
-                        try hbuf.append(allocator, '.');
+                        hbuf.appendByte('.') catch return error.OutOfMemory;
                     }
                     if (raw := source.getEncoded(cur.span, cur.encoding)) {
                         dec_errs.clear();
                         decodeKey(raw, cur.span.start, &sb, &dec_errs);
-                        try hbuf.appendSlice(allocator, sb.asStr());
+                        hbuf.appendSlice(sb.asStr()) catch return error.OutOfMemory;
                     }
                 }
                 i += 1;
             }
-            let owned_hdr = try hbuf.toOwnedSlice(allocator);
-            try doc.sections.append(allocator, RecoveredSection{
+            let owned_hdr = hbuf.toOwnedSlice() catch return error.OutOfMemory;
+            doc.sections.push(RecoveredSection{
                 header: owned_hdr,
                 is_array_table: is_aot,
                 header_span: TomlSpan.new(start_pos, end_pos),
-                entries: .{},
-            });
+                entries: ManagedVec<RecoveredEntry>.init(allocator),
+            }) catch return error.OutOfMemory;
             continue;
         }
 
         if (ev.kind == .SimpleKey) {
             let kstart = ev.span.start;
             let kend = ev.span.end;
-            let kbuf: std.ArrayListUnmanaged(u8) = .{};
-            errdefer kbuf.deinit(allocator);
+            let kbuf = OwnedBytes.init(allocator);
+            errdefer kbuf.deinit();
             while (i < evs.len) {
                 let cur = evs[i];
                 if (cur.kind == .SimpleKey) {
                     if (kbuf.items.len > 0) {
-                        try kbuf.append(allocator, '.');
+                        kbuf.appendByte('.') catch return error.OutOfMemory;
                     }
                     if (raw := source.getEncoded(cur.span, cur.encoding)) {
                         dec_errs.clear();
                         decodeKey(raw, cur.span.start, &sb, &dec_errs);
-                        try kbuf.appendSlice(allocator, sb.asStr());
+                        kbuf.appendSlice(sb.asStr()) catch return error.OutOfMemory;
                     }
                     kend = cur.span.end;
                     i += 1;
@@ -237,16 +247,16 @@ pub fn parseRecoveredDocument(allocator: std.mem.Allocator, input: []const u8): 
                 }
                 i += 1;
             }
-            let owned_k = try kbuf.toOwnedSlice(allocator);
+            let owned_k = kbuf.toOwnedSlice() catch return error.OutOfMemory;
             let cur_sec = &doc.sections.items[doc.sections.items.len - 1];
-            try cur_sec.entries.append(allocator, RecoveredEntry{
+            cur_sec.entries.push(RecoveredEntry{
                 key: owned_k,
                 key_span: TomlSpan.new(kstart, kend),
                 raw_value: raw_val,
                 value_span: val_span,
                 scalar_kind: skind,
                 is_clean: saw_eq and dec_errs.isEmpty(),
-            });
+            }) catch return error.OutOfMemory;
             continue;
         }
         i += 1;
@@ -261,40 +271,43 @@ pub fn levenshteinDistance(allocator: std.mem.Allocator, a: []const u8, b: []con
     if (a.len == 0) { return b.len; }
     if (b.len == 0) { return a.len; }
 
-    let prev = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(prev);
-    let curr = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(curr);
+    let prev = ManagedVec<usize>.init(allocator);
+    defer prev.deinit();
+    prev.reserve(b.len + 1) catch return error.OutOfMemory;
+    let curr = ManagedVec<usize>.init(allocator);
+    defer curr.deinit();
+    curr.reserve(b.len + 1) catch return error.OutOfMemory;
 
     let j: usize = 0;
     while (j <= b.len) {
-        prev[j] = j;
+        prev.push(j) catch return error.OutOfMemory;
+        curr.push(0) catch return error.OutOfMemory;
         j += 1;
     }
 
     let i: usize = 0;
     while (i < a.len) {
-        curr[0] = i + 1;
+        curr.items[0] = i + 1;
         let k: usize = 0;
         while (k < b.len) {
             let cost: usize = if (a[i] == b[k]) { 0 } else { 1 };
-            let del_cost = prev[k + 1] + 1;
-            let ins_cost = curr[k] + 1;
-            let sub_cost = prev[k] + cost;
+            let del_cost = prev.items[k + 1] + 1;
+            let ins_cost = curr.items[k] + 1;
+            let sub_cost = prev.items[k] + cost;
             let best = del_cost;
             if (ins_cost < best) { best = ins_cost; }
             if (sub_cost < best) { best = sub_cost; }
-            curr[k + 1] = best;
+            curr.items[k + 1] = best;
             k += 1;
         }
         let m: usize = 0;
         while (m <= b.len) {
-            prev[m] = curr[m];
+            prev.items[m] = curr.items[m];
             m += 1;
         }
         i += 1;
     }
-    return prev[b.len];
+    return prev.items[b.len];
 }
 
 /// Finds the closest candidate key to `typo` within `max_distance` edits, or `null` if none is close enough.
@@ -327,8 +340,8 @@ pub fn repairCommonSyntaxMistakes(allocator: std.mem.Allocator, input: []const u
     if (src.len >= 3 and src[0] == 0xEF and src[1] == 0xBB and src[2] == 0xBF) {
         src = src[3..src.len];
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < src.len) {
@@ -341,18 +354,18 @@ pub fn repairCommonSyntaxMistakes(allocator: std.mem.Allocator, input: []const u
         while (trimmed_end > line_start and (src[trimmed_end - 1] == ' ' or src[trimmed_end - 1] == '\t')) {
             trimmed_end -= 1;
         }
-        try out.appendSlice(allocator, src[line_start..trimmed_end]);
+        out.appendSlice(src[line_start..trimmed_end]) catch return error.OutOfMemory;
         if (i < src.len) {
             if (src[i] == '\r' and i + 1 < src.len and src[i + 1] == '\n') {
                 i += 2;
             } else {
                 i += 1;
             }
-            try out.append(allocator, '\n');
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
     }
     if (out.items.len > 0 and out.items[out.items.len - 1] != '\n') {
-        try out.append(allocator, '\n');
+        out.appendByte('\n') catch return error.OutOfMemory;
     }
-    return try out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }

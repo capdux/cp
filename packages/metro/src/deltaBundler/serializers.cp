@@ -17,7 +17,7 @@
 //   - src/DeltaBundler/Serializers/sourceMapObject.js
 //   - src/DeltaBundler/Serializers/sourceMapString.js
 const std = @import("std");
-import { ManagedVec, OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { ModuleIdFactory } from "../../../metro-config/src/index.cp";
@@ -733,11 +733,10 @@ pub fn getRamBundleInfo(
         }
     }
 
-    let preloaded_set = std.StringHashMapUnmanaged(bool).empty;
-    defer preloaded_set.deinit(allocator);
-    try preloaded_set.put(allocator, entry_point, true);
+    let preloaded_set = ManagedStringMap<bool>.init(allocator);
+    try preloaded_set.put(entry_point, true);
     for (pp of preloaded_module_paths) {
-        try preloaded_set.put(allocator, pp, true);
+        try preloaded_set.put(pp, true);
     }
 
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});

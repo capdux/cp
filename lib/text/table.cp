@@ -3,6 +3,7 @@
 // Markdown GFM, and Borderless styles, column alignment, wrapping, sorting & footer.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TextAlign, TableError, DisplayWidth } from "./tableWidth.cp";
 
 type ByteSlice = []u8;
@@ -41,8 +42,8 @@ pub struct Table {
     allocator: std.mem.Allocator = undefined,
     style: TableStyle = .Box,
     padding: usize = 1,
-    columns: std.ArrayList(ColumnSpec) = .empty,
-    rows: std.ArrayList([][]u8) = .empty,
+    columns: ManagedVec<ColumnSpec>,
+    rows: ManagedVec<[][]u8>,
     footer: ([][]u8)? = null,
 
     pub static fn init(alloc: std.mem.Allocator): Table {
@@ -50,31 +51,31 @@ pub struct Table {
             allocator: alloc,
             style: .Box,
             padding: 1,
-            columns: .empty,
-            rows: .empty,
+            columns: ManagedVec<ColumnSpec>.init(alloc),
+            rows: ManagedVec<[][]u8>.init(alloc),
             footer: null,
         };
     }
 
     static fn freeStringSlice(alloc: std.mem.Allocator, items: [][]u8) {
         for (item of items) {
-            alloc.free(item);
+            unsafe { alloc.free(item); }
         }
         if (items.len > 0) {
-            alloc.free(items);
+            unsafe { alloc.free(items); }
         }
     }
 
     pub fn deinit(*_) {
         for (col of _.columns.items) {
-            _.allocator.free(col.title);
+            unsafe { _.allocator.free(col.title); }
         }
-        _.columns.deinit(_.allocator);
+        _.columns.deinit();
 
         for (r of _.rows.items) {
             Table.freeStringSlice(_.allocator, r);
         }
-        _.rows.deinit(_.allocator);
+        _.rows.deinit();
 
         if (f := _.footer) {
             Table.freeStringSlice(_.allocator, f);
@@ -92,45 +93,45 @@ pub struct Table {
 
     pub fn setColumns(*_, cols: []const ColumnSpec): ! {
         for (col of _.columns.items) {
-            _.allocator.free(col.title);
+            unsafe { _.allocator.free(col.title); }
         }
         _.columns.clearRetainingCapacity();
 
         for (c of cols) {
-            const title_copy = _.allocator.dupe(u8, c.title)?;
-            errdefer _.allocator.free(title_copy);
-            _.columns.append(_.allocator, ColumnSpec{
+            const title_copy = unsafe { _.allocator.dupe(u8, c.title) } catch return error.OutOfMemory;
+            errdefer { unsafe { _.allocator.free(title_copy); } }
+            _.columns.push(ColumnSpec{
                 title: title_copy,
                 alignment: c.alignment,
                 max_width: c.max_width,
                 min_width: c.min_width,
-            })?;
+            }) catch return error.OutOfMemory;
         }
     }
 
     pub fn addColumn(*_, title: string, alignment: TextAlign): ! {
-        const title_copy = _.allocator.dupe(u8, title)?;
-        errdefer _.allocator.free(title_copy);
-        _.columns.append(_.allocator, ColumnSpec{
+        const title_copy = unsafe { _.allocator.dupe(u8, title) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(title_copy); } }
+        _.columns.push(ColumnSpec{
             title: title_copy,
             alignment: alignment,
             max_width: 0,
             min_width: 0,
-        })?;
+        }) catch return error.OutOfMemory;
     }
 
     static fn dupeCells(alloc: std.mem.Allocator, cells: []const string): ([][]u8)! {
-        let out = alloc.alloc(ByteSlice, cells.len)?;
+        let out = unsafe { alloc.alloc(ByteSlice, cells.len) } catch return error.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < filled) : (k += 1) {
-                alloc.free(out[k]);
+                unsafe { alloc.free(out[k]); }
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         while (filled < cells.len) : (filled += 1) {
-            out[filled] = alloc.dupe(u8, cells[filled])?;
+            out[filled] = unsafe { alloc.dupe(u8, cells[filled]) } catch return error.OutOfMemory;
         }
         return out;
     }
@@ -141,7 +142,7 @@ pub struct Table {
         }
         const row_copy = Table.dupeCells(_.allocator, cells)?;
         errdefer Table.freeStringSlice(_.allocator, row_copy);
-        _.rows.append(_.allocator, row_copy)?;
+        _.rows.push(row_copy) catch return error.OutOfMemory;
     }
 
     pub fn setFooter(*_, cells: []const string): ! {
@@ -157,9 +158,9 @@ pub struct Table {
 
     static fn compareStringsIgnoringAnsi(alloc: std.mem.Allocator, a: string, b: string): i32 {
         const pa = DisplayWidth.stripAnsi(alloc, a) catch return 0;
-        defer alloc.free(pa);
+        defer { unsafe { alloc.free(pa); } }
         const pb = DisplayWidth.stripAnsi(alloc, b) catch return 0;
-        defer alloc.free(pb);
+        defer { unsafe { alloc.free(pb); } }
 
         switch (std.mem.order(u8, pa, pb)) {
             .lt => return -1,
@@ -170,7 +171,7 @@ pub struct Table {
 
     static fn parseNumericCell(alloc: std.mem.Allocator, s: string): f64? {
         const plain = DisplayWidth.stripAnsi(alloc, s) catch return null;
-        defer alloc.free(plain);
+        defer { unsafe { alloc.free(plain); } }
         const trimmed = std.mem.trim(u8, plain, " \t\r\n");
         if (trimmed.len == 0) {
             return null;
@@ -292,84 +293,85 @@ pub struct Table {
 
     static fn appendRepeat(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         s: string,
         count: usize,
     ): ! {
+        * = alloc;
         let i: usize = 0;
         while (i < count) : (i += 1) {
-            out.appendSlice(alloc, s)?;
+            out.appendSlice(s) catch return error.OutOfMemory;
         }
     }
 
     fn appendHorizontalRule(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         widths: []const usize,
         left: string,
         mid: string,
         right: string,
         fill: string,
     ): ! {
-        out.appendSlice(_.allocator, left)?;
+        out.appendSlice(left) catch return error.OutOfMemory;
         let c: usize = 0;
         while (c < widths.len) : (c += 1) {
             if (c > 0) {
-                out.appendSlice(_.allocator, mid)?;
+                out.appendSlice(mid) catch return error.OutOfMemory;
             }
             Table.appendRepeat(_.allocator, out, fill, widths[c] + _.padding * 2)?;
         }
-        out.appendSlice(_.allocator, right)?;
-        out.append(_.allocator, '\n')?;
+        out.appendSlice(right) catch return error.OutOfMemory;
+        out.appendByte('\n') catch return error.OutOfMemory;
     }
 
     fn appendMarkdownSeparator(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         widths: []const usize,
     ): ! {
-        out.appendSlice(_.allocator, "|")?;
+        out.appendSlice("|") catch return error.OutOfMemory;
         let c: usize = 0;
         while (c < widths.len) : (c += 1) {
             const w = widths[c];
             Table.appendRepeat(_.allocator, out, " ", _.padding)?;
             switch (_.columns.items[c].alignment) {
                 .Left => {
-                    out.append(_.allocator, ':')?;
+                    out.appendByte(':') catch return error.OutOfMemory;
                     const dashes = if (w > 1) w - 1 else 3;
                     Table.appendRepeat(_.allocator, out, "-", dashes)?;
                 },
                 .Right => {
                     const dashes = if (w > 1) w - 1 else 3;
                     Table.appendRepeat(_.allocator, out, "-", dashes)?;
-                    out.append(_.allocator, ':')?;
+                    out.appendByte(':') catch return error.OutOfMemory;
                 },
                 .Center => {
-                    out.append(_.allocator, ':')?;
+                    out.appendByte(':') catch return error.OutOfMemory;
                     const dashes = if (w > 2) w - 2 else 3;
                     Table.appendRepeat(_.allocator, out, "-", dashes)?;
-                    out.append(_.allocator, ':')?;
+                    out.appendByte(':') catch return error.OutOfMemory;
                 },
             }
             Table.appendRepeat(_.allocator, out, " ", _.padding)?;
-            out.appendSlice(_.allocator, "|")?;
+            out.appendSlice("|") catch return error.OutOfMemory;
         }
-        out.append(_.allocator, '\n')?;
+        out.appendByte('\n') catch return error.OutOfMemory;
     }
 
     fn appendRenderedRow(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         cells: []const string,
         widths: []const usize,
         borders: BorderChars,
     ): ! {
         const ncols = widths.len;
-        let wrapped_cols = _.allocator.alloc(LineList, ncols)?;
+        let wrapped_cols = unsafe { _.allocator.alloc(LineList, ncols) } catch return error.OutOfMemory;
         let init_count: usize = 0;
         defer {
             let k: usize = 0;
             while (k < init_count) : (k += 1) {
                 DisplayWidth.freeLines(_.allocator, wrapped_cols[k]);
             }
-            _.allocator.free(wrapped_cols);
+            unsafe { _.allocator.free(wrapped_cols); }
         }
 
         let max_lines: usize = 1;
@@ -385,7 +387,7 @@ pub struct Table {
         let line_idx: usize = 0;
         while (line_idx < max_lines) : (line_idx += 1) {
             if (_.style != .Borderless) {
-                out.appendSlice(_.allocator, borders.v)?;
+                out.appendSlice(borders.v) catch return error.OutOfMemory;
             }
             let c: usize = 0;
             while (c < ncols) : (c += 1) {
@@ -393,7 +395,7 @@ pub struct Table {
                     if (_.style == .Borderless) {
                         Table.appendRepeat(_.allocator, out, " ", if (_.padding > 0) _.padding * 2 else 2)?;
                     } else {
-                        out.appendSlice(_.allocator, borders.v)?;
+                        out.appendSlice(borders.v) catch return error.OutOfMemory;
                     }
                 }
                 const cell_line = if (line_idx < wrapped_cols[c].len) wrapped_cols[c][line_idx] else "";
@@ -403,31 +405,31 @@ pub struct Table {
                     widths[c],
                     _.columns.items[c].alignment,
                 )?;
-                defer _.allocator.free(padded);
+                defer { unsafe { _.allocator.free(padded); } }
 
                 if (_.style != .Borderless) {
                     Table.appendRepeat(_.allocator, out, " ", _.padding)?;
                 }
-                out.appendSlice(_.allocator, padded)?;
+                out.appendSlice(padded) catch return error.OutOfMemory;
                 if (_.style != .Borderless) {
                     Table.appendRepeat(_.allocator, out, " ", _.padding)?;
                 }
             }
             if (_.style != .Borderless) {
-                out.appendSlice(_.allocator, borders.v)?;
+                out.appendSlice(borders.v) catch return error.OutOfMemory;
             }
-            out.append(_.allocator, '\n')?;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
     }
 
     pub fn render(): ([]u8)! {
         const ncols = _.columns.items.len;
         if (ncols == 0) {
-            return _.allocator.dupe(u8, "");
+            return unsafe { _.allocator.dupe(u8, "") } catch return error.OutOfMemory;
         }
 
-        let widths = _.allocator.alloc(usize, ncols)?;
-        defer _.allocator.free(widths);
+        let widths = unsafe { _.allocator.alloc(usize, ncols) } catch return error.OutOfMemory;
+        defer { unsafe { _.allocator.free(widths); } }
 
         let c: usize = 0;
         while (c < ncols) : (c += 1) {
@@ -471,16 +473,16 @@ pub struct Table {
             }
         }
 
-        let header_cells = _.allocator.alloc(string, ncols)?;
-        defer _.allocator.free(header_cells);
+        let header_cells = unsafe { _.allocator.alloc(string, ncols) } catch return error.OutOfMemory;
+        defer { unsafe { _.allocator.free(header_cells); } }
         c = 0;
         while (c < ncols) : (c += 1) {
             header_cells[c] = _.columns.items[c].title;
         }
 
         const borders = Table.bordersForStyle(_.style);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
         if (_.style == .Ascii || _.style == .Box || _.style == .Rounded) {
             _.appendHorizontalRule(&out, widths, borders.tl, borders.tm, borders.tr, borders.h)?;
@@ -498,13 +500,13 @@ pub struct Table {
                 }
                 Table.appendRepeat(_.allocator, &out, borders.h, widths[c])?;
             }
-            out.append(_.allocator, '\n')?;
+            out.appendByte('\n') catch return error.OutOfMemory;
         } else {
             _.appendHorizontalRule(&out, widths, borders.ml, borders.mm, borders.mr, borders.h)?;
         }
 
-        let row_cells = _.allocator.alloc(string, ncols)?;
-        defer _.allocator.free(row_cells);
+        let row_cells = unsafe { _.allocator.alloc(string, ncols) } catch return error.OutOfMemory;
+        defer { unsafe { _.allocator.free(row_cells); } }
 
         for (r of _.rows.items) {
             c = 0;
@@ -525,7 +527,7 @@ pub struct Table {
                     }
                     Table.appendRepeat(_.allocator, &out, borders.h, widths[c])?;
                 }
-                out.append(_.allocator, '\n')?;
+                out.appendByte('\n') catch return error.OutOfMemory;
             }
             c = 0;
             while (c < ncols) : (c += 1) {
@@ -538,6 +540,6 @@ pub struct Table {
             _.appendHorizontalRule(&out, widths, borders.bl, borders.bm, borders.br, borders.h)?;
         }
 
-        return out.toOwnedSlice(_.allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

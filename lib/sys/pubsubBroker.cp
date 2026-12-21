@@ -4,6 +4,7 @@
 // and O(1) subscription lookup.
 
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap, ManagedStringMap } from "cap:col";
 import { TopicStyle, TopicMatcher } from "./pubsubTopic.cp";
 
 /// Error set returned by `PubSubBroker` operations.
@@ -34,10 +35,10 @@ pub struct BrokerMessage {
     pub fn deinit(*_) {
         if (alloc := _.allocator) {
             if (_.topic.len > 0) {
-                alloc.free(_.topic);
+                unsafe { alloc.free(_.topic); }
             }
             if (_.payload.len > 0) {
-                alloc.free(_.payload);
+                unsafe { alloc.free(_.payload); }
             }
             _.topic = "";
             _.payload = "";
@@ -58,37 +59,40 @@ pub struct BrokerStats {
 
 /// Internal FIFO bounded queue for a single subscriber.
 struct MsgQueue {
-    items: std.ArrayList(BrokerMessage) = .empty,
+    items: ManagedVec<BrokerMessage>,
     head: usize = 0,
     max_queue: usize = 0,
     drop_policy: DropPolicy = .DropOldest,
 
     fn count(): usize {
-        return _.items.items.len - _.head;
+        return _.items.len - _.head;
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         let i: usize = _.head;
-        while (i < _.items.items.len) : (i += 1) {
-            _.items.items[i].deinit();
+        while (i < _.items.len) : (i += 1) {
+            _.items.buf[i].deinit();
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
         _.head = 0;
     }
 
     fn popFront(*_): BrokerMessage? {
-        if (_.head >= _.items.items.len) {
+        if (_.head >= _.items.len) {
             return null;
         }
-        const msg = _.items.items[_.head];
+        const msg = _.items.buf[_.head];
         _.head += 1;
-        if (_.head == _.items.items.len) {
-            _.items.items.len = 0;
+        if (_.head == _.items.len) {
+            _.items.len = 0;
+            _.items.items = _.items.buf[0..0];
             _.head = 0;
-        } else if (_.head >= 32 && _.head * 2 >= _.items.items.len) {
-            const rem = _.items.items.len - _.head;
-            std.mem.copyForwards(BrokerMessage, _.items.items[0..rem], _.items.items[_.head..]);
-            _.items.items.len = rem;
+        } else if (_.head >= 32 && _.head * 2 >= _.items.len) {
+            const rem = _.items.len - _.head;
+            std.mem.copyForwards(BrokerMessage, _.items.buf[0..rem], _.items.buf[_.head.._.items.len]);
+            _.items.len = rem;
+            _.items.items = _.items.buf[0..rem];
             _.head = 0;
         }
         return msg;
@@ -96,13 +100,13 @@ struct MsgQueue {
 }
 
 struct Subscription {
-    id: u64 = 0;
-    pattern: string = "";
-    queue: MsgQueue = MsgQueue{},
+    id: u64 = 0,
+    pattern: string = "",
+    queue: MsgQueue,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.pattern.len > 0) {
-            alloc.free(_.pattern);
+            unsafe { alloc.free(_.pattern); }
             _.pattern = "";
         }
         _.queue.deinit(alloc);
@@ -116,10 +120,10 @@ struct RetainedEntry {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.topic_buf.len > 0) {
-            alloc.free(_.topic_buf);
+            unsafe { alloc.free(_.topic_buf); }
         }
         if (_.payload_buf.len > 0) {
-            alloc.free(_.payload_buf);
+            unsafe { alloc.free(_.payload_buf); }
         }
     }
 }
@@ -131,9 +135,9 @@ pub struct PubSubBroker {
     priv style: TopicStyle;
     priv next_sub_id: u64 = 1;
     priv next_seq: u64 = 1;
-    priv subscriptions: std.ArrayList(Subscription) = .empty;
-    priv sub_index: std.AutoHashMapUnmanaged(u64, usize) = .empty;
-    priv retained: std.StringHashMapUnmanaged(RetainedEntry) = .empty;
+    priv subscriptions: ManagedVec<Subscription>;
+    priv sub_index: ManagedAutoMap<u64, usize>;
+    priv retained: ManagedStringMap<RetainedEntry>;
     priv stats_published: u64 = 0;
     priv stats_delivered: u64 = 0;
     priv stats_dropped: u64 = 0;
@@ -145,9 +149,9 @@ pub struct PubSubBroker {
             style: style,
             next_sub_id: 1,
             next_seq: 1,
-            subscriptions: .empty,
-            sub_index: .empty,
-            retained: .empty,
+            subscriptions: ManagedVec<Subscription>.init(alloc),
+            sub_index: ManagedAutoMap<u64, usize>.init(alloc),
+            retained: ManagedStringMap<RetainedEntry>.init(alloc),
             stats_published: 0,
             stats_delivered: 0,
             stats_dropped: 0,
@@ -159,26 +163,29 @@ pub struct PubSubBroker {
         for (*sub of _.subscriptions.items) {
             sub.deinit(_.allocator);
         }
-        _.subscriptions.deinit(_.allocator);
-        _.sub_index.deinit(_.allocator);
+        _.subscriptions.deinit();
+        _.sub_index.deinit();
 
-        let iter = _.retained.iterator();
-        while (entry := iter.next()) {
-            entry.value_ptr.deinit(_.allocator);
+        let s: usize = 0;
+        const nslots = _.retained.slotCount();
+        while (s < nslots) : (s += 1) {
+            if (_.retained.isOccupied(s)) {
+                _.retained.valuePtrAt(s).deinit(_.allocator);
+            }
         }
-        _.retained.deinit(_.allocator);
+        _.retained.deinit();
     }
 
     static fn dupeOwned(alloc: std.mem.Allocator, src: string): string ! PubSubError {
         if (src.len == 0) {
             return "";
         }
-        return alloc.dupe(u8, src) catch return PubSubError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, src) } catch return PubSubError.OutOfMemory;
     }
 
     static fn freeOwned(alloc: std.mem.Allocator, s: string) {
         if (s.len > 0) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
     }
 
@@ -218,7 +225,7 @@ pub struct PubSubBroker {
             }
         }
 
-        _.subscriptions.items[sub_idx].queue.items.append(_.allocator, msg) catch return PubSubError.OutOfMemory;
+        _.subscriptions.items[sub_idx].queue.items.push(msg) catch return PubSubError.OutOfMemory;
         _.stats_delivered += 1;
         return true;
     }
@@ -241,11 +248,11 @@ pub struct PubSubBroker {
         const sub_id = _.next_sub_id;
         const idx = _.subscriptions.items.len;
 
-        _.subscriptions.append(_.allocator, Subscription{
+        _.subscriptions.push(Subscription{
             id: sub_id,
             pattern: owned_pattern,
             queue: MsgQueue{
-                items: .empty,
+                items: ManagedVec<BrokerMessage>.init(_.allocator),
                 head: 0,
                 max_queue: max_queue,
                 drop_policy: drop_policy,
@@ -262,16 +269,19 @@ pub struct PubSubBroker {
             popped.deinit(_.allocator);
         }
 
-        _.sub_index.put(_.allocator, sub_id, idx) catch return PubSubError.OutOfMemory;
+        _.sub_index.put(sub_id, idx) catch return PubSubError.OutOfMemory;
         indexed = true;
         _.next_sub_id += 1;
 
         // Replay matching retained messages to the newly registered subscriber.
-        let iter = _.retained.iterator();
-        while (entry := iter.next()) {
-            const ret = entry.value_ptr.*;
-            if (TopicMatcher.matches(_.style, owned_pattern, ret.topic_buf)) {
-                * = _.enqueueToSubIdx(idx, ret.seq, ret.topic_buf, ret.payload_buf, true)?;
+        let s: usize = 0;
+        const nslots = _.retained.slotCount();
+        while (s < nslots) : (s += 1) {
+            if (_.retained.isOccupied(s)) {
+                const ret = _.retained.valueAt(s);
+                if (TopicMatcher.matches(_.style, owned_pattern, ret.topic_buf)) {
+                    * = _.enqueueToSubIdx(idx, ret.seq, ret.topic_buf, ret.payload_buf, true)?;
+                }
             }
         }
 
@@ -281,14 +291,13 @@ pub struct PubSubBroker {
     /// Removes a subscription by `sub_id` and frees all pending messages in its queue.
     /// Returns `true` if the subscription existed and was removed.
     pub fn unsubscribe(*_, sub_id: u64): bool {
-        const kv = _.sub_index.fetchRemove(sub_id) ?? return false;
-        const idx = kv.value;
-        let removed = _.subscriptions.swapRemove(idx);
+        const idx = _.sub_index.fetchRemove(sub_id) ?? return false;
+        let removed = _.subscriptions.swapRemove(idx).?;
         removed.deinit(_.allocator);
 
         if (idx < _.subscriptions.items.len) {
             const moved_id = _.subscriptions.items[idx].id;
-            _.sub_index.putAssumeCapacity(moved_id, idx);
+            _.sub_index.put(moved_id, idx) catch {};
         }
         return true;
     }
@@ -331,28 +340,28 @@ pub struct PubSubBroker {
         _.stats_published += 1;
 
         if (payload.len == 0) {
-            if (kv := _.retained.fetchRemove(topic)) {
-                let old_entry = kv.value;
+            if (old_val := _.retained.fetchRemove(topic)) {
+                let old_entry = old_val;
                 old_entry.deinit(_.allocator);
             }
         } else {
-            const new_payload = _.allocator.dupe(u8, payload) catch return PubSubError.OutOfMemory;
+            const new_payload = unsafe { _.allocator.dupe(u8, payload) } catch return PubSubError.OutOfMemory;
             if (existing := _.retained.getPtr(topic)) {
                 if (existing.payload_buf.len > 0) {
-                    _.allocator.free(existing.payload_buf);
+                    unsafe { _.allocator.free(existing.payload_buf); }
                 }
                 existing.payload_buf = new_payload;
                 existing.seq = seq;
             } else {
-                errdefer _.allocator.free(new_payload);
-                const new_topic = _.allocator.dupe(u8, topic) catch return PubSubError.OutOfMemory;
-                errdefer _.allocator.free(new_topic);
+                errdefer { unsafe { _.allocator.free(new_payload); } }
+                const new_topic = unsafe { _.allocator.dupe(u8, topic) } catch return PubSubError.OutOfMemory;
+                errdefer { unsafe { _.allocator.free(new_topic); } }
                 const entry = RetainedEntry{
                     topic_buf: new_topic,
                     payload_buf: new_payload,
                     seq: seq,
                 };
-                _.retained.put(_.allocator, new_topic, entry) catch return PubSubError.OutOfMemory;
+                _.retained.put(new_topic, entry) catch return PubSubError.OutOfMemory;
             }
         }
 

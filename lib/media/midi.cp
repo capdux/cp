@@ -2,6 +2,7 @@
 // Pure CP in-memory Standard MIDI File (SMF) Format 0/1/2 decoder, encoder, VLQ codec, and Running Status parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Error set returned by MIDI parsing, encoding, and VLQ operations.
 pub err MidiError {
@@ -105,23 +106,31 @@ pub struct MidiFile {
                 switch (ev.kind) {
                     .meta_other => |m| {
                         if (m.data.len > 0) {
-                            allocator.free(m.data);
+                            unsafe {
+                                allocator.free(m.data);
+                            }
                         }
                     },
                     .sysex => |s| {
                         if (s.len > 0) {
-                            allocator.free(s);
+                            unsafe {
+                                allocator.free(s);
+                            }
                         }
                     },
                     else => {},
                 }
             }
             if (track.events.len > 0) {
-                allocator.free(track.events);
+                unsafe {
+                    allocator.free(track.events);
+                }
             }
         }
         if (_.tracks.len > 0) {
-            allocator.free(_.tracks);
+            unsafe {
+                allocator.free(_.tracks);
+            }
             _.tracks = [];
         }
     }
@@ -162,16 +171,16 @@ fn readU32Be(b: []const u8, off: usize): u32 {
     return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
 }
 
-fn appendU16Be(list: *std.ArrayList(u8), allocator: std.mem.Allocator, val: u16): MidiError!void {
-    list.append(allocator, ((val >> 8) & 0xFF) as u8) catch return MidiError.OutOfMemory;
-    list.append(allocator, (val & 0xFF) as u8) catch return MidiError.OutOfMemory;
+fn appendU16Be(list: *OwnedBytes, val: u16): MidiError!void {
+    list.appendByte(((val >> 8) & 0xFF) as u8) catch return MidiError.OutOfMemory;
+    list.appendByte((val & 0xFF) as u8) catch return MidiError.OutOfMemory;
 }
 
-fn appendU32Be(list: *std.ArrayList(u8), allocator: std.mem.Allocator, val: u32): MidiError!void {
-    list.append(allocator, ((val >> 24) & 0xFF) as u8) catch return MidiError.OutOfMemory;
-    list.append(allocator, ((val >> 16) & 0xFF) as u8) catch return MidiError.OutOfMemory;
-    list.append(allocator, ((val >> 8) & 0xFF) as u8) catch return MidiError.OutOfMemory;
-    list.append(allocator, (val & 0xFF) as u8) catch return MidiError.OutOfMemory;
+fn appendU32Be(list: *OwnedBytes, val: u32): MidiError!void {
+    list.appendByte(((val >> 24) & 0xFF) as u8) catch return MidiError.OutOfMemory;
+    list.appendByte(((val >> 16) & 0xFF) as u8) catch return MidiError.OutOfMemory;
+    list.appendByte(((val >> 8) & 0xFF) as u8) catch return MidiError.OutOfMemory;
+    list.appendByte((val & 0xFF) as u8) catch return MidiError.OutOfMemory;
 }
 
 fn tagEql(b: []const u8, off: usize, c0: u8, c1: u8, c2: u8, c3: u8): bool {
@@ -196,7 +205,7 @@ fn readVlq(buf: []const u8, pos: *usize): MidiError!u32 {
 }
 
 /// Encodes a 28-bit unsigned integer into 1..4 byte big-endian 7-bit VLQ.
-fn writeVlq(list: *std.ArrayList(u8), allocator: std.mem.Allocator, value: u32): MidiError!void {
+fn writeVlq(list: *OwnedBytes, value: u32): MidiError!void {
     if (value > 0x0FFFFFFF) return MidiError.InvalidVlq;
     let buf: [4]u8 = [0, 0, 0, 0];
     let vlen: usize = 1;
@@ -211,7 +220,7 @@ fn writeVlq(list: *std.ArrayList(u8), allocator: std.mem.Allocator, value: u32):
     let idx: usize = vlen;
     while (idx > 0) {
         idx -= 1;
-        list.append(allocator, buf[idx]) catch return MidiError.OutOfMemory;
+        list.appendByte(buf[idx]) catch return MidiError.OutOfMemory;
     }
 }
 
@@ -228,12 +237,16 @@ fn freeEventList(allocator: std.mem.Allocator, events: []const MidiEvent) {
         switch (ev.kind) {
             .meta_other => |m| {
                 if (m.data.len > 0) {
-                    allocator.free(m.data);
+                    unsafe {
+                        allocator.free(m.data);
+                    }
                 }
             },
             .sysex => |s| {
                 if (s.len > 0) {
-                    allocator.free(s);
+                    unsafe {
+                        allocator.free(s);
+                    }
                 }
             },
             else => {},
@@ -243,14 +256,13 @@ fn freeEventList(allocator: std.mem.Allocator, events: []const MidiEvent) {
 
 fn dupeSlice(allocator: std.mem.Allocator, src: []const u8): MidiError![]const u8 {
     if (src.len == 0) return "";
-    return allocator.dupe(u8, src) catch return MidiError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, src) } catch return MidiError.OutOfMemory;
 }
 
 fn parseTrack(allocator: std.mem.Allocator, track_bytes: []const u8): MidiError!MidiTrack {
-    let events: std.ArrayList(MidiEvent) = .empty;
+    let events = ManagedVec<MidiEvent>.init(allocator);
     errdefer {
         freeEventList(allocator, events.items);
-        events.deinit(allocator);
     }
 
     let pos: usize = 0;
@@ -311,15 +323,21 @@ fn parseTrack(allocator: std.mem.Allocator, track_bytes: []const u8): MidiError!
                 kind = MidiEventKind { pitch_bend: PitchBendData { channel: ch, value: bend_val } };
             }
 
-            events.append(allocator, MidiEvent { delta_ticks: delta, kind: kind }) catch return MidiError.OutOfMemory;
+            events.push(MidiEvent { delta_ticks: delta, kind: kind }) catch return MidiError.OutOfMemory;
         } else if (status == 0xF0 || status == 0xF7) {
             const slen = readVlq(track_bytes, &pos)? as usize;
             if (pos + slen > track_bytes.len) return MidiError.UnexpectedEof;
             const raw = track_bytes[pos .. pos + slen];
             pos += slen;
             const duped = dupeSlice(allocator, raw)?;
-            errdefer if (duped.len > 0) allocator.free(duped);
-            events.append(allocator, MidiEvent {
+            errdefer {
+                if (duped.len > 0) {
+                    unsafe {
+                        allocator.free(duped);
+                    }
+                }
+            }
+            events.push(MidiEvent {
                 delta_ticks: delta,
                 kind: MidiEventKind { sysex: duped },
             }) catch return MidiError.OutOfMemory;
@@ -334,19 +352,25 @@ fn parseTrack(allocator: std.mem.Allocator, track_bytes: []const u8): MidiError!
 
             if (meta_type == 0x51 && mlen == 3) {
                 const us: u32 = ((mdata[0] as u32) << 16) | ((mdata[1] as u32) << 8) | (mdata[2] as u32);
-                events.append(allocator, MidiEvent {
+                events.push(MidiEvent {
                     delta_ticks: delta,
                     kind: MidiEventKind { meta_tempo: us },
                 }) catch return MidiError.OutOfMemory;
             } else if (meta_type == 0x2F && mlen == 0) {
-                events.append(allocator, MidiEvent {
+                events.push(MidiEvent {
                     delta_ticks: delta,
                     kind: MidiEventKind.meta_end_of_track,
                 }) catch return MidiError.OutOfMemory;
             } else {
                 const duped = dupeSlice(allocator, mdata)?;
-                errdefer if (duped.len > 0) allocator.free(duped);
-                events.append(allocator, MidiEvent {
+                errdefer {
+                    if (duped.len > 0) {
+                        unsafe {
+                            allocator.free(duped);
+                        }
+                    }
+                }
+                events.push(MidiEvent {
                     delta_ticks: delta,
                     kind: MidiEventKind {
                         meta_other: MetaOtherData {
@@ -361,7 +385,7 @@ fn parseTrack(allocator: std.mem.Allocator, track_bytes: []const u8): MidiError!
         }
     }
 
-    const owned_events = events.toOwnedSlice(allocator) catch return MidiError.OutOfMemory;
+    const owned_events: []MidiEvent = if (events.len == 0) [] else unsafe { allocator.dupe(MidiEvent, events.asSlice()) } catch return MidiError.OutOfMemory;
     return MidiTrack { events: owned_events };
 }
 
@@ -399,13 +423,16 @@ pub fn parse(allocator: std.mem.Allocator, smf_bytes: []const u8): MidiError!Mid
         return MidiError.InvalidHeader;
     }
 
-    let tracks: std.ArrayList(MidiTrack) = .empty;
+    let tracks = ManagedVec<MidiTrack>.init(allocator);
     errdefer {
         for (tr in tracks.items) {
             freeEventList(allocator, tr.events);
-            if (tr.events.len > 0) allocator.free(tr.events);
+            if (tr.events.len > 0) {
+                unsafe {
+                    allocator.free(tr.events);
+                }
+            }
         }
-        tracks.deinit(allocator);
     }
 
     let pos: usize = 14;
@@ -419,15 +446,19 @@ pub fn parse(allocator: std.mem.Allocator, smf_bytes: []const u8): MidiError!Mid
 
         const tr = parseTrack(allocator, smf_bytes[pos .. pos + track_len])?;
         pos += track_len;
-        tracks.append(allocator, tr) catch {
+        tracks.push(tr) catch {
             freeEventList(allocator, tr.events);
-            if (tr.events.len > 0) allocator.free(tr.events);
+            if (tr.events.len > 0) {
+                unsafe {
+                    allocator.free(tr.events);
+                }
+            }
             return MidiError.OutOfMemory;
         };
         t_idx += 1;
     }
 
-    const owned_tracks = tracks.toOwnedSlice(allocator) catch return MidiError.OutOfMemory;
+    const owned_tracks: []MidiTrack = if (tracks.len == 0) [] else unsafe { allocator.dupe(MidiTrack, tracks.asSlice()) } catch return MidiError.OutOfMemory;
     return MidiFile {
         format: format,
         ticks_per_quarter: division,
@@ -445,96 +476,94 @@ pub fn encode(allocator: std.mem.Allocator, midi_file: MidiFile): MidiError![]u8
         return MidiError.InvalidHeader;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     // MThd header (14 bytes)
-    out.appendSlice(allocator, "MThd") catch return MidiError.OutOfMemory;
-    appendU32Be(&out, allocator, 6)?;
-    appendU16Be(&out, allocator, @intFromEnum(midi_file.format))?;
-    appendU16Be(&out, allocator, @intCast(midi_file.tracks.len))?;
-    appendU16Be(&out, allocator, midi_file.ticks_per_quarter)?;
+    out.appendSlice("MThd") catch return MidiError.OutOfMemory;
+    appendU32Be(&out, 6)?;
+    appendU16Be(&out, @intFromEnum(midi_file.format))?;
+    appendU16Be(&out, @intCast(midi_file.tracks.len))?;
+    appendU16Be(&out, midi_file.ticks_per_quarter)?;
 
     for (track in midi_file.tracks) {
-        let tbuf: std.ArrayList(u8) = .empty;
-        defer tbuf.deinit(allocator);
+        let tbuf = OwnedBytes.init(allocator);
 
         let has_eot = false;
         for (ev in track.events) {
-            writeVlq(&tbuf, allocator, ev.delta_ticks)?;
+            writeVlq(&tbuf, ev.delta_ticks)?;
             switch (ev.kind) {
                 .note_off => |d| {
-                    tbuf.append(allocator, 0x80 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.note as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.velocity as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0x80 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.note as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.velocity as u8) catch return MidiError.OutOfMemory;
                 },
                 .note_on => |d| {
-                    tbuf.append(allocator, 0x90 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.note as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.velocity as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0x90 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.note as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.velocity as u8) catch return MidiError.OutOfMemory;
                 },
                 .poly_pressure => |d| {
-                    tbuf.append(allocator, 0xA0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.note as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.pressure as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xA0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.note as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.pressure as u8) catch return MidiError.OutOfMemory;
                 },
                 .control_change => |d| {
-                    tbuf.append(allocator, 0xB0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.controller as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.value as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xB0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.controller as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.value as u8) catch return MidiError.OutOfMemory;
                 },
                 .program_change => |d| {
-                    tbuf.append(allocator, 0xC0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.program as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xC0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.program as u8) catch return MidiError.OutOfMemory;
                 },
                 .channel_pressure => |d| {
-                    tbuf.append(allocator, 0xD0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, d.pressure as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xD0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(d.pressure as u8) catch return MidiError.OutOfMemory;
                 },
                 .pitch_bend => |d| {
-                    tbuf.append(allocator, 0xE0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, (d.value & 0x7F) as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, ((d.value >> 7) & 0x7F) as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xE0 | (d.channel as u8)) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte((d.value & 0x7F) as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(((d.value >> 7) & 0x7F) as u8) catch return MidiError.OutOfMemory;
                 },
                 .meta_tempo => |us| {
-                    tbuf.append(allocator, 0xFF) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, 0x51) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, 0x03) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, ((us >> 16) & 0xFF) as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, ((us >> 8) & 0xFF) as u8) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, (us & 0xFF) as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xFF) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0x51) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0x03) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(((us >> 16) & 0xFF) as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(((us >> 8) & 0xFF) as u8) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte((us & 0xFF) as u8) catch return MidiError.OutOfMemory;
                 },
                 .meta_end_of_track => {
-                    tbuf.append(allocator, 0xFF) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, 0x2F) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, 0x00) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xFF) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0x2F) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0x00) catch return MidiError.OutOfMemory;
                     has_eot = true;
                 },
                 .meta_other => |m| {
-                    tbuf.append(allocator, 0xFF) catch return MidiError.OutOfMemory;
-                    tbuf.append(allocator, m.meta_type) catch return MidiError.OutOfMemory;
-                    writeVlq(&tbuf, allocator, @intCast(m.data.len))?;
-                    tbuf.appendSlice(allocator, m.data) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xFF) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(m.meta_type) catch return MidiError.OutOfMemory;
+                    writeVlq(&tbuf, @intCast(m.data.len))?;
+                    tbuf.appendSlice(m.data) catch return MidiError.OutOfMemory;
                 },
                 .sysex => |s| {
-                    tbuf.append(allocator, 0xF0) catch return MidiError.OutOfMemory;
-                    writeVlq(&tbuf, allocator, @intCast(s.len))?;
-                    tbuf.appendSlice(allocator, s) catch return MidiError.OutOfMemory;
+                    tbuf.appendByte(0xF0) catch return MidiError.OutOfMemory;
+                    writeVlq(&tbuf, @intCast(s.len))?;
+                    tbuf.appendSlice(s) catch return MidiError.OutOfMemory;
                 },
             }
         }
 
         if (!has_eot) {
-            tbuf.append(allocator, 0x00) catch return MidiError.OutOfMemory;
-            tbuf.append(allocator, 0xFF) catch return MidiError.OutOfMemory;
-            tbuf.append(allocator, 0x2F) catch return MidiError.OutOfMemory;
-            tbuf.append(allocator, 0x00) catch return MidiError.OutOfMemory;
+            tbuf.appendByte(0x00) catch return MidiError.OutOfMemory;
+            tbuf.appendByte(0xFF) catch return MidiError.OutOfMemory;
+            tbuf.appendByte(0x2F) catch return MidiError.OutOfMemory;
+            tbuf.appendByte(0x00) catch return MidiError.OutOfMemory;
         }
 
-        out.appendSlice(allocator, "MTrk") catch return MidiError.OutOfMemory;
-        appendU32Be(&out, allocator, @intCast(tbuf.items.len))?;
-        out.appendSlice(allocator, tbuf.items) catch return MidiError.OutOfMemory;
+        out.appendSlice("MTrk") catch return MidiError.OutOfMemory;
+        appendU32Be(&out, @intCast(tbuf.len))?;
+        out.appendSlice(tbuf.asSlice()) catch return MidiError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(allocator) catch return MidiError.OutOfMemory;
+    return out.toOwnedSlice() catch return MidiError.OutOfMemory;
 }

@@ -2,6 +2,7 @@
 // Zero-C-dependency Bech32/Bech32m checksummed addresses and human-friendly Crockford Base32 encoding.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CodecError } from "./base5885.cp";
 
 const BECH32_CHARSET: []const u8 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -159,7 +160,10 @@ pub struct Bech32 {
 
     /// Expands an HRP into 5-bit values using `alloc`.
     static fn hrpExpandAlloc(alloc: std.mem.Allocator, hrp: []const u8): ([]u8) ! CodecError {
-        let out = alloc.alloc(u8, hrp.len * 2 + 1) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, hrp.len * 2 + 1) catch return CodecError.OutOfMemory;
+        }
         let i: usize = 0;
         while (i < hrp.len) : (i += 1) {
             out[i] = hrp[i] >> 5;
@@ -203,8 +207,8 @@ pub struct Bech32 {
             return CodecError.InvalidLength;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let acc: u32 = 0;
         let bits: u8 = 0;
@@ -227,7 +231,7 @@ pub struct Bech32 {
                 bits -= to_bits;
                 const b_shift: u5 = @intCast(bits);
                 const item: u8 = ((acc >> b_shift) & maxv) as u8;
-                out.append(alloc, item) catch return CodecError.OutOfMemory;
+                out.appendByte(item) catch return CodecError.OutOfMemory;
             }
         }
 
@@ -235,7 +239,7 @@ pub struct Bech32 {
             if (bits > 0) {
                 const shift: u5 = @intCast(to_bits - bits);
                 const item: u8 = ((acc << shift) & maxv) as u8;
-                out.append(alloc, item) catch return CodecError.OutOfMemory;
+                out.appendByte(item) catch return CodecError.OutOfMemory;
             }
         } else {
             if (bits >= from_bits) {
@@ -249,7 +253,7 @@ pub struct Bech32 {
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return CodecError.OutOfMemory;
+        return out.toOwnedSlice() catch return CodecError.OutOfMemory;
     }
 
     /// Encodes `hrp` and 5-bit `data_5bit` words into a Bech32 or Bech32m string.
@@ -295,8 +299,11 @@ pub struct Bech32 {
             }
         }
 
-        let out = alloc.alloc(u8, total_len) catch return CodecError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, total_len) catch return CodecError.OutOfMemory;
+        }
+        errdefer unsafe { alloc.free(out); }
 
         for (i of 0..hrp.len) {
             let c = hrp[i];
@@ -365,8 +372,11 @@ pub struct Bech32 {
             return CodecError.InvalidLength;
         }
 
-        let hrp_lower = alloc.alloc(u8, sep_pos) catch return CodecError.OutOfMemory;
-        errdefer alloc.free(hrp_lower);
+        let hrp_lower: []u8 = undefined;
+        unsafe {
+            hrp_lower = alloc.alloc(u8, sep_pos) catch return CodecError.OutOfMemory;
+        }
+        errdefer unsafe { alloc.free(hrp_lower); }
         let h_idx: usize = 0;
         while (h_idx < sep_pos) : (h_idx += 1) {
             let c = encoded[h_idx];
@@ -377,8 +387,11 @@ pub struct Bech32 {
         }
 
         const data_total = encoded.len - sep_pos - 1;
-        let all_vals = alloc.alloc(u8, data_total) catch return CodecError.OutOfMemory;
-        defer alloc.free(all_vals);
+        let all_vals: []u8 = undefined;
+        unsafe {
+            all_vals = alloc.alloc(u8, data_total) catch return CodecError.OutOfMemory;
+        }
+        defer unsafe { alloc.free(all_vals); }
 
         let d_idx: usize = 0;
         while (d_idx < data_total) : (d_idx += 1) {
@@ -395,7 +408,10 @@ pub struct Bech32 {
         }
         const variant = variant_opt.?;
         const payload_len = data_total - 6;
-        let payload = alloc.alloc(u8, payload_len) catch return CodecError.OutOfMemory;
+        let payload: []u8 = undefined;
+        unsafe {
+            payload = alloc.alloc(u8, payload_len) catch return CodecError.OutOfMemory;
+        }
         if (payload_len > 0) {
             @memcpy(payload, all_vals[0..payload_len]);
         }
@@ -424,7 +440,7 @@ pub struct Bech32 {
         variant: Bech32Variant,
     ): ([]u8) ! CodecError {
         const data5 = Bech32.convertBitsAlloc(alloc, bytes, 8, 5, true)?;
-        defer alloc.free(data5);
+        defer unsafe { alloc.free(data5); }
         return Bech32.encodeAlloc(alloc, hrp, data5, variant);
     }
 
@@ -436,8 +452,8 @@ pub struct Bech32 {
     /// Convenience wrapper that decodes Bech32/Bech32m and unpacks to 8-bit bytes using `alloc`.
     static fn decodeBytesAlloc(alloc: std.mem.Allocator, encoded: []const u8): Bech32Decoded ! CodecError {
         const decoded = Bech32.decodeAlloc(alloc, encoded)?;
-        errdefer alloc.free(decoded.hrp);
-        defer alloc.free(decoded.data);
+        errdefer unsafe { alloc.free(decoded.hrp); }
+        defer unsafe { alloc.free(decoded.data); }
 
         const raw_bytes = Bech32.convertBitsAlloc(alloc, decoded.data, 5, 8, false)?;
         return Bech32Decoded {
@@ -458,12 +474,17 @@ pub struct Crockford32 {
     /// Encodes arbitrary `bytes` into uppercase Crockford Base32 using `alloc`.
     static fn encodeAlloc(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! CodecError {
         if (bytes.len == 0) {
-            return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            }
         }
         const vals = Bech32.convertBitsAlloc(alloc, bytes, 8, 5, true)?;
-        defer alloc.free(vals);
+        defer unsafe { alloc.free(vals); }
 
-        let out = alloc.alloc(u8, vals.len) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, vals.len) catch return CodecError.OutOfMemory;
+        }
         for (i of 0..vals.len) {
             out[i] = CROCKFORD_ALPHABET[vals[i] as usize];
         }
@@ -477,8 +498,8 @@ pub struct Crockford32 {
 
     /// Decodes Crockford Base32 text using `alloc`.
     static fn decodeAlloc(alloc: std.mem.Allocator, text: []const u8): ([]u8) ! CodecError {
-        let vals: std.ArrayList(u8) = .empty;
-        defer vals.deinit(alloc);
+        let vals = OwnedBytes.init(alloc);
+        defer vals.deinit();
 
         for (c of text) {
             if (c == '-') continue;
@@ -486,13 +507,15 @@ pub struct Crockford32 {
             if (v == 0xFF) {
                 return CodecError.InvalidCharacter;
             }
-            vals.append(alloc, v) catch return CodecError.OutOfMemory;
+            vals.appendByte(v) catch return CodecError.OutOfMemory;
         }
 
-        if (vals.items.len == 0) {
-            return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+        if (vals.isEmpty()) {
+            unsafe {
+                return alloc.alloc(u8, 0) catch return CodecError.OutOfMemory;
+            }
         }
-        return Bech32.convertBitsAlloc(alloc, vals.items, 5, 8, false);
+        return Bech32.convertBitsAlloc(alloc, vals.asSlice(), 5, 8, false);
     }
 
     /// Encodes an unsigned 64-bit integer with a trailing Crockford modulo-37 check symbol (`*~$=U`).
@@ -518,7 +541,10 @@ pub struct Crockford32 {
             }
         }
 
-        let out = alloc.alloc(u8, count + 1) catch return CodecError.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, count + 1) catch return CodecError.OutOfMemory;
+        }
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = rev[count - 1 - i];

@@ -3,6 +3,7 @@
 // (Equal, Before, After, Concurrent) and join-semilattice merge semantics.
 
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 
 /// Error set shared across `cap:crdt` conflict-free replicated data types.
 pub err CrdtErr {
@@ -43,23 +44,27 @@ pub enum CausalOrder: u8 {
 /// Missing entries are implicitly `0`.
 pub struct VectorClock {
     allocator: std.mem.Allocator = undefined,
-    clocks: std.StringHashMapUnmanaged(u64) = .empty,
+    clocks: ManagedStringMap<u64> = ManagedStringMap<u64>.init(std.heap.page_allocator),
 
     /// Initializes an empty `VectorClock` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): VectorClock {
         return VectorClock{
             allocator: alloc,
-            clocks: .empty,
+            clocks: ManagedStringMap<u64>.init(alloc),
         };
     }
 
     /// Releases all owned node identifiers and internal hash map storage.
     pub fn deinit(*_) {
-        let iter = _.clocks.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.key_ptr.*);
+        let s: usize = 0;
+        while (s < _.clocks.slotCount()) : (s += 1) {
+            if (_.clocks.isOccupied(s)) {
+                unsafe {
+                    _.allocator.free(_.clocks.keyAt(s));
+                }
+            }
         }
-        _.clocks.deinit(_.allocator);
+        _.clocks.deinit();
     }
 
     /// Returns the number of tracked node entries in this clock.
@@ -80,9 +85,13 @@ pub struct VectorClock {
             ptr.* += 1;
             return;
         }
-        const owned_id = _.allocator.dupe(u8, node_id) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(owned_id);
-        _.clocks.put(_.allocator, owned_id, 1) catch return CrdtErr.OutOfMemory;
+        const owned_id = unsafe { _.allocator.dupe(u8, node_id) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(owned_id);
+            }
+        }
+        _.clocks.put(owned_id, 1) catch return CrdtErr.OutOfMemory;
     }
 
     /// Advances the logical clock for `node_id` by `delta`.
@@ -97,9 +106,13 @@ pub struct VectorClock {
             ptr.* = std.math.add(u64, ptr.*, delta) catch return CrdtErr.Overflow;
             return;
         }
-        const owned_id = _.allocator.dupe(u8, node_id) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(owned_id);
-        _.clocks.put(_.allocator, owned_id, delta) catch return CrdtErr.OutOfMemory;
+        const owned_id = unsafe { _.allocator.dupe(u8, node_id) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(owned_id);
+            }
+        }
+        _.clocks.put(owned_id, delta) catch return CrdtErr.OutOfMemory;
     }
 
     /// Returns the logical counter for `node_id` (`0` if never observed).
@@ -113,20 +126,25 @@ pub struct VectorClock {
     /// Merges `other` into `this` via pointwise maximum (`max(self[k], other[k])`).
     /// Satisfies commutativity, associativity, and idempotence.
     pub fn merge(*_, other: VectorClock): ! {
-        let iter = other.clocks.iterator();
-        while (entry := iter.next()) {
-            const val = entry.value_ptr.*;
+        let s: usize = 0;
+        while (s < other.clocks.slotCount()) : (s += 1) {
+            if (!other.clocks.isOccupied(s)) continue;
+            const val = other.clocks.valueAt(s);
             if (val == 0) continue;
 
-            const k = entry.key_ptr.*;
+            const k = other.clocks.keyAt(s);
             if (ptr := _.clocks.getPtr(k)) {
                 if (val > ptr.*) {
                     ptr.* = val;
                 }
             } else {
-                const owned_id = _.allocator.dupe(u8, k) catch return CrdtErr.OutOfMemory;
-                errdefer _.allocator.free(owned_id);
-                _.clocks.put(_.allocator, owned_id, val) catch return CrdtErr.OutOfMemory;
+                const owned_id = unsafe { _.allocator.dupe(u8, k) } catch return CrdtErr.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        _.allocator.free(owned_id);
+                    }
+                }
+                _.clocks.put(owned_id, val) catch return CrdtErr.OutOfMemory;
             }
         }
     }
@@ -136,10 +154,11 @@ pub struct VectorClock {
         let has_less = false;
         let has_greater = false;
 
-        let iter_self = _.clocks.iterator();
-        while (entry := iter_self.next()) {
-            const v_self = entry.value_ptr.*;
-            const v_other = other.get(entry.key_ptr.*);
+        let s: usize = 0;
+        while (s < _.clocks.slotCount()) : (s += 1) {
+            if (!_.clocks.isOccupied(s)) continue;
+            const v_self = _.clocks.valueAt(s);
+            const v_other = other.get(_.clocks.keyAt(s));
             if (v_self < v_other) {
                 has_less = true;
             } else if (v_self > v_other) {
@@ -150,11 +169,12 @@ pub struct VectorClock {
             }
         }
 
-        let iter_other = other.clocks.iterator();
-        while (entry := iter_other.next()) {
-            const k = entry.key_ptr.*;
+        let os: usize = 0;
+        while (os < other.clocks.slotCount()) : (os += 1) {
+            if (!other.clocks.isOccupied(os)) continue;
+            const k = other.clocks.keyAt(os);
             if (!_.clocks.contains(k)) {
-                if (entry.value_ptr.* > 0) {
+                if (other.clocks.valueAt(os) > 0) {
                     has_less = true;
                     if (has_greater) {
                         return CausalOrder.Concurrent;
@@ -174,11 +194,16 @@ pub struct VectorClock {
         let copy = VectorClock.init(alloc);
         errdefer copy.deinit();
 
-        let iter = _.clocks.iterator();
-        while (entry := iter.next()) {
-            const owned_id = alloc.dupe(u8, entry.key_ptr.*) catch return CrdtErr.OutOfMemory;
-            errdefer alloc.free(owned_id);
-            copy.clocks.put(alloc, owned_id, entry.value_ptr.*) catch return CrdtErr.OutOfMemory;
+        let s: usize = 0;
+        while (s < _.clocks.slotCount()) : (s += 1) {
+            if (!_.clocks.isOccupied(s)) continue;
+            const owned_id = unsafe { alloc.dupe(u8, _.clocks.keyAt(s)) } catch return CrdtErr.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(owned_id);
+                }
+            }
+            copy.clocks.put(owned_id, _.clocks.valueAt(s)) catch return CrdtErr.OutOfMemory;
         }
         return copy;
     }

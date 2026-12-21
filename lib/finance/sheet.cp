@@ -3,6 +3,7 @@
 // cycle detection (`CycleDetected`), cascading formula recalculation, and CSV export.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedAutoMap } from "cap:col";
 import {
     SheetError,
     CellCoord,
@@ -21,23 +22,25 @@ enum CellKind {
 
 struct FormulaData {
     expr: []u8,
-    deps: std.ArrayList(u64),
+    deps: ManagedVec<u64>,
     cached: CellValue,
     dirty: bool,
 }
 
+type DepList = ManagedVec<u64>;
+
 /// Pure CP spreadsheet with A1..ZZ9999 cell addressing and DAG topological recalculation.
 pub struct Spreadsheet {
     alloc: std.mem.Allocator,
-    cells: std.AutoHashMap(u64, CellKind),
-    dependents: std.AutoHashMap(u64, std.ArrayList(u64)),
+    cells: ManagedAutoMap<u64, CellKind>,
+    dependents: ManagedAutoMap<u64, DepList>,
 
     /// Initialize an empty spreadsheet bound to `alloc`.
     pub static fn init(alloc: std.mem.Allocator): Spreadsheet {
         return Spreadsheet{
             alloc: alloc,
-            cells: std.AutoHashMap(u64, CellKind).init(alloc),
-            dependents: std.AutoHashMap(u64, std.ArrayList(u64)).init(alloc),
+            cells: ManagedAutoMap<u64, CellKind>.init(alloc),
+            dependents: ManagedAutoMap<u64, DepList>.init(alloc),
         };
     }
 
@@ -45,13 +48,21 @@ pub struct Spreadsheet {
         switch (kind.*) {
             .Empty, .Number => {},
             .Text s => {
-                _.alloc.free(s);
+                unsafe {
+                    _.alloc.free(s);
+                }
             },
             .Formula => |*f| {
-                _.alloc.free(f.expr);
-                f.deps.deinit(_.alloc);
+                unsafe {
+                    _.alloc.free(f.expr);
+                }
+                f.deps.deinit();
                 switch (f.cached) {
-                    .Text cs => _.alloc.free(cs),
+                    .Text cs => {
+                        unsafe {
+                            _.alloc.free(cs);
+                        }
+                    },
                     else => {},
                 }
             },
@@ -60,15 +71,19 @@ pub struct Spreadsheet {
 
     /// Release all owned cell strings, formula expressions, dependency edges, and maps.
     pub fn deinit(*_) {
-        let it = _.cells.iterator();
-        while (entry := it.next()) {
-            _.freeCellKind(entry.value_ptr);
+        let s: usize = 0;
+        while (s < _.cells.slotCount()) : (s += 1) {
+            if (_.cells.isOccupied(s)) {
+                _.freeCellKind(_.cells.valuePtrAt(s));
+            }
         }
         _.cells.deinit();
 
-        let dit = _.dependents.iterator();
-        while (entry := dit.next()) {
-            entry.value_ptr.deinit(_.alloc);
+        let ds: usize = 0;
+        while (ds < _.dependents.slotCount()) : (ds += 1) {
+            if (_.dependents.isOccupied(ds)) {
+                _.dependents.valuePtrAt(ds).deinit();
+            }
         }
         _.dependents.deinit();
     }
@@ -87,14 +102,17 @@ pub struct Spreadsheet {
     }
 
     fn addDependentEdge(*_, upstream: u64, downstream: u64): ! {
-        const res = _.dependents.getOrPut(upstream)?;
-        if (!res.found_existing) {
-            res.value_ptr.* = .empty;
+        if (list := _.dependents.getPtr(upstream)) {
+            for (existing of list.items) {
+                if (existing == downstream) return;
+            }
+            list.push(downstream) catch return SheetError.OutOfMemory;
+            return;
         }
-        for (existing of res.value_ptr.items) {
-            if (existing == downstream) return;
+        _.dependents.put(upstream, ManagedVec<u64>.init(_.alloc)) catch return SheetError.OutOfMemory;
+        if (list := _.dependents.getPtr(upstream)) {
+            list.push(downstream) catch return SheetError.OutOfMemory;
         }
-        res.value_ptr.append(_.alloc, downstream)?;
     }
 
     /// Remove old formula dependency edges and free the existing cell payload if present.
@@ -115,13 +133,13 @@ pub struct Spreadsheet {
 
     /// Mark all transitive downstream formula cells as `dirty = true` using BFS.
     fn markDownstreamDirty(*_, start_key: u64): ! {
-        let queue: std.ArrayList(u64) = .empty;
-        defer queue.deinit(_.alloc);
-        let visited = std.AutoHashMap(u64, void).init(_.alloc);
+        let queue = ManagedVec<u64>.init(_.alloc);
+        defer queue.deinit();
+        let visited = ManagedAutoMap<u64, u8>.init(_.alloc);
         defer visited.deinit();
 
-        queue.append(_.alloc, start_key)?;
-        visited.put(start_key, {})?;
+        queue.push(start_key) catch return SheetError.OutOfMemory;
+        visited.put(start_key, 1) catch return SheetError.OutOfMemory;
 
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
@@ -129,8 +147,8 @@ pub struct Spreadsheet {
             if (dep_list := _.dependents.getPtr(cur)) {
                 for (nxt of dep_list.items) {
                     if (!visited.contains(nxt)) {
-                        visited.put(nxt, {})?;
-                        queue.append(_.alloc, nxt)?;
+                        visited.put(nxt, 1) catch return SheetError.OutOfMemory;
+                        queue.push(nxt) catch return SheetError.OutOfMemory;
                         if (cell := _.cells.getPtr(nxt)) {
                             switch (cell.*) {
                                 .Formula => |*f| {
@@ -150,7 +168,7 @@ pub struct Spreadsheet {
         const coord = CellCoord.parseRef(ref_str)?;
         const key = coord.key();
         _.clearExistingCell(key);
-        _.cells.put(key, CellKind.Number(val))?;
+        _.cells.put(key, CellKind.Number(val)) catch return SheetError.OutOfMemory;
         _.markDownstreamDirty(key)?;
     }
 
@@ -158,11 +176,15 @@ pub struct Spreadsheet {
     pub fn setText(*_, ref_str: string, text: string): ! {
         const coord = CellCoord.parseRef(ref_str)?;
         const key = coord.key();
-        const owned = _.alloc.dupe(u8, text)?;
-        errdefer _.alloc.free(owned);
+        const owned = unsafe { _.alloc.dupe(u8, text) } catch return SheetError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned);
+            }
+        }
 
         _.clearExistingCell(key);
-        _.cells.put(key, CellKind.Text(owned))?;
+        _.cells.put(key, CellKind.Text(owned)) catch return SheetError.OutOfMemory;
         _.markDownstreamDirty(key)?;
     }
 
@@ -171,12 +193,16 @@ pub struct Spreadsheet {
         const coord = CellCoord.parseRef(ref_str)?;
         const key = coord.key();
 
-        let new_deps: std.ArrayList(u64) = .empty;
-        errdefer new_deps.deinit(_.alloc);
+        let new_deps = ManagedVec<u64>.init(_.alloc);
+        errdefer new_deps.deinit();
 
         const norm_expr = parseAndExtractDeps(_.alloc, raw_expr, *new_deps)?;
-        const owned_expr = _.alloc.dupe(u8, norm_expr)?;
-        errdefer _.alloc.free(owned_expr);
+        const owned_expr = unsafe { _.alloc.dupe(u8, norm_expr) } catch return SheetError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_expr);
+            }
+        }
 
         _.clearExistingCell(key);
 
@@ -189,7 +215,7 @@ pub struct Spreadsheet {
             deps: new_deps,
             cached: .Empty,
             dirty: true,
-        }))?;
+        })) catch return SheetError.OutOfMemory;
         _.markDownstreamDirty(key)?;
     }
 
@@ -218,18 +244,20 @@ pub struct Spreadsheet {
     /// Topologically recalculate all dirty formula cells via Kahn's algorithm.
     /// Returns the number of formula cells recalculated, or `CycleDetected` on cycles.
     pub fn recalculate(*_): usize ! SheetError {
-        let dirty_set = std.AutoHashMap(u64, void).init(_.alloc);
+        let dirty_set = ManagedAutoMap<u64, u8>.init(_.alloc);
         defer dirty_set.deinit();
 
-        let it = _.cells.iterator();
-        while (entry := it.next()) {
-            switch (entry.value_ptr.*) {
-                .Formula f => {
-                    if (f.dirty) {
-                        dirty_set.put(entry.key_ptr.*, {})?;
-                    }
-                },
-                else => {},
+        let slot: usize = 0;
+        while (slot < _.cells.slotCount()) : (slot += 1) {
+            if (_.cells.isOccupied(slot)) {
+                switch (_.cells.valueAt(slot)) {
+                    .Formula f => {
+                        if (f.dirty) {
+                            dirty_set.put(_.cells.keyAt(slot), 1) catch return SheetError.OutOfMemory;
+                        }
+                    },
+                    else => {},
+                }
             }
         }
 
@@ -238,31 +266,33 @@ pub struct Spreadsheet {
             return 0;
         }
 
-        let in_degree = std.AutoHashMap(u64, usize).init(_.alloc);
+        let in_degree = ManagedAutoMap<u64, usize>.init(_.alloc);
         defer in_degree.deinit();
 
-        let queue: std.ArrayList(u64) = .empty;
-        defer queue.deinit(_.alloc);
+        let queue = ManagedVec<u64>.init(_.alloc);
+        defer queue.deinit();
 
-        let dit = dirty_set.iterator();
-        while (d_entry := dit.next()) {
-            const key = d_entry.key_ptr.*;
-            let deg: usize = 0;
-            if (cell := _.cells.getPtr(key)) {
-                switch (cell.*) {
-                    .Formula f => {
-                        for (dep_key of f.deps.items) {
-                            if (dirty_set.contains(dep_key)) {
-                                deg += 1;
+        let ds: usize = 0;
+        while (ds < dirty_set.slotCount()) : (ds += 1) {
+            if (dirty_set.isOccupied(ds)) {
+                const key = dirty_set.keyAt(ds);
+                let deg: usize = 0;
+                if (cell := _.cells.getPtr(key)) {
+                    switch (cell.*) {
+                        .Formula f => {
+                            for (dep_key of f.deps.items) {
+                                if (dirty_set.contains(dep_key)) {
+                                    deg += 1;
+                                }
                             }
-                        }
-                    },
-                    else => {},
+                        },
+                        else => {},
+                    }
                 }
-            }
-            in_degree.put(key, deg)?;
-            if (deg == 0) {
-                queue.append(_.alloc, key)?;
+                in_degree.put(key, deg) catch return SheetError.OutOfMemory;
+                if (deg == 0) {
+                    queue.push(key) catch return SheetError.OutOfMemory;
+                }
             }
         }
 
@@ -283,12 +313,20 @@ pub struct Spreadsheet {
                         let tmp_arena = std.heap.ArenaAllocator.init(_.alloc);
                         defer tmp_arena.deinit();
                         const eval_val = evaluateFormula(tmp_arena.allocator(), f.expr, lookup)?;
-                        const owned_val: CellValue = switch (eval_val) {
-                            .Text s => CellValue.Text(_.alloc.dupe(u8, s)?),
-                            else => eval_val,
-                        };
+                        let owned_val: CellValue = eval_val;
+                        switch (eval_val) {
+                            .Text s => {
+                                const dup = unsafe { _.alloc.dupe(u8, s) } catch return SheetError.OutOfMemory;
+                                owned_val = CellValue.Text(dup);
+                            },
+                            else => {},
+                        }
                         switch (f.cached) {
-                            .Text old_s => _.alloc.free(old_s),
+                            .Text old_s => {
+                                unsafe {
+                                    _.alloc.free(old_s);
+                                }
+                            },
                             else => {},
                         }
                         f.cached = owned_val;
@@ -304,7 +342,7 @@ pub struct Spreadsheet {
                         if (deg_ptr.* > 0) {
                             deg_ptr.* -= 1;
                             if (deg_ptr.* == 0) {
-                                queue.append(_.alloc, nxt)?;
+                                queue.push(nxt) catch return SheetError.OutOfMemory;
                             }
                         }
                     }
@@ -344,7 +382,7 @@ pub struct Spreadsheet {
         };
     }
 
-    static fn appendCsvText(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: string): void ! SheetError {
+    static fn appendCsvText(out: *OwnedBytes, s: string): void ! SheetError {
         let needs_quote = false;
         for (ch of s) {
             if (ch == ',' || ch == '"' || ch == '\n' || ch == '\r') {
@@ -353,38 +391,38 @@ pub struct Spreadsheet {
             }
         }
         if (!needs_quote) {
-            out.appendSlice(alloc, s)?;
+            out.appendSlice(s) catch return SheetError.OutOfMemory;
             return;
         }
-        out.append(alloc, '"')?;
+        out.appendByte('"') catch return SheetError.OutOfMemory;
         for (ch of s) {
             if (ch == '"') {
-                out.appendSlice(alloc, "\"\"")?;
+                out.appendSlice("\"\"") catch return SheetError.OutOfMemory;
             } else {
-                out.append(alloc, ch)?;
+                out.appendByte(ch) catch return SheetError.OutOfMemory;
             }
         }
-        out.append(alloc, '"')?;
+        out.appendByte('"') catch return SheetError.OutOfMemory;
     }
 
     /// Export evaluated cells in `[0..max_row, 0..max_col)` as a CSV byte slice owned by `alloc`.
     pub fn toCsv(alloc: std.mem.Allocator, max_row: usize, max_col: usize): ([]u8) ! SheetError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         if (max_row == 0 || max_col == 0) {
-            return out.toOwnedSlice(alloc);
+            return out.toOwnedSlice() catch return SheetError.OutOfMemory;
         }
 
         let r: usize = 0;
         while (r < max_row) : (r += 1) {
             if (r > 0) {
-                out.append(alloc, '\n')?;
+                out.appendByte('\n') catch return SheetError.OutOfMemory;
             }
             let c: usize = 0;
             while (c < max_col) : (c += 1) {
                 if (c > 0) {
-                    out.append(alloc, ',')?;
+                    out.appendByte(',') catch return SheetError.OutOfMemory;
                 }
                 const coord = CellCoord{ row: r, col: c };
                 const key = coord.key();
@@ -398,18 +436,16 @@ pub struct Spreadsheet {
                     switch (val) {
                         .Empty => {},
                         .Number v => {
-                            const num_s = std.fmt.allocPrint(alloc, "{d}", .{v})?;
-                            defer alloc.free(num_s);
-                            out.appendSlice(alloc, num_s)?;
+                            out.appendFmt("{d}", .{v}) catch return SheetError.OutOfMemory;
                         },
                         .Text s => {
-                            Spreadsheet.appendCsvText(alloc, *out, s)?;
+                            Spreadsheet.appendCsvText(*out, s)?;
                         },
                     }
                 }
             }
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return SheetError.OutOfMemory;
     }
 }

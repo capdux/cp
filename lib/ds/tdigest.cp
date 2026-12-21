@@ -2,6 +2,7 @@
 // Source: cp/lib/ds/tdigest.cp (Pure CP Streaming T-Digest Quantile Estimator + 4-Lane f64 SIMD Kernels)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 type TdVec4f64 = @Vector(4, f64);
 
@@ -113,8 +114,8 @@ fn centroidLess(_ctx: usize, a: Centroid, b: Centroid): bool {
 
 pub struct TDigest {
     compression: f64,
-    centroids: std.ArrayList(Centroid),
-    unmerged: std.ArrayList(Centroid),
+    centroids: ManagedVec<Centroid>,
+    unmerged: ManagedVec<Centroid>,
     total_weight: f64,
     min_val: f64,
     max_val: f64,
@@ -128,8 +129,8 @@ pub struct TDigest {
         const max_u: usize = @intFromFloat(@round(compression * 5.0));
         return TDigest{
             .compression = compression,
-            .centroids = std.ArrayList(Centroid).empty,
-            .unmerged = std.ArrayList(Centroid).empty,
+            .centroids = ManagedVec<Centroid>.init(alloc),
+            .unmerged = ManagedVec<Centroid>.init(alloc),
             .total_weight = 0.0,
             .min_val = std.math.inf(f64),
             .max_val = -std.math.inf(f64),
@@ -139,8 +140,8 @@ pub struct TDigest {
     }
 
     pub fn deinit(*_) {
-        _.centroids.deinit(_.alloc);
-        _.unmerged.deinit(_.alloc);
+        _.centroids.deinit();
+        _.unmerged.deinit();
     }
 
     pub fn count(): f64 {
@@ -171,7 +172,7 @@ pub struct TDigest {
         }
         if (value < _.min_val) { _.min_val = value; }
         if (value > _.max_val) { _.max_val = value; }
-        _.unmerged.append(_.alloc, Centroid{ .mean = value, .weight = weight }) catch return TDigestError.OutOfMemory;
+        _.unmerged.push(Centroid{ .mean = value, .weight = weight }) catch return TDigestError.OutOfMemory;
         _.total_weight += weight;
         if (_.unmerged.items.len >= _.max_unmerged) {
             try _.compress();
@@ -195,7 +196,7 @@ pub struct TDigest {
             if (mm.max_val > _.max_val) _.max_val = mm.max_val;
         }
         for (v of values) {
-            _.unmerged.append(_.alloc, Centroid{ .mean = v, .weight = 1.0 }) catch return TDigestError.OutOfMemory;
+            _.unmerged.push(Centroid{ .mean = v, .weight = 1.0 }) catch return TDigestError.OutOfMemory;
             _.total_weight += 1.0;
             if (_.unmerged.items.len >= _.max_unmerged) {
                 try _.compress();
@@ -206,7 +207,7 @@ pub struct TDigest {
     pub fn compress(*_): void ! TDigestError {
         if (_.unmerged.items.len == 0 && _.centroids.items.len <= 1) { return; }
         for (u of _.unmerged.items) {
-            _.centroids.append(_.alloc, u) catch return TDigestError.OutOfMemory;
+            _.centroids.push(u) catch return TDigestError.OutOfMemory;
         }
         _.unmerged.clearRetainingCapacity();
         if (_.centroids.items.len <= 1) { return; }
@@ -214,8 +215,8 @@ pub struct TDigest {
         const sort_ctx: usize = 0;
         std.mem.sort(Centroid, _.centroids.items, sort_ctx, centroidLess);
 
-        let merged = std.ArrayList(Centroid).empty;
-        errdefer merged.deinit(_.alloc);
+        let merged = ManagedVec<Centroid>.init(_.alloc);
+        errdefer merged.deinit();
 
         let cur = _.centroids.items[0];
         let weight_so_far: f64 = 0.0;
@@ -231,14 +232,14 @@ pub struct TDigest {
                 cur.mean = (cur.mean * cur.weight + nxt.mean * nxt.weight) / new_w;
                 cur.weight = new_w;
             } else {
-                merged.append(_.alloc, cur) catch return TDigestError.OutOfMemory;
+                merged.push(cur) catch return TDigestError.OutOfMemory;
                 weight_so_far += cur.weight;
                 cur = nxt;
             }
         }
-        merged.append(_.alloc, cur) catch return TDigestError.OutOfMemory;
+        merged.push(cur) catch return TDigestError.OutOfMemory;
 
-        _.centroids.deinit(_.alloc);
+        _.centroids.deinit();
         _.centroids = merged;
     }
 

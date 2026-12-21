@@ -2,6 +2,7 @@
 // 1:1 CP port of `crates/benchmarks` (`0-cargo`, `1-map`, `2-array`, `3-keys` corpus generators & benchmark runner).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { fromStr } from "./de.cp";
 import { toString, toStringPretty } from "./ser.cp";
 import { parseDocumentMut } from "./edit_parser.cp";
@@ -45,10 +46,9 @@ pub struct TomlBenchStats {
 /// Generates a realistic Cargo.toml-style manifest corpus with `dep_count` dependencies (`0-cargo.rs`).
 @cfg(FEATURE_TOML_BENCHMARKS)
 pub fn generateCargoFixture(allocator: std.mem.Allocator, dep_count: usize): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator,
+    try out.appendSlice(
         "[package]\n"
         ++ "name = \"cap-runtime\"\n"
         ++ "version = \"0.14.0\"\n"
@@ -68,18 +68,15 @@ pub fn generateCargoFixture(allocator: std.mem.Allocator, dep_count: usize): ![]
 
     let i: usize = 0;
     while (i < dep_count) {
-        let line = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "dep_{d} = {{ version = \"1.{d}.0\", features = [\"serde\", \"alloc\"] }}\n",
             .{ i, i % 20 },
         );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
         i += 1;
     }
 
-    try out.appendSlice(allocator, "\n[[bin]]\nname = \"cap\"\npath = \"src/main.rs\"\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("\n[[bin]]\nname = \"cap\"\npath = \"src/main.rs\"\n");
+    return try out.toOwnedSlice();
 }
 
 /// Generates a large nested map corpus with `section_count` tables × `keys_per_section` keys (`1-map.rs`).
@@ -89,77 +86,62 @@ pub fn generateLargeMapFixture(
     section_count: usize,
     keys_per_section: usize,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let s: usize = 0;
     while (s < section_count) {
-        let hdr = try std.fmt.allocPrint(allocator, "[section_{d}]\n", .{s});
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        try out.appendFmt("[section_{d}]\n", .{s});
         let k: usize = 0;
         while (k < keys_per_section) {
-            let line = try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "key_{d} = {d}\n",
                 .{ k, (s * 1000) + k },
             );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
             k += 1;
         }
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
         s += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Generates a large array corpus with `elem_count` elements across integer, string, and inline-table arrays (`2-array.rs`).
 @cfg(FEATURE_TOML_BENCHMARKS)
 pub fn generateLargeArrayFixture(allocator: std.mem.Allocator, elem_count: usize): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "integers = [");
+    try out.appendSlice("integers = [");
     let i: usize = 0;
     while (i < elem_count) {
-        if (i > 0) { try out.appendSlice(allocator, ", "); }
-        let s = try std.fmt.allocPrint(allocator, "{d}", .{i});
-        defer allocator.free(s);
-        try out.appendSlice(allocator, s);
+        if (i > 0) { try out.appendSlice(", "); }
+        try out.appendFmt("{d}", .{i});
         i += 1;
     }
-    try out.appendSlice(allocator, "]\n\nstrings = [");
+    try out.appendSlice("]\n\nstrings = [");
     let j: usize = 0;
     while (j < elem_count) {
-        if (j > 0) { try out.appendSlice(allocator, ", "); }
-        let s = try std.fmt.allocPrint(allocator, "\"item_{d}\"", .{j});
-        defer allocator.free(s);
-        try out.appendSlice(allocator, s);
+        if (j > 0) { try out.appendSlice(", "); }
+        try out.appendFmt("\"item_{d}\"", .{j});
         j += 1;
     }
-    try out.appendSlice(allocator, "]\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]\n");
+    return try out.toOwnedSlice();
 }
 
 /// Generates a complex-keys corpus exercising bare, quoted, escaped, and deeply dotted keys (`3-keys.rs`).
 @cfg(FEATURE_TOML_BENCHMARKS)
 pub fn generateComplexKeysFixture(allocator: std.mem.Allocator, entry_count: usize): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < entry_count) {
-        let line = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "a_{d}.\"quoted.key.{d}\".'literal_{d}' = \"value_{d}\"\n",
             .{ i, i, i, i },
         );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Runs `iterations` passes of the `toml_parser` event-stream parser on `input`.
@@ -212,7 +194,7 @@ pub fn benchDomRoundtrip(
             let tbl = res.table;
             defer tbl.deinit(allocator);
             let encoded = try toString(allocator, &tbl);
-            defer allocator.free(encoded);
+            defer unsafe { allocator.free(encoded); }
             stats.total_output_bytes += encoded.len;
             stats.succeeded += 1;
         }
@@ -241,7 +223,7 @@ pub fn benchEditRoundtrip(
             let doc = res.doc;
             defer doc.deinit(allocator);
             let rendered = try doc.toTomlString(allocator);
-            defer allocator.free(rendered);
+            defer unsafe { allocator.free(rendered); }
             stats.total_output_bytes += rendered.len;
             stats.succeeded += 1;
         }

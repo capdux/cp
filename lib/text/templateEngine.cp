@@ -3,6 +3,7 @@
 // {{! comment }}, {{> partial}} with recursion depth guard, and renderRaw() for AI prompts.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { TemplateValue, TemplateValueTag, TemplateEntry, TemplateContext } from "./templateValue.cp";
 
 pub const DEFAULT_MAX_DEPTH: usize = 32;
@@ -41,10 +42,10 @@ struct StandaloneSpan {
 
 pub struct CompiledTemplate {
     pub allocator: std.mem.Allocator,
-    pub ops: std.ArrayList(TemplateOp) = .empty,
+    pub ops: ManagedVec<TemplateOp>,
 
     pub fn deinit(*_) {
-        _.ops.deinit(_.allocator);
+        _.ops.deinit();
     }
 
     pub fn opCount(): usize {
@@ -54,7 +55,7 @@ pub struct CompiledTemplate {
 
 pub struct TemplateEngine {
     pub allocator: std.mem.Allocator,
-    pub partials: std.StringHashMapUnmanaged(string) = .empty,
+    pub partials: ManagedStringMap<string>,
     pub max_depth: usize = DEFAULT_MAX_DEPTH,
     pub escape_html: bool = true,
     pub allow_missing_partials: bool = false,
@@ -62,7 +63,7 @@ pub struct TemplateEngine {
     pub static fn init(allocator: std.mem.Allocator): TemplateEngine {
         return TemplateEngine{
             allocator: allocator,
-            partials: .empty,
+            partials: ManagedStringMap<string>.init(allocator),
             max_depth: DEFAULT_MAX_DEPTH,
             escape_html: true,
             allow_missing_partials: false,
@@ -74,12 +75,12 @@ pub struct TemplateEngine {
     }
 
     pub fn deinit(*_) {
-        let iter = _.partials.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.key_ptr.*);
-            _.allocator.free(entry.value_ptr.*);
+        let slot: usize = 0;
+        while (slot < _.partials.slotCount()) : (slot += 1) {
+            if (!_.partials.isOccupied(slot)) continue;
+            unsafe { _.allocator.free(_.partials.valueAt(slot)); }
         }
-        _.partials.deinit(_.allocator);
+        _.partials.deinit();
     }
 
     pub fn setMaxDepth(*_, depth: usize) {
@@ -98,23 +99,23 @@ pub struct TemplateEngine {
         const key_trim = std.mem.trim(u8, name, " \t\r\n");
         if (key_trim.len == 0) return TemplateError.EmptyTag;
 
-        const owned_val = _.allocator.dupe(u8, src) catch return TemplateError.OutOfMemory;
-        if (entry := _.partials.getEntry(key_trim)) {
-            _.allocator.free(entry.value_ptr.*);
-            entry.value_ptr.* = owned_val;
-            return entry.key_ptr.*;
+        const owned_val = unsafe { _.allocator.dupe(u8, src) } catch return TemplateError.OutOfMemory;
+        if (vp := _.partials.getPtr(key_trim)) {
+            unsafe { _.allocator.free(vp.*); }
+            vp.* = owned_val;
+        } else {
+            _.partials.put(key_trim, owned_val) catch {
+                unsafe { _.allocator.free(owned_val); }
+                return TemplateError.OutOfMemory;
+            };
         }
-
-        const owned_key = _.allocator.dupe(u8, key_trim) catch {
-            _.allocator.free(owned_val);
-            return TemplateError.OutOfMemory;
-        };
-        _.partials.put(_.allocator, owned_key, owned_val) catch {
-            _.allocator.free(owned_key);
-            _.allocator.free(owned_val);
-            return TemplateError.OutOfMemory;
-        };
-        return owned_key;
+        let slot: usize = 0;
+        while (slot < _.partials.slotCount()) : (slot += 1) {
+            if (_.partials.isOccupied(slot) && std.mem.eql(u8, _.partials.keyAt(slot), key_trim)) {
+                return _.partials.keyAt(slot);
+            }
+        }
+        return key_trim;
     }
 
     pub fn hasPartial(name: []const u8): bool {
@@ -171,18 +172,18 @@ pub struct TemplateEngine {
     }
 
     pub fn compile(src: []const u8): CompiledTemplate ! TemplateError {
-        let ops: std.ArrayList(TemplateOp) = .empty;
-        errdefer ops.deinit(_.allocator);
+        let ops = ManagedVec<TemplateOp>.init(_.allocator);
+        errdefer ops.deinit();
 
-        let open_stack: std.ArrayList(usize) = .empty;
-        defer open_stack.deinit(_.allocator);
+        let open_stack = ManagedVec<usize>.init(_.allocator);
+        defer open_stack.deinit();
 
         let pos: usize = 0;
         while (pos < src.len) {
             const open_opt = std.mem.indexOfPos(u8, src, pos, "{{");
             if (open_opt == null) {
                 if (pos < src.len) {
-                    ops.append(_.allocator, TemplateOp{
+                    ops.push(TemplateOp{
                         kind: TemplateOpKind.Text,
                         text: src[pos..],
                     }) catch return TemplateError.OutOfMemory;
@@ -205,12 +206,12 @@ pub struct TemplateEngine {
                 if (key.len == 0) return TemplateError.EmptyTag;
 
                 if (tag_start > pos) {
-                    ops.append(_.allocator, TemplateOp{
+                    ops.push(TemplateOp{
                         kind: TemplateOpKind.Text,
                         text: src[pos..tag_start],
                     }) catch return TemplateError.OutOfMemory;
                 }
-                ops.append(_.allocator, TemplateOp{
+                ops.push(TemplateOp{
                     kind: TemplateOpKind.VarRaw,
                     text: key,
                 }) catch return TemplateError.OutOfMemory;
@@ -243,7 +244,7 @@ pub struct TemplateEngine {
             }
 
             if (text_end > pos) {
-                ops.append(_.allocator, TemplateOp{
+                ops.push(TemplateOp{
                     kind: TemplateOpKind.Text,
                     text: src[pos..text_end],
                 }) catch return TemplateError.OutOfMemory;
@@ -260,12 +261,12 @@ pub struct TemplateEngine {
                 if (sec_name.len == 0) return TemplateError.EmptyTag;
                 const op_idx = ops.items.len;
                 const kind = if (sigil == '#') TemplateOpKind.SectionStart else TemplateOpKind.InvertedStart;
-                ops.append(_.allocator, TemplateOp{
+                ops.push(TemplateOp{
                     kind: kind,
                     text: sec_name,
                     jump_end: 0,
                 }) catch return TemplateError.OutOfMemory;
-                open_stack.append(_.allocator, op_idx) catch return TemplateError.OutOfMemory;
+                open_stack.push(op_idx) catch return TemplateError.OutOfMemory;
                 pos = next_pos;
                 continue;
             }
@@ -276,13 +277,12 @@ pub struct TemplateEngine {
                 if (open_stack.items.len == 0) {
                     return TemplateError.UnexpectedClosingSection;
                 }
-                const start_idx = open_stack.items[open_stack.items.len - 1];
-                open_stack.items.len -= 1;
+                const start_idx = open_stack.pop().?;
                 if (!std.mem.eql(u8, ops.items[start_idx].text, sec_name)) {
                     return TemplateError.MismatchedSection;
                 }
                 ops.items[start_idx].jump_end = ops.items.len;
-                ops.append(_.allocator, TemplateOp{
+                ops.push(TemplateOp{
                     kind: TemplateOpKind.SectionEnd,
                     text: sec_name,
                 }) catch return TemplateError.OutOfMemory;
@@ -293,7 +293,7 @@ pub struct TemplateEngine {
             if (sigil == '>') {
                 const partial_name = std.mem.trim(u8, inner[1..], " \t\r\n");
                 if (partial_name.len == 0) return TemplateError.EmptyTag;
-                ops.append(_.allocator, TemplateOp{
+                ops.push(TemplateOp{
                     kind: TemplateOpKind.Partial,
                     text: partial_name,
                 }) catch return TemplateError.OutOfMemory;
@@ -304,7 +304,7 @@ pub struct TemplateEngine {
             if (sigil == '&') {
                 const var_name = std.mem.trim(u8, inner[1..], " \t\r\n");
                 if (var_name.len == 0) return TemplateError.EmptyTag;
-                ops.append(_.allocator, TemplateOp{
+                ops.push(TemplateOp{
                     kind: TemplateOpKind.VarRaw,
                     text: var_name,
                 }) catch return TemplateError.OutOfMemory;
@@ -312,7 +312,7 @@ pub struct TemplateEngine {
                 continue;
             }
 
-            ops.append(_.allocator, TemplateOp{
+            ops.push(TemplateOp{
                 kind: TemplateOpKind.VarEscaped,
                 text: inner,
             }) catch return TemplateError.OutOfMemory;
@@ -331,9 +331,10 @@ pub struct TemplateEngine {
 
     static fn appendHtmlEscaped(
         allocator: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         input: []const u8,
     ): bool ! TemplateError {
+        * = allocator;
         let last: usize = 0;
         let i: usize = 0;
         while (i < input.len) : (i += 1) {
@@ -353,20 +354,20 @@ pub struct TemplateEngine {
                 continue;
             }
             if (i > last) {
-                out.appendSlice(allocator, input[last..i]) catch return TemplateError.OutOfMemory;
+                out.appendSlice(input[last..i]) catch return TemplateError.OutOfMemory;
             }
-            out.appendSlice(allocator, esc) catch return TemplateError.OutOfMemory;
+            out.appendSlice(esc) catch return TemplateError.OutOfMemory;
             last = i + 1;
         }
         if (last < input.len) {
-            out.appendSlice(allocator, input[last..]) catch return TemplateError.OutOfMemory;
+            out.appendSlice(input[last..]) catch return TemplateError.OutOfMemory;
         }
         return true;
     }
 
     static fn appendValueFormatted(
         allocator: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         val: TemplateValue,
         escaped: bool,
     ): bool ! TemplateError {
@@ -387,7 +388,7 @@ pub struct TemplateEngine {
         start_idx: usize,
         end_idx: usize,
         ctx: TemplateContext,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         escape_mode: bool,
         depth: usize,
     ): bool ! TemplateError {
@@ -396,7 +397,7 @@ pub struct TemplateEngine {
             const op = ops[i];
             switch (op.kind) {
                 .Text => {
-                    out.appendSlice(_.allocator, op.text) catch return TemplateError.OutOfMemory;
+                    out.appendSlice(op.text) catch return TemplateError.OutOfMemory;
                     i += 1;
                 },
                 .VarEscaped => {
@@ -465,17 +466,17 @@ pub struct TemplateEngine {
     }
 
     pub fn renderCompiled(tmpl: &CompiledTemplate, ctx: TemplateContext): ([]u8) ! TemplateError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
         * = _.execRange(tmpl.ops.items, 0, tmpl.ops.items.len, ctx, &out, _.escape_html, 0)?;
-        return out.toOwnedSlice(_.allocator) catch return TemplateError.OutOfMemory;
+        return out.toOwnedSlice() catch return TemplateError.OutOfMemory;
     }
 
     pub fn renderCompiledRaw(tmpl: &CompiledTemplate, ctx: TemplateContext): ([]u8) ! TemplateError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
         * = _.execRange(tmpl.ops.items, 0, tmpl.ops.items.len, ctx, &out, false, 0)?;
-        return out.toOwnedSlice(_.allocator) catch return TemplateError.OutOfMemory;
+        return out.toOwnedSlice() catch return TemplateError.OutOfMemory;
     }
 
     /// Compiles and renders `src` with HTML escaping controlled by `escape_html` (default `true`).

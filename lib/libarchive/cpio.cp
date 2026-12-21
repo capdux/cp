@@ -1,6 +1,7 @@
 // Source: cp/lib/libarchive/cpio.cp (pure CP SVR4 cpio newc 070701 / crc 070702 codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ArchiveError, ArchiveEntry, ArchiveEntryKind, ArchiveLimits, validateArchivePath } from "./format.cp";
 
 const CPIO_MAGIC_NEWC = "070701";
@@ -20,17 +21,16 @@ fn parseHex8(buf: []const u8): ArchiveError!u32 {
     return std.fmt.parseInt(u32, buf, 16) catch return error.InvalidHeader;
 }
 
-fn appendZeros(out: *std.ArrayList(u8), alloc: std.mem.Allocator, count: usize): ArchiveError!void {
+fn appendZeros(out: *OwnedBytes, count: usize): ArchiveError!void {
     let i: usize = 0;
     while (i < count) {
-        out.append(alloc, 0) catch return error.OutOfMemory;
+        out.appendByte(0) catch return error.OutOfMemory;
         i += 1;
     }
 }
 
 fn writeCpioRecord(
-    out: *std.ArrayList(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     ino: u32,
     mode: u32,
     uid: u32,
@@ -56,22 +56,22 @@ fn writeCpioRecord(
     writeHex8(hdr[94..102], @as(u32, @truncate(name.len + 1)));
     writeHex8(hdr[102..110], 0);
 
-    out.appendSlice(alloc, &hdr) catch return error.OutOfMemory;
-    out.appendSlice(alloc, name) catch return error.OutOfMemory;
-    out.append(alloc, 0) catch return error.OutOfMemory;
+    out.appendSlice(&hdr) catch return error.OutOfMemory;
+    out.appendSlice(name) catch return error.OutOfMemory;
+    out.appendByte(0) catch return error.OutOfMemory;
 
     const hdr_plus_name = CPIO_HEADER_SIZE + name.len + 1;
     const pad_name = align4(hdr_plus_name) - hdr_plus_name;
-    appendZeros(out, alloc, pad_name) catch |e| return e;
+    appendZeros(out, pad_name) catch |e| return e;
 
-    out.appendSlice(alloc, payload) catch return error.OutOfMemory;
+    out.appendSlice(payload) catch return error.OutOfMemory;
     const pad_data = align4(payload.len) - payload.len;
-    appendZeros(out, alloc, pad_data) catch |e| return e;
+    appendZeros(out, pad_data) catch |e| return e;
 }
 
 pub fn encodeCpioNewc(alloc: std.mem.Allocator, entries: []const ArchiveEntry): ArchiveError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let idx: usize = 0;
     for (entry of entries) {
@@ -89,22 +89,24 @@ pub fn encodeCpioNewc(alloc: std.mem.Allocator, entries: []const ArchiveEntry): 
         }
         const nlink: u32 = if (entry.kind == .Directory) 2 else 1;
         const payload = if (entry.kind == .Directory) "" else entry.data;
-        writeCpioRecord(&out, alloc, @as(u32, @truncate(idx)), mode, entry.uid, entry.gid, nlink, entry.mtime, entry.name, payload) catch |e| return e;
+        writeCpioRecord(&out, @as(u32, @truncate(idx)), mode, entry.uid, entry.gid, nlink, entry.mtime, entry.name, payload) catch |e| return e;
     }
 
-    writeCpioRecord(&out, alloc, 0, 0, 0, 0, 1, 0, CPIO_TRAILER, "") catch |e| return e;
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    writeCpioRecord(&out, 0, 0, 0, 0, 1, 0, CPIO_TRAILER, "") catch |e| return e;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn decodeCpioNewc(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimits): ArchiveError![]ArchiveEntry {
-    let entries = std.ArrayList(ArchiveEntry).empty;
+    let entries = ManagedVec<ArchiveEntry>.init(alloc);
     errdefer {
-        for (entry of entries.items) {
-            if (entry.name.len > 0) alloc.free(entry.name);
-            if (entry.data.len > 0) alloc.free(entry.data);
-            if (entry.link_name.len > 0) alloc.free(entry.link_name);
+        unsafe {
+            for (entry of entries.asSlice()) {
+                if (entry.name.len > 0) alloc.free(entry.name);
+                if (entry.data.len > 0) alloc.free(entry.data);
+                if (entry.link_name.len > 0) alloc.free(entry.link_name);
+            }
         }
-        entries.deinit(alloc);
+        entries.deinit();
     }
 
     let pos: usize = 0;
@@ -169,7 +171,7 @@ pub fn decodeCpioNewc(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
 
         validateArchivePath(name, limits.allow_absolute_paths) catch |e| return e;
 
-        if (entries.items.len >= limits.max_entries) {
+        if (entries.length() >= limits.max_entries) {
             return error.TooManyEntries;
         }
         total_bytes += payload.len;
@@ -187,11 +189,11 @@ pub fn decodeCpioNewc(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
             kind = .Other;
         }
 
-        const owned_name = alloc.dupe(u8, name) catch return error.OutOfMemory;
-        errdefer alloc.free(owned_name);
-        const owned_data = alloc.dupe(u8, payload) catch return error.OutOfMemory;
+        const owned_name = unsafe { alloc.dupe(u8, name) catch return error.OutOfMemory };
+        errdefer unsafe { alloc.free(owned_name); }
+        const owned_data = unsafe { alloc.dupe(u8, payload) catch return error.OutOfMemory };
 
-        entries.append(alloc, ArchiveEntry{
+        entries.push(ArchiveEntry{
             .name = owned_name,
             .data = owned_data,
             .mode = mode,
@@ -201,10 +203,10 @@ pub fn decodeCpioNewc(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
             .kind = kind,
             .link_name = "",
         }) catch {
-            alloc.free(owned_data);
+            unsafe { alloc.free(owned_data); }
             return error.OutOfMemory;
         };
     }
 
-    return entries.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return entries.toOwnedSlice() catch return error.OutOfMemory;
 }

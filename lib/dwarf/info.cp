@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import * as types from "./types.cp";
+import { ManagedVec } from "cap:col";
 const DwarfError = types.DwarfError;
 const DwForm = types.DwForm;
 const Cursor = types.Cursor;
@@ -26,11 +27,15 @@ pub struct AbbrevTable {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries) {
             if (e.attr_specs.len > 0) {
-                alloc.free(e.attr_specs);
+                unsafe {
+                    alloc.free(e.attr_specs);
+                }
             }
         }
         if (_.entries.len > 0) {
-            alloc.free(_.entries);
+            unsafe {
+                alloc.free(_.entries);
+            }
         }
     }
 
@@ -110,11 +115,15 @@ pub struct CompileUnit {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (n of _.nodes) {
             if (n.attrs.len > 0) {
-                alloc.free(n.attrs);
+                unsafe {
+                    alloc.free(n.attrs);
+                }
             }
         }
         if (_.nodes.len > 0) {
-            alloc.free(_.nodes);
+            unsafe {
+                alloc.free(_.nodes);
+            }
         }
     }
 }
@@ -124,15 +133,18 @@ pub fn parseAbbrevTable(alloc: std.mem.Allocator, debug_abbrev: []const u8, offs
         return DwarfError.TruncatedData;
     }
     let cur = Cursor.init(debug_abbrev[@as(usize, @intCast(offset))..]);
-    let entries = std.ArrayList(AbbrevEntry).empty;
+    let entries = ManagedVec<AbbrevEntry>.init(alloc);
     errdefer {
         for (e of entries.items) {
             if (e.attr_specs.len > 0) {
-                alloc.free(e.attr_specs);
+                unsafe {
+                    alloc.free(e.attr_specs);
+                }
             }
         }
-        entries.deinit(alloc);
+        entries.deinit();
     }
+    defer entries.deinit();
 
     while (cur.remaining() > 0) {
         const code = try cur.readUleb128();
@@ -142,8 +154,8 @@ pub fn parseAbbrevTable(alloc: std.mem.Allocator, debug_abbrev: []const u8, offs
         const tag: u32 = @intCast(try cur.readUleb128());
         const has_children = (try cur.readU8()) != 0;
 
-        let specs = std.ArrayList(AttrSpec).empty;
-        errdefer specs.deinit(alloc);
+        let specs = ManagedVec<AttrSpec>.init(alloc);
+        defer specs.deinit();
 
         while (true) {
             const attr_name: u32 = @intCast(try cur.readUleb128());
@@ -151,19 +163,22 @@ pub fn parseAbbrevTable(alloc: std.mem.Allocator, debug_abbrev: []const u8, offs
             if (attr_name == 0 && attr_form == 0) {
                 break;
             }
-            try specs.append(alloc, AttrSpec{ .name = attr_name, .form = attr_form });
+            specs.push(AttrSpec{ .name = attr_name, .form = attr_form }) catch return error.OutOfMemory;
         }
 
-        const specs_slice = try specs.toOwnedSlice(alloc);
-        try entries.append(alloc, AbbrevEntry{
+        const specs_slice = try unsafe { alloc.dupe(AttrSpec, specs.asSlice()) };
+        errdefer {
+            unsafe { alloc.free(specs_slice); }
+        }
+        entries.push(AbbrevEntry{
             .code = code,
             .tag = tag,
             .has_children = has_children,
             .attr_specs = specs_slice,
-        });
+        }) catch return error.OutOfMemory;
     }
 
-    return AbbrevTable{ .entries = try entries.toOwnedSlice(alloc) };
+    return AbbrevTable{ .entries = try unsafe { alloc.dupe(AbbrevEntry, entries.asSlice()) } };
 }
 
 fn readCStringAt(buf: []const u8, offset: usize): ![]const u8 {
@@ -350,15 +365,18 @@ pub fn parseDebugInfoCu(
     let abbrev_table = try parseAbbrevTable(alloc, debug_abbrev, abbrev_offset);
     defer abbrev_table.deinit(alloc);
 
-    let nodes = std.ArrayList(DieNode).empty;
+    let nodes = ManagedVec<DieNode>.init(alloc);
     errdefer {
         for (n of nodes.items) {
             if (n.attrs.len > 0) {
-                alloc.free(n.attrs);
+                unsafe {
+                    alloc.free(n.attrs);
+                }
             }
         }
-        nodes.deinit(alloc);
+        nodes.deinit();
     }
+    defer nodes.deinit();
 
     let depth: u32 = 0;
     let node_count: u32 = 0;
@@ -385,26 +403,30 @@ pub fn parseDebugInfoCu(
         }
         const abbrev = abbrev_opt.?;
 
-        let attrs = std.ArrayList(DieAttr).empty;
-        errdefer attrs.deinit(alloc);
+        let attrs = ManagedVec<DieAttr>.init(alloc);
+        defer attrs.deinit();
 
         for (spec of abbrev.attr_specs) {
             const val = try decodeFormValue(&cur, spec.form, addr_size, is_64bit, debug_str);
-            try attrs.append(alloc, DieAttr{
+            attrs.push(DieAttr{
                 .name = spec.name,
                 .form = spec.form,
                 .value = val,
-            });
+            }) catch return error.OutOfMemory;
         }
 
-        try nodes.append(alloc, DieNode{
+        const attrs_slice = try unsafe { alloc.dupe(DieAttr, attrs.asSlice()) };
+        errdefer {
+            unsafe { alloc.free(attrs_slice); }
+        }
+        nodes.push(DieNode{
             .offset = die_offset,
             .abbrev_code = abbrev_code,
             .tag = abbrev.tag,
             .has_children = abbrev.has_children,
             .depth = depth,
-            .attrs = try attrs.toOwnedSlice(alloc),
-        });
+            .attrs = attrs_slice,
+        }) catch return error.OutOfMemory;
 
         if (abbrev.has_children) {
             depth += 1;
@@ -420,6 +442,6 @@ pub fn parseDebugInfoCu(
             .debug_abbrev_offset = abbrev_offset,
             .address_size = addr_size,
         },
-        .nodes = try nodes.toOwnedSlice(alloc),
+        .nodes = try unsafe { alloc.dupe(DieNode, nodes.asSlice()) },
     };
 }

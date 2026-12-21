@@ -1,5 +1,7 @@
 // Socket.IO in-memory Adapter & SessionAwareAdapter (in-memory-adapter.js 1:1 port)
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
+
 import { yeastEncode, YeastGenerator } from "./yeast.cp";
 
 pub type SocketId = []const u8;
@@ -347,8 +349,7 @@ pub struct Adapter {
         let excluded = try _.computeExceptSids(alloc, opts.except);
         defer excluded.deinit(alloc);
 
-        let seen: std.StringHashMapUnmanaged(u8) = .{};
-        defer seen.deinit(alloc);
+        let seen = ManagedStringMap<u8>.init(alloc);
         let out = std.ArrayListUnmanaged([]const u8).empty;
         errdefer out.deinit(alloc);
 
@@ -360,7 +361,7 @@ pub struct Adapter {
                         const sid = entry.key_ptr.*;
                         if (excluded.contains(sid) || seen.contains(sid)) continue;
                         if (_.sockets_map.contains(sid)) {
-                            try seen.put(alloc, sid, 1);
+                            try seen.put(sid, 1);
                             try out.append(alloc, sid);
                         }
                     }
@@ -372,7 +373,7 @@ pub struct Adapter {
                 const sid = entry.key_ptr.*;
                 if (excluded.contains(sid) || seen.contains(sid)) continue;
                 if (_.sockets_map.contains(sid)) {
-                    try seen.put(alloc, sid, 1);
+                    try seen.put(sid, 1);
                     try out.append(alloc, sid);
                 }
             }

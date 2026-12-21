@@ -2,6 +2,7 @@
 // Replaces @homebridge/ciao — 100% pure CP, zero anyopaque, zero C/FFI deps.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const MDNS_MULTICAST_ADDR: []const u8 = "224.0.0.251";
 pub const MDNS_MULTICAST_IPV6: []const u8 = "ff02::fb";
@@ -118,35 +119,37 @@ pub struct MdnsRecord {
     txt_entries: []MdnsOwnedTxtKv = &.{},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) {
-            alloc.free(_.name);
-            _.name = "";
-        }
-        if (_.rdata.len > 0) {
-            alloc.free(_.rdata);
-            _.rdata = "";
-        }
-        if (_.ptr_target.len > 0) {
-            alloc.free(_.ptr_target);
-            _.ptr_target = "";
-        }
-        if (_.srv.target.len > 0) {
-            alloc.free(_.srv.target);
-            _.srv.target = "";
-        }
-        if (_.txt_entries.len > 0) {
-            let i: usize = 0;
-            while (i < _.txt_entries.len) {
-                if (_.txt_entries[i].key.len > 0) {
-                    alloc.free(_.txt_entries[i].key);
-                }
-                if (_.txt_entries[i].value.len > 0) {
-                    alloc.free(_.txt_entries[i].value);
-                }
-                i += 1;
+        unsafe {
+            if (_.name.len > 0) {
+                alloc.free(_.name);
+                _.name = "";
             }
-            alloc.free(_.txt_entries);
-            _.txt_entries = &.{};
+            if (_.rdata.len > 0) {
+                alloc.free(_.rdata);
+                _.rdata = "";
+            }
+            if (_.ptr_target.len > 0) {
+                alloc.free(_.ptr_target);
+                _.ptr_target = "";
+            }
+            if (_.srv.target.len > 0) {
+                alloc.free(_.srv.target);
+                _.srv.target = "";
+            }
+            if (_.txt_entries.len > 0) {
+                let i: usize = 0;
+                while (i < _.txt_entries.len) {
+                    if (_.txt_entries[i].key.len > 0) {
+                        alloc.free(_.txt_entries[i].key);
+                    }
+                    if (_.txt_entries[i].value.len > 0) {
+                        alloc.free(_.txt_entries[i].value);
+                    }
+                    i += 1;
+                }
+                alloc.free(_.txt_entries);
+                _.txt_entries = &.{};
+            }
         }
     }
 }
@@ -160,14 +163,16 @@ pub struct MdnsPacket {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.questions.len > 0) {
-            let i: usize = 0;
-            while (i < _.questions.len) {
-                if (_.questions[i].name.len > 0) {
-                    alloc.free(_.questions[i].name);
+            unsafe {
+                let i: usize = 0;
+                while (i < _.questions.len) {
+                    if (_.questions[i].name.len > 0) {
+                        alloc.free(_.questions[i].name);
+                    }
+                    i += 1;
                 }
-                i += 1;
+                alloc.free(_.questions);
             }
-            alloc.free(_.questions);
             _.questions = &.{};
         }
         freeRecordSlice(alloc, _.answers);
@@ -189,7 +194,9 @@ fn freeRecordSlice(alloc: std.mem.Allocator, recs: []MdnsRecord) {
         r.deinit(alloc);
         i += 1;
     }
-    alloc.free(recs);
+    unsafe {
+        alloc.free(recs);
+    }
 }
 
 // ============================================================================
@@ -219,19 +226,19 @@ fn writeU32BE(buf: []u8, off: usize, v: u32) {
     buf[off + 3] = (v & 0xFF) as u8;
 }
 
-fn appendU16BE(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), v: u16): void! {
+fn appendU16BE(list: *OwnedBytes, v: u16): void! {
     let tmp: [2]u8 = [((v >> 8) & 0xFF) as u8, (v & 0xFF) as u8];
-    list.appendSlice(alloc, tmp[0..2]) catch return MdnsError.OutOfMemory;
+    list.appendSlice(tmp[0..2]) catch return MdnsError.OutOfMemory;
 }
 
-fn appendU32BE(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn appendU32BE(list: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = [
         ((v >> 24) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         (v & 0xFF) as u8,
     ];
-    list.appendSlice(alloc, tmp[0..4]) catch return MdnsError.OutOfMemory;
+    list.appendSlice(tmp[0..4]) catch return MdnsError.OutOfMemory;
 }
 
 fn asciiLower(c: u8): u8 {
@@ -416,7 +423,7 @@ pub fn decodeDnsName(alloc: std.mem.Allocator, packet: []const u8, start_offset:
         cur += 1 + label_len;
     }
 
-    let duped = alloc.dupe(u8, out_buf[0..out_len]) catch return MdnsError.OutOfMemory;
+    let duped = unsafe { alloc.dupe(u8, out_buf[0..out_len]) } catch return MdnsError.OutOfMemory;
     return DecodedDnsName {
         name: duped,
         next_offset: next_offset,
@@ -434,7 +441,7 @@ pub fn buildMdnsQueryPacket(alloc: std.mem.Allocator, qname: []const u8, qtype: 
     let name_len = encodeDnsName(qname, encoded_name[0..256])?;
 
     let total_len = 12 + name_len + 4;
-    let out = alloc.alloc(u8, total_len) catch return MdnsError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return MdnsError.OutOfMemory;
 
     // 12-byte RFC 6762 query header: ID=0, Flags=0, QDCOUNT=1, AN/NS/AR=0
     writeU16BE(out, 0, 0);
@@ -504,55 +511,55 @@ pub fn buildMdnsAnnouncementPacket(alloc: std.mem.Allocator, spec: MdnsServiceSp
     let host_wire: [256]u8 = [0; 256];
     let host_wire_len = encodeDnsName(host, host_wire[0..256])?;
 
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     // 12-byte RFC 6762 authoritative response header: ID=0, Flags=0x8400, QD=0, AN=4, NS=0, AR=0
-    appendU16BE(alloc, *buf, 0)?;
-    appendU16BE(alloc, *buf, MDNS_FLAG_RESPONSE)?;
-    appendU16BE(alloc, *buf, 0)?;
-    appendU16BE(alloc, *buf, 4)?;
-    appendU16BE(alloc, *buf, 0)?;
-    appendU16BE(alloc, *buf, 0)?;
+    appendU16BE(*buf, 0)?;
+    appendU16BE(*buf, MDNS_FLAG_RESPONSE)?;
+    appendU16BE(*buf, 0)?;
+    appendU16BE(*buf, 4)?;
+    appendU16BE(*buf, 0)?;
+    appendU16BE(*buf, 0)?;
 
     // Record 1: PTR (<service_type>.<domain> -> <instance_name>.<service_type>.<domain>)
-    let svc_name_off: usize = buf.items.len; // 12
-    buf.appendSlice(alloc, svc_wire[0..svc_wire_len]) catch return MdnsError.OutOfMemory;
-    appendU16BE(alloc, *buf, MdnsRecordType.PTR as u16)?;
-    appendU16BE(alloc, *buf, MDNS_CLASS_IN)?; // Shared PTR record: no cache-flush bit
-    appendU32BE(alloc, *buf, ttl_sec)?;
+    let svc_name_off: usize = buf.length(); // 12
+    buf.appendSlice(svc_wire[0..svc_wire_len]) catch return MdnsError.OutOfMemory;
+    appendU16BE(*buf, MdnsRecordType.PTR as u16)?;
+    appendU16BE(*buf, MDNS_CLASS_IN)?; // Shared PTR record: no cache-flush bit
+    appendU32BE(*buf, ttl_sec)?;
     // PTR RDATA uses compression pointer to svc_name_off: [inst_len][inst][0xC0 | ptr_hi][ptr_lo]
     let ptr_rdlength: u16 = (1 + inst.len + 2) as u16;
-    appendU16BE(alloc, *buf, ptr_rdlength)?;
-    let inst_name_off: usize = buf.items.len;
-    buf.append(alloc, inst.len as u8) catch return MdnsError.OutOfMemory;
-    buf.appendSlice(alloc, inst) catch return MdnsError.OutOfMemory;
-    appendU16BE(alloc, *buf, (0xC000 | (svc_name_off as u16)))?;
+    appendU16BE(*buf, ptr_rdlength)?;
+    let inst_name_off: usize = buf.length();
+    buf.appendByte(inst.len as u8) catch return MdnsError.OutOfMemory;
+    buf.appendSlice(inst) catch return MdnsError.OutOfMemory;
+    appendU16BE(*buf, (0xC000 | (svc_name_off as u16)))?;
 
     // Record 2: SRV (<instance_name>.<service_type>.<domain> -> priority=0, weight=0, port, host)
-    appendU16BE(alloc, *buf, (0xC000 | (inst_name_off as u16)))?;
-    appendU16BE(alloc, *buf, MdnsRecordType.SRV as u16)?;
-    appendU16BE(alloc, *buf, MDNS_CLASS_IN_CACHE_FLUSH)?;
-    appendU32BE(alloc, *buf, ttl_sec)?;
+    appendU16BE(*buf, (0xC000 | (inst_name_off as u16)))?;
+    appendU16BE(*buf, MdnsRecordType.SRV as u16)?;
+    appendU16BE(*buf, MDNS_CLASS_IN_CACHE_FLUSH)?;
+    appendU32BE(*buf, ttl_sec)?;
     let srv_rdlength: u16 = (6 + host_wire_len) as u16;
-    appendU16BE(alloc, *buf, srv_rdlength)?;
-    appendU16BE(alloc, *buf, 0)?; // priority
-    appendU16BE(alloc, *buf, 0)?; // weight
-    appendU16BE(alloc, *buf, spec.port)?;
-    let host_name_off: usize = buf.items.len;
-    buf.appendSlice(alloc, host_wire[0..host_wire_len]) catch return MdnsError.OutOfMemory;
+    appendU16BE(*buf, srv_rdlength)?;
+    appendU16BE(*buf, 0)?; // priority
+    appendU16BE(*buf, 0)?; // weight
+    appendU16BE(*buf, spec.port)?;
+    let host_name_off: usize = buf.length();
+    buf.appendSlice(host_wire[0..host_wire_len]) catch return MdnsError.OutOfMemory;
 
     // Record 3: TXT (<instance_name>.<service_type>.<domain> -> key=value pairs)
-    appendU16BE(alloc, *buf, (0xC000 | (inst_name_off as u16)))?;
-    appendU16BE(alloc, *buf, MdnsRecordType.TXT as u16)?;
-    appendU16BE(alloc, *buf, MDNS_CLASS_IN_CACHE_FLUSH)?;
-    appendU32BE(alloc, *buf, ttl_sec)?;
+    appendU16BE(*buf, (0xC000 | (inst_name_off as u16)))?;
+    appendU16BE(*buf, MdnsRecordType.TXT as u16)?;
+    appendU16BE(*buf, MDNS_CLASS_IN_CACHE_FLUSH)?;
+    appendU32BE(*buf, ttl_sec)?;
     // Compute TXT payload length first
-    let txt_payload: std.ArrayListUnmanaged(u8) = .empty;
-    defer txt_payload.deinit(alloc);
+    let txt_payload = OwnedBytes.init(alloc);
+    defer txt_payload.deinit();
     if (spec.txt_kv.len == 0) {
         // RFC 6763 §6.1: empty TXT record MUST contain a single zero byte
-        txt_payload.append(alloc, 0) catch return MdnsError.OutOfMemory;
+        txt_payload.appendByte(0) catch return MdnsError.OutOfMemory;
     } else {
         let ti: usize = 0;
         while (ti < spec.txt_kv.len) {
@@ -561,30 +568,30 @@ pub fn buildMdnsAnnouncementPacket(alloc: std.mem.Allocator, spec: MdnsServiceSp
             if (entry_len == 0 || entry_len > 255) {
                 return MdnsError.MalformedPacket;
             }
-            txt_payload.append(alloc, entry_len as u8) catch return MdnsError.OutOfMemory;
-            txt_payload.appendSlice(alloc, kv.key) catch return MdnsError.OutOfMemory;
+            txt_payload.appendByte(entry_len as u8) catch return MdnsError.OutOfMemory;
+            txt_payload.appendSlice(kv.key) catch return MdnsError.OutOfMemory;
             if (kv.value.len > 0) {
-                txt_payload.append(alloc, '=') catch return MdnsError.OutOfMemory;
-                txt_payload.appendSlice(alloc, kv.value) catch return MdnsError.OutOfMemory;
+                txt_payload.appendByte('=') catch return MdnsError.OutOfMemory;
+                txt_payload.appendSlice(kv.value) catch return MdnsError.OutOfMemory;
             }
             ti += 1;
         }
     }
-    if (txt_payload.items.len > 65535) {
+    if (txt_payload.length() > 65535) {
         return MdnsError.MalformedPacket;
     }
-    appendU16BE(alloc, *buf, txt_payload.items.len as u16)?;
-    buf.appendSlice(alloc, txt_payload.items) catch return MdnsError.OutOfMemory;
+    appendU16BE(*buf, txt_payload.length() as u16)?;
+    buf.appendSlice(txt_payload.asSlice()) catch return MdnsError.OutOfMemory;
 
     // Record 4: A (<hostname> -> ipv4)
-    appendU16BE(alloc, *buf, (0xC000 | (host_name_off as u16)))?;
-    appendU16BE(alloc, *buf, MdnsRecordType.A as u16)?;
-    appendU16BE(alloc, *buf, MDNS_CLASS_IN_CACHE_FLUSH)?;
-    appendU32BE(alloc, *buf, ttl_sec)?;
-    appendU16BE(alloc, *buf, 4)?;
-    buf.appendSlice(alloc, spec.ipv4[0..4]) catch return MdnsError.OutOfMemory;
+    appendU16BE(*buf, (0xC000 | (host_name_off as u16)))?;
+    appendU16BE(*buf, MdnsRecordType.A as u16)?;
+    appendU16BE(*buf, MDNS_CLASS_IN_CACHE_FLUSH)?;
+    appendU32BE(*buf, ttl_sec)?;
+    appendU16BE(*buf, 4)?;
+    buf.appendSlice(spec.ipv4[0..4]) catch return MdnsError.OutOfMemory;
 
-    let result = buf.toOwnedSlice(alloc) catch return MdnsError.OutOfMemory;
+    let result = buf.toOwnedSlice() catch return MdnsError.OutOfMemory;
     return result;
 }
 
@@ -611,20 +618,22 @@ fn parseTxtEntries(alloc: std.mem.Allocator, rdata: []const u8): ([]MdnsOwnedTxt
         return &.{};
     }
 
-    let entries = alloc.alloc(MdnsOwnedTxtKv, count) catch return MdnsError.OutOfMemory;
+    let entries = unsafe { alloc.alloc(MdnsOwnedTxtKv, count) } catch return MdnsError.OutOfMemory;
     let filled: usize = 0;
     errdefer {
-        let j: usize = 0;
-        while (j < filled) {
-            if (entries[j].key.len > 0) {
-                alloc.free(entries[j].key);
+        unsafe {
+            let j: usize = 0;
+            while (j < filled) {
+                if (entries[j].key.len > 0) {
+                    alloc.free(entries[j].key);
+                }
+                if (entries[j].value.len > 0) {
+                    alloc.free(entries[j].value);
+                }
+                j += 1;
             }
-            if (entries[j].value.len > 0) {
-                alloc.free(entries[j].value);
-            }
-            j += 1;
+            alloc.free(entries);
         }
-        alloc.free(entries);
     }
 
     off = 0;
@@ -648,10 +657,14 @@ fn parseTxtEntries(alloc: std.mem.Allocator, rdata: []const u8): ([]MdnsOwnedTxt
         }
         let k_slice = item[0..eq_idx];
         let v_slice: []const u8 = if (eq_idx < slen) item[(eq_idx + 1)..slen] else "";
-        let k_owned = alloc.dupe(u8, k_slice) catch return MdnsError.OutOfMemory;
-        errdefer alloc.free(k_owned);
+        let k_owned = unsafe { alloc.dupe(u8, k_slice) } catch return MdnsError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(k_owned);
+            }
+        }
         let v_owned: []u8 = if (v_slice.len > 0)
-            (alloc.dupe(u8, v_slice) catch return MdnsError.OutOfMemory)
+            (unsafe { alloc.dupe(u8, v_slice) } catch return MdnsError.OutOfMemory)
         else
             "";
         entries[filled] = MdnsOwnedTxtKv {
@@ -674,7 +687,7 @@ fn parseRecordSection(
         return &.{};
     }
     let n: usize = count as usize;
-    let recs = alloc.alloc(MdnsRecord, n) catch return MdnsError.OutOfMemory;
+    let recs = unsafe { alloc.alloc(MdnsRecord, n) } catch return MdnsError.OutOfMemory;
     let filled: usize = 0;
     errdefer {
         let j: usize = 0;
@@ -683,7 +696,9 @@ fn parseRecordSection(
             r.deinit(alloc);
             j += 1;
         }
-        alloc.free(recs);
+        unsafe {
+            alloc.free(recs);
+        }
     }
 
     let i: usize = 0;
@@ -712,7 +727,7 @@ fn parseRecordSection(
         let rdata_start = cursor.*;
         let rdata_slice = raw[rdata_start..(rdata_start + rdlength)];
         if (rdlength > 0) {
-            rec.rdata = alloc.dupe(u8, rdata_slice) catch return MdnsError.OutOfMemory;
+            rec.rdata = unsafe { alloc.dupe(u8, rdata_slice) } catch return MdnsError.OutOfMemory;
         }
         cursor.* += rdlength;
 
@@ -786,22 +801,28 @@ pub fn parseMdnsPacket(alloc: std.mem.Allocator, raw: []const u8): MdnsPacket! {
 
     if (pkt.header.qdcount > 0) {
         let qn: usize = pkt.header.qdcount as usize;
-        let qs = alloc.alloc(MdnsQuestion, qn) catch return MdnsError.OutOfMemory;
+        let qs = unsafe { alloc.alloc(MdnsQuestion, qn) } catch return MdnsError.OutOfMemory;
         let q_filled: usize = 0;
         errdefer {
-            let j: usize = 0;
-            while (j < q_filled) {
-                if (qs[j].name.len > 0) {
-                    alloc.free(qs[j].name);
+            unsafe {
+                let j: usize = 0;
+                while (j < q_filled) {
+                    if (qs[j].name.len > 0) {
+                        alloc.free(qs[j].name);
+                    }
+                    j += 1;
                 }
-                j += 1;
+                alloc.free(qs);
             }
-            alloc.free(qs);
         }
         let qi: usize = 0;
         while (qi < qn) {
             let dn = decodeDnsName(alloc, raw, cursor)?;
-            errdefer alloc.free(dn.name);
+            errdefer {
+                unsafe {
+                    alloc.free(dn.name);
+                }
+            }
             cursor = dn.next_offset;
             if (cursor + 4 > raw.len) {
                 return MdnsError.MalformedPacket;

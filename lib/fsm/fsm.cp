@@ -3,6 +3,7 @@
 // transition audit log, BFS topology analysis, and GraphViz DOT export.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub err FsmError {
     UnknownState,
@@ -41,10 +42,10 @@ pub struct StateMachine {
     allocator: std.mem.Allocator = undefined,
     initial_state: []const u8 = "",
     cur_state: []const u8 = "",
-    states: std.ArrayList(StateInfo) = .empty,
-    rules: std.ArrayList(TransitionRule) = .empty,
-    records: std.ArrayList(TransitionRecord) = .empty,
-    interned: std.StringHashMapUnmanaged(string) = .empty,
+    states: ManagedVec<StateInfo> = ManagedVec<StateInfo>.init(std.heap.page_allocator),
+    rules: ManagedVec<TransitionRule> = ManagedVec<TransitionRule>.init(std.heap.page_allocator),
+    records: ManagedVec<TransitionRecord> = ManagedVec<TransitionRecord>.init(std.heap.page_allocator),
+    interned: ManagedStringMap<string> = ManagedStringMap<string>.init(std.heap.page_allocator),
     on_transition: ActionFn? = null,
 
     static fn init(alloc: std.mem.Allocator, initial_state: []const u8): StateMachine {
@@ -52,10 +53,10 @@ pub struct StateMachine {
             allocator: alloc,
             initial_state: "",
             cur_state: "",
-            states: .empty,
-            rules: .empty,
-            records: .empty,
-            interned: .empty,
+            states: ManagedVec<StateInfo>.init(alloc),
+            rules: ManagedVec<TransitionRule>.init(alloc),
+            records: ManagedVec<TransitionRecord>.init(alloc),
+            interned: ManagedStringMap<string>.init(alloc),
             on_transition: null,
         };
         if (initial_state.len > 0) {
@@ -64,7 +65,7 @@ pub struct StateMachine {
             };
             sm.initial_state = interned_init;
             sm.cur_state = interned_init;
-            sm.states.append(alloc, StateInfo{
+            sm.states.push(StateInfo{
                 name: interned_init,
                 is_terminal: false,
                 on_enter: null,
@@ -75,23 +76,30 @@ pub struct StateMachine {
     }
 
     fn deinit(*_) {
-        let iter = _.interned.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.key_ptr.*);
+        const slots = _.interned.slotCount();
+        let si: usize = 0;
+        while (si < slots) : (si += 1) {
+            if (_.interned.isOccupied(si)) {
+                unsafe {
+                    _.allocator.free(_.interned.valueAt(si));
+                }
+            }
         }
-        _.interned.deinit(_.allocator);
-        _.states.deinit(_.allocator);
-        _.rules.deinit(_.allocator);
-        _.records.deinit(_.allocator);
+        _.interned.deinit();
+        _.states.deinit();
+        _.rules.deinit();
+        _.records.deinit();
     }
 
     fn intern(*_, s: []const u8): ([]const u8) ! FsmError {
         if (existing := _.interned.get(s)) {
             return existing;
         }
-        const duped = _.allocator.dupe(u8, s) catch return FsmError.OutOfMemory;
-        _.interned.put(_.allocator, duped, duped) catch {
-            _.allocator.free(duped);
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return FsmError.OutOfMemory;
+        _.interned.put(duped, duped) catch {
+            unsafe {
+                _.allocator.free(duped);
+            }
             return FsmError.OutOfMemory;
         };
         return duped;
@@ -117,7 +125,7 @@ pub struct StateMachine {
             }
         } else {
             const owned = _.intern(name)?;
-            _.states.append(_.allocator, StateInfo{
+            _.states.push(StateInfo{
                 name: owned,
                 is_terminal: terminal,
                 on_enter: null,
@@ -183,7 +191,7 @@ pub struct StateMachine {
         const event_owned = _.intern(event)?;
         const to_owned = _.intern(to_state)?;
 
-        _.rules.append(_.allocator, TransitionRule{
+        _.rules.push(TransitionRule{
             from: from_owned,
             event: event_owned,
             to: to_owned,
@@ -222,7 +230,7 @@ pub struct StateMachine {
 
         if (g := rule.guard) {
             if (!g(ctx, rule.from, rule.event, rule.to)) {
-                _.records.append(_.allocator, TransitionRecord{
+                _.records.push(TransitionRecord{
                     from: rule.from,
                     event: rule.event,
                     to: rule.to,
@@ -239,7 +247,7 @@ pub struct StateMachine {
         }
 
         _.cur_state = rule.to;
-        _.records.append(_.allocator, TransitionRecord{
+        _.records.push(TransitionRecord{
             from: rule.from,
             event: rule.event,
             to: rule.to,
@@ -275,17 +283,17 @@ pub struct StateMachine {
     }
 
     fn availableEvents(alloc: std.mem.Allocator): ([][]const u8) ! FsmError {
-        let list: std.ArrayList(string) = .empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<string>.init(alloc);
+        defer list.deinit();
 
         let i: usize = 0;
         while (i < _.rules.items.len) : (i += 1) {
             const r = _.rules.items[i];
             if (std.mem.eql(u8, r.from, _.cur_state)) {
-                list.append(alloc, r.event) catch return FsmError.OutOfMemory;
+                list.push(r.event) catch return FsmError.OutOfMemory;
             }
         }
-        return list.toOwnedSlice(alloc) catch return FsmError.OutOfMemory;
+        return unsafe { alloc.dupe(string, list.asSlice()) } catch return FsmError.OutOfMemory;
     }
 
     fn history(): []const TransitionRecord {
@@ -302,18 +310,20 @@ pub struct StateMachine {
             return FsmError.EmptyMachine;
         }
         const n = _.states.items.len;
-        let visited = alloc.alloc(bool, n) catch return FsmError.OutOfMemory;
-        defer alloc.free(visited);
+        let visited_vec = ManagedVec<bool>.init(alloc);
+        defer visited_vec.deinit();
+        visited_vec.ensureUnusedCapacity(n) catch return FsmError.OutOfMemory;
         let k: usize = 0;
         while (k < n) : (k += 1) {
-            visited[k] = false;
+            visited_vec.appendAssumeCapacity(false);
         }
+        let visited = visited_vec.asMutSlice();
 
-        let queue: std.ArrayList(usize) = .empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<usize>.init(alloc);
+        defer queue.deinit();
 
-        let result: std.ArrayList(string) = .empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<string>.init(alloc);
+        defer result.deinit();
 
         const start_idx_opt = _.findStateIndex(_.initial_state);
         if (start_idx_opt == null) {
@@ -321,8 +331,8 @@ pub struct StateMachine {
         }
         const start_idx = start_idx_opt.?;
         visited[start_idx] = true;
-        queue.append(alloc, start_idx) catch return FsmError.OutOfMemory;
-        result.append(alloc, _.states.items[start_idx].name) catch return FsmError.OutOfMemory;
+        queue.push(start_idx) catch return FsmError.OutOfMemory;
+        result.push(_.states.items[start_idx].name) catch return FsmError.OutOfMemory;
 
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
@@ -335,15 +345,15 @@ pub struct StateMachine {
                     if (v_idx := _.findStateIndex(rule.to)) {
                         if (!visited[v_idx]) {
                             visited[v_idx] = true;
-                            queue.append(alloc, v_idx) catch return FsmError.OutOfMemory;
-                            result.append(alloc, _.states.items[v_idx].name) catch return FsmError.OutOfMemory;
+                            queue.push(v_idx) catch return FsmError.OutOfMemory;
+                            result.push(_.states.items[v_idx].name) catch return FsmError.OutOfMemory;
                         }
                     }
                 }
             }
         }
 
-        return result.toOwnedSlice(alloc) catch return FsmError.OutOfMemory;
+        return unsafe { alloc.dupe(string, result.asSlice()) } catch return FsmError.OutOfMemory;
     }
 
     fn findDeadEndStates(alloc: std.mem.Allocator): ([][]const u8) ! FsmError {
@@ -351,10 +361,12 @@ pub struct StateMachine {
             return FsmError.EmptyMachine;
         }
         const reachable = _.reachableStates(alloc)?;
-        defer alloc.free(reachable);
+        defer {
+            unsafe { alloc.free(reachable); }
+        }
 
-        let dead_ends: std.ArrayList(string) = .empty;
-        errdefer dead_ends.deinit(alloc);
+        let dead_ends = ManagedVec<string>.init(alloc);
+        defer dead_ends.deinit();
 
         let i: usize = 0;
         while (i < reachable.len) : (i += 1) {
@@ -372,53 +384,53 @@ pub struct StateMachine {
                     }
                 }
                 if (!has_outgoing) {
-                    dead_ends.append(alloc, state_name) catch return FsmError.OutOfMemory;
+                    dead_ends.push(state_name) catch return FsmError.OutOfMemory;
                 }
             }
         }
 
-        return dead_ends.toOwnedSlice(alloc) catch return FsmError.OutOfMemory;
+        return unsafe { alloc.dupe(string, dead_ends.asSlice()) } catch return FsmError.OutOfMemory;
     }
 
     fn toDot(alloc: std.mem.Allocator): ([]u8) ! FsmError {
         if (_.states.items.len == 0 || _.initial_state.len == 0) {
             return FsmError.EmptyMachine;
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
-        out.appendSlice(alloc, "digraph fsm {\n") catch return FsmError.OutOfMemory;
-        out.appendSlice(alloc, "    rankdir=LR;\n") catch return FsmError.OutOfMemory;
-        out.appendSlice(alloc, "    __start [shape=point, width=0.2];\n") catch return FsmError.OutOfMemory;
-        out.appendSlice(alloc, "    __start -> \"") catch return FsmError.OutOfMemory;
-        out.appendSlice(alloc, _.initial_state) catch return FsmError.OutOfMemory;
-        out.appendSlice(alloc, "\";\n") catch return FsmError.OutOfMemory;
+        out.appendSlice("digraph fsm {\n") catch return FsmError.OutOfMemory;
+        out.appendSlice("    rankdir=LR;\n") catch return FsmError.OutOfMemory;
+        out.appendSlice("    __start [shape=point, width=0.2];\n") catch return FsmError.OutOfMemory;
+        out.appendSlice("    __start -> \"") catch return FsmError.OutOfMemory;
+        out.appendSlice(_.initial_state) catch return FsmError.OutOfMemory;
+        out.appendSlice("\";\n") catch return FsmError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.states.items.len) : (i += 1) {
             const s = _.states.items[i];
-            out.appendSlice(alloc, "    \"") catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, s.name) catch return FsmError.OutOfMemory;
+            out.appendSlice("    \"") catch return FsmError.OutOfMemory;
+            out.appendSlice(s.name) catch return FsmError.OutOfMemory;
             if (s.is_terminal) {
-                out.appendSlice(alloc, "\" [shape=doublecircle];\n") catch return FsmError.OutOfMemory;
+                out.appendSlice("\" [shape=doublecircle];\n") catch return FsmError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "\" [shape=circle];\n") catch return FsmError.OutOfMemory;
+                out.appendSlice("\" [shape=circle];\n") catch return FsmError.OutOfMemory;
             }
         }
 
         let r_i: usize = 0;
         while (r_i < _.rules.items.len) : (r_i += 1) {
             const r = _.rules.items[r_i];
-            out.appendSlice(alloc, "    \"") catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, r.from) catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, "\" -> \"") catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, r.to) catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, "\" [label=\"") catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, r.event) catch return FsmError.OutOfMemory;
-            out.appendSlice(alloc, "\"];\n") catch return FsmError.OutOfMemory;
+            out.appendSlice("    \"") catch return FsmError.OutOfMemory;
+            out.appendSlice(r.from) catch return FsmError.OutOfMemory;
+            out.appendSlice("\" -> \"") catch return FsmError.OutOfMemory;
+            out.appendSlice(r.to) catch return FsmError.OutOfMemory;
+            out.appendSlice("\" [label=\"") catch return FsmError.OutOfMemory;
+            out.appendSlice(r.event) catch return FsmError.OutOfMemory;
+            out.appendSlice("\"];\n") catch return FsmError.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "}\n") catch return FsmError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return FsmError.OutOfMemory;
+        out.appendSlice("}\n") catch return FsmError.OutOfMemory;
+        return out.toOwnedSlice() catch return FsmError.OutOfMemory;
     }
 }

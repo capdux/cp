@@ -4,6 +4,7 @@
 // Export/Start/Code/Custom sections, and export/custom lookup helpers.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { WasmError, Leb128 } from "./leb128.cp";
 
 /// WebAssembly 1.0 binary magic bytes (`\0asm`).
@@ -157,7 +158,7 @@ fn readName(alloc: std.mem.Allocator, bytes: []const u8, pos: *usize): ([]const 
     if (!std.unicode.utf8ValidateSlice(raw)) {
         return WasmError.MalformedSection;
     }
-    return alloc.dupe(u8, raw) catch return WasmError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, raw) } catch return WasmError.OutOfMemory;
 }
 
 fn readLimits(bytes: []const u8, pos: *usize): WasmLimits ! WasmError {
@@ -228,7 +229,7 @@ pub struct WasmModule {
             return WasmError.UnsupportedVersion;
         }
 
-        let arena_ptr = alloc.create(std.heap.ArenaAllocator) catch return WasmError.OutOfMemory;
+        let arena_ptr = unsafe { alloc.create(std.heap.ArenaAllocator) } catch return WasmError.OutOfMemory;
         unsafe {
             arena_ptr.* = std.heap.ArenaAllocator.init(alloc);
         }
@@ -241,7 +242,7 @@ pub struct WasmModule {
 
         const arena_alloc = arena_ptr.allocator();
 
-        let custom_list: std.ArrayList(WasmCustomSection) = .empty;
+        let custom_list = ManagedVec<WasmCustomSection>.init(arena_alloc);
         let pos: usize = 8;
         let last_known_sec: u8 = 0;
 
@@ -259,7 +260,7 @@ pub struct WasmModule {
                 let spos: usize = 0;
                 const cname = readName(arena_alloc, sec_bytes, &spos)?;
                 const payload = arena_alloc.dupe(u8, sec_bytes[spos..]) catch return WasmError.OutOfMemory;
-                custom_list.append(arena_alloc, WasmCustomSection{
+                custom_list.push(WasmCustomSection{
                     name: cname,
                     data: payload,
                 }) catch return WasmError.OutOfMemory;
@@ -452,7 +453,7 @@ pub struct WasmModule {
             return WasmError.MalformedSection;
         }
 
-        mod.custom_sections = custom_list.toOwnedSlice(arena_alloc) catch return WasmError.OutOfMemory;
+        mod.custom_sections = custom_list.asSlice();
         return mod;
     }
 

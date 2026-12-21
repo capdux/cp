@@ -3,8 +3,20 @@
 // Complete CommonMark + GFM Block Parser, Inline Parser, AST Document & HTML Renderer
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { MdTableAlign, MdTable } from "./table";
 import { MarkdownOptions, MdBlockKind, MdBlock, MdLinkDef, MdRenderer } from "./ast";
+
+fn vecToOwnedSlice<T>(vec: *ManagedVec<T>): ([]T)! {
+    const src = vec.asSlice();
+    if (src.len == 0) {
+        vec.deinit();
+        return &.{};
+    }
+    const dup = unsafe { vec.alloc.dupe(T, src) }?;
+    vec.deinit();
+    return dup;
+}
 
 pub struct MdDocument {
     allocator: std.mem.Allocator = undefined,
@@ -15,7 +27,7 @@ pub struct MdDocument {
     pub fn deinit(*_) {
         _.root.deinit(_.allocator);
         if (_.link_defs.len > 0) {
-            _.allocator.free(_.link_defs);
+            unsafe { _.allocator.free(_.link_defs); }
             _.link_defs = [];
         }
     }
@@ -403,14 +415,14 @@ pub struct MdParser {
     }
 
     static fn joinLinesOwned(allocator: std.mem.Allocator, lines: []const []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < lines.len) : (i += 1) {
-            if (i > 0) out.append(allocator, '\n')?;
-            out.appendSlice(allocator, lines[i])?;
+            if (i > 0) out.appendByte('\n') catch return error.OutOfMemory;
+            out.appendSlice(lines[i]) catch return error.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     static fn canInterruptParagraph(line: []const u8, opts: MarkdownOptions): bool {
@@ -425,35 +437,35 @@ pub struct MdParser {
         return false;
     }
 
-    static fn makeSlugOwned(allocator: std.mem.Allocator, raw_text: []const u8, seen_slugs: *std.ArrayList([]u8)): ([]u8)! {
-        let base: std.ArrayList(u8) = .empty;
-        defer base.deinit(allocator);
+    static fn makeSlugOwned(allocator: std.mem.Allocator, raw_text: []const u8, seen_slugs: *ManagedVec<[]u8>): ([]u8)! {
+        let base = OwnedBytes.init(allocator);
+        defer base.deinit();
 
         let i: usize = 0;
         while (i < raw_text.len) : (i += 1) {
             const c = raw_text[i];
             if (c == '`' || c == '*' || c == '_' || c == '~') continue;
             if (c >= 'A' && c <= 'Z') {
-                base.append(allocator, c + 32)?;
+                base.appendByte(c + 32) catch return error.OutOfMemory;
             } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
-                base.append(allocator, c)?;
+                base.appendByte(c) catch return error.OutOfMemory;
             } else if (c == ' ' || c == '\t') {
-                base.append(allocator, '-')?;
+                base.appendByte('-') catch return error.OutOfMemory;
             } else if (c >= 0x80) {
-                base.append(allocator, c)?;
+                base.appendByte(c) catch return error.OutOfMemory;
             }
         }
 
         const base_slice = if (base.items.len > 0) base.items else "section";
         let suffix: usize = 0;
         while (true) {
-            let candidate: std.ArrayList(u8) = .empty;
-            errdefer candidate.deinit(allocator);
-            candidate.appendSlice(allocator, base_slice)?;
+            let candidate = OwnedBytes.init(allocator);
+            errdefer candidate.deinit();
+            candidate.appendSlice(base_slice) catch return error.OutOfMemory;
             if (suffix > 0) {
                 let num_buf: [24]u8 = undefined;
                 const num_s = std.fmt.bufPrint(&num_buf, "-{d}", .{suffix}) catch unreachable;
-                candidate.appendSlice(allocator, num_s)?;
+                candidate.appendSlice(num_s) catch return error.OutOfMemory;
             }
             const cand_slice = candidate.items;
             let dup = false;
@@ -464,17 +476,17 @@ pub struct MdParser {
                 }
             }
             if (!dup) {
-                const owned = candidate.toOwnedSlice(allocator)?;
-                const tracked = allocator.dupe(u8, owned)?;
-                seen_slugs.append(allocator, tracked)?;
+                const owned = candidate.toOwnedSlice() catch return error.OutOfMemory;
+                const tracked = unsafe { allocator.dupe(u8, owned) }?;
+                seen_slugs.push(tracked) catch return error.OutOfMemory;
                 return owned;
             }
-            candidate.deinit(allocator);
+            candidate.deinit();
             suffix += 1;
         }
     }
 
-    static fn assignHeadingIds(allocator: std.mem.Allocator, blocks: []MdBlock, seen_slugs: *std.ArrayList([]u8)): ! {
+    static fn assignHeadingIds(allocator: std.mem.Allocator, blocks: []MdBlock, seen_slugs: *ManagedVec<[]u8>): ! {
         let bi: usize = 0;
         while (bi < blocks.len) : (bi += 1) {
             if (blocks[bi].kind == .Heading) {
@@ -494,12 +506,12 @@ pub struct MdParser {
         allocator: std.mem.Allocator,
         lines: []const []const u8,
         opts: MarkdownOptions,
-        link_defs: *std.ArrayList(MdLinkDef),
+        link_defs: *ManagedVec<MdLinkDef>,
     ): ([]MdBlock)! {
-        let blocks: std.ArrayList(MdBlock) = .empty;
+        let blocks = ManagedVec<MdBlock>.init(allocator);
         errdefer {
             for (*b of blocks.items) b.deinit(allocator);
-            blocks.deinit(allocator);
+            blocks.deinit();
         }
 
         let i: usize = 0;
@@ -513,55 +525,55 @@ pub struct MdParser {
             // 1. Fenced code block (``` or ~~~)
             if (fence := MdParser.parseFenceOpen(line)) {
                 i += 1;
-                let code_lines: std.ArrayList(string) = .empty;
-                defer code_lines.deinit(allocator);
+                let code_lines = ManagedVec<string>.init(allocator);
+                defer code_lines.deinit();
                 while (i < lines.len) {
                     if (MdParser.isFenceClose(lines[i], fence.ch, fence.len)) {
                         i += 1;
                         break;
                     }
-                    code_lines.append(allocator, MdParser.skipSpacesCols(lines[i], fence.indent))?;
+                    code_lines.push(MdParser.skipSpacesCols(lines[i], fence.indent)) catch return error.OutOfMemory;
                     i += 1;
                 }
                 const joined = MdParser.joinLinesOwned(allocator, code_lines.items)?;
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .CodeBlock,
                     fence_lang: fence.lang,
                     fence_info: fence.info,
                     is_fenced: true,
                     text: joined,
                     owns_text: true,
-                })?;
+                }) catch return error.OutOfMemory;
                 continue;
             }
 
             // 2. ATX Heading (#..######)
             if (atx := MdParser.parseAtxHeading(line)) {
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .Heading,
                     level: atx.level,
                     text: atx.text,
-                })?;
+                }) catch return error.OutOfMemory;
                 i += 1;
                 continue;
             }
 
             // 3. Thematic break (---, ***, ___)
             if (MdParser.isThematicBreak(line)) {
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .ThematicBreak,
-                })?;
+                }) catch return error.OutOfMemory;
                 i += 1;
                 continue;
             }
 
             // 4. Blockquote (>)
             if (MdParser.isBlockQuoteLine(line)) {
-                let inner_lines: std.ArrayList(string) = .empty;
-                defer inner_lines.deinit(allocator);
+                let inner_lines = ManagedVec<string>.init(allocator);
+                defer inner_lines.deinit();
                 while (i < lines.len) {
                     if (MdParser.isBlockQuoteLine(lines[i])) {
-                        inner_lines.append(allocator, MdParser.stripBlockQuotePrefix(lines[i]))?;
+                        inner_lines.push(MdParser.stripBlockQuotePrefix(lines[i])) catch return error.OutOfMemory;
                         i += 1;
                     } else if (!MdParser.isBlankLine(lines[i]) &&
                         inner_lines.items.len > 0 &&
@@ -569,31 +581,31 @@ pub struct MdParser {
                         !MdParser.canInterruptParagraph(lines[i], opts))
                     {
                         // Lazy continuation
-                        inner_lines.append(allocator, lines[i])?;
+                        inner_lines.push(lines[i]) catch return error.OutOfMemory;
                         i += 1;
                     } else {
                         break;
                     }
                 }
                 const children = MdParser.parseLines(allocator, inner_lines.items, opts, link_defs)?;
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .BlockQuote,
                     children: children,
-                })?;
+                }) catch return error.OutOfMemory;
                 continue;
             }
 
             // 5. Indented code block (>= 4 spaces or tab)
             if (!opts.no_indented_code_blocks && MdParser.countLeadingSpaces(line) >= 4) {
-                let code_lines: std.ArrayList(string) = .empty;
-                defer code_lines.deinit(allocator);
+                let code_lines = ManagedVec<string>.init(allocator);
+                defer code_lines.deinit();
                 let last_non_blank: usize = 0;
                 while (i < lines.len) {
                     if (MdParser.isBlankLine(lines[i])) {
-                        code_lines.append(allocator, "")?;
+                        code_lines.push("") catch return error.OutOfMemory;
                         i += 1;
                     } else if (MdParser.countLeadingSpaces(lines[i]) >= 4) {
-                        code_lines.append(allocator, MdParser.skipSpacesCols(lines[i], 4))?;
+                        code_lines.push(MdParser.skipSpacesCols(lines[i], 4)) catch return error.OutOfMemory;
                         last_non_blank = code_lines.items.len;
                         i += 1;
                     } else {
@@ -601,12 +613,12 @@ pub struct MdParser {
                     }
                 }
                 const joined = MdParser.joinLinesOwned(allocator, code_lines.items[0..last_non_blank])?;
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .CodeBlock,
                     is_fenced: false,
                     text: joined,
                     owns_text: true,
-                })?;
+                }) catch return error.OutOfMemory;
                 continue;
             }
 
@@ -615,10 +627,10 @@ pub struct MdParser {
                 const list_ordered = first_mk.is_ordered;
                 const list_bullet = first_mk.bullet_char;
                 const list_start = first_mk.start_num;
-                let items: std.ArrayList(MdBlock) = .empty;
+                let items = ManagedVec<MdBlock>.init(allocator);
                 errdefer {
                     for (*it of items.items) it.deinit(allocator);
-                    items.deinit(allocator);
+                    items.deinit();
                 }
                 let is_tight = true;
                 let prev_had_blank_between = false;
@@ -633,8 +645,8 @@ pub struct MdParser {
                         is_tight = false;
                     }
 
-                    let item_lines: std.ArrayList(string) = .empty;
-                    defer item_lines.deinit(allocator);
+                    let item_lines = ManagedVec<string>.init(allocator);
+                    defer item_lines.deinit();
 
                     let first_rest = mk.rest;
                     let is_task = false;
@@ -647,7 +659,7 @@ pub struct MdParser {
                         task_checked = first_rest[1] != ' ';
                         first_rest = if (first_rest.len > 3) std.mem.trimStart(u8, first_rest[3..], " \t") else "";
                     }
-                    item_lines.append(allocator, first_rest)?;
+                    item_lines.push(first_rest) catch return error.OutOfMemory;
                     i += 1;
 
                     let saw_blank_inside = false;
@@ -664,18 +676,18 @@ pub struct MdParser {
                             if (blank_run > 0) {
                                 let b: usize = 0;
                                 while (b < blank_run) : (b += 1) {
-                                    item_lines.append(allocator, "")?;
+                                    item_lines.push("") catch return error.OutOfMemory;
                                 }
                                 saw_blank_inside = true;
                                 blank_run = 0;
                             }
-                            item_lines.append(allocator, MdParser.skipSpacesCols(cur, mk.content_col))?;
+                            item_lines.push(MdParser.skipSpacesCols(cur, mk.content_col)) catch return error.OutOfMemory;
                             i += 1;
                             continue;
                         }
                         // Lazy continuation if no blank line before and not a new block/list item
                         if (blank_run == 0 && !MdParser.canInterruptParagraph(cur, opts)) {
-                            item_lines.append(allocator, cur)?;
+                            item_lines.push(cur) catch return error.OutOfMemory;
                             i += 1;
                             continue;
                         }
@@ -687,12 +699,12 @@ pub struct MdParser {
                     prev_had_blank_between = blank_run > 0;
 
                     const item_children = MdParser.parseLines(allocator, item_lines.items, opts, link_defs)?;
-                    items.append(allocator, MdBlock{
+                    items.push(MdBlock{
                         kind: .ListItem,
                         is_task: is_task,
                         task_checked: task_checked,
                         children: item_children,
-                    })?;
+                    }) catch return error.OutOfMemory;
 
                     if (blank_run > 0) {
                         // Look ahead: if next non-blank line continues same list, keep looping; else break
@@ -702,13 +714,13 @@ pub struct MdParser {
                     }
                 }
 
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: if (list_ordered) MdBlockKind.OrderedList else MdBlockKind.BulletList,
                     start_num: list_start,
                     tight: is_tight,
                     bullet_char: list_bullet,
-                    children: items.toOwnedSlice(allocator)?,
-                })?;
+                    children: vecToOwnedSlice(&items)?,
+                }) catch return error.OutOfMemory;
                 continue;
             }
 
@@ -720,7 +732,7 @@ pub struct MdParser {
                     let hdr_cells: [16][]const u8 = undefined;
                     const hdr_count = MdTable.splitRow(line, hdr_cells[0..16]);
                     if (hdr_count == col_count) {
-                        let th_cells = allocator.alloc(MdBlock, col_count)?;
+                        let th_cells = unsafe { allocator.alloc(MdBlock, col_count) }?;
                         let c: usize = 0;
                         while (c < col_count) : (c += 1) {
                             th_cells[c] = MdBlock{
@@ -729,7 +741,7 @@ pub struct MdParser {
                                 text: hdr_cells[c],
                             };
                         }
-                        let head_row = allocator.alloc(MdBlock, 1)?;
+                        let head_row = unsafe { allocator.alloc(MdBlock, 1) }?;
                         head_row[0] = MdBlock{
                             kind: .TableRow,
                             children: th_cells,
@@ -740,10 +752,10 @@ pub struct MdParser {
                         };
 
                         i += 2;
-                        let body_rows: std.ArrayList(MdBlock) = .empty;
+                        let body_rows = ManagedVec<MdBlock>.init(allocator);
                         errdefer {
                             for (*r of body_rows.items) r.deinit(allocator);
-                            body_rows.deinit(allocator);
+                            body_rows.deinit();
                         }
                         while (i < lines.len) {
                             const rline = lines[i];
@@ -757,7 +769,7 @@ pub struct MdParser {
 
                             let rcells: [16][]const u8 = undefined;
                             const rcount = MdTable.splitRow(rline, rcells[0..16]);
-                            let td_cells = allocator.alloc(MdBlock, col_count)?;
+                            let td_cells = unsafe { allocator.alloc(MdBlock, col_count) }?;
                             let k: usize = 0;
                             while (k < col_count) : (k += 1) {
                                 td_cells[k] = MdBlock{
@@ -766,23 +778,23 @@ pub struct MdParser {
                                     text: if (k < rcount) rcells[k] else "",
                                 };
                             }
-                            body_rows.append(allocator, MdBlock{
+                            body_rows.push(MdBlock{
                                 kind: .TableRow,
                                 children: td_cells,
-                            })?;
+                            }) catch return error.OutOfMemory;
                             i += 1;
                         }
 
-                        let table_children = allocator.alloc(MdBlock, 2)?;
+                        let table_children = unsafe { allocator.alloc(MdBlock, 2) }?;
                         table_children[0] = thead;
                         table_children[1] = MdBlock{
                             kind: .TableBody,
-                            children: body_rows.toOwnedSlice(allocator)?,
+                            children: vecToOwnedSlice(&body_rows)?,
                         };
-                        blocks.append(allocator, MdBlock{
+                        blocks.push(MdBlock{
                             kind: .Table,
                             children: table_children,
-                        })?;
+                        }) catch return error.OutOfMemory;
                         continue;
                     }
                 }
@@ -790,32 +802,32 @@ pub struct MdParser {
 
             // 8. HTML block
             if (MdParser.isHtmlBlockStart(line)) {
-                let html_lines: std.ArrayList(string) = .empty;
-                defer html_lines.deinit(allocator);
+                let html_lines = ManagedVec<string>.init(allocator);
+                defer html_lines.deinit();
                 while (i < lines.len && !MdParser.isBlankLine(lines[i])) {
-                    html_lines.append(allocator, lines[i])?;
+                    html_lines.push(lines[i]) catch return error.OutOfMemory;
                     i += 1;
                 }
                 const joined = MdParser.joinLinesOwned(allocator, html_lines.items)?;
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .HtmlBlock,
                     text: joined,
                     owns_text: true,
-                })?;
+                }) catch return error.OutOfMemory;
                 continue;
             }
 
             // 9. Link reference definition [label]: url "title"
             if (def := MdParser.parseLinkRefDef(line)) {
-                link_defs.append(allocator, def)?;
+                link_defs.push(def) catch return error.OutOfMemory;
                 i += 1;
                 continue;
             }
 
             // 10. Paragraph or Setext Heading
-            let para_lines: std.ArrayList(string) = .empty;
-            defer para_lines.deinit(allocator);
-            para_lines.append(allocator, std.mem.trimStart(u8, line, " \t"))?;
+            let para_lines = ManagedVec<string>.init(allocator);
+            defer para_lines.deinit();
+            para_lines.push(std.mem.trimStart(u8, line, " \t")) catch return error.OutOfMemory;
             i += 1;
             let setext_level: u8 = 0;
             while (i < lines.len) {
@@ -828,47 +840,47 @@ pub struct MdParser {
                     break;
                 }
                 if (MdParser.canInterruptParagraph(cur, opts)) break;
-                para_lines.append(allocator, std.mem.trimStart(u8, cur, " \t"))?;
+                para_lines.push(std.mem.trimStart(u8, cur, " \t")) catch return error.OutOfMemory;
                 i += 1;
             }
 
             const joined = MdParser.joinLinesOwned(allocator, para_lines.items)?;
             if (setext_level > 0) {
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .Heading,
                     level: setext_level,
                     text: joined,
                     owns_text: true,
-                })?;
+                }) catch return error.OutOfMemory;
             } else {
-                blocks.append(allocator, MdBlock{
+                blocks.push(MdBlock{
                     kind: .Paragraph,
                     text: joined,
                     owns_text: true,
-                })?;
+                }) catch return error.OutOfMemory;
             }
         }
 
-        return blocks.toOwnedSlice(allocator);
+        return vecToOwnedSlice(&blocks);
     }
 
     pub static fn parse(allocator: std.mem.Allocator, md_text: []const u8, opts: MarkdownOptions): MdDocument! {
-        let lines: std.ArrayList(string) = .empty;
-        defer lines.deinit(allocator);
+        let lines = ManagedVec<string>.init(allocator);
+        defer lines.deinit();
         let it = std.mem.splitScalar(u8, md_text, '\n');
         while (raw := it.next()) {
-            lines.append(allocator, MdParser.trimCr(raw))?;
+            lines.push(MdParser.trimCr(raw)) catch return error.OutOfMemory;
         }
 
-        let link_defs: std.ArrayList(MdLinkDef) = .empty;
-        errdefer link_defs.deinit(allocator);
+        let link_defs = ManagedVec<MdLinkDef>.init(allocator);
+        errdefer link_defs.deinit();
 
         let top_blocks = MdParser.parseLines(allocator, lines.items, opts, &link_defs)?;
         if (opts.headingIds) {
-            let seen_slugs: std.ArrayList([]u8) = .empty;
+            let seen_slugs = ManagedVec<[]u8>.init(allocator);
             defer {
-                for (s of seen_slugs.items) allocator.free(s);
-                seen_slugs.deinit(allocator);
+                for (s of seen_slugs.items) unsafe { allocator.free(s); }
+                seen_slugs.deinit();
             }
             MdParser.assignHeadingIds(allocator, top_blocks, &seen_slugs)?;
         }
@@ -879,7 +891,7 @@ pub struct MdParser {
                 kind: .Document,
                 children: top_blocks,
             },
-            link_defs: link_defs.toOwnedSlice(allocator)?,
+            link_defs: vecToOwnedSlice(&link_defs)?,
             options: opts,
         };
     }
@@ -888,14 +900,14 @@ pub struct MdParser {
     // HTML Escaping, XSS Protection & Inline Renderer
     // =========================================================================
 
-    static fn writeHtmlEscaped(out: *std.ArrayList(u8), allocator: std.mem.Allocator, s: []const u8): ! {
+    static fn writeHtmlEscaped(out: *OwnedBytes, allocator: std.mem.Allocator, s: []const u8): ! {
         for (c of s) {
             switch (c) {
-                '&' => out.appendSlice(allocator, "&amp;")?,
-                '<' => out.appendSlice(allocator, "&lt;")?,
-                '>' => out.appendSlice(allocator, "&gt;")?,
-                '"' => out.appendSlice(allocator, "&quot;")?,
-                else => out.append(allocator, c)?,
+                '&' => out.appendSlice("&amp;")?,
+                '<' => out.appendSlice("&lt;")?,
+                '>' => out.appendSlice("&gt;")?,
+                '"' => out.appendSlice("&quot;")?,
+                else => out.appendByte(c)?,
             }
         }
     }
@@ -1161,7 +1173,7 @@ pub struct MdParser {
         return true;
     }
 
-    static fn writePlainAltText(out: *std.ArrayList(u8), allocator: std.mem.Allocator, s: []const u8): ! {
+    static fn writePlainAltText(out: *OwnedBytes, allocator: std.mem.Allocator, s: []const u8): ! {
         let i: usize = 0;
         while (i < s.len) {
             if (s[i] == '\\' && i + 1 < s.len && MdParser.isAsciiPunct(s[i + 1])) {
@@ -1179,7 +1191,7 @@ pub struct MdParser {
     }
 
     pub static fn renderInlineToList(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         allocator: std.mem.Allocator,
         s: []const u8,
         defs: []const MdLinkDef,
@@ -1193,7 +1205,7 @@ pub struct MdParser {
             // 1. Backslash escapes & hard break `\\\n`
             if (c == '\\' && i + 1 < s.len) {
                 if (s[i + 1] == '\n') {
-                    out.appendSlice(allocator, "<br />\n")?;
+                    out.appendSlice("<br />\n")?;
                     i += 2;
                     continue;
                 }
@@ -1209,16 +1221,16 @@ pub struct MdParser {
                 let sp_end = i;
                 while (sp_end < s.len && s[sp_end] == ' ') sp_end += 1;
                 if (sp_end < s.len && s[sp_end] == '\n') {
-                    out.appendSlice(allocator, "<br />\n")?;
+                    out.appendSlice("<br />\n")?;
                     i = sp_end + 1;
                     continue;
                 }
             }
             if (c == '\n') {
                 if (opts.hard_soft_breaks) {
-                    out.appendSlice(allocator, "<br />\n")?;
+                    out.appendSlice("<br />\n")?;
                 } else {
-                    out.append(allocator, '\n')?;
+                    out.appendByte('\n')?;
                 }
                 i += 1;
                 continue;
@@ -1258,21 +1270,21 @@ pub struct MdParser {
                             inner = inner[1 .. inner.len - 1];
                         }
                     }
-                    out.appendSlice(allocator, "<code>")?;
+                    out.appendSlice("<code>")?;
                     let ci: usize = 0;
                     while (ci < inner.len) : (ci += 1) {
                         if (inner[ci] == '\n') {
-                            out.append(allocator, ' ')?;
+                            out.appendByte(' ')?;
                         } else {
                             MdParser.writeHtmlEscaped(out, allocator, inner[ci .. ci + 1])?;
                         }
                     }
-                    out.appendSlice(allocator, "</code>")?;
+                    out.appendSlice("</code>")?;
                     i = end_idx + open_run;
                     continue;
                 }
                 // Unmatched backticks: emit literally
-                out.appendSlice(allocator, s[i .. i + open_run])?;
+                out.appendSlice(s[i .. i + open_run])?;
                 i += open_run;
                 continue;
             }
@@ -1281,17 +1293,17 @@ pub struct MdParser {
             if (c == '!' && i + 1 < s.len && s[i + 1] == '[') {
                 if (img := MdParser.tryParseLinkOrImage(s, i + 1, defs)) {
                     const safe_url = if (MdParser.isSafeUrl(img.url, opts.sanitizeHtml)) img.url else "";
-                    out.appendSlice(allocator, "<img src=\"")?;
+                    out.appendSlice("<img src=\"")?;
                     MdParser.writeHtmlEscaped(out, allocator, safe_url)?;
-                    out.appendSlice(allocator, "\" alt=\"")?;
+                    out.appendSlice("\" alt=\"")?;
                     MdParser.writePlainAltText(out, allocator, img.text)?;
-                    out.append(allocator, '"')?;
+                    out.appendByte('"')?;
                     if (img.title.len > 0) {
-                        out.appendSlice(allocator, " title=\"")?;
+                        out.appendSlice(" title=\"")?;
                         MdParser.writeHtmlEscaped(out, allocator, img.title)?;
-                        out.append(allocator, '"')?;
+                        out.appendByte('"')?;
                     }
-                    out.appendSlice(allocator, " />")?;
+                    out.appendSlice(" />")?;
                     i = img.next_pos;
                     continue;
                 }
@@ -1301,17 +1313,17 @@ pub struct MdParser {
             if (c == '[' && !in_link) {
                 if (lnk := MdParser.tryParseLinkOrImage(s, i, defs)) {
                     const safe_url = if (MdParser.isSafeUrl(lnk.url, opts.sanitizeHtml)) lnk.url else "#";
-                    out.appendSlice(allocator, "<a href=\"")?;
+                    out.appendSlice("<a href=\"")?;
                     MdParser.writeHtmlEscaped(out, allocator, safe_url)?;
-                    out.append(allocator, '"')?;
+                    out.appendByte('"')?;
                     if (lnk.title.len > 0) {
-                        out.appendSlice(allocator, " title=\"")?;
+                        out.appendSlice(" title=\"")?;
                         MdParser.writeHtmlEscaped(out, allocator, lnk.title)?;
-                        out.append(allocator, '"')?;
+                        out.appendByte('"')?;
                     }
-                    out.append(allocator, '>')?;
+                    out.appendByte('>')?;
                     MdParser.renderInlineToList(out, allocator, lnk.text, defs, opts, true)?;
-                    out.appendSlice(allocator, "</a>")?;
+                    out.appendSlice("</a>")?;
                     i = lnk.next_pos;
                     continue;
                 }
@@ -1325,12 +1337,12 @@ pub struct MdParser {
                         !std.mem.startsWith(u8, inner, "http://") &&
                         !std.mem.startsWith(u8, inner, "https://") &&
                         !std.mem.startsWith(u8, inner, "mailto:");
-                    out.appendSlice(allocator, "<a href=\"")?;
-                    if (is_email) out.appendSlice(allocator, "mailto:")?;
+                    out.appendSlice("<a href=\"")?;
+                    if (is_email) out.appendSlice("mailto:")?;
                     MdParser.writeHtmlEscaped(out, allocator, inner)?;
-                    out.appendSlice(allocator, "\">")?;
+                    out.appendSlice("\">")?;
                     MdParser.writeHtmlEscaped(out, allocator, inner)?;
-                    out.appendSlice(allocator, "</a>")?;
+                    out.appendSlice("</a>")?;
                     i = al_end;
                     continue;
                 }
@@ -1339,7 +1351,7 @@ pub struct MdParser {
                     if (opts.sanitizeHtml || (opts.tag_filter && MdParser.isDisallowedTag(raw_tag))) {
                         MdParser.writeHtmlEscaped(out, allocator, raw_tag)?;
                     } else {
-                        out.appendSlice(allocator, raw_tag)?;
+                        out.appendSlice(raw_tag)?;
                     }
                     i = tag_end;
                     continue;
@@ -1371,12 +1383,12 @@ pub struct MdParser {
                     }
                     const url = s[i..end];
                     if (url.len > 8) {
-                        out.appendSlice(allocator, "<a href=\"")?;
-                        if (is_www) out.appendSlice(allocator, "http://")?;
+                        out.appendSlice("<a href=\"")?;
+                        if (is_www) out.appendSlice("http://")?;
                         MdParser.writeHtmlEscaped(out, allocator, url)?;
-                        out.appendSlice(allocator, "\">")?;
+                        out.appendSlice("\">")?;
                         MdParser.writeHtmlEscaped(out, allocator, url)?;
-                        out.appendSlice(allocator, "</a>")?;
+                        out.appendSlice("</a>")?;
                         i = end;
                         continue;
                     }
@@ -1391,14 +1403,14 @@ pub struct MdParser {
                 if (c == '~') {
                     if ((run == 1 || run == 2) && MdParser.canOpenDelimiter(s, i, run, '~')) {
                         if (close_pos := MdParser.findMatchingDelimiter(s, i + run, '~', run)) {
-                            out.appendSlice(allocator, "<del>")?;
+                            out.appendSlice("<del>")?;
                             MdParser.renderInlineToList(out, allocator, s[i + run .. close_pos], defs, opts, in_link)?;
-                            out.appendSlice(allocator, "</del>")?;
+                            out.appendSlice("</del>")?;
                             i = close_pos + run;
                             continue;
                         }
                     }
-                    out.appendSlice(allocator, s[i .. i + run])?;
+                    out.appendSlice(s[i .. i + run])?;
                     i += run;
                     continue;
                 }
@@ -1406,33 +1418,33 @@ pub struct MdParser {
                 if (MdParser.canOpenDelimiter(s, i, run, c)) {
                     if (run >= 3) {
                         if (close_pos := MdParser.findMatchingDelimiter(s, i + 3, c, 3)) {
-                            out.appendSlice(allocator, "<em><strong>")?;
+                            out.appendSlice("<em><strong>")?;
                             MdParser.renderInlineToList(out, allocator, s[i + 3 .. close_pos], defs, opts, in_link)?;
-                            out.appendSlice(allocator, "</strong></em>")?;
+                            out.appendSlice("</strong></em>")?;
                             i = close_pos + 3;
                             continue;
                         }
                     }
                     if (run >= 2) {
                         if (close_pos := MdParser.findMatchingDelimiter(s, i + 2, c, 2)) {
-                            out.appendSlice(allocator, "<strong>")?;
+                            out.appendSlice("<strong>")?;
                             MdParser.renderInlineToList(out, allocator, s[i + 2 .. close_pos], defs, opts, in_link)?;
-                            out.appendSlice(allocator, "</strong>")?;
+                            out.appendSlice("</strong>")?;
                             i = close_pos + 2;
                             continue;
                         }
                     }
                     if (run >= 1) {
                         if (close_pos := MdParser.findMatchingDelimiter(s, i + 1, c, 1)) {
-                            out.appendSlice(allocator, "<em>")?;
+                            out.appendSlice("<em>")?;
                             MdParser.renderInlineToList(out, allocator, s[i + 1 .. close_pos], defs, opts, in_link)?;
-                            out.appendSlice(allocator, "</em>")?;
+                            out.appendSlice("</em>")?;
                             i = close_pos + 1;
                             continue;
                         }
                     }
                 }
-                out.appendSlice(allocator, s[i .. i + run])?;
+                out.appendSlice(s[i .. i + run])?;
                 i += run;
                 continue;
             }
@@ -1444,7 +1456,7 @@ pub struct MdParser {
     }
 
     static fn renderBlockHtml(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         allocator: std.mem.Allocator,
         blk: MdBlock,
         defs: []const MdLinkDef,
@@ -1461,126 +1473,126 @@ pub struct MdParser {
                 const lvl = if (blk.level >= 1 && blk.level <= 6) blk.level else (1 as u8);
                 if (opts.headingIds && blk.heading_id.len > 0) {
                     const open_s = std.fmt.bufPrint(&tag_buf, "<h{d} id=\"", .{lvl}) catch unreachable;
-                    out.appendSlice(allocator, open_s)?;
+                    out.appendSlice(open_s)?;
                     MdParser.writeHtmlEscaped(out, allocator, blk.heading_id)?;
-                    out.appendSlice(allocator, "\">")?;
+                    out.appendSlice("\">")?;
                 } else {
                     const open_s = std.fmt.bufPrint(&tag_buf, "<h{d}>", .{lvl}) catch unreachable;
-                    out.appendSlice(allocator, open_s)?;
+                    out.appendSlice(open_s)?;
                 }
                 MdParser.renderInlineToList(out, allocator, blk.text, defs, opts, false)?;
                 const close_s = std.fmt.bufPrint(&tag_buf, "</h{d}>\n", .{lvl}) catch unreachable;
-                out.appendSlice(allocator, close_s)?;
+                out.appendSlice(close_s)?;
             },
             .Paragraph => {
-                out.appendSlice(allocator, "<p>")?;
+                out.appendSlice("<p>")?;
                 MdParser.renderInlineToList(out, allocator, blk.text, defs, opts, false)?;
-                out.appendSlice(allocator, "</p>\n")?;
+                out.appendSlice("</p>\n")?;
             },
             .CodeBlock => {
-                out.appendSlice(allocator, "<pre><code")?;
+                out.appendSlice("<pre><code")?;
                 if (blk.is_fenced && blk.fence_lang.len > 0) {
-                    out.appendSlice(allocator, " class=\"language-")?;
+                    out.appendSlice(" class=\"language-")?;
                     MdParser.writeHtmlEscaped(out, allocator, blk.fence_lang)?;
-                    out.append(allocator, '"')?;
+                    out.appendByte('"')?;
                 }
-                out.append(allocator, '>')?;
+                out.appendByte('>')?;
                 MdParser.writeHtmlEscaped(out, allocator, blk.text)?;
-                if (blk.text.len > 0) out.append(allocator, '\n')?;
-                out.appendSlice(allocator, "</code></pre>\n")?;
+                if (blk.text.len > 0) out.appendByte('\n')?;
+                out.appendSlice("</code></pre>\n")?;
             },
             .ThematicBreak => {
-                out.appendSlice(allocator, "<hr />\n")?;
+                out.appendSlice("<hr />\n")?;
             },
             .BlockQuote => {
-                out.appendSlice(allocator, "<blockquote>\n")?;
+                out.appendSlice("<blockquote>\n")?;
                 for (child of blk.children) {
                     MdParser.renderBlockHtml(out, allocator, child, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</blockquote>\n")?;
+                out.appendSlice("</blockquote>\n")?;
             },
             .BulletList => {
-                out.appendSlice(allocator, "<ul>\n")?;
+                out.appendSlice("<ul>\n")?;
                 for (item of blk.children) {
                     MdParser.renderListItemHtml(out, allocator, item, blk.tight, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</ul>\n")?;
+                out.appendSlice("</ul>\n")?;
             },
             .OrderedList => {
                 if (blk.start_num == 1) {
-                    out.appendSlice(allocator, "<ol>\n")?;
+                    out.appendSlice("<ol>\n")?;
                 } else {
                     let buf: [32]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "<ol start=\"{d}\">\n", .{blk.start_num}) catch unreachable;
-                    out.appendSlice(allocator, s)?;
+                    out.appendSlice(s)?;
                 }
                 for (item of blk.children) {
                     MdParser.renderListItemHtml(out, allocator, item, blk.tight, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</ol>\n")?;
+                out.appendSlice("</ol>\n")?;
             },
             .ListItem => {
                 MdParser.renderListItemHtml(out, allocator, blk, true, defs, opts)?;
             },
             .Table => {
-                out.appendSlice(allocator, "<table>\n")?;
+                out.appendSlice("<table>\n")?;
                 for (child of blk.children) {
                     MdParser.renderBlockHtml(out, allocator, child, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</table>\n")?;
+                out.appendSlice("</table>\n")?;
             },
             .TableHead => {
-                out.appendSlice(allocator, "<thead>\n")?;
+                out.appendSlice("<thead>\n")?;
                 for (child of blk.children) {
                     MdParser.renderBlockHtml(out, allocator, child, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</thead>\n")?;
+                out.appendSlice("</thead>\n")?;
             },
             .TableBody => {
-                out.appendSlice(allocator, "<tbody>\n")?;
+                out.appendSlice("<tbody>\n")?;
                 for (child of blk.children) {
                     MdParser.renderBlockHtml(out, allocator, child, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</tbody>\n")?;
+                out.appendSlice("</tbody>\n")?;
             },
             .TableRow => {
-                out.appendSlice(allocator, "<tr>")?;
+                out.appendSlice("<tr>")?;
                 for (child of blk.children) {
                     MdParser.renderBlockHtml(out, allocator, child, defs, opts)?;
                 }
-                out.appendSlice(allocator, "</tr>\n")?;
+                out.appendSlice("</tr>\n")?;
             },
             .TableHeaderCell => {
-                out.appendSlice(allocator, "<th")?;
-                out.appendSlice(allocator, MdTable.alignAttr(blk.cell_align))?;
-                out.append(allocator, '>')?;
+                out.appendSlice("<th")?;
+                out.appendSlice(MdTable.alignAttr(blk.cell_align))?;
+                out.appendByte('>')?;
                 MdParser.renderInlineToList(out, allocator, blk.text, defs, opts, false)?;
-                out.appendSlice(allocator, "</th>")?;
+                out.appendSlice("</th>")?;
             },
             .TableCell => {
-                out.appendSlice(allocator, "<td")?;
-                out.appendSlice(allocator, MdTable.alignAttr(blk.cell_align))?;
-                out.append(allocator, '>')?;
+                out.appendSlice("<td")?;
+                out.appendSlice(MdTable.alignAttr(blk.cell_align))?;
+                out.appendByte('>')?;
                 MdParser.renderInlineToList(out, allocator, blk.text, defs, opts, false)?;
-                out.appendSlice(allocator, "</td>")?;
+                out.appendSlice("</td>")?;
             },
             .HtmlBlock => {
                 if (opts.sanitizeHtml) {
                     MdParser.writeHtmlEscaped(out, allocator, blk.text)?;
-                    out.append(allocator, '\n')?;
+                    out.appendByte('\n')?;
                 } else if (opts.tag_filter && MdParser.isDisallowedTag(std.mem.trimStart(u8, blk.text, " \t"))) {
                     MdParser.writeHtmlEscaped(out, allocator, blk.text)?;
-                    out.append(allocator, '\n')?;
+                    out.appendByte('\n')?;
                 } else {
-                    out.appendSlice(allocator, blk.text)?;
-                    out.append(allocator, '\n')?;
+                    out.appendSlice(blk.text)?;
+                    out.appendByte('\n')?;
                 }
             },
         }
     }
 
     static fn renderListItemHtml(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         allocator: std.mem.Allocator,
         item: MdBlock,
         tight: bool,
@@ -1588,13 +1600,13 @@ pub struct MdParser {
         opts: MarkdownOptions,
     ): ! {
         if (item.is_task) {
-            out.appendSlice(allocator, "<li class=\"task-list-item\"><input type=\"checkbox\" class=\"task-list-item-checkbox\" disabled")?;
+            out.appendSlice("<li class=\"task-list-item\"><input type=\"checkbox\" class=\"task-list-item-checkbox\" disabled")?;
             if (item.task_checked) {
-                out.appendSlice(allocator, " checked")?;
+                out.appendSlice(" checked")?;
             }
-            out.appendSlice(allocator, " /> ")?;
+            out.appendSlice(" /> ")?;
         } else {
-            out.appendSlice(allocator, "<li>")?;
+            out.appendSlice("<li>")?;
         }
 
         let idx: usize = 0;
@@ -1603,16 +1615,16 @@ pub struct MdParser {
             if (tight && child.kind == .Paragraph) {
                 MdParser.renderInlineToList(out, allocator, child.text, defs, opts, false)?;
                 if (idx + 1 < item.children.len) {
-                    out.append(allocator, '\n')?;
+                    out.appendByte('\n')?;
                 }
             } else {
                 if (idx == 0 && item.children.len > 1 && !tight) {
-                    out.append(allocator, '\n')?;
+                    out.appendByte('\n')?;
                 }
                 MdParser.renderBlockHtml(out, allocator, child, defs, opts)?;
             }
         }
-        out.appendSlice(allocator, "</li>\n")?;
+        out.appendSlice("</li>\n")?;
     }
 
     pub static fn renderDocumentToHtml(
@@ -1621,9 +1633,9 @@ pub struct MdParser {
         defs: []const MdLinkDef,
         opts: MarkdownOptions,
     ): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         MdParser.renderBlockHtml(&out, allocator, root, defs, opts)?;
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

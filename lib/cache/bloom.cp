@@ -99,7 +99,7 @@ pub struct BloomFilter {
         if (bit_count == 0 || num_hashes == 0) return CacheErr.InvalidParameter;
 
         const num_words = (bit_count + 63) / 64;
-        let words = alloc.alloc(u64, num_words) catch return CacheErr.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, num_words) } catch return CacheErr.OutOfMemory;
         for (i of 0..num_words) {
             words[i] = 0;
         }
@@ -116,7 +116,7 @@ pub struct BloomFilter {
     /// Releases the underlying bitset buffer.
     pub fn deinit(*_) {
         if (_.words.len > 0) {
-            _.allocator.free(_.words);
+            unsafe { _.allocator.free(_.words); }
         }
         _.words = [];
         _.bit_len = 0;

@@ -4,6 +4,7 @@
 // with 16-lane SIMD unescaped-span bulk copy and zero zig{} blocks.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue, JsonField } from "./value";
 import { simdIndexOfJsonEscape } from "./escape.cp";
 
@@ -15,36 +16,34 @@ pub struct JsonSerializeOptions {
 
 pub struct JsonSerializer {
     static fn appendEscapedByte(
-        out: *std.ArrayList(u8),
-        allocator: std.mem.Allocator,
+        out: *OwnedBytes,
         c: u8,
     ): ! {
         switch (c) {
-            '"' => out.appendSlice(allocator, "\\\"")?,
-            '\\' => out.appendSlice(allocator, "\\\\")?,
-            0x08 => out.appendSlice(allocator, "\\b")?,
-            0x0C => out.appendSlice(allocator, "\\f")?,
-            '\n' => out.appendSlice(allocator, "\\n")?,
-            '\r' => out.appendSlice(allocator, "\\r")?,
-            '\t' => out.appendSlice(allocator, "\\t")?,
-            '<' => out.appendSlice(allocator, "\\u003c")?,
-            '>' => out.appendSlice(allocator, "\\u003e")?,
-            '&' => out.appendSlice(allocator, "\\u0026")?,
+            '"' => out.appendSlice("\\\"") catch return error.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return error.OutOfMemory,
+            0x08 => out.appendSlice("\\b") catch return error.OutOfMemory,
+            0x0C => out.appendSlice("\\f") catch return error.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return error.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return error.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return error.OutOfMemory,
+            '<' => out.appendSlice("\\u003c") catch return error.OutOfMemory,
+            '>' => out.appendSlice("\\u003e") catch return error.OutOfMemory,
+            '&' => out.appendSlice("\\u0026") catch return error.OutOfMemory,
             else => {
                 const hex_digits = "0123456789abcdef";
                 let seq: [6]u8 = ['\\', 'u', '0', '0', hex_digits[(c >> 4) & 0xF], hex_digits[c & 0xF]];
-                out.appendSlice(allocator, seq[0..6])?;
+                out.appendSlice(seq[0..6]) catch return error.OutOfMemory;
             },
         }
     }
 
     static fn appendEscapedString(
-        out: *std.ArrayList(u8),
-        allocator: std.mem.Allocator,
+        out: *OwnedBytes,
         s: []const u8,
         escape_html_safe: bool,
     ): ! {
-        out.append(allocator, '"')?;
+        out.appendByte('"') catch return error.OutOfMemory;
         if (!escape_html_safe) {
             // 16-lane SIMD fast path: bulk-copy unescaped spans
             let i: usize = 0;
@@ -52,18 +51,18 @@ pub struct JsonSerializer {
                 const rem = s[i..];
                 const hit_opt = simdIndexOfJsonEscape(rem);
                 if (hit_opt == null) {
-                    out.appendSlice(allocator, rem)?;
+                    out.appendSlice(rem) catch return error.OutOfMemory;
                     break;
                 }
                 const hit = hit_opt.?;
                 if (hit > 0) {
-                    out.appendSlice(allocator, rem[0..hit])?;
+                    out.appendSlice(rem[0..hit]) catch return error.OutOfMemory;
                     i += hit;
                 }
-                JsonSerializer.appendEscapedByte(out, allocator, s[i])?;
+                JsonSerializer.appendEscapedByte(out, s[i])?;
                 i += 1;
             }
-            out.append(allocator, '"')?;
+            out.appendByte('"') catch return error.OutOfMemory;
             return;
         }
 
@@ -73,33 +72,32 @@ pub struct JsonSerializer {
             const c = s[i];
             if (c == '"' || c == '\\' || c < 0x20 || c == '<' || c == '>' || c == '&') {
                 if (i > flush_start) {
-                    out.appendSlice(allocator, s[flush_start..i])?;
+                    out.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
                 }
-                JsonSerializer.appendEscapedByte(out, allocator, c)?;
+                JsonSerializer.appendEscapedByte(out, c)?;
                 flush_start = i + 1;
             }
         }
         if (i > flush_start) {
-            out.appendSlice(allocator, s[flush_start..i])?;
+            out.appendSlice(s[flush_start..i]) catch return error.OutOfMemory;
         }
-        out.append(allocator, '"')?;
+        out.appendByte('"') catch return error.OutOfMemory;
     }
 
     static fn appendNumber(
-        out: *std.ArrayList(u8),
-        allocator: std.mem.Allocator,
+        out: *OwnedBytes,
         v: f64,
         canonical_zero: bool,
     ): ! {
         if (!std.math.isFinite(v)) {
-            out.appendSlice(allocator, "null")?;
+            out.appendSlice("null") catch return error.OutOfMemory;
             return;
         }
         if (v == 0.0) {
             if (!canonical_zero && std.math.signbit(v)) {
-                out.appendSlice(allocator, "-0")?;
+                out.appendSlice("-0") catch return error.OutOfMemory;
             } else {
-                out.appendSlice(allocator, "0")?;
+                out.appendSlice("0") catch return error.OutOfMemory;
             }
             return;
         }
@@ -107,18 +105,18 @@ pub struct JsonSerializer {
             const int_val: i64 = @intFromFloat(v);
             let buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&buf, "{d}", .{int_val}) catch unreachable;
-            out.appendSlice(allocator, s)?;
+            out.appendSlice(s) catch return error.OutOfMemory;
             return;
         }
         let buf: [64]u8 = undefined;
         const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch unreachable;
-        out.appendSlice(allocator, s)?;
+        out.appendSlice(s) catch return error.OutOfMemory;
     }
 
-    static fn appendIndent(out: *std.ArrayList(u8), allocator: std.mem.Allocator, spaces: usize): ! {
+    static fn appendIndent(out: *OwnedBytes, spaces: usize): ! {
         let i: usize = 0;
         while (i < spaces) : (i += 1) {
-            out.append(allocator, ' ')?;
+            out.appendByte(' ') catch return error.OutOfMemory;
         }
     }
 
@@ -197,7 +195,7 @@ pub struct JsonSerializer {
     }
 
     static fn writeValueOpts(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         allocator: std.mem.Allocator,
         val: JsonValue,
         indent: usize,
@@ -207,31 +205,31 @@ pub struct JsonSerializer {
         canonical_zero: bool,
     ): ! {
         switch (val.tag) {
-            .Null => out.appendSlice(allocator, "null")?,
+            .Null => out.appendSlice("null") catch return error.OutOfMemory,
             .Bool => {
                 if (val.bool_val) {
-                    out.appendSlice(allocator, "true")?;
+                    out.appendSlice("true") catch return error.OutOfMemory;
                 } else {
-                    out.appendSlice(allocator, "false")?;
+                    out.appendSlice("false") catch return error.OutOfMemory;
                 }
             },
-            .Number => JsonSerializer.appendNumber(out, allocator, val.num_val, canonical_zero)?,
-            .String => JsonSerializer.appendEscapedString(out, allocator, val.str_val, escape_html_safe)?,
+            .Number => JsonSerializer.appendNumber(out, val.num_val, canonical_zero)?,
+            .String => JsonSerializer.appendEscapedString(out, val.str_val, escape_html_safe)?,
             .Array => {
                 if (val.arr_val.len == 0) {
-                    out.appendSlice(allocator, "[]")?;
+                    out.appendSlice("[]") catch return error.OutOfMemory;
                     return;
                 }
-                out.append(allocator, '[')?;
-                if (indent > 0) out.append(allocator, '\n')?;
+                out.appendByte('[') catch return error.OutOfMemory;
+                if (indent > 0) out.appendByte('\n') catch return error.OutOfMemory;
                 let i: usize = 0;
                 while (i < val.arr_val.len) : (i += 1) {
                     if (i > 0) {
-                        out.append(allocator, ',')?;
-                        if (indent > 0) out.append(allocator, '\n')?;
+                        out.appendByte(',') catch return error.OutOfMemory;
+                        if (indent > 0) out.appendByte('\n') catch return error.OutOfMemory;
                     }
                     if (indent > 0) {
-                        JsonSerializer.appendIndent(out, allocator, (depth + 1) * indent)?;
+                        JsonSerializer.appendIndent(out, (depth + 1) * indent)?;
                     }
                     JsonSerializer.writeValueOpts(
                         out,
@@ -245,44 +243,46 @@ pub struct JsonSerializer {
                     )?;
                 }
                 if (indent > 0) {
-                    out.append(allocator, '\n')?;
-                    JsonSerializer.appendIndent(out, allocator, depth * indent)?;
+                    out.appendByte('\n') catch return error.OutOfMemory;
+                    JsonSerializer.appendIndent(out, depth * indent)?;
                 }
-                out.append(allocator, ']')?;
+                out.appendByte(']') catch return error.OutOfMemory;
             },
             .Object => {
                 if (val.obj_val.len == 0) {
-                    out.appendSlice(allocator, "{}")?;
+                    out.appendSlice("{}") catch return error.OutOfMemory;
                     return;
                 }
                 let fields_view: []const JsonField = val.obj_val;
-                let sorted_buf: []JsonField = [];
+                let sorted_vec = ManagedVec<JsonField>.init(allocator);
+                defer sorted_vec.deinit();
                 if (sort_keys && val.obj_val.len > 1) {
-                    sorted_buf = allocator.dupe(JsonField, val.obj_val)?;
-                    JsonSerializer.sortFields(sorted_buf);
-                    fields_view = sorted_buf;
-                }
-                defer {
-                    if (sorted_buf.len > 0) allocator.free(sorted_buf);
+                    sorted_vec.reserve(val.obj_val.len) catch return error.OutOfMemory;
+                    for (f of val.obj_val) {
+                        sorted_vec.appendAssumeCapacity(f);
+                    }
+                    const sorted_slice = sorted_vec.asMutSlice();
+                    JsonSerializer.sortFields(sorted_slice);
+                    fields_view = sorted_slice;
                 }
 
-                out.append(allocator, '{')?;
-                if (indent > 0) out.append(allocator, '\n')?;
+                out.appendByte('{') catch return error.OutOfMemory;
+                if (indent > 0) out.appendByte('\n') catch return error.OutOfMemory;
                 let i: usize = 0;
                 while (i < fields_view.len) : (i += 1) {
                     if (i > 0) {
-                        out.append(allocator, ',')?;
-                        if (indent > 0) out.append(allocator, '\n')?;
+                        out.appendByte(',') catch return error.OutOfMemory;
+                        if (indent > 0) out.appendByte('\n') catch return error.OutOfMemory;
                     }
                     if (indent > 0) {
-                        JsonSerializer.appendIndent(out, allocator, (depth + 1) * indent)?;
+                        JsonSerializer.appendIndent(out, (depth + 1) * indent)?;
                     }
                     const f = fields_view[i];
-                    JsonSerializer.appendEscapedString(out, allocator, f.key, escape_html_safe)?;
+                    JsonSerializer.appendEscapedString(out, f.key, escape_html_safe)?;
                     if (indent > 0) {
-                        out.appendSlice(allocator, ": ")?;
+                        out.appendSlice(": ") catch return error.OutOfMemory;
                     } else {
-                        out.append(allocator, ':')?;
+                        out.appendByte(':') catch return error.OutOfMemory;
                     }
                     JsonSerializer.writeValueOpts(
                         out,
@@ -296,20 +296,20 @@ pub struct JsonSerializer {
                     )?;
                 }
                 if (indent > 0) {
-                    out.append(allocator, '\n')?;
-                    JsonSerializer.appendIndent(out, allocator, depth * indent)?;
+                    out.appendByte('\n') catch return error.OutOfMemory;
+                    JsonSerializer.appendIndent(out, depth * indent)?;
                 }
-                out.append(allocator, '}')?;
+                out.appendByte('}') catch return error.OutOfMemory;
             },
         }
     }
 
     /// Serializes a `JsonValue` into compact RFC 8259 JSON text.
     pub static fn stringify(allocator: std.mem.Allocator, val: JsonValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         JsonSerializer.writeValueOpts(&out, allocator, val, 0, 0, false, false, false)?;
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Serializes a `JsonValue` with full `JsonSerializeOptions` control.
@@ -318,8 +318,8 @@ pub struct JsonSerializer {
         val: JsonValue,
         opts: JsonSerializeOptions,
     ): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         JsonSerializer.writeValueOpts(
             &out,
             allocator,
@@ -330,23 +330,23 @@ pub struct JsonSerializer {
             opts.escape_html_safe,
             false,
         )?;
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Serializes a `JsonValue` into pretty-printed JSON text using `indent` spaces per level.
     pub static fn stringifyPretty(allocator: std.mem.Allocator, val: JsonValue, indent: usize): ([]u8)! {
         const eff_indent = if (indent == 0) (2 as usize) else indent;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         JsonSerializer.writeValueOpts(&out, allocator, val, eff_indent, 0, false, false, false)?;
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Serializes a `JsonValue` into deterministic RFC 8785 Canonical JSON (sorted keys, compact, `-0` -> `0`).
     pub static fn stringifyCanonical(allocator: std.mem.Allocator, val: JsonValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         JsonSerializer.writeValueOpts(&out, allocator, val, 0, 0, true, false, true)?;
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

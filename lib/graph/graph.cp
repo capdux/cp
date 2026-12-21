@@ -3,6 +3,7 @@
 // ownership-safe node/label storage, BFS, DFS, and GraphRAG k-hop subgraph recall.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 /// Error set returned by graph construction, traversal, and algorithm operations.
 pub err GraphError {
@@ -23,15 +24,17 @@ pub struct GraphEdge {
     label: string = "",
 }
 
+type GraphEdgeList = ManagedVec<GraphEdge>;
+
 /// Weighted directed or undirected adjacency-list graph with deterministic O(1)
 /// node ID lookup and ownership-safe string storage.
 pub struct Graph {
     alloc: std.mem.Allocator = undefined,
     directed: bool = true,
-    node_ids: std.ArrayList([]u8) = .empty,
-    id_to_idx: std.StringHashMapUnmanaged(usize) = .empty,
-    adj: std.ArrayList(std.ArrayList(GraphEdge)) = .empty,
-    edge_labels: std.ArrayList([]u8) = .empty,
+    node_ids: ManagedVec<[]u8>,
+    id_to_idx: ManagedStringMap<usize>,
+    adj: ManagedVec<GraphEdgeList>,
+    edge_labels: ManagedVec<[]u8>,
     edge_count: usize = 0,
 
     /// Initializes an empty `Graph`. When `directed == false`, `addEdge`
@@ -40,10 +43,10 @@ pub struct Graph {
         return Graph{
             alloc: alloc,
             directed: directed,
-            node_ids: .empty,
-            id_to_idx: .empty,
-            adj: .empty,
-            edge_labels: .empty,
+            node_ids: ManagedVec<[]u8>.init(alloc),
+            id_to_idx: ManagedStringMap<usize>.init(alloc),
+            adj: ManagedVec<GraphEdgeList>.init(alloc),
+            edge_labels: ManagedVec<[]u8>.init(alloc),
             edge_count: 0,
         };
     }
@@ -51,21 +54,25 @@ pub struct Graph {
     /// Releases all owned node IDs, edge labels, adjacency lists, and index maps.
     pub fn deinit(*_) {
         for (*list of _.adj.items) {
-            list.deinit(_.alloc);
+            list.deinit();
         }
-        _.adj.deinit(_.alloc);
+        _.adj.deinit();
 
-        for (id_buf of _.node_ids.items) {
-            _.alloc.free(id_buf);
+        unsafe {
+            for (id_buf of _.node_ids.items) {
+                _.alloc.free(id_buf);
+            }
         }
-        _.node_ids.deinit(_.alloc);
+        _.node_ids.deinit();
 
-        _.id_to_idx.deinit(_.alloc);
+        _.id_to_idx.deinit();
 
-        for (lbl of _.edge_labels.items) {
-            _.alloc.free(lbl);
+        unsafe {
+            for (lbl of _.edge_labels.items) {
+                _.alloc.free(lbl);
+            }
         }
-        _.edge_labels.deinit(_.alloc);
+        _.edge_labels.deinit();
 
         _.edge_count = 0;
     }
@@ -92,18 +99,20 @@ pub struct Graph {
             return existing;
         }
 
-        const owned_id = _.alloc.dupe(u8, id) catch return GraphError.OutOfMemory;
-        errdefer _.alloc.free(owned_id);
+        const owned_id = unsafe { _.alloc.dupe(u8, id) } catch return GraphError.OutOfMemory;
+        errdefer unsafe {
+            _.alloc.free(owned_id);
+        }
 
         const idx = _.node_ids.items.len;
-        _.node_ids.append(_.alloc, owned_id) catch return GraphError.OutOfMemory;
+        _.node_ids.push(owned_id) catch return GraphError.OutOfMemory;
         errdefer * = _.node_ids.pop();
 
-        let empty_edges: std.ArrayList(GraphEdge) = .empty;
-        _.adj.append(_.alloc, empty_edges) catch return GraphError.OutOfMemory;
+        let empty_edges = ManagedVec<GraphEdge>.init(_.alloc);
+        _.adj.push(empty_edges) catch return GraphError.OutOfMemory;
         errdefer * = _.adj.pop();
 
-        _.id_to_idx.put(_.alloc, owned_id, idx) catch return GraphError.OutOfMemory;
+        _.id_to_idx.put(owned_id, idx) catch return GraphError.OutOfMemory;
         return idx;
     }
 
@@ -132,9 +141,11 @@ pub struct Graph {
         let stored_label: string = "";
         let appended_label = false;
         if (label.len > 0) {
-            const duped = _.alloc.dupe(u8, label) catch return GraphError.OutOfMemory;
-            _.edge_labels.append(_.alloc, duped) catch {
-                _.alloc.free(duped);
+            const duped = unsafe { _.alloc.dupe(u8, label) } catch return GraphError.OutOfMemory;
+            _.edge_labels.push(duped) catch {
+                unsafe {
+                    _.alloc.free(duped);
+                }
                 return GraphError.OutOfMemory;
             };
             stored_label = duped;
@@ -142,18 +153,20 @@ pub struct Graph {
         }
         errdefer if (appended_label) {
             if (popped := _.edge_labels.pop()) {
-                _.alloc.free(popped);
+                unsafe {
+                    _.alloc.free(popped);
+                }
             }
         }
 
-        _.adj.items[u].append(_.alloc, GraphEdge{
+        _.adj.items[u].push(GraphEdge{
             to: v,
             weight: weight,
             label: stored_label,
         }) catch return GraphError.OutOfMemory;
 
         if (!_.directed && u != v) {
-            _.adj.items[v].append(_.alloc, GraphEdge{
+            _.adj.items[v].push(GraphEdge{
                 to: u,
                 weight: weight,
                 label: stored_label,
@@ -191,37 +204,38 @@ pub struct Graph {
         const start_idx = opt_start.?;
         const n = _.node_ids.items.len;
 
-        let visited = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(visited);
+        let visited = ManagedVec<bool>.init(alloc);
+        defer visited.deinit();
+        visited.reserve(n) catch return GraphError.OutOfMemory;
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            visited[i] = false;
+            visited.appendAssumeCapacity(false);
         }
 
-        let queue: std.ArrayList(usize) = .empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<usize>.init(alloc);
+        defer queue.deinit();
 
-        let result: std.ArrayList(string) = .empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<string>.init(alloc);
+        defer result.deinit();
 
-        visited[start_idx] = true;
-        queue.append(alloc, start_idx) catch return GraphError.OutOfMemory;
+        visited.items[start_idx] = true;
+        queue.push(start_idx) catch return GraphError.OutOfMemory;
 
         let head: usize = 0;
         while (head < queue.items.len) {
             const u = queue.items[head];
             head += 1;
-            result.append(alloc, _.node_ids.items[u]) catch return GraphError.OutOfMemory;
+            result.push(_.node_ids.items[u]) catch return GraphError.OutOfMemory;
 
             for (e of _.adj.items[u].items) {
-                if (!visited[e.to]) {
-                    visited[e.to] = true;
-                    queue.append(alloc, e.to) catch return GraphError.OutOfMemory;
+                if (!visited.items[e.to]) {
+                    visited.items[e.to] = true;
+                    queue.push(e.to) catch return GraphError.OutOfMemory;
                 }
             }
         }
 
-        return result.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+        return unsafe { alloc.dupe(string, result.asSlice()) } catch return GraphError.OutOfMemory;
     }
 
     /// Performs iterative Depth-First Search starting from `start` (matching recursive
@@ -233,39 +247,40 @@ pub struct Graph {
         const start_idx = opt_start.?;
         const n = _.node_ids.items.len;
 
-        let visited = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(visited);
+        let visited = ManagedVec<bool>.init(alloc);
+        defer visited.deinit();
+        visited.reserve(n) catch return GraphError.OutOfMemory;
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            visited[i] = false;
+            visited.appendAssumeCapacity(false);
         }
 
-        let stack: std.ArrayList(usize) = .empty;
-        defer stack.deinit(alloc);
+        let stack = ManagedVec<usize>.init(alloc);
+        defer stack.deinit();
 
-        let result: std.ArrayList(string) = .empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<string>.init(alloc);
+        defer result.deinit();
 
-        stack.append(alloc, start_idx) catch return GraphError.OutOfMemory;
+        stack.push(start_idx) catch return GraphError.OutOfMemory;
 
         while (stack.items.len > 0) {
             const u = stack.pop().?;
-            if (visited[u]) continue;
-            visited[u] = true;
-            result.append(alloc, _.node_ids.items[u]) catch return GraphError.OutOfMemory;
+            if (visited.items[u]) continue;
+            visited.items[u] = true;
+            result.push(_.node_ids.items[u]) catch return GraphError.OutOfMemory;
 
             const edges = _.adj.items[u].items;
             let ei: usize = edges.len;
             while (ei > 0) {
                 ei -= 1;
                 const v = edges[ei].to;
-                if (!visited[v]) {
-                    stack.append(alloc, v) catch return GraphError.OutOfMemory;
+                if (!visited.items[v]) {
+                    stack.push(v) catch return GraphError.OutOfMemory;
                 }
             }
         }
 
-        return result.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+        return unsafe { alloc.dupe(string, result.asSlice()) } catch return GraphError.OutOfMemory;
     }
 
     /// GraphRAG k-hop entity subgraph recall: returns all distinct node IDs reachable
@@ -277,25 +292,26 @@ pub struct Graph {
         const start_idx = opt_start.?;
         const n = _.node_ids.items.len;
 
-        let visited = alloc.alloc(bool, n) catch return GraphError.OutOfMemory;
-        defer alloc.free(visited);
+        let visited = ManagedVec<bool>.init(alloc);
+        defer visited.deinit();
+        visited.reserve(n) catch return GraphError.OutOfMemory;
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            visited[i] = false;
+            visited.appendAssumeCapacity(false);
         }
 
-        let queue_node: std.ArrayList(usize) = .empty;
-        defer queue_node.deinit(alloc);
+        let queue_node = ManagedVec<usize>.init(alloc);
+        defer queue_node.deinit();
 
-        let queue_depth: std.ArrayList(usize) = .empty;
-        defer queue_depth.deinit(alloc);
+        let queue_depth = ManagedVec<usize>.init(alloc);
+        defer queue_depth.deinit();
 
-        let result: std.ArrayList(string) = .empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<string>.init(alloc);
+        defer result.deinit();
 
-        visited[start_idx] = true;
-        queue_node.append(alloc, start_idx) catch return GraphError.OutOfMemory;
-        queue_depth.append(alloc, 0) catch return GraphError.OutOfMemory;
+        visited.items[start_idx] = true;
+        queue_node.push(start_idx) catch return GraphError.OutOfMemory;
+        queue_depth.push(0) catch return GraphError.OutOfMemory;
 
         let head: usize = 0;
         while (head < queue_node.items.len) {
@@ -303,19 +319,19 @@ pub struct Graph {
             const d = queue_depth.items[head];
             head += 1;
 
-            result.append(alloc, _.node_ids.items[u]) catch return GraphError.OutOfMemory;
+            result.push(_.node_ids.items[u]) catch return GraphError.OutOfMemory;
 
             if (d >= max_hops) continue;
 
             for (e of _.adj.items[u].items) {
-                if (!visited[e.to]) {
-                    visited[e.to] = true;
-                    queue_node.append(alloc, e.to) catch return GraphError.OutOfMemory;
-                    queue_depth.append(alloc, d + 1) catch return GraphError.OutOfMemory;
+                if (!visited.items[e.to]) {
+                    visited.items[e.to] = true;
+                    queue_node.push(e.to) catch return GraphError.OutOfMemory;
+                    queue_depth.push(d + 1) catch return GraphError.OutOfMemory;
                 }
             }
         }
 
-        return result.toOwnedSlice(alloc) catch return GraphError.OutOfMemory;
+        return unsafe { alloc.dupe(string, result.asSlice()) } catch return GraphError.OutOfMemory;
     }
 }

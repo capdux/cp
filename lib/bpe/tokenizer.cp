@@ -1,5 +1,6 @@
 // Source: cp/lib/bpe/tokenizer.cp (Pure CP Byte-Level BPE Tokenizer & Budget Engine)
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedAutoMap } from "cap:col";
 import { BpeError, BpeMerge } from "./types.cp";
 import { BpeVocab, makePairKey, loadTiktokenText } from "./vocab.cp";
 
@@ -37,14 +38,14 @@ pub struct BpeTokenizer {
         errdefer vocab.deinit();
         try vocab.addByteTokens();
 
-        let ids = std.ArrayList(u32).empty;
-        defer ids.deinit(alloc);
+        let ids = ManagedVec<u32>.init(alloc);
+        defer ids.deinit();
         for (byte of text) {
-            try ids.append(alloc, @as(u32, byte));
+            ids.push(@as(u32, byte)) catch return error.OutOfMemory;
         }
 
         while (vocab.vocabSize() < target_vocab_size and ids.items.len >= 2) {
-            let counts = std.AutoHashMap(u64, usize).init(alloc);
+            let counts = ManagedAutoMap<u64, usize>.init(alloc);
             defer counts.deinit();
 
             let best_key: u64 = 0;
@@ -59,7 +60,7 @@ pub struct BpeTokenizer {
                 const key = makePairKey(l, r);
                 const prev = counts.get(key) orelse @as(usize, 0);
                 const next_count = prev + @as(usize, 1);
-                try counts.put(key, next_count);
+                counts.put(key, next_count) catch return error.OutOfMemory;
                 if (next_count > best_count) {
                     best_count = next_count;
                     best_key = key;
@@ -77,21 +78,21 @@ pub struct BpeTokenizer {
             const right_bytes = vocab.getTokenBytes(best_right) orelse break;
             const merged_id = try vocab.addMerge(left_bytes, right_bytes);
 
-            let next_ids = std.ArrayList(u32).empty;
-            errdefer next_ids.deinit(alloc);
+            let next_ids = ManagedVec<u32>.init(alloc);
+            errdefer next_ids.deinit();
 
             let idx: usize = 0;
             while (idx < ids.items.len) {
                 if (idx + 1 < ids.items.len and ids.items[idx] == best_left and ids.items[idx + 1] == best_right) {
-                    try next_ids.append(alloc, merged_id);
+                    next_ids.push(merged_id) catch return error.OutOfMemory;
                     idx += 2;
                 } else {
-                    try next_ids.append(alloc, ids.items[idx]);
+                    next_ids.push(ids.items[idx]) catch return error.OutOfMemory;
                     idx += 1;
                 }
             }
 
-            ids.deinit(alloc);
+            ids.deinit();
             ids = next_ids;
         }
 
@@ -136,12 +137,12 @@ pub struct BpeTokenizer {
             if (left_bytes != null and right_bytes != null) {
                 const lb = left_bytes.?;
                 const rb = right_bytes.?;
-                const combined = try alloc.alloc(u8, lb.len + rb.len);
-                defer alloc.free(combined);
-                @memcpy(combined[0..lb.len], lb);
-                @memcpy(combined[lb.len..], rb);
+                let combined = OwnedBytes.init(alloc);
+                defer combined.deinit();
+                combined.appendSlice(lb) catch return error.OutOfMemory;
+                combined.appendSlice(rb) catch return error.OutOfMemory;
 
-                if (merged_id := _.vocab.getTokenId(combined)) {
+                if (merged_id := _.vocab.getTokenId(combined.asSlice())) {
                     if (!found or merged_id < best_rank) {
                         found = true;
                         best_rank = merged_id;
@@ -161,15 +162,15 @@ pub struct BpeTokenizer {
     }
 
     pub fn encodeOrdinary(alloc: std.mem.Allocator, text: []const u8): ![]u32 {
-        let ids = std.ArrayList(u32).empty;
-        errdefer ids.deinit(alloc);
+        let ids = ManagedVec<u32>.init(alloc);
+        defer ids.deinit();
 
         for (byte of text) {
             let buf: [1]u8 = .{byte};
             const tid = _.vocab.getTokenId(&buf) orelse {
                 return BpeError.UnknownTokenId;
             };
-            try ids.append(alloc, tid);
+            ids.push(tid) catch return error.OutOfMemory;
         }
 
         while (ids.items.len >= 2) {
@@ -183,25 +184,25 @@ pub struct BpeTokenizer {
             const target_left = ids.items[merge_idx];
             const target_right = ids.items[merge_idx + 1];
 
-            let next_ids = std.ArrayList(u32).empty;
-            errdefer next_ids.deinit(alloc);
+            let next_ids = ManagedVec<u32>.init(alloc);
+            errdefer next_ids.deinit();
 
             let i: usize = 0;
             while (i < ids.items.len) {
                 if (i + 1 < ids.items.len and ids.items[i] == target_left and ids.items[i + 1] == target_right) {
-                    try next_ids.append(alloc, merged_id);
+                    next_ids.push(merged_id) catch return error.OutOfMemory;
                     i += 2;
                 } else {
-                    try next_ids.append(alloc, ids.items[i]);
+                    next_ids.push(ids.items[i]) catch return error.OutOfMemory;
                     i += 1;
                 }
             }
 
-            ids.deinit(alloc);
+            ids.deinit();
             ids = next_ids;
         }
 
-        return ids.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(u32, ids.asSlice()) } catch return error.OutOfMemory;
     }
 
     pub fn encode(alloc: std.mem.Allocator, text: []const u8): ![]u32 {
@@ -209,8 +210,8 @@ pub struct BpeTokenizer {
             return _.encodeOrdinary(alloc, text);
         }
 
-        let result = std.ArrayList(u32).empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<u32>.init(alloc);
+        defer result.deinit();
 
         let pos: usize = 0;
         let chunk_start: usize = 0;
@@ -231,12 +232,12 @@ pub struct BpeTokenizer {
             if (matched_len > 0) {
                 if (pos > chunk_start) {
                     const sub_ids = try _.encodeOrdinary(alloc, text[chunk_start..pos]);
-                    defer alloc.free(sub_ids);
+                    defer { unsafe { alloc.free(sub_ids); } }
                     for (id of sub_ids) {
-                        try result.append(alloc, id);
+                        result.push(id) catch return error.OutOfMemory;
                     }
                 }
-                try result.append(alloc, matched_id);
+                result.push(matched_id) catch return error.OutOfMemory;
                 pos += matched_len;
                 chunk_start = pos;
             } else {
@@ -246,56 +247,55 @@ pub struct BpeTokenizer {
 
         if (chunk_start < text.len) {
             const tail_ids = try _.encodeOrdinary(alloc, text[chunk_start..]);
-            defer alloc.free(tail_ids);
+            defer { unsafe { alloc.free(tail_ids); } }
             for (id of tail_ids) {
-                try result.append(alloc, id);
+                result.push(id) catch return error.OutOfMemory;
             }
         }
 
-        return result.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(u32, result.asSlice()) } catch return error.OutOfMemory;
     }
 
     pub fn decode(alloc: std.mem.Allocator, token_ids: []const u32): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         for (id of token_ids) {
             const bytes = _.vocab.getTokenBytes(id) orelse {
                 return BpeError.UnknownTokenId;
             };
-            try out.appendSlice(alloc, bytes);
+            out.appendSlice(bytes) catch return error.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn countTokens(alloc: std.mem.Allocator, text: []const u8): !usize {
         const ids = try _.encode(alloc, text);
-        defer alloc.free(ids);
+        defer { unsafe { alloc.free(ids); } }
         return ids.len;
     }
 
     pub fn truncateToMaxTokens(alloc: std.mem.Allocator, text: []const u8, max_tokens: usize): ![]u8 {
         if (max_tokens == 0) {
-            return alloc.dupe(u8, "");
+            return unsafe { alloc.dupe(u8, "") } catch return error.OutOfMemory;
         }
 
         const ids = try _.encode(alloc, text);
-        defer alloc.free(ids);
+        defer { unsafe { alloc.free(ids); } }
 
         if (ids.len <= max_tokens) {
-            return alloc.dupe(u8, text);
+            return unsafe { alloc.dupe(u8, text) } catch return error.OutOfMemory;
         }
 
         const raw = try _.decode(alloc, ids[0..max_tokens]);
-        errdefer alloc.free(raw);
+        errdefer { unsafe { alloc.free(raw); } }
 
         const safe_len = validUtf8PrefixLen(raw);
         if (safe_len == raw.len) {
             return raw;
         }
-        const safe_slice = try alloc.dupe(u8, raw[0..safe_len]);
-        alloc.free(raw);
+        const safe_slice = unsafe { alloc.dupe(u8, raw[0..safe_len]) } catch return error.OutOfMemory;
+        unsafe { alloc.free(raw); }
         return safe_slice;
     }
 }

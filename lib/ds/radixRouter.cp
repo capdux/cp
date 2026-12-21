@@ -6,6 +6,7 @@
 //   - Priority resolution: Static > :param > *wildcard
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { RadixError } from "./radix.cp";
 
 /// Captured route parameter (`name` -> `value`).
@@ -26,7 +27,7 @@ pub struct RouteMatch<T> {
     /// Release the allocated `params` slice.
     pub fn deinit(*_) {
         if (_.params.len > 0) {
-            _.alloc.free(_.params);
+            unsafe { _.alloc.free(_.params); }
             _.params = [];
         }
     }
@@ -46,18 +47,18 @@ struct RouterNode<T> {
     param_name: []u8 = [],
     wildcard_child: (*RouterNode<T>)? = null,
     wildcard_name: []u8 = [],
-    static_children: std.ArrayList(*@This()) = .empty,
+    static_children: ManagedVec<*@This()>,
     value: T? = null,
     is_terminal: bool = false,
 }
 
 fn dupeSeg(alloc: std.mem.Allocator, s: []const u8): []u8 ! RadixError {
     if (s.len == 0) return [];
-    return alloc.dupe(u8, s) catch return RadixError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return RadixError.OutOfMemory;
 }
 
 fn freeSeg(alloc: std.mem.Allocator, s: []u8) {
-    if (s.len > 0) alloc.free(s);
+    if (s.len > 0) unsafe { alloc.free(s); }
 }
 
 /// Segment-aware Radix Router supporting static, `:param`, and `*wildcard` routes.
@@ -152,7 +153,7 @@ pub struct RadixRouter<T> {
                     const seg_copy = dupeSeg(_.alloc, seg)?;
                     errdefer freeSeg(_.alloc, seg_copy);
                     const sc = _.createNode(seg_copy)?;
-                    curr.static_children.append(_.alloc, sc) catch {
+                    curr.static_children.push(sc) catch {
                         _.destroyNode(sc);
                         return RadixError.OutOfMemory;
                     };
@@ -174,10 +175,10 @@ pub struct RadixRouter<T> {
         const r = _.root.?;
 
         // Collect path segments and their byte start offsets (for wildcard slice extraction)
-        let segs: std.ArrayList(string) = .empty;
-        defer segs.deinit(allocator);
-        let starts: std.ArrayList(usize) = .empty;
-        defer starts.deinit(allocator);
+        let segs = ManagedVec<string>.init(allocator);
+        defer segs.deinit();
+        let starts = ManagedVec<usize>.init(allocator);
+        defer starts.deinit();
 
         let i: usize = 0;
         while (i < path.len) {
@@ -185,23 +186,22 @@ pub struct RadixRouter<T> {
             if (i >= path.len) break;
             const start = i;
             while (i < path.len && path[i] != '/') : (i += 1) {}
-            segs.append(allocator, path[start..i]) catch return RadixError.OutOfMemory;
-            starts.append(allocator, start) catch return RadixError.OutOfMemory;
+            segs.push(path[start..i]) catch return RadixError.OutOfMemory;
+            starts.push(start) catch return RadixError.OutOfMemory;
         }
 
-        let params: std.ArrayList(RouteParam) = .empty;
-        errdefer params.deinit(allocator);
+        let params = ManagedVec<RouteParam>.init(allocator);
+        defer params.deinit();
 
-        const matched_val = matchRecursive(allocator, r, path, segs.items, starts.items, 0, &params)?;
+        const matched_val = matchRecursive(r, path, segs.items, starts.items, 0, &params)?;
         if (val := matched_val) {
-            const owned_params = params.toOwnedSlice(allocator) catch return RadixError.OutOfMemory;
+            const owned_params = unsafe { allocator.dupe(RouteParam, params.asSlice()) } catch return RadixError.OutOfMemory;
             return RouteMatch<T>{
                 alloc: allocator,
                 value: val,
                 params: owned_params,
             };
         }
-        params.deinit(allocator);
         return null;
     }
 
@@ -210,14 +210,14 @@ pub struct RadixRouter<T> {
     // -------------------------------------------------------------------------
 
     fn createNode(*_, segment: []u8): (*RouterNode<T>) ! RadixError {
-        let node = _.alloc.create(@This().NodeType) catch return RadixError.OutOfMemory;
+        let node = unsafe { _.alloc.create(@This().NodeType) } catch return RadixError.OutOfMemory;
         node.* = RouterNode<T>{
             segment: segment,
             param_child: null,
             param_name: [],
             wildcard_child: null,
             wildcard_name: [],
-            static_children: .empty,
+            static_children: ManagedVec<*RouterNode<T>>.init(_.alloc),
             value: null,
             is_terminal: false,
         };
@@ -234,30 +234,29 @@ pub struct RadixRouter<T> {
         for (sc of node.static_children.items) {
             _.destroyNode(sc);
         }
-        node.static_children.deinit(_.alloc);
+        node.static_children.deinit();
         if (pc := node.param_child) _.destroyNode(pc);
         if (wc := node.wildcard_child) _.destroyNode(wc);
         freeSeg(_.alloc, node.segment);
         freeSeg(_.alloc, node.param_name);
         freeSeg(_.alloc, node.wildcard_name);
-        _.alloc.destroy(node);
+        unsafe { _.alloc.destroy(node); }
     }
 
     fn matchRecursive(
-        alloc: std.mem.Allocator,
         node: *RouterNode<T>,
         full_path: []const u8,
         segs: []const []const u8,
         starts: []const usize,
         depth: usize,
-        params: *std.ArrayList(RouteParam),
+        params: *ManagedVec<RouteParam>,
     ): T? ! RadixError {
         if (depth == segs.len) {
             if (node.is_terminal) return node.value;
             // Also allow `*wildcard` to match empty remainder if registered at this level
             if (wc := node.wildcard_child) {
                 if (wc.is_terminal) {
-                    params.append(alloc, RouteParam{
+                    params.push(RouteParam{
                         name: wc.wildcard_name,
                         value: "",
                     }) catch return RadixError.OutOfMemory;
@@ -272,28 +271,30 @@ pub struct RadixRouter<T> {
         // 1. Static children (highest priority)
         for (sc of node.static_children.items) {
             if (std.mem.eql(u8, sc.segment, seg)) {
-                const res = matchRecursive(alloc, sc, full_path, segs, starts, depth + 1, params)?;
+                const res = matchRecursive(sc, full_path, segs, starts, depth + 1, params)?;
                 if (res != null) return res;
             }
         }
 
         // 2. `:param` child (medium priority)
         if (pc := node.param_child) {
-            const saved_len = params.items.len;
-            params.append(alloc, RouteParam{
+            const saved_len = params.length();
+            params.push(RouteParam{
                 name: pc.param_name,
                 value: seg,
             }) catch return RadixError.OutOfMemory;
-            const res = matchRecursive(alloc, pc, full_path, segs, starts, depth + 1, params)?;
+            const res = matchRecursive(pc, full_path, segs, starts, depth + 1, params)?;
             if (res != null) return res;
-            params.items.len = saved_len;
+            while (params.length() > saved_len) {
+                * = params.pop();
+            }
         }
 
         // 3. `*wildcard` child (lowest priority, captures rest of path)
         if (wc := node.wildcard_child) {
             if (wc.is_terminal) {
                 const rest_start = starts[depth];
-                params.append(alloc, RouteParam{
+                params.push(RouteParam{
                     name: wc.wildcard_name,
                     value: full_path[rest_start..],
                 }) catch return RadixError.OutOfMemory;

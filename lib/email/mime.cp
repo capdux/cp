@@ -2,6 +2,7 @@
 // Pure CP RFC 5322 / RFC 2045 / RFC 2047 MIME builder, Quoted-Printable codec, and recursive MIME parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Base64 } from "cap:encoding";
 import { EmailError, EmailAddress, containsHeaderInjection } from "./address.cp";
 
@@ -68,32 +69,37 @@ fn utf8SeqLen(first_byte: u8): usize {
     return 1;
 }
 
-fn appendBase64Slice(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, raw: []const u8): void ! EmailError {
+fn appendBase64Slice(buf: *OwnedBytes, raw: []const u8): void ! EmailError {
     const enc_len = Base64.encodeLen(raw.len);
-    const old_len = buf.items.len;
-    buf.resize(alloc, old_len + enc_len) catch return EmailError.OutOfMemory;
-    const written = Base64.encode(buf.items[old_len .. old_len + enc_len], raw);
-    buf.items.len = old_len + written;
+    buf.ensureUnusedCapacity(enc_len) catch return EmailError.OutOfMemory;
+    const old_len = buf.len;
+    const written = Base64.encode(buf.buf[old_len .. old_len + enc_len], raw);
+    buf.len = old_len + written;
+    buf.items = if (buf.len == 0) buf.buf[0..0] else buf.buf[0..buf.len];
 }
 
-fn appendBase64Wrapped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, raw: []const u8): void ! EmailError {
+fn appendBase64Wrapped(buf: *OwnedBytes, alloc: std.mem.Allocator, raw: []const u8): void ! EmailError {
     if (raw.len > 0) {
         const raw_b64 = Base64.encodeAlloc(alloc, raw) catch return EmailError.OutOfMemory;
-        defer alloc.free(raw_b64);
+        defer {
+            unsafe {
+                alloc.free(raw_b64);
+            }
+        }
 
         let pos: usize = 0;
         while (pos < raw_b64.len) {
             const end = @min(pos + B64_WRAP_COLS, raw_b64.len);
-            buf.appendSlice(alloc, raw_b64[pos..end]) catch return EmailError.OutOfMemory;
-            buf.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+            buf.appendSlice(raw_b64[pos..end]) catch return EmailError.OutOfMemory;
+            buf.appendSlice("\r\n") catch return EmailError.OutOfMemory;
             pos = end;
         }
     }
 }
 
-fn appendRfc2047HeaderValue(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: string): void ! EmailError {
+fn appendRfc2047HeaderValue(buf: *OwnedBytes, value: string): void ! EmailError {
     if (!hasNonAsciiOrCtl(value)) {
-        buf.appendSlice(alloc, value) catch return EmailError.OutOfMemory;
+        buf.appendSlice(value) catch return EmailError.OutOfMemory;
     } else {
         let pos: usize = 0;
         let first = true;
@@ -115,21 +121,21 @@ fn appendRfc2047HeaderValue(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.All
             }
 
             if (!first) {
-                buf.appendSlice(alloc, "\r\n ") catch return EmailError.OutOfMemory;
+                buf.appendSlice("\r\n ") catch return EmailError.OutOfMemory;
             }
             first = false;
 
-            buf.appendSlice(alloc, "=?UTF-8?B?") catch return EmailError.OutOfMemory;
-            appendBase64Slice(buf, alloc, value[pos..end])?;
-            buf.appendSlice(alloc, "?=") catch return EmailError.OutOfMemory;
+            buf.appendSlice("=?UTF-8?B?") catch return EmailError.OutOfMemory;
+            appendBase64Slice(buf, value[pos..end])?;
+            buf.appendSlice("?=") catch return EmailError.OutOfMemory;
             pos = end;
         }
     }
 }
 
 fn decodeBase64CleanAlloc(alloc: std.mem.Allocator, raw: []const u8): ([]u8) ! EmailError {
-    let clean: std.ArrayListUnmanaged(u8) = .empty;
-    defer clean.deinit(alloc);
+    let clean = OwnedBytes.init(alloc);
+    defer clean.deinit();
 
     let i: usize = 0;
     const vsp: MimeVec16 = @splat(32 as u8);
@@ -148,7 +154,7 @@ fn decodeBase64CleanAlloc(alloc: std.mem.Allocator, raw: []const u8): ([]u8) ! E
             if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') break;
         }
         if (i > run_start) {
-            clean.appendSlice(alloc, raw[run_start..i]) catch return EmailError.OutOfMemory;
+            clean.appendSlice(raw[run_start..i]) catch return EmailError.OutOfMemory;
         }
         while (i < raw.len) : (i += 1) {
             const ch = raw[i];
@@ -157,7 +163,7 @@ fn decodeBase64CleanAlloc(alloc: std.mem.Allocator, raw: []const u8): ([]u8) ! E
     }
 
     if (clean.items.len == 0) {
-        return alloc.alloc(u8, 0) catch return EmailError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return EmailError.OutOfMemory;
     }
 
     if (!Base64.isValid(clean.items)) {
@@ -165,48 +171,54 @@ fn decodeBase64CleanAlloc(alloc: std.mem.Allocator, raw: []const u8): ([]u8) ! E
     }
 
     const exact_len = Base64.exactDecodedLen(clean.items);
-    let out = alloc.alloc(u8, exact_len) catch return EmailError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, exact_len) } catch return EmailError.OutOfMemory;
+    errdefer {
+        unsafe {
+            alloc.free(out);
+        }
+    }
 
     const decoded_len = Base64.decode(out, clean.items) catch return EmailError.InvalidMime;
     if (decoded_len == out.len) {
         return out;
     }
-    const shrunk = alloc.dupe(u8, out[0..decoded_len]) catch return EmailError.OutOfMemory;
-    alloc.free(out);
+    const shrunk = unsafe { alloc.dupe(u8, out[0..decoded_len]) } catch return EmailError.OutOfMemory;
+    unsafe {
+        alloc.free(out);
+    }
     return shrunk;
 }
 
 fn decodeRfc2047WordQ(alloc: std.mem.Allocator, payload: []const u8): ([]u8) ! EmailError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     let i: usize = 0;
     while (i < payload.len) {
         const ch = payload[i];
         if (ch == '_') {
-            out.append(alloc, ' ') catch return EmailError.OutOfMemory;
+            out.appendByte(' ') catch return EmailError.OutOfMemory;
             i += 1;
         } else if (ch == '=' && i + 2 < payload.len) {
             if (hi := hexDigitVal(payload[i + 1])) {
                 if (lo := hexDigitVal(payload[i + 2])) {
-                    out.append(alloc, (hi << 4) | lo) catch return EmailError.OutOfMemory;
+                    out.appendByte((hi << 4) | lo) catch return EmailError.OutOfMemory;
                     i += 3;
                     continue;
                 }
             }
             return EmailError.InvalidMime;
         } else {
-            out.append(alloc, ch) catch return EmailError.OutOfMemory;
+            out.appendByte(ch) catch return EmailError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+    return out.toOwnedSlice() catch return EmailError.OutOfMemory;
 }
 
 fn decodeRfc2047Header(alloc: std.mem.Allocator, raw: string): ([]u8) ! EmailError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     let pos: usize = 0;
     let prev_was_encoded = false;
@@ -214,7 +226,7 @@ fn decodeRfc2047Header(alloc: std.mem.Allocator, raw: string): ([]u8) ! EmailErr
     while (pos < raw.len) {
         const start_opt = std.mem.indexOfPos(u8, raw, pos, "=?");
         if (start_opt == null) {
-            out.appendSlice(alloc, raw[pos..]) catch return EmailError.OutOfMemory;
+            out.appendSlice(raw[pos..]) catch return EmailError.OutOfMemory;
             break;
         }
         const start = start_opt.?;
@@ -232,21 +244,21 @@ fn decodeRfc2047Header(alloc: std.mem.Allocator, raw: string): ([]u8) ! EmailErr
 
         const q1_opt = std.mem.indexOfScalarPos(u8, raw, start + 2, '?');
         if (q1_opt == null) {
-            out.appendSlice(alloc, raw[pos..]) catch return EmailError.OutOfMemory;
+            out.appendSlice(raw[pos..]) catch return EmailError.OutOfMemory;
             break;
         }
         const q1 = q1_opt.?;
 
         const q2_opt = std.mem.indexOfScalarPos(u8, raw, q1 + 1, '?');
         if (q2_opt == null) {
-            out.appendSlice(alloc, raw[pos..]) catch return EmailError.OutOfMemory;
+            out.appendSlice(raw[pos..]) catch return EmailError.OutOfMemory;
             break;
         }
         const q2 = q2_opt.?;
 
         const end_opt = std.mem.indexOfPos(u8, raw, q2 + 1, "?=");
         if (end_opt == null) {
-            out.appendSlice(alloc, raw[pos..]) catch return EmailError.OutOfMemory;
+            out.appendSlice(raw[pos..]) catch return EmailError.OutOfMemory;
             break;
         }
         const end_marker = end_opt.?;
@@ -255,47 +267,55 @@ fn decodeRfc2047Header(alloc: std.mem.Allocator, raw: string): ([]u8) ! EmailErr
         const payload = raw[q2 + 1 .. end_marker];
 
         if (!(prev_was_encoded && only_ws)) {
-            out.appendSlice(alloc, between) catch return EmailError.OutOfMemory;
+            out.appendSlice(between) catch return EmailError.OutOfMemory;
         }
 
         if (enc.len == 1 && (enc[0] == 'B' || enc[0] == 'b')) {
             const decoded = decodeBase64CleanAlloc(alloc, payload) catch {
-                out.appendSlice(alloc, raw[start .. end_marker + 2]) catch return EmailError.OutOfMemory;
+                out.appendSlice(raw[start .. end_marker + 2]) catch return EmailError.OutOfMemory;
                 prev_was_encoded = false;
                 pos = end_marker + 2;
                 continue;
             };
-            defer alloc.free(decoded);
-            out.appendSlice(alloc, decoded) catch return EmailError.OutOfMemory;
+            defer {
+                unsafe {
+                    alloc.free(decoded);
+                }
+            }
+            out.appendSlice(decoded) catch return EmailError.OutOfMemory;
             prev_was_encoded = true;
             pos = end_marker + 2;
         } else if (enc.len == 1 && (enc[0] == 'Q' || enc[0] == 'q')) {
             const decoded = decodeRfc2047WordQ(alloc, payload) catch {
-                out.appendSlice(alloc, raw[start .. end_marker + 2]) catch return EmailError.OutOfMemory;
+                out.appendSlice(raw[start .. end_marker + 2]) catch return EmailError.OutOfMemory;
                 prev_was_encoded = false;
                 pos = end_marker + 2;
                 continue;
             };
-            defer alloc.free(decoded);
-            out.appendSlice(alloc, decoded) catch return EmailError.OutOfMemory;
+            defer {
+                unsafe {
+                    alloc.free(decoded);
+                }
+            }
+            out.appendSlice(decoded) catch return EmailError.OutOfMemory;
             prev_was_encoded = true;
             pos = end_marker + 2;
         } else {
-            out.appendSlice(alloc, raw[start .. end_marker + 2]) catch return EmailError.OutOfMemory;
+            out.appendSlice(raw[start .. end_marker + 2]) catch return EmailError.OutOfMemory;
             prev_was_encoded = false;
             pos = end_marker + 2;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+    return out.toOwnedSlice() catch return EmailError.OutOfMemory;
 }
 
 /// RFC 2045 §6.7 Quoted-Printable encoder & decoder with soft line break (`=\r\n`) support.
 pub static struct QuotedPrintable {
     /// Encodes `input` using RFC 2045 Quoted-Printable with 76-column soft line breaks (`=\r\n`).
     pub static fn encode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! EmailError {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let col: usize = 0;
         let i: usize = 0;
@@ -304,7 +324,7 @@ pub static struct QuotedPrintable {
 
             // Preserve CRLF hard line breaks cleanly
             if (ch == '\r' && i + 1 < input.len && input[i + 1] == '\n') {
-                out.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+                out.appendSlice("\r\n") catch return EmailError.OutOfMemory;
                 col = 0;
                 i += 2;
                 continue;
@@ -317,33 +337,33 @@ pub static struct QuotedPrintable {
             if ((isAsciiPrintableNonEq(ch) || (is_ws && !at_eol))) {
                 const is_last = (i + 1 == input.len);
                 if (col + 1 > QP_MAX_LINE || (col + 1 == QP_MAX_LINE && !is_last)) {
-                    out.appendSlice(alloc, "=\r\n") catch return EmailError.OutOfMemory;
+                    out.appendSlice("=\r\n") catch return EmailError.OutOfMemory;
                     col = 0;
                 }
-                out.append(alloc, ch) catch return EmailError.OutOfMemory;
+                out.appendByte(ch) catch return EmailError.OutOfMemory;
                 col += 1;
                 i += 1;
             } else {
                 const is_last = (i + 1 == input.len);
                 if (col + 3 > QP_MAX_LINE || (col + 3 == QP_MAX_LINE && !is_last)) {
-                    out.appendSlice(alloc, "=\r\n") catch return EmailError.OutOfMemory;
+                    out.appendSlice("=\r\n") catch return EmailError.OutOfMemory;
                     col = 0;
                 }
-                out.append(alloc, '=') catch return EmailError.OutOfMemory;
-                out.append(alloc, HEX_UPPER[(ch >> 4) & 0x0F]) catch return EmailError.OutOfMemory;
-                out.append(alloc, HEX_UPPER[ch & 0x0F]) catch return EmailError.OutOfMemory;
+                out.appendByte('=') catch return EmailError.OutOfMemory;
+                out.appendByte(HEX_UPPER[(ch >> 4) & 0x0F]) catch return EmailError.OutOfMemory;
+                out.appendByte(HEX_UPPER[ch & 0x0F]) catch return EmailError.OutOfMemory;
                 col += 3;
                 i += 1;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        return out.toOwnedSlice() catch return EmailError.OutOfMemory;
     }
 
     /// Decodes RFC 2045 Quoted-Printable `input`, stripping `=\r\n` / `=\n` soft line breaks and decoding `=XX`.
     pub static fn decode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! EmailError {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let i: usize = 0;
         const veq: MimeVec16 = @splat(61 as u8);
@@ -355,7 +375,7 @@ pub static struct QuotedPrintable {
             }
             while (i < input.len && input[i] != '=') : (i += 1) {}
             if (i > run_start) {
-                out.appendSlice(alloc, input[run_start..i]) catch return EmailError.OutOfMemory;
+                out.appendSlice(input[run_start..i]) catch return EmailError.OutOfMemory;
             }
             if (i >= input.len) break;
             // input[i] == '='
@@ -380,11 +400,11 @@ pub static struct QuotedPrintable {
             const lo_opt = hexDigitVal(input[i + 2]);
             if (lo_opt == null) return EmailError.InvalidMime;
             const lo = lo_opt.?;
-            out.append(alloc, (hi << 4) | lo) catch return EmailError.OutOfMemory;
+            out.appendByte((hi << 4) | lo) catch return EmailError.OutOfMemory;
             i += 3;
         }
 
-        return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        return out.toOwnedSlice() catch return EmailError.OutOfMemory;
     }
 }
 
@@ -434,8 +454,8 @@ pub struct ParsedEmail {
     raw_body: string = "",
     attachments: []EmailAttachment = [],
     parts: []ParsedPart = [],
-    owned_slices: std.ArrayListUnmanaged([]u8) = .empty,
-    owned_headers: std.ArrayListUnmanaged([]EmailHeader) = .empty,
+    owned_slices: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    owned_headers: ManagedVec<[]EmailHeader> = ManagedVec<[]EmailHeader>.init(std.heap.page_allocator),
 
     /// Looks up the first header matching `name` (ASCII case-insensitive).
     pub fn getHeader(name: string): string? {
@@ -450,20 +470,28 @@ pub struct ParsedEmail {
     /// Releases all memory allocated during parsing.
     pub fn deinit(*_) {
         for (s of _.owned_slices.items) {
-            _.alloc.free(s);
+            unsafe {
+                _.alloc.free(s);
+            }
         }
-        _.owned_slices.deinit(_.alloc);
+        _.owned_slices.deinit();
 
         for (hs of _.owned_headers.items) {
-            _.alloc.free(hs);
+            unsafe {
+                _.alloc.free(hs);
+            }
         }
-        _.owned_headers.deinit(_.alloc);
+        _.owned_headers.deinit();
 
         if (_.attachments.len > 0) {
-            _.alloc.free(_.attachments);
+            unsafe {
+                _.alloc.free(_.attachments);
+            }
         }
         if (_.parts.len > 0) {
-            _.alloc.free(_.parts);
+            unsafe {
+                _.alloc.free(_.parts);
+            }
         }
     }
 }
@@ -473,13 +501,13 @@ pub struct ParsedEmail {
 pub struct EmailBuilder {
     alloc: std.mem.Allocator = undefined,
     from_addr: EmailAddress? = null,
-    to_list: std.ArrayListUnmanaged(EmailAddress) = .empty,
-    cc_list: std.ArrayListUnmanaged(EmailAddress) = .empty,
+    to_list: ManagedVec<EmailAddress> = ManagedVec<EmailAddress>.init(std.heap.page_allocator),
+    cc_list: ManagedVec<EmailAddress> = ManagedVec<EmailAddress>.init(std.heap.page_allocator),
     subject: string = "",
     text_body: string? = null,
     html_body: string? = null,
-    attachments: std.ArrayListUnmanaged(EmailAttachment) = .empty,
-    custom_headers: std.ArrayListUnmanaged(EmailHeader) = .empty,
+    attachments: ManagedVec<EmailAttachment> = ManagedVec<EmailAttachment>.init(std.heap.page_allocator),
+    custom_headers: ManagedVec<EmailHeader> = ManagedVec<EmailHeader>.init(std.heap.page_allocator),
     boundary_alt: string = "----=_CP_Email_Alt_7a9e31f0",
     boundary_mix: string = "----=_CP_Email_Mix_9c4b12d8",
 
@@ -487,15 +515,19 @@ pub struct EmailBuilder {
     pub static fn init(alloc: std.mem.Allocator): EmailBuilder {
         return EmailBuilder{
             alloc: alloc,
+            to_list: ManagedVec<EmailAddress>.init(alloc),
+            cc_list: ManagedVec<EmailAddress>.init(alloc),
+            attachments: ManagedVec<EmailAttachment>.init(alloc),
+            custom_headers: ManagedVec<EmailHeader>.init(alloc),
         };
     }
 
     /// Releases internal builder lists.
     pub fn deinit(*_) {
-        _.to_list.deinit(_.alloc);
-        _.cc_list.deinit(_.alloc);
-        _.attachments.deinit(_.alloc);
-        _.custom_headers.deinit(_.alloc);
+        _.to_list.deinit();
+        _.cc_list.deinit();
+        _.attachments.deinit();
+        _.custom_headers.deinit();
     }
 
     /// Sets the `From` address after RFC 5322 validation and CRLF injection checks.
@@ -506,13 +538,13 @@ pub struct EmailBuilder {
     /// Appends a `To` recipient after RFC 5322 validation and CRLF injection checks.
     pub fn addTo(*_, raw_addr: string): void ! EmailError {
         const parsed = EmailAddress.parse(raw_addr)?;
-        _.to_list.append(_.alloc, parsed) catch return EmailError.OutOfMemory;
+        _.to_list.push(parsed) catch return EmailError.OutOfMemory;
     }
 
     /// Appends a `Cc` recipient after RFC 5322 validation and CRLF injection checks.
     pub fn addCc(*_, raw_addr: string): void ! EmailError {
         const parsed = EmailAddress.parse(raw_addr)?;
-        _.cc_list.append(_.alloc, parsed) catch return EmailError.OutOfMemory;
+        _.cc_list.push(parsed) catch return EmailError.OutOfMemory;
     }
 
     /// Sets the `Subject` header, rejecting any CR/LF/NUL header injection. Non-ASCII is encoded via RFC 2047 on `build`.
@@ -541,7 +573,7 @@ pub struct EmailBuilder {
         if (attachment.filename.len == 0 || attachment.content_type.len == 0) {
             return EmailError.InvalidMime;
         }
-        _.attachments.append(_.alloc, attachment) catch return EmailError.OutOfMemory;
+        _.attachments.push(attachment) catch return EmailError.OutOfMemory;
     }
 
     /// Adds a custom RFC 5322 header after verifying both `name` and `value` against CRLF/NUL injection.
@@ -552,61 +584,69 @@ pub struct EmailBuilder {
         if (name.len == 0) {
             return EmailError.InvalidMime;
         }
-        _.custom_headers.append(_.alloc, EmailHeader{ name: name, value: value }) catch return EmailError.OutOfMemory;
+        _.custom_headers.push(EmailHeader{ name: name, value: value }) catch return EmailError.OutOfMemory;
     }
 
-    static fn appendAddressHeader(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, header_name: string, list: []const EmailAddress): void ! EmailError {
+    static fn appendAddressHeader(buf: *OwnedBytes, alloc: std.mem.Allocator, header_name: string, list: []const EmailAddress): void ! EmailError {
         if (list.len > 0) {
-            buf.appendSlice(alloc, header_name) catch return EmailError.OutOfMemory;
-            buf.appendSlice(alloc, ": ") catch return EmailError.OutOfMemory;
+            buf.appendSlice(header_name) catch return EmailError.OutOfMemory;
+            buf.appendSlice(": ") catch return EmailError.OutOfMemory;
             let idx: usize = 0;
             while (idx < list.len) : (idx += 1) {
                 if (idx > 0) {
-                    buf.appendSlice(alloc, ", ") catch return EmailError.OutOfMemory;
+                    buf.appendSlice(", ") catch return EmailError.OutOfMemory;
                 }
                 const formatted = list[idx].format(alloc)?;
-                defer alloc.free(formatted);
-                buf.appendSlice(alloc, formatted) catch return EmailError.OutOfMemory;
+                defer {
+                    unsafe {
+                        alloc.free(formatted);
+                    }
+                }
+                buf.appendSlice(formatted) catch return EmailError.OutOfMemory;
             }
-            buf.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+            buf.appendSlice("\r\n") catch return EmailError.OutOfMemory;
         }
     }
 
-    static fn appendTextLeafPart(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, media_type: string, body: string, trailing_crlf: bool): void ! EmailError {
-        buf.appendSlice(alloc, "Content-Type: ") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, media_type) catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, "; charset=UTF-8\r\n") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, "Content-Transfer-Encoding: quoted-printable\r\n\r\n") catch return EmailError.OutOfMemory;
+    static fn appendTextLeafPart(buf: *OwnedBytes, alloc: std.mem.Allocator, media_type: string, body: string, trailing_crlf: bool): void ! EmailError {
+        buf.appendSlice("Content-Type: ") catch return EmailError.OutOfMemory;
+        buf.appendSlice(media_type) catch return EmailError.OutOfMemory;
+        buf.appendSlice("; charset=UTF-8\r\n") catch return EmailError.OutOfMemory;
+        buf.appendSlice("Content-Transfer-Encoding: quoted-printable\r\n\r\n") catch return EmailError.OutOfMemory;
 
         const encoded = QuotedPrintable.encode(alloc, body)?;
-        defer alloc.free(encoded);
-        buf.appendSlice(alloc, encoded) catch return EmailError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(encoded);
+            }
+        }
+        buf.appendSlice(encoded) catch return EmailError.OutOfMemory;
         if (trailing_crlf) {
-            buf.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+            buf.appendSlice("\r\n") catch return EmailError.OutOfMemory;
         }
     }
 
-    static fn appendAlternativeSection(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, boundary: string, text_body: string, html_body: string): void ! EmailError {
-        buf.appendSlice(alloc, "Content-Type: multipart/alternative; boundary=\"") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, boundary) catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, "\"\r\n\r\n") catch return EmailError.OutOfMemory;
+    static fn appendAlternativeSection(buf: *OwnedBytes, alloc: std.mem.Allocator, boundary: string, text_body: string, html_body: string): void ! EmailError {
+        buf.appendSlice("Content-Type: multipart/alternative; boundary=\"") catch return EmailError.OutOfMemory;
+        buf.appendSlice(boundary) catch return EmailError.OutOfMemory;
+        buf.appendSlice("\"\r\n\r\n") catch return EmailError.OutOfMemory;
 
-        buf.appendSlice(alloc, "--") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, boundary) catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+        buf.appendSlice("--") catch return EmailError.OutOfMemory;
+        buf.appendSlice(boundary) catch return EmailError.OutOfMemory;
+        buf.appendSlice("\r\n") catch return EmailError.OutOfMemory;
         appendTextLeafPart(buf, alloc, "text/plain", text_body, true)?;
 
-        buf.appendSlice(alloc, "--") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, boundary) catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+        buf.appendSlice("--") catch return EmailError.OutOfMemory;
+        buf.appendSlice(boundary) catch return EmailError.OutOfMemory;
+        buf.appendSlice("\r\n") catch return EmailError.OutOfMemory;
         appendTextLeafPart(buf, alloc, "text/html", html_body, true)?;
 
-        buf.appendSlice(alloc, "--") catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, boundary) catch return EmailError.OutOfMemory;
-        buf.appendSlice(alloc, "--\r\n") catch return EmailError.OutOfMemory;
+        buf.appendSlice("--") catch return EmailError.OutOfMemory;
+        buf.appendSlice(boundary) catch return EmailError.OutOfMemory;
+        buf.appendSlice("--\r\n") catch return EmailError.OutOfMemory;
     }
 
-    static fn appendQuotedParamValue(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! EmailError {
+    static fn appendQuotedParamValue(buf: *OwnedBytes, s: string): void ! EmailError {
         let i: usize = 0;
         const vqt: MimeVec16 = @splat(34 as u8);
         const vbs: MimeVec16 = @splat(92 as u8);
@@ -618,11 +658,11 @@ pub struct EmailBuilder {
             }
             while (i < s.len && s[i] != '"' && s[i] != '\\') : (i += 1) {}
             if (i > run_start) {
-                buf.appendSlice(alloc, s[run_start..i]) catch return EmailError.OutOfMemory;
+                buf.appendSlice(s[run_start..i]) catch return EmailError.OutOfMemory;
             }
             if (i >= s.len) break;
-            buf.append(alloc, '\\') catch return EmailError.OutOfMemory;
-            buf.append(alloc, s[i]) catch return EmailError.OutOfMemory;
+            buf.appendByte('\\') catch return EmailError.OutOfMemory;
+            buf.appendByte(s[i]) catch return EmailError.OutOfMemory;
             i += 1;
         }
     }
@@ -634,33 +674,37 @@ pub struct EmailBuilder {
         }
         const from_val = _.from_addr.?;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         // 1. Standard RFC 5322 Headers
         const from_fmt = from_val.format(alloc)?;
-        defer alloc.free(from_fmt);
-        out.appendSlice(alloc, "From: ") catch return EmailError.OutOfMemory;
-        out.appendSlice(alloc, from_fmt) catch return EmailError.OutOfMemory;
-        out.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(from_fmt);
+            }
+        }
+        out.appendSlice("From: ") catch return EmailError.OutOfMemory;
+        out.appendSlice(from_fmt) catch return EmailError.OutOfMemory;
+        out.appendSlice("\r\n") catch return EmailError.OutOfMemory;
 
         appendAddressHeader(&out, alloc, "To", _.to_list.items)?;
         appendAddressHeader(&out, alloc, "Cc", _.cc_list.items)?;
 
         if (_.subject.len > 0) {
-            out.appendSlice(alloc, "Subject: ") catch return EmailError.OutOfMemory;
-            appendRfc2047HeaderValue(&out, alloc, _.subject)?;
-            out.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+            out.appendSlice("Subject: ") catch return EmailError.OutOfMemory;
+            appendRfc2047HeaderValue(&out, _.subject)?;
+            out.appendSlice("\r\n") catch return EmailError.OutOfMemory;
         }
 
         for (h of _.custom_headers.items) {
-            out.appendSlice(alloc, h.name) catch return EmailError.OutOfMemory;
-            out.appendSlice(alloc, ": ") catch return EmailError.OutOfMemory;
-            appendRfc2047HeaderValue(&out, alloc, h.value)?;
-            out.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+            out.appendSlice(h.name) catch return EmailError.OutOfMemory;
+            out.appendSlice(": ") catch return EmailError.OutOfMemory;
+            appendRfc2047HeaderValue(&out, h.value)?;
+            out.appendSlice("\r\n") catch return EmailError.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "MIME-Version: 1.0\r\n") catch return EmailError.OutOfMemory;
+        out.appendSlice("MIME-Version: 1.0\r\n") catch return EmailError.OutOfMemory;
 
         // 2. Adaptive MIME Body Layout
         const has_att = _.attachments.items.len > 0;
@@ -668,14 +712,14 @@ pub struct EmailBuilder {
         const has_html = _.html_body != null;
 
         if (has_att) {
-            out.appendSlice(alloc, "Content-Type: multipart/mixed; boundary=\"") catch return EmailError.OutOfMemory;
-            out.appendSlice(alloc, _.boundary_mix) catch return EmailError.OutOfMemory;
-            out.appendSlice(alloc, "\"\r\n\r\n") catch return EmailError.OutOfMemory;
+            out.appendSlice("Content-Type: multipart/mixed; boundary=\"") catch return EmailError.OutOfMemory;
+            out.appendSlice(_.boundary_mix) catch return EmailError.OutOfMemory;
+            out.appendSlice("\"\r\n\r\n") catch return EmailError.OutOfMemory;
 
             if (has_text || has_html) {
-                out.appendSlice(alloc, "--") catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, _.boundary_mix) catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+                out.appendSlice("--") catch return EmailError.OutOfMemory;
+                out.appendSlice(_.boundary_mix) catch return EmailError.OutOfMemory;
+                out.appendSlice("\r\n") catch return EmailError.OutOfMemory;
 
                 if (has_text && has_html) {
                     appendAlternativeSection(&out, alloc, _.boundary_alt, _.text_body.?, _.html_body.?)?;
@@ -687,27 +731,27 @@ pub struct EmailBuilder {
             }
 
             for (att of _.attachments.items) {
-                out.appendSlice(alloc, "--") catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, _.boundary_mix) catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return EmailError.OutOfMemory;
+                out.appendSlice("--") catch return EmailError.OutOfMemory;
+                out.appendSlice(_.boundary_mix) catch return EmailError.OutOfMemory;
+                out.appendSlice("\r\n") catch return EmailError.OutOfMemory;
 
-                out.appendSlice(alloc, "Content-Type: ") catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, att.content_type) catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, "; name=\"") catch return EmailError.OutOfMemory;
-                appendQuotedParamValue(&out, alloc, att.filename)?;
-                out.appendSlice(alloc, "\"\r\n") catch return EmailError.OutOfMemory;
+                out.appendSlice("Content-Type: ") catch return EmailError.OutOfMemory;
+                out.appendSlice(att.content_type) catch return EmailError.OutOfMemory;
+                out.appendSlice("; name=\"") catch return EmailError.OutOfMemory;
+                appendQuotedParamValue(&out, att.filename)?;
+                out.appendSlice("\"\r\n") catch return EmailError.OutOfMemory;
 
-                out.appendSlice(alloc, "Content-Transfer-Encoding: base64\r\n") catch return EmailError.OutOfMemory;
-                out.appendSlice(alloc, "Content-Disposition: attachment; filename=\"") catch return EmailError.OutOfMemory;
-                appendQuotedParamValue(&out, alloc, att.filename)?;
-                out.appendSlice(alloc, "\"\r\n\r\n") catch return EmailError.OutOfMemory;
+                out.appendSlice("Content-Transfer-Encoding: base64\r\n") catch return EmailError.OutOfMemory;
+                out.appendSlice("Content-Disposition: attachment; filename=\"") catch return EmailError.OutOfMemory;
+                appendQuotedParamValue(&out, att.filename)?;
+                out.appendSlice("\"\r\n\r\n") catch return EmailError.OutOfMemory;
 
                 appendBase64Wrapped(&out, alloc, att.data)?;
             }
 
-            out.appendSlice(alloc, "--") catch return EmailError.OutOfMemory;
-            out.appendSlice(alloc, _.boundary_mix) catch return EmailError.OutOfMemory;
-            out.appendSlice(alloc, "--\r\n") catch return EmailError.OutOfMemory;
+            out.appendSlice("--") catch return EmailError.OutOfMemory;
+            out.appendSlice(_.boundary_mix) catch return EmailError.OutOfMemory;
+            out.appendSlice("--\r\n") catch return EmailError.OutOfMemory;
         } else if (has_text && has_html) {
             appendAlternativeSection(&out, alloc, _.boundary_alt, _.text_body.?, _.html_body.?)?;
         } else if (has_html) {
@@ -716,7 +760,7 @@ pub struct EmailBuilder {
             appendTextLeafPart(&out, alloc, "text/plain", _.text_body ?? "", false)?;
         }
 
-        return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        return out.toOwnedSlice() catch return EmailError.OutOfMemory;
     }
 }
 
@@ -754,8 +798,8 @@ fn trimLineEnding(line: []const u8): []const u8 {
 }
 
 fn parseHeaderBlock(alloc: std.mem.Allocator, header_block: []const u8, parsed: *ParsedEmail): ([]EmailHeader) ! EmailError {
-    let unfolded_lines: std.ArrayListUnmanaged([]u8) = .empty;
-    defer unfolded_lines.deinit(alloc);
+    let unfolded_lines = ManagedVec<[]u8>.init(alloc);
+    defer unfolded_lines.deinit();
 
     let line_iter = std.mem.splitScalar(u8, header_block, '\n');
     while (raw_line := line_iter.next()) {
@@ -769,22 +813,22 @@ fn parseHeaderBlock(alloc: std.mem.Allocator, header_block: []const u8, parsed: 
             const last_idx = unfolded_lines.items.len - 1;
             const prev = unfolded_lines.items[last_idx];
             const cont = std.mem.trim(u8, line, " \t");
-            let merged = alloc.alloc(u8, prev.len + 1 + cont.len) catch return EmailError.OutOfMemory;
+            let merged = unsafe { alloc.alloc(u8, prev.len + 1 + cont.len) } catch return EmailError.OutOfMemory;
             @memcpy(merged[0..prev.len], prev);
             merged[prev.len] = ' ';
             @memcpy(merged[prev.len + 1 .. merged.len], cont);
             // Replace previous owned slice in tracked list or track new one
             unfolded_lines.items[last_idx] = merged;
-            parsed.owned_slices.append(alloc, merged) catch return EmailError.OutOfMemory;
+            parsed.owned_slices.push(merged) catch return EmailError.OutOfMemory;
         } else {
-            const owned_line = alloc.dupe(u8, line) catch return EmailError.OutOfMemory;
-            parsed.owned_slices.append(alloc, owned_line) catch return EmailError.OutOfMemory;
-            unfolded_lines.append(alloc, owned_line) catch return EmailError.OutOfMemory;
+            const owned_line = unsafe { alloc.dupe(u8, line) } catch return EmailError.OutOfMemory;
+            parsed.owned_slices.push(owned_line) catch return EmailError.OutOfMemory;
+            unfolded_lines.push(owned_line) catch return EmailError.OutOfMemory;
         }
     }
 
-    let headers = alloc.alloc(EmailHeader, unfolded_lines.items.len) catch return EmailError.OutOfMemory;
-    parsed.owned_headers.append(alloc, headers) catch return EmailError.OutOfMemory;
+    let headers = unsafe { alloc.alloc(EmailHeader, unfolded_lines.items.len) } catch return EmailError.OutOfMemory;
+    parsed.owned_headers.push(headers) catch return EmailError.OutOfMemory;
 
     let idx: usize = 0;
     while (idx < unfolded_lines.items.len) : (idx += 1) {
@@ -847,7 +891,7 @@ fn decodeBodyTransferEncoding(alloc: std.mem.Allocator, cte: string, raw_body: [
     if (std.ascii.eqlIgnoreCase(cte, "quoted-printable")) {
         return QuotedPrintable.decode(alloc, raw_body);
     }
-    return alloc.dupe(u8, raw_body) catch return EmailError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, raw_body) } catch return EmailError.OutOfMemory;
 }
 
 fn parseMimeEntity(
@@ -855,8 +899,8 @@ fn parseMimeEntity(
     headers: []const EmailHeader,
     body: []const u8,
     parsed: *ParsedEmail,
-    parts_list: *std.ArrayListUnmanaged(ParsedPart),
-    att_list: *std.ArrayListUnmanaged(EmailAttachment),
+    parts_list: *ManagedVec<ParsedPart>,
+    att_list: *ManagedVec<EmailAttachment>,
     depth: usize,
 ): void ! EmailError {
     if (depth > 16) return EmailError.InvalidMime;
@@ -873,7 +917,11 @@ fn parseMimeEntity(
         if (boundary.len == 0) return EmailError.InvalidMime;
 
         const delim = std.fmt.allocPrint(alloc, "--{s}", .{ boundary }) catch return EmailError.OutOfMemory;
-        defer alloc.free(delim);
+        defer {
+            unsafe {
+                alloc.free(delim);
+            }
+        }
 
         let search_pos: usize = 0;
         while (search_pos < body.len) {
@@ -934,7 +982,7 @@ fn parseMimeEntity(
         }
     } else {
         const decoded_body = decodeBodyTransferEncoding(alloc, cte, body)?;
-        parsed.owned_slices.append(alloc, decoded_body) catch return EmailError.OutOfMemory;
+        parsed.owned_slices.push(decoded_body) catch return EmailError.OutOfMemory;
 
         let fname: string? = extractHeaderParam(disp_full, "filename");
         if (fname == null) {
@@ -942,7 +990,7 @@ fn parseMimeEntity(
         }
         const is_attachment = startsWithIgnoreCase(std.mem.trim(u8, disp_full, " \t"), "attachment") || (fname != null && !startsWithIgnoreCase(media_type, "text/"));
 
-        parts_list.append(alloc, ParsedPart{
+        parts_list.push(ParsedPart{
             content_type: media_type,
             content_transfer_encoding: cte,
             content_disposition: disp_full,
@@ -952,7 +1000,7 @@ fn parseMimeEntity(
         }) catch return EmailError.OutOfMemory;
 
         if (is_attachment) {
-            att_list.append(alloc, EmailAttachment{
+            att_list.push(EmailAttachment{
                 filename: fname ?? "attachment.bin",
                 content_type: media_type,
                 data: decoded_body,
@@ -975,6 +1023,8 @@ pub static struct MimeParser {
     pub static fn parse(alloc: std.mem.Allocator, raw_rfc5322: []const u8): ParsedEmail ! EmailError {
         let parsed = ParsedEmail{
             alloc: alloc,
+            owned_slices: ManagedVec<[]u8>.init(alloc),
+            owned_headers: ManagedVec<[]EmailHeader>.init(alloc),
         };
         errdefer parsed.deinit();
 
@@ -997,20 +1047,25 @@ pub static struct MimeParser {
         if (raw_subj := findHeaderInSlice(headers, "Subject")) {
             parsed.raw_subject = raw_subj;
             const decoded_subj = decodeRfc2047Header(alloc, raw_subj)?;
-            parsed.owned_slices.append(alloc, decoded_subj) catch return EmailError.OutOfMemory;
+            parsed.owned_slices.push(decoded_subj) catch return EmailError.OutOfMemory;
             parsed.subject = decoded_subj;
         }
 
-        let parts_list: std.ArrayListUnmanaged(ParsedPart) = .empty;
-        errdefer parts_list.deinit(alloc);
+        let parts_list = ManagedVec<ParsedPart>.init(alloc);
+        defer parts_list.deinit();
 
-        let att_list: std.ArrayListUnmanaged(EmailAttachment) = .empty;
-        errdefer att_list.deinit(alloc);
+        let att_list = ManagedVec<EmailAttachment>.init(alloc);
+        defer att_list.deinit();
 
         parseMimeEntity(alloc, headers, body_slice, &parsed, &parts_list, &att_list, 0)?;
 
-        parsed.parts = parts_list.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
-        parsed.attachments = att_list.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        const parts_out = unsafe { alloc.alloc(ParsedPart, parts_list.len) } catch return EmailError.OutOfMemory;
+        if (parts_list.len > 0) @memcpy(parts_out, parts_list.asSlice());
+        parsed.parts = parts_out;
+
+        const att_out = unsafe { alloc.alloc(EmailAttachment, att_list.len) } catch return EmailError.OutOfMemory;
+        if (att_list.len > 0) @memcpy(att_out, att_list.asSlice());
+        parsed.attachments = att_out;
 
         return parsed;
     }

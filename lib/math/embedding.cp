@@ -11,7 +11,9 @@ pub struct QuantizedVecI8 {
     /// Releases the underlying quantized buffer using `alloc`.
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe {
+                alloc.free(_.data);
+            }
             _.data = [];
         }
     }
@@ -270,12 +272,16 @@ fn siftDownMinHeap(heap: []usize, scores: []const f32, start: usize) {
 /// Returns up to `k` indices ordered by descending `scores` using an O(N log k) min-heap.
 pub fn topKIndices(alloc: std.mem.Allocator, scores: []const f32, k: usize): ([]usize)! {
     if (k == 0 || scores.len == 0) {
-        return alloc.alloc(usize, 0)?;
+        return unsafe { alloc.alloc(usize, 0) }?;
     }
 
     const actual_k = if (k < scores.len) k else scores.len;
-    let heap = alloc.alloc(usize, actual_k)?;
-    errdefer alloc.free(heap);
+    let heap = unsafe { alloc.alloc(usize, actual_k) }?;
+    errdefer {
+        unsafe {
+            alloc.free(heap);
+        }
+    }
 
     let k_idx: usize = 0;
     while (k_idx < actual_k) : (k_idx += 1) {
@@ -315,8 +321,12 @@ pub fn topKIndices(alloc: std.mem.Allocator, scores: []const f32, k: usize): ([]
 
 /// Quantizes an f32 vector into symmetric signed 8-bit integers (`[-127, 127]`).
 pub fn quantizeSymmetricI8(alloc: std.mem.Allocator, v: []const f32): QuantizedVecI8! {
-    let out = alloc.alloc(i8, v.len)?;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(i8, v.len) }?;
+    errdefer {
+        unsafe {
+            alloc.free(out);
+        }
+    }
 
     if (v.len == 0) {
         return QuantizedVecI8 { scale: 0.0, data: out };
@@ -349,7 +359,7 @@ pub fn quantizeSymmetricI8(alloc: std.mem.Allocator, v: []const f32): QuantizedV
 
 /// Dequantizes a `QuantizedVecI8` back to `[]f32` (`data[i] * scale`).
 pub fn dequantizeSymmetricI8(alloc: std.mem.Allocator, q: QuantizedVecI8): ([]f32)! {
-    let out = alloc.alloc(f32, q.data.len)?;
+    let out = unsafe { alloc.alloc(f32, q.data.len) }?;
     for (i of 0..q.data.len) {
         out[i] = (q.data[i] as f32) * q.scale;
     }

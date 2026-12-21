@@ -3,6 +3,8 @@
 // Supports @layer, !important, @media (min-width/max-width), --custom-props, var(), inline styles
 // Zero external dependencies, Pure CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     ElementHandle,
     NULL_ELEMENT,
@@ -54,25 +56,35 @@ pub struct CustomPropertyEntry {
 }
 
 pub struct CustomPropMap {
-    entries: std.ArrayListUnmanaged(CustomPropertyEntry) = .empty,
+    entries: ManagedVec<CustomPropertyEntry>,
 
     static fn init(): CustomPropMap {
-        return CustomPropMap{ entries: .empty };
+        return CustomPropMap{
+            entries: ManagedVec<CustomPropertyEntry>{
+                alloc: undefined,
+                buf: &.{},
+                len: 0,
+                items: &.{},
+            },
+        };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        _.entries.alloc = allocator;
+        _.entries.deinit();
     }
 
     fn cloneFrom(*_, allocator: std.mem.Allocator, parent: *const CustomPropMap)! {
+        _.entries.alloc = allocator;
         _.entries.clearRetainingCapacity();
         let i: usize = 0;
         while (i < parent.entries.items.len) : (i += 1) {
-            _.entries.append(allocator, parent.entries.items[i])?;
+            _.entries.push(parent.entries.items[i]) catch return error.OutOfMemory;
         }
     }
 
     fn set(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8)! {
+        _.entries.alloc = allocator;
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.entries.items[i].name, name)) {
@@ -80,7 +92,7 @@ pub struct CustomPropMap {
                 return;
             }
         }
-        _.entries.append(allocator, CustomPropertyEntry{ name: name, value: value })?;
+        _.entries.push(CustomPropertyEntry{ name: name, value: value }) catch return error.OutOfMemory;
     }
 
     fn get(name: []const u8): ([]const u8)? {
@@ -145,18 +157,18 @@ fn sr_isPriorityPrepassProp(name: []const u8): bool {
 }
 
 fn sr_stripComments(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let i: usize = 0;
     let in_q: u8 = 0;
     while (i < raw.len) {
         const c = raw[i];
         if (in_q != 0) {
-            out.append(allocator, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
             if (c == '\\' && i + 1 < raw.len) {
                 i += 1;
-                out.append(allocator, raw[i])?;
+                out.appendByte(raw[i]) catch return error.OutOfMemory;
             } else if (c == in_q) {
                 in_q = 0;
             }
@@ -165,7 +177,7 @@ fn sr_stripComments(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
         }
         if (c == '"' || c == '\'') {
             in_q = c;
-            out.append(allocator, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
             i += 1;
             continue;
         }
@@ -177,13 +189,13 @@ fn sr_stripComments(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
             } else {
                 i = raw.len;
             }
-            out.append(allocator, ' ')?;
+            out.appendByte(' ') catch return error.OutOfMemory;
             continue;
         }
-        out.append(allocator, c)?;
+        out.appendByte(c) catch return error.OutOfMemory;
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn sr_findMatchingBrace(s: []const u8, open_pos: usize): usize {
@@ -297,8 +309,8 @@ fn sr_parseSingleDeclaration(raw: []const u8): StyleDeclaration? {
 }
 
 fn sr_parseDeclarations(allocator: std.mem.Allocator, block: []const u8): ([]StyleDeclaration)! {
-    let list: std.ArrayListUnmanaged(StyleDeclaration) = .empty;
-    errdefer list.deinit(allocator);
+    let list = ManagedVec<StyleDeclaration>.init(allocator);
+    errdefer list.deinit();
 
     let start: usize = 0;
     let i: usize = 0;
@@ -329,12 +341,15 @@ fn sr_parseDeclarations(allocator: std.mem.Allocator, block: []const u8): ([]Sty
         }
         if (is_sep) {
             if (decl := sr_parseSingleDeclaration(block[start..i])) {
-                list.append(allocator, decl)?;
+                list.push(decl) catch return error.OutOfMemory;
             }
             start = i + 1;
         }
     }
-    return list.toOwnedSlice(allocator);
+    const owned = unsafe { allocator.alloc(StyleDeclaration, list.items.len) }?;
+    @memcpy(owned, list.items);
+    list.deinit();
+    return owned;
 }
 
 fn sr_parseMediaBounds(cond: []const u8, outer_min: f32, outer_max: f32): MediaBounds {
@@ -1034,10 +1049,10 @@ fn sr_parseScopePrelude(prelude: []const u8): ScopeBoundsParsed {
 
 pub struct StyleResolver {
     allocator: std.mem.Allocator,
-    rules: std.ArrayListUnmanaged(StyleRule) = .empty,
-    decl_storage: std.ArrayListUnmanaged([]StyleDeclaration) = .empty,
-    owned_buffers: std.ArrayListUnmanaged([]u8) = .empty,
-    layer_names: std.ArrayListUnmanaged([]const u8) = .empty,
+    rules: ManagedVec<StyleRule>,
+    decl_storage: ManagedVec<[]StyleDeclaration>,
+    owned_buffers: ManagedVec<[]u8>,
+    layer_names: ManagedVec<[]const u8>,
     rule_tree: RuleTree,
     next_source_order: u32 = 1,
 
@@ -1045,10 +1060,10 @@ pub struct StyleResolver {
         const rt = RuleTree.init(allocator)?;
         return StyleResolver{
             allocator: allocator,
-            rules: .empty,
-            decl_storage: .empty,
-            owned_buffers: .empty,
-            layer_names: .empty,
+            rules: ManagedVec<StyleRule>.init(allocator),
+            decl_storage: ManagedVec<[]StyleDeclaration>.init(allocator),
+            owned_buffers: ManagedVec<[]u8>.init(allocator),
+            layer_names: ManagedVec<[]const u8>.init(allocator),
             rule_tree: rt,
             next_source_order: 1,
         };
@@ -1056,16 +1071,20 @@ pub struct StyleResolver {
 
     fn deinit(*_) {
         _.rule_tree.deinit();
-        _.rules.deinit(_.allocator);
+        _.rules.deinit();
         for (decls of _.decl_storage.items) {
-            _.allocator.free(decls);
+            unsafe {
+                _.allocator.free(decls);
+            }
         }
-        _.decl_storage.deinit(_.allocator);
+        _.decl_storage.deinit();
         for (buf of _.owned_buffers.items) {
-            _.allocator.free(buf);
+            unsafe {
+                _.allocator.free(buf);
+            }
         }
-        _.owned_buffers.deinit(_.allocator);
-        _.layer_names.deinit(_.allocator);
+        _.owned_buffers.deinit();
+        _.layer_names.deinit();
     }
 
     fn ruleCount(): usize {
@@ -1082,14 +1101,14 @@ pub struct StyleResolver {
             }
         }
         const id: u16 = @intCast(_.layer_names.items.len);
-        _.layer_names.append(_.allocator, name)?;
+        _.layer_names.push(name) catch return error.OutOfMemory;
         return id;
     }
 
     fn addStylesheet(*_, css_text: []const u8, origin: CascadeOrigin)! {
         if (css_text.len == 0) return;
         const cleaned = sr_stripComments(_.allocator, css_text)?;
-        _.owned_buffers.append(_.allocator, cleaned)?;
+        _.owned_buffers.push(cleaned) catch return error.OutOfMemory;
         _.parseBlockScoped(cleaned, origin, UNLAYERED_ORDER, -1.0, -1.0, "", "", "")?;
     }
 
@@ -1232,7 +1251,7 @@ pub struct StyleResolver {
 
             if (sel_list.len > 0) {
                 const decls = sr_parseDeclarations(_.allocator, decl_block)?;
-                _.decl_storage.append(_.allocator, decls)?;
+                _.decl_storage.push(decls) catch return error.OutOfMemory;
 
                 if (decls.len > 0) {
                     // Expand comma-separated selector list into individual StyleRules
@@ -1274,7 +1293,7 @@ pub struct StyleResolver {
                                 const spec = SelectorMatcher.computeSpecificity(single_sel);
                                 const order = _.next_source_order;
                                 _.next_source_order += 1;
-                                _.rules.append(_.allocator, StyleRule{
+                                _.rules.push(StyleRule{
                                     selector_text: single_sel,
                                     declarations: decls,
                                     origin: origin,
@@ -1286,7 +1305,7 @@ pub struct StyleResolver {
                                     container_cond: container_cond,
                                     scope_root_sel: scope_root_sel,
                                     scope_limit_sel: scope_limit_sel,
-                                })?;
+                                }) catch return error.OutOfMemory;
                             }
                             s_start = si + 1;
                         }
@@ -1315,8 +1334,8 @@ pub struct StyleResolver {
         }
 
         // 2. Match stylesheet rules using SelectorMatcher + AncestorBloomFilter
-        let matched: std.ArrayListUnmanaged(StyleRuleRef) = .empty;
-        defer matched.deinit(_.allocator);
+        let matched = ManagedVec<StyleRuleRef>.init(_.allocator);
+        defer matched.deinit();
 
         let r_idx: usize = 0;
         while (r_idx < _.rules.items.len) : (r_idx += 1) {
@@ -1346,7 +1365,7 @@ pub struct StyleResolver {
             }
 
             if (has_normal) {
-                matched.append(_.allocator, StyleRuleRef{
+                matched.push(StyleRuleRef{
                     rule_id: @intCast(r_idx),
                     priority: CascadePriority.make(
                         rule.origin,
@@ -1357,10 +1376,10 @@ pub struct StyleResolver {
                     ),
                     layer_id: rule.layer_id,
                     important: false,
-                })?;
+                }) catch return error.OutOfMemory;
             }
             if (has_important) {
-                matched.append(_.allocator, StyleRuleRef{
+                matched.push(StyleRuleRef{
                     rule_id: @intCast(r_idx),
                     priority: CascadePriority.make(
                         rule.origin,
@@ -1371,7 +1390,7 @@ pub struct StyleResolver {
                     ),
                     layer_id: rule.layer_id,
                     important: true,
-                })?;
+                }) catch return error.OutOfMemory;
             }
         }
 
@@ -1379,12 +1398,17 @@ pub struct StyleResolver {
         sr_sortRuleRefs(matched.items);
         const rule_node_id = _.rule_tree.insertOrderedChain(matched.items)?;
 
-        let chain_list: std.ArrayListUnmanaged(StyleRuleRef) = .empty;
-        defer chain_list.deinit(_.allocator);
+        let chain_list = ManagedVec<StyleRuleRef>.init(_.allocator);
+        defer chain_list.deinit();
         if (matched.items.len > 0) {
-            chain_list.resize(_.allocator, matched.items.len)?;
+            chain_list.ensureUnusedCapacity(matched.items.len) catch return error.OutOfMemory;
+            let fill_i: usize = 0;
+            while (fill_i < matched.items.len) : (fill_i += 1) {
+                chain_list.appendAssumeCapacity(StyleRuleRef{});
+            }
             const collected_n = _.rule_tree.collectChain(rule_node_id, chain_list.items);
-            chain_list.items.len = collected_n;
+            chain_list.len = collected_n;
+            chain_list.items = chain_list.buf[0..collected_n];
         }
 
         // 4. Parse inline style declarations (if any)
@@ -1395,7 +1419,11 @@ pub struct StyleResolver {
             has_inline = true;
         }
         defer {
-            if (has_inline) _.allocator.free(inline_decls);
+            if (has_inline) {
+                unsafe {
+                    _.allocator.free(inline_decls);
+                }
+            }
         }
 
         // 5. Pass 1: Collect custom properties (--*) in cascade order

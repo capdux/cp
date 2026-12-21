@@ -1,6 +1,7 @@
 // Reference-hardened against hickory-dns/hickory-dns (MIT/Apache-2.0)
 // Source: cp/lib/dns_wire/types.cp (Pure CP RFC 1035/3596/6891/8659 DNS Wire Types)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type Vec16u8 = @Vector(16, u8);
 
@@ -130,7 +131,9 @@ pub const DnsQuestion = struct {
     qclass: u16 = 1,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe {
+            alloc.free(_.name);
+        }
     }
 };
 
@@ -187,24 +190,32 @@ pub const DnsRdata = union(enum) {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .a, .aaaa => {},
-            .cname, .ns, .ptr => |s| alloc.free(s),
-            .mx => |m| alloc.free(m.exchange),
+            .cname, .ns, .ptr => |s| unsafe { alloc.free(s); },
+            .mx => |m| unsafe { alloc.free(m.exchange); },
             .txt => |items| {
                 for (item of items) {
-                    alloc.free(item);
+                    unsafe {
+                        alloc.free(item);
+                    }
                 }
-                alloc.free(items);
+                unsafe {
+                    alloc.free(items);
+                }
             },
-            .srv => |s| alloc.free(s.target),
+            .srv => |s| unsafe { alloc.free(s.target); },
             .soa => |s| {
-                alloc.free(s.mname);
-                alloc.free(s.rname);
+                unsafe {
+                    alloc.free(s.mname);
+                    alloc.free(s.rname);
+                }
             },
             .caa => |c| {
-                alloc.free(c.tag);
-                alloc.free(c.value);
+                unsafe {
+                    alloc.free(c.tag);
+                    alloc.free(c.value);
+                }
             },
-            .opt, .raw => |b| alloc.free(b),
+            .opt, .raw => |b| unsafe { alloc.free(b); },
         }
     }
 };
@@ -217,7 +228,9 @@ pub const DnsResourceRecord = struct {
     rdata: DnsRdata,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe {
+            alloc.free(_.name);
+        }
         _.rdata.deinit(alloc);
     }
 };
@@ -233,19 +246,27 @@ pub const DnsPacket = struct {
         for (q of _.questions) {
             q.deinit(alloc);
         }
-        alloc.free(_.questions);
+        unsafe {
+            alloc.free(_.questions);
+        }
         for (r of _.answers) {
             r.deinit(alloc);
         }
-        alloc.free(_.answers);
+        unsafe {
+            alloc.free(_.answers);
+        }
         for (r of _.authorities) {
             r.deinit(alloc);
         }
-        alloc.free(_.authorities);
+        unsafe {
+            alloc.free(_.authorities);
+        }
         for (r of _.additionals) {
             r.deinit(alloc);
         }
-        alloc.free(_.additionals);
+        unsafe {
+            alloc.free(_.additionals);
+        }
     }
 };
 
@@ -257,8 +278,8 @@ pub const DecodedName = struct {
 };
 
 pub fn decodeDnsName(alloc: std.mem.Allocator, packet: []const u8, start_offset: usize): DecodedName ! DnsWireError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let pos: usize = start_offset;
     let end_offset: usize = 0;
@@ -312,14 +333,14 @@ pub fn decodeDnsName(alloc: std.mem.Allocator, packet: []const u8, start_offset:
             return DnsWireError.NameTooLong;
         }
         if (out.items.len > 0) {
-            try out.append(alloc, '.');
+            out.appendByte('.') catch return DnsWireError.OutOfMemory;
         }
-        try out.appendSlice(alloc, packet[pos + 1 .. pos + 1 + label_len]);
+        out.appendSlice(packet[pos + 1 .. pos + 1 + label_len]) catch return DnsWireError.OutOfMemory;
         pos += 1 + label_len;
     }
 
     return DecodedName{
-        .name = try out.toOwnedSlice(alloc),
+        .name = out.toOwnedSlice() catch return DnsWireError.OutOfMemory,
         .next_offset = end_offset,
     };
 }
@@ -404,14 +425,15 @@ fn findSuffixOffset(entries: []const CompEntry, suffix: []const u8): u16? {
 }
 
 pub fn encodeDnsName(
-    buf: *std.ArrayList(u8),
+    buf: *OwnedBytes,
     alloc: std.mem.Allocator,
     raw_name: []const u8,
-    comp_entries: *std.ArrayList(CompEntry)?,
+    comp_entries: *ManagedVec<CompEntry>?,
 ): void ! DnsWireError {
+    * = alloc;
     const trimmed = std.mem.trim(u8, raw_name, ".");
     if (trimmed.len == 0) {
-        try buf.append(alloc, 0);
+        buf.appendByte(0) catch return DnsWireError.OutOfMemory;
         return;
     }
     if (trimmed.len + 2 > DNS_MAX_NAME_LEN) {
@@ -425,15 +447,15 @@ pub fn encodeDnsName(
             if (ptr := findSuffixOffset(entries.items, rest)) {
                 const hi: u8 = @as(u8, 0xC0) | @as(u8, @truncate((ptr >> 8) & 0x3F));
                 const lo: u8 = @truncate(ptr & 0xFF);
-                try buf.append(alloc, hi);
-                try buf.append(alloc, lo);
+                buf.appendByte(hi) catch return DnsWireError.OutOfMemory;
+                buf.appendByte(lo) catch return DnsWireError.OutOfMemory;
                 return;
             }
             if (buf.items.len < 0x3FFF) {
-                try entries.append(alloc, CompEntry{
+                entries.push(CompEntry{
                     .suffix = rest,
                     .offset = @intCast(buf.items.len),
-                });
+                }) catch return DnsWireError.OutOfMemory;
             }
         }
         const dot_pos = std.mem.indexOfScalarPos(u8, trimmed, idx, '.') orelse trimmed.len;
@@ -441,46 +463,46 @@ pub fn encodeDnsName(
         if (label.len == 0 or label.len > DNS_MAX_LABEL_LEN) {
             return DnsWireError.InvalidLabel;
         }
-        try buf.append(alloc, @intCast(label.len));
-        try buf.appendSlice(alloc, label);
+        buf.appendByte(@intCast(label.len)) catch return DnsWireError.OutOfMemory;
+        buf.appendSlice(label) catch return DnsWireError.OutOfMemory;
         idx = if (dot_pos < trimmed.len) dot_pos + 1 else trimmed.len;
     }
-    try buf.append(alloc, 0);
+    buf.appendByte(0) catch return DnsWireError.OutOfMemory;
 }
 
-fn appendU16(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u16): void ! DnsWireError {
+fn appendU16(buf: *OwnedBytes, val: u16): void ! DnsWireError {
     let tmp: [2]u8 = undefined;
     std.mem.writeInt(u16, &tmp, val, .big);
-    buf.appendSlice(alloc, &tmp) catch return DnsWireError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return DnsWireError.OutOfMemory;
 }
 
-fn appendU32(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32): void ! DnsWireError {
+fn appendU32(buf: *OwnedBytes, val: u32): void ! DnsWireError {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, val, .big);
-    buf.appendSlice(alloc, &tmp) catch return DnsWireError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return DnsWireError.OutOfMemory;
 }
 
 fn encodeRecord(
-    buf: *std.ArrayList(u8),
+    buf: *OwnedBytes,
     alloc: std.mem.Allocator,
     rr: DnsResourceRecord,
-    comp_entries: *std.ArrayList(CompEntry)?,
+    comp_entries: *ManagedVec<CompEntry>?,
 ): void ! DnsWireError {
     try encodeDnsName(buf, alloc, rr.name, comp_entries);
-    try appendU16(buf, alloc, rr.rtype);
-    try appendU16(buf, alloc, rr.rclass);
-    try appendU32(buf, alloc, rr.ttl);
+    try appendU16(buf, rr.rtype);
+    try appendU16(buf, rr.rclass);
+    try appendU32(buf, rr.ttl);
 
     const rdlen_pos = buf.items.len;
-    try appendU16(buf, alloc, 0);
+    try appendU16(buf, 0);
     const data_start = buf.items.len;
 
     switch (rr.rdata) {
-        .a => |ip| try buf.appendSlice(alloc, &ip),
-        .aaaa => |ip6| try buf.appendSlice(alloc, &ip6),
+        .a => |ip| buf.appendSlice(&ip) catch return DnsWireError.OutOfMemory,
+        .aaaa => |ip6| buf.appendSlice(&ip6) catch return DnsWireError.OutOfMemory,
         .cname, .ns, .ptr => |target| try encodeDnsName(buf, alloc, target, comp_entries),
         .mx => |m| {
-            try appendU16(buf, alloc, m.preference);
+            try appendU16(buf, m.preference);
             try encodeDnsName(buf, alloc, m.exchange, comp_entries);
         },
         .txt => |items| {
@@ -488,35 +510,35 @@ fn encodeRecord(
                 if (chunk.len > 255) {
                     return DnsWireError.InvalidRdata;
                 }
-                try buf.append(alloc, @intCast(chunk.len));
-                try buf.appendSlice(alloc, chunk);
+                buf.appendByte(@intCast(chunk.len)) catch return DnsWireError.OutOfMemory;
+                buf.appendSlice(chunk) catch return DnsWireError.OutOfMemory;
             }
         },
         .srv => |s| {
-            try appendU16(buf, alloc, s.priority);
-            try appendU16(buf, alloc, s.weight);
-            try appendU16(buf, alloc, s.port);
+            try appendU16(buf, s.priority);
+            try appendU16(buf, s.weight);
+            try appendU16(buf, s.port);
             try encodeDnsName(buf, alloc, s.target, comp_entries);
         },
         .soa => |s| {
             try encodeDnsName(buf, alloc, s.mname, comp_entries);
             try encodeDnsName(buf, alloc, s.rname, comp_entries);
-            try appendU32(buf, alloc, s.serial);
-            try appendU32(buf, alloc, s.refresh);
-            try appendU32(buf, alloc, s.retry);
-            try appendU32(buf, alloc, s.expire);
-            try appendU32(buf, alloc, s.minimum);
+            try appendU32(buf, s.serial);
+            try appendU32(buf, s.refresh);
+            try appendU32(buf, s.retry);
+            try appendU32(buf, s.expire);
+            try appendU32(buf, s.minimum);
         },
         .caa => |c| {
             if (c.tag.len == 0 or c.tag.len > 15) {
                 return DnsWireError.InvalidRdata;
             }
-            try buf.append(alloc, c.flags);
-            try buf.append(alloc, @intCast(c.tag.len));
-            try buf.appendSlice(alloc, c.tag);
-            try buf.appendSlice(alloc, c.value);
+            buf.appendByte(c.flags) catch return DnsWireError.OutOfMemory;
+            buf.appendByte(@intCast(c.tag.len)) catch return DnsWireError.OutOfMemory;
+            buf.appendSlice(c.tag) catch return DnsWireError.OutOfMemory;
+            buf.appendSlice(c.value) catch return DnsWireError.OutOfMemory;
         },
-        .opt, .raw => |b| try buf.appendSlice(alloc, b),
+        .opt, .raw => |b| buf.appendSlice(b) catch return DnsWireError.OutOfMemory,
     }
 
     const rdata_len = buf.items.len - data_start;
@@ -527,12 +549,12 @@ fn encodeRecord(
 }
 
 pub fn encodeDnsPacket(alloc: std.mem.Allocator, pkt: DnsPacket, compress_names: bool): ([]u8) ! DnsWireError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    let comp_list: std.ArrayList(CompEntry) = .empty;
-    defer comp_list.deinit(alloc);
-    const comp_ptr: *std.ArrayList(CompEntry)? = if (compress_names) &comp_list else null;
+    let comp_list = ManagedVec<CompEntry>.init(alloc);
+    defer comp_list.deinit();
+    const comp_ptr: *ManagedVec<CompEntry>? = if (compress_names) &comp_list else null;
 
     let hdr = pkt.header;
     hdr.qd_count = @intCast(pkt.questions.len);
@@ -540,12 +562,12 @@ pub fn encodeDnsPacket(alloc: std.mem.Allocator, pkt: DnsPacket, compress_names:
     hdr.ns_count = @intCast(pkt.authorities.len);
     hdr.ar_count = @intCast(pkt.additionals.len);
     const hdr_bytes = hdr.encode();
-    try out.appendSlice(alloc, &hdr_bytes);
+    out.appendSlice(&hdr_bytes) catch return DnsWireError.OutOfMemory;
 
     for (q of pkt.questions) {
         try encodeDnsName(&out, alloc, q.name, comp_ptr);
-        try appendU16(&out, alloc, q.qtype);
-        try appendU16(&out, alloc, q.qclass);
+        try appendU16(&out, q.qtype);
+        try appendU16(&out, q.qclass);
     }
     for (rr of pkt.answers) {
         try encodeRecord(&out, alloc, rr, comp_ptr);
@@ -557,7 +579,7 @@ pub fn encodeDnsPacket(alloc: std.mem.Allocator, pkt: DnsPacket, compress_names:
         try encodeRecord(&out, alloc, rr, comp_ptr);
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return DnsWireError.OutOfMemory;
 }
 
 fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_start: usize, rdlen: usize): DnsRdata ! DnsWireError {
@@ -582,7 +604,9 @@ fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_s
         .CNAME => {
             const dn = try decodeDnsName(alloc, packet, rdata_start);
             if (dn.next_offset != rdata_start + rdlen) {
-                alloc.free(dn.name);
+                unsafe {
+                    alloc.free(dn.name);
+                }
                 return DnsWireError.InvalidRdata;
             }
             return DnsRdata{ .cname = dn.name };
@@ -590,7 +614,9 @@ fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_s
         .NS => {
             const dn = try decodeDnsName(alloc, packet, rdata_start);
             if (dn.next_offset != rdata_start + rdlen) {
-                alloc.free(dn.name);
+                unsafe {
+                    alloc.free(dn.name);
+                }
                 return DnsWireError.InvalidRdata;
             }
             return DnsRdata{ .ns = dn.name };
@@ -598,7 +624,9 @@ fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_s
         .PTR => {
             const dn = try decodeDnsName(alloc, packet, rdata_start);
             if (dn.next_offset != rdata_start + rdlen) {
-                alloc.free(dn.name);
+                unsafe {
+                    alloc.free(dn.name);
+                }
                 return DnsWireError.InvalidRdata;
             }
             return DnsRdata{ .ptr = dn.name };
@@ -608,27 +636,36 @@ fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_s
             const pref = std.mem.readInt(u16, slice[0..2], .big);
             const dn = try decodeDnsName(alloc, packet, rdata_start + 2);
             if (dn.next_offset != rdata_start + rdlen) {
-                alloc.free(dn.name);
+                unsafe {
+                    alloc.free(dn.name);
+                }
                 return DnsWireError.InvalidRdata;
             }
             return DnsRdata{ .mx = MxData{ .preference = pref, .exchange = dn.name } };
         },
         .TXT => {
-            let parts: std.ArrayList(StrSlice) = .empty;
+            let parts = ManagedVec<StrSlice>.init(alloc);
             errdefer {
-                for (p of parts.items) { alloc.free(p); }
-                parts.deinit(alloc);
+                for (p of parts.items) {
+                    unsafe {
+                        alloc.free(p);
+                    }
+                }
+                parts.deinit();
             }
             let off: usize = 0;
             while (off < slice.len) {
                 const slen = @as(usize, slice[off]);
                 off += 1;
                 if (off + slen > slice.len) { return DnsWireError.InvalidRdata; }
-                const copy = try alloc.dupe(u8, slice[off .. off + slen]);
-                try parts.append(alloc, copy);
+                const copy = try unsafe { alloc.dupe(u8, slice[off .. off + slen]) };
+                parts.push(copy) catch return DnsWireError.OutOfMemory;
                 off += slen;
             }
-            return DnsRdata{ .txt = try parts.toOwnedSlice(alloc) };
+            const owned_parts = unsafe { alloc.alloc(StrSlice, parts.items.len) } catch return DnsWireError.OutOfMemory;
+            @memcpy(owned_parts, parts.items);
+            parts.deinit();
+            return DnsRdata{ .txt = owned_parts };
         },
         .SRV => {
             if (rdlen < 7) { return DnsWireError.InvalidRdata; }
@@ -637,16 +674,26 @@ fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_s
             const port = std.mem.readInt(u16, slice[4..6], .big);
             const dn = try decodeDnsName(alloc, packet, rdata_start + 6);
             if (dn.next_offset != rdata_start + rdlen) {
-                alloc.free(dn.name);
+                unsafe {
+                    alloc.free(dn.name);
+                }
                 return DnsWireError.InvalidRdata;
             }
             return DnsRdata{ .srv = SrvData{ .priority = prio, .weight = wt, .port = port, .target = dn.name } };
         },
         .SOA => {
             const m = try decodeDnsName(alloc, packet, rdata_start);
-            errdefer alloc.free(m.name);
+            errdefer {
+                unsafe {
+                    alloc.free(m.name);
+                }
+            }
             const r = try decodeDnsName(alloc, packet, m.next_offset);
-            errdefer alloc.free(r.name);
+            errdefer {
+                unsafe {
+                    alloc.free(r.name);
+                }
+            }
             if (r.next_offset + 20 != rdata_start + rdlen) {
                 return DnsWireError.InvalidRdata;
             }
@@ -668,17 +715,21 @@ fn decodeRdata(alloc: std.mem.Allocator, packet: []const u8, rtype: u16, rdata_s
             if (tag_len == 0 or tag_len > 15 or 2 + tag_len > rdlen) {
                 return DnsWireError.InvalidRdata;
             }
-            const tag_copy = try alloc.dupe(u8, slice[2 .. 2 + tag_len]);
-            errdefer alloc.free(tag_copy);
-            const val_copy = try alloc.dupe(u8, slice[2 + tag_len .. rdlen]);
+            const tag_copy = try unsafe { alloc.dupe(u8, slice[2 .. 2 + tag_len]) };
+            errdefer {
+                unsafe {
+                    alloc.free(tag_copy);
+                }
+            }
+            const val_copy = try unsafe { alloc.dupe(u8, slice[2 + tag_len .. rdlen]) };
             return DnsRdata{ .caa = CaaData{
                 .flags = flags,
                 .tag = tag_copy,
                 .value = val_copy,
             } };
         },
-        .OPT => return DnsRdata{ .opt = try alloc.dupe(u8, slice) },
-        * => return DnsRdata{ .raw = try alloc.dupe(u8, slice) },
+        .OPT => return DnsRdata{ .opt = try unsafe { alloc.dupe(u8, slice) } },
+        * => return DnsRdata{ .raw = try unsafe { alloc.dupe(u8, slice) } },
     }
 }
 
@@ -688,15 +739,19 @@ fn decodeRecordList(
     pos_ptr: *usize,
     count: u16,
 ): ([]DnsResourceRecord) ! DnsWireError {
-    let list: std.ArrayList(DnsResourceRecord) = .empty;
+    let list = ManagedVec<DnsResourceRecord>.init(alloc);
     errdefer {
         for (rr of list.items) { rr.deinit(alloc); }
-        list.deinit(alloc);
+        list.deinit();
     }
     let i: u16 = 0;
     while (i < count) : (i += 1) {
         const dn = try decodeDnsName(alloc, packet, pos_ptr.*);
-        errdefer alloc.free(dn.name);
+        errdefer {
+            unsafe {
+                alloc.free(dn.name);
+            }
+        }
         if (dn.next_offset + 10 > packet.len) {
             return DnsWireError.TruncatedRecord;
         }
@@ -708,58 +763,73 @@ fn decodeRecordList(
         const rdata_start = dn.next_offset + 10;
         const rdata = try decodeRdata(alloc, packet, rtype, rdata_start, rdlen);
         pos_ptr.* = rdata_start + rdlen;
-        try list.append(alloc, DnsResourceRecord{
+        list.push(DnsResourceRecord{
             .name = dn.name,
             .rtype = rtype,
             .rclass = rclass,
             .ttl = ttl,
             .rdata = rdata,
-        });
+        }) catch return DnsWireError.OutOfMemory;
     }
-    return list.toOwnedSlice(alloc);
+    const owned = unsafe { alloc.alloc(DnsResourceRecord, list.items.len) } catch return DnsWireError.OutOfMemory;
+    @memcpy(owned, list.items);
+    list.deinit();
+    return owned;
 }
 
 pub fn decodeDnsPacket(alloc: std.mem.Allocator, packet: []const u8): DnsPacket ! DnsWireError {
     const hdr = try DnsHeader.decode(packet);
     let pos: usize = DNS_HEADER_LEN;
 
-    let qlist: std.ArrayList(DnsQuestion) = .empty;
+    let qlist = ManagedVec<DnsQuestion>.init(alloc);
     errdefer {
         for (q of qlist.items) { q.deinit(alloc); }
-        qlist.deinit(alloc);
+        qlist.deinit();
     }
     let i: u16 = 0;
     while (i < hdr.qd_count) : (i += 1) {
         const dn = try decodeDnsName(alloc, packet, pos);
-        errdefer alloc.free(dn.name);
+        errdefer {
+            unsafe {
+                alloc.free(dn.name);
+            }
+        }
         if (dn.next_offset + 4 > packet.len) {
             return DnsWireError.TruncatedRecord;
         }
         const qtype = std.mem.readInt(u16, packet[dn.next_offset .. dn.next_offset + 2][0..2], .big);
         const qclass = std.mem.readInt(u16, packet[dn.next_offset + 2 .. dn.next_offset + 4][0..2], .big);
         pos = dn.next_offset + 4;
-        try qlist.append(alloc, DnsQuestion{
+        qlist.push(DnsQuestion{
             .name = dn.name,
             .qtype = qtype,
             .qclass = qclass,
-        });
+        }) catch return DnsWireError.OutOfMemory;
     }
-    const questions = try qlist.toOwnedSlice(alloc);
+    const questions = unsafe { alloc.alloc(DnsQuestion, qlist.items.len) } catch return DnsWireError.OutOfMemory;
+    @memcpy(questions, qlist.items);
+    qlist.deinit();
     errdefer {
         for (q of questions) { q.deinit(alloc); }
-        alloc.free(questions);
+        unsafe {
+            alloc.free(questions);
+        }
     }
 
     const answers = try decodeRecordList(alloc, packet, &pos, hdr.an_count);
     errdefer {
         for (r of answers) { r.deinit(alloc); }
-        alloc.free(answers);
+        unsafe {
+            alloc.free(answers);
+        }
     }
 
     const authorities = try decodeRecordList(alloc, packet, &pos, hdr.ns_count);
     errdefer {
         for (r of authorities) { r.deinit(alloc); }
-        alloc.free(authorities);
+        unsafe {
+            alloc.free(authorities);
+        }
     }
 
     const additionals = try decodeRecordList(alloc, packet, &pos, hdr.ar_count);

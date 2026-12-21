@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_parser::decoder` (`StringBuilder`, `BufferStringBuilder`, basic/ml-basic/literal/ml-literal/key/ws decoders).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { SourceSpan, Raw, Encoding } from "./source.cp";
 import { ParseError, Expected, VecErrorSink } from "./error.cp";
 import { isBareKeyByte } from "./writer.cp";
@@ -27,34 +28,34 @@ pub trait StringBuilder {
     fn asStr(): []const u8;
 }
 
-/// Concrete `StringBuilder` backed by `std.ArrayListUnmanaged(u8)`.
+/// Concrete `StringBuilder` backed by `OwnedBytes`.
 pub struct BufferStringBuilder {
     /// Allocator owning `buf`.
     pub allocator: std.mem.Allocator,
     /// Decoded UTF-8 output buffer.
-    pub buf: std.ArrayListUnmanaged(u8) = .{},
+    pub buf: OwnedBytes,
 
     /// Creates a new empty `BufferStringBuilder`.
     pub static fn init(allocator: std.mem.Allocator): BufferStringBuilder {
         return BufferStringBuilder{
             allocator: allocator,
-            buf: .{},
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     /// Releases the internal buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     /// Returns the owned decoded slice and resets the builder.
     pub fn toOwnedSlice(*_): ![]u8 {
-        return try _.buf.toOwnedSlice(_.allocator);
+        return try _.buf.toOwnedSlice();
     }
 
     /// Appends a single byte.
     pub fn pushByte(*_, b: u8): bool {
-        _.buf.append(_.allocator, b) catch return false;
+        _.buf.appendByte(b) catch return false;
         return true;
     }
 
@@ -75,14 +76,14 @@ impl StringBuilder for BufferStringBuilder {
     }
 
     pub fn pushStr(*_, s: []const u8): bool {
-        _.buf.appendSlice(_.allocator, s) catch return false;
+        _.buf.appendSlice(s) catch return false;
         return true;
     }
 
     pub fn pushChar(*_, cp: u21): bool {
         let enc: [4]u8 = undefined;
         let n = std.unicode.utf8Encode(cp, &enc) catch return false;
-        _.buf.appendSlice(_.allocator, enc[0..n]) catch return false;
+        _.buf.appendSlice(enc[0..n]) catch return false;
         return true;
     }
 

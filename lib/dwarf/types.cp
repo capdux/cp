@@ -230,7 +230,16 @@ pub struct Cursor {
     }
 }
 
-pub fn writeUleb128(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u64): !void {
+fn appendByteTo(alloc: std.mem.Allocator, out: auto, byte: u8): !void {
+    if (@hasDecl(@TypeOf(out.*), "appendByte")) {
+        * = alloc;
+        out.appendByte(byte) catch return error.OutOfMemory;
+    } else {
+        try out.append(alloc, byte);
+    }
+}
+
+pub fn writeUleb128(alloc: std.mem.Allocator, out: auto, value: u64): !void {
     let v = value;
     while (true) {
         let byte: u8 = @intCast(v & 0x7f);
@@ -238,14 +247,14 @@ pub fn writeUleb128(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u6
         if (v != 0) {
             byte |= 0x80;
         }
-        try out.append(alloc, byte);
+        try appendByteTo(alloc, out, byte);
         if (v == 0) {
             break;
         }
     }
 }
 
-pub fn writeSleb128(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: i64): !void {
+pub fn writeSleb128(alloc: std.mem.Allocator, out: auto, value: i64): !void {
     let v = value;
     let more = true;
     while (more) {
@@ -257,23 +266,23 @@ pub fn writeSleb128(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: i6
         } else {
             byte |= 0x80;
         }
-        try out.append(alloc, byte);
+        try appendByteTo(alloc, out, byte);
     }
 }
 
-pub fn writeU16(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u16): !void {
-    try out.append(alloc, @intCast(value & 0xff));
-    try out.append(alloc, @intCast((value >> 8) & 0xff));
+pub fn writeU16(alloc: std.mem.Allocator, out: auto, value: u16): !void {
+    try appendByteTo(alloc, out, @intCast(value & 0xff));
+    try appendByteTo(alloc, out, @intCast((value >> 8) & 0xff));
 }
 
-pub fn writeU32(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u32): !void {
-    try out.append(alloc, @intCast(value & 0xff));
-    try out.append(alloc, @intCast((value >> 8) & 0xff));
-    try out.append(alloc, @intCast((value >> 16) & 0xff));
-    try out.append(alloc, @intCast((value >> 24) & 0xff));
+pub fn writeU32(alloc: std.mem.Allocator, out: auto, value: u32): !void {
+    try appendByteTo(alloc, out, @intCast(value & 0xff));
+    try appendByteTo(alloc, out, @intCast((value >> 8) & 0xff));
+    try appendByteTo(alloc, out, @intCast((value >> 16) & 0xff));
+    try appendByteTo(alloc, out, @intCast((value >> 24) & 0xff));
 }
 
-pub fn writeU64(alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: u64): !void {
+pub fn writeU64(alloc: std.mem.Allocator, out: auto, value: u64): !void {
     try writeU32(alloc, out, @intCast(value & 0xffffffff));
     try writeU32(alloc, out, @intCast((value >> 32) & 0xffffffff));
 }

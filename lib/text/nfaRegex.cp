@@ -9,6 +9,7 @@
 //   - Production APIs: compile, deinit, isMatch, find, findFirst, findAll, captures, replace, replaceAll, split
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type RegexVec16u8 = @Vector(16, u8);
 
@@ -373,10 +374,11 @@ struct NfaState {
 
 struct Frag {
     start: i32;
-    outs: std.ArrayList(i32);
+    outs: ManagedVec<i32>;
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.outs.deinit(alloc);
+        * = alloc;
+        _.outs.deinit();
     }
 }
 
@@ -661,7 +663,7 @@ pub struct NfaRegex {
     prefilter: Prefilter;
 
     pub fn deinit() {
-        _.alloc.free(_.states);
+        unsafe { _.alloc.free(_.states); }
     }
 
     pub fn prefilterKind(): PrefilterKind {
@@ -684,7 +686,7 @@ pub struct NfaRegex {
             alloc: alloc,
             pat: pattern,
             pos: 0,
-            states: .empty,
+            states: ManagedVec<NfaState>.init(alloc),
             case_insensitive: false,
             has_lazy: false,
             has_alternation: false,
@@ -693,13 +695,18 @@ pub struct NfaRegex {
             has_end_anchor: false,
             num_captures: 1,
         };
-        errdefer builder.states.deinit(alloc);
+        errdefer builder.states.deinit();
 
         if (pattern.len == 0) {
             const m_id = try builder.addState(NfaState{ kind: StateKind.match_state });
+            const empty_states = unsafe { alloc.alloc(NfaState, builder.states.len) } catch return RegexError.OutOfMemory;
+            if (builder.states.len > 0) {
+                @memcpy(empty_states, builder.states.items);
+            }
+            builder.states.deinit();
             return NfaRegex{
                 alloc: alloc,
-                states: try builder.states.toOwnedSlice(alloc),
+                states: empty_states,
                 start_state: m_id,
                 anchored_start: false,
                 has_lazy: false,
@@ -723,7 +730,11 @@ pub struct NfaRegex {
         builder.patch(&frag.outs, match_id);
         frag.deinit(alloc);
 
-        const owned_states = try builder.states.toOwnedSlice(alloc);
+        const owned_states = unsafe { alloc.alloc(NfaState, builder.states.len) } catch return RegexError.OutOfMemory;
+        if (builder.states.len > 0) {
+            @memcpy(owned_states, builder.states.items);
+        }
+        builder.states.deinit();
         const start_state = frag.start;
         const anchored = analyzeAnchoredStart(owned_states, start_state);
         const has_inner_start = builder.has_start_anchor && !anchored;
@@ -848,8 +859,8 @@ pub struct NfaRegex {
     // ------------------------------------------------------------------------
 
     pub fn findAll(alloc: std.mem.Allocator, input: []const u8): RegexError![]MatchSpan {
-        let results: std.ArrayList(MatchSpan) = .empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<MatchSpan>.init(alloc);
+        defer results.deinit();
 
         let stats = SearchStats{};
         let pos: usize = 0;
@@ -857,13 +868,17 @@ pub struct NfaRegex {
             if (_.anchored_start && pos > 0) break;
             const m_opt = _.findFromWithStats(alloc, input, pos, &stats) catch (e) { return e; };
             if (m := m_opt) {
-                try results.append(alloc, m);
+                results.push(m) catch return RegexError.OutOfMemory;
                 pos = if (m.end > m.start) m.end else m.end + 1;
             } else {
                 break;
             }
         }
-        return results.toOwnedSlice(alloc);
+        const out = unsafe { alloc.alloc(MatchSpan, results.len) } catch return RegexError.OutOfMemory;
+        if (results.len > 0) {
+            @memcpy(out, results.items);
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------------
@@ -899,24 +914,24 @@ pub struct NfaRegex {
     // ------------------------------------------------------------------------
 
     pub fn replace(alloc: std.mem.Allocator, input: []const u8, replacement: []const u8): RegexError![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         const caps_opt = _.capturesFrom(alloc, input, 0) catch (e) { return e; };
         if (caps := caps_opt) {
             const m0 = caps.get(0).?;
-            try out.appendSlice(alloc, input[0..m0.start]);
+            out.appendSlice(input[0..m0.start]) catch return RegexError.OutOfMemory;
             try appendExpandedReplacement(alloc, &out, input, &caps, replacement);
-            try out.appendSlice(alloc, input[m0.end..]);
+            out.appendSlice(input[m0.end..]) catch return RegexError.OutOfMemory;
         } else {
-            try out.appendSlice(alloc, input);
+            out.appendSlice(input) catch return RegexError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return RegexError.OutOfMemory;
     }
 
     pub fn replaceAll(alloc: std.mem.Allocator, input: []const u8, replacement: []const u8): RegexError![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let last_end: usize = 0;
         let search_pos: usize = 0;
@@ -926,14 +941,14 @@ pub struct NfaRegex {
             const caps_opt = _.capturesFrom(alloc, input, search_pos) catch (e) { return e; };
             if (caps := caps_opt) {
                 const m0 = caps.get(0).?;
-                try out.appendSlice(alloc, input[last_end..m0.start]);
+                out.appendSlice(input[last_end..m0.start]) catch return RegexError.OutOfMemory;
                 try appendExpandedReplacement(alloc, &out, input, &caps, replacement);
                 last_end = m0.end;
                 if (m0.end > m0.start) {
                     search_pos = m0.end;
                 } else {
                     if (m0.end < input.len) {
-                        try out.append(alloc, input[m0.end]);
+                        out.appendByte(input[m0.end]) catch return RegexError.OutOfMemory;
                         last_end = m0.end + 1;
                     }
                     search_pos = m0.end + 1;
@@ -943,14 +958,14 @@ pub struct NfaRegex {
             }
         }
         if (last_end <= input.len) {
-            try out.appendSlice(alloc, input[last_end..]);
+            out.appendSlice(input[last_end..]) catch return RegexError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return RegexError.OutOfMemory;
     }
 
     pub fn split(alloc: std.mem.Allocator, input: []const u8): RegexError![][]const u8 {
-        let parts: std.ArrayList([]const u8) = .empty;
-        errdefer parts.deinit(alloc);
+        let parts = ManagedVec<[]const u8>.init(alloc);
+        defer parts.deinit();
 
         let stats = SearchStats{};
         let last_end: usize = 0;
@@ -960,15 +975,19 @@ pub struct NfaRegex {
             if (_.anchored_start && search_pos > 0) break;
             const m_opt = _.findFromWithStats(alloc, input, search_pos, &stats) catch (e) { return e; };
             if (m := m_opt) {
-                try parts.append(alloc, input[last_end..m.start]);
+                parts.push(input[last_end..m.start]) catch return RegexError.OutOfMemory;
                 last_end = m.end;
                 search_pos = if (m.end > m.start) m.end else m.end + 1;
             } else {
                 break;
             }
         }
-        try parts.append(alloc, input[last_end..]);
-        return parts.toOwnedSlice(alloc);
+        parts.push(input[last_end..]) catch return RegexError.OutOfMemory;
+        const out = unsafe { alloc.alloc([]const u8, parts.len) } catch return RegexError.OutOfMemory;
+        if (parts.len > 0) {
+            @memcpy(out, parts.items);
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------------
@@ -981,8 +1000,8 @@ pub struct NfaRegex {
         origin: usize,
         stats: *SearchStats,
     ): RegexError!AnchoredDfaRes {
-        const dfa = try alloc.create(LazyDfa);
-        defer alloc.destroy(dfa);
+        const dfa = unsafe { alloc.create(LazyDfa) } catch return RegexError.OutOfMemory;
+        defer { unsafe { alloc.destroy(dfa); } }
         dfa.initInPlace(false);
 
         let start_set = NfaBitSet{};
@@ -1042,8 +1061,8 @@ pub struct NfaRegex {
         input: []const u8,
         stats: *SearchStats,
     ): RegexError!UnanchoredDfaRes {
-        const dfa = try alloc.create(LazyDfa);
-        defer alloc.destroy(dfa);
+        const dfa = unsafe { alloc.create(LazyDfa) } catch return RegexError.OutOfMemory;
+        defer { unsafe { alloc.destroy(dfa); } }
         dfa.initInPlace(true);
 
         let start_set = NfaBitSet{};
@@ -1117,8 +1136,8 @@ pub struct NfaRegex {
         origin: usize,
         stats: *SearchStats,
     ): RegexError!FindDfaRes {
-        const dfa = try alloc.create(LazyDfa);
-        defer alloc.destroy(dfa);
+        const dfa = unsafe { alloc.create(LazyDfa) } catch return RegexError.OutOfMemory;
+        defer { unsafe { alloc.destroy(dfa); } }
         dfa.initInPlace(false);
 
         let start_set = NfaBitSet{};
@@ -1226,16 +1245,16 @@ pub struct NfaRegex {
         out_slots: *[MAX_SLOTS]isize,
     ): RegexError!bool {
         const n_states = _.states.len;
-        const gen_buf = try alloc.alloc(u32, n_states);
-        defer alloc.free(gen_buf);
+        const gen_buf = unsafe { alloc.alloc(u32, n_states) } catch return RegexError.OutOfMemory;
+        defer { unsafe { alloc.free(gen_buf); } }
         @memset(gen_buf, 0);
 
-        let curr: std.ArrayList(PikeThread) = .empty;
-        defer curr.deinit(alloc);
-        let next: std.ArrayList(PikeThread) = .empty;
-        defer next.deinit(alloc);
-        let eps_stack: std.ArrayList(PikeThread) = .empty;
-        defer eps_stack.deinit(alloc);
+        let curr = ManagedVec<PikeThread>.init(alloc);
+        defer curr.deinit();
+        let next = ManagedVec<PikeThread>.init(alloc);
+        defer next.deinit();
+        let eps_stack = ManagedVec<PikeThread>.init(alloc);
+        defer eps_stack.deinit();
 
         let gen: u32 = 1;
         let has_best = false;
@@ -1276,7 +1295,7 @@ pub struct NfaRegex {
 
             // Scan active threads in leftmost-first priority order
             gen += 1;
-            next.items.len = 0;
+            next.clearRetainingCapacity();
 
             let i: usize = 0;
             while (i < curr.items.len) : (i += 1) {
@@ -1334,8 +1353,8 @@ pub struct NfaRegex {
 
 fn pikeAddThread(
     states: []const NfaState,
-    list: *std.ArrayList(PikeThread),
-    stack: *std.ArrayList(PikeThread),
+    list: *ManagedVec<PikeThread>,
+    stack: *ManagedVec<PikeThread>,
     alloc: std.mem.Allocator,
     gen_buf: []u32,
     gen: u32,
@@ -1344,9 +1363,10 @@ fn pikeAddThread(
     input: []const u8,
     pos: usize,
 ): RegexError!void {
+    * = alloc;
     if (init_sid < 0) return;
-    stack.items.len = 0;
-    try stack.append(alloc, PikeThread{ state: init_sid, slots: init_slots });
+    stack.clearRetainingCapacity();
+    stack.push(PikeThread{ state: init_sid, slots: init_slots }) catch return RegexError.OutOfMemory;
 
     while (stack.items.len > 0) {
         const cur = stack.pop().?;
@@ -1361,10 +1381,10 @@ fn pikeAddThread(
             StateKind.split => {
                 // Push out2 first so out1 is popped first (leftmost-first priority)
                 if (st.out2 >= 0) {
-                    try stack.append(alloc, PikeThread{ state: st.out2, slots: cur.slots });
+                    stack.push(PikeThread{ state: st.out2, slots: cur.slots }) catch return RegexError.OutOfMemory;
                 }
                 if (st.out1 >= 0) {
-                    try stack.append(alloc, PikeThread{ state: st.out1, slots: cur.slots });
+                    stack.push(PikeThread{ state: st.out1, slots: cur.slots }) catch return RegexError.OutOfMemory;
                 }
             },
             StateKind.save => {
@@ -1374,35 +1394,35 @@ fn pikeAddThread(
                     if (slot_idx < MAX_SLOTS) {
                         next_slots[slot_idx] = pos as isize;
                     }
-                    try stack.append(alloc, PikeThread{ state: st.out1, slots: next_slots });
+                    stack.push(PikeThread{ state: st.out1, slots: next_slots }) catch return RegexError.OutOfMemory;
                 }
             },
             StateKind.anchor_start => {
                 if (pos == 0 && st.out1 >= 0) {
-                    try stack.append(alloc, PikeThread{ state: st.out1, slots: cur.slots });
+                    stack.push(PikeThread{ state: st.out1, slots: cur.slots }) catch return RegexError.OutOfMemory;
                 }
             },
             StateKind.anchor_end => {
                 if (pos == input.len && st.out1 >= 0) {
-                    try stack.append(alloc, PikeThread{ state: st.out1, slots: cur.slots });
+                    stack.push(PikeThread{ state: st.out1, slots: cur.slots }) catch return RegexError.OutOfMemory;
                 }
             },
             StateKind.word_boundary => {
                 const prev_w = (pos > 0) && isWordByte(input[pos - 1]);
                 const curr_w = (pos < input.len) && isWordByte(input[pos]);
                 if (prev_w != curr_w && st.out1 >= 0) {
-                    try stack.append(alloc, PikeThread{ state: st.out1, slots: cur.slots });
+                    stack.push(PikeThread{ state: st.out1, slots: cur.slots }) catch return RegexError.OutOfMemory;
                 }
             },
             StateKind.non_word_boundary => {
                 const prev_w = (pos > 0) && isWordByte(input[pos - 1]);
                 const curr_w = (pos < input.len) && isWordByte(input[pos]);
                 if (prev_w == curr_w && st.out1 >= 0) {
-                    try stack.append(alloc, PikeThread{ state: st.out1, slots: cur.slots });
+                    stack.push(PikeThread{ state: st.out1, slots: cur.slots }) catch return RegexError.OutOfMemory;
                 }
             },
             else => {
-                try list.append(alloc, cur);
+                list.push(cur) catch return RegexError.OutOfMemory;
             },
         }
     }
@@ -1410,23 +1430,24 @@ fn pikeAddThread(
 
 fn appendExpandedReplacement(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     input: []const u8,
     caps: *const Captures,
     replacement: []const u8,
 ): RegexError!void {
+    * = alloc;
     let i: usize = 0;
     while (i < replacement.len) {
         if (replacement[i] == '$' && i + 1 < replacement.len) {
             const nxt = replacement[i + 1];
             if (nxt == '$') {
-                try out.append(alloc, '$');
+                out.appendByte('$') catch return RegexError.OutOfMemory;
                 i += 2;
                 continue;
             }
             if (nxt == '&') {
                 if (s := caps.slice(input, 0)) {
-                    try out.appendSlice(alloc, s);
+                    out.appendSlice(s) catch return RegexError.OutOfMemory;
                 }
                 i += 2;
                 continue;
@@ -1434,13 +1455,13 @@ fn appendExpandedReplacement(
             if (nxt >= '0' && nxt <= '9') {
                 const g = (nxt - '0') as usize;
                 if (s := caps.slice(input, g)) {
-                    try out.appendSlice(alloc, s);
+                    out.appendSlice(s) catch return RegexError.OutOfMemory;
                 }
                 i += 2;
                 continue;
             }
         }
-        try out.append(alloc, replacement[i]);
+        out.appendByte(replacement[i]) catch return RegexError.OutOfMemory;
         i += 1;
     }
 }
@@ -1642,7 +1663,7 @@ struct Builder {
     alloc: std.mem.Allocator;
     pat: []const u8;
     pos: usize;
-    states: std.ArrayList(NfaState);
+    states: ManagedVec<NfaState>;
     case_insensitive: bool;
     has_lazy: bool;
     has_alternation: bool;
@@ -1656,11 +1677,11 @@ struct Builder {
             return RegexError.PatternTooComplex;
         }
         const id = _.states.items.len as i32;
-        try _.states.append(_.alloc, st);
+        _.states.push(st) catch return RegexError.OutOfMemory;
         return id;
     }
 
-    fn patch(*_, outs: *const std.ArrayList(i32), target: i32) {
+    fn patch(*_, outs: *const ManagedVec<i32>, target: i32) {
         for (sid of outs.items) {
             const uid = sid as usize;
             if (_.states.items[uid].out1 == -1) {
@@ -1673,17 +1694,17 @@ struct Builder {
 
     fn singleState(*_, st: NfaState): RegexError!Frag {
         const id = try _.addState(st);
-        let outs: std.ArrayList(i32) = .empty;
-        errdefer outs.deinit(_.alloc);
-        try outs.append(_.alloc, id);
+        let outs = ManagedVec<i32>.init(_.alloc);
+        errdefer outs.deinit();
+        outs.push(id) catch return RegexError.OutOfMemory;
         return Frag{ start: id, outs: outs };
     }
 
     fn emptyFrag(*_): RegexError!Frag {
         const id = try _.addState(NfaState{ kind: StateKind.split, out1: -1, out2: -1 });
-        let outs: std.ArrayList(i32) = .empty;
-        errdefer outs.deinit(_.alloc);
-        try outs.append(_.alloc, id);
+        let outs = ManagedVec<i32>.init(_.alloc);
+        errdefer outs.deinit();
+        outs.push(id) catch return RegexError.OutOfMemory;
         return Frag{ start: id, outs: outs };
     }
 
@@ -1704,13 +1725,13 @@ struct Builder {
             if (st.out2 >= (orig_start_idx as i32) && st.out2 < (orig_end_idx as i32)) {
                 st.out2 += delta;
             }
-            try _.states.append(_.alloc, st);
+            _.states.push(st) catch return RegexError.OutOfMemory;
         }
 
-        let new_outs: std.ArrayList(i32) = .empty;
-        errdefer new_outs.deinit(_.alloc);
+        let new_outs = ManagedVec<i32>.init(_.alloc);
+        errdefer new_outs.deinit();
         for (o of orig.outs.items) {
-            try new_outs.append(_.alloc, o + delta);
+            new_outs.push(o + delta) catch return RegexError.OutOfMemory;
         }
         return Frag{ start: orig.start + delta, outs: new_outs };
     }
@@ -1731,10 +1752,14 @@ struct Builder {
                 out1: left.start,
                 out2: right.start,
             });
-            let merged: std.ArrayList(i32) = .empty;
-            errdefer merged.deinit(_.alloc);
-            try merged.appendSlice(_.alloc, left.outs.items);
-            try merged.appendSlice(_.alloc, right.outs.items);
+            let merged = ManagedVec<i32>.init(_.alloc);
+            errdefer merged.deinit();
+            for (o of left.outs.items) {
+                merged.push(o) catch return RegexError.OutOfMemory;
+            }
+            for (o of right.outs.items) {
+                merged.push(o) catch return RegexError.OutOfMemory;
+            }
             left.deinit(_.alloc);
             right.deinit(_.alloc);
             left = Frag{ start: split_id, outs: merged };
@@ -1744,7 +1769,7 @@ struct Builder {
 
     fn parseConcat(*_, depth: usize): RegexError!Frag {
         let has_prev = false;
-        let prev = Frag{ start: -1, outs: .empty };
+        let prev = Frag{ start: -1, outs: ManagedVec<i32>.init(_.alloc) };
         errdefer {
             if (has_prev) prev.deinit(_.alloc);
         }
@@ -1834,8 +1859,8 @@ struct Builder {
                 else
                     try _.addState(NfaState{ kind: StateKind.split, out1: frag.start, out2: -1 });
                 _.patch(&frag.outs, s);
-                frag.outs.items.len = 0;
-                try frag.outs.append(_.alloc, s);
+                frag.outs.clearRetainingCapacity();
+                frag.outs.push(s) catch return RegexError.OutOfMemory;
                 frag.start = s;
             } else if (ch == '+') {
                 _.pos += 1;
@@ -1850,8 +1875,8 @@ struct Builder {
                 else
                     try _.addState(NfaState{ kind: StateKind.split, out1: frag.start, out2: -1 });
                 _.patch(&frag.outs, s);
-                frag.outs.items.len = 0;
-                try frag.outs.append(_.alloc, s);
+                frag.outs.clearRetainingCapacity();
+                frag.outs.push(s) catch return RegexError.OutOfMemory;
             } else if (ch == '?') {
                 _.pos += 1;
                 let lazy = false;
@@ -1864,7 +1889,7 @@ struct Builder {
                     try _.addState(NfaState{ kind: StateKind.split, out1: -1, out2: frag.start })
                 else
                     try _.addState(NfaState{ kind: StateKind.split, out1: frag.start, out2: -1 });
-                try frag.outs.append(_.alloc, s);
+                frag.outs.push(s) catch return RegexError.OutOfMemory;
                 frag.start = s;
             } else if (ch == '{') {
                 frag = try _.applyBoundedQuantifier(atom_start_idx, atom_end_idx, &frag);
@@ -1940,15 +1965,15 @@ struct Builder {
             else
                 try _.addState(NfaState{ kind: StateKind.split, out1: base_frag.start, out2: -1 });
             _.patch(&base_frag.outs, s);
-            base_frag.outs.items.len = 0;
-            try base_frag.outs.append(_.alloc, s);
+            base_frag.outs.clearRetainingCapacity();
+            base_frag.outs.push(s) catch return RegexError.OutOfMemory;
             base_frag.start = s;
             return base_frag.*;
         }
 
         // Build result by concatenating required copies + optional/unbounded tail
         let has_res = false;
-        let res = Frag{ start: -1, outs: .empty };
+        let res = Frag{ start: -1, outs: ManagedVec<i32>.init(_.alloc) };
         errdefer {
             if (has_res) res.deinit(_.alloc);
         }
@@ -1976,8 +2001,8 @@ struct Builder {
             else
                 try _.addState(NfaState{ kind: StateKind.split, out1: tail.start, out2: -1 });
             _.patch(&tail.outs, s);
-            tail.outs.items.len = 0;
-            try tail.outs.append(_.alloc, s);
+            tail.outs.clearRetainingCapacity();
+            tail.outs.push(s) catch return RegexError.OutOfMemory;
             tail.start = s;
 
             _.patch(&res.outs, tail.start);
@@ -1993,7 +2018,7 @@ struct Builder {
                     try _.addState(NfaState{ kind: StateKind.split, out1: -1, out2: opt_copy.start })
                 else
                     try _.addState(NfaState{ kind: StateKind.split, out1: opt_copy.start, out2: -1 });
-                try opt_copy.outs.append(_.alloc, s);
+                opt_copy.outs.push(s) catch return RegexError.OutOfMemory;
                 opt_copy.start = s;
 
                 if (!has_res) {
@@ -2082,8 +2107,8 @@ struct Builder {
                 out1: -1,
             });
             _.patch(&inner.outs, close_id);
-            inner.outs.items.len = 0;
-            try inner.outs.append(_.alloc, close_id);
+            inner.outs.clearRetainingCapacity();
+            inner.outs.push(close_id) catch return RegexError.OutOfMemory;
             inner.start = open_id;
             return inner;
         }

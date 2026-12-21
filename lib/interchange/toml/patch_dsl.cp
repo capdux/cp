@@ -2,6 +2,7 @@
 // Declarative TOML schema/config migration DSL (`TomlMigrationPlan`, `MigrationOpKind`, lossless `DocumentMut` application & dry-run).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlValue, TomlTable } from "./map.cp";
 import { setTablePath, getTablePath } from "./value.cp";
 import { DocumentMut } from "./edit_document.cp";
@@ -130,25 +131,25 @@ pub struct TomlMigrationPlan {
     /// Human-readable plan name (e.g. `"v1-to-v2-config"`).
     pub name: []const u8 = "",
     /// Ordered migration steps.
-    pub steps: std.ArrayListUnmanaged(TomlMigrationStep) = .{},
+    pub steps: ManagedVec<TomlMigrationStep> = ManagedVec<TomlMigrationStep>.init(std.heap.page_allocator),
 
     /// Creates a new empty `TomlMigrationPlan`.
     pub static fn init(allocator: std.mem.Allocator, name: []const u8): TomlMigrationPlan {
         return TomlMigrationPlan{
             allocator: allocator,
             name: name,
-            steps: .{},
+            steps: ManagedVec<TomlMigrationStep>.init(allocator),
         };
     }
 
     /// Releases the internal step list.
     pub fn deinit(*_) {
-        _.steps.deinit(_.allocator);
+        _.steps.deinit();
     }
 
     /// Appends a `TomlMigrationStep` to the plan.
     pub fn addStep(*_, step: TomlMigrationStep): !void {
-        try _.steps.append(_.allocator, step);
+        _.steps.push(step) catch return error.OutOfMemory;
     }
 
     /// Executes all steps losslessly against a `DocumentMut`, preserving comments and formatting.

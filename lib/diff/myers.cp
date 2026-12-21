@@ -3,6 +3,7 @@
 // with prefix/suffix trimming and 64-bit FNV-1a line hashing optimization.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Errors returned by diffing, unified patch parsing/application, and 3-way merge.
 pub err DiffError {
@@ -67,19 +68,19 @@ fn trimTrailingCr(s: string): string {
 
 /// Splits `text` into lines (without trailing `\n` or `\r\n`), returning an owned slice of line slices.
 pub fn splitLinesAlloc(alloc: std.mem.Allocator, text: string): ([]string) ! DiffError {
-    let list: std.ArrayListUnmanaged(string) = .empty;
-    errdefer list.deinit(alloc);
-
     if (text.len == 0) {
-        return list.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+        return unsafe { alloc.alloc(string, 0) } catch return DiffError.OutOfMemory;
     }
+
+    let list = ManagedVec<string>.init(alloc);
+    defer list.deinit();
 
     let start: usize = 0;
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == '\n') {
             const line = trimTrailingCr(text[start..i]);
-            list.append(alloc, line) catch return DiffError.OutOfMemory;
+            list.push(line) catch return DiffError.OutOfMemory;
             start = i + 1;
         }
         i += 1;
@@ -88,16 +89,16 @@ pub fn splitLinesAlloc(alloc: std.mem.Allocator, text: string): ([]string) ! Dif
     // If text does not end with '\n', emit the final unterminated line.
     if (start < text.len) {
         const line = trimTrailingCr(text[start..text.len]);
-        list.append(alloc, line) catch return DiffError.OutOfMemory;
+        list.push(line) catch return DiffError.OutOfMemory;
     }
 
-    return list.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return unsafe { alloc.dupe(string, list.asSlice()) } catch return DiffError.OutOfMemory;
 }
 
 /// Splits `text` into lossless word/whitespace/punctuation tokens.
 pub fn tokenizeWordsAlloc(alloc: std.mem.Allocator, text: string): ([]string) ! DiffError {
-    let list: std.ArrayListUnmanaged(string) = .empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<string>.init(alloc);
+    defer list.deinit();
 
     let i: usize = 0;
     while (i < text.len) {
@@ -116,10 +117,10 @@ pub fn tokenizeWordsAlloc(alloc: std.mem.Allocator, text: string): ([]string) ! 
         } else {
             i += 1;
         }
-        list.append(alloc, text[start..i]) catch return DiffError.OutOfMemory;
+        list.push(text[start..i]) catch return DiffError.OutOfMemory;
     }
 
-    return list.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return unsafe { alloc.dupe(string, list.asSlice()) } catch return DiffError.OutOfMemory;
 }
 
 fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tokens: []const string): ([]DiffEdit) ! DiffError {
@@ -142,13 +143,13 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
     const mid_old_len = old_len - prefix - suffix;
     const mid_new_len = new_len - prefix - suffix;
 
-    let out: std.ArrayListUnmanaged(DiffEdit) = .empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<DiffEdit>.init(alloc);
+    defer out.deinit();
 
     // Emit common prefix
     let pi: usize = 0;
     while (pi < prefix) {
-        out.append(alloc, DiffEdit{
+        out.push(DiffEdit{
             kind: DiffOpKind.Equal,
             text: old_tokens[pi],
             old_line: pi + 1,
@@ -162,7 +163,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
     } else if (mid_old_len == 0) {
         let ni: usize = 0;
         while (ni < mid_new_len) {
-            out.append(alloc, DiffEdit{
+            out.push(DiffEdit{
                 kind: DiffOpKind.Insert,
                 text: new_tokens[prefix + ni],
                 old_line: 0,
@@ -173,7 +174,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
     } else if (mid_new_len == 0) {
         let oi: usize = 0;
         while (oi < mid_old_len) {
-            out.append(alloc, DiffEdit{
+            out.push(DiffEdit{
                 kind: DiffOpKind.Delete,
                 text: old_tokens[prefix + oi],
                 old_line: prefix + oi + 1,
@@ -185,35 +186,46 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
         const mid_old = old_tokens[prefix .. prefix + mid_old_len];
         const mid_new = new_tokens[prefix .. prefix + mid_new_len];
 
-        let old_hashes = alloc.alloc(u64, mid_old_len) catch return DiffError.OutOfMemory;
-        defer alloc.free(old_hashes);
-        let new_hashes = alloc.alloc(u64, mid_new_len) catch return DiffError.OutOfMemory;
-        defer alloc.free(new_hashes);
+        let old_hashes_vec = ManagedVec<u64>.init(alloc);
+        defer old_hashes_vec.deinit();
+        old_hashes_vec.ensureUnusedCapacity(mid_old_len) catch return DiffError.OutOfMemory;
+
+        let new_hashes_vec = ManagedVec<u64>.init(alloc);
+        defer new_hashes_vec.deinit();
+        new_hashes_vec.ensureUnusedCapacity(mid_new_len) catch return DiffError.OutOfMemory;
 
         let hi: usize = 0;
         while (hi < mid_old_len) {
-            old_hashes[hi] = hashBytes(mid_old[hi]);
+            old_hashes_vec.appendAssumeCapacity(hashBytes(mid_old[hi]));
             hi += 1;
         }
         hi = 0;
         while (hi < mid_new_len) {
-            new_hashes[hi] = hashBytes(mid_new[hi]);
+            new_hashes_vec.appendAssumeCapacity(hashBytes(mid_new[hi]));
             hi += 1;
         }
+        const old_hashes = old_hashes_vec.asSlice();
+        const new_hashes = new_hashes_vec.asSlice();
 
         const total_len = mid_old_len + mid_new_len;
         const max_d = if (total_len < MYERS_MAX_D) total_len else MYERS_MAX_D;
         const v_len = 2 * max_d + 1;
         const offset: isize = isize(max_d);
 
-        let v = alloc.alloc(isize, v_len) catch return DiffError.OutOfMemory;
-        defer alloc.free(v);
-        @memset(v, 0);
+        let v_vec = ManagedVec<isize>.init(alloc);
+        defer v_vec.deinit();
+        v_vec.ensureUnusedCapacity(v_len) catch return DiffError.OutOfMemory;
+        let vi: usize = 0;
+        while (vi < v_len) {
+            v_vec.appendAssumeCapacity(0);
+            vi += 1;
+        }
+        let v = v_vec.asMutSlice();
 
-        let trace: std.ArrayListUnmanaged(isize) = .empty;
-        defer trace.deinit(alloc);
-        let trace_starts: std.ArrayListUnmanaged(usize) = .empty;
-        defer trace_starts.deinit(alloc);
+        let trace = ManagedVec<isize>.init(alloc);
+        defer trace.deinit();
+        let trace_starts = ManagedVec<usize>.init(alloc);
+        defer trace_starts.deinit();
 
         let found = false;
         let found_d: usize = 0;
@@ -257,10 +269,10 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
             }
 
             // Snapshot completed step `d` (diagonals -d, -d+2, ..., +d) for backtracking step d+1
-            trace_starts.append(alloc, trace.items.len) catch return DiffError.OutOfMemory;
+            trace_starts.push(trace.items.len) catch return DiffError.OutOfMemory;
             let tk: isize = neg_d;
             while (tk <= d_s) {
-                trace.append(alloc, v[usize(offset + tk)]) catch return DiffError.OutOfMemory;
+                trace.push(v[usize(offset + tk)]) catch return DiffError.OutOfMemory;
                 tk += 2;
             }
             d += 1;
@@ -270,7 +282,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
             // Fallback for extreme edit distances exceeding MYERS_MAX_D
             let oi: usize = 0;
             while (oi < mid_old_len) {
-                out.append(alloc, DiffEdit{
+                out.push(DiffEdit{
                     kind: DiffOpKind.Delete,
                     text: mid_old[oi],
                     old_line: prefix + oi + 1,
@@ -280,7 +292,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
             }
             let ni: usize = 0;
             while (ni < mid_new_len) {
-                out.append(alloc, DiffEdit{
+                out.push(DiffEdit{
                     kind: DiffOpKind.Insert,
                     text: mid_new[ni],
                     old_line: 0,
@@ -289,8 +301,8 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                 ni += 1;
             }
         } else {
-            let rev_edits: std.ArrayListUnmanaged(DiffEdit) = .empty;
-            defer rev_edits.deinit(alloc);
+            let rev_edits = ManagedVec<DiffEdit>.init(alloc);
+            defer rev_edits.deinit();
 
             let cx: isize = isize(mid_old_len);
             let cy: isize = isize(mid_new_len);
@@ -303,7 +315,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                         cy -= 1;
                         const ux = usize(cx);
                         const uy = usize(cy);
-                        rev_edits.append(alloc, DiffEdit{
+                        rev_edits.push(DiffEdit{
                             kind: DiffOpKind.Equal,
                             text: mid_old[ux],
                             old_line: prefix + ux + 1,
@@ -328,7 +340,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                     cy -= 1;
                     const ux = usize(cx);
                     const uy = usize(cy);
-                    rev_edits.append(alloc, DiffEdit{
+                    rev_edits.push(DiffEdit{
                         kind: DiffOpKind.Equal,
                         text: mid_old[ux],
                         old_line: prefix + ux + 1,
@@ -339,7 +351,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                 if (cx == prev_x && cy > 0) {
                     cy -= 1;
                     const uy = usize(cy);
-                    rev_edits.append(alloc, DiffEdit{
+                    rev_edits.push(DiffEdit{
                         kind: DiffOpKind.Insert,
                         text: mid_new[uy],
                         old_line: 0,
@@ -348,7 +360,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                 } else if (cx > 0) {
                     cx -= 1;
                     const ux = usize(cx);
-                    rev_edits.append(alloc, DiffEdit{
+                    rev_edits.push(DiffEdit{
                         kind: DiffOpKind.Delete,
                         text: mid_old[ux],
                         old_line: prefix + ux + 1,
@@ -362,7 +374,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
             let ri = rev_edits.items.len;
             while (ri > 0) {
                 ri -= 1;
-                out.append(alloc, rev_edits.items[ri]) catch return DiffError.OutOfMemory;
+                out.push(rev_edits.items[ri]) catch return DiffError.OutOfMemory;
             }
         }
     }
@@ -372,7 +384,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
     while (si < suffix) {
         const oi = old_len - suffix + si;
         const ni = new_len - suffix + si;
-        out.append(alloc, DiffEdit{
+        out.push(DiffEdit{
             kind: DiffOpKind.Equal,
             text: old_tokens[oi],
             old_line: oi + 1,
@@ -381,7 +393,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
         si += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return unsafe { alloc.dupe(DiffEdit, out.asSlice()) } catch return DiffError.OutOfMemory;
 }
 
 /// Myers O(ND) line-level and word-level diff engine.
@@ -389,18 +401,26 @@ pub static class DiffEngine {
     /// Computes the shortest line-level edit script between `old_text` and `new_text`.
     pub fn diffLines(alloc: std.mem.Allocator, old_text: string, new_text: string): ([]DiffEdit) ! DiffError {
         const old_lines = splitLinesAlloc(alloc, old_text)?;
-        defer alloc.free(old_lines);
+        defer {
+            unsafe { alloc.free(old_lines); }
+        }
         const new_lines = splitLinesAlloc(alloc, new_text)?;
-        defer alloc.free(new_lines);
+        defer {
+            unsafe { alloc.free(new_lines); }
+        }
         return diffTokenSlices(alloc, old_lines, new_lines);
     }
 
     /// Computes a word/token-level edit script between `old_text` and `new_text`.
     pub fn diffWords(alloc: std.mem.Allocator, old_text: string, new_text: string): ([]DiffEdit) ! DiffError {
         const old_words = tokenizeWordsAlloc(alloc, old_text)?;
-        defer alloc.free(old_words);
+        defer {
+            unsafe { alloc.free(old_words); }
+        }
         const new_words = tokenizeWordsAlloc(alloc, new_text)?;
-        defer alloc.free(new_words);
+        defer {
+            unsafe { alloc.free(new_words); }
+        }
         return diffTokenSlices(alloc, old_words, new_words);
     }
 

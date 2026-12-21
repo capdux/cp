@@ -1,6 +1,6 @@
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const HierarchyError = error {
     DuplicateId,
@@ -332,12 +332,11 @@ pub fn stratify(allocator: std.mem.Allocator, rows: []const StratifyRow): !Hiera
     };
     errdefer h.deinit();
 
-    let id_map: std.StringHashMapUnmanaged(usize) = .{};
-    defer id_map.deinit(allocator);
+    let id_map = ManagedStringMap<usize>.init(allocator);
 
     for (i of 0..rows.len) {
         if (id_map.contains(rows[i].id)) return HierarchyError.DuplicateId;
-        try id_map.put(allocator, rows[i].id, i);
+        try id_map.put(rows[i].id, i);
         try h.nodes.append(allocator, Node {
             id: rows[i].id,
             data_value: rows[i].value,

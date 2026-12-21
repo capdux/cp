@@ -8,9 +8,11 @@
 //   5. Asymmetric U8/Int8 scalar quantization & fast integer-accumulated dot product (quantizeVectorU8, dequantizeVectorU8, quantizedDotU8)
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { SearchHit } from "./flatIndex.cp";
 
 struct FusedAcc {
+    id: string = "";
     score: f32 = 0.0;
     meta: string = "";
 }
@@ -70,38 +72,39 @@ pub static struct RrfFusion {
         top_k: usize = 10,
     ): ([]SearchHit)! {
         if (top_k == 0 || (vector_hits.len == 0 && text_hits.len == 0)) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
         const k: f32 = if (rrf_k >= 0.0) rrf_k else 60.0;
 
-        let fused: std.StringHashMapUnmanaged(FusedAcc) = .empty;
-        defer fused.deinit(alloc);
+        let fused = ManagedStringMap<FusedAcc>.init(alloc);
+        defer fused.deinit();
 
-        let seen_vec: std.StringHashMapUnmanaged(u8) = .empty;
-        defer seen_vec.deinit(alloc);
+        let seen_vec = ManagedStringMap<u8>.init(alloc);
+        defer seen_vec.deinit();
 
-        let seen_text: std.StringHashMapUnmanaged(u8) = .empty;
-        defer seen_text.deinit(alloc);
+        let seen_text = ManagedStringMap<u8>.init(alloc);
+        defer seen_text.deinit();
 
         let i: usize = 0;
         while (i < vector_hits.len) : (i += 1) {
             const hit = vector_hits[i];
             if (seen_vec.contains(hit.id)) continue;
-            seen_vec.put(alloc, hit.id, 1)?;
+            seen_vec.put(hit.id, 1) catch return error.OutOfMemory;
 
             const rank = (i + 1) as f32;
             const rrf_contrib = 1.0 / (k + rank);
-            if (entry := fused.getEntry(hit.id)) {
-                entry.value_ptr.score += rrf_contrib;
-                if (entry.value_ptr.meta.len == 0 && hit.meta.len > 0) {
-                    entry.value_ptr.meta = hit.meta;
+            if (acc := fused.getPtr(hit.id)) {
+                acc.score += rrf_contrib;
+                if (acc.meta.len == 0 && hit.meta.len > 0) {
+                    acc.meta = hit.meta;
                 }
             } else {
-                fused.put(alloc, hit.id, FusedAcc{
+                fused.put(hit.id, FusedAcc{
+                    id: hit.id,
                     score: rrf_contrib,
                     meta: hit.meta,
-                })?;
+                }) catch return error.OutOfMemory;
             }
         }
 
@@ -109,42 +112,45 @@ pub static struct RrfFusion {
         while (j < text_hits.len) : (j += 1) {
             const hit = text_hits[j];
             if (seen_text.contains(hit.id)) continue;
-            seen_text.put(alloc, hit.id, 1)?;
+            seen_text.put(hit.id, 1) catch return error.OutOfMemory;
 
             const rank = (j + 1) as f32;
             const rrf_contrib = 1.0 / (k + rank);
-            if (entry := fused.getEntry(hit.id)) {
-                entry.value_ptr.score += rrf_contrib;
-                if (entry.value_ptr.meta.len == 0 && hit.meta.len > 0) {
-                    entry.value_ptr.meta = hit.meta;
+            if (acc := fused.getPtr(hit.id)) {
+                acc.score += rrf_contrib;
+                if (acc.meta.len == 0 && hit.meta.len > 0) {
+                    acc.meta = hit.meta;
                 }
             } else {
-                fused.put(alloc, hit.id, FusedAcc{
+                fused.put(hit.id, FusedAcc{
+                    id: hit.id,
                     score: rrf_contrib,
                     meta: hit.meta,
-                })?;
+                }) catch return error.OutOfMemory;
             }
         }
 
         if (fused.count() == 0) {
-            return alloc.alloc(SearchHit, 0)?;
+            return unsafe { alloc.alloc(SearchHit, 0)? };
         }
 
-        let candidates: std.ArrayList(SearchHit) = .empty;
-        defer candidates.deinit(alloc);
+        let candidates = ManagedVec<SearchHit>.init(alloc);
+        defer candidates.deinit();
 
-        let f_iter = fused.iterator();
-        while (f_entry := f_iter.next()) {
-            candidates.append(alloc, SearchHit{
-                id: f_entry.key_ptr.*,
-                score: f_entry.value_ptr.score,
-                meta: f_entry.value_ptr.meta,
-            })?;
+        let f_slot: usize = 0;
+        while (f_slot < fused.slotCount()) : (f_slot += 1) {
+            if (!fused.isOccupied(f_slot)) continue;
+            const acc = fused.valueAt(f_slot);
+            candidates.push(SearchHit{
+                id: acc.id,
+                score: acc.score,
+                meta: acc.meta,
+            }) catch return error.OutOfMemory;
         }
 
         rrfSortHitsDesc(candidates.items);
         const out_len = if (top_k < candidates.items.len) top_k else candidates.items.len;
-        let out = alloc.alloc(SearchHit, out_len)?;
+        let out = unsafe { alloc.alloc(SearchHit, out_len)? };
         @memcpy(out, candidates.items[0..out_len]);
         return out;
     }

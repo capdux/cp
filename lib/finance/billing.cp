@@ -3,6 +3,7 @@
 // for exact metered pricing, subscription proration, coupon discounts, taxes, and JSON invoicing.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Basis points denominator (10,000 bps = 100.00%).
 pub const BPS_DENOMINATOR: i128 = 10000;
@@ -99,33 +100,33 @@ fn validateTiers(tiers: []const PriceTier): void ! BillingError {
     }
 }
 
-fn appendJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void ! BillingError {
-    out.append(alloc, '"') catch return BillingError.OutOfMemory;
+fn appendJsonString(out: *OwnedBytes, s: []const u8): void ! BillingError {
+    out.appendByte('"') catch return BillingError.OutOfMemory;
     for (ch of s) {
         switch (ch) {
-            '"' => out.appendSlice(alloc, "\\\"") catch return BillingError.OutOfMemory,
-            '\\' => out.appendSlice(alloc, "\\\\") catch return BillingError.OutOfMemory,
-            '\n' => out.appendSlice(alloc, "\\n") catch return BillingError.OutOfMemory,
-            '\r' => out.appendSlice(alloc, "\\r") catch return BillingError.OutOfMemory,
-            '\t' => out.appendSlice(alloc, "\\t") catch return BillingError.OutOfMemory,
+            '"' => out.appendSlice("\\\"") catch return BillingError.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return BillingError.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return BillingError.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return BillingError.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return BillingError.OutOfMemory,
             else => {
                 if (ch < 0x20) {
                     let esc_buf: [6]u8 = undefined;
                     const esc = std.fmt.bufPrint(&esc_buf, "\\u{x:0>4}", .{ch}) catch return BillingError.OutOfMemory;
-                    out.appendSlice(alloc, esc) catch return BillingError.OutOfMemory;
+                    out.appendSlice(esc) catch return BillingError.OutOfMemory;
                 } else {
-                    out.append(alloc, ch) catch return BillingError.OutOfMemory;
+                    out.appendByte(ch) catch return BillingError.OutOfMemory;
                 }
             },
         }
     }
-    out.append(alloc, '"') catch return BillingError.OutOfMemory;
+    out.appendByte('"') catch return BillingError.OutOfMemory;
 }
 
-fn appendFmt(out: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime fmt: []const u8, args: auto): void ! BillingError {
+fn appendFmt(out: *OwnedBytes, comptime fmt: []const u8, args: auto): void ! BillingError {
     let buf: [64]u8 = undefined;
     const slice = std.fmt.bufPrint(&buf, fmt, args) catch return BillingError.OutOfMemory;
-    out.appendSlice(alloc, slice) catch return BillingError.OutOfMemory;
+    out.appendSlice(slice) catch return BillingError.OutOfMemory;
 }
 
 /// Structured invoice containing line items, subtotal, discount, tax, and total in cents.
@@ -143,56 +144,58 @@ pub class Invoice {
 
     /// Releases heap-allocated invoice line items.
     pub fn deinit(*_) {
-        _.alloc.free(_.lines);
+        unsafe {
+            _.alloc.free(_.lines);
+        }
     }
 
     /// Serializes the invoice to an RFC 8259 JSON string allocated via `alloc`.
     pub fn toJson(alloc: std.mem.Allocator): ([]u8) ! BillingError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
-        out.appendSlice(alloc, "{\"customer_id\":") catch return BillingError.OutOfMemory;
-        appendJsonString(&out, alloc, _.customer_id)?;
-        out.appendSlice(alloc, ",\"currency\":") catch return BillingError.OutOfMemory;
-        appendJsonString(&out, alloc, _.currency)?;
+        out.appendSlice("{\"customer_id\":") catch return BillingError.OutOfMemory;
+        appendJsonString(&out, _.customer_id)?;
+        out.appendSlice(",\"currency\":") catch return BillingError.OutOfMemory;
+        appendJsonString(&out, _.currency)?;
 
-        out.appendSlice(alloc, ",\"subtotal_cents\":") catch return BillingError.OutOfMemory;
-        appendFmt(&out, alloc, "{d}", .{_.subtotal_cents})?;
+        out.appendSlice(",\"subtotal_cents\":") catch return BillingError.OutOfMemory;
+        appendFmt(&out, "{d}", .{_.subtotal_cents})?;
 
-        out.appendSlice(alloc, ",\"discount_cents\":") catch return BillingError.OutOfMemory;
-        appendFmt(&out, alloc, "{d}", .{_.discount_cents})?;
+        out.appendSlice(",\"discount_cents\":") catch return BillingError.OutOfMemory;
+        appendFmt(&out, "{d}", .{_.discount_cents})?;
 
-        out.appendSlice(alloc, ",\"tax_bps\":") catch return BillingError.OutOfMemory;
-        appendFmt(&out, alloc, "{d}", .{_.tax_bps})?;
+        out.appendSlice(",\"tax_bps\":") catch return BillingError.OutOfMemory;
+        appendFmt(&out, "{d}", .{_.tax_bps})?;
 
-        out.appendSlice(alloc, ",\"tax_cents\":") catch return BillingError.OutOfMemory;
-        appendFmt(&out, alloc, "{d}", .{_.tax_cents})?;
+        out.appendSlice(",\"tax_cents\":") catch return BillingError.OutOfMemory;
+        appendFmt(&out, "{d}", .{_.tax_cents})?;
 
-        out.appendSlice(alloc, ",\"total_cents\":") catch return BillingError.OutOfMemory;
-        appendFmt(&out, alloc, "{d}", .{_.total_cents})?;
+        out.appendSlice(",\"total_cents\":") catch return BillingError.OutOfMemory;
+        appendFmt(&out, "{d}", .{_.total_cents})?;
 
         if (code := _.coupon_code) {
-            out.appendSlice(alloc, ",\"coupon_code\":") catch return BillingError.OutOfMemory;
-            appendJsonString(&out, alloc, code)?;
+            out.appendSlice(",\"coupon_code\":") catch return BillingError.OutOfMemory;
+            appendJsonString(&out, code)?;
         }
 
-        out.appendSlice(alloc, ",\"lines\":[") catch return BillingError.OutOfMemory;
+        out.appendSlice(",\"lines\":[") catch return BillingError.OutOfMemory;
         for (i of 0.._.lines.len) {
             if (i > 0) {
-                out.append(alloc, ',') catch return BillingError.OutOfMemory;
+                out.appendByte(',') catch return BillingError.OutOfMemory;
             }
             const item = _.lines[i];
-            out.appendSlice(alloc, "{\"description\":") catch return BillingError.OutOfMemory;
-            appendJsonString(&out, alloc, item.description)?;
-            out.appendSlice(alloc, ",\"quantity\":") catch return BillingError.OutOfMemory;
-            appendFmt(&out, alloc, "{d}", .{item.quantity})?;
-            out.appendSlice(alloc, ",\"amount_cents\":") catch return BillingError.OutOfMemory;
-            appendFmt(&out, alloc, "{d}", .{item.amount_cents})?;
-            out.append(alloc, '}') catch return BillingError.OutOfMemory;
+            out.appendSlice("{\"description\":") catch return BillingError.OutOfMemory;
+            appendJsonString(&out, item.description)?;
+            out.appendSlice(",\"quantity\":") catch return BillingError.OutOfMemory;
+            appendFmt(&out, "{d}", .{item.quantity})?;
+            out.appendSlice(",\"amount_cents\":") catch return BillingError.OutOfMemory;
+            appendFmt(&out, "{d}", .{item.amount_cents})?;
+            out.appendByte('}') catch return BillingError.OutOfMemory;
         }
-        out.appendSlice(alloc, "]}") catch return BillingError.OutOfMemory;
+        out.appendSlice("]}") catch return BillingError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return BillingError.OutOfMemory;
+        return out.toOwnedSlice() catch return BillingError.OutOfMemory;
     }
 }
 
@@ -322,7 +325,7 @@ pub class BillingCalculator {
 
         const total_i128: i128 = taxable_i128 + tax_i128;
 
-        let owned_lines = alloc.alloc(InvoiceLineItem, items.len) catch return BillingError.OutOfMemory;
+        let owned_lines = unsafe { alloc.alloc(InvoiceLineItem, items.len) } catch return BillingError.OutOfMemory;
         for (i of 0..items.len) {
             owned_lines[i] = items[i];
         }

@@ -3,6 +3,7 @@
 // and full RFC 4648 / differential engine conformance suites mirroring decode.rs, encode.rs, and engine/tests.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     Alphabet,
     ALPHABET_STANDARD,
@@ -160,7 +161,7 @@ pub fn encodeEngineAlloc(alloc: std.mem.Allocator, input: []const u8, engine: Ge
 pub fn encodeEngineString(
     alloc: std.mem.Allocator,
     input: []const u8,
-    output_buf: *std.ArrayList(u8),
+    output_buf: *OwnedBytes,
     engine: GeneralPurpose,
 ): EngineEncodeErr!void {
     return engine.encodeString(alloc, input, output_buf);
@@ -189,7 +190,7 @@ pub fn decodeEngineAlloc(alloc: std.mem.Allocator, input: []const u8, engine: Ge
 pub fn decodeEngineVec(
     alloc: std.mem.Allocator,
     input: []const u8,
-    buffer: *std.ArrayList(u8),
+    buffer: *OwnedBytes,
     engine: GeneralPurpose,
 ): EngineDecodeErr!void {
     return engine.decodeVec(alloc, input, buffer);

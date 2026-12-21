@@ -1,6 +1,7 @@
 // Reference Only: Functional overlap with lib/math/decimal.cp | Kept for comparison/analysis
 // Source: native-cp-stdlib (Exact Fixed-Point Financial Decimal)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const MAX_SCALE: u8 = 18;
 
@@ -252,25 +253,25 @@ pub struct Decimal {
     }
 
     pub fn formatAlloc(_: Decimal, alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (_.mantissa == 0) {
-            out.append(alloc, '0')?;
+            out.appendByte('0') catch return error.OutOfMemory;
             if (_.scale > 0) {
-                out.append(alloc, '.')?;
+                out.appendByte('.') catch return error.OutOfMemory;
                 let z: u8 = 0;
                 while (z < _.scale) {
-                    out.append(alloc, '0')?;
+                    out.appendByte('0') catch return error.OutOfMemory;
                     z += 1;
                 }
             }
-            return out.toOwnedSlice(alloc);
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         const is_neg = _.mantissa < 0;
         if (is_neg) {
-            out.append(alloc, '-')?;
+            out.appendByte('-') catch return error.OutOfMemory;
         }
 
         let mag = absU128(_.mantissa);
@@ -288,22 +289,22 @@ pub struct Decimal {
             let i: usize = 0;
             while (i < rev_len) {
                 const ridx = rev_len - 1 - i;
-                out.append(alloc, rev_buf[ridx])?;
+                out.appendByte(rev_buf[ridx]) catch return error.OutOfMemory;
                 i += 1;
             }
         } else if (rev_len <= s_len) {
-            out.append(alloc, '0')?;
-            out.append(alloc, '.')?;
+            out.appendByte('0') catch return error.OutOfMemory;
+            out.appendByte('.') catch return error.OutOfMemory;
             let z: usize = 0;
             const zeros_needed = s_len - rev_len;
             while (z < zeros_needed) {
-                out.append(alloc, '0')?;
+                out.appendByte('0') catch return error.OutOfMemory;
                 z += 1;
             }
             let i: usize = 0;
             while (i < rev_len) {
                 const ridx = rev_len - 1 - i;
-                out.append(alloc, rev_buf[ridx])?;
+                out.appendByte(rev_buf[ridx]) catch return error.OutOfMemory;
                 i += 1;
             }
         } else {
@@ -311,18 +312,18 @@ pub struct Decimal {
             let i: usize = 0;
             while (i < int_len) {
                 const ridx = rev_len - 1 - i;
-                out.append(alloc, rev_buf[ridx])?;
+                out.appendByte(rev_buf[ridx]) catch return error.OutOfMemory;
                 i += 1;
             }
-            out.append(alloc, '.')?;
+            out.appendByte('.') catch return error.OutOfMemory;
             while (i < rev_len) {
                 const ridx = rev_len - 1 - i;
-                out.append(alloc, rev_buf[ridx])?;
+                out.appendByte(rev_buf[ridx]) catch return error.OutOfMemory;
                 i += 1;
             }
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn add(_: Decimal, other: Decimal): DecimalError!Decimal {

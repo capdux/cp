@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml::ser` (`TomlSerError`, `TomlStyle`, `TomlDocSerializer`, `toString`, `toStringPretty`, `serializeTable`, `serializeValue`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Datetime } from "./datetime.cp";
 import {
     BufferTomlWriter,
@@ -141,7 +142,7 @@ pub struct TomlDocSerializer {
     /// Formatting style configuration.
     pub style: TomlStyle = TomlStyle{},
     /// Active table header path stack.
-    pub path: std.ArrayListUnmanaged([]const u8) = .{},
+    pub path: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     /// Creates a new `TomlDocSerializer` with the given `style`.
     pub static fn init(allocator: std.mem.Allocator, style: TomlStyle): TomlDocSerializer {
@@ -149,7 +150,7 @@ pub struct TomlDocSerializer {
             allocator: allocator,
             writer: BufferTomlWriter.init(allocator),
             style: style,
-            path: .{},
+            path: ManagedVec<[]const u8>.init(allocator),
         };
     }
 
@@ -166,7 +167,7 @@ pub struct TomlDocSerializer {
     /// Releases internal buffers.
     pub fn deinit(*_) {
         _.writer.deinit();
-        _.path.deinit(_.allocator);
+        _.path.deinit();
     }
 
     /// Detaches and returns the serialized UTF-8 TOML string.
@@ -218,7 +219,7 @@ pub struct TomlDocSerializer {
         while (j < table.slots.items.len) {
             let slot = &table.slots.items[j];
             if (slot.value.kind == .Table) {
-                try _.path.append(_.allocator, slot.key);
+                _.path.push(slot.key) catch return error.OutOfMemory;
                 let sub = &slot.value.table_val;
                 let has_direct = _.tableHasDirectEntries(sub);
                 let emit_header = !_.style.implicit_parent_tables or sub.isEmpty() or has_direct;
@@ -232,7 +233,7 @@ pub struct TomlDocSerializer {
                 try _.emitTableBody(sub, false);
                 * = _.path.pop();
             } else if (slot.value.kind == .Array and isArrayOfTables(&slot.value.array_val)) {
-                try _.path.append(_.allocator, slot.key);
+                _.path.push(slot.key) catch return error.OutOfMemory;
                 let k: usize = 0;
                 while (k < slot.value.array_val.items.len) {
                     if (_.writer.len() > 0) {

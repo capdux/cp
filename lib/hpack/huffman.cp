@@ -3,6 +3,7 @@
 // with strict EOS and padding validation.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for all HPACK encoding and decoding operations.
 pub err HpackError {
@@ -166,7 +167,7 @@ pub fn huffmanEncodedLength(input: []const u8): usize {
 /// Encode `input` using RFC 7541 Appendix B Huffman table, padding trailing bits with 1s.
 pub fn huffmanEncode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! HpackError {
     const out_len = huffmanEncodedLength(input);
-    let out = alloc.alloc(u8, out_len) catch return HpackError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, out_len) } catch return HpackError.OutOfMemory;
     if (out_len == 0) {
         return out;
     }
@@ -205,8 +206,8 @@ pub fn huffmanEncode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! Hpac
 /// Decode RFC 7541 Appendix B Huffman-encoded bytes.
 /// Rejects EOS symbols, non-EOS trailing padding, and padding > 7 bits with `HpackError.InvalidHuffman`.
 pub fn huffmanDecode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! HpackError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let code: u32 = 0;
     let bl: u8 = 0;
@@ -229,7 +230,7 @@ pub fn huffmanDecode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! Hpac
                 if (sym == 256) {
                     return HpackError.InvalidHuffman;
                 }
-                out.append(alloc, sym as u8) catch return HpackError.OutOfMemory;
+                out.appendByte(sym as u8) catch return HpackError.OutOfMemory;
                 code = 0;
                 bl = 0;
             }
@@ -246,5 +247,5 @@ pub fn huffmanDecode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! Hpac
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return HpackError.OutOfMemory;
+    return out.toOwnedSlice() catch return HpackError.OutOfMemory;
 }

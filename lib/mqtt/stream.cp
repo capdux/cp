@@ -1,25 +1,26 @@
 // Source: cp/lib/mqtt/stream.cp (Incremental Streaming MQTT Frame Decoder)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { MqttError, MqttPacket } from "./types.cp";
 import { decodeVarByteInt, decodePacket } from "./codec.cp";
 
 pub struct MqttStreamDecoder {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     read_pos: usize,
     max_packet_bytes: usize,
 
     pub static fn init(alloc: std.mem.Allocator, max_packet_bytes: usize): MqttStreamDecoder {
         return MqttStreamDecoder{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
             .read_pos = 0,
             .max_packet_bytes = max_packet_bytes,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
         _.read_pos = 0;
     }
 
@@ -27,12 +28,14 @@ pub struct MqttStreamDecoder {
         if (_.read_pos == 0) {
             return;
         }
-        const rem = _.buf.items.len - _.read_pos;
+        const rem = _.buf.length() - _.read_pos;
         if (rem == 0) {
             _.buf.clearRetainingCapacity();
         } else {
-            std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.read_pos..]);
-            _.buf.items.len = rem;
+            const slice = _.buf.asMutSlice();
+            std.mem.copyForwards(u8, slice[0..rem], slice[_.read_pos..]);
+            _.buf.len = rem;
+            _.buf.items = _.buf.buf[0..rem];
         }
         _.read_pos = 0;
     }
@@ -41,14 +44,14 @@ pub struct MqttStreamDecoder {
         if (_.read_pos > 0) {
             _.compact();
         }
-        if (_.buf.items.len + chunk.len > _.max_packet_bytes * 4 and _.buf.items.len > _.max_packet_bytes) {
+        if (_.buf.length() + chunk.len > _.max_packet_bytes * 4 and _.buf.length() > _.max_packet_bytes) {
             return MqttError.PacketTooLarge;
         }
-        try _.buf.appendSlice(_.alloc, chunk);
+        _.buf.appendSlice(chunk) catch return MqttError.OutOfMemory;
     }
 
     pub fn nextPacket(*_): (MqttPacket?) ! MqttError {
-        const available = _.buf.items[_.read_pos..];
+        const available = _.buf.asSlice()[_.read_pos..];
         if (available.len < 2) {
             return null;
         }

@@ -4,27 +4,31 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const EnvPath = struct {
     allocator: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
 
     pub static fn init(allocator: std.mem.Allocator): EnvPath {
         return EnvPath{
             allocator: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, capacity: usize): !EnvPath {
+        let b = OwnedBytes.init(allocator);
+        errdefer b.deinit();
+        b.reserve(capacity) catch return error.OutOfMemory;
         return EnvPath{
             allocator: allocator,
-            buf: try std.ArrayListUnmanaged(u8).initCapacity(allocator, capacity),
+            buf: b,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn slice(): []const u8 {
@@ -57,9 +61,9 @@ pub const EnvPath = struct {
         if (trimmed.len == 0) return;
 
         if (_.buf.items.len > 0) {
-            try _.buf.append(_.allocator, delim);
+            _.buf.appendByte(delim) catch return error.OutOfMemory;
         }
-        try _.buf.appendSlice(_.allocator, trimmed);
+        _.buf.appendSlice(trimmed) catch return error.OutOfMemory;
     }
 
     pub static fn split(path_str: []const u8, custom_delimiter: u8?): EnvPathIterator {

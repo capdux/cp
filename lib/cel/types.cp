@@ -1,5 +1,6 @@
 // Source: cp/lib/cel/types.cp (CEL Value System, Environment & Errors)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const CelError = error{
     SyntaxError,
@@ -48,7 +49,9 @@ pub const CelValue = union(enum) {
         switch (_.*) {
             .null_val, .bool_val, .int_val, .uint_val, .double_val => {},
             .string_val => |s| {
-                alloc.free(s);
+                unsafe {
+                    alloc.free(s);
+                }
             },
             .list_val => |items| {
                 let i: usize = 0;
@@ -56,16 +59,22 @@ pub const CelValue = union(enum) {
                     items[i].deinit(alloc);
                     i += 1;
                 }
-                alloc.free(items);
+                unsafe {
+                    alloc.free(items);
+                }
             },
             .map_val => |entries| {
                 let i: usize = 0;
                 while (i < entries.len) {
-                    alloc.free(entries[i].key);
+                    unsafe {
+                        alloc.free(entries[i].key);
+                    }
                     entries[i].value.deinit(alloc);
                     i += 1;
                 }
-                alloc.free(entries);
+                unsafe {
+                    alloc.free(entries);
+                }
             },
         }
         _.* = .null_val;
@@ -79,40 +88,50 @@ pub const CelValue = union(enum) {
             .uint_val => |u| CelValue{ .uint_val = u },
             .double_val => |d| CelValue{ .double_val = d },
             .string_val => |s| blk: {
-                const dup = alloc.dupe(u8, s) catch return error.OutOfMemory;
+                const dup = unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
                 break :blk CelValue{ .string_val = dup };
             },
             .list_val => |items| blk: {
-                let out = std.ArrayList(CelValue).empty;
+                let out = ManagedVec<CelValue>.init(alloc);
                 errdefer {
                     for (*it of out.items) {
                         it.deinit(alloc);
                     }
-                    out.deinit(alloc);
+                    out.deinit();
                 }
                 for (it of items) {
                     const cloned_item = try it.clone(alloc);
-                    out.append(alloc, cloned_item) catch return error.OutOfMemory;
+                    out.push(cloned_item) catch return error.OutOfMemory;
                 }
-                const slice = out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+                const slice = unsafe { alloc.alloc(CelValue, out.items.len) } catch return error.OutOfMemory;
+                @memcpy(slice, out.items);
+                out.deinit();
                 break :blk CelValue{ .list_val = slice };
             },
             .map_val => |entries| blk: {
-                let out = std.ArrayList(CelMapEntry).empty;
+                let out = ManagedVec<CelMapEntry>.init(alloc);
                 errdefer {
                     for (*e of out.items) {
-                        alloc.free(e.key);
+                        unsafe {
+                            alloc.free(e.key);
+                        }
                         e.value.deinit(alloc);
                     }
-                    out.deinit(alloc);
+                    out.deinit();
                 }
                 for (e of entries) {
-                    const kdup = alloc.dupe(u8, e.key) catch return error.OutOfMemory;
-                    errdefer alloc.free(kdup);
+                    const kdup = unsafe { alloc.dupe(u8, e.key) } catch return error.OutOfMemory;
+                    errdefer {
+                        unsafe {
+                            alloc.free(kdup);
+                        }
+                    }
                     const vdup = try e.value.clone(alloc);
-                    out.append(alloc, CelMapEntry{ .key = kdup, .value = vdup }) catch return error.OutOfMemory;
+                    out.push(CelMapEntry{ .key = kdup, .value = vdup }) catch return error.OutOfMemory;
                 }
-                const slice = out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+                const slice = unsafe { alloc.alloc(CelMapEntry, out.items.len) } catch return error.OutOfMemory;
+                @memcpy(slice, out.items);
+                out.deinit();
                 break :blk CelValue{ .map_val = slice };
             },
         };
@@ -222,7 +241,7 @@ pub const CelValue = union(enum) {
 };
 
 pub fn celString(alloc: std.mem.Allocator, s: []const u8): CelError!CelValue {
-    const dup = alloc.dupe(u8, s) catch return error.OutOfMemory;
+    const dup = unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
     return CelValue{ .string_val = dup };
 }
 
@@ -247,20 +266,28 @@ pub fn celNull(): CelValue {
 }
 
 pub struct CelEnv {
-    bindings: std.ArrayList(CelMapEntry),
+    bindings: ManagedVec<CelMapEntry>,
 
     pub static fn init(): CelEnv {
         return CelEnv{
-            .bindings = std.ArrayList(CelMapEntry).empty,
+            .bindings = ManagedVec<CelMapEntry>{
+                alloc: undefined,
+                buf: &.{},
+                len: 0,
+                items: &.{},
+            },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*entry of _.bindings.items) {
-            alloc.free(entry.key);
+            unsafe {
+                alloc.free(entry.key);
+            }
             entry.value.deinit(alloc);
         }
-        _.bindings.deinit(alloc);
+        _.bindings.alloc = alloc;
+        _.bindings.deinit();
     }
 
     pub fn bind(*_, alloc: std.mem.Allocator, name: []const u8, val: CelValue): CelError!void {
@@ -273,6 +300,7 @@ pub struct CelEnv {
     }
 
     pub fn bindOwned(*_, alloc: std.mem.Allocator, name: []const u8, val: CelValue): CelError!void {
+        _.bindings.alloc = alloc;
         for (*entry of _.bindings.items) {
             if (std.mem.eql(u8, entry.key, name)) {
                 entry.value.deinit(alloc);
@@ -280,9 +308,13 @@ pub struct CelEnv {
                 return;
             }
         }
-        const kdup = alloc.dupe(u8, name) catch return error.OutOfMemory;
-        errdefer alloc.free(kdup);
-        _.bindings.append(alloc, CelMapEntry{
+        const kdup = unsafe { alloc.dupe(u8, name) } catch return error.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(kdup);
+            }
+        }
+        _.bindings.push(CelMapEntry{
             .key = kdup,
             .value = val,
         }) catch return error.OutOfMemory;

@@ -1,6 +1,6 @@
 // Source: npm/named-placeholders@1.1.6 (https://github.com/mysqljs/named-placeholders, MIT) | Upstream LOC: 179 -> CP LOC: 210 (117.3%)
 const std = @import("std");
-import { OwnedBytes, ManagedVec } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub struct Param { key: []const u8, value: []const u8 }
 pub struct CompilerConfig { placeholder: []const u8 = "?", cache_size: usize = 100, enable_cache: bool = true }
@@ -182,8 +182,7 @@ pub fn toNumbered(alloc: std.mem.Allocator, query: []const u8, params: []const P
     if (parsed.tokens.len == 0) {
         return CompileResult { sql: try unsafe { alloc.dupe(u8, parsed.parts[0]) }, values: try unsafe { alloc.alloc([]const u8, 0) } };
     }
-    let p_indexes: std.StringHashMapUnmanaged(usize) = .{};
-    defer p_indexes.deinit(alloc);
+    let p_indexes = ManagedStringMap<usize>.init(alloc);
     let var_names = ManagedVec<[]const u8>.init(alloc);
     let qs = OwnedBytes.init(alloc);
     for (i of 0..parsed.parts.len) {
@@ -195,7 +194,7 @@ pub fn toNumbered(alloc: std.mem.Allocator, query: []const u8, params: []const P
                 var_idx = ex;
             } else {
                 var_idx = var_names.items.len + 1;
-                try p_indexes.put(alloc, tok, var_idx);
+                try p_indexes.put(tok, var_idx);
                 try var_names.push(tok);
             }
             const num = try std.fmt.allocPrint(alloc, "${d}", .{var_idx});

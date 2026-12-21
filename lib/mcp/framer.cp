@@ -1,5 +1,6 @@
 // Source: cp/lib/mcp/framer.cp (Incremental Stdio NDJSON and Content-Length stream framer)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum FrameMode {
     Ndjson,
@@ -10,56 +11,58 @@ pub struct McpStreamFramer {
     alloc: std.mem.Allocator,
     mode: FrameMode,
     max_frame_bytes: usize,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator, mode: FrameMode, max_frame_bytes: usize): McpStreamFramer {
         return McpStreamFramer{
             .alloc = alloc,
             .mode = mode,
             .max_frame_bytes = max_frame_bytes,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub static fn freeFrames(alloc: std.mem.Allocator, frames: [][]u8) {
         for (f of frames) {
-            alloc.free(f);
+            unsafe {
+                alloc.free(f);
+            }
         }
-        alloc.free(frames);
+        unsafe {
+            alloc.free(frames);
+        }
     }
 
     pub static fn encodeFrame(alloc: std.mem.Allocator, mode: FrameMode, payload: []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         switch (mode) {
             FrameMode.Ndjson => {
-                try out.appendSlice(alloc, payload);
-                try out.append(alloc, '\n');
+                try out.appendSlice(payload);
+                try out.appendByte('\n');
             },
             FrameMode.ContentLength => {
-                const header = try std.fmt.allocPrint(alloc, "Content-Length: {d}\r\n\r\n", .{payload.len});
-                defer alloc.free(header);
-                try out.appendSlice(alloc, header);
-                try out.appendSlice(alloc, payload);
+                try out.appendFmt("Content-Length: {d}\r\n\r\n", .{payload.len});
+                try out.appendSlice(payload);
             },
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     fn shiftBuffer(*_, consumed: usize) {
         if (consumed == 0) {
             return;
         }
-        const remaining = _.buf.items.len - consumed;
+        const remaining = _.buf.len - consumed;
         if (remaining > 0) {
-            std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[consumed..]);
+            std.mem.copyForwards(u8, _.buf.buf[0..remaining], _.buf.buf[consumed.._.buf.len]);
         }
-        _.buf.items.len = remaining;
+        _.buf.len = remaining;
+        _.buf.items = _.buf.buf[0..remaining];
     }
 
     static fn asciiLowerEql(a: []const u8, b: []const u8): bool {
@@ -104,15 +107,16 @@ pub struct McpStreamFramer {
 
     pub fn feed(*_, chunk: []const u8): ![][]u8 {
         if (chunk.len > 0) {
-            try _.buf.appendSlice(_.alloc, chunk);
+            try _.buf.appendSlice(chunk);
         }
 
-        let frames = std.ArrayList([]u8).empty;
+        let frames = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             for (f of frames.items) {
-                _.alloc.free(f);
+                unsafe {
+                    _.alloc.free(f);
+                }
             }
-            frames.deinit(_.alloc);
         }
 
         switch (_.mode) {
@@ -128,8 +132,8 @@ pub struct McpStreamFramer {
                         }
                         const trimmed = std.mem.trim(u8, line, " \t\r");
                         if (trimmed.len > 0) {
-                            const copy = try _.alloc.dupe(u8, trimmed);
-                            try frames.append(_.alloc, copy);
+                            const copy = try unsafe { _.alloc.dupe(u8, trimmed) };
+                            try frames.push(copy);
                         }
                         _.shiftBuffer(nl_idx + 1);
                     } else {
@@ -163,8 +167,8 @@ pub struct McpStreamFramer {
                         if (data.len < payload_start + content_len) {
                             break;
                         }
-                        const copy = try _.alloc.dupe(u8, data[payload_start .. payload_start + content_len]);
-                        try frames.append(_.alloc, copy);
+                        const copy = try unsafe { _.alloc.dupe(u8, data[payload_start .. payload_start + content_len]) };
+                        try frames.push(copy);
                         _.shiftBuffer(payload_start + content_len);
                     } else {
                         if (data.len > _.max_frame_bytes) {
@@ -176,6 +180,6 @@ pub struct McpStreamFramer {
             },
         }
 
-        return try frames.toOwnedSlice(_.alloc);
+        return try unsafe { _.alloc.dupe([]u8, frames.asSlice()) };
     }
 }

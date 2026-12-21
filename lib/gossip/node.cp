@@ -1,6 +1,7 @@
 // Source: cp/lib/gossip/node.cp (Sans-IO SWIM cluster membership & health probe engine)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     GossipError,
     MemberState,
@@ -46,9 +47,9 @@ pub struct SwimClusterNode {
     self_addr: []u8,
     incarnation: u64,
     config: SwimConfig,
-    members: std.ArrayList(OwnedMember),
-    piggyback: std.ArrayList(OwnedUpdate),
-    pending_pings: std.ArrayList(PendingPing),
+    members: ManagedVec<OwnedMember>,
+    piggyback: ManagedVec<OwnedUpdate>,
+    pending_pings: ManagedVec<PendingPing>,
     next_seq: u64,
     probe_cursor: usize,
     last_probe_ms: u64,
@@ -62,26 +63,28 @@ pub struct SwimClusterNode {
         if (self_id.len == 0) {
             return GossipError.InvalidNodeId;
         }
-        const sid = alloc.dupe(u8, self_id) catch return GossipError.OutOfMemory;
-        errdefer alloc.free(sid);
-        const saddr = alloc.dupe(u8, addr) catch return GossipError.OutOfMemory;
-        errdefer alloc.free(saddr);
+        const sid = unsafe { alloc.dupe(u8, self_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { alloc.free(sid); }
+        const saddr = unsafe { alloc.dupe(u8, addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { alloc.free(saddr); }
 
-        let members = std.ArrayList(OwnedMember).empty;
+        let members = ManagedVec<OwnedMember>.init(alloc);
         errdefer {
             for (m of members.items) {
-                alloc.free(m.id);
-                alloc.free(m.addr);
+                unsafe {
+                    alloc.free(m.id);
+                    alloc.free(m.addr);
+                }
             }
-            members.deinit(alloc);
+            members.deinit();
         }
 
-        const mid = alloc.dupe(u8, self_id) catch return GossipError.OutOfMemory;
-        errdefer alloc.free(mid);
-        const maddr = alloc.dupe(u8, addr) catch return GossipError.OutOfMemory;
-        errdefer alloc.free(maddr);
+        const mid = unsafe { alloc.dupe(u8, self_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { alloc.free(mid); }
+        const maddr = unsafe { alloc.dupe(u8, addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { alloc.free(maddr); }
 
-        members.append(alloc, OwnedMember{
+        members.push(OwnedMember{
             .id = mid,
             .addr = maddr,
             .state = MemberState.Active,
@@ -96,8 +99,8 @@ pub struct SwimClusterNode {
             .incarnation = 0,
             .config = config,
             .members = members,
-            .piggyback = std.ArrayList(OwnedUpdate).empty,
-            .pending_pings = std.ArrayList(PendingPing).empty,
+            .piggyback = ManagedVec<OwnedUpdate>.init(alloc),
+            .pending_pings = ManagedVec<PendingPing>.init(alloc),
             .next_seq = 1,
             .probe_cursor = 0,
             .last_probe_ms = 0,
@@ -105,27 +108,33 @@ pub struct SwimClusterNode {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.self_id);
-        _.alloc.free(_.self_addr);
-        for (m of _.members.items) {
-            _.alloc.free(m.id);
-            _.alloc.free(m.addr);
+        unsafe {
+            _.alloc.free(_.self_id);
+            _.alloc.free(_.self_addr);
+            for (m of _.members.items) {
+                _.alloc.free(m.id);
+                _.alloc.free(m.addr);
+            }
         }
-        _.members.deinit(_.alloc);
+        _.members.deinit();
 
-        for (u of _.piggyback.items) {
-            _.alloc.free(u.node_id);
-            _.alloc.free(u.addr);
+        unsafe {
+            for (u of _.piggyback.items) {
+                _.alloc.free(u.node_id);
+                _.alloc.free(u.addr);
+            }
         }
-        _.piggyback.deinit(_.alloc);
+        _.piggyback.deinit();
 
-        for (p of _.pending_pings.items) {
-            _.alloc.free(p.target_id);
-            _.alloc.free(p.target_addr);
-            _.alloc.free(p.relay_for_id);
-            _.alloc.free(p.relay_for_addr);
+        unsafe {
+            for (p of _.pending_pings.items) {
+                _.alloc.free(p.target_id);
+                _.alloc.free(p.target_addr);
+                _.alloc.free(p.relay_for_id);
+                _.alloc.free(p.relay_for_addr);
+            }
         }
-        _.pending_pings.deinit(_.alloc);
+        _.pending_pings.deinit();
     }
 
     fn findMemberIndex(id: string) -> usize? {
@@ -155,8 +164,8 @@ pub struct SwimClusterNode {
                     state,
                     incarnation,
                 )) {
-                    const new_addr = _.alloc.dupe(u8, addr) catch return GossipError.OutOfMemory;
-                    _.alloc.free(_.piggyback.items[i].addr);
+                    const new_addr = unsafe { _.alloc.dupe(u8, addr) } catch return GossipError.OutOfMemory;
+                    unsafe { _.alloc.free(_.piggyback.items[i].addr); }
                     _.piggyback.items[i].addr = new_addr;
                     _.piggyback.items[i].state = state;
                     _.piggyback.items[i].incarnation = incarnation;
@@ -167,12 +176,12 @@ pub struct SwimClusterNode {
             i += 1;
         }
 
-        const nid = _.alloc.dupe(u8, node_id) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(nid);
-        const naddr = _.alloc.dupe(u8, addr) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(naddr);
+        const nid = unsafe { _.alloc.dupe(u8, node_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(nid); }
+        const naddr = unsafe { _.alloc.dupe(u8, addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(naddr); }
 
-        _.piggyback.append(_.alloc, OwnedUpdate{
+        _.piggyback.push(OwnedUpdate{
             .node_id = nid,
             .addr = naddr,
             .state = state,
@@ -183,24 +192,26 @@ pub struct SwimClusterNode {
 
     fn takePiggybackUpdates(*_) -> GossipError![]GossipUpdate {
         const limit = retransmitLimit(_.members.items.len, _.config.retransmit_mult);
-        let out = std.ArrayList(GossipUpdate).empty;
+        let out = ManagedVec<GossipUpdate>.init(_.alloc);
+        defer out.deinit();
         errdefer {
             for (u of out.items) {
-                _.alloc.free(u.node_id);
-                _.alloc.free(u.addr);
+                unsafe {
+                    _.alloc.free(u.node_id);
+                    _.alloc.free(u.addr);
+                }
             }
-            out.deinit(_.alloc);
         }
 
         const max_take = _.config.max_piggyback;
         let i: usize = 0;
         while (i < _.piggyback.items.len and out.items.len < max_take) {
-            const nid = _.alloc.dupe(u8, _.piggyback.items[i].node_id) catch return GossipError.OutOfMemory;
-            errdefer _.alloc.free(nid);
-            const naddr = _.alloc.dupe(u8, _.piggyback.items[i].addr) catch return GossipError.OutOfMemory;
-            errdefer _.alloc.free(naddr);
+            const nid = unsafe { _.alloc.dupe(u8, _.piggyback.items[i].node_id) } catch return GossipError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(nid); }
+            const naddr = unsafe { _.alloc.dupe(u8, _.piggyback.items[i].addr) } catch return GossipError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(naddr); }
 
-            out.append(_.alloc, GossipUpdate{
+            out.push(GossipUpdate{
                 .node_id = nid,
                 .addr = naddr,
                 .state = _.piggyback.items[i].state,
@@ -209,34 +220,43 @@ pub struct SwimClusterNode {
 
             _.piggyback.items[i].tx_count += 1;
             if (_.piggyback.items[i].tx_count >= limit) {
-                const removed = _.piggyback.orderedRemove(i);
-                _.alloc.free(removed.node_id);
-                _.alloc.free(removed.addr);
+                if (removed := _.piggyback.orderedRemove(i)) {
+                    unsafe {
+                        _.alloc.free(removed.node_id);
+                        _.alloc.free(removed.addr);
+                    }
+                }
             } else {
                 i += 1;
             }
         }
 
-        return out.toOwnedSlice(_.alloc) catch return GossipError.OutOfMemory;
+        const res = unsafe { _.alloc.alloc(GossipUpdate, out.items.len) } catch return GossipError.OutOfMemory;
+        if (out.items.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 
     fn takeAllMembersAsUpdates(*_) -> GossipError![]GossipUpdate {
-        let out = std.ArrayList(GossipUpdate).empty;
+        let out = ManagedVec<GossipUpdate>.init(_.alloc);
+        defer out.deinit();
         errdefer {
             for (u of out.items) {
-                _.alloc.free(u.node_id);
-                _.alloc.free(u.addr);
+                unsafe {
+                    _.alloc.free(u.node_id);
+                    _.alloc.free(u.addr);
+                }
             }
-            out.deinit(_.alloc);
         }
 
         for (m of _.members.items) {
-            const nid = _.alloc.dupe(u8, m.id) catch return GossipError.OutOfMemory;
-            errdefer _.alloc.free(nid);
-            const naddr = _.alloc.dupe(u8, m.addr) catch return GossipError.OutOfMemory;
-            errdefer _.alloc.free(naddr);
+            const nid = unsafe { _.alloc.dupe(u8, m.id) } catch return GossipError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(nid); }
+            const naddr = unsafe { _.alloc.dupe(u8, m.addr) } catch return GossipError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(naddr); }
 
-            out.append(_.alloc, GossipUpdate{
+            out.push(GossipUpdate{
                 .node_id = nid,
                 .addr = naddr,
                 .state = m.state,
@@ -244,7 +264,11 @@ pub struct SwimClusterNode {
             }) catch return GossipError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(_.alloc) catch return GossipError.OutOfMemory;
+        const res = unsafe { _.alloc.alloc(GossipUpdate, out.items.len) } catch return GossipError.OutOfMemory;
+        if (out.items.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 
     fn buildOutbound(
@@ -256,18 +280,18 @@ pub struct SwimClusterNode {
         dest_addr: string,
         updates: []GossipUpdate,
     ) -> GossipError!OutboundMessage {
-        const d_id = _.alloc.dupe(u8, dest_id) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(d_id);
-        const d_addr = _.alloc.dupe(u8, dest_addr) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(d_addr);
-        const s_id = _.alloc.dupe(u8, _.self_id) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(s_id);
-        const s_addr = _.alloc.dupe(u8, _.self_addr) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(s_addr);
-        const t_id = _.alloc.dupe(u8, msg_target_id) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(t_id);
-        const t_addr = _.alloc.dupe(u8, msg_target_addr) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(t_addr);
+        const d_id = unsafe { _.alloc.dupe(u8, dest_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(d_id); }
+        const d_addr = unsafe { _.alloc.dupe(u8, dest_addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(d_addr); }
+        const s_id = unsafe { _.alloc.dupe(u8, _.self_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(s_id); }
+        const s_addr = unsafe { _.alloc.dupe(u8, _.self_addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(s_addr); }
+        const t_id = unsafe { _.alloc.dupe(u8, msg_target_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(t_id); }
+        const t_addr = unsafe { _.alloc.dupe(u8, msg_target_addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(t_addr); }
 
         return OutboundMessage{
             .target_id = d_id,
@@ -313,8 +337,8 @@ pub struct SwimClusterNode {
             const cur = _.members.items[idx];
             if (shouldSupersede(cur.state, cur.incarnation, state, incarnation)) {
                 if (!std.mem.eql(u8, cur.addr, addr) and addr.len > 0) {
-                    const new_addr = _.alloc.dupe(u8, addr) catch return GossipError.OutOfMemory;
-                    _.alloc.free(_.members.items[idx].addr);
+                    const new_addr = unsafe { _.alloc.dupe(u8, addr) } catch return GossipError.OutOfMemory;
+                    unsafe { _.alloc.free(_.members.items[idx].addr); }
                     _.members.items[idx].addr = new_addr;
                 }
                 _.members.items[idx].state = state;
@@ -325,12 +349,12 @@ pub struct SwimClusterNode {
             return;
         }
 
-        const nid = _.alloc.dupe(u8, node_id) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(nid);
-        const naddr = _.alloc.dupe(u8, addr) catch return GossipError.OutOfMemory;
-        errdefer _.alloc.free(naddr);
+        const nid = unsafe { _.alloc.dupe(u8, node_id) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(nid); }
+        const naddr = unsafe { _.alloc.dupe(u8, addr) } catch return GossipError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(naddr); }
 
-        _.members.append(_.alloc, OwnedMember{
+        _.members.push(OwnedMember{
             .id = nid,
             .addr = naddr,
             .state = state,
@@ -349,7 +373,8 @@ pub struct SwimClusterNode {
         try _.upsertMember(peer_id, addr, MemberState.Active, 0, now_ms);
         try _.enqueuePiggyback(_.self_id, _.self_addr, MemberState.Active, _.incarnation);
 
-        let out = std.ArrayList(OutboundMessage).empty;
+        let out = ManagedVec<OutboundMessage>.init(_.alloc);
+        defer out.deinit();
         errdefer freeOutboundSlice(_.alloc, out.items);
 
         const updates = try _.takeAllMembersAsUpdates();
@@ -365,8 +390,12 @@ pub struct SwimClusterNode {
             addr,
             updates,
         );
-        out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
-        return out.toOwnedSlice(_.alloc) catch return GossipError.OutOfMemory;
+        out.push(ob) catch return GossipError.OutOfMemory;
+        const res = unsafe { _.alloc.alloc(OutboundMessage, out.items.len) } catch return GossipError.OutOfMemory;
+        if (out.items.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 
     pub fn leave(*_, now_ms: u64) -> GossipError!void {
@@ -380,7 +409,8 @@ pub struct SwimClusterNode {
     }
 
     pub fn tick(*_, now_ms: u64) -> GossipError![]OutboundMessage {
-        let out = std.ArrayList(OutboundMessage).empty;
+        let out = ManagedVec<OutboundMessage>.init(_.alloc);
+        defer out.deinit();
         errdefer freeOutboundSlice(_.alloc, out.items);
 
         // 1. Check pending pings for ack timeout / indirect PingReq / Suspect transition
@@ -389,11 +419,14 @@ pub struct SwimClusterNode {
             const p = _.pending_pings.items[pi];
             if (p.is_relay) {
                 if (now_ms >= p.sent_ms + _.config.ack_timeout_ms) {
-                    const removed = _.pending_pings.orderedRemove(pi);
-                    _.alloc.free(removed.target_id);
-                    _.alloc.free(removed.target_addr);
-                    _.alloc.free(removed.relay_for_id);
-                    _.alloc.free(removed.relay_for_addr);
+                    if (removed := _.pending_pings.orderedRemove(pi)) {
+                        unsafe {
+                            _.alloc.free(removed.target_id);
+                            _.alloc.free(removed.target_addr);
+                            _.alloc.free(removed.relay_for_id);
+                            _.alloc.free(removed.relay_for_addr);
+                        }
+                    }
                 } else {
                     pi += 1;
                 }
@@ -423,7 +456,7 @@ pub struct SwimClusterNode {
                         m.addr,
                         updates,
                     );
-                    out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
+                    out.push(ob) catch return GossipError.OutOfMemory;
                     sent_indirect += 1;
                 }
                 pi += 1;
@@ -434,11 +467,14 @@ pub struct SwimClusterNode {
                         try _.upsertMember(cur.id, cur.addr, MemberState.Suspect, cur.incarnation, now_ms);
                     }
                 }
-                const removed = _.pending_pings.orderedRemove(pi);
-                _.alloc.free(removed.target_id);
-                _.alloc.free(removed.target_addr);
-                _.alloc.free(removed.relay_for_id);
-                _.alloc.free(removed.relay_for_addr);
+                if (removed := _.pending_pings.orderedRemove(pi)) {
+                    unsafe {
+                        _.alloc.free(removed.target_id);
+                        _.alloc.free(removed.target_addr);
+                        _.alloc.free(removed.relay_for_id);
+                        _.alloc.free(removed.relay_for_addr);
+                    }
+                }
             } else {
                 pi += 1;
             }
@@ -477,16 +513,16 @@ pub struct SwimClusterNode {
                     const seq = _.next_seq;
                     _.next_seq += 1;
 
-                    const tid = _.alloc.dupe(u8, target.id) catch return GossipError.OutOfMemory;
-                    errdefer _.alloc.free(tid);
-                    const taddr = _.alloc.dupe(u8, target.addr) catch return GossipError.OutOfMemory;
-                    errdefer _.alloc.free(taddr);
-                    const rid = _.alloc.dupe(u8, "") catch return GossipError.OutOfMemory;
-                    errdefer _.alloc.free(rid);
-                    const raddr = _.alloc.dupe(u8, "") catch return GossipError.OutOfMemory;
-                    errdefer _.alloc.free(raddr);
+                    const tid = unsafe { _.alloc.dupe(u8, target.id) } catch return GossipError.OutOfMemory;
+                    errdefer unsafe { _.alloc.free(tid); }
+                    const taddr = unsafe { _.alloc.dupe(u8, target.addr) } catch return GossipError.OutOfMemory;
+                    errdefer unsafe { _.alloc.free(taddr); }
+                    const rid = unsafe { _.alloc.dupe(u8, "") } catch return GossipError.OutOfMemory;
+                    errdefer unsafe { _.alloc.free(rid); }
+                    const raddr = unsafe { _.alloc.dupe(u8, "") } catch return GossipError.OutOfMemory;
+                    errdefer unsafe { _.alloc.free(raddr); }
 
-                    _.pending_pings.append(_.alloc, PendingPing{
+                    _.pending_pings.push(PendingPing{
                         .seq = seq,
                         .target_id = tid,
                         .target_addr = taddr,
@@ -508,13 +544,17 @@ pub struct SwimClusterNode {
                         target.addr,
                         updates,
                     );
-                    out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
+                    out.push(ob) catch return GossipError.OutOfMemory;
                     break;
                 }
             }
         }
 
-        return out.toOwnedSlice(_.alloc) catch return GossipError.OutOfMemory;
+        const res = unsafe { _.alloc.alloc(OutboundMessage, out.items.len) } catch return GossipError.OutOfMemory;
+        if (out.items.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 
     pub fn handleMessage(
@@ -535,7 +575,8 @@ pub struct SwimClusterNode {
             }
         }
 
-        let out = std.ArrayList(OutboundMessage).empty;
+        let out = ManagedVec<OutboundMessage>.init(_.alloc);
+        defer out.deinit();
         errdefer freeOutboundSlice(_.alloc, out.items);
 
         switch (msg.kind) {
@@ -550,7 +591,7 @@ pub struct SwimClusterNode {
                     msg.sender_addr,
                     updates,
                 );
-                out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
+                out.push(ob) catch return GossipError.OutOfMemory;
             },
             .Ack => {
                 let i: usize = 0;
@@ -568,13 +609,16 @@ pub struct SwimClusterNode {
                                 p.relay_for_addr,
                                 updates,
                             );
-                            out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
+                            out.push(ob) catch return GossipError.OutOfMemory;
                         }
-                        const removed = _.pending_pings.orderedRemove(i);
-                        _.alloc.free(removed.target_id);
-                        _.alloc.free(removed.target_addr);
-                        _.alloc.free(removed.relay_for_id);
-                        _.alloc.free(removed.relay_for_addr);
+                        if (removed := _.pending_pings.orderedRemove(i)) {
+                            unsafe {
+                                _.alloc.free(removed.target_id);
+                                _.alloc.free(removed.target_addr);
+                                _.alloc.free(removed.relay_for_id);
+                                _.alloc.free(removed.relay_for_addr);
+                            }
+                        }
                     } else {
                         i += 1;
                     }
@@ -584,16 +628,16 @@ pub struct SwimClusterNode {
                 const relay_seq = _.next_seq;
                 _.next_seq += 1;
 
-                const tid = _.alloc.dupe(u8, msg.target_id) catch return GossipError.OutOfMemory;
-                errdefer _.alloc.free(tid);
-                const taddr = _.alloc.dupe(u8, msg.target_addr) catch return GossipError.OutOfMemory;
-                errdefer _.alloc.free(taddr);
-                const rid = _.alloc.dupe(u8, msg.sender_id) catch return GossipError.OutOfMemory;
-                errdefer _.alloc.free(rid);
-                const raddr = _.alloc.dupe(u8, msg.sender_addr) catch return GossipError.OutOfMemory;
-                errdefer _.alloc.free(raddr);
+                const tid = unsafe { _.alloc.dupe(u8, msg.target_id) } catch return GossipError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(tid); }
+                const taddr = unsafe { _.alloc.dupe(u8, msg.target_addr) } catch return GossipError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(taddr); }
+                const rid = unsafe { _.alloc.dupe(u8, msg.sender_id) } catch return GossipError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(rid); }
+                const raddr = unsafe { _.alloc.dupe(u8, msg.sender_addr) } catch return GossipError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(raddr); }
 
-                _.pending_pings.append(_.alloc, PendingPing{
+                _.pending_pings.push(PendingPing{
                     .seq = relay_seq,
                     .target_id = tid,
                     .target_addr = taddr,
@@ -615,7 +659,7 @@ pub struct SwimClusterNode {
                     msg.target_addr,
                     updates,
                 );
-                out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
+                out.push(ob) catch return GossipError.OutOfMemory;
             },
             .Sync => {
                 const updates = try _.takeAllMembersAsUpdates();
@@ -628,20 +672,24 @@ pub struct SwimClusterNode {
                     msg.sender_addr,
                     updates,
                 );
-                out.append(_.alloc, ob) catch return GossipError.OutOfMemory;
+                out.push(ob) catch return GossipError.OutOfMemory;
             },
         }
 
-        return out.toOwnedSlice(_.alloc) catch return GossipError.OutOfMemory;
+        const res = unsafe { _.alloc.alloc(OutboundMessage, out.items.len) } catch return GossipError.OutOfMemory;
+        if (out.items.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 
     pub fn activeMembers(alloc: std.mem.Allocator) -> GossipError![]MemberInfo {
-        let out = std.ArrayList(MemberInfo).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<MemberInfo>.init(alloc);
+        defer out.deinit();
 
         for (m of _.members.items) {
             if (m.state == MemberState.Active) {
-                out.append(alloc, MemberInfo{
+                out.push(MemberInfo{
                     .id = m.id,
                     .addr = m.addr,
                     .state = m.state,
@@ -650,7 +698,11 @@ pub struct SwimClusterNode {
                 }) catch return GossipError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return GossipError.OutOfMemory;
+        const res = unsafe { alloc.alloc(MemberInfo, out.items.len) } catch return GossipError.OutOfMemory;
+        if (out.items.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 
     pub fn getMember(id: string) -> MemberInfo? {
@@ -679,8 +731,10 @@ pub struct SwimClusterNode {
 fn freeOutboundSlice(alloc: std.mem.Allocator, items: []OutboundMessage) {
     let i: usize = 0;
     while (i < items.len) {
-        alloc.free(items[i].target_id);
-        alloc.free(items[i].target_addr);
+        unsafe {
+            alloc.free(items[i].target_id);
+            alloc.free(items[i].target_addr);
+        }
         let msg_mut = items[i].msg;
         freeMessage(alloc, &msg_mut);
         i += 1;
@@ -689,5 +743,5 @@ fn freeOutboundSlice(alloc: std.mem.Allocator, items: []OutboundMessage) {
 
 pub fn freeOutbound(alloc: std.mem.Allocator, list: []OutboundMessage) {
     freeOutboundSlice(alloc, list);
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }

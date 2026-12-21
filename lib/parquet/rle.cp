@@ -1,15 +1,16 @@
 // Source: cp/lib/parquet/rle.cp (Parquet RLE / Bit-Packing Hybrid encoder and decoder)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ParquetError } from "./types.cp";
 
-fn writeVarintU32(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u32): !void {
+fn writeVarintU32(buf: *OwnedBytes, value: u32): !void {
     let v = value;
     while (true) {
         if ((v & ~@as(u32, 0x7F)) == 0) {
-            try buf.append(alloc, @as(u8, @intCast(v)));
+            try buf.appendByte(@as(u8, @intCast(v)));
             return;
         }
-        try buf.append(alloc, @as(u8, @intCast((v & 0x7F) | 0x80)));
+        try buf.appendByte(@as(u8, @intCast((v & 0x7F) | 0x80)));
         v >>= 7;
     }
 }
@@ -44,8 +45,7 @@ pub fn bitWidthForMaxVal(max_val: u32): u8 {
 }
 
 fn flushBitPackedRun(
-    buf: *std.ArrayList(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
     vals: []const u32,
     bit_width: u8,
 ): !void {
@@ -54,12 +54,15 @@ fn flushBitPackedRun(
     }
     const num_groups: usize = (vals.len + 7) / 8;
     const header: u32 = (@as(u32, @intCast(num_groups)) << 1) | 1;
-    try writeVarintU32(buf, alloc, header);
+    try writeVarintU32(buf, header);
 
     const total_bytes: usize = num_groups * @as(usize, bit_width);
     const start_len = buf.items.len;
-    try buf.resize(alloc, start_len + total_bytes);
-    @memset(buf.items[start_len..], 0);
+    try buf.reserve(total_bytes);
+    let z: usize = 0;
+    while (z < total_bytes) : (z += 1) {
+        try buf.appendByte(0);
+    }
 
     let bit_offset: usize = 0;
     let i: usize = 0;
@@ -80,19 +83,18 @@ fn flushBitPackedRun(
 }
 
 fn flushRleRun(
-    buf: *std.ArrayList(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
     val: u32,
     count: usize,
     bit_width: u8,
 ): !void {
     const header: u32 = @as(u32, @intCast(count)) << 1;
-    try writeVarintU32(buf, alloc, header);
+    try writeVarintU32(buf, header);
     const byte_width: usize = (@as(usize, bit_width) + 7) / 8;
     let i: usize = 0;
     while (i < byte_width) : (i += 1) {
         const shift: u5 = @intCast(i * 8);
-        try buf.append(alloc, @as(u8, @intCast((val >> shift) & 0xFF)));
+        try buf.appendByte(@as(u8, @intCast((val >> shift) & 0xFF)));
     }
 }
 
@@ -100,20 +102,20 @@ pub fn encodeRleBitPacked(alloc: std.mem.Allocator, values: []const u32, bit_wid
     if (bit_width > 32) {
         return ParquetError.InvalidBitWidth;
     }
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     if (values.len == 0) {
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     if (bit_width == 0) {
-        try flushRleRun(&buf, alloc, 0, values.len, 0);
-        return buf.toOwnedSlice(alloc);
+        try flushRleRun(&buf, 0, values.len, 0);
+        return buf.toOwnedSlice();
     }
 
-    let literal_buf = std.ArrayList(u32).empty;
-    defer literal_buf.deinit(alloc);
+    let literal_buf = ManagedVec<u32>.init(alloc);
+    defer literal_buf.deinit();
 
     let i: usize = 0;
     while (i < values.len) {
@@ -130,28 +132,28 @@ pub fn encodeRleBitPacked(alloc: std.mem.Allocator, values: []const u32, bit_wid
                     const pad = 8 - rem;
                     let p: usize = 0;
                     while (p < pad) : (p += 1) {
-                        try literal_buf.append(alloc, values[i]);
+                        try literal_buf.push(values[i]);
                     }
                     remaining -= pad;
                 }
-                try flushBitPackedRun(&buf, alloc, literal_buf.items, bit_width);
+                try flushBitPackedRun(&buf, literal_buf.items, bit_width);
                 literal_buf.clearRetainingCapacity();
             }
             if (remaining >= 8) {
-                try flushRleRun(&buf, alloc, values[i], remaining, bit_width);
+                try flushRleRun(&buf, values[i], remaining, bit_width);
             } else {
                 let p: usize = 0;
                 while (p < remaining) : (p += 1) {
-                    try literal_buf.append(alloc, values[i]);
+                    try literal_buf.push(values[i]);
                 }
             }
             i += run_len;
         } else {
             let k: usize = 0;
             while (k < run_len) : (k += 1) {
-                try literal_buf.append(alloc, values[i + k]);
+                try literal_buf.push(values[i + k]);
                 if (literal_buf.items.len == 504) {
-                    try flushBitPackedRun(&buf, alloc, literal_buf.items, bit_width);
+                    try flushBitPackedRun(&buf, literal_buf.items, bit_width);
                     literal_buf.clearRetainingCapacity();
                 }
             }
@@ -160,10 +162,10 @@ pub fn encodeRleBitPacked(alloc: std.mem.Allocator, values: []const u32, bit_wid
     }
 
     if (literal_buf.items.len > 0) {
-        try flushBitPackedRun(&buf, alloc, literal_buf.items, bit_width);
+        try flushBitPackedRun(&buf, literal_buf.items, bit_width);
     }
 
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 pub fn decodeRleBitPacked(
@@ -175,8 +177,8 @@ pub fn decodeRleBitPacked(
     if (bit_width > 32) {
         return ParquetError.InvalidBitWidth;
     }
-    let out = try alloc.alloc(u32, num_values);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u32, num_values) };
+    errdefer unsafe { alloc.free(out); }
 
     if (num_values == 0) {
         return out;

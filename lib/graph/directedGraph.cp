@@ -3,6 +3,7 @@
 // O(1) degree queries, duplicate-edge protection, and graph transposition.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphError } from "./graph.cp";
 
 /// Weighted directed edge entry storing destination vertex index and edge weight.
@@ -11,35 +12,37 @@ pub struct WeightedEdge {
     weight: f64 = 0.0,
 }
 
+type WeightedEdgeList = ManagedVec<WeightedEdge>;
+
 /// Dense-indexed weighted directed graph backed by per-vertex adjacency lists
 /// and maintained in-degree counters.
 pub struct DirectedGraph {
     alloc: std.mem.Allocator = undefined,
-    adj: std.ArrayList(std.ArrayList(WeightedEdge)) = .empty,
-    in_degrees: std.ArrayList(usize) = .empty,
+    adj: ManagedVec<WeightedEdgeList>,
+    in_degrees: ManagedVec<usize>,
     edge_count: usize = 0,
 
     /// Initializes a directed graph with `vertex_count` vertices indexed `0..vertex_count - 1`.
     pub static fn init(alloc: std.mem.Allocator, vertex_count: usize): DirectedGraph ! GraphError {
-        let adj: std.ArrayList(std.ArrayList(WeightedEdge)) = .empty;
+        let adj = ManagedVec<WeightedEdgeList>.init(alloc);
         errdefer {
             for (*list of adj.items) {
-                list.deinit(alloc);
+                list.deinit();
             }
-            adj.deinit(alloc);
+            adj.deinit();
         }
 
-        let in_degrees: std.ArrayList(usize) = .empty;
-        errdefer in_degrees.deinit(alloc);
+        let in_degrees = ManagedVec<usize>.init(alloc);
+        errdefer in_degrees.deinit();
 
         if (vertex_count > 0) {
-            adj.ensureTotalCapacity(alloc, vertex_count) catch return GraphError.OutOfMemory;
-            in_degrees.ensureTotalCapacity(alloc, vertex_count) catch return GraphError.OutOfMemory;
+            adj.reserve(vertex_count) catch return GraphError.OutOfMemory;
+            in_degrees.reserve(vertex_count) catch return GraphError.OutOfMemory;
             let i: usize = 0;
             while (i < vertex_count) : (i += 1) {
-                let empty_edges: std.ArrayList(WeightedEdge) = .empty;
-                adj.append(alloc, empty_edges) catch return GraphError.OutOfMemory;
-                in_degrees.append(alloc, 0) catch return GraphError.OutOfMemory;
+                let empty_edges = ManagedVec<WeightedEdge>.init(alloc);
+                adj.push(empty_edges) catch return GraphError.OutOfMemory;
+                in_degrees.push(0) catch return GraphError.OutOfMemory;
             }
         }
 
@@ -54,21 +57,21 @@ pub struct DirectedGraph {
     /// Releases all adjacency lists and degree counters.
     pub fn deinit(*_) {
         for (*list of _.adj.items) {
-            list.deinit(_.alloc);
+            list.deinit();
         }
-        _.adj.deinit(_.alloc);
-        _.in_degrees.deinit(_.alloc);
+        _.adj.deinit();
+        _.in_degrees.deinit();
         _.edge_count = 0;
     }
 
     /// Appends a new isolated vertex and returns its dense vertex index.
     pub fn addVertex(*_): usize ! GraphError {
         const idx = _.adj.items.len;
-        let empty_edges: std.ArrayList(WeightedEdge) = .empty;
-        _.adj.append(_.alloc, empty_edges) catch return GraphError.OutOfMemory;
+        let empty_edges = ManagedVec<WeightedEdge>.init(_.alloc);
+        _.adj.push(empty_edges) catch return GraphError.OutOfMemory;
         errdefer * = _.adj.pop();
 
-        _.in_degrees.append(_.alloc, 0) catch return GraphError.OutOfMemory;
+        _.in_degrees.push(0) catch return GraphError.OutOfMemory;
         return idx;
     }
 
@@ -85,7 +88,7 @@ pub struct DirectedGraph {
                 return GraphError.DuplicateEdge;
             }
         }
-        _.adj.items[u].append(_.alloc, WeightedEdge{ to: v, weight: weight }) catch {
+        _.adj.items[u].push(WeightedEdge{ to: v, weight: weight }) catch {
             return GraphError.OutOfMemory;
         };
         _.in_degrees.items[v] += 1;

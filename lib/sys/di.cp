@@ -4,6 +4,7 @@
 // multi-implementation extension points, and deterministic reverse-order deinit().
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const MAX_RESOLUTION_DEPTH: usize = 32;
 
@@ -65,7 +66,7 @@ struct ServiceDescriptor {
 struct ServiceEntry {
     name: string;
     is_multi: bool;
-    descriptors: std.ArrayListUnmanaged(ServiceDescriptor) = .empty;
+    descriptors: ManagedVec<ServiceDescriptor>;
 }
 
 struct ResolutionFrame {
@@ -82,18 +83,18 @@ struct ScopedCacheItem {
 pub struct ServiceContainer {
     alloc: std.mem.Allocator;
     frozen: bool = false;
-    entries: std.ArrayListUnmanaged(ServiceEntry) = .empty;
-    name_map: std.StringHashMapUnmanaged(usize) = .empty;
-    owned_singletons: std.ArrayListUnmanaged(OwnedInstance) = .empty;
+    entries: ManagedVec<ServiceEntry>;
+    name_map: ManagedStringMap<usize>;
+    owned_singletons: ManagedVec<OwnedInstance>;
     last_cycle: []u8 = "";
 
     pub static fn init(alloc: std.mem.Allocator): ServiceContainer {
         return ServiceContainer{
             alloc: alloc,
             frozen: false,
-            entries: .empty,
-            name_map: .empty,
-            owned_singletons: .empty,
+            entries: ManagedVec<ServiceEntry>.init(alloc),
+            name_map: ManagedStringMap<usize>.init(alloc),
+            owned_singletons: ManagedVec<OwnedInstance>.init(alloc),
             last_cycle: "",
         };
     }
@@ -106,30 +107,30 @@ pub struct ServiceContainer {
             const item = _.owned_singletons.items[i];
             item.destructor(item.ptr, _.alloc);
         }
-        _.owned_singletons.deinit(_.alloc);
+        _.owned_singletons.deinit();
 
         for (*entry of _.entries.items) {
             for (desc of entry.descriptors.items) {
-                _.alloc.free(desc.type_tag);
+                unsafe { _.alloc.free(desc.type_tag); }
             }
-            entry.descriptors.deinit(_.alloc);
-            _.alloc.free(entry.name);
+            entry.descriptors.deinit();
+            unsafe { _.alloc.free(entry.name); }
         }
-        _.entries.deinit(_.alloc);
-        _.name_map.deinit(_.alloc);
+        _.entries.deinit();
+        _.name_map.deinit();
 
         if (_.last_cycle.len > 0) {
-            _.alloc.free(_.last_cycle);
+            unsafe { _.alloc.free(_.last_cycle); }
             _.last_cycle = "";
         }
     }
 
     fn setLastCycle(*_, cycle: []const u8): void ! DiError {
         if (_.last_cycle.len > 0) {
-            _.alloc.free(_.last_cycle);
+            unsafe { _.alloc.free(_.last_cycle); }
             _.last_cycle = "";
         }
-        const duped = _.alloc.dupe(u8, cycle) catch return DiError.OutOfMemory;
+        const duped = unsafe { _.alloc.dupe(u8, cycle) } catch return DiError.OutOfMemory;
         _.last_cycle = duped;
     }
 
@@ -157,8 +158,8 @@ pub struct ServiceContainer {
             return DiError.ServiceNotFound;
         }
 
-        const duped_tag = _.alloc.dupe(u8, type_tag) catch return DiError.OutOfMemory;
-        errdefer _.alloc.free(duped_tag);
+        const duped_tag = unsafe { _.alloc.dupe(u8, type_tag) } catch return DiError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(duped_tag); } }
 
         if (existing_idx := _.name_map.get(name)) {
             if (!allow_multi) {
@@ -168,7 +169,7 @@ pub struct ServiceContainer {
             if (!entry.is_multi) {
                 return DiError.DuplicateRegistration;
             }
-            entry.descriptors.append(_.alloc, ServiceDescriptor{
+            entry.descriptors.push(ServiceDescriptor{
                 name: entry.name,
                 type_tag: duped_tag,
                 lifetime: lifetime,
@@ -177,17 +178,17 @@ pub struct ServiceContainer {
                 singleton_ptr: singleton_ptr,
             }) catch return DiError.OutOfMemory;
         } else {
-            const duped_name = _.alloc.dupe(u8, name) catch return DiError.OutOfMemory;
-            errdefer _.alloc.free(duped_name);
+            const duped_name = unsafe { _.alloc.dupe(u8, name) } catch return DiError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(duped_name); } }
 
             let new_entry = ServiceEntry{
                 name: duped_name,
                 is_multi: allow_multi,
-                descriptors: .empty,
+                descriptors: ManagedVec<ServiceDescriptor>.init(_.alloc),
             };
-            errdefer new_entry.descriptors.deinit(_.alloc);
+            errdefer new_entry.descriptors.deinit();
 
-            new_entry.descriptors.append(_.alloc, ServiceDescriptor{
+            new_entry.descriptors.push(ServiceDescriptor{
                 name: duped_name,
                 type_tag: duped_tag,
                 lifetime: lifetime,
@@ -197,8 +198,8 @@ pub struct ServiceContainer {
             }) catch return DiError.OutOfMemory;
 
             const new_idx = _.entries.items.len;
-            _.entries.append(_.alloc, new_entry) catch return DiError.OutOfMemory;
-            _.name_map.put(_.alloc, duped_name, new_idx) catch {
+            _.entries.push(new_entry) catch return DiError.OutOfMemory;
+            _.name_map.put(duped_name, new_idx) catch {
                 * = _.entries.pop();
                 return DiError.OutOfMemory;
             };
@@ -215,7 +216,7 @@ pub struct ServiceContainer {
         }
         _.addDescriptor(name, type_tag, .Singleton, null, destructor, ptr, false)?;
         if (dtor := destructor) {
-            _.owned_singletons.append(_.alloc, OwnedInstance{
+            _.owned_singletons.push(OwnedInstance{
                 ptr: ptr,
                 destructor: dtor,
             }) catch return DiError.OutOfMemory;
@@ -240,7 +241,7 @@ pub struct ServiceContainer {
         }
         _.addDescriptor(name, type_tag, .Singleton, null, destructor, ptr, true)?;
         if (dtor := destructor) {
-            _.owned_singletons.append(_.alloc, OwnedInstance{
+            _.owned_singletons.push(OwnedInstance{
                 ptr: ptr,
                 destructor: dtor,
             }) catch return DiError.OutOfMemory;
@@ -291,18 +292,18 @@ pub struct ServiceScope {
     container: *ServiceContainer;
     alloc: std.mem.Allocator;
     is_root: bool;
-    scoped_cache: std.ArrayListUnmanaged(ScopedCacheItem) = .empty;
-    owned_instances: std.ArrayListUnmanaged(OwnedInstance) = .empty;
-    resolution_stack: std.ArrayListUnmanaged(ResolutionFrame) = .empty;
+    scoped_cache: ManagedVec<ScopedCacheItem>;
+    owned_instances: ManagedVec<OwnedInstance>;
+    resolution_stack: ManagedVec<ResolutionFrame>;
 
     pub static fn init(container: *ServiceContainer, alloc: std.mem.Allocator, is_root: bool): ServiceScope {
         return ServiceScope{
             container: container,
             alloc: alloc,
             is_root: is_root,
-            scoped_cache: .empty,
-            owned_instances: .empty,
-            resolution_stack: .empty,
+            scoped_cache: ManagedVec<ScopedCacheItem>.init(alloc),
+            owned_instances: ManagedVec<OwnedInstance>.init(alloc),
+            resolution_stack: ManagedVec<ResolutionFrame>.init(alloc),
         };
     }
 
@@ -314,9 +315,9 @@ pub struct ServiceScope {
             const item = _.owned_instances.items[i];
             item.destructor(item.ptr, _.alloc);
         }
-        _.owned_instances.deinit(_.alloc);
-        _.scoped_cache.deinit(_.alloc);
-        _.resolution_stack.deinit(_.alloc);
+        _.owned_instances.deinit();
+        _.scoped_cache.deinit();
+        _.resolution_stack.deinit();
     }
 
     pub fn lastErrorCycle(): string {
@@ -346,20 +347,20 @@ pub struct ServiceScope {
     }
 
     fn recordCycle(*_, target_name: string, start_idx: usize): void ! DiError {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        defer buf.deinit();
 
         let idx: usize = start_idx;
         while (idx < _.resolution_stack.items.len) : (idx += 1) {
             if (idx > start_idx) {
-                buf.appendSlice(_.alloc, " -> ") catch return DiError.OutOfMemory;
+                buf.appendSlice(" -> ") catch return DiError.OutOfMemory;
             }
-            buf.appendSlice(_.alloc, _.resolution_stack.items[idx].name) catch return DiError.OutOfMemory;
+            buf.appendSlice(_.resolution_stack.items[idx].name) catch return DiError.OutOfMemory;
         }
-        buf.appendSlice(_.alloc, " -> ") catch return DiError.OutOfMemory;
-        buf.appendSlice(_.alloc, target_name) catch return DiError.OutOfMemory;
+        buf.appendSlice(" -> ") catch return DiError.OutOfMemory;
+        buf.appendSlice(target_name) catch return DiError.OutOfMemory;
 
-        _.container.setLastCycle(buf.items)?;
+        _.container.setLastCycle(buf.asSlice())?;
     }
 
     fn resolveDescriptor(*_, entry_idx: usize, desc_idx: usize): ServiceInstance ! DiError {
@@ -402,7 +403,7 @@ pub struct ServiceScope {
         }
 
         if (factory := desc_snapshot.factory) {
-            _.resolution_stack.append(_.alloc, ResolutionFrame{
+            _.resolution_stack.push(ResolutionFrame{
                 name: name,
                 lifetime: lifetime,
             }) catch return DiError.OutOfMemory;
@@ -416,19 +417,19 @@ pub struct ServiceScope {
             if (lifetime == .Singleton) {
                 _.container.entries.items[entry_idx].descriptors.items[desc_idx].singleton_ptr = raw_ptr;
                 if (dtor := desc_snapshot.destructor) {
-                    _.container.owned_singletons.append(_.container.alloc, OwnedInstance{
+                    _.container.owned_singletons.push(OwnedInstance{
                         ptr: raw_ptr,
                         destructor: dtor,
                     }) catch return DiError.OutOfMemory;
                 }
             } else if (lifetime == .Scoped) {
-                _.scoped_cache.append(_.alloc, ScopedCacheItem{
+                _.scoped_cache.push(ScopedCacheItem{
                     entry_idx: entry_idx,
                     desc_idx: desc_idx,
                     ptr: raw_ptr,
                 }) catch return DiError.OutOfMemory;
                 if (dtor := desc_snapshot.destructor) {
-                    _.owned_instances.append(_.alloc, OwnedInstance{
+                    _.owned_instances.push(OwnedInstance{
                         ptr: raw_ptr,
                         destructor: dtor,
                     }) catch return DiError.OutOfMemory;
@@ -438,12 +439,12 @@ pub struct ServiceScope {
                 // so the Singleton never holds a dangling pointer after a child scope exits.
                 if (dtor := desc_snapshot.destructor) {
                     if (_.hasSingletonAncestor()) {
-                        _.container.owned_singletons.append(_.container.alloc, OwnedInstance{
+                        _.container.owned_singletons.push(OwnedInstance{
                             ptr: raw_ptr,
                             destructor: dtor,
                         }) catch return DiError.OutOfMemory;
                     } else {
-                        _.owned_instances.append(_.alloc, OwnedInstance{
+                        _.owned_instances.push(OwnedInstance{
                             ptr: raw_ptr,
                             destructor: dtor,
                         }) catch return DiError.OutOfMemory;
@@ -497,16 +498,18 @@ pub struct ServiceScope {
                 return DiError.ServiceNotFound;
             }
 
-            let results: std.ArrayListUnmanaged(ServiceInstance) = .empty;
-            errdefer results.deinit(_.alloc);
+            let results = ManagedVec<ServiceInstance>.init(_.alloc);
+            defer results.deinit();
 
             let desc_idx: usize = 0;
             while (desc_idx < desc_count) : (desc_idx += 1) {
                 const inst = _.resolveDescriptor(entry_idx, desc_idx)?;
-                results.append(_.alloc, inst) catch return DiError.OutOfMemory;
+                results.push(inst) catch return DiError.OutOfMemory;
             }
 
-            return results.toOwnedSlice(_.alloc) catch return DiError.OutOfMemory;
+            const out = unsafe { _.alloc.alloc(ServiceInstance, results.length()) } catch return DiError.OutOfMemory;
+            if (results.length() > 0) @memcpy(out, results.asSlice());
+            return out;
         } else {
             return DiError.ServiceNotFound;
         }

@@ -4,6 +4,7 @@
 // and static SIMD literal/first-byte prefilter analyzer.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const MAX_INSTRUCTIONS: usize = 16384;
 pub const MAX_GROUPS: usize = 32;
@@ -173,11 +174,15 @@ pub struct Program {
 
     pub fn deinit(*_) {
         if (_.insts.len > 0) {
-            _.alloc.free(_.insts);
+            unsafe {
+                _.alloc.free(_.insts);
+            }
             _.insts = [];
         }
         if (_.classes.len > 0) {
-            _.alloc.free(_.classes);
+            unsafe {
+                _.alloc.free(_.classes);
+            }
             _.classes = [];
         }
     }
@@ -233,10 +238,17 @@ struct Patch {
 
 struct Frag {
     start: usize,
-    exits: std.ArrayList(Patch) = .empty,
+    exits: ManagedVec<Patch>,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.exits.deinit(alloc);
+    static fn init(alloc: std.mem.Allocator, start: usize): Frag {
+        return Frag{
+            start: start,
+            exits: ManagedVec<Patch>.init(alloc),
+        };
+    }
+
+    fn deinit(*_) {
+        _.exits.deinit();
     }
 }
 
@@ -247,14 +259,24 @@ struct Parser {
     depth: usize = 0,
     num_groups: usize = 0,
     flags: CompileFlags = CompileFlags{},
-    nodes: std.ArrayList(AstNode) = .empty,
-    child_ids: std.ArrayList(usize) = .empty,
-    classes: std.ArrayList(CharClass) = .empty,
+    nodes: ManagedVec<AstNode>,
+    child_ids: ManagedVec<usize>,
+    classes: ManagedVec<CharClass>,
+
+    static fn init(alloc: std.mem.Allocator, pattern: []const u8): Parser {
+        return Parser{
+            alloc: alloc,
+            pattern: pattern,
+            nodes: ManagedVec<AstNode>.init(alloc),
+            child_ids: ManagedVec<usize>.init(alloc),
+            classes: ManagedVec<CharClass>.init(alloc),
+        };
+    }
 
     fn deinit(*_) {
-        _.nodes.deinit(_.alloc);
-        _.child_ids.deinit(_.alloc);
-        _.classes.deinit(_.alloc);
+        _.nodes.deinit();
+        _.child_ids.deinit();
+        _.classes.deinit();
     }
 
     fn addNode(*_, node: AstNode): usize ! RegexError {
@@ -262,7 +284,7 @@ struct Parser {
             return RegexError.MaxComplexityExceeded;
         }
         const idx = _.nodes.items.len;
-        _.nodes.append(_.alloc, node) catch return RegexError.OutOfMemory;
+        _.nodes.push(node) catch return RegexError.OutOfMemory;
         return idx;
     }
 
@@ -271,7 +293,7 @@ struct Parser {
             return RegexError.MaxComplexityExceeded;
         }
         const idx = _.classes.items.len;
-        _.classes.append(_.alloc, cc) catch return RegexError.OutOfMemory;
+        _.classes.push(cc) catch return RegexError.OutOfMemory;
         return idx;
     }
 
@@ -297,18 +319,18 @@ struct Parser {
     }
 
     fn parseAlternation(*_): usize ! RegexError {
-        let branches: std.ArrayList(usize) = .empty;
-        defer branches.deinit(_.alloc);
+        let branches = ManagedVec<usize>.init(_.alloc);
+        defer branches.deinit();
 
         const saved_flags = _.flags;
         const first = _.parseConcat()?;
-        branches.append(_.alloc, first) catch return RegexError.OutOfMemory;
+        branches.push(first) catch return RegexError.OutOfMemory;
 
         while (_.pos < _.pattern.len && _.pattern[_.pos] == '|') {
             _.pos += 1;
             _.flags = saved_flags;
             const next_branch = _.parseConcat()?;
-            branches.append(_.alloc, next_branch) catch return RegexError.OutOfMemory;
+            branches.push(next_branch) catch return RegexError.OutOfMemory;
         }
 
         if (branches.items.len == 1) {
@@ -317,7 +339,7 @@ struct Parser {
 
         const start = _.child_ids.items.len;
         for (id of branches.items) {
-            _.child_ids.append(_.alloc, id) catch return RegexError.OutOfMemory;
+            _.child_ids.push(id) catch return RegexError.OutOfMemory;
         }
         return _.addNode(AstNode{
             kind: .Alt,
@@ -327,8 +349,8 @@ struct Parser {
     }
 
     fn parseConcat(*_): usize ! RegexError {
-        let items: std.ArrayList(usize) = .empty;
-        defer items.deinit(_.alloc);
+        let items = ManagedVec<usize>.init(_.alloc);
+        defer items.deinit();
 
         while (_.pos < _.pattern.len) {
             const c = _.pattern[_.pos];
@@ -336,7 +358,7 @@ struct Parser {
                 break;
             }
             const piece = _.parseQuantified()?;
-            items.append(_.alloc, piece) catch return RegexError.OutOfMemory;
+            items.push(piece) catch return RegexError.OutOfMemory;
         }
 
         if (items.items.len == 0) {
@@ -348,7 +370,7 @@ struct Parser {
 
         const start = _.child_ids.items.len;
         for (id of items.items) {
-            _.child_ids.append(_.alloc, id) catch return RegexError.OutOfMemory;
+            _.child_ids.push(id) catch return RegexError.OutOfMemory;
         }
         return _.addNode(AstNode{
             kind: .Concat,
@@ -1039,10 +1061,19 @@ struct Emitter {
     alloc: std.mem.Allocator,
     nodes: []AstNode,
     child_ids: []usize,
-    insts: std.ArrayList(Inst) = .empty,
+    insts: ManagedVec<Inst>,
+
+    static fn init(alloc: std.mem.Allocator, nodes: []AstNode, child_ids: []usize): Emitter {
+        return Emitter{
+            alloc: alloc,
+            nodes: nodes,
+            child_ids: child_ids,
+            insts: ManagedVec<Inst>.init(alloc),
+        };
+    }
 
     fn deinit(*_) {
-        _.insts.deinit(_.alloc);
+        _.insts.deinit();
     }
 
     fn emitInst(*_, inst: Inst): usize ! RegexError {
@@ -1050,7 +1081,7 @@ struct Emitter {
             return RegexError.MaxComplexityExceeded;
         }
         const pc = _.insts.items.len;
-        _.insts.append(_.alloc, inst) catch return RegexError.OutOfMemory;
+        _.insts.push(inst) catch return RegexError.OutOfMemory;
         return pc;
     }
 
@@ -1069,73 +1100,73 @@ struct Emitter {
         switch (node.kind) {
             .Empty => {
                 const pc = _.emitInst(Inst{ op: .Jmp })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .Char => {
                 const pc = _.emitInst(Inst{ op: .Char, ch: node.ch })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .Any => {
                 const pc = _.emitInst(Inst{ op: .Any })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AnyAll => {
                 const pc = _.emitInst(Inst{ op: .AnyAll })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .Class => {
                 const pc = _.emitInst(Inst{ op: .Class, class_idx: node.class_idx })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AssertStart => {
                 const pc = _.emitInst(Inst{ op: .AssertStart })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AssertEnd => {
                 const pc = _.emitInst(Inst{ op: .AssertEnd })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AssertStartLine => {
                 const pc = _.emitInst(Inst{ op: .AssertStartLine })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AssertEndLine => {
                 const pc = _.emitInst(Inst{ op: .AssertEndLine })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AssertWordBoundary => {
                 const pc = _.emitInst(Inst{ op: .AssertWordBoundary })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .AssertNonWordBoundary => {
                 const pc = _.emitInst(Inst{ op: .AssertNonWordBoundary })?;
-                let f = Frag{ start: pc };
-                f.exits.append(_.alloc, Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
+                let f = Frag.init(_.alloc, pc);
+                f.exits.push(Patch{ pc: pc, is_out2: false }) catch return RegexError.OutOfMemory;
                 return f;
             },
             .Concat => {
                 let acc = _.compileNode(_.child_ids[node.children_start])?;
-                errdefer acc.deinit(_.alloc);
+                errdefer acc.deinit();
 
                 let i: usize = 1;
                 while (i < node.children_len) : (i += 1) {
@@ -1143,18 +1174,18 @@ struct Emitter {
                     _.patch(acc.exits.items, next_frag.start);
                     acc.exits.clearRetainingCapacity();
                     for (p of next_frag.exits.items) {
-                        acc.exits.append(_.alloc, p) catch {
-                            next_frag.deinit(_.alloc);
+                        acc.exits.push(p) catch {
+                            next_frag.deinit();
                             return RegexError.OutOfMemory;
                         };
                     }
-                    next_frag.deinit(_.alloc);
+                    next_frag.deinit();
                 }
                 return acc;
             },
             .Alt => {
                 let first = _.compileNode(_.child_ids[node.children_start])?;
-                errdefer first.deinit(_.alloc);
+                errdefer first.deinit();
 
                 let i: usize = 1;
                 while (i < node.children_len) : (i += 1) {
@@ -1164,17 +1195,17 @@ struct Emitter {
                         out1: first.start,
                         out2: rhs.start,
                     }) catch {
-                        rhs.deinit(_.alloc);
+                        rhs.deinit();
                         return RegexError.OutOfMemory;
                     };
                     first.start = split_pc;
                     for (p of rhs.exits.items) {
-                        first.exits.append(_.alloc, p) catch {
-                            rhs.deinit(_.alloc);
+                        first.exits.push(p) catch {
+                            rhs.deinit();
                             return RegexError.OutOfMemory;
                         };
                     }
-                    rhs.deinit(_.alloc);
+                    rhs.deinit();
                 }
                 return first;
             },
@@ -1183,13 +1214,13 @@ struct Emitter {
                 const close_slot = open_slot + 1;
                 const save_open = _.emitInst(Inst{ op: .Save, slot: open_slot })?;
                 let inner = _.compileNode(node.child)?;
-                errdefer inner.deinit(_.alloc);
+                errdefer inner.deinit();
                 const save_close = _.emitInst(Inst{ op: .Save, slot: close_slot })?;
 
                 _.insts.items[save_open].out1 = inner.start;
                 _.patch(inner.exits.items, save_close);
                 inner.exits.clearRetainingCapacity();
-                inner.exits.append(_.alloc, Patch{ pc: save_close, is_out2: false }) catch return RegexError.OutOfMemory;
+                inner.exits.push(Patch{ pc: save_close, is_out2: false }) catch return RegexError.OutOfMemory;
                 inner.start = save_open;
                 return inner;
             },
@@ -1201,8 +1232,8 @@ struct Emitter {
 
     fn compileRepeat(*_, child_idx: usize, min_count: usize, max_count: usize?, greedy: bool): Frag ! RegexError {
         let has_acc = false;
-        let acc = Frag{ start: 0 };
-        errdefer acc.deinit(_.alloc);
+        let acc = Frag.init(_.alloc, 0);
+        errdefer acc.deinit();
 
         for (i of 0..min_count) {
             * = i;
@@ -1214,18 +1245,18 @@ struct Emitter {
                 _.patch(acc.exits.items, part.start);
                 acc.exits.clearRetainingCapacity();
                 for (p of part.exits.items) {
-                    acc.exits.append(_.alloc, p) catch {
-                        part.deinit(_.alloc);
+                    acc.exits.push(p) catch {
+                        part.deinit();
                         return RegexError.OutOfMemory;
                     };
                 }
-                part.deinit(_.alloc);
+                part.deinit();
             }
         }
 
         if (max_count == null) {
             let body = _.compileNode(child_idx)?;
-            errdefer body.deinit(_.alloc);
+            errdefer body.deinit();
             const split_pc = _.emitInst(Inst{ op: .Split })?;
             if (greedy) {
                 _.insts.items[split_pc].out1 = body.start;
@@ -1233,17 +1264,17 @@ struct Emitter {
                 _.insts.items[split_pc].out2 = body.start;
             }
             _.patch(body.exits.items, split_pc);
-            body.deinit(_.alloc);
+            body.deinit();
 
             const exit_patch = Patch{ pc: split_pc, is_out2: greedy };
             if (!has_acc) {
                 acc.start = split_pc;
-                acc.exits.append(_.alloc, exit_patch) catch return RegexError.OutOfMemory;
+                acc.exits.push(exit_patch) catch return RegexError.OutOfMemory;
                 has_acc = true;
             } else {
                 _.patch(acc.exits.items, split_pc);
                 acc.exits.clearRetainingCapacity();
-                acc.exits.append(_.alloc, exit_patch) catch return RegexError.OutOfMemory;
+                acc.exits.push(exit_patch) catch return RegexError.OutOfMemory;
             }
         } else {
             const rem = max_count.? - min_count;
@@ -1251,7 +1282,7 @@ struct Emitter {
                 * = j;
                 let opt_body = _.compileNode(child_idx)?;
                 const split_pc = _.emitInst(Inst{ op: .Split }) catch {
-                    opt_body.deinit(_.alloc);
+                    opt_body.deinit();
                     return RegexError.OutOfMemory;
                 };
                 if (greedy) {
@@ -1263,13 +1294,13 @@ struct Emitter {
                 const skip_patch = Patch{ pc: split_pc, is_out2: greedy };
                 if (!has_acc) {
                     acc.start = split_pc;
-                    acc.exits.append(_.alloc, skip_patch) catch {
-                        opt_body.deinit(_.alloc);
+                    acc.exits.push(skip_patch) catch {
+                        opt_body.deinit();
                         return RegexError.OutOfMemory;
                     };
                     for (p of opt_body.exits.items) {
-                        acc.exits.append(_.alloc, p) catch {
-                            opt_body.deinit(_.alloc);
+                        acc.exits.push(p) catch {
+                            opt_body.deinit();
                             return RegexError.OutOfMemory;
                         };
                     }
@@ -1277,25 +1308,25 @@ struct Emitter {
                 } else {
                     _.patch(acc.exits.items, split_pc);
                     acc.exits.clearRetainingCapacity();
-                    acc.exits.append(_.alloc, skip_patch) catch {
-                        opt_body.deinit(_.alloc);
+                    acc.exits.push(skip_patch) catch {
+                        opt_body.deinit();
                         return RegexError.OutOfMemory;
                     };
                     for (p of opt_body.exits.items) {
-                        acc.exits.append(_.alloc, p) catch {
-                            opt_body.deinit(_.alloc);
+                        acc.exits.push(p) catch {
+                            opt_body.deinit();
                             return RegexError.OutOfMemory;
                         };
                     }
                 }
-                opt_body.deinit(_.alloc);
+                opt_body.deinit();
             }
         }
 
         if (!has_acc) {
             const jmp_pc = _.emitInst(Inst{ op: .Jmp })?;
             acc.start = jmp_pc;
-            acc.exits.append(_.alloc, Patch{ pc: jmp_pc, is_out2: false }) catch return RegexError.OutOfMemory;
+            acc.exits.push(Patch{ pc: jmp_pc, is_out2: false }) catch return RegexError.OutOfMemory;
         }
 
         return acc;
@@ -1304,7 +1335,7 @@ struct Emitter {
 
 pub static class Compiler {
     pub fn compile(alloc: std.mem.Allocator, pattern: []const u8): Program ! RegexError {
-        let parser = Parser{ alloc: alloc, pattern: pattern };
+        let parser = Parser.init(alloc, pattern);
         defer parser.deinit();
 
         const root = parser.parse()?;
@@ -1315,16 +1346,16 @@ pub static class Compiler {
             root,
         );
 
-        let emitter = Emitter{
-            alloc: alloc,
-            nodes: parser.nodes.items,
-            child_ids: parser.child_ids.items,
-        };
+        let emitter = Emitter.init(
+            alloc,
+            parser.nodes.items,
+            parser.child_ids.items,
+        );
         defer emitter.deinit();
 
         const save_start = emitter.emitInst(Inst{ op: .Save, slot: 0 })?;
         let body = emitter.compileNode(root)?;
-        defer body.deinit(alloc);
+        defer body.deinit();
         const save_end = emitter.emitInst(Inst{ op: .Save, slot: 1 })?;
         const match_pc = emitter.emitInst(Inst{ op: .Match })?;
 
@@ -1332,13 +1363,17 @@ pub static class Compiler {
         emitter.patch(body.exits.items, save_end);
         emitter.insts.items[save_end].out1 = match_pc;
 
-        let insts_slice = alloc.alloc(Inst, emitter.insts.items.len) catch return RegexError.OutOfMemory;
-        errdefer alloc.free(insts_slice);
+        let insts_slice = unsafe { alloc.alloc(Inst, emitter.insts.items.len) } catch return RegexError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(insts_slice);
+            }
+        }
         for (i of 0..emitter.insts.items.len) {
             insts_slice[i] = emitter.insts.items[i];
         }
 
-        let classes_slice = alloc.alloc(CharClass, parser.classes.items.len) catch return RegexError.OutOfMemory;
+        let classes_slice = unsafe { alloc.alloc(CharClass, parser.classes.items.len) } catch return RegexError.OutOfMemory;
         for (i of 0..parser.classes.items.len) {
             classes_slice[i] = parser.classes.items[i];
         }

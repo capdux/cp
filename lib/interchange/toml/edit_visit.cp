@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_edit::visit` & `toml_edit::visit_mut` (`Visit`, `VisitMut`, migrated `empty_visit!` & `empty_visit_mut!`, concrete AST visitors).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlSpan } from "./spanned.cp";
 import { Datetime } from "./datetime.cp";
 import {
@@ -327,9 +328,9 @@ pub struct KeyCollectorVisitor {
     /// Allocator owning collected path strings.
     pub allocator: std.mem.Allocator,
     /// Collected dotted key paths (e.g. `"package.name"`, `"dependencies.serde"`).
-    pub paths: std.ArrayListUnmanaged([]u8) = .{},
+    pub paths: ManagedVec<[]u8>,
     /// Current prefix stack.
-    pub prefix: std.ArrayListUnmanaged([]const u8) = .{},
+    pub prefix: ManagedVec<[]const u8>,
     /// Whether to include intermediate table headers in `paths`.
     pub include_tables: bool = false,
 
@@ -337,8 +338,8 @@ pub struct KeyCollectorVisitor {
     pub static fn init(allocator: std.mem.Allocator, include_tables: bool): KeyCollectorVisitor {
         return KeyCollectorVisitor{
             allocator: allocator,
-            paths: .{},
-            prefix: .{},
+            paths: ManagedVec<[]u8>.init(allocator),
+            prefix: ManagedVec<[]const u8>.init(allocator),
             include_tables: include_tables,
         };
     }
@@ -347,11 +348,11 @@ pub struct KeyCollectorVisitor {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.paths.items.len) {
-            _.allocator.free(_.paths.items[i]);
+            unsafe { _.allocator.free(_.paths.items[i]); }
             i += 1;
         }
-        _.paths.deinit(_.allocator);
-        _.prefix.deinit(_.allocator);
+        _.paths.deinit();
+        _.prefix.deinit();
     }
 
     /// Collects all dotted key paths in `doc`.
@@ -364,7 +365,7 @@ pub struct KeyCollectorVisitor {
         let i: usize = 0;
         while (i < table.entries.items.len) {
             let entry = &table.entries.items[i];
-            try _.prefix.append(_.allocator, entry.key.key);
+            try _.prefix.push(entry.key.key);
             if (entry.item.kind == .Value) {
                 if (entry.item.value_val.kind == .InlineTable) {
                     if (_.include_tables) {
@@ -396,7 +397,7 @@ pub struct KeyCollectorVisitor {
         let i: usize = 0;
         while (i < tbl.entries.items.len) {
             let entry = &tbl.entries.items[i];
-            try _.prefix.append(_.allocator, entry.key.key);
+            try _.prefix.push(entry.key.key);
             if (entry.value.kind == .InlineTable) {
                 if (_.include_tables) {
                     try _.recordCurrentPath();
@@ -412,18 +413,17 @@ pub struct KeyCollectorVisitor {
 
     /// Joins `_.prefix` with `.` and appends to `_.paths`.
     fn recordCurrentPath(*_): !void {
-        let buf: std.ArrayListUnmanaged(u8) = .{};
-        errdefer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
         let i: usize = 0;
         while (i < _.prefix.items.len) {
             if (i > 0) {
-                try buf.append(_.allocator, '.');
+                try buf.appendByte('.');
             }
-            try buf.appendSlice(_.allocator, _.prefix.items[i]);
+            try buf.appendSlice(_.prefix.items[i]);
             i += 1;
         }
-        let owned = try buf.toOwnedSlice(_.allocator);
-        try _.paths.append(_.allocator, owned);
+        let owned = try buf.toOwnedSlice();
+        try _.paths.push(owned);
     }
 }
 

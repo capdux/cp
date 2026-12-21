@@ -5,6 +5,7 @@
 // zero-heap document validator & cap:simd / 16-lane SIMD acceleration.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 
 type Vec16u8 = @Vector(16, u8);
@@ -72,7 +73,7 @@ pub struct ObjectId {
 
     pub fn toHex(alloc: std.mem.Allocator): ([]u8)! {
         const hex_chars = "0123456789abcdef";
-        let out = alloc.alloc(u8, 24) catch return err.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 24) } catch return err.OutOfMemory;
         let i: usize = 0;
         while (i < 12) : (i += 1) {
             const b = _.bytes[i];
@@ -200,12 +201,12 @@ pub fn deinitDocument(alloc: std.mem.Allocator, fields: []BsonField) {
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
         if (fields[i].key.len > 0) {
-            alloc.free(fields[i].key);
+            unsafe { alloc.free(fields[i].key); }
         }
         fields[i].value.deinit(alloc);
     }
     if (fields.len > 0) {
-        alloc.free(fields);
+        unsafe { alloc.free(fields); }
     }
 }
 
@@ -251,7 +252,7 @@ pub enum BsonValue {
         switch (_) {
             .utf8 s => {
                 if (s.len > 0) {
-                    alloc.free(s);
+                    unsafe { alloc.free(s); }
                 }
             },
             .document fields => {
@@ -263,17 +264,17 @@ pub enum BsonValue {
                     items[i].deinit(alloc);
                 }
                 if (items.len > 0) {
-                    alloc.free(items);
+                    unsafe { alloc.free(items); }
                 }
             },
             .binary b => {
                 if (b.data.len > 0) {
-                    alloc.free(b.data);
+                    unsafe { alloc.free(b.data); }
                 }
             },
             .regex r => {
-                if (r.pattern.len > 0) alloc.free(r.pattern);
-                if (r.options.len > 0) alloc.free(r.options);
+                if (r.pattern.len > 0) { unsafe { alloc.free(r.pattern); } }
+                if (r.options.len > 0) { unsafe { alloc.free(r.options); } }
             },
             else => {},
         }
@@ -370,22 +371,22 @@ pub enum BsonValue {
 // Little-Endian Primitives
 // ============================================================================
 
-fn appendU32Le(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void! {
+fn appendU32Le(out: *OwnedBytes, v: u32): void! {
     let buf: [4]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 24) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, &buf) catch return err.OutOfMemory;
+    out.appendSlice(&buf) catch return err.OutOfMemory;
 }
 
-fn appendI32Le(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: i32): void! {
+fn appendI32Le(out: *OwnedBytes, v: i32): void! {
     const u: u32 = @bitCast(v);
-    appendU32Le(alloc, out, u)?;
+    appendU32Le(out, u)?;
 }
 
-fn appendU64Le(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u64): void! {
+fn appendU64Le(out: *OwnedBytes, v: u64): void! {
     let buf: [8]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
@@ -396,12 +397,12 @@ fn appendU64Le(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u64): void!
         ((v >> 48) & 0xFF) as u8,
         ((v >> 56) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, &buf) catch return err.OutOfMemory;
+    out.appendSlice(&buf) catch return err.OutOfMemory;
 }
 
-fn appendI64Le(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: i64): void! {
+fn appendI64Le(out: *OwnedBytes, v: i64): void! {
     const u: u64 = @bitCast(v);
-    appendU64Le(alloc, out, u)?;
+    appendU64Le(out, u)?;
 }
 
 fn writeI32LeAt(slice: []u8, offset: usize, v: i32) {
@@ -444,24 +445,24 @@ fn readI64Le(s: []const u8): i64 {
 // BSON 1.1 Encoder
 // ============================================================================
 
-fn appendCString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), key: []const u8): void! {
+fn appendCString(out: *OwnedBytes, key: []const u8): void! {
     if (findCStringNulSimd(key) != null) {
         return err.InvalidCString;
     }
     if (!isValidBsonUtf8(key)) {
         return err.InvalidUtf8;
     }
-    out.appendSlice(alloc, key) catch return err.OutOfMemory;
-    out.append(alloc, 0x00) catch return err.OutOfMemory;
+    out.appendSlice(key) catch return err.OutOfMemory;
+    out.appendByte(0x00) catch return err.OutOfMemory;
 }
 
-fn encodeElement(alloc: std.mem.Allocator, out: *std.ArrayList(u8), key: []const u8, val: BsonValue): void! {
+fn encodeElement(out: *OwnedBytes, key: []const u8, val: BsonValue): void! {
     switch (val) {
         .double d => {
-            out.append(alloc, BSON_TYPE_DOUBLE) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
+            out.appendByte(BSON_TYPE_DOUBLE) catch return err.OutOfMemory;
+            appendCString(out, key)?;
             const bits: u64 = @bitCast(d);
-            appendU64Le(alloc, out, bits)?;
+            appendU64Le(out, bits)?;
         },
         .utf8 s => {
             if (!isValidBsonUtf8(s)) {
@@ -470,97 +471,97 @@ fn encodeElement(alloc: std.mem.Allocator, out: *std.ArrayList(u8), key: []const
             if (s.len + 1 > 2147483647) {
                 return err.InvalidDocumentSize;
             }
-            out.append(alloc, BSON_TYPE_UTF8) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendI32Le(alloc, out, (s.len + 1) as i32)?;
-            out.appendSlice(alloc, s) catch return err.OutOfMemory;
-            out.append(alloc, 0x00) catch return err.OutOfMemory;
+            out.appendByte(BSON_TYPE_UTF8) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendI32Le(out, (s.len + 1) as i32)?;
+            out.appendSlice(s) catch return err.OutOfMemory;
+            out.appendByte(0x00) catch return err.OutOfMemory;
         },
         .document fields => {
-            out.append(alloc, BSON_TYPE_DOCUMENT) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            encodeDocumentInto(alloc, out, fields)?;
+            out.appendByte(BSON_TYPE_DOCUMENT) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            encodeDocumentInto(out, fields)?;
         },
         .array items => {
-            out.append(alloc, BSON_TYPE_ARRAY) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            encodeArrayInto(alloc, out, items)?;
+            out.appendByte(BSON_TYPE_ARRAY) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            encodeArrayInto(out, items)?;
         },
         .binary b => {
             if (b.data.len > 2147483647) {
                 return err.InvalidDocumentSize;
             }
-            out.append(alloc, BSON_TYPE_BINARY) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendI32Le(alloc, out, b.data.len as i32)?;
-            out.append(alloc, b.subtype) catch return err.OutOfMemory;
-            out.appendSlice(alloc, b.data) catch return err.OutOfMemory;
+            out.appendByte(BSON_TYPE_BINARY) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendI32Le(out, b.data.len as i32)?;
+            out.appendByte(b.subtype) catch return err.OutOfMemory;
+            out.appendSlice(b.data) catch return err.OutOfMemory;
         },
         .object_id oid => {
-            out.append(alloc, BSON_TYPE_OBJECT_ID) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            out.appendSlice(alloc, &oid.bytes) catch return err.OutOfMemory;
+            out.appendByte(BSON_TYPE_OBJECT_ID) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            out.appendSlice(&oid.bytes) catch return err.OutOfMemory;
         },
         .boolean b => {
-            out.append(alloc, BSON_TYPE_BOOLEAN) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            out.append(alloc, if (b) 0x01 else 0x00) catch return err.OutOfMemory;
+            out.appendByte(BSON_TYPE_BOOLEAN) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            out.appendByte(if (b) 0x01 else 0x00) catch return err.OutOfMemory;
         },
         .utc_datetime dt => {
-            out.append(alloc, BSON_TYPE_UTC_DATETIME) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendI64Le(alloc, out, dt)?;
+            out.appendByte(BSON_TYPE_UTC_DATETIME) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendI64Le(out, dt)?;
         },
         .null_val => {
-            out.append(alloc, BSON_TYPE_NULL) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
+            out.appendByte(BSON_TYPE_NULL) catch return err.OutOfMemory;
+            appendCString(out, key)?;
         },
         .regex r => {
-            out.append(alloc, BSON_TYPE_REGEX) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendCString(alloc, out, r.pattern)?;
-            appendCString(alloc, out, r.options)?;
+            out.appendByte(BSON_TYPE_REGEX) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendCString(out, r.pattern)?;
+            appendCString(out, r.options)?;
         },
         .int32 n => {
-            out.append(alloc, BSON_TYPE_INT32) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendI32Le(alloc, out, n)?;
+            out.appendByte(BSON_TYPE_INT32) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendI32Le(out, n)?;
         },
         .timestamp ts => {
-            out.append(alloc, BSON_TYPE_TIMESTAMP) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendU32Le(alloc, out, ts.increment)?;
-            appendU32Le(alloc, out, ts.timestamp)?;
+            out.appendByte(BSON_TYPE_TIMESTAMP) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendU32Le(out, ts.increment)?;
+            appendU32Le(out, ts.timestamp)?;
         },
         .int64 n => {
-            out.append(alloc, BSON_TYPE_INT64) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            appendI64Le(alloc, out, n)?;
+            out.appendByte(BSON_TYPE_INT64) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            appendI64Le(out, n)?;
         },
         .decimal128 d128 => {
-            out.append(alloc, BSON_TYPE_DECIMAL128) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
-            out.appendSlice(alloc, &d128) catch return err.OutOfMemory;
+            out.appendByte(BSON_TYPE_DECIMAL128) catch return err.OutOfMemory;
+            appendCString(out, key)?;
+            out.appendSlice(&d128) catch return err.OutOfMemory;
         },
         .min_key => {
-            out.append(alloc, BSON_TYPE_MIN_KEY) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
+            out.appendByte(BSON_TYPE_MIN_KEY) catch return err.OutOfMemory;
+            appendCString(out, key)?;
         },
         .max_key => {
-            out.append(alloc, BSON_TYPE_MAX_KEY) catch return err.OutOfMemory;
-            appendCString(alloc, out, key)?;
+            out.appendByte(BSON_TYPE_MAX_KEY) catch return err.OutOfMemory;
+            appendCString(out, key)?;
         },
     }
 }
 
-fn encodeDocumentInto(alloc: std.mem.Allocator, out: *std.ArrayList(u8), fields: []const BsonField): void! {
+fn encodeDocumentInto(out: *OwnedBytes, fields: []const BsonField): void! {
     const start_pos = out.items.len;
-    appendI32Le(alloc, out, 0)?;
+    appendI32Le(out, 0)?;
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
-        encodeElement(alloc, out, fields[i].key, fields[i].value)?;
+        encodeElement(out, fields[i].key, fields[i].value)?;
     }
-    out.append(alloc, 0x00) catch return err.OutOfMemory;
+    out.appendByte(0x00) catch return err.OutOfMemory;
     const total_len = out.items.len - start_pos;
     if (total_len > 2147483647) {
         return err.InvalidDocumentSize;
@@ -568,16 +569,16 @@ fn encodeDocumentInto(alloc: std.mem.Allocator, out: *std.ArrayList(u8), fields:
     writeI32LeAt(out.items, start_pos, total_len as i32);
 }
 
-fn encodeArrayInto(alloc: std.mem.Allocator, out: *std.ArrayList(u8), items: []const BsonValue): void! {
+fn encodeArrayInto(out: *OwnedBytes, items: []const BsonValue): void! {
     const start_pos = out.items.len;
-    appendI32Le(alloc, out, 0)?;
+    appendI32Le(out, 0)?;
     let idx_buf: [24]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         const key_slice = std.fmt.bufPrint(&idx_buf, "{d}", .{i}) catch return err.InvalidDocumentSize;
-        encodeElement(alloc, out, key_slice, items[i])?;
+        encodeElement(out, key_slice, items[i])?;
     }
-    out.append(alloc, 0x00) catch return err.OutOfMemory;
+    out.appendByte(0x00) catch return err.OutOfMemory;
     const total_len = out.items.len - start_pos;
     if (total_len > 2147483647) {
         return err.InvalidDocumentSize;
@@ -586,10 +587,10 @@ fn encodeArrayInto(alloc: std.mem.Allocator, out: *std.ArrayList(u8), items: []c
 }
 
 pub fn encodeDocument(alloc: std.mem.Allocator, fields: []const BsonField): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    encodeDocumentInto(alloc, &out, fields)?;
-    return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    encodeDocumentInto(&out, fields)?;
+    return out.toOwnedSlice() catch return err.OutOfMemory;
 }
 
 // ============================================================================
@@ -639,7 +640,7 @@ fn decodeValue(
             if (raw.len == 0) {
                 return BsonValue{ utf8: "" };
             }
-            const copy = alloc.alloc(u8, raw.len) catch return err.OutOfMemory;
+            const copy = unsafe { alloc.alloc(u8, raw.len) } catch return err.OutOfMemory;
             copyBsonBytesSimd(copy, raw);
             return BsonValue{ utf8: copy };
         },
@@ -671,7 +672,7 @@ fn decodeValue(
             pos.* += ulen;
             let copy: []const u8 = "";
             if (raw.len > 0) {
-                const buf = alloc.alloc(u8, raw.len) catch return err.OutOfMemory;
+                const buf = unsafe { alloc.alloc(u8, raw.len) } catch return err.OutOfMemory;
                 copyBsonBytesSimd(buf, raw);
                 copy = buf;
             }
@@ -709,12 +710,12 @@ fn decodeValue(
             const opt_raw = readCStringSlice(src, pos, end_limit)?;
             let pat_copy: []const u8 = "";
             if (pat_raw.len > 0) {
-                pat_copy = alloc.dupe(u8, pat_raw) catch return err.OutOfMemory;
+                pat_copy = unsafe { alloc.dupe(u8, pat_raw) } catch return err.OutOfMemory;
             }
-            errdefer if (pat_copy.len > 0) alloc.free(pat_copy);
+            errdefer { if (pat_copy.len > 0) { unsafe { alloc.free(pat_copy); } } }
             let opt_copy: []const u8 = "";
             if (opt_raw.len > 0) {
-                opt_copy = alloc.dupe(u8, opt_raw) catch return err.OutOfMemory;
+                opt_copy = unsafe { alloc.dupe(u8, opt_raw) } catch return err.OutOfMemory;
             }
             return BsonValue{ regex: BsonRegex{ pattern: pat_copy, options: opt_copy } };
         },
@@ -754,23 +755,23 @@ fn decodeValue(
     }
 }
 
-fn freeFieldList(alloc: std.mem.Allocator, list: *std.ArrayList(BsonField)) {
+fn freeFieldList(alloc: std.mem.Allocator, list: *ManagedVec<BsonField>) {
     let i: usize = 0;
     while (i < list.items.len) : (i += 1) {
         if (list.items[i].key.len > 0) {
-            alloc.free(list.items[i].key);
+            unsafe { alloc.free(list.items[i].key); }
         }
         list.items[i].value.deinit(alloc);
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeValueList(alloc: std.mem.Allocator, list: *std.ArrayList(BsonValue)) {
+fn freeValueList(alloc: std.mem.Allocator, list: *ManagedVec<BsonValue>) {
     let i: usize = 0;
     while (i < list.items.len) : (i += 1) {
         list.items[i].deinit(alloc);
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn decodeDocumentSlice(
@@ -803,7 +804,7 @@ fn decodeDocumentSlice(
     }
     const elem_limit = doc_end - 1;
 
-    let fields: std.ArrayList(BsonField) = .empty;
+    let fields = ManagedVec<BsonField>.init(alloc);
     errdefer freeFieldList(alloc, &fields);
 
     while (pos.* < elem_limit) {
@@ -818,18 +819,23 @@ fn decodeDocumentSlice(
 
         let key_copy: []const u8 = "";
         if (key_raw.len > 0) {
-            key_copy = alloc.dupe(u8, key_raw) catch return err.OutOfMemory;
+            key_copy = unsafe { alloc.dupe(u8, key_raw) } catch return err.OutOfMemory;
         }
-        errdefer if (key_copy.len > 0) alloc.free(key_copy);
+        errdefer { if (key_copy.len > 0) { unsafe { alloc.free(key_copy); } } }
 
-        fields.append(alloc, BsonField{ key: key_copy, value: val }) catch return err.OutOfMemory;
+        fields.push(BsonField{ key: key_copy, value: val }) catch return err.OutOfMemory;
     }
 
     if (pos.* != elem_limit) {
         return err.InvalidDocumentSize;
     }
     pos.* = doc_end;
-    return fields.toOwnedSlice(alloc) catch return err.OutOfMemory;
+    const owned = unsafe { alloc.alloc(BsonField, fields.length()) } catch return err.OutOfMemory;
+    if (fields.length() > 0) {
+        @memcpy(owned, fields.asSlice());
+    }
+    fields.deinit();
+    return owned;
 }
 
 fn decodeArraySlice(
@@ -862,7 +868,7 @@ fn decodeArraySlice(
     }
     const elem_limit = doc_end - 1;
 
-    let items: std.ArrayList(BsonValue) = .empty;
+    let items = ManagedVec<BsonValue>.init(alloc);
     errdefer freeValueList(alloc, &items);
 
     while (pos.* < elem_limit) {
@@ -875,14 +881,19 @@ fn decodeArraySlice(
         let val = decodeValue(alloc, src, pos, elem_limit, elem_type, depth, max_depth)?;
         errdefer val.deinit(alloc);
 
-        items.append(alloc, val) catch return err.OutOfMemory;
+        items.push(val) catch return err.OutOfMemory;
     }
 
     if (pos.* != elem_limit) {
         return err.InvalidDocumentSize;
     }
     pos.* = doc_end;
-    return items.toOwnedSlice(alloc) catch return err.OutOfMemory;
+    const owned = unsafe { alloc.alloc(BsonValue, items.length()) } catch return err.OutOfMemory;
+    if (items.length() > 0) {
+        @memcpy(owned, items.asSlice());
+    }
+    items.deinit();
+    return owned;
 }
 
 pub fn decodeDocumentWithMaxDepth(

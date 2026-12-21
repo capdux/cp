@@ -4,6 +4,7 @@
 // and prompt-boundary delimiter escaping).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { PromptError } from "./messages.cp";
 
 /// Extracted fenced Markdown code block (`lang` and `content` are zero-copy slices of the source text).
@@ -258,8 +259,8 @@ pub static struct PromptExtractor {
     /// Extracts all properly closed fenced Markdown code blocks (````lang\n...\n````) in `text`.
     /// Caller owns the returned slice and must free it with `alloc.free(blocks)`.
     static fn extractCodeBlocks(alloc: std.mem.Allocator, text: string): ([]CodeBlock) ! PromptError {
-        let blocks: std.ArrayList(CodeBlock) = .empty;
-        errdefer blocks.deinit(alloc);
+        let blocks = ManagedVec<CodeBlock>.init(alloc);
+        defer blocks.deinit();
 
         let pos: usize = 0;
         let in_fence = false;
@@ -282,7 +283,7 @@ pub static struct PromptExtractor {
             } else {
                 if (isClosingFence(line, fence_ticks)) {
                     const content_end = contentEndBeforeClosingLine(text, content_start, span.start);
-                    blocks.append(alloc, CodeBlock{
+                    blocks.push(CodeBlock{
                         lang: fence_lang,
                         content: text[content_start..content_end],
                     }) catch return PromptError.OutOfMemory;
@@ -294,7 +295,7 @@ pub static struct PromptExtractor {
             pos = span.next_start;
         }
 
-        const slice = blocks.toOwnedSlice(alloc) catch return PromptError.OutOfMemory;
+        const slice = unsafe { alloc.dupe(CodeBlock, blocks.items) catch return PromptError.OutOfMemory };
         return slice;
     }
 
@@ -382,14 +383,14 @@ pub static struct PromptExtractor {
         text: string,
         tag_name: string,
     ): ([]XmlTagMatch) ! PromptError {
-        let list: std.ArrayList(XmlTagMatch) = .empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<XmlTagMatch>.init(alloc);
+        defer list.deinit();
 
         let pos: usize = 0;
         while (pos < text.len) {
             const open = findNextOpeningTag(text, pos, tag_name) ?? break;
             const close = findNextClosingTag(text, open.content_start, tag_name) ?? break;
-            list.append(alloc, XmlTagMatch{
+            list.push(XmlTagMatch{
                 tag: tag_name,
                 content: text[open.content_start..close.content_end],
                 start_offset: open.tag_start,
@@ -398,7 +399,7 @@ pub static struct PromptExtractor {
             pos = close.tag_end;
         }
 
-        const slice = list.toOwnedSlice(alloc) catch return PromptError.OutOfMemory;
+        const slice = unsafe { alloc.dupe(XmlTagMatch, list.items) catch return PromptError.OutOfMemory };
         return slice;
     }
 
@@ -411,12 +412,12 @@ pub static struct PromptExtractor {
         tag_name: string,
     ): ([]u8) ! PromptError {
         if (tag_name.len == 0) {
-            const copy = alloc.dupe(u8, text) catch return PromptError.OutOfMemory;
+            const copy = unsafe { alloc.dupe(u8, text) catch return PromptError.OutOfMemory };
             return copy;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let i: usize = 0;
         let flush_start: usize = 0;
@@ -435,13 +436,13 @@ pub static struct PromptExtractor {
                     const boundary_ok = (after == text.len) || text[after] == '>' || isXmlWs(text[after]);
                     if (boundary_ok) {
                         if (i > flush_start) {
-                            out.appendSlice(alloc, text[flush_start..i]) catch return PromptError.OutOfMemory;
+                            out.appendSlice(text[flush_start..i]) catch return PromptError.OutOfMemory;
                         }
-                        out.appendSlice(alloc, "&lt;") catch return PromptError.OutOfMemory;
+                        out.appendSlice("&lt;") catch return PromptError.OutOfMemory;
                         if (is_close) {
-                            out.append(alloc, '/') catch return PromptError.OutOfMemory;
+                            out.appendByte('/') catch return PromptError.OutOfMemory;
                         }
-                        out.appendSlice(alloc, text[name_start..after]) catch return PromptError.OutOfMemory;
+                        out.appendSlice(text[name_start..after]) catch return PromptError.OutOfMemory;
 
                         // If a matching '>' follows on this tag, escape it as '&gt;' too.
                         let scan = after;
@@ -449,9 +450,9 @@ pub static struct PromptExtractor {
                         while (scan < text.len) : (scan += 1) {
                             if (text[scan] == '>') {
                                 if (scan > after) {
-                                    out.appendSlice(alloc, text[after..scan]) catch return PromptError.OutOfMemory;
+                                    out.appendSlice(text[after..scan]) catch return PromptError.OutOfMemory;
                                 }
-                                out.appendSlice(alloc, "&gt;") catch return PromptError.OutOfMemory;
+                                out.appendSlice("&gt;") catch return PromptError.OutOfMemory;
                                 i = scan + 1;
                                 flush_start = i;
                                 found_gt = true;
@@ -470,10 +471,10 @@ pub static struct PromptExtractor {
             i += 1;
         }
         if (i > flush_start) {
-            out.appendSlice(alloc, text[flush_start..i]) catch return PromptError.OutOfMemory;
+            out.appendSlice(text[flush_start..i]) catch return PromptError.OutOfMemory;
         }
 
-        const slice = out.toOwnedSlice(alloc) catch return PromptError.OutOfMemory;
+        const slice = out.toOwnedSlice() catch return PromptError.OutOfMemory;
         return slice;
     }
 
@@ -486,20 +487,20 @@ pub static struct PromptExtractor {
         untrusted_text: string,
     ): ([]u8) ! PromptError {
         const escaped = PromptExtractor.escapeXmlDelimiter(alloc, untrusted_text, tag_name)?;
-        defer alloc.free(escaped);
+        defer unsafe { alloc.free(escaped); }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.append(alloc, '<') catch return PromptError.OutOfMemory;
-        out.appendSlice(alloc, tag_name) catch return PromptError.OutOfMemory;
-        out.append(alloc, '>') catch return PromptError.OutOfMemory;
-        out.appendSlice(alloc, escaped) catch return PromptError.OutOfMemory;
-        out.appendSlice(alloc, "</") catch return PromptError.OutOfMemory;
-        out.appendSlice(alloc, tag_name) catch return PromptError.OutOfMemory;
-        out.append(alloc, '>') catch return PromptError.OutOfMemory;
+        out.appendByte('<') catch return PromptError.OutOfMemory;
+        out.appendSlice(tag_name) catch return PromptError.OutOfMemory;
+        out.appendByte('>') catch return PromptError.OutOfMemory;
+        out.appendSlice(escaped) catch return PromptError.OutOfMemory;
+        out.appendSlice("</") catch return PromptError.OutOfMemory;
+        out.appendSlice(tag_name) catch return PromptError.OutOfMemory;
+        out.appendByte('>') catch return PromptError.OutOfMemory;
 
-        const slice = out.toOwnedSlice(alloc) catch return PromptError.OutOfMemory;
+        const slice = out.toOwnedSlice() catch return PromptError.OutOfMemory;
         return slice;
     }
 }

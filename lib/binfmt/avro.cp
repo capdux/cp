@@ -6,6 +6,7 @@
 // Zero external C/Bun/POSIX dependencies.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 type AvroVec16u8 = @Vector(16, u8);
 
@@ -149,11 +150,11 @@ pub struct AvroSchema {
     owned_arena: (*std.heap.ArenaAllocator)? = null,
 
     pub static fn parseSchema(allocator: std.mem.Allocator, schema_json: []const u8): AvroError!AvroSchema {
-        let arena_ptr = allocator.create(std.heap.ArenaAllocator) catch return AvroError.OutOfMemory;
+        let arena_ptr = unsafe { allocator.create(std.heap.ArenaAllocator) } catch return AvroError.OutOfMemory;
         arena_ptr.* = std.heap.ArenaAllocator.init(allocator);
         errdefer {
             arena_ptr.deinit();
-            allocator.destroy(arena_ptr);
+            unsafe { allocator.destroy(arena_ptr); }
         }
 
         let parsed = std.json.parseFromSlice(std.json.Value, allocator, schema_json, .{}) catch e => {
@@ -163,7 +164,7 @@ pub struct AvroSchema {
         defer parsed.deinit();
 
         const arena_alloc = arena_ptr.allocator();
-        let named_types = std.StringHashMap(AvroSchemaNode).init(arena_alloc);
+        let named_types = ManagedStringMap<AvroSchemaNode>.init(arena_alloc);
         const root_node = parseSchemaValue(arena_alloc, &named_types, parsed.value, "", 0)?;
 
         return AvroSchema{
@@ -176,7 +177,7 @@ pub struct AvroSchema {
         if (arena_ptr := _.owned_arena) {
             const child_alloc = arena_ptr.child_allocator;
             arena_ptr.deinit();
-            child_alloc.destroy(arena_ptr);
+            unsafe { child_alloc.destroy(arena_ptr); }
             _.owned_arena = null;
         }
     }
@@ -190,14 +191,14 @@ fn getObjField(obj: std.json.ObjectMap, key: []const u8): AvroError!std.json.Val
 }
 
 fn dupeStr(alloc: std.mem.Allocator, s: []const u8): AvroError![]const u8 {
-    return alloc.dupe(u8, s) catch return AvroError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return AvroError.OutOfMemory;
 }
 
 fn resolveFullname(alloc: std.mem.Allocator, name: []const u8, namespace: []const u8): AvroError![]const u8 {
     if (std.mem.indexOfScalar(u8, name, '.') != null || namespace.len == 0) {
         return dupeStr(alloc, name);
     }
-    let buf = alloc.alloc(u8, namespace.len + 1 + name.len) catch return AvroError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, namespace.len + 1 + name.len) } catch return AvroError.OutOfMemory;
     std.mem.copyForwards(u8, buf[0..namespace.len], namespace);
     buf[namespace.len] = '.';
     std.mem.copyForwards(u8, buf[namespace.len + 1 ..], name);
@@ -218,7 +219,7 @@ fn parsePrimitiveName(name: []const u8): AvroSchemaNode? {
 
 fn parseSchemaValue(
     alloc: std.mem.Allocator,
-    named_types: *std.StringHashMap(AvroSchemaNode),
+    named_types: *ManagedStringMap<AvroSchemaNode>,
     val: std.json.Value,
     enclosing_ns: []const u8,
     depth: usize,
@@ -244,7 +245,7 @@ fn parseSchemaValue(
             return AvroError.InvalidSchema;
         },
         .array => |arr| {
-            let branches = alloc.alloc(AvroSchemaNode, arr.items.len) catch return AvroError.OutOfMemory;
+            let branches = unsafe { alloc.alloc(AvroSchemaNode, arr.items.len) } catch return AvroError.OutOfMemory;
             let i: usize = 0;
             while (i < arr.items.len) : (i += 1) {
                 const branch = parseSchemaValue(alloc, named_types, arr.items[i], enclosing_ns, depth + 1)?;
@@ -269,14 +270,14 @@ fn parseSchemaValue(
 
             if (std.mem.eql(u8, type_str, "array")) {
                 const items_val = getObjField(obj, "items")?;
-                let item_ptr = alloc.create(AvroSchemaNode) catch return AvroError.OutOfMemory;
+                let item_ptr = unsafe { alloc.create(AvroSchemaNode) } catch return AvroError.OutOfMemory;
                 item_ptr.* = parseSchemaValue(alloc, named_types, items_val, enclosing_ns, depth + 1)?;
                 return AvroSchemaNode{ array_type: item_ptr };
             }
 
             if (std.mem.eql(u8, type_str, "map")) {
                 const values_val = getObjField(obj, "values")?;
-                let val_ptr = alloc.create(AvroSchemaNode) catch return AvroError.OutOfMemory;
+                let val_ptr = unsafe { alloc.create(AvroSchemaNode) } catch return AvroError.OutOfMemory;
                 val_ptr.* = parseSchemaValue(alloc, named_types, values_val, enclosing_ns, depth + 1)?;
                 return AvroSchemaNode{ map_type: val_ptr };
             }
@@ -305,7 +306,7 @@ fn parseSchemaValue(
                 };
                 if (syms_arr.items.len == 0) return AvroError.InvalidSchema;
 
-                let symbols = alloc.alloc([]u8, syms_arr.items.len) catch return AvroError.OutOfMemory;
+                let symbols = unsafe { alloc.alloc([]u8, syms_arr.items.len) } catch return AvroError.OutOfMemory;
                 let i: usize = 0;
                 while (i < syms_arr.items.len) : (i += 1) {
                     const sym_s = switch (syms_arr.items[i]) {
@@ -319,7 +320,7 @@ fn parseSchemaValue(
                             return AvroError.InvalidSchema;
                         }
                     }
-                    symbols[i] = alloc.dupe(u8, sym_s) catch return AvroError.OutOfMemory;
+                    symbols[i] = unsafe { alloc.dupe(u8, sym_s) } catch return AvroError.OutOfMemory;
                 }
 
                 const node = AvroSchemaNode{
@@ -389,7 +390,7 @@ fn parseSchemaValue(
                     else => return AvroError.InvalidSchema,
                 };
 
-                let fields = alloc.alloc(AvroFieldSchema, fields_arr.items.len) catch return AvroError.OutOfMemory;
+                let fields = unsafe { alloc.alloc(AvroFieldSchema, fields_arr.items.len) } catch return AvroError.OutOfMemory;
                 let i: usize = 0;
                 while (i < fields_arr.items.len) : (i += 1) {
                     const f_obj = switch (fields_arr.items[i]) {
@@ -654,36 +655,36 @@ pub enum AvroValue {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .bytes => |b| allocator.free(b),
-            .string => |s| allocator.free(s),
-            .fixed => |f| allocator.free(f),
-            .enum_val => |e| allocator.free(e.symbol),
+            .bytes => |b| { unsafe { allocator.free(b); } },
+            .string => |s| { unsafe { allocator.free(s); } },
+            .fixed => |f| { unsafe { allocator.free(f); } },
+            .enum_val => |e| { unsafe { allocator.free(e.symbol); } },
             .array => |items| {
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(allocator);
                 }
-                allocator.free(items);
+                unsafe { allocator.free(items); }
             },
             .map => |entries| {
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
-                    allocator.free(entries[i].key);
+                    unsafe { allocator.free(entries[i].key); }
                     entries[i].value.deinit(allocator);
                 }
-                allocator.free(entries);
+                unsafe { allocator.free(entries); }
             },
             .union_val => |u| {
                 u.value.deinit(allocator);
-                allocator.destroy(u.value);
+                unsafe { allocator.destroy(u.value); }
             },
             .record => |fields| {
                 let i: usize = 0;
                 while (i < fields.len) : (i += 1) {
-                    allocator.free(fields[i].name);
+                    unsafe { allocator.free(fields[i].name); }
                     fields[i].value.deinit(allocator);
                 }
-                allocator.free(fields);
+                unsafe { allocator.free(fields); }
             },
             else => {},
         }
@@ -757,15 +758,17 @@ pub enum AvroValue {
 // ZigZag + Varint & Primitive Wire Helpers
 // ---------------------------------------------------------------------------
 
-fn appendByte(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, b: u8): AvroError!void {
-    buf.append(alloc, b) catch return AvroError.OutOfMemory;
+fn appendByte(buf: *OwnedBytes, alloc: std.mem.Allocator, b: u8): AvroError!void {
+    * = alloc;
+    buf.appendByte(b) catch return AvroError.OutOfMemory;
 }
 
-fn appendSlice(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): AvroError!void {
-    buf.appendSlice(alloc, s) catch return AvroError.OutOfMemory;
+fn appendSlice(buf: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): AvroError!void {
+    * = alloc;
+    buf.appendSlice(s) catch return AvroError.OutOfMemory;
 }
 
-fn writeVarintU64(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): AvroError!void {
+fn writeVarintU64(buf: *OwnedBytes, alloc: std.mem.Allocator, val: u64): AvroError!void {
     let v = val;
     while (true) {
         let byte: u8 = (v & 0x7F) as u8;
@@ -780,11 +783,11 @@ fn writeVarintU64(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): 
     }
 }
 
-fn writeZigZagI32(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i32): AvroError!void {
+fn writeZigZagI32(buf: *OwnedBytes, alloc: std.mem.Allocator, val: i32): AvroError!void {
     writeVarintU64(buf, alloc, avroZigzagEncodeI32(val) as u64)?;
 }
 
-fn writeZigZagI64(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i64): AvroError!void {
+fn writeZigZagI64(buf: *OwnedBytes, alloc: std.mem.Allocator, val: i64): AvroError!void {
     writeVarintU64(buf, alloc, avroZigzagEncodeI64(val))?;
 }
 
@@ -866,15 +869,15 @@ fn readZigZagI64(data: []const u8, pos: *usize): AvroError!i64 {
 // ---------------------------------------------------------------------------
 
 pub fn encodeDatum(allocator: std.mem.Allocator, schema: AvroSchema, value: AvroValue): AvroError![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
 
     encodeNode(&buf, allocator, schema.root, value, 0)?;
-    return buf.toOwnedSlice(allocator) catch return AvroError.OutOfMemory;
+    return buf.toOwnedSlice() catch return AvroError.OutOfMemory;
 }
 
 fn encodeNode(
-    buf: *std.ArrayList(u8),
+    buf: *OwnedBytes,
     alloc: std.mem.Allocator,
     node: AvroSchemaNode,
     value: AvroValue,
@@ -1066,7 +1069,7 @@ fn readLenPrefixedBytes(alloc: std.mem.Allocator, data: []const u8, pos: *usize)
     }
     const slice = data[pos.* .. pos.* + len];
     pos.* += len;
-    let out = alloc.alloc(u8, len) catch return AvroError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, len) } catch return AvroError.OutOfMemory;
     simdAvroCopyPayload(out, slice);
     return out;
 }
@@ -1135,13 +1138,13 @@ fn decodeNode(
             return AvroValue.makeEnum(idx, sym);
         },
         .array_type => |item_schema| {
-            let items_list = std.ArrayList(AvroValue).empty;
+            let items_list = ManagedVec<AvroValue>.init(alloc);
             errdefer {
                 let k: usize = 0;
                 while (k < items_list.items.len) : (k += 1) {
                     items_list.items[k].deinit(alloc);
                 }
-                items_list.deinit(alloc);
+                items_list.deinit();
             }
 
             while (true) {
@@ -1161,21 +1164,25 @@ fn decodeNode(
                 while (i < n) : (i += 1) {
                     let elem = decodeNode(alloc, item_schema.*, data, pos, depth + 1)?;
                     errdefer elem.deinit(alloc);
-                    items_list.append(alloc, elem) catch return AvroError.OutOfMemory;
+                    items_list.push(elem) catch return AvroError.OutOfMemory;
                 }
             }
-            const out = items_list.toOwnedSlice(alloc) catch return AvroError.OutOfMemory;
+            const out = unsafe { alloc.alloc(AvroValue, items_list.length()) } catch return AvroError.OutOfMemory;
+            if (items_list.length() > 0) {
+                @memcpy(out, items_list.asSlice());
+            }
+            items_list.deinit();
             return AvroValue.makeArray(out);
         },
         .map_type => |val_schema| {
-            let entries_list = std.ArrayList(AvroMapEntry).empty;
+            let entries_list = ManagedVec<AvroMapEntry>.init(alloc);
             errdefer {
                 let k: usize = 0;
                 while (k < entries_list.items.len) : (k += 1) {
-                    alloc.free(entries_list.items[k].key);
+                    unsafe { alloc.free(entries_list.items[k].key); }
                     entries_list.items[k].value.deinit(alloc);
                 }
-                entries_list.deinit(alloc);
+                entries_list.deinit();
             }
 
             while (true) {
@@ -1194,13 +1201,17 @@ fn decodeNode(
                 let i: usize = 0;
                 while (i < n) : (i += 1) {
                     const key = readLenPrefixedBytes(alloc, data, pos)?;
-                    errdefer alloc.free(key);
+                    errdefer { unsafe { alloc.free(key); } }
                     let val = decodeNode(alloc, val_schema.*, data, pos, depth + 1)?;
                     errdefer val.deinit(alloc);
-                    entries_list.append(alloc, AvroMapEntry.init(key, val)) catch return AvroError.OutOfMemory;
+                    entries_list.push(AvroMapEntry.init(key, val)) catch return AvroError.OutOfMemory;
                 }
             }
-            const out = entries_list.toOwnedSlice(alloc) catch return AvroError.OutOfMemory;
+            const out = unsafe { alloc.alloc(AvroMapEntry, entries_list.length()) } catch return AvroError.OutOfMemory;
+            if (entries_list.length() > 0) {
+                @memcpy(out, entries_list.asSlice());
+            }
+            entries_list.deinit();
             return AvroValue.makeMap(out);
         },
         .union_type => |branches| {
@@ -1211,26 +1222,26 @@ fn decodeNode(
             const idx = raw_idx as usize;
             let inner = decodeNode(alloc, branches[idx], data, pos, depth + 1)?;
             errdefer inner.deinit(alloc);
-            let inner_ptr = alloc.create(AvroValue) catch return AvroError.OutOfMemory;
+            let inner_ptr = unsafe { alloc.create(AvroValue) } catch return AvroError.OutOfMemory;
             inner_ptr.* = inner;
             return AvroValue.makeUnion(idx, inner_ptr);
         },
         .record_type => |rec| {
-            let fields_out = alloc.alloc(AvroRecordField, rec.fields.len) catch return AvroError.OutOfMemory;
+            let fields_out = unsafe { alloc.alloc(AvroRecordField, rec.fields.len) } catch return AvroError.OutOfMemory;
             let initialized: usize = 0;
             errdefer {
                 let j: usize = 0;
                 while (j < initialized) : (j += 1) {
-                    alloc.free(fields_out[j].name);
+                    unsafe { alloc.free(fields_out[j].name); }
                     fields_out[j].value.deinit(alloc);
                 }
-                alloc.free(fields_out);
+                unsafe { alloc.free(fields_out); }
             }
 
             while (initialized < rec.fields.len) : (initialized += 1) {
                 const sf = rec.fields[initialized];
                 const fname = dupeStr(alloc, sf.name)?;
-                errdefer alloc.free(fname);
+                errdefer { unsafe { alloc.free(fname); } }
                 const fval = decodeNode(alloc, sf.schema, data, pos, depth + 1)?;
                 fields_out[initialized] = AvroRecordField.init(fname, fval);
             }
@@ -1250,13 +1261,13 @@ pub struct AvroContainer {
     records: []AvroValue,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.schema_json);
-        allocator.free(_.codec);
+        unsafe { allocator.free(_.schema_json); }
+        unsafe { allocator.free(_.codec); }
         let i: usize = 0;
         while (i < _.records.len) : (i += 1) {
             _.records[i].deinit(allocator);
         }
-        allocator.free(_.records);
+        unsafe { allocator.free(_.records); }
     }
 }
 
@@ -1269,8 +1280,8 @@ pub fn writeContainer(
     let schema = AvroSchema.parseSchema(allocator, schema_json)?;
     defer schema.deinit();
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     // 1. Magic "Obj\x01"
     appendSlice(&out, allocator, OCF_MAGIC[0..])?;
@@ -1293,8 +1304,8 @@ pub fn writeContainer(
 
     // 4. Data block (if records.len > 0)
     if (records.len > 0) {
-        let block_buf = std.ArrayList(u8).empty;
-        defer block_buf.deinit(allocator);
+        let block_buf = OwnedBytes.init(allocator);
+        defer block_buf.deinit();
 
         let i: usize = 0;
         while (i < records.len) : (i += 1) {
@@ -1307,7 +1318,7 @@ pub fn writeContainer(
         appendSlice(&out, allocator, &sync_marker)?;
     }
 
-    return out.toOwnedSlice(allocator) catch return AvroError.OutOfMemory;
+    return out.toOwnedSlice() catch return AvroError.OutOfMemory;
 }
 
 pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroError!AvroContainer {
@@ -1319,13 +1330,13 @@ pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroE
     let schema_json_opt: ([]const u8)? = null;
     errdefer {
         if (sj := schema_json_opt) {
-            allocator.free(sj);
+            unsafe { allocator.free(sj); }
         }
     }
     let codec_opt: ([]const u8)? = null;
     errdefer {
         if (c := codec_opt) {
-            allocator.free(c);
+            unsafe { allocator.free(c); }
         }
     }
 
@@ -1348,20 +1359,20 @@ pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroE
         let i: usize = 0;
         while (i < n) : (i += 1) {
             const k = readLenPrefixedBytes(allocator, ocf_bytes, &pos)?;
-            defer allocator.free(k);
+            defer { unsafe { allocator.free(k); } }
             const v = readLenPrefixedBytes(allocator, ocf_bytes, &pos)?;
             if (std.mem.eql(u8, k, "avro.schema")) {
                 if (old := schema_json_opt) {
-                    allocator.free(old);
+                    unsafe { allocator.free(old); }
                 }
                 schema_json_opt = v;
             } else if (std.mem.eql(u8, k, "avro.codec")) {
                 if (old := codec_opt) {
-                    allocator.free(old);
+                    unsafe { allocator.free(old); }
                 }
                 codec_opt = v;
             } else {
-                allocator.free(v);
+                unsafe { allocator.free(v); }
             }
         }
     }
@@ -1393,13 +1404,13 @@ pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroE
     let schema = AvroSchema.parseSchema(allocator, schema_json)?;
     defer schema.deinit();
 
-    let records_list = std.ArrayList(AvroValue).empty;
+    let records_list = ManagedVec<AvroValue>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < records_list.items.len) : (k += 1) {
             records_list.items[k].deinit(allocator);
         }
-        records_list.deinit(allocator);
+        records_list.deinit();
     }
 
     while (pos < ocf_bytes.len) {
@@ -1428,7 +1439,7 @@ pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroE
         while (i < n) : (i += 1) {
             let rec = decodeNode(allocator, schema.root, ocf_bytes[0..block_end], &pos, 0)?;
             errdefer rec.deinit(allocator);
-            records_list.append(allocator, rec) catch return AvroError.OutOfMemory;
+            records_list.push(rec) catch return AvroError.OutOfMemory;
         }
         pos = block_end;
 
@@ -1443,7 +1454,11 @@ pub fn readContainer(allocator: std.mem.Allocator, ocf_bytes: []const u8): AvroE
         pos += 16;
     }
 
-    const records = records_list.toOwnedSlice(allocator) catch return AvroError.OutOfMemory;
+    const records = unsafe { allocator.alloc(AvroValue, records_list.length()) } catch return AvroError.OutOfMemory;
+    if (records_list.length() > 0) {
+        @memcpy(records, records_list.asSlice());
+    }
+    records_list.deinit();
     return AvroContainer{
         schema_json: schema_json,
         sync_marker: sync_marker,

@@ -6,6 +6,7 @@
 // - BarcodeRenderer for run-length-merged SVG and UTF-8 block ASCII bar output
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub err BarcodeError {
     EmptyInput,
@@ -29,13 +30,15 @@ pub struct BarcodeBitPattern {
 
     /// Releases heap memory owned by `modules` and `text`.
     pub fn deinit(*_) {
-        if (_.modules.len > 0) {
-            _.alloc.free(_.modules);
-            _.modules = [];
-        }
-        if (_.text.len > 0) {
-            _.alloc.free(_.text);
-            _.text = "";
+        unsafe {
+            if (_.modules.len > 0) {
+                _.alloc.free(_.modules);
+                _.modules = [];
+            }
+            if (_.text.len > 0) {
+                _.alloc.free(_.text);
+                _.text = "";
+            }
         }
     }
 }
@@ -275,12 +278,12 @@ fn preferCodeA(text: []const u8, start: usize): bool {
     return false;
 }
 
-fn appendUsizeDecimal(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: usize): ! {
+fn appendUsizeDecimal(out: *OwnedBytes, val: usize): void ! BarcodeError {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
     if (v == 0) {
-        out.append(alloc, '0') catch return BarcodeError.OutOfMemory;
+        out.appendByte('0') catch return BarcodeError.OutOfMemory;
         return;
     }
     while (v > 0) {
@@ -290,24 +293,24 @@ fn appendUsizeDecimal(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: us
     }
     while (n > 0) {
         n -= 1;
-        out.append(alloc, tmp[n]) catch return BarcodeError.OutOfMemory;
+        out.appendByte(tmp[n]) catch return BarcodeError.OutOfMemory;
     }
 }
 
-fn appendXmlEscaped(out: *std.ArrayList(u8), alloc: std.mem.Allocator, text: []const u8): ! {
+fn appendXmlEscaped(out: *OwnedBytes, text: []const u8): void ! BarcodeError {
     for (c of text) {
         if (c == '&') {
-            out.appendSlice(alloc, "&amp;") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("&amp;") catch return BarcodeError.OutOfMemory;
         } else if (c == '<') {
-            out.appendSlice(alloc, "&lt;") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("&lt;") catch return BarcodeError.OutOfMemory;
         } else if (c == '>') {
-            out.appendSlice(alloc, "&gt;") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("&gt;") catch return BarcodeError.OutOfMemory;
         } else if (c == '"') {
-            out.appendSlice(alloc, "&quot;") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("&quot;") catch return BarcodeError.OutOfMemory;
         } else if (c == '\'') {
-            out.appendSlice(alloc, "&apos;") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("&apos;") catch return BarcodeError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return BarcodeError.OutOfMemory;
+            out.appendByte(c) catch return BarcodeError.OutOfMemory;
         }
     }
 }
@@ -383,15 +386,15 @@ pub static struct BarcodeEncoder {
             return BarcodeError.InvalidChecksum;
         }
 
-        let text_buf = alloc.alloc(u8, 13) catch return BarcodeError.OutOfMemory;
-        errdefer alloc.free(text_buf);
+        let text_buf = unsafe { alloc.alloc(u8, 13) catch return BarcodeError.OutOfMemory };
+        errdefer unsafe { alloc.free(text_buf); }
         for (i of 0..12) {
             text_buf[i] = digits[i];
         }
         text_buf[12] = '0' + check;
 
-        let modules = alloc.alloc(bool, 95) catch return BarcodeError.OutOfMemory;
-        errdefer alloc.free(modules);
+        let modules = unsafe { alloc.alloc(bool, 95) catch return BarcodeError.OutOfMemory };
+        errdefer unsafe { alloc.free(modules); }
 
         let pos: usize = 0;
         // Left guard: 101
@@ -460,11 +463,11 @@ pub static struct BarcodeEncoder {
         let pat = BarcodeEncoder.encodeEan13(alloc, &ean13_buf)?;
         errdefer pat.deinit();
 
-        let upca_text = alloc.alloc(u8, 12) catch return BarcodeError.OutOfMemory;
+        let upca_text = unsafe { alloc.alloc(u8, 12) catch return BarcodeError.OutOfMemory };
         for (i of 0..12) {
             upca_text[i] = ean13_buf[1 + i];
         }
-        alloc.free(pat.text);
+        unsafe { alloc.free(pat.text); }
         pat.text = upca_text;
         pat.format = .UpcA;
         return pat;
@@ -478,21 +481,21 @@ pub static struct BarcodeEncoder {
             if (c >= 128) return BarcodeError.InvalidCharacter;
         }
 
-        let syms: std.ArrayList(u8) = .empty;
-        defer syms.deinit(alloc);
+        let syms = OwnedBytes.init(alloc);
+        defer syms.deinit();
 
         // Choose optimal initial code set
         const init_digits = countConsecutiveDigits(text, 0);
         let current: Code128Set = .B;
         if (init_digits >= 4 || (init_digits == 2 && text.len == 2)) {
             current = .C;
-            syms.append(alloc, CODE128_START_C) catch return BarcodeError.OutOfMemory;
+            syms.appendByte(CODE128_START_C) catch return BarcodeError.OutOfMemory;
         } else if (preferCodeA(text, 0)) {
             current = .A;
-            syms.append(alloc, CODE128_START_A) catch return BarcodeError.OutOfMemory;
+            syms.appendByte(CODE128_START_A) catch return BarcodeError.OutOfMemory;
         } else {
             current = .B;
-            syms.append(alloc, CODE128_START_B) catch return BarcodeError.OutOfMemory;
+            syms.appendByte(CODE128_START_B) catch return BarcodeError.OutOfMemory;
         }
 
         let i: usize = 0;
@@ -500,13 +503,13 @@ pub static struct BarcodeEncoder {
             if (current == .C) {
                 if (i + 1 < text.len && isDigit(text[i]) && isDigit(text[i + 1])) {
                     const pair: u8 = u8(text[i] - '0') * u8(10) + u8(text[i + 1] - '0');
-                    syms.append(alloc, pair) catch return BarcodeError.OutOfMemory;
+                    syms.appendByte(pair) catch return BarcodeError.OutOfMemory;
                     i += 2;
                 } else if (preferCodeA(text, i)) {
-                    syms.append(alloc, CODE128_CODE_A) catch return BarcodeError.OutOfMemory;
+                    syms.appendByte(CODE128_CODE_A) catch return BarcodeError.OutOfMemory;
                     current = .A;
                 } else {
-                    syms.append(alloc, CODE128_CODE_B) catch return BarcodeError.OutOfMemory;
+                    syms.appendByte(CODE128_CODE_B) catch return BarcodeError.OutOfMemory;
                     current = .B;
                 }
             } else {
@@ -514,34 +517,34 @@ pub static struct BarcodeEncoder {
                 if (digit_run >= 4) {
                     if ((digit_run % 2) == 1) {
                         // Emit one digit in A/B so remaining even digit run (>= 4) pairs in Code C
-                        syms.append(alloc, text[i] - 32) catch return BarcodeError.OutOfMemory;
+                        syms.appendByte(text[i] - 32) catch return BarcodeError.OutOfMemory;
                         i += 1;
                     }
-                    syms.append(alloc, CODE128_CODE_C) catch return BarcodeError.OutOfMemory;
+                    syms.appendByte(CODE128_CODE_C) catch return BarcodeError.OutOfMemory;
                     current = .C;
                 } else {
                     const c = text[i];
                     if (current == .A) {
                         if (c < 32) {
-                            syms.append(alloc, c + 64) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(c + 64) catch return BarcodeError.OutOfMemory;
                             i += 1;
                         } else if (c < 96) {
-                            syms.append(alloc, c - 32) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(c - 32) catch return BarcodeError.OutOfMemory;
                             i += 1;
                         } else {
-                            syms.append(alloc, CODE128_CODE_B) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(CODE128_CODE_B) catch return BarcodeError.OutOfMemory;
                             current = .B;
-                            syms.append(alloc, c - 32) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(c - 32) catch return BarcodeError.OutOfMemory;
                             i += 1;
                         }
                     } else {
                         if (c >= 32) {
-                            syms.append(alloc, c - 32) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(c - 32) catch return BarcodeError.OutOfMemory;
                             i += 1;
                         } else {
-                            syms.append(alloc, CODE128_CODE_A) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(CODE128_CODE_A) catch return BarcodeError.OutOfMemory;
                             current = .A;
-                            syms.append(alloc, c + 64) catch return BarcodeError.OutOfMemory;
+                            syms.appendByte(c + 64) catch return BarcodeError.OutOfMemory;
                             i += 1;
                         }
                     }
@@ -550,28 +553,30 @@ pub static struct BarcodeEncoder {
         }
 
         // Compute Mod 103 checksum
-        let sum: u32 = syms.items[0];
+        const syms_slice = syms.asSlice();
+        let sum: u32 = syms_slice[0];
         let k: usize = 1;
-        while (k < syms.items.len) : (k += 1) {
-            sum += u32(k) * u32(syms.items[k]);
+        while (k < syms_slice.len) : (k += 1) {
+            sum += u32(k) * u32(syms_slice[k]);
         }
         const check_sym: u8 = u8(sum % 103);
-        syms.append(alloc, check_sym) catch return BarcodeError.OutOfMemory;
-        syms.append(alloc, CODE128_STOP) catch return BarcodeError.OutOfMemory;
+        syms.appendByte(check_sym) catch return BarcodeError.OutOfMemory;
+        syms.appendByte(CODE128_STOP) catch return BarcodeError.OutOfMemory;
 
-        const total_modules = 11 * syms.items.len + 2;
-        let modules = alloc.alloc(bool, total_modules) catch return BarcodeError.OutOfMemory;
-        errdefer alloc.free(modules);
+        const syms_final = syms.asSlice();
+        const total_modules = 11 * syms_final.len + 2;
+        let modules = unsafe { alloc.alloc(bool, total_modules) catch return BarcodeError.OutOfMemory };
+        errdefer unsafe { alloc.free(modules); }
 
-        let text_copy = alloc.alloc(u8, text.len) catch return BarcodeError.OutOfMemory;
-        errdefer alloc.free(text_copy);
+        let text_copy = unsafe { alloc.alloc(u8, text.len) catch return BarcodeError.OutOfMemory };
+        errdefer unsafe { alloc.free(text_copy); }
         for (idx of 0..text.len) {
             text_copy[idx] = text[idx];
         }
 
         let pos: usize = 0;
-        for (s_idx of 0..syms.items.len - 1) {
-            const sym = syms.items[s_idx];
+        for (s_idx of 0..syms_final.len - 1) {
+            const sym = syms_final[s_idx];
             const packed_w = CODE128_PATTERNS[sym];
             const widths: [6]usize = [
                 usize((packed_w >> 20) & 0xF),
@@ -632,18 +637,18 @@ pub static struct BarcodeRenderer {
         const pad_y: usize = 4;
         const svg_h = bh + text_pad + pad_y * 2;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ") catch return BarcodeError.OutOfMemory;
-        appendUsizeDecimal(&out, alloc, svg_w) catch return BarcodeError.OutOfMemory;
-        out.append(alloc, ' ') catch return BarcodeError.OutOfMemory;
-        appendUsizeDecimal(&out, alloc, svg_h) catch return BarcodeError.OutOfMemory;
-        out.appendSlice(alloc, "\" width=\"") catch return BarcodeError.OutOfMemory;
-        appendUsizeDecimal(&out, alloc, svg_w) catch return BarcodeError.OutOfMemory;
-        out.appendSlice(alloc, "\" height=\"") catch return BarcodeError.OutOfMemory;
-        appendUsizeDecimal(&out, alloc, svg_h) catch return BarcodeError.OutOfMemory;
-        out.appendSlice(alloc, "\" shape-rendering=\"crispEdges\">\n<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>\n") catch return BarcodeError.OutOfMemory;
+        out.appendSlice("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ") catch return BarcodeError.OutOfMemory;
+        appendUsizeDecimal(&out, svg_w) catch return BarcodeError.OutOfMemory;
+        out.appendByte(' ') catch return BarcodeError.OutOfMemory;
+        appendUsizeDecimal(&out, svg_h) catch return BarcodeError.OutOfMemory;
+        out.appendSlice("\" width=\"") catch return BarcodeError.OutOfMemory;
+        appendUsizeDecimal(&out, svg_w) catch return BarcodeError.OutOfMemory;
+        out.appendSlice("\" height=\"") catch return BarcodeError.OutOfMemory;
+        appendUsizeDecimal(&out, svg_h) catch return BarcodeError.OutOfMemory;
+        out.appendSlice("\" shape-rendering=\"crispEdges\">\n<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>\n") catch return BarcodeError.OutOfMemory;
 
         let i: usize = 0;
         while (i < pattern.modules.len) {
@@ -656,60 +661,60 @@ pub static struct BarcodeRenderer {
             const x = (quiet_modules + run_start) * bw;
             const w = (i - run_start) * bw;
 
-            out.appendSlice(alloc, "<rect x=\"") catch return BarcodeError.OutOfMemory;
-            appendUsizeDecimal(&out, alloc, x) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "\" y=\"") catch return BarcodeError.OutOfMemory;
-            appendUsizeDecimal(&out, alloc, pad_y) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "\" width=\"") catch return BarcodeError.OutOfMemory;
-            appendUsizeDecimal(&out, alloc, w) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "\" height=\"") catch return BarcodeError.OutOfMemory;
-            appendUsizeDecimal(&out, alloc, bh) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "\" fill=\"#000000\"/>\n") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("<rect x=\"") catch return BarcodeError.OutOfMemory;
+            appendUsizeDecimal(&out, x) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("\" y=\"") catch return BarcodeError.OutOfMemory;
+            appendUsizeDecimal(&out, pad_y) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("\" width=\"") catch return BarcodeError.OutOfMemory;
+            appendUsizeDecimal(&out, w) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("\" height=\"") catch return BarcodeError.OutOfMemory;
+            appendUsizeDecimal(&out, bh) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("\" fill=\"#000000\"/>\n") catch return BarcodeError.OutOfMemory;
         }
 
         if (show_text && pattern.text.len > 0) {
             const text_x = svg_w / 2;
             const text_y = pad_y + bh + 15;
-            out.appendSlice(alloc, "<text x=\"") catch return BarcodeError.OutOfMemory;
-            appendUsizeDecimal(&out, alloc, text_x) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "\" y=\"") catch return BarcodeError.OutOfMemory;
-            appendUsizeDecimal(&out, alloc, text_y) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"14\" fill=\"#000000\">") catch return BarcodeError.OutOfMemory;
-            appendXmlEscaped(&out, alloc, pattern.text) catch return BarcodeError.OutOfMemory;
-            out.appendSlice(alloc, "</text>\n") catch return BarcodeError.OutOfMemory;
+            out.appendSlice("<text x=\"") catch return BarcodeError.OutOfMemory;
+            appendUsizeDecimal(&out, text_x) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("\" y=\"") catch return BarcodeError.OutOfMemory;
+            appendUsizeDecimal(&out, text_y) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"14\" fill=\"#000000\">") catch return BarcodeError.OutOfMemory;
+            appendXmlEscaped(&out, pattern.text) catch return BarcodeError.OutOfMemory;
+            out.appendSlice("</text>\n") catch return BarcodeError.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "</svg>\n") catch return BarcodeError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return BarcodeError.OutOfMemory;
+        out.appendSlice("</svg>\n") catch return BarcodeError.OutOfMemory;
+        return out.toOwnedSlice() catch return BarcodeError.OutOfMemory;
     }
 
     /// Renders `pattern` as a multi-row UTF-8 block bar string (`█` for bar, ` ` for space).
     static fn toAscii(alloc: std.mem.Allocator, pattern: BarcodeBitPattern): ([]u8) ! BarcodeError {
         const rows: usize = 4;
         const quiet: usize = 2;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let r: usize = 0;
         while (r < rows) : (r += 1) {
             let q1: usize = 0;
             while (q1 < quiet) : (q1 += 1) {
-                out.append(alloc, ' ') catch return BarcodeError.OutOfMemory;
+                out.appendByte(' ') catch return BarcodeError.OutOfMemory;
             }
             for (m of pattern.modules) {
                 if (m) {
-                    out.appendSlice(alloc, "\xe2\x96\x88") catch return BarcodeError.OutOfMemory;
+                    out.appendSlice("\xe2\x96\x88") catch return BarcodeError.OutOfMemory;
                 } else {
-                    out.append(alloc, ' ') catch return BarcodeError.OutOfMemory;
+                    out.appendByte(' ') catch return BarcodeError.OutOfMemory;
                 }
             }
             let q2: usize = 0;
             while (q2 < quiet) : (q2 += 1) {
-                out.append(alloc, ' ') catch return BarcodeError.OutOfMemory;
+                out.appendByte(' ') catch return BarcodeError.OutOfMemory;
             }
-            out.append(alloc, '\n') catch return BarcodeError.OutOfMemory;
+            out.appendByte('\n') catch return BarcodeError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return BarcodeError.OutOfMemory;
+        return out.toOwnedSlice() catch return BarcodeError.OutOfMemory;
     }
 }

@@ -1,7 +1,7 @@
 // CFB MiniAllocator (MiniFAT + MiniStream allocation/freeing/validation) and MiniChain (64-byte mini-sector I/O).
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { writeU32LE } from "cap:bin";
 import {
@@ -166,8 +166,7 @@ pub struct MiniAllocator {
             _.minifat.shrinkRetainingCapacity(root_stream_mini_sectors as usize);
         }
 
-        let pointees: std.AutoHashMapUnmanaged(u32, u8) = .empty;
-        defer pointees.deinit(alloc);
+        let pointees = ManagedAutoMap<u32, u8>.init(alloc);
 
         let from_sec: usize = 0;
         while (from_sec < _.minifat.items.len) : (from_sec += 1) {
@@ -187,7 +186,7 @@ pub struct MiniAllocator {
                     _.minifat.items[from_sec] = END_OF_CHAIN;
                     continue;
                 }
-                try pointees.put(alloc, to_sec, 1);
+                try pointees.put(to_sec, 1);
             }
         }
 
@@ -665,13 +664,12 @@ pub struct MiniChain {
     ): !MiniChain {
         let ids = ManagedVec<u32>.init(alloc);
         let cur = start_sector_id;
-        let seen: std.AutoHashMapUnmanaged(u32, u8) = .empty;
-        defer seen.deinit(alloc);
+        let seen = ManagedAutoMap<u32, u8>.init(alloc);
         while (cur != END_OF_CHAIN) {
             if (seen.contains(cur)) {
                 return CfbError.LoopInChain;
             }
-            try seen.put(alloc, cur, 1);
+            try seen.put(cur, 1);
             try ids.push(cur);
             cur = try minialloc.nextMiniSector(cur);
         }

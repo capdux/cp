@@ -3,6 +3,7 @@
 // designed for standalone CP agents and Capdux 0B-hibernation multi-tenant runtimes.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const CHECKPOINT_SCHEMA_VERSION: u32 = 1;
 
@@ -54,12 +55,14 @@ fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return "";
     }
-    return alloc.dupe(u8, src) catch return HarnessError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return HarnessError.OutOfMemory;
 }
 
 fn freeBytes(alloc: std.mem.Allocator, buf: []u8) {
     if (buf.len > 0) {
-        alloc.free(buf);
+        unsafe {
+            alloc.free(buf);
+        }
     }
 }
 
@@ -69,15 +72,17 @@ fn replaceBytes(alloc: std.mem.Allocator, old: []u8, src: []const u8): []u8! {
     return next;
 }
 
-fn appendStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.appendSlice(alloc, s) catch return HarnessError.OutOfMemory;
+fn appendStr(_alloc: std.mem.Allocator, out: *OwnedBytes, s: []const u8): void! {
+    * = _alloc;
+    out.appendSlice(s) catch return HarnessError.OutOfMemory;
 }
 
-fn appendByte(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), c: u8): void! {
-    out.append(alloc, c) catch return HarnessError.OutOfMemory;
+fn appendByte(_alloc: std.mem.Allocator, out: *OwnedBytes, c: u8): void! {
+    * = _alloc;
+    out.appendByte(c) catch return HarnessError.OutOfMemory;
 }
 
-fn appendU64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: u64): void! {
+fn appendU64Decimal(alloc: std.mem.Allocator, out: *OwnedBytes, val: u64): void! {
     if (val == 0) {
         appendByte(alloc, out, '0')?;
         return;
@@ -96,7 +101,7 @@ fn appendU64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
     }
 }
 
-fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendJsonString(alloc: std.mem.Allocator, out: *OwnedBytes, s: []const u8): void! {
     appendByte(alloc, out, '"')?;
     let i: usize = 0;
     while (i < s.len) {
@@ -124,7 +129,7 @@ fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
     appendByte(alloc, out, '"')?;
 }
 
-fn appendBoolJson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: bool): void! {
+fn appendBoolJson(alloc: std.mem.Allocator, out: *OwnedBytes, v: bool): void! {
     if (v) {
         appendStr(alloc, out, "true")?;
     } else {
@@ -547,7 +552,7 @@ pub struct HarnessGraph {
     halt_reason: []u8 = "",
     budget_guard: BudgetGuard = BudgetGuard.init(HarnessBudget {}),
     loop_guard: LoopGuard = LoopGuard.init(3),
-    steps: std.ArrayListUnmanaged(PlanStep) = .empty,
+    steps: ManagedVec<PlanStep>,
     active: bool = false,
 
     pub static fn init(
@@ -576,7 +581,7 @@ pub struct HarnessGraph {
             halt_reason: "",
             budget_guard: BudgetGuard.init(budget),
             loop_guard: LoopGuard.init(budget.max_repeated_tool_calls),
-            steps: .empty,
+            steps: ManagedVec<PlanStep>.init(alloc),
             active: true,
         };
     }
@@ -589,7 +594,7 @@ pub struct HarnessGraph {
                 s.deinit(_.alloc);
                 i += 1;
             }
-            _.steps.deinit(_.alloc);
+            _.steps.deinit();
             freeBytes(_.alloc, _.task_id);
             _.task_id = "";
             freeBytes(_.alloc, _.goal);
@@ -668,7 +673,7 @@ pub struct HarnessGraph {
             depends_on_id: depends_on_id,
             requires_approval: requires_approval,
         };
-        _.steps.append(_.alloc, step) catch return HarnessError.OutOfMemory;
+        _.steps.push(step) catch return HarnessError.OutOfMemory;
         return id;
     }
 
@@ -970,8 +975,8 @@ pub fn serializeCheckpointJson(alloc: std.mem.Allocator, graph: *const HarnessGr
 }
 
 fn encodeGraphCheckpointJson(alloc: std.mem.Allocator, graph: *const HarnessGraph): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     appendStr(alloc, *out, "{\"version\":")?;
     appendU64Decimal(alloc, *out, CHECKPOINT_SCHEMA_VERSION as u64)?;
@@ -1056,7 +1061,7 @@ fn encodeGraphCheckpointJson(alloc: std.mem.Allocator, graph: *const HarnessGrap
     }
     appendStr(alloc, *out, "]}")?;
 
-    return out.toOwnedSlice(alloc) catch return HarnessError.OutOfMemory;
+    return out.toOwnedSlice() catch return HarnessError.OutOfMemory;
 }
 
 // Minimal, strict, zero-dep JSON cursor for deterministic checkpoint restoration.
@@ -1139,18 +1144,18 @@ struct JsonCursor {
 
     fn parseString(*_, alloc: std.mem.Allocator): []u8! {
         _.expectByte('"')?;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
                 if (out.items.len == 0) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return "";
                 }
-                return out.toOwnedSlice(alloc) catch return HarnessError.OutOfMemory;
+                return out.toOwnedSlice() catch return HarnessError.OutOfMemory;
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) {
@@ -1432,7 +1437,7 @@ fn decodeGraphCheckpointJson(alloc: std.mem.Allocator, json: []const u8): Harnes
             } else {
                 while (true) {
                     const step = parsePlanStepObject(*cur, alloc)?;
-                    graph.steps.append(alloc, step) catch {
+                    graph.steps.push(step) catch {
                         let owned_step = step;
                         owned_step.deinit(alloc);
                         return HarnessError.OutOfMemory;
@@ -1546,7 +1551,7 @@ pub struct FanOutBatch {
     alloc: std.mem.Allocator,
     policy: JoinPolicy = JoinPolicy.All,
     quorum_target: u32 = 1,
-    tasks: std.ArrayListUnmanaged(OwnedSubTask) = .empty,
+    tasks: ManagedVec<OwnedSubTask>,
     active: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator, policy: JoinPolicy, quorum_target: u32): FanOutBatch {
@@ -1554,7 +1559,7 @@ pub struct FanOutBatch {
             alloc: alloc,
             policy: policy,
             quorum_target: if (quorum_target == 0) 1 as u32 else quorum_target,
-            tasks: .empty,
+            tasks: ManagedVec<OwnedSubTask>.init(alloc),
             active: true,
         };
     }
@@ -1567,7 +1572,7 @@ pub struct FanOutBatch {
                 t.deinit(_.alloc);
                 i += 1;
             }
-            _.tasks.deinit(_.alloc);
+            _.tasks.deinit();
             _.active = false;
         }
     }
@@ -1608,7 +1613,7 @@ pub struct FanOutBatch {
             tokens_used: 0,
             elapsed_ms: 0,
         };
-        _.tasks.append(_.alloc, rec) catch return HarnessError.OutOfMemory;
+        _.tasks.push(rec) catch return HarnessError.OutOfMemory;
     }
 
     pub fn recordResult(*_, res: SubTaskResult): FanOutStatus! {
@@ -1712,8 +1717,8 @@ pub struct FanOutBatch {
 
     /// Aggregates all failed/timed-out child task error messages into a newline-delimited summary.
     pub fn aggregateErrors(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         let first = true;
         let i: usize = 0;
         while (i < _.tasks.items.len) {
@@ -1739,16 +1744,16 @@ pub struct FanOutBatch {
             i += 1;
         }
         if (out.items.len == 0) {
-            out.deinit(alloc);
+            out.deinit();
             return "";
         }
-        return out.toOwnedSlice(alloc) catch return HarnessError.OutOfMemory;
+        return out.toOwnedSlice() catch return HarnessError.OutOfMemory;
     }
 
     /// Aggregates all succeeded child task outputs into a newline-delimited summary.
     pub fn aggregateOutputs(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         let first = true;
         let i: usize = 0;
         while (i < _.tasks.items.len) {
@@ -1766,10 +1771,10 @@ pub struct FanOutBatch {
             i += 1;
         }
         if (out.items.len == 0) {
-            out.deinit(alloc);
+            out.deinit();
             return "";
         }
-        return out.toOwnedSlice(alloc) catch return HarnessError.OutOfMemory;
+        return out.toOwnedSlice() catch return HarnessError.OutOfMemory;
     }
 }
 
@@ -1796,8 +1801,8 @@ pub struct HandoffDirective {
         if (!_.isValid()) {
             return HarnessError.InvalidHandoff;
         }
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         appendStr(alloc, *out, "{\"from_agent\":")?;
         appendJsonString(alloc, *out, _.from_agent)?;
@@ -1813,7 +1818,7 @@ pub struct HandoffDirective {
         appendBoolJson(alloc, *out, _.preserve_history)?;
         appendByte(alloc, *out, '}')?;
 
-        return out.toOwnedSlice(alloc) catch return HarnessError.OutOfMemory;
+        return out.toOwnedSlice() catch return HarnessError.OutOfMemory;
     }
 }
 

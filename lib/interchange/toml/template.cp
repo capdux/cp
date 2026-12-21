@@ -2,6 +2,7 @@
 // TOML template interpolation (`${VAR}`, `${VAR:-default}`, `${section.key}`), layered config stacks, and secret redaction.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlValue, TomlValueKind, TomlTable } from "./map.cp";
 import { getTablePath, mergeTables } from "./value.cp";
 import { fromStr } from "./de.cp";
@@ -36,7 +37,7 @@ pub struct TomlTemplateEngine {
     /// Allocator owning expanded strings.
     pub allocator: std.mem.Allocator,
     /// External environment / user variables.
-    pub vars: std.ArrayListUnmanaged(TemplateVar) = .{},
+    pub vars: ManagedVec<TemplateVar> = ManagedVec<TemplateVar>.init(std.heap.page_allocator),
     /// Whether unresolved variables without defaults produce an error (if `false`, preserved verbatim).
     pub strict_unresolved: bool = false,
     /// Maximum recursive expansion passes (prevents infinite self-referential loops).
@@ -48,7 +49,7 @@ pub struct TomlTemplateEngine {
     pub static fn init(allocator: std.mem.Allocator, strict_unresolved: bool): TomlTemplateEngine {
         return TomlTemplateEngine{
             allocator: allocator,
-            vars: .{},
+            vars: ManagedVec<TemplateVar>.init(allocator),
             strict_unresolved: strict_unresolved,
             max_passes: 8,
         };
@@ -56,7 +57,7 @@ pub struct TomlTemplateEngine {
 
     /// Releases the variable table.
     pub fn deinit(*_) {
-        _.vars.deinit(_.allocator);
+        _.vars.deinit();
     }
 
     /// Registers or updates a template variable.
@@ -69,7 +70,7 @@ pub struct TomlTemplateEngine {
             }
             i += 1;
         }
-        try _.vars.append(_.allocator, TemplateVar{ name: name, value: value });
+        _.vars.push(TemplateVar{ name: name, value: value }) catch return error.OutOfMemory;
     }
 
     /// Looks up a variable in `_.vars`, falling back to dotted keys in `root` if provided.
@@ -93,8 +94,8 @@ pub struct TomlTemplateEngine {
 
     /// Expands all `${...}` placeholders inside `input`, returning an owned expanded string.
     pub fn expandString(input: []const u8, root: (*TomlTable)?): !TemplateExpandResult {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
         let changed = false;
         let i: usize = 0;
         while (i < input.len) {
@@ -124,25 +125,25 @@ pub struct TomlTemplateEngine {
                         k += 1;
                     }
                     if (resolved := _.lookupVar(var_name, root)) {
-                        try out.appendSlice(_.allocator, resolved);
+                        out.appendSlice(resolved) catch return error.OutOfMemory;
                         changed = true;
                     } else if (fb := fallback) {
-                        try out.appendSlice(_.allocator, fb);
+                        out.appendSlice(fb) catch return error.OutOfMemory;
                         changed = true;
                     } else if (_.strict_unresolved) {
-                        out.deinit(_.allocator);
+                        out.deinit();
                         return TemplateExpandResult.err(TemplateError.new(var_name, "unresolved template variable"));
                     } else {
-                        try out.appendSlice(_.allocator, input[i..cpos + 1]);
+                        out.appendSlice(input[i..cpos + 1]) catch return error.OutOfMemory;
                     }
                     i = cpos + 1;
                     continue;
                 }
             }
-            try out.append(_.allocator, input[i]);
+            out.appendByte(input[i]) catch return error.OutOfMemory;
             i += 1;
         }
-        let owned = try out.toOwnedSlice(_.allocator);
+        let owned = out.toOwnedSlice() catch return error.OutOfMemory;
         return TemplateExpandResult.ok(owned, changed);
     }
 
@@ -194,7 +195,9 @@ pub struct TomlTemplateEngine {
                 v.str_val = res.output;
                 _.last_pass_changed = true;
             } else {
-                _.allocator.free(res.output);
+                unsafe {
+                    _.allocator.free(res.output);
+                }
             }
             return null;
         }
@@ -253,11 +256,11 @@ pub struct TomlConfigStack {
     /// Allocator owning layers and provenance records.
     pub allocator: std.mem.Allocator,
     /// Ordered layers (lowest priority first, highest priority last).
-    pub layers: std.ArrayListUnmanaged(ConfigLayer) = .{},
+    pub layers: ManagedVec<ConfigLayer> = ManagedVec<ConfigLayer>.init(std.heap.page_allocator),
 
     /// Creates a new empty `TomlConfigStack`.
     pub static fn init(allocator: std.mem.Allocator): TomlConfigStack {
-        return TomlConfigStack{ allocator: allocator, layers: .{} };
+        return TomlConfigStack{ allocator: allocator, layers: ManagedVec<ConfigLayer>.init(allocator) };
     }
 
     /// Releases all layers.
@@ -267,7 +270,7 @@ pub struct TomlConfigStack {
             _.layers.items[i].table.deinit(_.allocator);
             i += 1;
         }
-        _.layers.deinit(_.allocator);
+        _.layers.deinit();
     }
 
     /// Parses a TOML string and appends it as a named layer. Returns `true` on parse success.
@@ -276,13 +279,13 @@ pub struct TomlConfigStack {
         if (!res.is_ok) {
             return false;
         }
-        try _.layers.append(_.allocator, ConfigLayer{ name: name, table: res.table });
+        _.layers.push(ConfigLayer{ name: name, table: res.table }) catch return error.OutOfMemory;
         return true;
     }
 
     /// Appends a pre-built `TomlTable` as a named layer.
     pub fn addTableLayer(*_, name: []const u8, tbl: TomlTable): !void {
-        try _.layers.append(_.allocator, ConfigLayer{ name: name, table: tbl });
+        _.layers.push(ConfigLayer{ name: name, table: tbl }) catch return error.OutOfMemory;
     }
 
     /// Resolves all layers in order into a single merged `TomlTable`.
@@ -298,12 +301,12 @@ pub struct TomlConfigStack {
     }
 
     /// Records the winning layer name for every leaf key across all layers.
-    pub fn computeProvenance(*_, out: *std.ArrayListUnmanaged(KeyProvenance)): !void {
+    pub fn computeProvenance(*_, out: *ManagedVec<KeyProvenance>): !void {
         let i: usize = 0;
         while (i < _.layers.items.len) {
             let layer = &_.layers.items[i];
-            let prefix: std.ArrayListUnmanaged(u8) = .{};
-            defer prefix.deinit(_.allocator);
+            let prefix = OwnedBytes.init(_.allocator);
+            defer prefix.deinit();
             try _.recordLayerProvenance(&layer.table, layer.name, &prefix, out);
             i += 1;
         }
@@ -313,17 +316,17 @@ pub struct TomlConfigStack {
         *_,
         tbl: *const TomlTable,
         layer_name: []const u8,
-        prefix: *std.ArrayListUnmanaged(u8),
-        out: *std.ArrayListUnmanaged(KeyProvenance),
+        prefix: *OwnedBytes,
+        out: *ManagedVec<KeyProvenance>,
     ): !void {
         let i: usize = 0;
         while (i < tbl.slots.items.len) {
             let slot = &tbl.slots.items[i];
-            let saved = prefix.items.len;
+            let saved = prefix.len;
             if (saved > 0) {
-                try prefix.append(_.allocator, '.');
+                prefix.appendByte('.') catch return error.OutOfMemory;
             }
-            try prefix.appendSlice(_.allocator, slot.key);
+            prefix.appendSlice(slot.key) catch return error.OutOfMemory;
             if (slot.value.kind == .Table) {
                 try _.recordLayerProvenance(&slot.value.table_val, layer_name, prefix, out);
             } else {
@@ -339,11 +342,12 @@ pub struct TomlConfigStack {
                     j += 1;
                 }
                 if (!found) {
-                    let pdup = try _.allocator.dupe(u8, prefix.items);
-                    try out.append(_.allocator, KeyProvenance{ path: pdup, source_layer: layer_name });
+                    let pdup = try unsafe { _.allocator.dupe(u8, prefix.items) };
+                    out.push(KeyProvenance{ path: pdup, source_layer: layer_name }) catch return error.OutOfMemory;
                 }
             }
-            prefix.items.len = saved;
+            prefix.len = saved;
+            prefix.items = if (saved == 0) { prefix.buf[0..0] } else { prefix.buf[0..saved] };
             i += 1;
         }
     }
@@ -363,7 +367,7 @@ pub fn redactSensitiveKeys(
         if (slot.value.kind == .Table) {
             redacted += try redactSensitiveKeys(allocator, &slot.value.table_val, mask);
         } else if (slot.value.kind == .String and isSensitiveKeyName(slot.key)) {
-            let mdup = try allocator.dupe(u8, mask);
+            let mdup = try unsafe { allocator.dupe(u8, mask) };
             slot.value.str_val = mdup;
             redacted += 1;
         }

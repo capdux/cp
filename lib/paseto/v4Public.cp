@@ -1,6 +1,7 @@
 // Source: cp/lib/paseto/v4_public.cp (PASETO v4.public Ed25519 Asymmetric Sign & Verify)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     PasetoError,
     PasetoPurpose,
@@ -45,35 +46,35 @@ pub fn signV4Public(
 
     const pieces: [4][]const u8 = [ HEADER_PUBLIC, payload, footer, implicit_assertion ];
     const m2 = paeEncode(alloc, &pieces) ?;
-    defer alloc.free(m2);
+    defer unsafe { alloc.free(m2); }
 
     const sig = kp.sign(m2, null) catch {
         return PasetoError.InvalidKey;
     };
     const sig_bytes = sig.toBytes();
 
-    const raw = alloc.alloc(u8, payload.len + 64) catch return PasetoError.OutOfMemory;
-    defer alloc.free(raw);
+    const raw = unsafe { alloc.alloc(u8, payload.len + 64) } catch return PasetoError.OutOfMemory;
+    defer unsafe { alloc.free(raw); }
     @memcpy(raw[0..payload.len], payload);
     @memcpy(raw[payload.len .. payload.len + 64], &sig_bytes);
 
     const payload_b64 = encodeBase64Url(alloc, raw) ?;
-    defer alloc.free(payload_b64);
+    defer unsafe { alloc.free(payload_b64); }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, HEADER_PUBLIC) catch return PasetoError.OutOfMemory;
-    out.appendSlice(alloc, payload_b64) catch return PasetoError.OutOfMemory;
+    out.appendSlice(HEADER_PUBLIC) catch return PasetoError.OutOfMemory;
+    out.appendSlice(payload_b64) catch return PasetoError.OutOfMemory;
 
     if (footer.len > 0) {
         const footer_b64 = encodeBase64Url(alloc, footer) ?;
-        defer alloc.free(footer_b64);
-        out.append(alloc, '.') catch return PasetoError.OutOfMemory;
-        out.appendSlice(alloc, footer_b64) catch return PasetoError.OutOfMemory;
+        defer unsafe { alloc.free(footer_b64); }
+        out.appendByte('.') catch return PasetoError.OutOfMemory;
+        out.appendSlice(footer_b64) catch return PasetoError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(alloc) catch return PasetoError.OutOfMemory;
+    return out.toOwnedSlice() catch return PasetoError.OutOfMemory;
 }
 
 /// Verifies a PASETO `v4.public.` token using an Ed25519 public key and returns the owned payload.
@@ -89,7 +90,7 @@ pub fn verifyV4Public(
     }
 
     const raw = decodeBase64Url(alloc, parsed.payload_b64) ?;
-    defer alloc.free(raw);
+    defer unsafe { alloc.free(raw); }
 
     if (raw.len < 64) {
         return PasetoError.InvalidFormat;
@@ -99,16 +100,16 @@ pub fn verifyV4Public(
     const payload = raw[0..msg_len];
     const sig_slice = raw[msg_len..raw.len];
 
-    let footer: []u8 = alloc.alloc(u8, 0) catch return PasetoError.OutOfMemory;
+    let footer: []u8 = unsafe { alloc.alloc(u8, 0) } catch return PasetoError.OutOfMemory;
     if (parsed.footer_b64.len > 0) {
-        alloc.free(footer);
+        unsafe { alloc.free(footer); }
         footer = decodeBase64Url(alloc, parsed.footer_b64) ?;
     }
-    defer alloc.free(footer);
+    defer unsafe { alloc.free(footer); }
 
     const pieces: [4][]const u8 = [ HEADER_PUBLIC, payload, footer, implicit_assertion ];
     const m2 = paeEncode(alloc, &pieces) ?;
-    defer alloc.free(m2);
+    defer unsafe { alloc.free(m2); }
 
     const pk = std.crypto.sign.Ed25519.PublicKey.fromBytes(public_key_32) catch {
         return PasetoError.InvalidKey;
@@ -118,7 +119,7 @@ pub fn verifyV4Public(
         return PasetoError.InvalidSignature;
     };
 
-    const out = alloc.alloc(u8, msg_len) catch return PasetoError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, msg_len) } catch return PasetoError.OutOfMemory;
     @memcpy(out, payload);
     return out;
 }

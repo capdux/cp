@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { TestStatus, TestCase, TestRunSummary } from "./suite";
 
 pub enum ReportFormat: u8 {
@@ -72,14 +73,38 @@ pub struct PrettyNode {
     }
 }
 
-fn appendSpaces(allocator: std.mem.Allocator, out: *std.ArrayList(u8), count: usize): ! {
+struct CompatBytes {
+    inner: OwnedBytes,
+
+    static fn init(alloc: std.mem.Allocator): CompatBytes {
+        return CompatBytes{ inner: OwnedBytes.init(alloc) };
+    }
+
+    fn appendSlice(*_, _: std.mem.Allocator, s: []const u8): !void {
+        _.inner.appendSlice(s) catch return error.OutOfMemory;
+    }
+
+    fn append(*_, _: std.mem.Allocator, b: u8): !void {
+        _.inner.appendByte(b) catch return error.OutOfMemory;
+    }
+
+    fn toOwnedSlice(*_, _: std.mem.Allocator): ![]u8 {
+        return _.inner.toOwnedSlice() catch return error.OutOfMemory;
+    }
+
+    fn deinit(*_, _: std.mem.Allocator) {
+        _.inner.deinit();
+    }
+}
+
+fn appendSpaces(allocator: std.mem.Allocator, out: *CompatBytes, count: usize): ! {
     let i: usize = 0;
     while (i < count) : (i += 1) {
         out.append(allocator, ' ')?;
     }
 }
 
-fn appendQuotedString(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): ! {
+fn appendQuotedString(allocator: std.mem.Allocator, out: *CompatBytes, s: []const u8): ! {
     out.append(allocator, '"')?;
     for (c of s) {
         switch (c) {
@@ -97,7 +122,7 @@ fn appendQuotedString(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: 
 /// Indented pretty-formatter for strings, numbers, booleans, slices, and key-value objects.
 pub struct PrettyFormat {
     pub static fn formatString(allocator: std.mem.Allocator, s: []const u8, quote: bool): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
+        let out = CompatBytes.init(allocator);
         errdefer out.deinit(allocator);
         if (quote) {
             appendQuotedString(allocator, &out, s)?;
@@ -116,12 +141,12 @@ pub struct PrettyFormat {
     }
 
     pub static fn formatBool(allocator: std.mem.Allocator, v: bool): ([]u8)! {
-        return allocator.dupe(u8, if (v) "true" else "false");
+        return unsafe { allocator.dupe(u8, if (v) "true" else "false") } catch return error.OutOfMemory;
     }
 
     static fn writeNode(
         allocator: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *CompatBytes,
         node: PrettyNode,
         opts: PrettyFormatOptions,
         depth: usize,
@@ -197,7 +222,7 @@ pub struct PrettyFormat {
         node: PrettyNode,
         opts: PrettyFormatOptions,
     ): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
+        let out = CompatBytes.init(allocator);
         errdefer out.deinit(allocator);
         PrettyFormat.writeNode(allocator, &out, node, opts, 0)?;
         return out.toOwnedSlice(allocator);
@@ -231,7 +256,7 @@ pub struct PrettyFormat {
         depth: usize,
     ): ([]u8)! {
         let is_handled = false;
-        let out: std.ArrayList(u8) = .empty;
+        let out = CompatBytes.init(allocator);
         errdefer out.deinit(allocator);
 
         zig {
@@ -327,41 +352,43 @@ pub struct PrettyFormat {
 // TestReporter — TAP v13, JUnit XML & JSON Structured CI Reporters
 // ============================================================================
 
-fn appendXmlEscaped(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): ! {
+fn appendXmlEscaped(allocator: std.mem.Allocator, out: *OwnedBytes, s: []const u8): ! {
+    * = allocator;
     for (c of s) {
         switch (c) {
-            '&' => out.appendSlice(allocator, "&amp;")?,
-            '<' => out.appendSlice(allocator, "&lt;")?,
-            '>' => out.appendSlice(allocator, "&gt;")?,
-            '"' => out.appendSlice(allocator, "&quot;")?,
-            '\'' => out.appendSlice(allocator, "&apos;")?,
-            else => out.append(allocator, c)?,
+            '&' => out.appendSlice("&amp;") catch return error.OutOfMemory,
+            '<' => out.appendSlice("&lt;") catch return error.OutOfMemory,
+            '>' => out.appendSlice("&gt;") catch return error.OutOfMemory,
+            '"' => out.appendSlice("&quot;") catch return error.OutOfMemory,
+            '\'' => out.appendSlice("&apos;") catch return error.OutOfMemory,
+            else => out.appendByte(c) catch return error.OutOfMemory,
         }
     }
 }
 
-fn appendJsonEscaped(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): ! {
-    out.append(allocator, '"')?;
+fn appendJsonEscaped(allocator: std.mem.Allocator, out: *OwnedBytes, s: []const u8): ! {
+    * = allocator;
+    out.appendByte('"') catch return error.OutOfMemory;
     for (c of s) {
         if (c == '"') {
-            out.appendSlice(allocator, "\\\"")?;
+            out.appendSlice("\\\"") catch return error.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(allocator, "\\\\")?;
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(allocator, "\\n")?;
+            out.appendSlice("\\n") catch return error.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(allocator, "\\r")?;
+            out.appendSlice("\\r") catch return error.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(allocator, "\\t")?;
+            out.appendSlice("\\t") catch return error.OutOfMemory;
         } else if (c < 0x20) {
             const hex = "0123456789abcdef";
             let seq: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0xF], hex[c & 0xF]];
-            out.appendSlice(allocator, seq[0..6])?;
+            out.appendSlice(seq[0..6]) catch return error.OutOfMemory;
         } else {
-            out.append(allocator, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
         }
     }
-    out.append(allocator, '"')?;
+    out.appendByte('"') catch return error.OutOfMemory;
 }
 
 fn formatSecondsFromNs(ns: u64, buf: []u8): []const u8 {
@@ -373,12 +400,10 @@ fn formatSecondsFromNs(ns: u64, buf: []u8): []const u8 {
 pub struct TestReporter {
     /// Formats `summary` as TAP version 13 output.
     pub static fn formatTap(allocator: std.mem.Allocator, summary: TestRunSummary): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
-        const header = std.fmt.allocPrint(allocator, "TAP version 13\n1..{d}\n", .{summary.total})?;
-        defer allocator.free(header);
-        out.appendSlice(allocator, header)?;
+        out.appendFmt("TAP version 13\n1..{d}\n", .{summary.total}) catch return error.OutOfMemory;
 
         let idx: usize = 0;
         while (idx < summary.results.len) : (idx += 1) {
@@ -387,33 +412,25 @@ pub struct TestReporter {
             const desc = if (tc.full_name.len > 0) tc.full_name else tc.name;
             switch (tc.status) {
                 .Passed => {
-                    const line = std.fmt.allocPrint(allocator, "ok {d} - {s}\n", .{ num, desc })?;
-                    defer allocator.free(line);
-                    out.appendSlice(allocator, line)?;
+                    out.appendFmt("ok {d} - {s}\n", .{ num, desc }) catch return error.OutOfMemory;
                 },
                 .Skipped => {
-                    const line = std.fmt.allocPrint(allocator, "ok {d} - {s} # SKIP\n", .{ num, desc })?;
-                    defer allocator.free(line);
-                    out.appendSlice(allocator, line)?;
+                    out.appendFmt("ok {d} - {s} # SKIP\n", .{ num, desc }) catch return error.OutOfMemory;
                 },
                 .Todo => {
-                    const line = std.fmt.allocPrint(allocator, "ok {d} - {s} # TODO\n", .{ num, desc })?;
-                    defer allocator.free(line);
-                    out.appendSlice(allocator, line)?;
+                    out.appendFmt("ok {d} - {s} # TODO\n", .{ num, desc }) catch return error.OutOfMemory;
                 },
                 .Failed, .TimedOut, .Pending => {
-                    const line = std.fmt.allocPrint(allocator, "not ok {d} - {s}\n", .{ num, desc })?;
-                    defer allocator.free(line);
-                    out.appendSlice(allocator, line)?;
+                    out.appendFmt("not ok {d} - {s}\n", .{ num, desc }) catch return error.OutOfMemory;
                     if (tc.failure_message.len > 0) {
-                        out.appendSlice(allocator, "  ---\n  message: ")?;
+                        out.appendSlice("  ---\n  message: ") catch return error.OutOfMemory;
                         appendJsonEscaped(allocator, &out, tc.failure_message)?;
-                        out.appendSlice(allocator, "\n  severity: fail\n  ...\n")?;
+                        out.appendSlice("\n  severity: fail\n  ...\n") catch return error.OutOfMemory;
                     }
                 },
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Formats `summary` as standard JUnit XML with full XML entity escaping.
@@ -422,66 +439,65 @@ pub struct TestReporter {
         summary: TestRunSummary,
         suite_name: []const u8,
     ): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         let time_buf: [32]u8 = undefined;
         const total_time = formatSecondsFromNs(summary.duration_ns, &time_buf);
         const fail_total = summary.failed + summary.timed_out;
         const skip_total = summary.skipped + summary.todo;
 
-        out.appendSlice(allocator, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")?;
-        out.appendSlice(allocator, "<testsuites name=\"")?;
+        out.appendSlice("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n") catch return error.OutOfMemory;
+        out.appendSlice("<testsuites name=\"") catch return error.OutOfMemory;
         appendXmlEscaped(allocator, &out, suite_name)?;
-        const hdr_attrs = std.fmt.allocPrint(
-            allocator,
+        out.appendFmt(
             "\" tests=\"{d}\" failures=\"{d}\" skipped=\"{d}\" time=\"{s}\">\n",
             .{ summary.total, fail_total, skip_total, total_time },
-        )?;
-        defer allocator.free(hdr_attrs);
-        out.appendSlice(allocator, hdr_attrs)?;
+        ) catch return error.OutOfMemory;
 
-        out.appendSlice(allocator, "  <testsuite name=\"")?;
+        out.appendSlice("  <testsuite name=\"") catch return error.OutOfMemory;
         appendXmlEscaped(allocator, &out, suite_name)?;
-        out.appendSlice(allocator, hdr_attrs)?;
+        out.appendFmt(
+            "\" tests=\"{d}\" failures=\"{d}\" skipped=\"{d}\" time=\"{s}\">\n",
+            .{ summary.total, fail_total, skip_total, total_time },
+        ) catch return error.OutOfMemory;
 
         for (tc of summary.results) {
             let tc_time_buf: [32]u8 = undefined;
             const tc_time = formatSecondsFromNs(tc.duration_ns, &tc_time_buf);
             const cls = if (tc.suite_name.len > 0) tc.suite_name else suite_name;
 
-            out.appendSlice(allocator, "    <testcase classname=\"")?;
+            out.appendSlice("    <testcase classname=\"") catch return error.OutOfMemory;
             appendXmlEscaped(allocator, &out, cls)?;
-            out.appendSlice(allocator, "\" name=\"")?;
+            out.appendSlice("\" name=\"") catch return error.OutOfMemory;
             appendXmlEscaped(allocator, &out, tc.name)?;
-            out.appendSlice(allocator, "\" time=\"")?;
-            out.appendSlice(allocator, tc_time)?;
+            out.appendSlice("\" time=\"") catch return error.OutOfMemory;
+            out.appendSlice(tc_time) catch return error.OutOfMemory;
 
             if (tc.status == .Passed) {
-                out.appendSlice(allocator, "\" />\n")?;
+                out.appendSlice("\" />\n") catch return error.OutOfMemory;
             } else if (tc.status == .Skipped || tc.status == .Todo) {
-                out.appendSlice(allocator, "\">\n      <skipped />\n    </testcase>\n")?;
+                out.appendSlice("\">\n      <skipped />\n    </testcase>\n") catch return error.OutOfMemory;
             } else {
                 const msg = if (tc.failure_message.len > 0) tc.failure_message else "Test failed";
-                out.appendSlice(allocator, "\">\n      <failure message=\"")?;
+                out.appendSlice("\">\n      <failure message=\"") catch return error.OutOfMemory;
                 appendXmlEscaped(allocator, &out, msg)?;
-                out.appendSlice(allocator, "\">")?;
+                out.appendSlice("\">") catch return error.OutOfMemory;
                 appendXmlEscaped(allocator, &out, msg)?;
-                out.appendSlice(allocator, "</failure>\n    </testcase>\n")?;
+                out.appendSlice("</failure>\n    </testcase>\n") catch return error.OutOfMemory;
             }
         }
 
-        out.appendSlice(allocator, "  </testsuite>\n</testsuites>\n")?;
-        return out.toOwnedSlice(allocator);
+        out.appendSlice("  </testsuite>\n</testsuites>\n") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Formats `summary` as structured JSON report text.
     pub static fn formatJson(allocator: std.mem.Allocator, summary: TestRunSummary): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
-        const head = std.fmt.allocPrint(
-            allocator,
+        out.appendFmt(
             "{{\"seed\":{d},\"order\":\"{s}\",\"summary\":{{\"total\":{d},\"passed\":{d},\"failed\":{d},\"skipped\":{d},\"todo\":{d},\"timedOut\":{d},\"durationNs\":{d},\"success\":{s}}},\"tests\":[",
             .{
                 summary.seed,
@@ -495,35 +511,30 @@ pub struct TestReporter {
                 summary.duration_ns,
                 if (summary.isSuccess()) "true" else "false",
             },
-        )?;
-        defer allocator.free(head);
-        out.appendSlice(allocator, head)?;
+        ) catch return error.OutOfMemory;
 
         let idx: usize = 0;
         while (idx < summary.results.len) : (idx += 1) {
-            if (idx > 0) out.append(allocator, ',')?;
+            if (idx > 0) out.appendByte(',') catch return error.OutOfMemory;
             const tc = summary.results[idx];
-            out.appendSlice(allocator, "{\"name\":")?;
+            out.appendSlice("{\"name\":") catch return error.OutOfMemory;
             appendJsonEscaped(allocator, &out, tc.name)?;
-            out.appendSlice(allocator, ",\"fullName\":")?;
+            out.appendSlice(",\"fullName\":") catch return error.OutOfMemory;
             appendJsonEscaped(allocator, &out, tc.full_name)?;
-            out.appendSlice(allocator, ",\"suite\":")?;
+            out.appendSlice(",\"suite\":") catch return error.OutOfMemory;
             appendJsonEscaped(allocator, &out, tc.suite_name)?;
-            out.appendSlice(allocator, ",\"status\":\"")?;
-            out.appendSlice(allocator, tc.status.label())?;
-            const mid = std.fmt.allocPrint(
-                allocator,
+            out.appendSlice(",\"status\":\"") catch return error.OutOfMemory;
+            out.appendSlice(tc.status.label()) catch return error.OutOfMemory;
+            out.appendFmt(
                 "\",\"durationNs\":{d},\"assertions\":{d},\"failureMessage\":",
                 .{ tc.duration_ns, tc.assertions },
-            )?;
-            defer allocator.free(mid);
-            out.appendSlice(allocator, mid)?;
+            ) catch return error.OutOfMemory;
             appendJsonEscaped(allocator, &out, tc.failure_message)?;
-            out.append(allocator, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
 
-        out.appendSlice(allocator, "]}\n")?;
-        return out.toOwnedSlice(allocator);
+        out.appendSlice("]}\n") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn format(

@@ -1,5 +1,6 @@
 // Source: cp/lib/base32/base32.cp (Pure CP RFC 4648 Base32, Base32hex & Crockford Base32)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const Base32Error = error{
     InvalidCharacter,
@@ -72,12 +73,12 @@ pub fn encodedLen(input_len: usize, padded: bool): usize {
 
 pub fn encodeAlloc(alloc: std.mem.Allocator, data: []const u8, variant: Variant, padded: bool): ![]u8 {
     const out_len = encodedLen(data.len, padded);
-    let out = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(out);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.reserve(out_len);
 
     const alpha = alphabetFor(variant);
     let i: usize = 0;
-    let out_pos: usize = 0;
     let buf: u16 = 0;
     let bits: u5 = 0;
 
@@ -88,27 +89,25 @@ pub fn encodeAlloc(alloc: std.mem.Allocator, data: []const u8, variant: Variant,
             bits -= 5;
             const shift: u4 = @intCast(bits);
             const idx: usize = @intCast((buf >> shift) & 0x1F);
-            out[out_pos] = alpha[idx];
-            out_pos += 1;
+            try out.appendByte(alpha[idx]);
         }
     }
     if (bits > 0) {
         const shift: u4 = @intCast(5 - bits);
         const idx: usize = @intCast((buf << shift) & 0x1F);
-        out[out_pos] = alpha[idx];
-        out_pos += 1;
+        try out.appendByte(alpha[idx]);
     }
     if (padded) {
-        while (out_pos < out_len) : (out_pos += 1) {
-            out[out_pos] = '=';
+        while (out.length() < out_len) {
+            try out.appendByte('=');
         }
     }
-    return out;
+    return out.toOwnedSlice();
 }
 
 pub fn decodeAlloc(alloc: std.mem.Allocator, encoded: []const u8, variant: Variant): ![]u8 {
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
+    errdefer list.deinit();
 
     let buf: u16 = 0;
     let bits: u5 = 0;
@@ -132,8 +131,8 @@ pub fn decodeAlloc(alloc: std.mem.Allocator, encoded: []const u8, variant: Varia
             bits -= 8;
             const shift: u4 = @intCast(bits);
             const byte_val: u8 = @intCast((buf >> shift) & 0xFF);
-            try list.append(alloc, byte_val);
+            try list.appendByte(byte_val);
         }
     }
-    return list.toOwnedSlice(alloc);
+    return list.toOwnedSlice();
 }

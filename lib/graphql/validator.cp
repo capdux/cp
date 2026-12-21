@@ -1,5 +1,6 @@
 // Source: cp/lib/graphql/validator.cp (GraphQL Validation, Complexity, Depth & Formatter)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     GqlError,
     GqlSelection,
@@ -7,6 +8,8 @@ import {
     GqlDocument,
 } from "./types.cp";
 import { GqlPrinter } from "./printer.cp";
+
+type StrSlice = []const u8;
 
 fn findFragmentDef(doc: GqlDocument, name: []const u8): GqlFragmentDef? {
     for (frag of doc.fragments) {
@@ -20,16 +23,15 @@ fn findFragmentDef(doc: GqlDocument, name: []const u8): GqlFragmentDef? {
 fn validateSelectionSet(
     doc: GqlDocument,
     sels: []const GqlSelection,
-    visiting: *std.ArrayList([]const u8),
-    alloc: std.mem.Allocator,
+    visiting: *ManagedVec<StrSlice>,
 ): void ! GqlError {
     for (sel of sels) {
         switch (sel) {
             .Field f => {
-                validateSelectionSet(doc, f.selections, visiting, alloc)?;
+                validateSelectionSet(doc, f.selections, visiting)?;
             },
             .InlineFragment inf => {
-                validateSelectionSet(doc, inf.selections, visiting, alloc)?;
+                validateSelectionSet(doc, inf.selections, visiting)?;
             },
             .FragmentSpread fs => {
                 const frag = findFragmentDef(doc, fs.name) orelse return GqlError.UnknownFragment;
@@ -38,9 +40,9 @@ fn validateSelectionSet(
                         return GqlError.CyclicFragment;
                     }
                 }
-                visiting.append(alloc, fs.name) catch return GqlError.OutOfMemory;
+                visiting.push(fs.name) catch return GqlError.OutOfMemory;
                 defer * = visiting.pop();
-                validateSelectionSet(doc, frag.selections, visiting, alloc)?;
+                validateSelectionSet(doc, frag.selections, visiting)?;
             },
         }
     }
@@ -73,25 +75,24 @@ pub fn validateDocument(alloc: std.mem.Allocator, doc: GqlDocument): void ! GqlE
         }
     }
 
-    let visiting: std.ArrayList([]const u8) = .empty;
-    defer visiting.deinit(alloc);
+    let visiting = ManagedVec<StrSlice>.init(alloc);
+    defer visiting.deinit();
 
     for (op of doc.operations) {
-        validateSelectionSet(doc, op.selections, &visiting, alloc)?;
+        validateSelectionSet(doc, op.selections, &visiting)?;
     }
 
     for (frag of doc.fragments) {
-        visiting.append(alloc, frag.name) catch return GqlError.OutOfMemory;
+        visiting.push(frag.name) catch return GqlError.OutOfMemory;
         defer * = visiting.pop();
-        validateSelectionSet(doc, frag.selections, &visiting, alloc)?;
+        validateSelectionSet(doc, frag.selections, &visiting)?;
     }
 }
 
 fn calcSelectionSetDepth(
     doc: GqlDocument,
     sels: []const GqlSelection,
-    visiting: *std.ArrayList([]const u8),
-    alloc: std.mem.Allocator,
+    visiting: *ManagedVec<StrSlice>,
     max_depth: usize,
     cur_depth: usize,
 ): usize ! GqlError {
@@ -104,7 +105,7 @@ fn calcSelectionSetDepth(
             .Field f => {
                 let sub: usize = 0;
                 if (f.selections.len > 0) {
-                    sub = calcSelectionSetDepth(doc, f.selections, visiting, alloc, max_depth, cur_depth + 1)?;
+                    sub = calcSelectionSetDepth(doc, f.selections, visiting, max_depth, cur_depth + 1)?;
                 }
                 const field_depth = (1 as usize) + sub;
                 if (max_depth > 0 && cur_depth + field_depth > max_depth) {
@@ -113,7 +114,7 @@ fn calcSelectionSetDepth(
                 if (field_depth > max_sub) max_sub = field_depth;
             },
             .InlineFragment inf => {
-                const sub = calcSelectionSetDepth(doc, inf.selections, visiting, alloc, max_depth, cur_depth)?;
+                const sub = calcSelectionSetDepth(doc, inf.selections, visiting, max_depth, cur_depth)?;
                 if (sub > max_sub) max_sub = sub;
             },
             .FragmentSpread fs => {
@@ -123,9 +124,9 @@ fn calcSelectionSetDepth(
                         return GqlError.CyclicFragment;
                     }
                 }
-                visiting.append(alloc, fs.name) catch return GqlError.OutOfMemory;
+                visiting.push(fs.name) catch return GqlError.OutOfMemory;
                 defer * = visiting.pop();
-                const sub = calcSelectionSetDepth(doc, frag.selections, visiting, alloc, max_depth, cur_depth)?;
+                const sub = calcSelectionSetDepth(doc, frag.selections, visiting, max_depth, cur_depth)?;
                 if (sub > max_sub) max_sub = sub;
             },
         }
@@ -136,12 +137,12 @@ fn calcSelectionSetDepth(
 /// Computes the maximum selection depth across all operations in `doc`,
 /// enforcing `max_depth` when non-zero.
 pub fn computeQueryDepth(alloc: std.mem.Allocator, doc: GqlDocument, max_depth: usize): usize ! GqlError {
-    let visiting: std.ArrayList([]const u8) = .empty;
-    defer visiting.deinit(alloc);
+    let visiting = ManagedVec<StrSlice>.init(alloc);
+    defer visiting.deinit();
 
     let best: usize = 0;
     for (op of doc.operations) {
-        const d = calcSelectionSetDepth(doc, op.selections, &visiting, alloc, max_depth, 0)?;
+        const d = calcSelectionSetDepth(doc, op.selections, &visiting, max_depth, 0)?;
         if (d > best) best = d;
     }
     return best;
@@ -150,8 +151,7 @@ pub fn computeQueryDepth(alloc: std.mem.Allocator, doc: GqlDocument, max_depth: 
 fn calcSelectionSetComplexity(
     doc: GqlDocument,
     sels: []const GqlSelection,
-    visiting: *std.ArrayList([]const u8),
-    alloc: std.mem.Allocator,
+    visiting: *ManagedVec<StrSlice>,
     max_complexity: usize,
     acc: *usize,
 ): usize ! GqlError {
@@ -161,7 +161,7 @@ fn calcSelectionSetComplexity(
             .Field f => {
                 let child_cost: usize = 0;
                 if (f.selections.len > 0) {
-                    child_cost = calcSelectionSetComplexity(doc, f.selections, visiting, alloc, max_complexity, acc)?;
+                    child_cost = calcSelectionSetComplexity(doc, f.selections, visiting, max_complexity, acc)?;
                 }
                 cost += (1 as usize) + child_cost;
                 acc.* += 1;
@@ -170,7 +170,7 @@ fn calcSelectionSetComplexity(
                 }
             },
             .InlineFragment inf => {
-                cost += calcSelectionSetComplexity(doc, inf.selections, visiting, alloc, max_complexity, acc)?;
+                cost += calcSelectionSetComplexity(doc, inf.selections, visiting, max_complexity, acc)?;
             },
             .FragmentSpread fs => {
                 const frag = findFragmentDef(doc, fs.name) orelse return GqlError.UnknownFragment;
@@ -179,9 +179,9 @@ fn calcSelectionSetComplexity(
                         return GqlError.CyclicFragment;
                     }
                 }
-                visiting.append(alloc, fs.name) catch return GqlError.OutOfMemory;
+                visiting.push(fs.name) catch return GqlError.OutOfMemory;
                 defer * = visiting.pop();
-                cost += calcSelectionSetComplexity(doc, frag.selections, visiting, alloc, max_complexity, acc)?;
+                cost += calcSelectionSetComplexity(doc, frag.selections, visiting, max_complexity, acc)?;
             },
         }
     }
@@ -191,13 +191,13 @@ fn calcSelectionSetComplexity(
 /// Computes total field complexity across all operations in `doc`,
 /// enforcing `max_complexity` when non-zero.
 pub fn computeQueryComplexity(alloc: std.mem.Allocator, doc: GqlDocument, max_complexity: usize): usize ! GqlError {
-    let visiting: std.ArrayList([]const u8) = .empty;
-    defer visiting.deinit(alloc);
+    let visiting = ManagedVec<StrSlice>.init(alloc);
+    defer visiting.deinit();
 
     let total: usize = 0;
     let acc: usize = 0;
     for (op of doc.operations) {
-        total += calcSelectionSetComplexity(doc, op.selections, &visiting, alloc, max_complexity, &acc)?;
+        total += calcSelectionSetComplexity(doc, op.selections, &visiting, max_complexity, &acc)?;
     }
     if (max_complexity > 0 && total > max_complexity) {
         return GqlError.MaxComplexityExceeded;

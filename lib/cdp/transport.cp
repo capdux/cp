@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { CdpError, CdpFrameScanner } from "./protocol";
 import { CdpEndpoint } from "./session";
 import { CdpBrowserLaunchOptions, CdpWsEndpoint, CdpBrowserLauncher } from "./launcher";
@@ -63,7 +64,10 @@ fn cdpSendAll(fd: i32, data: []const u8): bool {
 }
 
 fn cdpAllocZ(alloc: std.mem.Allocator, s: []const u8): ([:0]u8)!CdpError {
-    let raw = alloc.alloc(u8, s.len + 1) catch return CdpError.OutOfMemory;
+    let raw: []u8 = undefined;
+    unsafe {
+        raw = alloc.alloc(u8, s.len + 1) catch return CdpError.OutOfMemory;
+    }
     if (s.len > 0) @memcpy(raw[0..s.len], s);
     raw[s.len] = 0;
     return raw[0..s.len :0];
@@ -110,28 +114,31 @@ pub struct CdpNativeWsTransport {
         if (fd < 0) return null;
         defer { * = std.c.close(fd); }
 
-        let req = std.fmt.allocPrint(
-            alloc,
+        let req = OwnedBytes.init(alloc);
+        defer req.deinit();
+        req.appendFmt(
             "GET /json/version HTTP/1.1\r\nHost: 127.0.0.1:{d}\r\nConnection: close\r\n\r\n",
             .{port},
         ) catch return null;
-        defer alloc.free(req);
-        if (!cdpSendAll(fd, req)) return null;
+        if (!cdpSendAll(fd, req.asSlice())) return null;
 
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
         let tmp: [4096]u8 = undefined;
         let tmp_ptr: [*]u8 = unsafe { @ptrCast(&tmp[0]) };
         while (true) {
             let n = std.c.recv(fd, tmp_ptr, tmp.len, 0);
             if (n <= 0) break;
-            buf.appendSlice(alloc, tmp[0..(n as usize)]) catch return null;
-            if (hdr_end := std.mem.indexOf(u8, buf.items, "\r\n\r\n")) {
-                let body = buf.items[hdr_end + 4 ..];
+            buf.appendSlice(tmp[0..(n as usize)]) catch return null;
+            const buf_slice = buf.asSlice();
+            if (hdr_end := std.mem.indexOf(u8, buf_slice, "\r\n\r\n")) {
+                let body = buf_slice[hdr_end + 4 ..];
                 let trimmed = std.mem.trimEnd(u8, body, " \t\r\n");
                 if (trimmed.len > 0 && (trimmed[trimmed.len - 1] == '}' || trimmed[trimmed.len - 1] == ']')) {
                     if (ws := CdpFrameScanner.extractTopLevelField(body, "webSocketDebuggerUrl", true)) {
-                        return alloc.dupe(u8, ws) catch null;
+                        unsafe {
+                            return alloc.dupe(u8, ws) catch null;
+                        }
                     }
                     return null;
                 }
@@ -146,17 +153,17 @@ pub struct CdpNativeWsTransport {
         let fd = cdpConnectLoopback(parsed.port);
         if (fd < 0) return CdpError.NotConnected;
 
-        let hs = std.fmt.allocPrint(
-            _.alloc,
+        let hs = OwnedBytes.init(_.alloc);
+        defer hs.deinit();
+        hs.appendFmt(
             "GET {s} HTTP/1.1\r\nHost: {s}:{d}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
             .{ parsed.path, parsed.host, parsed.port },
         ) catch {
             * = std.c.close(fd);
             return CdpError.OutOfMemory;
         };
-        defer _.alloc.free(hs);
 
-        if (!cdpSendAll(fd, hs)) {
+        if (!cdpSendAll(fd, hs.asSlice())) {
             * = std.c.close(fd);
             return CdpError.ConnectionClosed;
         }
@@ -185,7 +192,7 @@ pub struct CdpNativeWsTransport {
     pub fn launchAndConnect(*_, opts: CdpBrowserLaunchOptions): void!CdpError {
         const exe = CdpBrowserLauncher.probeBrowserExecutable(_.alloc, opts.executable_path) orelse
             return CdpError.ProtocolError;
-        defer _.alloc.free(exe);
+        defer unsafe { _.alloc.free(exe); }
 
         const port = if (opts.remote_debugging_port == 0) 9229 else opts.remote_debugging_port;
         const launch_opts = CdpBrowserLaunchOptions{
@@ -203,40 +210,40 @@ pub struct CdpNativeWsTransport {
         defer CdpBrowserLauncher.freeLaunchArgs(_.alloc, args);
 
         // Build null-terminated argv for execvp: [exe, args..., "--remote-allow-origins=*", null]
-        let c_strs: std.ArrayList(([*:0]const u8)?) = .empty;
-        defer c_strs.deinit(_.alloc);
-        let owned_z: std.ArrayList([:0]u8) = .empty;
+        let c_strs = ManagedVec<([*:0]const u8)?>.init(_.alloc);
+        defer c_strs.deinit();
+        let owned_z = ManagedVec<[:0]u8>.init(_.alloc);
         defer {
-            for (z of owned_z.items) { _.alloc.free(z); }
-            owned_z.deinit(_.alloc);
+            for (z of owned_z.asSlice()) { unsafe { _.alloc.free(z); } }
+            owned_z.deinit();
         }
 
         const exe_z = cdpAllocZ(_.alloc, exe)?;
-        owned_z.append(_.alloc, exe_z) catch return CdpError.OutOfMemory;
-        c_strs.append(_.alloc, exe_z.ptr) catch return CdpError.OutOfMemory;
+        owned_z.push(exe_z) catch return CdpError.OutOfMemory;
+        c_strs.push(exe_z.ptr) catch return CdpError.OutOfMemory;
 
         for (a of args) {
             const az = cdpAllocZ(_.alloc, a)?;
-            owned_z.append(_.alloc, az) catch return CdpError.OutOfMemory;
-            c_strs.append(_.alloc, az.ptr) catch return CdpError.OutOfMemory;
+            owned_z.push(az) catch return CdpError.OutOfMemory;
+            c_strs.push(az.ptr) catch return CdpError.OutOfMemory;
         }
         const allow_z = cdpAllocZ(_.alloc, "--remote-allow-origins=*")?;
-        owned_z.append(_.alloc, allow_z) catch return CdpError.OutOfMemory;
-        c_strs.append(_.alloc, allow_z.ptr) catch return CdpError.OutOfMemory;
+        owned_z.push(allow_z) catch return CdpError.OutOfMemory;
+        c_strs.push(allow_z.ptr) catch return CdpError.OutOfMemory;
         if (std.c.geteuid() == 0) {
             const ns_z = cdpAllocZ(_.alloc, "--no-sandbox")?;
-            owned_z.append(_.alloc, ns_z) catch return CdpError.OutOfMemory;
-            c_strs.append(_.alloc, ns_z.ptr) catch return CdpError.OutOfMemory;
+            owned_z.push(ns_z) catch return CdpError.OutOfMemory;
+            c_strs.push(ns_z.ptr) catch return CdpError.OutOfMemory;
             const shm_z = cdpAllocZ(_.alloc, "--disable-dev-shm-usage")?;
-            owned_z.append(_.alloc, shm_z) catch return CdpError.OutOfMemory;
-            c_strs.append(_.alloc, shm_z.ptr) catch return CdpError.OutOfMemory;
+            owned_z.push(shm_z) catch return CdpError.OutOfMemory;
+            c_strs.push(shm_z.ptr) catch return CdpError.OutOfMemory;
         }
-        c_strs.append(_.alloc, null) catch return CdpError.OutOfMemory;
+        c_strs.push(null) catch return CdpError.OutOfMemory;
 
         const pid = std.c.fork();
         if (pid < 0) return CdpError.ConnectionClosed;
         if (pid == 0) {
-            const argv_ptr: [*:null]const ([*:0]const u8)? = unsafe { @ptrCast(c_strs.items.ptr) };
+            const argv_ptr: [*:null]const ([*:0]const u8)? = unsafe { @ptrCast(c_strs.asSlice().ptr) };
             * = unsafe { execvp(exe_z.ptr, argv_ptr) };
             std.c._exit(127);
         }
@@ -258,7 +265,7 @@ pub struct CdpNativeWsTransport {
             _.close();
             return CdpError.Timeout;
         };
-        defer _.alloc.free(ws_str);
+        defer unsafe { _.alloc.free(ws_str); }
 
         _.connectWs(ws_str)?;
     }
@@ -283,8 +290,11 @@ pub struct CdpNativeWsTransport {
         @memcpy(header[hlen .. hlen + 4], &mask);
         hlen += 4;
 
-        let frame = _.alloc.alloc(u8, hlen + payload.len) catch return false;
-        defer _.alloc.free(frame);
+        let frame: []u8 = undefined;
+        unsafe {
+            frame = _.alloc.alloc(u8, hlen + payload.len) catch return false;
+        }
+        defer unsafe { _.alloc.free(frame); }
         @memcpy(frame[0..hlen], header[0..hlen]);
         let i: usize = 0;
         while (i < payload.len) : (i += 1) {
@@ -338,9 +348,12 @@ pub struct CdpNativeWsTransport {
             }
             let mask: [4]u8 = [0, 0, 0, 0];
             if (masked && !_.recvExactWithTimeout(&mask, timeout_ms, timed_out)) return null;
-            let data = _.alloc.alloc(u8, plen) catch return null;
+            let data: []u8 = undefined;
+            unsafe {
+                data = _.alloc.alloc(u8, plen) catch return null;
+            }
             if (!_.recvExactWithTimeout(data, timeout_ms, timed_out)) {
-                _.alloc.free(data);
+                unsafe { _.alloc.free(data); }
                 return null;
             }
             if (masked) {
@@ -348,11 +361,11 @@ pub struct CdpNativeWsTransport {
                 while (i < plen) : (i += 1) data[i] ^= mask[i & 3];
             }
             if (opcode == 0x8) {
-                _.alloc.free(data);
+                unsafe { _.alloc.free(data); }
                 return null;
             }
             if (opcode == 0x9) {
-                _.alloc.free(data);
+                unsafe { _.alloc.free(data); }
                 continue;
             }
             return data;
@@ -385,7 +398,7 @@ pub struct CdpNativeWsTransport {
                 return false;
             }
             let frame = frame_opt.?;
-            defer self_ptr.alloc.free(frame);
+            defer unsafe { self_ptr.alloc.free(frame); }
             self_ptr.endpoint.handleIncomingFrame(frame) catch {};
             if (self_ptr.endpoint.hasResponse(msg_id)) return true;
             if (rid_str := CdpFrameScanner.extractTopLevelField(frame, "id", true)) {

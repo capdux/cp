@@ -3,6 +3,7 @@
 // Zero external dependencies; supports line unfolding, text escaping, calendar arithmetic, 16-lane SIMD scanning, and RRULE expansion.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const ICAL_MAX_LINE_BYTES: usize = 65536;
 pub const ICAL_MAX_PROPERTIES: usize = 16384;
@@ -209,7 +210,7 @@ fn asciiStartsWithIgnoreCase(s: []const u8, prefix: []const u8): bool {
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return IcalError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return IcalError.OutOfMemory;
 }
 
 fn parseDigits(s: []const u8): i32? {
@@ -232,25 +233,25 @@ fn parseIntSigned(s: []const u8): i32? {
     return std.fmt.parseInt(i32, s, 10) catch return null;
 }
 
-fn appendTwoDigits(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u8): ! {
+fn appendTwoDigits(buf: *OwnedBytes, v: u8): ! {
     let zero: u8 = '0';
     let d1: u8 = zero + (v / 10) % 10;
     let d2: u8 = zero + (v % 10);
-    buf.append(alloc, d1) catch return IcalError.OutOfMemory;
-    buf.append(alloc, d2) catch return IcalError.OutOfMemory;
+    buf.appendByte(d1) catch return IcalError.OutOfMemory;
+    buf.appendByte(d2) catch return IcalError.OutOfMemory;
 }
 
-fn appendFourDigits(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: i32): ! {
+fn appendFourDigits(buf: *OwnedBytes, v: i32): ! {
     let zero: u8 = '0';
     let y: i32 = if (v < 0) -v else v;
     let d0: u8 = zero + u8(@mod(@divFloor(y, 1000), 10));
     let d1: u8 = zero + u8(@mod(@divFloor(y, 100), 10));
     let d2: u8 = zero + u8(@mod(@divFloor(y, 10), 10));
     let d3: u8 = zero + u8(@mod(y, 10));
-    buf.append(alloc, d0) catch return IcalError.OutOfMemory;
-    buf.append(alloc, d1) catch return IcalError.OutOfMemory;
-    buf.append(alloc, d2) catch return IcalError.OutOfMemory;
-    buf.append(alloc, d3) catch return IcalError.OutOfMemory;
+    buf.appendByte(d0) catch return IcalError.OutOfMemory;
+    buf.appendByte(d1) catch return IcalError.OutOfMemory;
+    buf.appendByte(d2) catch return IcalError.OutOfMemory;
+    buf.appendByte(d3) catch return IcalError.OutOfMemory;
 }
 
 // ============================================================================
@@ -343,24 +344,24 @@ pub struct IcalDateTime {
     }
 
     fn format(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
-        appendFourDigits(*buf, alloc, _.year)?;
-        appendTwoDigits(*buf, alloc, _.month)?;
-        appendTwoDigits(*buf, alloc, _.day)?;
+        appendFourDigits(*buf, _.year)?;
+        appendTwoDigits(*buf, _.month)?;
+        appendTwoDigits(*buf, _.day)?;
 
         if (!_.is_date_only) {
-            buf.append(alloc, 'T') catch return IcalError.OutOfMemory;
-            appendTwoDigits(*buf, alloc, _.hour)?;
-            appendTwoDigits(*buf, alloc, _.minute)?;
-            appendTwoDigits(*buf, alloc, _.second)?;
+            buf.appendByte('T') catch return IcalError.OutOfMemory;
+            appendTwoDigits(*buf, _.hour)?;
+            appendTwoDigits(*buf, _.minute)?;
+            appendTwoDigits(*buf, _.second)?;
             if (_.is_utc) {
-                buf.append(alloc, 'Z') catch return IcalError.OutOfMemory;
+                buf.appendByte('Z') catch return IcalError.OutOfMemory;
             }
         }
 
-        return buf.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+        return buf.toOwnedSlice() catch return IcalError.OutOfMemory;
     }
 
     /// Tomohiko Sakamoto algorithm: returns Weekday (0 = Su .. 6 = Sa).
@@ -452,9 +453,9 @@ pub struct RRule {
     interval: u32 = 1,
     count: u32? = null,
     until: IcalDateTime? = null,
-    byday: std.ArrayList(Weekday) = .empty,
-    bymonthday: std.ArrayList(i8) = .empty,
-    bymonth: std.ArrayList(u8) = .empty,
+    byday: ManagedVec<Weekday> = undefined,
+    bymonthday: ManagedVec<i8> = undefined,
+    bymonth: ManagedVec<u8> = undefined,
     wkst: Weekday = .Mo,
     alloc: std.mem.Allocator,
 
@@ -467,9 +468,9 @@ pub struct RRule {
 
         let rule = RRule{
             alloc: alloc,
-            byday: .empty,
-            bymonthday: .empty,
-            bymonth: .empty,
+            byday: ManagedVec<Weekday>.init(alloc),
+            bymonthday: ManagedVec<i8>.init(alloc),
+            bymonth: ManagedVec<u8>.init(alloc),
         };
         errdefer rule.deinit();
 
@@ -528,9 +529,9 @@ pub struct RRule {
                     if (tok.len < 2) return IcalError.InvalidRRule;
                     let wd_str = tok[tok.len - 2..];
                     let wd = Weekday.fromStr(wd_str) ?? return IcalError.InvalidRRule;
-                    rule.byday.append(alloc, wd) catch return IcalError.OutOfMemory;
+                    rule.byday.push(wd) catch return IcalError.OutOfMemory;
                 }
-                if (rule.byday.items.len == 0) return IcalError.InvalidRRule;
+                if (rule.byday.length() == 0) return IcalError.InvalidRRule;
             } else if (asciiEqlIgnoreCase(key, "BYMONTHDAY")) {
                 let mpos: usize = 0;
                 while (mpos < val.len) {
@@ -542,9 +543,9 @@ pub struct RRule {
                     mpos = if (comma < val.len) comma + 1 else val.len;
                     let md = parseIntSigned(tok) ?? return IcalError.InvalidRRule;
                     if (md == 0 || md < -31 || md > 31) return IcalError.InvalidRRule;
-                    rule.bymonthday.append(alloc, i8(md)) catch return IcalError.OutOfMemory;
+                    rule.bymonthday.push(i8(md)) catch return IcalError.OutOfMemory;
                 }
-                if (rule.bymonthday.items.len == 0) return IcalError.InvalidRRule;
+                if (rule.bymonthday.length() == 0) return IcalError.InvalidRRule;
             } else if (asciiEqlIgnoreCase(key, "BYMONTH")) {
                 let mpos: usize = 0;
                 while (mpos < val.len) {
@@ -556,9 +557,9 @@ pub struct RRule {
                     mpos = if (comma < val.len) comma + 1 else val.len;
                     let bm = parseIntSigned(tok) ?? return IcalError.InvalidRRule;
                     if (bm < 1 || bm > 12) return IcalError.InvalidRRule;
-                    rule.bymonth.append(alloc, u8(bm)) catch return IcalError.OutOfMemory;
+                    rule.bymonth.push(u8(bm)) catch return IcalError.OutOfMemory;
                 }
-                if (rule.bymonth.items.len == 0) return IcalError.InvalidRRule;
+                if (rule.bymonth.length() == 0) return IcalError.InvalidRRule;
             } else {
                 // Unknown RRULE parameter
                 return IcalError.InvalidRRule;
@@ -570,9 +571,9 @@ pub struct RRule {
     }
 
     fn deinit(*_) {
-        _.byday.deinit(_.alloc);
-        _.bymonthday.deinit(_.alloc);
-        _.bymonth.deinit(_.alloc);
+        _.byday.deinit();
+        _.bymonthday.deinit();
+        _.bymonth.deinit();
     }
 
     fn containsWeekday(wd: Weekday): bool {
@@ -613,57 +614,49 @@ pub struct RRule {
     }
 
     fn format(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
-        buf.appendSlice(alloc, "FREQ=") catch return IcalError.OutOfMemory;
-        buf.appendSlice(alloc, _.freq.toStr()) catch return IcalError.OutOfMemory;
+        buf.appendSlice("FREQ=") catch return IcalError.OutOfMemory;
+        buf.appendSlice(_.freq.toStr()) catch return IcalError.OutOfMemory;
 
         if (_.interval > 1) {
-            let iv_s = std.fmt.allocPrint(alloc, ";INTERVAL={d}", .{_.interval}) catch return IcalError.OutOfMemory;
-            defer alloc.free(iv_s);
-            buf.appendSlice(alloc, iv_s) catch return IcalError.OutOfMemory;
+            buf.appendFmt(";INTERVAL={d}", .{_.interval}) catch return IcalError.OutOfMemory;
         }
         if (cnt := _.count) {
-            let c_s = std.fmt.allocPrint(alloc, ";COUNT={d}", .{cnt}) catch return IcalError.OutOfMemory;
-            defer alloc.free(c_s);
-            buf.appendSlice(alloc, c_s) catch return IcalError.OutOfMemory;
+            buf.appendFmt(";COUNT={d}", .{cnt}) catch return IcalError.OutOfMemory;
         }
         if (u := _.until) {
-            buf.appendSlice(alloc, ";UNTIL=") catch return IcalError.OutOfMemory;
+            buf.appendSlice(";UNTIL=") catch return IcalError.OutOfMemory;
             let u_s = u.format(alloc)?;
-            defer alloc.free(u_s);
-            buf.appendSlice(alloc, u_s) catch return IcalError.OutOfMemory;
+            defer unsafe { alloc.free(u_s); }
+            buf.appendSlice(u_s) catch return IcalError.OutOfMemory;
         }
-        if (_.byday.items.len > 0) {
-            buf.appendSlice(alloc, ";BYDAY=") catch return IcalError.OutOfMemory;
+        if (_.byday.length() > 0) {
+            buf.appendSlice(";BYDAY=") catch return IcalError.OutOfMemory;
             let idx: usize = 0;
-            while (idx < _.byday.items.len) : (idx += 1) {
-                if (idx > 0) buf.append(alloc, ',') catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, _.byday.items[idx].toStr()) catch return IcalError.OutOfMemory;
+            while (idx < _.byday.length()) : (idx += 1) {
+                if (idx > 0) buf.appendByte(',') catch return IcalError.OutOfMemory;
+                buf.appendSlice(_.byday.items[idx].toStr()) catch return IcalError.OutOfMemory;
             }
         }
-        if (_.bymonthday.items.len > 0) {
-            buf.appendSlice(alloc, ";BYMONTHDAY=") catch return IcalError.OutOfMemory;
+        if (_.bymonthday.length() > 0) {
+            buf.appendSlice(";BYMONTHDAY=") catch return IcalError.OutOfMemory;
             let idx: usize = 0;
-            while (idx < _.bymonthday.items.len) : (idx += 1) {
-                if (idx > 0) buf.append(alloc, ',') catch return IcalError.OutOfMemory;
-                let md_s = std.fmt.allocPrint(alloc, "{d}", .{_.bymonthday.items[idx]}) catch return IcalError.OutOfMemory;
-                defer alloc.free(md_s);
-                buf.appendSlice(alloc, md_s) catch return IcalError.OutOfMemory;
+            while (idx < _.bymonthday.length()) : (idx += 1) {
+                if (idx > 0) buf.appendByte(',') catch return IcalError.OutOfMemory;
+                buf.appendFmt("{d}", .{_.bymonthday.items[idx]}) catch return IcalError.OutOfMemory;
             }
         }
-        if (_.bymonth.items.len > 0) {
-            buf.appendSlice(alloc, ";BYMONTH=") catch return IcalError.OutOfMemory;
+        if (_.bymonth.length() > 0) {
+            buf.appendSlice(";BYMONTH=") catch return IcalError.OutOfMemory;
             let idx: usize = 0;
-            while (idx < _.bymonth.items.len) : (idx += 1) {
-                if (idx > 0) buf.append(alloc, ',') catch return IcalError.OutOfMemory;
-                let bm_s = std.fmt.allocPrint(alloc, "{d}", .{_.bymonth.items[idx]}) catch return IcalError.OutOfMemory;
-                defer alloc.free(bm_s);
-                buf.appendSlice(alloc, bm_s) catch return IcalError.OutOfMemory;
+            while (idx < _.bymonth.length()) : (idx += 1) {
+                if (idx > 0) buf.appendByte(',') catch return IcalError.OutOfMemory;
+                buf.appendFmt("{d}", .{_.bymonth.items[idx]}) catch return IcalError.OutOfMemory;
             }
         }
-        return buf.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+        return buf.toOwnedSlice() catch return IcalError.OutOfMemory;
     }
 
     /// Expands the RRULE starting from `dtstart` within `[range_start, range_end]`,
@@ -676,11 +669,11 @@ pub struct RRule {
         exdates: []const IcalDateTime,
         max_instances: usize,
     ): ([]IcalDateTime)! {
-        let out: std.ArrayList(IcalDateTime) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<IcalDateTime>.init(alloc);
+        errdefer out.deinit();
 
         if (max_instances == 0 || range_end.compare(range_start) < 0) {
-            return out.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+            return out.toOwnedSlice() catch return IcalError.OutOfMemory;
         }
 
         let generated_count: u32 = 0;
@@ -700,9 +693,9 @@ pub struct RRule {
                         if (cand.compare(u) > 0) break;
                     }
 
-                    if (_.byday.items.len > 0 && !_.containsWeekday(cand.dayOfWeek())) continue;
-                    if (_.bymonthday.items.len > 0 && !_.containsMonthDay(cand.day, IcalDateTime.daysInMonth(cand.year, cand.month))) continue;
-                    if (_.bymonth.items.len > 0 && !_.containsMonth(cand.month)) continue;
+                    if (_.byday.length() > 0 && !_.containsWeekday(cand.dayOfWeek())) continue;
+                    if (_.bymonthday.length() > 0 && !_.containsMonthDay(cand.day, IcalDateTime.daysInMonth(cand.year, cand.month))) continue;
+                    if (_.bymonth.length() > 0 && !_.containsMonth(cand.month)) continue;
 
                     generated_count += 1;
                     if (cnt := _.count) {
@@ -710,13 +703,13 @@ pub struct RRule {
                     }
 
                     if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                        out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                        if (out.items.len >= max_instances) break;
+                        out.push(cand) catch return IcalError.OutOfMemory;
+                        if (out.length() >= max_instances) break;
                     }
                 }
             },
             .Weekly => {
-                if (_.byday.items.len == 0) {
+                if (_.byday.length() == 0) {
                     let day_offset: i64 = 0;
                     while (step_guard < max_steps) : (step_guard += 1) {
                         let cand = dtstart.addDays(day_offset);
@@ -726,7 +719,7 @@ pub struct RRule {
                         if (u := _.until) {
                             if (cand.compare(u) > 0) break;
                         }
-                        if (_.bymonth.items.len > 0 && !_.containsMonth(cand.month)) continue;
+                        if (_.bymonth.length() > 0 && !_.containsMonth(cand.month)) continue;
 
                         generated_count += 1;
                         if (cnt := _.count) {
@@ -734,8 +727,8 @@ pub struct RRule {
                         }
 
                         if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                            out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                            if (out.items.len >= max_instances) break;
+                            out.push(cand) catch return IcalError.OutOfMemory;
+                            if (out.length() >= max_instances) break;
                         }
                     }
                 } else {
@@ -759,7 +752,7 @@ pub struct RRule {
                                 if (cand.compare(u) > 0) break :outer_weekly;
                             }
                             if (!_.containsWeekday(cand.dayOfWeek())) continue;
-                            if (_.bymonth.items.len > 0 && !_.containsMonth(cand.month)) continue;
+                            if (_.bymonth.length() > 0 && !_.containsMonth(cand.month)) continue;
 
                             generated_count += 1;
                             if (cnt := _.count) {
@@ -767,8 +760,8 @@ pub struct RRule {
                             }
 
                             if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                                out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                                if (out.items.len >= max_instances) break :outer_weekly;
+                                out.push(cand) catch return IcalError.OutOfMemory;
+                                if (out.length() >= max_instances) break :outer_weekly;
                             }
                         }
                     }
@@ -797,9 +790,9 @@ pub struct RRule {
                     };
                     if (first_of_month.compare(range_end) > 0) break;
 
-                    if (_.bymonth.items.len > 0 && !_.containsMonth(m)) continue;
+                    if (_.bymonth.length() > 0 && !_.containsMonth(m)) continue;
 
-                    if (_.bymonthday.items.len > 0 || _.byday.items.len > 0) {
+                    if (_.bymonthday.length() > 0 || _.byday.length() > 0) {
                         let day_num: u8 = 1;
                         while (day_num <= dim) : (day_num += 1) {
                             let cand = IcalDateTime{
@@ -817,8 +810,8 @@ pub struct RRule {
                             if (u := _.until) {
                                 if (cand.compare(u) > 0) break :outer_monthly;
                             }
-                            if (_.bymonthday.items.len > 0 && !_.containsMonthDay(day_num, dim)) continue;
-                            if (_.byday.items.len > 0 && !_.containsWeekday(cand.dayOfWeek())) continue;
+                            if (_.bymonthday.length() > 0 && !_.containsMonthDay(day_num, dim)) continue;
+                            if (_.byday.length() > 0 && !_.containsWeekday(cand.dayOfWeek())) continue;
 
                             generated_count += 1;
                             if (cnt := _.count) {
@@ -826,8 +819,8 @@ pub struct RRule {
                             }
 
                             if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                                out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                                if (out.items.len >= max_instances) break :outer_monthly;
+                                out.push(cand) catch return IcalError.OutOfMemory;
+                                if (out.length() >= max_instances) break :outer_monthly;
                             }
                         }
                     } else {
@@ -853,8 +846,8 @@ pub struct RRule {
                             }
 
                             if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                                out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                                if (out.items.len >= max_instances) break;
+                                out.push(cand) catch return IcalError.OutOfMemory;
+                                if (out.length() >= max_instances) break;
                             }
                         }
                     }
@@ -880,14 +873,14 @@ pub struct RRule {
 
                     let m_idx: u8 = 1;
                     while (m_idx <= 12) : (m_idx += 1) {
-                        if (_.bymonth.items.len > 0) {
+                        if (_.bymonth.length() > 0) {
                             if (!_.containsMonth(m_idx)) continue;
                         } else {
                             if (m_idx != dtstart.month) continue;
                         }
 
                         let dim = IcalDateTime.daysInMonth(y, m_idx);
-                        if (_.bymonthday.items.len > 0 || _.byday.items.len > 0) {
+                        if (_.bymonthday.length() > 0 || _.byday.length() > 0) {
                             let d_idx: u8 = 1;
                             while (d_idx <= dim) : (d_idx += 1) {
                                 let cand = IcalDateTime{
@@ -905,8 +898,8 @@ pub struct RRule {
                                 if (u := _.until) {
                                     if (cand.compare(u) > 0) break :outer_yearly;
                                 }
-                                if (_.bymonthday.items.len > 0 && !_.containsMonthDay(d_idx, dim)) continue;
-                                if (_.byday.items.len > 0 && !_.containsWeekday(cand.dayOfWeek())) continue;
+                                if (_.bymonthday.length() > 0 && !_.containsMonthDay(d_idx, dim)) continue;
+                                if (_.byday.length() > 0 && !_.containsWeekday(cand.dayOfWeek())) continue;
 
                                 generated_count += 1;
                                 if (cnt := _.count) {
@@ -914,8 +907,8 @@ pub struct RRule {
                                 }
 
                                 if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                                    out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                                    if (out.items.len >= max_instances) break :outer_yearly;
+                                    out.push(cand) catch return IcalError.OutOfMemory;
+                                    if (out.length() >= max_instances) break :outer_yearly;
                                 }
                             }
                         } else {
@@ -942,8 +935,8 @@ pub struct RRule {
                                 }
 
                                 if (!RRule.isExcluded(cand, exdates) && cand.compare(range_start) >= 0) {
-                                    out.append(alloc, cand) catch return IcalError.OutOfMemory;
-                                    if (out.items.len >= max_instances) break :outer_yearly;
+                                    out.push(cand) catch return IcalError.OutOfMemory;
+                                    if (out.length() >= max_instances) break :outer_yearly;
                                 }
                             }
                         }
@@ -952,7 +945,7 @@ pub struct RRule {
             },
         }
 
-        return out.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+        return out.toOwnedSlice() catch return IcalError.OutOfMemory;
     }
 }
 
@@ -963,14 +956,14 @@ pub struct RRule {
 /// Unfolds RFC 5545 folded lines via 16-lane SIMD delimiter scanning: removes CRLF (or LF)
 /// followed by a single SPACE or TAB. Rejects bare `\r` not followed by `\n`.
 fn unfoldLines(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < text.len) {
         const hit = simdCalFindLineDelim(text, i);
         if (hit > i) {
-            out.appendSlice(alloc, text[i..hit]) catch return IcalError.OutOfMemory;
+            out.appendSlice(text[i..hit]) catch return IcalError.OutOfMemory;
             i = hit;
             if (i >= text.len) break;
         }
@@ -983,27 +976,27 @@ fn unfoldLines(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
                 i += 3;
                 continue;
             }
-            out.append(alloc, '\n') catch return IcalError.OutOfMemory;
+            out.appendByte('\n') catch return IcalError.OutOfMemory;
             i += 2;
         } else if (ch == '\n') {
             if (i + 1 < text.len && (text[i + 1] == ' ' || text[i + 1] == '\t')) {
                 i += 2;
                 continue;
             }
-            out.append(alloc, '\n') catch return IcalError.OutOfMemory;
+            out.appendByte('\n') catch return IcalError.OutOfMemory;
             i += 1;
         } else {
-            out.append(alloc, ch) catch return IcalError.OutOfMemory;
+            out.appendByte(ch) catch return IcalError.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+    return out.toOwnedSlice() catch return IcalError.OutOfMemory;
 }
 
 fn unescapeText(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < text.len) {
@@ -1011,44 +1004,44 @@ fn unescapeText(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
             let next = text[i + 1];
             switch (next) {
                 'n' | 'N' => {
-                    out.append(alloc, '\n') catch return IcalError.OutOfMemory;
+                    out.appendByte('\n') catch return IcalError.OutOfMemory;
                     i += 2;
                 },
                 ',' => {
-                    out.append(alloc, ',') catch return IcalError.OutOfMemory;
+                    out.appendByte(',') catch return IcalError.OutOfMemory;
                     i += 2;
                 },
                 ';' => {
-                    out.append(alloc, ';') catch return IcalError.OutOfMemory;
+                    out.appendByte(';') catch return IcalError.OutOfMemory;
                     i += 2;
                 },
                 '\\' => {
-                    out.append(alloc, '\\') catch return IcalError.OutOfMemory;
+                    out.appendByte('\\') catch return IcalError.OutOfMemory;
                     i += 2;
                 },
                 else => {
-                    out.append(alloc, text[i]) catch return IcalError.OutOfMemory;
+                    out.appendByte(text[i]) catch return IcalError.OutOfMemory;
                     i += 1;
                 },
             }
         } else {
-            out.append(alloc, text[i]) catch return IcalError.OutOfMemory;
+            out.appendByte(text[i]) catch return IcalError.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+    return out.toOwnedSlice() catch return IcalError.OutOfMemory;
 }
 
-fn appendEscapedText(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, text: []const u8): ! {
+fn appendEscapedText(buf: *OwnedBytes, text: []const u8): ! {
     for (c of text) {
         switch (c) {
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return IcalError.OutOfMemory,
-            ';' => buf.appendSlice(alloc, "\\;") catch return IcalError.OutOfMemory,
-            ',' => buf.appendSlice(alloc, "\\,") catch return IcalError.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return IcalError.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return IcalError.OutOfMemory,
+            ';' => buf.appendSlice("\\;") catch return IcalError.OutOfMemory,
+            ',' => buf.appendSlice("\\,") catch return IcalError.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return IcalError.OutOfMemory,
             '\r' => {},
-            else => buf.append(alloc, c) catch return IcalError.OutOfMemory,
+            else => buf.appendByte(c) catch return IcalError.OutOfMemory,
         }
     }
 }
@@ -1248,25 +1241,27 @@ pub struct IcalEvent {
     dtstart: IcalDateTime = IcalDateTime{},
     dtend: IcalDateTime? = null,
     rrule: RRule? = null,
-    exdates: std.ArrayList(IcalDateTime) = .empty,
+    exdates: ManagedVec<IcalDateTime> = undefined,
     alloc: std.mem.Allocator,
 
     static fn init(alloc: std.mem.Allocator): IcalEvent {
         return IcalEvent{
             alloc: alloc,
-            exdates: .empty,
+            exdates: ManagedVec<IcalDateTime>.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        if (_.uid.len > 0) _.alloc.free(_.uid);
-        if (_.summary.len > 0) _.alloc.free(_.summary);
-        if (_.description.len > 0) _.alloc.free(_.description);
-        if (_.location.len > 0) _.alloc.free(_.location);
+        unsafe {
+            if (_.uid.len > 0) _.alloc.free(_.uid);
+            if (_.summary.len > 0) _.alloc.free(_.summary);
+            if (_.description.len > 0) _.alloc.free(_.description);
+            if (_.location.len > 0) _.alloc.free(_.location);
+        }
         if (*rr := _.rrule) {
             rr.deinit();
         }
-        _.exdates.deinit(_.alloc);
+        _.exdates.deinit();
         _.uid = "";
         _.summary = "";
         _.description = "";
@@ -1280,13 +1275,13 @@ pub struct IcalEvent {
         max_instances: usize,
     ): ([]IcalDateTime)! {
         if (rr := _.rrule) {
-            return rr.expand(alloc, _.dtstart, range_start, range_end, _.exdates.items, max_instances);
+            return rr.expand(alloc, _.dtstart, range_start, range_end, _.exdates.asSlice(), max_instances);
         }
-        let out: std.ArrayList(IcalDateTime) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<IcalDateTime>.init(alloc);
+        errdefer out.deinit();
         if (max_instances > 0 && _.dtstart.compare(range_start) >= 0 && _.dtstart.compare(range_end) <= 0) {
             let excluded: bool = false;
-            for (ex of _.exdates.items) {
+            for (ex of _.exdates.asSlice()) {
                 if (ex.is_date_only || _.dtstart.is_date_only) {
                     if (_.dtstart.sameDate(ex)) {
                         excluded = true;
@@ -1298,33 +1293,35 @@ pub struct IcalEvent {
                 }
             }
             if (!excluded) {
-                out.append(alloc, _.dtstart) catch return IcalError.OutOfMemory;
+                out.push(_.dtstart) catch return IcalError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+        return out.toOwnedSlice() catch return IcalError.OutOfMemory;
     }
 }
 
 pub struct IcalCalendar {
     prodid: []u8 = "",
     version: []u8 = "",
-    events: std.ArrayList(IcalEvent) = .empty,
+    events: ManagedVec<IcalEvent> = undefined,
     alloc: std.mem.Allocator,
 
     static fn init(alloc: std.mem.Allocator): IcalCalendar {
         return IcalCalendar{
             alloc: alloc,
-            events: .empty,
+            events: ManagedVec<IcalEvent>.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        for (*ev of _.events.items) {
+        for (*ev of _.events.asMutSlice()) {
             ev.deinit();
         }
-        _.events.deinit(_.alloc);
-        if (_.prodid.len > 0) _.alloc.free(_.prodid);
-        if (_.version.len > 0) _.alloc.free(_.version);
+        _.events.deinit();
+        unsafe {
+            if (_.prodid.len > 0) _.alloc.free(_.prodid);
+            if (_.version.len > 0) _.alloc.free(_.version);
+        }
         _.prodid = "";
         _.version = "";
     }
@@ -1339,7 +1336,7 @@ pub struct IcalCalendar {
         }
 
         let unfolded = unfoldLines(alloc, src)?;
-        defer alloc.free(unfolded);
+        defer unsafe { alloc.free(unfolded); }
 
         let cal = IcalCalendar.init(alloc);
         errdefer cal.deinit();
@@ -1412,7 +1409,7 @@ pub struct IcalCalendar {
                 if (asciiEqlIgnoreCase(vtrim, "VEVENT")) {
                     if (!in_event) return IcalError.InvalidFormat;
                     if (!has_dtstart) return IcalError.MissingRequiredField;
-                    cal.events.append(alloc, cur_event) catch return IcalError.OutOfMemory;
+                    cal.events.push(cur_event) catch return IcalError.OutOfMemory;
                     in_event = false;
                     cur_event = IcalEvent.init(alloc);
                 } else if (asciiEqlIgnoreCase(vtrim, "VCALENDAR")) {
@@ -1427,10 +1424,10 @@ pub struct IcalCalendar {
             if (!in_event) {
                 if (comp_depth == 1) {
                     if (asciiEqlIgnoreCase(prop, "PRODID")) {
-                        if (cal.prodid.len > 0) alloc.free(cal.prodid);
+                        if (cal.prodid.len > 0) unsafe { alloc.free(cal.prodid); }
                         cal.prodid = dupSlice(alloc, trimSpaces(val))?;
                     } else if (asciiEqlIgnoreCase(prop, "VERSION")) {
-                        if (cal.version.len > 0) alloc.free(cal.version);
+                        if (cal.version.len > 0) unsafe { alloc.free(cal.version); }
                         cal.version = dupSlice(alloc, trimSpaces(val))?;
                     }
                 }
@@ -1442,16 +1439,16 @@ pub struct IcalCalendar {
 
             // Inside VEVENT
             if (asciiEqlIgnoreCase(prop, "UID")) {
-                if (cur_event.uid.len > 0) alloc.free(cur_event.uid);
+                if (cur_event.uid.len > 0) unsafe { alloc.free(cur_event.uid); }
                 cur_event.uid = dupSlice(alloc, trimSpaces(val))?;
             } else if (asciiEqlIgnoreCase(prop, "SUMMARY")) {
-                if (cur_event.summary.len > 0) alloc.free(cur_event.summary);
+                if (cur_event.summary.len > 0) unsafe { alloc.free(cur_event.summary); }
                 cur_event.summary = unescapeText(alloc, val)?;
             } else if (asciiEqlIgnoreCase(prop, "DESCRIPTION")) {
-                if (cur_event.description.len > 0) alloc.free(cur_event.description);
+                if (cur_event.description.len > 0) unsafe { alloc.free(cur_event.description); }
                 cur_event.description = unescapeText(alloc, val)?;
             } else if (asciiEqlIgnoreCase(prop, "LOCATION")) {
-                if (cur_event.location.len > 0) alloc.free(cur_event.location);
+                if (cur_event.location.len > 0) unsafe { alloc.free(cur_event.location); }
                 cur_event.location = unescapeText(alloc, val)?;
             } else if (asciiEqlIgnoreCase(prop, "DTSTART")) {
                 cur_event.dtstart = IcalDateTime.parse(val)?;
@@ -1474,7 +1471,7 @@ pub struct IcalCalendar {
                     epos = if (comma < val.len) comma + 1 else val.len;
                     if (tok.len > 0) {
                         let ex_dt = IcalDateTime.parse(tok)?;
-                        cur_event.exdates.append(alloc, ex_dt) catch return IcalError.OutOfMemory;
+                        cur_event.exdates.push(ex_dt) catch return IcalError.OutOfMemory;
                     }
                 }
             }
@@ -1493,19 +1490,19 @@ pub struct IcalCalendar {
         range_end: IcalDateTime,
         max_instances: usize,
     ): ([]IcalDateTime)! {
-        let all: std.ArrayList(IcalDateTime) = .empty;
-        errdefer all.deinit(alloc);
+        let all = ManagedVec<IcalDateTime>.init(alloc);
+        errdefer all.deinit();
 
-        for (ev of _.events.items) {
+        for (ev of _.events.asSlice()) {
             let ev_occ = ev.occurrences(alloc, range_start, range_end, max_instances)?;
-            defer alloc.free(ev_occ);
+            defer unsafe { alloc.free(ev_occ); }
             for (dt of ev_occ) {
-                all.append(alloc, dt) catch return IcalError.OutOfMemory;
+                all.push(dt) catch return IcalError.OutOfMemory;
             }
         }
 
         // Insertion sort chronologically
-        let n: usize = all.items.len;
+        let n: usize = all.length();
         let i: usize = 1;
         while (i < n) : (i += 1) {
             let key = all.items[i];
@@ -1516,90 +1513,90 @@ pub struct IcalCalendar {
             all.items[j] = key;
         }
 
-        if (all.items.len > max_instances) {
-            all.shrinkRetainingCapacity(max_instances);
+        while (all.length() > max_instances) {
+            * = all.pop();
         }
-        return all.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+        return all.toOwnedSlice() catch return IcalError.OutOfMemory;
     }
 
     fn toIcs(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
-        buf.appendSlice(alloc, "BEGIN:VCALENDAR\r\n") catch return IcalError.OutOfMemory;
-        buf.appendSlice(alloc, "VERSION:") catch return IcalError.OutOfMemory;
+        buf.appendSlice("BEGIN:VCALENDAR\r\n") catch return IcalError.OutOfMemory;
+        buf.appendSlice("VERSION:") catch return IcalError.OutOfMemory;
         let ver = if (_.version.len > 0) _.version else "2.0";
-        buf.appendSlice(alloc, ver) catch return IcalError.OutOfMemory;
-        buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+        buf.appendSlice(ver) catch return IcalError.OutOfMemory;
+        buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
 
-        buf.appendSlice(alloc, "PRODID:") catch return IcalError.OutOfMemory;
+        buf.appendSlice("PRODID:") catch return IcalError.OutOfMemory;
         let pid = if (_.prodid.len > 0) _.prodid else "-//CP//cap:ical//EN";
-        buf.appendSlice(alloc, pid) catch return IcalError.OutOfMemory;
-        buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+        buf.appendSlice(pid) catch return IcalError.OutOfMemory;
+        buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
 
-        for (ev of _.events.items) {
-            buf.appendSlice(alloc, "BEGIN:VEVENT\r\n") catch return IcalError.OutOfMemory;
+        for (ev of _.events.asSlice()) {
+            buf.appendSlice("BEGIN:VEVENT\r\n") catch return IcalError.OutOfMemory;
 
             if (ev.uid.len > 0) {
-                buf.appendSlice(alloc, "UID:") catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, ev.uid) catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                buf.appendSlice("UID:") catch return IcalError.OutOfMemory;
+                buf.appendSlice(ev.uid) catch return IcalError.OutOfMemory;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
 
             let dtstart_s = ev.dtstart.format(alloc)?;
-            defer alloc.free(dtstart_s);
-            buf.appendSlice(alloc, "DTSTART:") catch return IcalError.OutOfMemory;
-            buf.appendSlice(alloc, dtstart_s) catch return IcalError.OutOfMemory;
-            buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+            defer unsafe { alloc.free(dtstart_s); }
+            buf.appendSlice("DTSTART:") catch return IcalError.OutOfMemory;
+            buf.appendSlice(dtstart_s) catch return IcalError.OutOfMemory;
+            buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
 
             if (de := ev.dtend) {
                 let dtend_s = de.format(alloc)?;
-                defer alloc.free(dtend_s);
-                buf.appendSlice(alloc, "DTEND:") catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, dtend_s) catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                defer unsafe { alloc.free(dtend_s); }
+                buf.appendSlice("DTEND:") catch return IcalError.OutOfMemory;
+                buf.appendSlice(dtend_s) catch return IcalError.OutOfMemory;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
 
             if (ev.summary.len > 0) {
-                buf.appendSlice(alloc, "SUMMARY:") catch return IcalError.OutOfMemory;
-                appendEscapedText(*buf, alloc, ev.summary)?;
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                buf.appendSlice("SUMMARY:") catch return IcalError.OutOfMemory;
+                appendEscapedText(*buf, ev.summary)?;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
             if (ev.description.len > 0) {
-                buf.appendSlice(alloc, "DESCRIPTION:") catch return IcalError.OutOfMemory;
-                appendEscapedText(*buf, alloc, ev.description)?;
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                buf.appendSlice("DESCRIPTION:") catch return IcalError.OutOfMemory;
+                appendEscapedText(*buf, ev.description)?;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
             if (ev.location.len > 0) {
-                buf.appendSlice(alloc, "LOCATION:") catch return IcalError.OutOfMemory;
-                appendEscapedText(*buf, alloc, ev.location)?;
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                buf.appendSlice("LOCATION:") catch return IcalError.OutOfMemory;
+                appendEscapedText(*buf, ev.location)?;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
 
             if (rr := ev.rrule) {
                 let rr_s = rr.format(alloc)?;
-                defer alloc.free(rr_s);
-                buf.appendSlice(alloc, "RRULE:") catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, rr_s) catch return IcalError.OutOfMemory;
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                defer unsafe { alloc.free(rr_s); }
+                buf.appendSlice("RRULE:") catch return IcalError.OutOfMemory;
+                buf.appendSlice(rr_s) catch return IcalError.OutOfMemory;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
 
-            if (ev.exdates.items.len > 0) {
-                buf.appendSlice(alloc, "EXDATE:") catch return IcalError.OutOfMemory;
+            if (ev.exdates.length() > 0) {
+                buf.appendSlice("EXDATE:") catch return IcalError.OutOfMemory;
                 let idx: usize = 0;
-                while (idx < ev.exdates.items.len) : (idx += 1) {
-                    if (idx > 0) buf.append(alloc, ',') catch return IcalError.OutOfMemory;
+                while (idx < ev.exdates.length()) : (idx += 1) {
+                    if (idx > 0) buf.appendByte(',') catch return IcalError.OutOfMemory;
                     let ex_s = ev.exdates.items[idx].format(alloc)?;
-                    defer alloc.free(ex_s);
-                    buf.appendSlice(alloc, ex_s) catch return IcalError.OutOfMemory;
+                    defer unsafe { alloc.free(ex_s); }
+                    buf.appendSlice(ex_s) catch return IcalError.OutOfMemory;
                 }
-                buf.appendSlice(alloc, "\r\n") catch return IcalError.OutOfMemory;
+                buf.appendSlice("\r\n") catch return IcalError.OutOfMemory;
             }
 
-            buf.appendSlice(alloc, "END:VEVENT\r\n") catch return IcalError.OutOfMemory;
+            buf.appendSlice("END:VEVENT\r\n") catch return IcalError.OutOfMemory;
         }
 
-        buf.appendSlice(alloc, "END:VCALENDAR\r\n") catch return IcalError.OutOfMemory;
-        return buf.toOwnedSlice(alloc) catch return IcalError.OutOfMemory;
+        buf.appendSlice("END:VCALENDAR\r\n") catch return IcalError.OutOfMemory;
+        return buf.toOwnedSlice() catch return IcalError.OutOfMemory;
     }
 }

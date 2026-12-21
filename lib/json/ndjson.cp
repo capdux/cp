@@ -2,6 +2,7 @@
 // Incremental chunked NDJSON / JSONL parser with line limits & compact line-delimited writer
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue } from "./value";
 import { JsonParser, JsonParseOptions } from "./parser";
 import { JsonSerializer } from "./serializer";
@@ -12,7 +13,7 @@ pub err NdjsonError {
 
 pub struct NdjsonReader {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = undefined,
     line_number: usize = 0,
     record_count: usize = 0,
     max_line_bytes: usize = 16 * 1024 * 1024,
@@ -22,7 +23,7 @@ pub struct NdjsonReader {
     pub static fn init(allocator: std.mem.Allocator): NdjsonReader {
         return NdjsonReader{
             allocator: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             line_number: 0,
             record_count: 0,
             max_line_bytes: 16 * 1024 * 1024,
@@ -38,7 +39,7 @@ pub struct NdjsonReader {
     ): NdjsonReader {
         return NdjsonReader{
             allocator: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             line_number: 0,
             record_count: 0,
             max_line_bytes: max_line_bytes,
@@ -47,7 +48,7 @@ pub struct NdjsonReader {
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn currentLine(): usize {
@@ -84,7 +85,7 @@ pub struct NdjsonReader {
             return null;
         }
         // Duplicate the line so zero-copy string slices inside JsonValue never alias reusable chunk/line buffers.
-        const owned = _.allocator.dupe(u8, trimmed)?;
+        const owned = unsafe { _.allocator.dupe(u8, trimmed) }?;
         const val = JsonParser.parseWithOptions(
             _.allocator,
             owned,
@@ -97,8 +98,8 @@ pub struct NdjsonReader {
     /// Incrementally feeds an arbitrary byte chunk into the NDJSON stream.
     /// Handles `\n` and `\r\n` boundaries across chunks, ignores blank lines, and enforces `max_line_bytes`.
     pub fn feed(*_, chunk: []const u8): ([]JsonValue)! {
-        let records: std.ArrayList(JsonValue) = .empty;
-        errdefer records.deinit(_.allocator);
+        let records = ManagedVec<JsonValue>.init(_.allocator);
+        defer records.deinit();
 
         let pos: usize = 0;
         while (pos < chunk.len) {
@@ -110,16 +111,16 @@ pub struct NdjsonReader {
                     return err.LineTooLong;
                 }
                 if (_.buf.items.len > 0) {
-                    _.buf.appendSlice(_.allocator, seg)?;
+                    _.buf.appendSlice(seg) catch return error.OutOfMemory;
                     const parsed_opt = _.parseSingleLine(_.buf.items)?;
                     _.buf.clearRetainingCapacity();
                     if (v := parsed_opt) {
-                        records.append(_.allocator, v)?;
+                        records.push(v) catch return error.OutOfMemory;
                     }
                 } else {
                     const parsed_opt = _.parseSingleLine(seg)?;
                     if (v := parsed_opt) {
-                        records.append(_.allocator, v)?;
+                        records.push(v) catch return error.OutOfMemory;
                     }
                 }
                 pos += nl_pos + 1;
@@ -127,28 +128,28 @@ pub struct NdjsonReader {
                 if (_.buf.items.len + rem.len > _.max_line_bytes) {
                     return err.LineTooLong;
                 }
-                _.buf.appendSlice(_.allocator, rem)?;
+                _.buf.appendSlice(rem) catch return error.OutOfMemory;
                 break;
             }
         }
 
-        return records.toOwnedSlice(_.allocator);
+        return unsafe { _.allocator.dupe(JsonValue, records.asSlice()) } catch return error.OutOfMemory;
     }
 
     /// Flushes any trailing line remaining at EOF (without a trailing `\n`).
     pub fn finish(*_): ([]JsonValue)! {
-        let records: std.ArrayList(JsonValue) = .empty;
-        errdefer records.deinit(_.allocator);
+        let records = ManagedVec<JsonValue>.init(_.allocator);
+        defer records.deinit();
 
         if (_.buf.items.len > 0) {
             const parsed_opt = _.parseSingleLine(_.buf.items)?;
             _.buf.clearRetainingCapacity();
             if (v := parsed_opt) {
-                records.append(_.allocator, v)?;
+                records.push(v) catch return error.OutOfMemory;
             }
         }
 
-        return records.toOwnedSlice(_.allocator);
+        return unsafe { _.allocator.dupe(JsonValue, records.asSlice()) } catch return error.OutOfMemory;
     }
 
     /// Parses a complete NDJSON/JSONL payload in one shot.
@@ -156,53 +157,74 @@ pub struct NdjsonReader {
         let reader = NdjsonReader.init(allocator);
         defer reader.deinit();
 
-        let all: std.ArrayList(JsonValue) = .empty;
-        errdefer all.deinit(allocator);
+        let all = ManagedVec<JsonValue>.init(allocator);
+        defer all.deinit();
 
         const chunk_recs = reader.feed(src)?;
         defer {
-            if (chunk_recs.len > 0) allocator.free(chunk_recs);
+            if (chunk_recs.len > 0) {
+                unsafe {
+                    allocator.free(chunk_recs);
+                }
+            }
         }
-        all.appendSlice(allocator, chunk_recs)?;
+        for (rec of chunk_recs) {
+            all.push(rec) catch return error.OutOfMemory;
+        }
 
         const tail_recs = reader.finish()?;
         defer {
-            if (tail_recs.len > 0) allocator.free(tail_recs);
+            if (tail_recs.len > 0) {
+                unsafe {
+                    allocator.free(tail_recs);
+                }
+            }
         }
-        all.appendSlice(allocator, tail_recs)?;
+        for (rec of tail_recs) {
+            all.push(rec) catch return error.OutOfMemory;
+        }
 
-        return all.toOwnedSlice(allocator);
+        return unsafe { allocator.dupe(JsonValue, all.asSlice()) } catch return error.OutOfMemory;
     }
 }
 
 pub struct NdjsonWriter {
     /// Appends a single `JsonValue` as compact single-line JSON followed by `\n` to `out`.
     pub static fn writeRecord(
-        out: *std.ArrayList(u8),
+        out: auto,
         allocator: std.mem.Allocator,
         val: JsonValue,
     ): ! {
         const line = JsonSerializer.stringify(allocator, val)?;
-        defer allocator.free(line);
-        out.appendSlice(allocator, line)?;
-        out.append(allocator, '\n')?;
+        defer {
+            unsafe {
+                allocator.free(line);
+            }
+        }
+        if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+            out.appendSlice(line) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
+        } else {
+            out.appendSlice(allocator, line)?;
+            out.append(allocator, '\n')?;
+        }
     }
 
     /// Serializes a single `JsonValue` into a compact NDJSON line (`{...}\n`).
     pub static fn stringifyRecord(allocator: std.mem.Allocator, val: JsonValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         NdjsonWriter.writeRecord(&out, allocator, val)?;
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Serializes a slice of `JsonValue` items into newline-delimited compact JSON (`\n` per record).
     pub static fn stringifyAll(allocator: std.mem.Allocator, values: []const JsonValue): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         for (v of values) {
             NdjsonWriter.writeRecord(&out, allocator, v)?;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

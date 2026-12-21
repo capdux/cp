@@ -4,6 +4,7 @@
 // notifications/initialized, ping, tools/list, tools/call & resources/list.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue } from "../json/value.cp";
 import { JsonParser } from "../json/parser.cp";
 import { JsonSerializer } from "../json/serializer.cp";
@@ -56,9 +57,11 @@ struct RegisteredTool {
     handler: McpToolHandler = undefined,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.spec.name.len > 0) alloc.free(_.spec.name);
-        if (_.spec.description.len > 0) alloc.free(_.spec.description);
-        if (_.spec.input_schema_json.len > 0) alloc.free(_.spec.input_schema_json);
+        unsafe {
+            if (_.spec.name.len > 0) alloc.free(_.spec.name);
+            if (_.spec.description.len > 0) alloc.free(_.spec.description);
+            if (_.spec.input_schema_json.len > 0) alloc.free(_.spec.input_schema_json);
+        }
     }
 }
 
@@ -66,26 +69,28 @@ struct RegisteredResource {
     spec: McpResourceSpec = McpResourceSpec{},
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.spec.uri.len > 0) alloc.free(_.spec.uri);
-        if (_.spec.name.len > 0) alloc.free(_.spec.name);
-        if (_.spec.mime_type.len > 0) alloc.free(_.spec.mime_type);
-        if (_.spec.description.len > 0) alloc.free(_.spec.description);
+        unsafe {
+            if (_.spec.uri.len > 0) alloc.free(_.spec.uri);
+            if (_.spec.name.len > 0) alloc.free(_.spec.name);
+            if (_.spec.mime_type.len > 0) alloc.free(_.spec.mime_type);
+            if (_.spec.description.len > 0) alloc.free(_.spec.description);
+        }
     }
 }
 
 pub struct McpServer {
     allocator: std.mem.Allocator = undefined,
     info: McpServerInfo = McpServerInfo{},
-    tools: std.ArrayList(RegisteredTool) = .empty,
-    resources: std.ArrayList(RegisteredResource) = .empty,
+    tools: ManagedVec<RegisteredTool> = undefined,
+    resources: ManagedVec<RegisteredResource> = undefined,
     initialized: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator, info: McpServerInfo = McpServerInfo{}): McpServer {
         return McpServer{
             allocator: alloc,
             info: info,
-            tools: .empty,
-            resources: .empty,
+            tools: ManagedVec<RegisteredTool>.init(alloc),
+            resources: ManagedVec<RegisteredResource>.init(alloc),
             initialized: false,
         };
     }
@@ -94,12 +99,12 @@ pub struct McpServer {
         for (*t of _.tools.items) {
             t.deinit(_.allocator);
         }
-        _.tools.deinit(_.allocator);
+        _.tools.deinit();
 
         for (*r of _.resources.items) {
             r.deinit(_.allocator);
         }
-        _.resources.deinit(_.allocator);
+        _.resources.deinit();
     }
 
     pub fn toolCount(): usize {
@@ -127,15 +132,15 @@ pub struct McpServer {
             return McpError.TooManyTools;
         }
 
-        const owned_name = _.allocator.dupe(u8, spec.name)?;
-        errdefer _.allocator.free(owned_name);
+        const owned_name = unsafe { _.allocator.dupe(u8, spec.name)? };
+        errdefer unsafe { _.allocator.free(owned_name); }
 
-        const owned_desc = _.allocator.dupe(u8, spec.description)?;
-        errdefer _.allocator.free(owned_desc);
+        const owned_desc = unsafe { _.allocator.dupe(u8, spec.description)? };
+        errdefer unsafe { _.allocator.free(owned_desc); }
 
         const schema_src = if (spec.input_schema_json.len > 0) spec.input_schema_json else "{\"type\":\"object\",\"properties\":{}}";
-        const owned_schema = _.allocator.dupe(u8, schema_src)?;
-        errdefer _.allocator.free(owned_schema);
+        const owned_schema = unsafe { _.allocator.dupe(u8, schema_src)? };
+        errdefer unsafe { _.allocator.free(owned_schema); }
 
         for (*existing of _.tools.items) {
             if (std.mem.eql(u8, existing.spec.name, spec.name)) {
@@ -150,14 +155,14 @@ pub struct McpServer {
             }
         }
 
-        _.tools.append(_.allocator, RegisteredTool{
+        _.tools.push(RegisteredTool{
             spec: McpToolSpec{
                 name: owned_name,
                 description: owned_desc,
                 input_schema_json: owned_schema,
             },
             handler: handler_fn,
-        })?;
+        }) catch return error.OutOfMemory;
     }
 
     pub fn registerResource(*_, spec: McpResourceSpec): ! {
@@ -173,18 +178,18 @@ pub struct McpServer {
             return McpError.TooManyResources;
         }
 
-        const owned_uri = _.allocator.dupe(u8, spec.uri)?;
-        errdefer _.allocator.free(owned_uri);
+        const owned_uri = unsafe { _.allocator.dupe(u8, spec.uri)? };
+        errdefer unsafe { _.allocator.free(owned_uri); }
 
-        const owned_name = _.allocator.dupe(u8, spec.name)?;
-        errdefer _.allocator.free(owned_name);
+        const owned_name = unsafe { _.allocator.dupe(u8, spec.name)? };
+        errdefer unsafe { _.allocator.free(owned_name); }
 
         const mime_src = if (spec.mime_type.len > 0) spec.mime_type else "text/plain";
-        const owned_mime = _.allocator.dupe(u8, mime_src)?;
-        errdefer _.allocator.free(owned_mime);
+        const owned_mime = unsafe { _.allocator.dupe(u8, mime_src)? };
+        errdefer unsafe { _.allocator.free(owned_mime); }
 
-        const owned_desc = _.allocator.dupe(u8, spec.description)?;
-        errdefer _.allocator.free(owned_desc);
+        const owned_desc = unsafe { _.allocator.dupe(u8, spec.description)? };
+        errdefer unsafe { _.allocator.free(owned_desc); }
 
         for (*existing of _.resources.items) {
             if (std.mem.eql(u8, existing.spec.uri, spec.uri)) {
@@ -199,93 +204,93 @@ pub struct McpServer {
             }
         }
 
-        _.resources.append(_.allocator, RegisteredResource{
+        _.resources.push(RegisteredResource{
             spec: McpResourceSpec{
                 uri: owned_uri,
                 name: owned_name,
                 mime_type: owned_mime,
                 description: owned_desc,
             },
-        })?;
+        }) catch return error.OutOfMemory;
     }
 
     fn buildInitializeResult(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"protocolVersion\":")?;
-        JsonRpcCodec.appendEscapedJsonString(&out, alloc, _.info.protocol_version)?;
-        out.appendSlice(alloc, ",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":")?;
-        JsonRpcCodec.appendEscapedJsonString(&out, alloc, _.info.name)?;
-        out.appendSlice(alloc, ",\"version\":")?;
-        JsonRpcCodec.appendEscapedJsonString(&out, alloc, _.info.version)?;
-        out.appendSlice(alloc, "}}")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("{\"protocolVersion\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendEscapedJsonString(&out, _.info.protocol_version)?;
+        out.appendSlice(",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendEscapedJsonString(&out, _.info.name)?;
+        out.appendSlice(",\"version\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendEscapedJsonString(&out, _.info.version)?;
+        out.appendSlice("}}") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     fn buildToolsListResult(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"tools\":[")?;
+        out.appendSlice("{\"tools\":[") catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < _.tools.items.len) : (i += 1) {
-            if (i > 0) out.append(alloc, ',')?;
+            if (i > 0) out.appendByte(',') catch return error.OutOfMemory;
             const t = _.tools.items[i].spec;
-            out.appendSlice(alloc, "{\"name\":")?;
-            JsonRpcCodec.appendEscapedJsonString(&out, alloc, t.name)?;
-            out.appendSlice(alloc, ",\"description\":")?;
-            JsonRpcCodec.appendEscapedJsonString(&out, alloc, t.description)?;
-            out.appendSlice(alloc, ",\"inputSchema\":")?;
+            out.appendSlice("{\"name\":") catch return error.OutOfMemory;
+            JsonRpcCodec.appendEscapedJsonString(&out, t.name)?;
+            out.appendSlice(",\"description\":") catch return error.OutOfMemory;
+            JsonRpcCodec.appendEscapedJsonString(&out, t.description)?;
+            out.appendSlice(",\"inputSchema\":") catch return error.OutOfMemory;
             const trimmed_schema = std.mem.trim(u8, t.input_schema_json, " \t\r\n");
             if (trimmed_schema.len > 0) {
-                out.appendSlice(alloc, trimmed_schema)?;
+                out.appendSlice(trimmed_schema) catch return error.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "{\"type\":\"object\",\"properties\":{}}")?;
+                out.appendSlice("{\"type\":\"object\",\"properties\":{}}") catch return error.OutOfMemory;
             }
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
-        out.appendSlice(alloc, "]}")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("]}") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     fn buildResourcesListResult(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"resources\":[")?;
+        out.appendSlice("{\"resources\":[") catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < _.resources.items.len) : (i += 1) {
-            if (i > 0) out.append(alloc, ',')?;
+            if (i > 0) out.appendByte(',') catch return error.OutOfMemory;
             const r = _.resources.items[i].spec;
-            out.appendSlice(alloc, "{\"uri\":")?;
-            JsonRpcCodec.appendEscapedJsonString(&out, alloc, r.uri)?;
-            out.appendSlice(alloc, ",\"name\":")?;
-            JsonRpcCodec.appendEscapedJsonString(&out, alloc, r.name)?;
-            out.appendSlice(alloc, ",\"mimeType\":")?;
-            JsonRpcCodec.appendEscapedJsonString(&out, alloc, r.mime_type)?;
+            out.appendSlice("{\"uri\":") catch return error.OutOfMemory;
+            JsonRpcCodec.appendEscapedJsonString(&out, r.uri)?;
+            out.appendSlice(",\"name\":") catch return error.OutOfMemory;
+            JsonRpcCodec.appendEscapedJsonString(&out, r.name)?;
+            out.appendSlice(",\"mimeType\":") catch return error.OutOfMemory;
+            JsonRpcCodec.appendEscapedJsonString(&out, r.mime_type)?;
             if (r.description.len > 0) {
-                out.appendSlice(alloc, ",\"description\":")?;
-                JsonRpcCodec.appendEscapedJsonString(&out, alloc, r.description)?;
+                out.appendSlice(",\"description\":") catch return error.OutOfMemory;
+                JsonRpcCodec.appendEscapedJsonString(&out, r.description)?;
             }
-            out.append(alloc, '}')?;
+            out.appendByte('}') catch return error.OutOfMemory;
         }
-        out.appendSlice(alloc, "]}")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("]}") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     static fn buildToolCallResult(alloc: std.mem.Allocator, text: []const u8, is_error: bool): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"content\":[{\"type\":\"text\",\"text\":")?;
-        JsonRpcCodec.appendEscapedJsonString(&out, alloc, text)?;
+        out.appendSlice("{\"content\":[{\"type\":\"text\",\"text\":") catch return error.OutOfMemory;
+        JsonRpcCodec.appendEscapedJsonString(&out, text)?;
         if (is_error) {
-            out.appendSlice(alloc, "}],\"isError\":true}")?;
+            out.appendSlice("}],\"isError\":true}") catch return error.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "}],\"isError\":false}")?;
+            out.appendSlice("}],\"isError\":false}") catch return error.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     fn findTool(name: []const u8): McpToolHandler? {

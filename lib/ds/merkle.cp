@@ -1,6 +1,7 @@
 // Source: native-cp-stdlib (Cryptographic SHA-256 Merkle Tree)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const LEAF_PREFIX: [1]u8 = [0x00];
 const INTERNAL_PREFIX: [1]u8 = [0x01];
@@ -17,7 +18,7 @@ pub struct MerkleProof {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.steps.len > 0) {
-            alloc.free(_.steps);
+            unsafe { alloc.free(_.steps); }
         }
         _.steps = [];
     }
@@ -56,28 +57,28 @@ pub struct MerkleTree {
             };
         }
 
-        let level_list = std.ArrayList([][32]u8).empty;
+        let level_list = ManagedVec<[][32]u8>.init(alloc);
         errdefer {
             for (lvl of level_list.items) {
-                alloc.free(lvl);
+                unsafe { alloc.free(lvl); }
             }
-            level_list.deinit(alloc);
+            level_list.deinit();
         }
 
-        let base_level = try alloc.alloc([32]u8, leaves.len);
-        errdefer alloc.free(base_level);
+        let base_level = try unsafe { alloc.alloc([32]u8, leaves.len) };
+        errdefer unsafe { alloc.free(base_level); }
         let leaf_idx: usize = 0;
         while (leaf_idx < leaves.len) {
             base_level[leaf_idx] = hashLeaf(leaves[leaf_idx]);
             leaf_idx = leaf_idx + 1;
         }
-        try level_list.append(alloc, base_level);
+        level_list.push(base_level) catch return error.OutOfMemory;
 
         while (level_list.items[level_list.items.len - 1].len > 1) {
             const current = level_list.items[level_list.items.len - 1];
             const next_len = (current.len + 1) / 2;
-            let next_level = try alloc.alloc([32]u8, next_len);
-            errdefer alloc.free(next_level);
+            let next_level = try unsafe { alloc.alloc([32]u8, next_len) };
+            errdefer unsafe { alloc.free(next_level); }
 
             let i: usize = 0;
             let out_idx: usize = 0;
@@ -88,10 +89,11 @@ pub struct MerkleTree {
                 i = i + 2;
                 out_idx = out_idx + 1;
             }
-            try level_list.append(alloc, next_level);
+            level_list.push(next_level) catch return error.OutOfMemory;
         }
 
-        const owned_levels = try level_list.toOwnedSlice(alloc);
+        const owned_levels = try unsafe { alloc.dupe([][32]u8, level_list.asSlice()) };
+        level_list.deinit();
         return MerkleTree{
             .alloc = alloc,
             .levels = owned_levels,
@@ -102,9 +104,9 @@ pub struct MerkleTree {
     pub fn deinit(*_) {
         if (_.levels.len > 0) {
             for (lvl of _.levels) {
-                _.alloc.free(lvl);
+                unsafe { _.alloc.free(lvl); }
             }
-            _.alloc.free(_.levels);
+            unsafe { _.alloc.free(_.levels); }
         }
         _.levels = [];
         _.count = 0;
@@ -127,8 +129,8 @@ pub struct MerkleTree {
             return error.IndexOutOfBounds;
         }
 
-        let steps_list = std.ArrayList(ProofStep).empty;
-        errdefer steps_list.deinit(alloc);
+        let steps_list = ManagedVec<ProofStep>.init(alloc);
+        defer steps_list.deinit();
 
         let idx = index;
         let lvl_idx: usize = 0;
@@ -136,22 +138,22 @@ pub struct MerkleTree {
             const current = _.levels[lvl_idx];
             if (idx % 2 == 0) {
                 const sib_idx = if (idx + 1 < current.len) idx + 1 else idx;
-                try steps_list.append(alloc, ProofStep{
+                steps_list.push(ProofStep{
                     .hash = current[sib_idx],
                     .is_left = false,
-                });
+                }) catch return error.OutOfMemory;
             } else {
                 const sib_idx = idx - 1;
-                try steps_list.append(alloc, ProofStep{
+                steps_list.push(ProofStep{
                     .hash = current[sib_idx],
                     .is_left = true,
-                });
+                }) catch return error.OutOfMemory;
             }
             idx = idx / 2;
             lvl_idx = lvl_idx + 1;
         }
 
-        const owned_steps = try steps_list.toOwnedSlice(alloc);
+        const owned_steps = try unsafe { alloc.dupe(ProofStep, steps_list.asSlice()) };
         return MerkleProof{
             .leaf_index = index,
             .leaf_count = _.count,

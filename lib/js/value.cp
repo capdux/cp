@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { JSON, JsonValue, JsonTag } from "cap:json";
 
 pub err JsValError {
@@ -147,7 +148,7 @@ pub struct JsVal {
                 return;
             }
         }
-        let next = alloc.alloc(JsProp, _.obj_val.len + 1) catch return JsValError.OutOfMemory;
+        let next = unsafe { alloc.alloc(JsProp, _.obj_val.len + 1) } catch return JsValError.OutOfMemory;
         if (_.obj_val.len > 0) {
             @memcpy(next[0.._.obj_val.len], _.obj_val);
         }
@@ -161,7 +162,7 @@ pub struct JsVal {
             _.tag = JsValTag.Array;
             _.arr_val = &.{};
         }
-        let next = alloc.alloc(JsVal, _.arr_val.len + 1) catch return JsValError.OutOfMemory;
+        let next = unsafe { alloc.alloc(JsVal, _.arr_val.len + 1) } catch return JsValError.OutOfMemory;
         if (_.arr_val.len > 0) {
             @memcpy(next[0.._.arr_val.len], _.arr_val);
         }
@@ -244,10 +245,10 @@ pub struct JsVal {
     /// Format any JsVal into a JS string (used by string concatenation).
     pub fn toString(alloc: std.mem.Allocator): ([]u8)!JsValError {
         return switch (_.tag) {
-            JsValTag.Undefined => alloc.dupe(u8, "undefined") catch return JsValError.OutOfMemory,
-            JsValTag.Null => alloc.dupe(u8, "null") catch return JsValError.OutOfMemory,
-            JsValTag.Bool => alloc.dupe(u8, if (_.bool_val) "true" else "false") catch return JsValError.OutOfMemory,
-            JsValTag.Str => alloc.dupe(u8, _.str_val) catch return JsValError.OutOfMemory,
+            JsValTag.Undefined => unsafe { alloc.dupe(u8, "undefined") } catch return JsValError.OutOfMemory,
+            JsValTag.Null => unsafe { alloc.dupe(u8, "null") } catch return JsValError.OutOfMemory,
+            JsValTag.Bool => unsafe { alloc.dupe(u8, if (_.bool_val) "true" else "false") } catch return JsValError.OutOfMemory,
+            JsValTag.Str => unsafe { alloc.dupe(u8, _.str_val) } catch return JsValError.OutOfMemory,
             JsValTag.Num => blk: {
                 const n = _.num_val;
                 if (!std.math.isNan(n) && !std.math.isInf(n) && @trunc(n) == n && n >= -9007199254740991.0 && n <= 9007199254740991.0) {
@@ -280,7 +281,7 @@ pub struct JsVal {
             JsonTag.Number => JsVal.num(jv.num_val),
             JsonTag.String => JsVal.str(jv.str_val),
             JsonTag.Array => blk: {
-                let items = alloc.alloc(JsVal, jv.arr_val.len) catch return JsValError.OutOfMemory;
+                let items = unsafe { alloc.alloc(JsVal, jv.arr_val.len) } catch return JsValError.OutOfMemory;
                 let i: usize = 0;
                 while (i < jv.arr_val.len) : (i += 1) {
                     items[i] = JsVal.fromJsonValue(alloc, jv.arr_val[i])?;
@@ -288,7 +289,7 @@ pub struct JsVal {
                 break :blk JsVal.array(items);
             },
             JsonTag.Object => blk: {
-                let props = alloc.alloc(JsProp, jv.obj_val.len) catch return JsValError.OutOfMemory;
+                let props = unsafe { alloc.alloc(JsProp, jv.obj_val.len) } catch return JsValError.OutOfMemory;
                 let i: usize = 0;
                 while (i < jv.obj_val.len) : (i += 1) {
                     props[i] = JsProp{
@@ -306,65 +307,65 @@ pub struct JsVal {
         return JsVal.fromJsonValue(alloc, jv);
     }
 
-    fn writeJsonTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): void!JsValError {
+    fn writeJsonTo(alloc: std.mem.Allocator, out: *OwnedBytes): void!JsValError {
         switch (_.tag) {
             JsValTag.Undefined, JsValTag.Null => {
-                out.appendSlice(alloc, "null") catch return JsValError.OutOfMemory;
+                out.appendSlice("null") catch return JsValError.OutOfMemory;
             },
             JsValTag.Bool => {
-                out.appendSlice(alloc, if (_.bool_val) "true" else "false") catch return JsValError.OutOfMemory;
+                out.appendSlice(if (_.bool_val) "true" else "false") catch return JsValError.OutOfMemory;
             },
             JsValTag.Num => {
                 const s = _.toString(alloc)?;
-                defer alloc.free(s);
-                out.appendSlice(alloc, s) catch return JsValError.OutOfMemory;
+                defer unsafe { alloc.free(s); }
+                out.appendSlice(s) catch return JsValError.OutOfMemory;
             },
             JsValTag.Str => {
-                out.append(alloc, '"') catch return JsValError.OutOfMemory;
+                out.appendByte('"') catch return JsValError.OutOfMemory;
                 for (b of _.str_val) {
                     if (b == '"' || b == '\\') {
-                        out.append(alloc, '\\') catch return JsValError.OutOfMemory;
-                        out.append(alloc, b) catch return JsValError.OutOfMemory;
+                        out.appendByte('\\') catch return JsValError.OutOfMemory;
+                        out.appendByte(b) catch return JsValError.OutOfMemory;
                     } else if (b == '\n') {
-                        out.appendSlice(alloc, "\\n") catch return JsValError.OutOfMemory;
+                        out.appendSlice("\\n") catch return JsValError.OutOfMemory;
                     } else if (b == '\r') {
-                        out.appendSlice(alloc, "\\r") catch return JsValError.OutOfMemory;
+                        out.appendSlice("\\r") catch return JsValError.OutOfMemory;
                     } else if (b == '\t') {
-                        out.appendSlice(alloc, "\\t") catch return JsValError.OutOfMemory;
+                        out.appendSlice("\\t") catch return JsValError.OutOfMemory;
                     } else {
-                        out.append(alloc, b) catch return JsValError.OutOfMemory;
+                        out.appendByte(b) catch return JsValError.OutOfMemory;
                     }
                 }
-                out.append(alloc, '"') catch return JsValError.OutOfMemory;
+                out.appendByte('"') catch return JsValError.OutOfMemory;
             },
             JsValTag.Array => {
-                out.append(alloc, '[') catch return JsValError.OutOfMemory;
+                out.appendByte('[') catch return JsValError.OutOfMemory;
                 let i: usize = 0;
                 while (i < _.arr_val.len) : (i += 1) {
-                    if (i > 0) out.append(alloc, ',') catch return JsValError.OutOfMemory;
+                    if (i > 0) out.appendByte(',') catch return JsValError.OutOfMemory;
                     _.arr_val[i].writeJsonTo(alloc, out)?;
                 }
-                out.append(alloc, ']') catch return JsValError.OutOfMemory;
+                out.appendByte(']') catch return JsValError.OutOfMemory;
             },
             JsValTag.Object => {
-                out.append(alloc, '{') catch return JsValError.OutOfMemory;
+                out.appendByte('{') catch return JsValError.OutOfMemory;
                 let i: usize = 0;
                 while (i < _.obj_val.len) : (i += 1) {
-                    if (i > 0) out.append(alloc, ',') catch return JsValError.OutOfMemory;
+                    if (i > 0) out.appendByte(',') catch return JsValError.OutOfMemory;
                     const key_val = JsVal.str(_.obj_val[i].key);
                     key_val.writeJsonTo(alloc, out)?;
-                    out.append(alloc, ':') catch return JsValError.OutOfMemory;
+                    out.appendByte(':') catch return JsValError.OutOfMemory;
                     _.obj_val[i].val.writeJsonTo(alloc, out)?;
                 }
-                out.append(alloc, '}') catch return JsValError.OutOfMemory;
+                out.appendByte('}') catch return JsValError.OutOfMemory;
             },
         }
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)!JsValError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         _.writeJsonTo(alloc, &out)?;
-        return out.toOwnedSlice(alloc) catch return JsValError.OutOfMemory;
+        return out.toOwnedSlice() catch return JsValError.OutOfMemory;
     }
 }

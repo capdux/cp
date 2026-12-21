@@ -2,6 +2,7 @@
 // Structural TOML diffing, RFC 6902-style TOML patching, lossless CST patch application, and 3-way merge engine.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlValue, TomlValueKind, TomlTable, TomlArray } from "./map.cp";
 import { tomlValueToEditValue, tomlTableToEditTable } from "./value.cp";
 import { Key } from "./edit_key.cp";
@@ -39,7 +40,7 @@ pub struct TomlDiffOp {
     /// Frees owned path and cloned values.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.path.len > 0) {
-            allocator.free(_.path);
+            unsafe { allocator.free(_.path); }
         }
         if (ov := _.old_value) {
             let mut_ov = ov;
@@ -57,11 +58,11 @@ pub struct TomlDiff {
     /// Allocator owning `ops`.
     pub allocator: std.mem.Allocator,
     /// Ordered list of diff operations.
-    pub ops: std.ArrayListUnmanaged(TomlDiffOp) = .{},
+    pub ops: ManagedVec<TomlDiffOp>,
 
     /// Creates an empty `TomlDiff`.
     pub static fn init(allocator: std.mem.Allocator): TomlDiff {
-        return TomlDiff{ allocator: allocator, ops: .{} };
+        return TomlDiff{ allocator: allocator, ops: ManagedVec<TomlDiffOp>.init(allocator) };
     }
 
     /// Releases all diff operations.
@@ -71,7 +72,7 @@ pub struct TomlDiff {
             _.ops.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.ops.deinit(_.allocator);
+        _.ops.deinit();
     }
 
     /// Returns `true` if the two documents were structurally identical.
@@ -99,8 +100,7 @@ pub struct TomlDiff {
 
     /// Formats a human-readable summary of all diff operations.
     pub fn formatSummary(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.ops.items.len) {
             let op = &_.ops.items[i];
@@ -112,12 +112,12 @@ pub struct TomlDiff {
             } else if (op.kind == .TypeChanged) {
                 prefix = "! ";
             }
-            try out.appendSlice(allocator, prefix);
-            try out.appendSlice(allocator, op.path);
-            try out.append(allocator, '\n');
+            try out.appendSlice(prefix);
+            try out.appendSlice(op.path);
+            try out.appendByte('\n');
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -130,8 +130,7 @@ pub fn diffTables(
 ): !TomlDiff {
     let diff = TomlDiff.init(allocator);
     errdefer diff.deinit();
-    let prefix: std.ArrayListUnmanaged(u8) = .{};
-    defer prefix.deinit(allocator);
+    let prefix = OwnedBytes.init(allocator);
     try diffTablesRec(allocator, left, right, &prefix, &diff);
     return diff;
 }
@@ -140,38 +139,38 @@ fn diffTablesRec(
     allocator: std.mem.Allocator,
     left: *const TomlTable,
     right: *const TomlTable,
-    prefix: *std.ArrayListUnmanaged(u8),
+    prefix: *OwnedBytes,
     diff: *TomlDiff,
 ): !void {
     // Pass 1: keys in left (removed, replaced, or recursively diffed)
     let i: usize = 0;
     while (i < left.slots.items.len) {
         let lslot = &left.slots.items[i];
-        let saved_len = prefix.items.len;
+        let saved_len = prefix.len;
         if (saved_len > 0) {
-            try prefix.append(allocator, '.');
+            try prefix.appendByte('.');
         }
-        try prefix.appendSlice(allocator, lslot.key);
+        try prefix.appendSlice(lslot.key);
 
         if (ridx := right.indexOf(lslot.key)) {
             let rval = &right.slots.items[ridx].value;
             if (lslot.value.kind == .Table and rval.kind == .Table) {
                 try diffTablesRec(allocator, &lslot.value.table_val, &rval.table_val, prefix, diff);
             } else if (lslot.value.kind != rval.kind) {
-                let pdup = try allocator.dupe(u8, prefix.items);
+                let pdup = try unsafe { allocator.dupe(u8, prefix.asSlice()) };
                 let old_c = try lslot.value.deepClone(allocator);
                 let new_c = try rval.deepClone(allocator);
-                try diff.ops.append(allocator, TomlDiffOp{
+                try diff.ops.push(TomlDiffOp{
                     kind: .TypeChanged,
                     path: pdup,
                     old_value: old_c,
                     new_value: new_c,
                 });
             } else if (!lslot.value.deepEql(*rval)) {
-                let pdup = try allocator.dupe(u8, prefix.items);
+                let pdup = try unsafe { allocator.dupe(u8, prefix.asSlice()) };
                 let old_c = try lslot.value.deepClone(allocator);
                 let new_c = try rval.deepClone(allocator);
-                try diff.ops.append(allocator, TomlDiffOp{
+                try diff.ops.push(TomlDiffOp{
                     kind: .Replaced,
                     path: pdup,
                     old_value: old_c,
@@ -179,16 +178,17 @@ fn diffTablesRec(
                 });
             }
         } else {
-            let pdup = try allocator.dupe(u8, prefix.items);
+            let pdup = try unsafe { allocator.dupe(u8, prefix.asSlice()) };
             let old_c = try lslot.value.deepClone(allocator);
-            try diff.ops.append(allocator, TomlDiffOp{
+            try diff.ops.push(TomlDiffOp{
                 kind: .Removed,
                 path: pdup,
                 old_value: old_c,
                 new_value: null,
             });
         }
-        prefix.items.len = saved_len;
+        prefix.len = saved_len;
+        prefix.items = if (saved_len == 0) prefix.buf[0..0] else prefix.buf[0..saved_len];
         i += 1;
     }
 
@@ -197,20 +197,21 @@ fn diffTablesRec(
     while (j < right.slots.items.len) {
         let rslot = &right.slots.items[j];
         if (!left.containsKey(rslot.key)) {
-            let saved_len = prefix.items.len;
+            let saved_len = prefix.len;
             if (saved_len > 0) {
-                try prefix.append(allocator, '.');
+                try prefix.appendByte('.');
             }
-            try prefix.appendSlice(allocator, rslot.key);
-            let pdup = try allocator.dupe(u8, prefix.items);
+            try prefix.appendSlice(rslot.key);
+            let pdup = try unsafe { allocator.dupe(u8, prefix.asSlice()) };
             let new_c = try rslot.value.deepClone(allocator);
-            try diff.ops.append(allocator, TomlDiffOp{
+            try diff.ops.push(TomlDiffOp{
                 kind: .Added,
                 path: pdup,
                 old_value: null,
                 new_value: new_c,
             });
-            prefix.items.len = saved_len;
+            prefix.len = saved_len;
+            prefix.items = if (saved_len == 0) prefix.buf[0..0] else prefix.buf[0..saved_len];
         }
         j += 1;
     }
@@ -314,7 +315,7 @@ fn setDottedInTable(allocator: std.mem.Allocator, root: *TomlTable, path: []cons
         if (i == path.len or path[i] == '.') {
             let seg = path[start..i];
             if (i == path.len) {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 if (old := try cur.insert(allocator, kdup, value)) {
                     let mut_old = old;
                     mut_old.deinit(allocator);
@@ -328,7 +329,7 @@ fn setDottedInTable(allocator: std.mem.Allocator, root: *TomlTable, path: []cons
                 }
                 cur = &next_v.table_val;
             } else {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 * = try cur.insert(allocator, kdup, TomlValue.emptyTable());
                 if (created := cur.getMut(seg)) {
                     cur = &created.table_val;
@@ -383,7 +384,7 @@ fn setDottedInEditTable(allocator: std.mem.Allocator, root: *EditTable, path: []
         if (i == path.len or path[i] == '.') {
             let seg = path[start..i];
             if (i == path.len) {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 if (old := try cur.insert(allocator, kdup, item)) {
                     let mut_old = old;
                     mut_old.deinit(allocator);
@@ -397,7 +398,7 @@ fn setDottedInEditTable(allocator: std.mem.Allocator, root: *EditTable, path: []
                 }
                 cur = &next_item.table_val;
             } else {
-                let kdup = try allocator.dupe(u8, seg);
+                let kdup = try unsafe { allocator.dupe(u8, seg) };
                 * = try cur.insert(allocator, kdup, EditItem.fromTable(EditTable.new()));
                 if (created := cur.getMut(seg)) {
                     cur = &created.table_val;
@@ -437,17 +438,17 @@ pub struct TomlThreeWayResult {
     /// Resulting merged `TomlTable`.
     pub merged: TomlTable = TomlTable{},
     /// List of conflicts encountered (empty if clean merge).
-    pub conflicts: std.ArrayListUnmanaged(TomlMergeConflict) = .{},
+    pub conflicts: ManagedVec<TomlMergeConflict>,
 
     /// Frees the merged table and conflict list.
     pub fn deinit(*_) {
         _.merged.deinit(_.allocator);
         let i: usize = 0;
         while (i < _.conflicts.items.len) {
-            _.allocator.free(_.conflicts.items[i].path);
+            unsafe { _.allocator.free(_.conflicts.items[i].path); }
             i += 1;
         }
-        _.conflicts.deinit(_.allocator);
+        _.conflicts.deinit();
     }
 
     /// Returns `true` if the 3-way merge completed with zero conflicts.
@@ -473,8 +474,7 @@ pub fn mergeThreeWay(
     let diff_theirs = try diffTables(allocator, base, theirs);
     defer diff_theirs.deinit();
 
-    let conflicts: std.ArrayListUnmanaged(TomlMergeConflict) = .{};
-    errdefer conflicts.deinit(allocator);
+    let conflicts = ManagedVec<TomlMergeConflict>.init(allocator);
 
     // Apply every operation from `diff_theirs`, detecting conflicts against `diff_ours`
     let i: usize = 0;
@@ -494,8 +494,8 @@ pub fn mergeThreeWay(
             let oop = &diff_ours.ops.items[oidx];
             let identical = oop.kind == top.kind and optionalValueEql(oop.new_value, top.new_value);
             if (!identical) {
-                let pdup = try allocator.dupe(u8, top.path);
-                try conflicts.append(allocator, TomlMergeConflict{
+                let pdup = try unsafe { allocator.dupe(u8, top.path) };
+                try conflicts.push(TomlMergeConflict{
                     path: pdup,
                     reason: "divergent modification in ours and theirs",
                 });

@@ -1,6 +1,7 @@
 // Source: cp/lib/jsonpath/json_val.cp (RFC 9535 lightweight JSON DOM & codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum JsonKind {
     Null,
@@ -73,7 +74,7 @@ pub fn deinitJsonVal(val: *JsonVal, alloc: std.mem.Allocator) {
     switch (val.kind) {
         JsonKind.String => {
             if (val.str_val.len > 0) {
-                alloc.free(val.str_val);
+                unsafe { alloc.free(val.str_val); }
             }
         },
         JsonKind.Array => {
@@ -81,18 +82,18 @@ pub fn deinitJsonVal(val: *JsonVal, alloc: std.mem.Allocator) {
                 deinitJsonVal(&item, alloc);
             }
             if (val.arr_val.len > 0) {
-                alloc.free(val.arr_val);
+                unsafe { alloc.free(val.arr_val); }
             }
         },
         JsonKind.Object => {
             for (*m of val.obj_val) {
                 if (m.key.len > 0) {
-                    alloc.free(m.key);
+                    unsafe { alloc.free(m.key); }
                 }
                 deinitJsonVal(&m.value, alloc);
             }
             if (val.obj_val.len > 0) {
-                alloc.free(val.obj_val);
+                unsafe { alloc.free(val.obj_val); }
             }
         },
         else => {},
@@ -205,14 +206,13 @@ fn parseJsonString(p: *JsonParser): JsonParseError![]const u8 {
         return JsonParseError.InvalidSyntax;
     }
     p.pos += 1;
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(p.alloc);
+    let buf = OwnedBytes.init(p.alloc);
 
     while (p.pos < p.src.len) {
         const c = p.src[p.pos];
         if (c == '"') {
             p.pos += 1;
-            return try buf.toOwnedSlice(p.alloc);
+            return buf.toOwnedSlice() catch return JsonParseError.OutOfMemory;
         }
         if (c == '\\') {
             p.pos += 1;
@@ -222,14 +222,14 @@ fn parseJsonString(p: *JsonParser): JsonParseError![]const u8 {
             const esc = p.src[p.pos];
             p.pos += 1;
             switch (esc) {
-                '"' => try buf.append(p.alloc, '"'),
-                '\\' => try buf.append(p.alloc, '\\'),
-                '/' => try buf.append(p.alloc, '/'),
-                'b' => try buf.append(p.alloc, 0x08),
-                'f' => try buf.append(p.alloc, 0x0c),
-                'n' => try buf.append(p.alloc, '\n'),
-                'r' => try buf.append(p.alloc, '\r'),
-                't' => try buf.append(p.alloc, '\t'),
+                '"' => buf.appendByte('"') catch return JsonParseError.OutOfMemory,
+                '\\' => buf.appendByte('\\') catch return JsonParseError.OutOfMemory,
+                '/' => buf.appendByte('/') catch return JsonParseError.OutOfMemory,
+                'b' => buf.appendByte(0x08) catch return JsonParseError.OutOfMemory,
+                'f' => buf.appendByte(0x0c) catch return JsonParseError.OutOfMemory,
+                'n' => buf.appendByte('\n') catch return JsonParseError.OutOfMemory,
+                'r' => buf.appendByte('\r') catch return JsonParseError.OutOfMemory,
+                't' => buf.appendByte('\t') catch return JsonParseError.OutOfMemory,
                 'u' => {
                     if (p.pos + 4 > p.src.len) {
                         return JsonParseError.UnexpectedEof;
@@ -251,7 +251,7 @@ fn parseJsonString(p: *JsonParser): JsonParseError![]const u8 {
                     }
                     let utf8_buf: [4]u8 = undefined;
                     const len = std.unicode.utf8Encode(cp, &utf8_buf) catch return JsonParseError.InvalidEscape;
-                    try buf.appendSlice(p.alloc, utf8_buf[0..len]);
+                    buf.appendSlice(utf8_buf[0..len]) catch return JsonParseError.OutOfMemory;
                 },
                 else => return JsonParseError.InvalidEscape,
             }
@@ -259,7 +259,7 @@ fn parseJsonString(p: *JsonParser): JsonParseError![]const u8 {
             if (c < 0x20) {
                 return JsonParseError.InvalidSyntax;
             }
-            try buf.append(p.alloc, c);
+            buf.appendByte(c) catch return JsonParseError.OutOfMemory;
             p.pos += 1;
         }
     }
@@ -349,28 +349,32 @@ fn parseJsonValue(p: *JsonParser): JsonParseError!JsonVal {
         p.pos += 1;
         p.depth += 1;
         defer p.depth -= 1;
-        let arr = std.ArrayList(JsonVal).empty;
+        let arr = ManagedVec<JsonVal>.init(p.alloc);
         errdefer {
             for (*item of arr.items) {
                 deinitJsonVal(&item, p.alloc);
             }
-            arr.deinit(p.alloc);
         }
         skipWs(p);
         if (p.pos < p.src.len and p.src[p.pos] == ']') {
             p.pos += 1;
+            const owned_arr = unsafe { p.alloc.dupe(JsonVal, arr.asSlice()) } catch return JsonParseError.OutOfMemory;
             return JsonVal{
                 .kind = JsonKind.Array,
                 .bool_val = false,
                 .num_val = 0.0,
                 .str_val = "",
-                .arr_val = try arr.toOwnedSlice(p.alloc),
+                .arr_val = owned_arr,
                 .obj_val = &.{},
             };
         }
         while (true) {
             const elem = try parseJsonValue(p);
-            try arr.append(p.alloc, elem);
+            arr.push(elem) catch {
+                let me = elem;
+                deinitJsonVal(&me, p.alloc);
+                return JsonParseError.OutOfMemory;
+            };
             skipWs(p);
             if (p.pos >= p.src.len) {
                 return JsonParseError.UnexpectedEof;
@@ -385,12 +389,13 @@ fn parseJsonValue(p: *JsonParser): JsonParseError!JsonVal {
             }
             return JsonParseError.InvalidSyntax;
         }
+        const owned_arr = unsafe { p.alloc.dupe(JsonVal, arr.asSlice()) } catch return JsonParseError.OutOfMemory;
         return JsonVal{
             .kind = JsonKind.Array,
             .bool_val = false,
             .num_val = 0.0,
             .str_val = "",
-            .arr_val = try arr.toOwnedSlice(p.alloc),
+            .arr_val = owned_arr,
             .obj_val = &.{},
         };
     }
@@ -398,37 +403,41 @@ fn parseJsonValue(p: *JsonParser): JsonParseError!JsonVal {
         p.pos += 1;
         p.depth += 1;
         defer p.depth -= 1;
-        let obj = std.ArrayList(JsonMember).empty;
+        let obj = ManagedVec<JsonMember>.init(p.alloc);
         errdefer {
             for (*m of obj.items) {
-                p.alloc.free(m.key);
+                unsafe { p.alloc.free(m.key); }
                 deinitJsonVal(&m.value, p.alloc);
             }
-            obj.deinit(p.alloc);
         }
         skipWs(p);
         if (p.pos < p.src.len and p.src[p.pos] == '}') {
             p.pos += 1;
+            const owned_obj = unsafe { p.alloc.dupe(JsonMember, obj.asSlice()) } catch return JsonParseError.OutOfMemory;
             return JsonVal{
                 .kind = JsonKind.Object,
                 .bool_val = false,
                 .num_val = 0.0,
                 .str_val = "",
                 .arr_val = &.{},
-                .obj_val = try obj.toOwnedSlice(p.alloc),
+                .obj_val = owned_obj,
             };
         }
         while (true) {
             skipWs(p);
             const k = try parseJsonString(p);
-            errdefer p.alloc.free(k);
+            errdefer unsafe { p.alloc.free(k); }
             skipWs(p);
             if (p.pos >= p.src.len or p.src[p.pos] != ':') {
                 return JsonParseError.InvalidSyntax;
             }
             p.pos += 1;
             const v = try parseJsonValue(p);
-            try obj.append(p.alloc, JsonMember{ .key = k, .value = v });
+            obj.push(JsonMember{ .key = k, .value = v }) catch {
+                let mv = v;
+                deinitJsonVal(&mv, p.alloc);
+                return JsonParseError.OutOfMemory;
+            };
             skipWs(p);
             if (p.pos >= p.src.len) {
                 return JsonParseError.UnexpectedEof;
@@ -443,13 +452,14 @@ fn parseJsonValue(p: *JsonParser): JsonParseError!JsonVal {
             }
             return JsonParseError.InvalidSyntax;
         }
+        const owned_obj = unsafe { p.alloc.dupe(JsonMember, obj.asSlice()) } catch return JsonParseError.OutOfMemory;
         return JsonVal{
             .kind = JsonKind.Object,
             .bool_val = false,
             .num_val = 0.0,
             .str_val = "",
             .arr_val = &.{},
-            .obj_val = try obj.toOwnedSlice(p.alloc),
+            .obj_val = owned_obj,
         };
     }
     return JsonParseError.InvalidSyntax;
@@ -471,79 +481,78 @@ pub fn parseJson(alloc: std.mem.Allocator, src: []const u8): JsonParseError!Json
     return val;
 }
 
-fn writeJsonString(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): anyerror!void {
-    try buf.append(alloc, '"');
+fn writeJsonString(buf: *OwnedBytes, s: []const u8): anyerror!void {
+    try buf.appendByte('"');
     for (ch of s) {
         switch (ch) {
-            '"' => try buf.appendSlice(alloc, "\\\""),
-            '\\' => try buf.appendSlice(alloc, "\\\\"),
-            '\n' => try buf.appendSlice(alloc, "\\n"),
-            '\r' => try buf.appendSlice(alloc, "\\r"),
-            '\t' => try buf.appendSlice(alloc, "\\t"),
-            0x08 => try buf.appendSlice(alloc, "\\b"),
-            0x0c => try buf.appendSlice(alloc, "\\f"),
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0c => try buf.appendSlice("\\f"),
             else => {
                 if (ch < 0x20) {
                     let hex_buf: [6]u8 = undefined;
                     const formatted = try std.fmt.bufPrint(&hex_buf, "\\u{x:0>4}", .{ch});
-                    try buf.appendSlice(alloc, formatted);
+                    try buf.appendSlice(formatted);
                 } else {
-                    try buf.append(alloc, ch);
+                    try buf.appendByte(ch);
                 }
             },
         }
     }
-    try buf.append(alloc, '"');
+    try buf.appendByte('"');
 }
 
-fn stringifyInto(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: *const JsonVal): anyerror!void {
+fn stringifyInto(buf: *OwnedBytes, val: *const JsonVal): anyerror!void {
     switch (val.kind) {
-        JsonKind.Null => try buf.appendSlice(alloc, "null"),
+        JsonKind.Null => try buf.appendSlice("null"),
         JsonKind.Bool => {
             if (val.bool_val) {
-                try buf.appendSlice(alloc, "true");
+                try buf.appendSlice("true");
             } else {
-                try buf.appendSlice(alloc, "false");
+                try buf.appendSlice("false");
             }
         },
         JsonKind.Number => {
             let num_buf: [64]u8 = undefined;
             const s = try std.fmt.bufPrint(&num_buf, "{d}", .{val.num_val});
-            try buf.appendSlice(alloc, s);
+            try buf.appendSlice(s);
         },
-        JsonKind.String => try writeJsonString(buf, alloc, val.str_val),
+        JsonKind.String => try writeJsonString(buf, val.str_val),
         JsonKind.Array => {
-            try buf.append(alloc, '[');
+            try buf.appendByte('[');
             let i: usize = 0;
             while (i < val.arr_val.len) {
                 if (i > 0) {
-                    try buf.append(alloc, ',');
+                    try buf.appendByte(',');
                 }
-                try stringifyInto(buf, alloc, &val.arr_val[i]);
+                try stringifyInto(buf, &val.arr_val[i]);
                 i += 1;
             }
-            try buf.append(alloc, ']');
+            try buf.appendByte(']');
         },
         JsonKind.Object => {
-            try buf.append(alloc, '{');
+            try buf.appendByte('{');
             let i: usize = 0;
             while (i < val.obj_val.len) {
                 if (i > 0) {
-                    try buf.append(alloc, ',');
+                    try buf.appendByte(',');
                 }
-                try writeJsonString(buf, alloc, val.obj_val[i].key);
-                try buf.append(alloc, ':');
-                try stringifyInto(buf, alloc, &val.obj_val[i].value);
+                try writeJsonString(buf, val.obj_val[i].key);
+                try buf.appendByte(':');
+                try stringifyInto(buf, &val.obj_val[i].value);
                 i += 1;
             }
-            try buf.append(alloc, '}');
+            try buf.appendByte('}');
         },
     }
 }
 
 pub fn stringifyJson(alloc: std.mem.Allocator, val: *const JsonVal): anyerror![]const u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
-    try stringifyInto(&buf, alloc, val);
-    return try buf.toOwnedSlice(alloc);
+    let buf = OwnedBytes.init(alloc);
+    try stringifyInto(&buf, val);
+    return try buf.toOwnedSlice();
 }

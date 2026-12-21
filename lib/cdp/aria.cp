@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { CdpError } from "./protocol";
 import { AccessibilityDomain, AXNodeSummary } from "./domains";
 
@@ -43,9 +44,11 @@ fn hexDigitVal(c: u8): u8? {
 /// strip invisible chars (U+00AD soft hyphen, U+200B..U+200D ZW*, U+FEFF BOM),
 /// convert NBSP (U+00A0) to space, collapse whitespace runs, and trim.
 pub fn normalizeAriaText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!CdpError {
-    if (raw.len == 0) return alloc.dupe(u8, "") catch return CdpError.OutOfMemory;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (raw.len == 0) {
+        unsafe { return alloc.dupe(u8, "") catch return CdpError.OutOfMemory; }
+    }
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let prev_space = true; // trims leading whitespace
     let i: usize = 0;
@@ -56,14 +59,14 @@ pub fn normalizeAriaText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!CdpE
             const nxt = raw[i + 1];
             if (nxt == 'n' || nxt == 'r' || nxt == 't') {
                 if (!prev_space) {
-                    out.append(alloc, ' ') catch return CdpError.OutOfMemory;
+                    out.appendByte(' ') catch return CdpError.OutOfMemory;
                     prev_space = true;
                 }
                 i += 2;
                 continue;
             }
             if (nxt == '"' || nxt == '\\' || nxt == '/') {
-                out.append(alloc, nxt) catch return CdpError.OutOfMemory;
+                out.appendByte(nxt) catch return CdpError.OutOfMemory;
                 prev_space = false;
                 i += 2;
                 continue;
@@ -82,7 +85,7 @@ pub fn normalizeAriaText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!CdpE
                                 // NBSP or ASCII whitespace
                                 if (cp == 0x00A0 || cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r') {
                                     if (!prev_space) {
-                                        out.append(alloc, ' ') catch return CdpError.OutOfMemory;
+                                        out.appendByte(' ') catch return CdpError.OutOfMemory;
                                         prev_space = true;
                                     }
                                     continue;
@@ -90,7 +93,7 @@ pub fn normalizeAriaText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!CdpE
                                 let ubuf: [4]u8 = undefined;
                                 const ulen = std.unicode.utf8Encode(cp, &ubuf) catch 0;
                                 if (ulen > 0) {
-                                    out.appendSlice(alloc, ubuf[0..ulen]) catch return CdpError.OutOfMemory;
+                                    out.appendSlice(ubuf[0..ulen]) catch return CdpError.OutOfMemory;
                                     prev_space = false;
                                 }
                                 continue;
@@ -108,7 +111,7 @@ pub fn normalizeAriaText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!CdpE
             }
             if (raw[i + 1] == 0xA0) {
                 if (!prev_space) {
-                    out.append(alloc, ' ') catch return CdpError.OutOfMemory;
+                    out.appendByte(' ') catch return CdpError.OutOfMemory;
                     prev_space = true;
                 }
                 i += 2;
@@ -127,22 +130,22 @@ pub fn normalizeAriaText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!CdpE
         // ASCII whitespace
         if (b == ' ' || b == '\t' || b == '\n' || b == '\r') {
             if (!prev_space) {
-                out.append(alloc, ' ') catch return CdpError.OutOfMemory;
+                out.appendByte(' ') catch return CdpError.OutOfMemory;
                 prev_space = true;
             }
             i += 1;
             continue;
         }
-        out.append(alloc, b) catch return CdpError.OutOfMemory;
+        out.appendByte(b) catch return CdpError.OutOfMemory;
         prev_space = false;
         i += 1;
     }
 
     // Trim trailing space
-    while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        * = out.pop();
+    while (out.len > 0 && out.items[out.len - 1] == ' ') {
+        out.len -= 1;
     }
-    return out.toOwnedSlice(alloc) catch return CdpError.OutOfMemory;
+    return out.toOwnedSlice() catch return CdpError.OutOfMemory;
 }
 
 fn isYamlNumber(s: []const u8): bool {
@@ -211,55 +214,53 @@ pub fn yamlNeedsQuotes(s: []const u8): bool {
     return false;
 }
 
-pub fn appendYamlEscapedQuoted(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void!CdpError {
-    out.append(alloc, '"') catch return CdpError.OutOfMemory;
+pub fn appendYamlEscapedQuoted(out: *OwnedBytes, s: []const u8): void!CdpError {
+    out.appendByte('"') catch return CdpError.OutOfMemory;
     for (c of s) {
         if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return CdpError.OutOfMemory;
+            out.appendSlice("\\\\") catch return CdpError.OutOfMemory;
         } else if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return CdpError.OutOfMemory;
+            out.appendSlice("\\\"") catch return CdpError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return CdpError.OutOfMemory;
+            out.appendSlice("\\n") catch return CdpError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return CdpError.OutOfMemory;
+            out.appendSlice("\\r") catch return CdpError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return CdpError.OutOfMemory;
+            out.appendSlice("\\t") catch return CdpError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return CdpError.OutOfMemory;
+            out.appendByte(c) catch return CdpError.OutOfMemory;
         }
     }
-    out.append(alloc, '"') catch return CdpError.OutOfMemory;
+    out.appendByte('"') catch return CdpError.OutOfMemory;
 }
 
-pub fn appendYamlValue(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void!CdpError {
+pub fn appendYamlValue(out: *OwnedBytes, s: []const u8): void!CdpError {
     if (yamlNeedsQuotes(s)) {
-        appendYamlEscapedQuoted(alloc, out, s)?;
+        appendYamlEscapedQuoted(out, s)?;
     } else {
-        out.appendSlice(alloc, s) catch return CdpError.OutOfMemory;
+        out.appendSlice(s) catch return CdpError.OutOfMemory;
     }
 }
 
 pub struct AriaSnapshot {
     allocator: std.mem.Allocator = undefined,
-    pub nodes: std.ArrayList(AriaRoleNode) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    pub nodes: ManagedVec<AriaRoleNode>,
+    owned_strings: ManagedVec<[]u8>,
 
     pub static fn init(alloc: std.mem.Allocator): AriaSnapshot {
         return AriaSnapshot{
             allocator: alloc,
-            nodes: .empty,
-            owned_strings: .empty,
+            nodes: ManagedVec<AriaRoleNode>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.nodes = .empty;
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        _.nodes.deinit();
+        for (s of _.owned_strings.asSlice()) {
+            unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -268,9 +269,12 @@ pub struct AriaSnapshot {
 
     fn intern(*_, s: []const u8): ([]const u8)!CdpError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return CdpError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        let duped: []u8 = undefined;
+        unsafe {
+            duped = _.allocator.dupe(u8, s) catch return CdpError.OutOfMemory;
+        }
+        _.owned_strings.push(duped) catch {
+            unsafe { _.allocator.free(duped); }
             return CdpError.OutOfMemory;
         };
         return duped;
@@ -286,7 +290,7 @@ pub struct AriaSnapshot {
         const n = _.intern(summary.name)?;
         const v = _.intern(summary.value)?;
 
-        _.nodes.append(_.allocator, AriaRoleNode{
+        _.nodes.push(AriaRoleNode{
             role: r,
             name: n,
             value: v,
@@ -303,7 +307,7 @@ pub struct AriaSnapshot {
         const v = _.intern(node.value)?;
         const u = _.intern(node.url)?;
         const ph = _.intern(node.placeholder)?;
-        _.nodes.append(_.allocator, AriaRoleNode{
+        _.nodes.push(AriaRoleNode{
             role: r,
             name: n,
             value: v,
@@ -329,11 +333,11 @@ pub struct AriaSnapshot {
     }
 
     pub fn count(): usize {
-        return _.nodes.items.len;
+        return _.nodes.length();
     }
 
     pub fn findByRoleAndName(role: []const u8, name: []const u8): AriaRoleNode? {
-        for (node of _.nodes.items) {
+        for (node of _.nodes.asSlice()) {
             if (!std.mem.eql(u8, node.role, role)) continue;
             if (name.len == 0 || std.mem.eql(u8, node.name, name)) {
                 return node;
@@ -347,80 +351,81 @@ pub struct AriaSnapshot {
     /// - link "Docs":
     ///   - /url: about:blank
     pub fn toYamlString(alloc: std.mem.Allocator): ([]u8)!CdpError {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
+        const nodes_slice = _.nodes.asSlice();
         let idx: usize = 0;
-        while (idx < _.nodes.items.len) : (idx += 1) {
-            const node = _.nodes.items[idx];
+        while (idx < nodes_slice.len) : (idx += 1) {
+            const node = nodes_slice[idx];
             let indent: i32 = 0;
             while (indent < node.level) : (indent += 1) {
-                buf.appendSlice(alloc, "  ") catch return CdpError.OutOfMemory;
+                buf.appendSlice("  ") catch return CdpError.OutOfMemory;
             }
-            buf.appendSlice(alloc, "- ") catch return CdpError.OutOfMemory;
-            buf.appendSlice(alloc, node.role) catch return CdpError.OutOfMemory;
+            buf.appendSlice("- ") catch return CdpError.OutOfMemory;
+            buf.appendSlice(node.role) catch return CdpError.OutOfMemory;
             if (node.name.len > 0) {
-                buf.append(alloc, ' ') catch return CdpError.OutOfMemory;
-                appendYamlEscapedQuoted(alloc, &buf, node.name)?;
+                buf.appendByte(' ') catch return CdpError.OutOfMemory;
+                appendYamlEscapedQuoted(&buf, node.name)?;
             }
             if (node.checked_mixed) {
-                buf.appendSlice(alloc, " [checked=mixed]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [checked=mixed]") catch return CdpError.OutOfMemory;
             } else if (node.checked) {
-                buf.appendSlice(alloc, " [checked]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [checked]") catch return CdpError.OutOfMemory;
             }
             if (node.disabled) {
-                buf.appendSlice(alloc, " [disabled]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [disabled]") catch return CdpError.OutOfMemory;
             }
             if (node.expanded) {
-                buf.appendSlice(alloc, " [expanded]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [expanded]") catch return CdpError.OutOfMemory;
             }
             if (node.heading_level > 0 && (std.mem.eql(u8, node.role, "heading") || std.mem.eql(u8, node.role, "treeitem"))) {
                 let lbuf: [32]u8 = undefined;
                 const lstr = std.fmt.bufPrint(&lbuf, " [level={d}]", .{node.heading_level}) catch "";
-                buf.appendSlice(alloc, lstr) catch return CdpError.OutOfMemory;
+                buf.appendSlice(lstr) catch return CdpError.OutOfMemory;
             }
             if (node.pressed_mixed) {
-                buf.appendSlice(alloc, " [pressed=mixed]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [pressed=mixed]") catch return CdpError.OutOfMemory;
             } else if (node.pressed) {
-                buf.appendSlice(alloc, " [pressed]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [pressed]") catch return CdpError.OutOfMemory;
             }
             if (node.selected) {
-                buf.appendSlice(alloc, " [selected]") catch return CdpError.OutOfMemory;
+                buf.appendSlice(" [selected]") catch return CdpError.OutOfMemory;
             }
             const has_url_prop = node.url.len > 0 && std.mem.eql(u8, node.role, "link");
             const has_ph_prop = node.placeholder.len > 0 && !std.mem.eql(u8, node.placeholder, node.name);
-            const has_children = has_url_prop || has_ph_prop || ((idx + 1 < _.nodes.items.len)
-                && (_.nodes.items[idx + 1].level > node.level)
-                && !std.mem.eql(u8, _.nodes.items[idx + 1].role, "StaticText")
-                && !std.mem.eql(u8, _.nodes.items[idx + 1].role, "InlineTextBox"));
+            const has_children = has_url_prop || has_ph_prop || ((idx + 1 < nodes_slice.len)
+                && (nodes_slice[idx + 1].level > node.level)
+                && !std.mem.eql(u8, nodes_slice[idx + 1].role, "StaticText")
+                && !std.mem.eql(u8, nodes_slice[idx + 1].role, "InlineTextBox"));
             if (node.value.len > 0 && !has_url_prop && !has_ph_prop) {
-                buf.appendSlice(alloc, ": ") catch return CdpError.OutOfMemory;
-                appendYamlValue(alloc, &buf, node.value)?;
+                buf.appendSlice(": ") catch return CdpError.OutOfMemory;
+                appendYamlValue(&buf, node.value)?;
             } else if (has_children) {
-                buf.append(alloc, ':') catch return CdpError.OutOfMemory;
+                buf.appendByte(':') catch return CdpError.OutOfMemory;
             }
-            buf.append(alloc, '\n') catch return CdpError.OutOfMemory;
+            buf.appendByte('\n') catch return CdpError.OutOfMemory;
 
             if (has_url_prop) {
                 let pi: i32 = 0;
                 while (pi < node.level + 1) : (pi += 1) {
-                    buf.appendSlice(alloc, "  ") catch return CdpError.OutOfMemory;
+                    buf.appendSlice("  ") catch return CdpError.OutOfMemory;
                 }
-                buf.appendSlice(alloc, "- /url: ") catch return CdpError.OutOfMemory;
-                appendYamlValue(alloc, &buf, node.url)?;
-                buf.append(alloc, '\n') catch return CdpError.OutOfMemory;
+                buf.appendSlice("- /url: ") catch return CdpError.OutOfMemory;
+                appendYamlValue(&buf, node.url)?;
+                buf.appendByte('\n') catch return CdpError.OutOfMemory;
             }
             if (has_ph_prop) {
                 let pi: i32 = 0;
                 while (pi < node.level + 1) : (pi += 1) {
-                    buf.appendSlice(alloc, "  ") catch return CdpError.OutOfMemory;
+                    buf.appendSlice("  ") catch return CdpError.OutOfMemory;
                 }
-                buf.appendSlice(alloc, "- /placeholder: ") catch return CdpError.OutOfMemory;
-                appendYamlValue(alloc, &buf, node.placeholder)?;
-                buf.append(alloc, '\n') catch return CdpError.OutOfMemory;
+                buf.appendSlice("- /placeholder: ") catch return CdpError.OutOfMemory;
+                appendYamlValue(&buf, node.placeholder)?;
+                buf.appendByte('\n') catch return CdpError.OutOfMemory;
             }
         }
 
-        return buf.toOwnedSlice(alloc) catch return CdpError.OutOfMemory;
+        return buf.toOwnedSlice() catch return CdpError.OutOfMemory;
     }
 }

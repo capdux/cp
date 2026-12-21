@@ -3,6 +3,7 @@
 // and recursive-descent formula evaluator with range & function support.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Maximum allowed nesting depth for formula expressions.
 pub const MAX_FORMULA_DEPTH: usize = 64;
@@ -287,7 +288,7 @@ struct FormulaParser {
     depth: usize = 0,
     alloc: std.mem.Allocator,
     lookup: CellLookup?,
-    deps: *std.ArrayList(u64)?,
+    deps: *ManagedVec<u64>?,
 
     fn peek(*_): u8? {
         skipWs(_.src, *_.pos);
@@ -309,7 +310,7 @@ struct FormulaParser {
             for (existing of dep_list.items) {
                 if (existing == coord_key) return;
             }
-            dep_list.append(_.alloc, coord_key)?;
+            dep_list.push(coord_key) catch return SheetError.OutOfMemory;
         }
     }
 
@@ -343,14 +344,14 @@ struct FormulaParser {
 
     fn parseString(*_, quote: u8): CellValue ! SheetError {
         _.pos += 1; // skip opening quote
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        defer buf.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == quote) {
-                const owned = buf.toOwnedSlice(_.alloc)?;
+                const owned = buf.toOwnedSlice() catch return SheetError.OutOfMemory;
                 return CellValue.Text(owned);
             }
             if (c == '\\') {
@@ -358,16 +359,16 @@ struct FormulaParser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    'n' => buf.append(_.alloc, '\n')?,
-                    't' => buf.append(_.alloc, '\t')?,
-                    'r' => buf.append(_.alloc, '\r')?,
-                    '\\' => buf.append(_.alloc, '\\')?,
-                    '"' => buf.append(_.alloc, '"')?,
-                    '\'' => buf.append(_.alloc, '\'')?,
-                    else => buf.append(_.alloc, esc)?,
+                    'n' => buf.appendByte('\n') catch return SheetError.OutOfMemory,
+                    't' => buf.appendByte('\t') catch return SheetError.OutOfMemory,
+                    'r' => buf.appendByte('\r') catch return SheetError.OutOfMemory,
+                    '\\' => buf.appendByte('\\') catch return SheetError.OutOfMemory,
+                    '"' => buf.appendByte('"') catch return SheetError.OutOfMemory,
+                    '\'' => buf.appendByte('\'') catch return SheetError.OutOfMemory,
+                    else => buf.appendByte(esc) catch return SheetError.OutOfMemory,
                 }
             } else {
-                buf.append(_.alloc, c)?;
+                buf.appendByte(c) catch return SheetError.OutOfMemory;
             }
         }
         return SheetError.InvalidFormula;
@@ -741,7 +742,7 @@ struct FormulaParser {
 }
 
 /// Validate formula syntax and extract all unique referenced cell coordinates (`u64` keys).
-pub fn parseAndExtractDeps(alloc: std.mem.Allocator, raw_expr: string, out_deps: *std.ArrayList(u64)): string ! SheetError {
+pub fn parseAndExtractDeps(alloc: std.mem.Allocator, raw_expr: string, out_deps: *ManagedVec<u64>): string ! SheetError {
     const expr = normalizeFormulaExpr(raw_expr)?;
     let parser = FormulaParser{
         src: expr,

@@ -4,6 +4,7 @@
 // and .gitignore-compatible IgnoreMatcher (comments, ! negation, /, trailing /).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     GlobError,
     GlobOptions,
@@ -21,7 +22,7 @@ const SetEntry = struct {
 fn globExpandBracesInner(
     alloc: std.mem.Allocator,
     pattern: string,
-    out: *std.ArrayList([]u8),
+    out: *ManagedVec<[]u8>,
     recursion_depth: usize,
 ): void ! GlobError {
     if (pattern.len == 0) {
@@ -36,9 +37,9 @@ fn globExpandBracesInner(
 
     // 16-lane SIMD fast-path: if neither '{' nor '}' appears anywhere, no brace expansion needed
     if (simdIndexOfByte(pattern, '{') == null && simdIndexOfByte(pattern, '}') == null) {
-        const dup = alloc.dupe(u8, pattern) catch return GlobError.OutOfMemory;
-        errdefer alloc.free(dup);
-        out.append(alloc, dup) catch return GlobError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, pattern) } catch return GlobError.OutOfMemory;
+        errdefer { unsafe { alloc.free(dup); } }
+        out.push(dup) catch return GlobError.OutOfMemory;
         return;
     }
 
@@ -108,9 +109,9 @@ fn globExpandBracesInner(
     }
 
     if (!found_first) {
-        const dup = alloc.dupe(u8, pattern) catch return GlobError.OutOfMemory;
-        errdefer alloc.free(dup);
-        out.append(alloc, dup) catch return GlobError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, pattern) } catch return GlobError.OutOfMemory;
+        errdefer { unsafe { alloc.free(dup); } }
+        out.push(dup) catch return GlobError.OutOfMemory;
         return;
     }
 
@@ -158,11 +159,11 @@ fn globExpandBracesInner(
             }
             const alt = inner[seg_start..k];
             const total_len = prefix.len + alt.len + suffix.len;
-            const combined = alloc.alloc(u8, total_len) catch return GlobError.OutOfMemory;
+            const combined = unsafe { alloc.alloc(u8, total_len) } catch return GlobError.OutOfMemory;
             @memcpy(combined[0..prefix.len], prefix);
             @memcpy(combined[prefix.len..(prefix.len + alt.len)], alt);
             @memcpy(combined[(prefix.len + alt.len)..total_len], suffix);
-            defer alloc.free(combined);
+            defer { unsafe { alloc.free(combined); } }
 
             globExpandBracesInner(alloc, combined, out, recursion_depth + 1)?;
             seg_start = k + 1;
@@ -183,7 +184,7 @@ pub struct GlobSet {
             _.entries[i].matcher.deinit();
         }
         if (_.entries.len > 0) {
-            _.alloc.free(_.entries);
+            unsafe { _.alloc.free(_.entries); }
             _.entries = [];
         }
         _.pattern_count = 0;
@@ -213,8 +214,8 @@ pub struct GlobSet {
     /// Returns a sorted, deduplicated slice of 0-based pattern indices that match `path`.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn matchesWhich(alloc: std.mem.Allocator, path: string): []usize ! GlobError {
-        let out: std.ArrayList(usize) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<usize>.init(alloc);
+        defer out.deinit();
 
         let i: usize = 0;
         while (i < _.entries.len) : (i += 1) {
@@ -223,11 +224,15 @@ pub struct GlobSet {
                 continue;
             }
             if (_.entries[i].matcher.matches(path)) {
-                out.append(alloc, idx) catch return GlobError.OutOfMemory;
+                out.push(idx) catch return GlobError.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return GlobError.OutOfMemory;
+        const res = unsafe { alloc.alloc(usize, out.len) } catch return GlobError.OutOfMemory;
+        if (out.len > 0) {
+            @memcpy(res, out.items);
+        }
+        return res;
     }
 }
 
@@ -235,7 +240,7 @@ pub struct GlobSet {
 pub struct GlobSetBuilder {
     alloc: std.mem.Allocator,
     opts: GlobOptions,
-    entries: std.ArrayList(SetEntry),
+    entries: ManagedVec<SetEntry>,
     next_index: usize,
 
     /// Creates a new `GlobSetBuilder` with default `GlobOptions`.
@@ -243,7 +248,7 @@ pub struct GlobSetBuilder {
         return GlobSetBuilder{
             alloc: alloc,
             opts: GlobOptions{},
-            entries: .empty,
+            entries: ManagedVec<SetEntry>.init(alloc),
             next_index: 0,
         };
     }
@@ -253,7 +258,7 @@ pub struct GlobSetBuilder {
         return GlobSetBuilder{
             alloc: alloc,
             opts: opts,
-            entries: .empty,
+            entries: ManagedVec<SetEntry>.init(alloc),
             next_index: 0,
         };
     }
@@ -264,7 +269,7 @@ pub struct GlobSetBuilder {
         while (i < _.entries.items.len) : (i += 1) {
             _.entries.items[i].matcher.deinit();
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
         _.next_index = 0;
     }
 
@@ -279,13 +284,13 @@ pub struct GlobSetBuilder {
             return GlobError.EmptyPattern;
         }
 
-        let expanded: std.ArrayList([]u8) = .empty;
+        let expanded = ManagedVec<[]u8>.init(_.alloc);
         defer {
             let j: usize = 0;
             while (j < expanded.items.len) : (j += 1) {
-                _.alloc.free(expanded.items[j]);
+                unsafe { _.alloc.free(expanded.items[j]); }
             }
-            expanded.deinit(_.alloc);
+            expanded.deinit();
         }
 
         globExpandBracesInner(_.alloc, pattern, &expanded, 0)?;
@@ -296,14 +301,15 @@ pub struct GlobSetBuilder {
             while (k < _.entries.items.len) : (k += 1) {
                 _.entries.items[k].matcher.deinit();
             }
-            _.entries.items.len = saved_len;
+            _.entries.len = saved_len;
+            _.entries.items = _.entries.buf[0..saved_len];
         }
 
         let i: usize = 0;
         while (i < expanded.items.len) : (i += 1) {
             let m = GlobMatcher.compile(_.alloc, expanded.items[i], opts)?;
             errdefer m.deinit();
-            _.entries.append(_.alloc, SetEntry{
+            _.entries.push(SetEntry{
                 matcher: m,
                 pattern_index: _.next_index,
             }) catch return GlobError.OutOfMemory;
@@ -315,7 +321,11 @@ pub struct GlobSetBuilder {
     /// Finalizes and returns the compiled `GlobSet`, transferring ownership of matchers.
     pub fn build(*_): GlobSet ! GlobError {
         const count = _.next_index;
-        const owned = _.entries.toOwnedSlice(_.alloc) catch return GlobError.OutOfMemory;
+        const owned = unsafe { _.alloc.alloc(SetEntry, _.entries.len) } catch return GlobError.OutOfMemory;
+        if (_.entries.len > 0) {
+            @memcpy(owned, _.entries.items);
+        }
+        _.entries.clear();
         _.next_index = 0;
         return GlobSet{
             alloc: _.alloc,
@@ -335,13 +345,13 @@ const IgnoreRule = struct {
 /// `!` negation (last-match-wins), trailing `/` directory-only rules, and leading `/` root anchoring.
 pub struct IgnoreMatcher {
     alloc: std.mem.Allocator,
-    rules: std.ArrayList(IgnoreRule),
+    rules: ManagedVec<IgnoreRule>,
 
     /// Creates an empty `IgnoreMatcher`.
     pub static fn init(alloc: std.mem.Allocator): IgnoreMatcher {
         return IgnoreMatcher{
             alloc: alloc,
-            rules: .empty,
+            rules: ManagedVec<IgnoreRule>.init(alloc),
         };
     }
 
@@ -351,7 +361,7 @@ pub struct IgnoreMatcher {
         while (i < _.rules.items.len) : (i += 1) {
             _.rules.items[i].matcher.deinit();
         }
-        _.rules.deinit(_.alloc);
+        _.rules.deinit();
     }
 
     /// Returns the number of compiled rules currently loaded.
@@ -442,8 +452,8 @@ pub struct IgnoreMatcher {
             matcher = GlobMatcher.compile(_.alloc, s, opts)?;
         } else {
             const pref_len = 3 + s.len;
-            let buf = _.alloc.alloc(u8, pref_len) catch return GlobError.OutOfMemory;
-            defer _.alloc.free(buf);
+            let buf = unsafe { _.alloc.alloc(u8, pref_len) } catch return GlobError.OutOfMemory;
+            defer { unsafe { _.alloc.free(buf); } }
             buf[0] = '*';
             buf[1] = '*';
             buf[2] = '/';
@@ -452,7 +462,7 @@ pub struct IgnoreMatcher {
         }
         errdefer matcher.deinit();
 
-        _.rules.append(_.alloc, IgnoreRule{
+        _.rules.push(IgnoreRule{
             matcher: matcher,
             negated: negated,
             dir_only: dir_only,

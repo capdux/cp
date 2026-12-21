@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JSON, JsonValue, JsonTag } from "cap:json";
 
 pub struct TsPathMapping {
@@ -32,36 +33,33 @@ pub struct TsConfigJson {
     /// Strips JSONC single-line comments (`//`), block comments (`/* ... */`),
     /// and trailing commas before `}` or `]` into a valid RFC 8259 JSON buffer.
     pub static fn stripJsonc(allocator: std.mem.Allocator, src: []const u8): ([]u8)! {
-        let out = allocator.alloc(u8, src.len)?;
-        errdefer allocator.free(out);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
+        out.reserve(src.len)?;
 
         let i: usize = 0;
-        let out_len: usize = 0;
         let in_string = false;
 
         while (i < src.len) {
             const c = src[i];
             if (in_string) {
                 if (c == '\\' && i + 1 < src.len) {
-                    out[out_len] = c;
-                    out[out_len + 1] = src[i + 1];
-                    out_len += 2;
+                    out.appendByte(c)?;
+                    out.appendByte(src[i + 1])?;
                     i += 2;
                     continue;
                 }
                 if (c == '"') {
                     in_string = false;
                 }
-                out[out_len] = c;
-                out_len += 1;
+                out.appendByte(c)?;
                 i += 1;
                 continue;
             }
 
             if (c == '"') {
                 in_string = true;
-                out[out_len] = c;
-                out_len += 1;
+                out.appendByte(c)?;
                 i += 1;
                 continue;
             }
@@ -121,15 +119,11 @@ pub struct TsConfigJson {
                 }
             }
 
-            out[out_len] = c;
-            out_len += 1;
+            out.appendByte(c)?;
             i += 1;
         }
 
-        const shrunk = allocator.realloc(out, out_len) catch {
-            return out[0..out_len];
-        };
-        return shrunk;
+        return out.toOwnedSlice()?;
     }
 
     /// Parses a JSONC `tsconfig.json` string into `TsConfigJson`.
@@ -173,29 +167,32 @@ pub struct TsConfigJson {
             }
             if (pv := co.get("paths")) {
                 if (pv.tag == .Object) {
-                    let mappings: std.ArrayList(TsPathMapping) = .empty;
-                    errdefer mappings.deinit(allocator);
+                    let mappings = ManagedVec<TsPathMapping>.init(allocator);
+                    errdefer mappings.deinit();
 
                     for (field of pv.obj_val) {
                         if (field.value.tag != .Array) continue;
-                        let targets: std.ArrayList(string) = .empty;
-                        errdefer targets.deinit(allocator);
+                        let targets = ManagedVec<string>.init(allocator);
+                        errdefer targets.deinit();
 
                         for (elem of field.value.arr_val) {
                             if (t := elem.asString()) {
-                                targets.append(allocator, t)?;
+                                targets.push(t)?;
                             }
                         }
-                        if (targets.items.len > 0) {
-                            mappings.append(allocator, TsPathMapping{
+                        if (targets.length() > 0) {
+                            const t_owned = unsafe { allocator.dupe(string, targets.asSlice()) }?;
+                            targets.deinit();
+                            mappings.push(TsPathMapping{
                                 pattern: field.key,
-                                targets: targets.toOwnedSlice(allocator)?,
+                                targets: t_owned,
                             })?;
                         } else {
-                            targets.deinit(allocator);
+                            targets.deinit();
                         }
                     }
-                    cfg.paths = mappings.toOwnedSlice(allocator)?;
+                    cfg.paths = unsafe { allocator.dupe(TsPathMapping, mappings.asSlice()) }?;
+                    mappings.deinit();
                 }
             }
         }

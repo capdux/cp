@@ -3,6 +3,7 @@
 // configurable terrain weights, Dijkstra flow-field distance maps, and supercover Bresenham smoothing.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const SQRT2: f64 = 1.4142135623730950488;
 const INVALID_IDX: usize = std.math.maxInt(usize);
@@ -50,7 +51,9 @@ pub struct PathResult {
     /// Releases the owned `coords` slice.
     fn deinit(*_) {
         if (_.coords.len > 0) {
-            _.alloc.free(_.coords);
+            unsafe {
+                _.alloc.free(_.coords);
+            }
         }
         _.coords = [];
         _.total_cost = 0.0;
@@ -70,8 +73,8 @@ fn heapLess(a: HeapNode, b: HeapNode): bool {
     return a.idx < b.idx;
 }
 
-fn heapPush(alloc: std.mem.Allocator, heap: *std.ArrayList(HeapNode), item: HeapNode): void ! PathError {
-    heap.append(alloc, item) catch return PathError.OutOfMemory;
+fn heapPush(heap: *ManagedVec<HeapNode>, item: HeapNode): void ! PathError {
+    heap.push(item) catch return PathError.OutOfMemory;
     let idx = heap.items.len - 1;
     while (idx > 0) {
         const parent = (idx - 1) / 2;
@@ -83,7 +86,7 @@ fn heapPush(alloc: std.mem.Allocator, heap: *std.ArrayList(HeapNode), item: Heap
     }
 }
 
-fn heapPop(heap: *std.ArrayList(HeapNode)): HeapNode {
+fn heapPop(heap: *ManagedVec<HeapNode>): HeapNode {
     const top = heap.items[0];
     const last = heap.pop().?;
     if (heap.items.len > 0) {
@@ -142,11 +145,15 @@ pub struct GridMap {
         }
         const total = std.math.mul(usize, width, height) catch return PathError.InvalidDimensions;
 
-        const blocked = alloc.alloc(bool, total) catch return PathError.OutOfMemory;
-        errdefer alloc.free(blocked);
+        const blocked = unsafe { alloc.alloc(bool, total) } catch return PathError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(blocked);
+            }
+        }
         @memset(blocked, false);
 
-        const costs = alloc.alloc(f64, total) catch return PathError.OutOfMemory;
+        const costs = unsafe { alloc.alloc(f64, total) } catch return PathError.OutOfMemory;
         @memset(costs, 1.0);
 
         return GridMap {
@@ -161,10 +168,14 @@ pub struct GridMap {
     /// Frees the backing obstacle and terrain cost buffers.
     fn deinit(*_) {
         if (_.blocked.len > 0) {
-            _.alloc.free(_.blocked);
+            unsafe {
+                _.alloc.free(_.blocked);
+            }
         }
         if (_.costs.len > 0) {
-            _.alloc.free(_.costs);
+            unsafe {
+                _.alloc.free(_.costs);
+            }
         }
         _.blocked = [];
         _.costs = [];
@@ -287,7 +298,7 @@ pub struct GridMap {
         }
 
         if (start_idx == goal_idx) {
-            let coords = alloc.alloc(GridCoord, 1) catch return PathError.OutOfMemory;
+            let coords = unsafe { alloc.alloc(GridCoord, 1) } catch return PathError.OutOfMemory;
             coords[0] = start;
             return PathResult {
                 alloc: alloc,
@@ -298,24 +309,36 @@ pub struct GridMap {
         }
 
         const total = _.width * _.height;
-        let g_score = alloc.alloc(f64, total) catch return PathError.OutOfMemory;
-        defer alloc.free(g_score);
+        let g_score = unsafe { alloc.alloc(f64, total) } catch return PathError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(g_score);
+            }
+        }
         @memset(g_score, std.math.inf(f64));
 
-        let came_from = alloc.alloc(usize, total) catch return PathError.OutOfMemory;
-        defer alloc.free(came_from);
+        let came_from = unsafe { alloc.alloc(usize, total) } catch return PathError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(came_from);
+            }
+        }
         @memset(came_from, INVALID_IDX);
 
-        let closed = alloc.alloc(bool, total) catch return PathError.OutOfMemory;
-        defer alloc.free(closed);
+        let closed = unsafe { alloc.alloc(bool, total) } catch return PathError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(closed);
+            }
+        }
         @memset(closed, false);
 
-        let open: std.ArrayList(HeapNode) = .empty;
-        defer open.deinit(alloc);
+        let open = ManagedVec<HeapNode>.init(alloc);
+        defer open.deinit();
 
         g_score[start_idx] = 0.0;
         const h0 = computeHeuristic(start, goal, heuristic);
-        heapPush(alloc, *open, HeapNode { priority: h0, g: 0.0, idx: start_idx })?;
+        heapPush(*open, HeapNode { priority: h0, g: 0.0, idx: start_idx })?;
 
         const dirs_x: [8]isize = [1, -1, 0, 0, 1, 1, -1, -1];
         const dirs_y: [8]isize = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -367,7 +390,7 @@ pub struct GridMap {
                     g_score[n_idx] = tentative_g;
                     came_from[n_idx] = cur.idx;
                     const h = computeHeuristic(GridCoord.init(nx, ny), goal, heuristic);
-                    heapPush(alloc, *open, HeapNode {
+                    heapPush(*open, HeapNode {
                         priority: tentative_g + h,
                         g: tentative_g,
                         idx: n_idx,
@@ -380,20 +403,20 @@ pub struct GridMap {
             return PathError.NoPathFound;
         }
 
-        let rev: std.ArrayList(GridCoord) = .empty;
-        defer rev.deinit(alloc);
+        let rev = ManagedVec<GridCoord>.init(alloc);
+        defer rev.deinit();
 
         let trace = goal_idx;
         while (trace != INVALID_IDX) {
             const tx = trace % _.width;
             const ty = trace / _.width;
-            rev.append(alloc, GridCoord.init(tx, ty)) catch return PathError.OutOfMemory;
+            rev.push(GridCoord.init(tx, ty)) catch return PathError.OutOfMemory;
             if (trace == start_idx) break;
             trace = came_from[trace];
         }
 
         const path_len = rev.items.len;
-        let coords = alloc.alloc(GridCoord, path_len) catch return PathError.OutOfMemory;
+        let coords = unsafe { alloc.alloc(GridCoord, path_len) } catch return PathError.OutOfMemory;
         let i: usize = 0;
         while (i < path_len) : (i += 1) {
             coords[i] = rev.items[path_len - 1 - i];
@@ -424,19 +447,27 @@ pub struct GridMap {
         }
 
         const total = _.width * _.height;
-        let dist = alloc.alloc(f64, total) catch return PathError.OutOfMemory;
-        errdefer alloc.free(dist);
+        let dist = unsafe { alloc.alloc(f64, total) } catch return PathError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(dist);
+            }
+        }
         @memset(dist, std.math.inf(f64));
 
-        let closed = alloc.alloc(bool, total) catch return PathError.OutOfMemory;
-        defer alloc.free(closed);
+        let closed = unsafe { alloc.alloc(bool, total) } catch return PathError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(closed);
+            }
+        }
         @memset(closed, false);
 
-        let open: std.ArrayList(HeapNode) = .empty;
-        defer open.deinit(alloc);
+        let open = ManagedVec<HeapNode>.init(alloc);
+        defer open.deinit();
 
         dist[goal_idx] = 0.0;
-        heapPush(alloc, *open, HeapNode { priority: 0.0, g: 0.0, idx: goal_idx })?;
+        heapPush(*open, HeapNode { priority: 0.0, g: 0.0, idx: goal_idx })?;
 
         const dirs_x: [8]isize = [1, -1, 0, 0, 1, 1, -1, -1];
         const dirs_y: [8]isize = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -476,7 +507,7 @@ pub struct GridMap {
                 const alt = cur.g + step_len * _.costs[cur.idx];
                 if (alt < dist[n_idx]) {
                     dist[n_idx] = alt;
-                    heapPush(alloc, *open, HeapNode { priority: alt, g: alt, idx: n_idx })?;
+                    heapPush(*open, HeapNode { priority: alt, g: alt, idx: n_idx })?;
                 }
             }
         }
@@ -492,18 +523,18 @@ pub struct GridMap {
         }
 
         if (path.len == 0) {
-            return alloc.alloc(GridCoord, 0) catch return PathError.OutOfMemory;
+            return unsafe { alloc.alloc(GridCoord, 0) } catch return PathError.OutOfMemory;
         }
         if (path.len <= 2) {
-            let out = alloc.alloc(GridCoord, path.len) catch return PathError.OutOfMemory;
+            let out = unsafe { alloc.alloc(GridCoord, path.len) } catch return PathError.OutOfMemory;
             @memcpy(out, path);
             return out;
         }
 
-        let smoothed: std.ArrayList(GridCoord) = .empty;
-        defer smoothed.deinit(alloc);
+        let smoothed = ManagedVec<GridCoord>.init(alloc);
+        defer smoothed.deinit();
 
-        smoothed.append(alloc, path[0]) catch return PathError.OutOfMemory;
+        smoothed.push(path[0]) catch return PathError.OutOfMemory;
 
         let anchor: usize = 0;
         while (anchor < path.len - 1) {
@@ -515,10 +546,12 @@ pub struct GridMap {
                     break;
                 }
             }
-            smoothed.append(alloc, path[farthest]) catch return PathError.OutOfMemory;
+            smoothed.push(path[farthest]) catch return PathError.OutOfMemory;
             anchor = farthest;
         }
 
-        return smoothed.toOwnedSlice(alloc) catch return PathError.OutOfMemory;
+        const out = unsafe { alloc.alloc(GridCoord, smoothed.items.len) } catch return PathError.OutOfMemory;
+        @memcpy(out, smoothed.items);
+        return out;
     }
 }

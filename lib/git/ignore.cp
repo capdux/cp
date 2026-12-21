@@ -4,6 +4,7 @@
 // leading `/` and internal `/` anchoring, `**` multi-directory globs, and `*`/`?`/`[...]` wildcards.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GitError } from "./object.cp";
 
 struct IgnoreRule {
@@ -241,27 +242,27 @@ fn matchRule(rule: IgnoreRule, t_segs: []const []const u8, is_dir: bool): bool {
 /// leading/internal `/` anchoring, `**` multi-directory globs, and last-match-wins evaluation.
 pub struct GitIgnore {
     alloc: std.mem.Allocator,
-    rules: std.ArrayList(IgnoreRule) = .empty,
+    rules: ManagedVec<IgnoreRule> = undefined,
 
     /// Creates an empty `GitIgnore` rule set backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): GitIgnore {
         return GitIgnore{
             alloc: alloc,
-            rules: .empty,
+            rules: ManagedVec<IgnoreRule>.init(alloc),
         };
     }
 
     /// Frees all compiled pattern buffers and rule storage.
     pub fn deinit(*_) {
-        for (i of 0.._.rules.items.len) {
-            _.alloc.free(_.rules.items[i].pattern_buf);
+        for (i of 0.._.rules.length()) {
+            unsafe { _.alloc.free(_.rules.items[i].pattern_buf); }
         }
-        _.rules.deinit(_.alloc);
+        _.rules.deinit();
     }
 
     /// Returns the number of compiled rules currently loaded.
     pub fn ruleCount(): usize {
-        return _.rules.items.len;
+        return _.rules.length();
     }
 
     /// Parses and appends all rules from a `.gitignore` file text (supports LF and CRLF).
@@ -299,14 +300,14 @@ pub struct GitIgnore {
                         anchored = true;
                     }
                     if (line.len > 0) {
-                        const owned_pat = _.alloc.dupe(u8, line) catch return GitError.OutOfMemory;
-                        _.rules.append(_.alloc, IgnoreRule{
+                        const owned_pat = unsafe { _.alloc.dupe(u8, line) } catch return GitError.OutOfMemory;
+                        _.rules.push(IgnoreRule{
                             pattern_buf: owned_pat,
                             negated: negated,
                             dir_only: dir_only,
                             anchored: anchored,
                         }) catch {
-                            _.alloc.free(owned_pat);
+                            unsafe { _.alloc.free(owned_pat); }
                             return GitError.OutOfMemory;
                         };
                     }
@@ -318,7 +319,7 @@ pub struct GitIgnore {
     /// Evaluates whether `rel_path` (relative to repo root, using `/` separators) is ignored.
     /// Checks ancestor directory prefixes in order, honoring last-match-wins and `!` negation.
     pub fn isIgnored(rel_path: string, is_dir: bool): bool {
-        if (_.rules.items.len == 0) return false;
+        if (_.rules.length() == 0) return false;
 
         let clean = rel_path;
         while (std.mem.startsWith(u8, clean, "./")) {
@@ -351,7 +352,7 @@ pub struct GitIgnore {
             const prefix_is_dir = if (depth < t_count) true else is_dir;
 
             let ignored = false;
-            for (r of 0.._.rules.items.len) {
+            for (r of 0.._.rules.length()) {
                 const rule = _.rules.items[r];
                 if (matchRule(rule, prefix_segs, prefix_is_dir)) {
                     ignored = !rule.negated;

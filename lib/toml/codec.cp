@@ -4,6 +4,7 @@
 // and TOML / RFC 8259 JSON serializers.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlError, TomlKind, TomlEntry, TomlArray, TomlTable, TomlValue, TomlDoc } from "./value.cp";
 
 pub const TOML_MAX_DEPTH: usize = 64;
@@ -258,9 +259,9 @@ pub struct TomlParser {
 
     fn freeKeyPath(keys: [][]const u8) {
         for (k of keys) {
-            _.allocator.free(k);
+            unsafe { _.allocator.free(k); }
         }
-        _.allocator.free(keys);
+        unsafe { _.allocator.free(keys); }
     }
 
     fn skipWs(*_) {
@@ -338,21 +339,21 @@ pub struct TomlParser {
         }
         const start = _.pos;
         _.pos = tomlSimdSkipBareKey(_.src, _.pos);
-        return _.allocator.dupe(u8, _.src[start.._.pos]) catch return TomlError.OutOfMemory;
+        return unsafe { _.allocator.dupe(u8, _.src[start.._.pos]) } catch return TomlError.OutOfMemory;
     }
 
     fn parseKeyPath(*_): ([][]const u8)! {
-        let list: std.ArrayList(string) = .empty;
+        let list = ManagedVec<string>.init(_.allocator);
+        defer list.deinit();
         errdefer {
-            for (k of list.items) {
-                _.allocator.free(k);
+            for (k of list.asSlice()) {
+                unsafe { _.allocator.free(k); }
             }
-            list.deinit(_.allocator);
         }
 
         const first = _.parseSingleKey()?;
-        list.append(_.allocator, first) catch {
-            _.allocator.free(first);
+        list.push(first) catch {
+            unsafe { _.allocator.free(first); }
             return TomlError.OutOfMemory;
         };
 
@@ -362,8 +363,8 @@ pub struct TomlParser {
                 _.pos += 1;
                 _.skipWs();
                 const seg = _.parseSingleKey()?;
-                list.append(_.allocator, seg) catch {
-                    _.allocator.free(seg);
+                list.push(seg) catch {
+                    unsafe { _.allocator.free(seg); }
                     return TomlError.OutOfMemory;
                 };
             } else {
@@ -371,10 +372,12 @@ pub struct TomlParser {
             }
         }
 
-        if (_.depth + list.items.len > TOML_MAX_DEPTH) {
+        if (_.depth + list.length() > TOML_MAX_DEPTH) {
             return TomlError.MaxDepthExceeded;
         }
-        return list.toOwnedSlice(_.allocator) catch return TomlError.OutOfMemory;
+        const out = unsafe { _.allocator.alloc([]const u8, list.length()) } catch return TomlError.OutOfMemory;
+        if (list.length() > 0) @memcpy(out, list.asSlice());
+        return out;
     }
 
     fn parseTableHeader(*_, root: *TomlTable!): (*TomlTable!)! {
@@ -427,7 +430,7 @@ pub struct TomlParser {
                     }
                     cur = entry.value.asTablePtr();
                 } else if (entry.value.kind == .Array && entry.is_array_of_tables) {
-                    const arr_len = entry.value.arr_val.items.items.len;
+                    const arr_len = entry.value.arr_val.len();
                     if (arr_len == 0) return TomlError.TypeConflict;
                     const last_ptr = entry.value.asArrayPtr().getPtr(arr_len - 1) orelse return TomlError.TypeConflict;
                     if (last_ptr.kind != .Table) return TomlError.TypeConflict;
@@ -436,15 +439,15 @@ pub struct TomlParser {
                     return TomlError.TypeConflict;
                 }
             } else {
-                const key_copy = _.allocator.dupe(u8, seg) catch return TomlError.OutOfMemory;
-                errdefer _.allocator.free(key_copy);
+                const key_copy = unsafe { _.allocator.dupe(u8, seg) } catch return TomlError.OutOfMemory;
+                errdefer { unsafe { _.allocator.free(key_copy); } }
                 cur.appendEntryWith(_.allocator, TomlEntry{
                     key: key_copy,
                     value: TomlValue.fromTable(TomlTable.init(_.allocator)),
                     is_explicit_table: false,
                     is_dotted_table: false,
                 }) catch return TomlError.OutOfMemory;
-                const new_idx = cur.entries.items.len - 1;
+                const new_idx = cur.len() - 1;
                 cur = cur.getEntryAtPtr(new_idx).value.asTablePtr();
             }
         }
@@ -464,14 +467,14 @@ pub struct TomlParser {
                 entry.is_explicit_table = true;
                 return entry.value.asTablePtr();
             } else {
-                const key_copy = _.allocator.dupe(u8, last_key) catch return TomlError.OutOfMemory;
-                errdefer _.allocator.free(key_copy);
+                const key_copy = unsafe { _.allocator.dupe(u8, last_key) } catch return TomlError.OutOfMemory;
+                errdefer { unsafe { _.allocator.free(key_copy); } }
                 cur.appendEntryWith(_.allocator, TomlEntry{
                     key: key_copy,
                     value: TomlValue.fromTable(TomlTable.init(_.allocator)),
                     is_explicit_table: true,
                 }) catch return TomlError.OutOfMemory;
-                const new_idx = cur.entries.items.len - 1;
+                const new_idx = cur.len() - 1;
                 return cur.getEntryAtPtr(new_idx).value.asTablePtr();
             }
         } else {
@@ -482,7 +485,7 @@ pub struct TomlParser {
                 let new_tbl = TomlTable.init(_.allocator);
                 errdefer new_tbl.deinit();
                 entry.value.arr_val.pushWith(_.allocator, TomlValue.fromTable(new_tbl)) catch return TomlError.OutOfMemory;
-                const last_i = entry.value.arr_val.items.items.len - 1;
+                const last_i = entry.value.arr_val.len() - 1;
                 const elem_ptr = entry.value.asArrayPtr().getPtr(last_i) orelse return TomlError.TypeConflict;
                 return elem_ptr.asTablePtr();
             } else {
@@ -491,15 +494,15 @@ pub struct TomlParser {
                 let new_tbl = TomlTable.init(_.allocator);
                 arr.pushWith(_.allocator, TomlValue.fromTable(new_tbl)) catch return TomlError.OutOfMemory;
 
-                const key_copy = _.allocator.dupe(u8, last_key) catch return TomlError.OutOfMemory;
-                errdefer _.allocator.free(key_copy);
+                const key_copy = unsafe { _.allocator.dupe(u8, last_key) } catch return TomlError.OutOfMemory;
+                errdefer { unsafe { _.allocator.free(key_copy); } }
 
                 cur.appendEntryWith(_.allocator, TomlEntry{
                     key: key_copy,
                     value: TomlValue.fromArray(arr),
                     is_array_of_tables: true,
                 }) catch return TomlError.OutOfMemory;
-                const new_idx = cur.entries.items.len - 1;
+                const new_idx = cur.len() - 1;
                 const elem_ptr = cur.getEntryAtPtr(new_idx).value.asArrayPtr().getPtr(0) orelse return TomlError.TypeConflict;
                 return elem_ptr.asTablePtr();
             }
@@ -524,14 +527,14 @@ pub struct TomlParser {
                 }
                 cur = entry.value.asTablePtr();
             } else {
-                const key_copy = _.allocator.dupe(u8, seg) catch return TomlError.OutOfMemory;
-                errdefer _.allocator.free(key_copy);
+                const key_copy = unsafe { _.allocator.dupe(u8, seg) } catch return TomlError.OutOfMemory;
+                errdefer { unsafe { _.allocator.free(key_copy); } }
                 cur.appendEntryWith(_.allocator, TomlEntry{
                     key: key_copy,
                     value: TomlValue.fromTable(TomlTable.init(_.allocator)),
                     is_dotted_table: true,
                 }) catch return TomlError.OutOfMemory;
-                const new_idx = cur.entries.items.len - 1;
+                const new_idx = cur.len() - 1;
                 cur = cur.getEntryAtPtr(new_idx).value.asTablePtr();
             }
         }
@@ -540,8 +543,8 @@ pub struct TomlParser {
         if (cur.contains(last_key)) {
             return TomlError.DuplicateKey;
         }
-        const key_copy = _.allocator.dupe(u8, last_key) catch return TomlError.OutOfMemory;
-        errdefer _.allocator.free(key_copy);
+        const key_copy = unsafe { _.allocator.dupe(u8, last_key) } catch return TomlError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(key_copy); } }
 
         cur.appendEntryWith(_.allocator, TomlEntry{
             key: key_copy,
@@ -616,26 +619,26 @@ pub struct TomlParser {
         return TomlError.UnexpectedChar;
     }
 
-    fn parseEscape(*_, out: *std.ArrayList(u8)): ! {
+    fn parseEscape(*_, out: *OwnedBytes): ! {
         if (_.pos >= _.src.len) return TomlError.UnterminatedString;
         const esc = _.src[_.pos];
         _.pos += 1;
 
         switch (esc) {
-            'b' => out.append(_.allocator, 0x08) catch return TomlError.OutOfMemory,
-            't' => out.append(_.allocator, '\t') catch return TomlError.OutOfMemory,
-            'n' => out.append(_.allocator, '\n') catch return TomlError.OutOfMemory,
-            'f' => out.append(_.allocator, 0x0C) catch return TomlError.OutOfMemory,
-            'r' => out.append(_.allocator, '\r') catch return TomlError.OutOfMemory,
-            '"' => out.append(_.allocator, '"') catch return TomlError.OutOfMemory,
-            '\\' => out.append(_.allocator, '\\') catch return TomlError.OutOfMemory,
+            'b' => out.appendByte(0x08) catch return TomlError.OutOfMemory,
+            't' => out.appendByte('\t') catch return TomlError.OutOfMemory,
+            'n' => out.appendByte('\n') catch return TomlError.OutOfMemory,
+            'f' => out.appendByte(0x0C) catch return TomlError.OutOfMemory,
+            'r' => out.appendByte('\r') catch return TomlError.OutOfMemory,
+            '"' => out.appendByte('"') catch return TomlError.OutOfMemory,
+            '\\' => out.appendByte('\\') catch return TomlError.OutOfMemory,
             'u' => _.parseUnicodeEscape(out, 4)?,
             'U' => _.parseUnicodeEscape(out, 8)?,
             else => return TomlError.InvalidEscape,
         }
     }
 
-    fn parseUnicodeEscape(*_, out: *std.ArrayList(u8), digits: usize): ! {
+    fn parseUnicodeEscape(*_, out: *OwnedBytes, digits: usize): ! {
         if (_.pos + digits > _.src.len) return TomlError.InvalidEscape;
         let codepoint: u32 = 0;
         let i: usize = 0;
@@ -660,25 +663,25 @@ pub struct TomlParser {
         }
         let utf8_buf: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(@intCast(codepoint), &utf8_buf) catch return TomlError.InvalidEscape;
-        out.appendSlice(_.allocator, utf8_buf[0..n]) catch return TomlError.OutOfMemory;
+        out.appendSlice(utf8_buf[0..n]) catch return TomlError.OutOfMemory;
     }
 
     fn parseBasicString(*_): ([]const u8)! {
         _.pos += 1; // skip opening '"'
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const hit = tomlSimdFindBasicStrSpecial(_.src, _.pos);
             if (hit > _.pos) {
-                out.appendSlice(_.allocator, _.src[_.pos..hit]) catch return TomlError.OutOfMemory;
+                out.appendSlice(_.src[_.pos..hit]) catch return TomlError.OutOfMemory;
                 _.pos = hit;
             }
             if (_.pos >= _.src.len) break;
             const c = _.src[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return out.toOwnedSlice(_.allocator) catch return TomlError.OutOfMemory;
+                return out.toOwnedSlice() catch return TomlError.OutOfMemory;
             }
             if (c == '\n' || c == '\r') {
                 return TomlError.UnterminatedString;
@@ -699,13 +702,13 @@ pub struct TomlParser {
             _.pos += 1;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const hit = tomlSimdFindMlBasicSpecial(_.src, _.pos);
             if (hit > _.pos) {
-                out.appendSlice(_.allocator, _.src[_.pos..hit]) catch return TomlError.OutOfMemory;
+                out.appendSlice(_.src[_.pos..hit]) catch return TomlError.OutOfMemory;
                 _.pos = hit;
             }
             if (_.pos >= _.src.len) break;
@@ -720,12 +723,12 @@ pub struct TomlParser {
                     const extra = q_count - 3;
                     let k: usize = 0;
                     while (k < extra) : (k += 1) {
-                        out.append(_.allocator, '"') catch return TomlError.OutOfMemory;
+                        out.appendByte('"') catch return TomlError.OutOfMemory;
                     }
                     _.pos += q_count;
-                    return out.toOwnedSlice(_.allocator) catch return TomlError.OutOfMemory;
+                    return out.toOwnedSlice() catch return TomlError.OutOfMemory;
                 }
-                out.append(_.allocator, '"') catch return TomlError.OutOfMemory;
+                out.appendByte('"') catch return TomlError.OutOfMemory;
                 _.pos += 1;
                 continue;
             }
@@ -764,7 +767,7 @@ pub struct TomlParser {
         if (_.pos < _.src.len && _.src[_.pos] == '\'') {
             const s = _.src[start.._.pos];
             _.pos += 1;
-            return _.allocator.dupe(u8, s) catch return TomlError.OutOfMemory;
+            return unsafe { _.allocator.dupe(u8, s) } catch return TomlError.OutOfMemory;
         }
         return TomlError.UnterminatedString;
     }
@@ -777,13 +780,13 @@ pub struct TomlParser {
             _.pos += 1;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const hit = tomlSimdFindByte(_.src, _.pos, '\'');
             if (hit > _.pos) {
-                out.appendSlice(_.allocator, _.src[_.pos..hit]) catch return TomlError.OutOfMemory;
+                out.appendSlice(_.src[_.pos..hit]) catch return TomlError.OutOfMemory;
                 _.pos = hit;
             }
             if (_.pos >= _.src.len) break;
@@ -796,12 +799,12 @@ pub struct TomlParser {
                 const extra = q_count - 3;
                 let k: usize = 0;
                 while (k < extra) : (k += 1) {
-                    out.append(_.allocator, '\'') catch return TomlError.OutOfMemory;
+                    out.appendByte('\'') catch return TomlError.OutOfMemory;
                 }
                 _.pos += q_count;
-                return out.toOwnedSlice(_.allocator) catch return TomlError.OutOfMemory;
+                return out.toOwnedSlice() catch return TomlError.OutOfMemory;
             }
-            out.append(_.allocator, '\'') catch return TomlError.OutOfMemory;
+            out.appendByte('\'') catch return TomlError.OutOfMemory;
             _.pos += 1;
         }
         return TomlError.UnterminatedString;
@@ -1012,7 +1015,7 @@ pub struct TomlParser {
         }
 
         _.pos = p;
-        return _.allocator.dupe(u8, _.src[start..p]) catch return TomlError.OutOfMemory;
+        return unsafe { _.allocator.dupe(u8, _.src[start..p]) } catch return TomlError.OutOfMemory;
     }
 
     fn parseNumberOrSpecialFloat(*_): TomlValue! {
@@ -1045,8 +1048,8 @@ pub struct TomlParser {
             if (body.len == 0 || body[0] == '_' || body[body.len - 1] == '_') {
                 return TomlError.InvalidNumber;
             }
-            let clean: std.ArrayList(u8) = .empty;
-            defer clean.deinit(_.allocator);
+            let clean = OwnedBytes.init(_.allocator);
+            defer clean.deinit();
             let prev_under = false;
             for (ch of body) {
                 if (ch == '_') {
@@ -1055,9 +1058,9 @@ pub struct TomlParser {
                     continue;
                 }
                 prev_under = false;
-                clean.append(_.allocator, ch) catch return TomlError.OutOfMemory;
+                clean.appendByte(ch) catch return TomlError.OutOfMemory;
             }
-            const parsed = std.fmt.parseInt(i64, clean.items, radix) catch return TomlError.InvalidNumber;
+            const parsed = std.fmt.parseInt(i64, clean.asSlice(), radix) catch return TomlError.InvalidNumber;
             return TomlValue.fromInt(parsed);
         }
 
@@ -1072,11 +1075,11 @@ pub struct TomlParser {
 
         // Strip and validate underscores & leading zero rules
         let idx: usize = 0;
-        let clean: std.ArrayList(u8) = .empty;
-        defer clean.deinit(_.allocator);
+        let clean = OwnedBytes.init(_.allocator);
+        defer clean.deinit();
 
         if (token[0] == '+' || token[0] == '-') {
-            clean.append(_.allocator, token[0]) catch return TomlError.OutOfMemory;
+            clean.appendByte(token[0]) catch return TomlError.OutOfMemory;
             idx = 1;
             if (idx >= token.len) return TomlError.InvalidNumber;
         }
@@ -1111,14 +1114,14 @@ pub struct TomlParser {
                     return TomlError.InvalidNumber;
                 }
             }
-            clean.append(_.allocator, ch) catch return TomlError.OutOfMemory;
+            clean.appendByte(ch) catch return TomlError.OutOfMemory;
         }
 
         if (is_float) {
-            const fval = std.fmt.parseFloat(f64, clean.items) catch return TomlError.InvalidNumber;
+            const fval = std.fmt.parseFloat(f64, clean.asSlice()) catch return TomlError.InvalidNumber;
             return TomlValue.fromFloat(fval);
         } else {
-            const ival = std.fmt.parseInt(i64, clean.items, 10) catch return TomlError.InvalidNumber;
+            const ival = std.fmt.parseInt(i64, clean.asSlice(), 10) catch return TomlError.InvalidNumber;
             return TomlValue.fromInt(ival);
         }
     }
@@ -1130,64 +1133,65 @@ pub static class TomlSerializer {
         return tomlSimdSkipBareKey(key, 0) == key.len;
     }
 
-    fn writeQuotedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
-        out.append(alloc, '"') catch return TomlError.OutOfMemory;
+    fn writeQuotedString(out: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): ! {
+        * = alloc;
+        out.appendByte('"') catch return TomlError.OutOfMemory;
         let i: usize = 0;
         while (i < s.len) {
             const hit = tomlSimdFindEscSpecial(s, i);
             if (hit > i) {
-                out.appendSlice(alloc, s[i..hit]) catch return TomlError.OutOfMemory;
+                out.appendSlice(s[i..hit]) catch return TomlError.OutOfMemory;
                 i = hit;
             }
             if (i >= s.len) break;
             const c = s[i];
             switch (c) {
-                '"' => out.appendSlice(alloc, "\\\"") catch return TomlError.OutOfMemory,
-                '\\' => out.appendSlice(alloc, "\\\\") catch return TomlError.OutOfMemory,
-                '\n' => out.appendSlice(alloc, "\\n") catch return TomlError.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return TomlError.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return TomlError.OutOfMemory,
-                0x08 => out.appendSlice(alloc, "\\b") catch return TomlError.OutOfMemory,
-                0x0C => out.appendSlice(alloc, "\\f") catch return TomlError.OutOfMemory,
+                '"' => out.appendSlice("\\\"") catch return TomlError.OutOfMemory,
+                '\\' => out.appendSlice("\\\\") catch return TomlError.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return TomlError.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return TomlError.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return TomlError.OutOfMemory,
+                0x08 => out.appendSlice("\\b") catch return TomlError.OutOfMemory,
+                0x0C => out.appendSlice("\\f") catch return TomlError.OutOfMemory,
                 else => {
                     let buf: [8]u8 = undefined;
                     const hex = std.fmt.bufPrint(&buf, "\\u{X:0>4}", .{c}) catch return TomlError.OutOfMemory;
-                    out.appendSlice(alloc, hex) catch return TomlError.OutOfMemory;
+                    out.appendSlice(hex) catch return TomlError.OutOfMemory;
                 },
             }
             i += 1;
         }
-        out.append(alloc, '"') catch return TomlError.OutOfMemory;
+        out.appendByte('"') catch return TomlError.OutOfMemory;
     }
 
-    fn writeKey(out: *std.ArrayList(u8), alloc: std.mem.Allocator, key: []const u8): ! {
+    fn writeKey(out: *OwnedBytes, alloc: std.mem.Allocator, key: []const u8): ! {
         if (TomlSerializer.isBareKey(key)) {
-            out.appendSlice(alloc, key) catch return TomlError.OutOfMemory;
+            out.appendSlice(key) catch return TomlError.OutOfMemory;
         } else {
             TomlSerializer.writeQuotedString(out, alloc, key)?;
         }
     }
 
-    fn writeInlineValue(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: TomlValue): ! {
+    fn writeInlineValue(out: *OwnedBytes, alloc: std.mem.Allocator, val: TomlValue): ! {
         switch (val.kind) {
             .String => TomlSerializer.writeQuotedString(out, alloc, val.str_val)?,
-            .DateTime => out.appendSlice(alloc, val.str_val) catch return TomlError.OutOfMemory,
+            .DateTime => out.appendSlice(val.str_val) catch return TomlError.OutOfMemory,
             .Integer => {
                 let buf: [32]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{val.int_val}) catch return TomlError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return TomlError.OutOfMemory;
+                out.appendSlice(s) catch return TomlError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val)) {
-                    out.appendSlice(alloc, "nan") catch return TomlError.OutOfMemory;
+                    out.appendSlice("nan") catch return TomlError.OutOfMemory;
                 } else if (std.math.isPositiveInf(val.float_val)) {
-                    out.appendSlice(alloc, "inf") catch return TomlError.OutOfMemory;
+                    out.appendSlice("inf") catch return TomlError.OutOfMemory;
                 } else if (std.math.isNegativeInf(val.float_val)) {
-                    out.appendSlice(alloc, "-inf") catch return TomlError.OutOfMemory;
+                    out.appendSlice("-inf") catch return TomlError.OutOfMemory;
                 } else {
                     let buf: [64]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "{d}", .{val.float_val}) catch return TomlError.OutOfMemory;
-                    out.appendSlice(alloc, s) catch return TomlError.OutOfMemory;
+                    out.appendSlice(s) catch return TomlError.OutOfMemory;
                     let has_dot_or_e = false;
                     for (ch of s) {
                         if (ch == '.' || ch == 'e' || ch == 'E') {
@@ -1196,34 +1200,34 @@ pub static class TomlSerializer {
                         }
                     }
                     if (!has_dot_or_e) {
-                        out.appendSlice(alloc, ".0") catch return TomlError.OutOfMemory;
+                        out.appendSlice(".0") catch return TomlError.OutOfMemory;
                     }
                 }
             },
             .Boolean => {
-                out.appendSlice(alloc, if (val.bool_val) "true" else "false") catch return TomlError.OutOfMemory;
+                out.appendSlice(if (val.bool_val) "true" else "false") catch return TomlError.OutOfMemory;
             },
             .Array => {
-                out.append(alloc, '[') catch return TomlError.OutOfMemory;
+                out.appendByte('[') catch return TomlError.OutOfMemory;
                 let idx: usize = 0;
-                for (item of val.arr_val.items.items) {
-                    if (idx > 0) out.appendSlice(alloc, ", ") catch return TomlError.OutOfMemory;
+                for (item of val.arr_val.slice()) {
+                    if (idx > 0) out.appendSlice(", ") catch return TomlError.OutOfMemory;
                     TomlSerializer.writeInlineValue(out, alloc, item)?;
                     idx += 1;
                 }
-                out.append(alloc, ']') catch return TomlError.OutOfMemory;
+                out.appendByte(']') catch return TomlError.OutOfMemory;
             },
             .Table => {
-                out.append(alloc, '{') catch return TomlError.OutOfMemory;
+                out.appendByte('{') catch return TomlError.OutOfMemory;
                 let idx: usize = 0;
-                for (entry of val.table_val.entries.items) {
-                    if (idx > 0) out.appendSlice(alloc, ", ") catch return TomlError.OutOfMemory;
+                for (entry of val.table_val.slice()) {
+                    if (idx > 0) out.appendSlice(", ") catch return TomlError.OutOfMemory;
                     TomlSerializer.writeKey(out, alloc, entry.key)?;
-                    out.appendSlice(alloc, " = ") catch return TomlError.OutOfMemory;
+                    out.appendSlice(" = ") catch return TomlError.OutOfMemory;
                     TomlSerializer.writeInlineValue(out, alloc, entry.value)?;
                     idx += 1;
                 }
-                out.append(alloc, '}') catch return TomlError.OutOfMemory;
+                out.appendByte('}') catch return TomlError.OutOfMemory;
             },
         }
     }
@@ -1231,139 +1235,139 @@ pub static class TomlSerializer {
     fn isArrayOfTablesEntry(entry: TomlEntry): bool {
         if (entry.value.kind != .Array) return false;
         if (entry.is_array_of_tables) return true;
-        if (entry.value.arr_val.items.items.len == 0) return false;
-        for (item of entry.value.arr_val.items.items) {
+        if (entry.value.arr_val.len() == 0) return false;
+        for (item of entry.value.arr_val.slice()) {
             if (item.kind != .Table) return false;
         }
         return true;
     }
 
     fn writeTableSection(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         alloc: std.mem.Allocator,
         tbl: TomlTable,
         prefix: []const u8,
         is_root: bool,
     ): ! {
         // 1. Emit scalar/normal-array entries first
-        for (entry of tbl.entries.items) {
+        for (entry of tbl.slice()) {
             if (entry.value.kind == .Table) continue;
             if (TomlSerializer.isArrayOfTablesEntry(entry)) continue;
 
             TomlSerializer.writeKey(out, alloc, entry.key)?;
-            out.appendSlice(alloc, " = ") catch return TomlError.OutOfMemory;
+            out.appendSlice(" = ") catch return TomlError.OutOfMemory;
             TomlSerializer.writeInlineValue(out, alloc, entry.value)?;
-            out.append(alloc, '\n') catch return TomlError.OutOfMemory;
+            out.appendByte('\n') catch return TomlError.OutOfMemory;
         }
 
         // 2. Emit sub-tables
-        for (entry of tbl.entries.items) {
+        for (entry of tbl.slice()) {
             if (entry.value.kind != .Table) continue;
 
-            let full_path: std.ArrayList(u8) = .empty;
-            defer full_path.deinit(alloc);
+            let full_path = OwnedBytes.init(alloc);
+            defer full_path.deinit();
             if (!is_root && prefix.len > 0) {
-                full_path.appendSlice(alloc, prefix) catch return TomlError.OutOfMemory;
-                full_path.append(alloc, '.') catch return TomlError.OutOfMemory;
+                full_path.appendSlice(prefix) catch return TomlError.OutOfMemory;
+                full_path.appendByte('.') catch return TomlError.OutOfMemory;
             }
             TomlSerializer.writeKey(&full_path, alloc, entry.key)?;
 
-            if (out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
-                out.append(alloc, '\n') catch return TomlError.OutOfMemory;
+            if (out.length() > 0 && out.items[out.length() - 1] != '\n') {
+                out.appendByte('\n') catch return TomlError.OutOfMemory;
             }
-            if (out.items.len > 0) {
-                out.append(alloc, '\n') catch return TomlError.OutOfMemory;
+            if (out.length() > 0) {
+                out.appendByte('\n') catch return TomlError.OutOfMemory;
             }
-            out.append(alloc, '[') catch return TomlError.OutOfMemory;
-            out.appendSlice(alloc, full_path.items) catch return TomlError.OutOfMemory;
-            out.appendSlice(alloc, "]\n") catch return TomlError.OutOfMemory;
+            out.appendByte('[') catch return TomlError.OutOfMemory;
+            out.appendSlice(full_path.asSlice()) catch return TomlError.OutOfMemory;
+            out.appendSlice("]\n") catch return TomlError.OutOfMemory;
 
-            TomlSerializer.writeTableSection(out, alloc, entry.value.table_val, full_path.items, false)?;
+            TomlSerializer.writeTableSection(out, alloc, entry.value.table_val, full_path.asSlice(), false)?;
         }
 
         // 3. Emit array of tables
-        for (entry of tbl.entries.items) {
+        for (entry of tbl.slice()) {
             if (!TomlSerializer.isArrayOfTablesEntry(entry)) continue;
 
-            let full_path: std.ArrayList(u8) = .empty;
-            defer full_path.deinit(alloc);
+            let full_path = OwnedBytes.init(alloc);
+            defer full_path.deinit();
             if (!is_root && prefix.len > 0) {
-                full_path.appendSlice(alloc, prefix) catch return TomlError.OutOfMemory;
-                full_path.append(alloc, '.') catch return TomlError.OutOfMemory;
+                full_path.appendSlice(prefix) catch return TomlError.OutOfMemory;
+                full_path.appendByte('.') catch return TomlError.OutOfMemory;
             }
             TomlSerializer.writeKey(&full_path, alloc, entry.key)?;
 
-            for (item of entry.value.arr_val.items.items) {
+            for (item of entry.value.arr_val.slice()) {
                 if (item.kind != .Table) continue;
-                if (out.items.len > 0) {
-                    out.append(alloc, '\n') catch return TomlError.OutOfMemory;
+                if (out.length() > 0) {
+                    out.appendByte('\n') catch return TomlError.OutOfMemory;
                 }
-                out.appendSlice(alloc, "[[") catch return TomlError.OutOfMemory;
-                out.appendSlice(alloc, full_path.items) catch return TomlError.OutOfMemory;
-                out.appendSlice(alloc, "]]\n") catch return TomlError.OutOfMemory;
-                TomlSerializer.writeTableSection(out, alloc, item.table_val, full_path.items, false)?;
+                out.appendSlice("[[") catch return TomlError.OutOfMemory;
+                out.appendSlice(full_path.asSlice()) catch return TomlError.OutOfMemory;
+                out.appendSlice("]]\n") catch return TomlError.OutOfMemory;
+                TomlSerializer.writeTableSection(out, alloc, item.table_val, full_path.asSlice(), false)?;
             }
         }
     }
 
     pub fn stringify(alloc: std.mem.Allocator, doc: TomlDoc): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         TomlSerializer.writeTableSection(&out, alloc, doc.root, "", true)?;
-        return out.toOwnedSlice(alloc) catch return TomlError.OutOfMemory;
+        return out.toOwnedSlice() catch return TomlError.OutOfMemory;
     }
 
-    fn writeJsonValue(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: TomlValue): ! {
+    fn writeJsonValue(out: *OwnedBytes, alloc: std.mem.Allocator, val: TomlValue): ! {
         switch (val.kind) {
             .String | .DateTime => TomlSerializer.writeQuotedString(out, alloc, val.str_val)?,
             .Integer => {
                 let buf: [32]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{val.int_val}) catch return TomlError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return TomlError.OutOfMemory;
+                out.appendSlice(s) catch return TomlError.OutOfMemory;
             },
             .Float => {
                 if (std.math.isNan(val.float_val) || std.math.isInf(val.float_val)) {
-                    out.appendSlice(alloc, "null") catch return TomlError.OutOfMemory;
+                    out.appendSlice("null") catch return TomlError.OutOfMemory;
                 } else {
                     let buf: [64]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "{d}", .{val.float_val}) catch return TomlError.OutOfMemory;
-                    out.appendSlice(alloc, s) catch return TomlError.OutOfMemory;
+                    out.appendSlice(s) catch return TomlError.OutOfMemory;
                 }
             },
             .Boolean => {
-                out.appendSlice(alloc, if (val.bool_val) "true" else "false") catch return TomlError.OutOfMemory;
+                out.appendSlice(if (val.bool_val) "true" else "false") catch return TomlError.OutOfMemory;
             },
             .Array => {
-                out.append(alloc, '[') catch return TomlError.OutOfMemory;
+                out.appendByte('[') catch return TomlError.OutOfMemory;
                 let idx: usize = 0;
-                for (item of val.arr_val.items.items) {
-                    if (idx > 0) out.append(alloc, ',') catch return TomlError.OutOfMemory;
+                for (item of val.arr_val.slice()) {
+                    if (idx > 0) out.appendByte(',') catch return TomlError.OutOfMemory;
                     TomlSerializer.writeJsonValue(out, alloc, item)?;
                     idx += 1;
                 }
-                out.append(alloc, ']') catch return TomlError.OutOfMemory;
+                out.appendByte(']') catch return TomlError.OutOfMemory;
             },
             .Table => {
-                out.append(alloc, '{') catch return TomlError.OutOfMemory;
+                out.appendByte('{') catch return TomlError.OutOfMemory;
                 let idx: usize = 0;
-                for (entry of val.table_val.entries.items) {
-                    if (idx > 0) out.append(alloc, ',') catch return TomlError.OutOfMemory;
+                for (entry of val.table_val.slice()) {
+                    if (idx > 0) out.appendByte(',') catch return TomlError.OutOfMemory;
                     TomlSerializer.writeQuotedString(out, alloc, entry.key)?;
-                    out.append(alloc, ':') catch return TomlError.OutOfMemory;
+                    out.appendByte(':') catch return TomlError.OutOfMemory;
                     TomlSerializer.writeJsonValue(out, alloc, entry.value)?;
                     idx += 1;
                 }
-                out.append(alloc, '}') catch return TomlError.OutOfMemory;
+                out.appendByte('}') catch return TomlError.OutOfMemory;
             },
         }
     }
 
     pub fn toJson(alloc: std.mem.Allocator, doc: TomlDoc): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         TomlSerializer.writeJsonValue(&out, alloc, TomlValue.fromTable(doc.root))?;
-        return out.toOwnedSlice(alloc) catch return TomlError.OutOfMemory;
+        return out.toOwnedSlice() catch return TomlError.OutOfMemory;
     }
 }

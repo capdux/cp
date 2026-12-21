@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { ImportKind } from "./bundle.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct MetafileImport {
     pub path: []const u8 = "",
@@ -17,7 +18,7 @@ pub struct MetafileInput {
     pub path: []const u8 = "",
     pub bytes: usize = 0,
     pub format: []const u8 = "esm",
-    pub imports: std.ArrayList(MetafileImport) = .empty,
+    pub imports: ManagedVec<MetafileImport> = ManagedVec<MetafileImport>.init(std.heap.page_allocator),
 }
 
 pub struct MetafileOutputInput {
@@ -32,9 +33,9 @@ pub struct MetafileOutput {
     pub bytes: usize = 0,
     pub entry_point: []const u8 = "",
     pub css_bundle: []const u8 = "",
-    pub inputs: std.ArrayList(MetafileOutputInput) = .empty,
-    pub imports: std.ArrayList(MetafileImport) = .empty,
-    pub exports: std.ArrayList(MetaStr) = .empty,
+    pub inputs: ManagedVec<MetafileOutputInput> = ManagedVec<MetafileOutputInput>.init(std.heap.page_allocator),
+    pub imports: ManagedVec<MetafileImport> = ManagedVec<MetafileImport>.init(std.heap.page_allocator),
+    pub exports: ManagedVec<MetaStr> = ManagedVec<MetaStr>.init(std.heap.page_allocator),
 }
 
 pub err MetafileError {
@@ -43,29 +44,29 @@ pub err MetafileError {
 }
 
 pub struct Metafile {
-    inputs: std.ArrayList(MetafileInput) = .empty,
-    outputs: std.ArrayList(MetafileOutput) = .empty,
+    inputs: ManagedVec<MetafileInput> = ManagedVec<MetafileInput>.init(std.heap.page_allocator),
+    outputs: ManagedVec<MetafileOutput> = ManagedVec<MetafileOutput>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): Metafile {
         return Metafile{
-            inputs: .empty,
-            outputs: .empty,
+            inputs: ManagedVec<MetafileInput>.init(allocator),
+            outputs: ManagedVec<MetafileOutput>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
         for (*inp of _.inputs.items) {
-            inp.imports.deinit(_.allocator);
+            inp.imports.deinit();
         }
-        _.inputs.deinit(_.allocator);
+        _.inputs.deinit();
         for (*outp of _.outputs.items) {
-            outp.inputs.deinit(_.allocator);
-            outp.imports.deinit(_.allocator);
-            outp.exports.deinit(_.allocator);
+            outp.inputs.deinit();
+            outp.imports.deinit();
+            outp.exports.deinit();
         }
-        _.outputs.deinit(_.allocator);
+        _.outputs.deinit();
     }
 
     pub fn inputCount(): usize {
@@ -105,11 +106,11 @@ pub struct Metafile {
             return existing;
         }
         const idx = _.inputs.items.len;
-        _.inputs.append(_.allocator, MetafileInput{
+        _.inputs.push(MetafileInput{
             path: path,
             bytes: bytes,
             format: format,
-            imports: .empty,
+            imports: ManagedVec<MetafileImport>.init(_.allocator),
         }) catch return MetafileError.OutOfMemory;
         return idx;
     }
@@ -118,7 +119,7 @@ pub struct Metafile {
         if (input_idx >= _.inputs.items.len) {
             return MetafileError.InvalidIndex;
         }
-        _.inputs.items[input_idx].imports.append(_.allocator, imp) catch return MetafileError.OutOfMemory;
+        _.inputs.items[input_idx].imports.push(imp) catch return MetafileError.OutOfMemory;
     }
 
     pub fn addOutput(*_, path: []const u8, bytes: usize, entry_point: []const u8 = ""): usize! {
@@ -130,14 +131,14 @@ pub struct Metafile {
             return existing;
         }
         const idx = _.outputs.items.len;
-        _.outputs.append(_.allocator, MetafileOutput{
+        _.outputs.push(MetafileOutput{
             path: path,
             bytes: bytes,
             entry_point: entry_point,
             css_bundle: "",
-            inputs: .empty,
-            imports: .empty,
-            exports: .empty,
+            inputs: ManagedVec<MetafileOutputInput>.init(_.allocator),
+            imports: ManagedVec<MetafileImport>.init(_.allocator),
+            exports: ManagedVec<MetaStr>.init(_.allocator),
         }) catch return MetafileError.OutOfMemory;
         return idx;
     }
@@ -146,7 +147,7 @@ pub struct Metafile {
         if (output_idx >= _.outputs.items.len) {
             return MetafileError.InvalidIndex;
         }
-        _.outputs.items[output_idx].inputs.append(_.allocator, MetafileOutputInput{
+        _.outputs.items[output_idx].inputs.push(MetafileOutputInput{
             path: input_path,
             bytes_in_output: bytes_in_output,
         }) catch return MetafileError.OutOfMemory;
@@ -156,14 +157,14 @@ pub struct Metafile {
         if (output_idx >= _.outputs.items.len) {
             return MetafileError.InvalidIndex;
         }
-        _.outputs.items[output_idx].imports.append(_.allocator, imp) catch return MetafileError.OutOfMemory;
+        _.outputs.items[output_idx].imports.push(imp) catch return MetafileError.OutOfMemory;
     }
 
     pub fn addOutputExport(*_, output_idx: usize, export_name: []const u8): ! {
         if (output_idx >= _.outputs.items.len) {
             return MetafileError.InvalidIndex;
         }
-        _.outputs.items[output_idx].exports.append(_.allocator, export_name) catch return MetafileError.OutOfMemory;
+        _.outputs.items[output_idx].exports.push(export_name) catch return MetafileError.OutOfMemory;
     }
 
     pub fn setOutputCssBundle(*_, output_idx: usize, css_path: []const u8): ! {
@@ -189,143 +190,143 @@ pub struct Metafile {
         return total;
     }
 
-    static fn appendJsonStr(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
-        out.append(alloc, '"') catch return MetafileError.OutOfMemory;
+    static fn appendJsonStr(out: *OwnedBytes, s: []const u8): ! {
+        out.appendByte('"') catch return MetafileError.OutOfMemory;
         for (ch of s) {
             switch (ch) {
-                '"' => out.appendSlice(alloc, "\\\"") catch return MetafileError.OutOfMemory,
-                '\\' => out.appendSlice(alloc, "\\\\") catch return MetafileError.OutOfMemory,
-                '\n' => out.appendSlice(alloc, "\\n") catch return MetafileError.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return MetafileError.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return MetafileError.OutOfMemory,
+                '"' => out.appendSlice("\\\"") catch return MetafileError.OutOfMemory,
+                '\\' => out.appendSlice("\\\\") catch return MetafileError.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return MetafileError.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return MetafileError.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return MetafileError.OutOfMemory,
                 else => {
                     if (ch < 0x20) {
                         let esc: [6]u8 = undefined;
                         const txt = std.fmt.bufPrint(&esc, "\\u{x:0>4}", .{ch}) catch "";
-                        out.appendSlice(alloc, txt) catch return MetafileError.OutOfMemory;
+                        out.appendSlice(txt) catch return MetafileError.OutOfMemory;
                     } else {
-                        out.append(alloc, ch) catch return MetafileError.OutOfMemory;
+                        out.appendByte(ch) catch return MetafileError.OutOfMemory;
                     }
                 },
             }
         }
-        out.append(alloc, '"') catch return MetafileError.OutOfMemory;
+        out.appendByte('"') catch return MetafileError.OutOfMemory;
     }
 
-    static fn appendFmt(out: *std.ArrayList(u8), alloc: std.mem.Allocator, txt: []const u8): ! {
-        out.appendSlice(alloc, txt) catch return MetafileError.OutOfMemory;
+    static fn appendFmt(out: *OwnedBytes, txt: []const u8): ! {
+        out.appendSlice(txt) catch return MetafileError.OutOfMemory;
     }
 
     /// Serializes the Metafile into esbuild/Bun-compatible JSON `{ "inputs": ..., "outputs": ... }`.
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
         let num_buf: [64]u8 = undefined;
 
-        Metafile.appendFmt(*out, alloc, "{\n  \"inputs\": {")?;
+        Metafile.appendFmt(*out, "{\n  \"inputs\": {")?;
         let i: usize = 0;
         while (i < _.inputs.items.len) : (i += 1) {
             const inp = _.inputs.items[i];
-            if (i > 0) Metafile.appendFmt(*out, alloc, ",")?;
-            Metafile.appendFmt(*out, alloc, "\n    ")?;
-            Metafile.appendJsonStr(*out, alloc, inp.path)?;
-            Metafile.appendFmt(*out, alloc, ": {\n      \"bytes\": ")?;
+            if (i > 0) Metafile.appendFmt(*out, ",")?;
+            Metafile.appendFmt(*out, "\n    ")?;
+            Metafile.appendJsonStr(*out, inp.path)?;
+            Metafile.appendFmt(*out, ": {\n      \"bytes\": ")?;
             const btxt = std.fmt.bufPrint(&num_buf, "{d}", .{inp.bytes}) catch "0";
-            Metafile.appendFmt(*out, alloc, btxt)?;
-            Metafile.appendFmt(*out, alloc, ",\n      \"imports\": [")?;
+            Metafile.appendFmt(*out, btxt)?;
+            Metafile.appendFmt(*out, ",\n      \"imports\": [")?;
 
             let j: usize = 0;
             while (j < inp.imports.items.len) : (j += 1) {
                 const imp = inp.imports.items[j];
-                if (j > 0) Metafile.appendFmt(*out, alloc, ",")?;
-                Metafile.appendFmt(*out, alloc, "\n        {\n          \"path\": ")?;
-                Metafile.appendJsonStr(*out, alloc, imp.path)?;
-                Metafile.appendFmt(*out, alloc, ",\n          \"kind\": ")?;
-                Metafile.appendJsonStr(*out, alloc, imp.kind.label())?;
+                if (j > 0) Metafile.appendFmt(*out, ",")?;
+                Metafile.appendFmt(*out, "\n        {\n          \"path\": ")?;
+                Metafile.appendJsonStr(*out, imp.path)?;
+                Metafile.appendFmt(*out, ",\n          \"kind\": ")?;
+                Metafile.appendJsonStr(*out, imp.kind.label())?;
                 if (imp.original.len > 0 && !std.mem.eql(u8, imp.original, imp.path)) {
-                    Metafile.appendFmt(*out, alloc, ",\n          \"original\": ")?;
-                    Metafile.appendJsonStr(*out, alloc, imp.original)?;
+                    Metafile.appendFmt(*out, ",\n          \"original\": ")?;
+                    Metafile.appendJsonStr(*out, imp.original)?;
                 }
                 if (imp.external) {
-                    Metafile.appendFmt(*out, alloc, ",\n          \"external\": true")?;
+                    Metafile.appendFmt(*out, ",\n          \"external\": true")?;
                 }
                 if (imp.with_type.len > 0) {
-                    Metafile.appendFmt(*out, alloc, ",\n          \"with\": { \"type\": ")?;
-                    Metafile.appendJsonStr(*out, alloc, imp.with_type)?;
-                    Metafile.appendFmt(*out, alloc, " }")?;
+                    Metafile.appendFmt(*out, ",\n          \"with\": { \"type\": ")?;
+                    Metafile.appendJsonStr(*out, imp.with_type)?;
+                    Metafile.appendFmt(*out, " }")?;
                 }
-                Metafile.appendFmt(*out, alloc, "\n        }")?;
+                Metafile.appendFmt(*out, "\n        }")?;
             }
-            if (inp.imports.items.len > 0) Metafile.appendFmt(*out, alloc, "\n      ")?;
-            Metafile.appendFmt(*out, alloc, "]")?;
+            if (inp.imports.items.len > 0) Metafile.appendFmt(*out, "\n      ")?;
+            Metafile.appendFmt(*out, "]")?;
 
             if (inp.format.len > 0) {
-                Metafile.appendFmt(*out, alloc, ",\n      \"format\": ")?;
-                Metafile.appendJsonStr(*out, alloc, inp.format)?;
+                Metafile.appendFmt(*out, ",\n      \"format\": ")?;
+                Metafile.appendJsonStr(*out, inp.format)?;
             }
-            Metafile.appendFmt(*out, alloc, "\n    }")?;
+            Metafile.appendFmt(*out, "\n    }")?;
         }
 
-        Metafile.appendFmt(*out, alloc, "\n  },\n  \"outputs\": {")?;
+        Metafile.appendFmt(*out, "\n  },\n  \"outputs\": {")?;
         let o_i: usize = 0;
         while (o_i < _.outputs.items.len) : (o_i += 1) {
             const outp = _.outputs.items[o_i];
-            if (o_i > 0) Metafile.appendFmt(*out, alloc, ",")?;
-            Metafile.appendFmt(*out, alloc, "\n    ")?;
-            Metafile.appendJsonStr(*out, alloc, outp.path)?;
-            Metafile.appendFmt(*out, alloc, ": {\n      \"bytes\": ")?;
+            if (o_i > 0) Metafile.appendFmt(*out, ",")?;
+            Metafile.appendFmt(*out, "\n    ")?;
+            Metafile.appendJsonStr(*out, outp.path)?;
+            Metafile.appendFmt(*out, ": {\n      \"bytes\": ")?;
             const obtxt = std.fmt.bufPrint(&num_buf, "{d}", .{outp.bytes}) catch "0";
-            Metafile.appendFmt(*out, alloc, obtxt)?;
+            Metafile.appendFmt(*out, obtxt)?;
 
-            Metafile.appendFmt(*out, alloc, ",\n      \"inputs\": {")?;
+            Metafile.appendFmt(*out, ",\n      \"inputs\": {")?;
             let ii: usize = 0;
             while (ii < outp.inputs.items.len) : (ii += 1) {
                 const oi = outp.inputs.items[ii];
-                if (ii > 0) Metafile.appendFmt(*out, alloc, ",")?;
-                Metafile.appendFmt(*out, alloc, "\n        ")?;
-                Metafile.appendJsonStr(*out, alloc, oi.path)?;
-                Metafile.appendFmt(*out, alloc, ": {\n          \"bytesInOutput\": ")?;
+                if (ii > 0) Metafile.appendFmt(*out, ",")?;
+                Metafile.appendFmt(*out, "\n        ")?;
+                Metafile.appendJsonStr(*out, oi.path)?;
+                Metafile.appendFmt(*out, ": {\n          \"bytesInOutput\": ")?;
                 const oib = std.fmt.bufPrint(&num_buf, "{d}", .{oi.bytes_in_output}) catch "0";
-                Metafile.appendFmt(*out, alloc, oib)?;
-                Metafile.appendFmt(*out, alloc, "\n        }")?;
+                Metafile.appendFmt(*out, oib)?;
+                Metafile.appendFmt(*out, "\n        }")?;
             }
-            if (outp.inputs.items.len > 0) Metafile.appendFmt(*out, alloc, "\n      ")?;
-            Metafile.appendFmt(*out, alloc, "}")?;
+            if (outp.inputs.items.len > 0) Metafile.appendFmt(*out, "\n      ")?;
+            Metafile.appendFmt(*out, "}")?;
 
-            Metafile.appendFmt(*out, alloc, ",\n      \"imports\": [")?;
+            Metafile.appendFmt(*out, ",\n      \"imports\": [")?;
             let ci: usize = 0;
             while (ci < outp.imports.items.len) : (ci += 1) {
                 const cimp = outp.imports.items[ci];
-                if (ci > 0) Metafile.appendFmt(*out, alloc, ",")?;
-                Metafile.appendFmt(*out, alloc, "\n        {\n          \"path\": ")?;
-                Metafile.appendJsonStr(*out, alloc, cimp.path)?;
-                Metafile.appendFmt(*out, alloc, ",\n          \"kind\": ")?;
-                Metafile.appendJsonStr(*out, alloc, cimp.kind.label())?;
-                Metafile.appendFmt(*out, alloc, "\n        }")?;
+                if (ci > 0) Metafile.appendFmt(*out, ",")?;
+                Metafile.appendFmt(*out, "\n        {\n          \"path\": ")?;
+                Metafile.appendJsonStr(*out, cimp.path)?;
+                Metafile.appendFmt(*out, ",\n          \"kind\": ")?;
+                Metafile.appendJsonStr(*out, cimp.kind.label())?;
+                Metafile.appendFmt(*out, "\n        }")?;
             }
-            if (outp.imports.items.len > 0) Metafile.appendFmt(*out, alloc, "\n      ")?;
-            Metafile.appendFmt(*out, alloc, "]")?;
+            if (outp.imports.items.len > 0) Metafile.appendFmt(*out, "\n      ")?;
+            Metafile.appendFmt(*out, "]")?;
 
-            Metafile.appendFmt(*out, alloc, ",\n      \"exports\": [")?;
+            Metafile.appendFmt(*out, ",\n      \"exports\": [")?;
             let ei: usize = 0;
             while (ei < outp.exports.items.len) : (ei += 1) {
-                if (ei > 0) Metafile.appendFmt(*out, alloc, ", ")?;
-                Metafile.appendJsonStr(*out, alloc, outp.exports.items[ei])?;
+                if (ei > 0) Metafile.appendFmt(*out, ", ")?;
+                Metafile.appendJsonStr(*out, outp.exports.items[ei])?;
             }
-            Metafile.appendFmt(*out, alloc, "]")?;
+            Metafile.appendFmt(*out, "]")?;
 
             if (outp.entry_point.len > 0) {
-                Metafile.appendFmt(*out, alloc, ",\n      \"entryPoint\": ")?;
-                Metafile.appendJsonStr(*out, alloc, outp.entry_point)?;
+                Metafile.appendFmt(*out, ",\n      \"entryPoint\": ")?;
+                Metafile.appendJsonStr(*out, outp.entry_point)?;
             }
             if (outp.css_bundle.len > 0) {
-                Metafile.appendFmt(*out, alloc, ",\n      \"cssBundle\": ")?;
-                Metafile.appendJsonStr(*out, alloc, outp.css_bundle)?;
+                Metafile.appendFmt(*out, ",\n      \"cssBundle\": ")?;
+                Metafile.appendJsonStr(*out, outp.css_bundle)?;
             }
-            Metafile.appendFmt(*out, alloc, "\n    }")?;
+            Metafile.appendFmt(*out, "\n    }")?;
         }
-        Metafile.appendFmt(*out, alloc, "\n  }\n}\n")?;
-        return out.toOwnedSlice(alloc) catch return MetafileError.OutOfMemory;
+        Metafile.appendFmt(*out, "\n  }\n}\n")?;
+        return out.toOwnedSlice() catch return MetafileError.OutOfMemory;
     }
 
     static fn formatSize(bytes: usize, buf: []u8): []const u8 {
@@ -344,8 +345,8 @@ pub struct Metafile {
 
     /// Generates an esbuild/Bun-style colored size-breakdown tree report for all output chunks & inputs.
     pub fn formatAnalysisTable(alloc: std.mem.Allocator, use_color: bool = true): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
         let sbuf: [32]u8 = undefined;
         let line_buf: [256]u8 = undefined;
 
@@ -363,7 +364,7 @@ pub struct Metafile {
             "{s}Bundle Analysis{s} ({d} outputs, {d} inputs, total {s}{s}{s})\n",
             .{ c_bold, c_reset, _.outputs.items.len, _.inputs.items.len, c_green, total_str, c_reset },
         ) catch "";
-        Metafile.appendFmt(*out, alloc, hdr)?;
+        Metafile.appendFmt(*out, hdr)?;
 
         let o_i: usize = 0;
         while (o_i < _.outputs.items.len) : (o_i += 1) {
@@ -375,17 +376,22 @@ pub struct Metafile {
                 "\n  {s}{s}{s}  {s}{s}{s} ({d}.{d}%)",
                 .{ c_cyan, outp.path, c_reset, c_bold, osz, c_reset, o_pct / 10, o_pct % 10 },
             ) catch "";
-            Metafile.appendFmt(*out, alloc, o_line)?;
+            Metafile.appendFmt(*out, o_line)?;
             if (outp.entry_point.len > 0) {
                 const ep_line = std.fmt.bufPrint(&line_buf, " {s}[entry: {s}]{s}", .{ c_dim, outp.entry_point, c_reset }) catch "";
-                Metafile.appendFmt(*out, alloc, ep_line)?;
+                Metafile.appendFmt(*out, ep_line)?;
             }
-            Metafile.appendFmt(*out, alloc, "\n")?;
+            Metafile.appendFmt(*out, "\n")?;
 
             // Sort a temporary copy of output inputs by bytes_in_output descending
             if (outp.inputs.items.len > 0) {
-                let sorted = alloc.dupe(MetafileOutputInput, outp.inputs.items) catch return MetafileError.OutOfMemory;
-                defer alloc.free(sorted);
+                let sorted_vec = ManagedVec<MetafileOutputInput>.init(alloc);
+                defer sorted_vec.deinit();
+                sorted_vec.ensureUnusedCapacity(outp.inputs.items.len) catch return MetafileError.OutOfMemory;
+                for (oi_item of outp.inputs.items) {
+                    sorted_vec.appendAssumeCapacity(oi_item);
+                }
+                let sorted = sorted_vec.asMutSlice();
 
                 let a: usize = 1;
                 while (a < sorted.len) : (a += 1) {
@@ -409,10 +415,10 @@ pub struct Metafile {
                         "   {s}{s}{s} {s}  {s}{s}{s} ({d}.{d}%)\n",
                         .{ c_dim, branch, c_reset, item.path, c_yellow, isz, c_reset, pct_permille / 10, pct_permille % 10 },
                     ) catch "";
-                    Metafile.appendFmt(*out, alloc, row)?;
+                    Metafile.appendFmt(*out, row)?;
                 }
             }
         }
-        return out.toOwnedSlice(alloc) catch return MetafileError.OutOfMemory;
+        return out.toOwnedSlice() catch return MetafileError.OutOfMemory;
     }
 }

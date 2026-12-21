@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { DirEntryKind, DirIterator } from "../sys/dir";
 import { linuxSyscallErrno, EINTR } from "../sys/error";
 import { PosixPath, normalizePosix, isAbsolutePosix } from "cap:path";
@@ -175,8 +176,8 @@ fn containsSegment(path: []const u8, target: []const u8): bool {
 /// and `StatHash` staleness verification.
 pub struct DirEntryCache {
     allocator: std.mem.Allocator,
-    index_map: std.StringHashMapUnmanaged(usize) = .empty,
-    items: std.ArrayList(DirInfo) = .empty,
+    index_map: ManagedStringMap<usize>,
+    items: ManagedVec<DirInfo>,
     hits: u64 = 0,
     misses: u64 = 0,
     invalidations: u64 = 0,
@@ -186,42 +187,48 @@ pub struct DirEntryCache {
     pub static fn init(allocator: std.mem.Allocator): DirEntryCache {
         return DirEntryCache{
             allocator: allocator,
+            index_map: ManagedStringMap<usize>.init(allocator),
+            items: ManagedVec<DirInfo>.init(allocator),
         };
     }
 
     pub static fn initWithStaleCheck(allocator: std.mem.Allocator, auto_check_stale: bool): DirEntryCache {
         return DirEntryCache{
             allocator: allocator,
+            index_map: ManagedStringMap<usize>.init(allocator),
+            items: ManagedVec<DirInfo>.init(allocator),
             auto_check_stale: auto_check_stale,
         };
     }
 
     fn freeDirInfo(*_, info: DirInfo) {
-        if (info.abs_path.len > 0) _.allocator.free(info.abs_path);
-        if (info.abs_real_path.len > 0 && !std.mem.eql(u8, info.abs_real_path, info.abs_path)) {
-            _.allocator.free(info.abs_real_path);
+        unsafe {
+            if (info.abs_path.len > 0) _.allocator.free(info.abs_path);
+            if (info.abs_real_path.len > 0 && !std.mem.eql(u8, info.abs_real_path, info.abs_path)) {
+                _.allocator.free(info.abs_real_path);
+            }
+            if (info.node_modules_dir.len > 0) _.allocator.free(info.node_modules_dir);
+            if (info.cap_modules_dir.len > 0) _.allocator.free(info.cap_modules_dir);
+            for (e of info.entries) {
+                if (e.name.len > 0) _.allocator.free(e.name);
+            }
+            if (info.entries.len > 0) _.allocator.free(info.entries);
         }
-        if (info.node_modules_dir.len > 0) _.allocator.free(info.node_modules_dir);
-        if (info.cap_modules_dir.len > 0) _.allocator.free(info.cap_modules_dir);
-        for (e of info.entries) {
-            if (e.name.len > 0) _.allocator.free(e.name);
-        }
-        if (info.entries.len > 0) _.allocator.free(info.entries);
     }
 
     pub fn deinit(*_) {
-        for (info of _.items.items) {
+        for (info of _.items.asSlice()) {
             _.freeDirInfo(info);
         }
-        _.items.deinit(_.allocator);
-        _.index_map.deinit(_.allocator);
+        _.items.deinit();
+        _.index_map.deinit();
     }
 
     static fn normalizeKeyAlloc(allocator: std.mem.Allocator, dir_path: []const u8): ([]u8)! {
         let out_buf: [4096]u8 = undefined;
         if (isAbsolutePosix(dir_path)) {
             const normed = normalizePosix(dir_path, &out_buf);
-            return allocator.dupe(u8, normed);
+            return unsafe { allocator.dupe(u8, normed) };
         }
         let cwd_buf: [2048]u8 = undefined;
         const cwd = sysGetcwd(&cwd_buf) catch ".";
@@ -231,17 +238,17 @@ pub struct DirEntryCache {
         else
             std.fmt.bufPrint(&raw_buf, "{s}/{s}", .{ cwd, dir_path }) catch dir_path;
         const normed = normalizePosix(combined, &out_buf);
-        return allocator.dupe(u8, normed);
+        return unsafe { allocator.dupe(u8, normed) };
     }
 
     fn loadFromDisk(*_, norm_path: []const u8): DirInfo! {
         let iter = DirIterator.open(norm_path)?;
         defer iter.close();
 
-        let entries: std.ArrayList(CachedDirEntry) = .empty;
+        let entries = ManagedVec<CachedDirEntry>.init(_.allocator);
         errdefer {
-            for (e of entries.items) _.allocator.free(e.name);
-            entries.deinit(_.allocator);
+            for (e of entries.asSlice()) unsafe { _.allocator.free(e.name); }
+            entries.deinit();
         }
 
         let has_pkg = false;
@@ -250,7 +257,7 @@ pub struct DirEntryCache {
         let has_cm = false;
 
         while (entry := iter.next()?) {
-            const name_dup = _.allocator.dupe(u8, entry.name)?;
+            const name_dup = unsafe { _.allocator.dupe(u8, entry.name) }?;
             if (std.mem.eql(u8, name_dup, "package.json") && entry.kind != .directory) {
                 has_pkg = true;
             } else if (std.mem.eql(u8, name_dup, "tsconfig.json") && entry.kind != .directory) {
@@ -260,14 +267,14 @@ pub struct DirEntryCache {
             } else if (std.mem.eql(u8, name_dup, "cap_modules") && (entry.kind == .directory || entry.kind == .sym_link)) {
                 has_cm = true;
             }
-            entries.append(_.allocator, CachedDirEntry{
+            entries.push(CachedDirEntry{
                 name: name_dup,
                 kind: entry.kind,
                 ino: entry.ino,
             })?;
         }
 
-        const abs_owned = _.allocator.dupe(u8, norm_path)?;
+        const abs_owned = unsafe { _.allocator.dupe(u8, norm_path) }?;
         const real_owned = RealpathResolver.resolve(_.allocator, norm_path) catch abs_owned;
         const st_hash = StatHash.fromPath(norm_path) catch StatHash{};
 
@@ -282,10 +289,13 @@ pub struct DirEntryCache {
         const gen = _.generation;
         _.generation += 1;
 
+        const entries_owned = unsafe { _.allocator.dupe(CachedDirEntry, entries.asSlice()) }?;
+        entries.deinit();
+
         return DirInfo{
             abs_path: abs_owned,
             abs_real_path: real_owned,
-            entries: entries.toOwnedSlice(_.allocator)?,
+            entries: entries_owned,
             has_package_json: has_pkg,
             has_tsconfig_json: has_tsc,
             has_node_modules: has_nm,
@@ -304,7 +314,7 @@ pub struct DirEntryCache {
     /// (or when `auto_check_stale` detects `isStale()`).
     pub fn getOrLoad(*_, dir_path: []const u8): DirInfo! {
         const norm_path = DirEntryCache.normalizeKeyAlloc(_.allocator, dir_path)?;
-        defer _.allocator.free(norm_path);
+        defer unsafe { _.allocator.free(norm_path); }
 
         if (idx := _.index_map.get(norm_path)) {
             const existing = _.items.items[idx];
@@ -319,22 +329,22 @@ pub struct DirEntryCache {
             _.freeDirInfo(existing);
             _.items.items[idx] = reloaded;
             * = _.index_map.remove(norm_path);
-            _.index_map.put(_.allocator, reloaded.abs_path, idx)?;
+            _.index_map.put(reloaded.abs_path, idx)?;
             return reloaded;
         }
 
         _.misses += 1;
         const loaded = _.loadFromDisk(norm_path)?;
-        const new_idx = _.items.items.len;
-        _.items.append(_.allocator, loaded)?;
-        _.index_map.put(_.allocator, loaded.abs_path, new_idx)?;
+        const new_idx = _.items.length();
+        _.items.push(loaded)?;
+        _.index_map.put(loaded.abs_path, new_idx)?;
         return loaded;
     }
 
     /// Like `getOrLoad`, but always verifies `isStale()` via `StatHash` and reloads if changed.
     pub fn getFresh(*_, dir_path: []const u8): DirInfo! {
         const norm_path = DirEntryCache.normalizeKeyAlloc(_.allocator, dir_path)?;
-        defer _.allocator.free(norm_path);
+        defer unsafe { _.allocator.free(norm_path); }
 
         if (idx := _.index_map.get(norm_path)) {
             const existing = _.items.items[idx];
@@ -348,22 +358,22 @@ pub struct DirEntryCache {
             _.freeDirInfo(existing);
             _.items.items[idx] = reloaded;
             * = _.index_map.remove(norm_path);
-            _.index_map.put(_.allocator, reloaded.abs_path, idx)?;
+            _.index_map.put(reloaded.abs_path, idx)?;
             return reloaded;
         }
 
         _.misses += 1;
         const loaded = _.loadFromDisk(norm_path)?;
-        const new_idx = _.items.items.len;
-        _.items.append(_.allocator, loaded)?;
-        _.index_map.put(_.allocator, loaded.abs_path, new_idx)?;
+        const new_idx = _.items.length();
+        _.items.push(loaded)?;
+        _.index_map.put(loaded.abs_path, new_idx)?;
         return loaded;
     }
 
     /// Pure cache lookup without touching disk.
     pub fn lookup(*_, dir_path: []const u8): DirInfo? {
         const norm_path = DirEntryCache.normalizeKeyAlloc(_.allocator, dir_path) catch return null;
-        defer _.allocator.free(norm_path);
+        defer unsafe { _.allocator.free(norm_path); }
         if (idx := _.index_map.get(norm_path)) {
             _.hits += 1;
             return _.items.items[idx];
@@ -374,16 +384,15 @@ pub struct DirEntryCache {
     /// Explicitly invalidates a cached directory entry. Returns `true` if an entry was present.
     pub fn invalidate(*_, dir_path: []const u8): bool {
         const norm_path = DirEntryCache.normalizeKeyAlloc(_.allocator, dir_path) catch return false;
-        defer _.allocator.free(norm_path);
-        if (kv := _.index_map.fetchRemove(norm_path)) {
-            const idx = kv.value;
-            const last_idx = _.items.items.len - 1;
+        defer unsafe { _.allocator.free(norm_path); }
+        if (idx := _.index_map.fetchRemove(norm_path)) {
+            const last_idx = _.items.length() - 1;
             const removed = _.items.items[idx];
             if (idx != last_idx) {
                 const moved = _.items.items[last_idx];
                 _.items.items[idx] = moved;
                 * = _.index_map.remove(moved.abs_path);
-                _.index_map.put(_.allocator, moved.abs_path, idx) catch {};
+                _.index_map.put(moved.abs_path, idx) catch {};
             }
             * = _.items.pop();
             _.freeDirInfo(removed);
@@ -394,7 +403,7 @@ pub struct DirEntryCache {
     }
 
     pub fn clear(*_) {
-        for (info of _.items.items) {
+        for (info of _.items.asSlice()) {
             _.freeDirInfo(info);
         }
         _.items.clearRetainingCapacity();
@@ -402,7 +411,7 @@ pub struct DirEntryCache {
     }
 
     pub fn count(): usize {
-        return _.items.items.len;
+        return _.items.length();
     }
 
     pub fn stats(): DirCacheStats {
@@ -410,7 +419,7 @@ pub struct DirEntryCache {
             hits: _.hits,
             misses: _.misses,
             invalidations: _.invalidations,
-            cached_dirs: _.items.items.len,
+            cached_dirs: _.items.length(),
         };
     }
 
@@ -418,7 +427,7 @@ pub struct DirEntryCache {
     /// directory containing `package.json`.
     pub fn findNearestPackageDir(*_, start_dir: []const u8): ([]const u8)? {
         let cur = DirEntryCache.normalizeKeyAlloc(_.allocator, start_dir) catch return null;
-        defer _.allocator.free(cur);
+        defer unsafe { _.allocator.free(cur); }
         let depth: usize = 0;
         while (depth < 64) : (depth += 1) {
             const info = _.getOrLoad(cur) catch return null;
@@ -427,8 +436,8 @@ pub struct DirEntryCache {
             }
             const parent = PosixPath.dirname(info.abs_path);
             if (parent.len == 0 || std.mem.eql(u8, parent, info.abs_path)) break;
-            const next_cur = _.allocator.dupe(u8, parent) catch return null;
-            _.allocator.free(cur);
+            const next_cur = unsafe { _.allocator.dupe(u8, parent) } catch return null;
+            unsafe { _.allocator.free(cur); }
             cur = next_cur;
         }
         return null;
@@ -438,7 +447,7 @@ pub struct DirEntryCache {
     /// `cap_modules` (when `prefer_cap_modules == true`) or `node_modules` directory.
     pub fn findNearestModulesDir(*_, start_dir: []const u8, prefer_cap_modules: bool): ([]const u8)? {
         let cur = DirEntryCache.normalizeKeyAlloc(_.allocator, start_dir) catch return null;
-        defer _.allocator.free(cur);
+        defer unsafe { _.allocator.free(cur); }
         let depth: usize = 0;
         while (depth < 64) : (depth += 1) {
             const info = _.getOrLoad(cur) catch return null;
@@ -450,8 +459,8 @@ pub struct DirEntryCache {
             }
             const parent = PosixPath.dirname(info.abs_path);
             if (parent.len == 0 || std.mem.eql(u8, parent, info.abs_path)) break;
-            const next_cur = _.allocator.dupe(u8, parent) catch return null;
-            _.allocator.free(cur);
+            const next_cur = unsafe { _.allocator.dupe(u8, parent) } catch return null;
+            unsafe { _.allocator.free(cur); }
             cur = next_cur;
         }
         return null;
@@ -491,38 +500,38 @@ pub struct RealpathResolver {
     ): RealpathResult! {
         if (raw_path.len == 0) return error.NotFound;
 
-        let resolved: std.ArrayList(u8) = .empty;
-        errdefer resolved.deinit(allocator);
+        let resolved = OwnedBytes.init(allocator);
+        errdefer resolved.deinit();
 
-        let pending: std.ArrayList(u8) = .empty;
-        defer pending.deinit(allocator);
+        let pending = OwnedBytes.init(allocator);
+        defer pending.deinit();
 
         if (raw_path[0] == '/') {
-            resolved.append(allocator, '/')?;
-            pending.appendSlice(allocator, raw_path[1..])?;
+            resolved.appendByte('/')?;
+            pending.appendSlice(raw_path[1..])?;
         } else {
             let cwd_buf: [2048]u8 = undefined;
             const cwd = sysGetcwd(&cwd_buf) catch return error.IoError;
             if (cwd.len == 0) {
-                resolved.append(allocator, '/')?;
+                resolved.appendByte('/')?;
             } else {
-                resolved.appendSlice(allocator, cwd)?;
+                resolved.appendSlice(cwd)?;
             }
-            pending.appendSlice(allocator, raw_path)?;
+            pending.appendSlice(raw_path)?;
         }
 
         let pos: usize = 0;
         let symlink_depth: usize = 0;
 
-        while (pos < pending.items.len) {
+        while (pos < pending.length()) {
             // Skip consecutive '/'
-            while (pos < pending.items.len && pending.items[pos] == '/') {
+            while (pos < pending.length() && pending.items[pos] == '/') {
                 pos += 1;
             }
-            if (pos >= pending.items.len) break;
+            if (pos >= pending.length()) break;
 
             const seg_start = pos;
-            while (pos < pending.items.len && pending.items[pos] != '/') {
+            while (pos < pending.length() && pending.items[pos] != '/') {
                 pos += 1;
             }
             const seg = pending.items[seg_start..pos];
@@ -531,24 +540,25 @@ pub struct RealpathResolver {
                 continue;
             }
             if (std.mem.eql(u8, seg, "..")) {
-                if (resolved.items.len > 1) {
-                    while (resolved.items.len > 1 && resolved.items[resolved.items.len - 1] != '/') {
-                        * = resolved.pop();
+                if (resolved.len > 1) {
+                    while (resolved.len > 1 && resolved.buf[resolved.len - 1] != '/') {
+                        resolved.len -= 1;
                     }
-                    if (resolved.items.len > 1 && resolved.items[resolved.items.len - 1] == '/') {
-                        * = resolved.pop();
+                    if (resolved.len > 1 && resolved.buf[resolved.len - 1] == '/') {
+                        resolved.len -= 1;
                     }
+                    resolved.items = resolved.buf[0..resolved.len];
                 }
                 continue;
             }
 
-            const prev_len = resolved.items.len;
-            if (resolved.items.len > 1 || resolved.items[0] != '/') {
-                resolved.append(allocator, '/')?;
+            const prev_len = resolved.len;
+            if (resolved.len > 1 || resolved.items[0] != '/') {
+                resolved.appendByte('/')?;
             }
-            resolved.appendSlice(allocator, seg)?;
+            resolved.appendSlice(seg)?;
 
-            const is_sym = sysLstatExistsAndIsSymlink(resolved.items) catch {
+            const is_sym = sysLstatExistsAndIsSymlink(resolved.asSlice()) catch {
                 return error.NotFound;
             };
 
@@ -559,41 +569,42 @@ pub struct RealpathResolver {
                 }
 
                 let link_buf: [4096]u8 = undefined;
-                const target = sysReadlink(resolved.items, &link_buf) catch {
+                const target = sysReadlink(resolved.asSlice(), &link_buf) catch {
                     return error.IoError;
                 };
                 if (target.len == 0) return error.NotFound;
 
                 const remainder = pending.items[pos..];
-                let next_pending: std.ArrayList(u8) = .empty;
-                errdefer next_pending.deinit(allocator);
+                let next_pending = OwnedBytes.init(allocator);
+                errdefer next_pending.deinit();
 
                 if (target[0] == '/') {
-                    resolved.shrinkRetainingCapacity(0);
-                    resolved.append(allocator, '/')?;
-                    next_pending.appendSlice(allocator, target[1..])?;
+                    resolved.clearRetainingCapacity();
+                    resolved.appendByte('/')?;
+                    next_pending.appendSlice(target[1..])?;
                 } else {
-                    resolved.shrinkRetainingCapacity(prev_len);
-                    next_pending.appendSlice(allocator, target)?;
+                    resolved.len = prev_len;
+                    resolved.items = if (prev_len == 0) &.{} else resolved.buf[0..prev_len];
+                    next_pending.appendSlice(target)?;
                 }
 
                 if (remainder.len > 0) {
-                    next_pending.append(allocator, '/')?;
-                    next_pending.appendSlice(allocator, remainder)?;
+                    next_pending.appendByte('/')?;
+                    next_pending.appendSlice(remainder)?;
                 }
 
-                pending.deinit(allocator);
+                pending.deinit();
                 pending = next_pending;
                 pos = 0;
             }
         }
 
-        if (resolved.items.len == 0) {
-            resolved.append(allocator, '/')?;
+        if (resolved.isEmpty()) {
+            resolved.appendByte('/')?;
         }
 
         return RealpathResult{
-            path: resolved.toOwnedSlice(allocator)?,
+            path: resolved.toOwnedSlice()?,
             symlinks_followed: symlink_depth,
         };
     }

@@ -135,7 +135,7 @@ pub struct TestOrder {
         mode: TestOrderMode,
         seed: u64,
     ): ([]usize)! {
-        let out = allocator.alloc(usize, count)?;
+        let out = unsafe { allocator.alloc(usize, count) } catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = i;

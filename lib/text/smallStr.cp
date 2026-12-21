@@ -1,5 +1,6 @@
 // Source: absorbed from bun/src/install_types/{SemverString,ExternalString,SlicedString}.cp (cap:small_string)
 const std = @import("std");
+import { OwnedBytes, ManagedAutoMap } from "cap:col";
 
 pub const MAX_INLINE_LEN: usize = 8;
 
@@ -86,20 +87,20 @@ pub const ExternalString = struct {
 };
 
 pub const StringInternPool = struct {
-    arena: std.ArrayList(u8),
-    pool: std.AutoHashMap(u64, SmallString),
+    arena: OwnedBytes,
+    pool: ManagedAutoMap<u64, SmallString>,
     alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): StringInternPool {
         return StringInternPool{
-            .arena = std.ArrayList(u8).empty,
-            .pool = std.AutoHashMap(u64, SmallString).init(alloc),
+            .arena = OwnedBytes.init(alloc),
+            .pool = ManagedAutoMap<u64, SmallString>.init(alloc),
             .alloc = alloc,
         };
     }
 
     pub fn deinit(*_) {
-        _.arena.deinit(_.alloc);
+        _.arena.deinit();
         _.pool.deinit();
     }
 
@@ -124,9 +125,9 @@ pub const StringInternPool = struct {
         }
         const off: u32 = @intCast(_.arena.items.len);
         const slen: u32 = @intCast(s.len);
-        try _.arena.appendSlice(_.alloc, s);
+        _.arena.appendSlice(s) catch return error.OutOfMemory;
         const val = SmallString.initOffset(off, slen);
-        try _.pool.put(h, val);
+        _.pool.put(h, val) catch return error.OutOfMemory;
         return ExternalString{ .value = val, .hash = h };
     }
 };

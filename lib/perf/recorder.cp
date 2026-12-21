@@ -1,36 +1,39 @@
 // Source: cp/lib/perf/recorder.cp (PerfRecorder with begin/end span pairing, complete/instant/counter events)
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 import { PerfClock } from "./clock.cp";
 import { PerfError, PerfEvent, PerfPhase, PerfRecorderOptions, PerfSpan } from "./types.cp";
 
 pub struct PerfRecorder {
     alloc: std.mem.Allocator,
     clock: PerfClock,
-    events: std.ArrayList(PerfEvent),
-    open_spans: std.ArrayList(PerfSpan),
+    events: ManagedVec<PerfEvent>,
+    open_spans: ManagedVec<PerfSpan>,
     options: PerfRecorderOptions,
 
     pub static fn init(alloc: std.mem.Allocator, clock: PerfClock, options: PerfRecorderOptions): PerfRecorder {
         return PerfRecorder{
             alloc: alloc,
             clock: clock,
-            events: .empty,
-            open_spans: .empty,
+            events: ManagedVec<PerfEvent>.init(alloc),
+            open_spans: ManagedVec<PerfSpan>.init(alloc),
             options: options,
         };
     }
 
     pub fn deinit(*_) {
         _.clear();
-        _.events.deinit(_.alloc);
-        _.open_spans.deinit(_.alloc);
+        _.events.deinit();
+        _.open_spans.deinit();
     }
 
     pub fn clear(*_) {
-        for (ev of _.events.items) {
-            _.alloc.free(ev.name);
-            _.alloc.free(ev.category);
+        unsafe {
+            for (ev of _.events.items) {
+                _.alloc.free(ev.name);
+                _.alloc.free(ev.category);
+            }
         }
         _.events.clearRetainingCapacity();
         _.open_spans.clearRetainingCapacity();
@@ -73,13 +76,13 @@ pub struct PerfRecorder {
         value: i64,
     ): PerfError![]const u8 {
         try _.checkEventCapacity();
-        const name_copy = _.alloc.dupe(u8, name) catch return PerfError.OutOfMemory;
-        errdefer _.alloc.free(name_copy);
+        const name_copy = unsafe { _.alloc.dupe(u8, name) catch return PerfError.OutOfMemory };
+        errdefer unsafe { _.alloc.free(name_copy); }
         const cat_src = _.resolveCategory(category);
-        const cat_copy = _.alloc.dupe(u8, cat_src) catch return PerfError.OutOfMemory;
-        errdefer _.alloc.free(cat_copy);
+        const cat_copy = unsafe { _.alloc.dupe(u8, cat_src) catch return PerfError.OutOfMemory };
+        errdefer unsafe { _.alloc.free(cat_copy); }
 
-        _.events.append(_.alloc, PerfEvent{
+        _.events.push(PerfEvent{
             name: name_copy,
             category: cat_copy,
             phase: phase,
@@ -116,7 +119,7 @@ pub struct PerfRecorder {
             depth: depth,
             active: true,
         };
-        _.open_spans.append(_.alloc, span) catch return PerfError.OutOfMemory;
+        _.open_spans.push(span) catch return PerfError.OutOfMemory;
         return span;
     }
 

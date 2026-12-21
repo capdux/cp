@@ -4,6 +4,7 @@
 // memory consolidation, forgetting/pruning, and JSONL persistence roundtrip.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 /// Error set for hierarchical agent memory operations.
 pub err AgentMemError {
@@ -79,12 +80,28 @@ struct StoredMemory {
     access_count: u32 = 0;
 
     fn freeOwned(*_, alloc: std.mem.Allocator) {
-        if (_.content.len > 0) alloc.free(_.content);
-        for (t of _.tags) {
-            if (t.len > 0) alloc.free(t);
+        if (_.content.len > 0) {
+            unsafe {
+                alloc.free(_.content);
+            }
         }
-        if (_.tags.len > 0) alloc.free(_.tags);
-        if (_.tag_views.len > 0) alloc.free(_.tag_views);
+        for (t of _.tags) {
+            if (t.len > 0) {
+                unsafe {
+                    alloc.free(t);
+                }
+            }
+        }
+        if (_.tags.len > 0) {
+            unsafe {
+                alloc.free(_.tags);
+            }
+        }
+        if (_.tag_views.len > 0) {
+            unsafe {
+                alloc.free(_.tag_views);
+            }
+        }
     }
 
     fn toView(): MemoryItem {
@@ -125,41 +142,29 @@ fn computeRecencyScore(now_ms: u64, last_accessed_ms: u64, half_life_ms: f64): f
     return std.math.exp(-LN2 * dt / half_life_ms);
 }
 
-fn freeTokenMap(alloc: std.mem.Allocator, map: *std.StringHashMapUnmanaged(u32)) {
-    let iter = map.iterator();
-    while (entry := iter.next()) {
-        if (entry.key_ptr.*.len > 0) {
-            alloc.free(entry.key_ptr.*);
-        }
-    }
-    map.deinit(alloc);
-}
-
 fn tokenizeIntoMap(
     alloc: std.mem.Allocator,
     text: string,
-    map: *std.StringHashMapUnmanaged(u32),
+    map: *ManagedStringMap<u32>,
 ): u32! {
     let total: u32 = 0;
-    let scratch: std.ArrayList(u8) = .empty;
-    defer scratch.deinit(alloc);
+    let scratch = OwnedBytes.init(alloc);
+    defer scratch.deinit();
 
     let i: usize = 0;
     while (i <= text.len) : (i += 1) {
         const at_end = (i == text.len);
         if (!at_end && isAsciiAlnum(text[i])) {
-            scratch.append(alloc, toAsciiLower(text[i]))?;
+            scratch.appendByte(toAsciiLower(text[i])) catch return error.OutOfMemory;
             continue;
         }
         if (scratch.items.len > 0) {
             total += 1;
             const tok = scratch.items;
-            if (entry := map.getEntry(tok)) {
-                entry.value_ptr.* += 1;
+            if (vp := map.getPtr(tok)) {
+                vp.* += 1;
             } else {
-                const owned_tok = alloc.dupe(u8, tok)?;
-                errdefer alloc.free(owned_tok);
-                map.put(alloc, owned_tok, 1)?;
+                map.put(tok, 1) catch return error.OutOfMemory;
             }
             scratch.clearRetainingCapacity();
         }
@@ -169,20 +174,20 @@ fn tokenizeIntoMap(
 
 fn computeRelevanceScore(
     alloc: std.mem.Allocator,
-    query_tokens: *const std.StringHashMapUnmanaged(u32),
+    query_tokens: *const ManagedStringMap<u32>,
     content: string,
     tags: []const string,
 ): f64! {
     const q_unique = query_tokens.count();
     if (q_unique == 0) return 0.0;
 
-    let doc_tokens: std.StringHashMapUnmanaged(u32) = .empty;
-    defer freeTokenMap(alloc, *doc_tokens);
+    let doc_tokens = ManagedStringMap<u32>.init(alloc);
+    defer doc_tokens.deinit();
 
     * = tokenizeIntoMap(alloc, content, *doc_tokens)?;
 
-    let tag_tokens: std.StringHashMapUnmanaged(u32) = .empty;
-    defer freeTokenMap(alloc, *tag_tokens);
+    let tag_tokens = ManagedStringMap<u32>.init(alloc);
+    defer tag_tokens.deinit();
 
     for (t of tags) {
         * = tokenizeIntoMap(alloc, t, *doc_tokens)?;
@@ -196,9 +201,10 @@ fn computeRelevanceScore(
     let tf_hits: u32 = 0;
     let tag_hits: usize = 0;
 
-    let q_iter = query_tokens.iterator();
-    while (q_entry := q_iter.next()) {
-        const q_term = q_entry.key_ptr.*;
+    let slot: usize = 0;
+    while (slot < query_tokens.slotCount()) : (slot += 1) {
+        if (!query_tokens.isOccupied(slot)) continue;
+        const q_term = query_tokens.keyAt(slot);
         if (d_tf := doc_tokens.get(q_term)) {
             intersection += 1;
             tf_hits += d_tf;
@@ -263,27 +269,27 @@ fn sortCandidatesDesc(items: []ScoredCandidate) {
     }
 }
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: string)! {
-    out.append(alloc, '"')?;
+fn appendJsonEscaped(out: *OwnedBytes, s: string)! {
+    out.appendByte('"') catch return error.OutOfMemory;
     for (c of s) {
         switch (c) {
-            '"' => out.appendSlice(alloc, "\\\"")?,
-            '\\' => out.appendSlice(alloc, "\\\\")?,
-            '\n' => out.appendSlice(alloc, "\\n")?,
-            '\r' => out.appendSlice(alloc, "\\r")?,
-            '\t' => out.appendSlice(alloc, "\\t")?,
+            '"' => out.appendSlice("\\\"") catch return error.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return error.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return error.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return error.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return error.OutOfMemory,
             else => {
                 if (c < 0x20) {
                     const hex = "0123456789abcdef";
                     let esc: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0x0f], hex[c & 0x0f]];
-                    out.appendSlice(alloc, &esc)?;
+                    out.appendSlice(&esc) catch return error.OutOfMemory;
                 } else {
-                    out.append(alloc, c)?;
+                    out.appendByte(c) catch return error.OutOfMemory;
                 }
             },
         }
     }
-    out.append(alloc, '"')?;
+    out.appendByte('"') catch return error.OutOfMemory;
 }
 
 struct JsonCursor {
@@ -321,28 +327,28 @@ struct JsonCursor {
         }
         _.pos += 1;
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return buf.toOwnedSlice(alloc) catch return AgentMemError.OutOfMemory;
+                return buf.toOwnedSlice() catch return AgentMemError.OutOfMemory;
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) return AgentMemError.InvalidJsonl;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => buf.append(alloc, '"') catch return AgentMemError.OutOfMemory,
-                    '\\' => buf.append(alloc, '\\') catch return AgentMemError.OutOfMemory,
-                    '/' => buf.append(alloc, '/') catch return AgentMemError.OutOfMemory,
-                    'b' => buf.append(alloc, 0x08) catch return AgentMemError.OutOfMemory,
-                    'f' => buf.append(alloc, 0x0c) catch return AgentMemError.OutOfMemory,
-                    'n' => buf.append(alloc, '\n') catch return AgentMemError.OutOfMemory,
-                    'r' => buf.append(alloc, '\r') catch return AgentMemError.OutOfMemory,
-                    't' => buf.append(alloc, '\t') catch return AgentMemError.OutOfMemory,
+                    '"' => buf.appendByte('"') catch return AgentMemError.OutOfMemory,
+                    '\\' => buf.appendByte('\\') catch return AgentMemError.OutOfMemory,
+                    '/' => buf.appendByte('/') catch return AgentMemError.OutOfMemory,
+                    'b' => buf.appendByte(0x08) catch return AgentMemError.OutOfMemory,
+                    'f' => buf.appendByte(0x0c) catch return AgentMemError.OutOfMemory,
+                    'n' => buf.appendByte('\n') catch return AgentMemError.OutOfMemory,
+                    'r' => buf.appendByte('\r') catch return AgentMemError.OutOfMemory,
+                    't' => buf.appendByte('\t') catch return AgentMemError.OutOfMemory,
                     'u' => {
                         if (_.pos + 4 > _.src.len) return AgentMemError.InvalidJsonl;
                         const cp = std.fmt.parseInt(u21, _.src[_.pos .. _.pos + 4], 16) catch {
@@ -353,12 +359,12 @@ struct JsonCursor {
                         const utf8_len = std.unicode.utf8Encode(cp, &utf8_buf) catch {
                             return AgentMemError.InvalidJsonl;
                         };
-                        buf.appendSlice(alloc, utf8_buf[0..utf8_len]) catch return AgentMemError.OutOfMemory;
+                        buf.appendSlice(utf8_buf[0..utf8_len]) catch return AgentMemError.OutOfMemory;
                     },
                     else => return AgentMemError.InvalidJsonl,
                 }
             } else {
-                buf.append(alloc, c) catch return AgentMemError.OutOfMemory;
+                buf.appendByte(c) catch return AgentMemError.OutOfMemory;
             }
         }
         return AgentMemError.InvalidJsonl;
@@ -508,7 +514,7 @@ pub struct AgentMemory {
     alloc: std.mem.Allocator = undefined;
     max_working_items: usize = 64;
     next_id: u64 = 1;
-    items: std.ArrayList(StoredMemory) = .empty;
+    items: ManagedVec<StoredMemory>;
 
     /// Initializes a new `AgentMemory` instance with a capacity limit for `Working` memory.
     pub static fn init(
@@ -520,7 +526,7 @@ pub struct AgentMemory {
             alloc: alloc,
             max_working_items: max_working_items,
             next_id: 1,
-            items: .empty,
+            items: ManagedVec<StoredMemory>.init(alloc),
         };
     }
 
@@ -529,7 +535,7 @@ pub struct AgentMemory {
         for (*item of _.items.items) {
             item.freeOwned(_.alloc);
         }
-        _.items.deinit(_.alloc);
+        _.items.deinit();
     }
 
     /// Returns total number of stored memory items across all tiers.
@@ -559,7 +565,7 @@ pub struct AgentMemory {
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
             if (_.items.items[i].id == id) {
-                let removed = _.items.orderedRemove(i);
+                let removed = _.items.orderedRemove(i).?;
                 removed.freeOwned(_.alloc);
                 return true;
             }
@@ -588,7 +594,7 @@ pub struct AgentMemory {
         }
         if (working_count >= _.max_working_items) {
             if (idx := victim_idx) {
-                let evicted = _.items.orderedRemove(idx);
+                let evicted = _.items.orderedRemove(idx).?;
                 evicted.freeOwned(_.alloc);
             }
         }
@@ -613,49 +619,73 @@ pub struct AgentMemory {
         }
 
         const owned_content: []u8 = if (content.len > 0)
-            (_.alloc.dupe(u8, content) catch return AgentMemError.OutOfMemory)
+            (unsafe { _.alloc.dupe(u8, content) } catch return AgentMemError.OutOfMemory)
         else
             [];
-        errdefer if (owned_content.len > 0) _.alloc.free(owned_content);
+        errdefer if (owned_content.len > 0) {
+            unsafe {
+                _.alloc.free(owned_content);
+            }
+        }
 
         let owned_tags: [][]u8 = [];
         let owned_views: []string = [];
         if (tags.len > 0) {
-            let tags_list: std.ArrayList([]u8) = .empty;
+            let tags_list = ManagedVec<[]u8>.init(_.alloc);
             errdefer {
                 for (t of tags_list.items) {
-                    if (t.len > 0) _.alloc.free(t);
+                    if (t.len > 0) {
+                        unsafe {
+                            _.alloc.free(t);
+                        }
+                    }
                 }
-                tags_list.deinit(_.alloc);
+                tags_list.deinit();
             }
             for (t of tags) {
                 const duped: []u8 = if (t.len > 0)
-                    (_.alloc.dupe(u8, t) catch return AgentMemError.OutOfMemory)
+                    (unsafe { _.alloc.dupe(u8, t) } catch return AgentMemError.OutOfMemory)
                 else
                     [];
-                tags_list.append(_.alloc, duped) catch {
-                    if (duped.len > 0) _.alloc.free(duped);
+                tags_list.push(duped) catch {
+                    if (duped.len > 0) {
+                        unsafe {
+                            _.alloc.free(duped);
+                        }
+                    }
                     return AgentMemError.OutOfMemory;
                 };
             }
-            owned_tags = tags_list.toOwnedSlice(_.alloc) catch return AgentMemError.OutOfMemory;
+            owned_tags = unsafe { _.alloc.alloc([]u8, tags_list.items.len) } catch return AgentMemError.OutOfMemory;
+            @memcpy(owned_tags, tags_list.items);
+            tags_list.deinit();
             errdefer {
                 for (t of owned_tags) {
-                    if (t.len > 0) _.alloc.free(t);
+                    if (t.len > 0) {
+                        unsafe {
+                            _.alloc.free(t);
+                        }
+                    }
                 }
-                _.alloc.free(owned_tags);
+                unsafe {
+                    _.alloc.free(owned_tags);
+                }
             }
 
-            owned_views = _.alloc.alloc(string, tags.len) catch return AgentMemError.OutOfMemory;
+            owned_views = unsafe { _.alloc.alloc(string, tags.len) } catch return AgentMemError.OutOfMemory;
             let k: usize = 0;
             while (k < tags.len) : (k += 1) {
                 owned_views[k] = owned_tags[k];
             }
         }
-        errdefer if (owned_views.len > 0) _.alloc.free(owned_views);
+        errdefer if (owned_views.len > 0) {
+            unsafe {
+                _.alloc.free(owned_views);
+            }
+        }
 
         const assigned_id = _.next_id;
-        _.items.append(_.alloc, StoredMemory{
+        _.items.push(StoredMemory{
             id: assigned_id,
             tier: tier,
             content: owned_content,
@@ -681,15 +711,15 @@ pub struct AgentMemory {
         weights: RecallWeights,
     ): ([]RecallHit) ! AgentMemError {
         if (limit == 0 || _.items.items.len == 0) {
-            return alloc.alloc(RecallHit, 0) catch return AgentMemError.OutOfMemory;
+            return unsafe { alloc.alloc(RecallHit, 0) } catch return AgentMemError.OutOfMemory;
         }
 
-        let query_tokens: std.StringHashMapUnmanaged(u32) = .empty;
-        defer freeTokenMap(alloc, *query_tokens);
+        let query_tokens = ManagedStringMap<u32>.init(alloc);
+        defer query_tokens.deinit();
         * = tokenizeIntoMap(alloc, query, *query_tokens) catch return AgentMemError.OutOfMemory;
 
-        let candidates: std.ArrayList(ScoredCandidate) = .empty;
-        defer candidates.deinit(alloc);
+        let candidates = ManagedVec<ScoredCandidate>.init(alloc);
+        defer candidates.deinit();
 
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
@@ -707,7 +737,7 @@ pub struct AgentMemory {
                 weights.importance_weight * importance +
                 weights.relevance_weight * relevance;
 
-            candidates.append(alloc, ScoredCandidate{
+            candidates.push(ScoredCandidate{
                 item_idx: i,
                 last_accessed_ms: item.last_accessed_ms,
                 hit: RecallHit{
@@ -725,7 +755,7 @@ pub struct AgentMemory {
         sortCandidatesDesc(candidates.items);
 
         const out_len = if (candidates.items.len < limit) candidates.items.len else limit;
-        let out = alloc.alloc(RecallHit, out_len) catch return AgentMemError.OutOfMemory;
+        let out = unsafe { alloc.alloc(RecallHit, out_len) } catch return AgentMemError.OutOfMemory;
 
         let k: usize = 0;
         while (k < out_len) : (k += 1) {
@@ -803,7 +833,7 @@ pub struct AgentMemory {
             if (item.tier == .Episodic) {
                 const recency = computeRecencyScore(now_ms, item.last_accessed_ms, decay_half_life_ms);
                 if (recency + item.importance < min_recency_plus_importance) {
-                    let removed = _.items.orderedRemove(i);
+                    let removed = _.items.orderedRemove(i).?;
                     removed.freeOwned(_.alloc);
                     pruned += 1;
                     continue;
@@ -816,47 +846,47 @@ pub struct AgentMemory {
 
     /// Serializes all stored memory items to JSON Lines (JSONL) format.
     pub fn exportJsonl(alloc: std.mem.Allocator): ([]u8) ! AgentMemError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let num_buf: [64]u8 = [0; 64];
         for (item of _.items.items) {
-            out.appendSlice(alloc, "{\"id\":") catch return AgentMemError.OutOfMemory;
+            out.appendSlice("{\"id\":") catch return AgentMemError.OutOfMemory;
             const id_s = std.fmt.bufPrint(&num_buf, "{d}", .{item.id}) catch return AgentMemError.OutOfMemory;
-            out.appendSlice(alloc, id_s) catch return AgentMemError.OutOfMemory;
+            out.appendSlice(id_s) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, ",\"tier\":\"") catch return AgentMemError.OutOfMemory;
-            out.appendSlice(alloc, item.tier.toStr()) catch return AgentMemError.OutOfMemory;
+            out.appendSlice(",\"tier\":\"") catch return AgentMemError.OutOfMemory;
+            out.appendSlice(item.tier.toStr()) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, "\",\"content\":") catch return AgentMemError.OutOfMemory;
-            appendJsonEscaped(alloc, *out, item.content) catch return AgentMemError.OutOfMemory;
+            out.appendSlice("\",\"content\":") catch return AgentMemError.OutOfMemory;
+            appendJsonEscaped(*out, item.content) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, ",\"tags\":[") catch return AgentMemError.OutOfMemory;
+            out.appendSlice(",\"tags\":[") catch return AgentMemError.OutOfMemory;
             let t_idx: usize = 0;
             while (t_idx < item.tag_views.len) : (t_idx += 1) {
-                if (t_idx > 0) out.append(alloc, ',') catch return AgentMemError.OutOfMemory;
-                appendJsonEscaped(alloc, *out, item.tag_views[t_idx]) catch return AgentMemError.OutOfMemory;
+                if (t_idx > 0) out.appendByte(',') catch return AgentMemError.OutOfMemory;
+                appendJsonEscaped(*out, item.tag_views[t_idx]) catch return AgentMemError.OutOfMemory;
             }
 
-            out.appendSlice(alloc, "],\"importance\":") catch return AgentMemError.OutOfMemory;
+            out.appendSlice("],\"importance\":") catch return AgentMemError.OutOfMemory;
             const imp_s = std.fmt.bufPrint(&num_buf, "{d}", .{item.importance}) catch return AgentMemError.OutOfMemory;
-            out.appendSlice(alloc, imp_s) catch return AgentMemError.OutOfMemory;
+            out.appendSlice(imp_s) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, ",\"created_at_ms\":") catch return AgentMemError.OutOfMemory;
+            out.appendSlice(",\"created_at_ms\":") catch return AgentMemError.OutOfMemory;
             const cr_s = std.fmt.bufPrint(&num_buf, "{d}", .{item.created_at_ms}) catch return AgentMemError.OutOfMemory;
-            out.appendSlice(alloc, cr_s) catch return AgentMemError.OutOfMemory;
+            out.appendSlice(cr_s) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, ",\"last_accessed_ms\":") catch return AgentMemError.OutOfMemory;
+            out.appendSlice(",\"last_accessed_ms\":") catch return AgentMemError.OutOfMemory;
             const la_s = std.fmt.bufPrint(&num_buf, "{d}", .{item.last_accessed_ms}) catch return AgentMemError.OutOfMemory;
-            out.appendSlice(alloc, la_s) catch return AgentMemError.OutOfMemory;
+            out.appendSlice(la_s) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, ",\"access_count\":") catch return AgentMemError.OutOfMemory;
+            out.appendSlice(",\"access_count\":") catch return AgentMemError.OutOfMemory;
             const ac_s = std.fmt.bufPrint(&num_buf, "{d}", .{item.access_count}) catch return AgentMemError.OutOfMemory;
-            out.appendSlice(alloc, ac_s) catch return AgentMemError.OutOfMemory;
+            out.appendSlice(ac_s) catch return AgentMemError.OutOfMemory;
 
-            out.appendSlice(alloc, "}\n") catch return AgentMemError.OutOfMemory;
+            out.appendSlice("}\n") catch return AgentMemError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return AgentMemError.OutOfMemory;
+        return out.toOwnedSlice() catch return AgentMemError.OutOfMemory;
     }
 
     /// Reconstructs an `AgentMemory` instance from JSON Lines (JSONL) text (default working capacity 64).
@@ -901,14 +931,22 @@ pub struct AgentMemory {
             let parsed_id: u64 = 0;
             let parsed_tier: MemoryTier = .Working;
             let parsed_content: []u8 = [];
-            errdefer if (parsed_content.len > 0) alloc.free(parsed_content);
+            errdefer if (parsed_content.len > 0) {
+                unsafe {
+                    alloc.free(parsed_content);
+                }
+            }
 
-            let parsed_tags: std.ArrayList([]u8) = .empty;
+            let parsed_tags = ManagedVec<[]u8>.init(alloc);
             errdefer {
                 for (t of parsed_tags.items) {
-                    if (t.len > 0) alloc.free(t);
+                    if (t.len > 0) {
+                        unsafe {
+                            alloc.free(t);
+                        }
+                    }
                 }
-                parsed_tags.deinit(alloc);
+                parsed_tags.deinit();
             }
 
             let parsed_importance: f64 = 0.0;
@@ -920,7 +958,11 @@ pub struct AgentMemory {
             if (cur.peek() != '}') {
                 while (true) {
                     const key = cur.parseString(alloc)?;
-                    defer alloc.free(key);
+                    defer {
+                        unsafe {
+                            alloc.free(key);
+                        }
+                    }
                     cur.expectChar(':')?;
 
                     if (std.mem.eql(u8, key, "id")) {
@@ -928,7 +970,11 @@ pub struct AgentMemory {
                         has_id = true;
                     } else if (std.mem.eql(u8, key, "tier")) {
                         const tier_s = cur.parseString(alloc)?;
-                        defer alloc.free(tier_s);
+                        defer {
+                            unsafe {
+                                alloc.free(tier_s);
+                            }
+                        }
                         if (t := MemoryTier.fromStr(tier_s)) {
                             parsed_tier = t;
                         } else {
@@ -936,7 +982,11 @@ pub struct AgentMemory {
                         }
                         has_tier = true;
                     } else if (std.mem.eql(u8, key, "content")) {
-                        if (parsed_content.len > 0) alloc.free(parsed_content);
+                        if (parsed_content.len > 0) {
+                            unsafe {
+                                alloc.free(parsed_content);
+                            }
+                        }
                         parsed_content = cur.parseString(alloc)?;
                         has_content = true;
                     } else if (std.mem.eql(u8, key, "tags")) {
@@ -945,8 +995,10 @@ pub struct AgentMemory {
                         if (cur.peek() != ']') {
                             while (true) {
                                 const tag_s = cur.parseString(alloc)?;
-                                parsed_tags.append(alloc, tag_s) catch {
-                                    alloc.free(tag_s);
+                                parsed_tags.push(tag_s) catch {
+                                    unsafe {
+                                        alloc.free(tag_s);
+                                    }
                                     return AgentMemError.OutOfMemory;
                                 };
                                 cur.skipWs();
@@ -1010,25 +1062,39 @@ pub struct AgentMemory {
                 return AgentMemError.InvalidJsonl;
             }
 
-            const owned_tags = parsed_tags.toOwnedSlice(alloc) catch return AgentMemError.OutOfMemory;
+            const owned_tags = unsafe { alloc.alloc([]u8, parsed_tags.items.len) } catch return AgentMemError.OutOfMemory;
+            @memcpy(owned_tags, parsed_tags.items);
+            parsed_tags.deinit();
             errdefer {
                 for (t of owned_tags) {
-                    if (t.len > 0) alloc.free(t);
+                    if (t.len > 0) {
+                        unsafe {
+                            alloc.free(t);
+                        }
+                    }
                 }
-                if (owned_tags.len > 0) alloc.free(owned_tags);
+                if (owned_tags.len > 0) {
+                    unsafe {
+                        alloc.free(owned_tags);
+                    }
+                }
             }
 
             let tag_views: []string = [];
             if (owned_tags.len > 0) {
-                tag_views = alloc.alloc(string, owned_tags.len) catch return AgentMemError.OutOfMemory;
+                tag_views = unsafe { alloc.alloc(string, owned_tags.len) } catch return AgentMemError.OutOfMemory;
                 let k: usize = 0;
                 while (k < owned_tags.len) : (k += 1) {
                     tag_views[k] = owned_tags[k];
                 }
             }
-            errdefer if (tag_views.len > 0) alloc.free(tag_views);
+            errdefer if (tag_views.len > 0) {
+                unsafe {
+                    alloc.free(tag_views);
+                }
+            }
 
-            mem.items.append(alloc, StoredMemory{
+            mem.items.push(StoredMemory{
                 id: parsed_id,
                 tier: parsed_tier,
                 content: parsed_content,

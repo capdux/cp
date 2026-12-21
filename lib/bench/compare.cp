@@ -3,6 +3,7 @@
 
 const std = @import("std");
 import { BenchResult } from "./suite.cp";
+import { OwnedBytes } from "cap:col";
 
 pub enum BenchVerdict: u8 {
     Faster,
@@ -139,23 +140,20 @@ pub struct BenchComparison {
 pub struct BenchTableFormatter {
     /// Formats a slice of `BenchResult` records into an owned Markdown summary table.
     pub static fn formatMarkdown(alloc: std.mem.Allocator, results: []const BenchResult): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         out.appendSlice(
-            alloc,
             "| Benchmark | Samples | Min (ns) | Mean (ns) | StdDev (ns) | p50 (ns) | p95 (ns) | p99 (ns) | Max (ns) | Ops/sec |\n"
         )?;
         out.appendSlice(
-            alloc,
             "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
         )?;
 
         let i: usize = 0;
         while (i < results.len) {
             const r = results[i];
-            const row = std.fmt.allocPrint(
-                alloc,
+            out.appendFmt(
                 "| {s} | {d} | {d} | {d:.2} | {d:.2} | {d} | {d} | {d} | {d} | {d:.2} |\n",
                 .{
                     r.name,
@@ -170,32 +168,27 @@ pub struct BenchTableFormatter {
                     r.ops_per_sec,
                 },
             )?;
-            defer alloc.free(row);
-            out.appendSlice(alloc, row)?;
             i += 1;
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Formats a `BenchComparison` result into an owned Markdown comparison table.
     pub static fn formatComparison(alloc: std.mem.Allocator, cmp: BenchComparison): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         out.appendSlice(
-            alloc,
             "| Baseline | Candidate | Baseline Mean (ns) | Candidate Mean (ns) | Change (%) | Speedup | Welch t | df | Significant | Verdict |\n"
         )?;
         out.appendSlice(
-            alloc,
             "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :--- |\n"
         )?;
 
         const sig_str = if (cmp.is_significant) "yes" else "no";
         const sign_str = if (cmp.change_pct > 0.0) "+" else "";
-        const row = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "| {s} | {s} | {d:.2} | {d:.2} | {s}{d:.2}% | {d:.2}x | {d:.3} | {d:.1} | {s} | {s} |\n",
             .{
                 cmp.baseline_name,
@@ -211,9 +204,7 @@ pub struct BenchTableFormatter {
                 cmp.verdict.asStr(),
             },
         )?;
-        defer alloc.free(row);
-        out.appendSlice(alloc, row)?;
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

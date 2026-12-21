@@ -4,6 +4,7 @@
 // Damerau-Levenshtein distance, and American Soundex phonetic encoding.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 /// Error set for spell checking, dictionary indexing, and distance computation.
 pub err SpellError {
@@ -34,11 +35,11 @@ const WordEntry = struct {
 const BkNode = struct {
     term: []u8;
     freq: u64;
-    children: std.AutoHashMapUnmanaged(u32, usize) = .empty;
+    children: ManagedAutoMap<u32, usize>;
 };
 
 fn toLowerAsciiAlloc(alloc: std.mem.Allocator, s: string): []u8 ! SpellError {
-    let buf = alloc.alloc(u8, s.len) catch return SpellError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, s.len) } catch return SpellError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         buf[i] = std.ascii.toLower(s[i]);
@@ -83,8 +84,8 @@ pub fn damerauLevenshtein(alloc: std.mem.Allocator, a: string, b: string): u32 !
     const n = s2.len;
     const stride = n + 1;
 
-    const rows = alloc.alloc(u32, 3 * stride) catch return SpellError.OutOfMemory;
-    defer alloc.free(rows);
+    const rows = unsafe { alloc.alloc(u32, 3 * stride) } catch return SpellError.OutOfMemory;
+    defer { unsafe { alloc.free(rows); } }
 
     let prev2 = rows[0..stride];
     let prev1 = rows[stride .. 2 * stride];
@@ -181,15 +182,15 @@ fn generateDeletesRecursive(
     word: []const u8,
     edit_dist: u32,
     max_dist: u32,
-    seen: *std.StringHashMapUnmanaged(void),
-    out_list: *std.ArrayList([]u8),
+    seen: *ManagedStringMap<u8>,
+    out_list: *ManagedVec<[]u8>,
 ): void ! SpellError {
     if (edit_dist >= max_dist || word.len == 0) {
         return;
     }
     let i: usize = 0;
     while (i < word.len) : (i += 1) {
-        const del = alloc.alloc(u8, word.len - 1) catch return SpellError.OutOfMemory;
+        const del = unsafe { alloc.alloc(u8, word.len - 1) } catch return SpellError.OutOfMemory;
         if (i > 0) {
             @memcpy(del[0..i], word[0..i]);
         }
@@ -198,15 +199,16 @@ fn generateDeletesRecursive(
         }
 
         if (seen.contains(del)) {
-            alloc.free(del);
+            unsafe { alloc.free(del); }
             continue;
         }
 
-        seen.put(alloc, del, {}) catch {
-            alloc.free(del);
+        seen.put(del, 1) catch {
+            unsafe { alloc.free(del); }
             return SpellError.OutOfMemory;
         };
-        out_list.append(alloc, del) catch {
+        out_list.push(del) catch {
+            unsafe { alloc.free(del); }
             return SpellError.OutOfMemory;
         };
 
@@ -222,10 +224,9 @@ pub struct SymSpellIndex {
     alloc: std.mem.Allocator;
     max_edit_distance: u32;
     prefix_length: usize;
-    words: std.ArrayList(WordEntry) = .empty;
-    word_map: std.StringHashMapUnmanaged(u32) = .empty;
-    deletes: std.StringHashMapUnmanaged(std.ArrayList(u32)) = .empty;
-    owned_delete_keys: std.ArrayList([]u8) = .empty;
+    words: ManagedVec<WordEntry>;
+    word_map: ManagedStringMap<u32>;
+    deletes: ManagedStringMap<ManagedVec<u32> >;
 
     /// Initialize an empty `SymSpellIndex` with maximum edit distance and prefix length.
     pub static fn init(
@@ -240,29 +241,25 @@ pub struct SymSpellIndex {
             alloc: alloc,
             max_edit_distance: max_edit_distance,
             prefix_length: prefix_length,
-            words: .empty,
-            word_map: .empty,
-            deletes: .empty,
-            owned_delete_keys: .empty,
+            words: ManagedVec<WordEntry>.init(alloc),
+            word_map: ManagedStringMap<u32>.init(alloc),
+            deletes: ManagedStringMap<ManagedVec<u32> >.init(alloc),
         };
     }
 
     /// Release all dictionary terms, posting lists, and delete-key buffers.
     pub fn deinit(*_) {
-        let it = _.deletes.valueIterator();
-        while (list_ptr := it.next()) {
-            list_ptr.deinit(_.alloc);
+        let slot: usize = 0;
+        while (slot < _.deletes.slotCount()) : (slot += 1) {
+            if (!_.deletes.isOccupied(slot)) continue;
+            _.deletes.valuePtrAt(slot).deinit();
         }
-        _.deletes.deinit(_.alloc);
-        for (k of _.owned_delete_keys.items) {
-            _.alloc.free(k);
-        }
-        _.owned_delete_keys.deinit(_.alloc);
-        _.word_map.deinit(_.alloc);
+        _.deletes.deinit();
+        _.word_map.deinit();
         for (w of _.words.items) {
-            _.alloc.free(w.term);
+            unsafe { _.alloc.free(w.term); }
         }
-        _.words.deinit(_.alloc);
+        _.words.deinit();
     }
 
     /// Return the number of unique normalized terms in the dictionary.
@@ -278,19 +275,19 @@ pub struct SymSpellIndex {
 
         const norm = toLowerAsciiAlloc(_.alloc, word)?;
         if (existing_idx := _.word_map.get(norm)) {
-            _.alloc.free(norm);
+            unsafe { _.alloc.free(norm); }
             _.words.items[existing_idx].freq = _.words.items[existing_idx].freq +| freq;
             return;
         }
 
         const word_idx: u32 = _.words.items.len as u32;
-        _.words.append(_.alloc, WordEntry{ term: norm, freq: freq }) catch {
-            _.alloc.free(norm);
+        _.words.push(WordEntry{ term: norm, freq: freq }) catch {
+            unsafe { _.alloc.free(norm); }
             return SpellError.OutOfMemory;
         };
-        _.word_map.put(_.alloc, norm, word_idx) catch {
+        _.word_map.put(norm, word_idx) catch {
             * = _.words.pop();
-            _.alloc.free(norm);
+            unsafe { _.alloc.free(norm); }
             return SpellError.OutOfMemory;
         };
 
@@ -304,50 +301,43 @@ pub struct SymSpellIndex {
             norm.len;
         const prefix = norm[0..eff_prefix_len];
 
-        let seen: std.StringHashMapUnmanaged(void) = .empty;
-        defer seen.deinit(_.alloc);
-        let del_list: std.ArrayList([]u8) = .empty;
-        defer del_list.deinit(_.alloc);
+        let seen = ManagedStringMap<u8>.init(_.alloc);
+        defer seen.deinit();
+        let del_list = ManagedVec<[]u8>.init(_.alloc);
+        defer {
+            for (d of del_list.items) {
+                unsafe { _.alloc.free(d); }
+            }
+            del_list.deinit();
+        }
 
         // If the word was truncated to `prefix_length`, index the prefix itself too.
         if (norm.len > eff_prefix_len) {
-            const p_copy = _.alloc.alloc(u8, prefix.len) catch return SpellError.OutOfMemory;
+            const p_copy = unsafe { _.alloc.alloc(u8, prefix.len) } catch return SpellError.OutOfMemory;
             @memcpy(p_copy, prefix);
-            seen.put(_.alloc, p_copy, {}) catch {
-                _.alloc.free(p_copy);
+            seen.put(p_copy, 1) catch {
+                unsafe { _.alloc.free(p_copy); }
                 return SpellError.OutOfMemory;
             };
-            del_list.append(_.alloc, p_copy) catch {
+            del_list.push(p_copy) catch {
+                unsafe { _.alloc.free(p_copy); }
                 return SpellError.OutOfMemory;
             };
         }
 
-        generateDeletesRecursive(_.alloc, prefix, 0, _.max_edit_distance, *seen, *del_list) catch e => {
-            for (d of del_list.items) {
-                _.alloc.free(d);
-            }
-            return e;
-        };
+        generateDeletesRecursive(_.alloc, prefix, 0, _.max_edit_distance, *seen, *del_list)?;
 
         for (del_key of del_list.items) {
             if (posting := _.deletes.getPtr(del_key)) {
-                posting.append(_.alloc, word_idx) catch {
-                    _.alloc.free(del_key);
-                    return SpellError.OutOfMemory;
-                };
-                _.alloc.free(del_key);
+                posting.push(word_idx) catch return SpellError.OutOfMemory;
             } else {
-                _.owned_delete_keys.append(_.alloc, del_key) catch {
-                    _.alloc.free(del_key);
+                let new_posting = ManagedVec<u32>.init(_.alloc);
+                new_posting.push(word_idx) catch {
+                    new_posting.deinit();
                     return SpellError.OutOfMemory;
                 };
-                let new_posting: std.ArrayList(u32) = .empty;
-                new_posting.append(_.alloc, word_idx) catch {
-                    new_posting.deinit(_.alloc);
-                    return SpellError.OutOfMemory;
-                };
-                _.deletes.put(_.alloc, del_key, new_posting) catch {
-                    new_posting.deinit(_.alloc);
+                _.deletes.put(del_key, new_posting) catch {
+                    new_posting.deinit();
                     return SpellError.OutOfMemory;
                 };
             }
@@ -359,13 +349,13 @@ pub struct SymSpellIndex {
         norm_input: string,
         word_idx: u32,
         max_distance: u32,
-        considered: *std.AutoHashMapUnmanaged(u32, void),
-        candidates: *std.ArrayList(SpellSuggestion),
+        considered: *ManagedAutoMap<u32, u8>,
+        candidates: *ManagedVec<SpellSuggestion>,
     ): void ! SpellError {
         if (considered.contains(word_idx)) {
             return;
         }
-        considered.put(alloc, word_idx, {}) catch return SpellError.OutOfMemory;
+        considered.put(word_idx, 1) catch return SpellError.OutOfMemory;
 
         const entry = _.words.items[word_idx];
         const len_diff: usize = if (entry.term.len >= norm_input.len)
@@ -378,7 +368,7 @@ pub struct SymSpellIndex {
 
         const dist = damerauLevenshtein(alloc, norm_input, entry.term)?;
         if (dist <= max_distance) {
-            candidates.append(alloc, SpellSuggestion{
+            candidates.push(SpellSuggestion{
                 term: entry.term,
                 distance: dist,
                 frequency: entry.freq,
@@ -402,24 +392,24 @@ pub struct SymSpellIndex {
         }
 
         const norm_input = toLowerAsciiAlloc(alloc, input)?;
-        defer alloc.free(norm_input);
+        defer { unsafe { alloc.free(norm_input); } }
 
-        let considered: std.AutoHashMapUnmanaged(u32, void) = .empty;
-        defer considered.deinit(alloc);
-        let candidates: std.ArrayList(SpellSuggestion) = .empty;
-        defer candidates.deinit(alloc);
+        let considered = ManagedAutoMap<u32, u8>.init(alloc);
+        defer considered.deinit();
+        let candidates = ManagedVec<SpellSuggestion>.init(alloc);
+        defer candidates.deinit();
 
         if (exact_idx := _.word_map.get(norm_input)) {
-            considered.put(alloc, exact_idx, {}) catch return SpellError.OutOfMemory;
+            considered.put(exact_idx, 1) catch return SpellError.OutOfMemory;
             const entry = _.words.items[exact_idx];
-            candidates.append(alloc, SpellSuggestion{
+            candidates.push(SpellSuggestion{
                 term: entry.term,
                 distance: 0,
                 frequency: entry.freq,
             }) catch return SpellError.OutOfMemory;
 
             if (verbosity == .Top) {
-                let res = alloc.alloc(SpellSuggestion, 1) catch return SpellError.OutOfMemory;
+                let res = unsafe { alloc.alloc(SpellSuggestion, 1) } catch return SpellError.OutOfMemory;
                 res[0] = candidates.items[0];
                 return res;
             }
@@ -447,14 +437,14 @@ pub struct SymSpellIndex {
                 }
             }
 
-            let seen_q: std.StringHashMapUnmanaged(void) = .empty;
-            defer seen_q.deinit(alloc);
-            let q_deletes: std.ArrayList([]u8) = .empty;
+            let seen_q = ManagedStringMap<u8>.init(alloc);
+            defer seen_q.deinit();
+            let q_deletes = ManagedVec<[]u8>.init(alloc);
             defer {
                 for (d of q_deletes.items) {
-                    alloc.free(d);
+                    unsafe { alloc.free(d); }
                 }
-                q_deletes.deinit(alloc);
+                q_deletes.deinit();
             }
 
             generateDeletesRecursive(alloc, q_prefix, 0, max_distance, *seen_q, *q_deletes)?;
@@ -472,7 +462,7 @@ pub struct SymSpellIndex {
         }
 
         if (candidates.items.len == 0) {
-            return alloc.alloc(SpellSuggestion, 0) catch return SpellError.OutOfMemory;
+            return unsafe { alloc.alloc(SpellSuggestion, 0) } catch return SpellError.OutOfMemory;
         }
 
         std.mem.sort(SpellSuggestion, candidates.items, {}, suggestionLessThan);
@@ -488,7 +478,7 @@ pub struct SymSpellIndex {
             .All => {},
         }
 
-        const out = alloc.alloc(SpellSuggestion, keep_count) catch return SpellError.OutOfMemory;
+        const out = unsafe { alloc.alloc(SpellSuggestion, keep_count) } catch return SpellError.OutOfMemory;
         @memcpy(out, candidates.items[0..keep_count]);
         return out;
     }
@@ -498,26 +488,26 @@ pub struct SymSpellIndex {
 /// using triangle inequality pruning `[d - max_dist, d + max_dist]`.
 pub struct BkTree {
     alloc: std.mem.Allocator;
-    nodes: std.ArrayList(BkNode) = .empty;
-    word_map: std.StringHashMapUnmanaged(usize) = .empty;
+    nodes: ManagedVec<BkNode>;
+    word_map: ManagedStringMap<usize>;
 
     /// Initialize an empty `BkTree`.
     pub static fn init(alloc: std.mem.Allocator): BkTree {
         return BkTree{
             alloc: alloc,
-            nodes: .empty,
-            word_map: .empty,
+            nodes: ManagedVec<BkNode>.init(alloc),
+            word_map: ManagedStringMap<usize>.init(alloc),
         };
     }
 
     /// Release all tree nodes and owned term buffers.
     pub fn deinit(*_) {
         for (*node of _.nodes.items) {
-            node.children.deinit(_.alloc);
-            _.alloc.free(node.term);
+            node.children.deinit();
+            unsafe { _.alloc.free(node.term); }
         }
-        _.nodes.deinit(_.alloc);
-        _.word_map.deinit(_.alloc);
+        _.nodes.deinit();
+        _.word_map.deinit();
     }
 
     /// Return the number of unique normalized terms stored in the tree.
@@ -533,23 +523,23 @@ pub struct BkTree {
 
         const norm = toLowerAsciiAlloc(_.alloc, word)?;
         if (existing_idx := _.word_map.get(norm)) {
-            _.alloc.free(norm);
+            unsafe { _.alloc.free(norm); }
             _.nodes.items[existing_idx].freq = _.nodes.items[existing_idx].freq +| freq;
             return;
         }
 
         if (_.nodes.items.len == 0) {
-            _.nodes.append(_.alloc, BkNode{
+            _.nodes.push(BkNode{
                 term: norm,
                 freq: freq,
-                children: .empty,
+                children: ManagedAutoMap<u32, usize>.init(_.alloc),
             }) catch {
-                _.alloc.free(norm);
+                unsafe { _.alloc.free(norm); }
                 return SpellError.OutOfMemory;
             };
-            _.word_map.put(_.alloc, norm, 0) catch {
+            _.word_map.put(norm, 0) catch {
                 * = _.nodes.pop();
-                _.alloc.free(norm);
+                unsafe { _.alloc.free(norm); }
                 return SpellError.OutOfMemory;
             };
             return;
@@ -558,11 +548,11 @@ pub struct BkTree {
         let curr_idx: usize = 0;
         while (true) {
             const dist = damerauLevenshtein(_.alloc, norm, _.nodes.items[curr_idx].term) catch e => {
-                _.alloc.free(norm);
+                unsafe { _.alloc.free(norm); }
                 return e;
             };
             if (dist == 0) {
-                _.alloc.free(norm);
+                unsafe { _.alloc.free(norm); }
                 _.nodes.items[curr_idx].freq = _.nodes.items[curr_idx].freq +| freq;
                 return;
             }
@@ -570,23 +560,23 @@ pub struct BkTree {
                 curr_idx = next_idx;
             } else {
                 const new_idx = _.nodes.items.len;
-                _.nodes.append(_.alloc, BkNode{
+                _.nodes.push(BkNode{
                     term: norm,
                     freq: freq,
-                    children: .empty,
+                    children: ManagedAutoMap<u32, usize>.init(_.alloc),
                 }) catch {
-                    _.alloc.free(norm);
+                    unsafe { _.alloc.free(norm); }
                     return SpellError.OutOfMemory;
                 };
-                _.word_map.put(_.alloc, norm, new_idx) catch {
+                _.word_map.put(norm, new_idx) catch {
                     * = _.nodes.pop();
-                    _.alloc.free(norm);
+                    unsafe { _.alloc.free(norm); }
                     return SpellError.OutOfMemory;
                 };
-                _.nodes.items[curr_idx].children.put(_.alloc, dist, new_idx) catch {
+                _.nodes.items[curr_idx].children.put(dist, new_idx) catch {
                     * = _.word_map.remove(norm);
                     * = _.nodes.pop();
-                    _.alloc.free(norm);
+                    unsafe { _.alloc.free(norm); }
                     return SpellError.OutOfMemory;
                 };
                 return;
@@ -601,18 +591,18 @@ pub struct BkTree {
             return SpellError.EmptyWord;
         }
         if (_.nodes.items.len == 0) {
-            return alloc.alloc(SpellSuggestion, 0) catch return SpellError.OutOfMemory;
+            return unsafe { alloc.alloc(SpellSuggestion, 0) } catch return SpellError.OutOfMemory;
         }
 
         const norm_q = toLowerAsciiAlloc(alloc, query)?;
-        defer alloc.free(norm_q);
+        defer { unsafe { alloc.free(norm_q); } }
 
-        let results: std.ArrayList(SpellSuggestion) = .empty;
-        defer results.deinit(alloc);
+        let results = ManagedVec<SpellSuggestion>.init(alloc);
+        defer results.deinit();
 
-        let stack: std.ArrayList(usize) = .empty;
-        defer stack.deinit(alloc);
-        stack.append(alloc, 0) catch return SpellError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(alloc);
+        defer stack.deinit();
+        stack.push(0) catch return SpellError.OutOfMemory;
 
         while (stack.items.len > 0) {
             const idx = stack.pop().?;
@@ -620,7 +610,7 @@ pub struct BkTree {
             const dist = damerauLevenshtein(alloc, norm_q, node.term)?;
 
             if (dist <= max_dist) {
-                results.append(alloc, SpellSuggestion{
+                results.push(SpellSuggestion{
                     term: node.term,
                     distance: dist,
                     frequency: node.freq,
@@ -630,16 +620,21 @@ pub struct BkTree {
             const min_d: u32 = if (dist > max_dist) dist - max_dist else 0;
             const max_d: u32 = dist +| max_dist;
 
-            let it = node.children.iterator();
-            while (entry := it.next()) {
-                const child_d = entry.key_ptr.*;
+            let slot: usize = 0;
+            while (slot < node.children.slotCount()) : (slot += 1) {
+                if (!node.children.isOccupied(slot)) continue;
+                const child_d = node.children.keyAt(slot);
                 if (child_d >= min_d && child_d <= max_d) {
-                    stack.append(alloc, entry.value_ptr.*) catch return SpellError.OutOfMemory;
+                    stack.push(node.children.valueAt(slot)) catch return SpellError.OutOfMemory;
                 }
             }
         }
 
         std.mem.sort(SpellSuggestion, results.items, {}, suggestionLessThan);
-        return results.toOwnedSlice(alloc) catch return SpellError.OutOfMemory;
+        const out = unsafe { alloc.alloc(SpellSuggestion, results.len) } catch return SpellError.OutOfMemory;
+        if (results.len > 0) {
+            @memcpy(out, results.items);
+        }
+        return out;
     }
 }

@@ -3,6 +3,7 @@
 // clean, sanitized HTML fallback serializer (strips useless attributes & hidden nodes).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     DomTree,
     NodeKind,
@@ -197,59 +198,62 @@ fn isTableLineTag(tag: string): bool {
         || strEq(tag, "caption");
 }
 
-fn beginHtmlLine(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): void ! std.mem.Allocator.Error {
-    while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        out.items.len -= 1;
+fn beginHtmlLine(out: *OwnedBytes): void ! std.mem.Allocator.Error {
+    while (out.len > 0 && out.items[out.len - 1] == ' ') {
+        out.len -= 1;
+        out.items = out.buf[0..out.len];
     }
-    if (out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
-        out.append(alloc, '\n')?;
+    if (out.len > 0 && out.items[out.len - 1] != '\n') {
+        out.appendByte('\n') catch return error.OutOfMemory;
     }
 }
 
-pub fn escapeHtmlText(alloc: std.mem.Allocator, text: string, preserve_ws: bool, out: *std.ArrayList(u8)): void ! std.mem.Allocator.Error {
+pub fn escapeHtmlText(alloc: std.mem.Allocator, text: string, preserve_ws: bool, out: *OwnedBytes): void ! std.mem.Allocator.Error {
+    * = alloc;
     let i: usize = 0;
     while (i < text.len) : (i += 1) {
         const c = text[i];
         if (!preserve_ws && isHtmlSpace(c)) {
-            if (out.items.len > 0 && out.items[out.items.len - 1] != ' ' && out.items[out.items.len - 1] != '\n' && out.items[out.items.len - 1] != '>') {
-                out.append(alloc, ' ')?;
+            if (out.len > 0 && out.items[out.len - 1] != ' ' && out.items[out.len - 1] != '\n' && out.items[out.len - 1] != '>') {
+                out.appendByte(' ') catch return error.OutOfMemory;
             }
             continue;
         }
         if (c == '&') {
-            out.appendSlice(alloc, "&amp;")?;
+            out.appendSlice("&amp;") catch return error.OutOfMemory;
         } else if (c == '<') {
-            out.appendSlice(alloc, "&lt;")?;
+            out.appendSlice("&lt;") catch return error.OutOfMemory;
         } else if (c == '>') {
-            out.appendSlice(alloc, "&gt;")?;
+            out.appendSlice("&gt;") catch return error.OutOfMemory;
         } else if (c == '"') {
-            out.appendSlice(alloc, "&quot;")?;
+            out.appendSlice("&quot;") catch return error.OutOfMemory;
         } else if (c == '\r') {
             continue;
         } else {
-            out.append(alloc, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
         }
     }
 }
 
-pub fn escapeHtmlAttr(alloc: std.mem.Allocator, val: string, out: *std.ArrayList(u8)): void ! std.mem.Allocator.Error {
+pub fn escapeHtmlAttr(alloc: std.mem.Allocator, val: string, out: *OwnedBytes): void ! std.mem.Allocator.Error {
+    * = alloc;
     let i: usize = 0;
     while (i < val.len) : (i += 1) {
         const c = val[i];
         if (c == '&') {
-            out.appendSlice(alloc, "&amp;")?;
+            out.appendSlice("&amp;") catch return error.OutOfMemory;
         } else if (c == '<') {
-            out.appendSlice(alloc, "&lt;")?;
+            out.appendSlice("&lt;") catch return error.OutOfMemory;
         } else if (c == '>') {
-            out.appendSlice(alloc, "&gt;")?;
+            out.appendSlice("&gt;") catch return error.OutOfMemory;
         } else if (c == '"') {
-            out.appendSlice(alloc, "&quot;")?;
+            out.appendSlice("&quot;") catch return error.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "&#10;")?;
+            out.appendSlice("&#10;") catch return error.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "&#13;")?;
+            out.appendSlice("&#13;") catch return error.OutOfMemory;
         } else {
-            out.append(alloc, c)?;
+            out.appendByte(c) catch return error.OutOfMemory;
         }
     }
 }
@@ -258,15 +262,15 @@ fn appendSanitizedAttr(
     alloc: std.mem.Allocator,
     name: string,
     val: string,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     const t = trimHtmlSpaces(val);
     if (t.len == 0) return;
-    out.append(alloc, ' ')?;
-    out.appendSlice(alloc, name)?;
-    out.appendSlice(alloc, "=\"")?;
+    out.appendByte(' ') catch return error.OutOfMemory;
+    out.appendSlice(name) catch return error.OutOfMemory;
+    out.appendSlice("=\"") catch return error.OutOfMemory;
     escapeHtmlAttr(alloc, t, out)?;
-    out.append(alloc, '"')?;
+    out.appendByte('"') catch return error.OutOfMemory;
 }
 
 fn renderFallbackNode(
@@ -277,7 +281,7 @@ fn renderFallbackNode(
     max_depth: usize,
     base_url: string?,
     in_pre: bool,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     if (depth >= max_depth) return;
     const n = tree.nodes.items[node_id as usize];
@@ -293,20 +297,20 @@ fn renderFallbackNode(
 
     // Form inputs inside fallback table cells
     if (strEq(tag, "input")) {
-        let ibuf: std.ArrayList(u8) = .empty;
-        defer ibuf.deinit(alloc);
+        let ibuf = OwnedBytes.init(alloc);
+        defer ibuf.deinit();
         renderInputControl(alloc, tree, node_id, *ibuf)?;
-        if (ibuf.items.len > 0) {
-            escapeHtmlText(alloc, ibuf.items, false, out)?;
+        if (ibuf.length() > 0) {
+            escapeHtmlText(alloc, ibuf.asSlice(), false, out)?;
         }
         return;
     }
     if (strEq(tag, "select")) {
-        let sbuf: std.ArrayList(u8) = .empty;
-        defer sbuf.deinit(alloc);
+        let sbuf = OwnedBytes.init(alloc);
+        defer sbuf.deinit();
         renderSelectControl(alloc, tree, node_id, *sbuf)?;
-        if (sbuf.items.len > 0) {
-            escapeHtmlText(alloc, sbuf.items, false, out)?;
+        if (sbuf.length() > 0) {
+            escapeHtmlText(alloc, sbuf.asSlice(), false, out)?;
         }
         return;
     }
@@ -316,16 +320,20 @@ fn renderFallbackNode(
         const alt = trimHtmlSpaces(tree.getAttr(node_id, "alt") ?? "");
         if (raw_src := extractImgSrc(tree, node_id)) {
             const resolved = resolveUrlNormalized(alloc, base_url, raw_src)?;
-            defer alloc.free(resolved);
-            out.appendSlice(alloc, "<img")?;
+            defer {
+                unsafe {
+                    alloc.free(resolved);
+                }
+            }
+            out.appendSlice("<img") catch return error.OutOfMemory;
             appendSanitizedAttr(alloc, "src", resolved, out)?;
-            out.appendSlice(alloc, " alt=\"")?;
+            out.appendSlice(" alt=\"") catch return error.OutOfMemory;
             escapeHtmlAttr(alloc, alt, out)?;
-            out.append(alloc, '"')?;
+            out.appendByte('"') catch return error.OutOfMemory;
             if (ti := tree.getAttr(node_id, "title")) {
                 appendSanitizedAttr(alloc, "title", ti, out)?;
             }
-            out.append(alloc, '>')?;
+            out.appendByte('>') catch return error.OutOfMemory;
         } else if (alt.len > 0) {
             escapeHtmlText(alloc, alt, false, out)?;
         }
@@ -342,19 +350,23 @@ fn renderFallbackNode(
 
         if (valid_href) {
             const resolved = resolveUrlNormalized(alloc, base_url, raw_href_opt.?)?;
-            defer alloc.free(resolved);
-            out.appendSlice(alloc, "<a")?;
+            defer {
+                unsafe {
+                    alloc.free(resolved);
+                }
+            }
+            out.appendSlice("<a") catch return error.OutOfMemory;
             appendSanitizedAttr(alloc, "href", resolved, out)?;
             if (ti := tree.getAttr(node_id, "title")) {
                 appendSanitizedAttr(alloc, "title", ti, out)?;
             }
-            out.append(alloc, '>')?;
+            out.appendByte('>') catch return error.OutOfMemory;
             let child = n.first_child;
             while (child != NO_NODE) {
                 renderFallbackNode(alloc, tree, child, depth + 1, max_depth, base_url, in_pre, out)?;
                 child = tree.nodes.items[child as usize].next_sibling;
             }
-            out.appendSlice(alloc, "</a>")?;
+            out.appendSlice("</a>") catch return error.OutOfMemory;
         } else {
             let child = n.first_child;
             while (child != NO_NODE) {
@@ -367,10 +379,10 @@ fn renderFallbackNode(
 
     if (isAllowedFallbackTag(tag)) {
         if (isTableLineTag(tag)) {
-            beginHtmlLine(alloc, out)?;
+            beginHtmlLine(out)?;
         }
-        out.append(alloc, '<')?;
-        out.appendSlice(alloc, tag)?;
+        out.appendByte('<') catch return error.OutOfMemory;
+        out.appendSlice(tag) catch return error.OutOfMemory;
 
         // Semantic whitelist attributes only
         if (strEq(tag, "td") || strEq(tag, "th")) {
@@ -410,7 +422,7 @@ fn renderFallbackNode(
             }
         }
 
-        out.append(alloc, '>')?;
+        out.appendByte('>') catch return error.OutOfMemory;
         if (isVoidFallbackTag(tag)) {
             return;
         }
@@ -423,11 +435,11 @@ fn renderFallbackNode(
         }
 
         if (strEq(tag, "table") || strEq(tag, "thead") || strEq(tag, "tbody") || strEq(tag, "tfoot") || strEq(tag, "tr")) {
-            beginHtmlLine(alloc, out)?;
+            beginHtmlLine(out)?;
         }
-        out.appendSlice(alloc, "</")?;
-        out.appendSlice(alloc, tag)?;
-        out.append(alloc, '>')?;
+        out.appendSlice("</") catch return error.OutOfMemory;
+        out.appendSlice(tag) catch return error.OutOfMemory;
+        out.appendByte('>') catch return error.OutOfMemory;
         return;
     }
 
@@ -447,7 +459,7 @@ pub fn renderTableHtmlFallback(
     depth: usize,
     max_depth: usize,
     base_url: string?,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     renderFallbackNode(alloc, tree, table_id, depth, max_depth, base_url, false, out)?;
 }

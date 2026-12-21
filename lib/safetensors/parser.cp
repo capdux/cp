@@ -1,5 +1,6 @@
 // Source: cp/lib/safetensors/parser.cp (Safetensors binary parser and zero-copy tensor views)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Dtype, dtypeSize, parseDtype, computeShapeElements } from "./dtype.cp";
 import { bf16ToF32, f16ToF32 } from "./float16.cp";
 
@@ -34,16 +35,18 @@ pub struct SafetensorsFile {
     metadata: []MetadataEntry,
 
     pub fn deinit(*_) {
-        for (t of _.tensors) {
-            _.alloc.free(t.name);
-            _.alloc.free(t.shape);
+        unsafe {
+            for (t of _.tensors) {
+                _.alloc.free(t.name);
+                _.alloc.free(t.shape);
+            }
+            _.alloc.free(_.tensors);
+            for (m of _.metadata) {
+                _.alloc.free(m.key);
+                _.alloc.free(m.value);
+            }
+            _.alloc.free(_.metadata);
         }
-        _.alloc.free(_.tensors);
-        for (m of _.metadata) {
-            _.alloc.free(m.key);
-            _.alloc.free(m.value);
-        }
-        _.alloc.free(_.metadata);
     }
 
     pub fn tensorCount(): usize {
@@ -79,7 +82,7 @@ pub struct SafetensorsFile {
         const view = _.getTensor(name) orelse return error.TensorNotFound;
         if (view.dtype == .F32) {
             const count = view.data.len / 4;
-            let out = try alloc.alloc(f32, count);
+            let out = try unsafe { alloc.alloc(f32, count) };
             let i: usize = 0;
             while (i < count) {
                 const off = i * 4;
@@ -91,7 +94,7 @@ pub struct SafetensorsFile {
         }
         if (view.dtype == .BF16) {
             const count = view.data.len / 2;
-            let out = try alloc.alloc(f32, count);
+            let out = try unsafe { alloc.alloc(f32, count) };
             let i: usize = 0;
             while (i < count) {
                 const off = i * 2;
@@ -103,7 +106,7 @@ pub struct SafetensorsFile {
         }
         if (view.dtype == .F16) {
             const count = view.data.len / 2;
-            let out = try alloc.alloc(f32, count);
+            let out = try unsafe { alloc.alloc(f32, count) };
             let i: usize = 0;
             while (i < count) {
                 const off = i * 2;
@@ -169,26 +172,30 @@ pub fn parseSafetensors(alloc: std.mem.Allocator, bytes: []const u8): !Safetenso
         else => return error.InvalidJson,
     };
 
-    let tensor_list: std.ArrayList(TensorInfo) = .empty;
+    let tensor_list = ManagedVec<TensorInfo>.init(alloc);
     errdefer {
-        for (t of tensor_list.items) {
-            alloc.free(t.name);
-            alloc.free(t.shape);
+        for (t of tensor_list.asSlice()) {
+            unsafe {
+                alloc.free(t.name);
+                alloc.free(t.shape);
+            }
         }
-        tensor_list.deinit(alloc);
+        tensor_list.deinit();
     }
 
-    let meta_list: std.ArrayList(MetadataEntry) = .empty;
+    let meta_list = ManagedVec<MetadataEntry>.init(alloc);
     errdefer {
-        for (m of meta_list.items) {
-            alloc.free(m.key);
-            alloc.free(m.value);
+        for (m of meta_list.asSlice()) {
+            unsafe {
+                alloc.free(m.key);
+                alloc.free(m.value);
+            }
         }
-        meta_list.deinit(alloc);
+        meta_list.deinit();
     }
 
-    let intervals: std.ArrayList(Interval) = .empty;
-    defer intervals.deinit(alloc);
+    let intervals = ManagedVec<Interval>.init(alloc);
+    defer intervals.deinit();
 
     const obj_keys = root_obj.keys();
     const obj_vals = root_obj.values();
@@ -214,10 +221,11 @@ pub fn parseSafetensors(alloc: std.mem.Allocator, bytes: []const u8): !Safetenso
                     .string => |s| s,
                     else => return error.InvalidJson,
                 };
-                const k_copy = try alloc.dupe(u8, mkey);
-                errdefer alloc.free(k_copy);
-                const v_copy = try alloc.dupe(u8, mstr);
-                try meta_list.append(alloc, MetadataEntry{
+                const k_copy = try unsafe { alloc.dupe(u8, mkey) };
+                errdefer unsafe { alloc.free(k_copy); }
+                const v_copy = try unsafe { alloc.dupe(u8, mstr) };
+                errdefer unsafe { alloc.free(v_copy); }
+                try meta_list.push(MetadataEntry{
                     .key = k_copy,
                     .value = v_copy,
                 });
@@ -230,7 +238,7 @@ pub fn parseSafetensors(alloc: std.mem.Allocator, bytes: []const u8): !Safetenso
             else => return error.InvalidJson,
         };
 
-        for (existing of tensor_list.items) {
+        for (existing of tensor_list.asSlice()) {
             if (std.mem.eql(u8, existing.name, key)) {
                 return error.DuplicateTensorName;
             }
@@ -248,8 +256,8 @@ pub fn parseSafetensors(alloc: std.mem.Allocator, bytes: []const u8): !Safetenso
             .array => |a| a,
             else => return error.InvalidShape,
         };
-        let shape_slice = try alloc.alloc(usize, shape_arr.items.len);
-        errdefer alloc.free(shape_slice);
+        let shape_slice = try unsafe { alloc.alloc(usize, shape_arr.items.len) };
+        errdefer unsafe { alloc.free(shape_slice); }
         let idx: usize = 0;
         for (dim_val of shape_arr.items) {
             shape_slice[idx] = jsonIntToUsize(dim_val) orelse return error.InvalidShape;
@@ -284,13 +292,13 @@ pub fn parseSafetensors(alloc: std.mem.Allocator, bytes: []const u8): !Safetenso
         }
 
         if (end > begin) {
-            try intervals.append(alloc, Interval{ .begin = begin, .end = end });
+            try intervals.push(Interval{ .begin = begin, .end = end });
         }
 
-        const name_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(name_copy);
+        const name_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer unsafe { alloc.free(name_copy); }
 
-        try tensor_list.append(alloc, TensorInfo{
+        try tensor_list.push(TensorInfo{
             .name = name_copy,
             .dtype = dt,
             .shape = shape_slice,
@@ -300,19 +308,23 @@ pub fn parseSafetensors(alloc: std.mem.Allocator, bytes: []const u8): !Safetenso
     }
 
     // Overlap check: sort non-empty intervals and verify prev.end <= curr.begin
-    if (intervals.items.len > 1) {
-        std.mem.sort(Interval, intervals.items, {}, intervalLessThan);
+    if (intervals.length() > 1) {
+        const iv_slice = intervals.asMutSlice();
+        std.mem.sort(Interval, iv_slice, {}, intervalLessThan);
         let i: usize = 1;
-        while (i < intervals.items.len) {
-            if (intervals.items[i - 1].end > intervals.items[i].begin) {
+        while (i < iv_slice.len) {
+            if (iv_slice[i - 1].end > iv_slice[i].begin) {
                 return error.OverlappingTensors;
             }
             i += 1;
         }
     }
 
-    const tensors_owned = try tensor_list.toOwnedSlice(alloc);
-    const meta_owned = try meta_list.toOwnedSlice(alloc);
+    const tensors_owned = try unsafe { alloc.dupe(TensorInfo, tensor_list.asSlice()) };
+    errdefer unsafe { alloc.free(tensors_owned); }
+    const meta_owned = try unsafe { alloc.dupe(MetadataEntry, meta_list.asSlice()) };
+    tensor_list.deinit();
+    meta_list.deinit();
 
     return SafetensorsFile{
         .alloc = alloc,

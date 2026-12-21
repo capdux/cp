@@ -3,6 +3,7 @@
 // `style.rs`, `paint.rs`, `hyperlink.rs`, `macros.rs`, `lib.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     YansiError,
     ColorVariant,
@@ -88,17 +89,27 @@ pub enum FormatSpec {
 }
 
 /// Internal helper that splices `;` separators between consecutive ANSI SGR parameters.
-struct AnsiSplicer {
-    alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
-    splice: bool,
-
-    fn emitSep(*_): void ! YansiError {
-        if (_.splice) {
-            _.out.append(_.alloc, ';') catch return YansiError.OutOfMemory;
-        }
-        _.splice = true;
+fn styleAppendByte(alloc: std.mem.Allocator, out: anytype, b: u8): void ! YansiError {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendByte(b) catch return YansiError.OutOfMemory;
+    } else {
+        out.append(alloc, b) catch return YansiError.OutOfMemory;
     }
+}
+
+fn styleAppendSlice(alloc: std.mem.Allocator, out: anytype, s: []const u8): void ! YansiError {
+    if (comptime @hasDecl(@TypeOf(out.*), "appendByte")) {
+        out.appendSlice(s) catch return YansiError.OutOfMemory;
+    } else {
+        out.appendSlice(alloc, s) catch return YansiError.OutOfMemory;
+    }
+}
+
+fn emitSgrSep(alloc: std.mem.Allocator, out: anytype, splice: *bool): void ! YansiError {
+    if (splice.*) {
+        try styleAppendByte(alloc, out, ';');
+    }
+    splice.* = true;
 }
 
 // ============================================================================
@@ -209,18 +220,18 @@ pub struct Style {
 
     /// Appends the ANSI SGR prefix sequence (e.g. `\x1B[1;31m`) into `out`.
     /// Writes nothing if no foreground, background, or attributes are set.
-    pub fn fmtPrefix(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void ! YansiError {
+    pub fn fmtPrefix(alloc: std.mem.Allocator, out: anytype): void ! YansiError {
         if (_.eql(Style.DEFAULT)) {
             return;
         }
 
-        let splicer = AnsiSplicer{ .alloc = alloc, .out = out, .splice = false };
-        out.appendSlice(alloc, "\x1B[") catch return YansiError.OutOfMemory;
+        let splice: bool = false;
+        try styleAppendSlice(alloc, out, "\x1B[");
 
         let it = _.attributes.iter();
         while (true) {
             if (a := it.next()) {
-                try splicer.emitSep();
+                try emitSgrSep(alloc, out, &splice);
                 try a.fmtInto(alloc, out);
             } else {
                 break;
@@ -229,35 +240,35 @@ pub struct Style {
 
         if (bg_raw := _.background) {
             const bg_color = if (_.quirks.contains(Quirk.OnBright)) bg_raw.toBright() else bg_raw;
-            try splicer.emitSep();
+            try emitSgrSep(alloc, out, &splice);
             try bg_color.fmtInto(alloc, out, ColorVariant.Bg);
         }
 
         if (fg_raw := _.foreground) {
             const fg_color = if (_.quirks.contains(Quirk.Bright)) fg_raw.toBright() else fg_raw;
-            try splicer.emitSep();
+            try emitSgrSep(alloc, out, &splice);
             try fg_color.fmtInto(alloc, out, ColorVariant.Fg);
         }
 
-        out.append(alloc, 'm') catch return YansiError.OutOfMemory;
+        try styleAppendByte(alloc, out, 'm');
     }
 
     /// Allocates and returns the ANSI SGR prefix string for this style.
     pub fn prefix(alloc: std.mem.Allocator): ([]u8) ! YansiError {
-        let buf: std.ArrayListUnmanaged(u8) = .{};
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         try _.fmtPrefix(alloc, &buf);
-        return buf.toOwnedSlice(alloc) catch return YansiError.OutOfMemory;
+        return buf.toOwnedSlice() catch return YansiError.OutOfMemory;
     }
 
     /// Appends the ANSI SGR suffix sequence (`\x1B[0m` or empty) into `out`.
-    pub fn fmtSuffix(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void ! YansiError {
+    pub fn fmtSuffix(alloc: std.mem.Allocator, out: anytype): void ! YansiError {
         if (!_.quirks.contains(Quirk.Resetting) && !_.quirks.contains(Quirk.Clear)) {
             if (_.quirks.contains(Quirk.Linger) || _.eql(Style.DEFAULT)) {
                 return;
             }
         }
-        out.appendSlice(alloc, "\x1B[0m") catch return YansiError.OutOfMemory;
+        try styleAppendSlice(alloc, out, "\x1B[0m");
     }
 
     /// Returns the ANSI SGR suffix string slice (`""` or `"\x1B[0m"`).
@@ -500,7 +511,7 @@ pub trait Paint {
 // ============================================================================
 
 /// Strips ANSI SGR sequences (`\x1B...m`) from `input` into `out` (used by `Quirk.Wrap` when disabled).
-fn stripSgrInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), input: string): void ! YansiError {
+fn stripSgrInto(alloc: std.mem.Allocator, out: anytype, input: string): void ! YansiError {
     let open = false;
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
@@ -509,7 +520,7 @@ fn stripSgrInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), inpu
             if (ch == 0x1B) {
                 open = true;
             } else {
-                out.append(alloc, ch) catch return YansiError.OutOfMemory;
+                try styleAppendByte(alloc, out, ch);
             }
         } else {
             if (ch == 'm') {
@@ -520,37 +531,37 @@ fn stripSgrInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), inpu
 }
 
 /// Replaces all `\x1B[0m` occurrences in `input` with `replacement` into `out` (used by `Quirk.Wrap`).
-fn replaceResetsInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), input: string, replacement: string): void ! YansiError {
+fn replaceResetsInto(alloc: std.mem.Allocator, out: anytype, input: string, replacement: string): void ! YansiError {
     const needle = "\x1B[0m";
     let i: usize = 0;
     while (i < input.len) {
         if (i + needle.len <= input.len && std.mem.eql(u8, input[i .. i + needle.len], needle)) {
-            out.appendSlice(alloc, replacement) catch return YansiError.OutOfMemory;
+            try styleAppendSlice(alloc, out, replacement);
             i += needle.len;
         } else {
-            out.append(alloc, input[i]) catch return YansiError.OutOfMemory;
+            try styleAppendByte(alloc, out, input[i]);
             i += 1;
         }
     }
 }
 
 /// Formats `text` according to `spec` into `out`.
-fn writeSpecValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), text: string, spec: FormatSpec): void ! YansiError {
+fn writeSpecValue(alloc: std.mem.Allocator, out: anytype, text: string, spec: FormatSpec): void ! YansiError {
     match (spec) {
         .Debug => {
-            out.append(alloc, '"') catch return YansiError.OutOfMemory;
+            try styleAppendByte(alloc, out, '"');
             let i: usize = 0;
             while (i < text.len) : (i += 1) {
                 const c = text[i];
                 if (c == '"' || c == '\\') {
-                    out.append(alloc, '\\') catch return YansiError.OutOfMemory;
+                    try styleAppendByte(alloc, out, '\\');
                 }
-                out.append(alloc, c) catch return YansiError.OutOfMemory;
+                try styleAppendByte(alloc, out, c);
             }
-            out.append(alloc, '"') catch return YansiError.OutOfMemory;
+            try styleAppendByte(alloc, out, '"');
         },
         else => {
-            out.appendSlice(alloc, text) catch return YansiError.OutOfMemory;
+            try styleAppendSlice(alloc, out, text);
         },
     }
 }
@@ -596,14 +607,14 @@ pub struct Painted {
     }
 
     /// Formats `self` with prefix + value + suffix without wrap/mask checks.
-    pub fn colorFmtValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spec: FormatSpec): void ! YansiError {
+    pub fn colorFmtValue(alloc: std.mem.Allocator, out: anytype, spec: FormatSpec): void ! YansiError {
         try _.style.fmtPrefix(alloc, out);
         try writeSpecValue(alloc, out, _.value, spec);
         try _.style.fmtSuffix(alloc, out);
     }
 
     /// Formats `self` with inner ANSI SGR codes stripped when disabled + `Quirk.Wrap`.
-    pub fn resetFmtArgs(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spec: FormatSpec): void ! YansiError {
+    pub fn resetFmtArgs(alloc: std.mem.Allocator, out: anytype, spec: FormatSpec): void ! YansiError {
         if (std.mem.indexOfScalar(u8, _.value, 0x1B) != null) {
             try stripSgrInto(alloc, out, _.value);
         } else {
@@ -612,14 +623,14 @@ pub struct Painted {
     }
 
     /// Formats `self` with `Quirk.Wrap`: replaces inner `\x1B[0m` resets with `\x1B[0m<prefix>`.
-    pub fn colorWrapFmtArgs(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spec: FormatSpec): void ! YansiError {
+    pub fn colorWrapFmtArgs(alloc: std.mem.Allocator, out: anytype, spec: FormatSpec): void ! YansiError {
         if (std.mem.indexOfScalar(u8, _.value, 0x1B) == null) {
             try _.colorFmtValue(alloc, out, spec);
             return;
         }
-        let prefix_buf: std.ArrayListUnmanaged(u8) = .{};
-        defer prefix_buf.deinit(alloc);
-        prefix_buf.appendSlice(alloc, "\x1B[0m") catch return YansiError.OutOfMemory;
+        let prefix_buf = OwnedBytes.init(alloc);
+        defer prefix_buf.deinit();
+        prefix_buf.appendSlice("\x1B[0m") catch return YansiError.OutOfMemory;
         try _.style.fmtPrefix(alloc, &prefix_buf);
 
         try _.style.fmtPrefix(alloc, out);
@@ -628,7 +639,7 @@ pub struct Painted {
     }
 
     /// Formats `self` respecting global/local conditions, `Quirk.Mask`, and `Quirk.Wrap`.
-    pub fn fmtArgs(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spec: FormatSpec): void ! YansiError {
+    pub fn fmtArgs(alloc: std.mem.Allocator, out: anytype, spec: FormatSpec): void ! YansiError {
         const is_on = _.enabled();
         const is_masked = _.style.quirks.contains(Quirk.Mask);
         const is_wrapped = FEATURE_ALLOC && _.style.quirks.contains(Quirk.Wrap);
@@ -655,10 +666,10 @@ pub struct Painted {
 
     /// Renders `self` using any of the 9 Rust `core::fmt` specifiers (`impl_fmt_traits!` parity).
     pub fn formatWithSpec(alloc: std.mem.Allocator, spec: FormatSpec): ([]u8) ! YansiError {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         try _.fmtArgs(alloc, &out, spec);
-        return out.toOwnedSlice(alloc) catch return YansiError.OutOfMemory;
+        return out.toOwnedSlice() catch return YansiError.OutOfMemory;
     }
 
     /// Wraps `self` in an OSC-8 terminal hyperlink (`Painted.link` parity).
@@ -852,16 +863,16 @@ pub struct PaintedLink {
     }
 
     /// Renders the OSC-8 hyperlink + ANSI-styled payload into `out`.
-    pub fn fmtArgs(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spec: FormatSpec): void ! YansiError {
+    pub fn fmtArgs(alloc: std.mem.Allocator, out: anytype, spec: FormatSpec): void ! YansiError {
         if (!FEATURE_HYPERLINK || !_.painted.enabled()) {
             try _.painted.fmtArgs(alloc, out, spec);
             return;
         }
-        out.appendSlice(alloc, "\x1B]8;;") catch return YansiError.OutOfMemory;
-        out.appendSlice(alloc, _.url) catch return YansiError.OutOfMemory;
-        out.appendSlice(alloc, "\x1B\\") catch return YansiError.OutOfMemory;
+        try styleAppendSlice(alloc, out, "\x1B]8;;");
+        try styleAppendSlice(alloc, out, _.url);
+        try styleAppendSlice(alloc, out, "\x1B\\");
         try _.painted.fmtArgs(alloc, out, spec);
-        out.appendSlice(alloc, "\x1B]8;;\x1B\\") catch return YansiError.OutOfMemory;
+        try styleAppendSlice(alloc, out, "\x1B]8;;\x1B\\");
     }
 
     /// Allocates and returns the rendered hyperlink string (`Display`).
@@ -871,10 +882,10 @@ pub struct PaintedLink {
 
     /// Allocates and returns the rendered hyperlink string using `spec`.
     pub fn formatWithSpec(alloc: std.mem.Allocator, spec: FormatSpec): ([]u8) ! YansiError {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         try _.fmtArgs(alloc, &out, spec);
-        return out.toOwnedSlice(alloc) catch return YansiError.OutOfMemory;
+        return out.toOwnedSlice() catch return YansiError.OutOfMemory;
     }
 
     // --- Migrated `properties!` builders on `PaintedLink` ---

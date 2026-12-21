@@ -569,7 +569,7 @@ pub struct Strings {
         for (p of parts) {
             total += p.len;
         }
-        const out = try allocator.alloc(u8, total);
+        const out = try unsafe { allocator.alloc(u8, total) };
         let pos: usize = 0;
         for (p of parts) {
             if (p.len > 0) {
@@ -582,13 +582,13 @@ pub struct Strings {
 
     pub static fn join(allocator: std.mem.Allocator, sep: []const u8, parts: []const []const u8): ![]u8 {
         if (parts.len == 0) {
-            return allocator.dupe(u8, "");
+            return unsafe { allocator.dupe(u8, "") };
         }
         let total: usize = sep.len * (parts.len - 1);
         for (p of parts) {
             total += p.len;
         }
-        const out = try allocator.alloc(u8, total);
+        const out = try unsafe { allocator.alloc(u8, total) };
         let pos: usize = 0;
         let idx: usize = 0;
         for (p of parts) {
@@ -607,10 +607,10 @@ pub struct Strings {
 
     pub static fn repeat(allocator: std.mem.Allocator, s: []const u8, n: usize): ![]u8 {
         if (n == 0 || s.len == 0) {
-            return allocator.dupe(u8, "");
+            return unsafe { allocator.dupe(u8, "") };
         }
         const total = s.len * n;
-        const out = try allocator.alloc(u8, total);
+        const out = try unsafe { allocator.alloc(u8, total) };
         let pos: usize = 0;
         let k: usize = 0;
         while (k < n) {
@@ -622,7 +622,7 @@ pub struct Strings {
     }
 
     pub static fn repeatingAlloc(allocator: std.mem.Allocator, count: usize, ch: u8): ![]u8 {
-        const buf = try allocator.alloc(u8, count);
+        const buf = try unsafe { allocator.alloc(u8, count) };
         @memset(buf, ch);
         return buf;
     }
@@ -702,7 +702,7 @@ pub struct Strings {
 
     pub static fn replaceAllAlloc(allocator: std.mem.Allocator, s: []const u8, needle: []const u8, replacement: []const u8): ![]u8 {
         if (needle.len == 0) {
-            return allocator.dupe(u8, s);
+            return unsafe { allocator.dupe(u8, s) };
         }
         let count: usize = 0;
         let pos: usize = 0;
@@ -715,10 +715,10 @@ pub struct Strings {
             }
         }
         if (count == 0) {
-            return allocator.dupe(u8, s);
+            return unsafe { allocator.dupe(u8, s) };
         }
         const out_len = s.len - count * needle.len + count * replacement.len;
-        const out = try allocator.alloc(u8, out_len);
+        const out = try unsafe { allocator.alloc(u8, out_len) };
         * = Strings.replaceAll(s, needle, replacement, out);
         return out;
     }

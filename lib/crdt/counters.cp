@@ -3,29 +3,34 @@
 // (`PnCounter`) with commutative, associative, and idempotent pointwise-max merge.
 
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 import { CrdtErr } from "./vclock.cp";
 
 /// State-based Grow-Only Counter (`GCounter`) CRDT.
 /// Tracks per-node monotonic increments and merges via pointwise maximum.
 pub struct GCounter {
     allocator: std.mem.Allocator = undefined,
-    counts: std.StringHashMapUnmanaged(u64) = .empty,
+    counts: ManagedStringMap<u64> = ManagedStringMap<u64>.init(std.heap.page_allocator),
 
     /// Initializes an empty `GCounter` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): GCounter {
         return GCounter{
             allocator: alloc,
-            counts: .empty,
+            counts: ManagedStringMap<u64>.init(alloc),
         };
     }
 
     /// Releases all owned node identifiers and internal map storage.
     pub fn deinit(*_) {
-        let iter = _.counts.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.key_ptr.*);
+        let s: usize = 0;
+        while (s < _.counts.slotCount()) : (s += 1) {
+            if (_.counts.isOccupied(s)) {
+                unsafe {
+                    _.allocator.free(_.counts.keyAt(s));
+                }
+            }
         }
-        _.counts.deinit(_.allocator);
+        _.counts.deinit();
     }
 
     /// Adds `delta` to `node_id`'s local counter slot.
@@ -41,9 +46,13 @@ pub struct GCounter {
             ptr.* = std.math.add(u64, ptr.*, delta) catch return CrdtErr.Overflow;
             return;
         }
-        const owned_id = _.allocator.dupe(u8, node_id) catch return CrdtErr.OutOfMemory;
-        errdefer _.allocator.free(owned_id);
-        _.counts.put(_.allocator, owned_id, delta) catch return CrdtErr.OutOfMemory;
+        const owned_id = unsafe { _.allocator.dupe(u8, node_id) } catch return CrdtErr.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.allocator.free(owned_id);
+            }
+        }
+        _.counts.put(owned_id, delta) catch return CrdtErr.OutOfMemory;
     }
 
     /// Returns the observed count contributed by `node_id` (`0` if absent).
@@ -57,9 +66,11 @@ pub struct GCounter {
     /// Returns the global counter sum across all observed replicas (saturating on `u64` overflow).
     pub fn value(): u64 {
         let total: u64 = 0;
-        let iter = _.counts.iterator();
-        while (entry := iter.next()) {
-            total = total +| entry.value_ptr.*;
+        let s: usize = 0;
+        while (s < _.counts.slotCount()) : (s += 1) {
+            if (_.counts.isOccupied(s)) {
+                total = total +| _.counts.valueAt(s);
+            }
         }
         return total;
     }
@@ -67,36 +78,45 @@ pub struct GCounter {
     /// Merges `other` into `this` by taking the pointwise maximum for every `node_id`.
     /// Satisfies commutativity, associativity, and idempotence.
     pub fn merge(*_, other: GCounter): ! {
-        let iter = other.counts.iterator();
-        while (entry := iter.next()) {
-            const val = entry.value_ptr.*;
+        let s: usize = 0;
+        while (s < other.counts.slotCount()) : (s += 1) {
+            if (!other.counts.isOccupied(s)) continue;
+            const val = other.counts.valueAt(s);
             if (val == 0) continue;
 
-            const k = entry.key_ptr.*;
+            const k = other.counts.keyAt(s);
             if (ptr := _.counts.getPtr(k)) {
                 if (val > ptr.*) {
                     ptr.* = val;
                 }
             } else {
-                const owned_id = _.allocator.dupe(u8, k) catch return CrdtErr.OutOfMemory;
-                errdefer _.allocator.free(owned_id);
-                _.counts.put(_.allocator, owned_id, val) catch return CrdtErr.OutOfMemory;
+                const owned_id = unsafe { _.allocator.dupe(u8, k) } catch return CrdtErr.OutOfMemory;
+                errdefer {
+                    unsafe {
+                        _.allocator.free(owned_id);
+                    }
+                }
+                _.counts.put(owned_id, val) catch return CrdtErr.OutOfMemory;
             }
         }
     }
 
     /// Returns `true` if `this` and `other` hold identical per-node counts.
     pub fn eql(other: GCounter): bool {
-        let iter_self = _.counts.iterator();
-        while (entry := iter_self.next()) {
-            if (other.getNode(entry.key_ptr.*) != entry.value_ptr.*) {
-                return false;
+        let s: usize = 0;
+        while (s < _.counts.slotCount()) : (s += 1) {
+            if (_.counts.isOccupied(s)) {
+                if (other.getNode(_.counts.keyAt(s)) != _.counts.valueAt(s)) {
+                    return false;
+                }
             }
         }
-        let iter_other = other.counts.iterator();
-        while (entry := iter_other.next()) {
-            if (_.getNode(entry.key_ptr.*) != entry.value_ptr.*) {
-                return false;
+        let os: usize = 0;
+        while (os < other.counts.slotCount()) : (os += 1) {
+            if (other.counts.isOccupied(os)) {
+                if (_.getNode(other.counts.keyAt(os)) != other.counts.valueAt(os)) {
+                    return false;
+                }
             }
         }
         return true;
@@ -107,11 +127,16 @@ pub struct GCounter {
         let copy = GCounter.init(alloc);
         errdefer copy.deinit();
 
-        let iter = _.counts.iterator();
-        while (entry := iter.next()) {
-            const owned_id = alloc.dupe(u8, entry.key_ptr.*) catch return CrdtErr.OutOfMemory;
-            errdefer alloc.free(owned_id);
-            copy.counts.put(alloc, owned_id, entry.value_ptr.*) catch return CrdtErr.OutOfMemory;
+        let s: usize = 0;
+        while (s < _.counts.slotCount()) : (s += 1) {
+            if (!_.counts.isOccupied(s)) continue;
+            const owned_id = unsafe { alloc.dupe(u8, _.counts.keyAt(s)) } catch return CrdtErr.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(owned_id);
+                }
+            }
+            copy.counts.put(owned_id, _.counts.valueAt(s)) catch return CrdtErr.OutOfMemory;
         }
         return copy;
     }

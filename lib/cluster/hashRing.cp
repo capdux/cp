@@ -3,6 +3,7 @@
 // and O(log(N*V)) binary search for deterministic AI Agent shard routing and replica placement.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 /// Error set shared across `cap:cluster` distributed coordination primitives.
 pub err ClusterErr {
@@ -90,29 +91,36 @@ fn sortVNodes(items: []RingVNode) {
     }
 }
 
+struct NodeMeta {
+    owned_id: OwnedBytes,
+    vnodes: usize,
+}
+
 /// Consistent hashing ring with virtual nodes, ownership-safe node IDs, and replica deduplication.
 pub struct ConsistentHashRing {
     allocator: std.mem.Allocator = undefined,
-    vnodes: std.ArrayList(RingVNode) = .empty,
-    nodes: std.StringHashMapUnmanaged(usize) = .empty,
+    vnodes: ManagedVec<RingVNode> = undefined,
+    nodes: ManagedStringMap<NodeMeta> = undefined,
 
     /// Initializes an empty `ConsistentHashRing` backed by `alloc`.
     static fn init(alloc: std.mem.Allocator): ConsistentHashRing {
         return ConsistentHashRing{
             allocator: alloc,
-            vnodes: .empty,
-            nodes: .empty,
+            vnodes: ManagedVec<RingVNode>.init(alloc),
+            nodes: ManagedStringMap<NodeMeta>.init(alloc),
         };
     }
 
     /// Frees all owned node identifiers, virtual-node storage, and internal maps.
     fn deinit(*_) {
-        let iter = _.nodes.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.key_ptr.*);
+        let s: usize = 0;
+        while (s < _.nodes.slotCount()) : (s += 1) {
+            if (_.nodes.isOccupied(s)) {
+                _.nodes.valuePtrAt(s).owned_id.deinit();
+            }
         }
-        _.nodes.deinit(_.allocator);
-        _.vnodes.deinit(_.allocator);
+        _.nodes.deinit();
+        _.vnodes.deinit();
     }
 
     /// Returns the number of distinct physical nodes registered in the ring.
@@ -140,13 +148,18 @@ pub struct ConsistentHashRing {
             return ClusterErr.DuplicateNode;
         }
 
-        const owned_id = _.allocator.dupe(u8, node_id) catch return ClusterErr.OutOfMemory;
-        errdefer _.allocator.free(owned_id);
+        let owned_buf = OwnedBytes.fromSlice(_.allocator, node_id) catch return ClusterErr.OutOfMemory;
+        let owned_id = owned_buf.asSlice();
 
-        const prev_len = _.vnodes.items.len;
-        _.vnodes.ensureTotalCapacity(_.allocator, prev_len + virtual_nodes) catch return ClusterErr.OutOfMemory;
+        _.vnodes.ensureUnusedCapacity(virtual_nodes) catch {
+            owned_buf.deinit();
+            return ClusterErr.OutOfMemory;
+        };
 
-        _.nodes.put(_.allocator, owned_id, virtual_nodes) catch return ClusterErr.OutOfMemory;
+        _.nodes.put(node_id, NodeMeta{ owned_id: owned_buf, vnodes: virtual_nodes }) catch {
+            owned_buf.deinit();
+            return ClusterErr.OutOfMemory;
+        };
 
         let i: usize = 0;
         while (i < virtual_nodes) : (i += 1) {
@@ -177,10 +190,12 @@ pub struct ConsistentHashRing {
                 write_idx += 1;
             }
         }
-        _.vnodes.items.len = write_idx;
+        _.vnodes.len = write_idx;
+        _.vnodes.items = if (write_idx == 0) _.vnodes.buf[0..0] else _.vnodes.buf[0..write_idx];
 
-        if (kv := _.nodes.fetchRemove(node_id)) {
-            _.allocator.free(kv.key);
+        if (removed := _.nodes.fetchRemove(node_id)) {
+            let m = removed;
+            m.owned_id.deinit();
         }
         return true;
     }
@@ -214,12 +229,12 @@ pub struct ConsistentHashRing {
     fn getReplicaNodes(alloc: std.mem.Allocator, key: string, replication_factor: usize): ([]string)! {
         const physical_count = _.nodes.count();
         if (physical_count == 0 || _.vnodes.items.len == 0 || replication_factor == 0) {
-            return alloc.alloc(string, 0) catch return ClusterErr.OutOfMemory;
+            return unsafe { alloc.alloc(string, 0) } catch return ClusterErr.OutOfMemory;
         }
 
         const target = if (replication_factor < physical_count) replication_factor else physical_count;
-        let out = alloc.alloc(string, target) catch return ClusterErr.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(string, target) } catch return ClusterErr.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
         const h = hashKey64(key);
         const total = _.vnodes.items.len;
@@ -246,7 +261,7 @@ pub struct ConsistentHashRing {
         }
 
         if (found < target) {
-            return alloc.realloc(out, found) catch return ClusterErr.OutOfMemory;
+            return unsafe { alloc.realloc(out, found) } catch return ClusterErr.OutOfMemory;
         }
         return out;
     }

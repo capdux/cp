@@ -1,6 +1,7 @@
 // Source: cp/lib/pgwire/codec.cp (PostgreSQL v3.0 Wire Protocol Binary Codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import * as types from "./types.cp";
 
 pub const PgError = types.PgError;
@@ -21,276 +22,276 @@ fn _optBytesDummy(): ([]const u8)? {
 }
 const OptBytes = @TypeOf(_optBytesDummy());
 
-fn writeU16(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u16): !void {
+fn writeU16(list: *OwnedBytes, val: u16): !void {
     let buf: [2]u8 = undefined;
     std.mem.writeInt(u16, &buf, val, .big);
-    try list.appendSlice(alloc, &buf);
+    list.appendSlice(&buf) catch return error.OutOfMemory;
 }
 
-fn writeI16(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i16): !void {
+fn writeI16(list: *OwnedBytes, val: i16): !void {
     let buf: [2]u8 = undefined;
     std.mem.writeInt(i16, &buf, val, .big);
-    try list.appendSlice(alloc, &buf);
+    list.appendSlice(&buf) catch return error.OutOfMemory;
 }
 
-fn writeU32(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32): !void {
+fn writeU32(list: *OwnedBytes, val: u32): !void {
     let buf: [4]u8 = undefined;
     std.mem.writeInt(u32, &buf, val, .big);
-    try list.appendSlice(alloc, &buf);
+    list.appendSlice(&buf) catch return error.OutOfMemory;
 }
 
-fn writeI32(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i32): !void {
+fn writeI32(list: *OwnedBytes, val: i32): !void {
     let buf: [4]u8 = undefined;
     std.mem.writeInt(i32, &buf, val, .big);
-    try list.appendSlice(alloc, &buf);
+    list.appendSlice(&buf) catch return error.OutOfMemory;
 }
 
-fn writeCString(list: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !void {
-    try list.appendSlice(alloc, s);
-    try list.append(alloc, 0);
+fn writeCString(list: *OwnedBytes, s: []const u8): !void {
+    list.appendSlice(s) catch return error.OutOfMemory;
+    list.appendByte(0) catch return error.OutOfMemory;
 }
 
-fn patchLengthAt(list: *std.ArrayList(u8), offset: usize, len_val: usize) {
+fn patchLengthAt(list: *OwnedBytes, offset: usize, len_val: usize) {
     let buf: [4]u8 = undefined;
     std.mem.writeInt(u32, &buf, @intCast(len_val), .big);
-    @memcpy(list.items[offset .. offset + 4], &buf);
+    @memcpy(list.buf[offset .. offset + 4], &buf);
 }
 
 pub fn encodeFrontendMsg(alloc: std.mem.Allocator, msg: PgFrontendMsg): ![]u8 {
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
+    errdefer list.deinit();
 
     switch (msg) {
         .startup => |kvs| {
-            try writeU32(&list, alloc, 0);
-            try writeU32(&list, alloc, types.PG_PROTOCOL_VERSION_3_0);
+            try writeU32(&list, 0);
+            try writeU32(&list, types.PG_PROTOCOL_VERSION_3_0);
             for (kv of kvs) {
-                try writeCString(&list, alloc, kv.key);
-                try writeCString(&list, alloc, kv.value);
+                try writeCString(&list, kv.key);
+                try writeCString(&list, kv.value);
             }
-            try list.append(alloc, 0);
-            patchLengthAt(&list, 0, list.items.len);
+            list.appendByte(0) catch return error.OutOfMemory;
+            patchLengthAt(&list, 0, list.length());
         },
         .ssl_request => {
-            try writeU32(&list, alloc, 8);
-            try writeU32(&list, alloc, types.PG_SSL_REQUEST_CODE);
+            try writeU32(&list, 8);
+            try writeU32(&list, types.PG_SSL_REQUEST_CODE);
         },
         .query => |sql| {
-            try list.append(alloc, 'Q');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, sql);
-            patchLengthAt(&list, 1, list.items.len - 1);
+            list.appendByte('Q') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, sql);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .parse => |p| {
-            try list.append(alloc, 'P');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, p.statement);
-            try writeCString(&list, alloc, p.query);
-            try writeU16(&list, alloc, @intCast(p.param_types.len));
+            list.appendByte('P') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, p.statement);
+            try writeCString(&list, p.query);
+            try writeU16(&list, @intCast(p.param_types.len));
             for (oid of p.param_types) {
-                try writeU32(&list, alloc, oid);
+                try writeU32(&list, oid);
             }
-            patchLengthAt(&list, 1, list.items.len - 1);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .bind => |b| {
-            try list.append(alloc, 'B');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, b.portal);
-            try writeCString(&list, alloc, b.statement);
-            try writeU16(&list, alloc, @intCast(b.param_formats.len));
+            list.appendByte('B') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, b.portal);
+            try writeCString(&list, b.statement);
+            try writeU16(&list, @intCast(b.param_formats.len));
             for (fmt of b.param_formats) {
-                try writeI16(&list, alloc, fmt);
+                try writeI16(&list, fmt);
             }
-            try writeU16(&list, alloc, @intCast(b.params.len));
+            try writeU16(&list, @intCast(b.params.len));
             for (param_opt of b.params) {
                 if (param := param_opt) {
-                    try writeI32(&list, alloc, @intCast(param.len));
-                    try list.appendSlice(alloc, param);
+                    try writeI32(&list, @intCast(param.len));
+                    list.appendSlice(param) catch return error.OutOfMemory;
                 } else {
-                    try writeI32(&list, alloc, -1);
+                    try writeI32(&list, -1);
                 }
             }
-            try writeU16(&list, alloc, @intCast(b.result_formats.len));
+            try writeU16(&list, @intCast(b.result_formats.len));
             for (fmt of b.result_formats) {
-                try writeI16(&list, alloc, fmt);
+                try writeI16(&list, fmt);
             }
-            patchLengthAt(&list, 1, list.items.len - 1);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .execute => |e| {
-            try list.append(alloc, 'E');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, e.portal);
-            try writeI32(&list, alloc, e.max_rows);
-            patchLengthAt(&list, 1, list.items.len - 1);
+            list.appendByte('E') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, e.portal);
+            try writeI32(&list, e.max_rows);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .sync => {
-            try list.append(alloc, 'S');
-            try writeU32(&list, alloc, 4);
+            list.appendByte('S') catch return error.OutOfMemory;
+            try writeU32(&list, 4);
         },
         .terminate => {
-            try list.append(alloc, 'X');
-            try writeU32(&list, alloc, 4);
+            list.appendByte('X') catch return error.OutOfMemory;
+            try writeU32(&list, 4);
         },
         .password => |pw| {
-            try list.append(alloc, 'p');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, pw);
-            patchLengthAt(&list, 1, list.items.len - 1);
+            list.appendByte('p') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, pw);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .unknown => |u| {
-            try list.append(alloc, u.tag);
-            try writeU32(&list, alloc, @intCast(4 + u.payload.len));
-            try list.appendSlice(alloc, u.payload);
+            list.appendByte(u.tag) catch return error.OutOfMemory;
+            try writeU32(&list, @intCast(4 + u.payload.len));
+            list.appendSlice(u.payload) catch return error.OutOfMemory;
         },
     }
 
-    return try list.toOwnedSlice(alloc);
+    return list.toOwnedSlice() catch return error.OutOfMemory;
 }
 
-fn writeFieldError(list: *std.ArrayList(u8), alloc: std.mem.Allocator, tag: u8, err_msg: PgFieldError): !void {
-    try list.append(alloc, tag);
-    try writeU32(list, alloc, 0);
+fn writeFieldError(list: *OwnedBytes, tag: u8, err_msg: PgFieldError): !void {
+    list.appendByte(tag) catch return error.OutOfMemory;
+    try writeU32(list, 0);
     if (err_msg.severity.len > 0) {
-        try list.append(alloc, 'S');
-        try writeCString(list, alloc, err_msg.severity);
+        list.appendByte('S') catch return error.OutOfMemory;
+        try writeCString(list, err_msg.severity);
     }
     if (err_msg.code.len > 0) {
-        try list.append(alloc, 'C');
-        try writeCString(list, alloc, err_msg.code);
+        list.appendByte('C') catch return error.OutOfMemory;
+        try writeCString(list, err_msg.code);
     }
     if (err_msg.message.len > 0) {
-        try list.append(alloc, 'M');
-        try writeCString(list, alloc, err_msg.message);
+        list.appendByte('M') catch return error.OutOfMemory;
+        try writeCString(list, err_msg.message);
     }
     if (d := err_msg.detail) {
-        try list.append(alloc, 'D');
-        try writeCString(list, alloc, d);
+        list.appendByte('D') catch return error.OutOfMemory;
+        try writeCString(list, d);
     }
     if (h := err_msg.hint) {
-        try list.append(alloc, 'H');
-        try writeCString(list, alloc, h);
+        list.appendByte('H') catch return error.OutOfMemory;
+        try writeCString(list, h);
     }
-    try list.append(alloc, 0);
-    patchLengthAt(list, 1, list.items.len - 1);
+    list.appendByte(0) catch return error.OutOfMemory;
+    patchLengthAt(list, 1, list.length() - 1);
 }
 
 pub fn encodeBackendMsg(alloc: std.mem.Allocator, msg: PgBackendMsg): ![]u8 {
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
+    errdefer list.deinit();
 
     switch (msg) {
         .authentication => |auth| {
-            try list.append(alloc, 'R');
-            try writeU32(&list, alloc, 0);
+            list.appendByte('R') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
             switch (auth) {
-                .ok => try writeU32(&list, alloc, 0),
-                .kerberos_v5 => try writeU32(&list, alloc, 2),
-                .cleartext_password => try writeU32(&list, alloc, 3),
+                .ok => try writeU32(&list, 0),
+                .kerberos_v5 => try writeU32(&list, 2),
+                .cleartext_password => try writeU32(&list, 3),
                 .md5_password => |salt| {
-                    try writeU32(&list, alloc, 5);
-                    try list.appendSlice(alloc, &salt);
+                    try writeU32(&list, 5);
+                    list.appendSlice(&salt) catch return error.OutOfMemory;
                 },
-                .scm_credential => try writeU32(&list, alloc, 6),
-                .gss => try writeU32(&list, alloc, 7),
-                .sspi => try writeU32(&list, alloc, 9),
+                .scm_credential => try writeU32(&list, 6),
+                .gss => try writeU32(&list, 7),
+                .sspi => try writeU32(&list, 9),
                 .sasl => |mechs| {
-                    try writeU32(&list, alloc, 10);
+                    try writeU32(&list, 10);
                     for (m of mechs) {
-                        try writeCString(&list, alloc, m);
+                        try writeCString(&list, m);
                     }
-                    try list.append(alloc, 0);
+                    list.appendByte(0) catch return error.OutOfMemory;
                 },
                 .sasl_continue => |data| {
-                    try writeU32(&list, alloc, 11);
-                    try list.appendSlice(alloc, data);
+                    try writeU32(&list, 11);
+                    list.appendSlice(data) catch return error.OutOfMemory;
                 },
                 .sasl_final => |data| {
-                    try writeU32(&list, alloc, 12);
-                    try list.appendSlice(alloc, data);
+                    try writeU32(&list, 12);
+                    list.appendSlice(data) catch return error.OutOfMemory;
                 },
-                .unknown => |code| try writeU32(&list, alloc, code),
+                .unknown => |code| try writeU32(&list, code),
             }
-            patchLengthAt(&list, 1, list.items.len - 1);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .parameter_status => |ps| {
-            try list.append(alloc, 'S');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, ps.name);
-            try writeCString(&list, alloc, ps.value);
-            patchLengthAt(&list, 1, list.items.len - 1);
+            list.appendByte('S') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, ps.name);
+            try writeCString(&list, ps.value);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .backend_key_data => |bk| {
-            try list.append(alloc, 'K');
-            try writeU32(&list, alloc, 12);
-            try writeI32(&list, alloc, bk.process_id);
-            try writeI32(&list, alloc, bk.secret_key);
+            list.appendByte('K') catch return error.OutOfMemory;
+            try writeU32(&list, 12);
+            try writeI32(&list, bk.process_id);
+            try writeI32(&list, bk.secret_key);
         },
         .ready_for_query => |status| {
-            try list.append(alloc, 'Z');
-            try writeU32(&list, alloc, 5);
-            try list.append(alloc, @intFromEnum(status));
+            list.appendByte('Z') catch return error.OutOfMemory;
+            try writeU32(&list, 5);
+            list.appendByte(@intFromEnum(status)) catch return error.OutOfMemory;
         },
         .row_description => |cols| {
-            try list.append(alloc, 'T');
-            try writeU32(&list, alloc, 0);
-            try writeU16(&list, alloc, @intCast(cols.len));
+            list.appendByte('T') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeU16(&list, @intCast(cols.len));
             for (col of cols) {
-                try writeCString(&list, alloc, col.name);
-                try writeU32(&list, alloc, col.table_oid);
-                try writeI16(&list, alloc, col.column_attr);
-                try writeU32(&list, alloc, col.type_oid);
-                try writeI16(&list, alloc, col.type_size);
-                try writeI32(&list, alloc, col.type_modifier);
-                try writeI16(&list, alloc, col.format_code);
+                try writeCString(&list, col.name);
+                try writeU32(&list, col.table_oid);
+                try writeI16(&list, col.column_attr);
+                try writeU32(&list, col.type_oid);
+                try writeI16(&list, col.type_size);
+                try writeI32(&list, col.type_modifier);
+                try writeI16(&list, col.format_code);
             }
-            patchLengthAt(&list, 1, list.items.len - 1);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .data_row => |row| {
-            try list.append(alloc, 'D');
-            try writeU32(&list, alloc, 0);
-            try writeU16(&list, alloc, @intCast(row.len));
+            list.appendByte('D') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeU16(&list, @intCast(row.len));
             for (cell_opt of row) {
                 if (cell := cell_opt) {
-                    try writeI32(&list, alloc, @intCast(cell.len));
-                    try list.appendSlice(alloc, cell);
+                    try writeI32(&list, @intCast(cell.len));
+                    list.appendSlice(cell) catch return error.OutOfMemory;
                 } else {
-                    try writeI32(&list, alloc, -1);
+                    try writeI32(&list, -1);
                 }
             }
-            patchLengthAt(&list, 1, list.items.len - 1);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .command_complete => |tag| {
-            try list.append(alloc, 'C');
-            try writeU32(&list, alloc, 0);
-            try writeCString(&list, alloc, tag);
-            patchLengthAt(&list, 1, list.items.len - 1);
+            list.appendByte('C') catch return error.OutOfMemory;
+            try writeU32(&list, 0);
+            try writeCString(&list, tag);
+            patchLengthAt(&list, 1, list.length() - 1);
         },
         .empty_query_response => {
-            try list.append(alloc, 'I');
-            try writeU32(&list, alloc, 4);
+            list.appendByte('I') catch return error.OutOfMemory;
+            try writeU32(&list, 4);
         },
         .parse_complete => {
-            try list.append(alloc, '1');
-            try writeU32(&list, alloc, 4);
+            list.appendByte('1') catch return error.OutOfMemory;
+            try writeU32(&list, 4);
         },
         .bind_complete => {
-            try list.append(alloc, '2');
-            try writeU32(&list, alloc, 4);
+            list.appendByte('2') catch return error.OutOfMemory;
+            try writeU32(&list, 4);
         },
         .error_response => |err_msg| {
-            try writeFieldError(&list, alloc, 'E', err_msg);
+            try writeFieldError(&list, 'E', err_msg);
         },
         .notice_response => |notice_msg| {
-            try writeFieldError(&list, alloc, 'N', notice_msg);
+            try writeFieldError(&list, 'N', notice_msg);
         },
         .unknown => |u| {
-            try list.append(alloc, u.tag);
-            try writeU32(&list, alloc, @intCast(4 + u.payload.len));
-            try list.appendSlice(alloc, u.payload);
+            list.appendByte(u.tag) catch return error.OutOfMemory;
+            try writeU32(&list, @intCast(4 + u.payload.len));
+            list.appendSlice(u.payload) catch return error.OutOfMemory;
         },
     }
 
-    return try list.toOwnedSlice(alloc);
+    return list.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 struct Cursor {
@@ -383,13 +384,15 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
         if (code != types.PG_PROTOCOL_VERSION_3_0) {
             return PgError.InvalidPacket;
         }
-        let kvs = std.ArrayList(PgKv).empty;
+        let kvs = ManagedVec<PgKv>.init(alloc);
+        defer kvs.deinit();
         errdefer {
-            for (kv of kvs.items) {
-                alloc.free(kv.key);
-                alloc.free(kv.value);
+            for (kv of kvs.asSlice()) {
+                unsafe {
+                    alloc.free(kv.key);
+                    alloc.free(kv.value);
+                }
             }
-            kvs.deinit(alloc);
         }
         while (cur.remaining() > 0) {
             const b = cur.data[cur.pos];
@@ -399,35 +402,37 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
             }
             const k_slice = try cur.readCString();
             const v_slice = try cur.readCString();
-            const k_dup = try alloc.dupe(u8, k_slice);
-            errdefer alloc.free(k_dup);
-            const v_dup = try alloc.dupe(u8, v_slice);
-            errdefer alloc.free(v_dup);
-            try kvs.append(alloc, PgKv{ .key = k_dup, .value = v_dup });
+            const k_dup = unsafe { alloc.dupe(u8, k_slice) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(k_dup); } }
+            const v_dup = unsafe { alloc.dupe(u8, v_slice) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(v_dup); } }
+            kvs.push(PgKv{ .key = k_dup, .value = v_dup }) catch return error.OutOfMemory;
         }
-        return PgFrontendMsg{ .startup = try kvs.toOwnedSlice(alloc) };
+        const out = unsafe { alloc.alloc(PgKv, kvs.length()) } catch return error.OutOfMemory;
+        if (kvs.length() > 0) @memcpy(out, kvs.asSlice());
+        return PgFrontendMsg{ .startup = out };
     }
 
     const tag = tag_opt.?;
     switch (tag) {
         'Q' => {
             const sql = try cur.readCString();
-            return PgFrontendMsg{ .query = try alloc.dupe(u8, sql) };
+            return PgFrontendMsg{ .query = unsafe { alloc.dupe(u8, sql) } catch return error.OutOfMemory };
         },
         'P' => {
             const stmt_s = try cur.readCString();
             const query_s = try cur.readCString();
             const count = try cur.readU16();
-            let oids = try alloc.alloc(u32, count);
-            errdefer alloc.free(oids);
+            let oids = unsafe { alloc.alloc(u32, count) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(oids); } }
             let i: usize = 0;
             while (i < count) {
                 oids[i] = try cur.readU32();
                 i += 1;
             }
-            const stmt_dup = try alloc.dupe(u8, stmt_s);
-            errdefer alloc.free(stmt_dup);
-            const query_dup = try alloc.dupe(u8, query_s);
+            const stmt_dup = unsafe { alloc.dupe(u8, stmt_s) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(stmt_dup); } }
+            const query_dup = unsafe { alloc.dupe(u8, query_s) } catch return error.OutOfMemory;
             return PgFrontendMsg{
                 .parse = .{
                     .statement = stmt_dup,
@@ -441,8 +446,8 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
             const stmt_s = try cur.readCString();
 
             const pfmt_count = try cur.readU16();
-            let pfmts = try alloc.alloc(i16, pfmt_count);
-            errdefer alloc.free(pfmts);
+            let pfmts = unsafe { alloc.alloc(i16, pfmt_count) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(pfmts); } }
             let i: usize = 0;
             while (i < pfmt_count) {
                 pfmts[i] = try cur.readI16();
@@ -450,17 +455,17 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
             }
 
             const param_count = try cur.readU16();
-            let params = try alloc.alloc(OptBytes, param_count);
+            let params = unsafe { alloc.alloc(OptBytes, param_count) } catch return error.OutOfMemory;
             let filled_params: usize = 0;
             errdefer {
                 let j: usize = 0;
                 while (j < filled_params) {
                     if (p := params[j]) {
-                        alloc.free(p);
+                        unsafe { alloc.free(p); }
                     }
                     j += 1;
                 }
-                alloc.free(params);
+                unsafe { alloc.free(params); }
             }
             i = 0;
             while (i < param_count) {
@@ -471,24 +476,24 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
                     return PgError.InvalidPacket;
                 } else {
                     const bytes = try cur.readBytes(@intCast(len_i32));
-                    params[i] = try alloc.dupe(u8, bytes);
+                    params[i] = unsafe { alloc.dupe(u8, bytes) } catch return error.OutOfMemory;
                 }
                 filled_params += 1;
                 i += 1;
             }
 
             const rfmt_count = try cur.readU16();
-            let rfmts = try alloc.alloc(i16, rfmt_count);
-            errdefer alloc.free(rfmts);
+            let rfmts = unsafe { alloc.alloc(i16, rfmt_count) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(rfmts); } }
             i = 0;
             while (i < rfmt_count) {
                 rfmts[i] = try cur.readI16();
                 i += 1;
             }
 
-            const portal_dup = try alloc.dupe(u8, portal_s);
-            errdefer alloc.free(portal_dup);
-            const stmt_dup = try alloc.dupe(u8, stmt_s);
+            const portal_dup = unsafe { alloc.dupe(u8, portal_s) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(portal_dup); } }
+            const stmt_dup = unsafe { alloc.dupe(u8, stmt_s) } catch return error.OutOfMemory;
 
             return PgFrontendMsg{
                 .bind = .{
@@ -505,7 +510,7 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
             const max_rows = try cur.readI32();
             return PgFrontendMsg{
                 .execute = .{
-                    .portal = try alloc.dupe(u8, portal_s),
+                    .portal = unsafe { alloc.dupe(u8, portal_s) } catch return error.OutOfMemory,
                     .max_rows = max_rows,
                 },
             };
@@ -524,13 +529,13 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
         },
         'p' => {
             const pw = try cur.readCString();
-            return PgFrontendMsg{ .password = try alloc.dupe(u8, pw) };
+            return PgFrontendMsg{ .password = unsafe { alloc.dupe(u8, pw) } catch return error.OutOfMemory };
         },
         else => {
             return PgFrontendMsg{
                 .unknown = .{
                     .tag = tag,
-                    .payload = try alloc.dupe(u8, payload),
+                    .payload = unsafe { alloc.dupe(u8, payload) } catch return error.OutOfMemory,
                 },
             };
         },
@@ -545,11 +550,11 @@ fn decodeFieldError(alloc: std.mem.Allocator, cur: *Cursor): !PgFieldError {
     let hint: ([]const u8)? = null;
 
     errdefer {
-        if (severity.len > 0) alloc.free(severity);
-        if (code.len > 0) alloc.free(code);
-        if (message.len > 0) alloc.free(message);
-        if (d := detail) alloc.free(d);
-        if (h := hint) alloc.free(h);
+        if (severity.len > 0) unsafe { alloc.free(severity); }
+        if (code.len > 0) unsafe { alloc.free(code); }
+        if (message.len > 0) unsafe { alloc.free(message); }
+        if (d := detail) unsafe { alloc.free(d); }
+        if (h := hint) unsafe { alloc.free(h); }
     }
 
     while (cur.remaining() > 0) {
@@ -560,24 +565,24 @@ fn decodeFieldError(alloc: std.mem.Allocator, cur: *Cursor): !PgFieldError {
         const val = try cur.readCString();
         switch (field_type) {
             'S' => {
-                if (severity.len > 0) alloc.free(severity);
-                severity = try alloc.dupe(u8, val);
+                if (severity.len > 0) unsafe { alloc.free(severity); }
+                severity = unsafe { alloc.dupe(u8, val) } catch return error.OutOfMemory;
             },
             'C' => {
-                if (code.len > 0) alloc.free(code);
-                code = try alloc.dupe(u8, val);
+                if (code.len > 0) unsafe { alloc.free(code); }
+                code = unsafe { alloc.dupe(u8, val) } catch return error.OutOfMemory;
             },
             'M' => {
-                if (message.len > 0) alloc.free(message);
-                message = try alloc.dupe(u8, val);
+                if (message.len > 0) unsafe { alloc.free(message); }
+                message = unsafe { alloc.dupe(u8, val) } catch return error.OutOfMemory;
             },
             'D' => {
-                if (d := detail) alloc.free(d);
-                detail = try alloc.dupe(u8, val);
+                if (d := detail) unsafe { alloc.free(d); }
+                detail = unsafe { alloc.dupe(u8, val) } catch return error.OutOfMemory;
             },
             'H' => {
-                if (h := hint) alloc.free(h);
-                hint = try alloc.dupe(u8, val);
+                if (h := hint) unsafe { alloc.free(h); }
+                hint = unsafe { alloc.dupe(u8, val) } catch return error.OutOfMemory;
             },
             else => {},
         }
@@ -612,12 +617,12 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
                 7 => return PgBackendMsg{ .authentication = PgAuthKind.gss },
                 9 => return PgBackendMsg{ .authentication = PgAuthKind.sspi },
                 10 => {
-                    let mechs = std.ArrayList(ByteSlice).empty;
+                    let mechs = ManagedVec<ByteSlice>.init(alloc);
+                    defer mechs.deinit();
                     errdefer {
-                        for (m of mechs.items) {
-                            alloc.free(m);
+                        for (m of mechs.asSlice()) {
+                            unsafe { alloc.free(m); }
                         }
-                        mechs.deinit(alloc);
                     }
                     while (cur.remaining() > 0) {
                         if (cur.data[cur.pos] == 0) {
@@ -625,17 +630,21 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
                             break;
                         }
                         const m = try cur.readCString();
-                        try mechs.append(alloc, try alloc.dupe(u8, m));
+                        const m_dup = unsafe { alloc.dupe(u8, m) } catch return error.OutOfMemory;
+                        errdefer { unsafe { alloc.free(m_dup); } }
+                        mechs.push(m_dup) catch return error.OutOfMemory;
                     }
-                    return PgBackendMsg{ .authentication = PgAuthKind{ .sasl = try mechs.toOwnedSlice(alloc) } };
+                    const out = unsafe { alloc.alloc(ByteSlice, mechs.length()) } catch return error.OutOfMemory;
+                    if (mechs.length() > 0) @memcpy(out, mechs.asSlice());
+                    return PgBackendMsg{ .authentication = PgAuthKind{ .sasl = out } };
                 },
                 11 => {
                     const rest = cur.data[cur.pos..];
-                    return PgBackendMsg{ .authentication = PgAuthKind{ .sasl_continue = try alloc.dupe(u8, rest) } };
+                    return PgBackendMsg{ .authentication = PgAuthKind{ .sasl_continue = unsafe { alloc.dupe(u8, rest) } catch return error.OutOfMemory } };
                 },
                 12 => {
                     const rest = cur.data[cur.pos..];
-                    return PgBackendMsg{ .authentication = PgAuthKind{ .sasl_final = try alloc.dupe(u8, rest) } };
+                    return PgBackendMsg{ .authentication = PgAuthKind{ .sasl_final = unsafe { alloc.dupe(u8, rest) } catch return error.OutOfMemory } };
                 },
                 else => return PgBackendMsg{ .authentication = PgAuthKind{ .unknown = auth_code } },
             }
@@ -643,9 +652,9 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
         'S' => {
             const name_s = try cur.readCString();
             const val_s = try cur.readCString();
-            const name_dup = try alloc.dupe(u8, name_s);
-            errdefer alloc.free(name_dup);
-            const val_dup = try alloc.dupe(u8, val_s);
+            const name_dup = unsafe { alloc.dupe(u8, name_s) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(name_dup); } }
+            const val_dup = unsafe { alloc.dupe(u8, val_s) } catch return error.OutOfMemory;
             return PgBackendMsg{
                 .parameter_status = .{
                     .name = name_dup,
@@ -670,15 +679,15 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
         },
         'T' => {
             const count = try cur.readU16();
-            let cols = try alloc.alloc(PgColumnDesc, count);
+            let cols = unsafe { alloc.alloc(PgColumnDesc, count) } catch return error.OutOfMemory;
             let filled: usize = 0;
             errdefer {
                 let j: usize = 0;
                 while (j < filled) {
-                    alloc.free(cols[j].name);
+                    unsafe { alloc.free(cols[j].name); }
                     j += 1;
                 }
-                alloc.free(cols);
+                unsafe { alloc.free(cols); }
             }
             let i: usize = 0;
             while (i < count) {
@@ -690,7 +699,7 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
                 const type_modifier = try cur.readI32();
                 const format_code = try cur.readI16();
                 cols[i] = PgColumnDesc{
-                    .name = try alloc.dupe(u8, name_s),
+                    .name = unsafe { alloc.dupe(u8, name_s) } catch return error.OutOfMemory,
                     .table_oid = table_oid,
                     .column_attr = column_attr,
                     .type_oid = type_oid,
@@ -705,17 +714,17 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
         },
         'D' => {
             const count = try cur.readU16();
-            let cells = try alloc.alloc(OptBytes, count);
+            let cells = unsafe { alloc.alloc(OptBytes, count) } catch return error.OutOfMemory;
             let filled: usize = 0;
             errdefer {
                 let j: usize = 0;
                 while (j < filled) {
                     if (c := cells[j]) {
-                        alloc.free(c);
+                        unsafe { alloc.free(c); }
                     }
                     j += 1;
                 }
-                alloc.free(cells);
+                unsafe { alloc.free(cells); }
             }
             let i: usize = 0;
             while (i < count) {
@@ -726,7 +735,7 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
                     return PgError.InvalidPacket;
                 } else {
                     const bytes = try cur.readBytes(@intCast(len_i32));
-                    cells[i] = try alloc.dupe(u8, bytes);
+                    cells[i] = unsafe { alloc.dupe(u8, bytes) } catch return error.OutOfMemory;
                 }
                 filled += 1;
                 i += 1;
@@ -735,7 +744,7 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
         },
         'C' => {
             const cmd = try cur.readCString();
-            return PgBackendMsg{ .command_complete = try alloc.dupe(u8, cmd) };
+            return PgBackendMsg{ .command_complete = unsafe { alloc.dupe(u8, cmd) } catch return error.OutOfMemory };
         },
         'I' => {
             return PgBackendMsg.empty_query_response;
@@ -756,7 +765,7 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
             return PgBackendMsg{
                 .unknown = .{
                     .tag = tag,
-                    .payload = try alloc.dupe(u8, payload),
+                    .payload = unsafe { alloc.dupe(u8, payload) } catch return error.OutOfMemory,
                 },
             };
         },

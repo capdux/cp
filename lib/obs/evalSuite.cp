@@ -2,6 +2,7 @@
 // Pure CP evaluation report builder with weighted scoring, exact P95 latency, CI regression gating, and Markdown/JSON export.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { EvalError } from "./evalMetrics.cp";
 
 /// Single evaluated test case record inside an `EvalReport`.
@@ -41,12 +42,12 @@ pub struct RegressionDiff {
 
 fn dupSlice(alloc: std.mem.Allocator, s: string): string ! EvalError {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return EvalError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return EvalError.OutOfMemory;
 }
 
 fn freeSlice(alloc: std.mem.Allocator, s: string) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
     }
 }
 
@@ -67,48 +68,44 @@ fn sortF64Asc(arr: []f64) {
     }
 }
 
-fn appendJsonStr(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: string): void ! EvalError {
-    out.append(alloc, '"') catch return EvalError.OutOfMemory;
+fn appendJsonStr(out: *OwnedBytes, s: string): void ! EvalError {
+    out.appendByte('"') catch return EvalError.OutOfMemory;
     let i: usize = 0;
     let flush_start: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '"' || c == '\\' || c < 0x20) {
             if (i > flush_start) {
-                out.appendSlice(alloc, s[flush_start..i]) catch return EvalError.OutOfMemory;
+                out.appendSlice(s[flush_start..i]) catch return EvalError.OutOfMemory;
             }
             switch (c) {
-                '"' => out.appendSlice(alloc, "\\\"") catch return EvalError.OutOfMemory,
-                '\\' => out.appendSlice(alloc, "\\\\") catch return EvalError.OutOfMemory,
-                '\n' => out.appendSlice(alloc, "\\n") catch return EvalError.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return EvalError.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return EvalError.OutOfMemory,
+                '"' => out.appendSlice("\\\"") catch return EvalError.OutOfMemory,
+                '\\' => out.appendSlice("\\\\") catch return EvalError.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return EvalError.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return EvalError.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return EvalError.OutOfMemory,
                 else => {
-                    const hex_buf = std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{c}) catch return EvalError.OutOfMemory;
-                    defer alloc.free(hex_buf);
-                    out.appendSlice(alloc, hex_buf) catch return EvalError.OutOfMemory;
+                    out.appendFmt("\\u{x:0>4}", .{c}) catch return EvalError.OutOfMemory;
                 },
             }
             flush_start = i + 1;
         }
     }
     if (flush_start < s.len) {
-        out.appendSlice(alloc, s[flush_start..s.len]) catch return EvalError.OutOfMemory;
+        out.appendSlice(s[flush_start..s.len]) catch return EvalError.OutOfMemory;
     }
-    out.append(alloc, '"') catch return EvalError.OutOfMemory;
+    out.appendByte('"') catch return EvalError.OutOfMemory;
 }
 
-fn appendFmt(out: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime fmt: string, args: auto): void ! EvalError {
-    const s = std.fmt.allocPrint(alloc, fmt, args) catch return EvalError.OutOfMemory;
-    defer alloc.free(s);
-    out.appendSlice(alloc, s) catch return EvalError.OutOfMemory;
+fn appendFmt(out: *OwnedBytes, comptime fmt: string, args: auto): void ! EvalError {
+    out.appendFmt(fmt, args) catch return EvalError.OutOfMemory;
 }
 
 /// Evaluation suite report collector supporting weighted aggregation, P95 latency, CI gating, and Markdown/JSON export.
 pub struct EvalReport {
     alloc: std.mem.Allocator = undefined,
     suite_name: string = "",
-    cases: std.ArrayList(EvalCase) = .empty,
+    cases: ManagedVec<EvalCase> = ManagedVec<EvalCase>.init(undefined),
 
     /// Initializes an `EvalReport` owning its `suite_name` and recorded cases.
     static fn init(alloc: std.mem.Allocator, suite_name: string): EvalReport ! EvalError {
@@ -116,7 +113,7 @@ pub struct EvalReport {
         return EvalReport{
             alloc: alloc,
             suite_name: owned_name,
-            cases: .empty,
+            cases: ManagedVec<EvalCase>.init(alloc),
         };
     }
 
@@ -127,7 +124,7 @@ pub struct EvalReport {
             freeSlice(_.alloc, _.cases.items[i].id);
             freeSlice(_.alloc, _.cases.items[i].category);
         }
-        _.cases.deinit(_.alloc);
+        _.cases.deinit();
         freeSlice(_.alloc, _.suite_name);
         _.suite_name = "";
     }
@@ -156,7 +153,7 @@ pub struct EvalReport {
             cost_usd: c.cost_usd,
             weight: c.weight,
         };
-        _.cases.append(_.alloc, stored) catch return EvalError.OutOfMemory;
+        _.cases.push(stored) catch return EvalError.OutOfMemory;
     }
 
     /// Computes aggregate statistics including weighted score, mean latency, exact P95 latency, total tokens, and cost.
@@ -166,8 +163,9 @@ pub struct EvalReport {
             return EvalError.EmptyDataset;
         }
 
-        let latencies = _.alloc.alloc(f64, n) catch return EvalError.OutOfMemory;
-        defer _.alloc.free(latencies);
+        let latencies_vec = ManagedVec<f64>.init(_.alloc);
+        defer latencies_vec.deinit();
+        latencies_vec.reserve(n) catch return EvalError.OutOfMemory;
 
         let passed_cases: usize = 0;
         let weighted_sum: f64 = 0.0;
@@ -183,7 +181,7 @@ pub struct EvalReport {
             weighted_sum += c.score * c.weight;
             weight_total += c.weight;
             latency_sum += c.latency_ms;
-            latencies[i] = c.latency_ms;
+            latencies_vec.appendAssumeCapacity(c.latency_ms);
             total_tokens += c.tokens_in + c.tokens_out;
             total_cost += c.cost_usd;
         }
@@ -192,7 +190,7 @@ pub struct EvalReport {
             return EvalError.DivisionByZero;
         }
 
-        sortF64Asc(latencies);
+        sortF64Asc(latencies_vec.asMutSlice());
         let p95_idx = ((95 * n + 99) / 100);
         if (p95_idx > 0) p95_idx -= 1;
         if (p95_idx >= n) p95_idx = n - 1;
@@ -203,7 +201,7 @@ pub struct EvalReport {
             pass_rate: (passed_cases as f64) / (n as f64),
             weighted_score: weighted_sum / weight_total,
             mean_latency_ms: latency_sum / (n as f64),
-            p95_latency_ms: latencies[p95_idx],
+            p95_latency_ms: latencies_vec.items[p95_idx],
             total_tokens: total_tokens,
             total_cost_usd: total_cost,
         };
@@ -247,22 +245,22 @@ pub struct EvalReport {
     /// Exports a Markdown summary table and per-case breakdown. Caller owns the returned slice and must free it with `alloc.free`.
     fn toMarkdown(): string ! EvalError {
         const summary = _.summarize()?;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
+        errdefer out.deinit();
 
-        appendFmt(*out, _.alloc, "# Eval Report: {s}\n\n", .{_.suite_name})?;
-        appendFmt(*out, _.alloc, "| Metric | Value |\n| :--- | :--- |\n", .{})?;
-        appendFmt(*out, _.alloc, "| Total Cases | {d} |\n", .{summary.total_cases})?;
-        appendFmt(*out, _.alloc, "| Passed Cases | {d} |\n", .{summary.passed_cases})?;
-        appendFmt(*out, _.alloc, "| Pass Rate | {d:.2}% |\n", .{summary.pass_rate * 100.0})?;
-        appendFmt(*out, _.alloc, "| Weighted Score | {d:.4} |\n", .{summary.weighted_score})?;
-        appendFmt(*out, _.alloc, "| Mean Latency (ms) | {d:.2} |\n", .{summary.mean_latency_ms})?;
-        appendFmt(*out, _.alloc, "| P95 Latency (ms) | {d:.2} |\n", .{summary.p95_latency_ms})?;
-        appendFmt(*out, _.alloc, "| Total Tokens | {d} |\n", .{summary.total_tokens})?;
-        appendFmt(*out, _.alloc, "| Total Cost (USD) | {d:.6} |\n\n", .{summary.total_cost_usd})?;
+        appendFmt(*out, "# Eval Report: {s}\n\n", .{_.suite_name})?;
+        appendFmt(*out, "| Metric | Value |\n| :--- | :--- |\n", .{})?;
+        appendFmt(*out, "| Total Cases | {d} |\n", .{summary.total_cases})?;
+        appendFmt(*out, "| Passed Cases | {d} |\n", .{summary.passed_cases})?;
+        appendFmt(*out, "| Pass Rate | {d:.2}% |\n", .{summary.pass_rate * 100.0})?;
+        appendFmt(*out, "| Weighted Score | {d:.4} |\n", .{summary.weighted_score})?;
+        appendFmt(*out, "| Mean Latency (ms) | {d:.2} |\n", .{summary.mean_latency_ms})?;
+        appendFmt(*out, "| P95 Latency (ms) | {d:.2} |\n", .{summary.p95_latency_ms})?;
+        appendFmt(*out, "| Total Tokens | {d} |\n", .{summary.total_tokens})?;
+        appendFmt(*out, "| Total Cost (USD) | {d:.6} |\n\n", .{summary.total_cost_usd})?;
 
-        appendFmt(*out, _.alloc, "| ID | Category | Passed | Score | Latency (ms) | Tokens | Cost (USD) |\n", .{})?;
-        appendFmt(*out, _.alloc, "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |\n", .{})?;
+        appendFmt(*out, "| ID | Category | Passed | Score | Latency (ms) | Tokens | Cost (USD) |\n", .{})?;
+        appendFmt(*out, "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |\n", .{})?;
         let i: usize = 0;
         while (i < _.cases.items.len) : (i += 1) {
             const c = _.cases.items[i];
@@ -270,26 +268,24 @@ pub struct EvalReport {
             const toks = c.tokens_in + c.tokens_out;
             appendFmt(
                 *out,
-                _.alloc,
                 "| {s} | {s} | {s} | {d:.4} | {d:.2} | {d} | {d:.6} |\n",
                 .{ c.id, c.category, pass_label, c.score, c.latency_ms, toks, c.cost_usd },
             )?;
         }
 
-        return out.toOwnedSlice(_.alloc) catch return EvalError.OutOfMemory;
+        return out.toOwnedSlice() catch return EvalError.OutOfMemory;
     }
 
     /// Exports an RFC 8259 compliant JSON evaluation report. Caller owns the returned slice and must free it with `alloc.free`.
     fn toJson(): string ! EvalError {
         const summary = _.summarize()?;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(_.alloc, "{\"suite_name\":") catch return EvalError.OutOfMemory;
-        appendJsonStr(*out, _.alloc, _.suite_name)?;
+        out.appendSlice("{\"suite_name\":") catch return EvalError.OutOfMemory;
+        appendJsonStr(*out, _.suite_name)?;
         appendFmt(
             *out,
-            _.alloc,
             ",\"summary\":{{\"total_cases\":{d},\"passed_cases\":{d},\"pass_rate\":{d:.6},\"weighted_score\":{d:.6},\"mean_latency_ms\":{d:.4},\"p95_latency_ms\":{d:.4},\"total_tokens\":{d},\"total_cost_usd\":{d:.6}}},\"cases\":[",
             .{
                 summary.total_cases,
@@ -306,23 +302,22 @@ pub struct EvalReport {
         let i: usize = 0;
         while (i < _.cases.items.len) : (i += 1) {
             if (i > 0) {
-                out.append(_.alloc, ',') catch return EvalError.OutOfMemory;
+                out.appendByte(',') catch return EvalError.OutOfMemory;
             }
             const c = _.cases.items[i];
-            out.appendSlice(_.alloc, "{\"id\":") catch return EvalError.OutOfMemory;
-            appendJsonStr(*out, _.alloc, c.id)?;
-            out.appendSlice(_.alloc, ",\"category\":") catch return EvalError.OutOfMemory;
-            appendJsonStr(*out, _.alloc, c.category)?;
+            out.appendSlice("{\"id\":") catch return EvalError.OutOfMemory;
+            appendJsonStr(*out, c.id)?;
+            out.appendSlice(",\"category\":") catch return EvalError.OutOfMemory;
+            appendJsonStr(*out, c.category)?;
             const passed_str: string = if (c.passed) "true" else "false";
             appendFmt(
                 *out,
-                _.alloc,
                 ",\"score\":{d:.6},\"passed\":{s},\"latency_ms\":{d:.4},\"tokens_in\":{d},\"tokens_out\":{d},\"cost_usd\":{d:.6},\"weight\":{d:.4}}}",
                 .{ c.score, passed_str, c.latency_ms, c.tokens_in, c.tokens_out, c.cost_usd, c.weight },
             )?;
         }
 
-        out.appendSlice(_.alloc, "]}") catch return EvalError.OutOfMemory;
-        return out.toOwnedSlice(_.alloc) catch return EvalError.OutOfMemory;
+        out.appendSlice("]}") catch return EvalError.OutOfMemory;
+        return out.toOwnedSlice() catch return EvalError.OutOfMemory;
     }
 }

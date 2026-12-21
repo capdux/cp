@@ -4,6 +4,7 @@
 // and newline-delimited JSON-RPC (MCP stdio NDJSON) with 16 MiB resource-exhaustion protection.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub type RpcVec16u8 = @Vector(16, u8);
 
@@ -145,7 +146,7 @@ fn rpcFormatUsize(buf: *[32]u8, value: usize): []const u8 {
 
 pub struct ContentLengthFramer {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = undefined,
     max_frame_bytes: usize = DEFAULT_MAX_FRAME_BYTES,
     max_header_bytes: usize = DEFAULT_MAX_HEADER_BYTES,
     pending_content_length: usize? = null,
@@ -157,7 +158,7 @@ pub struct ContentLengthFramer {
         const eff_max: usize = if (max_frame_bytes > DEFAULT_MAX_FRAME_BYTES) DEFAULT_MAX_FRAME_BYTES else max_frame_bytes;
         return ContentLengthFramer{
             allocator: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             max_frame_bytes: eff_max,
             max_header_bytes: DEFAULT_MAX_HEADER_BYTES,
             pending_content_length: null,
@@ -165,7 +166,7 @@ pub struct ContentLengthFramer {
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
         _.pending_content_length = null;
     }
 
@@ -179,10 +180,12 @@ pub struct ContentLengthFramer {
     }
 
     pub static fn freeFrames(alloc: std.mem.Allocator, frames: [][]u8) {
-        for (f of frames) {
-            if (f.len > 0) alloc.free(f);
+        unsafe {
+            for (f of frames) {
+                if (f.len > 0) alloc.free(f);
+            }
+            if (frames.len > 0) alloc.free(frames);
         }
-        if (frames.len > 0) alloc.free(frames);
     }
 
     static fn parseUnsignedDecimal(raw: []const u8): usize? {
@@ -237,15 +240,17 @@ pub struct ContentLengthFramer {
 
     pub fn feed(*_, chunk: []const u8): ([][]u8)! {
         if (chunk.len > 0) {
-            _.buf.appendSlice(_.allocator, chunk)?;
+            _.buf.appendSlice(chunk) catch return error.OutOfMemory;
         }
 
-        let frames: std.ArrayList([]u8) = .empty;
+        let frames = ManagedVec<[]u8>.init(_.allocator);
+        defer frames.deinit();
         errdefer {
-            for (f of frames.items) {
-                if (f.len > 0) _.allocator.free(f);
+            unsafe {
+                for (f of frames.items) {
+                    if (f.len > 0) _.allocator.free(f);
+                }
             }
-            frames.deinit(_.allocator);
         }
 
         let read_pos: usize = 0;
@@ -284,9 +289,9 @@ pub struct ContentLengthFramer {
                     break;
                 }
                 const payload = _.buf.items[read_pos .. read_pos + need_len];
-                const owned = _.allocator.dupe(u8, payload)?;
-                errdefer if (owned.len > 0) _.allocator.free(owned);
-                frames.append(_.allocator, owned)?;
+                const owned = unsafe { _.allocator.dupe(u8, payload)? };
+                errdefer unsafe { if (owned.len > 0) _.allocator.free(owned); }
+                frames.push(owned) catch return error.OutOfMemory;
                 read_pos += need_len;
                 _.pending_content_length = null;
             }
@@ -297,29 +302,30 @@ pub struct ContentLengthFramer {
             if (remaining > 0) {
                 std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[read_pos..]);
             }
-            _.buf.shrinkRetainingCapacity(remaining);
+            _.buf.len = remaining;
+            _.buf.items.len = remaining;
         }
 
-        return frames.toOwnedSlice(_.allocator);
+        return unsafe { _.allocator.dupe([]u8, frames.items) };
     }
 
     pub static fn encodeFrame(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
         let len_buf: [32]u8 = [0; 32];
         const len_str = rpcFormatUsize(&len_buf, payload.len);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "Content-Length: ")?;
-        out.appendSlice(alloc, len_str)?;
-        out.appendSlice(alloc, "\r\n\r\n")?;
-        out.appendSlice(alloc, payload)?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("Content-Length: ") catch return error.OutOfMemory;
+        out.appendSlice(len_str) catch return error.OutOfMemory;
+        out.appendSlice("\r\n\r\n") catch return error.OutOfMemory;
+        out.appendSlice(payload) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
 pub struct LineRpcFramer {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = undefined,
     max_frame_bytes: usize = DEFAULT_MAX_FRAME_BYTES,
 
     pub static fn init(
@@ -329,13 +335,13 @@ pub struct LineRpcFramer {
         const eff_max: usize = if (max_frame_bytes > DEFAULT_MAX_FRAME_BYTES) DEFAULT_MAX_FRAME_BYTES else max_frame_bytes;
         return LineRpcFramer{
             allocator: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             max_frame_bytes: eff_max,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     pub fn reset(*_) {
@@ -347,23 +353,27 @@ pub struct LineRpcFramer {
     }
 
     pub static fn freeLines(alloc: std.mem.Allocator, lines: [][]u8) {
-        for (l of lines) {
-            if (l.len > 0) alloc.free(l);
+        unsafe {
+            for (l of lines) {
+                if (l.len > 0) alloc.free(l);
+            }
+            if (lines.len > 0) alloc.free(lines);
         }
-        if (lines.len > 0) alloc.free(lines);
     }
 
     pub fn feed(*_, chunk: []const u8): ([][]u8)! {
         if (chunk.len > 0) {
-            _.buf.appendSlice(_.allocator, chunk)?;
+            _.buf.appendSlice(chunk) catch return error.OutOfMemory;
         }
 
-        let lines: std.ArrayList([]u8) = .empty;
+        let lines = ManagedVec<[]u8>.init(_.allocator);
+        defer lines.deinit();
         errdefer {
-            for (l of lines.items) {
-                if (l.len > 0) _.allocator.free(l);
+            unsafe {
+                for (l of lines.items) {
+                    if (l.len > 0) _.allocator.free(l);
+                }
             }
-            lines.deinit(_.allocator);
         }
 
         let read_pos: usize = 0;
@@ -391,9 +401,9 @@ pub struct LineRpcFramer {
                 }
                 const trimmed = std.mem.trim(u8, raw_line, " \t\r");
                 if (trimmed.len == 0) continue;
-                const owned = _.allocator.dupe(u8, trimmed)?;
-                errdefer if (owned.len > 0) _.allocator.free(owned);
-                lines.append(_.allocator, owned)?;
+                const owned = unsafe { _.allocator.dupe(u8, trimmed)? };
+                errdefer unsafe { if (owned.len > 0) _.allocator.free(owned); }
+                lines.push(owned) catch return error.OutOfMemory;
             } else {
                 if (rem.len > _.max_frame_bytes) {
                     _.reset();
@@ -408,17 +418,18 @@ pub struct LineRpcFramer {
             if (remaining > 0) {
                 std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[read_pos..]);
             }
-            _.buf.shrinkRetainingCapacity(remaining);
+            _.buf.len = remaining;
+            _.buf.items.len = remaining;
         }
 
-        return lines.toOwnedSlice(_.allocator);
+        return unsafe { _.allocator.dupe([]u8, lines.items) };
     }
 
     pub static fn encodeLine(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
         if (simdRpcFindCrlf(payload, 0) != null) {
             return FramingError.InvalidLine;
         }
-        let out = alloc.alloc(u8, payload.len + 1)?;
+        let out = unsafe { alloc.alloc(u8, payload.len + 1)? };
         if (payload.len > 0) {
             std.mem.copyForwards(u8, out[0..payload.len], payload);
         }

@@ -4,6 +4,7 @@
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning/zero-block detection, comptime 256-entry LUTs, and @memcpy.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type B85Vec16 = @Vector(16, u8);
 
@@ -71,11 +72,16 @@ pub struct Z85 {
             return Base85Error.InvalidLength;
         }
         if (bytes.len == 0) {
-            return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            }
         }
 
         const out_len = (bytes.len / 4) * 5;
-        let out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
+        }
 
         let in_pos: usize = 0;
         let out_pos: usize = 0;
@@ -102,12 +108,17 @@ pub struct Z85 {
             return Base85Error.InvalidLength;
         }
         if (str.len == 0) {
-            return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            }
         }
 
         const out_len = (str.len / 5) * 4;
-        let out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
-        errdefer alloc.free(out);
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
+        }
+        errdefer unsafe { alloc.free(out); }
 
         let in_pos: usize = 0;
         let out_pos: usize = 0;
@@ -153,11 +164,11 @@ pub struct Ascii85 {
         bytes: []const u8,
         wrap_delimiters: bool,
     ): ([]u8) ! Base85Error {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (wrap_delimiters) {
-            out.appendSlice(alloc, "<~") catch return Base85Error.OutOfMemory;
+            out.appendSlice("<~") catch return Base85Error.OutOfMemory;
         }
 
         let pos: usize = 0;
@@ -166,7 +177,7 @@ pub struct Ascii85 {
             const chunk: B85Vec16 = bytes[pos..][0..16].*;
             const nz: u16 = @bitCast(chunk != v_zero);
             if (nz == 0) {
-                out.appendSlice(alloc, "zzzz") catch return Base85Error.OutOfMemory;
+                out.appendSlice("zzzz") catch return Base85Error.OutOfMemory;
                 pos += 16;
                 continue;
             }
@@ -178,7 +189,7 @@ pub struct Ascii85 {
                 ((bytes[pos + 2] as u32) << 8) |
                 (bytes[pos + 3] as u32);
             if (val == 0) {
-                out.append(alloc, 'z') catch return Base85Error.OutOfMemory;
+                out.appendByte('z') catch return Base85Error.OutOfMemory;
             } else {
                 let v = val;
                 let digits: [5]u8 = undefined;
@@ -188,7 +199,7 @@ pub struct Ascii85 {
                     digits[d] = ('!' as u8) + ((v % 85) as u8);
                     v /= 85;
                 }
-                out.appendSlice(alloc, digits[0..5]) catch return Base85Error.OutOfMemory;
+                out.appendSlice(digits[0..5]) catch return Base85Error.OutOfMemory;
             }
         }
 
@@ -207,14 +218,14 @@ pub struct Ascii85 {
                 digits[d] = ('!' as u8) + ((v % 85) as u8);
                 v /= 85;
             }
-            out.appendSlice(alloc, digits[0 .. rem + 1]) catch return Base85Error.OutOfMemory;
+            out.appendSlice(digits[0 .. rem + 1]) catch return Base85Error.OutOfMemory;
         }
 
         if (wrap_delimiters) {
-            out.appendSlice(alloc, "~>") catch return Base85Error.OutOfMemory;
+            out.appendSlice("~>") catch return Base85Error.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return Base85Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Base85Error.OutOfMemory;
     }
 
     /// Decodes raw Adobe Ascii85 `str` (ignoring ASCII whitespace, supporting `'z'`).
@@ -232,8 +243,8 @@ pub struct Ascii85 {
         str: []const u8,
         require_framing: bool,
     ): ([]u8) ! Base85Error {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let pos: usize = 0;
         while (pos < str.len && isAsciiWhitespace(str[pos])) {
@@ -273,7 +284,7 @@ pub struct Ascii85 {
                     return Base85Error.MalformedFraming;
                 }
                 const zeros: [4]u8 = [0, 0, 0, 0];
-                out.appendSlice(alloc, zeros[0..4]) catch return Base85Error.OutOfMemory;
+                out.appendSlice(zeros[0..4]) catch return Base85Error.OutOfMemory;
                 pos += 1;
                 continue;
             }
@@ -300,7 +311,7 @@ pub struct Ascii85 {
                     ((u >> 8) & 0xFF) as u8,
                     (u & 0xFF) as u8,
                 ];
-                out.appendSlice(alloc, chunk[0..4]) catch return Base85Error.OutOfMemory;
+                out.appendSlice(chunk[0..4]) catch return Base85Error.OutOfMemory;
                 count = 0;
             }
         }
@@ -341,10 +352,10 @@ pub struct Ascii85 {
                 ((u >> 8) & 0xFF) as u8,
                 (u & 0xFF) as u8,
             ];
-            out.appendSlice(alloc, chunk[0..emit_bytes]) catch return Base85Error.OutOfMemory;
+            out.appendSlice(chunk[0..emit_bytes]) catch return Base85Error.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return Base85Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Base85Error.OutOfMemory;
     }
 }
 
@@ -353,12 +364,17 @@ pub struct Rfc1924 {
     /// Encodes `bytes` using the RFC 1924 Base85 alphabet and `alloc`.
     static fn encode(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! Base85Error {
         if (bytes.len == 0) {
-            return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            }
         }
         const full_chunks = bytes.len / 4;
         const rem = bytes.len % 4;
         const out_len = full_chunks * 5 + (if (rem > 0) (rem + 1) else 0);
-        let out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
+        }
 
         let in_pos: usize = 0;
         let out_pos: usize = 0;
@@ -399,7 +415,9 @@ pub struct Rfc1924 {
     /// Decodes RFC 1924 Base85 `str` into raw bytes using `alloc`.
     static fn decode(alloc: std.mem.Allocator, str: []const u8): ([]u8) ! Base85Error {
         if (str.len == 0) {
-            return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            unsafe {
+                return alloc.alloc(u8, 0) catch return Base85Error.OutOfMemory;
+            }
         }
         const rem = str.len % 5;
         if (rem == 1) {
@@ -407,8 +425,11 @@ pub struct Rfc1924 {
         }
         const full_groups = str.len / 5;
         const out_len = full_groups * 4 + (if (rem > 0) (rem - 1) else 0);
-        let out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
-        errdefer alloc.free(out);
+        let out: []u8 = undefined;
+        unsafe {
+            out = alloc.alloc(u8, out_len) catch return Base85Error.OutOfMemory;
+        }
+        errdefer unsafe { alloc.free(out); }
 
         let in_pos: usize = 0;
         let out_pos: usize = 0;

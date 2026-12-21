@@ -2,6 +2,7 @@
 // Pure CP Directed Acyclic Graph scheduler with Kahn topological waves, ready-node scheduling & failure cascade.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 pub err DagError {
     CycleDetected,
@@ -27,21 +28,21 @@ pub enum TaskStatus: u8 {
 struct DagNode {
     id: []const u8 = "",
     status: TaskStatus = TaskStatus.Pending,
-    deps: std.ArrayList(usize) = .empty,
-    dependents: std.ArrayList(usize) = .empty,
+    deps: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    dependents: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 }
 
 pub struct WorkflowDag {
     allocator: std.mem.Allocator = undefined,
-    nodes: std.ArrayList(DagNode) = .empty,
-    id_to_idx: std.StringHashMapUnmanaged(usize) = .empty,
+    nodes: ManagedVec<DagNode> = ManagedVec<DagNode>.init(std.heap.page_allocator),
+    id_to_idx: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
     edge_count: usize = 0,
 
     static fn init(alloc: std.mem.Allocator): WorkflowDag {
         return WorkflowDag{
             allocator: alloc,
-            nodes: .empty,
-            id_to_idx: .empty,
+            nodes: ManagedVec<DagNode>.init(alloc),
+            id_to_idx: ManagedStringMap<usize>.init(alloc),
             edge_count: 0,
         };
     }
@@ -49,12 +50,14 @@ pub struct WorkflowDag {
     fn deinit(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.allocator.free(_.nodes.items[i].id);
-            _.nodes.items[i].deps.deinit(_.allocator);
-            _.nodes.items[i].dependents.deinit(_.allocator);
+            unsafe {
+                _.allocator.free(_.nodes.items[i].id);
+            }
+            _.nodes.items[i].deps.deinit();
+            _.nodes.items[i].dependents.deinit();
         }
-        _.nodes.deinit(_.allocator);
-        _.id_to_idx.deinit(_.allocator);
+        _.nodes.deinit();
+        _.id_to_idx.deinit();
     }
 
     fn addNode(*_, id: []const u8): void ! DagError {
@@ -64,20 +67,24 @@ pub struct WorkflowDag {
         if (_.id_to_idx.contains(id)) {
             return DagError.DuplicateNode;
         }
-        const owned_id = _.allocator.dupe(u8, id) catch return DagError.OutOfMemory;
+        const owned_id = unsafe { _.allocator.dupe(u8, id) } catch return DagError.OutOfMemory;
         const idx = _.nodes.items.len;
-        _.nodes.append(_.allocator, DagNode{
+        _.nodes.push(DagNode{
             id: owned_id,
             status: TaskStatus.Pending,
-            deps: .empty,
-            dependents: .empty,
+            deps: ManagedVec<usize>.init(_.allocator),
+            dependents: ManagedVec<usize>.init(_.allocator),
         }) catch {
-            _.allocator.free(owned_id);
+            unsafe {
+                _.allocator.free(owned_id);
+            }
             return DagError.OutOfMemory;
         };
-        _.id_to_idx.put(_.allocator, owned_id, idx) catch {
+        _.id_to_idx.put(owned_id, idx) catch {
             * = _.nodes.pop();
-            _.allocator.free(owned_id);
+            unsafe {
+                _.allocator.free(owned_id);
+            }
             return DagError.OutOfMemory;
         };
     }
@@ -107,8 +114,8 @@ pub struct WorkflowDag {
         }
 
         if (!already_exists) {
-            _.nodes.items[task_idx].deps.append(_.allocator, dep_idx) catch return DagError.OutOfMemory;
-            _.nodes.items[dep_idx].dependents.append(_.allocator, task_idx) catch {
+            _.nodes.items[task_idx].deps.push(dep_idx) catch return DagError.OutOfMemory;
+            _.nodes.items[dep_idx].dependents.push(task_idx) catch {
                 * = _.nodes.items[task_idx].deps.pop();
                 return DagError.OutOfMemory;
             };
@@ -133,27 +140,28 @@ pub struct WorkflowDag {
         const n = _.nodes.items.len;
         if (n == 0) return false;
 
-        let in_deg = alloc.alloc(usize, n) catch return DagError.OutOfMemory;
-        defer alloc.free(in_deg);
+        let in_deg_vec = ManagedVec<usize>.init(alloc);
+        defer in_deg_vec.deinit();
+        in_deg_vec.ensureUnusedCapacity(n) catch return DagError.OutOfMemory;
 
-        let queue = alloc.alloc(usize, n) catch return DagError.OutOfMemory;
-        defer alloc.free(queue);
+        let queue_vec = ManagedVec<usize>.init(alloc);
+        defer queue_vec.deinit();
+        queue_vec.ensureUnusedCapacity(n) catch return DagError.OutOfMemory;
 
-        let head: usize = 0;
-        let tail: usize = 0;
         let i: usize = 0;
         while (i < n) : (i += 1) {
             const deg = _.nodes.items[i].deps.items.len;
-            in_deg[i] = deg;
+            in_deg_vec.appendAssumeCapacity(deg);
             if (deg == 0) {
-                queue[tail] = i;
-                tail += 1;
+                queue_vec.appendAssumeCapacity(i);
             }
         }
+        let in_deg = in_deg_vec.asMutSlice();
 
+        let head: usize = 0;
         let visited: usize = 0;
-        while (head < tail) {
-            const u = queue[head];
+        while (head < queue_vec.items.len) {
+            const u = queue_vec.items[head];
             head += 1;
             visited += 1;
 
@@ -163,8 +171,7 @@ pub struct WorkflowDag {
                 const v = outs[k];
                 in_deg[v] -= 1;
                 if (in_deg[v] == 0) {
-                    queue[tail] = v;
-                    tail += 1;
+                    queue_vec.appendAssumeCapacity(v);
                 }
             }
         }
@@ -214,54 +221,65 @@ pub struct WorkflowDag {
         let i: usize = 0;
         while (i < waves.len) : (i += 1) {
             if (waves[i].len > 0) {
-                alloc.free(waves[i]);
+                unsafe {
+                    alloc.free(waves[i]);
+                }
             }
         }
         if (waves.len > 0) {
-            alloc.free(waves);
+            unsafe {
+                alloc.free(waves);
+            }
         }
     }
 
     fn executionWaves(alloc: std.mem.Allocator): ([][]string) ! DagError {
         const n = _.nodes.items.len;
-        let waves: std.ArrayList([]string) = .empty;
+        if (n == 0) {
+            return unsafe { alloc.alloc([]string, 0) } catch return DagError.OutOfMemory;
+        }
+
+        let waves = ManagedVec<[]string>.init(alloc);
         errdefer {
             let wi: usize = 0;
             while (wi < waves.items.len) : (wi += 1) {
                 if (waves.items[wi].len > 0) {
-                    alloc.free(waves.items[wi]);
+                    unsafe {
+                        alloc.free(waves.items[wi]);
+                    }
                 }
             }
-            waves.deinit(alloc);
+            waves.deinit();
         }
+        defer waves.deinit();
 
-        if (n == 0) {
-            return waves.toOwnedSlice(alloc) catch return DagError.OutOfMemory;
-        }
+        let in_deg_vec = ManagedVec<usize>.init(alloc);
+        defer in_deg_vec.deinit();
+        in_deg_vec.ensureUnusedCapacity(n) catch return DagError.OutOfMemory;
 
-        let in_deg = alloc.alloc(usize, n) catch return DagError.OutOfMemory;
-        defer alloc.free(in_deg);
+        let cur_wave = ManagedVec<usize>.init(alloc);
+        defer cur_wave.deinit();
 
-        let cur_wave: std.ArrayList(usize) = .empty;
-        defer cur_wave.deinit(alloc);
-
-        let next_wave: std.ArrayList(usize) = .empty;
-        defer next_wave.deinit(alloc);
+        let next_wave = ManagedVec<usize>.init(alloc);
+        defer next_wave.deinit();
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
             const deg = _.nodes.items[i].deps.items.len;
-            in_deg[i] = deg;
+            in_deg_vec.appendAssumeCapacity(deg);
             if (deg == 0) {
-                cur_wave.append(alloc, i) catch return DagError.OutOfMemory;
+                cur_wave.push(i) catch return DagError.OutOfMemory;
             }
         }
+        let in_deg = in_deg_vec.asMutSlice();
 
         let visited: usize = 0;
         while (cur_wave.items.len > 0) {
             const w_len = cur_wave.items.len;
-            let wave_ids = alloc.alloc(string, w_len) catch return DagError.OutOfMemory;
-            errdefer alloc.free(wave_ids);
+            let wave_ids = unsafe { alloc.alloc(string, w_len) } catch return DagError.OutOfMemory;
+            errdefer {
+                unsafe { alloc.free(wave_ids); }
+            }
 
             next_wave.clearRetainingCapacity();
 
@@ -277,13 +295,13 @@ pub struct WorkflowDag {
                     const v = outs[k];
                     in_deg[v] -= 1;
                     if (in_deg[v] == 0) {
-                        next_wave.append(alloc, v) catch return DagError.OutOfMemory;
+                        next_wave.push(v) catch return DagError.OutOfMemory;
                     }
                 }
             }
 
-            waves.append(alloc, wave_ids) catch {
-                alloc.free(wave_ids);
+            waves.push(wave_ids) catch {
+                unsafe { alloc.free(wave_ids); }
                 return DagError.OutOfMemory;
             };
 
@@ -299,14 +317,17 @@ pub struct WorkflowDag {
             }
 
             cur_wave.clearRetainingCapacity();
-            cur_wave.appendSlice(alloc, next_wave.items) catch return DagError.OutOfMemory;
+            cur_wave.ensureUnusedCapacity(next_wave.items.len) catch return DagError.OutOfMemory;
+            for (nv of next_wave.items) {
+                cur_wave.appendAssumeCapacity(nv);
+            }
         }
 
         if (visited != n) {
             return DagError.CycleDetected;
         }
 
-        return waves.toOwnedSlice(alloc) catch return DagError.OutOfMemory;
+        return unsafe { alloc.dupe([]string, waves.asSlice()) } catch return DagError.OutOfMemory;
     }
 
     fn allDepsSucceeded(node_idx: usize): bool {
@@ -321,17 +342,17 @@ pub struct WorkflowDag {
     }
 
     fn readyNodes(alloc: std.mem.Allocator): ([]string) ! DagError {
-        let out: std.ArrayList(string) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
+        defer out.deinit();
 
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
             if (_.nodes.items[i].status == TaskStatus.Pending && _.allDepsSucceeded(i)) {
-                out.append(alloc, _.nodes.items[i].id) catch return DagError.OutOfMemory;
+                out.push(_.nodes.items[i].id) catch return DagError.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return DagError.OutOfMemory;
+        return unsafe { alloc.dupe(string, out.asSlice()) } catch return DagError.OutOfMemory;
     }
 
     fn markRunning(*_, id: []const u8): void ! DagError {
@@ -378,10 +399,10 @@ pub struct WorkflowDag {
         _.nodes.items[idx].status = TaskStatus.Failed;
 
         // BFS cascade Skipped to all reachable pending downstream dependents
-        let queue: std.ArrayList(usize) = .empty;
-        defer queue.deinit(_.allocator);
+        let queue = ManagedVec<usize>.init(_.allocator);
+        defer queue.deinit();
 
-        queue.append(_.allocator, idx) catch return DagError.OutOfMemory;
+        queue.push(idx) catch return DagError.OutOfMemory;
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -394,7 +415,7 @@ pub struct WorkflowDag {
                 const v = outs[k];
                 if (_.nodes.items[v].status == TaskStatus.Pending) {
                     _.nodes.items[v].status = TaskStatus.Skipped;
-                    queue.append(_.allocator, v) catch return DagError.OutOfMemory;
+                    queue.push(v) catch return DagError.OutOfMemory;
                 }
             }
         }

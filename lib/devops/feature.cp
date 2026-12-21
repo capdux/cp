@@ -3,6 +3,7 @@
 // attribute targeting rule engine, and multi-variant A/B/n experimentation engine.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const BUCKET_SCALE: u32 = 10000;
 
@@ -42,44 +43,48 @@ pub enum FlagKind {
 pub struct EvalContext {
     alloc: std.mem.Allocator;
     user_id: []u8;
-    attrs: std.StringHashMapUnmanaged([]u8) = .empty;
+    attrs: ManagedStringMap<[]u8> = undefined;
 
     pub static fn init(alloc: std.mem.Allocator, user_id: string): EvalContext ! FeatureError {
-        const uid_copy = alloc.dupe(u8, user_id) catch return FeatureError.OutOfMemory;
+        const uid_copy = unsafe { alloc.dupe(u8, user_id) } catch return FeatureError.OutOfMemory;
         return EvalContext{
             alloc: alloc,
             user_id: uid_copy,
-            attrs: .empty,
+            attrs: ManagedStringMap<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        let it = _.attrs.iterator();
-        while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+        let s: usize = 0;
+        while (s < _.attrs.slotCount()) : (s += 1) {
+            if (_.attrs.isOccupied(s)) {
+                unsafe {
+                    _.alloc.free(_.attrs.keyAt(s));
+                    _.alloc.free(_.attrs.valueAt(s));
+                }
+            }
         }
-        _.attrs.deinit(_.alloc);
-        _.alloc.free(_.user_id);
+        _.attrs.deinit();
+        unsafe { _.alloc.free(_.user_id); }
     }
 
     pub fn setUserId(*_, user_id: string): void ! FeatureError {
-        const uid_copy = _.alloc.dupe(u8, user_id) catch return FeatureError.OutOfMemory;
-        _.alloc.free(_.user_id);
+        const uid_copy = unsafe { _.alloc.dupe(u8, user_id) } catch return FeatureError.OutOfMemory;
+        unsafe { _.alloc.free(_.user_id); }
         _.user_id = uid_copy;
     }
 
     pub fn setAttr(*_, key: string, val: string): void ! FeatureError {
-        if (entry := _.attrs.getEntry(key)) {
-            const val_copy = _.alloc.dupe(u8, val) catch return FeatureError.OutOfMemory;
-            _.alloc.free(entry.value_ptr.*);
-            entry.value_ptr.* = val_copy;
+        if (val_ptr := _.attrs.getPtr(key)) {
+            const val_copy = unsafe { _.alloc.dupe(u8, val) } catch return FeatureError.OutOfMemory;
+            unsafe { _.alloc.free(val_ptr.*); }
+            val_ptr.* = val_copy;
         } else {
-            const key_copy = _.alloc.dupe(u8, key) catch return FeatureError.OutOfMemory;
-            errdefer _.alloc.free(key_copy);
-            const val_copy = _.alloc.dupe(u8, val) catch return FeatureError.OutOfMemory;
-            errdefer _.alloc.free(val_copy);
-            _.attrs.put(_.alloc, key_copy, val_copy) catch return FeatureError.OutOfMemory;
+            const key_copy = unsafe { _.alloc.dupe(u8, key) } catch return FeatureError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(key_copy); }
+            const val_copy = unsafe { _.alloc.dupe(u8, val) } catch return FeatureError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(val_copy); }
+            _.attrs.put(key_copy, val_copy) catch return FeatureError.OutOfMemory;
         }
     }
 
@@ -107,10 +112,12 @@ struct OwnedTargetingRule {
     variant_result: []u8;
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.attr_key);
-        alloc.free(_.value);
-        if (_.variant_result.len > 0) {
-            alloc.free(_.variant_result);
+        unsafe {
+            alloc.free(_.attr_key);
+            alloc.free(_.value);
+            if (_.variant_result.len > 0) {
+                alloc.free(_.variant_result);
+            }
         }
     }
 }
@@ -125,7 +132,7 @@ struct OwnedVariantWeight {
     weight_bps: u32;
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 }
 
@@ -144,22 +151,24 @@ struct FlagEntry {
     rollout_pct: u32;
     killed: bool = false;
     default_variant: []u8;
-    rules: std.ArrayListUnmanaged(OwnedTargetingRule) = .empty;
-    variants: std.ArrayListUnmanaged(OwnedVariantWeight) = .empty;
+    rules: ManagedVec<OwnedTargetingRule> = undefined;
+    variants: ManagedVec<OwnedVariantWeight> = undefined;
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        for (*r of _.rules.items) {
+        for (*r of _.rules.asMutSlice()) {
             r.deinit(alloc);
         }
-        _.rules.deinit(alloc);
-        for (*v of _.variants.items) {
+        _.rules.deinit();
+        for (*v of _.variants.asMutSlice()) {
             v.deinit(alloc);
         }
-        _.variants.deinit(alloc);
-        if (_.default_variant.len > 0) {
-            alloc.free(_.default_variant);
+        _.variants.deinit();
+        unsafe {
+            if (_.default_variant.len > 0) {
+                alloc.free(_.default_variant);
+            }
+            alloc.free(_.key);
         }
-        alloc.free(_.key);
     }
 }
 
@@ -220,30 +229,30 @@ fn matchRule(rule: OwnedTargetingRule, ctx: EvalContext): bool {
     }
 }
 
-fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! FeatureError {
-    buf.append(alloc, '"') catch return FeatureError.OutOfMemory;
+fn appendJsonEscaped(buf: *OwnedBytes, s: string): void ! FeatureError {
+    buf.appendByte('"') catch return FeatureError.OutOfMemory;
     for (ch of s) {
         switch (ch) {
-            '"' => buf.appendSlice(alloc, "\\\"") catch return FeatureError.OutOfMemory,
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return FeatureError.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return FeatureError.OutOfMemory,
-            '\r' => buf.appendSlice(alloc, "\\r") catch return FeatureError.OutOfMemory,
-            '\t' => buf.appendSlice(alloc, "\\t") catch return FeatureError.OutOfMemory,
+            '"' => buf.appendSlice("\\\"") catch return FeatureError.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return FeatureError.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return FeatureError.OutOfMemory,
+            '\r' => buf.appendSlice("\\r") catch return FeatureError.OutOfMemory,
+            '\t' => buf.appendSlice("\\t") catch return FeatureError.OutOfMemory,
             else => {
                 if (ch < 0x20) {
-                    buf.append(alloc, ' ') catch return FeatureError.OutOfMemory;
+                    buf.appendByte(' ') catch return FeatureError.OutOfMemory;
                 } else {
-                    buf.append(alloc, ch) catch return FeatureError.OutOfMemory;
+                    buf.appendByte(ch) catch return FeatureError.OutOfMemory;
                 }
             },
         }
     }
-    buf.append(alloc, '"') catch return FeatureError.OutOfMemory;
+    buf.appendByte('"') catch return FeatureError.OutOfMemory;
 }
 
-fn appendUint(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! FeatureError {
+fn appendUint(buf: *OwnedBytes, val: u64): void ! FeatureError {
     if (val == 0) {
-        buf.append(alloc, '0') catch return FeatureError.OutOfMemory;
+        buf.appendByte('0') catch return FeatureError.OutOfMemory;
     } else {
         let tmp: [24]u8 = [0; 24];
         let n: usize = 0;
@@ -255,30 +264,30 @@ fn appendUint(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u
         }
         while (n > 0) {
             n -= 1;
-            buf.append(alloc, tmp[n]) catch return FeatureError.OutOfMemory;
+            buf.appendByte(tmp[n]) catch return FeatureError.OutOfMemory;
         }
     }
 }
 
 pub struct FeatureEngine {
     alloc: std.mem.Allocator;
-    flags: std.ArrayListUnmanaged(FlagEntry) = .empty;
-    index_map: std.StringHashMapUnmanaged(usize) = .empty;
+    flags: ManagedVec<FlagEntry> = undefined;
+    index_map: ManagedStringMap<usize> = undefined;
 
     pub static fn init(alloc: std.mem.Allocator): FeatureEngine {
         return FeatureEngine{
             alloc: alloc,
-            flags: .empty,
-            index_map: .empty,
+            flags: ManagedVec<FlagEntry>.init(alloc),
+            index_map: ManagedStringMap<usize>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        for (*f of _.flags.items) {
+        for (*f of _.flags.asMutSlice()) {
             f.deinit(_.alloc);
         }
-        _.flags.deinit(_.alloc);
-        _.index_map.deinit(_.alloc);
+        _.flags.deinit();
+        _.index_map.deinit();
     }
 
     pub fn defineBoolFlag(*_, key: string, default_enabled: bool, rollout_pct: u32): void ! FeatureError {
@@ -286,22 +295,22 @@ pub struct FeatureEngine {
         if (rollout_pct > 100) return FeatureError.InvalidPercentage;
         if (_.index_map.contains(key)) return FeatureError.DuplicateFlag;
 
-        const key_copy = _.alloc.dupe(u8, key) catch return FeatureError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
+        const key_copy = unsafe { _.alloc.dupe(u8, key) } catch return FeatureError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(key_copy); }
 
-        const idx = _.flags.items.len;
-        _.flags.append(_.alloc, FlagEntry{
+        const idx = _.flags.length();
+        _.flags.push(FlagEntry{
             key: key_copy,
             kind: .Bool,
             default_enabled: default_enabled,
             rollout_pct: rollout_pct,
             killed: false,
             default_variant: "",
-            rules: .empty,
-            variants: .empty,
+            rules: ManagedVec<OwnedTargetingRule>.init(_.alloc),
+            variants: ManagedVec<OwnedVariantWeight>.init(_.alloc),
         }) catch return FeatureError.OutOfMemory;
 
-        _.index_map.put(_.alloc, key_copy, idx) catch {
+        _.index_map.put(key_copy, idx) catch {
             let popped = _.flags.pop();
             if (*p := popped) {
                 p.deinit(_.alloc);
@@ -322,49 +331,49 @@ pub struct FeatureEngine {
         }
         if (total_bps != u64(BUCKET_SCALE)) return FeatureError.InvalidWeights;
 
-        const key_copy = _.alloc.dupe(u8, key) catch return FeatureError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
+        const key_copy = unsafe { _.alloc.dupe(u8, key) } catch return FeatureError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(key_copy); }
 
         let def_var_copy: []u8 = "";
         if (default_variant.len > 0) {
-            def_var_copy = _.alloc.dupe(u8, default_variant) catch return FeatureError.OutOfMemory;
+            def_var_copy = unsafe { _.alloc.dupe(u8, default_variant) } catch return FeatureError.OutOfMemory;
         }
         errdefer {
-            if (def_var_copy.len > 0) _.alloc.free(def_var_copy);
+            if (def_var_copy.len > 0) unsafe { _.alloc.free(def_var_copy); }
         }
 
-        let owned_variants: std.ArrayListUnmanaged(OwnedVariantWeight) = .empty;
+        let owned_variants = ManagedVec<OwnedVariantWeight>.init(_.alloc);
         errdefer {
-            for (*ov of owned_variants.items) {
+            for (*ov of owned_variants.asMutSlice()) {
                 ov.deinit(_.alloc);
             }
-            owned_variants.deinit(_.alloc);
+            owned_variants.deinit();
         }
 
         for (v of variants) {
-            const name_copy = _.alloc.dupe(u8, v.name) catch return FeatureError.OutOfMemory;
-            owned_variants.append(_.alloc, OwnedVariantWeight{
+            const name_copy = unsafe { _.alloc.dupe(u8, v.name) } catch return FeatureError.OutOfMemory;
+            owned_variants.push(OwnedVariantWeight{
                 name: name_copy,
                 weight_bps: v.weight_bps,
             }) catch {
-                _.alloc.free(name_copy);
+                unsafe { _.alloc.free(name_copy); }
                 return FeatureError.OutOfMemory;
             };
         }
 
-        const idx = _.flags.items.len;
-        _.flags.append(_.alloc, FlagEntry{
+        const idx = _.flags.length();
+        _.flags.push(FlagEntry{
             key: key_copy,
             kind: .Experiment,
             default_enabled: true,
             rollout_pct: 100,
             killed: false,
             default_variant: def_var_copy,
-            rules: .empty,
+            rules: ManagedVec<OwnedTargetingRule>.init(_.alloc),
             variants: owned_variants,
         }) catch return FeatureError.OutOfMemory;
 
-        _.index_map.put(_.alloc, key_copy, idx) catch {
+        _.index_map.put(key_copy, idx) catch {
             let popped = _.flags.pop();
             if (*p := popped) {
                 p.deinit(_.alloc);
@@ -378,20 +387,20 @@ pub struct FeatureEngine {
         if (idx_opt == null) return FeatureError.FlagNotFound;
         const idx = idx_opt.?;
 
-        const attr_copy = _.alloc.dupe(u8, rule.attr_key) catch return FeatureError.OutOfMemory;
-        errdefer _.alloc.free(attr_copy);
-        const val_copy = _.alloc.dupe(u8, rule.value) catch return FeatureError.OutOfMemory;
-        errdefer _.alloc.free(val_copy);
+        const attr_copy = unsafe { _.alloc.dupe(u8, rule.attr_key) } catch return FeatureError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(attr_copy); }
+        const val_copy = unsafe { _.alloc.dupe(u8, rule.value) } catch return FeatureError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(val_copy); }
 
         let var_copy: []u8 = "";
         if (rule.variant_result.len > 0) {
-            var_copy = _.alloc.dupe(u8, rule.variant_result) catch return FeatureError.OutOfMemory;
+            var_copy = unsafe { _.alloc.dupe(u8, rule.variant_result) } catch return FeatureError.OutOfMemory;
         }
         errdefer {
-            if (var_copy.len > 0) _.alloc.free(var_copy);
+            if (var_copy.len > 0) unsafe { _.alloc.free(var_copy); }
         }
 
-        _.flags.items[idx].rules.append(_.alloc, OwnedTargetingRule{
+        _.flags.items[idx].rules.push(OwnedTargetingRule{
             attr_key: attr_copy,
             op: rule.op,
             value: val_copy,
@@ -560,59 +569,59 @@ pub struct FeatureEngine {
     }
 
     pub fn flagCount(): usize {
-        return _.flags.items.len;
+        return _.flags.length();
     }
 
     pub fn toJsonSnapshot(): ([]u8) ! FeatureError {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
+        errdefer buf.deinit();
 
-        buf.appendSlice(_.alloc, "{\"flags\":[") catch return FeatureError.OutOfMemory;
+        buf.appendSlice("{\"flags\":[") catch return FeatureError.OutOfMemory;
 
         let i: usize = 0;
-        while (i < _.flags.items.len) : (i += 1) {
+        while (i < _.flags.length()) : (i += 1) {
             if (i > 0) {
-                buf.append(_.alloc, ',') catch return FeatureError.OutOfMemory;
+                buf.appendByte(',') catch return FeatureError.OutOfMemory;
             }
             const f = _.flags.items[i];
-            buf.appendSlice(_.alloc, "{\"key\":") catch return FeatureError.OutOfMemory;
-            appendJsonEscaped(*buf, _.alloc, f.key)?;
+            buf.appendSlice("{\"key\":") catch return FeatureError.OutOfMemory;
+            appendJsonEscaped(*buf, f.key)?;
 
             const kind_str: string = if (f.kind == .Bool) "bool" else "experiment";
-            buf.appendSlice(_.alloc, ",\"kind\":\"") catch return FeatureError.OutOfMemory;
-            buf.appendSlice(_.alloc, kind_str) catch return FeatureError.OutOfMemory;
-            buf.appendSlice(_.alloc, "\",\"default_enabled\":") catch return FeatureError.OutOfMemory;
-            buf.appendSlice(_.alloc, if (f.default_enabled) "true" else "false") catch return FeatureError.OutOfMemory;
+            buf.appendSlice(",\"kind\":\"") catch return FeatureError.OutOfMemory;
+            buf.appendSlice(kind_str) catch return FeatureError.OutOfMemory;
+            buf.appendSlice("\",\"default_enabled\":") catch return FeatureError.OutOfMemory;
+            buf.appendSlice(if (f.default_enabled) "true" else "false") catch return FeatureError.OutOfMemory;
 
-            buf.appendSlice(_.alloc, ",\"rollout_pct\":") catch return FeatureError.OutOfMemory;
-            appendUint(*buf, _.alloc, u64(f.rollout_pct))?;
-            buf.appendSlice(_.alloc, ",\"killed\":") catch return FeatureError.OutOfMemory;
-            buf.appendSlice(_.alloc, if (f.killed) "true" else "false") catch return FeatureError.OutOfMemory;
+            buf.appendSlice(",\"rollout_pct\":") catch return FeatureError.OutOfMemory;
+            appendUint(*buf, u64(f.rollout_pct))?;
+            buf.appendSlice(",\"killed\":") catch return FeatureError.OutOfMemory;
+            buf.appendSlice(if (f.killed) "true" else "false") catch return FeatureError.OutOfMemory;
 
-            buf.appendSlice(_.alloc, ",\"default_variant\":") catch return FeatureError.OutOfMemory;
-            appendJsonEscaped(*buf, _.alloc, f.default_variant)?;
+            buf.appendSlice(",\"default_variant\":") catch return FeatureError.OutOfMemory;
+            appendJsonEscaped(*buf, f.default_variant)?;
 
-            buf.appendSlice(_.alloc, ",\"rules_count\":") catch return FeatureError.OutOfMemory;
-            appendUint(*buf, _.alloc, u64(f.rules.items.len))?;
-            buf.appendSlice(_.alloc, ",\"variants\":[") catch return FeatureError.OutOfMemory;
+            buf.appendSlice(",\"rules_count\":") catch return FeatureError.OutOfMemory;
+            appendUint(*buf, u64(f.rules.length()))?;
+            buf.appendSlice(",\"variants\":[") catch return FeatureError.OutOfMemory;
 
             let j: usize = 0;
-            while (j < f.variants.items.len) : (j += 1) {
+            while (j < f.variants.length()) : (j += 1) {
                 if (j > 0) {
-                    buf.append(_.alloc, ',') catch return FeatureError.OutOfMemory;
+                    buf.appendByte(',') catch return FeatureError.OutOfMemory;
                 }
                 const v = f.variants.items[j];
-                buf.appendSlice(_.alloc, "{\"name\":") catch return FeatureError.OutOfMemory;
-                appendJsonEscaped(*buf, _.alloc, v.name)?;
-                buf.appendSlice(_.alloc, ",\"weight_bps\":") catch return FeatureError.OutOfMemory;
-                appendUint(*buf, _.alloc, u64(v.weight_bps))?;
-                buf.append(_.alloc, '}') catch return FeatureError.OutOfMemory;
+                buf.appendSlice("{\"name\":") catch return FeatureError.OutOfMemory;
+                appendJsonEscaped(*buf, v.name)?;
+                buf.appendSlice(",\"weight_bps\":") catch return FeatureError.OutOfMemory;
+                appendUint(*buf, u64(v.weight_bps))?;
+                buf.appendByte('}') catch return FeatureError.OutOfMemory;
             }
 
-            buf.appendSlice(_.alloc, "]}") catch return FeatureError.OutOfMemory;
+            buf.appendSlice("]}") catch return FeatureError.OutOfMemory;
         }
 
-        buf.appendSlice(_.alloc, "]}") catch return FeatureError.OutOfMemory;
-        return buf.toOwnedSlice(_.alloc) catch return FeatureError.OutOfMemory;
+        buf.appendSlice("]}") catch return FeatureError.OutOfMemory;
+        return buf.toOwnedSlice() catch return FeatureError.OutOfMemory;
     }
 }

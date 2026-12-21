@@ -4,6 +4,7 @@
 // incremental decoder & 4 MiB default DoS limit, and grpc-timeout codec.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Default maximum gRPC message payload size (4 MiB).
 pub const DEFAULT_MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
@@ -139,7 +140,7 @@ pub static class GrpcFrameCodec {
             return GrpcError.MessageTooLarge;
         }
         const total_len: usize = GRPC_FRAME_HEADER_SIZE + payload.len;
-        let out = alloc.alloc(u8, total_len) catch return GrpcError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total_len) } catch return GrpcError.OutOfMemory;
         const len_u32: u32 = payload.len as u32;
         out[0] = if (compressed) 1 else 0;
         out[1] = ((len_u32 >> 24) & 0xFF) as u8;
@@ -224,7 +225,7 @@ pub static class GrpcFrameCodec {
 /// Incremental streaming gRPC frame decoder supporting arbitrary chunk boundaries.
 pub struct GrpcFrameStream {
     allocator: std.mem.Allocator = undefined;
-    buf: std.ArrayList(u8) = .empty;
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator);
     max_message_bytes: usize = DEFAULT_MAX_MESSAGE_BYTES;
 
     /// Initializes a streaming gRPC frame decoder with the default 4 MiB limit.
@@ -239,14 +240,14 @@ pub struct GrpcFrameStream {
     ): GrpcFrameStream {
         return GrpcFrameStream{
             allocator: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             max_message_bytes: max_message_bytes,
         };
     }
 
     /// Releases internal stream buffering.
     fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     /// Clears buffered partial bytes while retaining capacity.
@@ -263,28 +264,34 @@ pub struct GrpcFrameStream {
     static fn freeFrames(alloc: std.mem.Allocator, frames: []GrpcFrame) {
         for (f of frames) {
             if (f.payload.len > 0) {
-                alloc.free(f.payload);
+                unsafe {
+                    alloc.free(f.payload);
+                }
             }
         }
         if (frames.len > 0) {
-            alloc.free(frames);
+            unsafe {
+                alloc.free(frames);
+            }
         }
     }
 
     /// Feeds an incoming byte chunk and returns all complete `GrpcFrame`s parsed so far.
     fn feed(*_, chunk: []const u8): ([]GrpcFrame)! {
         if (chunk.len > 0) {
-            _.buf.appendSlice(_.allocator, chunk) catch return GrpcError.OutOfMemory;
+            _.buf.appendSlice(chunk) catch return GrpcError.OutOfMemory;
         }
 
-        let frames: std.ArrayList(GrpcFrame) = .empty;
+        let frames = ManagedVec<GrpcFrame>.init(_.allocator);
+        defer frames.deinit();
         errdefer {
             for (f of frames.items) {
                 if (f.payload.len > 0) {
-                    _.allocator.free(f.payload);
+                    unsafe {
+                        _.allocator.free(f.payload);
+                    }
                 }
             }
-            frames.deinit(_.allocator);
         }
 
         let read_pos: usize = 0;
@@ -302,11 +309,15 @@ pub struct GrpcFrameStream {
             const payload_src = rem[GRPC_FRAME_HEADER_SIZE..frame_len];
             let payload_owned: []const u8 = "";
             if (payload_src.len > 0) {
-                payload_owned = _.allocator.dupe(u8, payload_src) catch return GrpcError.OutOfMemory;
+                payload_owned = unsafe { _.allocator.dupe(u8, payload_src) } catch return GrpcError.OutOfMemory;
             }
-            errdefer if (payload_owned.len > 0) _.allocator.free(payload_owned);
+            errdefer if (payload_owned.len > 0) {
+                unsafe {
+                    _.allocator.free(payload_owned);
+                }
+            }
 
-            frames.append(_.allocator, GrpcFrame{
+            frames.push(GrpcFrame{
                 compressed: hdr.compressed,
                 payload: payload_owned,
             }) catch return GrpcError.OutOfMemory;
@@ -319,10 +330,15 @@ pub struct GrpcFrameStream {
             if (remaining > 0) {
                 std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[read_pos..]);
             }
-            _.buf.shrinkRetainingCapacity(remaining);
+            _.buf.len = remaining;
+            _.buf.items = if (remaining == 0) _.buf.buf[0..0] else _.buf.buf[0..remaining];
         }
 
-        return frames.toOwnedSlice(_.allocator) catch return GrpcError.OutOfMemory;
+        const out_frames = unsafe { _.allocator.alloc(GrpcFrame, frames.len) } catch return GrpcError.OutOfMemory;
+        if (frames.len > 0) {
+            @memcpy(out_frames, frames.asSlice());
+        }
+        return out_frames;
     }
 }
 

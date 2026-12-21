@@ -2,6 +2,7 @@
 // Lightweight arena-based HTML parser & HTML entity decoder for html2md.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const NO_NODE: u32 = 0xFFFF_FFFF;
 
@@ -122,26 +123,26 @@ fn isBlockTagClosingP(tag: string): bool {
         || strEq(tag, "dl");
 }
 
-fn appendUtf8Codepoint(alloc: std.mem.Allocator, out: *std.ArrayList(u8), cp: u32): void ! std.mem.Allocator.Error {
+fn appendUtf8Codepoint(out: *OwnedBytes, cp: u32): void ! std.mem.Allocator.Error {
     if (cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
         // Replacement char U+FFFD
-        out.appendSlice(alloc, "\xEF\xBF\xBD")?;
+        out.appendSlice("\xEF\xBF\xBD") catch return error.OutOfMemory;
         return;
     }
     if (cp < 0x80) {
-        out.append(alloc, cp as u8)?;
+        out.appendByte(cp as u8) catch return error.OutOfMemory;
     } else if (cp < 0x800) {
-        out.append(alloc, (0xC0 | (cp >> 6)) as u8)?;
-        out.append(alloc, (0x80 | (cp & 0x3F)) as u8)?;
+        out.appendByte((0xC0 | (cp >> 6)) as u8) catch return error.OutOfMemory;
+        out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return error.OutOfMemory;
     } else if (cp < 0x10000) {
-        out.append(alloc, (0xE0 | (cp >> 12)) as u8)?;
-        out.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8)?;
-        out.append(alloc, (0x80 | (cp & 0x3F)) as u8)?;
+        out.appendByte((0xE0 | (cp >> 12)) as u8) catch return error.OutOfMemory;
+        out.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8) catch return error.OutOfMemory;
+        out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return error.OutOfMemory;
     } else {
-        out.append(alloc, (0xF0 | (cp >> 18)) as u8)?;
-        out.append(alloc, (0x80 | ((cp >> 12) & 0x3F)) as u8)?;
-        out.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8)?;
-        out.append(alloc, (0x80 | (cp & 0x3F)) as u8)?;
+        out.appendByte((0xF0 | (cp >> 18)) as u8) catch return error.OutOfMemory;
+        out.appendByte((0x80 | ((cp >> 12) & 0x3F)) as u8) catch return error.OutOfMemory;
+        out.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8) catch return error.OutOfMemory;
+        out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return error.OutOfMemory;
     }
 }
 
@@ -177,9 +178,9 @@ fn decodeNamedEntity(name: string): string? {
 }
 
 pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: string): ([]u8) ! std.mem.Allocator.Error {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, input.len)?;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(input.len) catch return error.OutOfMemory;
 
     let i: usize = 0;
     while (i < input.len) {
@@ -221,7 +222,7 @@ pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: string): ([]u8) ! std
                             }
                         }
                         if (valid) {
-                            appendUtf8Codepoint(alloc, *out, val)?;
+                            appendUtf8Codepoint(*out, val)?;
                             i = semi + 1;
                             continue;
                         }
@@ -241,29 +242,29 @@ pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: string): ([]u8) ! std
                             }
                         }
                         if (valid) {
-                            appendUtf8Codepoint(alloc, *out, val)?;
+                            appendUtf8Codepoint(*out, val)?;
                             i = semi + 1;
                             continue;
                         }
                     }
                 } else {
                     if (decoded := decodeNamedEntity(entity)) {
-                        out.appendSlice(alloc, decoded)?;
+                        out.appendSlice(decoded) catch return error.OutOfMemory;
                         i = semi + 1;
                         continue;
                     }
                 }
             }
         }
-        out.append(alloc, input[i])?;
+        out.appendByte(input[i]) catch return error.OutOfMemory;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn dupeLower(alloc: std.mem.Allocator, s: string): ([]u8) ! std.mem.Allocator.Error {
-    let buf = alloc.alloc(u8, s.len)?;
+    let buf = unsafe { alloc.alloc(u8, s.len) }?;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         buf[i] = asciiLower(s[i]);
@@ -273,43 +274,45 @@ fn dupeLower(alloc: std.mem.Allocator, s: string): ([]u8) ! std.mem.Allocator.Er
 
 pub struct DomTree {
     alloc: std.mem.Allocator;
-    pub nodes: std.ArrayList(DomNode);
-    pub attrs: std.ArrayList(Attr);
+    pub nodes: ManagedVec<DomNode>;
+    pub attrs: ManagedVec<Attr>;
 
     pub static fn init(alloc: std.mem.Allocator): DomTree {
         return DomTree{
             alloc: alloc,
-            nodes: .empty,
-            attrs: .empty,
+            nodes: ManagedVec<DomNode>.init(alloc),
+            attrs: ManagedVec<Attr>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        let i: usize = 0;
-        while (i < _.nodes.items.len) : (i += 1) {
-            if (_.nodes.items[i].tag.len > 0) {
-                _.alloc.free(_.nodes.items[i].tag);
+        unsafe {
+            let i: usize = 0;
+            while (i < _.nodes.items.len) : (i += 1) {
+                if (_.nodes.items[i].tag.len > 0) {
+                    _.alloc.free(_.nodes.items[i].tag);
+                }
+                if (_.nodes.items[i].text.len > 0) {
+                    _.alloc.free(_.nodes.items[i].text);
+                }
             }
-            if (_.nodes.items[i].text.len > 0) {
-                _.alloc.free(_.nodes.items[i].text);
+            let j: usize = 0;
+            while (j < _.attrs.items.len) : (j += 1) {
+                if (_.attrs.items[j].name.len > 0) {
+                    _.alloc.free(_.attrs.items[j].name);
+                }
+                if (_.attrs.items[j].value.len > 0) {
+                    _.alloc.free(_.attrs.items[j].value);
+                }
             }
         }
-        let j: usize = 0;
-        while (j < _.attrs.items.len) : (j += 1) {
-            if (_.attrs.items[j].name.len > 0) {
-                _.alloc.free(_.attrs.items[j].name);
-            }
-            if (_.attrs.items[j].value.len > 0) {
-                _.alloc.free(_.attrs.items[j].value);
-            }
-        }
-        _.nodes.deinit(_.alloc);
-        _.attrs.deinit(_.alloc);
+        _.nodes.deinit();
+        _.attrs.deinit();
     }
 
     pub fn addNode(*_, node: DomNode): u32 ! std.mem.Allocator.Error {
         const id: u32 = _.nodes.items.len as u32;
-        _.nodes.append(_.alloc, node)?;
+        _.nodes.push(node) catch return error.OutOfMemory;
         return id;
     }
 
@@ -369,9 +372,9 @@ pub struct DomTree {
             next_sibling: NO_NODE,
         })?;
 
-        let stack: std.ArrayList(u32) = .empty;
-        defer stack.deinit(alloc);
-        stack.append(alloc, root_id)?;
+        let stack = ManagedVec<u32>.init(alloc);
+        defer stack.deinit();
+        stack.push(root_id) catch return error.OutOfMemory;
 
         let i: usize = 0;
         const n = html.len;
@@ -402,7 +405,7 @@ pub struct DomTree {
                             break;
                         }
                     }
-                    const text_copy = alloc.dupe(u8, html[start..end])?;
+                    const text_copy = unsafe { alloc.dupe(u8, html[start..end]) }?;
                     const txt_id = tree.addNode(DomNode{
                         kind: NodeKind.Text,
                         tag: "",
@@ -449,7 +452,8 @@ pub struct DomTree {
                             }
                         }
                         if (m := matched) {
-                            stack.items.len = m;
+                            stack.len = m;
+                            stack.items = stack.buf[0..m];
                         }
                     }
                     continue;
@@ -460,7 +464,11 @@ pub struct DomTree {
                     let t_end = t_start;
                     while (t_end < n && !isHtmlSpace(html[t_end]) && html[t_end] != '>' && html[t_end] != '/') : (t_end += 1) {}
                     const tag_lower = dupeLower(alloc, html[t_start..t_end])?;
-                    errdefer alloc.free(tag_lower);
+                    errdefer {
+                        unsafe {
+                            alloc.free(tag_lower);
+                        }
+                    }
 
                     const attr_start: u32 = tree.attrs.items.len as u32;
                     let attr_len: u32 = 0;
@@ -492,7 +500,11 @@ pub struct DomTree {
                             continue;
                         }
                         const attr_name = dupeLower(alloc, html[a_start..a_end])?;
-                        errdefer alloc.free(attr_name);
+                        errdefer {
+                            unsafe {
+                                alloc.free(attr_name);
+                            }
+                        }
 
                         while (p < n && isHtmlSpace(html[p])) : (p += 1) {}
                         let attr_val: []u8 = "";
@@ -513,10 +525,10 @@ pub struct DomTree {
                                 attr_val = decodeHtmlEntities(alloc, html[v_start..p])?;
                             }
                         }
-                        tree.attrs.append(alloc, Attr{
+                        tree.attrs.push(Attr{
                             name: attr_name,
                             value: attr_val,
-                        })?;
+                        }) catch return error.OutOfMemory;
                         attr_len += 1;
                     }
                     i = p;
@@ -525,13 +537,13 @@ pub struct DomTree {
                     if (stack.items.len > 1) {
                         const top_tag = tree.nodes.items[stack.items[stack.items.len - 1] as usize].tag;
                         if (strEq(top_tag, "p") && isBlockTagClosingP(tag_lower)) {
-                            stack.items.len -= 1;
+                            * = stack.pop();
                         } else if (strEq(top_tag, "li") && strEq(tag_lower, "li")) {
-                            stack.items.len -= 1;
+                            * = stack.pop();
                         } else if ((strEq(top_tag, "td") || strEq(top_tag, "th")) && (strEq(tag_lower, "td") || strEq(tag_lower, "th") || strEq(tag_lower, "tr"))) {
-                            stack.items.len -= 1;
+                            * = stack.pop();
                         } else if (strEq(top_tag, "tr") && strEq(tag_lower, "tr")) {
-                            stack.items.len -= 1;
+                            * = stack.pop();
                         }
                     }
 
@@ -574,7 +586,7 @@ pub struct DomTree {
                                 i = n;
                             }
                             if (raw_end > raw_start) {
-                                const raw_text = alloc.dupe(u8, html[raw_start..raw_end])?;
+                                const raw_text = unsafe { alloc.dupe(u8, html[raw_start..raw_end]) }?;
                                 const raw_txt_id = tree.addNode(DomNode{
                                     kind: NodeKind.Text,
                                     tag: "",
@@ -589,7 +601,7 @@ pub struct DomTree {
                                 tree.appendChild(elem_id, raw_txt_id);
                             }
                         } else {
-                            stack.append(alloc, elem_id)?;
+                            stack.push(elem_id) catch return error.OutOfMemory;
                         }
                     }
                     continue;

@@ -3,6 +3,7 @@
 // boundary-escape signature checks, blocked-phrase filtering, and PII redaction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     GuardrailError,
     PiiKind,
@@ -29,14 +30,14 @@ pub struct GuardrailVerdict {
     /// Releases all heap allocations owned by this verdict.
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.sanitized_text.len > 0) {
-            alloc.free(_.sanitized_text);
+            unsafe { alloc.free(_.sanitized_text); }
             _.sanitized_text = "";
         }
         for (r of _.reasons) {
-            if (r.len > 0) alloc.free(r);
+            if (r.len > 0) unsafe { alloc.free(r); }
         }
         if (_.reasons.len > 0) {
-            alloc.free(_.reasons);
+            unsafe { alloc.free(_.reasons); }
             _.reasons = [];
         }
         _.finding_count = 0;
@@ -45,14 +46,14 @@ pub struct GuardrailVerdict {
 
 fn dupSlice(alloc: std.mem.Allocator, s: string): string ! GuardrailError {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return GuardrailError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return GuardrailError.OutOfMemory;
 }
 
-fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayList(string)) {
+fn freeStringList(alloc: std.mem.Allocator, list: *ManagedVec<string>) {
     for (item of list.items) {
-        if (item.len > 0) alloc.free(item);
+        if (item.len > 0) unsafe { alloc.free(item); }
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn containsIgnoreCase(haystack: string, needle: string): bool {
@@ -68,19 +69,28 @@ fn containsIgnoreCase(haystack: string, needle: string): bool {
     return false;
 }
 
-fn appendReason(reasons: *std.ArrayList(string), alloc: std.mem.Allocator, msg: string): void ! GuardrailError {
+fn appendReason(reasons: *ManagedVec<string>, alloc: std.mem.Allocator, msg: string): void ! GuardrailError {
     const owned = dupSlice(alloc, msg)?;
-    reasons.append(alloc, owned) catch {
-        if (owned.len > 0) alloc.free(owned);
+    reasons.push(owned) catch {
+        if (owned.len > 0) unsafe { alloc.free(owned); }
         return GuardrailError.OutOfMemory;
     };
 }
 
-fn freeReasonsList(alloc: std.mem.Allocator, reasons: *std.ArrayList(string)) {
+fn freeReasonsList(alloc: std.mem.Allocator, reasons: *ManagedVec<string>) {
     for (r of reasons.items) {
-        if (r.len > 0) alloc.free(r);
+        if (r.len > 0) unsafe { alloc.free(r); }
     }
-    reasons.deinit(alloc);
+    reasons.deinit();
+}
+
+fn reasonsToOwned(alloc: std.mem.Allocator, reasons: *ManagedVec<string>): ([]string) ! GuardrailError {
+    const out = unsafe { alloc.alloc(string, reasons.items.len) } catch return GuardrailError.OutOfMemory;
+    if (reasons.items.len > 0) {
+        @memcpy(out, reasons.items);
+    }
+    reasons.deinit();
+    return out;
 }
 
 /// Configurable multi-stage AI Agent safety guardrail policy.
@@ -89,8 +99,8 @@ pub struct GuardrailPolicy {
     max_chars: usize = 0;
     redact_pii: bool = true;
     mask_token: string = "";
-    blocked_phrases: std.ArrayList(string) = .empty;
-    injection_signatures: std.ArrayList(string) = .empty;
+    blocked_phrases: ManagedVec<string> = undefined;
+    injection_signatures: ManagedVec<string> = undefined;
 
     /// Initializes a policy with PII redaction enabled and no character limit.
     pub static fn init(alloc: std.mem.Allocator): GuardrailPolicy {
@@ -99,15 +109,15 @@ pub struct GuardrailPolicy {
             max_chars: 0,
             redact_pii: true,
             mask_token: "",
-            blocked_phrases: .empty,
-            injection_signatures: .empty,
+            blocked_phrases: ManagedVec<string>.init(alloc),
+            injection_signatures: ManagedVec<string>.init(alloc),
         };
     }
 
     /// Releases all owned rule strings and internal lists.
     pub fn deinit(*_) {
         if (_.mask_token.len > 0) {
-            _.alloc.free(_.mask_token);
+            unsafe { _.alloc.free(_.mask_token); }
             _.mask_token = "";
         }
         freeStringList(_.alloc, *_.blocked_phrases);
@@ -128,7 +138,7 @@ pub struct GuardrailPolicy {
     pub fn setMaskToken(*_, token: string): void ! GuardrailError {
         const next_tok = dupSlice(_.alloc, token)?;
         if (_.mask_token.len > 0) {
-            _.alloc.free(_.mask_token);
+            unsafe { _.alloc.free(_.mask_token); }
         }
         _.mask_token = next_tok;
     }
@@ -137,8 +147,8 @@ pub struct GuardrailPolicy {
     pub fn addBlockedPhrase(*_, phrase: string): void ! GuardrailError {
         if (phrase.len == 0) return GuardrailError.InvalidRule;
         const owned = dupSlice(_.alloc, phrase)?;
-        _.blocked_phrases.append(_.alloc, owned) catch {
-            _.alloc.free(owned);
+        _.blocked_phrases.push(owned) catch {
+            unsafe { _.alloc.free(owned); }
             return GuardrailError.OutOfMemory;
         };
     }
@@ -147,8 +157,8 @@ pub struct GuardrailPolicy {
     pub fn addInjectionSignature(*_, sig: string): void ! GuardrailError {
         if (sig.len == 0) return GuardrailError.InvalidRule;
         const owned = dupSlice(_.alloc, sig)?;
-        _.injection_signatures.append(_.alloc, owned) catch {
-            _.alloc.free(owned);
+        _.injection_signatures.push(owned) catch {
+            unsafe { _.alloc.free(owned); }
             return GuardrailError.OutOfMemory;
         };
     }
@@ -173,13 +183,13 @@ pub struct GuardrailPolicy {
     }
 
     fn evaluatePipeline(alloc: std.mem.Allocator, text: string, check_injection: bool): GuardrailVerdict ! GuardrailError {
-        let reasons: std.ArrayList(string) = .empty;
+        let reasons = ManagedVec<string>.init(alloc);
         errdefer freeReasonsList(alloc, *reasons);
 
         // Stage 1: Length budget check
         if (_.max_chars > 0 && text.len > _.max_chars) {
             appendReason(*reasons, alloc, "length_limit_exceeded")?;
-            const owned_reasons = reasons.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+            const owned_reasons = reasonsToOwned(alloc, *reasons)?;
             return GuardrailVerdict{
                 action: .Block,
                 blocked: true,
@@ -194,7 +204,7 @@ pub struct GuardrailPolicy {
             for (sig of _.injection_signatures.items) {
                 if (containsIgnoreCase(text, sig)) {
                     appendReason(*reasons, alloc, "boundary_escape_signature")?;
-                    const owned_reasons = reasons.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+                    const owned_reasons = reasonsToOwned(alloc, *reasons)?;
                     return GuardrailVerdict{
                         action: .Block,
                         blocked: true,
@@ -210,7 +220,7 @@ pub struct GuardrailPolicy {
         for (phrase of _.blocked_phrases.items) {
             if (containsIgnoreCase(text, phrase)) {
                 appendReason(*reasons, alloc, "blocked_phrase")?;
-                const owned_reasons = reasons.toOwnedSlice(alloc) catch return GuardrailError.OutOfMemory;
+                const owned_reasons = reasonsToOwned(alloc, *reasons)?;
                 return GuardrailVerdict{
                     action: .Block,
                     blocked: true,
@@ -235,11 +245,11 @@ pub struct GuardrailPolicy {
                 red.deinit(alloc);
 
                 appendReason(*reasons, alloc, "pii_redacted") catch e => {
-                    if (sanitized.len > 0) alloc.free(sanitized);
+                    if (sanitized.len > 0) unsafe { alloc.free(sanitized); }
                     return e;
                 };
-                const owned_reasons = reasons.toOwnedSlice(alloc) catch {
-                    if (sanitized.len > 0) alloc.free(sanitized);
+                const owned_reasons = reasonsToOwned(alloc, *reasons) catch {
+                    if (sanitized.len > 0) unsafe { alloc.free(sanitized); }
                     return GuardrailError.OutOfMemory;
                 };
                 return GuardrailVerdict{
@@ -255,8 +265,8 @@ pub struct GuardrailPolicy {
 
         // Clean pass
         const clean_copy = dupSlice(alloc, text)?;
-        const owned_reasons = reasons.toOwnedSlice(alloc) catch {
-            if (clean_copy.len > 0) alloc.free(clean_copy);
+        const owned_reasons = reasonsToOwned(alloc, *reasons) catch {
+            if (clean_copy.len > 0) unsafe { alloc.free(clean_copy); }
             return GuardrailError.OutOfMemory;
         };
         return GuardrailVerdict{

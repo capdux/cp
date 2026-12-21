@@ -3,6 +3,7 @@
 // RFC 5321 §4.5.2 dot-stuffing/unstuffing codec, and single/multi-line reply parser.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Base64 } from "cap:encoding";
 import { EmailError, EmailAddress, containsHeaderInjection } from "./address.cp";
 
@@ -85,11 +86,15 @@ pub static struct SmtpCodec {
             return EmailError.HeaderInjection;
         }
         if (reverse_path.len == 0) {
-            return alloc.dupe(u8, "MAIL FROM:<>\r\n") catch return EmailError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, "MAIL FROM:<>\r\n") } catch return EmailError.OutOfMemory;
         }
         const parsed = EmailAddress.parse(reverse_path)?;
         const bare = parsed.emailOnly(alloc)?;
-        defer alloc.free(bare);
+        defer {
+            unsafe {
+                alloc.free(bare);
+            }
+        }
         return std.fmt.allocPrint(alloc, "MAIL FROM:<{s}>\r\n", .{ bare }) catch return EmailError.OutOfMemory;
     }
 
@@ -100,7 +105,11 @@ pub static struct SmtpCodec {
         }
         const parsed = EmailAddress.parse(forward_path)?;
         const bare = parsed.emailOnly(alloc)?;
-        defer alloc.free(bare);
+        defer {
+            unsafe {
+                alloc.free(bare);
+            }
+        }
         return std.fmt.allocPrint(alloc, "RCPT TO:<{s}>\r\n", .{ bare }) catch return EmailError.OutOfMemory;
     }
 
@@ -110,8 +119,12 @@ pub static struct SmtpCodec {
             return EmailError.HeaderInjection;
         }
         const raw_len = 1 + user.len + 1 + pass.len;
-        let raw = alloc.alloc(u8, raw_len) catch return EmailError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(u8, raw_len) } catch return EmailError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(raw);
+            }
+        }
 
         raw[0] = 0;
         @memcpy(raw[1 .. 1 + user.len], user);
@@ -119,29 +132,33 @@ pub static struct SmtpCodec {
         @memcpy(raw[2 + user.len .. raw_len], pass);
 
         const b64 = Base64.encodeAlloc(alloc, raw) catch return EmailError.OutOfMemory;
-        defer alloc.free(b64);
+        defer {
+            unsafe {
+                alloc.free(b64);
+            }
+        }
 
         return std.fmt.allocPrint(alloc, "AUTH PLAIN {s}\r\n", .{ b64 }) catch return EmailError.OutOfMemory;
     }
 
     /// Applies RFC 5321 §4.5.2 dot-stuffing (doubling leading `.` on any line) and appends `\r\n.\r\n`.
     pub static fn dotStuffBody(alloc: std.mem.Allocator, raw_msg: []const u8): ([]u8) ! EmailError {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let at_line_start = true;
         let i: usize = 0;
         while (i < raw_msg.len) : (i += 1) {
             const ch = raw_msg[i];
             if (at_line_start && ch == '.') {
-                out.append(alloc, '.') catch return EmailError.OutOfMemory;
+                out.appendByte('.') catch return EmailError.OutOfMemory;
             }
-            out.append(alloc, ch) catch return EmailError.OutOfMemory;
+            out.appendByte(ch) catch return EmailError.OutOfMemory;
             at_line_start = (ch == '\n');
         }
 
-        out.appendSlice(alloc, "\r\n.\r\n") catch return EmailError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        out.appendSlice("\r\n.\r\n") catch return EmailError.OutOfMemory;
+        return out.toOwnedSlice() catch return EmailError.OutOfMemory;
     }
 
     /// Reverses RFC 5321 §4.5.2 dot-stuffing and strips the trailing `\r\n.\r\n` DATA terminator.
@@ -157,8 +174,8 @@ pub static struct SmtpCodec {
             content = "";
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let at_line_start = true;
         let i: usize = 0;
@@ -169,11 +186,11 @@ pub static struct SmtpCodec {
                 at_line_start = false;
                 continue;
             }
-            out.append(alloc, ch) catch return EmailError.OutOfMemory;
+            out.appendByte(ch) catch return EmailError.OutOfMemory;
             at_line_start = (ch == '\n');
         }
 
-        return out.toOwnedSlice(alloc) catch return EmailError.OutOfMemory;
+        return out.toOwnedSlice() catch return EmailError.OutOfMemory;
     }
 
     /// Parses single-line (`250 OK\r\n`) or multi-line (`250-...\r\n250 ...\r\n`) RFC 5321 SMTP replies.

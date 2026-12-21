@@ -4,6 +4,7 @@
 // PipelineContext key-value bag, conditional stages, dynamic enable/disable, and per-stage trace timing.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 pub err PipelineError {
     StageFailed,
@@ -38,60 +39,57 @@ pub struct StageTrace {
 
 pub struct PipelineContext {
     alloc: std.mem.Allocator;
-    kv: std.StringHashMapUnmanaged([]u8) = .empty;
+    kv: ManagedStringMap<[]u8>;
     payload_str: string;
     payload_owned: ([]u8)? = null;
     halted: bool = false;
     halt_reason_str: string = "";
     halt_reason_owned: ([]u8)? = null;
-    trace_list: std.ArrayListUnmanaged(StageTrace) = .empty;
+    trace_list: ManagedVec<StageTrace>;
 
     static fn init(alloc: std.mem.Allocator, initial_payload: string): PipelineContext {
         return PipelineContext{
             alloc: alloc,
-            kv: .empty,
+            kv: ManagedStringMap<[]u8>.init(alloc),
             payload_str: initial_payload,
             payload_owned: null,
             halted: false,
             halt_reason_str: "",
             halt_reason_owned: null,
-            trace_list: .empty,
+            trace_list: ManagedVec<StageTrace>.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        let it = _.kv.iterator();
-        while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+        let s: usize = 0;
+        const nslots = _.kv.slotCount();
+        while (s < nslots) : (s += 1) {
+            if (_.kv.isOccupied(s)) {
+                unsafe { _.alloc.free(_.kv.valueAt(s)); }
+            }
         }
-        _.kv.deinit(_.alloc);
+        _.kv.deinit();
 
         if (owned_p := _.payload_owned) {
-            _.alloc.free(owned_p);
+            unsafe { _.alloc.free(owned_p); }
             _.payload_owned = null;
         }
         if (owned_r := _.halt_reason_owned) {
-            _.alloc.free(owned_r);
+            unsafe { _.alloc.free(owned_r); }
             _.halt_reason_owned = null;
         }
-        _.trace_list.deinit(_.alloc);
+        _.trace_list.deinit();
     }
 
     fn set(*_, key: string, val: string): !void {
-        const val_copy = _.alloc.dupe(u8, val) catch return PipelineError.OutOfMemory;
+        const val_copy = unsafe { _.alloc.dupe(u8, val) } catch return PipelineError.OutOfMemory;
         if (existing := _.kv.getPtr(key)) {
-            _.alloc.free(existing.*);
+            unsafe { _.alloc.free(existing.*); }
             existing.* = val_copy;
             return;
         }
-        const key_copy = _.alloc.dupe(u8, key) catch {
-            _.alloc.free(val_copy);
-            return PipelineError.OutOfMemory;
-        };
-        _.kv.put(_.alloc, key_copy, val_copy) catch {
-            _.alloc.free(key_copy);
-            _.alloc.free(val_copy);
+        _.kv.put(key, val_copy) catch {
+            unsafe { _.alloc.free(val_copy); }
             return PipelineError.OutOfMemory;
         };
     }
@@ -104,9 +102,9 @@ pub struct PipelineContext {
     }
 
     fn setPayload(*_, s: string): !void {
-        const copy = _.alloc.dupe(u8, s) catch return PipelineError.OutOfMemory;
+        const copy = unsafe { _.alloc.dupe(u8, s) } catch return PipelineError.OutOfMemory;
         if (old := _.payload_owned) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
         }
         _.payload_owned = copy;
         _.payload_str = copy;
@@ -119,10 +117,10 @@ pub struct PipelineContext {
     fn halt(*_, reason: string) {
         _.halted = true;
         if (old := _.halt_reason_owned) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
             _.halt_reason_owned = null;
         }
-        const copy = _.alloc.dupe(u8, reason) catch {
+        const copy = unsafe { _.alloc.dupe(u8, reason) } catch {
             _.halt_reason_str = reason;
             return;
         };
@@ -143,7 +141,7 @@ pub struct PipelineContext {
     }
 
     fn recordTrace(*_, trace: StageTrace): !void {
-        _.trace_list.append(_.alloc, trace) catch return PipelineError.OutOfMemory;
+        _.trace_list.push(trace) catch return PipelineError.OutOfMemory;
     }
 
     fn clearTraces(*_) {
@@ -178,20 +176,20 @@ fn nowNs(): u64 {
 pub struct Pipeline {
     alloc: std.mem.Allocator;
     name: string;
-    stages: std.ArrayListUnmanaged(StageSpec) = .empty;
+    stages: ManagedVec<StageSpec>;
     global_on_error: ErrorHookFn? = null;
 
     static fn init(alloc: std.mem.Allocator, name: string): Pipeline {
         return Pipeline{
             alloc: alloc,
             name: name,
-            stages: .empty,
+            stages: ManagedVec<StageSpec>.init(alloc),
             global_on_error: null,
         };
     }
 
     fn deinit(*_) {
-        _.stages.deinit(_.alloc);
+        _.stages.deinit();
     }
 
     fn hasStage(name: string): bool {
@@ -207,7 +205,7 @@ pub struct Pipeline {
         if (_.hasStage(spec.name)) {
             return PipelineError.DuplicateStage;
         }
-        _.stages.append(_.alloc, spec) catch return PipelineError.OutOfMemory;
+        _.stages.push(spec) catch return PipelineError.OutOfMemory;
     }
 
     fn use(*_, name: string, before_fn: StageFn): !void {
@@ -273,8 +271,8 @@ pub struct Pipeline {
             return PipelineError.EmptyPipeline;
         }
 
-        let entered: std.ArrayListUnmanaged(usize) = .empty;
-        defer entered.deinit(_.alloc);
+        let entered = ManagedVec<usize>.init(_.alloc);
+        defer entered.deinit();
 
         let i: usize = 0;
         while (i < _.stages.items.len) : (i += 1) {
@@ -330,7 +328,7 @@ pub struct Pipeline {
             const t1 = nowNs();
             const dt = if (t1 >= t0) (t1 - t0) else 0;
 
-            entered.append(_.alloc, i) catch return PipelineError.OutOfMemory;
+            entered.push(i) catch return PipelineError.OutOfMemory;
 
             if (ctx.isHalted()) {
                 ctx.recordTrace(StageTrace{

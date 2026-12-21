@@ -2,6 +2,7 @@
 const std = @import("std");
 import { MAX_DEPTH, JmesError, JmesEntry, JmesValue, parseJson, stringifyJson } from "./value.cp";
 import { JmesNode, JmesExpr, CompareOp, SliceSpec, compileJmesPath } from "./parser.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 fn isProjectionNode(node: *const JmesNode): bool {
     switch (node.*) {
@@ -37,12 +38,11 @@ fn evalSlice(alloc: std.mem.Allocator, arr: []JmesValue, spec: SliceSpec): JmesE
         }
     }
 
-    let out = std.ArrayList(JmesValue).empty;
+    let out = ManagedVec<JmesValue>.init(alloc);
     errdefer {
         for (*it of out.items) {
             it.deinit(alloc);
         }
-        out.deinit(alloc);
     }
 
     let idx = start;
@@ -50,46 +50,61 @@ fn evalSlice(alloc: std.mem.Allocator, arr: []JmesValue, spec: SliceSpec): JmesE
         while (idx < stop) : (idx += step) {
             if (idx >= 0 and idx < len_i) {
                 const c = arr[@as(usize, @intCast(idx))].clone(alloc)?;
-                out.append(alloc, c) catch return JmesError.OutOfMemory;
+                out.push(c) catch {
+                    let mc = c;
+                    mc.deinit(alloc);
+                    return JmesError.OutOfMemory;
+                };
             }
         }
     } else {
         while (idx > stop) : (idx += step) {
             if (idx >= 0 and idx < len_i) {
                 const c = arr[@as(usize, @intCast(idx))].clone(alloc)?;
-                out.append(alloc, c) catch return JmesError.OutOfMemory;
+                out.push(c) catch {
+                    let mc = c;
+                    mc.deinit(alloc);
+                    return JmesError.OutOfMemory;
+                };
             }
         }
     }
-    const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+    const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
     return JmesValue{ .Array = slice };
 }
 
 fn evalFlatten(alloc: std.mem.Allocator, val: JmesValue): JmesError!JmesValue {
     switch (val) {
         .Array => |arr| {
-            let out = std.ArrayList(JmesValue).empty;
+            let out = ManagedVec<JmesValue>.init(alloc);
             errdefer {
                 for (*it of out.items) {
                     it.deinit(alloc);
                 }
-                out.deinit(alloc);
             }
             for (item of arr) {
                 switch (item) {
                     .Array => |sub| {
                         for (sub_item of sub) {
                             const c = sub_item.clone(alloc)?;
-                            out.append(alloc, c) catch return JmesError.OutOfMemory;
+                            out.push(c) catch {
+                                let mc = c;
+                                mc.deinit(alloc);
+                                return JmesError.OutOfMemory;
+                            };
                         }
                     },
                     else => {
                         const c = item.clone(alloc)?;
-                        out.append(alloc, c) catch return JmesError.OutOfMemory;
+                        out.push(c) catch {
+                            let mc = c;
+                            mc.deinit(alloc);
+                            return JmesError.OutOfMemory;
+                        };
                     },
                 }
             }
-            const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+            const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
             return JmesValue{ .Array = slice };
         },
         else => return .Null,
@@ -99,26 +114,25 @@ fn evalFlatten(alloc: std.mem.Allocator, val: JmesValue): JmesError!JmesValue {
 fn mapProjection(alloc: std.mem.Allocator, list_val: JmesValue, rhs: *const JmesNode, depth: usize): JmesError!JmesValue {
     switch (list_val) {
         .Array => |arr| {
-            let out = std.ArrayList(JmesValue).empty;
+            let out = ManagedVec<JmesValue>.init(alloc);
             errdefer {
                 for (*it of out.items) {
                     it.deinit(alloc);
                 }
-                out.deinit(alloc);
             }
             for (item of arr) {
                 let mapped = evalNode(alloc, rhs, item, depth + 1)?;
                 if (mapped == .Null) {
                     mapped.deinit(alloc);
                 } else {
-                    out.append(alloc, mapped) catch |ce| {
+                    out.push(mapped) catch |ce| {
                         mapped.deinit(alloc);
                         * = ce;
                         return JmesError.OutOfMemory;
                     };
                 }
             }
-            const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+            const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
             return JmesValue{ .Array = slice };
         },
         else => return .Null,
@@ -153,16 +167,15 @@ fn compareValues(op: CompareOp, left: JmesValue, right: JmesValue): bool {
 }
 
 fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNode, data: JmesValue, depth: usize): JmesError!JmesValue {
-    let args = std.ArrayList(JmesValue).empty;
+    let args = ManagedVec<JmesValue>.init(alloc);
     defer {
         for (*a of args.items) {
             a.deinit(alloc);
         }
-        args.deinit(alloc);
     }
     for (an of arg_nodes) {
         const av = evalNode(alloc, an, data, depth + 1)?;
-        args.append(alloc, av) catch |ce| {
+        args.push(av) catch |ce| {
             let mav = av;
             mav.deinit(alloc);
             * = ce;
@@ -184,20 +197,19 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
         if (args.items.len != 1) return JmesError.InvalidArity;
         switch (args.items[0]) {
             .Object => |entries| {
-                let out = std.ArrayList(JmesValue).empty;
+                let out = ManagedVec<JmesValue>.init(alloc);
                 errdefer {
                     for (*it of out.items) it.deinit(alloc);
-                    out.deinit(alloc);
                 }
                 for (e of entries) {
-                    const k = alloc.dupe(u8, e.key) catch return JmesError.OutOfMemory;
-                    out.append(alloc, JmesValue{ .String = k }) catch |ce| {
-                        alloc.free(k);
+                    const k = unsafe { alloc.dupe(u8, e.key) } catch return JmesError.OutOfMemory;
+                    out.push(JmesValue{ .String = k }) catch |ce| {
+                        unsafe { alloc.free(k); }
                         * = ce;
                         return JmesError.OutOfMemory;
                     };
                 }
-                const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+                const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
                 return JmesValue{ .Array = slice };
             },
             else => return JmesError.InvalidArgumentType,
@@ -208,16 +220,19 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
         if (args.items.len != 1) return JmesError.InvalidArity;
         switch (args.items[0]) {
             .Object => |entries| {
-                let out = std.ArrayList(JmesValue).empty;
+                let out = ManagedVec<JmesValue>.init(alloc);
                 errdefer {
                     for (*it of out.items) it.deinit(alloc);
-                    out.deinit(alloc);
                 }
                 for (e of entries) {
                     const v = e.value.clone(alloc)?;
-                    out.append(alloc, v) catch return JmesError.OutOfMemory;
+                    out.push(v) catch {
+                        let mv = v;
+                        mv.deinit(alloc);
+                        return JmesError.OutOfMemory;
+                    };
                 }
-                const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+                const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
                 return JmesValue{ .Array = slice };
             },
             else => return JmesError.InvalidArgumentType,
@@ -226,7 +241,7 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
 
     if (std.mem.eql(u8, name, "type")) {
         if (args.items.len != 1) return JmesError.InvalidArity;
-        const tn = alloc.dupe(u8, args.items[0].typeName()) catch return JmesError.OutOfMemory;
+        const tn = unsafe { alloc.dupe(u8, args.items[0].typeName()) } catch return JmesError.OutOfMemory;
         return JmesValue{ .String = tn };
     }
 
@@ -295,18 +310,17 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
             .Array => |a| a,
             else => return JmesError.InvalidArgumentType,
         };
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < arr.len) : (i += 1) {
             const s = switch (arr[i]) {
                 .String => |str_val| str_val,
                 else => return JmesError.InvalidArgumentType,
             };
-            if (i > 0) out.appendSlice(alloc, glue) catch return JmesError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return JmesError.OutOfMemory;
+            if (i > 0) out.appendSlice(glue) catch return JmesError.OutOfMemory;
+            out.appendSlice(s) catch return JmesError.OutOfMemory;
         }
-        const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+        const slice = out.toOwnedSlice() catch return JmesError.OutOfMemory;
         return JmesValue{ .String = slice };
     }
 
@@ -314,27 +328,31 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
         if (args.items.len != 1) return JmesError.InvalidArity;
         switch (args.items[0]) {
             .Array => |arr| {
-                let out = std.ArrayList(JmesValue).empty;
+                let out = ManagedVec<JmesValue>.init(alloc);
                 errdefer {
                     for (*it of out.items) it.deinit(alloc);
-                    out.deinit(alloc);
                 }
                 let i: usize = arr.len;
                 while (i > 0) {
                     i -= 1;
                     const c = arr[i].clone(alloc)?;
-                    out.append(alloc, c) catch return JmesError.OutOfMemory;
+                    out.push(c) catch {
+                        let mc = c;
+                        mc.deinit(alloc);
+                        return JmesError.OutOfMemory;
+                    };
                 }
-                const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+                const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
                 return JmesValue{ .Array = slice };
             },
             .String => |s| {
-                let out = alloc.alloc(u8, s.len) catch return JmesError.OutOfMemory;
+                let out = OwnedBytes.init(alloc);
                 let i: usize = 0;
                 while (i < s.len) : (i += 1) {
-                    out[i] = s[s.len - 1 - i];
+                    out.appendByte(s[s.len - 1 - i]) catch return JmesError.OutOfMemory;
                 }
-                return JmesValue{ .String = out };
+                const slice = out.toOwnedSlice() catch return JmesError.OutOfMemory;
+                return JmesValue{ .String = slice };
             },
             else => return JmesError.InvalidArgumentType,
         }
@@ -346,13 +364,12 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
             .Array => |a| a,
             else => return JmesError.InvalidArgumentType,
         };
-        let out = std.ArrayList(JmesValue).empty;
+        let out = ManagedVec<JmesValue>.init(alloc);
         errdefer {
             for (*it of out.items) it.deinit(alloc);
-            out.deinit(alloc);
         }
         if (arr.len == 0) {
-            const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+            const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
             return JmesValue{ .Array = slice };
         }
         const is_num = arr[0].asNumber() != null;
@@ -363,7 +380,11 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
             if (is_num and item.asNumber() == null) return JmesError.InvalidArgumentType;
             if (is_str and item != .String) return JmesError.InvalidArgumentType;
             const c = item.clone(alloc)?;
-            out.append(alloc, c) catch return JmesError.OutOfMemory;
+            out.push(c) catch {
+                let mc = c;
+                mc.deinit(alloc);
+                return JmesError.OutOfMemory;
+            };
         }
 
         // Insertion sort (stable and simple for JMESPath arrays)
@@ -384,7 +405,7 @@ fn evalFunction(alloc: std.mem.Allocator, name: []const u8, arg_nodes: []*JmesNo
             }
             out.items[j] = key;
         }
-        const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+        const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
         return JmesValue{ .Array = slice };
     }
 
@@ -454,16 +475,19 @@ fn evalNode(alloc: std.mem.Allocator, node: *const JmesNode, data: JmesValue, de
         .ListWildcard => {
             switch (data) {
                 .Array => |arr| {
-                    let out = std.ArrayList(JmesValue).empty;
+                    let out = ManagedVec<JmesValue>.init(alloc);
                     errdefer {
                         for (*it of out.items) it.deinit(alloc);
-                        out.deinit(alloc);
                     }
                     for (item of arr) {
                         const c = item.clone(alloc)?;
-                        out.append(alloc, c) catch return JmesError.OutOfMemory;
+                        out.push(c) catch {
+                            let mc = c;
+                            mc.deinit(alloc);
+                            return JmesError.OutOfMemory;
+                        };
                     }
-                    const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+                    const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
                     return JmesValue{ .Array = slice };
                 },
                 else => return .Null,
@@ -472,16 +496,19 @@ fn evalNode(alloc: std.mem.Allocator, node: *const JmesNode, data: JmesValue, de
         .ObjectWildcard => {
             switch (data) {
                 .Object => |entries| {
-                    let out = std.ArrayList(JmesValue).empty;
+                    let out = ManagedVec<JmesValue>.init(alloc);
                     errdefer {
                         for (*it of out.items) it.deinit(alloc);
-                        out.deinit(alloc);
                     }
                     for (e of entries) {
                         const c = e.value.clone(alloc)?;
-                        out.append(alloc, c) catch return JmesError.OutOfMemory;
+                        out.push(c) catch {
+                            let mc = c;
+                            mc.deinit(alloc);
+                            return JmesError.OutOfMemory;
+                        };
                     }
-                    const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+                    const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
                     return JmesValue{ .Array = slice };
                 },
                 else => return .Null,
@@ -490,10 +517,9 @@ fn evalNode(alloc: std.mem.Allocator, node: *const JmesNode, data: JmesValue, de
         .Filter => |cond| {
             switch (data) {
                 .Array => |arr| {
-                    let out = std.ArrayList(JmesValue).empty;
+                    let out = ManagedVec<JmesValue>.init(alloc);
                     errdefer {
                         for (*it of out.items) it.deinit(alloc);
-                        out.deinit(alloc);
                     }
                     for (item of arr) {
                         let cv = evalNode(alloc, cond, item, depth + 1)?;
@@ -501,10 +527,14 @@ fn evalNode(alloc: std.mem.Allocator, node: *const JmesNode, data: JmesValue, de
                         cv.deinit(alloc);
                         if (ok) {
                             const c = item.clone(alloc)?;
-                            out.append(alloc, c) catch return JmesError.OutOfMemory;
+                            out.push(c) catch {
+                                let mc = c;
+                                mc.deinit(alloc);
+                                return JmesError.OutOfMemory;
+                            };
                         }
                     }
-                    const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+                    const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
                     return JmesValue{ .Array = slice };
                 },
                 else => return .Null,
@@ -519,53 +549,51 @@ fn evalNode(alloc: std.mem.Allocator, node: *const JmesNode, data: JmesValue, de
         },
         .MultiSelectList => |items| {
             if (data == .Null) return .Null;
-            let out = std.ArrayList(JmesValue).empty;
+            let out = ManagedVec<JmesValue>.init(alloc);
             errdefer {
                 for (*it of out.items) it.deinit(alloc);
-                out.deinit(alloc);
             }
             for (expr of items) {
                 const v = evalNode(alloc, expr, data, depth + 1)?;
-                out.append(alloc, v) catch |ce| {
+                out.push(v) catch |ce| {
                     let mv = v;
                     mv.deinit(alloc);
                     * = ce;
                     return JmesError.OutOfMemory;
                 };
             }
-            const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+            const slice = unsafe { alloc.dupe(JmesValue, out.asSlice()) } catch return JmesError.OutOfMemory;
             return JmesValue{ .Array = slice };
         },
         .MultiSelectHash => |entries| {
             if (data == .Null) return .Null;
-            let out = std.ArrayList(JmesEntry).empty;
+            let out = ManagedVec<JmesEntry>.init(alloc);
             errdefer {
                 for (*e of out.items) {
-                    alloc.free(e.key);
+                    unsafe { alloc.free(e.key); }
                     e.value.deinit(alloc);
                 }
-                out.deinit(alloc);
             }
             for (entry of entries) {
-                const k = alloc.dupe(u8, entry.key) catch return JmesError.OutOfMemory;
+                const k = unsafe { alloc.dupe(u8, entry.key) } catch return JmesError.OutOfMemory;
                 const v = evalNode(alloc, entry.expr, data, depth + 1) catch |ce| {
-                    alloc.free(k);
+                    unsafe { alloc.free(k); }
                     return ce;
                 };
-                out.append(alloc, JmesEntry{ .key = k, .value = v }) catch |ce| {
-                    alloc.free(k);
+                out.push(JmesEntry{ .key = k, .value = v }) catch |ce| {
+                    unsafe { alloc.free(k); }
                     let mv = v;
                     mv.deinit(alloc);
                     * = ce;
                     return JmesError.OutOfMemory;
                 };
             }
-            const slice = out.toOwnedSlice(alloc) catch return JmesError.OutOfMemory;
+            const slice = unsafe { alloc.dupe(JmesEntry, out.asSlice()) } catch return JmesError.OutOfMemory;
             return JmesValue{ .Object = slice };
         },
         .Literal => |v| return v.clone(alloc),
         .RawString => |s| {
-            const copy = alloc.dupe(u8, s) catch return JmesError.OutOfMemory;
+            const copy = unsafe { alloc.dupe(u8, s) } catch return JmesError.OutOfMemory;
             return JmesValue{ .String = copy };
         },
         .Not => |inner| {

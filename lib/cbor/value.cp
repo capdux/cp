@@ -81,11 +81,11 @@ pub enum BinValue {
     }
 
     static fn allocTag(alloc: std.mem.Allocator, tag: u64, inner: BinValue): BinValue! {
-        let boxed = alloc.create(BinValue) catch return err.OutOfMemory;
         unsafe {
+            let boxed = alloc.create(BinValue) catch return err.OutOfMemory;
             boxed.* = inner;
+            return BinValue.Tag(BinTag{ tag: tag, value: boxed });
         }
-        return BinValue.Tag(BinTag{ tag: tag, value: boxed });
     }
 
     fn isNull(): bool {
@@ -263,15 +263,15 @@ pub struct BinDocument {
     parent_alloc: std.mem.Allocator? = null,
 
     pub static fn create(alloc: std.mem.Allocator): BinDocument! {
-        let arena_ptr = alloc.create(std.heap.ArenaAllocator) catch return err.OutOfMemory;
         unsafe {
+            let arena_ptr = alloc.create(std.heap.ArenaAllocator) catch return err.OutOfMemory;
             arena_ptr.* = std.heap.ArenaAllocator.init(alloc);
+            return BinDocument{
+                root: .Null,
+                owned_arena: arena_ptr,
+                parent_alloc: alloc,
+            };
         }
-        return BinDocument{
-            root: .Null,
-            owned_arena: arena_ptr,
-            parent_alloc: alloc,
-        };
     }
 
     pub fn allocator(): std.mem.Allocator? {
@@ -285,7 +285,7 @@ pub struct BinDocument {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe { p.destroy(owned); }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -394,17 +394,17 @@ pub enum CborValue {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .bytes b => {
-                allocator.free(b);
+                unsafe { allocator.free(b); }
             },
             .text s => {
-                allocator.free(s);
+                unsafe { allocator.free(s); }
             },
             .array items => {
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(allocator);
                 }
-                allocator.free(items);
+                unsafe { allocator.free(items); }
             },
             .map entries => {
                 let i: usize = 0;
@@ -412,11 +412,11 @@ pub enum CborValue {
                     entries[i].key.deinit(allocator);
                     entries[i].value.deinit(allocator);
                 }
-                allocator.free(entries);
+                unsafe { allocator.free(entries); }
             },
             .tag t => {
                 t.value.*.deinit(allocator);
-                allocator.destroy(t.value);
+                unsafe { allocator.destroy(t.value); }
             },
             .unsigned, .negative, .boolean, .null_val, .undefined_val, .float => {},
         }

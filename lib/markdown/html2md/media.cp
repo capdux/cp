@@ -3,6 +3,7 @@
 // placeholder filtering), picture/source, figure/figcaption, video (poster + sources), audio, iframe.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DomTree,
     NodeKind,
@@ -294,7 +295,7 @@ pub fn renderPicture(
     pic_id: u32,
     base_url: string?,
     include_images: bool,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void ! std.mem.Allocator.Error {
     if (!include_images) return;
 
@@ -332,20 +333,24 @@ pub fn renderPicture(
 
     if (raw := chosen) {
         const resolved = resolveUrlNormalized(alloc, base_url, raw)?;
-        defer alloc.free(resolved);
-
-        out.appendSlice(alloc, "![")?;
-        out.appendSlice(alloc, alt)?;
-        out.appendSlice(alloc, "](")?;
-        out.appendSlice(alloc, resolved)?;
-        if (title.len > 0) {
-            out.appendSlice(alloc, " \"")?;
-            out.appendSlice(alloc, title)?;
-            out.append(alloc, '"')?;
+        defer {
+            unsafe {
+                alloc.free(resolved);
+            }
         }
-        out.append(alloc, ')')?;
+
+        out.appendSlice("![") catch return error.OutOfMemory;
+        out.appendSlice(alt) catch return error.OutOfMemory;
+        out.appendSlice("](") catch return error.OutOfMemory;
+        out.appendSlice(resolved) catch return error.OutOfMemory;
+        if (title.len > 0) {
+            out.appendSlice(" \"") catch return error.OutOfMemory;
+            out.appendSlice(title) catch return error.OutOfMemory;
+            out.appendByte('"') catch return error.OutOfMemory;
+        }
+        out.appendByte(')') catch return error.OutOfMemory;
     } else if (alt.len > 0) {
-        out.appendSlice(alloc, alt)?;
+        out.appendSlice(alt) catch return error.OutOfMemory;
     }
 }
 
@@ -381,7 +386,7 @@ pub fn renderEmbeddedMedia(
     tag: string,
     base_url: string?,
     include_images: bool,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): bool ! std.mem.Allocator.Error {
     const label = mediaLabel(tree, node_id, tag);
     let emitted = false;
@@ -390,22 +395,26 @@ pub fn renderEmbeddedMedia(
     if (strEq(tag, "video") && include_images) {
         if (poster_raw := getDirectMediaAttr(tree, node_id, "poster", true)) {
             const resolved = resolveUrlNormalized(alloc, base_url, poster_raw)?;
-            defer alloc.free(resolved);
-            out.appendSlice(alloc, "![")?;
-            out.appendSlice(alloc, label)?;
-            out.appendSlice(alloc, " poster](")?;
-            out.appendSlice(alloc, resolved)?;
-            out.append(alloc, ')')?;
+            defer {
+                unsafe {
+                    alloc.free(resolved);
+                }
+            }
+            out.appendSlice("![") catch return error.OutOfMemory;
+            out.appendSlice(label) catch return error.OutOfMemory;
+            out.appendSlice(" poster](") catch return error.OutOfMemory;
+            out.appendSlice(resolved) catch return error.OutOfMemory;
+            out.appendByte(')') catch return error.OutOfMemory;
             emitted = true;
         }
     }
 
     // Collect unique media source URLs from element itself and child <source> tags
-    let urls: std.ArrayList(string) = .empty;
-    defer urls.deinit(alloc);
+    let urls = ManagedVec<string>.init(alloc);
+    defer urls.deinit();
 
     if (src := directNonImageSrc(tree, node_id)) {
-        urls.append(alloc, src)?;
+        urls.push(src) catch return error.OutOfMemory;
     }
 
     if (!strEq(tag, "iframe")) {
@@ -423,7 +432,7 @@ pub fn renderEmbeddedMedia(
                         }
                     }
                     if (!dup) {
-                        urls.append(alloc, src)?;
+                        urls.push(src) catch return error.OutOfMemory;
                     }
                 }
             }
@@ -434,15 +443,19 @@ pub fn renderEmbeddedMedia(
     let u_idx: usize = 0;
     while (u_idx < urls.items.len) : (u_idx += 1) {
         const resolved = resolveUrlNormalized(alloc, base_url, urls.items[u_idx])?;
-        defer alloc.free(resolved);
-        if (emitted) {
-            out.append(alloc, ' ')?;
+        defer {
+            unsafe {
+                alloc.free(resolved);
+            }
         }
-        out.append(alloc, '[')?;
-        out.appendSlice(alloc, label)?;
-        out.appendSlice(alloc, "](")?;
-        out.appendSlice(alloc, resolved)?;
-        out.append(alloc, ')')?;
+        if (emitted) {
+            out.appendByte(' ') catch return error.OutOfMemory;
+        }
+        out.appendByte('[') catch return error.OutOfMemory;
+        out.appendSlice(label) catch return error.OutOfMemory;
+        out.appendSlice("](") catch return error.OutOfMemory;
+        out.appendSlice(resolved) catch return error.OutOfMemory;
+        out.appendByte(')') catch return error.OutOfMemory;
         emitted = true;
     }
 

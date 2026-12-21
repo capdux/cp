@@ -2,6 +2,7 @@
 // Complete RFC 6901 JSON Pointer, RFC 6902 JSON Patch & RFC 7396 JSON Merge Patch
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue, JsonField, JsonTag } from "./value";
 
 type JptrVec16 = @Vector(16, u8);
@@ -48,52 +49,52 @@ pub err JsonPatchError {
 pub struct JsonPointer {
     /// Escapes a single RFC 6901 reference token (`~` -> `~0`, `/` -> `~1`).
     pub static fn escapeToken(allocator: std.mem.Allocator, token: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < token.len) {
             const next = jptrFindEscape(token, i);
             if (next > i) {
-                out.appendSlice(allocator, token[i..next])?;
+                out.appendSlice(token[i..next]) catch return error.OutOfMemory;
                 i = next;
                 if (i >= token.len) break;
             }
             if (token[i] == '~') {
-                out.appendSlice(allocator, "~0")?;
+                out.appendSlice("~0") catch return error.OutOfMemory;
             } else if (token[i] == '/') {
-                out.appendSlice(allocator, "~1")?;
+                out.appendSlice("~1") catch return error.OutOfMemory;
             } else {
-                out.append(allocator, token[i])?;
+                out.appendByte(token[i]) catch return error.OutOfMemory;
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Unescapes a single RFC 6901 reference token (`~1` -> `/`, `~0` -> `~` in one pass).
     pub static fn unescapeToken(allocator: std.mem.Allocator, escaped: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < escaped.len) {
             const next = jptrFindByte(escaped, i, '~');
             if (next > i) {
-                out.appendSlice(allocator, escaped[i..next])?;
+                out.appendSlice(escaped[i..next]) catch return error.OutOfMemory;
                 i = next;
                 if (i >= escaped.len) break;
             }
             if (i + 1 >= escaped.len) return err.InvalidPointer;
             const nxt = escaped[i + 1];
             if (nxt == '0') {
-                out.append(allocator, '~')?;
+                out.appendByte('~') catch return error.OutOfMemory;
             } else if (nxt == '1') {
-                out.append(allocator, '/')?;
+                out.appendByte('/') catch return error.OutOfMemory;
             } else {
                 return err.InvalidPointer;
             }
             i += 2;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Parses a strict RFC 6901 array index (`0` or `[1-9][0-9]*`). Rejects leading zeros such as `"01"`.
@@ -113,53 +114,66 @@ pub struct JsonPointer {
     /// Empty string `""` produces an empty slice.
     pub static fn parseTokens(allocator: std.mem.Allocator, ptr: []const u8): ([][]u8)! {
         if (ptr.len == 0) {
-            let empty_tokens: std.ArrayList([]u8) = .empty;
-            return empty_tokens.toOwnedSlice(allocator);
+            return unsafe { allocator.alloc([]u8, 0) } catch return error.OutOfMemory;
         }
         if (ptr[0] != '/') {
             return err.InvalidPointer;
         }
-        let tokens: std.ArrayList([]u8) = .empty;
+        let tokens = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (t of tokens.items) allocator.free(t);
-            tokens.deinit(allocator);
+            for (t of tokens.items) {
+                unsafe {
+                    allocator.free(t);
+                }
+            }
+            tokens.deinit();
         }
         let pos: usize = 1;
         while (true) {
             const next_slash = jptrFindByte(ptr, pos, '/');
             const raw_tok = ptr[pos..next_slash];
             const decoded = JsonPointer.unescapeToken(allocator, raw_tok)?;
-            tokens.append(allocator, decoded)?;
+            tokens.push(decoded) catch return error.OutOfMemory;
             if (next_slash >= ptr.len) break;
             pos = next_slash + 1;
         }
-        return tokens.toOwnedSlice(allocator);
+        const out = unsafe { allocator.dupe([]u8, tokens.asSlice()) } catch return error.OutOfMemory;
+        tokens.deinit();
+        return out;
     }
 
     /// Frees a token slice allocated by `parseTokens`.
     pub static fn freeTokens(allocator: std.mem.Allocator, tokens: [][]u8) {
         for (t of tokens) {
-            allocator.free(t);
+            unsafe {
+                allocator.free(t);
+            }
         }
         if (tokens.len > 0) {
-            allocator.free(tokens);
+            unsafe {
+                allocator.free(tokens);
+            }
         }
     }
 
     /// Formats a list of unescaped reference tokens into an RFC 6901 pointer string.
     pub static fn format(allocator: std.mem.Allocator, tokens: []const []const u8): ([]u8)! {
         if (tokens.len == 0) {
-            return allocator.alloc(u8, 0);
+            return unsafe { allocator.alloc(u8, 0) };
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
         for (tok of tokens) {
-            out.append(allocator, '/')?;
+            out.appendByte('/') catch return error.OutOfMemory;
             const esc = JsonPointer.escapeToken(allocator, tok)?;
-            defer allocator.free(esc);
-            out.appendSlice(allocator, esc)?;
+            defer {
+                unsafe {
+                    allocator.free(esc);
+                }
+            }
+            out.appendSlice(esc) catch return error.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Evaluates an RFC 6901 JSON Pointer against `root`.
@@ -222,12 +236,14 @@ pub struct JsonPatch {
             .Bool => JsonValue{ tag: .Bool, bool_val: val.bool_val },
             .Number => JsonValue{ tag: .Number, num_val: val.num_val },
             .String => {
-                const s = allocator.dupe(u8, val.str_val)?;
+                const s = unsafe { allocator.dupe(u8, val.str_val) }?;
                 return JsonValue{ tag: .String, str_val: s };
             },
             .Array => {
-                let arr = allocator.alloc(JsonValue, val.arr_val.len)?;
-                errdefer allocator.free(arr);
+                let arr = unsafe { allocator.alloc(JsonValue, val.arr_val.len) }?;
+                errdefer {
+                    unsafe { allocator.free(arr); }
+                }
                 let i: usize = 0;
                 while (i < val.arr_val.len) : (i += 1) {
                     arr[i] = JsonPatch.cloneValue(allocator, val.arr_val[i])?;
@@ -235,11 +251,13 @@ pub struct JsonPatch {
                 return JsonValue{ tag: .Array, arr_val: arr };
             },
             .Object => {
-                let fields = allocator.alloc(JsonField, val.obj_val.len)?;
-                errdefer allocator.free(fields);
+                let fields = unsafe { allocator.alloc(JsonField, val.obj_val.len) }?;
+                errdefer {
+                    unsafe { allocator.free(fields); }
+                }
                 let i: usize = 0;
                 while (i < val.obj_val.len) : (i += 1) {
-                    const k = allocator.dupe(u8, val.obj_val[i].key)?;
+                    const k = unsafe { allocator.dupe(u8, val.obj_val[i].key) }?;
                     const v = JsonPatch.cloneValue(allocator, val.obj_val[i].value)?;
                     fields[i] = JsonField{ key: k, value: v };
                 }
@@ -300,11 +318,11 @@ pub struct JsonPatch {
                 }
             }
             const new_len = parent.obj_val.len + 1;
-            let new_fields = allocator.alloc(JsonField, new_len)?;
+            let new_fields = unsafe { allocator.alloc(JsonField, new_len) }?;
             if (parent.obj_val.len > 0) {
                 @memcpy(new_fields[0..parent.obj_val.len], parent.obj_val);
             }
-            const owned_key = allocator.dupe(u8, leaf)?;
+            const owned_key = unsafe { allocator.dupe(u8, leaf) }?;
             new_fields[parent.obj_val.len] = JsonField{ key: owned_key, value: cloned_val };
             parent.obj_val = new_fields;
             return;
@@ -321,7 +339,7 @@ pub struct JsonPatch {
             }
             const cloned_val = JsonPatch.cloneValue(allocator, val)?;
             const old_len = parent.arr_val.len;
-            let new_arr = allocator.alloc(JsonValue, old_len + 1)?;
+            let new_arr = unsafe { allocator.alloc(JsonValue, old_len + 1) }?;
             if (insert_idx > 0) {
                 @memcpy(new_arr[0..insert_idx], parent.arr_val[0..insert_idx]);
             }
@@ -356,7 +374,7 @@ pub struct JsonPatch {
             const idx = match_idx ?? return err.PathNotFound;
             const removed = parent.obj_val[idx].value;
             const old_len = parent.obj_val.len;
-            let new_fields = allocator.alloc(JsonField, old_len - 1)?;
+            let new_fields = unsafe { allocator.alloc(JsonField, old_len - 1) }?;
             if (idx > 0) {
                 @memcpy(new_fields[0..idx], parent.obj_val[0..idx]);
             }
@@ -372,7 +390,7 @@ pub struct JsonPatch {
             if (idx >= parent.arr_val.len) return err.IndexOutOfBounds;
             const removed = parent.arr_val[idx];
             const old_len = parent.arr_val.len;
-            let new_arr = allocator.alloc(JsonValue, old_len - 1)?;
+            let new_arr = unsafe { allocator.alloc(JsonValue, old_len - 1) }?;
             if (idx > 0) {
                 @memcpy(new_arr[0..idx], parent.arr_val[0..idx]);
             }
@@ -427,8 +445,10 @@ pub struct JsonPatch {
     /// Parses an RFC 6902 JSON array of patch operations from a `JsonValue`.
     pub static fn parseOps(allocator: std.mem.Allocator, patch_doc: JsonValue): ([]JsonPatchOp)! {
         if (patch_doc.tag != .Array) return err.InvalidOperation;
-        let ops = allocator.alloc(JsonPatchOp, patch_doc.arr_val.len)?;
-        errdefer allocator.free(ops);
+        let ops = unsafe { allocator.alloc(JsonPatchOp, patch_doc.arr_val.len) }?;
+        errdefer {
+            unsafe { allocator.free(ops); }
+        }
 
         let i: usize = 0;
         while (i < patch_doc.arr_val.len) : (i += 1) {
@@ -522,7 +542,9 @@ pub struct JsonPatch {
         patch_doc: JsonValue,
     ): JsonValue! {
         const ops = JsonPatch.parseOps(allocator, patch_doc)?;
-        defer allocator.free(ops);
+        defer {
+            unsafe { allocator.free(ops); }
+        }
         return JsonPatch.apply(allocator, doc, ops);
     }
 }
@@ -540,14 +562,14 @@ pub struct JsonMergePatch {
             return JsonPatch.cloneValue(allocator, patch);
         }
 
-        let base_fields: std.ArrayList(JsonField) = .empty;
-        errdefer base_fields.deinit(allocator);
+        let base_fields = ManagedVec<JsonField>.init(allocator);
+        defer base_fields.deinit();
 
         if (target.tag == .Object) {
             for (f of target.obj_val) {
-                const k = allocator.dupe(u8, f.key)?;
+                const k = unsafe { allocator.dupe(u8, f.key) }?;
                 const v = JsonPatch.cloneValue(allocator, f.value)?;
-                base_fields.append(allocator, JsonField{ key: k, value: v })?;
+                base_fields.push(JsonField{ key: k, value: v }) catch return error.OutOfMemory;
             }
         }
 
@@ -572,15 +594,15 @@ pub struct JsonMergePatch {
                 } else {
                     const empty_target = JsonValue{ tag: .Null };
                     const merged = JsonMergePatch.apply(allocator, empty_target, pf.value)?;
-                    const k = allocator.dupe(u8, pf.key)?;
-                    base_fields.append(allocator, JsonField{ key: k, value: merged })?;
+                    const k = unsafe { allocator.dupe(u8, pf.key) }?;
+                    base_fields.push(JsonField{ key: k, value: merged }) catch return error.OutOfMemory;
                 }
             }
         }
 
         return JsonValue{
             tag: .Object,
-            obj_val: base_fields.toOwnedSlice(allocator)?,
+            obj_val: unsafe { allocator.dupe(JsonField, base_fields.asSlice()) } catch return error.OutOfMemory,
         };
     }
 }

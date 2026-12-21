@@ -2,6 +2,7 @@
 // Zero external dependencies; preserves comments, blank lines, and section ordering on stringify().
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type IniVec16 = @Vector(16, u8);
 
@@ -94,11 +95,13 @@ pub struct IniLine {
     dirty: bool = false,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.raw.len > 0) alloc.free(_.raw);
-        if (_.section.len > 0) alloc.free(_.section);
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
-        if (_.inline_comment.len > 0) alloc.free(_.inline_comment);
+        unsafe {
+            if (_.raw.len > 0) alloc.free(_.raw);
+            if (_.section.len > 0) alloc.free(_.section);
+            if (_.key.len > 0) alloc.free(_.key);
+            if (_.value.len > 0) alloc.free(_.value);
+            if (_.inline_comment.len > 0) alloc.free(_.inline_comment);
+        }
         _.raw = "";
         _.section = "";
         _.key = "";
@@ -150,7 +153,7 @@ fn asciiEqlIgnoreCase(a: []const u8, b: []const u8): bool {
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return IniError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return IniError.OutOfMemory;
 }
 
 fn endsWithContinuation(line: []const u8): bool {
@@ -193,8 +196,8 @@ fn needsQuoting(val: []const u8): bool {
     return false;
 }
 
-fn appendJsonEscaped(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
-    buf.append(alloc, '"') catch return IniError.OutOfMemory;
+fn appendJsonEscaped(buf: *OwnedBytes, s: []const u8): ! {
+    buf.appendByte('"') catch return IniError.OutOfMemory;
     let i: usize = 0;
     const vctl: IniVec16 = @splat(0x20 as u8);
     const vqt: IniVec16 = @splat(34 as u8);
@@ -207,46 +210,46 @@ fn appendJsonEscaped(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []con
         }
         while (i < s.len && INI_JSON_ESC_LUT[usize(s[i])] == 0) : (i += 1) {}
         if (i > run_start) {
-            buf.appendSlice(alloc, s[run_start..i]) catch return IniError.OutOfMemory;
+            buf.appendSlice(s[run_start..i]) catch return IniError.OutOfMemory;
         }
         if (i >= s.len) break;
         const c = s[i];
         i += 1;
         switch (c) {
-            '"' => buf.appendSlice(alloc, "\\\"") catch return IniError.OutOfMemory,
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return IniError.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return IniError.OutOfMemory,
-            '\r' => buf.appendSlice(alloc, "\\r") catch return IniError.OutOfMemory,
-            '\t' => buf.appendSlice(alloc, "\\t") catch return IniError.OutOfMemory,
-            0x08 => buf.appendSlice(alloc, "\\b") catch return IniError.OutOfMemory,
-            0x0C => buf.appendSlice(alloc, "\\f") catch return IniError.OutOfMemory,
+            '"' => buf.appendSlice("\\\"") catch return IniError.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return IniError.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return IniError.OutOfMemory,
+            '\r' => buf.appendSlice("\\r") catch return IniError.OutOfMemory,
+            '\t' => buf.appendSlice("\\t") catch return IniError.OutOfMemory,
+            0x08 => buf.appendSlice("\\b") catch return IniError.OutOfMemory,
+            0x0C => buf.appendSlice("\\f") catch return IniError.OutOfMemory,
             else => {
                 const hex = "0123456789abcdef";
                 let esc: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0x0F], hex[c & 0x0F]];
-                buf.appendSlice(alloc, esc[0..6]) catch return IniError.OutOfMemory;
+                buf.appendSlice(esc[0..6]) catch return IniError.OutOfMemory;
             },
         }
     }
-    buf.append(alloc, '"') catch return IniError.OutOfMemory;
+    buf.appendByte('"') catch return IniError.OutOfMemory;
 }
 
-fn appendIniFormattedValue(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: []const u8): ! {
+fn appendIniFormattedValue(buf: *OwnedBytes, val: []const u8): ! {
     if (!needsQuoting(val)) {
-        buf.appendSlice(alloc, val) catch return IniError.OutOfMemory;
+        buf.appendSlice(val) catch return IniError.OutOfMemory;
         return;
     }
-    buf.append(alloc, '"') catch return IniError.OutOfMemory;
+    buf.appendByte('"') catch return IniError.OutOfMemory;
     for (c of val) {
         switch (c) {
-            '"' => buf.appendSlice(alloc, "\\\"") catch return IniError.OutOfMemory,
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return IniError.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return IniError.OutOfMemory,
-            '\r' => buf.appendSlice(alloc, "\\r") catch return IniError.OutOfMemory,
-            '\t' => buf.appendSlice(alloc, "\\t") catch return IniError.OutOfMemory,
-            else => buf.append(alloc, c) catch return IniError.OutOfMemory,
+            '"' => buf.appendSlice("\\\"") catch return IniError.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return IniError.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return IniError.OutOfMemory,
+            '\r' => buf.appendSlice("\\r") catch return IniError.OutOfMemory,
+            '\t' => buf.appendSlice("\\t") catch return IniError.OutOfMemory,
+            else => buf.appendByte(c) catch return IniError.OutOfMemory,
         }
     }
-    buf.append(alloc, '"') catch return IniError.OutOfMemory;
+    buf.appendByte('"') catch return IniError.OutOfMemory;
 }
 
 struct ParsedVal {
@@ -257,13 +260,13 @@ struct ParsedVal {
 pub struct IniDoc {
     allocator: std.mem.Allocator,
     options: IniOptions = IniOptions{},
-    lines: std.ArrayList(IniLine) = .empty,
+    lines: ManagedVec<IniLine>,
 
     static fn init(alloc: std.mem.Allocator): IniDoc {
         return IniDoc{
             allocator: alloc,
             options: IniOptions{},
-            lines: .empty,
+            lines: ManagedVec<IniLine>.init(alloc),
         };
     }
 
@@ -271,7 +274,7 @@ pub struct IniDoc {
         for (*line of _.lines.items) {
             line.deinit(_.allocator);
         }
-        _.lines.deinit(_.allocator);
+        _.lines.deinit();
     }
 
     static fn parse(alloc: std.mem.Allocator, text: []const u8): IniDoc! {
@@ -282,7 +285,7 @@ pub struct IniDoc {
         let doc = IniDoc{
             allocator: alloc,
             options: opts,
-            lines: .empty,
+            lines: ManagedVec<IniLine>.init(alloc),
         };
         errdefer doc.deinit();
 
@@ -311,7 +314,7 @@ pub struct IniDoc {
             // 1. Blank line
             if (trimmed.len == 0) {
                 let raw_dup = dupSlice(alloc, first_line)?;
-                doc.lines.append(alloc, IniLine{
+                doc.lines.push(IniLine{
                     kind: .Blank,
                     raw: raw_dup,
                 }) catch return IniError.OutOfMemory;
@@ -321,7 +324,7 @@ pub struct IniDoc {
             // 2. Full-line comment
             if (isCommentStart(trimmed[0], opts)) {
                 let raw_dup = dupSlice(alloc, first_line)?;
-                doc.lines.append(alloc, IniLine{
+                doc.lines.push(IniLine{
                     kind: .Comment,
                     raw: raw_dup,
                 }) catch return IniError.OutOfMemory;
@@ -369,7 +372,7 @@ pub struct IniDoc {
                 let raw_dup = dupSlice(alloc, first_line)?;
                 let sec_dup = dupSlice(alloc, sec_name)?;
                 let cmt_dup = dupSlice(alloc, inline_cmt)?;
-                doc.lines.append(alloc, IniLine{
+                doc.lines.push(IniLine{
                     kind: .SectionHeader,
                     raw: raw_dup,
                     section: sec_dup,
@@ -390,19 +393,19 @@ pub struct IniDoc {
             let delim_ch: u8 = first_line[dpos];
 
             // Collect physical raw lines and logical value parts if `\` continuation is present
-            let raw_buf: std.ArrayList(u8) = .empty;
-            defer raw_buf.deinit(alloc);
-            let val_buf: std.ArrayList(u8) = .empty;
-            defer val_buf.deinit(alloc);
+            let raw_buf = OwnedBytes.init(alloc);
+            defer raw_buf.deinit();
+            let val_buf = OwnedBytes.init(alloc);
+            defer val_buf.deinit();
 
-            raw_buf.appendSlice(alloc, first_line) catch return IniError.OutOfMemory;
+            raw_buf.appendSlice(first_line) catch return IniError.OutOfMemory;
 
             let cur_val_part: []const u8 = first_line[(dpos + 1)..];
             let has_cont: bool = endsWithContinuation(cur_val_part);
 
             if (has_cont) {
                 let without_bs = trimSpaces(cur_val_part[0..(cur_val_part.len - 1)]);
-                val_buf.appendSlice(alloc, without_bs) catch return IniError.OutOfMemory;
+                val_buf.appendSlice(without_bs) catch return IniError.OutOfMemory;
 
                 while (has_cont && pos < src.len) {
                     let next_start: usize = pos;
@@ -415,37 +418,39 @@ pub struct IniDoc {
                         pos += 1;
                     }
                     let next_line = src[next_start..next_end];
-                    raw_buf.append(alloc, '\n') catch return IniError.OutOfMemory;
-                    raw_buf.appendSlice(alloc, next_line) catch return IniError.OutOfMemory;
+                    raw_buf.appendByte('\n') catch return IniError.OutOfMemory;
+                    raw_buf.appendSlice(next_line) catch return IniError.OutOfMemory;
 
                     has_cont = endsWithContinuation(next_line);
                     let next_part: []const u8 = if (has_cont) next_line[0..(next_line.len - 1)] else next_line;
                     let next_trimmed = trimSpaces(next_part);
                     if (next_trimmed.len > 0) {
                         if (val_buf.items.len > 0) {
-                            val_buf.append(alloc, ' ') catch return IniError.OutOfMemory;
+                            val_buf.appendByte(' ') catch return IniError.OutOfMemory;
                         }
-                        val_buf.appendSlice(alloc, next_trimmed) catch return IniError.OutOfMemory;
+                        val_buf.appendSlice(next_trimmed) catch return IniError.OutOfMemory;
                     }
                 }
             } else {
-                val_buf.appendSlice(alloc, cur_val_part) catch return IniError.OutOfMemory;
+                val_buf.appendSlice(cur_val_part) catch return IniError.OutOfMemory;
             }
 
             let parsed_val_res = IniDoc.parseValueAndComment(alloc, val_buf.items, opts)?;
             let parsed_val = parsed_val_res.val;
             let parsed_cmt = parsed_val_res.comment;
             errdefer {
-                if (parsed_val.len > 0) alloc.free(parsed_val);
-                if (parsed_cmt.len > 0) alloc.free(parsed_cmt);
+                unsafe {
+                    if (parsed_val.len > 0) alloc.free(parsed_val);
+                    if (parsed_cmt.len > 0) alloc.free(parsed_cmt);
+                }
             }
 
             if (!opts.allow_duplicate_keys) {
                 if (existing_idx := doc.findLastKeyIndex(current_section, key_slice)) {
                     let existing = &doc.lines.items[existing_idx];
-                    if (existing.value.len > 0) alloc.free(existing.value);
+                    if (existing.value.len > 0) { unsafe { alloc.free(existing.value); } }
                     existing.value = parsed_val;
-                    if (existing.inline_comment.len > 0) alloc.free(existing.inline_comment);
+                    if (existing.inline_comment.len > 0) { unsafe { alloc.free(existing.inline_comment); } }
                     existing.inline_comment = parsed_cmt;
                     existing.dirty = true;
                     continue;
@@ -456,7 +461,7 @@ pub struct IniDoc {
             let sec_owned = dupSlice(alloc, current_section)?;
             let key_owned = dupSlice(alloc, key_slice)?;
 
-            doc.lines.append(alloc, IniLine{
+            doc.lines.push(IniLine{
                 kind: .KeyValue,
                 raw: raw_owned,
                 section: sec_owned,
@@ -484,8 +489,7 @@ pub struct IniDoc {
         let first = s[0];
         if (first == '"' || first == '\'') {
             let quote = first;
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
+            let out = OwnedBytes.init(alloc);
 
             let i: usize = 1;
             let closed: bool = false;
@@ -498,14 +502,14 @@ pub struct IniDoc {
                     i += 1;
                     let esc = s[i];
                     switch (esc) {
-                        'n' => out.append(alloc, '\n') catch return IniError.OutOfMemory,
-                        'r' => out.append(alloc, '\r') catch return IniError.OutOfMemory,
-                        't' => out.append(alloc, '\t') catch return IniError.OutOfMemory,
-                        '\\' => out.append(alloc, '\\') catch return IniError.OutOfMemory,
-                        '"' => out.append(alloc, '"') catch return IniError.OutOfMemory,
+                        'n' => out.appendByte('\n') catch return IniError.OutOfMemory,
+                        'r' => out.appendByte('\r') catch return IniError.OutOfMemory,
+                        't' => out.appendByte('\t') catch return IniError.OutOfMemory,
+                        '\\' => out.appendByte('\\') catch return IniError.OutOfMemory,
+                        '"' => out.appendByte('"') catch return IniError.OutOfMemory,
                         else => {
-                            out.append(alloc, '\\') catch return IniError.OutOfMemory;
-                            out.append(alloc, esc) catch return IniError.OutOfMemory;
+                            out.appendByte('\\') catch return IniError.OutOfMemory;
+                            out.appendByte(esc) catch return IniError.OutOfMemory;
                         },
                     }
                     continue;
@@ -515,7 +519,7 @@ pub struct IniDoc {
                     i += 1;
                     break;
                 }
-                out.append(alloc, ch) catch return IniError.OutOfMemory;
+                out.appendByte(ch) catch return IniError.OutOfMemory;
             }
 
             if (!closed) {
@@ -528,8 +532,8 @@ pub struct IniDoc {
                 cmt = rest;
             }
 
-            let val_owned = out.toOwnedSlice(alloc) catch return IniError.OutOfMemory;
-            errdefer if (val_owned.len > 0) alloc.free(val_owned);
+            let val_owned = out.toOwnedSlice() catch return IniError.OutOfMemory;
+            errdefer { if (val_owned.len > 0) { unsafe { alloc.free(val_owned); } } }
             let cmt_owned = dupSlice(alloc, cmt)?;
             return ParsedVal{ val: val_owned, comment: cmt_owned };
         }
@@ -548,7 +552,7 @@ pub struct IniDoc {
 
         let val_trimmed = trimSpaces(s[0..val_end]);
         let val_owned = dupSlice(alloc, val_trimmed)?;
-        errdefer if (val_owned.len > 0) alloc.free(val_owned);
+        errdefer { if (val_owned.len > 0) { unsafe { alloc.free(val_owned); } } }
         let cmt_owned = dupSlice(alloc, cmt_slice)?;
         return ParsedVal{ val: val_owned, comment: cmt_owned };
     }
@@ -595,14 +599,14 @@ pub struct IniDoc {
     }
 
     fn getAll(alloc: std.mem.Allocator, sec: []const u8, key: []const u8): ([][]const u8)! {
-        let out: std.ArrayList(string) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
+        defer out.deinit();
         for (line of _.lines.items) {
             if (line.kind == .KeyValue && _.sectionEq(line.section, sec) && std.mem.eql(u8, line.key, key)) {
-                out.append(alloc, line.value) catch return IniError.OutOfMemory;
+                out.push(line.value) catch return IniError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return IniError.OutOfMemory;
+        return unsafe { alloc.dupe(string, out.asSlice()) } catch return IniError.OutOfMemory;
     }
 
     fn getInt(sec: []const u8, key: []const u8): i64! {
@@ -639,8 +643,8 @@ pub struct IniDoc {
     }
 
     fn sections(alloc: std.mem.Allocator): ([][]const u8)! {
-        let out: std.ArrayList(string) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
+        defer out.deinit();
         for (line of _.lines.items) {
             if (line.kind == .SectionHeader && line.section.len > 0) {
                 let exists: bool = false;
@@ -651,16 +655,16 @@ pub struct IniDoc {
                     }
                 }
                 if (!exists) {
-                    out.append(alloc, line.section) catch return IniError.OutOfMemory;
+                    out.push(line.section) catch return IniError.OutOfMemory;
                 }
             }
         }
-        return out.toOwnedSlice(alloc) catch return IniError.OutOfMemory;
+        return unsafe { alloc.dupe(string, out.asSlice()) } catch return IniError.OutOfMemory;
     }
 
     fn keys(alloc: std.mem.Allocator, sec: []const u8): ([][]const u8)! {
-        let out: std.ArrayList(string) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
+        defer out.deinit();
         for (line of _.lines.items) {
             if (line.kind == .KeyValue && _.sectionEq(line.section, sec)) {
                 let exists: bool = false;
@@ -671,18 +675,18 @@ pub struct IniDoc {
                     }
                 }
                 if (!exists) {
-                    out.append(alloc, line.key) catch return IniError.OutOfMemory;
+                    out.push(line.key) catch return IniError.OutOfMemory;
                 }
             }
         }
-        return out.toOwnedSlice(alloc) catch return IniError.OutOfMemory;
+        return unsafe { alloc.dupe(string, out.asSlice()) } catch return IniError.OutOfMemory;
     }
 
     fn set(*_, sec: []const u8, key: []const u8, val: []const u8): ! {
         if (idx := _.findLastKeyIndex(sec, key)) {
             let new_val = dupSlice(_.allocator, val)?;
             let line = &_.lines.items[idx];
-            if (line.value.len > 0) _.allocator.free(line.value);
+            if (line.value.len > 0) { unsafe { _.allocator.free(line.value); } }
             line.value = new_val;
             line.dirty = true;
             return;
@@ -726,13 +730,13 @@ pub struct IniDoc {
 
         if (ins := insert_idx) {
             let sec_dup = dupSlice(_.allocator, sec)?;
-            errdefer if (sec_dup.len > 0) _.allocator.free(sec_dup);
+            errdefer { if (sec_dup.len > 0) { unsafe { _.allocator.free(sec_dup); } } }
             let key_dup = dupSlice(_.allocator, key)?;
-            errdefer if (key_dup.len > 0) _.allocator.free(key_dup);
+            errdefer { if (key_dup.len > 0) { unsafe { _.allocator.free(key_dup); } } }
             let val_dup = dupSlice(_.allocator, val)?;
-            errdefer if (val_dup.len > 0) _.allocator.free(val_dup);
+            errdefer { if (val_dup.len > 0) { unsafe { _.allocator.free(val_dup); } } }
 
-            _.lines.insert(_.allocator, ins, IniLine{
+            _.lines.insert(ins, IniLine{
                 kind: .KeyValue,
                 section: sec_dup,
                 key: key_dup,
@@ -745,28 +749,28 @@ pub struct IniDoc {
 
         // Section does not exist: append blank separator (if needed), SectionHeader, and KeyValue
         if (_.lines.items.len > 0 && _.lines.items[_.lines.items.len - 1].kind != .Blank) {
-            _.lines.append(_.allocator, IniLine{
+            _.lines.push(IniLine{
                 kind: .Blank,
                 dirty: false,
             }) catch return IniError.OutOfMemory;
         }
 
         let hdr_sec = dupSlice(_.allocator, sec)?;
-        errdefer if (hdr_sec.len > 0) _.allocator.free(hdr_sec);
-        _.lines.append(_.allocator, IniLine{
+        errdefer { if (hdr_sec.len > 0) { unsafe { _.allocator.free(hdr_sec); } } }
+        _.lines.push(IniLine{
             kind: .SectionHeader,
             section: hdr_sec,
             dirty: true,
         }) catch return IniError.OutOfMemory;
 
         let kv_sec = dupSlice(_.allocator, sec)?;
-        errdefer if (kv_sec.len > 0) _.allocator.free(kv_sec);
+        errdefer { if (kv_sec.len > 0) { unsafe { _.allocator.free(kv_sec); } } }
         let key_dup = dupSlice(_.allocator, key)?;
-        errdefer if (key_dup.len > 0) _.allocator.free(key_dup);
+        errdefer { if (key_dup.len > 0) { unsafe { _.allocator.free(key_dup); } } }
         let val_dup = dupSlice(_.allocator, val)?;
-        errdefer if (val_dup.len > 0) _.allocator.free(val_dup);
+        errdefer { if (val_dup.len > 0) { unsafe { _.allocator.free(val_dup); } } }
 
-        _.lines.append(_.allocator, IniLine{
+        _.lines.push(IniLine{
             kind: .KeyValue,
             section: kv_sec,
             key: key_dup,
@@ -783,9 +787,11 @@ pub struct IniDoc {
             i -= 1;
             let line = _.lines.items[i];
             if (line.kind == .KeyValue && _.sectionEq(line.section, sec) && std.mem.eql(u8, line.key, key)) {
-                let old = _.lines.orderedRemove(i);
-                old.deinit(_.allocator);
-                removed = true;
+                if (old := _.lines.orderedRemove(i)) {
+                    let o = old;
+                    o.deinit(_.allocator);
+                    removed = true;
+                }
             }
         }
         return removed;
@@ -800,139 +806,139 @@ pub struct IniDoc {
             let match_hdr = (line.kind == .SectionHeader && _.sectionEq(line.section, sec));
             let match_kv = (line.kind == .KeyValue && _.sectionEq(line.section, sec));
             if (match_hdr || match_kv) {
-                let old = _.lines.orderedRemove(i);
-                old.deinit(_.allocator);
-                removed = true;
+                if (old := _.lines.orderedRemove(i)) {
+                    let o = old;
+                    o.deinit(_.allocator);
+                    removed = true;
+                }
             }
         }
         return removed;
     }
 
     fn stringify(): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
 
         let i: usize = 0;
         while (i < _.lines.items.len) : (i += 1) {
             let line = _.lines.items[i];
             if (i > 0) {
-                buf.append(_.allocator, '\n') catch return IniError.OutOfMemory;
+                buf.appendByte('\n') catch return IniError.OutOfMemory;
             }
             if (!line.dirty) {
-                buf.appendSlice(_.allocator, line.raw) catch return IniError.OutOfMemory;
+                buf.appendSlice(line.raw) catch return IniError.OutOfMemory;
                 continue;
             }
             switch (line.kind) {
                 .Blank => {},
                 .Comment => {
-                    buf.appendSlice(_.allocator, line.raw) catch return IniError.OutOfMemory;
+                    buf.appendSlice(line.raw) catch return IniError.OutOfMemory;
                 },
                 .SectionHeader => {
-                    buf.append(_.allocator, '[') catch return IniError.OutOfMemory;
-                    buf.appendSlice(_.allocator, line.section) catch return IniError.OutOfMemory;
-                    buf.append(_.allocator, ']') catch return IniError.OutOfMemory;
+                    buf.appendByte('[') catch return IniError.OutOfMemory;
+                    buf.appendSlice(line.section) catch return IniError.OutOfMemory;
+                    buf.appendByte(']') catch return IniError.OutOfMemory;
                     if (line.inline_comment.len > 0) {
-                        buf.append(_.allocator, ' ') catch return IniError.OutOfMemory;
-                        buf.appendSlice(_.allocator, line.inline_comment) catch return IniError.OutOfMemory;
+                        buf.appendByte(' ') catch return IniError.OutOfMemory;
+                        buf.appendSlice(line.inline_comment) catch return IniError.OutOfMemory;
                     }
                 },
                 .KeyValue => {
-                    buf.appendSlice(_.allocator, line.key) catch return IniError.OutOfMemory;
-                    buf.append(_.allocator, ' ') catch return IniError.OutOfMemory;
-                    buf.append(_.allocator, line.delim) catch return IniError.OutOfMemory;
-                    buf.append(_.allocator, ' ') catch return IniError.OutOfMemory;
-                    appendIniFormattedValue(&buf, _.allocator, line.value)?;
+                    buf.appendSlice(line.key) catch return IniError.OutOfMemory;
+                    buf.appendByte(' ') catch return IniError.OutOfMemory;
+                    buf.appendByte(line.delim) catch return IniError.OutOfMemory;
+                    buf.appendByte(' ') catch return IniError.OutOfMemory;
+                    appendIniFormattedValue(&buf, line.value)?;
                     if (line.inline_comment.len > 0) {
-                        buf.append(_.allocator, ' ') catch return IniError.OutOfMemory;
-                        buf.appendSlice(_.allocator, line.inline_comment) catch return IniError.OutOfMemory;
+                        buf.appendByte(' ') catch return IniError.OutOfMemory;
+                        buf.appendSlice(line.inline_comment) catch return IniError.OutOfMemory;
                     }
                 },
             }
         }
         if (_.lines.items.len > 0) {
-            buf.append(_.allocator, '\n') catch return IniError.OutOfMemory;
+            buf.appendByte('\n') catch return IniError.OutOfMemory;
         }
-        return buf.toOwnedSlice(_.allocator) catch return IniError.OutOfMemory;
+        return buf.toOwnedSlice() catch return IniError.OutOfMemory;
     }
 
     fn toJson(): ([]u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
 
-        buf.append(_.allocator, '{') catch return IniError.OutOfMemory;
+        buf.appendByte('{') catch return IniError.OutOfMemory;
         let first_top: bool = true;
 
         // 1. Global keys (section == "")
         if (_.hasSection("")) {
             let gkeys = _.keys(_.allocator, "")?;
-            defer _.allocator.free(gkeys);
+            defer { unsafe { _.allocator.free(gkeys); } }
             for (k of gkeys) {
                 if (!first_top) {
-                    buf.append(_.allocator, ',') catch return IniError.OutOfMemory;
+                    buf.appendByte(',') catch return IniError.OutOfMemory;
                 }
                 first_top = false;
-                appendJsonEscaped(&buf, _.allocator, k)?;
-                buf.append(_.allocator, ':') catch return IniError.OutOfMemory;
+                appendJsonEscaped(&buf, k)?;
+                buf.appendByte(':') catch return IniError.OutOfMemory;
                 let vals = _.getAll(_.allocator, "", k)?;
-                defer _.allocator.free(vals);
+                defer { unsafe { _.allocator.free(vals); } }
                 if (vals.len > 1) {
-                    buf.append(_.allocator, '[') catch return IniError.OutOfMemory;
+                    buf.appendByte('[') catch return IniError.OutOfMemory;
                     let vi: usize = 0;
                     while (vi < vals.len) : (vi += 1) {
-                        if (vi > 0) buf.append(_.allocator, ',') catch return IniError.OutOfMemory;
-                        appendJsonEscaped(&buf, _.allocator, vals[vi])?;
+                        if (vi > 0) buf.appendByte(',') catch return IniError.OutOfMemory;
+                        appendJsonEscaped(&buf, vals[vi])?;
                     }
-                    buf.append(_.allocator, ']') catch return IniError.OutOfMemory;
+                    buf.appendByte(']') catch return IniError.OutOfMemory;
                 } else if (vals.len == 1) {
-                    appendJsonEscaped(&buf, _.allocator, vals[0])?;
+                    appendJsonEscaped(&buf, vals[0])?;
                 } else {
-                    buf.appendSlice(_.allocator, "null") catch return IniError.OutOfMemory;
+                    buf.appendSlice("null") catch return IniError.OutOfMemory;
                 }
             }
         }
 
         // 2. Named sections
         let secs = _.sections(_.allocator)?;
-        defer _.allocator.free(secs);
+        defer { unsafe { _.allocator.free(secs); } }
         for (sec of secs) {
             if (!first_top) {
-                buf.append(_.allocator, ',') catch return IniError.OutOfMemory;
+                buf.appendByte(',') catch return IniError.OutOfMemory;
             }
             first_top = false;
-            appendJsonEscaped(&buf, _.allocator, sec)?;
-            buf.appendSlice(_.allocator, ":{") catch return IniError.OutOfMemory;
+            appendJsonEscaped(&buf, sec)?;
+            buf.appendSlice(":{") catch return IniError.OutOfMemory;
 
             let skeys = _.keys(_.allocator, sec)?;
-            defer _.allocator.free(skeys);
+            defer { unsafe { _.allocator.free(skeys); } }
             let first_key: bool = true;
             for (k of skeys) {
                 if (!first_key) {
-                    buf.append(_.allocator, ',') catch return IniError.OutOfMemory;
+                    buf.appendByte(',') catch return IniError.OutOfMemory;
                 }
                 first_key = false;
-                appendJsonEscaped(&buf, _.allocator, k)?;
-                buf.append(_.allocator, ':') catch return IniError.OutOfMemory;
+                appendJsonEscaped(&buf, k)?;
+                buf.appendByte(':') catch return IniError.OutOfMemory;
 
                 let vals = _.getAll(_.allocator, sec, k)?;
-                defer _.allocator.free(vals);
+                defer { unsafe { _.allocator.free(vals); } }
                 if (vals.len > 1) {
-                    buf.append(_.allocator, '[') catch return IniError.OutOfMemory;
+                    buf.appendByte('[') catch return IniError.OutOfMemory;
                     let vi: usize = 0;
                     while (vi < vals.len) : (vi += 1) {
-                        if (vi > 0) buf.append(_.allocator, ',') catch return IniError.OutOfMemory;
-                        appendJsonEscaped(&buf, _.allocator, vals[vi])?;
+                        if (vi > 0) buf.appendByte(',') catch return IniError.OutOfMemory;
+                        appendJsonEscaped(&buf, vals[vi])?;
                     }
-                    buf.append(_.allocator, ']') catch return IniError.OutOfMemory;
+                    buf.appendByte(']') catch return IniError.OutOfMemory;
                 } else if (vals.len == 1) {
-                    appendJsonEscaped(&buf, _.allocator, vals[0])?;
+                    appendJsonEscaped(&buf, vals[0])?;
                 } else {
-                    buf.appendSlice(_.allocator, "null") catch return IniError.OutOfMemory;
+                    buf.appendSlice("null") catch return IniError.OutOfMemory;
                 }
             }
-            buf.append(_.allocator, '}') catch return IniError.OutOfMemory;
+            buf.appendByte('}') catch return IniError.OutOfMemory;
         }
 
-        buf.append(_.allocator, '}') catch return IniError.OutOfMemory;
-        return buf.toOwnedSlice(_.allocator) catch return IniError.OutOfMemory;
+        buf.appendByte('}') catch return IniError.OutOfMemory;
+        return buf.toOwnedSlice() catch return IniError.OutOfMemory;
     }
 }

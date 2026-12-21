@@ -7,6 +7,16 @@
 //   - 16-lane @Vector(16, u8) SIMD (`OmVec16u8`) escape/control scanner (`simdOmFindNeedEscape`)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
+fn omVecToOwnedSlice(comptime T: type, alloc: std.mem.Allocator, vec: *ManagedVec<T>): []T! {
+    const slice = try unsafe { alloc.alloc(T, vec.items.len) };
+    if (vec.items.len > 0) {
+        @memcpy(slice, vec.items);
+    }
+    vec.deinit();
+    return slice;
+}
 
 /// Module-local 16-lane byte vector alias for OpenMetrics escape/control scanning hot paths.
 type OmVec16u8 = @Vector(16, u8);
@@ -127,8 +137,8 @@ pub struct Label {
     value: []const u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -139,13 +149,13 @@ pub struct Sample {
     timestamp_ms: i64?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         let i: usize = 0;
         while (i < _.labels.len) {
             _.labels[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.labels);
+        unsafe { alloc.free(_.labels); }
     }
 }
 
@@ -157,19 +167,19 @@ pub struct MetricFamily {
     samples: []Sample,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         if (h := _.help) {
-            alloc.free(h);
+            unsafe { alloc.free(h); }
         }
         if (u := _.unit) {
-            alloc.free(u);
+            unsafe { alloc.free(u); }
         }
         let i: usize = 0;
         while (i < _.samples.len) {
             _.samples[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.samples);
+        unsafe { alloc.free(_.samples); }
     }
 }
 
@@ -178,22 +188,22 @@ struct OmFamilyBuilder {
     help: ([]const u8)?,
     unit: ([]const u8)?,
     metric_type: MetricType,
-    samples: std.ArrayList(Sample),
+    samples: ManagedVec<Sample>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         if (h := _.help) {
-            alloc.free(h);
+            unsafe { alloc.free(h); }
         }
         if (u := _.unit) {
-            alloc.free(u);
+            unsafe { alloc.free(u); }
         }
         let i: usize = 0;
         while (i < _.samples.items.len) {
             _.samples.items[i].deinit(alloc);
             i += 1;
         }
-        _.samples.deinit(alloc);
+        _.samples.deinit();
     }
 }
 
@@ -207,7 +217,7 @@ pub struct MetricsDocument {
             _.families[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.families);
+        unsafe { alloc.free(_.families); }
     }
 
     pub fn findFamily(target_name: []const u8): (*const MetricFamily)? {
@@ -223,14 +233,14 @@ pub struct MetricsDocument {
     }
 
     pub static fn parse(alloc: std.mem.Allocator, text: []const u8): MetricsDocument! {
-        let builders = std.ArrayList(OmFamilyBuilder).empty;
+        let builders = ManagedVec<OmFamilyBuilder>.init(alloc);
         errdefer {
             let bi: usize = 0;
             while (bi < builders.items.len) {
                 builders.items[bi].deinit(alloc);
                 bi += 1;
             }
-            builders.deinit(alloc);
+            builders.deinit();
         }
 
         let eof_seen = false;
@@ -277,7 +287,7 @@ pub struct MetricsDocument {
                     const fam_idx = try omGetOrCreateFamily(alloc, &builders, split.token);
                     const unescaped = try omUnescapeHelp(alloc, omSkipSpaces(split.rest));
                     if (old_help := builders.items[fam_idx].help) {
-                        alloc.free(old_help);
+                        unsafe { alloc.free(old_help); }
                     }
                     builders.items[fam_idx].help = unescaped;
                     continue;
@@ -303,9 +313,9 @@ pub struct MetricsDocument {
                     }
                     const fam_idx = try omGetOrCreateFamily(alloc, &builders, split1.token);
                     if (split2.token.len > 0) {
-                        const unit_copy = try alloc.dupe(u8, split2.token);
+                        const unit_copy = try unsafe { alloc.dupe(u8, split2.token) };
                         if (old_unit := builders.items[fam_idx].unit) {
-                            alloc.free(old_unit);
+                            unsafe { alloc.free(old_unit); }
                         }
                         builders.items[fam_idx].unit = unit_copy;
                     }
@@ -318,22 +328,22 @@ pub struct MetricsDocument {
             errdefer sample.deinit(alloc);
 
             const fam_idx = try omResolveFamilyForSample(alloc, &builders, sample.name);
-            try builders.items[fam_idx].samples.append(alloc, sample);
+            try builders.items[fam_idx].samples.push(sample);
         }
 
-        let families = std.ArrayList(MetricFamily).empty;
+        let families = ManagedVec<MetricFamily>.init(alloc);
         errdefer {
             let fi: usize = 0;
             while (fi < families.items.len) {
                 families.items[fi].deinit(alloc);
                 fi += 1;
             }
-            families.deinit(alloc);
+            families.deinit();
         }
 
         let i: usize = 0;
         while (i < builders.items.len) {
-            const owned_samples = try builders.items[i].samples.toOwnedSlice(alloc);
+            const owned_samples = try omVecToOwnedSlice(Sample, alloc, &builders.items[i].samples);
             const fam = MetricFamily{
                 .name = builders.items[i].name,
                 .help = builders.items[i].help,
@@ -341,83 +351,80 @@ pub struct MetricsDocument {
                 .metric_type = builders.items[i].metric_type,
                 .samples = owned_samples,
             };
-            builders.items[i].samples.deinit(alloc);
-            try families.append(alloc, fam);
+            try families.push(fam);
             i += 1;
         }
-        builders.deinit(alloc);
+        builders.deinit();
 
         return MetricsDocument{
-            .families = try families.toOwnedSlice(alloc),
+            .families = try omVecToOwnedSlice(MetricFamily, alloc, &families),
             .has_eof = eof_seen,
         };
     }
 
     pub fn serialize(alloc: std.mem.Allocator): []u8! {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let fi: usize = 0;
         while (fi < _.families.len) {
             const fam = _.families[fi];
             if (h := fam.help) {
-                try out.appendSlice(alloc, "# HELP ");
-                try out.appendSlice(alloc, fam.name);
-                try out.append(alloc, ' ');
-                try omAppendEscapedHelp(alloc, &out, h);
-                try out.append(alloc, '\n');
+                try out.appendSlice("# HELP ");
+                try out.appendSlice(fam.name);
+                try out.appendByte(' ');
+                try omAppendEscapedHelp(&out, h);
+                try out.appendByte('\n');
             }
             if (u := fam.unit) {
-                try out.appendSlice(alloc, "# UNIT ");
-                try out.appendSlice(alloc, fam.name);
-                try out.append(alloc, ' ');
-                try out.appendSlice(alloc, u);
-                try out.append(alloc, '\n');
+                try out.appendSlice("# UNIT ");
+                try out.appendSlice(fam.name);
+                try out.appendByte(' ');
+                try out.appendSlice(u);
+                try out.appendByte('\n');
             }
-            try out.appendSlice(alloc, "# TYPE ");
-            try out.appendSlice(alloc, fam.name);
-            try out.append(alloc, ' ');
-            try out.appendSlice(alloc, omMetricTypeStr(fam.metric_type));
-            try out.append(alloc, '\n');
+            try out.appendSlice("# TYPE ");
+            try out.appendSlice(fam.name);
+            try out.appendByte(' ');
+            try out.appendSlice(omMetricTypeStr(fam.metric_type));
+            try out.appendByte('\n');
 
             let si: usize = 0;
             while (si < fam.samples.len) {
                 const s = fam.samples[si];
-                try out.appendSlice(alloc, s.name);
+                try out.appendSlice(s.name);
                 if (s.labels.len > 0) {
-                    try out.append(alloc, '{');
+                    try out.appendByte('{');
                     let li: usize = 0;
                     while (li < s.labels.len) {
                         if (li > 0) {
-                            try out.append(alloc, ',');
+                            try out.appendByte(',');
                         }
-                        try out.appendSlice(alloc, s.labels[li].name);
-                        try out.appendSlice(alloc, "=\"");
-                        try omAppendEscapedLabelValue(alloc, &out, s.labels[li].value);
-                        try out.append(alloc, '"');
+                        try out.appendSlice(s.labels[li].name);
+                        try out.appendSlice("=\"");
+                        try omAppendEscapedLabelValue(&out, s.labels[li].value);
+                        try out.appendByte('"');
                         li += 1;
                     }
-                    try out.append(alloc, '}');
+                    try out.appendByte('}');
                 }
-                try out.append(alloc, ' ');
-                try omAppendFloatValue(alloc, &out, s.value);
+                try out.appendByte(' ');
+                try omAppendFloatValue(&out, s.value);
                 if (ts := s.timestamp_ms) {
-                    try out.append(alloc, ' ');
-                    const ts_str = try std.fmt.allocPrint(alloc, "{d}", .{ts});
-                    defer alloc.free(ts_str);
-                    try out.appendSlice(alloc, ts_str);
+                    try out.appendByte(' ');
+                    try out.appendFmt("{d}", .{ts});
                 }
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 si += 1;
             }
             fi += 1;
         }
 
         if (_.has_eof) {
-            try out.appendSlice(alloc, "# EOF\n");
+            try out.appendSlice("# EOF\n");
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -466,7 +473,7 @@ fn omSplitFirstToken(s: []const u8): OmTokenSplit {
 
 fn omGetOrCreateFamily(
     alloc: std.mem.Allocator,
-    builders: *std.ArrayList(OmFamilyBuilder),
+    builders: *ManagedVec<OmFamilyBuilder>,
     name: []const u8,
 ): usize! {
     let i: usize = 0;
@@ -476,15 +483,15 @@ fn omGetOrCreateFamily(
         }
         i += 1;
     }
-    const name_copy = try alloc.dupe(u8, name);
-    errdefer alloc.free(name_copy);
+    const name_copy = try unsafe { alloc.dupe(u8, name) };
+    errdefer unsafe { alloc.free(name_copy); }
 
-    try builders.append(alloc, OmFamilyBuilder{
+    try builders.push(OmFamilyBuilder{
         .name = name_copy,
         .help = null,
         .unit = null,
         .metric_type = MetricType.Untyped,
-        .samples = std.ArrayList(Sample).empty,
+        .samples = ManagedVec<Sample>.init(alloc),
     });
     return builders.items.len - 1;
 }
@@ -502,7 +509,7 @@ fn omIsFamilySampleMatch(fam_name: []const u8, sample_name: []const u8): bool {
 
 fn omResolveFamilyForSample(
     alloc: std.mem.Allocator,
-    builders: *std.ArrayList(OmFamilyBuilder),
+    builders: *ManagedVec<OmFamilyBuilder>,
     sample_name: []const u8,
 ): usize! {
     let i: usize = builders.items.len;
@@ -523,42 +530,42 @@ fn omResolveFamilyForSample(
 }
 
 fn omUnescapeHelp(alloc: std.mem.Allocator, raw: []const u8): []u8! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\\' and i + 1 < raw.len) {
             const nxt = raw[i + 1];
             if (nxt == '\\') {
-                try out.append(alloc, '\\');
+                try out.appendByte('\\');
                 i += 2;
                 continue;
             }
             if (nxt == 'n') {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 i += 2;
                 continue;
             }
         }
-        try out.append(alloc, raw[i]);
+        try out.appendByte(raw[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
-fn omAppendEscapedHelp(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8)! {
+fn omAppendEscapedHelp(out: *OwnedBytes, text: []const u8)! {
     let i: usize = 0;
     while (i < text.len) {
         const c = text[i];
         if (c == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (c == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            try out.appendSlice("\\n");
         } else if (c == '\r' or (c < 0x20 and c != '\t') or c == 0x7F) {
             return error.InvalidControlChar;
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
         i += 1;
     }
@@ -566,50 +573,48 @@ fn omAppendEscapedHelp(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: 
 
 /// 16-lane SIMD accelerated label value serializer escaping `\\`, `\n`, `\"` and rejecting
 /// illegal raw control bytes (such as `\r`, `\0`, `0x7F`) to prevent CRLF injection.
-fn omAppendEscapedLabelValue(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8)! {
+fn omAppendEscapedLabelValue(out: *OwnedBytes, text: []const u8)! {
     let pos: usize = 0;
     while (pos < text.len) {
         const rem = text[pos..];
         if (rel := simdOmFindNeedEscape(rem)) {
             if (rel > 0) {
-                try out.appendSlice(alloc, rem[0..rel]);
+                try out.appendSlice(rem[0..rel]);
             }
             const c = rem[rel];
             if (c == '\\') {
-                try out.appendSlice(alloc, "\\\\");
+                try out.appendSlice("\\\\");
             } else if (c == '\n') {
-                try out.appendSlice(alloc, "\\n");
+                try out.appendSlice("\\n");
             } else if (c == '"') {
-                try out.appendSlice(alloc, "\\\"");
+                try out.appendSlice("\\\"");
             } else if (c == '\t') {
-                try out.append(alloc, '\t');
+                try out.appendByte('\t');
             } else {
                 return error.InvalidControlChar;
             }
             pos += rel + 1;
         } else {
-            try out.appendSlice(alloc, rem);
+            try out.appendSlice(rem);
             break;
         }
     }
 }
 
-fn omAppendFloatValue(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: f64)! {
+fn omAppendFloatValue(out: *OwnedBytes, val: f64)! {
     if (std.math.isNan(val)) {
-        try out.appendSlice(alloc, "NaN");
+        try out.appendSlice("NaN");
         return;
     }
     if (std.math.isPositiveInf(val)) {
-        try out.appendSlice(alloc, "+Inf");
+        try out.appendSlice("+Inf");
         return;
     }
     if (std.math.isNegativeInf(val)) {
-        try out.appendSlice(alloc, "-Inf");
+        try out.appendSlice("-Inf");
         return;
     }
-    const formatted = try std.fmt.allocPrint(alloc, "{d}", .{val});
-    defer alloc.free(formatted);
-    try out.appendSlice(alloc, formatted);
+    try out.appendFmt("{d}", .{val});
 }
 
 fn omParseMetricFloat(raw: []const u8): f64! {
@@ -648,17 +653,17 @@ fn omParseSampleLine(alloc: std.mem.Allocator, line: []const u8): Sample! {
     if (!isValidMetricName(raw_name)) {
         return error.InvalidMetricName;
     }
-    const name_copy = try alloc.dupe(u8, raw_name);
-    errdefer alloc.free(name_copy);
+    const name_copy = try unsafe { alloc.dupe(u8, raw_name) };
+    errdefer unsafe { alloc.free(name_copy); }
 
-    let labels = std.ArrayList(Label).empty;
+    let labels = ManagedVec<Label>.init(alloc);
     errdefer {
         let li: usize = 0;
         while (li < labels.items.len) {
             labels.items[li].deinit(alloc);
             li += 1;
         }
-        labels.deinit(alloc);
+        labels.deinit();
     }
 
     if (i < line.len and line[i] == '{') {
@@ -701,15 +706,15 @@ fn omParseSampleLine(alloc: std.mem.Allocator, line: []const u8): Sample! {
             }
             i += 1;
 
-            let lval_buf = std.ArrayList(u8).empty;
-            errdefer lval_buf.deinit(alloc);
+            let lval_buf = OwnedBytes.init(alloc);
+            errdefer lval_buf.deinit();
 
             let closed = false;
             while (i < line.len) {
                 const rem = line[i..];
                 if (rel := simdOmFindNeedEscape(rem)) {
                     if (rel > 0) {
-                        try lval_buf.appendSlice(alloc, rem[0..rel]);
+                        try lval_buf.appendSlice(rem[0..rel]);
                     }
                     i += rel;
                     const c = line[i];
@@ -724,11 +729,11 @@ fn omParseSampleLine(alloc: std.mem.Allocator, line: []const u8): Sample! {
                         }
                         const nxt = line[i + 1];
                         if (nxt == '\\') {
-                            try lval_buf.append(alloc, '\\');
+                            try lval_buf.appendByte('\\');
                         } else if (nxt == 'n') {
-                            try lval_buf.append(alloc, '\n');
+                            try lval_buf.appendByte('\n');
                         } else if (nxt == '"') {
-                            try lval_buf.append(alloc, '"');
+                            try lval_buf.appendByte('"');
                         } else {
                             return error.InvalidEscapeSequence;
                         }
@@ -736,14 +741,14 @@ fn omParseSampleLine(alloc: std.mem.Allocator, line: []const u8): Sample! {
                         continue;
                     }
                     if (c == '\t') {
-                        try lval_buf.append(alloc, '\t');
+                        try lval_buf.appendByte('\t');
                         i += 1;
                         continue;
                     }
                     // Reject unescaped control bytes (< 0x20 including \r/\n/\0) and 0x7F.
                     return error.InvalidControlChar;
                 } else {
-                    try lval_buf.appendSlice(alloc, rem);
+                    try lval_buf.appendSlice(rem);
                     i = line.len;
                     break;
                 }
@@ -752,12 +757,12 @@ fn omParseSampleLine(alloc: std.mem.Allocator, line: []const u8): Sample! {
                 return error.UnterminatedLabelValue;
             }
 
-            const lname_copy = try alloc.dupe(u8, lname);
-            errdefer alloc.free(lname_copy);
-            const lval_copy = try lval_buf.toOwnedSlice(alloc);
-            errdefer alloc.free(lval_copy);
+            const lname_copy = try unsafe { alloc.dupe(u8, lname) };
+            errdefer unsafe { alloc.free(lname_copy); }
+            const lval_copy = try lval_buf.toOwnedSlice();
+            errdefer unsafe { alloc.free(lval_copy); }
 
-            try labels.append(alloc, Label{
+            try labels.push(Label{
                 .name = lname_copy,
                 .value = lval_copy,
             });
@@ -794,7 +799,7 @@ fn omParseSampleLine(alloc: std.mem.Allocator, line: []const u8): Sample! {
 
     return Sample{
         .name = name_copy,
-        .labels = try labels.toOwnedSlice(alloc),
+        .labels = try omVecToOwnedSlice(Label, alloc, &labels),
         .value = val,
         .timestamp_ms = ts_ms,
     };

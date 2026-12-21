@@ -4,6 +4,7 @@
 // accelerated with 16-lane @Vector(16, u8) SIMD newline and line equality scanning.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     DiffError,
     DiffKind,
@@ -480,8 +481,8 @@ pub fn applyUnifiedDiff(
             PatchApplyStatus.Ok => error.InvalidHunk,
         };
     }
-    let out = allocator.alloc(u8, dry.written_bytes) catch return error.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, dry.written_bytes) } catch return error.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
     const res = runPatchPass(original, patch, out, true);
     if (res.status != PatchApplyStatus.Ok) {
         return error.InvalidHunk;
@@ -507,7 +508,7 @@ fn splitTextForUnified(allocator: std.mem.Allocator, text: string): SplitTextLin
         count += 1;
         scan = nl_pos + 1;
     }
-    let out = allocator.alloc(string, count) catch return error.OutOfMemory;
+    let out = unsafe { allocator.alloc(string, count) } catch return error.OutOfMemory;
     let idx: usize = 0;
     let start: usize = 0;
     while (nl_pos := simdFindNewline(effective, start)) {
@@ -519,10 +520,11 @@ fn splitTextForUnified(allocator: std.mem.Allocator, text: string): SplitTextLin
     return SplitTextLines{ lines: out, ends_with_nl: ends_with_nl };
 }
 
-fn appendUsizeDecimal(allocator: std.mem.Allocator, buf: *std.ArrayList(u8), val: usize): DiffError!void {
+fn appendUsizeDecimal(allocator: std.mem.Allocator, buf: *OwnedBytes, val: usize): DiffError!void {
+    * = allocator;
     let tmp: [24]u8 = undefined;
     const rendered = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return error.OutOfMemory;
-    buf.appendSlice(allocator, rendered) catch return error.OutOfMemory;
+    buf.appendSlice(rendered) catch return error.OutOfMemory;
 }
 
 /// Generates a standard Unified Diff (`---`/`+++`/`@@ -a,b +c,d @@`) transforming `old_text` into `new_text`.
@@ -542,15 +544,15 @@ pub fn generateUnifiedDiff(
     }
 
     const old_split = try splitTextForUnified(allocator, old_text);
-    defer if (old_split.lines.len > 0) allocator.free(old_split.lines);
+    defer { if (old_split.lines.len > 0) { unsafe { allocator.free(old_split.lines); } } }
     const new_split = try splitTextForUnified(allocator, new_text);
-    defer if (new_split.lines.len > 0) allocator.free(new_split.lines);
+    defer { if (new_split.lines.len > 0) { unsafe { allocator.free(new_split.lines); } } }
 
     // Note: diffLines(actual=new, expected=old) yields .insert for new-only lines and .delete for old-only lines
     let diff_res = try diffLines(allocator, new_split.lines, old_split.lines, DiffOptions{});
     // Build editable op list, splitting any equal line whose newline termination differs between old and new
-    let ops: std.ArrayList(LineDiff) = .empty;
-    defer ops.deinit(allocator);
+    let ops = ManagedVec<LineDiff>.init(allocator);
+    defer ops.deinit();
     let o_scan: usize = 0;
     let n_scan: usize = 0;
     for (it of diff_res.items) {
@@ -559,20 +561,20 @@ pub fn generateUnifiedDiff(
                 const old_has_nl = (o_scan + 1 < old_split.lines.len) || old_split.ends_with_nl;
                 const new_has_nl = (n_scan + 1 < new_split.lines.len) || new_split.ends_with_nl;
                 if (old_has_nl != new_has_nl) {
-                    ops.append(allocator, LineDiff{ kind: .delete, value: it.value }) catch return error.OutOfMemory;
-                    ops.append(allocator, LineDiff{ kind: .insert, value: it.value }) catch return error.OutOfMemory;
+                    ops.push(LineDiff{ kind: .delete, value: it.value }) catch return error.OutOfMemory;
+                    ops.push(LineDiff{ kind: .insert, value: it.value }) catch return error.OutOfMemory;
                 } else {
-                    ops.append(allocator, it) catch return error.OutOfMemory;
+                    ops.push(it) catch return error.OutOfMemory;
                 }
                 o_scan += 1;
                 n_scan += 1;
             },
             .delete => {
-                ops.append(allocator, it) catch return error.OutOfMemory;
+                ops.push(it) catch return error.OutOfMemory;
                 o_scan += 1;
             },
             .insert => {
-                ops.append(allocator, it) catch return error.OutOfMemory;
+                ops.push(it) catch return error.OutOfMemory;
                 n_scan += 1;
             },
         }
@@ -585,10 +587,10 @@ pub fn generateUnifiedDiff(
     }
 
     // Precompute 1-based old/new line indices at each op position
-    let old_idx = allocator.alloc(usize, n + 1) catch return error.OutOfMemory;
-    defer allocator.free(old_idx);
-    let new_idx = allocator.alloc(usize, n + 1) catch return error.OutOfMemory;
-    defer allocator.free(new_idx);
+    let old_idx = unsafe { allocator.alloc(usize, n + 1) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(old_idx); } }
+    let new_idx = unsafe { allocator.alloc(usize, n + 1) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(new_idx); } }
     let o_cur: usize = 0;
     let n_cur: usize = 0;
     let idx: usize = 0;
@@ -611,15 +613,15 @@ pub fn generateUnifiedDiff(
     old_idx[n] = o_cur;
     new_idx[n] = n_cur;
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
-    out.appendSlice(allocator, "--- ") catch return error.OutOfMemory;
-    out.appendSlice(allocator, old_label) catch return error.OutOfMemory;
-    out.append(allocator, '\n') catch return error.OutOfMemory;
-    out.appendSlice(allocator, "+++ ") catch return error.OutOfMemory;
-    out.appendSlice(allocator, new_label) catch return error.OutOfMemory;
-    out.append(allocator, '\n') catch return error.OutOfMemory;
+    out.appendSlice("--- ") catch return error.OutOfMemory;
+    out.appendSlice(old_label) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
+    out.appendSlice("+++ ") catch return error.OutOfMemory;
+    out.appendSlice(new_label) catch return error.OutOfMemory;
+    out.appendByte('\n') catch return error.OutOfMemory;
 
     // Group non-equal ops into unified hunks separated by > 2 * context_lines equal lines
     let pos: usize = 0;
@@ -651,34 +653,34 @@ pub fn generateUnifiedDiff(
         const old_start = if (old_count == 0) old_idx[hunk_start] else old_idx[hunk_start] + 1;
         const new_start = if (new_count == 0) new_idx[hunk_start] else new_idx[hunk_start] + 1;
 
-        out.appendSlice(allocator, "@@ -") catch return error.OutOfMemory;
+        out.appendSlice("@@ -") catch return error.OutOfMemory;
         try appendUsizeDecimal(allocator, *out, old_start);
-        out.append(allocator, ',') catch return error.OutOfMemory;
+        out.appendByte(',') catch return error.OutOfMemory;
         try appendUsizeDecimal(allocator, *out, old_count);
-        out.appendSlice(allocator, " +") catch return error.OutOfMemory;
+        out.appendSlice(" +") catch return error.OutOfMemory;
         try appendUsizeDecimal(allocator, *out, new_start);
-        out.append(allocator, ',') catch return error.OutOfMemory;
+        out.appendByte(',') catch return error.OutOfMemory;
         try appendUsizeDecimal(allocator, *out, new_count);
-        out.appendSlice(allocator, " @@\n") catch return error.OutOfMemory;
+        out.appendSlice(" @@\n") catch return error.OutOfMemory;
 
         let hi = hunk_start;
         while (hi < hunk_end) : (hi += 1) {
             const op = ops.items[hi];
-            out.append(allocator, op.kind.prefixByte()) catch return error.OutOfMemory;
-            out.appendSlice(allocator, op.value) catch return error.OutOfMemory;
-            out.append(allocator, '\n') catch return error.OutOfMemory;
+            out.appendByte(op.kind.prefixByte()) catch return error.OutOfMemory;
+            out.appendSlice(op.value) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
 
             if (op.kind == .delete && !old_split.ends_with_nl && (old_idx[hi] + 1 == old_split.lines.len)) {
-                out.appendSlice(allocator, "\\ No newline at end of file\n") catch return error.OutOfMemory;
+                out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
             } else if (op.kind == .insert && !new_split.ends_with_nl && (new_idx[hi] + 1 == new_split.lines.len)) {
-                out.appendSlice(allocator, "\\ No newline at end of file\n") catch return error.OutOfMemory;
+                out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
             } else if (op.kind == .equal && !new_split.ends_with_nl && (new_idx[hi] + 1 == new_split.lines.len)) {
-                out.appendSlice(allocator, "\\ No newline at end of file\n") catch return error.OutOfMemory;
+                out.appendSlice("\\ No newline at end of file\n") catch return error.OutOfMemory;
             }
         }
 
         pos = hunk_end;
     }
 
-    return out.toOwnedSlice(allocator) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }

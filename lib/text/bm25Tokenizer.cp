@@ -1,5 +1,6 @@
 // Source: cp/lib/bm25/tokenizer.cp (BM25 Tokenizer & Stopwords)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct TokenizerConfig {
     lowercase: bool = true,
@@ -58,7 +59,7 @@ fn isStopword(word: []const u8, config: TokenizerConfig): bool {
 }
 
 pub fn lowercaseTerm(alloc: std.mem.Allocator, term: []const u8, lowercase: bool): ![]u8 {
-    let buf = try alloc.alloc(u8, term.len);
+    let buf = unsafe { alloc.alloc(u8, term.len) } catch return error.OutOfMemory;
     let i: usize = 0;
     for (b of term) {
         buf[i] = if (lowercase) toLowerAscii(b) else b;
@@ -68,12 +69,12 @@ pub fn lowercaseTerm(alloc: std.mem.Allocator, term: []const u8, lowercase: bool
 }
 
 pub fn tokenizeTerms(alloc: std.mem.Allocator, text: []const u8, config: TokenizerConfig): ![][]u8 {
-    let tokens = std.ArrayList([]u8).empty;
+    let tokens = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (tok of tokens.items) {
-            alloc.free(tok);
+            unsafe { alloc.free(tok); }
         }
-        tokens.deinit(alloc);
+        tokens.deinit();
     }
 
     let i: usize = 0;
@@ -98,21 +99,26 @@ pub fn tokenizeTerms(alloc: std.mem.Allocator, text: []const u8, config: Tokeniz
 
         const tok = try lowercaseTerm(alloc, raw, config.lowercase);
         if (isStopword(tok, config)) {
-            alloc.free(tok);
+            unsafe { alloc.free(tok); }
             continue;
         }
-        tokens.append(alloc, tok) catch |e| {
-            alloc.free(tok);
-            return e;
+        tokens.push(tok) catch {
+            unsafe { alloc.free(tok); }
+            return error.OutOfMemory;
         };
     }
 
-    return tokens.toOwnedSlice(alloc);
+    const out = unsafe { alloc.alloc([]u8, tokens.len) } catch return error.OutOfMemory;
+    if (tokens.len > 0) {
+        @memcpy(out, tokens.items);
+    }
+    tokens.deinit();
+    return out;
 }
 
 pub fn freeTerms(alloc: std.mem.Allocator, terms: [][]u8) {
     for (tok of terms) {
-        alloc.free(tok);
+        unsafe { alloc.free(tok); }
     }
-    alloc.free(terms);
+    unsafe { alloc.free(terms); }
 }

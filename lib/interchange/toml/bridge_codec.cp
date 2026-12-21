@@ -2,6 +2,7 @@
 // Bidirectional zero-loss bridge between `cap:interchange` (`InterchangeValue`), `TomlValue`, `TomlTable`, `DocumentMut`, and JSON.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { InterchangeValue, InterchangeEntry, InterchangeKind, InterchangeError } from "../value.cp";
 import { Datetime } from "./datetime.cp";
 import { TomlValue, TomlTable, TomlArray } from "./map.cp";
@@ -66,7 +67,7 @@ fn tomlValueToInterchangeDepth(
             if (n == 0) {
                 return InterchangeValue.fromArray([]);
             }
-            let items = try allocator.alloc(InterchangeValue, n);
+            let items = try unsafe { allocator.alloc(InterchangeValue, n) };
             let i: usize = 0;
             while (i < n) {
                 items[i] = try tomlValueToInterchangeDepth(allocator, &val.array_val.items[i], opts, depth + 1);
@@ -101,11 +102,11 @@ fn tomlTableToInterchangeDepth(
     if (n == 0) {
         return InterchangeValue.fromObject([]);
     }
-    let entries = try allocator.alloc(InterchangeEntry, n);
+    let entries = try unsafe { allocator.alloc(InterchangeEntry, n) };
     let i: usize = 0;
     while (i < n) {
         let slot = &tbl.slots.items[i];
-        let kdup = try allocator.dupe(u8, slot.key);
+        let kdup = try unsafe { allocator.dupe(u8, slot.key) };
         let v = try tomlValueToInterchangeDepth(allocator, &slot.value, opts, depth + 1);
         entries[i] = InterchangeEntry{ key: kdup, value: v };
         i += 1;
@@ -138,12 +139,11 @@ fn interchangeToTomlValueDepth(
         .Int => return TomlValue.fromInt(val.int_val),
         .Float => return TomlValue.fromFloat(val.float_val),
         .String => {
-            let dup = try allocator.dupe(u8, val.str_val);
+            let dup = try unsafe { allocator.dupe(u8, val.str_val) };
             return TomlValue.fromString(dup);
         },
         .Array => {
-            let arr: std.ArrayListUnmanaged(TomlValue) = .{};
-            errdefer arr.deinit(allocator);
+            let arr = TomlArray.init(allocator);
             let i: usize = 0;
             while (i < val.arr_val.len) {
                 let elem = &val.arr_val[i];
@@ -152,7 +152,7 @@ fn interchangeToTomlValueDepth(
                     continue;
                 }
                 let tv = try interchangeToTomlValueDepth(allocator, elem, opts, depth + 1);
-                try arr.append(allocator, tv);
+                try arr.push(tv);
                 i += 1;
             }
             return TomlValue.fromArray(arr);
@@ -183,7 +183,7 @@ fn interchangeObjectToTomlTableDepth(
             i += 1;
             continue;
         }
-        let kdup = try allocator.dupe(u8, e.key);
+        let kdup = try unsafe { allocator.dupe(u8, e.key) };
         let tv = try interchangeToTomlValueDepth(allocator, &e.value, opts, depth + 1);
         * = try tbl.insert(allocator, kdup, tv);
         i += 1;
@@ -257,151 +257,150 @@ pub fn tomlToJsonString(allocator: std.mem.Allocator, input: []const u8, indent:
     }
     let tbl = res.table;
     defer tbl.deinit(allocator);
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     try writeTomlTableAsJson(allocator, &tbl, &out, indent, 0);
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Writes a `TomlTable` as a JSON object into `out`.
 fn writeTomlTableAsJson(
     allocator: std.mem.Allocator,
     tbl: *const TomlTable,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     indent: usize,
     depth: usize,
 ): !void {
     if (tbl.slots.items.len == 0) {
-        try out.appendSlice(allocator, "{}");
+        try out.appendSlice("{}");
         return;
     }
-    try out.append(allocator, '{');
+    try out.appendByte('{');
     let i: usize = 0;
     while (i < tbl.slots.items.len) {
         if (i > 0) {
-            try out.append(allocator, ',');
+            try out.appendByte(',');
         }
         if (indent > 0) {
-            try out.append(allocator, '\n');
-            try appendSpaces(allocator, out, (depth + 1) * indent);
+            try out.appendByte('\n');
+            try appendSpaces(out, (depth + 1) * indent);
         }
-        try writeJsonEscapedStr(allocator, tbl.slots.items[i].key, out);
+        try writeJsonEscapedStr(tbl.slots.items[i].key, out);
         if (indent > 0) {
-            try out.appendSlice(allocator, ": ");
+            try out.appendSlice(": ");
         } else {
-            try out.append(allocator, ':');
+            try out.appendByte(':');
         }
         try writeTomlValueAsJson(allocator, &tbl.slots.items[i].value, out, indent, depth + 1);
         i += 1;
     }
     if (indent > 0) {
-        try out.append(allocator, '\n');
-        try appendSpaces(allocator, out, depth * indent);
+        try out.appendByte('\n');
+        try appendSpaces(out, depth * indent);
     }
-    try out.append(allocator, '}');
+    try out.appendByte('}');
 }
 
 /// Writes a `TomlValue` as JSON into `out`.
 fn writeTomlValueAsJson(
     allocator: std.mem.Allocator,
     val: *const TomlValue,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     indent: usize,
     depth: usize,
 ): !void {
     switch (val.kind) {
-        .String => try writeJsonEscapedStr(allocator, val.str_val, out),
+        .String => try writeJsonEscapedStr(val.str_val, out),
         .Boolean => {
             if (val.bool_val) {
-                try out.appendSlice(allocator, "true");
+                try out.appendSlice("true");
             } else {
-                try out.appendSlice(allocator, "false");
+                try out.appendSlice("false");
             }
         },
         .Integer => {
             let tmp: [32]u8 = undefined;
             let s = std.fmt.bufPrint(&tmp, "{d}", .{val.int_val}) catch return error.OutOfMemory;
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .Float => {
             if (std.math.isNan(val.float_val) or std.math.isInf(val.float_val)) {
-                try out.appendSlice(allocator, "null");
+                try out.appendSlice("null");
             } else {
                 let tmp: [64]u8 = undefined;
                 let s = std.fmt.bufPrint(&tmp, "{d}", .{val.float_val}) catch return error.OutOfMemory;
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             }
         },
         .Datetime => {
             let dt_str = try val.datetime_val.toTomlString(allocator);
-            defer allocator.free(dt_str);
-            try writeJsonEscapedStr(allocator, dt_str, out);
+            defer unsafe { allocator.free(dt_str); }
+            try writeJsonEscapedStr(dt_str, out);
         },
         .Array => {
             if (val.array_val.items.len == 0) {
-                try out.appendSlice(allocator, "[]");
+                try out.appendSlice("[]");
                 return;
             }
-            try out.append(allocator, '[');
+            try out.appendByte('[');
             let i: usize = 0;
             while (i < val.array_val.items.len) {
                 if (i > 0) {
-                    try out.append(allocator, ',');
+                    try out.appendByte(',');
                 }
                 if (indent > 0) {
-                    try out.append(allocator, '\n');
-                    try appendSpaces(allocator, out, (depth + 1) * indent);
+                    try out.appendByte('\n');
+                    try appendSpaces(out, (depth + 1) * indent);
                 }
                 try writeTomlValueAsJson(allocator, &val.array_val.items[i], out, indent, depth + 1);
                 i += 1;
             }
             if (indent > 0) {
-                try out.append(allocator, '\n');
-                try appendSpaces(allocator, out, depth * indent);
+                try out.appendByte('\n');
+                try appendSpaces(out, depth * indent);
             }
-            try out.append(allocator, ']');
+            try out.appendByte(']');
         },
         .Table => try writeTomlTableAsJson(allocator, &val.table_val, out, indent, depth),
     }
 }
 
 /// Writes a JSON-escaped double-quoted string into `out`.
-fn writeJsonEscapedStr(allocator: std.mem.Allocator, s: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
-    try out.append(allocator, '"');
+fn writeJsonEscapedStr(s: []const u8, out: *OwnedBytes): !void {
+    try out.appendByte('"');
     let i: usize = 0;
     while (i < s.len) {
         let b = s[i];
         if (b == '"') {
-            try out.appendSlice(allocator, "\\\"");
+            try out.appendSlice("\\\"");
         } else if (b == '\\') {
-            try out.appendSlice(allocator, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (b == '\n') {
-            try out.appendSlice(allocator, "\\n");
+            try out.appendSlice("\\n");
         } else if (b == '\r') {
-            try out.appendSlice(allocator, "\\r");
+            try out.appendSlice("\\r");
         } else if (b == '\t') {
-            try out.appendSlice(allocator, "\\t");
+            try out.appendSlice("\\t");
         } else if (b == 0x08) {
-            try out.appendSlice(allocator, "\\b");
+            try out.appendSlice("\\b");
         } else if (b == 0x0C) {
-            try out.appendSlice(allocator, "\\f");
+            try out.appendSlice("\\f");
         } else if (b < 0x20) {
             let h = "0123456789ABCDEF";
             let esc: [6]u8 = ['\\', 'u', '0', '0', h[b >> 4], h[b & 0x0F]];
-            try out.appendSlice(allocator, esc[0..6]);
+            try out.appendSlice(esc[0..6]);
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         }
         i += 1;
     }
-    try out.append(allocator, '"');
+    try out.appendByte('"');
 }
 
 /// Appends `count` ASCII space bytes to `out`.
-fn appendSpaces(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), count: usize): !void {
+fn appendSpaces(out: *OwnedBytes, count: usize): !void {
     let i: usize = 0;
     while (i < count) {
-        try out.append(allocator, ' ');
+        try out.appendByte(' ');
         i += 1;
     }
 }

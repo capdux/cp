@@ -3,6 +3,7 @@
 // exact byte offsets, and fenced-code-block-aware heading preservation.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set shared across `cap:text` operations.
 pub err TextErr {
@@ -146,8 +147,9 @@ fn splitRangeInto(
     range_end: usize,
     opts: ChunkOptions,
     heading: string,
-    out_list: *std.ArrayList(TextChunk),
+    out_list: *ManagedVec<TextChunk>,
 ): ! {
+    * = alloc;
     if (range_start >= range_end) return;
 
     const eff_overlap: usize = if (opts.overlap_chars >= opts.max_chars) opts.max_chars - 1 else opts.overlap_chars;
@@ -159,7 +161,7 @@ fn splitRangeInto(
         const limit_byte = advanceCodepoints(full_text, cur, opts.max_chars, range_end);
         if (limit_byte >= range_end) {
             if (range_end > prev_split_end || out_list.items.len == base_count) {
-                out_list.append(alloc, TextChunk{
+                out_list.push(TextChunk{
                     text: full_text[cur..range_end],
                     start_byte: cur,
                     end_byte: range_end,
@@ -189,7 +191,7 @@ fn splitRangeInto(
             };
         }
 
-        out_list.append(alloc, TextChunk{
+        out_list.push(TextChunk{
             text: full_text[cur..sp.split_end],
             start_byte: cur,
             end_byte: sp.split_end,
@@ -269,14 +271,18 @@ pub static struct TextChunker {
     ): ([]TextChunk)! {
         if (opts.max_chars == 0) return TextErr.InvalidParameter;
         if (text.len == 0) {
-            return alloc.alloc(TextChunk, 0) catch return TextErr.OutOfMemory;
+            return unsafe { alloc.alloc(TextChunk, 0) } catch return TextErr.OutOfMemory;
         }
 
-        let chunks: std.ArrayList(TextChunk) = .empty;
-        errdefer chunks.deinit(alloc);
+        let chunks = ManagedVec<TextChunk>.init(alloc);
+        defer chunks.deinit();
 
         splitRangeInto(alloc, text, 0, text.len, opts, "", *chunks)?;
-        return chunks.toOwnedSlice(alloc) catch return TextErr.OutOfMemory;
+        const out = unsafe { alloc.alloc(TextChunk, chunks.len) } catch return TextErr.OutOfMemory;
+        if (chunks.len > 0) {
+            @memcpy(out, chunks.items);
+        }
+        return out;
     }
 
     /// Splits Markdown document `md` by `#` / `##` / `###` headings (ignoring headings inside
@@ -290,11 +296,11 @@ pub static struct TextChunker {
     ): ([]TextChunk)! {
         if (max_chars == 0) return TextErr.InvalidParameter;
         if (md.len == 0) {
-            return alloc.alloc(TextChunk, 0) catch return TextErr.OutOfMemory;
+            return unsafe { alloc.alloc(TextChunk, 0) } catch return TextErr.OutOfMemory;
         }
 
-        let chunks: std.ArrayList(TextChunk) = .empty;
-        errdefer chunks.deinit(alloc);
+        let chunks = ManagedVec<TextChunk>.init(alloc);
+        defer chunks.deinit();
 
         const opts = ChunkOptions{ max_chars: max_chars, overlap_chars: 0 };
         let cur_heading: string = "";
@@ -336,6 +342,10 @@ pub static struct TextChunker {
             splitRangeInto(alloc, md, sec_start, trim_end, opts, cur_heading, *chunks)?;
         }
 
-        return chunks.toOwnedSlice(alloc) catch return TextErr.OutOfMemory;
+        const out = unsafe { alloc.alloc(TextChunk, chunks.len) } catch return TextErr.OutOfMemory;
+        if (chunks.len > 0) {
+            @memcpy(out, chunks.items);
+        }
+        return out;
     }
 }

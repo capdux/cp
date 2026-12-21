@@ -3,6 +3,7 @@
 // Zero external C dependency implementation using pure CP, std, and cap:deflate.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { compressZlib, decompressZlib, crc32 } from "cap:deflate";
 
 const PNG_SIGNATURE: [8]u8 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -45,7 +46,7 @@ pub struct PngImage {
 
     /// Frees the pixel buffer owned by this image.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pixels);
+        unsafe { allocator.free(_.pixels); }
     }
 }
 
@@ -78,30 +79,29 @@ fn readU32BE(buf: []const u8, pos: usize): u32 {
     return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
 }
 
-fn appendU32BE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): !PngError {
+fn appendU32BE(out: *OwnedBytes, v: u32): !PngError {
     const bytes: [4]u8 = [
         ((v >> 24) & 0xff) as u8,
         ((v >> 16) & 0xff) as u8,
         ((v >> 8) & 0xff) as u8,
         (v & 0xff) as u8,
     ];
-    out.appendSlice(alloc, bytes[0..4]) catch return PngError.OutOfMemory;
+    out.appendSlice(bytes[0..4]) catch return PngError.OutOfMemory;
 }
 
 fn appendChunk(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     chunk_type: [4]u8,
     payload: []const u8,
 ): !PngError {
-    appendU32BE(alloc, out, payload.len as u32)?;
-    const crc_start = out.items.len;
-    out.appendSlice(alloc, chunk_type[0..4]) catch return PngError.OutOfMemory;
+    appendU32BE(out, payload.len as u32)?;
+    const crc_start = out.length();
+    out.appendSlice(chunk_type[0..4]) catch return PngError.OutOfMemory;
     if (payload.len > 0) {
-        out.appendSlice(alloc, payload) catch return PngError.OutOfMemory;
+        out.appendSlice(payload) catch return PngError.OutOfMemory;
     }
-    const checksum = crc32(out.items[crc_start..out.items.len]);
-    appendU32BE(alloc, out, checksum)?;
+    const checksum = crc32(out.asSlice()[crc_start..out.length()]);
+    appendU32BE(out, checksum)?;
 }
 
 fn paethPredictor(a: u8, b: u8, c: u8): u8 {
@@ -200,8 +200,8 @@ pub fn encode(
     const stride = (width as usize) * bpp;
     const h = height as usize;
     const raw_len = h * (1 + stride);
-    let raw = allocator.alloc(u8, raw_len) catch return PngError.OutOfMemory;
-    defer allocator.free(raw);
+    let raw = unsafe { allocator.alloc(u8, raw_len) catch return PngError.OutOfMemory };
+    defer unsafe { allocator.free(raw); }
 
     let y: usize = 0;
     while (y < h) : (y += 1) {
@@ -223,12 +223,12 @@ pub fn encode(
     const zlib_data = compressZlib(allocator, raw) catch |e| {
         return if (e == error.OutOfMemory) PngError.OutOfMemory else PngError.InvalidHeader;
     };
-    defer allocator.free(zlib_data);
+    defer unsafe { allocator.free(zlib_data); }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
-    out.appendSlice(allocator, PNG_SIGNATURE[0..8]) catch return PngError.OutOfMemory;
+    out.appendSlice(PNG_SIGNATURE[0..8]) catch return PngError.OutOfMemory;
 
     const ihdr: [13]u8 = [
         ((width >> 24) & 0xff) as u8,
@@ -245,12 +245,12 @@ pub fn encode(
         0,
         0,
     ];
-    appendChunk(allocator, &out, ['I', 'H', 'D', 'R'], ihdr[0..13])?;
-    appendChunk(allocator, &out, ['I', 'D', 'A', 'T'], zlib_data)?;
+    appendChunk(&out, ['I', 'H', 'D', 'R'], ihdr[0..13])?;
+    appendChunk(&out, ['I', 'D', 'A', 'T'], zlib_data)?;
     const empty_iend: [0]u8 = [];
-    appendChunk(allocator, &out, ['I', 'E', 'N', 'D'], empty_iend[0..0])?;
+    appendChunk(&out, ['I', 'E', 'N', 'D'], empty_iend[0..0])?;
 
-    return out.toOwnedSlice(allocator) catch return PngError.OutOfMemory;
+    return out.toOwnedSlice() catch return PngError.OutOfMemory;
 }
 
 /// Decodes a PNG byte stream into an 8-bit `PngImage`.
@@ -286,8 +286,8 @@ pub fn decodeWithMaxDimensions(
     let trns: []const u8 = png_bytes[0..0];
     let has_trns = false;
 
-    let idat_buf: std.ArrayList(u8) = .empty;
-    defer idat_buf.deinit(allocator);
+    let idat_buf = OwnedBytes.init(allocator);
+    defer idat_buf.deinit();
 
     while (pos < png_bytes.len) {
         if (pos + 12 > png_bytes.len) {
@@ -339,7 +339,7 @@ pub fn decodeWithMaxDimensions(
             trns = payload;
             has_trns = true;
         } else if (std.mem.eql(u8, chunk_type, "IDAT")) {
-            idat_buf.appendSlice(allocator, payload) catch return PngError.OutOfMemory;
+            idat_buf.appendSlice(payload) catch return PngError.OutOfMemory;
         } else if (std.mem.eql(u8, chunk_type, "IEND")) {
             seen_iend = true;
             pos += 12 + chunk_len;
@@ -355,14 +355,14 @@ pub fn decodeWithMaxDimensions(
     if (!seen_iend) {
         return PngError.MissingIend;
     }
-    if (idat_buf.items.len == 0) {
+    if (idat_buf.length() == 0) {
         return PngError.TruncatedData;
     }
     if (color_type == ColorType.Indexed && !has_plte) {
         return PngError.InvalidHeader;
     }
 
-    const raw = decompressZlib(allocator, idat_buf.items) catch |e| {
+    const raw = decompressZlib(allocator, idat_buf.asSlice()) catch |e| {
         return switch (e) {
             error.OutOfMemory => PngError.OutOfMemory,
             error.ChecksumMismatch => PngError.ChecksumMismatch,
@@ -370,7 +370,7 @@ pub fn decodeWithMaxDimensions(
             else => PngError.InvalidHeader,
         };
     };
-    defer allocator.free(raw);
+    defer unsafe { allocator.free(raw); }
 
     const src_bpp = colorTypeBpp(color_type);
     const w = width as usize;
@@ -384,8 +384,8 @@ pub fn decodeWithMaxDimensions(
         return PngError.InvalidHeader;
     }
 
-    let unfiltered = allocator.alloc(u8, h * stride) catch return PngError.OutOfMemory;
-    errdefer allocator.free(unfiltered);
+    let unfiltered = unsafe { allocator.alloc(u8, h * stride) catch return PngError.OutOfMemory };
+    errdefer unsafe { allocator.free(unfiltered); }
 
     let y: usize = 0;
     while (y < h) : (y += 1) {
@@ -419,8 +419,8 @@ pub fn decodeWithMaxDimensions(
         const out_bpp: usize = if (has_trns) 4 else 3;
         const out_ct = if (has_trns) ColorType.Rgba else ColorType.Rgb;
         const pixel_count = w * h;
-        let expanded = allocator.alloc(u8, pixel_count * out_bpp) catch return PngError.OutOfMemory;
-        errdefer allocator.free(expanded);
+        let expanded = unsafe { allocator.alloc(u8, pixel_count * out_bpp) catch return PngError.OutOfMemory };
+        errdefer unsafe { allocator.free(expanded); }
 
         let i: usize = 0;
         while (i < pixel_count) : (i += 1) {
@@ -437,7 +437,7 @@ pub fn decodeWithMaxDimensions(
                 expanded[o_off + 3] = if (idx < trns.len) trns[idx] else 255;
             }
         }
-        allocator.free(unfiltered);
+        unsafe { allocator.free(unfiltered); }
         return PngImage{
             width: width,
             height: height,

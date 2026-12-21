@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_parser::source` (`Source`, `Raw`, `SourceSpan`, `SourceIndex`, `Encoding`, `LineIndex`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlSpan, SpanLineCol } from "./spanned.cp";
 
 /// Compile-time feature gate for `toml_parser` source abstractions.
@@ -274,17 +275,17 @@ pub struct LineIndex {
     /// Allocator owning `line_starts`.
     pub allocator: std.mem.Allocator,
     /// Sorted byte offsets of the beginning of each line (`line_starts[0] == 0`).
-    pub line_starts: std.ArrayListUnmanaged(usize) = .{},
+    pub line_starts: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     /// Builds a `LineIndex` by scanning `input` for `\n` newlines.
     pub static fn build(allocator: std.mem.Allocator, input: []const u8): !LineIndex {
-        let starts: std.ArrayListUnmanaged(usize) = .{};
-        errdefer starts.deinit(allocator);
-        try starts.append(allocator, 0 as usize);
+        let starts = ManagedVec<usize>.init(allocator);
+        errdefer starts.deinit();
+        starts.push(0 as usize) catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < input.len) {
             if (input[i] == '\n') {
-                try starts.append(allocator, i + 1);
+                starts.push(i + 1) catch return error.OutOfMemory;
             }
             i += 1;
         }
@@ -296,7 +297,7 @@ pub struct LineIndex {
 
     /// Frees the internal line-start table.
     pub fn deinit(*_) {
-        _.line_starts.deinit(_.allocator);
+        _.line_starts.deinit();
     }
 
     /// Returns the total number of lines indexed.

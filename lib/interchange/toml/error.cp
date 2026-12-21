@@ -2,6 +2,7 @@
 // 1:1 CP port of `toml_parser::error` (`ParseError`, `Expected`, `ErrorSink`, `VecErrorSink`, `NullErrorSink`, `TomlError`).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TomlSpan, SpanLineCol } from "./spanned.cp";
 import { SourceSpan, Source } from "./source.cp";
 
@@ -109,44 +110,41 @@ pub struct ParseError {
 
     /// Renders this `ParseError` with source context, line numbers, and caret underlines.
     pub fn render(allocator: std.mem.Allocator, source: Source): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .{};
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeRendered(allocator, source, &out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Appends a formatted diagnostic to `out`.
-    pub fn writeRendered(allocator: std.mem.Allocator, source: Source, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn writeRendered(allocator: std.mem.Allocator, source: Source, out: *OwnedBytes): !void {
+        * = allocator;
         if (sp := _.primarySpan()) {
             let lc = source.lineCol(sp.start);
-            let header = try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "TOML parse error at line {d}, column {d}\n",
                 .{ lc.line, lc.column },
             );
-            defer allocator.free(header);
-            try out.appendSlice(allocator, header);
 
             let line_str = source.lineText(sp.start);
-            let line_num_str = try std.fmt.allocPrint(allocator, "{d}", .{lc.line});
-            defer allocator.free(line_num_str);
+            let num_buf: [32]u8 = undefined;
+            let line_num_str = std.fmt.bufPrint(&num_buf, "{d}", .{lc.line}) catch return error.OutOfMemory;
 
-            try out.appendSlice(allocator, "  |\n");
-            try out.appendSlice(allocator, line_num_str);
-            try out.appendSlice(allocator, " | ");
-            try out.appendSlice(allocator, line_str);
-            try out.append(allocator, '\n');
+            try out.appendSlice("  |\n");
+            try out.appendSlice(line_num_str);
+            try out.appendSlice(" | ");
+            try out.appendSlice(line_str);
+            try out.appendByte('\n');
 
             let pad: usize = 0;
             while (pad < line_num_str.len) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 pad += 1;
             }
-            try out.appendSlice(allocator, " | ");
+            try out.appendSlice(" | ");
 
             let col_pad: usize = 1;
             while (col_pad < lc.column) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 col_pad += 1;
             }
             let caret_len = sp.len();
@@ -159,33 +157,33 @@ pub struct ParseError {
             }
             let c: usize = 0;
             while (c < caret_len) {
-                try out.append(allocator, '^');
+                try out.appendByte('^');
                 c += 1;
             }
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(allocator, _.description);
+        try out.appendSlice(_.description);
         if (e1 := _.expected_primary) {
-            try out.appendSlice(allocator, ", expected ");
+            try out.appendSlice(", expected ");
             if (e1.kind == .Literal) {
-                try out.append(allocator, '`');
-                try out.appendSlice(allocator, e1.text);
-                try out.append(allocator, '`');
+                try out.appendByte('`');
+                try out.appendSlice(e1.text);
+                try out.appendByte('`');
             } else {
-                try out.appendSlice(allocator, e1.text);
+                try out.appendSlice(e1.text);
             }
             if (e2 := _.expected_secondary) {
-                try out.appendSlice(allocator, " or ");
+                try out.appendSlice(" or ");
                 if (e2.kind == .Literal) {
-                    try out.append(allocator, '`');
-                    try out.appendSlice(allocator, e2.text);
-                    try out.append(allocator, '`');
+                    try out.appendByte('`');
+                    try out.appendSlice(e2.text);
+                    try out.appendByte('`');
                 } else {
-                    try out.appendSlice(allocator, e2.text);
+                    try out.appendSlice(e2.text);
                 }
             }
         }
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
     }
 }
 
@@ -203,19 +201,19 @@ pub struct VecErrorSink {
     /// Allocator owning `errors`.
     pub allocator: std.mem.Allocator,
     /// Collected parse errors in source order.
-    pub errors: std.ArrayListUnmanaged(ParseError) = .{},
+    pub errors: ManagedVec<ParseError>,
 
     /// Creates a new empty `VecErrorSink`.
     pub static fn init(allocator: std.mem.Allocator): VecErrorSink {
         return VecErrorSink{
             allocator: allocator,
-            errors: .{},
+            errors: ManagedVec<ParseError>.init(allocator),
         };
     }
 
     /// Frees the collected error buffer.
     pub fn deinit(*_) {
-        _.errors.deinit(_.allocator);
+        _.errors.deinit();
     }
 
     /// Clears all collected errors while retaining capacity.
@@ -243,7 +241,7 @@ pub struct VecErrorSink {
 
     /// Records `err` into the sink (ignoring OOM by dropping only on allocation failure).
     pub fn push(*_, err: ParseError) {
-        _.errors.append(_.allocator, err) catch {};
+        _.errors.push(err) catch {};
     }
 }
 
@@ -370,13 +368,15 @@ pub struct TomlError {
 
     /// Formats the error with line/column information if available.
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
+        let out = OwnedBytes.init(allocator);
         if (_.line > 0) {
-            return try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "TOML error at line {d}, column {d}: {s}",
                 .{ _.line, _.column, _.message },
             );
+        } else {
+            try out.appendFmt("TOML error: {s}", .{_.message});
         }
-        return try std.fmt.allocPrint(allocator, "TOML error: {s}", .{_.message});
+        return try out.toOwnedSlice();
     }
 }

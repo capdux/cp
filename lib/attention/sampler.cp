@@ -1,5 +1,6 @@
 // Source: cp/lib/attention/sampler.cp (LLM Logits Sampler: Greedy, Temp, RepPenalty, Top-K, Top-P)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { AttnError } from "./sdpa.cp";
 
 pub struct SamplingConfig {
@@ -51,13 +52,13 @@ pub fn sampleToken(
         return AttnError.InvalidTopP;
     }
 
-    let work = alloc.alloc(f32, logits.len) catch return AttnError.OutOfMemory;
-    defer alloc.free(work);
+    let work = unsafe { alloc.alloc(f32, logits.len) } catch return AttnError.OutOfMemory;
+    defer { unsafe { alloc.free(work); } }
     @memcpy(work, logits);
 
     if (config.repetition_penalty != 1.0 and recent_tokens.len > 0) {
-        let seen = alloc.alloc(bool, logits.len) catch return AttnError.OutOfMemory;
-        defer alloc.free(seen);
+        let seen = unsafe { alloc.alloc(bool, logits.len) } catch return AttnError.OutOfMemory;
+        defer { unsafe { alloc.free(seen); } }
         @memset(seen, false);
 
         let r: usize = 0;
@@ -84,12 +85,12 @@ pub fn sampleToken(
         work[i] *= inv_temp;
     }
 
-    let candidates = std.ArrayList(Candidate).empty;
-    defer candidates.deinit(alloc);
+    let candidates = ManagedVec<Candidate>.init(alloc);
+    defer candidates.deinit();
 
     i = 0;
     while (i < work.len) : (i += 1) {
-        candidates.append(alloc, Candidate{ .idx = i, .val = work[i] }) catch return AttnError.OutOfMemory;
+        candidates.push(Candidate{ .idx = i, .val = work[i] }) catch return AttnError.OutOfMemory;
     }
 
     std.sort.pdq(Candidate, candidates.items, {}, candidateDesc);

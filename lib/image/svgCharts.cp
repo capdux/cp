@@ -3,6 +3,7 @@
 // multi-series normalization, polar arc geometry, and XSS-safe label escaping.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     SvgError,
     SvgPoint,
@@ -101,21 +102,21 @@ fn computeNiceScale(raw_min: f64, raw_max: f64, max_ticks: usize): NiceScale {
     return NiceScale{ min: nice_min, max: nice_max, step: step };
 }
 
-fn formatTickLabel(alloc: std.mem.Allocator, val: f64): ([]u8) ! SvgError {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    appendFmtNum(alloc, *buf, val)?;
-    return buf.toOwnedSlice(alloc) catch SvgError.OutOfMemory;
+fn formatTickLabel(alloc: std.mem.Allocator, val: f64): OwnedBytes ! SvgError {
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    appendFmtNum(*buf, val)?;
+    return buf;
 }
 
-fn formatPercentLabel(alloc: std.mem.Allocator, label: string, pct: f64): ([]u8) ! SvgError {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    buf.appendSlice(alloc, label) catch return SvgError.OutOfMemory;
-    buf.appendSlice(alloc, " (") catch return SvgError.OutOfMemory;
-    appendFmtNum(alloc, *buf, pct)?;
-    buf.appendSlice(alloc, "%)") catch return SvgError.OutOfMemory;
-    return buf.toOwnedSlice(alloc) catch SvgError.OutOfMemory;
+fn formatPercentLabel(alloc: std.mem.Allocator, label: string, pct: f64): OwnedBytes ! SvgError {
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    buf.appendSlice(label) catch return SvgError.OutOfMemory;
+    buf.appendSlice(" (") catch return SvgError.OutOfMemory;
+    appendFmtNum(*buf, pct)?;
+    buf.appendSlice("%)") catch return SvgError.OutOfMemory;
+    return buf;
 }
 
 /// Declarative statistical SVG chart generator.
@@ -182,12 +183,12 @@ pub static class SvgCharts {
                 y,
                 SvgStyle{ stroke: "#e2e8f0", stroke_width: 1.0 }
             )?;
-            const lbl = formatTickLabel(alloc, tick)?;
-            defer alloc.free(lbl);
+            let lbl = formatTickLabel(alloc, tick)?;
+            defer lbl.deinit();
             canvas.text(
                 pad_left - 8.0,
                 y + 4.0,
-                lbl,
+                lbl.asSlice(),
                 SvgStyle{ fill: "#64748b", font_size: 11.0, anchor: "end" }
             )?;
             tick += scale.step;
@@ -317,9 +318,9 @@ pub static class SvgCharts {
             const ry = (y_tick - y_scale.min) / y_span;
             const py = pad_top + plot_h - ry * plot_h;
             canvas.line(pad_left, py, pad_left + plot_w, py, SvgStyle{ stroke: "#e2e8f0", stroke_width: 1.0 })?;
-            const lbl = formatTickLabel(alloc, y_tick)?;
-            defer alloc.free(lbl);
-            canvas.text(pad_left - 8.0, py + 4.0, lbl, SvgStyle{ fill: "#64748b", font_size: 11.0, anchor: "end" })?;
+            let lbl = formatTickLabel(alloc, y_tick)?;
+            defer lbl.deinit();
+            canvas.text(pad_left - 8.0, py + 4.0, lbl.asSlice(), SvgStyle{ fill: "#64748b", font_size: 11.0, anchor: "end" })?;
             y_tick += y_scale.step;
             yg += 1;
         }
@@ -331,9 +332,9 @@ pub static class SvgCharts {
             const rx = (x_tick - x_scale.min) / x_span;
             const px = pad_left + rx * plot_w;
             canvas.line(px, pad_top, px, pad_top + plot_h, SvgStyle{ stroke: "#f1f5f9", stroke_width: 1.0 })?;
-            const lbl = formatTickLabel(alloc, x_tick)?;
-            defer alloc.free(lbl);
-            canvas.text(px, pad_top + plot_h + 18.0, lbl, SvgStyle{ fill: "#64748b", font_size: 11.0, anchor: "middle" })?;
+            let lbl = formatTickLabel(alloc, x_tick)?;
+            defer lbl.deinit();
+            canvas.text(px, pad_top + plot_h + 18.0, lbl.asSlice(), SvgStyle{ fill: "#64748b", font_size: 11.0, anchor: "middle" })?;
             x_tick += x_scale.step;
             xg += 1;
         }
@@ -345,8 +346,8 @@ pub static class SvgCharts {
 
         // Series polylines & markers
         canvas.beginGroup("series", "")?;
-        let mapped: std.ArrayList(SvgPoint) = .empty;
-        defer mapped.deinit(alloc);
+        let mapped = ManagedVec<SvgPoint>.init(alloc);
+        defer mapped.deinit();
 
         let s_idx: usize = 0;
         while (s_idx < series.len) : (s_idx += 1) {
@@ -357,13 +358,13 @@ pub static class SvgCharts {
             for (pt of s.points) {
                 const sx = pad_left + ((pt.x - x_scale.min) / x_span) * plot_w;
                 const sy = pad_top + plot_h - ((pt.y - y_scale.min) / y_span) * plot_h;
-                mapped.append(alloc, SvgPoint{ x: sx, y: sy }) catch return SvgError.OutOfMemory;
+                mapped.push(SvgPoint{ x: sx, y: sy }) catch return SvgError.OutOfMemory;
             }
 
-            if (mapped.items.len >= 2) {
-                canvas.polyline(mapped.items, SvgStyle{ fill: "none", stroke: col, stroke_width: 2.0 })?;
+            if (mapped.length() >= 2) {
+                canvas.polyline(mapped.asSlice(), SvgStyle{ fill: "none", stroke: col, stroke_width: 2.0 })?;
             }
-            for (mpt of mapped.items) {
+            for (mpt of mapped.asSlice()) {
                 canvas.circle(mpt.x, mpt.y, 3.5, SvgStyle{ fill: col, stroke: "#ffffff", stroke_width: 1.0 })?;
             }
         }
@@ -510,11 +511,11 @@ pub static class SvgCharts {
             const d = data[l_idx];
             const col = paletteColor(l_idx, d.color);
             const pct = (d.value / total) * 100.0;
-            const lbl = formatPercentLabel(alloc, d.label, pct)?;
-            defer alloc.free(lbl);
+            let lbl = formatPercentLabel(alloc, d.label, pct)?;
+            defer lbl.deinit();
 
             canvas.rect(leg_x, leg_y - 10.0, 12.0, 12.0, 2.0, SvgStyle{ fill: col })?;
-            canvas.text(leg_x + 18.0, leg_y, lbl, SvgStyle{ fill: "#334155", font_size: 11.0, anchor: "start" })?;
+            canvas.text(leg_x + 18.0, leg_y, lbl.asSlice(), SvgStyle{ fill: "#334155", font_size: 11.0, anchor: "start" })?;
             leg_y += 22.0;
         }
         canvas.endGroup()?;
