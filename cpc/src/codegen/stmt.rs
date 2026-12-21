@@ -682,6 +682,20 @@ impl Codegen {
                                     init_val
                                 }
                             ));
+                            if !self.is_state_machine && !is_var_borrow {
+                                if let Some(src_sym) = Self::extract_raii_move_source(init) {
+                                    let src_is_borrow = self.var_borrow_sources.contains_key(src_sym)
+                                        || self.mut_borrow_loop_vars.contains(src_sym)
+                                        || (self.current_fn_params.contains(src_sym)
+                                            && !self.move_fn_params.contains(src_sym));
+                                    if src_sym != ident.sym
+                                        && !src_is_borrow
+                                        && self.drop_flag_vars.contains(src_sym)
+                                    {
+                                        self.write_to_case(&format!("__{}_moved = true;", src_sym));
+                                    }
+                                }
+                            }
                             if !self.is_state_machine && !is_var_borrow && needs_any_drop {
                                 let zig_var_name = self.resolve_local_zig_name(&ident.sym);
                                 self.drop_flag_vars.insert(ident.sym.clone());
@@ -1556,28 +1570,29 @@ impl Codegen {
                     }
 
                     if !matches!(&*bin.left, Expr::Ident(lid) if lid.sym == "_") {
-                        if let Expr::Ident(id) = &*bin.right {
-                            let is_id_borrow = self.var_borrow_sources.contains_key(&id.sym)
-                                || self.mut_borrow_loop_vars.contains(&id.sym)
-                                || (self.current_fn_params.contains(&id.sym)
-                                    && !self.move_fn_params.contains(&id.sym));
-                            if !is_id_borrow && self.locals.contains_key(&id.sym) {
-                                let ty_str = &self.locals[&id.sym];
+                        if let Some(src_sym) = Self::extract_raii_move_source(&bin.right) {
+                            let src_sym = src_sym.to_string();
+                            let is_id_borrow = self.var_borrow_sources.contains_key(&src_sym)
+                                || self.mut_borrow_loop_vars.contains(&src_sym)
+                                || (self.current_fn_params.contains(&src_sym)
+                                    && !self.move_fn_params.contains(&src_sym));
+                            if !is_id_borrow && self.locals.contains_key(&src_sym) {
+                                let ty_str = &self.locals[&src_sym];
                                 let is_owned_type = (ty_str.starts_with('*')
                                     && ty_str != "*anyopaque")
                                     || self.trait_defs.contains_key(ty_str.as_str());
-                                if is_owned_type {
-                                    self.check_active_borrows_before_move(&id.sym);
-                                    self.moved_vars.insert(id.sym.clone());
+                                if is_owned_type && matches!(&*bin.right, Expr::Ident(_)) {
+                                    self.check_active_borrows_before_move(&src_sym);
+                                    self.moved_vars.insert(src_sym.clone());
                                     if !self.is_state_machine
-                                        && self.drop_flag_vars.contains(&id.sym)
+                                        && self.drop_flag_vars.contains(&src_sym)
                                     {
-                                        self.write_to_case(&format!("__{}_moved = true;", id.sym));
+                                        self.write_to_case(&format!("__{}_moved = true;", src_sym));
                                     }
                                 } else if !self.is_state_machine
-                                    && self.drop_flag_vars.contains(&id.sym)
+                                    && self.drop_flag_vars.contains(&src_sym)
                                 {
-                                    self.write_to_case(&format!("__{}_moved = true;", id.sym));
+                                    self.write_to_case(&format!("__{}_moved = true;", src_sym));
                                 }
                             }
                         }

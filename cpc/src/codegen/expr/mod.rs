@@ -708,19 +708,28 @@ impl Codegen {
         )
     }
 
+    pub(crate) fn extract_raii_move_source(expr: &Expr) -> Option<&str> {
+        match expr {
+            Expr::Ident(id) => Some(id.sym.as_str()),
+            Expr::Unwrap(inner) | Expr::Move(inner) => Self::extract_raii_move_source(inner),
+            Expr::NullCoalesce { left, .. } => Self::extract_raii_move_source(left),
+            _ => None,
+        }
+    }
+
     pub(crate) fn wrap_raii_move_expr(&mut self, expr: &Expr, val_code: String) -> String {
         if !self.is_state_machine {
-            if let Expr::Ident(id) = expr {
-                let is_borrow = self.var_borrow_sources.contains_key(&id.sym)
-                    || self.mut_borrow_loop_vars.contains(&id.sym)
-                    || (self.current_fn_params.contains(&id.sym)
-                        && !self.move_fn_params.contains(&id.sym));
-                if !is_borrow && self.drop_flag_vars.contains(&id.sym) {
+            if let Some(src_sym) = Self::extract_raii_move_source(expr) {
+                let is_borrow = self.var_borrow_sources.contains_key(src_sym)
+                    || self.mut_borrow_loop_vars.contains(src_sym)
+                    || (self.current_fn_params.contains(src_sym)
+                        && !self.move_fn_params.contains(src_sym));
+                if !is_borrow && self.drop_flag_vars.contains(src_sym) {
                     let lbl_id = self.tmp_counter;
                     self.tmp_counter += 1;
                     return format!(
                         "(blk_mv_{}: {{ __{}_moved = true; break :blk_mv_{} {}; }})",
-                        lbl_id, id.sym, lbl_id, val_code
+                        lbl_id, src_sym, lbl_id, val_code
                     );
                 }
             }

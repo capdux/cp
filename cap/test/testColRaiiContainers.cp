@@ -425,3 +425,28 @@ test("8. RAII move-flag transfer on struct-literal field, field assign & contain
     const leak_status = gpa.deinit();
     expect(leak_status == .ok).toBe(true);
 });
+
+fn makeOptRaiiVec(alloc: std.mem.Allocator): (ManagedVec<u32>)? {
+    let v = ManagedVec<u32>.init(alloc);
+    v.push(123) catch return null;
+    return v;
+}
+
+test("9. Optional RAII unwrap (`let v = v_opt.?` & `let v2 = v1`) sets __src_moved (0 double-free, 0 leaks)", () => {
+    let gpa = std.heap.DebugAllocator(.{}){};
+    const alloc = gpa.allocator();
+
+    {
+        let v_opt = makeOptRaiiVec(alloc);
+        expect(v_opt != null).toBe(true);
+        let v = v_opt.?;
+        expect_eq(v.length(), 1 as usize);
+        expect_eq(v.get(0).?, 123 as u32);
+        // Moving `v` into `v2` must also set `__v_moved = true`.
+        let v2 = v;
+        expect_eq(v2.get(0).?, 123 as u32);
+    }
+
+    const leak_status = gpa.deinit();
+    expect(leak_status == .ok).toBe(true);
+});
