@@ -1525,6 +1525,10 @@ pub struct RepoMap {
     /// Transfers ownership from a pre-extracted `FileOutline` into the RepoMap.
     /// Marks the source `outline` inactive so its scope-exit `~init()` is a safe no-op.
     pub fn addOutline(*_, outline: *FileOutline): void! {
+        // Reserve capacity BEFORE transferring ownership so OOM leaves `outline` intact (0 leaks, 0 UAF).
+        _.files.ensureUnusedCapacity(1) catch return RepoMapError.OutOfMemory;
+        _.ranked_order.ensureUnusedCapacity(1) catch return RepoMapError.OutOfMemory;
+
         let transferred = FileOutline {
             alloc: outline.alloc,
             path: outline.path,
@@ -1542,13 +1546,8 @@ pub struct RepoMap {
         outline.symbols = ManagedVec<SymbolEntry>.init(outline.alloc);
 
         const idx = _.files.items.len;
-        _.files.push(transferred) catch {
-            transferred.deinit();
-            return RepoMapError.OutOfMemory;
-        };
-        // Mark local `transferred` inactive so its scope-exit `~init()` does not free the moved list.
-        transferred.active = false;
-        _.ranked_order.push(idx) catch return RepoMapError.OutOfMemory;
+        _.files.appendAssumeCapacity(transferred);
+        _.ranked_order.appendAssumeCapacity(idx);
         _.refs_dirty = true;
     }
 
